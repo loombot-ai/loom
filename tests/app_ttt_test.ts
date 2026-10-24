@@ -1,10 +1,10 @@
-import { assert, assertEquals, assertNotEquals } from "@std/assert";
+import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
 import {
-  action,
   event,
   type Game,
   initial,
   newGame,
+  tools,
 } from "../loom/library/building-a-loom-app/example-ttt/rules.ts";
 
 /**
@@ -61,9 +61,25 @@ function play(g: Game, square: string): Game {
   return r.state;
 }
 
-/** The agent's answer, through the same door `tools.<app>.send` uses. */
+/**
+ * The agent's move, through the door the app DECLARES: the `move` tool, which is what
+ * `workers.<app>.move` calls. A legal move returns its `handled`; anything else fails the test, so a
+ * helper named `answer` never quietly carries a refusal.
+ */
 function answer(g: Game, square: unknown): Handled {
-  return (action("move", { square }, g) ?? {}) as Handled;
+  const out = move(square, g);
+  assert(
+    out.ok,
+    "a legal move was expected and the tool refused: " + (out.ok ? "" : out.error),
+  );
+  return (out as { ok: true; handled?: Handled }).handled ?? {};
+}
+
+/** The call exactly as the MCP surface makes it: `tools/call {name: "move", arguments: {square}}`. */
+function move(square: unknown, g: Game) {
+  const tool = tools.find((t) => t.name === "move");
+  assert(tool, "the rules must declare a move tool");
+  return tool.run({ square }, g);
 }
 
 Deno.test("ttt rules: a click is MECHANICAL — the stone is placed, the grid redrawn, nothing is asked", () => {
@@ -258,25 +274,32 @@ Deno.test("ttt rules: the agent’s answer is folded in — and validated by the
     "with the redraw behind it, so the page needs no arithmetic",
   );
 
-  // AN ILLEGAL ANSWER. The agent is trusted for the judgement and never for the legality: the same
-  // `legal` the click goes through refuses this, the position is UNCHANGED, and it is still the agent’s
-  // move — so the page may ask again with the reason in hand. MUTANT: skipping the check here puts a
-  // second stone on B2 (or an O where an X already is) and no test above would see it.
+  // AN ILLEGAL ANSWER IS THE TOOL'S ERROR, and nothing else: the agent is trusted for the judgement and
+  // never for the legality, the same `legal` the click goes through refuses this, and the refusal is a
+  // RETURN VALUE of the call — no `handled`, so the server that dispatched it has nothing to adopt,
+  // persist, push or notify. MUTANT: a run() that answers {ok: true} on a taken square puts a second
+  // stone on B2 (or an O where an X already is) and no test above would see it; one that also returns a
+  // `handled` beside the error would half-apply in the dispatcher if the dispatcher let it.
   for (const bad of ["B2", "Z9", "nope", 7, undefined]) {
-    const no = answer(g, bad);
-    assertEquals(no.actions![0].action, "illegal", JSON.stringify(bad));
-    assertEquals(no.state!.cells, g.cells, "the board did not move");
-    assertEquals(no.state!.asked, 1, "the question still counted, because it was still asked");
-    assert(String(no.actions![0].data!.reason).length > 0, "with a reason the agent can act on");
+    const no = move(bad, g);
+    assertEquals(no.ok, false, JSON.stringify(bad) + ": an illegal move is the tool's error");
+    assert(!("handled" in no), "an error carries nothing the dispatcher could apply");
+    assert(
+      String((no as { ok: false; error: string }).error).length > 0,
+      "with a reason the agent can act on",
+    );
   }
+  const taken = move("B2", g) as { ok: false; error: string };
+  assertStringIncludes(taken.error, "taken", "the reason names the square and who holds it");
 
   // OUT OF TURN for the agent too, which is what makes `legal` shared rather than duplicated.
-  const notYours = answer(initial, "A1");
-  assertEquals(notYours.actions![0].action, "illegal");
-  assert(String(notYours.actions![0].data!.reason).includes("X moves next"));
+  const notYours = move("A1", initial) as { ok: false; error: string };
+  assertEquals(notYours.ok, false);
+  assertStringIncludes(notYours.error, "X moves next");
 
-  // The agent’s whole vocabulary is ONE action: anything else changes nothing at all.
-  assertEquals(action("resign", {}, g), undefined, "an unknown action is not a second protocol");
+  // The agent's whole vocabulary is ONE tool: anything else it might have said is something the rules
+  // above already decide, and anything it needs to KNOW arrives as state.
+  assertEquals(tools.map((t) => t.name), ["move"], "one tool, and it is the move");
 });
 
 Deno.test("ttt rules: gomoku is two numbers — 15x15, win 5, and no other code differs", () => {

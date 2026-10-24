@@ -30,10 +30,26 @@
  *     {event: "play", data: {square}}   MECHANICAL: validate, place, check for a win, redraw
  *     {event: "opponent"}               a DECISION: the position is committed, the agent is asked
  *
- * The alternative — `play` returning `null` and letting `action` apply both moves — was rejected, and it
- * is the one mistake this file exists to prevent: the human's own stone would not appear until a model
- * answered, so a click would take two seconds to draw. The page pays one extra request — one local round
- * trip, and no transport to keep open — to avoid that.
+ * The alternative — `play` returning `null` and letting the agent's answer apply both moves — was
+ * rejected, and it is the one mistake this file exists to prevent: the human's own stone would not appear
+ * until a model answered, so a click would take two seconds to draw. The page pays one extra request — one
+ * local round trip, and no transport to keep open — to avoid that.
+ *
+ * ## THE AGENT'S DOOR IS A TOOL, DECLARED HERE (2026-10-24)
+ *
+ * The opponent answers the `opponent` notification by calling `move` — a tool THIS FILE declares, and
+ * `app_mcp.ts` registers beside `send`/`state`/`publish`. ONE rules module, two audiences: the page's
+ * `play` and the agent's `move` go through the same `legal()` and `commit()` below, so there is exactly
+ * one answer to "is that square playable" and no second copy that can drift.
+ *
+ * **AN ILLEGAL MOVE IS THE TOOL'S ERROR.** `run` answers `{ok: false, error}` with the reason `legal`
+ * produced, and `app_mcp.ts` turns that into an MCP error RESULT — the agent reads it in the same call it
+ * made, corrects itself and retries in the same turn. No frame, no push, no page involvement: a refusal
+ * of the AGENT'S move is nobody's business but the agent's, and a frame written while no request is
+ * being answered reaches nobody (loomd turns it into "this app changed", and the action's name is
+ * delivered to no one — `app_mcp.ts`, the comment above `Handled`). This file used to answer an illegal
+ * `move` with exactly such a frame and a brief that promised it would come back; the agent was told only
+ * that its move had been sent. That lie is what the tool replaces.
  *
  * ## Gomoku is two numbers
  *
@@ -219,8 +235,8 @@ function commit(g: Game, i: number, who: Mark): Game {
 
 /**
  * Validate one proposed move against the position. MECHANICAL, and shared by BOTH proposers: the human's
- * click and the agent's answer go through this same function, because a model is trusted for the
- * judgement and never for the legality.
+ * click (`play`) and the agent's call (`move`, the tool below) go through this same function, because a
+ * model is trusted for the judgement and never for the legality.
  */
 function legal(g: Game, square: unknown, who: Mark): { i: number } | { reason: string } {
   if (g.over) {
@@ -263,7 +279,9 @@ export function event(name: string, data: Rec, g: Game): Handled | null {
     //
     // Then `null`, which is the whole of how an app says "this one needs judgement". The server turns it
     // into ONE notification carrying `data` and the state — including `text`, the grid — and the agent
-    // answers with workers.<app>.send({action: "move", data: {square: "B2"}}).
+    // answers through the tool this file declares: workers.<app>.move({square: "B2"}). An illegal square
+    // is that call's ERROR, with the reason and nothing else; the notification's text says so, because
+    // this is where a player learns what an answer costs.
     case "opponent": {
       if (g.over) return refuse(g, "the game is over");
       if (turn(g) !== g.agent) {
@@ -299,36 +317,87 @@ export function event(name: string, data: Rec, g: Game): Handled | null {
 }
 
 /**
- * The agent's move, folded into the position.
+ * THE AGENT'S MOVE, as the app's own tool — the door the `opponent` notification points at.
  *
- * Without this the two halves would disagree the moment a decision changes something: the page would draw
- * a stone the channel does not have, and the next mechanical check would run against the wrong position.
+ * This replaces an `action("move")` export, and the reason is the shape of the two audiences. A page's
+ * `play` is a REQUEST: its refusal is the answer to a click that is waiting, so it can carry the whole
+ * state and be drawn at once. The agent's move WAS a frame pushed while nobody's request was open, so its
+ * `illegal` action reached no one — the agent's tool result said only "sent". A TOOL has a result, and
+ * the result goes back to the caller that is waiting for it, which is why the refusal now lives here.
  *
- * **The move is VALIDATED here, and that is not distrust of the model — it is the same `legal` the human's
- * click goes through.** `app_mcp.ts` puts a `send` in front of the browsers BEFORE the rules see it, so a
- * page must draw the board only from `state`; an illegal `move` therefore never reaches the board, and what
- * the page gets instead is the refusal. The agent learns too, because the refusal is what the page shows
- * and what the next ask carries — so it can answer again with the reason in hand.
+ * **The move is VALIDATED here, and that is not distrust of the model — it is the same `legal` the
+ * human's click goes through.** An illegal call answers `{ok: false, error}` and nothing else happens:
+ * `app_mcp.ts` returns it as the tool's MCP error and touches nothing — no state, no persist, no frame,
+ * no notification. The agent reads the reason, picks again and calls `move` once more, in the same turn.
+ *
+ * A legal call commits exactly as `play` does, with `asked` counting the decision, and hands back the
+ * `Handled` the page needs: the new state, then the redraw. Those actions are PUSHES (no request is
+ * open), so what a page actually receives is the "this app changed" they cause and the re-read it answers
+ * with — the page draws only from an answer, and this file hands it nothing it could draw from directly.
  */
-export function action(name: string, data: Rec, g: Game): Handled | void {
-  // The agent's whole vocabulary is ONE action. That is the ceiling to aim for, not a limitation of this
-  // app: everything else it might have said is something the rules above already decide.
-  if (name !== "move") return;
-  const v = legal(g, data.square, g.agent);
-  if ("reason" in v) {
-    return {
-      // `asked` still counts the question: a decision was made, it simply was not a legal one. The
-      // position is UNCHANGED, so it is still the agent's move and the page may ask again.
-      state: { ...g, asked: g.asked + 1 },
-      actions: [{
-        action: "illegal",
-        data: { reason: v.reason, square: data.square ?? null, ...shown(g).data },
-      }],
-    };
-  }
-  const after = commit({ ...g, asked: g.asked + 1 }, v.i, g.agent);
-  return {
-    state: after,
-    actions: [{ action: "played", data: { square: nameSquare(after, v.i) } }, shown(after)],
-  };
+export interface ToolAnswer {
+  ok: true;
+  /** What the agent reads back: the square played and the board it produced. */
+  text?: string;
+  /** Adopted, persisted and broadcast by `app_mcp.ts` — the new position and the redraw. */
+  handled?: Handled;
 }
+/** A REFUSED CALL. The reason is the tool's MCP error text, and nothing else in the process moves. */
+export interface ToolRefusal {
+  ok: false;
+  error: string;
+}
+export type ToolOutcome = ToolAnswer | ToolRefusal;
+
+export interface AppTool {
+  name: string;
+  description: string;
+  /** JSON Schema, listed verbatim — this is how the agent learns what `move` takes. */
+  inputSchema: Rec;
+  run(args: Rec, g: Game): ToolOutcome;
+}
+
+// The agent's whole vocabulary is ONE tool. That is the ceiling to aim for, not a limitation of this
+// app: everything else it might have said is something the rules above already decide, and anything it
+// needs to KNOW arrives as state (`text` is the board) rather than as a second verb.
+export const tools: AppTool[] = [
+  {
+    name: "move",
+    description: [
+      "Play one square for the opponent. A square is a column letter and a 1-based row: A1 is top-left.",
+      "The move goes through the same legality check as the person's own click, and an illegal one is",
+      "REFUSED BY THIS TOOL — the call fails with the reason (a taken square, a square off the board,",
+      "not your turn, a finished game) and the position is unchanged. Read the reason, pick again, call",
+      "move once more in the same turn: no frame follows and the page is told nothing.",
+    ].join(" "),
+    inputSchema: {
+      type: "object",
+      properties: {
+        square: { type: "string", description: 'The square to play, e.g. "B2".' },
+      },
+      required: ["square"],
+    },
+    run(args, g) {
+      const v = legal(g, args.square, g.agent);
+      if ("reason" in v) return { ok: false, error: v.reason };
+      // `asked` counts the DECISION, as it always did: a legal answer is the one that lands.
+      const after = commit({ ...g, asked: g.asked + 1 }, v.i, g.agent);
+      const square = nameSquare(after, v.i);
+      let text = "played " + square + "\n" + after.text;
+      if (after.over) {
+        text += "\n" +
+          (after.over === "draw"
+            ? "the game is a draw"
+            : "the game is over: " + after.over + " wins");
+      }
+      return {
+        ok: true,
+        text,
+        handled: {
+          state: after,
+          actions: [{ action: "played", data: { square } }, shown(after)],
+        },
+      };
+    },
+  },
+];

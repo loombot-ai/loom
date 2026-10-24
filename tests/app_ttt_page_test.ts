@@ -22,10 +22,10 @@
 // the parameters: a page that goes back to a socket fails here rather than on somebody's phone.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
-  action,
   event,
   type Game,
   newGame,
+  tools,
 } from "../loom/library/building-a-loom-app/example-ttt/rules.ts";
 
 const LIB = new URL("../loom/library/building-a-loom-app/example-ttt/", import.meta.url);
@@ -311,13 +311,17 @@ async function runPage() {
       await settle();
     },
     /**
-     * THE AGENT'S MOVE, through the door `tools.<app>.send` uses: `action()` folds it into the position and
-     * the app's server PUSHES the frames it produced. A push is not a request's answer, so the page is not
-     * handed it — the panel says "changed" and the page re-reads, which is what `changed()` above does.
+     * THE AGENT'S MOVE, through the door the app DECLARES: the `move` tool, which is what
+     * `workers.<app>.move` calls. A legal answer commits like the page's own click and the server PUSHES
+     * the frames it produced. A push is not a request's answer, so the page is not handed it — the panel
+     * says "changed" and the page re-reads, which is what `changed()` above does. A refusal is the TOOL'S
+     * error: `run` answers it and this fake changes nothing, exactly as the dispatcher would.
      */
     agentMove(square: unknown): void {
-      const out = action("move", { square }, app.state) as Handled | undefined;
-      if (out?.state) app.state = out.state;
+      const tool = tools.find((t) => t.name === "move");
+      assert(tool, "the rules must declare a move tool");
+      const out = tool.run({ square }, app.state);
+      if (out.ok && out.handled?.state) app.state = out.handled.state;
     },
     /** Everything the page asked for, by event name — the order is part of what is asserted. */
     askedFor: () => app.asked.map((r) => r.event),
@@ -463,14 +467,18 @@ Deno.test("the page: the opponent's move appears, and it arrives as a re-read", 
   assertEquals(app.decisions, 1, "the agent's own move wakes nobody: it was already asked");
 });
 
-Deno.test("the page: an agent's ILLEGAL move is never drawn, is SAID, and is asked again — bounded", async () => {
+Deno.test("the page: an agent's ILLEGAL move is the TOOL'S error, and this page is never told", async () => {
   const p = await runPage();
   await p.connect();
   p.click("B2");
   await settle();
 
-  // THE AGENT PLAYS A SQUARE IT CANNOT HAVE. `rules.action` refuses it, the position does not move, and the
-  // page is never handed the refusal frame — it is a push. What it gets is the re-read.
+  // THE AGENT PLAYS A SQUARE IT CANNOT HAVE. The refusal is the `move` TOOL'S error, returned to the agent
+  // inside the call it made; nothing is pushed, no state changes, and this page — which asked once and is
+  // waiting — hears nothing at all. The brief that promised a refusal frame was the lie card
+  // t20261024-055432-1aeb exists to fix; a page that re-asked on it would spend a turn boundary per bad
+  // move, and the agent is already correcting itself in its own turn. MUTANT: a tool error that also
+  // pushed a frame shows up here as a re-read carrying a note.
   p.agentMove("B2");
   await p.changed();
   assertEquals(
@@ -479,13 +487,25 @@ Deno.test("the page: an agent's ILLEGAL move is never drawn, is SAID, and is ask
     "an illegal stone must never reach the board",
   );
   assertEquals(p.cells()[4], "X", "the position is exactly what it was");
-  assertEquals(p.note(), "the agent's move was refused \u2014 asking again");
-  assertEquals(p.askedFor().at(-1), "opponent", "and the refusal IS a reason to ask again");
+  assertEquals(
+    p.note(),
+    "",
+    "the page is not told: the refusal went back to the agent that made the call",
+  );
+  assertEquals(app.decisions, 1, "an error result is a return value, not a notification");
+  assertEquals(p.askedFor().at(-1), "hello", "and no second question was spent on it");
 
-  // BOUNDED: two silent retries, then the page stops and says who is stuck — an unbounded loop would spend a
-  // turn boundary per attempt for as long as a model kept answering with a taken square.
+  // THE GUARD THE PAGE STILL HOLDS is for an answer accepted WITHOUT the turn moving — a rules bug, never a
+  // bad move, since a refused tool call changes no state. There is no door to it through the tool, so the
+  // test makes the shape directly: the state's own count moves, the turn does not. Bounded: two silent
+  // retries, then the page stops and says who is stuck — an unbounded loop would spend a turn boundary per
+  // attempt for as long as the bug kept producing answers.
+  app.state = { ...app.state, asked: app.state.asked + 1 };
+  await p.changed();
+  assertEquals(p.note(), "the agent's move was refused \u2014 asking again");
+  assertEquals(p.askedFor().at(-1), "opponent", "and THAT is a reason to ask again");
   for (let i = 0; i < 2; i++) {
-    p.agentMove("B2");
+    app.state = { ...app.state, asked: app.state.asked + 1 };
     await p.changed();
   }
   assertEquals(
@@ -493,8 +513,8 @@ Deno.test("the page: an agent's ILLEGAL move is never drawn, is SAID, and is ask
     "the agent's moves are being refused \u2014 3 in a row. Start a new game.",
   );
   // A RE-READ IS NOT AN ASK: the state still has to be read (anything could have changed), and what must not
-  // happen is another question to the agent. Both shapes are checked, because they fail differently — the
-  // agent answering AGAIN (a fourth refusal) and a change that is not the agent's answer at all, which is a
+  // happen is another question to the agent. Both shapes are checked, because they fail differently — a
+  // further bump (a fourth "refusal") and a change that is not the agent's answer at all, which is a
   // "changed" the panel sends for its own reasons.
   const asks = p.askedFor().filter((e) => e === "opponent").length;
   await p.changed();
@@ -503,7 +523,7 @@ Deno.test("the page: an agent's ILLEGAL move is never drawn, is SAID, and is ask
     asks,
     "a change that is not the agent's answer must not re-ask a page that has given up",
   );
-  p.agentMove("B2");
+  app.state = { ...app.state, asked: app.state.asked + 1 };
   await p.changed();
   assertEquals(
     p.askedFor().filter((e) => e === "opponent").length,

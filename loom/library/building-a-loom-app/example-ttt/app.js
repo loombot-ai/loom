@@ -106,36 +106,42 @@ const send = (event, data = {}) => {
 
 // ── the page's own bookkeeping ────────────────────────────────────────────────────────────────────────
 /**
- * How many times in a row the agent has answered with a move the rules refused.
+ * How many times in a row the agent has answered and the position is STILL its move.
  *
  * Re-asking is the PAGE's business, not a game rule: the rules cannot pick a square, so there is nothing
  * mechanical to fall back on, and an unbounded retry loop would spend a turn boundary per attempt for as
  * long as a confused model kept it up. Two silent retries, then the page stops and says so — which is
  * honest about who is stuck.
+ *
+ * Since 2026-10-24 a REFUSED move cannot bring it here: the agent answers through its own `move` tool,
+ * whose error goes back to the agent alone — no state changes, so no re-read follows and nothing below
+ * sees the refusal at all. What this counts is the one shape that can still mean it: a rule that accepted
+ * an answer without advancing the turn, which is a rules bug rather than a bad move.
  */
 let rejected = 0;
 const RETRIES = 2;
 /**
  * The state's own `asked` count at the moment this page put the question, or -1 for "never asked".
  *
- * THIS IS HOW THE PAGE LEARNS THAT THE AGENT'S MOVE WAS REFUSED, and it is worth reading twice, because it
- * replaces a frame. `rules.ts` counts every question it is given in `asked`, and a move that lands ADVANCES
- * THE TURN — so "the agent answered and it is still the agent's turn" can only mean its move was refused.
- * The refusal's own words (`illegal`, with the square and the reason) used to arrive as a pushed frame;
- * a page with no socket never sees a push, so what it gets is the re-read that follows and this arithmetic
- * over the state. The reason still reaches the AGENT: it is in the state the next ask carries.
+ * `rules.ts` counts a DECISION in `asked` when it LANDS (the `move` tool commits it), and a move that
+ * lands ADVANCES THE TURN — so "the agent answered and it is still the agent's turn" is the shape above.
+ * An illegal call never moves the count at all: it is the tool's error, the agent's to correct in its
+ * own turn, and this page is not told it happened.
  */
 let askedFrom = -1;
 /** Whether a question is out and the agent has not answered it yet. */
 let askPending = false;
-/** Whether this page has stopped asking, because the agent's last RETRIES+1 answers were all refused. */
+/**
+ * Whether this page has stopped asking — the guard above ran out. A REFUSED move cannot reach it (the
+ * tool's error goes to the agent alone); only an answer accepted without the turn moving can.
+ */
 let gaveUp = false;
 
 // ── draw ─────────────────────────────────────────────────────────────────────────────────────────────
 // One renderer, fed ONLY by the state the rules send. A click draws nothing: the board on screen is always
-// the board the rules hold, which is what makes an illegal position impossible to render — including one
-// the agent proposed, since an illegal `move` reaches the channel before the rules refuse it and must not
-// be drawn on the way past.
+// the board the rules hold, which is what makes an illegal position impossible to render. The agent's
+// side cannot dirty it either since 2026-10-24: its `move` is a TOOL, refused inside the call, and a
+// refused call never reaches this page or the channel at all.
 function draw(s) {
   const board = el("board");
   // ONE NUMBER, and the CSS owns the geometry: the board is --n equal columns, each cell is square by
@@ -199,7 +205,8 @@ el("quit").onclick = () => send("quit");
  *
  * `askedFrom` is what makes this arithmetic rather than a guess (see the note where it is declared): a
  * move that lands advances the turn, so a state that is still the agent's after it has answered means the
- * move was refused, and the page may ask again — bounded, because each ask is a turn boundary.
+ * answer was accepted without the turn moving — a rules bug, not a bad move — and the page may ask again,
+ * bounded, because each ask is a turn boundary.
  */
 function fold(s) {
   // `s.over` is the end of the game, and a finished game is nobody's move.
@@ -265,12 +272,13 @@ function askOpponent(s) {
 /**
  * EVERY ANSWER THIS PAGE CAN GET, whether it asked or a click did.
  *
- * WHAT IS NOT HERE IS AS MUCH OF THE LESSON AS WHAT IS. There is no `played` or `illegal` case: those are
- * what the app PUSHES when it folds the agent's answer, a push is not a request's answer, and a page with
- * no socket is never handed one — the re-read that follows is, and `fold` above reads the refusal out of
- * the state it carries. There is no `player_left` frame to wait for either except the answer to this
- * page's own `quit`: an app that stops is a request that FAILS, and "the channel" below is where that is
- * said.
+ * WHAT IS NOT HERE IS AS MUCH OF THE LESSON AS WHAT IS. There is no `played` case: that is what the app
+ * PUSHES when the agent's `move` tool lands, a push is not a request's answer, and a page with no socket
+ * is never handed one — the re-read that follows is, and `fold` above reads what it needs out of the
+ * state it carries. And there is no `illegal` case because there is no `illegal` action anywhere any more:
+ * an illegal move is the TOOL'S error, returned to the agent that made the call, and this page is never
+ * told it happened. There is no `player_left` frame to wait for either except the answer to this page's
+ * own `quit`: an app that stops is a request that FAILS, and "the channel" below is where that is said.
  */
 function handle(action, data = {}) {
   switch (action) {
