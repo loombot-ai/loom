@@ -1149,7 +1149,14 @@ function panelRow(w, here) {
   // address; through the relay it is the relay own (sessionAddress), because /a/<id> is not an address
   // that edge serves - and the edge takes the click rather than letting the browser navigate.
   var href = platform.sessionAddress(w.id);
-  a.href = href;
+  // A ROW THE MACHINE SENT WITH NO ID HAS NO ADDRESS (card t20261024-034422-d92f), and this is where a string
+  // stops being a destination. It has to stop HERE rather than with an empty `href`: `a.href = ""` is a link
+  // to THIS page, so pressing the row would reload the session the reader is already on, and the address the
+  // platform used to mint for a missing id (`/s/undefined` at the edge, `/a/undefined` on the machine) is a
+  // real page about nothing. WITH NO `href` ATTRIBUTE THE ANCHOR IS NOT A LINK: the row keeps its name, its
+  // dot and its activity, and a press on it is answered by the document's own handler instead of becoming a
+  // navigation (`conversation.js`).
+  if (href !== "") a.href = href;
   var top = document.createElement("div");
   top.className = "top";
   var name = document.createElement("span");
@@ -1201,7 +1208,8 @@ function panelRow(w, here) {
   // reader should see one link per row, not two.
   var fill = document.createElement("a");
   fill.className = "fill";
-  fill.href = href;
+  // THE SAME DESTINATION AS THE ANCHOR ABOVE, and the same refusal: a row with no address has no second link.
+  if (href !== "") fill.href = href;
   fill.setAttribute("tabindex", "-1");
   fill.setAttribute("aria-hidden", "true");
   acts.appendChild(fill);

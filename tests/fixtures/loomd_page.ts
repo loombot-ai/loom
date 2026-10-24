@@ -361,6 +361,13 @@ export interface PageReads {
   base: string;
   /** The URL the panel puts an app in a frame at — `appUrl`, conversation.js. */
   appUrl: (id: string) => string;
+  /**
+   * THE IN-PAGE SWITCH ITSELF (`switchTo`, conversation.js), for the one case a press cannot reach: an id
+   * that names no address at all. A row with no `href` is not a link, so no click can hand the page an id
+   * like `undefined`; the function is what such a switch IS, and a test of its refusal has to call it
+   * (card t20261024-034422-d92f).
+   */
+  switchTo: (id: unknown, push?: boolean) => void;
 }
 
 /**
@@ -371,7 +378,7 @@ export interface PageReads {
  * rather than read them off the DOM, where they show up only as consequences.
  */
 const READS =
-  "\n; return { here: HERE, onSettings: provOnSettings, base: contentBase, appUrl: appUrl };";
+  "\n; return { here: HERE, onSettings: provOnSettings, base: contentBase, appUrl: appUrl, switchTo };";
 
 /** The object URL sequence, module-wide: see `createObjectURL` in runPage. */
 let urlCount = 0;

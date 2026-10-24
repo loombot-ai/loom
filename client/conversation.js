@@ -2518,9 +2518,20 @@ function sessionAt(path) {
   return isSession ? decodeURIComponent(p.slice(3)) : "new";
 }
 
-/** THE ADDRESS A SESSION HAS ON THIS HOME, and the picker's own on the picker. */
+/**
+ * THE ADDRESS A SESSION HAS ON THIS HOME, and the picker's own on the picker -- or NULL when the id names no
+ * session at all (card t20261024-034422-d92f).
+ *
+ * `platform.sessionAddress` answers the empty string for an id that is not one, and the empty string is not
+ * something to hand `history.pushState`: a relative "" is THIS page, so the history would grow an entry that
+ * moved nothing, and the page would look as if it had gone somewhere. The caller's question is "is there an
+ * address at all", and null is that answer. This is the guard the SWITCH is behind: a row the machine sent
+ * without an id, or a path like `/a/`, reaches `switchTo` with nothing to address.
+ */
 function addressFor(id) {
-  return id === "new" ? platform.appAddress(deviceMount()) : platform.sessionAddress(id);
+  if (id === "new") return platform.appAddress(deviceMount());
+  var address = platform.sessionAddress(id);
+  return typeof address === "string" && address !== "" ? address : null;
 }
 
 /**
@@ -2574,6 +2585,20 @@ function resetConversation() {
  */
 function switchTo(id, push) {
   if (id === HERE) return;
+  // NOTHING TO SWITCH TO IS NOT A SWITCH (card t20261024-034422-d92f). `id` comes off a path or a row, and
+  // both can name nothing: `sessionAt` answers the empty string for `/a/`, and a row the machine sent without
+  // an id has no address to ask for. Before this, such an id reached `sessionAddress`, which spelled it
+  // `/a/undefined` - an address the machine serves as a page about a session that does not exist.
+  //
+  // SAID, NOT THROWN, and this is why the refusal is a VALUE: `switchTo` runs inside a click handler, where an
+  // exception is a press that does nothing and says nothing. A page that cannot move says so under the
+  // composer and stays exactly where it is - a half-move (new transcript, old address) is worse than a page
+  // that only looks unmoved.
+  var moving = addressFor(id);
+  if (moving === null) {
+    say("that session has no address, so there is no page to open");
+    return;
+  }
   // THE OUTGOING SESSION'S DRAFT IS PUT AWAY BEFORE `HERE` MOVES, because the slot is keyed by it.
   saveDraft();
   // THE ARRIVING SESSION'S APP IS READ HERE, WHILE `HERE` IS STILL THE SESSION BEING LEFT, and held in a
@@ -2588,11 +2613,11 @@ function switchTo(id, push) {
   // 1. THE ADDRESS.
   if (push !== false) {
     try {
-      history.pushState({ loomSession: id }, "", addressFor(id));
+      history.pushState({ loomSession: id }, "", moving);
     } catch {
       // A browser that refuses the push (a sandboxed frame) still gets the switch: what it loses is the
       // address, and a half-move -- new transcript, old address -- is worse than a page that only looks moved.
-      location.href = addressFor(id);
+      location.href = moving;
       return;
     }
   }
@@ -2661,7 +2686,21 @@ document.addEventListener("click", function (e) {
   // press was 1,200 ms - the same destination, two prices, decided by how you got there.
   var a = e.target && e.target.closest ? e.target.closest("#wslist a, a.open") : null;
   if (!a) return;
-  var path = new URL(a.getAttribute("href"), location.href).pathname;
+  // A ROW WITH NO ADDRESS IS NOT A NAVIGATION, AND `null` IS NOT AN ADDRESS (card t20261024-034422-d92f).
+  // `panelRow` leaves the `href` off a row the machine sent with no id, and `new URL(null, location.href)` is
+  // the path `/null` - an id nothing has, reached by pressing a row that names nothing. So the press is
+  // answered HERE, in the one place that turns a link into an id: said, and not followed. It is the same
+  // sentence `switchTo` gives an id it cannot address, because it is the same fact.
+  var href = a.getAttribute("href");
+  if (typeof href !== "string" || href === "") {
+    e.preventDefault();
+    // ON A PHONE THE LIST IS OVER THE COMPOSER, which is where the sentence is: close it so the answer to the
+    // press is what the reader sees, exactly as a switch does.
+    if (onPhone()) setDrawer(false);
+    say("that session has no address, so there is no page to open");
+    return;
+  }
+  var path = new URL(href, location.href).pathname;
   // THE SETTINGS DOOR IS ALSO `a.open` AND IS NOT OURS: it opens the sheet inside panel.js, and this document
   // already IS the settings page (one document since 2026-10-23). Taking it here would push an address that
   // never loads and lose the sheet.
