@@ -929,8 +929,62 @@ const sigs = [];
 // The seq of the last handback of unsent words this page put in the draft, so a frame repeating it (the
 // acknowledgement has not landed yet) does not paste them twice.
 let tookUnsent;
+// **A STATE FRAME CAN ARRIVE DEFLATED, AND ONLY EVER BECAUSE THIS PAGE SAID IT COULD READ ONE** (2026-10-24,
+// card `f41b`). The machine sends JSON to every peer that did not say so, which is what lets this page and a
+// loomd a generation behind it meet: the announcement is the hello this page already sends on every open
+// (`watch`, `onOpen`), and an old machine reads that frame for the one word it knows and ignores the rest.
+//
+// The decode is a THIRD shape of the same frame, not a second path: a binary message used to mean only the app
+// carriage, and now it also means "this state frame is gzipped".
+const CAN_INFLATE = typeof DecompressionStream === "function";
+// DECODED IN ORDER, ONE AT A TIME. Inflating two frames concurrently lets the later one finish first, and a page
+// that draws an older state last shows the wrong conversation until something else changes - the one failure a
+// full-state frame cannot recover from on its own.
+let inflating = Promise.resolve();
 function onFrame(ev) {
-  const msg = JSON.parse(ev.data);
+  const data = ev.data;
+  if (typeof data === "string") {
+    frameText(data);
+    return;
+  }
+  inflating = inflating.then(() =>
+    inflateFrame(data).then((text) => {
+      try {
+        frameText(text);
+      } catch (e) {
+        failedFrame(e);
+      }
+    })
+  ).catch(failedFrame);
+}
+
+/**
+ * WHAT A BINARY FRAME SAYS, as text: gzip in, JSON out (`loomd/compress.ts` `gzipText`).
+ *
+ * A Blob, an ArrayBuffer and a typed array are all possible and which one arrives is not this page's decision:
+ * the browser's own WebSocket hands over a Blob by default, and so does the relay's page socket
+ * (`relay/peer_ws.ts`) unless it was told otherwise. One `Blob` covers all three, and its stream is what the
+ * decoder wants anyway.
+ */
+async function inflateFrame(data) {
+  const bytes = data instanceof Blob ? data : new Blob([data]);
+  return await new Response(bytes.stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+
+/**
+ * A FRAME THIS PAGE COULD NOT READ IS SAID OUT LOUD, and this is the half of the card that is not about bytes:
+ * a corrupt payload used to be a page showing the previous state in silence, which reads exactly like a machine
+ * with nothing to say. The sentence goes where every other thing this page has to tell a person goes.
+ *
+ * It does NOT close the socket: the next frame is a whole state of its own, so one unreadable frame is one
+ * frame late rather than a dead page.
+ */
+function failedFrame(e) {
+  say("could not read a frame from the machine: " + (e && e.message ? e.message : e));
+}
+
+function frameText(data) {
+  const msg = JSON.parse(data);
   // **THE SERVER'S NUDGES, AND THEY ARE READ BEFORE ANYTHING ELSE** (2026-10-19, card t20261019-213042-a6d0).
   // An event carries nothing but its name, so what arrives here is "something changed, look": the list it
   // names is re-read from the server WHOLE, and nothing is ever patched out of a frame. An event this page
@@ -1386,7 +1440,10 @@ function onOpen() {
   // in that socket's own handler), which is what keeps every other reader of this socket — a test, a client
   // that predates this — seeing exactly the frames it saw before. Asking twice is harmless: a socket is in
   // the set once, and the answer to `watch` is nothing at all; the two reads below are the answer.
-  wsSend({ type: "watch" });
+  // AND, IN THE SAME FRAME, WHETHER THIS PAGE CAN INFLATE A STATE FRAME (2026-10-24, card `f41b`). The field
+  // is present only when the answer is yes, so its absence is what an old machine - and an old page - mean by
+  // "no": nothing here has to be read by a server that predates it.
+  wsSend(CAN_INFLATE ? { type: "watch", inflate: true } : { type: "watch" });
   while (pending.length) ws.send(pending.shift());
   // **THE FIRST MESSAGE OF THIS SESSION, IF THE PICKER HANDED ONE OVER** (2026-10-22, card
   // t20261022-043219-09eb): the record is read and removed here, everything queued before the link came up has

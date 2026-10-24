@@ -25,6 +25,70 @@ import {
 import { drawnCount, HOLD, SCOPE, withServer } from "./fixtures/loomd_registry.ts";
 import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
+/**
+ * A STATE FRAME THAT ARRIVES COMPRESSED IS DRAWN, AND ONE THAT WILL NOT INFLATE IS SAID (2026-10-24, card
+ * `f41b`).
+ *
+ * THE PAGE ANNOUNCES THE CAPABILITY AND THE MACHINE ACTS ON IT, which is the whole reason a binary frame can
+ * reach this socket: `onOpen` sends `{type:"watch", inflate:true}`, so a loomd that predates the field reads
+ * the frame it always read and answers JSON, and an old PAGE never sends the field at all. Both are checked
+ * here - the announcement on the first open, and the decode behind it.
+ *
+ * MUTANT: drop the `inflate` field from the `watch` frame. Then no loomd ever compresses, and the first
+ * assertion below fails on the wire.
+ * MUTANT: let `onFrame` `JSON.parse(String(ev.data))` a Blob. `[object Blob]` is not JSON, the throw lands in a
+ * promise nobody sees, and the page draws nothing while saying nothing.
+ */
+Deno.test("conversation: a compressed state frame is drawn, and a payload that will not inflate is SAID", async () => {
+  const gzip = async (text: string) =>
+    new Uint8Array(
+      await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip")))
+        .arrayBuffer(),
+    );
+  const page = runPage({ here: "api" });
+  // THE ANNOUNCEMENT: this page can inflate, and it says so in the frame it already sends on every open
+  // (`onOpen`, fired here the way a socket that came up fires it).
+  page.openSocket();
+  assertEquals(
+    page.sent.some((frame) => frame.includes('"inflate":true')),
+    true,
+    "the page's own hello carries the capability: " + JSON.stringify(page.sent),
+  );
+
+  const frame = {
+    type: "state",
+    items: [
+      { kind: "you", blocks: [{ kind: "text", text: "first-thing-I-said" }] },
+      { kind: "agent", blocks: [{ kind: "text", text: "GZIPPED-REPLY" }] },
+    ],
+    queued: [],
+    busy: false,
+  };
+  page.deliverBytes(await gzip(JSON.stringify(frame)));
+  await until(
+    "the compressed frame to be drawn",
+    () => textOf(page.log).includes("GZIPPED-REPLY"),
+    () => "the log says: " + textOf(page.log),
+    5000,
+  );
+  assertEquals(page.log.children.length, 2, "both items, exactly as the JSON frame draws them");
+
+  // AND A CORRUPT PAYLOAD IS SAID RATHER THAN SWALLOWED: the page would otherwise keep showing the state
+  // before it, which reads exactly like a machine with nothing to say.
+  page.deliverBytes(new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00]));
+  await until(
+    "the page to say it could not read the frame",
+    () => page.nodes.composermsg.textContent.includes("could not read a frame"),
+    () => "the composer says: " + JSON.stringify(page.nodes.composermsg.textContent),
+    5000,
+  );
+  assertEquals(
+    textOf(page.log).includes("GZIPPED-REPLY"),
+    true,
+    "and it keeps drawing what it had",
+  );
+});
+
 Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves into the log at the drain", async () => {
   // THE BUG: a message sent while the root was mid-turn went into its input queue and joined the transcript
   // only at the next turn boundary. The frame was a function of the transcript alone, so for the whole

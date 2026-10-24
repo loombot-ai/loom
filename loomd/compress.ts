@@ -140,6 +140,27 @@ export async function compressResponse(req: Request, res: Response): Promise<Res
 }
 
 /**
+/**
+ * ONE STRING, GZIPPED, AS BYTES — for the one caller that is not a Response: a state frame on a page's own
+ * socket (`routes.ts` `startCompress`, card `f41b`).
+ *
+ * IT IS HERE RATHER THAN THERE because this file is where gzip is decided, and the numbers above are the
+ * reason a socket frame is worth the same treatment: a real 294-item conversation's state frame was 112,223 bytes
+ * and became 39,829 gzipped — 35.5% kept, measured 2026-10-24 by a rig that also took the 154,711 -> 51,722 the
+ * card quotes — and a streamed reply pushes up to forty of those frames in ten seconds. Below
+ * `COMPRESS_MIN_BYTES` a caller has no reason to ask, and none does: a frame is a whole conversation's state.
+ *
+ * NOTHING HERE DECIDES WHETHER THE PEER CAN READ IT. That decision is the announcement ('routes.ts' `inflate`):
+ * a page that never said it can inflate is never sent one of these, because the edge's page and this machine
+ * skew by design.
+ */
+export async function gzipText(text: string): Promise<Uint8Array> {
+  const bytes = new TextEncoder().encode(text);
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/**
  * 'vary: accept-encoding', added to whatever the answer already varies by.
  *
  * '*' already says everything, so nothing is added to it; a list is APPENDED to rather than replaced,

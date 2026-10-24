@@ -347,7 +347,8 @@ export interface ClickEv {
 }
 
 export interface Sockish {
-  onmessage?: (e: { data: string }) => void;
+  /** A message's `data` is a STRING for JSON and a BLOB for a frame the machine compressed (`deliverBytes`). */
+  onmessage?: (e: { data: string | Blob }) => void;
 }
 
 /** What the page read out of the address it was served at, appended to the bundle as `READS`. */
@@ -458,6 +459,8 @@ export function runPage(
   log: El;
   nodes: Record<string, El>;
   deliver: (payload: unknown) => void;
+  /** The same socket delivering BINARY — a compressed frame — as a Blob, which is what both homes use. */
+  deliverBytes: (bytes: Uint8Array) => void;
   sent: string[];
   body: { dataset: Record<string, string>; scrollHeight: number };
   store: Map<string, string>;
@@ -728,7 +731,7 @@ export function runPage(
      * page's own onclose, so the failure names a socket's URL rather than anything the test was about.
      */
     url: string;
-    onmessage?: (e: { data: string }) => void;
+    onmessage?: (e: { data: string | Blob }) => void;
     onclose?: (e: { code: number }) => void;
     onopen?: () => void;
     constructor(url: string) {
@@ -943,6 +946,14 @@ export function runPage(
       for (const [t, fn] of winListeners) if (t === type) fn(e);
     },
     deliver: (payload: unknown) => sock.onmessage?.({ data: JSON.stringify(payload) }),
+    /**
+     * THE SAME SOCKET, DELIVERING BYTES — a state frame the machine compressed (card `f41b`), which the page
+     * unwinds in `onFrame`'s binary half. A `Blob`, because that is what BOTH homes hand over by default: the
+     * browser's own WebSocket, and the relay's page socket (`relay/peer_ws.ts`, whose `binaryType` is "blob").
+     * Handing over a string here would test the branch that was already covered and say nothing about this one.
+     */
+    deliverBytes: (bytes: Uint8Array) =>
+      sock.onmessage?.({ data: new Blob([bytes.buffer as ArrayBuffer]) }),
     /** The bodies of every `POST /apis/sessions` this load sent — what the picker asked the machine for. */
     starts,
     reads,
