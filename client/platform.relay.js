@@ -263,9 +263,14 @@ export async function renew() {
     return { ok: false, why: "this browser is not bound to that machine any more" };
   }
   if (!needsRenewal(held, Date.now())) {
-    // THE CREDENTIAL IS FINE, SO WHAT FAILED IS THE LEASE. Asking for a new one is a page reload away, and
-    // pretending a renewal happened would hide the difference between "expired" and "this tab lost it".
-    return { ok: false, why: "this session ended; reload the page to start a new one" };
+    // THE CREDENTIAL IS FINE, SO WHAT FAILED IS THE DIAL - and what this page can NOT conclude from that is
+    // that the session ended. The relay refuses a bad lease, an expired one, a path outside the client class
+    // and a device mismatch with THE SAME BYTES, on purpose, so no prober can ask which half was wrong - which
+    // means a refused dial carries no fact about the session at all. It SAID "this session ended" while the
+    // session was alive and every sub-agent in it was running (Xiaohu, 2026-10-24, from the phone); a reload
+    // rejoined it. The only word this page may trust for "ended" is the relay's own close - a 1008 with the
+    // session's reason on it - and a refused handshake is not that word. So say what is known and what to do:
+    return { ok: false, why: "the relay refused this page; reload to rejoin the session" };
   }
   try {
     const next = await renewCredential({
