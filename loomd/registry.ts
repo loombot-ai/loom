@@ -1616,20 +1616,85 @@ export class Registry {
    * agent's file — `close()` clears the session first — so the only writer is another loom, and its
    * next append fixes it.
    */
-  private diskItems(id: string): WebItem[] {
+  /**
+   * THE CHEAP KEY THAT SAYS "NOTHING CHANGED" — what `routes.ts` asks before it projects a frame at all
+   * (2026-10-24, card `a1e2`).
+   *
+   * WHY THIS EXISTS. `pushFrame` projects the whole conversation, and the push loop ran that four times a
+   * second for every open socket and then compared the result with the frame it had already sent. So a page with
+   * 294 items paid for a full projection of all 294, four times a second, for as long as it was open, whether
+   * anything had changed or not. This answers the same question for the price of a few field reads.
+   *
+   * WHAT MAKES IT RIGHT, and each part is a way a frame could otherwise go stale:
+   *
+   *  - THE TRANSCRIPT'S LENGTH is the append: every message reaches this array through one `push`, and no
+   *    append is invisible to it. The projection is a pure function of the array, so a change to it is a change
+   *    to the frame and nothing else can be.
+   *  - THE TWO COUNTERS ARE THE CHANGES AN APPEND CANNOT EXPRESS: a compaction replaces the older part of the
+   *    conversation with a summary and a quarantine replaces one block with a placeholder, so both edit messages
+   *    that are already there — and a transcript can come out of a compaction LONGER than it went in (see
+   *    `compactions` in `loom/worker/agent.ts`).
+   *  - THE NOTICES' FILE IDENTITY, because a notice is drawn among these items and a refused turn writes one
+   *    with the conversation untouched. It is the same `noticeKey` the projection memoises on.
+   *  - THE MOUNTED SERVERS, because a conversation with nothing in it is drawn as the greeting, and the greeting
+   *    names them (`welcomeItem`). A join of a handful of short names.
+   *
+   * "" MEANS NOTHING IS CACHED, and it is answered for the one case where caching would cost more than it saves:
+   * a transcript holding no more than its system prompt projects to a single greeting item, so a session with no
+   * previous frame is the CHEAP case rather than the expensive one. It is also what a session this registry does
+   * not hold answers, and what a closed session whose file has gone answers.
+   *
+   * A CLOSED SESSION IS THE SAME QUESTION over the source `diskItems` already memoises — the file — so it
+   * answers the same `diskKey` and the rule has one spelling.
+   */
+  frameKey(id: string): string {
     const sess = this.sessions.get(id);
-    if (!sess) return [];
+    if (!sess) return "";
+    const s = sess.agent;
+    // NOTHING IS RUNNING, so the conversation IS the file and the file's identity is the whole key.
+    if (!s) {
+      const key = this.diskKey(sess);
+      return key === "" ? "" : "closed|" + key;
+    }
+    const root = s.rollout.root;
+    const transcript = root?.transcript ?? [];
+    if (transcript.length <= 1) return "";
+    return [
+      transcript.length,
+      root?.compactions ?? 0,
+      root?.quarantines ?? 0,
+      s.mountedServers.join(","),
+      this.noticeKey(sess),
+    ].join("|");
+  }
+
+  /**
+   * A CONVERSATION FILE'S IDENTITY — path, mtime and size — plus the notices beside it.
+   *
+   * The key `diskItems` memoises on and the key a closed session's frame is held under, so a projection and a
+   * frame cannot disagree about what "the same file" means. "" when the file is not there, which both callers
+   * read as "nothing to project".
+   */
+  private diskKey(sess: Session): string {
     const file = this.conversationFile(sess);
-    let key: string;
     try {
       const st = Deno.statSync(file);
       // THE NOTICES FILE IS PART OF THE KEY: they are drawn among these items, so a new notice with the
       // conversation unchanged — which is exactly what a refused turn is — has to invalidate this.
-      key = `${st.mtime?.getTime() ?? 0}:${st.size}|${this.noticeKey(sess)}`;
+      return `${file}:${st.mtime?.getTime() ?? 0}:${st.size}|${this.noticeKey(sess)}`;
     } catch {
-      // Vanished between the resolve and the stat — deleted under us, which is not an error here.
-      return [];
+      return "";
     }
+  }
+
+  private diskItems(id: string): WebItem[] {
+    const sess = this.sessions.get(id);
+    if (!sess) return [];
+    const file = this.conversationFile(sess);
+    // THE SAME KEY `frameKey` HOLDS A CLOSED SESSION'S FRAME UNDER, so the memo and the frame cannot disagree
+    // about what "the same file" means. "" is a file that has gone, which is not an error here.
+    const key = this.diskKey(sess);
+    if (key === "") return [];
     const hit = this.diskProjection.get(id);
     if (hit && hit.file === file && hit.key === key) return hit.items;
     let items: WebItem[];

@@ -20,7 +20,7 @@ import { ASSET_PREFIX, assetResponse, servedPage } from "./page_assets.ts";
 import { themeResponse } from "../shared/theme.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 // ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
-import { compressResponse } from "./compress.ts";
+import { compressResponse, gzipText } from "./compress.ts";
 
 import { readSnapshot } from "../loom/shown.ts";
 import {
@@ -975,6 +975,24 @@ export function serveRegistry(
   const sent = new Map<WebSocket, string>();
 
   /**
+   * THE FRAME EACH SESSION IS DRAWN FROM, AND THE PEERS THAT CAN INFLATE ONE (2026-10-24, cards `a1e2` and
+   * `f41b`). Both are the socket side of one function — the frame — so they live beside `sent`, which is the
+   * per-socket half of it.
+   *
+   * `held` is keyed by SESSION and not by socket, and that is the whole of `a1e2`: the frame is a function of
+   * the session (`pushFrame` takes an id and nothing else), so two tabs on one conversation were paying for
+   * two projections a tick to get one answer. `push` below carries the argument.
+   */
+  type Held = { key: string; frame: string; gz?: Uint8Array; compressing?: boolean };
+  const held = new Map<string, Held>();
+  /**
+   * THE PEERS THAT SAID THEY CAN INFLATE A FRAME, which is what makes `f41b` deployable at all: the edge's
+   * page and this machine SKEW BY DESIGN, so a compressed frame only ever goes to a peer that announced it
+   * can read one. Every other socket keeps getting JSON, byte for byte as before.
+   */
+  const inflate = new Set<WebSocket>();
+
+  /**
    * THE APP STRIP AS THE PAGE DRAWS IT, AND IT HAS TWO READERS (2026-10-19, card t20261019-213042-a6d0):
    * `GET /a/<id>/apps` below, which is the snapshot, and the per-page check in `pushClients`, which is what
    * keeps a strip up to date WITHOUT the page asking for it.
@@ -1139,6 +1157,24 @@ export function serveRegistry(
     }
   };
 
+  /**
+   * THE FRAME THIS LOOP SENDS, BUILT AGAIN ONLY WHEN THE KEY SAYS IT WOULD COME OUT DIFFERENT
+   * (2026-10-24, card `a1e2`).
+   *
+   * `pushFrame` projects the WHOLE conversation — `projectRich` over every message of it — and this loop
+   * used to do that four times a second for every open socket and only then compare the result with the last
+   * frame sent. The comparison was right; the work in front of it was not. A page with 294 items cost a full
+   * projection of 294 items, four times a second, for as long as it was open, whether the agent was working
+   * or idle. It is the one cost in this area that depends on neither the frame's size nor the transport: the
+   * relay never sees it, and no encoding would have touched it.
+   *
+   * SO THE PROJECTION IS CONDITIONAL AND THE SEND IS NOT. `registry.frameKey` is a handful of field reads, and
+   * a tick whose key has not moved sends the frame already in hand. THE FIRST PAINT NEEDS NO SPECIAL CASE and
+   * gets none: a socket that has just connected has nothing in `sent`, so it is never "nothing changed" — it
+   * takes the held frame on the very next tick, which is the same 250 ms it waited before. And the cheap case
+   * stays cheap: a session that projects to one greeting is not cached at all (`frameKey` says so by
+   * answering ""), so nothing here can hold a greeting that has gone stale.
+   */
   const push = () => {
     for (const [ws, id] of sockets) {
       if (ws.readyState !== WebSocket.OPEN) continue;
@@ -1148,9 +1184,9 @@ export function serveRegistry(
       // mid-append) made `registry.items` throw here, and loomd exited within 250ms of the file changing.
       // So the frame for one socket is built inside a try, the failure is SAID on stderr — once per socket
       // per distinct error, not four times a second — and the loop goes on to the next socket.
-      let frame: string;
+      let entry: Held;
       try {
-        frame = pushFrame(id);
+        entry = frameFor(id);
       } catch (e) {
         const why = `[loomd] cannot draw session ${id}: ${
           e instanceof Error ? e.message : String(e)
@@ -1159,13 +1195,118 @@ export function serveRegistry(
         sent.set(ws, why);
         continue;
       }
-      if (sent.get(ws) === frame) continue;
-      sent.set(ws, frame);
-      ws.send(frame);
+      owe(ws, id, entry);
+    }
+    // A SESSION THAT IS GONE TAKES ITS LAST FRAME WITH IT: an id deleted while a tab watched it would
+    // otherwise keep a 155 KB string alive for the life of the process, exactly as `sent` would.
+    if (held.size > registry.sessions.size) {
+      for (const id of held.keys()) if (!registry.sessions.has(id)) held.delete(id);
     }
   };
+  /**
+   * THE SEND ONE SOCKET IS OWED, which is the only part of a tick that is per socket: the frame is per
+   * SESSION, so two tabs on one conversation share one of them.
+   *
+   * A PEER THAT ANNOUNCED IT CAN INFLATE A FRAME (`watch`, below) GETS THE BYTES — and a frame whose bytes
+   * are not made yet is NOT sent as JSON instead: `startCompress` hands it over the moment they exist, which
+   * is a few milliseconds rather than a tick, so the page never sees one state twice.
+   */
+  const owe = (ws: WebSocket, id: string, entry: Held) => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (sent.get(ws) === entry.frame) return;
+    if (!inflate.has(ws)) {
+      sent.set(ws, entry.frame);
+      ws.send(entry.frame);
+      return;
+    }
+    if (entry.gz === undefined) {
+      startCompress(id, entry);
+      return;
+    }
+    sent.set(ws, entry.frame);
+    ws.send(entry.gz);
+  };
+  /**
+   * THE FRAME'S BYTES, MADE ONCE PER FRAME AND ONLY WHEN A PEER THAT WANTS THEM IS WATCHING.
+   *
+   * Never for a peer that did not ask: an old edge page must keep receiving JSON (`inflate` above). The
+   * measurement this is for: on a real 294-item conversation a state frame of 112,223 bytes became 39,829 — 35.5%
+   * kept, taken 2026-10-24 against 10ba320 — and because a streamed reply is up to forty frames in ten seconds,
+   * that is ~4.5 MB per turn becoming ~1.6 MB, on a phone's mobile data.
+   *
+   * IT SAVES NO REQUEST AND MUST NOT BE DESCRIBED AS IF IT DID: a state frame is one wire frame already (the
+   * cap is `MAX_PAYLOAD_BYTES` in `relay/protocol.ts`), and the 64 KiB `CHUNK_BYTES` beside it is an HTTP body
+   * being chunked, which is a different thing.
+   */
+  const startCompress = (id: string, entry: Held) => {
+    if (entry.gz !== undefined || entry.compressing) return;
+    entry.compressing = true;
+    gzipText(entry.frame).then(
+      (bytes) => {
+        entry.compressing = false;
+        entry.gz = bytes;
+        // A FRAME THAT CHANGED WHILE ITS BYTES WERE BEING MADE KEEPS ITS OWN ENTRY: this one is nobody's now,
+        // and sending it would put the page a frame behind what the next tick is about to hand it.
+        if (held.get(id) !== entry) return;
+        for (const [ws, wid] of sockets) if (wid === id) owe(ws, id, entry);
+      },
+      (e) => {
+        entry.compressing = false;
+        // SAID ONCE, AND THE FRAME GOES OUT AS TEXT RATHER THAN NOT AT ALL: a peer that can inflate can also
+        // read JSON, because what it announced is a capability and not a format.
+        console.error(
+          `[loomd] cannot compress session ${id}: ${e instanceof Error ? e.message : String(e)}`,
+        );
+        for (const [ws, wid] of sockets) {
+          if (wid !== id) continue;
+          // AND IT IS NO LONGER A COMPRESSED PEER, which is what keeps its frames IN ORDER: a compressed frame
+          // is decoded asynchronously on the page (`client/conversation.js`, one at a time) while JSON is read
+          // where it lands, so a page receiving both could draw an older state after a newer one. Dropping the
+          // capability makes the rest of this socket's life one kind of frame, and the announcement comes back
+          // with the next reconnect.
+          inflate.delete(ws);
+          if (sent.get(ws) === entry.frame) continue;
+          sent.set(ws, entry.frame);
+          ws.send(entry.frame);
+        }
+      },
+    );
+  };
+  /**
+   * The frame for one session: the held one while its key has not moved, a fresh build when it has.
+   *
+   * THE KEY IS MADE OF THE WHOLE FRAME AND ITS ORDER IS THE SAFETY. Everything but `items` is read first (`tail`
+   * below - a handful of field reads), then the transcript's identity, and only then the projection, so a frame
+   * is never filed under a key that already describes a NEWER state: a change landing in the gap makes the frame
+   * newer than its key, the next tick rebuilds it, and nobody sees anything wrong. Read the other way round -
+   * project, then key - a change in that gap would be filed under a key that describes it, and the page would
+   * sit on a frame it will never be given again.
+   *
+   * AND BOTH HALVES ARE IN THE KEY, which is not a detail: the first version of this keyed the projection alone,
+   * and a measurement caught it inside a minute. A message sent mid-turn queues, and the queued bubble, the
+   * status word and `busy` all change while the transcript does not - so that frame was dropped, and the page
+   * went straight from "nothing is happening" to the answer with the words it had just typed never drawn.
+   */
+  const frameFor = (id: string): Held => {
+    const tail = frameTail(id);
+    const content = registry.frameKey(id);
+    const key = content === "" ? "" : content + "|" + JSON.stringify(tail);
+    const at = held.get(id);
+    if (key !== "" && at !== undefined && at.key === key) return at;
+    const entry: Held = { key, frame: pushFrame(id, tail) };
+    held.set(id, entry);
+    return entry;
+  };
   /** The state frame for one session, as the socket watching it will receive it. */
-  const pushFrame = (id: string): string => {
+  const pushFrame = (id: string, tail: Record<string, unknown>): string =>
+    JSON.stringify({ type: "state", items: registry.items(id), ...tail });
+  /**
+   * EVERY FIELD OF THAT FRAME THAT IS NOT `items`, and it is a function of its own for one reason worth the
+   * split: together with the transcript's own key it makes the key a frame is held under (`frameFor` above), so
+   * a field added here is a field the cache watches and no state can change without the frame being rebuilt. One
+   * construction site, two readers.
+   */
+  const frameTail = (id: string): Record<string, unknown> => {
     const session = registry.sessions.get(id)?.agent;
     const stalled = registry.stalled(id);
     // THE MODEL THE WHOLE SESSION IS ON, one line for the agent card rather than one per agent: the choice is
@@ -1176,9 +1317,7 @@ export function serveRegistry(
     // `context` and `contextLimit` mirror what the CLI status row shows (`cli/status.ts`): the tokens the
     // LAST provider call paid for, against the window compaction fires inside. Read off the root's usage
     // rather than tracked here, so the two renderers cannot disagree about the same number.
-    return JSON.stringify({
-      type: "state",
-      items: registry.items(id),
+    return {
       queued: registry.queued(id),
       // Queued words of yours the agent will never read, its session having ended: the page puts them
       // back in the draft and acknowledges. Absent when there are none.
@@ -1219,7 +1358,7 @@ export function serveRegistry(
       // NOTHING DRAWS IT (Xiaohu, 2026-10-10: "4 refused" is not worth a place on the status bar, only on the
       // log, which has one line per refusal) - the field stays the number for whoever asks this process.
       ...(refusalCount() ? { refusals: refusalCount() } : {}),
-    });
+    };
   };
   // STOPPED WITH THE SERVER. It was never cleared, so a server that had shut down kept a timer projecting
   // for sockets that could no longer exist — and kept the PROCESS alive: measured, a script that served and
@@ -2573,6 +2712,9 @@ export function serveRegistry(
         sent.delete(socket);
         clients.delete(socket);
         clientSent.delete(socket);
+        // AND ITS CAPABILITY, which belongs to this socket the way all three do: a WebSocket is never reused,
+        // so a set holding a closed one would only ever grow.
+        inflate.delete(socket);
       };
       socket.onmessage = async (ev) => {
         try {
@@ -2591,6 +2733,13 @@ export function serveRegistry(
           if (msg.type === "watch") {
             clients.add(socket);
             clientSent.set(socket, clientProjection(id));
+            // AND IT MAY SAY, IN THAT SAME FRAME, THAT IT CAN INFLATE ONE (2026-10-24, card `f41b`).
+            // A FIELD ON A FRAME THAT ALREADY EXISTED rather than a new message type, for the reason `hold` is a
+            // field on `send`: an old loomd ignores what it does not read, so a page can roll out ahead of the
+            // machine it will meet, and the announcement cannot become an "unknown event" being answered
+            // instead of a request. `=== true` and nothing looser — a page that cannot inflate omits it and
+            // keeps receiving JSON, which is the one hard constraint the whole design is for.
+            if (msg.inflate === true) inflate.add(socket);
             return;
           }
           // BEFORE the open below: taking your words back into the draft is not talking to the agent, and
