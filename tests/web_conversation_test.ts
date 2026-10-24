@@ -1018,6 +1018,166 @@ Deno.test("web: a sessions frame carries its rows, so a status flip costs no rea
 });
 
 /**
+ * PRESSING A CLOSED ROW STARTS IT, AND THE WORD SAYS SO WHILE IT IS STARTING (card t20261024-035214-0959).
+ *
+ * THE SWITCH INSIDE THE DOCUMENT IS THE ONLY KIND THE RELAY HOME HAS (`switchTo`): no document loads, so
+ * nothing on that path reached `registry.open` and a closed row pressed on a phone started nothing at all —
+ * its conversation on screen, its row under the divider still saying `closed`. Measured on the page rather
+ * than argued: what the reader saw was a current row marked as `closed`, which reads as a broken page.
+ *
+ * SO THE PRESS ASKS THE MACHINE (`POST /a/<id>/open`), and this test is about the two halves of that:
+ *
+ *   ① A PRESS ON A CLOSED ROW ISSUES EXACTLY ONE CALL, and the row stops saying `closed` immediately rather
+ *     than at the next nudge — the word a reader is looking at while the start happens.
+ *   ② A PRESS ON A RUNNING ROW ISSUES NONE. Xiaohu's rule (2026-09-25) is that pressing a running agent must
+ *     not move its row; the route is idempotent anyway, and a page that does not ask cannot be wrong.
+ *   ③ THE ANSWER IS THE ROW, AND IT IS DRAWN: the session appears in the running group, above the divider,
+ *     with the server's own word — not the page's guess at what a start looks like.
+ *
+ * MUTANT: drop the `panelOpen(id)` call from `switchTo` — the first assertion (no call at all) fails, and the
+ * row keeps saying `closed`.
+ * MUTANT: move `panelOpening = id` after the request — the 'opening' word is never on screen while the reader
+ * waits, which is the only time it is worth anything.
+ * MUTANT: drop the `!arriving.running` guard in `panelOpen` — the second assertion (no call for a running
+ * row) fails.
+ */
+Deno.test("web: a press on a CLOSED row asks the machine to start it once, and a RUNNING one asks nothing", async () => {
+  const row = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    title,
+    last: "",
+    path: "/work/" + id,
+    created: Date.parse("2026-10-01T09:15:00Z"),
+    at: Date.parse("2026-10-01T10:00:00Z"),
+    turns: 2,
+    open: false,
+    status: "closed",
+    running: false,
+    ...extra,
+  });
+  const page = runPage({
+    here: "api",
+    // TWO CLOSED ROWS, not one: the word this card adds is for the row you PRESSED, and a page that said
+    // `opening` on every closed row would be a different (and wrong) claim that one row cannot expose.
+    workspaces: [
+      row("api", "the parser", { open: true, status: "idle", running: true, rev: 4 }),
+      row("notes", "the lexer", { rev: 3 }),
+      row("older", "the printer", { rev: 1 }),
+    ],
+    // THE MACHINE'S ANSWER to the open: the same row, now running. The rev is newer, which is what makes the
+    // page prefer it to the row it is holding (client/panel.js applyRow).
+    open: (id) =>
+      id === "notes"
+        ? row("notes", "the lexer", { open: true, status: "idle", running: true, rev: 4 })
+        : undefined,
+  });
+  await settled();
+  const list = page.nodes.wslist;
+  // THE PREMISE, in the panel's own terms: the running row above the divider, the closed ones below it.
+  assertEquals(
+    list.children.map((c) => c.className.split(" ")[0]),
+    ["wsrow", "wsgap", "wsrow", "wsrow"],
+    "one running row, the line, then the closed ones: " + JSON.stringify(list.children.map(textOf)),
+  );
+  assertStringIncludes(
+    textOf(panelRowEl(list, "notes")!),
+    "closed",
+    "the row to be pressed says closed",
+  );
+
+  // ① THE PRESS ON THE CLOSED ROW. A plain left click on the row's own link, taken by the page exactly as a
+  // browser would hand it over.
+  const pressed = (id: string) => {
+    const anchor = panelRowEl(list, id)!.children[0];
+    let prevented = false;
+    page.fire("click", {
+      button: 0,
+      defaultPrevented: false,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      preventDefault: () => {
+        prevented = true;
+      },
+      target: { closest: () => anchor },
+    });
+    return { prevented };
+  };
+  const first = pressed("notes");
+  assertEquals(
+    first.prevented,
+    true,
+    "the page takes the press rather than letting the browser navigate",
+  );
+  assertEquals(
+    page.address.map((a) => a.how),
+    ["pushState"],
+    "and the address moves to the session",
+  );
+
+  // THE WORD, SYNCHRONOUSLY, while the request is still out: this is the state Xiaohu saw, and the whole of
+  // what the card asks for on the page's side.
+  assertStringIncludes(
+    textOf(panelRowEl(list, "notes")!),
+    "opening",
+    "the current row says it is opening, not closed: " + textOf(panelRowEl(list, "notes")!),
+  );
+  const dotOf = (e: El) => byTag(e, "span").find((s) => s.className.indexOf("dot") === 0)!;
+  assertEquals(
+    dotOf(panelRowEl(list, "notes")!).className,
+    "dot opening",
+    "and its dot wears the same word, not the hollow closed one",
+  );
+  // AND ONLY THAT ROW. A FRAME THAT REBUILDS THE OTHER CLOSED ROW is what makes this sayable at all: a
+  // node the previous draw reused still carries the word it was built with, so a page that said `opening`
+  // on every closed row would look correct until something redrew one. The frame below is delivered
+  // synchronously — before the open's own answer comes back — so it is built while the press is still
+  // opening, which is the exact state a loose `panelWord` would get wrong.
+  page.nudge("sessions", { rows: [row("older", "the printer", { rev: 6 })] });
+  assertStringIncludes(
+    textOf(panelRowEl(list, "older")!),
+    "closed",
+    "the row nobody pressed still says closed: " + textOf(panelRowEl(list, "older")!),
+  );
+  assertEquals(
+    dotOf(panelRowEl(list, "older")!).className,
+    "dot closed",
+    "and its dot is still hollow",
+  );
+
+  // ② AND THE CALL ARRIVED: one, for the row that said it was closed.
+  await settled();
+  assertEquals(page.opens, ["notes"], "one open, for the closed row, and nothing else");
+
+  // ③ THE ANSWER IS DRAWN: the started row joins the running group — at its top, which is where a row that
+  // just started belongs — the line moves down under it, and nothing else changes places.
+  assertEquals(
+    list.children.map((c) => c.className.split(" ")[0]),
+    ["wsrow", "wsrow", "wsgap", "wsrow"],
+    "the started row joins the running group and the line moves under it: " +
+      JSON.stringify(list.children.map(textOf)),
+  );
+  assertStringIncludes(textOf(panelRowEl(list, "notes")!), "idle", "with the server's own word");
+  assertEquals(
+    textOf(panelRowEl(list, "notes")!).includes("opening"),
+    false,
+    "and not the word it was wearing while it started",
+  );
+
+  // ④ A PRESS ON A RUNNING ROW ASKS NOTHING — and the row it presses is the one already on screen, so what
+  // this measures is the guard and not an absence of rows.
+  const back = pressed("api");
+  assertEquals(back.prevented, true, "the press is still the page's");
+  await settled();
+  assertEquals(
+    page.opens,
+    ["notes"],
+    "a running row issues no open: nothing to start, nothing to ask",
+  );
+});
+
+/**
  * THE PAGE ASKS FOR THE NUDGES ON THE SOCKET IT ALREADY HOLDS, and on every open of it: no second socket, no
  * new path, no new admission (`loomd/routes.ts`, the `watch` branch in the conversation socket's own
  * handler). Asking is what keeps every other reader of that socket — a client that predates this, and every

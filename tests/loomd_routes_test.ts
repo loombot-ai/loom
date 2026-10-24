@@ -8,7 +8,7 @@
 // HOME is a temp directory here and every Registry is handed an indexFile under a temp dir — GET /dirs reads
 // HOME, and production would otherwise write this machine's sessions into ~/.loom/loomd/sessions.json.
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { existsSync } from "@std/fs";
 import { readIndex, Registry } from "../loomd/registry.ts";
@@ -426,6 +426,107 @@ Deno.test("delete: a RUNNING agent is STOPPED, and the session's history is arch
       "the row is gone from the panel",
     );
     assert(s.rollout.root?.terminal, "and the agent that was running is stopped");
+  });
+});
+
+Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answered where it is", async () => {
+  // THE PRESS THAT STARTS A SESSION WITHOUT LOADING ANYTHING (card t20261024-035214-0959).
+  //
+  // `GET /a/<id>` starts a session and so does its socket, and both of those need a document or a socket to
+  // arrive. A page that SWITCHES to another session inside itself has neither — `client/conversation.js`
+  // `switchTo`, which on the relay home is the only kind of switch there is — so a closed row pressed there
+  // started nothing and sat under the divider still labelled `closed` while its conversation was on screen.
+  //
+  // AND THE DELICATE HALF IS THE SECOND PRESS. Xiaohu (2026-09-25): pressing a RUNNING agent must not move
+  // its row. `registry.open` stamps `startedAt` only in the branch that CREATES a session, so a second
+  // press is answered with the row it already is — and the stamp assertion below is what pins that, rather
+  // than the row merely looking right.
+  //
+  // WOULD BREAK: a stamp taken on the already-open branch (the row jumps to the top on a press that should
+  // not move it), a 500 for an id this registry does not hold (a stale row reads as loomd failing), a row
+  // in the answer that is not the panel's own shape (the page would draw nothing), or a second call that
+  // answers differently from the first (the page cannot tell "started" from "already there").
+  await withServer(async (c) => {
+    // THREE ROWS, CREATED AND NOT STARTED (`hold`: the row and its name, and the first send is the page's).
+    // A plain `{text}` would open each session as it created it, which is the one thing this test has to
+    // have a row without.
+    const ids: string[] = [];
+    for (const text of ["first", "second", "third"]) {
+      ids.push(String((await post(c.base, "/apis/sessions", { text, hold: true })).json.id));
+    }
+    const [a, b, shut] = ids;
+    await c.reg.open(a);
+    await c.reg.open(b);
+    // THE PREMISE, in the panel's own order: two running (newest start first, above the divider) and one
+    // closed (below it).
+    assertEquals(
+      c.reg.list().map((r) => r.id),
+      [b, a, shut],
+      "two running rows, then the closed one",
+    );
+    assertEquals(c.reg.list().map((r) => r.running), [true, true, false]);
+    const stamp = (id: string) => c.reg.sessions.get(id)!.startedAt;
+    const wasB = stamp(b);
+    const wasA = stamp(a);
+    assert(wasB > wasA, "b started after a, which is why it is on top: " + wasB + " vs " + wasA);
+
+    // ① THE PRESS: one POST, and the row comes back started.
+    const opened = await post(c.base, "/a/" + encodeURIComponent(shut) + "/open");
+    assertEquals(opened.status, 200);
+    assertEquals(opened.json.ok, true);
+    const row = opened.json.row as Record<string, unknown>;
+    assertEquals(row.id, shut);
+    assertEquals(row.running, true, "the answer says the row is running");
+    assertNotEquals(row.status, "closed", "and no longer says closed: " + JSON.stringify(row));
+    // THE SHAPE IS THE PANEL'S OWN ROW — every field `GET /apis/sessions` sends, because the page hands this
+    // straight to the renderer. A projection of its own here would be a second answer to "what is a row".
+    const listRows = (await get(c.base, "/apis/sessions")).json as Array<Record<string, unknown>>;
+    const fromList = listRows.find((r) => r.id === shut)!;
+    assertEquals(
+      Object.keys(row).sort(),
+      Object.keys(fromList).sort(),
+      "the same fields as the list",
+    );
+    assertEquals(
+      row.rev,
+      fromList.rev,
+      "and the same rev, so the page cannot see two accounts of one row",
+    );
+
+    // ② THE PROPERTY: NO RUNNING ROW MOVED. The started row is newest and goes to the top of the running
+    // group; the rows that were already there keep their places AND their stamps.
+    assertEquals(
+      c.reg.list().map((r) => r.id),
+      [shut, b, a],
+      "the started row on top, the rest in place",
+    );
+    assertEquals(stamp(a), wasA, "a running row keeps its start stamp");
+    assertEquals(stamp(b), wasB, "both of them");
+
+    // ③ A SECOND AND THIRD PRESS, now that it is running: the same answer, and NOTHING MOVES.
+    //
+    // THE STAMP IS READ BEFORE THEM, which is the whole of this assertion: a number read after the press
+    // and compared with itself can never fail, and that is exactly the shape of a test that proves
+    // nothing. `startedAt` is the row's place in the running group, so an unchanged number IS "its row
+    // did not move".
+    const started = stamp(shut);
+    const again = await post(c.base, "/a/" + encodeURIComponent(shut) + "/open");
+    assertEquals(again.json, opened.json, "an already-running session is answered with what it is");
+    assertEquals(stamp(shut), started, "and no start is stamped on the already-open branch");
+    const third = await post(c.base, "/a/" + encodeURIComponent(shut) + "/open");
+    assertEquals(third.json, opened.json, "every time");
+    assertEquals(stamp(shut), started, "still nothing stamped, on the third press");
+    assertEquals(
+      c.reg.list().map((r) => r.id),
+      [shut, b, a],
+      "so no row moves under a press that changes nothing",
+    );
+
+    // ④ AN UNKNOWN ID IS A 404 THAT NAMES IT, never a 500 (the same answer `/a/<id>/ws` gives): a row left
+    // in a page that has been open a while is the ordinary way to ask about one.
+    const gone = await post(c.base, "/a/no-such-session/open");
+    assertEquals(gone.status, 404);
+    assertEquals(gone.json.raw, "no such session: no-such-session");
   });
 });
 

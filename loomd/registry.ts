@@ -1108,85 +1108,112 @@ export class Registry {
     const rows = [...this.sessions.values()]
       .map((sess) => ({ sess, k: key(sess) }))
       .sort((x, y) => (y.k[0] - x.k[0]) || (y.k[1] - x.k[1]))
-      .map(({ sess }) => {
-        // ONE UNREADABLE FILE COSTS ONE ROW. `listSessions` throws on a session file that does not parse
-        // (a torn last line from a killed writer) — ANY session in the folder, not only this one — and this
-        // list is the first paint of `/` and of every `/a/<id>`, and the panel's read. Measured before the
-        // catch: one broken CLI session in one directory made all three a 500 for EVERY session, and the
-        // panel's read swallowed the 500 and froze. The row says what is wrong instead of a title.
-        let info: ReturnType<typeof listSessions>[number] | undefined;
-        let unreadable = "";
-        try {
-          // THIS SESSION'S OWN conversation, found by its id — which is its folder's name. It used to look
-          // for the one fixed name every directory shared; two sessions in one directory is why it cannot.
-          info = listSessions(sess.path).find((i) => i.id === sess.id);
-        } catch (e) {
-          unreadable = "(cannot read the sessions in " + join(sess.path, SESSIONS_DIR) + ": " +
-            (e instanceof Error ? e.message : String(e)) + ")";
-        }
-        const root = sess.agent?.rollout.root;
-        // A LOADED session answers from its LIVE transcript; a closed one from its file. Not two accounts
-        // of one conversation — the same one, read wherever it currently is: the file is written when the
-        // agent saves, so the row for the conversation you are having would otherwise lag behind the
-        // screen next to it.
-        const live = root?.transcript;
-        // THE NAME, from `sessions.ts` — the one mechanism, so this row and `loom --resume`'s notice
-        // cannot disagree about what a session is called. A LIVE transcript is passed in rather than
-        // letting it read the file, which lags a turn behind; a closed session is answered from the
-        // listing, which read the file once already and derived the same name from it.
-        // **A ROW CREATED AND NOT YET SPOKEN IN STILL HAS ITS NAME** (2026-10-22, card
-        // t20261022-043219-09eb). Creation and the first message are two events now (see
-        // `routes.ts` POST /apis/sessions), so for as long as a picture takes to upload the row has a name
-        // file and no conversation — and `listSessions` skips a folder with no conversation, so `info` is
-        // undefined and the title would read "(unnamed)" until the message landed. The name file is one small
-        // read, taken ONLY for a row that has no conversation (the branch above uses `info.name` otherwise).
-        const stored = info === undefined ? readName(this.conversationFile(sess)) : undefined;
-        const name = (live
-          ? sessionName(this.conversationFile(sess), live)?.name
-          : (info?.name ?? stored?.name)) ??
-          "";
-        return this.stamp({
-          id: sess.id,
-          // NO "(nothing said yet)" ANY MORE, and its absence is part of the change rather than tidying:
-          // what is left is the two real failures: a transcript that cannot be read (a torn line, an
-          // old-format file), which says so, and a folder with a conversation in it and no human message
-          // yet. (A row with NO conversation is not a failure — it is the space between creating a session
-          // and sending its first message — and it answers with the name its request gave it.)
-          title: name || unreadable || UNNAMED,
-          last: (live ? lastRequest(live) : info?.last) ?? "",
-          path: sess.path,
-          // FROM THE DISK, always: last activity is when the conversation was last WRITTEN, which is the
-          // same number `listSessions` orders a `/resume` list by — so the panel and the CLI cannot
-          // disagree about which of two sessions was used last.
-          at: info?.at ?? 0,
-          // CREATED, not last active: with one loomd workdir and a name two rows may share, the time a row
-          // began is the only thing left that tells two similar rows apart. From the ID (a stamp), which
-          // survives a copy and a filesystem without birthtimes; the listing's fallback covers a session
-          // somebody named by hand.
-          created: idTime(sess.id) ?? info?.created ?? 0,
-          turns: live ? requestCount(live) : info?.turns ?? 0,
-          open: Boolean(sess.agent),
-          // The root's OWN status, the same enum the terminal's status row reads. `closed` means there is
-          // no worker to have a status — so a LOADED session whose root has not appeared yet is `idle`,
-          // not `closed`: the browser caught that, a freshly opened conversation showing `closed` in the
-          // panel of the page you were talking to it through.
-          status: (sess.agent ? root?.status ?? "idle" : "closed") as WorkerStatus | "closed",
-          // PARKED BECAUSE THE LAST TURN FAILED (`stalled`). Beside the status word rather than replacing
-          // it, for the reason `stalled` gives — one status vocabulary — but the panel is the first place a
-          // person looks to see which of their agents is working, and a green `idle` dot on a conversation
-          // that has been refused six times is the lie this whole change is about.
-          ...(this.stalled(sess.id) ? { stalled: true as const } : {}),
-          running: this.isRunning(sess),
-          // THE SESSION'S OWN MODEL, when it has one, for the row's picker (`chosenModel` above says why
-          // this is the stored choice and not a resolution).
-          ...(sess.model ? { chosenModel: sess.model } : {}),
-        });
-      });
+      .map(({ sess }) => this.stamp(this.summary(sess)));
     // ONCE PER ROW IT JUST RETURNED: an id the index no longer holds keeps no form, so a machine that has
     // deleted a thousand sessions does not carry a thousand dead entries.
     const live = new Set(rows.map((r) => r.id));
     for (const id of [...this.rowRevs.keys()]) if (!live.has(id)) this.rowRevs.delete(id);
     return rows;
+  }
+
+  /**
+   * ONE ROW'S CONTENT, BEFORE ITS `rev` — the projection `list()` draws and `row()` answers with, so a
+   * single row cannot come to disagree with the list it belongs to. Everything here is per SESSION
+   * rather than per panel: what it is called, what it is doing, and where.
+   *
+   * THE ORDER IS NOT HERE. Which group a row is in and where it sits inside it is `list()`'s, because
+   * the row a browser is sent carries no stamp of its own: the order IS the information (see `open()`).
+   */
+  private summary(sess: Session): Omit<SessionSummary, "rev"> {
+    // ONE UNREADABLE FILE COSTS ONE ROW. `listSessions` throws on a session file that does not parse
+    // (a torn last line from a killed writer) — ANY session in the folder, not only this one — and this
+    // list is the first paint of `/` and of every `/a/<id>`, and the panel's read. Measured before the
+    // catch: one broken CLI session in one directory made all three a 500 for EVERY session, and the
+    // panel's read swallowed the 500 and froze. The row says what is wrong instead of a title.
+    let info: ReturnType<typeof listSessions>[number] | undefined;
+    let unreadable = "";
+    try {
+      // THIS SESSION'S OWN conversation, found by its id — which is its folder's name. It used to look
+      // for the one fixed name every directory shared; two sessions in one directory is why it cannot.
+      info = listSessions(sess.path).find((i) => i.id === sess.id);
+    } catch (e) {
+      unreadable = "(cannot read the sessions in " + join(sess.path, SESSIONS_DIR) + ": " +
+        (e instanceof Error ? e.message : String(e)) + ")";
+    }
+    const root = sess.agent?.rollout.root;
+    // A LOADED session answers from its LIVE transcript; a closed one from its file. Not two accounts
+    // of one conversation — the same one, read wherever it currently is: the file is written when the
+    // agent saves, so the row for the conversation you are having would otherwise lag behind the
+    // screen next to it.
+    const live = root?.transcript;
+    // THE NAME, from `sessions.ts` — the one mechanism, so this row and `loom --resume`'s notice
+    // cannot disagree about what a session is called. A LIVE transcript is passed in rather than
+    // letting it read the file, which lags a turn behind; a closed session is answered from the
+    // listing, which read the file once already and derived the same name from it.
+    // **A ROW CREATED AND NOT YET SPOKEN IN STILL HAS ITS NAME** (2026-10-22, card
+    // t20261022-043219-09eb). Creation and the first message are two events now (see
+    // `routes.ts` POST /apis/sessions), so for as long as a picture takes to upload the row has a name
+    // file and no conversation — and `listSessions` skips a folder with no conversation, so `info` is
+    // undefined and the title would read "(unnamed)" until the message landed. The name file is one small
+    // read, taken ONLY for a row that has no conversation (the branch above uses `info.name` otherwise).
+    const stored = info === undefined ? readName(this.conversationFile(sess)) : undefined;
+    const name =
+      (live
+        ? sessionName(this.conversationFile(sess), live)?.name
+        : (info?.name ?? stored?.name)) ??
+        "";
+    return {
+      id: sess.id,
+      // NO "(nothing said yet)" ANY MORE, and its absence is part of the change rather than tidying:
+      // what is left is the two real failures: a transcript that cannot be read (a torn line, an
+      // old-format file), which says so, and a folder with a conversation in it and no human message
+      // yet. (A row with NO conversation is not a failure — it is the space between creating a session
+      // and sending its first message — and it answers with the name its request gave it.)
+      title: name || unreadable || UNNAMED,
+      last: (live ? lastRequest(live) : info?.last) ?? "",
+      path: sess.path,
+      // FROM THE DISK, always: last activity is when the conversation was last WRITTEN, which is the
+      // same number `listSessions` orders a `/resume` list by — so the panel and the CLI cannot
+      // disagree about which of two sessions was used last.
+      at: info?.at ?? 0,
+      // CREATED, not last active: with one loomd workdir and a name two rows may share, the time a row
+      // began is the only thing left that tells two similar rows apart. From the ID (a stamp), which
+      // survives a copy and a filesystem without birthtimes; the listing's fallback covers a session
+      // somebody named by hand.
+      created: idTime(sess.id) ?? info?.created ?? 0,
+      turns: live ? requestCount(live) : info?.turns ?? 0,
+      open: Boolean(sess.agent),
+      // The root's OWN status, the same enum the terminal's status row reads. `closed` means there is
+      // no worker to have a status — so a LOADED session whose root has not appeared yet is `idle`,
+      // not `closed`: the browser caught that, a freshly opened conversation showing `closed` in the
+      // panel of the page you were talking to it through.
+      status: (sess.agent ? root?.status ?? "idle" : "closed") as WorkerStatus | "closed",
+      // PARKED BECAUSE THE LAST TURN FAILED (`stalled`). Beside the status word rather than replacing
+      // it, for the reason `stalled` gives — one status vocabulary — but the panel is the first place a
+      // person looks to see which of their agents is working, and a green `idle` dot on a conversation
+      // that has been refused six times is the lie this whole change is about.
+      ...(this.stalled(sess.id) ? { stalled: true as const } : {}),
+      running: this.isRunning(sess),
+      // THE SESSION'S OWN MODEL, when it has one, for the row's picker (`chosenModel` above says why
+      // this is the stored choice and not a resolution).
+      ...(sess.model ? { chosenModel: sess.model } : {}),
+    };
+  }
+
+  /**
+   * ONE ROW, STAMPED — exactly what `GET /apis/sessions` would say about this session at this moment,
+   * with the same `rev` it would get in the list.
+   *
+   * FOR A ROUTE THAT ANSWERS ABOUT ONE SESSION (POST /a/<id>/open, `routes.ts`), which used to be a read
+   * of the whole list: `list()` reads every session's conversation file to say what each row is, and a
+   * press that starts one session wants one row rather than the cost of the panel.
+   *
+   * UNDEFINED IS THE HONEST ANSWER for an id this registry does not hold; the caller decides what that
+   * means on the wire, and every route that reaches here has already answered 404 for it.
+   */
+  row(id: string): SessionSummary | undefined {
+    const sess = this.sessions.get(id);
+    return sess === undefined ? undefined : this.stamp(this.summary(sess));
   }
 
   /**

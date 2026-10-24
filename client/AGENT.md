@@ -33,6 +33,19 @@ the local build - **81,503 -> 143,800 bytes**. Both platform files export the sa
 
 ## A session switch is a DOCUMENT NAVIGATION, and that is a decision (9aa7960, 2026-10-18)
 
+**SUPERSEDED IN PART ON 2026-10-22 (card t20261021-041736-11b3) - READ THIS FIRST.** The in-page switch
+came BACK: `conversation.js` `switchTo`, `pushState`, and the exchange reopened rather than the document
+fetched, because the navigation measured **1,199-1,397 ms** from the press to the rows on a phone where a
+switch is **72-77 ms**. `HERE` is page state again (`panel.js` `setHere`). The paragraphs below are
+kept as the record of why the first attempt was reverted and of what a document switch genuinely bought.
+
+**AND A SWITCH ASKS FOR THE SESSION IT ARRIVES AT** (2026-10-24, card t20261024-035214-0959): a press on a
+row that says `closed` issues `POST /a/<id>/open` (`panel.js` `panelOpen`) and the row says `opening` until
+the machine's own row comes back - because a switch loads no document, the start a document load performs
+is not something the press can count on. The route is the same `registry.open()` a load reaches; it is
+idempotent, and a press on a RUNNING row issues nothing, because its row must not move (Xiaohu,
+2026-09-25).
+
 `7675fbe` gave a session an address and switched IN PLACE - `pushState`, a `loom:session` event,
 `conversation.js` `showSession`. `9aa7960` removed it the same day. Verified 2026-10-19: **no `pushState`
 and no `loom:session` anywhere under `client/`**; a session row is a real `<a href>` built by

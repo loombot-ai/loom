@@ -31,6 +31,7 @@ import {
   panelCurrentSeen,
   panelFirstPaint,
   panelMenuFor,
+  panelOpen,
   panelRowsSeen,
   readerHeight,
   readerScrollTo,
@@ -2584,6 +2585,17 @@ function switchTo(id, push) {
   setHere(id);
   if (welcomeEl) welcomeEl.hidden = HERE !== "new";
   panelCurrent(HERE);
+  // 2b. AND THE SESSION THIS PRESS ARRIVED AT IS STARTED IF ITS ROW SAYS IT IS CLOSED (card
+  // t20261024-035214-0959). Arriving at a session inside the document must be the same act as pressing
+  // the row on the machine's own home, and what was missing was the ASK: the arriving row sat under the
+  // divider still saying `closed` while its conversation was on screen.
+  //
+  // THE PAGE ASKS, AND THE ROUTE IS THE SAME ONE THAT ANSWERS A LOAD (`POST /a/<id>/open`): it is
+  // idempotent, it answers the row, and it stamps nothing for a session that is already running — so
+  // this is safe to call on every switch, on either home, and a press on a RUNNING row issues nothing at
+  // all (`panelOpen` says why). Not awaited: the switch continues while the machine starts the session,
+  // and the row is what reports it.
+  panelOpen(id);
   // A SWITCH IS NOT A PUT-AWAY, so the fold below must forget NOTHING. `#appclose` is a person saying "I am
   // done with this app", and that is what `foldApp`'s removal is for; this is a person saying "show me that
   // session", and a per-session memory is only worth having if coming back to A finds A as you left it. The
