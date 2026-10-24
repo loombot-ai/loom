@@ -1237,17 +1237,6 @@ function frameText(data) {
   }
 }
 /**
- * The first LINE of a notice, capped — what fits on the status row and in a card cell.
- *
- * A pure truncation, never a classification: which kind of notice this is would be a judgement read off
- * text the harness wrote for the model, and the page has no business making it. The whole text is one hover
- * away and, since this commit's other half, in the log as its own item.
- */
-function shortReason(text) {
-  const line = noticeText(text).split(String.fromCharCode(10))[0].trim();
-  return line.length > 72 ? line.slice(0, 72) + "…" : line;
-}
-/**
  * A notice's text as the PAGE says it: without the "[loom] " marker.
  *
  * The same strip the server does for a notice ITEM (web_items.ts), here because the status row and the card
