@@ -1328,20 +1328,22 @@ function drawAgents(ag, st, stalled, model) {
   for (const a of ag.agents) {
     const dim = a.ended ? "ended" : "";
     agentCard.appendChild(cell(a.name, dim));
-    // THE ROOT'S STATUS IS NOT 'idle' WHEN ITS LAST TURN FAILED. 'idle' is true of the worker — nothing
-    // moves without you — and false as an answer to what the reader is asking, which is whether anything
-    // is wrong. The word stays (one status vocabulary, see registry.stalled) and the reason joins it.
-    const why = a.root && !a.ended && stalled ? a.status + " — " + shortReason(stalled.text) : null;
-    // THE STATUS WORD IS THE WHOLE ANSWER, ended or not (Xiaohu, 2026-10-05). An ended row used to read
-    // "ended (stopped)": a class word plus a parenthetical narrowing it, which says it twice -- "ended"
-    // already means the row is over, and the bracketed word was the only part naming WHICH ending. That
-    // could not simply be deleted, because a stopped, an exited and a failed agent are three different
-    // things. So the WORD carries it, straight from the tree: stopped, exited or failed, one word that is
-    // already the truth. The "ended" class still means this one has stopped; it is the grey. One
-    // vocabulary with the CLI, which draws w.status bare in its worker tree (cli/commands.ts walk) and
-    // never had a pair to fold.
-    const scell = cell(why || a.status, why ? "stalled" : dim);
-    if (why) scell.title = noticeText(stalled.text);
+    // THE WORD ALONE, AND THE REASON IN THE HOVER (Xiaohu, 2026-10-24). The cell used to read
+    // "idle - provider error: the model did not respond within 120s - the request was ...", which is a
+    // paragraph in a table cell: at the panel width it wraps to ten lines, it pushes the columns beside it,
+    // and it buries the one word a person scans for. THE COLOUR is how a row says something is wrong - the
+    // `stalled` class - and the account own sentence is the `title`, which is where a detail belongs when the
+    // row has to stay a row.
+    //
+    // AND THE WORD IS STILL ONE VOCABULARY. `idle` is true of the worker - nothing moves without you - and
+    // it is not an answer to "is anything wrong"; that answer is now the colour and the hover rather than a
+    // second clause in the cell. The old reading joined the reason to the word so the word alone would not
+    // look calm; a colour does that job without costing the column.
+    const why = a.root && !a.ended && stalled ? stalled.text : null;
+    // AND THE WORD IS THE STALLED WORD, NOT THE WORKER'S: the status row says `parked - 4m ago` and the card
+    // saying `idle` beside it is two answers to one question. Same word, same reason in the hover.
+    const scell = cell(why ? "parked" : a.status, why ? "stalled" : dim);
+    if (why) scell.title = noticeText(why);
     agentCard.appendChild(scell);
     agentCard.appendChild(cell(rate(a.cache), (dim + " rate").trim()));
   }

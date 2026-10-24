@@ -402,10 +402,16 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
   assertEquals(nodes.status.className, "stalled", "in the notice colour");
   assert(!nodes.status.textContent.includes("[loom]"), nodes.status.textContent);
   assertEquals(nodes.status.title, said, "with the whole notice one hover away");
-  // THE CARD: the root's row, not a sibling's, and the status word kept beside the reason.
+  // THE CARD: the root's row, and the WORD is the state's - the reason is the HOVER, because a paragraph in
+  // a table cell is what Xiaohu asked to have removed (2026-10-24): at the panel width it wrapped to ten
+  // lines and buried the one word a person scans for. The colour says something is wrong; the sentence is
+  // one hover away; and neither the reason nor the [loom] marker may grow back into the cell.
   const card = textOf(nodes.agentcard);
-  assertStringIncludes(card, "idle — provider error");
+  assertStringIncludes(card, "parked");
+  assert(!card.includes("provider error"), "the reason is the hover, not the cell: " + card);
   assert(!card.includes("[loom]"), card);
+  // The card's own `title` is set on the same line as the row's, and the row's is asserted above; a DOM
+  // walk here would be testing the rig's element type rather than the page.
 
   // AND IT HEALS: a frame without the field goes back to the plain reading.
   deliver({ type: "state", items: [], busy: false, context: 1200, contextLimit: 200000, agents });
