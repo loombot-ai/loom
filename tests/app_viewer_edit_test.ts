@@ -1652,6 +1652,10 @@ type Up = "pending" | true | false;
 const app = {
   up: "pending" as Up,
   why: "the viewer's server is not answering",
+  /** A STATUS FAILURE instead of an answer: `503` for an app nobody answered, `404` for one that is GONE.
+   * A 404 arrives from loomd as PLAIN TEXT (`no such app: <name>`) and a 503 as JSON, which is why the rig
+   * sends it the same way. */
+  status: 0,
   /** What the app has ON SHOW: the frame a read answers with. */
   show: null as Record<string, unknown> | null,
   /** An answer placed for the NEXT request that is none of the defaults — a refusal, a scroll, one level. */
@@ -1726,6 +1730,19 @@ function fakeFetch(url: string, init?: { body?: string }): Promise<Response> {
         json: () => Promise.resolve(JSON.parse(JSON.stringify(frame)) as Record<string, unknown>),
       } as unknown as Response);
     const go = () => {
+      if (app.status !== 0) {
+        const gone = app.status === 404;
+        resolve({
+          ok: false,
+          status: app.status,
+          json: () =>
+            gone
+              ? Promise.reject(new SyntaxError("Unexpected token 'n'"))
+              : Promise.resolve({ ok: false, reason: app.why }),
+          text: () => Promise.resolve(gone ? "no such app: viewer" : app.why),
+        } as unknown as Response);
+        return;
+      }
       if (app.up === false) {
         reject(new Error(app.why));
         return;
@@ -1838,6 +1855,7 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
   app.show = null;
   app.next = null;
   app.why = "the viewer's server is not answering";
+  app.status = 0;
   sent = [];
   held = [];
   const clock = fakeClock();
@@ -2962,6 +2980,70 @@ Deno.test("viewer page: an app that stops answering is RETRIED, so a re-register
     "and the file it never threw away is on screen",
   );
   assertEquals(p.pending(), [], "and nothing is waiting to try again");
+});
+
+// ── THE FOUR STATES, TOLD APART BY WHAT A PERSON READS ───────────────────────────────────────────────
+//
+// **A 404 AND A 503 ARE NOT THE SAME FACT, AND THE PAGE MUST NOT DRAW THEM ALIKE.** `loomd/routes.ts`
+// answers `404 no such app: <name>` when the app is not registered — which is what `stopWorker`, a crash and
+// the session ending all leave — and `503` when there is a registration but nobody answered the event. The
+// first is the app being OVER (nothing will come back until it is started again); the second is a channel
+// that is not answering (it retries, and says when). One sentence per state, and the LADDER is what proves
+// which one the page thinks it is in: a pending retry cannot be drawn by a page that believes the app is gone.
+Deno.test("viewer page: a 503 is NOT ANSWERING — said, retried, and the file it never threw away stays", async () => {
+  const p = await runPage();
+  await p.up(TS);
+  app.status = 503;
+  app.why = "no player is connected to this app";
+  await p.changed();
+  assertStringIncludes(p.el("status").textContent, "the viewer's server is not answering");
+  assertStringIncludes(p.el("status").textContent, "no player is connected to this app");
+  assertEquals(p.body.classes.has("dead"), true, "a channel that is not answering grays the page");
+  assertEquals(p.pending(), [1000], "a 503 is a channel to retry, so a retry is waiting");
+  assertEquals(p.el("path").textContent, "src/a.ts", "and the file is not lost with the channel");
+});
+
+Deno.test("viewer page: a 404 is the app being OVER — terminal, said once, and nothing left to retry", async () => {
+  const p = await runPage();
+  await p.up(TS);
+  app.status = 404;
+  await p.changed();
+  assertStringIncludes(
+    p.el("status").textContent,
+    "the viewer's server stopped: its server is gone",
+  );
+  assertStringIncludes(p.el("status").textContent, "reload this page once it is running again");
+  assertEquals(p.body.classes.has("dead"), true, "and it is drawn as a fault like any other");
+  assertEquals(p.pending(), [], "an app that is over is not a channel to retry");
+  // AND IT STOPS ASKING: one more change from the panel, and this page says nothing to an app that is gone.
+  const before = p.sent.length;
+  await p.changed();
+  assertEquals(p.sent.length, before, "nothing is asked of an app that is over");
+});
+
+Deno.test("viewer page: a 404 arriving MID-EDIT keeps the unsaved buffer, and warns it was not saved", async () => {
+  const p = await runPage();
+  await p.up(TS);
+  await p.click("edit");
+  p.type("half written\n");
+  await p.settle();
+  assert(p.body.classes.has("dirty"), "control: typing in edit mode is dirty");
+  // THE SAVE IS THE REQUEST THAT MEETS THE 404, and it is the one a person really makes: a page holding a
+  // buffer refuses to READ (rule 6), so nothing else would have asked.
+  app.status = 404;
+  await p.click("save");
+  assertEquals(p.mode(), "edit", "the page stays in the editor it was in");
+  assertEquals(p.ed.text, "half written\n", "AND THE BUFFER IS STILL THE PERSON'S");
+  assertEquals(
+    [p.body.classes.has("dirty"), p.el("mark").textContent],
+    [true, "●"],
+    "still unsaved, and still said so",
+  );
+  assertStringIncludes(
+    p.el("status").textContent,
+    "your unsaved edits are still on screen and were NOT saved",
+  );
+  assertEquals(p.pending(), [], "and no retry is scheduled for an app that is over");
 });
 
 Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, and the answer opens it", async () => {

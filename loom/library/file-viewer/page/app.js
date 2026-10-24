@@ -151,6 +151,10 @@ const PAGE_ID = "pg-" + Date.now().toString(36) + "-" + Math.random().toString(3
  * IT THROWS A SENTENCE AND NEVER A BARE NETWORK ERROR, because what it fails with is read by a person:
  * "Failed to fetch" is what a console says, and `#status` owes a reader the reason in words. A refused
  * request carries the server's own sentence (`{ok:false, reason}`); nothing is invented over it.
+ *
+ * AND THE ERROR KEEPS THE STATUS, because a 404 is a DIFFERENT FACT from a 503: loomd has no such app any
+ * more, so that is the app being OVER rather than a channel that will come back. `unreachable` below is
+ * where the two are told apart.
  */
 async function ask(event, data = {}) {
   let res;
@@ -169,7 +173,12 @@ async function ask(event, data = {}) {
       const said = await res.json();
       why = said && said.reason ? String(said.reason) : "";
     } catch { /* a refusal with no body is still a refusal */ }
-    throw new Error(why || ("the viewer's server answered " + res.status));
+    const err = new Error(why || ("the viewer's server answered " + res.status));
+    // THE NUMBER IS PART OF THE FACT and not spare detail: it is the whole difference between "not
+    // answering, and it retries" and "this app is over", and a page that dropped it would have nothing
+    // to tell the two apart by.
+    err.status = res.status;
+    throw err;
   }
   try {
     return await res.json();
@@ -200,8 +209,12 @@ const send = (event, data = {}) => {
 //   "open"        the app answered. The frame then speaks for itself — its own sentence about a link, a
 //                 truncation, a save — and the channel says NOTHING: that silence is the healthy case, and
 //                 it is what keeps a file on screen from ever sounding like a page that failed.
-//   "closed"      a request failed, in words, and it is RETRIED on a ladder of this page's own.
-//   "over"        the APP is over (its Close, or `stopWorker("viewer")`). Not a channel to retry.
+//   "closed"      a request failed, in words, and it is RETRIED on a ladder of this page's own. A 503 or
+//                 a failed connection: nobody answered THIS time.
+//   "over"        the APP is over, and it is TERMINAL. Two ways to learn it and one state: its Close is
+//                 answered with `player_left`, and everything else (an agent's `stopWorker`, a crash, a
+//                 session ending) arrives as `404 no such app`. Never retried, and the sentence names the
+//                 one move that helps — and it keeps an unsaved buffer where it is.
 //
 // THE RETRY IS THIS PAGE'S OWN, and what it retries is the READ, which is the only move a page without a
 // socket has: the delay doubles up to LAST_RETRY_MS (a page that hammered loomd would be somebody else's
@@ -261,7 +274,8 @@ function renderChannel() {
  * A FRAME FROM THE APP: the channel is open (whatever it said), the ladder is back, and it is drawn.
  *
  * A page that has said the app is OVER is not talked out of it by an answer that was already in flight
- * when the app died — `handle` is skipped, and `player_left` is the only thing that brings that state on.
+ * when the app died — `handle` is skipped, and there are exactly TWO things that bring that state on: a
+ * `player_left` frame, and a 404 to any request (`unreachable` below).
  */
 function answered(frame) {
   if (channel !== "over") {
@@ -287,13 +301,51 @@ function answered(frame) {
   if (again) read();
 }
 
-/** NOT AN ANSWER: said where a person is looking, and retried — unless the app is over, where a retry argues with a fact. */
+/** WHAT A REQUEST SAYS WHEN THE APP IS GONE — the words in the terminal sentence, and the one thing a page
+ * can say without knowing what loomd put in a body it sends as plain text. */
+const GONE = "its server is gone";
+
+/**
+ * NOT AN ANSWER: said where a person is looking, and retried — unless the app is GONE, where a retry argues
+ * with a fact.
+ */
 function unreachable(e) {
   // THE SAVE THAT WAS IN FLIGHT WENT WITH THE REQUEST: a write nobody will confirm is not in flight any
-  // more, and leaving it set would refuse every later Save with "a save is already on its way".
+  // more, and leaving it set would refuse every later Save with "a save is already on its way". **THE
+  // BUFFER IS NOT THE REQUEST**: the text stays in the editor and stays `dirty`, which is what `ended`
+  // below promises a person, and what a 404 arriving mid-edit must not take away.
   inflight = null;
   if (channel === "over") return;
+  // **A 404 IS THE APP BEING OVER, AND NOTHING ELSE IS.** `startWorker`/`stopWorker`, a crash and the
+  // session ending all leave loomd with no registration, and it answers the next request `404 no such app`
+  // (`loomd/routes.ts`). No socket is there to be pushed a farewell down, so this failing request is the
+  // ONLY witness a page has — and it is TERMINAL: nothing is listening, nothing will be until the app is
+  // started again, and a retry would be a page arguing with a fact. A 503 or a failed connection is the
+  // other half of the same test: nobody answered THIS time, so the page keeps asking (`dropped`).
+  if (e && e.status === 404) return ended(GONE);
   dropped((e && e.message) || String(e) || "the viewer's server did not answer");
+}
+
+/**
+ * THE APP IS OVER, drawn in ONE place because there are two ways to learn it and they must not drift: the
+ * `player_left` frame, which is the answer to this page's own Close, and a 404 to anything else.
+ *
+ * **AND A BUFFER IS STILL THE PERSON'S.** The edits cannot be saved — the app that would write them is gone
+ * — but throwing a half-written file away because a REQUEST failed is a different act, and the one thing
+ * this page must not do. So the text stays exactly where it is, the sentence says it was NOT saved, and the
+ * only move offered is the one that can actually land: start the app again and reload.
+ */
+function ended(why) {
+  if (channel === "over") return;
+  channel = "over";
+  body.classList.add("dead");
+  say(
+    "the viewer's server stopped: " + (why || "no reason given") +
+      (dirty
+        ? " — your unsaved edits are still on screen and were NOT saved: copy them before you reload"
+        : " — reload this page once it is running again"),
+    "bad",
+  );
 }
 
 function dropped(why) {
@@ -558,16 +610,12 @@ function handle(action, data) {
   // `app_replaced` (loomd swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was
   // loomd's own count of registrations; the show frame describing the swap follows as a re-read.
   if (action === "player_left") {
-    // THE APP IS OVER — its own Close button, or `stopWorker("viewer")` on the agent's side. Without this
-    // the page keeps looking alive and answering nobody. IT IS NOT A CHANNEL TO REDIAL: the app itself is
-    // gone, so the state is terminal and the sentence says what a person can do about it.
-    channel = "over";
-    body.classList.add("dead");
-    say(
-      "the viewer's server stopped: " + (d.reason || "no reason given") +
-        " — reload this page once it is running again",
-      "bad",
-    );
+    // THE APP IS OVER, and this frame is the answer to its own Close button: the app writes the farewell and
+    // then exits, so the request that caused it carries it back. **IT IS NOT THE ONLY WAY, AND `stopWorker`
+    // IS NOT ONE OF THEM**: a viewer the agent stopped, one that crashed, or a session that ended pushes
+    // this same farewell at nobody, and the page learns it from a `404 no such app` on its next request —
+    // `unreachable` above. One state and one sentence for both, because it is one fact.
+    ended(d.reason);
   }
 }
 

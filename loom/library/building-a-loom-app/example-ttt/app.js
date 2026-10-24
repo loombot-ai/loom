@@ -57,6 +57,10 @@ const el = (id) => document.getElementById(id);
  * words. A 503 is not a dead app either — loomd answers it when nothing could answer the event (no app
  * server is connected), and the sentence it carries is passed through rather than replaced by this page's
  * guess.
+ *
+ * AND THE ERROR KEEPS THE STATUS, because a 404 is a DIFFERENT FACT from a 503: loomd has no such app any
+ * more, so that is the app being OVER rather than a channel that will come back. `unreachable` below is
+ * where the two are told apart.
  */
 async function ask(event, data = {}) {
   let res;
@@ -75,7 +79,12 @@ async function ask(event, data = {}) {
       const said = await res.json();
       why = said && said.reason ? String(said.reason) : "";
     } catch { /* a refusal with no body is still a refusal */ }
-    throw new Error(why || ("the app answered " + res.status));
+    const err = new Error(why || ("the app answered " + res.status));
+    // THE NUMBER IS PART OF THE FACT and not spare detail: it is the whole difference between "not
+    // answering, and it retries" and "this app is over", and a page that dropped it would have nothing
+    // to tell the two apart by.
+    err.status = res.status;
+    throw err;
   }
   try {
     return await res.json();
@@ -294,13 +303,13 @@ function handle(action, data = {}) {
       return;
 
     // THE APP IS OVER: its own Quit, which is the answer to this page's `quit` — the app's server writes
-    // the farewell frame and then exits, so the request that caused it carries it back. An app stopped by
-    // the agent pushes the SAME frame at nobody: a page with no socket never sees a push, so that arrives
-    // as a request that fails, which is the "closed" state below. Either way, not a channel to retry.
+    // the farewell frame and then exits, so the request that caused it carries it back.
+    // **AND THIS IS THE ONLY FRAME A PAGE EVER SEES OF AN ENDING.** An app the AGENT stopped (or one that
+    // crashed, or a session that ended) pushes that same farewell at nobody: a page with no socket is
+    // handed no pushes, and what it gets instead is `404 no such app` on its next request — `unreachable`
+    // above, and the SAME state, because it is the same fact about the same app.
     case "player_left":
-      channel = "over";
-      closedReason = data.reason || "unmounted";
-      renderChannel();
+      ended(data.reason);
       return;
 
     // AN EVENT THE RULES DID NOT RECOGNISE. Their answer, not the agent's, and never a notification — a
@@ -323,9 +332,12 @@ function handle(action, data = {}) {
 //   "open"        the app answered. Silence here is the HEALTHY case's signature, which is what keeps an
 //                 empty board from ever sounding like a page that failed.
 //   "closed"      a request failed, and the reason is in words. RETRIED, on a ladder of its own.
-//   "over"        the APP is over (its own Quit, which the page is answered with). Not a channel to
-//                 retry: an app the AGENT stopped pushes a farewell at nobody, so that page finds out as
-//                 "closed" and its own retry is what says the app is gone for good.
+//   "over"        the APP is over, and it is TERMINAL. Two ways to learn it and ONE state: the answer to
+//                 this page's own Quit (`player_left`), and a 404 to any other request — an app the AGENT
+//                 stopped, one that crashed, or a session that ended leaves no registration, so loomd
+//                 answers `404 no such app` and that is the only witness a page with no socket has. Not a
+//                 channel to retry: nothing is listening, so the sentence names the one move that helps
+//                 (start it again and reload).
 //
 // **IT LEARNS OF A FAILURE WHEN IT ASKS, AND NOWHERE ELSE** — that is the design and not an oversight. An
 // app has no socket, so nothing can push a failure at this page: it finds out at the next request — a
@@ -394,11 +406,35 @@ function answered(frame) {
   renderChannel();
 }
 
-/** NOT AN ANSWER: the reason goes on the page, and it is retried — unless the app is over, where a retry
- * argues with a fact. */
+/** WHAT A REQUEST SAYS WHEN THE APP IS GONE — the words in brackets in `channelText`, and the one thing a
+ * page can say without knowing what loomd put in a body it sends as plain text. */
+const GONE = "its server is gone";
+
+/**
+ * NOT AN ANSWER: the reason goes on the page, and it is retried — unless the app is GONE, where a retry
+ * argues with a fact.
+ */
 function unreachable(e) {
   if (channel === "over") return;
+  // **A 404 IS THE APP BEING OVER, AND NOTHING ELSE IS.** `startWorker`/`stopWorker`, a crash and the
+  // session ending all leave loomd with no registration, and it answers the next request `404 no such app`
+  // (`loomd/routes.ts`). No socket is there to be pushed a farewell down, so this failing request is the
+  // ONLY witness a page has — and it is TERMINAL: nothing is listening, nothing will be until the app is
+  // started again, and a retry would be a page arguing with a fact. A 503 or a failed connection is the
+  // other half of the same test: nobody answered THIS time, so the page keeps asking (`dropped`).
+  if (e && e.status === 404) return ended(GONE);
   dropped((e && e.message) || String(e) || "the app did not answer");
+}
+
+/**
+ * THE APP IS OVER, drawn in ONE place because there are two ways to learn it and they must not drift: the
+ * `player_left` frame, which is the answer to this page's own Quit, and a 404 to anything else. A person
+ * gets one sentence and one move out of either, and neither is a channel to retry.
+ */
+function ended(why) {
+  channel = "over";
+  closedReason = why || "unmounted";
+  renderChannel();
 }
 
 function dropped(why) {
