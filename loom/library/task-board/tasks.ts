@@ -184,8 +184,26 @@ function asList(value: any): string[] {
   return out;
 }
 
+/**
+ * THE SERVER'S OWN CLOCK, WITH ITS OFFSET, AND NOBODY CONVERTS IT (Xiaohu, 2026-10-24): "the cards can store
+ * the loomd server's local time plus the timezone instead of UTC, so they are easy to read - do not overdo it,
+ * no per-reader timezone switching. Static is enough."
+ *
+ * SO THIS IS `2026-10-24T11:15:00+08:00`, not `...Z`. Both are ISO 8601 and both parse identically; the
+ * difference is that the first says what the wall clock said where the work happened, and the second makes
+ * every reader do arithmetic to find out. Cards written before this keep their `Z` and still read correctly -
+ * `page/app.js` prints an offset stamp as that offset and a `Z` stamp as `UTC`.
+ *
+ * THE ID IS NOT CHANGED WITH IT (`t20261024-031547-788f`, built from UTC parts at `newId`): an id is a name,
+ * and every reference to an existing card would break if the same card could be named differently after this.
+ */
 function iso(): string {
-  return new Date().toISOString();
+  const d = new Date();
+  const off = -d.getTimezoneOffset();
+  const abs = Math.abs(off);
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1, 2) + "-" + pad(d.getDate(), 2) +
+    "T" + pad(d.getHours(), 2) + ":" + pad(d.getMinutes(), 2) + ":" + pad(d.getSeconds(), 2) +
+    (off >= 0 ? "+" : "-") + pad(Math.floor(abs / 60), 2) + ":" + pad(abs % 60, 2);
 }
 
 function pad(n: number, width: number): string {

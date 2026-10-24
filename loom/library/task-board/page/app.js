@@ -655,8 +655,21 @@ function linkText() {
 function short(iso) {
   return String(iso || "").slice(0, 16).replace("T", " ");
 }
+/**
+ * THE STAMP, SHOWN AS IT WAS WRITTEN, ZONE AND ALL (Xiaohu, 2026-10-24): `2026-10-24 11:15 +08:00`, not
+ * `2026-10-24 03:15 UTC`. No arithmetic happens here - the offset is read off the string and printed, which is
+ * what "static is enough" asks for, and it cannot be wrong because nothing converts.
+ *
+ * A `Z` STAMP STILL READS: cards written before the change carry one, and `Z` means UTC, so it says so rather
+ * than pretending to know an offset it was never given.
+ */
 function long(iso) {
-  return iso ? short(iso) + " UTC" : "";
+  const s = String(iso || "");
+  if (!s) return "";
+  const m = /([+-])(\d{2}):(\d{2})$/.exec(s);
+  if (m) return short(s) + " " + m[1] + m[2] + ":" + m[3];
+  if (/Z$/.test(s)) return short(s) + " UTC";
+  return short(s);
 }
 
 function note(text, bad) {
@@ -722,7 +735,7 @@ function onMessage(ev) {
     // WHAT WAS READ AND WHEN, and a read that failed says so here rather than pretending the board is
     // empty — a corrupt record is the one thing rules.ts cannot answer and this page cannot either.
     if (data.error) note("the board could not be read: " + data.error, true);
-    else note("read " + short(data.at) + " UTC from " + data.board, false);
+    else note("read " + long(data.at) + " from " + data.board, false);
     // A FRAME CAN ALSO TAKE THE SELECTION AWAY — a card that moved off the board, or a re-read that no
     // longer holds it: `renderDetail` has drawn the LIST, and the address has to stop naming a card nobody
     // is looking at. A non-null `showing` that leaves `selectedId` null is that whole condition.
