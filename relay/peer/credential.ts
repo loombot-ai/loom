@@ -284,6 +284,23 @@ export type Claimed = { readonly ok: true; readonly credential: Credential } | {
   readonly failure: Failure;
 };
 
+/**
+ * WHAT A PERSON IS TOLD WHEN THE ACCOUNT REFUSED AND ITS BODY COULD NOT BE READ (card
+ * t20261024-050844-59c9).
+ *
+ * `readAnswer` above keeps a body that is not JSON out of this function, and a proxy's HTML 403, a cut-off
+ * answer and a JSON body without a `message` all arrive here as an EMPTY sentence. The empty sentence is the
+ * one thing that must not reach a page: a refusal nobody can read is the state that card exists to end, so
+ * the fallback says BOTH halves - that this WAS a refusal, and that its reason was not readable. Nothing is
+ * guessed and nothing is put in its place.
+ *
+ * IT IS EXPORTED because `client/platform.relay.js` `refusalSentence` is the last reader before a person and
+ * answers these same words for a failure that lost its sentence on the way: one situation, one sentence,
+ * whichever of the two places it is noticed in.
+ */
+export const UNREADABLE_REFUSAL =
+  "the account refused this client, and the reason it gave was not readable";
+
 /** The shape a refusal takes, whatever the account said. Never the body: it may quote the lease. */
 function failureFrom(status: number, body: Answer): Failure {
   const said = typeof body.message === "string" ? body.message : "";
@@ -296,7 +313,8 @@ function failureFrom(status: number, body: Answer): Failure {
   }
   if (status === 403) {
     return {
-      why: said === "" ? "the account refused this phone" : said,
+      // AND NO SENTENCE IS NOT AN OPTION HERE (card t20261024-050844-59c9): see UNREADABLE_REFUSAL above.
+      why: said === "" ? UNREADABLE_REFUSAL : said,
       revoked: true,
       status: status,
     };
