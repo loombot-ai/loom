@@ -233,10 +233,19 @@ The fact now lives in the app's state and travels BOTH ways:
 *** AND `refresh` IS NOT `publish`, WHICH IS THE ONE MISTAKE THAT COSTS A READER THEIR SCREEN (Xiaohu, 2026-10-20,
 with a screenshot: "task 更新后看板会空掉，我必须点击刷新按钮才能重新显示"). *** `publish({})` RE-REGISTERS the app —
 it bumps the version, every open panel reloads its page, and a reload MINTS A FRESH PLAYER CREDENTIAL, so there
-is a window where the page is up and the app's socket is not connected yet. A page asks for the board the moment
-it connects, nobody can answer in that window, and THE BOARD STAYS EMPTY UNTIL SOMEONE PRESSES REFRESH. Use
+is a window where the page is up and its first read has not been answered yet. A page asks for the board the
+moment it loads, nobody can answer in that window, and THE BOARD STAYS EMPTY UNTIL SOMEONE PRESSES REFRESH. Use
 `publish` when the app's BYTES change (a UI edit) and `refresh` when a RECORD does; only one of them is a code
 change, and only a code change has any business reloading the page.
+
+**THE PAGE HAS NO SOCKET, AND BOTH OF THOSE `send`s REACH IT AS A RE-READ** (card t20261024-022904-fb60).
+The page asks its own app one question at a time — `POST __event` under its own address — and the answer is
+the frame it draws. So `select` is not a frame the page receives: the app folds it into STATE
+(`rules.action` -> `remember`), loomd tells the panel the app said something, the panel posts one message
+into the frame, and the page reads again — the same `board` frame, now carrying the new `showing`. `refresh`
+is the same shape, and it is why neither of them is a code change. One consequence to know rather than
+discover: an id that is NOT on the board is refused by the app before any page sees it, so there is no
+"no such task" sentence on the page for it — the card a person was reading simply stays.
 
 Every `board` frame carries `showing` beside the records, which is the whole of how a page that connects
 LATE, reloads, or is swapped back into the panel opens the same task rather than the list. A selection that

@@ -19,57 +19,80 @@
 //     which is how a page that connects LATE or reloads opens the task the app remembers instead of the
 //     list. Nothing else is cached: `board/` stays the only store of the records, and Refresh re-reads.
 //
-// THE SOCKET, and this is the whole of the page's half of the app contract (SKILL.md, "The page
-//     list. Nothing else is cached: `board/` stays the only store of the records, and Refresh re-reads.
+// THE APP, and this is the whole of the page's half of the app contract (SKILL.md, "An app is FETCH-FIRST
+// AND HAS NO SOCKET"):
+//
+//   * THERE IS NO SOCKET. This page asks its OWN APP one question at a time with `fetch`, and the answer is
+//     the frame it draws — `{action, data}`, exactly what a socket carried before. ONE code path on both
+//     homes: native on the machine, and carried by the service worker at the edge, where an app's DATA and
+//     its ASSETS are the same address prefix and therefore the same carriage.
+//   * THE ADDRESS IS RELATIVE — `__event`, under this document's own directory. The page is at
+//     `/a/<session>/app/<name>/` on the machine and at `/d/<device>/a/<session>/app/<name>/` at the edge, so
+//     a relative URL is the same one in both: no host, no port, no session id, no app name, no device.
 //   * AND IT GIVES THAT ONE FACT AN ADDRESS, which is the one place "which card is showing" can be READ
 //     without asking anybody: `?id=<card>` (or `#<card>`) names a card for a page that has none, every
 //     selection is written back to the address, and Back/Forward are followed. The address is a VIEW of
 //     `showing` and never its store — the state is the truth, and this is a second place the same fact
 //     can be read. What writing one is allowed to BE (measured) is the "the address" section below.
+//   * WHEN TO RE-READ IS THE PAGE'S TO SAY. The panel holds the session socket, so it is the one that knows
+//     something changed: it posts ONE message into this frame, the line loomd splices into every app page
+//     turns it into a `loom/app-changed` DOCUMENT EVENT, and this page reads again. No data, no id, no app
+//     name and no protocol — the frame already knows what it is showing.
+//   * AND WHAT THE PAGE SAYS WHEN IT CANNOT REACH THE APP IS PART OF THAT CONTRACT. A request can fail; a
+//     page may not be SILENT about it. MEASURED on a phone (2026-10-21): the chrome drew and NOTHING under
+//     it did, reported as "the app still does not display", which is exactly what an empty board looks
+//     like. So "the channel" further down is a STATE with words on the page and a retry of its own, and one
+//     rule: a board with nothing on it and a page that never reached the app must never look alike.
 //
-//   * the SCHEME follows the page and the HOST comes from the page: location.protocol + location.host,
-//     NEVER location.origin — that is the one fact a frame with an OPAQUE origin cannot give you (it
-//     reads "null", and a URL built from it throws before anything is sent). protocol and host are
-//     facts of this page's own URL, they survive it, and while loomd serves the page the page IS at
-//     loomd — so this line needs no port, no session id and no app name.
-//   * the TOKEN is the PAGE's: loomd splices window.loomApp.token into every app page IT SERVES, and
-//     this socket presents it as ?cred=. The session cookie is NOT what admits this socket.
-//
-//   * AND WHAT THE PAGE SAYS WHEN IT IS NOT OPEN IS PART OF THAT CONTRACT. A socket may fail; a page may
-//     not be SILENT about it. A wrong token, a page loomd never spliced one into and a worker that is not
-//     registered all arrive the same way — no cards and no words — and MEASURED on a phone that is a page
-//     with its chrome and NOTHING under it, reported as "the app still does not display". So "the channel"
-//     further down is a STATE that has words on the page, a retry of its own, and one rule: a board with
-//     nothing on it and a page that never connected must never look alike.
-//
-// (?player=<credential> on the same path is the app's OWN SERVER. One socket, two ends, two credentials.)
-const wsScheme = location.protocol === "https:" ? "wss://" : "ws://";
-const wsPath = location.pathname.replace(/\/+$/, "") + "/ws";
-// `globalThis` and `window` are the same object in a page; written this way because these files are
-// linted as Deno modules, which have no `window`.
-const pageToken = (globalThis.loomApp && globalThis.loomApp.token) || "";
-const wsUrl = wsScheme + location.host + wsPath + "?cred=" + encodeURIComponent(pageToken);
+// (?player=<credential> on the app's socket is the app's OWN SERVER. That socket is the app server's; this
+// page has none, and the whole point is that it does not need one.)
+/** THE ONE ADDRESS THIS PAGE ASKS, relative to its own document: the app's own data path. */
+const ENDPOINT = "__event";
 
 const el = (id) => document.getElementById(id);
 /**
- * THE ONE SOCKET, and it is `null` until `connect()` dials — so everything that talks to loomd goes through
- * `send`, which is where a page with nothing open SAYS SO instead of throwing into a console nobody reads.
+ * ONE REQUEST, ONE ANSWER — the page's whole way of talking to its app.
+ *
+ * IT THROWS A SENTENCE AND NEVER A BARE NETWORK ERROR, because everything it can fail with ends up in front
+ * of a person: "Failed to fetch" is what a console says, and `#channel` owes a reader the reason in words.
+ *
+ * A 503 IS NOT A DEAD APP. loomd answers 503 when the app's server did not answer the event — a decision it
+ * put to the agent, or an app that is not running — so the sentence it carries is passed through rather than
+ * being replaced by this page's guess.
  */
-let ws = null;
-const send = (event, data = {}) => {
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    // A VERB PRESSED ON A SOCKET THAT IS NOT OPEN IS SAID, not swallowed (the file viewer's `sendEvent`):
-    // the human pressed Refresh, and "nothing was asked of anybody" must not look like an answer. It is
-    // RETURNED rather than thrown, because a throw in a click handler is as silent as the console is.
-    note(
-      channel === "no-token"
-        ? "this page was served without a token, so nothing was sent — reload the app from loomd's panel"
-        : "not connected to loomd, so nothing was sent — the page retries by itself",
-      true,
-    );
-    return false;
+async function ask(event, data = {}) {
+  let res;
+  try {
+    res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event, data }),
+    });
+  } catch (e) {
+    throw new Error((e && e.message) || "the app did not answer");
   }
-  ws.send(JSON.stringify({ event, data }));
+  if (!res.ok) {
+    let why = "";
+    try {
+      const said = await res.json();
+      why = said && said.reason ? String(said.reason) : "";
+    } catch { /* a refusal with no body is still a refusal */ }
+    throw new Error(why || ("the app answered " + res.status));
+  }
+  try {
+    return await res.json();
+  } catch {
+    throw new Error("the app's answer was not a frame");
+  }
+}
+
+/**
+ * EVERY VERB THIS PAGE HAS goes through the same call, and `send` is its fire-and-forget half: a click
+ * reports a fact and does not wait for the answer, because its callers are event handlers and a handler that
+ * awaited would have to explain itself to nobody.
+ */
+const send = (event, data = {}) => {
+  void ask(event, data).then(answered, unreachable);
   return true;
 };
 
@@ -721,12 +744,16 @@ document.addEventListener("keydown", (e) => {
 el("back").addEventListener("click", backToList);
 el("close").addEventListener("click", pick(() => send("close")));
 
-function onMessage(ev) {
-  const msg = JSON.parse(ev.data);
-  const action = msg.action;
-  const data = msg.data || {};
+/**
+ * WHAT THE APP SAID, by its action — one switch, and it is the whole of this page's reading half. The frame
+ * is exactly what a socket delivered, so the drawing below never learns which carrier brought it.
+ */
+function handle(action, data) {
   if (action === "board") {
     board = data;
+    // WHAT THE PAGE WAS SHOWING BEFORE THIS FRAME, because "the app moved the selection" is a DIFFERENCE
+    // and not a state: a re-read that says the same thing must not write the address it already has.
+    const wasShowing = selectedId;
     // THE SELECTION COMES FROM THE APP, never from this page's memory: `showing` is what rules.ts
     // remembers, and adopting it here is the whole of what makes a page that connects late, reloads or
     // comes back to the panel open the task the agent pointed at — an action is not replayed to it.
@@ -741,7 +768,14 @@ function onMessage(ev) {
     // is looking at. A non-null `showing` that leaves `selectedId` null is that whole condition.
     // A FRAME THAT COULD NOT BE READ CHANGES NOTHING ABOUT THE ADDRESS: nothing is known about the board,
     // and the address is the one fact that still holds — the next read settles it either way.
-    if (!data.error && data.showing != null && selectedId === null) showInAddress(false);
+    // **A FRAME THAT MOVES THE SELECTION MOVES THE ADDRESS WITH IT** (card t20261024-022904-fb60). The agent
+    // pointing at a card arrives as state now — `rules.action` folds `select` in, the page is told to
+    // re-read, and the frame comes back naming it — so the address is corrected IN PLACE here, which is the
+    // same write a pushed `select` used to make (`showTask(id, false)`). A frame that takes the selection
+    // away (the card moved off the board, or the app forgot it) clears the address the same way. And a
+    // re-read that changes nothing writes nothing, which is what keeps the human's own pick from having its
+    // `pushState` replaced by a `replaceState` one moment later.
+    if (!data.error && wasShowing !== selectedId) showInAddress(false);
     // THE ADDRESS GETS ITS ONE SAY — here, after the frame is drawn and after the note is written, because
     // "no task … on the board" is something the human has to be able to READ, and `showTask` is what says it.
     // A READ THAT FAILED IS NOT ONE OF THOSE FRAMES: there are no records to open anything against, and
@@ -762,12 +796,10 @@ function onMessage(ev) {
     }
     return;
   }
-  if (action === "select") {
-    // THE AGENT POINTING AT ONE TASK (`workers.board.send({ action: "select", data: { id } })`) — and the
-    // page's own answers to a task id in a record's links, to an id in its own ADDRESS and to a Back are
-    // the SAME call, so they cannot drift apart. A `select` ARRIVES rather than being picked, so it
-    // replaces the address instead of pushing one.
-    showTask(data.id, false);
+  if (action === "ack") {
+    // THE APP TOOK IT AND HAS NOTHING TO SAY — a `showing` report is state, and a rule that returns only
+    // state produces no frame at all (`channel.ts` answers those itself). Nothing to draw, and nothing
+    // wrong: it is the quiet success of every click that reports a selection.
     return;
   }
   if (action === "error") {
@@ -795,73 +827,56 @@ function onMessage(ev) {
   }
 }
 
-// ── the socket, and what the page says while it is not open ───────────────────────────────────────────
+// ── the channel, and what the page says while it cannot reach the app ────────────────────────────────
 //
 // THE DEFECT THIS SECTION EXISTS FOR, measured on a phone against a live loomd (2026-10-21): the page drew
-// its chrome — the "Tasks" heading, Refresh, Close, the search box — and under them NOTHING. No cards, no
-// error, no "connecting". A wrong or missing `window.loomApp.token`, a loomd that never spliced one in and
-// a worker that is not registered for the session all arrive at that same picture, and it looks exactly
-// like a board with nothing on it. A socket may fail; SILENCE may not.
+// its chrome — "Tasks", Refresh, Close, the search box — and under them NOTHING. No cards, no error, no
+// "connecting", reported as "the app still does not display". A request can fail; a page may not be SILENT
+// about it. So the channel is a STATE, and it is drawn in TWO places — the header's own line (#channel) and
+// the list's placeholder, which is where the person looked:
 //
-// SO THE CHANNEL IS ONE OF FIVE STATES, drawn in TWO places — the header's own line (#channel) and the
-// list's placeholder, which is where the person looked:
+//   "connecting"  a read is in flight and has not been answered yet.
+//   "open"        the app answered. The page then says what it READ (#note) and nothing about the channel:
+//                 silence here is the HEALTHY case's signature, which is what keeps a board with nothing on
+//                 it from ever sounding like a page that failed.
+//   "closed"      a request failed, and the reason is in words. RETRIED, on a ladder of its own.
+//   "over"        the APP is over (its Close, or `stopWorker("board")`). Not a channel to retry.
 //
-//   "no-token"    loomd served this page without splicing `window.loomApp.token` in. There is nothing to
-//                 dial WITH and the upgrade is refused before it happens, so this state does not dial and
-//                 does not retry: it says so, and a reload is what fixes it.
-//   "connecting"  a dial is in flight — the first one, or one after a drop.
-//   "open"        the socket is up. The page then says what it READ (`#note`) and nothing about the
-//                 channel: silence here is the HEALTHY case's signature, which is what keeps a board with
-//                 nothing on it from ever sounding like a page that failed.
-//   "closed"      it opened and then closed, or loomd stopped answering. Said, and RETRIED.
-//   "over"        `player_left`: the APP is over (its Close, or `stopWorker("board")`). Not a channel to
-//                 redial; the note already carries the reason.
+// **IT LEARNS OF A FAILURE WHEN IT ASKS, AND NOWHERE ELSE** — that is the design and not an oversight. An
+// app has no socket, so nothing can push a failure at this page: it finds out at the next read — a person's
+// press, a re-read the page asked for, or its own retry. A board whose app has died therefore keeps showing
+// what it last read, which is still TRUE, until somebody asks it something. What it must never do is look
+// like a board that was read and found empty.
 //
-// THE RETRY IS THIS PAGE'S OWN, AND IT CANNOT FIGHT LOOMD'S. loomd splices a redial into every app page it
-// serves (`routes.ts`, `appPageSnippet` job 3): six dials over about a minute, and only THEN is this page's
-// `onclose` fired — "close means the host has stopped trying". So the two ladders are SEQUENTIAL rather
-// than simultaneous: a drop that recovers never reaches this one, and this one starts where the host gave
-// up. The delay doubles up to LAST_RETRY_MS (a page that hammered loomd would be somebody else's outage),
-// and it starts over — the ladder AND the dial — when the network comes back (`online`) or the person
-// comes back to the tab (`visibilitychange`), the same two events the host wakes on. A background tab gets
-// no dial at all: iOS suspends one mid-dial, and the wake event is what brings it back.
+// THE RETRY IS THIS PAGE'S OWN. The delay doubles up to LAST_RETRY_MS (a page that hammered loomd would be
+// somebody else's outage), and it starts over — the ladder AND the read — when the network comes back
+// (`online`) or the person comes back to the tab (`visibilitychange`). A background tab gets no read at all:
+// iOS suspends one mid-request, and the wake event is what brings it back.
 const FIRST_RETRY_MS = 1000;
 const LAST_RETRY_MS = 15000;
-let channel = pageToken === "" ? "no-token" : "connecting";
-/** The delay the NEXT retry will wait: doubled on every attempt, and put back to FIRST by an open. */
+let channel = "connecting";
+/** The delay the NEXT retry will wait: doubled on every failure, and put back to FIRST by an answer. */
 let retryMs = FIRST_RETRY_MS;
 /** The delay the PENDING retry is waiting, or 0 for none — what #channel counts down, and what a test reads. */
 let retryInMs = 0;
 let retryTimer = 0;
-/** Whether the socket ever opened, which is how "connecting" and "reconnecting" are told apart. */
+/** Whether the app ever answered, which is how "connecting" and "reading again" are told apart. */
 let everOpened = false;
-/** Why it closed, in the browser's own words (`1006` and the like), or "" when it said nothing. */
+/** Why the last attempt failed, in the app's or the network's own words, or "" — the sentence in `#channel`. */
 let closedReason = "";
 
 /** Whether the channel is in a state a person has to ACT on, as opposed to a moment in the life of one. */
 function fault() {
-  return channel === "no-token" || channel === "closed" || channel === "over";
+  return channel === "closed" || channel === "over";
 }
 
-/** A BACKGROUND TAB GETS NO DIAL: iOS suspends one mid-dial, and a wake event is what brings it back. */
+/** A BACKGROUND TAB ASKS NOTHING: iOS suspends one mid-request, and a wake event is what brings it back. */
 function backgrounded() {
   return document.hidden === true || document.visibilityState === "hidden";
 }
 
-/** What a person can do with a close code: the two that mean something, and honesty about the rest. */
-function closeReason(ev) {
-  const code = ev && typeof ev.code === "number" ? ev.code : 0;
-  if (code === 1006) return "the connection dropped";
-  if (code === 1000) return "closed normally";
-  return code === 0 ? "" : "code " + code;
-}
-
-/** The header's channel line, in a person's words — `""` when the socket is open and the board speaks. */
+/** The header's channel line, in a person's words — `""` when the app answers and the board speaks. */
 function channelText() {
-  if (channel === "no-token") {
-    return "this page was served without a token, so loomd will refuse its channel — reload the app " +
-      "from loomd's panel";
-  }
   // OPEN, AND THEREFORE SILENT: this is the healthy case's signature, and everything the page has to say
   // then it says elsewhere — `#note` says what was read, and the list says what is on it.
   if (channel === "open" || channel === "over") return "";
@@ -870,10 +885,10 @@ function channelText() {
     const when = retryInMs > 0
       ? "retrying in " + Math.round(retryInMs / 1000) + "s"
       : "it retries the moment this tab is looked at again";
-    return "the channel to loomd closed" + why + " — " + when +
+    return "the channel to loomd is not answering" + why + " — " + when +
       ". The board below is the last read and stays readable.";
   }
-  return everOpened ? "reconnecting to loomd…" : "connecting to loomd…";
+  return everOpened ? "reading the board again…" : "connecting to loomd…";
 }
 
 /**
@@ -882,23 +897,19 @@ function channelText() {
  * a claim about a board, and this page can only make it once it has read one.
  */
 function readingText() {
-  if (channel === "no-token") {
-    return "no board has been read: this page was served without a token, so loomd refuses its " +
-      "channel. Reload the app from loomd's panel.";
-  }
   if (channel === "over") {
     return "no board has been read: this board app was closed. Reload the page once it is running again.";
   }
   if (channel === "closed") {
-    return "the board could not be read: the channel to loomd closed" +
-      (closedReason === "" ? "" : " (" + closedReason + ")") +
-      ". It reconnects by itself, and this list fills in when it does.";
+    return "the board could not be read: " +
+      (closedReason === "" ? "the app did not answer" : closedReason) +
+      ". It retries by itself, and this list fills in when it does.";
   }
   return "connecting to loomd… and this list fills in by itself when the app answers.";
 }
 
 /**
- * THE CHANNEL'S ONE LINE, above `#note`. Hidden the whole time the socket is open, because there is then
+ * THE CHANNEL'S ONE LINE, above `#note`. Hidden the whole time the app answers, because there is then
  * nothing to say — `#note` says what was read and the list says what is on it. Red for the states a person
  * has to act on, dim for the two that are the page working on its own.
  */
@@ -911,58 +922,39 @@ function renderChannel() {
   p.classList.toggle("bad", fault());
 }
 
-/**
- * DIAL — the ONE place a socket is created, so the handlers, the state and the retry cannot be attached in
- * one place and forgotten in another. A page served without a token does not dial at all: loomd refuses the
- * upgrade before it happens, and a doomed dial a second is a page that looks busy and says nothing.
- */
-function connect() {
-  clearTimeout(retryTimer);
-  retryTimer = 0;
-  retryInMs = 0;
-  closedReason = "";
-  if (pageToken === "") {
-    channel = "no-token";
+/** A FRAME FROM THE APP: the channel is open (whatever it said), the ladder is back, and it is drawn. */
+function answered(frame) {
+  if (channel !== "over") {
+    everOpened = true;
+    channel = "open";
+    retryMs = FIRST_RETRY_MS;
+    // CLEAR FIRST, THEN FORGET: an id zeroed before `clearTimeout` is a timer nobody can cancel, and it
+    // fires into a page that has already read its board. Found by the ladder test, which counts pending ones.
+    clearTimeout(retryTimer);
+    retryTimer = 0;
+    retryInMs = 0;
+    closedReason = "";
+    document.body.classList.remove("dead");
     render();
-    return;
   }
-  channel = "connecting";
-  ws = new WebSocket(wsUrl);
-  ws.onopen = onOpen;
-  ws.onmessage = onMessage;
-  ws.onclose = onClose;
-  render();
+  handle(frame && frame.action, (frame && frame.data) || {});
 }
 
-function onOpen() {
-  everOpened = true;
-  channel = "open";
-  retryMs = FIRST_RETRY_MS;
-  retryInMs = 0;
-  closedReason = "";
-  document.body.classList.remove("dead");
-  render();
-  // loomd sends nothing on connect — it holds no app state and stopped pretending to in 2026-09-22 — so
-  // the page starts the conversation, and `ready` is mechanical: one round trip over a socket that is
-  // already open, and it never reaches the agent. IT IS EVERY REDIAL'S FIRST WORD TOO, which is what makes
-  // a page that lost its socket come back with the cards it never threw away.
-  send("ready");
+/** NOT AN ANSWER: said in both places, and retried — unless the app is over, where a retry argues with a fact. */
+function unreachable(e) {
+  if (channel === "over") return;
+  dropped((e && e.message) || String(e) || "the app did not answer");
 }
 
-/**
- * THE SOCKET IS GONE. Said on the page and retried — unless the app itself is over (`player_left` has
- * already said so, and `dead` is the truth there) or there was never a token to dial with.
- */
-function onClose(ev) {
-  if (channel === "over" || channel === "no-token") return;
+function dropped(why) {
   document.body.classList.add("dead");
-  closedReason = closeReason(ev);
+  closedReason = why;
   channel = "closed";
   retryLater();
   render();
 }
 
-/** The ladder: the delay doubles up to LAST_RETRY_MS, and a background tab is given none at all. */
+/** THE LADDER: the delay doubles up to LAST_RETRY_MS, and a background tab is given none at all. */
 function retryLater() {
   clearTimeout(retryTimer);
   retryTimer = 0;
@@ -970,26 +962,52 @@ function retryLater() {
   if (backgrounded()) return;
   retryInMs = retryMs;
   retryMs = Math.min(retryMs * 2, LAST_RETRY_MS);
-  retryTimer = setTimeout(connect, retryInMs);
+  retryTimer = setTimeout(fresh, retryInMs);
+}
+
+/**
+ * ASK FOR THE BOARD — the ONE place a read is started, so the state, the handlers and the retry cannot be
+ * attached in one place and forgotten in another. `ready` is the event: the app answers it with everything
+ * the page draws, and it is every retry's first word too, which is what makes a page that lost its app come
+ * back with the cards it never threw away.
+ */
+function fresh() {
+  clearTimeout(retryTimer);
+  retryTimer = 0;
+  retryInMs = 0;
+  closedReason = "";
+  channel = "connecting";
+  render();
+  void ask("ready").then(answered, unreachable);
 }
 
 /**
  * A NEW REASON TO TRY — the network back, or the person back at the tab — so the ladder starts over AND the
- * dial happens now rather than when the old delay was due. A dial already in flight is left alone: two
- * sockets to one channel would look like two browsers to the app's own server.
+ * read happens now rather than when the old delay was due. A read already in flight is left alone: two reads
+ * at once would be two answers racing to draw the same page.
  */
 function wake() {
-  if (channel === "no-token" || channel === "over") return;
-  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  if (channel !== "closed") return;
   retryMs = FIRST_RETRY_MS;
-  connect();
+  fresh();
 }
+
+/**
+ * THE PAGE SAYS WHEN TO RE-READ, and this is the whole of the listener: the panel holds the session socket,
+ * so it is what learns that this app changed, and its one message arrives here as a document event
+ * (`loomd/routes.ts` `appPageSnippet` turns `{type:"loom/app-changed"}` into it, validating both halves).
+ * Nothing is parsed, nothing is trusted, and what the app changed is not known — one read answers that.
+ */
+document.addEventListener("loom/app-changed", () => {
+  if (channel === "over") return;
+  void ask("ready").then(answered, unreachable);
+});
 
 document.addEventListener("visibilitychange", () => {
   if (!backgrounded()) wake();
 });
 globalThis.addEventListener("online", wake);
 
-// LAST, and it has to be: `connect` reads the state declared above it, and a `const` read before its own
-// line has executed is a temporal-dead-zone throw rather than a page that merely failed to dial.
-connect();
+// LAST, and it has to be: `fresh` reads the state declared above it, and a `const` read before its own line
+// has executed is a temporal-dead-zone throw rather than a page that merely failed to read.
+fresh();

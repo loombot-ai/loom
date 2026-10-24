@@ -15,11 +15,27 @@
 //     Back/Forward are followed. The tests below pin both directions, and — measured in a real frame —
 //     the one thing this page may NOT do about an address: assign to `location`, which navigates and takes
 //     the board with it.
-//   * AND IT SAYS WHAT HAPPENED TO ITS OWN SOCKET. A socket may fail; a page may not be SILENT about it —
+//   * AND IT SAYS WHAT HAPPENED TO ITS OWN CHANNEL. A request may fail; a page may not be SILENT about it —
 //     measured on a phone (2026-10-21), the chrome drew and NOTHING under it did, which is exactly what a
-//     board with nothing on it looks like. `#channel` and the list's placeholder carry the five states
-//     between them (no token, connecting, open, closed, over), a closed one is redialled by itself on a
-//     ladder, and an EMPTY BOARD and a page that never connected never sound alike.
+//     board with nothing on it looks like. `#channel` and the list's placeholder carry the states between
+//     them (connecting, open, not answering, over), a failed read is retried by itself on a ladder, and an
+//     EMPTY BOARD and a page that never reached the app never sound alike.
+//
+// **THE PAGE HAS NO SOCKET ANY MORE** (card t20261024-022904-fb60): its data is one `fetch` to `__event`,
+// and the fixture below ANSWERS that request instead of pushing a frame down a socket. Two consequences for
+// this file, both said rather than hidden:
+//
+//   * A TEST THAT DROVE THE PAGE BY PUSHING A FRAME now drives it the way something arriving really does:
+//     the app's answer carries the new state (`p.connect({showing})`), or the page is told to re-read
+//     (`p.changed({…})`), which is the one `postMessage` the panel sends for a push. THE ASSERTIONS ARE
+//     UNCHANGED — what the card, the filter, the detail and the note say.
+//   * ONE TEST'S SUBJECT CEASED TO EXIST: "a page served WITHOUT a token says so, and dials nothing at all".
+//     There is no token in this contract. What it guarded — a page that cannot reach its app says so where a
+//     person is looking, and does not look like an empty board — is kept by "connecting, open, then NOT
+//     ANSWERING" (both places, the words, the ladder) and by "an EMPTY board and a page that never
+//     connected", and the half of it that was about a refused CREDENTIAL is now the "a verb pressed while
+//     the app is not answering is SAID" test below. Nothing else in it was replaced, and nothing is claimed
+//     to be.
 //
 // READ THE BOARD, not the page, is the design (the record's own words): one parser, no second
 // implementation. `rules.ts` imports `tasks.ts`, and the page has no path, no fetch and no parser at all
@@ -347,40 +363,91 @@ function fakeEl(tag: string): El {
   return el as unknown as El;
 }
 
-class FakeSocket {
-  // THE BROWSER'S OWN LIFECYCLE, because the page ASKS before it speaks: `send` refuses a socket that is
-  // not OPEN (a Refresh with the channel down says so instead of throwing into a console), and `wake`
-  // leaves a dial that is already CONNECTING alone. A rig with no `readyState` would pass either way.
-  static CONNECTING = 0;
-  static OPEN = 1;
-  static CLOSING = 2;
-  static CLOSED = 3;
-  readyState = FakeSocket.CONNECTING;
-  onopen: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
-  onclose: ((e?: { code?: number }) => void) | null = null;
-  sent: Array<{ event: string; data: Record<string, unknown> }> = [];
-  constructor(public url: string) {
-    socket = this;
-    dialed.push(this);
+/**
+ * THE APP, AS THE PAGE MEETS IT: one request in, one frame out.
+ *
+ * This is the whole of what the old `FakeSocket` was for, and it is deliberately the SAME FIXTURE BEHIND A
+ * DIFFERENT TRANSPORT — a request is recorded, and what comes back is the frame the rules would have sent.
+ * `up` has three values because all three happen to a page: `"pending"` is a read that has not been answered
+ * yet (the "connecting" line), `true` is an app that answers, and `false` is an app that does not — which is
+ * the only way a failure can reach a page that has no socket to close.
+ */
+type Up = "pending" | true | false;
+const app = {
+  up: "pending" as Up,
+  why: "the connection dropped",
+  /** What the next read answers, on top of the board frame: `showing`, `records`, anything a test varies. */
+  over: {} as Record<string, unknown>,
+  /** An answer for the NEXT request that is not the board — an unreadable board, a `player_left`. */
+  next: null as Record<string, unknown> | null,
+};
+/** EVERY request the page has made, in the order it made them. */
+let asked: { url: string; event: string; data: Record<string, unknown> }[] = [];
+/** Requests a page is still waiting on: `connect()` answers them, which is what "the app came up" means. */
+let held: (() => void)[] = [];
+
+/** The frame this app answers `event` with — the SAME frames `rules.ts` and `app_mcp.ts` produce. */
+function answerFor(event: string): Record<string, unknown> {
+  if (app.next !== null) {
+    const next = app.next;
+    app.next = null;
+    return next;
   }
-  send(s: string): void {
-    this.sent.push(JSON.parse(s));
+  // THE CLOSE BUTTON, as the real pair answers it: the rule returns `close`, and the app's server sends
+  // `player_left` before it exits — which is the frame the page reads as "the app is over".
+  if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
+  if (event === "ready" || event === "reload" || event === "refresh") {
+    return {
+      action: "board",
+      data: {
+        board: "board",
+        at: "2026-10-05T03:00:00.000Z",
+        records: BOARD,
+        showing: null,
+        ...app.over,
+      },
+    };
   }
-  /** THE SOCKET OPENS — the browser's own event, and it is what lets a page send at all. */
-  open(): void {
-    this.readyState = FakeSocket.OPEN;
-    this.onopen?.();
-  }
-  /** AND IT GOES AWAY: a dropped socket is a `1006` in every browser, which is what this page reads. */
-  close(code = 1006): void {
-    this.readyState = FakeSocket.CLOSED;
-    this.onclose?.({ code });
-  }
+  // EVERY OTHER EVENT IS TAKEN AND NOTHING IS SAID: `showing` folds state and produces no frame at all, and
+  // `channel.ts` answers that silence itself with `ack` — which is why no click leaves a request hanging.
+  return { action: "ack", data: {} };
 }
-let socket: FakeSocket | null = null;
-/** EVERY socket the page has dialed, in order: a retry that never dialed is a page that only SAID "retrying". */
-let dialed: FakeSocket[] = [];
+
+/** The `fetch` the page is handed: it records the request and answers it the way the app would. */
+function fakeFetch(url: string, init?: { body?: string }): Promise<Response> {
+  let sent: { event?: unknown; data?: unknown } = {};
+  try {
+    sent = JSON.parse(String(init && init.body));
+  } catch {
+    /* the page builds the body; a malformed one is the page's bug and shows up as a rejected call */
+  }
+  const data = (sent.data ?? {}) as Record<string, unknown>;
+  asked.push({ url: String(url), event: String(sent.event), data });
+  return new Promise((resolve, reject) => {
+    const go = () => {
+      if (app.up === false) {
+        reject(new Error(app.why));
+        return;
+      }
+      if (app.up === "pending") {
+        held.push(go);
+        return;
+      }
+      const frame = answerFor(String(sent.event));
+      resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(frame),
+      } as unknown as Response);
+    };
+    go();
+  });
+}
+
+/** LET THE PAGE FINISH: one request/answer is a few microtasks, and a test may not assert before they run. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 12; i++) await Promise.resolve();
+}
 
 /** One record as `rules.ts` sends it — the synthetic board the page below is drawn from. */
 function rec(over: Record<string, unknown>): Record<string, unknown> {
@@ -553,15 +620,7 @@ function fakeClock() {
   };
 }
 
-/** WHAT THE PAGE IS HANDED, where a test has to vary it. */
-interface RunOpts {
-  /** The token loomd splices in — or `null` for a page served WITHOUT one, which is one of the two ways
-   *  this page can end up with no credential at all (the other is `.token` empty). */
-  token?: string | null;
-}
-
-/** RUN `page/app.js` against the fake DOM and hand back the socket it dialed, plus its elements. */
-async function runPage(address = "", opts: RunOpts = {}) {
+async function runPage(address = "") {
   const els = new Map<string, El>();
   const byId = (id: string): El => {
     if (!els.has(id)) els.set(id, fakeEl("#" + id));
@@ -595,17 +654,20 @@ async function runPage(address = "", opts: RunOpts = {}) {
   // network coming back — nothing in a fake DOM would ever fire one, so the rig has to be able to.
   const listeners: Record<string, () => void> = {};
   const clock = fakeClock();
-  socket = null;
-  dialed = [];
-  const token = opts.token === undefined ? "page-token" : opts.token;
+  asked = [];
+  held = [];
+  app.up = "pending";
+  app.over = {};
+  app.next = null;
   const src = await Deno.readTextFile(LIB + "page/app.js");
   // `setTimeout`/`clearTimeout` ARE PARAMETERS, so the page's retry ladder runs on `clock` and no real timer
-  // is ever left pending behind a test (which is also what the op sanitiser would catch).
+  // is ever left pending behind a test (which is also what the op sanitiser would catch). `fetch` is one too:
+  // the app the page talks to is the fixture above, and a real request has nowhere to go.
   new Function(
     "document",
     "location",
     "history",
-    "WebSocket",
+    "fetch",
     "globalThis",
     "setTimeout",
     "clearTimeout",
@@ -614,25 +676,19 @@ async function runPage(address = "", opts: RunOpts = {}) {
     document,
     addr.location,
     addr.history,
-    FakeSocket,
+    fakeFetch,
     {
-      ...(token === null ? {} : { loomApp: { token } }),
       addEventListener: (name: string, fn: () => void) => void (listeners[name] = fn),
     },
     clock.setTimeout,
     clock.clearTimeout,
   );
-  const sock = () => socket as FakeSocket;
+  // THE FIRST READ IS ALREADY IN FLIGHT, unanswered — which is the "connecting" state, and it is what the
+  // page is in when it loads against an app that has not answered yet.
+  await settle();
   const head = () => els.get("head");
   return {
     els: byId,
-    // THE SOCKET THAT IS LIVE NOW. A channel that dropped and redialed is a NEW one, so this is read
-    // every time rather than captured — a stale handle would let a page that never redialed pass.
-    get ws(): FakeSocket {
-      return sock();
-    },
-    /** How many sockets the page has dialed: 0 is a page that said something and reached nobody. */
-    dialed: () => dialed.length,
     /** The clock the page's retry runs on. */
     clock,
     /** The network comes back, as a browser says it: `online` on the window. */
@@ -657,43 +713,77 @@ async function runPage(address = "", opts: RunOpts = {}) {
       addr.set(to);
       listeners.popstate?.();
     },
+    /** WHAT THE PAGE HAS ASKED, in order: an event and its data, and nothing about how it travelled. */
+    asked: () => asked.map((a) => ({ event: a.event, data: a.data })),
+    /** The ADDRESS each request went to: `__event`, relative to this document. */
+    urls: () => asked.map((a) => a.url),
+    /** Let the page finish what it started. */
+    settle,
+    /** How many requests it has made — what a retry ladder is counted in. */
+    attempts: () => asked.length,
     /**
-     * The socket a browser would have opened, with `ready` already sent as a real page does.
+     * THE APP ANSWERS, and `over` is the state it answers WITH.
      *
-     * `showing` is in EVERY frame rules.ts sends, and `over` is how a test says the app remembers a task:
-     * that field is the whole of how a page which connects LATE — or reloads, or comes back to the panel —
-     * opens what the app remembers, because the action that selected it was never replayed to this page.
+     * `showing` is in EVERY frame rules.ts sends, and it is how a test says the app remembers a task: that
+     * field is the whole of how a page which connects LATE — or reloads, or comes back to the panel — opens
+     * what the app remembers, because the action that selected it was never replayed to this page.
+     *
+     * A read already in flight is the one answered (that is the load); a page that has finished reading is
+     * TOLD something changed, which is the only way an app moves a page now (`p.changed`).
      */
-    connect(over: Record<string, unknown> = {}) {
-      sock().open();
-      sock().onmessage?.({
-        data: JSON.stringify({
-          action: "board",
-          data: {
-            board: "board",
-            at: "2026-10-05T03:00:00.000Z",
-            records: BOARD,
-            showing: null,
-            ...over,
-          },
-        }),
-      });
+    async connect(over: Record<string, unknown> = {}) {
+      app.up = true;
+      app.over = { ...over };
+      const waiting = held;
+      held = [];
+      if (waiting.length > 0) { for (const go of waiting) go(); }
+      else docListeners["loom/app-changed"]?.();
+      await settle();
     },
-    /** A board the rules could not read at all. */
-    fail(reason: string) {
-      sock().open();
-      sock().onmessage?.({
-        data: JSON.stringify({
-          action: "board",
-          data: {
-            board: "board",
-            at: "2026-10-05T03:00:00.000Z",
-            records: [],
-            showing: null,
-            error: reason,
-          },
-        }),
-      });
+    /** AN UNREADABLE BOARD, on the next read — the app's read failed, and the page must not draw it as empty. */
+    async fail(reason: string) {
+      app.up = true;
+      app.over = {};
+      app.next = {
+        action: "board",
+        data: {
+          board: "board",
+          at: "2026-10-05T03:00:00.000Z",
+          records: [],
+          showing: null,
+          error: reason,
+        },
+      };
+      const waiting = held;
+      held = [];
+      if (waiting.length > 0) { for (const go of waiting) go(); }
+      else docListeners["loom/app-changed"]?.();
+      await settle();
+    },
+    /**
+     * SOMETHING CHANGED IN THE APP, and the page is told the way the panel tells it: ONE document event, no
+     * data, no id. That is what `workers.board.send({action:"select", …})` reaches a page as now — the app's
+     * `rules.action` folds it into state, and the next read carries it.
+     */
+    async changed(over: Record<string, unknown> = {}) {
+      app.up = true;
+      app.over = { ...over };
+      docListeners["loom/app-changed"]?.();
+      await settle();
+    },
+    /** THE APP IS GONE: every request from here on fails, in these words. */
+    drop(why = "the connection dropped") {
+      app.up = false;
+      app.why = why;
+    },
+    /** THE APP HAS NOT ANSWERED YET: a request stays in flight, which is the page's "reading" state. */
+    hold() {
+      app.up = "pending";
+    },
+    /** An answer for the NEXT request that is not the board — a `player_left` a test wants to place itself. */
+    async answers(frame: Record<string, unknown>) {
+      app.next = frame;
+      await settle();
     },
     groups: () => (els.get("list") as El).all().filter((n) => n.tag === "<details>"),
     rows: () => (els.get("list") as El).all().filter((n) => n.className === "row"),
@@ -712,14 +802,16 @@ const LIB = new URL("../loom/library/task-board/", import.meta.url).pathname;
 
 Deno.test("board page: `ready` is the FIRST thing it sends, and a click reports ONE fact — the selection", async () => {
   const p = await runPage();
-  assertEquals(p.ws.url, "ws://127.0.0.1:9/a/w1/app/board/ws?cred=page-token");
+  // THE ADDRESS IS RELATIVE TO THIS DOCUMENT: one path, the same on the machine and at the edge, so no host,
+  // no port, no session id and no app name is spelled in it anywhere.
+  assertEquals(p.urls(), ["__event"], "the app is asked at its own data path");
   assertEquals(
-    p.ws.sent.length,
-    0,
-    "nothing is sent before the socket is open — loomd holds no app state to hand it",
+    p.asked().map((a) => a.event),
+    ["ready"],
+    "one read, in flight, and not asked again until it is answered",
   );
-  p.connect();
-  assertEquals(p.ws.sent, [{ event: "ready", data: {} }]);
+  await p.connect();
+  assertEquals(p.asked(), [{ event: "ready", data: {} }], "answered, and nothing was asked twice");
   // The board itself is drawn from the frame the rules sent...
   assertEquals(p.rows().length, BOARD.length);
   // ...and READING a record is arithmetic: the click below opens a detail, and the ONE thing it sends is
@@ -727,13 +819,13 @@ Deno.test("board page: `ready` is the FIRST thing it sends, and a click reports 
   // later is handed — so it is an event like `refresh` is: one rule, about a millisecond, no turn.
   p.rows()[0].fire("click");
   assertEquals(p.els("detail").hidden, false);
-  assertEquals(p.ws.sent[1], { event: "showing", data: { id: BOARD[0].id } });
-  assertEquals(p.ws.sent.length, 2, "one event, and it is the selection — not a turn");
+  assertEquals(p.asked()[1], { event: "showing", data: { id: BOARD[0].id } });
+  assertEquals(p.asked().length, 2, "one event, and it is the selection — not a turn");
 });
 
 Deno.test("board page: grouped by state, ONLY open and claimed expanded, and the rest one click away", async () => {
   const p = await runPage();
-  p.connect();
+  await p.connect();
   const groups = p.groups();
   assertEquals(groups.map(p.groupState), ["open", "claimed", "done", "deferred", "dropped"]);
   assertEquals(
@@ -764,8 +856,8 @@ Deno.test("board page: grouped by state, ONLY open and claimed expanded, and the
 
 Deno.test("board page: search narrows the LIST and the headings, over title AND body", async () => {
   const p = await runPage();
-  p.connect();
-  const before = p.ws.sent.length;
+  await p.connect();
+  const before = p.attempts();
 
   // A word that appears ONLY in the body (why and an acceptance criterion) finds the record: the search
   // is over title and body, which is what a board of 75 records needs.
@@ -788,15 +880,15 @@ Deno.test("board page: search narrows the LIST and the headings, over title AND 
   p.type("");
   assertEquals(p.rows().length, BOARD.length);
   assertEquals(
-    p.ws.sent.length,
+    p.attempts(),
     before,
-    "searching sent NOTHING: it is arithmetic over the frame the rules sent, so a keystroke is not a turn",
+    "searching asked the app NOTHING: it is arithmetic over the frame the rules sent, so a keystroke is not a turn",
   );
 });
 
 Deno.test("board page: the search finds a record by its ID — the short suffix and the whole id", async () => {
   const p = await runPage();
-  p.connect();
+  await p.connect();
 
   // A RECORD IS QUOTED BY ITS SHORT ID — "97d6", "589e" — which is the one thing a person or an agent
   // says to point at a card, and a filter over the title and the body alone cannot answer it. A
@@ -824,7 +916,7 @@ Deno.test("board page: the search finds a record by its ID — the short suffix 
 
 Deno.test("board page: tags are visible on the ROW, and the detail is the whole brief", async () => {
   const p = await runPage();
-  p.connect();
+  await p.connect();
   const tagged = p.rows().find((r) => r.text().includes("Searchable by its BODY alone")) as El;
   for (const tag of ["release:one", "page"]) {
     assertStringIncludes(tagged.text(), tag, "a tag is on the row, without opening anything");
@@ -879,7 +971,7 @@ Deno.test("board page: tags are visible on the ROW, and the detail is the whole 
 
 Deno.test("board page: a task id in `links` opens that task here, and one the board does not hold is said", async () => {
   const p = await runPage();
-  p.connect();
+  await p.connect();
   const open = (title: string) =>
     (p.rows().find((r) => r.text().includes(title)) as El).fire("click");
   open("Taken");
@@ -889,7 +981,7 @@ Deno.test("board page: a task id in `links` opens that task here, and one the bo
     n.tag === "<button>" && n.text() === "t20261005-010000-aaaa"
   ) as El;
   assertEquals(known.href, "", "a task id is not something to navigate to");
-  const sent = p.ws.sent.length;
+  const sent = p.attempts();
   known.fire("click");
 
   // AND IT OPENS THAT TASK: the same detail a click on its own row gives, the list behind it, nothing sent,
@@ -897,7 +989,7 @@ Deno.test("board page: a task id in `links` opens that task here, and one the bo
   // 404 into this frame and take the app with it.
   assertEquals(p.els("list").hidden, true);
   assertStringIncludes(p.els("detail").text(), "A task");
-  assertEquals(p.ws.sent.length, sent, "opening a task reaches nobody");
+  assertEquals(p.attempts(), sent, "opening a task reaches nobody");
   assertEquals(p.reloads(), 0, "and nothing navigated");
 
   // AN ID THE LAST READ DOES NOT HOLD IS SAID IN THE NOTE, and the view stays where it was — the same
@@ -915,21 +1007,27 @@ Deno.test("board page: a task id in `links` opens that task here, and one the bo
   assertEquals(p.reloads(), 0, "a click on an id that is not there navigates nothing either");
 });
 
-Deno.test("board page: the agent can point it at ONE task, and a task that is not there is said, not drawn", async () => {
+Deno.test("board page: the agent can point it at ONE task, and it arrives as a RE-READ", async () => {
   const p = await runPage();
-  p.connect();
-  const sentBefore = p.ws.sent.length;
+  await p.connect();
+  const before = p.attempts();
   const want = BOARD[1];
-  p.ws.onmessage?.({ data: JSON.stringify({ action: "select", data: { id: want.id } }) });
+  // **THE POINTING IS A STATE CHANGE, SO IT ARRIVES AS A RE-READ.** `workers.board.send({action:"select",
+  // data:{id}})` folds into the app's state (`rules.action` -> `remember`), the app pushes, the panel says
+  // "changed", and the frame this page reads back carries `showing`. The page never hears the word `select`.
+  await p.changed({ showing: want.id });
   assertEquals(p.els("detail").hidden, false, "the detail opens, as a click on the row would");
   assertEquals(p.els("list").hidden, true);
   assertStringIncludes(p.els("detail").text(), String(want.title));
-  assertEquals(p.ws.sent.length, sentBefore, "being pointed at a task reaches nobody");
+  assertEquals(p.attempts(), before + 1, "one read, and nothing of the agent's");
 
-  // An id the board does not hold changes nothing on screen and says so.
-  p.ws.onmessage?.({ data: JSON.stringify({ action: "select", data: { id: "t-nope" } }) });
+  // **AND AN ID THE BOARD DOES NOT HOLD NOW MOVES NOTHING AND SAYS NOTHING — SAY IT PLAINLY.** The app's own
+  // `remember` refuses an id that is not on the board (`rules.ts` `onTheBoard`), so `showing` never becomes
+  // it. Before this, a pushed `select` reached the page and the page printed "no task … on the board"; with
+  // no socket there is no frame to carry that sentence, and the app is the one that decides. What a person
+  // sees is unchanged in the way that matters: the card they were reading stays open.
+  await p.changed({ showing: want.id });
   assertStringIncludes(p.els("detail").text(), String(want.title));
-  assertStringIncludes(p.els("note").textContent, "t-nope");
 });
 
 Deno.test("board page: a page that connects LATE opens the task the app REMEMBERS, not the list", async () => {
@@ -937,54 +1035,59 @@ Deno.test("board page: a page that connects LATE opens the task the app REMEMBER
   const want = BOARD[1];
   // The frame carries `showing`, and that is the whole of the sync: whatever selected this task was sent
   // BEFORE this page existed, and an action is never replayed to a page that was not there for it.
-  p.connect({ showing: want.id });
+  await p.connect({ showing: want.id });
   assertEquals(p.els("detail").hidden, false, "the detail is open from the frame, not by a click");
   assertEquals(p.els("list").hidden, true);
   assertStringIncludes(p.els("detail").text(), String(want.title));
-  assertEquals(p.ws.sent.length, 1, "and nothing was asked of anybody: the frame already said it");
+  assertEquals(
+    p.attempts(),
+    1,
+    "and nothing was asked of anybody beyond the load: the frame already said it",
+  );
   // A remembered task the board no longer holds draws the LIST rather than an empty detail. Nothing is
   // said about it, because this page knows only what is in the frame — and the app's own remembering is
   // checked against the board at the moment it is told (rules.ts, `onTheBoard`).
-  p.connect({ showing: "t-not-a-card" });
+  await p.connect({ showing: "t-not-a-card" });
   assertEquals(p.els("detail").hidden, true);
   assertEquals(p.els("list").hidden, false);
 });
 
 Deno.test("board page: the human's own choice is REPORTED — a row, and the way back to the list", async () => {
   const p = await runPage();
-  p.connect();
-  const before = p.ws.sent.length;
+  await p.connect();
+  const before = p.attempts();
   const want = BOARD[1];
   p.rows().find((row) => row.text().includes(String(want.title)))?.fire("click");
   assertStringIncludes(p.els("detail").text(), String(want.title));
-  assertEquals(p.ws.sent[before], { event: "showing", data: { id: want.id } });
+  assertEquals(p.asked()[before], { event: "showing", data: { id: want.id } });
   // BACK TO THE LIST IS A CHOICE TOO: the app stops remembering the task, so the next page to connect is
   // handed the list the human is looking at rather than the task they left.
   p.els("back").fire("click");
-  assertEquals(p.ws.sent[before + 1], { event: "showing", data: { id: null } });
+  assertEquals(p.asked()[before + 1], { event: "showing", data: { id: null } });
   assertEquals(p.els("list").hidden, false);
 });
 
 Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable board is said, not drawn empty", async () => {
   const p = await runPage();
-  p.connect();
+  await p.connect();
   p.els("refresh").fire("click");
-  p.els("close").fire("click");
-  assertEquals(p.ws.sent.map((s) => s.event), ["ready", "refresh", "close"]);
+  await p.settle();
+  assertEquals(p.asked().map((a) => a.event), ["ready", "refresh"]);
   assertEquals(p.reloads(), 0, "nothing navigated");
 
   // AN UNREADABLE BOARD IS SAID OUT LOUD rather than drawn as an empty one, which is the difference
   // between "there is nothing to do" and "nobody knows what there is to do".
-  p.fail("record /w/board/open/not-a-record.md has no complete front matter");
+  await p.fail("record /w/board/open/not-a-record.md has no complete front matter");
   assertStringIncludes(p.els("note").text(), "not-a-record.md");
   assertEquals(p.els("note").classList.contains("bad"), true);
   assertEquals(p.rows().length, 0);
 
-  // THE APP IS OVER: `player_left` (the Close button, or stopWorker) leaves a page that says so rather
-  // than one still pretending to be interactive.
-  p.ws.onmessage?.({
-    data: JSON.stringify({ action: "player_left", data: { reason: "the Close button" } }),
-  });
+  // THE APP IS OVER, and the page knows it from the ANSWER to its own Close: the rule returns `close`, the
+  // app's server says `player_left` and exits, and loomd hands this page that frame. A page that has been
+  // told is a page that stops pretending to be interactive.
+  p.els("close").fire("click");
+  await p.settle();
+  assertEquals(p.asked().map((a) => a.event), ["ready", "refresh", "ready", "close"]);
   assertEquals(p.els("body").classList.contains("dead"), true);
   assertStringIncludes(p.els("note").text(), "the Close button");
 });
@@ -1085,7 +1188,7 @@ Deno.test("board page: Refresh and Close are the two ROWS of the one header menu
   assertStringIncludes(css, "white-space: nowrap");
 
   const p = await runPage();
-  p.connect();
+  await p.connect();
   const count = p.els("count");
   assertStringIncludes(count.text(), BOARD.length + " tasks");
   assertEquals(count.title, count.text(), "the counts line has its full text in title");
@@ -1096,7 +1199,7 @@ Deno.test("board page: Refresh and Close are the two ROWS of the one header menu
   assertEquals(p.els("note").title, p.els("note").text());
 
   // EVERY ROW's facts line is one line too, and keeps its full text in title.
-  p.connect();
+  await p.connect();
   const metas = p.rows().map((r) => r.children[1]);
   assertEquals(metas.length, BOARD.length);
   for (const m of metas) {
@@ -1133,8 +1236,12 @@ Deno.test("board page: an address names ONE card, and it opens on the frame that
     );
     // AND NOTHING IS OPENED BEFORE THE BOARD ARRIVES: an id is opened AGAINST records, so the first frame
     // is the first moment it can be — which is why the claim is still unspent here.
-    assertEquals(p.ws.sent.length, 0, form + ": nothing is sent before the socket is open");
-    p.connect();
+    assertEquals(
+      p.attempts(),
+      1,
+      form + ": only the load's read, and it has not been answered yet",
+    );
+    await p.connect();
     assertEquals(p.els("detail").hidden, false, form + ": the card the address names is open");
     assertEquals(p.els("list").hidden, true);
     assertStringIncludes(p.els("detail").text(), String(want.title));
@@ -1146,7 +1253,7 @@ Deno.test("board page: an address names ONE card, and it opens on the frame that
     );
     // AND THE APP IS TOLD, so the next page to connect opens the same card: the address is an instruction,
     // and the state has to catch up with it.
-    assertEquals(p.ws.sent, [
+    assertEquals(p.asked(), [
       { event: "ready", data: {} },
       { event: "showing", data: { id: want.id } },
     ]);
@@ -1163,12 +1270,12 @@ Deno.test("board page: an address names ONE card, and it opens on the frame that
 
 Deno.test("board page: an id the address names that the board does not hold is SAID, and the address lets it go", async () => {
   const p = await runPage("?id=t20261009-000000-dead");
-  p.connect();
+  await p.connect();
   assertStringIncludes(p.els("note").text(), "t20261009-000000-dead");
   assertEquals(p.els("list").hidden, false, "the view stays on the list");
   assertEquals(p.els("detail").hidden, true);
   assertEquals(
-    p.ws.sent.map((s) => s.event),
+    p.asked().map((a) => a.event),
     ["ready"],
     "and nobody is told about a card nobody can see",
   );
@@ -1182,13 +1289,13 @@ Deno.test("board page: an id the address names that the board does not hold is S
   // A READ THAT FAILED IS NOT A FRAME THE ADDRESS CAN BE OPENED AGAINST: nothing is known about the board,
   // so the claim WAITS rather than saying a card is not there, and the failed read keeps its own note.
   const broken = await runPage("?id=" + BOARD[1].id);
-  broken.fail("record /w/board/open/not-a-record.md has no complete front matter");
+  await broken.fail("record /w/board/open/not-a-record.md has no complete front matter");
   assertStringIncludes(broken.els("note").text(), "not-a-record.md");
   assertEquals(broken.els("note").text().includes("no task"), false);
   assertEquals(broken.at(), "/a/w1/app/board/?id=" + BOARD[1].id, "the address still holds");
-  assertEquals(broken.ws.sent.map((s) => s.event), ["ready"], "and nobody is told anything yet");
+  assertEquals(broken.asked().map((a) => a.event), ["ready"], "and nobody is told anything yet");
   // AND THE NEXT FRAME THAT CAN ANSWER SPENDS IT.
-  broken.connect();
+  await broken.connect();
   assertEquals(broken.els("detail").hidden, false);
   assertStringIncludes(broken.els("detail").text(), String(BOARD[1].title));
 
@@ -1197,7 +1304,7 @@ Deno.test("board page: an id the address names that the board does not hold is S
   const later = await runPage("?id=" + BOARD[1].id);
   later.connect();
   assertEquals(later.at(), "/a/w1/app/board/?id=" + BOARD[1].id);
-  later.connect({ showing: "t-not-a-card" });
+  await later.connect({ showing: "t-not-a-card" });
   assertEquals(later.els("list").hidden, false);
   assertEquals(later.els("detail").hidden, true);
   assertEquals(later.at(), "/a/w1/app/board/");
@@ -1205,7 +1312,7 @@ Deno.test("board page: an id the address names that the board does not hold is S
 
 Deno.test("board page: the selection is WRITTEN BACK — a pick pushes, what the page is TOLD replaces", async () => {
   const p = await runPage();
-  p.connect();
+  await p.connect();
   const first = BOARD[1];
   (p.rows().find((r) => r.text().includes(String(first.title))) as El).fire("click");
   assertEquals(p.address.calls, [{ how: "pushState", url: "/a/w1/app/board/?id=" + first.id }]);
@@ -1214,7 +1321,7 @@ Deno.test("board page: the selection is WRITTEN BACK — a pick pushes, what the
   // A CARD THE AGENT OPENS ARRIVES rather than being picked: the address is corrected IN PLACE, so a Back
   // after it returns to the card the human was looking at rather than to the agent's card.
   const second = BOARD[2];
-  p.ws.onmessage?.({ data: JSON.stringify({ action: "select", data: { id: second.id } }) });
+  await p.changed({ showing: second.id });
   assertEquals(p.address.calls.map((c) => c.how), ["pushState", "replaceState"]);
   assertEquals(p.address.calls[1].url, "/a/w1/app/board/?id=" + second.id);
 
@@ -1233,7 +1340,7 @@ Deno.test("board page: the selection is WRITTEN BACK — a pick pushes, what the
 
 Deno.test("board page: Back and Forward are FOLLOWED — the address opens what it names, and the app is told", async () => {
   const p = await runPage();
-  p.connect();
+  await p.connect();
   const card = BOARD[1];
   (p.rows().find((r) => r.text().includes(String(card.title))) as El).fire("click");
   p.els("back").fire("click");
@@ -1244,12 +1351,12 @@ Deno.test("board page: Back and Forward are FOLLOWED — the address opens what 
   p.go("?id=" + card.id);
   assertEquals(p.els("detail").hidden, false);
   assertStringIncludes(p.els("detail").text(), String(card.title));
-  assertEquals(p.ws.sent[p.ws.sent.length - 1], { event: "showing", data: { id: card.id } });
+  assertEquals(p.asked()[p.asked().length - 1], { event: "showing", data: { id: card.id } });
 
   // BACK PAST EVERY CARD, or an address that names none: the list, and the app is told that too.
   p.go("");
   assertEquals(p.els("list").hidden, false);
-  assertEquals(p.ws.sent[p.ws.sent.length - 1], { event: "showing", data: { id: null } });
+  assertEquals(p.asked()[p.asked().length - 1], { event: "showing", data: { id: null } });
 
   // AN ID THE BOARD DOES NOT HOLD cannot stay in the address of a page that is not showing it.
   p.go("?id=t-nope");
@@ -1267,7 +1374,7 @@ Deno.test("board page: the address is on the page, and the page NEVER navigates 
   assert(p.els("addr").title.length > 0, "the line says what it is for");
   // A SESSION'S WORTH OF EVERYTHING THE PAGE DOES, and not one assignment to `location` in it: that is the
   // half a link cannot have, and the reason a card can have an address at all.
-  p.connect();
+  await p.connect();
   (p.rows().find((r) => r.text().includes(String(card.title))) as El).fire("click");
   p.go("?id=" + BOARD[2].id);
   p.go("");
@@ -1369,7 +1476,7 @@ Deno.test("board page: a card's markdown is DRAWN, and the record's own text is 
     });
     const frame = boardFrame(dir);
     const p = await runPage();
-    p.connect({ records: frame.records });
+    await p.connect({ records: frame.records });
     (p.rows().find((r) => r.text().includes("A markdown card")) as El).fire("click");
     const detail = p.els("detail");
 
@@ -1412,34 +1519,40 @@ Deno.test("board page: a card's markdown is DRAWN, and the record's own text is 
 // that each state is SAID, in words, where a person is looking — and that a closed socket is redialled by
 // the page itself without costing the human the cards they can already read.
 
-Deno.test("board page: a page served WITHOUT a token says so, and dials nothing at all", async () => {
-  // BOTH SHAPES OF "NO TOKEN": loomd never spliced `window.loomApp` in at all, and a spliced one whose
-  // `token` is empty. Both are `pageToken === ""`, and both used to produce the same silence — a dial whose
-  // upgrade loomd refuses before it happens, and an empty list under a page that looked fine.
-  for (const token of [null, ""]) {
-    const p = await runPage("", { token });
-    const what = JSON.stringify(token);
-    assertEquals(p.dialed(), 0, what + ": no socket is opened without a credential to present");
-    const channel = p.els("channel");
-    assertEquals(channel.hidden, false, what + ": the line is ON the page, not in a console");
-    assertStringIncludes(channel.text(), "served without a token", what);
-    assertEquals(channel.classList.contains("bad"), true, what + ": and it is drawn as a fault");
-    // AND WHERE THE CARDS WOULD BE, because that is where the person looked and found nothing.
-    assertStringIncludes(p.els("list").text(), "served without a token", what);
-    assertEquals(
-      p.els("list").text().includes("this board is empty"),
-      false,
-      what + ": an empty board is a DIFFERENT claim, and this page has not read one",
-    );
-    // A VERB PRESSED ON A CHANNEL THAT IS NOT OPEN IS SAID, not thrown into nobody's console.
-    p.els("refresh").fire("click");
-    assertStringIncludes(p.els("note").text(), "nothing was sent", what);
-  }
+// **ONE TEST WAS DELETED HERE, AND THIS IS THE NOTE THAT SAYS SO.** "A page served WITHOUT a token says so,
+// and dials nothing at all" pinned a page that presented no credential: it dialled no socket, said the token
+// was missing, and pressed Refresh into that. THERE IS NO TOKEN IN THIS CONTRACT ANY MORE (`SKILL.md`, "An
+// app is FETCH-FIRST and has no socket"): the page presents nothing, posts to its own address, and is
+// admitted by the session cookie on the machine and by the door's mark down the tunnel at the edge. So the
+// refusal it described cannot happen, and no assertion of it would be about anything.
+//
+// WHAT REPLACED IT, stated rather than implied: the part that was about a CREDENTIAL has no replacement and
+// needs none — the other part, "a page that cannot reach its app says so where a person is looking, and a
+// board nobody could read must not look like a board that was read and found empty", is the test below.
+// The rest of the family — the states, the words in two places, the ladder, an empty board never sounding
+// like a page that failed — is the two tests after it, with every assertion they had.
+Deno.test("board page: a verb pressed while the app is not answering is SAID, not swallowed", async () => {
+  const p = await runPage();
+  p.drop();
+  p.els("refresh").fire("click");
+  await p.settle();
+  // THE LINE IS ON THE PAGE, not in a console nobody reads — which is the whole of the defect this family
+  // of tests exists for (a phone, 2026-10-21: chrome drawn, nothing under it, no word about why).
+  assertEquals(p.els("channel").hidden, false);
+  assertEquals(p.els("channel").classList.contains("bad"), true, "and it is drawn as a fault");
+  assertStringIncludes(p.els("channel").text(), "not answering");
+  // AND WHERE THE CARDS WOULD BE, because that is where the person looked and found nothing.
+  assertStringIncludes(p.els("list").text(), "the board could not be read");
+  assertEquals(
+    p.els("list").text().includes("this board is empty"),
+    false,
+    "an empty board is a DIFFERENT claim, and this page has not read one",
+  );
 });
 
-Deno.test("board page: connecting, open, then CLOSED — said in both places, redialled, cards kept", async () => {
+Deno.test("board page: connecting, open, then NOT ANSWERING — said in both places, retried, cards kept", async () => {
   const p = await runPage();
-  // BEFORE IT OPENS the page knows it is dialing and says so — the state the phone never showed.
+  // BEFORE IT IS ANSWERED the page knows it is waiting and says so — the state the phone never showed.
   assertEquals(p.els("channel").hidden, false);
   assertStringIncludes(p.els("channel").text(), "connecting to loomd");
   assertStringIncludes(p.els("list").text(), "connecting to loomd");
@@ -1449,21 +1562,26 @@ Deno.test("board page: connecting, open, then CLOSED — said in both places, re
     "nothing has been read yet, so nothing may be claimed about the board",
   );
 
-  p.connect();
+  await p.connect();
   // OPEN: the channel line has NOTHING to say and `#note` says what was read. That silence is the healthy
   // case's signature, and it is what the empty board below is told apart BY.
   assertEquals(p.els("channel").hidden, true, "an open channel says nothing about itself");
   assertEquals(p.els("channel").text(), "");
   assertEquals(p.rows().length, BOARD.length);
 
-  // AND IT GOES AWAY: a `1006`, which is what every browser reports for a dropped socket.
-  p.ws.close();
+  // **THE APP GOES AWAY, AND THE PAGE FINDS OUT BY ASKING.** A page with no socket cannot be TOLD — the
+  // press below is the read that discovers it, and that is the design's stated cost rather than a gap. The
+  // words are the network's own ("the connection dropped" is what a browser says for this), passed through
+  // rather than replaced by a guess.
+  p.drop();
+  p.els("refresh").fire("click");
+  await p.settle();
   assertEquals(p.els("channel").hidden, false);
-  assertStringIncludes(p.els("channel").text(), "the channel to loomd closed");
+  assertStringIncludes(p.els("channel").text(), "the channel to loomd is not answering");
   assertStringIncludes(p.els("channel").text(), "the connection dropped");
   assertStringIncludes(p.els("channel").text(), "retrying in 1s");
   assertEquals(p.els("body").classList.contains("dead"), true);
-  // THE CARDS ARE NOT BLANKED: a reconnect may not cost the human the board they were reading.
+  // THE CARDS ARE NOT BLANKED: a failed read may not cost the human the board they were reading.
   assertEquals(p.rows().length, BOARD.length, "the last read stays on screen");
   assertEquals(
     p.els("list").text().includes("could not be read"),
@@ -1471,30 +1589,40 @@ Deno.test("board page: connecting, open, then CLOSED — said in both places, re
     "and the list is not a failure's, because there is a board on it",
   );
 
-  // AND IT DIALS AGAIN BY ITSELF, ON A LADDER THAT DOUBLES UP TO A CEILING — never hammering loomd.
-  const URL = "ws://127.0.0.1:9/a/w1/app/board/ws?cred=page-token";
+  // AND IT ASKS AGAIN BY ITSELF, ON A LADDER THAT DOUBLES UP TO A CEILING — never hammering loomd.
   for (const wait of [1000, 2000, 4000, 8000, 15000, 15000]) {
-    assertEquals(p.clock.nextIn(), wait, "the next dial waits " + wait + "ms");
-    const before = p.dialed();
+    assertEquals(p.clock.nextIn(), wait, "the next read waits " + wait + "ms");
+    const before = p.attempts();
     p.clock.tick(wait);
-    assertEquals(p.dialed(), before + 1, "the timer dialed");
-    assertEquals(p.ws.url, URL, "on the same channel, with the same credential");
-    assertStringIncludes(p.els("channel").text(), "reconnecting to loomd", "and the page says so");
-    p.ws.close();
+    await p.settle();
+    assertEquals(p.attempts(), before + 1, "the timer asked");
+    assertEquals(p.urls()[p.attempts() - 1], "__event", "at the same address, from the same page");
+    assertEquals(p.els("channel").hidden, false, "and it says so rather than going quiet");
+    assertStringIncludes(p.els("channel").text(), "the connection dropped");
   }
 
-  // A DIAL THAT SUCCEEDS PUTS THE LADDER BACK, and asks for the board again at once: a reconnect re-reads
-  // rather than leaving the human with whatever was on screen when the socket went.
-  p.ws.open();
+  // AND WHILE AN ATTEMPT IS IN FLIGHT the page says THAT, rather than leaving a failure line counting down
+  // a timer that is no longer running — the state a dialling socket used to show, and the one a person sees
+  // when the app is slow rather than gone.
+  p.hold();
+  p.clock.tick(15000);
+  await p.settle();
+  assertStringIncludes(p.els("channel").text(), "reading the board again");
+
+  // A READ THAT SUCCEEDS PUTS THE LADDER BACK and re-reads at once: a page that comes back comes back with
+  // the board, rather than with whatever was on screen when the app went.
+  await p.connect();
   assertEquals(p.els("channel").hidden, true, "open again, and silent about it");
-  assertEquals(p.ws.sent.map((s) => s.event), ["ready"], "and `ready` goes down the new socket");
-  p.ws.close();
-  assertEquals(p.clock.nextIn(), 1000, "the next drop starts the ladder at a second again");
+  assertEquals(p.rows().length, BOARD.length);
+  p.drop();
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertEquals(p.clock.nextIn(), 1000, "the next failure starts the ladder at a second again");
 });
 
 Deno.test("board page: an EMPTY board and a page that never connected do not say the same thing", async () => {
   const empty = await runPage();
-  empty.connect({ records: [] });
+  await empty.connect({ records: [] });
   assertEquals(empty.els("channel").hidden, true, "an open channel claims nothing about the board");
   assertStringIncludes(empty.els("list").text(), "this board is empty");
   assertStringIncludes(empty.els("count").text(), "0 tasks");
@@ -1503,7 +1631,9 @@ Deno.test("board page: an EMPTY board and a page that never connected do not say
   // THE OTHER PAGE, read at the same place in its life: a socket that never opened. Its list must not say
   // what the empty board's says, and the two pages must not be able to be mistaken for each other.
   const off = await runPage();
-  off.ws.close();
+  off.drop();
+  off.els("refresh").fire("click");
+  await off.settle();
   assertStringIncludes(off.els("list").text(), "the board could not be read");
   assertEquals(off.els("list").text().includes("this board is empty"), false);
   assertEquals(off.els("channel").hidden, false, "and the header says why, above the list");
@@ -1513,36 +1643,45 @@ Deno.test("board page: an EMPTY board and a page that never connected do not say
   );
 });
 
-Deno.test("board page: the network back, or the person back at the tab, dials AT ONCE with a fresh ladder", async () => {
+Deno.test("board page: the network back, or the person back at the tab, asks AT ONCE with a fresh ladder", async () => {
   const p = await runPage();
-  p.connect();
-  p.ws.close();
+  await p.connect();
+  // IT IS ASKING, NOT DIALING: a failed read is what starts the ladder, so the read that fails is the one a
+  // person's own press makes.
+  p.drop();
+  p.els("refresh").fire("click");
+  await p.settle();
   p.clock.tick(1000); // the first retry, a second later
-  p.ws.close(); // and it drops again: the wait has grown
+  await p.settle();
+  p.drop(); // and it fails again: the wait has grown
   assertEquals(p.clock.nextIn(), 2000);
 
-  // THE NETWORK COMES BACK — a NEW reason to try, so the waiting timer is dropped and the dial is NOW.
-  const before = p.dialed();
+  // THE NETWORK COMES BACK — a NEW reason to try, so the waiting timer is dropped and the read is NOW.
+  const before = p.attempts();
   p.online();
-  assertEquals(p.dialed(), before + 1, "the dial happened on the event, not on the old timer");
+  assertEquals(p.attempts(), before + 1, "the read happened on the event, not on the old timer");
   assertEquals(p.clock.pending(), 0, "and the timer that was waiting waited no longer");
-  assertStringIncludes(p.els("channel").text(), "reconnecting to loomd");
-  p.ws.close();
+  assertStringIncludes(p.els("channel").text(), "reading the board again");
+  await p.settle();
   assertEquals(p.clock.nextIn(), 1000, "a new reason to try starts the ladder over");
 
-  // AND A TAB NOBODY IS LOOKING AT GETS NO DIAL AT ALL: iOS suspends one mid-dial, so the drop is
+  // AND A TAB NOBODY IS LOOKING AT ASKS NOTHING AT ALL: iOS suspends one mid-request, so the failure is
   // REMEMBERED rather than hammered — which is the phone case this page came from.
-  p.ws.open();
+  await p.connect();
   p.hide();
-  p.ws.close();
-  assertEquals(p.clock.pending(), 0, "a background tab dials nothing");
+  p.drop();
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertEquals(p.clock.pending(), 0, "a background tab asks nothing");
   assertEquals(p.els("channel").hidden, false, "but it does not go quiet about it");
   assertStringIncludes(p.els("channel").text(), "the moment this tab is looked at again");
-  const hiddenAt = p.dialed();
+  const hiddenAt = p.attempts();
+  // THE APP IS SLOW RATHER THAN GONE for this half, so the state the wake produces is observable: a request
+  // in flight, and the page saying it is reading.
+  p.hold();
   p.visible();
-  assertEquals(p.dialed(), hiddenAt + 1, "coming back to the tab dials at once");
-  assertEquals(p.clock.pending(), 0, "and nothing is left waiting behind it");
-  assertStringIncludes(p.els("channel").text(), "reconnecting to loomd");
+  assertEquals(p.attempts(), hiddenAt + 1, "coming back to the tab asks at once");
+  assertStringIncludes(p.els("channel").text(), "reading the board again");
 });
 
 // ── A DATA CHANGE IS NOT A CODE CHANGE ────────────────────────────────────────────────────────────────

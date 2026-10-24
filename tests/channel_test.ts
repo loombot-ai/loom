@@ -51,8 +51,12 @@ interface Fake {
   /** How each player socket ended, as the ROUTE saw it — the unmount's own close code included. */
   closes: { code: number; reason: string }[];
   closePlayers(code: number, reason: string): void;
-  /** A frame as a BROWSER sends it — down the player socket, which is the only path a page has. */
-  frame(event: string, data?: Record<string, unknown>): void;
+  /**
+   * A frame as a BROWSER sends it — down the player socket, which is the only path a page has. `reply` is
+   * loomd's correlation id for a page's `fetch` (`app_channel.ts` `appCall`), and it is echoed back on
+   * everything the app says while handling that frame.
+   */
+  frame(event: string, data?: Record<string, unknown>, reply?: string): void;
   /** Every `POST /app/unregister`, with what the MCP stream held at that moment (set by `rig`). */
   unregistered: { name: string; notesBefore: number }[];
   notesNow: () => number;
@@ -126,8 +130,8 @@ function fakeLoomd(credential: string): Fake {
   f.closePlayers = (code, reason) => {
     for (const p of f.players) if (p.readyState === WebSocket.OPEN) p.close(code, reason);
   };
-  f.frame = (event, data = {}) => {
-    const line = JSON.stringify({ event, data });
+  f.frame = (event, data = {}, reply = undefined) => {
+    const line = JSON.stringify(reply === undefined ? { event, data } : { event, data, reply });
     for (const p of f.players) if (p.readyState === WebSocket.OPEN) p.send(line);
   };
   f.stop = async () => {
@@ -561,3 +565,47 @@ Deno.test("channel: close() notifies WHY first, says goodbye to the page, unregi
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();
+
+/**
+ * ── THE FETCH SEAM, ON THE CHANNEL'S SIDE ──────────────────────────────────────────────────────────────
+ *
+ * A page is fetch-first (card t20261024-022904-fb60): it POSTs an event to loomd, loomd asks the app over
+ * this player socket with a correlation id, and the frame the app sends back IS the HTTP answer. Two rules
+ * make that work, and both are here rather than in loomd:
+ *
+ *   1. everything the app writes while answering carries `reply`, so loomd can match it to the request;
+ *      a frame written with nothing waiting (a `send`, a push) carries none.
+ *   2. a request is ALWAYS answered — a rule that produces no frame at all (state only, which is what the
+ *      board's `showing` is) gets `ack`, or the page would wait ten seconds to be told the app failed.
+ */
+Deno.test("channel: a request's answer carries its `reply`, and a push carries none", async () => {
+  const r = await rig();
+  try {
+    // THE APP'S SIDE IS THE TEST'S: every frame this handler writes is what loomd would answer with.
+    // `onFrame` is absent from this rig, so the handler is installed here instead — the channel's own
+    // `toBrowsers` is what is under test, not a rules module.
+    r.ch.toBrowsers("push", { n: 1 });
+    await until(
+      "the push to reach the player socket",
+      () => r.fake.frames.some((f) => f.action === "push"),
+      () => JSON.stringify(r.fake.frames),
+    );
+    const push = r.fake.frames.find((f) => f.action === "push") as Record<string, unknown>;
+    assertEquals("reply" in push, false, "a push answers nothing, so it carries no id");
+
+    // AND AN ANSWER TO A REQUEST: the id arrives on the frame and comes back on what is written for it.
+    r.fake.frame("hello", { n: 2 }, "c7");
+    await until(
+      "the ack for a request nothing answered",
+      () => r.fake.frames.some((f) => f.action === "ack"),
+      () => JSON.stringify(r.fake.frames),
+    );
+    const ack = r.fake.frames.find((f) => f.action === "ack") as Record<string, unknown>;
+    assertEquals(ack.reply, "c7", "the ack is written under the request's own id");
+    assertEquals(ack.data, {}, "and says nothing of its own");
+    // AND NOTHING REACHED THE AGENT: an event a rule took is not a decision, so no notification was written.
+    assertEquals(r.out.notes(), [], "a taken event wakes nobody");
+  } finally {
+    await r.stop();
+  }
+});
