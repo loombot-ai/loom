@@ -210,15 +210,22 @@ takes arrives with the call that started the channel rather than from a follow-u
 
 You get the three GENERIC tools, plus whatever the app's own `rules.ts` declares:
 
-    await workers.tally.send({ action: "raise_granted", data: { limit: 25 } })   // your decision, to the page
-    (await workers.tally.state()).data                                            // what the rules hold now
-    await workers.tally.publish({})                                               // re-register the assets
-    await workers.tally.publish({ reveal: true })                                 // ...and open the panel
+    await workers.tally.verdict({ outcome: "granted", limit: 25 })   // the app's OWN decision tool
+    (await workers.tally.state()).data                               // what the rules hold now
+    await workers.tally.publish({})                                  // re-register the assets
+    await workers.tally.publish({ reveal: true })                    // ...and open the panel
 
-An app whose agent needs a VERB declares it in `rules.ts` (`tools`, below), and it appears beside these
-under the app's own name and schema — the board example ships one:
+The notification that asks a decision NAMES the tool that answers it, and the reply comes back in the
+same call: the tally example declares `verdict` (its one decision), the board example `move`. An
+illegal answer is that tool's ERROR, so you correct yourself in the turn you are already in — no frame
+follows it and the page is told nothing:
 
     await workers.board.move({ square: "B2" })   // the app's own tool; an illegal call is ITS error
+
+An app that declares NO tools is answered through the generic `send`, and its `rules.action` folds the
+answer into state (both below, under "Writing `rules.ts`"):
+
+    await workers.<app>.send({ action: "granted", data: { limit: 25 } })
 
 Every MCP tool returns `{ text, files, data? }` — `data` is a JSON object result, parsed. Parenthesise
 before reading a field: `(await workers.tally.state()).data`; `await workers.tally.state().data` reads
@@ -634,7 +641,10 @@ and moves the number.
     notifications/app/closed   the app is OVER — `by` says who: "user" (its own Close/Quit), "agent" (a
                                rule answering your send), "channel" (loomd went away, retries ran out)
 
-Answer the first with `workers.<name>.send(...)`; the page is waiting and its own rules could not decide it.
+Answer the first through the tool the notification names — the app's own verb when it declares one
+(`workers.tally.verdict({outcome, limit})`, `workers.board.move({square})`; an illegal answer is that
+tool's error), or `workers.<name>.send(...)` when it declares none. Either way the page is waiting and
+its own rules could not decide it.
 
 **THERE IS NO NOTICE THAT NOBODY IS LOOKING, AND THE ONE THERE WAS IS DELETED (2026-10-20).** It was
 `notifications/app/idle`, opt-in per app as `export const notifyWhenIdle = true`, and NO SHIPPED APP EVER
@@ -742,8 +752,11 @@ then `exit(0)`. The example's Quit is ONE line of `example-ttt/rules.ts` and no 
       // return {..., close: why}   -> and then END THE APP (a Quit button): see "Letting the person close it"
       // return null                -> a DECISION: one notification, and you are asked
     }
-    export function action(name, data, state) {            // OPTIONAL
-      // fold a generic `send` into state; the action itself has already gone to the page
+    export function action(name, data, state) {            // OPTIONAL — for a generic `send`, and only that
+      // fold the agent's answer into state. The action NAME reaches no page: a frame with no request
+      // waiting on it is a push, a push's name is delivered to nobody (`app_mcp.ts`, above `Handled`),
+      // and the fold's state is the whole of what a page learns. Prefer a tool, below: a decision is a
+      // request, and a request deserves a reply.
     }
     export const tools = [{                                // OPTIONAL — the app's OWN verbs
       name: "move", description: "...",                    // listed beside send/state/publish, as-is
@@ -756,7 +769,10 @@ then `exit(0)`. The example's Quit is ONE line of `example-ttt/rules.ts` and no 
     ]
     // The tool is how an app gives the agent a VERB with the rules' own validation behind it: one rules
     // module, two audiences (the page's click and the agent's call through the same checks). An illegal
-    // call is the tool's error and nothing else — never a frame the agent must wait for.
+    // call is the tool's error and nothing else — never a frame the agent must wait for. AND A DECISION
+    // IS A VERB WITH A REPLY: declare the answer as a tool (the tally's `verdict`, the board's `move`)
+    // rather than teaching an agent to `send` a frame whose name reaches nobody. Generic `send` plus
+    // `action` is the shape for an app that declares no tools, and for nothing else.
 
 A plain Deno module with **no import of loom**, so it type-checks on its own and the directory can be
 copied anywhere. Five things about it are worth knowing before you write one:
@@ -769,11 +785,12 @@ copied anywhere. Five things about it are worth knowing before you write one:
   click and applying both moves when the answer comes — makes the human's OWN move wait on a model, which
   is the exact failure this whole design exists to prevent.
 
-- **A decision that CHANGES something needs `action` — or its own tool.** Without one of the two, the
-  channel and the page disagree: the agent raises the limit to 25, the page renders 25, and the next
-  mechanical check still refuses against 10 — a bug that looks like the model lying. An app whose whole
-  agent vocabulary is its declared tools (the board) exports no `action` at all; an app that answers a
-  decision through the generic `send` (the tally) does.
+- **A decision that CHANGES something needs a fold: its own tool, or `action` under a generic `send`.**
+  Without one of the two, the channel and the page disagree: the agent raises the limit to 25, the page
+  renders 25, and the next mechanical check still refuses against 10 — a bug that looks like the model
+  lying. Both shipped examples fold through a tool they declare (the tally's `verdict`, the board's
+  `move`), which gives the decision a reply in the call that made it; an app that declares no tools
+  exports `action` and is answered through the generic `send`. ONE fold, whichever shape — never both.
 - **An unknown event is not a decision.** Return an `error` action. Waking a model for a typo in your own
   page teaches it to debug your JavaScript one turn boundary at a time.
 - **A throwing rule is not a decision either.** The server tells the page and logs it; it does not ask you

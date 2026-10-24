@@ -360,7 +360,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // arrives between the raise and this turn.
       js(
         "return JSON.stringify(await workers." + APP +
-          '.send({ action: "raise_granted", data: { limit: 25 } }));',
+          '.verdict({ outcome: "granted", limit: 25 }));',
       ),
       { final: "STEP6: the raise is granted" },
       // TURN 4, on a human message: nothing behind an app may outlive interest in it.
@@ -388,16 +388,20 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // ── STEP 2: the agent MOUNTS the app MCP, which connects as ?player against the real route ──
       r.session.send("the human is looking at the tab: mount the channel");
       await r.said("STEP2:");
-      // THREE tools, and that is the ceiling — read off the mount report, which also proves the agent was
-      // told what `send` TAKES at the moment it mounted the channel. It was two until 2026-09-24, when
-      // `publish` arrived with registration (`tracking:apps-register-themselves`, ruling 3): pushing new
-      // assets without a restart is the refine loop, and every mount is a registration now, so every mount
-      // has something to publish.
+      // FOUR tools — the fixed three, plus the decision tool the shipped example's rules declare — read
+      // off the mount report, which also proves the agent was told what each TAKES at the moment it
+      // mounted the channel. The fixed set was two until 2026-09-24, when `publish` arrived with
+      // registration (`tracking:apps-register-themselves`, ruling 3); it was three until 2026-10-24
+      // (card t20261024-055349-6a18), when the tally's answer stopped being taught as a generic `send` —
+      // whose frame reaches no page — and became the app's own verb with a reply.
       assert(
-        r.tail().includes("workers.tally: 3 tools") &&
+        r.tail().includes("workers.tally: 4 tools") &&
           r.tail().includes("tally.send({ action, data? })"),
-        "three tools, with their signatures: " + r.tail(),
+        "four tools, the app's own decision tool among them: " + r.tail(),
       );
+      // The verdict tool's own signature is past the report's tail cap (the fixed three's blocks come
+      // first); what the agent reads when it is WOKEN is the notification below naming the tool, and the
+      // schema is pinned verbatim in `tests/app_mcp_test.ts`.
       assertEquals(r.session.mountedServers, [APP]);
       // The TAB ROUTE is how this is observed, and it reads the same peer set the broadcast uses — so a
       // live player here means the real `?player` verification admitted the server's socket.
@@ -492,20 +496,23 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
           "notifications/app/event",
           "raise",
           "the report has 23 rows",
-          "workers." + APP + ".send",
+          // THE APP'S OWN TOOL, since its rules declare one — the notification is where an agent learns
+          // how to answer, so this is the assertion that keeps the teaching true.
+          "workers." + APP + ".verdict",
+          "that tool's ERROR",
         ]
       ) {
         assert(note.includes(want), "the notification must carry " + want + ": " + note);
       }
 
-      // ── STEP 6: the agent's send folds the decision into STATE, and the page READS it ──
+      // ── STEP 6: the agent's tool folds the decision into STATE, and the page READS it ──
       await r.said("STEP6:");
       // **A DECISION IS NOT ANSWERABLE IN A REQUEST** (SKILL.md; `channel.ts` `APP_CALL_MS`), and this is
       // what that looks like from a page: `raise` was TAKEN and answered `ack` — the app had nothing to say
-      // yet, because its rule handed the question to the agent. What reaches the page is the agent's `send`,
-      // folded into state by `rules.action`, and the one way a page sees new state now is to READ it: the
-      // granted limit arrives in the frame this page draws, where `raise_granted` used to arrive as a frame
-      // pushed at it. Two frames became one read, and the number on the page is the same number.
+      // yet, because its rule handed the question to the agent. What reaches the page is the agent's
+      // `verdict` call, folded by the app's own rules, and the one way a page sees new state now is to READ
+      // it: the granted limit arrives in the frame this page draws, where `raise_granted` used to arrive as
+      // a frame pushed at it. Two frames became one read, and the number on the page is the same number.
       assertEquals(
         b.got[asked].frame.action,
         "ack",
@@ -513,7 +520,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       );
       const redraw = await b.ask("hello");
       assertEquals(redraw.action, "state");
-      assertEquals(redraw.data, { count: 10, limit: 25, raises: 1 });
+      assertEquals(redraw.data, { count: 10, limit: 25, raises: 1, verdict: "granted" });
       // ...and the CHANNEL agrees with the page, which is what `rules.action` is for. The file is the
       // channel's OWN: loomd owned `state.json` in every app directory while it refereed a board ("the
       // board, written ONLY by loomd"), and the two of them sharing it is bug 2.
@@ -529,7 +536,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // and the bytes are in the run.
       const statePath = join(r.session.runDir, "tmp", APP, "channel-state.json");
       const onDisk = JSON.parse(await Deno.readTextFile(statePath));
-      assertEquals(onDisk, { count: 10, limit: 25, raises: 1 });
+      assertEquals(onDisk, { count: 10, limit: 25, raises: 1, verdict: "granted" });
       // AND NOT A BYTE IN THE APP'S SOURCE DIRECTORY. Until 2026-09-24 the state file was written here, and
       // two such directories SHIP in this repo, so playing the example dirtied a git tree — papered over with
       // a `.gitignore` entry that this default replaces.
@@ -565,7 +572,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       );
       assertEquals(
         JSON.parse(await Deno.readTextFile(statePath)),
-        { count: 10, limit: 25, raises: 1 },
+        { count: 10, limit: 25, raises: 1, verdict: "granted" },
         "and the channel’s state is untouched by a frame it did not recognise",
       );
 
@@ -669,7 +676,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       // WOKEN BY THE RETURNING BROWSER'S DECISION.
       js(
         "return JSON.stringify(await workers." + APP +
-          '.send({ action: "raise_granted", data: { limit: 25 } }));',
+          '.verdict({ outcome: "granted", limit: 25 }));',
       ),
       { final: "GRANTED: the app the human came back to still works" },
     ],
@@ -780,8 +787,9 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       assert(r.pushes()[0].includes("notifications/app/event"), r.pushes()[0]);
       await r.said("GRANTED:");
       // TAKEN AND ACKNOWLEDGED, then READ — the shape a decision has for a page now (card
-      // t20261024-022904-fb60): `raise` is answered `ack`, the agent's `send` folds the limit into state,
-      // and the page draws the state it asked for. The limit a person reads is the same number either way.
+      // t20261024-022904-fb60): `raise` is answered `ack`, the agent's `verdict` call folds the limit and
+      // the outcome into state, and the page draws the state it asked for. The limit a person reads is the
+      // same number either way, and the verdict line names the outcome it came from.
       assertEquals(
         second.got[asked].frame.action,
         "ack",
@@ -789,7 +797,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       );
       const redraw = await second.ask("hello");
       assertEquals(redraw.action, "state");
-      assertEquals(redraw.data, { count: 4, limit: 25, raises: 1 });
+      assertEquals(redraw.data, { count: 4, limit: 25, raises: 1, verdict: "granted" });
     },
   );
 });
@@ -935,7 +943,7 @@ Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", a
       { final: "ROOT: my child has the app" },
       js(
         "return JSON.stringify(await workers." + APP +
-          '.send({ action: "raise_granted", data: { limit: 30 } }));',
+          '.verdict({ outcome: "granted", limit: 30 }));',
       ),
       { final: "CHILD: the raise is granted" },
       { final: "ROOT: my child answered it" },
@@ -1016,8 +1024,8 @@ Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", a
 
       // ...and the child can answer it, so a delegated app is a whole app.
       await r.said("CHILD: the raise is granted", kid);
-      // THE SAME SHAPE AS THE ROOT'S: `raise` is answered `ack`, the child's `send` folds the limit into
-      // state, and the page READS the state it is now in (card t20261024-022904-fb60).
+      // THE SAME SHAPE AS THE ROOT'S: `raise` is answered `ack`, the child's `verdict` call folds the limit
+      // and the outcome into state, and the page READS the state it is now in (card t20261024-022904-fb60).
       assertEquals(
         b.got[asked].frame.action,
         "ack",
@@ -1025,7 +1033,7 @@ Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", a
       );
       const redraw = await b.ask("hello");
       assertEquals(redraw.action, "state");
-      assertEquals(redraw.data, { count: 0, limit: 30, raises: 1 });
+      assertEquals(redraw.data, { count: 0, limit: 30, raises: 1, verdict: "granted" });
     },
     "hand the tally app to a sub-agent and keep your own context for the task",
   );
