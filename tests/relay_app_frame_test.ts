@@ -225,16 +225,28 @@ class FakePage {
   readonly id: string;
   readonly frameType: string;
   readonly asks: string[] = [];
+  /** Every message the worker sent, whole: a carried POST's method, type and body live on it. */
+  readonly messages: {
+    loom?: string;
+    path?: string;
+    method?: string;
+    type?: string;
+    body?: ArrayBuffer;
+  }[] = [];
   private readonly reply: (path: string) => Carried;
   constructor(id: string, frameType: string, reply: (path: string) => Carried) {
     this.id = id;
     this.frameType = frameType;
     this.reply = reply;
   }
-  postMessage(message: { loom?: string; path?: string }, ports: MessagePort[]): void {
+  postMessage(
+    message: { loom?: string; path?: string; method?: string; type?: string; body?: ArrayBuffer },
+    ports: MessagePort[],
+  ): void {
     if (!message || message.loom !== "carry") return;
     const asked = String(message.path);
     this.asks.push(asked);
+    this.messages.push({ ...message });
     const port = ports[0];
     if (!port) return;
     const answer = this.reply(asked);
@@ -272,11 +284,21 @@ function worker() {
 async function through(
   scope: { fetch: (event: unknown) => unknown },
   url: string,
-  ids: { clientId?: string; resultingClientId?: string; method?: string } = {},
+  ids: {
+    clientId?: string;
+    resultingClientId?: string;
+    method?: string;
+    body?: BodyInit;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<Response | null> {
   let responded: Promise<Response> | null = null;
   await scope.fetch({
-    request: new Request(ORIGIN + url, { method: ids.method ?? "GET" }),
+    request: new Request(ORIGIN + url, {
+      method: ids.method ?? "GET",
+      body: ids.body,
+      headers: ids.headers,
+    }),
     clientId: ids.clientId ?? "",
     resultingClientId: ids.resultingClientId ?? "",
     respondWith: (answer: Promise<Response>) => {
@@ -471,4 +493,60 @@ Deno.test("every other path on the origin is left to the network, and a POST is 
   // AND THE APP'S OWN SOCKET IS MATCHED BY THE PATTERN AND NEVER SEEN BY THIS HANDLER: an engine hands a
   // WebSocket handshake to nothing here (`tests` above hold the pattern match, and the edge admits it).
   assertEquals(scope.pages[0].asks, [], "the worker asked a page for a path it does not carry");
+});
+
+/**
+ * ── THE APP'S DATA, WHICH IS THE OTHER HALF OF "ONE CARRIAGE" ────────────────────────────────────────────
+ *
+ * An app is fetch-first (card t20261024-022904-fb60): its data is one POST to its own `__event` path, and
+ * the whole argument for putting that path under the app's directory is that THIS worker already carries
+ * that prefix. If a POST were not carried, the app's data would need a second mechanism - which is the
+ * socket this design deleted.
+ */
+const CALL = BOARD + "__event";
+
+Deno.test("an app's data is a POST, carried with its body and its content type", async () => {
+  const scope = worker();
+  const page = new FakePage(
+    "page-a",
+    "top-level",
+    () => carriedAnswer('{"action":"board","data":{}}', [["content-type", "application/json"]]),
+  );
+  scope.pages.push(page);
+  const body = JSON.stringify({ event: "refresh", data: {} });
+  const answer = await through(scope, "/d/" + DEVICE + CALL, {
+    method: "POST",
+    body,
+    headers: { "content-type": "application/json" },
+    clientId: "page-a",
+  });
+  assertEquals(page.asks, [CALL], "the app's own path, carried once");
+  assertEquals(page.messages[0].method, "POST");
+  assertEquals(page.messages[0].type, "application/json");
+  // THE BYTES REACH THE PAGE, because the page is what makes the request down the tunnel and a body can
+  // only be read once - the worker read it off the frame's own request.
+  assertEquals(new TextDecoder().decode(page.messages[0].body), body);
+  assertEquals(answer?.status, 200);
+  assertEquals(await answer?.text(), '{"action":"board","data":{}}');
+});
+
+Deno.test("a POST to anything but the app's data path is left to the network", async () => {
+  const scope = worker();
+  const page = new FakePage("page-a", "top-level", () => carriedAnswer("mine"));
+  scope.pages.push(page);
+  for (
+    const outside of [
+      "/client/ws",
+      "/s/" + SESSION + "/upload",
+      "/d/" + DEVICE + "/a/" + SESSION + "/app/board/",
+      "/d/" + DEVICE + "/a/" + SESSION + "/app/board/app.js",
+    ]
+  ) {
+    assertEquals(
+      await through(scope, outside, { method: "POST", body: "x" }),
+      null,
+      outside + " was answered by the worker",
+    );
+  }
+  assertEquals(page.asks, [], "no page was asked for a POST the worker does not carry");
 });

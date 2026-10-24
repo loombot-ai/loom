@@ -1054,7 +1054,18 @@ export function carryFor(event) {
     });
     return;
   }
-  send(asked, { cache: "no-store" }).then(function (res) {
+  // A CARRIED POST IS THE APP'S DATA AND KEEPS ITS METHOD AND BODY (card t20261024-022904-fb60): the worker
+  // read the body off the frame's request and handed it here, because a body can only be read once. A GET
+  // stays exactly what it was - `cache: "no-store"` and nothing else.
+  const init = data.method === "POST"
+    ? {
+      method: "POST",
+      cache: "no-store",
+      body: data.body ?? new Uint8Array(0),
+      headers: data.type ? { "content-type": data.type } : undefined,
+    }
+    : { cache: "no-store" };
+  send(asked, init).then(function (res) {
     if (!res) {
       port.postMessage({
         loom: "refused",
@@ -1082,16 +1093,37 @@ export function carryFor(event) {
   });
 }
 
+/**
+ * WHERE AN ELEMENT'S BYTES COME FROM ON THIS HOME — and a FRAME is a different question from a picture.
+ *
+ * **A FRAME IS A REAL SAME-ORIGIN URL OR IT IS A SENTENCE. IT IS NEVER A `blob:`** (card
+ * t20261024-022904-fb60, and 3da2 for the shape alone). A `blob:` document has an OPAQUE origin: nothing
+ * inside it resolves, so `/theme.css` and `app.js` are never requested at all, and an app that lives there
+ * is a third kind of app in the one area where the design is already hardest — while the browser it would
+ * be supporting is one that cannot register a service worker, which in 2026 is nothing that runs this page.
+ *
+ * So the rejection below is the answer, not a fallback: `conversation.js` catches it and puts the sentence
+ * in the panel. A refusal a person can read beats a stand-in document that looks like a broken app.
+ *
+ * PICTURES KEEP `blobUrl`: a `/shown/<key>` fetch has no frame, no document and no origin, so the bytes are
+ * the only thing that can be handed over.
+ */
 export function assetUrl(path) {
   const frame = appFrameAddress(path);
-  // AN APP PAGE, WHEN THIS PAGE CAN HAND THE FRAME A REAL ADDRESS: no fetch, no blob, no opaque base.
   if (frame !== null) {
     return frameTransport().then(function (up) {
-      return up ? frame : blobUrl(path);
+      if (up) return frame;
+      throw new Error(FRAME_NEEDS_WORKER);
     });
   }
   return blobUrl(path);
 }
+
+/** What the panel says when it cannot give a frame a real address, in a person's words. */
+export const FRAME_NEEDS_WORKER =
+  "this browser cannot show an app here: an app is carried by this page's service worker, and this " +
+  "browser did not start one (a private window, a blocked worker, or a page served over plain http). " +
+  "There is no second kind of app to fall back to.";
 
 /** THE MACHINE'S BYTES AS A `blob:` URL - what an `<img>` is handed, and the frame's own fallback. */
 function blobUrl(path) {

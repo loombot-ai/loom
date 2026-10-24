@@ -100,6 +100,13 @@ export function badFileName(file: string): string {
   if (file.split("/").some((seg) => seg.startsWith("."))) {
     return "a file name cannot start with a dot";
   }
+  // **`__event` IS THE APP'S OWN DATA PATH AND NEVER A FILE** (card t20261024-022904-fb60): loomd serves an
+  // app's events at `/a/<id>/app/<name>/__event` (`routes.ts`), so an app that shipped a file of that name
+  // would have it shadowed by its own channel - the page would fetch its data and get a stylesheet. Refused
+  // where the file is handed over, like every other name a URL could never reach.
+  if (file === "__event") {
+    return "__event is the app's own data path (loomd serves its events there), so it cannot be a file";
+  }
   return "";
 }
 

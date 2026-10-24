@@ -1,6 +1,6 @@
 ---
 name: building-a-loom-app
-description: "Building a loom app — a page in the browser with an agent behind it. Read BEFORE writing a generated UI or starting an app channel: it says what belongs in the app's own rules (instant) and what is a decision worth a turn boundary, and it carries the server that draws that line."
+description: "Building a loom app — a page in the browser with an agent behind it. Read BEFORE writing a generated UI or starting an app channel: an app is FETCH-FIRST and has no socket, and this says how a page reads its data, when it re-reads, what it cannot do (streaming), what belongs in the app's own rules (instant) and what is a decision worth a turn boundary."
 ---
 
 # A loom app: an MCP server that hands loomd a UI, and a rule about who answers what
@@ -346,7 +346,93 @@ scheme (Chromium tells it nothing of the kind, which is why only one browser sho
 inherits both the variables and the `color-scheme` declaration, so there is nothing left to disagree about.
 There is no theme toggle in loomd and an app must not invent one — see `foldApp` and `#appclose` in `client/conversation.js`.
 
-## The page contract: your socket, your token, and what you must not touch
+## An app is FETCH-FIRST and has no socket
+
+**Decided by Xiaohu, 2026-10-24 ("I want simple and efficient"), and it is the contract you write against.**
+An app's DATA comes over the same carriage as its ASSETS: one `fetch`. There is no WebSocket in an app's page,
+and there is no transport for a page to choose or to fall back to.
+
+WHY IT IS THIS AND NOT A SOCKET, in one paragraph: a published app is served through a service worker at the
+edge, whose scope covers `/d/<device>/a/<session>/app/<name>/` — so its HTML, its CSS, its `app.js` and its
+DATA are one mechanism. Before this, the bytes had four carriages and the app's SOCKET had none: a socket
+through the edge got a `101` naming a subprotocol the page never offered, and then 99 bytes it could not
+answer (card `t20261024-000321-5391`, measured). An app that opens no socket cannot have that bug.
+
+### The one call
+
+The page asks its own app, at an address under its own document. `__event` is RESERVED: `registered.ts`
+refuses it as a file name, so it can never be shadowed by one.
+
+    async function ask(event, data = {}) {
+      const res = await fetch("__event", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event, data }),
+      });
+      if (!res.ok) {
+        const why = await res.json().catch(() => ({}));
+        return { action: "unreachable", data: { reason: why.reason || res.status } };
+      }
+      return await res.json();          // {action, data} — the frame a socket used to carry
+    }
+
+    // a read, and the whole of a page's start-up
+    const first = await ask("ready");
+    draw(first.data);
+
+`"__event"` is RELATIVE ON PURPOSE: the document is at `/a/<session>/app/<name>/` on the machine and at
+`/d/<device>/a/<session>/app/<name>/` at the edge, and a relative URL is the same one in both. Do not build an
+absolute one, and do not spell a host, a port or a device id — the page's own address is the only thing that
+knows where it is.
+
+THE ANSWER IS THE APP'S OWN FRAME, `{action, data}`, exactly what `ch.toBrowsers(action, data)` and a rule's
+`actions` produced before. Your `onMessage` becomes a switch on `action` and nothing else changes: the drawing
+half of an app is untouched by this.
+
+### When it re-reads: one message, no protocol
+
+An app has nothing to be pushed down, so a change arrives as **"look again"**:
+
+    document.addEventListener("loom/app-changed", () => ask("ready").then(draw));
+
+The PAGE says that, and the page is the only thing that can: it already holds the session socket, loomd tells
+it an app has something to say (`loomd/routes.ts` `CLIENT_EVENT_APP`), and it posts one message into the frame
+(`{type:"loom/app-changed"}`, no data, no id, no app name). The injected line `loomd` splices into every app
+page turns that into the document event above, and validates both halves on the way in — so your app never
+parses a message and never checks an origin.
+
+**A PUSH IS A REFETCH, AND THAT IS THE DESIGN RATHER THAN A GAP.** `workers.<app>.send({action, data})` still
+does what it says — the app's `rules.action()` folds it into state, and every open page re-reads and sees the
+new state. One extra round trip, and for a board the round trip is already open.
+
+### What an app CANNOT do, said here rather than discovered
+
+- **NO HIGH-FREQUENCY STREAMING.** A log tail, a canvas, a live cursor, a "typing" indicator per keystroke:
+  none of these are reachable. A push is a refetch — one request down the tunnel per read — and the page only
+  says "changed" when loomd has something to say. An app that needs 20 frames a second needs something else,
+  and building it against this contract will fail slowly and blame the network. Nothing shipped needs it.
+- **A DECISION IS NOT ANSWERABLE IN A REQUEST.** When a rule returns `null` the event becomes the agent's, and
+  the fetch is answered `503 … did not answer in time` after ten seconds (`app_channel.ts` `APP_CALL_MS`). The
+  agent's answer then arrives as a re-read. So a page must draw "waiting for the agent" from its own words
+  and must not treat the 503 as a dead app.
+- **AN APP IN ITS OWN TAB WORKS, AND HEARS NOTHING.** The worker's scope covers `/d/<device>/`, so a tab
+  opened on an app's address loads and fetches as a framed one does — that is the capability the socket design
+  could not give. What it does not get is `loom/app-changed`, because there is no panel to say it: such a tab
+  is current at load and at every press a person causes, and stale in between.
+- **NO SERVICE WORKER, NO APP.** A browser that cannot start one is told so IN THE PANEL and given no frame
+  (`client/platform.relay.js` `assetUrl` refuses rather than producing a `blob:`), because a `blob:` document
+  has an opaque origin and is a third kind of app — the one thing this design does not allow.
+
+### The old contract, kept for the apps that have not moved
+
+**`task-board` and `file-viewer` still open a socket, and their pages still obey the rules in the next
+section.** The shape above is what `loomd` serves (`POST /a/<id>/app/<name>/__event`, the player socket
+underneath it, `CLIENT_EVENT_APP` to the page) and it is what the next app must be written against. Converting
+those two is the remaining half of card `t20261024-022904-fb60`, one app at a time, each with its own page
+test: the data layer moves to `ask()`, the `onMessage` becomes the answer's switch, and the injected token,
+redial and frame-decoding jobs in `appPageSnippet` are deleted with the last of them.
+
+## The page contract: the socket SHRINKING, and what you must not touch
 
 **This is what makes your page work when it is served from somewhere else** — which is what publishing an app
 means, and it is why these rules exist now rather than later. Your page obeys six rules, and both examples
