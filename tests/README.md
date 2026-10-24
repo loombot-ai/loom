@@ -44,7 +44,10 @@ of its 81 tests byte-identical to a copy in one of the five — and a change to 
 selecting all 81 of them. Those 80 came off it first (commit `ffddc7b`), which left the one test no other
 file had: `web top row: open-in-a-new-tab is one real link to the app on screen, hide beside it, and no tab
 carries an arrow` — page markup, needing no disk fixture. It moved into `web_app_test.ts` (now 20 tests),
-the file is deleted, and no test name was lost: the set of names the suite registers is unchanged.
+the file is deleted, and no test name was lost: the set of names the suite registers is unchanged. (That
+one name has since changed with the thing it tested: the panel's ↗ item was deleted on 2026-10-24 (card
+t20261024-open-in-tab), so the test is now `web top row: the apps menu is the apps and Hide, no tab carries
+an arrow, and nothing there opens a tab`.)
 
 **Why `pinned together` stopped being a reason, measured.** This checkout is 143 commits ahead of
 `origin/main`, so `deno task test:changed` selects 114 of 159 test files whatever changes and cannot

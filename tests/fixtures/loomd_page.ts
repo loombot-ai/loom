@@ -161,10 +161,10 @@ export class El {
    * only way to assert on a key chord at all. */
   onkeydown?: (e: KeyEv) => void;
 
-  /** The page clears the frame with removeAttribute when an app disappears, and clears the open-in-a-tab
-   * anchor the same way when the app folds, so the fake needs the verb a real element has — otherwise
-   * those branches throw instead of being exercised. Generic, and paired with getAttribute above: both
-   * go through the plain property the page assigns, so "set it then remove it" behaves as the DOM does. */
+  /** The page clears the frame with removeAttribute when an app disappears, so the fake needs the verb a
+   * real element has — otherwise that branch throws instead of being exercised. Generic, and paired with
+   * getAttribute above: both go through the plain property the page assigns, so "set it then remove it"
+   * behaves as the DOM does. */
   removeAttribute(name: string): void {
     if (name === "src") this.src = "";
     else delete (this as unknown as Record<string, unknown>)[name];
@@ -340,9 +340,9 @@ export interface ClickEv {
   shiftKey?: boolean;
   altKey?: boolean;
   preventDefault: () => void;
-  /** The open-in-a-new-tab arrow inside a tab stops its click here, so the tab under it never sees it.
-   * The fake has no bubbling, so a test that means "bubbled" calls the tab's handler itself unless this
-   * was called -- which is what the browser does. */
+  /** A click inside a tab row can stop itself here, so the tab under it never sees it. The fake has no
+   * bubbling, so a test that means "bubbled" calls the tab's handler itself unless this was called --
+   * which is what the browser does. */
   stopPropagation?: () => void;
 }
 
@@ -575,7 +575,7 @@ export function runPage(
     agentcard: new El(),
     // THE APP PANEL. getElementById returns undefined for anything missing here, so an element the page
     // uses unconditionally — appframe has its src assigned — must exist or the whole script throws before
-    // a single test runs. (The panel's bar -- appname, appopen, appfold -- is gone: 2026-09-26.)
+    // a single test runs. (The panel's bar -- appname, appfold -- is gone: 2026-09-26.)
     tabs: new El(),
     app: new El(),
     appframe: new El(),
@@ -588,7 +588,7 @@ export function runPage(
     // the page reads at load has to be here or the test reads null where a browser reads "true".
     welcome: Object.assign(new El("section"), { hidden: true }),
     // THE TOP ROW (loomd/web.ts #top): the list control and its attention badge, which ships hidden; where
-    // you are (phone only, by CSS); the app's open-in-a-new-tab link and its close button.
+    // you are (phone only, by CSS); the app menu's control.
     menu: new El("button"),
     menubadge: Object.assign(new El("span"), { hidden: true }),
     // #where itself: the line a phone draws, which now carries the tooltip that used to be only on the
@@ -605,7 +605,6 @@ export function runPage(
     appmenulabel: new El("span"),
     appmenu: Object.assign(new El(), { hidden: true }),
     appmenusep: new El(),
-    appopen: new El("a"),
     appclose: new El("button"),
     // THE WORKSPACE LIST and the phone drawer's scrim, which the page wires at load.
     panel: new El(),

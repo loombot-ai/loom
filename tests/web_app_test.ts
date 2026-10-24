@@ -1,15 +1,15 @@
 // The app panel and the chrome around the conversation: a tab opens an app and nothing else, fold and
-// reveal, the top row's open-in-a-new-tab, the app menu, and the session list's control and drawer.
+// reveal, the apps menu, and the session list's control and drawer.
 //
 // SPLIT 2026-10-10 (board t20261009-223009-ad45): the app/chrome quarter of the web half of
 // `loomd_disk_history_and_push_test.ts`, over the fake DOM in `fixtures/loomd_page.ts`.
 //
 // That file outlived the split: it kept the 80 of its 81 tests that had been COPIED rather than moved,
 // and a change to one page file selected all 81 of them. When the 80 came off it (commit `ffddc7b`) the
-// one test no other file had was left alone in it, and that test lives here now — `web top row:
-// open-in-a-new-tab is one real link to the app on screen, hide beside it, and no tab carries an arrow`
-// — so `loomd_disk_history_and_push_test.ts` is deleted, and no file in this tree names a test that is
-// not there.
+// one test no other file had was left alone in it, and that test lives here now — `web top row: the apps
+// menu is the apps and Hide, no tab carries an arrow, and nothing there opens a tab` (renamed 2026-10-24
+// with the ↗ item it used to assert, card t20261024-open-in-tab) — so `loomd_disk_history_and_push_test.ts`
+// is deleted, and no file in this tree names a test that is not there.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { PAGE } from "../loomd/web.ts";
 import {
@@ -366,17 +366,12 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
     "and its tab is the selected one",
   );
   assertEquals(
-    nodes.appopen.getAttribute("href"),
-    "/a/x/app/viewer/",
-    "and open-in-a-new-tab points at it",
-  );
-  assertEquals(
     store.get("loom.app.x"),
     "viewer",
     "a revealed app is remembered like a clicked one",
   );
   // THE CARET STAYS IN THE COMPOSER. A panel that mounts itself mid-sentence must not take the keyboard —
-  // the same rule the open-in-a-tab anchor cancels mousedown for.
+  // the same rule every control in the top row follows (keepFocus).
   // MUTANT: appFrame.focus() in revealApp. Fails here.
   assertEquals(focused, [], "revealing an app asks for focus on nothing at all");
 
@@ -710,7 +705,7 @@ Deno.test("web reveal: a version bump on an app nobody opened mounts nothing, an
   assertEquals(
     nodes.tabs.children[0].children.filter((c) => c.className === "open").length,
     0,
-    "no open-in-a-new-tab arrow: nothing is on screen",
+    "no arrow on the tab: nothing is on screen",
   );
   assertEquals(focused, []);
 
@@ -1349,31 +1344,20 @@ Deno.test("web: a page served as the shell's frame reads whether the reader is u
   assertEquals(page.scrolls, [], "still not the frame's own");
 });
 /**
- * OPEN IN A NEW TAB is ONE link at the top row's right end, before x, and no tab carries an arrow any more
- * (unified-panels, Xiaohu 2026-09-27: "remove the per-app open-in-tab button"). It has to live in loomd's own
- * page: the app frame is sandboxed without allow-popups, so from inside an app a target=_blank click opens
- * nothing (measured 2026-09-24). A REAL LINK -- target=_blank, rel=noopener, a real href -- so cmd-click and
- * middle-click work and following it needs no script; the href is appUrl of the app ON SCREEN (the same
- * function the frame uses, trailing slash and encoded id), and there is none while nothing is.
+ * THE APPS MENU IS THE APPS AND ONE ACTION, AND THERE IS NO LINK TO A NEW BROWSER TAB IN IT (card
+ * t20261024-open-in-tab). It carried one until 2026-10-24: a real `<a target="_blank" rel="noopener">` to
+ * the app on screen's own URL, and that was the MENU's way out of the frame — the sandbox has no
+ * allow-popups, so from inside an app a target=_blank click opens nothing (measured 2026-09-24). It went
+ * because a tab is the one place an app cannot work at the edge: there an app's socket is bridged through
+ * the page that frames it, and a tab has no such page — so it would render and never connect. A control
+ * that works on this machine and cannot work at the edge is worse than no control (Xiaohu: "keeping
+ * something unused accumulates bugs").
  *
- * MUTANTS, each confirmed to fail here: markTabs not writing the href (open, switch); the removeAttribute
- * branch dropped (a closed panel keeps an href); the href built without appUrl (no trailing slash, no
- * encoding); the per-tab arrow restored; the link's mousedown not cancelled.
+ * MUTANTS, each confirmed to fail here: the #appopen anchor put back in the markup (the menu is asserted to
+ * carry no `id="appopen"`, no `<a`, and no `target="_blank"`); Hide taken out of the menu; the per-tab
+ * arrow restored; the frame left pointing at an app that is not on screen.
  */
-
-/**
- * OPEN IN A NEW TAB is ONE link at the top row's right end, before x, and no tab carries an arrow any more
- * (unified-panels, Xiaohu 2026-09-27: "remove the per-app open-in-tab button"). It has to live in loomd's own
- * page: the app frame is sandboxed without allow-popups, so from inside an app a target=_blank click opens
- * nothing (measured 2026-09-24). A REAL LINK -- target=_blank, rel=noopener, a real href -- so cmd-click and
- * middle-click work and following it needs no script; the href is appUrl of the app ON SCREEN (the same
- * function the frame uses, trailing slash and encoded id), and there is none while nothing is.
- *
- * MUTANTS, each confirmed to fail here: markTabs not writing the href (open, switch); the removeAttribute
- * branch dropped (a closed panel keeps an href); the href built without appUrl (no trailing slash, no
- * encoding); the per-tab arrow restored; the link's mousedown not cancelled.
- */
-Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen, hide beside it, and no tab carries an arrow", async () => {
+Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an arrow, and nothing there opens a tab", async () => {
   // THE BAR IS GONE: inside the panel, only the grip comes before the frame.
   const panel = PAGE.slice(PAGE.indexOf('<div id="app"'), PAGE.indexOf('<iframe id="appframe"'));
   assertEquals(
@@ -1381,7 +1365,7 @@ Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen,
     '<divid="app"aria-label="apppanel"><divid="appgrip"></div>',
     "no bar between the panel's top and its frame",
   );
-  // THE MARKUP. The top row carries the list control and ONE app control; the apps and the two actions are in
+  // THE MARKUP. The top row carries the list control and ONE app control; the apps and the one action are in
   // that control's menu, which sits at the END of the body so document order paints it over the app panel
   // (no z-index anywhere on this page — tests/web_test.ts asserts the zero).
   // THE SLICE ENDS AT THE WELCOME, which is what follows the row in the body now (2026-10-22): `#log` is one
@@ -1399,27 +1383,30 @@ Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen,
     '<button id="appmenubtn" class="topbtn" type="button" aria-haspopup="true" aria-expanded="false"',
     "a real button that says it owns a menu, and whether it is open",
   );
-  // THE MENU, in this order: the apps, a rule, then the two things you can do to the one on screen.
-  const menu = PAGE.slice(PAGE.indexOf('<div id="appmenu"'), PAGE.indexOf('<script type="module">'))
+  // THE MENU, in this order: the apps, a rule, then the one thing you can do to the app on screen.
+  // THE SLICE ENDS AT THE SESSION LIST, which is what follows the menu in the body: a slice to the script
+  // element would swallow #panel too, and every assertion below is about the MENU alone.
+  const menu = PAGE.slice(PAGE.indexOf('<div id="appmenu"'), PAGE.indexOf("<!-- THE SESSION LIST"))
     .replace(/<!--[\s\S]*?-->/g, "");
   const at = (id: string) => menu.indexOf('id="' + id + '"');
   assert(at("tabs") >= 0, "the apps are in the menu");
   assert(
-    at("tabs") < at("appmenusep") && at("appmenusep") < at("appclose") &&
-      at("appclose") < at("appopen"),
-    "apps, then a rule, then Hide, then Open in Tab",
+    at("tabs") < at("appmenusep") && at("appmenusep") < at("appclose"),
+    "apps, then a rule, then Hide",
   );
   // AND THE MENU IS AFTER THE APP PANEL, which is the whole reason it needs no z-index.
   assert(
     PAGE.indexOf('<div id="app"') < PAGE.indexOf('<div id="appmenu"'),
     "the menu comes after #app, so it paints over it by document order",
   );
-  assertStringIncludes(
-    menu,
-    '<a id="appopen" role="menuitem" target="_blank" rel="noopener" title="Open the app in a new browser tab"',
-    "a real link to a new browser tab, with no window.opener onto this page",
+  // AND NO LINK, AND NOTHING THAT ASKS FOR A TAB. #appopen was here until 2026-10-24; the menu is the rows
+  // of #tabs and one button, so a link anywhere inside it is that control coming back.
+  assert(
+    !menu.includes("appopen"),
+    "the open-in-a-tab control is gone from the markup, not hidden",
   );
-  assertStringIncludes(menu, 'aria-label="Open the app in a new browser tab">Open in Tab</a>');
+  assert(!/<a\b/.test(menu), "and nothing in the menu is a link: " + menu);
+  assert(!menu.includes('target="_blank"'), "and nothing in it asks the browser for a new tab");
   assertStringIncludes(
     menu,
     '<button id="appclose" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>',
@@ -1435,39 +1422,44 @@ Deno.test("web top row: open-in-a-new-tab is one real link to the app on screen,
   const { nodes, body, nudge, focused } = runPage({ apps });
   await new Promise((r) => setTimeout(r, 0));
   const tabs = () => nodes.tabs.children;
-  const href = () => nodes.appopen.getAttribute("href");
   const arrows = () => tabs().map((t) => t.children.filter((c) => c.className === "open").length);
-  assertEquals(href(), null, "nothing on screen: nowhere to go");
-  let cancelled = false;
-  nodes.appopen.onmousedown!({ preventDefault: () => void (cancelled = true) });
-  assert(cancelled, "a press on it does not move focus off the composer");
-  // ITS CLICK SHUTS THE MENU AND NOTHING ELSE. It exists so that coming back to this tab does not find the
-  // menu hanging open; what it must NOT do is cancel the navigation, so it never calls preventDefault -- the
-  // default (a new browser tab) is the whole point of the control.
-  let navCancelled = false;
-  nodes.appopen.onclick!({ preventDefault: () => void (navCancelled = true) });
-  assert(!navCancelled, "its click is the browser's: nothing cancels the new tab");
+  // THE FAKE EMPTIES A REMOVED ATTRIBUTE TO "" rather than null (removeAttribute, tests/fixtures/loomd_page.ts):
+  // what a browser would report as null is "" here, and either way it is no URL.
+  assertEquals(nodes.appframe.getAttribute("src"), "", "nothing on screen: no app in the frame");
 
+  // A ROW PUTS THAT APP IN THE FRAME -- the fact the deleted link's href used to be the witness of, on the
+  // one consumer of appUrl() that is left. The id is encoded and the trailing slash kept: it is the app's URL.
   tabs()[0].onclick!({ preventDefault: () => {} });
+  // A TICK: openApp hands the URL through platform.assetUrl, so the frame gets it on the next microtask.
+  await new Promise((r) => setTimeout(r, 0));
   assertEquals(
-    href(),
+    nodes.appframe.getAttribute("src"),
     "/a/x/app/example-ttt%40player/",
     "the app on screen, encoded, with its slash",
   );
   assertEquals(arrows(), [0, 0], "no tab carries an arrow");
   tabs()[1].onclick!({ preventDefault: () => {} });
   await new Promise((r) => setTimeout(r, 0));
-  assertEquals(href(), "/a/x/app/viewer/", "it follows a switch");
+  assertEquals(nodes.appframe.getAttribute("src"), "/a/x/app/viewer/", "it follows a switch");
   await nudge();
-  assertEquals(href(), "/a/x/app/viewer/", "and survives the redraw");
+  assertEquals(nodes.appframe.getAttribute("src"), "/a/x/app/viewer/", "and survives the redraw");
   assertEquals(arrows(), [0, 0]);
+
+  // HIDE HIDES, AND ONLY HIDES: the panel goes and the frame is LEFT LOADED, which is what the button's own
+  // label promises (the app keeps running, so picking it again is instant).
   nodes.appclose.onclick!({ preventDefault: () => {} });
-  assertEquals(href(), null, "closed: no href pointing at an app that is not on screen");
+  assertEquals(body.dataset.app, "off", "Hide takes the panel off screen");
+  assertEquals(nodes.appframe.getAttribute("src"), "/a/x/app/viewer/", "and leaves the app loaded");
   tabs()[1].onclick!({ preventDefault: () => {} });
-  assertEquals(href(), "/a/x/app/viewer/");
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(body.dataset.app, "on", "picking it again unfolds the same frame");
+  assertEquals(nodes.appframe.getAttribute("src"), "/a/x/app/viewer/");
+
+  // AND AN APP THAT GOES AWAY TAKES THE PANEL WITH IT, and empties the frame rather than leaving a panel
+  // pointed at a document that is no longer an app.
   apps.splice(1, 1);
   await nudge();
   assertEquals(body.dataset.app, "off", "the app went away, and the panel with it");
-  assertEquals(href(), null, "and so did the link");
+  assertEquals(nodes.appframe.getAttribute("src"), "", "and the frame is emptied");
   assertEquals(focused, [], "no part of this ever asked for the caret");
 });

@@ -275,7 +275,7 @@ Every request carries an `id` and every answer echoes it, because loomd broadcas
 browser on the app: a second tab must not take another tab's `saved` as its own — and a tab with unsaved
 edits ignores another tab's `show`.
 
-## A markdown link: what a click does, and the ONE way out of the frame
+## A markdown link: what a click does, and why nothing here follows one
 
 `render.ts` draws a link as `<a data-href="..." title="...">` — **no `href` at all**, and that is the fix of
 2026-10-09 (card t20261009-184950-2ba3). The reason is the frame this page is served into: loomd's panel is
@@ -300,9 +300,11 @@ server (`open`, above):
   answer goes to the page that asked. A fragment naming no id is refused, and says so. (Until
   2026-10-09 this was the refusal: headings had no ids, so `[toc](#x)` reported "no anchors to jump to" —
   card t20261009-201706-c56d.)
-- **a URL or a `mailto:`** is REFUSED, and the page prints the reason: it names the way out,
-  **loomd ↗ ("Open in Tab")**, which loads this app in a REAL tab, where a link is an ordinary link. The
-  pointer is in every link tooltip too, so it is on the page before the click.
+- **a URL or a `mailto:`** is REFUSED, and the page prints the reason: what IS so, and nothing it cannot
+  keep — a URL is not a file in this workspace, this viewer opens files in the workspace, and the URL can be
+  copied from the file's own source. The link tooltip says the first of those before the click, and neither
+  one promises a way out: the panel's ↗ "Open in Tab" was deleted on 2026-10-24 (card
+  t20261024-open-in-tab), a tab being the one place an app cannot work at the edge.
 - **a url the allowlist refused** (`javascript:`, `data:`, `file:`, `vbscript:`) is drawn with an empty
   `data-href` and no underline: nothing is sent anywhere, and the page says so.
 - **a picture** (`![](shot.png)`) is not a click at all: the server reads it out of the workspace and
@@ -428,8 +430,9 @@ So the page uses an `<iframe>` — the only element that renders in the panel at
 FRAMED it shows one dim line saying a PDF may not render here, with this page's own URL to open in a tab.
 That line is **text and not a link**: the same sandbox grants no `allow-popups`, so a `target=_blank`
 click from inside the frame is blocked (measured with a real trusted click; Chrome logs the refusal and
-opens nothing). The URL is the one `show` already hands back to the agent, and a click on THAT — in
-loomd's own page, outside the frame — is the working way to a tab.
+opens nothing). The URL is the one `show` already hands back to the agent, and it is drawn as SELECTABLE
+TEXT there. There is no longer any control that opens it: the panel's ↗ item went on 2026-10-24 (card
+t20261024-open-in-tab), so copying the URL and opening it by hand is what a reader has.
 
 Relaxing the sandbox for app frames, or giving an app a capability that relaxes its own frame, would make
 Chrome render it in the panel. Both are policy decisions about every app and neither is this app's to

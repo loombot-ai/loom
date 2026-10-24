@@ -506,8 +506,9 @@ function renderDetail() {
   //
   // SO every link value is drawn as TEXT — selectable, copyable, inert. The ONE click that stays in the
   // page is a value that NAMES A TASK on this board: it opens that task's detail and touches no location.
-  // Anything else a reader wants to follow is followed from loomd's own ↗ ("Open in Tab"), which loads the
-  // app at its own URL in a real tab, where a link is an ordinary link again.
+  // Nothing else here follows anything, and nothing offers to: the panel's ↗ item that loaded this app
+  // in a real tab was deleted on 2026-10-24 (card t20261024-open-in-tab), and a tab is the one place an
+  // app cannot work at the edge anyway. The value is text, and copying it is what a reader can do.
   const links = document.createElement("ul");
   links.className = "links";
   for (const link of rec.links || []) {
@@ -646,7 +647,7 @@ function linkText() {
   p.className = "meta";
   p.textContent =
     "shown as text: a click on a link here would take this frame away from the app for " +
-    "good. loomd's ↗ (Open in Tab) opens the app in a real tab, where a link is an ordinary link.";
+    "good, and there is no way back. the value is still here to read, and to copy.";
   return p;
 }
 

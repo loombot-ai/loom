@@ -14,12 +14,14 @@ const P = (s: string) => "<p>" + s + "</p>";
 
 /**
  * A MARKDOWN LINK AS THIS RENDERER DRAWS IT: an `a` with NO href, the url offered in `data-href`, and the
- * page's own `title` — which is where the way OUT of loomd's panel frame is written down (its ↗, "Open
- * in Tab"). Written once here so the shape has one spelling; `DEAD` is the same anchor for a url the
- * allowlist refused, drawn as the text it can only be. The two titles are render.ts's `linkTitle`, spelled
- * out here because this file asserts the markup a browser is handed, sentence and all.
+ * page's own `title` — which says what IS so about a URL instead of offering a way out of loomd's panel
+ * frame (the ↗ "Open in Tab" that used to be that way out was deleted on 2026-10-24: a tab is the one
+ * place an app cannot work at the edge). Written once here so the shape has one spelling; `DEAD` is the
+ * same anchor for a url the allowlist refused, drawn as the text it can only be. The two titles are
+ * render.ts's `linkTitle`, spelled out here because this file asserts the markup a browser is handed,
+ * sentence and all.
  */
-const TITLE = "opens in this viewer — a URL needs loomd's ↗ (Open in Tab)";
+const TITLE = "a URL is not a file in this workspace — copy it from this file's own source";
 const DEAD_TITLE = "not a url this viewer may open";
 const A = (url: string, text: string) => `<a data-href="${H(url)}" title="${TITLE}">${text}</a>`;
 const DEAD = (text: string) => `<a data-href="" title="${DEAD_TITLE}">${text}</a>`;
@@ -314,7 +316,7 @@ Deno.test("file viewer: a scheme hidden behind a C0 control or a tab is still re
     assertEquals(markdownHtml("[a](" + ok + ")"), P(A(ok, "a")), ok);
   }
   // A FRAGMENT IS OFFERED, AND IT SAYS SOMETHING ELSE ON HOVER (t20261009-201706-c56d): it opens no file
-  // and needs no tab, so the "Open in Tab" title would be a lie about the one url that stays in the page.
+  // and copies nothing, so the URL title would be a lie about the one url that stays in the page.
   assertEquals(markdownHtml("[a](#top)"), P(FRAG("#top", "a")));
 });
 
@@ -358,9 +360,9 @@ Deno.test("file viewer: no markdown link carries an href, and the url it does ca
     const at = m.index ?? 0;
     assertEquals(html.slice(Math.max(0, at - 5), at), "data-", "a bare href in: " + html);
   }
-  // THE EXIT IS ON THE PAGE, and not only in a refusal that arrives after the click: the title names the
-  // way out — loomd ↗ ("Open in Tab") — which loads the app in a real tab, where a link is an ordinary link.
-  assertStringIncludes(html, "Open in Tab");
+  // THE SENTENCE IS ON THE PAGE, and not only in a refusal that arrives after the click: the title says
+  // what a URL is here and where it can be copied from, and promises nothing this viewer cannot do.
+  assertStringIncludes(html, "a URL is not a file in this workspace");
   assertEquals(
     html,
     P(

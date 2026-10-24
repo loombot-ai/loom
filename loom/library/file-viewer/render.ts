@@ -63,10 +63,13 @@ const workspacePath = (url: string): boolean =>
   !url.startsWith("/");
 
 /**
- * WHAT HOVERS OVER A MARKDOWN LINK, and it is on the page on purpose: the way OUT of this frame is loomd's
- * own ↗ ("Open in Tab", `#appopen` in shared/web_page_html.ts), which loads the app at its own URL in a
- * REAL tab where a link is an ordinary link. It is written on the link and not only in the refusal,
- * because a refusal arrives after the click, which is too late to have read it.
+ * WHAT HOVERS OVER A MARKDOWN LINK, and it is on the page on purpose: it is written on the link and not only
+ * in the refusal, because a refusal arrives after the click, which is too late to have read it.
+ *
+ * IT PROMISES NOTHING, and the words are what IS so rather than what is missing: a URL is not a file in this
+ * workspace, this viewer opens files, and the URL is in the file's own source, which is where it can be
+ * copied from. There is no longer a tab to send it to — the panel's ↗ "Open in Tab" was deleted on
+ * 2026-10-24 (card t20261024-open-in-tab), because a tab is the one place an app cannot work at the edge.
  *
  * A `#fragment` SAYS SOMETHING ELSE, because it is the one url that opens nothing: the headings of the
  * file on show carry the ids this file minted, so the click is a jump IN the document (t20261009-201706-c56d).
@@ -74,7 +77,7 @@ const workspacePath = (url: string): boolean =>
 function linkTitle(url: string): string {
   if (!url) return "not a url this viewer may open";
   if (url.startsWith("#")) return "jumps to that heading in this file";
-  return "opens in this viewer — a URL needs loomd's ↗ (Open in Tab)";
+  return "a URL is not a file in this workspace — copy it from this file's own source";
 }
 
 /** A tree's inlines as HTML. */

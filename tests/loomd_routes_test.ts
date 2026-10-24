@@ -851,7 +851,7 @@ Deno.test("routes: `/` and `/a/<id>` are ONE page — the same top row, the same
     // AND THE REST OF THE ROW IS THERE TOO, which is what changed on 2026-10-22: `/` used to be a page
     // without them (no current session, no app), and it is now the same document as a conversation, so it
     // carries the same controls -- `#where` is where you are, and on the picker that is "new session".
-    for (const id of ["where", "tabs", "appopen", "appclose"]) {
+    for (const id of ["where", "tabs", "appmenubtn", "appclose"]) {
       assertStringIncludes(
         home,
         'id="' + id + '"',

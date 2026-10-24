@@ -70,10 +70,10 @@
  *
  * `render.ts` draws every link as `<a data-href="…">` with NO href, and this is the other half of that: a
  * click sends the `href` here (`open`) and the SERVER decides, so one rule has one owner. A relative href is
- * resolved against the file on show (its own directory) through the same realpath check `show` makes; a URL,
- * a `mailto:` or a `#fragment` is refused with the sentence that names the one way out of the frame — loomd's
- * ↗ ("Open in Tab"), which loads the app in a real tab where a link is an ordinary link. The human is the
- * one clicking, so no turn is spent and no notice reaches the agent; page/app.js carries the click and the
+ * resolved against the file on show (its own directory) through the same realpath check `show` makes; a URL
+ * or a `mailto:` is refused with a sentence that says what is so — a URL is not a file in this workspace,
+ * this viewer opens files, and the URL can be copied from the file's own source. The human is the one
+ * clicking, so no turn is spent and no notice reaches the agent; page/app.js carries the click and the
  * anchor's own `title`, which is where that sentence is written before it is needed.
  *
  * ## The agent is told when the human saves
@@ -1025,10 +1025,11 @@ const SCHEME = /^[A-Za-z][A-Za-z0-9+.\-]*:/;
  *              headings of a markdown file carry the ids `render.ts` minted, so the id is checked against
  *              the file on show here and the PAGE scrolls to it (`goto_anchor`) -- in place, with no
  *              navigation, no location and no second file (t20261009-201706-c56d).
- *   ELSE       a URL, a `mailto:`: REFUSED, with the sentence that names the one way out.
- *              There is no second exit: `render.ts` draws no href at all, because a click on one inside
- *              loomd's sandboxed panel takes the frame away and the panel has no back (loomd's own ↗,
- *              "Open in Tab", is what loads the app in a real tab).
+ *   ELSE       a URL or a `mailto:`: REFUSED. The sentence says what IS so -- a URL is not a file in this
+ *              workspace, this viewer opens files, and the URL can be copied from the file's own source --
+ *              and promises no way out, because there is none to promise: `render.ts` draws no href at all,
+ *              since a click on one inside loomd's sandboxed panel takes the frame away and the panel has no
+ *              back.
  *
  * The ids are checked HERE and not in the page for the same reason the path of a link is resolved here:
  * `render.ts` is where an id is minted, and a page that worked out its own answer would be a second
@@ -1050,10 +1051,11 @@ async function openLink(href: string, ask: unknown): Promise<string> {
   const probe = raw.replace(/^[\x00-\x20]+/, "").replace(/[\t\n\r]/g, "");
   if (SCHEME.test(probe) || raw.startsWith("//")) {
     throw new Refused(
-      raw + " is a URL, not a file in this workspace: nothing inside loom's panel may follow it, " +
-        "because this page IS the app — a press on a link would take the frame away and there is no " +
-        "way back. The way out is loomd's \u2197 (Open in Tab), which opens this app in a real tab, " +
-        "where this URL is an ordinary link.",
+      raw +
+        " is a URL, not a file in this workspace. This viewer opens files in the workspace, so " +
+        "there is nothing here to open it with — and a press on it would take this frame away from " +
+        "the app, with no way back. The URL itself is in the file on show, which is where it can be " +
+        "copied from.",
     );
   }
   const bare = raw.split("#")[0].split("?")[0];

@@ -36,7 +36,7 @@
  * loomd delivers every action of a rule to EVERY browser on the app, so "broadcast this click" means
  * moving every page — and the human's own click is the one thing that must not (t20261009-193432-d5f1;
  * the argument in full is in SKILL.md). The panel shows one app at a time, so a second page is a page
- * somebody opened ON PURPOSE elsewhere (loomd's ↗ "Open in Tab", another device); moving one of them
+ * somebody opened ON PURPOSE elsewhere (another device); moving one of them
  * mid-read is an interruption with no way back, while NOT moving it costs a disagreement that heals —
  * `showing` is what the app REMEMBERS, not a census of what each page draws. So `event("showing")` folds
  * the state and sends nothing, and the agent's `select`/`refresh` (the other direction) still reach every

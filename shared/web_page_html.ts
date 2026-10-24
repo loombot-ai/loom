@@ -129,8 +129,8 @@ export const PAGE = documentShell({
      the button NAMES the app on screen — so the row still answers "what am I looking at" without being
      opened, which a row of equal-looking tabs only did by colour.
 
-     #tabs, #appopen and #appclose keep their ids and their behaviour: a row of apps, a link that opens one
-     in a browser tab, a button that hides the panel. Only where they live changed. -->
+     #tabs and #appclose keep their ids and their behaviour: a row of apps, and a button that hides the
+     panel. Only where they live changed. -->
 <button id="appmenubtn" class="topbtn" type="button" aria-haspopup="true" aria-expanded="false"
   aria-controls="appmenu" title="Apps" aria-label="Apps"><span id="appmenulabel">Apps</span><span
   id="appmenucaret" aria-hidden="true">▾</span></button>
@@ -245,17 +245,21 @@ export const PAGE = documentShell({
      was a rounded box with its own rows, the app pages' header menu was another, and the agent menu on a
      workspace row was a third that drew every row as its own bordered box. One class name now, and the rows,
      the separator, the padding and the marker for the app on screen come from shared/theme.ts. What stays
-     here is what is INFORMATION -- the live dot inside an app row, and the two actions' own visibility. -->
+     here is what is INFORMATION -- the live dot inside an app row, and the action's own visibility. -->
 <div id="appmenu" class="loom-menu-panel" role="menu" hidden>
 <div id="tabs"></div>
 <div id="appmenusep" class="loom-menu-sep" role="separator"></div>
 <button id="appclose" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>
-<!-- A REAL LINK, so cmd-click and middle-click work and it needs no script to follow: the page script sets
-     its href to the app on screen (appUrl, the same function the frame uses). It has to live out here and
-     not in the app: the frame is sandboxed without allow-popups, so from inside it window.open() returns
-     null (measured, 2026-09-24). rel=noopener keeps window.opener off this page. -->
-<a id="appopen" role="menuitem" target="_blank" rel="noopener" title="Open the app in a new browser tab"
-  aria-label="Open the app in a new browser tab">Open in Tab</a>
+<!-- NOTHING ELSE, AND IT IS A DELETION RATHER THAN AN OMISSION. This menu carried ↗ "Open in Tab", a real
+     link to the app's own URL, until 2026-10-24 (card t20261024-open-in-tab; Xiaohu: "keeping something
+     unused accumulates bugs"). It went because it cannot work at the EDGE: an app's socket is bridged
+     through the page that frames it, and a tab has no such page, so there the app would render and never
+     connect. A control that works on this machine and cannot work at the edge is worse than no control.
+     It was the menu's way OUT of the frame — the sandbox has no allow-popups, so window.open() from
+     inside returns null (measured 2026-09-24) — and the one that is left is a cmd-click on a tab row
+     (tabEl leaves a modified click to the browser on purpose), so nothing in the menu replaces it: a URL
+     is not a file in this workspace, this panel opens the apps registered on it, and what a URL is gets
+     said by the app that draws one. -->
 </div>
 <!-- THE SESSION LIST: a column on a desktop, a drawer on a phone (CSS above). After #app and #scrim on
      purpose, so on a phone it paints over both with no z-index.
