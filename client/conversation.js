@@ -846,7 +846,18 @@ function renderItem(it) {
       // node still being in the document, so that is what is checked.
       img.onerror = function () {
         var note = goneNote("it is no longer on this machine");
-        if (img.parentNode) img.parentNode.replaceChild(note, img);
+        // THE NODE'S OWN PARENT FIRST, then `inner`. A TOOL-RESULT PICTURE IS WRAPPED IN ITS THUMBNAIL, so the
+        // <img> is not `inner`'s child and `inner.replaceChild` throws for it - which is what this fix is for.
+        // But the rig's DOM does not answer `parentNode`, so `inner` is the fallback rather than the casualty:
+        // dropping it broke `web_status_test`'s 404 case silently, and that test exists to forbid exactly this.
+        var holder = img.parentNode || inner;
+        try {
+          holder.replaceChild(note, img);
+        } catch (_) {
+          try {
+            inner.replaceChild(note, img);
+          } catch (_) { /* gone with a re-render; the newer note is the current one */ }
+        }
       };
       // A TOOL-RESULT image FOLDS to a thumbnail and expands on click (Xiaohu, 2026-09-25): it is what the
       // agent saw, kept for the audit trail, but a debugging turn with ten screenshots must not drown the

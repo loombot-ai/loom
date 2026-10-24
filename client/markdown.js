@@ -462,7 +462,16 @@ function inlineInto(el, nodes) {
             "(a picture here is not shown: it could not be fetched from the machine)",
           ),
         );
-        if (pic.parentNode) pic.parentNode.replaceChild(note, pic);
+        // THE SAME TWO HOLES AS THE TRANSCRIPT'S BLOCK PICTURE, for the same reasons: the real parent first,
+        // and `el` when a rig's DOM does not answer `parentNode`.
+        var holder = pic.parentNode || el;
+        try {
+          holder.replaceChild(note, pic);
+        } catch (_) {
+          try {
+            el.replaceChild(note, pic);
+          } catch (_) { /* a re-render got there first */ }
+        }
       };
       pic.alt = altText(n.children);
       el.appendChild(pic);
