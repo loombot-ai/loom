@@ -81,7 +81,7 @@ Deno.test("registry+web: a picture lands on the machinery that made it, not an e
     // page that builds the URL from something else.
     const pic = items[4].blocks.find((b) => b.kind === "image");
     assert(pic, "the machinery carries a picture");
-    assert("key" in pic, "as a KEY — a block with no key draws a sentence instead of a picture");
+    assert("key" in pic, "as a KEY — a block with no key draws nothing at all");
     assertEquals(
       JSON.stringify(items).includes("iVBORw0KGgo"),
       false,
@@ -516,7 +516,7 @@ Deno.test("web images: a tool-result image draws FOLDED in the machine lane and 
  * MUTANT: drop the `img.onerror` assignment in `conversation.js` and the note never replaces the picture;
  * drop the `!b.key` branch and a frame with `missing` draws no note either. Both were measured by doing it.
  */
-Deno.test("web images: a picture whose snapshot 404s is replaced by a sentence", async () => {
+Deno.test("web images: a picture whose snapshot 404s is left as the browser's own broken glyph", async () => {
   const { log, deliver } = runPage({ here: "ws" });
   deliver({
     type: "state",
@@ -533,14 +533,18 @@ Deno.test("web images: a picture whose snapshot 404s is replaced by a sentence",
   assertEquals(img.src, "/a/ws/shown/ab12.png");
 
   // THE 404, as the browser reports it: the bytes are gone under a page that was told they exist.
+  // AND THE PAGE SAYS NOTHING ABOUT IT (Xiaohu, 2026-10-24): an empty box with a question mark is clear
+  // enough for a picture that failed, and a sentence for it is text every reader pays for so that a rare case
+  // can be spelled out. So the <img> STAYS where it is, still failing, and no note takes its place.
   img.onerror?.();
-  const said = textOf(log.children[0]);
-  assertStringIncludes(said, "a picture here is not shown");
-  assertStringIncludes(said, "no longer on this machine", "and WHY, rather than a broken glyph");
   assertEquals(
     byTag(log.children[0], "img").length,
-    0,
-    "the broken img is replaced, not left failing",
+    1,
+    "the img is left where it is, showing the browser's own broken-image glyph",
+  );
+  assert(
+    !textOf(log.children[0]).includes("a picture here is not shown"),
+    "and no sentence is drawn for it",
   );
 });
 
@@ -548,7 +552,7 @@ Deno.test("web images: a picture whose snapshot 404s is replaced by a sentence",
  * AND THE OTHER HALF: a block the machine could not snapshot at all. It never gets a key, so no request is
  * made — the sentence is drawn from the frame alone, which is the cheap half of the same behaviour.
  */
-Deno.test("web images: a block with no key says why, and asks for nothing", async () => {
+Deno.test("web images: a block with no key draws nothing, and asks for nothing", async () => {
   const { log, deliver } = runPage({ here: "ws" });
   deliver({
     type: "state",
@@ -565,7 +569,13 @@ Deno.test("web images: a block with no key says why, and asks for nothing", asyn
     0,
     "no request is made for a picture with no key",
   );
-  assertStringIncludes(textOf(log.children[0]), "the machine could not write the snapshot");
+  // AND NOTHING IS SAID ABOUT IT EITHER (Xiaohu, 2026-10-24): a block that names no picture draws nothing.
+  // The item's own text still reads, and `missing` still travels in the frame - it is the PAGE that no longer
+  // turns it into prose, because an absent picture needs no sentence to explain it.
+  assert(
+    !textOf(log.children[0]).includes("could not write the snapshot"),
+    "and it draws no sentence about what is not there",
+  );
 });
 
 /**

@@ -749,12 +749,6 @@ status.textContent = "connecting…";
  * A `.para`, because that is the block every other literal lane draws and it already has the margins.
  * No new class: the stylesheet is not this card's to change.
  */
-function goneNote(why) {
-  var note = document.createElement("div");
-  note.className = "para";
-  note.appendChild(document.createTextNode("(a picture here is not shown: " + why + ")"));
-  return note;
-}
 
 // ONE item, built from its payload and nothing else. Lifted out of the message handler unchanged so
 // that the only new thing below is WHEN it is called.
@@ -812,10 +806,10 @@ function renderItem(it) {
       //
       // A BLOCK THAT CANNOT NAME ONE IS SAID, NOT DRAWN: the machine can be missing the bytes (a swept
       // run, a replaced session folder) in a way an inlined picture never could.
-      if (!b.key) {
-        inner.appendChild(goneNote(b.missing || "the machine did not say where it is"));
-        continue;
-      }
+      // A BLOCK THAT NAMES NO PICTURE IS DRAWN AS NOTHING. It used to say a sentence, and Xiaohu's rule
+      // (2026-10-24) is that an absent picture needs no prose: the item's own text still reads, and a sentence
+      // describing what is not there is a cost every reader pays for a case that is rare.
+      if (!b.key) continue;
       const img = document.createElement("img");
       // THE BLANK GOES IN FIRST, so no browser request is made for the unmapped path — the same rule
       // markdown.js follows, and the reason it matters: through the relay the address is resolved before
@@ -832,21 +826,9 @@ function renderItem(it) {
       // wrapped in its thumbnail - and the `catch` below then swallowed the throw, so the sentence this handler
       // exists to draw never appeared and the picture stayed a broken glyph. The one case that matters is the
       // node still being in the document, so that is what is checked.
-      img.onerror = function () {
-        var note = goneNote("it is no longer on this machine");
-        // THE NODE'S OWN PARENT FIRST, then `inner`. A TOOL-RESULT PICTURE IS WRAPPED IN ITS THUMBNAIL, so the
-        // <img> is not `inner`'s child and `inner.replaceChild` throws for it - which is what this fix is for.
-        // But the rig's DOM does not answer `parentNode`, so `inner` is the fallback rather than the casualty:
-        // dropping it broke `web_status_test`'s 404 case silently, and that test exists to forbid exactly this.
-        var holder = img.parentNode || inner;
-        try {
-          holder.replaceChild(note, img);
-        } catch (_) {
-          try {
-            inner.replaceChild(note, img);
-          } catch (_) { /* gone with a re-render; the newer note is the current one */ }
-        }
-      };
+      // A PICTURE THAT FAILED IS THE BROWSER'S OWN GLYPH, AND THAT IS THE DECISION (Xiaohu, 2026-10-24): an
+      // empty box with a question mark says "there was a picture here" well enough, and a sentence for it is text
+      // that every reader pays for so that a rare case can be spelled out.
       // A TOOL-RESULT image FOLDS to a thumbnail and expands on click (Xiaohu, 2026-09-25): it is what the
       // agent saw, kept for the audit trail, but a debugging turn with ten screenshots must not drown the
       // one picture meant for the human -- which is drawn full size from the reply. Size says who it is for.

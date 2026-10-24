@@ -1591,17 +1591,15 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     assertEquals(p.asked.length, 1, "delete asked before doing it");
     await until(() => p.byId.get("panelmsg")?.textContent === "deleted " + title);
     // THE WARNING KEEPS AN ASSERTION OF ITS OWN, AND IT IS WHOLE (Xiaohu, 2026-10-06): the notice below no
-    // longer repeats a word of it, so this EQUALITY is what stops a later edit quietly thinning what a person
-    // is told BEFORE the act. All three facts are in it -- the archive's file name, the path it lands in, and
-    // the pruned run folders.
+    // SHORT ON PURPOSE (Xiaohu, 2026-10-24): a confirmation is a pause, not a briefing. The path, the
+    // archive's file name, `<timestamp>` and the run-folder sentence were all true and all noise. What is
+    // pinned is that it NAMES the row and says the one thing a person needs before the act - that the
+    // conversation is kept - and that an edit which lengthens it again has to argue for every word.
     assertEquals(
       p.asked[0],
-      "Delete the session " + title + "?\n\n" +
-        "Its conversation is ARCHIVED, as deleted-<timestamp>.jsonl beside the conversation inside " +
-        c.ws.path +
-        "/.loom/sessions/, so it can be read back — nothing that was said is lost. The run folders " +
-        "the session left behind are pruned.",
-      "the confirmation says what happens, in full: " + JSON.stringify(p.asked[0]),
+      "Delete " + title + "?\n\nIts conversation is archived — nothing said is lost.",
+      "the confirmation names the row and says the conversation is kept: " +
+        JSON.stringify(p.asked[0]),
     );
     assert(!c.reg.list().some((w) => w.id === c.ws.id), "the row is gone from the panel");
     // ARCHIVED BY MOVING IT: nothing is left at the path a session resumes from, and the history is beside it,
@@ -2616,10 +2614,11 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
     await new Promise((r) => setTimeout(r, 200));
     assertEquals(p.asked.length, 1, "the confirmation was put to the person");
     assertStringIncludes(p.asked[0], SHARED, "and it names the session it is about");
-    assertStringIncludes(
+    assertEquals(
       p.asked[0],
-      "/.loom/sessions/",
-      "and where its conversation is archived from",
+      "Delete " + SHARED + "?\n\nIts conversation is archived — nothing said is lost.\n\n" +
+        "Its agent is running and will be stopped.",
+      "and it says what happens, in the one line that matters",
     );
     assertEquals(
       c.reg.list().some((r) => r.id === doomed),

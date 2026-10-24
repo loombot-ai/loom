@@ -454,25 +454,9 @@ function inlineInto(el, nodes) {
       // not be fetched, and that is deliberate: it makes this <img> fire `error` so that the caller draws the
       // sentence. This renderer had NO such handler, so a reply's picture that failed over the relay was an
       // empty box with a question mark in it - the one thing a person cannot read.
-      pic.onerror = function () {
-        var note = document.createElement("span");
-        note.className = "picgone";
-        note.appendChild(
-          document.createTextNode(
-            "(a picture here is not shown: it could not be fetched from the machine)",
-          ),
-        );
-        // THE SAME TWO HOLES AS THE TRANSCRIPT'S BLOCK PICTURE, for the same reasons: the real parent first,
-        // and `el` when a rig's DOM does not answer `parentNode`.
-        var holder = pic.parentNode || el;
-        try {
-          holder.replaceChild(note, pic);
-        } catch (_) {
-          try {
-            el.replaceChild(note, pic);
-          } catch (_) { /* a re-render got there first */ }
-        }
-      };
+      // NO SENTENCE FOR A PICTURE THAT FAILED (Xiaohu, 2026-10-24): the browser's own broken-image glyph is
+      // clearer than a paragraph about an edge case, and this renderer used to draw the sentence INSTEAD of the
+      // picture, which is a bigger change to the text than the failure deserves.
       pic.alt = altText(n.children);
       el.appendChild(pic);
       continue;

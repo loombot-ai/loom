@@ -176,16 +176,6 @@ function began(at) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + clock;
 }
 /**
- * What DELETE does, said before it happens.
-  return 'Delete the session ' + w.title + '?\n\n' +
-    'Its conversation is ARCHIVED, as deleted-<timestamp>.jsonl beside the conversation inside ' +
-    w.path + '/.loom/sessions/, so it can be read back — nothing that was said is lost. The run folders ' +
-    'the session left behind are pruned.' +
-    // SAID WHEN IT IS TRUE. A running agent is STOPPED by a delete, because the session it was the agent
-    // of is gone; that is the half of the act a person cannot see from the warning.
-    (w.running ? '\n\nIts agent is running and will be stopped.' : '');
-}
-/**
  * THE LIFECYCLE VERBS, from the panel: /stop and /delete.
  *
  * Both have been in the server since d11f5de and NEITHER was reachable from a page until now — the only
@@ -208,11 +198,10 @@ function began(at) {
  * you what the act will do, and the act itself is never ambiguous.
  */
 function deleteWarning(w) {
-  return "Delete the session " + w.title + "?\n\n" +
-    "Its conversation is ARCHIVED, as deleted-<timestamp>.jsonl beside the conversation inside " +
-    w.path +
-    "/.loom/sessions/, so it can be read back — nothing that was said is lost. The run folders " +
-    "the session left behind are pruned." +
+  // SHORT ON PURPOSE (Xiaohu, 2026-10-24): a confirmation is a pause, not a briefing. The path, the archive's
+  // file name, `<timestamp>` and the run-folder sentence were all true and all noise - a person deciding whether
+  // to delete something needs to know it is kept, and that is the one clause worth the room.
+  return "Delete " + w.title + "?\n\nIts conversation is archived — nothing said is lost." +
     // SAID WHEN IT IS TRUE. A running agent is STOPPED by a delete, because the session it was the agent
     // of is gone; that is the half of the act a person cannot see from the warning.
     (w.running ? "\n\nIts agent is running and will be stopped." : "");
