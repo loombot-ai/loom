@@ -463,8 +463,14 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
     entry: new URL("../client/panel.js", import.meta.url).pathname,
     devOnly: true,
   });
+  // RAISED 51,000 -> 54,500 ON 2026-10-24, with the day's purchases named, because a ceiling without a
+  // ledger is just a wall: the composer form's submit refusal (b2ed9b6 - the autofill suppression's second
+  // rung, refused in the module because inline handlers are forbidden), the settings-close seam (d152446 -
+  // the place closes onto the conversation the page can name), and the refused start being SAID in the
+  // composer's line instead of swallowed (4e6e3d9). All three are Xiaohu-visible; the ledger keeps the next
+  // raise honest the same way.
   assert(
-    served.length < 51_000,
+    served.length < 54_500,
     "the panel's served bundle is " + served.length +
       " bytes (46,529 after row-push, of which the settings block was 1,217 and the traces " +
       "consent's own code 2,350): a third settings-sized block has arrived",
