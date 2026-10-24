@@ -42,6 +42,7 @@ import {
   setHere,
   setPanelTimer,
   setPanelTurn,
+  setSessionGo,
   shutMenu,
   syncBarSpace,
 } from "./panel.js";
@@ -2468,6 +2469,10 @@ setPanelTurn({
     else inp.focus();
   },
 });
+// AND THE SWITCH ITSELF, for the sheet's close on a settings PLACE (card t20261024-110104-aa28): leaving the
+// place has to be the same move pressing the row makes - address, socket and log, in this document. This is
+// the one function that knows how, and panel.js cannot reach it from the other side of the import.
+setSessionGo(switchTo);
 
 // ==========================================================================================================
 // A SESSION SWITCH IS A MOVE, NOT A LOAD (2026-10-22, card t20261021-041736-11b3).
