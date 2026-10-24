@@ -78,9 +78,10 @@ function tabEl(app) {
   tabEls[id] = a;
   a.href = contentBase() + "/app/" + encodeURIComponent(id);
   var dot = document.createElement("span");
-  // TWO STATES, AND BOTH ARE THE CHANNEL'S: up while the app has a socket to loomd, down when it has
-  // not. There is no third about the AUDIENCE -- app.viewers is still in the payload and still decides
-  // the redial and the app's own last-page hook; this file has simply stopped drawing it.
+  // TWO STATES, AND BOTH ARE THE CHANNEL'S: up while the app's own server has a socket to loomd, down when
+  // it has not. There is no third about the AUDIENCE, and since 2026-10-24 (card t20261024-022904-fb60)
+  // there is no audience to ask about: a page is a request that arrives and is answered, so `viewers` is
+  // gone from loomd's payload rather than left at a number that could only ever be 0.
   dot.className = "dot " + (app.player ? "up" : "down");
   var name = document.createElement("span");
   // WHOSE app, but only when it is not obvious: two tabs both reading "tally" with nothing to tell them
@@ -90,7 +91,8 @@ function tabEl(app) {
   name.textContent = labelOf(app) + (app.agent && id !== app.name ? " (" + app.agent + ")" : "");
   // AND THE COUNT LEFT THE TOOLTIP TOO (2026-10-20). It was in the label until Xiaohu asked for a colour
   // instead (2026-09-25), and moving it here left the strip keeping a number for nobody: it is not a
-  // warning and nothing acts on it. app.viewers is untouched in loomd's payload; it is just not drawn.
+  // warning and nothing acted on it. The number itself is gone now with the browser sockets that produced
+  // it (card t20261024-022904-fb60), which is the end of the story rather than a comment about it.
   a.title = tabTip(app, false);
   a.appendChild(dot);
   a.appendChild(name);

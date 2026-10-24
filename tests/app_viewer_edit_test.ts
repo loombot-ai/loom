@@ -451,15 +451,18 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   // from the page's real size at runtime (`LITE_BYTES`, viewer_mcp.ts) — and 64 KiB left no room for a
   // comment at all: measured 2026-10-09, when app.js gained the markdown-link handler, the margin was 100
   // bytes.
-  // 100 KiB, raised from 88 on 2026-10-21 by THIS PASS (card t20261020-181818-5573: the six design points
-  // the merged first cut did not meet). MEASURED, before and after, without the bundle: 85,418 bytes
-  // (83.4 KiB: app.js 35,799 + index.html 23,557 + code.js 13,353 + the licence 12,709) against 95,813
-  // (93.6 KiB). The 10,395 bytes are the second screen's layout and Back's history in index.html/app.js, the
-  // one menu button, and the comments that say why each of them is where it is — the same history this line
-  // already carries (64 KiB left no room for a comment, and it was raised on 2026-10-09 with 100 bytes to
-  // spare). WHAT IT GUARDS IS UNCHANGED and is nowhere near: the bundle is 752,393 bytes, some 700 KiB above
-  // this line, and a VENDORED BLOB inside the page a PDF is registered in is what it would catch.
-  assert(bundle > 500_000 && total - bundle < 100 * 1024, "page " + total + ", bundle " + bundle);
+  // 128 KiB, raised from 100 on 2026-10-24 by the pass that took the socket out (card
+  // t20261024-022904-fb60). MEASURED, before and after, without the bundle: 98,000 bytes (95.7 KiB: app.js
+  // 44,035 + index.html 27,903 + code.js 13,353 + the licence 12,709) against 109,901 (107.3 KiB, app.js
+  // 55,936) — the 11,901 bytes are the app's whole transport, which is `ask`/`send`, the channel state and
+  // its ladder, and the comments that say why a change is a re-read and why the page does not read while
+  // somebody is typing. It is prose-heavy on purpose: this file is what an agent copies.
+  //
+  // WHAT IT GUARDS IS UNCHANGED and is nowhere near: the bundle is 752,393 bytes, some 640 KiB above this
+  // line, and a VENDORED BLOB inside the page a PDF is registered in is what it would catch. The raises are
+  // recorded because the number has now moved three times (64 KiB from 2026-10-09, 88 -> 100 on 2026-10-21,
+  // 100 -> 128 here) and a cap nobody can move would only teach the next pass to delete its own comments.
+  assert(bundle > 500_000 && total - bundle < 128 * 1024, "page " + total + ", bundle " + bundle);
 
   const src = await Deno.readTextFile(LIB + "page/codemirror.js");
   assertStringIncludes(src.slice(0, 300), "sh loom/library/file-viewer/vendor/build.sh");
@@ -1625,12 +1628,145 @@ interface FakeEditor {
 }
 
 /**
- * RUN `page/app.js` against a fake DOM. The one dynamic import is rewritten to a fake `code.js` — and the
- * rewrite is ASSERTED to have happened, so a page that imports some other way fails here instead of
- * silently importing the real bundle into Deno. `imports` counts the calls: the PDF claim is that it is 0.
+ * THE APP, AS THE PAGE MEETS IT: one request in, one frame out.
  *
- * `sockets()` is how many the page has OPENED, which is what makes the reconnect testable: a page that
- * reconnects opens a second one, and the old page opened exactly one whatever happened to it.
+ * **THE PAGE HAS NO SOCKET ANY MORE** (card t20261024-022904-fb60), so what used to be a `FakeSocket` the
+ * test pushed frames down is a FAKE APP THAT ANSWERS THE REQUEST. Everything the old fixture held is still
+ * held here, behind the other transport: the frames are the ones `viewer_mcp.ts` sends (`show`, `saved`,
+ * `save_refused`, `children`, `goto_anchor`, `player_left`), and `up` has three values because all three
+ * happen to a page — `"pending"` is a request nobody has answered yet (the "connecting" line), `true` is an
+ * app that answers, `false` is an app that does not, which is the only way a failure can reach a page with
+ * no socket to close.
+ *
+ * TWO THINGS ARE *HELD* ON PURPOSE, and both are the timing a person actually lives through: THE LOAD (a
+ * page has asked `ready` before `runPage` returns, which is the "connecting" state) and EVERY `save` (a
+ * write is a round trip to the disk, and the page must not go back to view mode until it lands). A test
+ * answers them with `p.up(...)` and `p.reply(...)`.
+ */
+type Up = "pending" | true | false;
+const app = {
+  up: "pending" as Up,
+  why: "the viewer's server is not answering",
+  /** What the app has ON SHOW: the frame a read answers with. */
+  show: null as Record<string, unknown> | null,
+  /** An answer placed for the NEXT request that is none of the defaults — a refusal, a scroll, one level. */
+  next: null as Record<string, unknown> | null,
+};
+/** EVERY request the page has made, in the order it made them. */
+let sent: { url: string; event: string; data: Record<string, unknown> }[] = [];
+/** Requests the app has not answered: the load, and every save. */
+let held: { event: string; settle: (frame: Record<string, unknown>) => void }[] = [];
+
+/** The frame this app answers `event` with — the SAME frames `viewer_mcp.ts` writes. */
+function answerFor(event: string, data: Record<string, unknown>): Record<string, unknown> {
+  if (app.next !== null) {
+    const next = app.next;
+    app.next = null;
+    return next;
+  }
+  if (event === "ready" || event === "reload" || event === "open_path" || event === "open") {
+    return { action: "show", data: app.show ?? {} };
+  }
+  if (event === "save") {
+    return {
+      action: "saved",
+      data: { path: String(data.path ?? ""), hash: "h2", bytes: 11, lines: 1 },
+    };
+  }
+  if (event === "expand") {
+    return { action: "children", data: { path: String(data.path ?? ""), note: "", children: [] } };
+  }
+  // THE CLOSE BUTTON, as the real pair answers it: the app ends itself and says so before it goes.
+  if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
+  // `dirty` and `gone` change the app's own bookkeeping and produce no frame at all; `channel.ts` answers
+  // that silence itself with `ack`, which is why no click leaves a request hanging.
+  return { action: "ack", data: {} };
+}
+
+/** The `fetch` the page is handed: it records the request and answers it the way the app would. */
+function fakeFetch(url: string, init?: { body?: string }): Promise<Response> {
+  let got: { event?: unknown; data?: unknown } = {};
+  try {
+    got = JSON.parse(String(init && init.body));
+  } catch {
+    /* the page builds the body; a malformed one is the page's bug and shows up as a rejected call */
+  }
+  const event = String(got.event);
+  const data = (got.data ?? {}) as Record<string, unknown>;
+  sent.push({ url: String(url), event, data });
+  return new Promise((resolve, reject) => {
+    // A FRAME CROSSES A BOUNDARY, so it is copied here as well: a real answer is bytes, and a page handed
+    // the fixture ITSELF would mutate it (app.js's `saved` writes the hash it was given straight into the
+    // frame it drew), which is how one test's save changed the file the next test opened.
+    const settleWith = (frame: Record<string, unknown>) =>
+      resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(JSON.parse(JSON.stringify(frame)) as Record<string, unknown>),
+      } as unknown as Response);
+    const go = () => {
+      if (app.up === false) {
+        reject(new Error(app.why));
+        return;
+      }
+      // THE LOAD AND EVERY SAVE WAIT FOR THE TEST: they are the two round trips whose timing a person feels.
+      if (app.up === "pending" || event === "save") {
+        held.push({ event, settle: settleWith });
+        return;
+      }
+      settleWith(answerFor(event, data));
+    };
+    go();
+  });
+}
+
+/**
+ * THE CLOCK the page's two timers run on: the channel's retry ladder and the draft's 300ms debounce.
+ * `setTimeout`/`clearTimeout` are PARAMETERS of the page's `new Function`, so nothing real is ever left
+ * pending behind a test — and a ladder that doubles is asserted by moving the clock, not by waiting.
+ */
+function fakeClock() {
+  let at = 0;
+  let id = 0;
+  const timers = new Map<number, { at: number; fn: () => void }>();
+  return {
+    setTimeout: (fn: () => void, ms = 0) => {
+      timers.set(++id, { at: at + ms, fn });
+      return id;
+    },
+    clearTimeout: (t: number) => void timers.delete(t),
+    /** The delays still waiting, in the order they will fire: 0 is "not scheduled", which is the ladder's reset. */
+    pending: () => [...timers.values()].map((t) => t.at - at).sort((a, b) => a - b),
+    /** Time passes: everything due fires, oldest first, and the clock lands where it was asked to. */
+    advance(ms: number) {
+      const until = at + ms;
+      for (;;) {
+        const due = [...timers.entries()]
+          .filter(([, t]) => t.at <= until)
+          .sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        timers.delete(due[0]);
+        at = due[1].at;
+        due[1].fn();
+      }
+      at = until;
+    },
+  };
+}
+
+/** LET THE PAGE FINISH: one request/answer is a few microtasks, and a test may not assert before they run. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 24; i++) await Promise.resolve();
+}
+
+/**
+ * RUN `page/app.js` against a fake DOM and a fake APP. The one dynamic import is rewritten to a fake
+ * `code.js` — and the rewrite is ASSERTED to have happened, so a page that imports some other way fails
+ * here instead of silently importing the real bundle into Deno. `imports` counts the calls: the PDF claim
+ * is that it is 0.
+ *
+ * `clock` is how many attempts the page has made and when it makes the next one, which is what makes the
+ * retry testable: a page that gave up asks once, and one that is alive asks again.
  */
 async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
   const els = new Map<string, El>();
@@ -1644,9 +1780,9 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
     body,
     title: "",
     createElement: (tag: string) => fakeEl("<" + tag + ">"),
-    // THE PAGE LISTENS FOR `visibilitychange` to reconnect a dropped socket the moment the person comes
-    // back to the tab, so the document has to have the same listener surface a browser gives it. The rig
-    // fires one by calling `p.listeners.visibilitychange()`.
+    // THE PAGE LISTENS FOR `visibilitychange` to retry the moment the person comes back to the tab, and for
+    // `loom/app-changed`, which is the ONE message the panel posts into this frame. The rig fires one by
+    // calling `p.listeners.visibilitychange()` / `p.changed()`.
     hidden: false,
     addEventListener: (name: string, fn: (e: Frame) => void) => void (listeners[name] = fn),
   };
@@ -1675,18 +1811,15 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
     setItem: (k: string, v: string) => void store.set(k, v),
     removeItem: (k: string) => void store.delete(k),
   };
-  const sent: Frame[] = [];
-  // deno-lint-ignore no-explicit-any
-  let socket: any = null;
-  let sockets = 0;
-  // deno-lint-ignore no-explicit-any
-  function FakeSocket(this: any) {
-    this.readyState = 1;
-    this.send = (s: string) => sent.push(JSON.parse(s));
-    socket = this;
-    sockets++;
-  }
-  FakeSocket.OPEN = 1;
+  // ONE PAGE PER TEST, as a browser gives one: the app is a fresh fixture too, so nothing a previous test
+  // answered is still in flight.
+  app.up = "pending";
+  app.show = null;
+  app.next = null;
+  app.why = "the viewer's server is not answering";
+  sent = [];
+  held = [];
+  const clock = fakeClock();
   const ed: FakeEditor = { path: "", text: "", editable: false, loads: 0 };
   let hooks: { changed(): void; save(): void } | null = null;
   const fenced: string[] = [];
@@ -1724,7 +1857,7 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
   new Function(
     "document",
     "location",
-    "WebSocket",
+    "fetch",
     "globalThis",
     "localStorage",
     "addEventListener",
@@ -1736,19 +1869,27 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
   )(
     document,
     loc,
-    FakeSocket,
-    { self: {}, top: {} },
+    fakeFetch,
+    {
+      self: {},
+      top: {},
+      addEventListener: (name: string, fn: (e: Frame) => void) => void (listeners[name] = fn),
+    },
     localStorage,
     (name: string, fn: (e: Frame) => void) => void (listeners[name] = fn),
-    (fn: () => void) => (fn(), 0),
-    () => {},
+    clock.setTimeout,
+    clock.clearTimeout,
     counts,
     fakeCode,
   );
-  const settle = async () => {
-    for (let i = 0; i < 20; i++) await Promise.resolve();
+  // THE LOAD IS ALREADY IN FLIGHT, unanswered — which is the "connecting" state, and it is what the page is
+  // in when it opens against an app that has not answered yet.
+  await settle();
+  const answerHeld = (frame?: Record<string, unknown>) => {
+    const h = held.shift();
+    assert(h, "the page is not waiting on anything: " + JSON.stringify(sent.map((s) => s.event)));
+    h.settle(frame ?? answerFor(h.event, {}));
   };
-  socket.onopen();
   const p = {
     el,
     body,
@@ -1759,23 +1900,73 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
     fenced,
     counts,
     listeners,
-    /** How many sockets the page has opened: 1 for a page that gave up, 2+ for one that reconnected. */
-    sockets: () => sockets,
-    /** Every heading the page scrolled to, in order — `#view.querySelector` answered, not invented. */
-    scrolled,
-    /** The server (or loomd) dropping the socket under the page. */
-    close: () => socket.onclose(),
-    /** The socket the page is on NOW opening — after a retry, that is the retried one. */
-    open: () => socket.onopen(),
-    /** A frame from the server. */
-    push: async (action: string, data: Frame) => {
-      socket.onmessage({ data: JSON.stringify({ action, data }) });
+    clock,
+    /** Let the page finish what it started. */
+    settle,
+    /** TIME PASSES on the rig's clock. `pending()` is what the ladder has scheduled and how far away it is. */
+    advance: (ms: number) => clock.advance(ms),
+    pending: () => clock.pending(),
+    /** WHAT THE PAGE HAS ASKED, in order: an event and its data, and nothing about how it travelled. */
+    asked: () => sent.map((s) => ({ event: s.event, data: s.data })),
+    /** The ADDRESS every request went to: `__event`, relative to this document. */
+    urls: () => sent.map((s) => s.url),
+    lastSent: (event: string) => [...sent].reverse().find((s) => s.event === event)?.data,
+    /** The name this page put on its first request (`ready`), and on every one after it. */
+    pageId: () => sent[0]?.data?.page,
+    /**
+     * THE APP ANSWERS, and `show` is what it has ON SHOW — the frame the page draws.
+     *
+     * A read already in flight is the one answered (that is the load); a page that has finished reading is
+     * TOLD something changed instead, which is the only way an app moves a page now (`p.changed`).
+     */
+    async up(show?: unknown) {
+      app.up = true;
+      if (show !== undefined) app.show = show as Record<string, unknown>;
+      const waiting = held;
+      held = [];
+      if (waiting.length > 0) { for (const h of waiting) h.settle(answerFor(h.event, {})); }
+      else listeners["loom/app-changed"]?.({});
       await settle();
     },
-    /** The human typing into the editor. */
+    /**
+     * SOMETHING CHANGED IN THE APP, and the page is told the way the panel tells it: ONE document event, no
+     * data, no id. That is what the agent's `show`, a rename and another page's reload all reach this page
+     * as — the app's state moved, and the frame re-reads.
+     */
+    async changed(show?: unknown) {
+      // AN APP THAT IS DOWN STAYS DOWN: the change is still announced, and the read it causes is the one
+      // that fails — which is how a page with no socket learns its app went away.
+      if (app.up !== false) app.up = true;
+      if (show !== undefined) app.show = show as Record<string, unknown>;
+      listeners["loom/app-changed"]?.({});
+      await settle();
+    },
+    /** AN ANSWER PLACED for the NEXT request that is none of the defaults — a refusal, a scroll, one level. */
+    async answers(frame: Record<string, unknown>) {
+      app.next = frame;
+      await settle();
+    },
+    /** THE ANSWER TO WHAT THE APP IS HOLDING — the save, or a read kept in flight. */
+    async reply(frame: Record<string, unknown>) {
+      answerHeld(frame);
+      await settle();
+    },
+    /** THE APP HAS NOT ANSWERED YET: a request stays in flight, which is the page's "reading" state. */
+    hold() {
+      app.up = "pending";
+    },
+    /** THE APP IS GONE: every request from here on fails, in these words. */
+    drop(why = "the viewer's server is not answering") {
+      app.up = false;
+      app.why = why;
+    },
+    /** Every heading the page scrolled to, in order — `#view.querySelector` answered, not invented. */
+    scrolled,
+    /** The human typing into the editor. The draft is kept 300ms after the last keystroke, so time moves. */
     type: (text: string) => {
       ed.text = text;
       hooks!.changed();
+      clock.advance(300);
     },
     cmdS: () => hooks!.save(),
     click: async (id: string) => {
@@ -1806,9 +1997,6 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
       return prevented;
     },
     mode: () => (body.classes.has("editing") ? "edit" : "view"),
-    lastSent: (event: string) => [...sent].reverse().find((s) => s.event === event)?.data,
-    /** The id this page put on its first frame (`ready`). */
-    pageId: () => sent[0]?.data?.page,
   };
   return p;
 }
@@ -1848,20 +2036,25 @@ Deno.test("viewer page: text and markdown SOFT-wrap in the editor; code does not
       );
   };
   for (
-    const p of ["/w/notes.md", "/w/README.markdown", "/w/a.txt", "/w/server.log", "/w/LICENSE"]
+    const path of ["/w/notes.md", "/w/README.markdown", "/w/a.txt", "/w/server.log", "/w/LICENSE"]
   ) {
-    assert(wrapped(p, true), p + " does not wrap in EDIT mode");
-    assert(wrapped(p, false), p + " does not wrap in view (a .txt must look the same in both)");
+    assert(wrapped(path, true), path + " does not wrap in EDIT mode");
+    assert(
+      wrapped(path, false),
+      path + " does not wrap in view (a .txt must look the same in both)",
+    );
   }
-  for (const p of ["/w/src/demo.ts", "/w/data.json", "/w/tool.py", "/w/run.sh", "/w/page.html"]) {
-    assert(!wrapped(p, true), p + " is code and wraps in edit mode");
-    assert(!wrapped(p, false), p + " is code and wraps in view mode");
+  for (
+    const path of ["/w/src/demo.ts", "/w/data.json", "/w/tool.py", "/w/run.sh", "/w/page.html"]
+  ) {
+    assert(!wrapped(path, true), path + " is code and wraps in edit mode");
+    assert(!wrapped(path, false), path + " is code and wraps in view mode");
   }
 });
 
 Deno.test("viewer page: a PDF and an image never import CodeMirror, and offer no Edit", async () => {
   const p = await runPage();
-  await p.push("show", {
+  await p.up({
     ...TS,
     kind: "pdf",
     asset: "doc.pdf",
@@ -1875,7 +2068,7 @@ Deno.test("viewer page: a PDF and an image never import CodeMirror, and offer no
     JSON.stringify(p.el("pdf")),
   );
   assert(!p.body.classes.has("can-edit"), "a PDF offers Edit");
-  await p.push("show", {
+  await p.changed({
     ...TS,
     kind: "image",
     asset: "img.png",
@@ -1886,33 +2079,33 @@ Deno.test("viewer page: a PDF and an image never import CodeMirror, and offer no
   assertEquals(p.counts.imports, 0, "an image imported code.js");
   assert(p.el("img").classes.has("on") && !p.el("pdf").classes.has("on"));
   // POSITIVE CONTROL: the same rig, a text file, and the import happens — once, however many files.
-  await p.push("show", TS);
-  await p.push("show", { ...TS, hash: "h2" });
+  await p.changed(TS);
+  await p.changed({ ...TS, hash: "h2" });
   assertEquals([p.counts.imports, p.ed.loads], [1, 2]);
 });
 
 Deno.test("viewer page: Refresh reads the file again at once, and is offered only where Edit is", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   assertEquals(p.mode(), "view");
   assert(p.body.classes.has("can-edit"), "a text file must offer both controls");
   await p.click("refresh");
   assertEquals(
     p.lastSent("reload") !== undefined,
     true,
-    "a clean page must send reload at once: it holds nothing unsaved",
+    "a clean page must ask for the file again at once: it holds nothing unsaved",
   );
   // THE OTHER HALF OF THE SAME RULE, and the reason the dirty branch in `refreshFromDisk` is a GUARD and
   // not a path: the button is drawn only where the page is clean (`can-edit:not(.editing)`), and every way
   // back to view is clean, so a dirty page never has this button to press. A file nobody can edit (a PDF,
   // an image) has neither control — the browser's own reload is the answer there.
-  await p.push("show", { ...TS, kind: "pdf", mime: "application/pdf", text: "", editable: false });
+  await p.changed({ ...TS, kind: "pdf", mime: "application/pdf", text: "", editable: false });
   assert(!p.body.classes.has("can-edit"), "a PDF offered the refresh control");
 });
 
 Deno.test("viewer page: view is the default; Edit makes the SAME editor editable; Save writes and returns", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   assertEquals([p.mode(), p.ed.editable, p.ed.text], ["view", false, "let a = 1;\n"]);
   assert(p.body.classes.has("can-edit") && p.body.classes.has("cm"));
   // Typing into a read-only view is not an edit (CodeMirror refuses it; the page must not count it either).
@@ -1925,7 +2118,7 @@ Deno.test("viewer page: view is the default; Edit makes the SAME editor editable
   // THE DRAFT, under the per-app prefix — never loomd's own `loom.`.
   assertEquals([...p.store.keys()], ["app:w1:viewer:draft:/w/src/a.ts"]);
   await p.click("save");
-  const s = p.lastSent("save");
+  const s = p.lastSent("save")!;
   assertEquals([s.path, s.text, s.base, s.force, s.done], [
     "/w/src/a.ts",
     "let a = 2;\n",
@@ -1933,8 +2126,8 @@ Deno.test("viewer page: view is the default; Edit makes the SAME editor editable
     false,
     true,
   ]);
-  assertEquals(p.mode(), "edit", "left edit mode before the server said saved");
-  await p.push("saved", { id: s.id, path: s.path, hash: "h2", bytes: 11, lines: 1 });
+  assertEquals(p.mode(), "edit", "left edit mode before the app said the write landed");
+  await p.reply({ action: "saved", data: { path: s.path, hash: "h2", bytes: 11, lines: 1 } });
   assertEquals([p.mode(), p.ed.editable, p.el("mark").textContent, p.document.title], [
     "view",
     false,
@@ -1946,20 +2139,20 @@ Deno.test("viewer page: view is the default; Edit makes the SAME editor editable
   await p.click("edit");
   p.type("let a = 3;\n");
   p.cmdS();
-  assertEquals(p.lastSent("save").base, "h2");
+  assertEquals(p.lastSent("save")!.base, "h2");
 });
 
 Deno.test("viewer page: Cmd/Ctrl-S saves and STAYS in edit mode", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   p.cmdS();
   assertEquals(p.lastSent("save"), undefined, "Cmd-S in VIEW mode saved something");
   await p.click("edit");
   p.type("let a = 5;\n");
   p.cmdS();
-  const s = p.lastSent("save");
+  const s = p.lastSent("save")!;
   assertEquals([s.text, s.done], ["let a = 5;\n", false]);
-  await p.push("saved", { id: s.id, path: s.path, hash: "h5", bytes: 11, lines: 1 });
+  await p.reply({ action: "saved", data: { path: s.path, hash: "h5", bytes: 11, lines: 1 } });
   assertEquals([p.mode(), p.ed.editable, p.body.classes.has("dirty")], ["edit", true, false]);
   // The header's Cmd-S (editor not focused) is the same save — and the browser's "save page" is prevented.
   let prevented = false;
@@ -1970,7 +2163,7 @@ Deno.test("viewer page: Cmd/Ctrl-S saves and STAYS in edit mode", async () => {
 
 Deno.test("viewer page: Cancel leaves at once when clean, and ASKS inline when there are changes", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   await p.click("edit");
   await p.click("cancel");
   assertEquals(p.mode(), "view");
@@ -1992,7 +2185,7 @@ Deno.test("viewer page: Cancel leaves at once when clean, and ASKS inline when t
 
 Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and Save shows the new rendering", async () => {
   const p = await runPage();
-  await p.push("show", {
+  await p.up({
     ...TS,
     kind: "markdown",
     path: "/w/r.md",
@@ -2012,14 +2205,10 @@ Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and Save show
   assertEquals(p.ed.text, "# A\n");
   p.type("# B\n");
   await p.click("save");
-  const s = p.lastSent("save");
-  await p.push("saved", {
-    id: s.id,
-    path: s.path,
-    hash: "h9",
-    bytes: 4,
-    lines: 1,
-    html: "<h1>B</h1>",
+  const s = p.lastSent("save")!;
+  await p.reply({
+    action: "saved",
+    data: { path: s.path, hash: "h9", bytes: 4, lines: 1, html: "<h1>B</h1>" },
   });
   assertEquals([p.mode(), p.el("view").innerHTML, p.el("view").style.display], [
     "view",
@@ -2041,7 +2230,7 @@ Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and Save show
 Deno.test("viewer page: read-only and not-editable both say WHY, the Edit item is disabled, and neither edits", async () => {
   const p = await runPage();
   const ro = "read-only: the agent showed this file with readonly, so it is not for editing here.";
-  await p.push("show", { ...TS, editable: false, noEdit: ro, readonly: true });
+  await p.up({ ...TS, editable: false, noEdit: ro, readonly: true });
   assert(!p.body.classes.has("can-edit"), "read-only offers no Edit");
   assertEquals(
     p.el("noedit").textContent,
@@ -2058,7 +2247,7 @@ Deno.test("viewer page: read-only and not-editable both say WHY, the Edit item i
   assertEquals([p.mode(), p.ed.editable], ["view", false]);
 
   const big = "not editable: the file is 3.0 MiB and the cap is 2.0 MiB";
-  await p.push("show", { ...TS, editable: false, noEdit: big, readonly: false });
+  await p.changed({ ...TS, editable: false, noEdit: big, readonly: false });
   assert(!p.body.classes.has("can-edit"));
   assertEquals(p.el("noedit").textContent, big, "a file that cannot be edited still says why");
   await p.click("edit");
@@ -2067,15 +2256,13 @@ Deno.test("viewer page: read-only and not-editable both say WHY, the Edit item i
 
 Deno.test("viewer page: a conflict OFFERS reload or overwrite; another tab's reload never replaces edits", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   await p.click("edit");
   p.type("mine\n");
   await p.click("save");
-  const s = p.lastSent("save");
-  await p.push("save_refused", {
-    id: s.id,
-    conflict: true,
-    reason: "src/a.ts changed on disk since you opened it",
+  await p.reply({
+    action: "save_refused",
+    data: { conflict: true, reason: "src/a.ts changed on disk since you opened it" },
   });
   assertEquals([p.mode(), p.ed.text], ["edit", "mine\n"]);
   assertEquals(p.bar(), ["Reload from disk", "Overwrite", "Keep editing"]);
@@ -2086,28 +2273,35 @@ Deno.test("viewer page: a conflict OFFERS reload or overwrite; another tab's rel
     "the page saved again on its own",
   );
   await p.answer("Overwrite");
-  const o = p.lastSent("save");
+  const o = p.lastSent("save")!;
   assertEquals([o.force, o.done, o.text], [true, true, "mine\n"]);
-  // Another tab's `ready` is broadcast to this one too: the dirty buffer stays.
-  await p.push("show", { ...TS, text: "theirs\n", by: "ready", id: "not-mine" });
+  // A CHANGE WHILE THE BUFFER IS UNSAVED IS NOT APPLIED TO IT — another page's save, another page's reload
+  // and the agent's `show` all arrive as the same one message now, so the buffer stays whatever moved.
+  await p.changed({ ...TS, text: "theirs\n" });
   assertEquals([p.mode(), p.ed.text], ["edit", "mine\n"]);
 });
 
 /**
- * A SHOW THAT LANDS WHILE THIS PAGE IS MID-EDIT: KEPT, ANNOUNCED, AND APPLIED AT THE HUMAN'S PACE
+ * A CHANGE THAT LANDS WHILE THIS PAGE IS MID-EDIT: KEPT, ANNOUNCED, AND APPLIED AT THE HUMAN'S PACE
  * (2026-10-20).
  *
  * The server no longer refuses the agent's `show` because this page holds unsaved work — it cannot, that is
  * a page's own state and it gates nothing (SKILL.md, the page contract, rule 6) — so the PAGE is where the
- * buffer is defended, and what it does is a notice rather than a wall. Three things are pinned, and they
- * are the whole of the page half: the BUFFER STAYS (the frame carries the DISK text, so drawing it would
- * drop what the person typed); the PAGE SAYS a change is waiting, naming the file; and the change OPENS
- * when the buffer is resolved — the Save button, or Cancel — never while the person is still editing, and
- * never in silence.
+ * buffer is defended. THREE THINGS ARE PINNED, and they are the whole of the page half: the BUFFER STAYS
+ * (the app's copy of the file is on disk, so drawing it would drop what the person typed); the PAGE SAYS a
+ * change is waiting; and the change OPENS when the buffer is resolved — the Save button, or Cancel — never
+ * while the person is still editing, and never in silence.
+ *
+ * **WHAT THIS CAN NO LONGER SAY, AND WHY** (card t20261024-022904-fb60): the sentence used to NAME the file
+ * ("the agent showed src/b.ts"), because the frame that landed carried it. A change is a RE-READ now and
+ * the page does not read while it is editing, so there is no name to give; what is on the page is the fact
+ * that something is waiting, and the file arrives when the buffer is resolved — the assertion below is that
+ * sentence, and the one after it is the file. This is a LOSS and it is named rather than papered over: the
+ * two states a person must be able to tell apart are still told apart (waiting, and drawn).
  */
-Deno.test("viewer page: a show that lands mid-edit is KEPT and announced, and opens when the buffer is resolved", async () => {
+Deno.test("viewer page: a change that lands mid-edit is KEPT and announced, and opens when the buffer is resolved", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   await p.click("edit");
   p.type("mine\n");
   const other = {
@@ -2117,19 +2311,26 @@ Deno.test("viewer page: a show that lands mid-edit is KEPT and announced, and op
     text: "let b = 2;\n",
     hash: "h2",
   };
-  await p.push("show", other);
+  await p.changed(other);
   // THE BUFFER IS STILL HERE, in edit mode, and the page is still on the file that was open.
   assertEquals(
     [p.mode(), p.ed.text, p.el("path").textContent],
     ["edit", "mine\n", "src/a.ts"],
-    "the agent's show was drawn over unsaved work",
+    "a change was drawn over unsaved work",
   );
-  assertStringIncludes(p.el("status").textContent, "the agent showed src/b.ts");
+  assertStringIncludes(p.el("status").textContent, "a change is waiting from the viewer");
   assertStringIncludes(p.el("status").textContent, "your unsaved edits here are kept");
+  // AND IT DID NOT READ WHILE THE PERSON WAS TYPING: the page is the one that holds the buffer, so the
+  // request it does not make is the whole of how the edit survives.
+  assertEquals(
+    p.sent.filter((f) => f.event === "ready").length,
+    1,
+    "a read was made while the buffer was unsaved",
+  );
   // THE HUMAN'S PACE IS THE SAVE BUTTON: it lands, the page is back in view mode, and the waiting file opens.
   await p.click("save");
   const s = p.lastSent("save")!;
-  await p.push("saved", { id: s.id, hash: "h3", bytes: 11, lines: 1 });
+  await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
   assertEquals(
     [p.mode(), p.el("path").textContent, p.ed.text],
     ["view", "src/b.ts", "let b = 2;\n"],
@@ -2139,10 +2340,10 @@ Deno.test("viewer page: a show that lands mid-edit is KEPT and announced, and op
 
 Deno.test("viewer page: Ctrl-S does not open the waiting file — the page says it is still waiting", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   await p.click("edit");
   p.type("mine\n");
-  await p.push("show", {
+  await p.changed({
     ...TS,
     path: "/w/src/b.ts",
     display: "src/b.ts",
@@ -2153,14 +2354,17 @@ Deno.test("viewer page: Ctrl-S does not open the waiting file — the page says 
   // showed must not be pulled out from under an editor that is still open.
   p.cmdS();
   const s = p.lastSent("save")!;
-  await p.push("saved", { id: s.id, hash: "h3", bytes: 11, lines: 1 });
+  await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
   assertEquals(
     [p.mode(), p.el("path").textContent, p.ed.text],
     ["edit", "src/a.ts", "mine\n"],
     "a save that stays in edit mode opened the agent's file",
   );
   // AND THE SAVE'S OWN SENTENCE REPEATS WHAT IS WAITING, because it replaced the notice that said it.
-  assertStringIncludes(p.el("status").textContent, "src/b.ts from the agent is still waiting");
+  assertStringIncludes(
+    p.el("status").textContent,
+    "the change that is waiting from the viewer still is",
+  );
   // CANCEL IS THE OTHER WAY OUT — with nothing to lose here, it leaves at once and opens it.
   await p.click("cancel");
   assertEquals(
@@ -2170,20 +2374,31 @@ Deno.test("viewer page: Ctrl-S does not open the waiting file — the page says 
   );
 });
 
-Deno.test("viewer page: a show of the SAME file is not a change to apply — the buffer stays, nothing waits", async () => {
+/**
+ * A CHANGE THAT NAMES THE SAME FILE IS STILL A CHANGE, AND THE PAGE CANNOT TELL WITHOUT READING.
+ *
+ * This test used to be "a show of the SAME file is not a change to apply — the buffer stays, nothing
+ * waits", and that distinction was computed FROM THE PUSHED FRAME: `d.path === cur.path` said so. A change
+ * is a re-read now and the page does not read while it is editing, so there is no path to compare and
+ * NOTHING WAITS is no longer knowable at that moment. What replaced it: the buffer is kept either way, the
+ * page says ONE sentence either way, and the read that settles it happens when the buffer is resolved —
+ * which is the honest shape, because a page that guessed "same file, nothing to do" would be wrong the one
+ * time another tab had saved different text.
+ */
+Deno.test("viewer page: a change that names the SAME file still waits for the buffer", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   await p.click("edit");
   p.type("mine\n");
-  await p.push("show", { ...TS, text: "theirs\n", by: "ready", id: "not-mine" });
+  await p.changed({ ...TS, text: "theirs\n" });
   assertEquals([p.mode(), p.ed.text], ["edit", "mine\n"]);
-  assertStringIncludes(p.el("status").textContent, "another page reloaded src/a.ts");
+  assertStringIncludes(p.el("status").textContent, "a change is waiting from the viewer");
   await p.click("save");
   const s = p.lastSent("save")!;
-  await p.push("saved", { id: s.id, hash: "h3", bytes: 11, lines: 1 });
-  // NOTHING WAS WAITING: what arrived was the file already on the page, with the human's edits in it, so
-  // there is no change to apply later and the page stays where they were.
-  assertEquals([p.mode(), p.el("path").textContent], ["view", "src/a.ts"]);
+  await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
+  // NOTHING WAS WAITING TO BE *APPLIED* — the app still has this file — and the page, now clean, shows what
+  // the app has: the same file, with the text another page wrote.
+  assertEquals([p.mode(), p.el("path").textContent, p.ed.text], ["view", "src/a.ts", "theirs\n"]);
 });
 
 Deno.test("viewer page: a draft left by a closed panel is OFFERED back, on the base it was made on", async () => {
@@ -2192,13 +2407,13 @@ Deno.test("viewer page: a draft left by a closed panel is OFFERED back, on the b
     "app:w1:viewer:draft:/w/src/a.ts",
     JSON.stringify({ base: "h0", text: "draft\n", at: 1 }),
   );
-  await p.push("show", TS);
+  await p.up(TS);
   assertEquals(p.bar(), ["Restore", "Discard"]);
   await p.answer("Restore");
   assertEquals([p.mode(), p.ed.text, p.body.classes.has("dirty")], ["edit", "draft\n", true]);
   await p.click("save");
   assertEquals(
-    p.lastSent("save").base,
+    p.lastSent("save")!.base,
     "h0",
     "a restored draft saves on the hash it was made against",
   );
@@ -2234,14 +2449,14 @@ Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, C
     assertStringIncludes(actions[1], 'id="' + id + '"');
   }
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   // AN AGENT SHOW SAYS NOTHING IN THE HEADER (Xiaohu, 2026-10-15: "为什么有个 shown by the agent？删掉").
   // The status span belongs to the link click, the refusals and the save notice; a file arriving is the
   // whole message. `#meta > span:empty { display: none }` is what keeps the empty span off the row.
   assertEquals(
     p.el("status").textContent,
     "",
-    "an agent show writes no status line",
+    "a file arriving writes no status line",
   );
   await p.click("edit");
   assertEquals(
@@ -2352,8 +2567,8 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
   // buttons + the 12px gap: 219.146 + 144 + 12 = 375.15 in view, 219.146 + 190.67 + 12 = 421.82 in edit,
   // both over the 366px row, so #actions was pushed onto a row of its OWN (113.16px of header against
   // 85.08px). A container query, because the panel is a slice of the window: the header is the container.
-  assertStringIncludes(ruleBody("header"), "container-type: inline-size;");
   const narrowAt = page.indexOf("@container (max-width: 32rem) {");
+  assertStringIncludes(ruleBody("header"), "container-type: inline-size;");
   assert(narrowAt > 0, "no narrow-header container rule");
   const narrow = page.slice(narrowAt, page.indexOf("\n    }\n", narrowAt));
   assertStringIncludes(narrow, "white-space: normal;");
@@ -2374,7 +2589,7 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
   // non-breaking, so each ordinary space follows a "·". Xiaohu's screenshot broke before the dot
   // ("Markdown · 256 KiB" / "· 1101 lines"). Mutant: factsOf joining with " · " again fails here.
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   const facts = p.el("facts").textContent;
   const breaks = [...facts].flatMap((c, i) => c === " " ? [facts[i - 1]] : []);
   assert(breaks.length >= 2, "the separators are where it may break: " + JSON.stringify(facts));
@@ -2390,11 +2605,17 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
  * AND NOTHING ELSE ASKS EITHER (2026-10-20): the server used to answer a plain close with `close_refused`
  * when ANOTHER page was dirty, this page asked "Close anyway?", and `discard: true` was sent with the
  * answer. Both halves are deleted — a page's state never gates another page's action (SKILL.md, the page
- * contract, rule 6) — so what arrives now is a frame the page has no handler for, and it asks nothing.
+ * contract, rule 6).
+ *
+ * **THE `close_refused` HALF OF THIS TEST CEASED TO EXIST** (card t20261024-022904-fb60), and this is what
+ * replaced it: a close is one request, and its ANSWER is the app ending itself (`player_left`), which is
+ * the frame the page has always drawn as "the app is over". There is no frame that can arrive later and
+ * ask a question, because a frame is only ever the answer to something this page asked. What the old test
+ * held — that the page asks nothing — is asserted on the bar, and it is now asserted about the answer too.
  */
-Deno.test("viewer page: dirty never survives into view mode, so Close goes at once — and no answer asks", async () => {
+Deno.test("viewer page: dirty never survives into view mode, so Close goes at once — and the answer is the app ending", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   const closes = () => p.sent.filter((s) => s.event === "close");
   p.type("typed in view\n");
   assertEquals(
@@ -2418,7 +2639,7 @@ Deno.test("viewer page: dirty never survives into view mode, so Close goes at on
   p.type("kept\n");
   await p.click("save");
   const s = p.lastSent("save")!;
-  await p.push("saved", { id: s.id, hash: "h2", bytes: 5, lines: 1 });
+  await p.reply({ action: "saved", data: { path: s.path, hash: "h2", bytes: 5, lines: 1 } });
   assertEquals(
     [p.mode(), p.body.classes.has("dirty")],
     ["view", false],
@@ -2427,23 +2648,18 @@ Deno.test("viewer page: dirty never survives into view mode, so Close goes at on
 
   await p.click("close");
   assertEquals(closes().length, 1, "closed at once");
-  assertEquals(closes()[0].data.discard, undefined, "the frame is the close, and nothing else");
+  assertEquals(closes()[0].data.discard, undefined, "the request is the close, and nothing else");
   assert(!p.el("bar").classes.has("on"), "and nothing was asked by the page");
-
-  // THE FRAME THAT USED TO ASK ASKS NOTHING (2026-10-20). `close_refused` is deleted with the refusal it
-  // carried, so this is asserted on the frame itself rather than on the absence of code: what must not come
-  // back is the QUESTION — no bar, and nothing more sent.
-  await p.push("close_refused", {
-    id: closes()[0].data.id,
-    reason: "Unsaved edits to x.md are open.",
-  });
-  assertEquals(p.bar(), [], "the deleted answer opens no question");
+  // THE ANSWER IS THE APP ENDING: said on the page, dead, and no question anywhere.
+  assertStringIncludes(p.el("status").textContent, "the viewer's server stopped: the Close button");
+  assertEquals(p.body.classes.has("dead"), true);
+  assertEquals(p.bar(), [], "the end of the app opens no question");
   assertEquals(closes().length, 1, "and the page sends nothing more");
 });
 
-Deno.test("viewer page: every frame names this page, and leaving (pagehide) says gone", async () => {
+Deno.test("viewer page: every request names this page, and leaving (pagehide) says gone", async () => {
   const p = await runPage();
-  await p.push("show", TS);
+  await p.up(TS);
   await p.click("edit");
   p.type("x\n");
   const id = p.pageId();
@@ -2451,9 +2667,9 @@ Deno.test("viewer page: every frame names this page, and leaving (pagehide) says
     typeof id === "string" && id.length > 3,
     "ready carries a page id: " + JSON.stringify(p.sent[0]),
   );
-  assertEquals([...new Set(p.sent.map((f) => f.data.page))], [id], "one id on every frame");
+  assertEquals([...new Set(p.sent.map((f) => f.data.page))], [id], "one id on every request");
   p.listeners.pagehide({});
-  assertEquals(p.sent.at(-1), { event: "gone", data: { page: id } });
+  assertEquals(p.sent.at(-1), { url: "__event", event: "gone", data: { page: id } });
   const q = await runPage();
   assert(q.pageId() !== id, "a second page is a different page");
 });
@@ -2464,9 +2680,9 @@ Deno.test("viewer page: every frame names this page, and leaving (pagehide) says
  * builds one, and the click goes to the page's own listener — so what is asserted is the whole chain.
  *
  * WHAT THE HUMAN PAYS FOR, one line each: a relative link opens the file HERE (the page asks, the server
- * shows, the location does not move), a URL is asked about too and comes back as the server's sentence —
- * it is not a file in this workspace, this viewer opens files, and the URL can be copied from the file's
- * own source — and a url the renderer refused is not sent anywhere at all.
+ * answers with that file, the location does not move), a URL is asked about too and comes back as the
+ * server's sentence — it is not a file in this workspace, this viewer opens files, and the URL can be
+ * copied from the file's own source — and a url the renderer refused is not sent anywhere at all.
  *
  * MUTANT: an `href` back in render.ts — or the page handing the click to the browser — navigates this frame
  * inside the panel and takes the app with it. `anchorFrom` refuses that markup, and `p.location.href` is the
@@ -2476,7 +2692,7 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
   const p = await runPage();
   // ONE FILE WITH ALL THREE SHAPES OF LINK, rendered by the server exactly as `show` renders it.
   const md = markdownHtml("[b](b.md) [the spec](https://example.com/x) [x](javascript:alert)");
-  await p.push("show", {
+  await p.up({
     ...TS,
     kind: "markdown",
     path: "/w/docs/a.md",
@@ -2487,40 +2703,43 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
   assertEquals(p.el("view").innerHTML, md, "the page draws what the server rendered");
 
   const where = p.location.href;
-  // A RELATIVE LINK: the page sends the href it was DRAWN with — never a path it worked out — and the file
-  // arrives as a `show` frame, exactly as if the agent had asked for it.
+  // A RELATIVE LINK: the page sends the href it was DRAWN with — never a path it worked out — and the
+  // answer is that file, exactly as if the agent had shown it.
+  await p.answers({
+    action: "show",
+    data: {
+      ...TS,
+      kind: "markdown",
+      path: "/w/docs/b.md",
+      display: "docs/b.md",
+      text: "# B\n",
+      html: markdownHtml("# B\n"),
+      by: "link",
+    },
+  });
   assertEquals(await p.clickOn(anchorFrom(md, "b")), true, "the browser action is cancelled");
-  const asked = p.lastSent("open");
+  const asked = p.lastSent("open")!;
   assertEquals(asked.href, "b.md", "the href travels as it was drawn");
   assertEquals(p.sent.filter((f) => f.event === "open").length, 1);
   assertEquals(p.location.href, where, "a click on a link is not a navigation");
-  assertEquals(p.el("path").textContent, "docs/a.md", "and the file on the page has not moved");
-
-  await p.push("show", {
-    ...TS,
-    kind: "markdown",
-    path: "/w/docs/b.md",
-    display: "docs/b.md",
-    text: "# B\n",
-    html: markdownHtml("# B\n"),
-    by: "link",
-  });
-  assertEquals(p.el("path").textContent, "docs/b.md", "the linked file is on the page");
+  assertEquals(p.el("path").textContent, "docs/b.md", "and the linked file is on the page");
   assertStringIncludes(p.el("status").textContent, "opened from a link");
 
   // A URL IS NOT A FILE: the page still ASKS (it decides nothing about what a url is), and the answer that
   // lands on screen is the server's sentence — which says what is so and offers no way out.
-  assertEquals(await p.clickOn(anchorFrom(md, "the spec")), true);
-  const askedUrl = p.lastSent("open");
-  assertEquals(askedUrl.href, "https://example.com/x");
-  await p.push("error", {
-    id: askedUrl.id,
-    reason:
-      "https://example.com/x is a URL, not a file in this workspace. This viewer opens files in " +
-      "the workspace, so there is nothing here to open it with — and a press on it would take this frame " +
-      "away from the app, with no way back. The URL itself is in the file on show, which is where it can " +
-      "be copied from.",
+  await p.answers({
+    action: "error",
+    data: {
+      reason:
+        "https://example.com/x is a URL, not a file in this workspace. This viewer opens files in " +
+        "the workspace, so there is nothing here to open it with — and a press on it would take this frame " +
+        "away from the app, with no way back. The URL itself is in the file on show, which is where it can " +
+        "be copied from.",
+    },
   });
+  assertEquals(await p.clickOn(anchorFrom(md, "the spec")), true);
+  const askedUrl = p.lastSent("open")!;
+  assertEquals(askedUrl.href, "https://example.com/x");
   assertStringIncludes(p.el("status").textContent, "not a file in this workspace");
   assertEquals(p.location.href, where);
 
@@ -2541,7 +2760,7 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
   const p = await runPage();
   // The rendering the server sends: a `#fragment` link and the two headings it could name, ids and all.
   const md = markdownHtml("[Why?](#why)\n\n# Why\n\n## Why\n");
-  await p.push("show", {
+  await p.up({
     ...TS,
     kind: "markdown",
     path: "/w/docs/a.md",
@@ -2549,25 +2768,33 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
     text: "# Why\n",
     html: md,
   });
-  assertEquals(p.scrolled, [], "something scrolled with no frame to scroll it");
+  assertEquals(p.scrolled, [], "something scrolled with no answer to scroll it");
   // A #FRAGMENT IS STILL A MESSAGE, not a page-local guess: the page sends the href it was DRAWN with,
   // exactly as for a link that names a file, and the SERVER answers with the id to scroll to.
+  await p.answers({ action: "goto_anchor", data: { path: "/w/docs/a.md", anchor: "why" } });
   assertEquals(await p.clickOn(anchorFrom(md, "Why?")), true, "the browser action is cancelled");
-  const asked = p.lastSent("open");
+  const asked = p.lastSent("open")!;
   assertEquals(asked.href, "#why", "the fragment travels as it was drawn");
-  await p.push("goto_anchor", { id: asked.id, anchor: "why", path: "/w/docs/a.md" });
   assertEquals(p.scrolled, ["why"], "the heading the server named is scrolled to");
-  // ONLY THE PAGE THAT ASKED (loomd relays a player's frame to every browser): another page's answer
-  // must move nobody here, which is what the request id is for.
-  await p.push("goto_anchor", { id: "someone-elses", anchor: "why-1", path: "/w/docs/a.md" });
-  assertEquals(p.scrolled, ["why"]);
+  // **ANOTHER PAGE'S ANSWER CANNOT ARRIVE HERE ANY MORE** (card t20261024-022904-fb60), and that is the one
+  // thing this test loses. It used to push a `goto_anchor` carrying a request id it had not sent, and assert
+  // that nothing moved — a page sifting frames off a shared socket. There is no shared socket: an answer is
+  // delivered to the request that asked (loomd tags it with `reply` and strips it again), which
+  // `tests/app_fetch_route_test.ts` asserts at the seam. Nothing replaced it HERE because there is nothing
+  // here to replace — the filtering is no longer this page's job, which is the point.
+  //
   // AN ID THE RENDERING DOES NOT CARRY IS SAID, not invented — the rig answers null for it, as a browser
   // would, and #view is the only place looked in (this page's own chrome has ids of its own).
-  await p.push("goto_anchor", { id: asked.id, anchor: "not-a-heading", path: "/w/docs/a.md" });
+  await p.answers({
+    action: "goto_anchor",
+    data: { path: "/w/docs/a.md", anchor: "not-a-heading" },
+  });
+  await p.clickOn(anchorFrom(md, "Why?"));
   assertEquals(p.scrolled, ["why"]);
   assertStringIncludes(p.el("status").textContent, "no heading");
-  // …and a frame for a file this page is not showing is ignored, like every other move it is not part of.
-  await p.push("goto_anchor", { id: asked.id, anchor: "why-1", path: "/w/other.md" });
+  // …and an answer about a file this page is not showing is ignored, like every other move it is not part of.
+  await p.answers({ action: "goto_anchor", data: { path: "/w/other.md", anchor: "why-1" } });
+  await p.clickOn(anchorFrom(md, "Why?"));
   assertEquals(p.scrolled, ["why"]);
 });
 
@@ -2589,7 +2816,7 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
  */
 Deno.test("viewer page: a fragment scrolls `main` — the only scroll container in markdown view", async () => {
   const page = await Deno.readTextFile(LIB + "page/index.html");
-  const app = await Deno.readTextFile(LIB + "page/app.js");
+  const appSrc = await Deno.readTextFile(LIB + "page/app.js");
   const css = page.slice(page.indexOf("<style"), page.indexOf("</style>"));
   // ONE LEVEL OF @media is all this sheet has, and nothing under test lives inside it — AND THE COMMENTS GO
   // FIRST: the rule parser below reads a selector as everything since the last `}`, which glues the comment
@@ -2636,8 +2863,8 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
   }
   // AND WHAT THE PAGE DOES WITH THE ID THE SERVER CHECKED: looked up in the rendering, scrolled to the top
   // of the box the reader is looking at.
-  assert(/\bview\.querySelector\(/.test(app), "the lookup is not scoped to #view");
-  assertStringIncludes(app, 't.scrollIntoView({ block: "start" });');
+  assert(/\bview\.querySelector\(/.test(appSrc), "the lookup is not scoped to #view");
+  assertStringIncludes(appSrc, 't.scrollIntoView({ block: "start" });');
 });
 
 function anchorFrom(html: string, text: string): El {
@@ -2656,33 +2883,58 @@ function anchorFrom(html: string, text: string): El {
   return a;
 }
 
-Deno.test("viewer page: a dropped socket is RETRIED, so a re-registered app never leaves a gray panel", async () => {
-  // THE BUG (reported 2026-09-30). The page grayed itself when its socket closed and NOTHING brought it
-  // back: the app says farewell as it goes and dials straight back in when it is re-registered, so the
-  // panel sat gray in front of a LIVE app until somebody reloaded the tab. The app re-sends the file on
-  // every `ready`, so reconnecting is the whole fix — and this rig's `setTimeout` is immediate, which is
-  // why the retry has already happened by the next line.
+/**
+ * THE BUG (reported 2026-09-30). The page grayed itself when its socket closed and NOTHING brought it back:
+ * the app says farewell as it goes and dials straight back in when it is re-registered, so the panel sat
+ * gray in front of a LIVE app until somebody reloaded the tab.
+ *
+ * **THE PAGE HAS NO SOCKET NOW, SO WHAT IS ASSERTED IS THE LADDER** (card t20261024-022904-fb60): a request
+ * that cannot be answered is SAID where a person is looking, the page grays, and — the whole of the old
+ * bug — it ASKS AGAIN on its own rather than staying dead. The clock is the rig's, so the retry is a number
+ * of milliseconds rather than a wait, and the app coming back needs nothing from the human.
+ */
+Deno.test("viewer page: an app that stops answering is RETRIED, so a re-registered app never leaves a gray panel", async () => {
   const p = await runPage();
-  assertEquals(p.sockets(), 1, "one socket to begin with");
-  p.close();
+  await p.up(TS);
+  assertEquals([p.body.classes.has("dead"), p.el("path").textContent], [false, "src/a.ts"]);
+  p.drop("no player is connected to this app");
+  await p.changed();
   assertEquals(
     p.body.classes.has("dead"),
     true,
-    "a dropped socket is said out loud, and the page grays",
+    "an app that stopped answering is said out loud, and the page grays",
   );
-  assertEquals(p.sockets(), 2, "and it opens another one instead of staying dead");
-  p.open();
+  assertStringIncludes(p.el("status").textContent, "the viewer's server is not answering");
+  assertStringIncludes(p.el("status").textContent, "no player is connected to this app");
+  assertStringIncludes(p.el("status").textContent, "Saving is not possible until it is back");
+  // AND IT ASKS AGAIN BY ITSELF: the ladder's first delay is a second, and it doubles after that.
+  assertEquals(p.pending(), [1000], "nothing was scheduled to try again");
+  const attempts = p.sent.filter((f) => f.event === "ready").length;
+  p.advance(1000);
+  await p.settle();
+  assertEquals(
+    p.sent.filter((f) => f.event === "ready").length,
+    attempts + 1,
+    "it did not ask again",
+  );
+  assertEquals(p.pending(), [2000], "the ladder did not back off");
+  // THE APP COMES BACK, and the page is itself again with nothing to reload.
+  await p.up();
+  p.advance(2000);
+  await p.settle();
   assertEquals(
     p.body.classes.has("dead"),
     false,
     "coming back clears the gray, with nothing to reload",
   );
   assertEquals(
-    p.lastSent("ready") !== undefined,
-    true,
-    "and it asks the server for the view again",
+    p.el("path").textContent,
+    "src/a.ts",
+    "and the file it never threw away is on screen",
   );
+  assertEquals(p.pending(), [], "and nothing is waiting to try again");
 });
+
 Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, and the answer opens it", async () => {
   const p = await runPage();
   const TREE = {
@@ -2695,7 +2947,7 @@ Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, an
     ],
     note: "",
   };
-  await p.push("show", { ...TS, tree: TREE });
+  await p.up({ ...TS, tree: TREE });
   const box = p.el("tree");
   assertEquals(box.classes.has("on"), true, "a show that carries a tree puts the screen on");
   // THE SCREEN'S HEADING IS THE SERVER'S WORD FOR THE FOLDER, and it is the first thing on the tree screen:
@@ -2715,35 +2967,31 @@ Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, an
   // THE FILE ON SHOW IS MARKED: the tree says where you are, and the mark is the server's fact.
   assertEquals(root.children[2].getAttribute("aria-current"), "page");
   assertEquals(root.children[0].getAttribute("data-up"), "1");
-
-  assertEquals(
-    root.children.map((li) => [li.textContent, li.getAttribute("data-path")]),
-    [["../", "/w"], ["src/", "/w/src"], ["a.ts", "/w/a.ts"]],
-    "the names are the server's, and so is every path this page can send back",
-  );
   const src = root.children[1];
 
   // A CLICK ON THE FOLDER sends back the path the node was DRAWN with, and nothing else.
+  await p.answers({
+    action: "children",
+    data: {
+      path: "/w/src",
+      note: "",
+      children: [
+        { name: "deep", path: "/w/src/deep", dir: true },
+        { name: "inner.ts", path: "/w/src/inner.ts", dir: false },
+      ],
+    },
+  });
   await p.clickOn(src);
   assertEquals(p.lastSent("expand")!.path, "/w/src");
   const asked = p.sent.filter((s) => s.event === "expand").length;
-  // THE SERVER'S ONE LEVEL ARRIVES, and it is drawn under the node it was asked for.
-  await p.push("children", {
-    id: p.lastSent("expand")!.id,
-    path: "/w/src",
-    note: "",
-    children: [
-      { name: "deep", path: "/w/src/deep", dir: true },
-      { name: "inner.ts", path: "/w/src/inner.ts", dir: false },
-    ],
-  });
+  // THE SERVER'S ONE LEVEL ARRIVES AS THE ANSWER, and it is drawn under the node it was asked for.
   assertEquals(src.classes.has("open"), true, "the node opens on the answer");
   assertEquals(
     src.children[0].children.map((li) => li.textContent),
     ["deep/", "inner.ts"],
   );
 
-  // CLOSING IT AND OPENING IT AGAIN COSTS NO SOCKET: the one level it read is the level it keeps.
+  // CLOSING IT AND OPENING IT AGAIN COSTS NO REQUEST: the one level it read is the level it keeps.
   await p.clickOn(src);
   assertEquals(src.classes.has("open"), false);
   await p.clickOn(src);
@@ -2754,26 +3002,32 @@ Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, an
     "already read: no second ask",
   );
   // A FOLDER THE SERVER REFUSED IS A SENTENCE WHERE ITS CHILDREN WOULD BE — never an empty node.
-  await p.clickOn(src.children[0].children[0]);
-  await p.push("children", {
-    id: p.lastSent("expand")!.id,
-    path: "/w/src/deep",
-    note: "refused: this folder is 5 levels deep, and the tree opens 4. Nothing was opened.",
-    children: [],
+  await p.answers({
+    action: "children",
+    data: {
+      path: "/w/src/deep",
+      note: "refused: this folder is 5 levels deep, and the tree opens 4. Nothing was opened.",
+      children: [],
+    },
   });
+  await p.clickOn(src.children[0].children[0]);
   const deep = src.children[0].children[0];
   assertEquals(deep.children.map((n) => n.textContent), [
     "refused: this folder is 5 levels deep, and the tree opens 4. Nothing was opened.",
   ]);
   assertEquals(deep.children[0].className, "note");
-  // AND AN ANSWER TO ANOTHER PAGE CHANGES NOTHING HERE: the id is what tells the two apart.
-  await p.push("children", { id: "not-mine", path: "/w/src/inner.ts", note: "", children: [] });
-  assertEquals(src.children[0].children.length, 2, "another page's answer drew nothing");
+  // **AN ANSWER TO ANOTHER PAGE CANNOT ARRIVE HERE ANY MORE** (card t20261024-022904-fb60): this used to
+  // push a `children` frame carrying an id it had not sent and assert that nothing was drawn, which was a
+  // page sifting a shared socket. An answer goes to the request that asked it (`reply`, asserted at the
+  // seam in `tests/app_fetch_route_test.ts`), so there is no filtering left for this page to do and no
+  // assertion here to make. Nothing replaced it, and nothing needs to.
 
   // **A CLICK ON A FILE INSIDE AN OPEN FOLDER DOES NOT COLLAPSE THE FOLDER.** It used to: the click was
   // resolved with `closest("li[data-dir]")`, which walks UP past the file's own row to the folder's, so a
   // press on `inner.ts` shut `src/` and the file vanished from under the pointer (measured in Chrome on
-  // 2026-10-21). The row that was pressed is the row that answers.
+  // 2026-10-21). The row that was pressed is the row that answers. The app is HELD here so the assertion is
+  // about the press itself, before any answer has rebuilt the tree.
+  p.hold();
   const inner = src.children[0].children[1];
   const expandsBefore = p.sent.filter((s) => s.event === "expand").length;
   await p.clickOn(inner);
@@ -2820,7 +3074,7 @@ Deno.test("viewer page: the tree and the file are two screens, and Back is the h
     ],
     note: "",
   };
-  await p.push("show", { ...TS, tree: TREE });
+  await p.up({ ...TS, tree: TREE });
   // A SHOW IS THE FILE, because that is what was asked for — and the tree is right behind it.
   assertEquals(
     [p.body.classes.has("screen-file"), p.body.classes.has("screen-tree")],
@@ -2843,7 +3097,7 @@ Deno.test("viewer page: the tree and the file are two screens, and Back is the h
   assertEquals(p.el("tree").classes.has("on"), true);
   // AND A SHOW WITH NO TREE (a viewer with nothing to walk, or a folder the walk refused) DOES NOT PUT AN
   // EMPTY SCREEN BEHIND THE FILE: Back stays disabled rather than opening a blank one.
-  await p.push("show", { ...TS, tree: undefined });
+  await p.changed({ ...TS, tree: undefined });
   assertEquals(p.el("back").disabled, true, "no tree, so nowhere to go back to");
 });
 

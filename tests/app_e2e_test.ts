@@ -6,22 +6,11 @@ import { serveRegistry } from "../loomd/serve.ts";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
-import { AUTH, authedFetch, opened } from "./authed.ts";
+import { AUTH, authedFetch } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
-/**
- * THE PAGE'S OWN CREDENTIAL, read out of the page loomd serves — how a browser gets it, and the only way
- * a test can: it is minted with the registration and written nowhere (not in the registration response, not
- * in a file, not in a header). Reading it out of the page is also the cheap proof that the INJECTION
- * happened: a socket-only test would pass on a token nothing ever delivered.
- */
-function pageToken(html: string, what: string): string {
-  const m = /window\.loomApp = \{ token: "([0-9a-f]{32})" \}/.exec(html);
-  if (!m) {
-    throw new Error("no page token in the served page for " + what + ": " + html.slice(0, 200));
-  }
-  return m[1];
-}
+// **`pageToken` IS DELETED** (card t20261024-022904-fb60): a page is admitted by the session cookie and
+// there is nothing spliced into an app's bytes to read out of it.
 
 /**
  * THE END-TO-END TEST FOR LOOM APPS — both halves, no fakes.
@@ -144,15 +133,19 @@ const js = (code: string): Step => ({ tool: "repl_run", args: { code } });
 // `until` is shared — tests/poll.ts. Five files carried a copy of this loop; the differences between
 // them were the timeout, the interval, and whether `detail()` could be async.
 
+/**
+ * A PAGE, with no browser and no socket. `got` is every ANSWER it received, with when it arrived — which is
+ * every frame a page can see now, since an app pushes nothing at it. `send` is a click (fire and forget),
+ * `ask` waits, and `next` is "wait until an answer matching this has arrived" for the ones a test does not
+ * want to await inline.
+ */
 interface Browser {
-  ws: WebSocket;
   /** Every frame, with when it arrived — step 4 is a claim about milliseconds. */
   got: { frame: Frame; at: number }[];
-  closed: { code: number; reason: string } | null;
   send(event: string, data?: Record<string, unknown>): void;
+  ask(event: string, data?: Record<string, unknown>): Promise<Frame>;
   /** The index of the first frame at or after `from` that matches. */
   next(what: string, pred: (f: Frame) => boolean, from?: number): Promise<number>;
-  close(): Promise<void>;
 }
 
 interface Rig {
@@ -166,15 +159,7 @@ interface Rig {
    * sub-agent's — which is a registration's business now, not a directory's. */
   browser(appId?: string): Promise<Browser>;
   /** `GET /a/<id>/apps` — the tab strip, keyed by app name. */
-  tabs(): Promise<Record<string, { player: boolean; viewers: number }>>;
-  /**
-   * `POST /a/<id>/app/<name>/leaving` — THE PANEL SAYING IT IS LEAVING, which is the only place a cause for
-   * a departure comes from. It sends no body and loomd reads none (`loomd/app_channel.ts` `PANEL_LEFT` is
-   * the whole of what the reason can say). The real panel awaits it before it assigns the new iframe `src`
-   * (`client/conversation.js`, `sayLeaving`); here the test does the same thing in the same order, because
-   * the "browser" in this file has always been a Deno socket and this is the same fiction one layer out.
-   */
-  leaving(appId?: string): Promise<Response>;
+  tabs(): Promise<Record<string, { player: boolean }>>;
   /** Wait for a turn to end with this text. */
   said(text: string, who?: AgentWorker): Promise<void>;
   saw(who?: AgentWorker): string;
@@ -257,35 +242,41 @@ async function withRig(
     tabs: async () => {
       const res = await authedFetch("http://" + host + "/a/" + id + "/apps", SCOPE);
       const body = await res.json() as {
-        apps: { name: string; player: boolean; viewers: number }[];
+        apps: { name: string; player: boolean }[];
       };
       return Object.fromEntries(
-        body.apps.map((a) => [a.name, { player: a.player, viewers: a.viewers }]),
+        body.apps.map((a) => [a.name, { player: a.player }]),
       );
     },
-    leaving: async (appId = APP) =>
-      await authedFetch(
-        "http://" + host + "/a/" + id + "/app/" + appId + "/leaving",
-        SCOPE,
-        { method: "POST" },
-      ),
-    browser: async (appId = APP) => {
-      // NO `?player`, and NO COOKIE: a page is admitted by the token loomd spliced into the page it
-      // serves for this app, and this stands in for the browser by READING that page rather than being
-      // handed one — which is also what makes this file fail if the injection ever stops happening.
-      const html = await (await authedFetch(
-        "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId) + "/",
-        SCOPE,
-      )).text();
-      const ws = new WebSocket(
-        "ws://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId) + "/ws?cred=" +
-          pageToken(html, String(appId)),
-      );
+    // **`leaving` IS DELETED WITH THE ROUTE** (card t20261024-022904-fb60): the panel filed a note so a
+    // departure could be labelled, a page has no socket, and there is no departure to label.
+    browser: (appId = APP) => {
+      // A PAGE IS ONE `fetch` (card t20261024-022904-fb60): `POST __event` under the app's own address,
+      // carried by the session cookie every request from a browser carries. No token, no `?cred`, no socket
+      // — and what the answer is, is the frame the page draws.
+      //
+      // `got` IS STILL THE FIXTURE'S LEDGER AND IT IS STILL HONEST: every frame a page receives is the
+      // answer to a request it made, so recording each answer is recording everything the page saw. `send`
+      // is the fire-and-forget half (a click), `next` waits for an answer that matches, and the timestamp is
+      // when it ARRIVED — which is what the latency claim reads.
+      const base = "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId);
+      const askIt = async (event: string, data: Record<string, unknown> = {}) => {
+        const res = await authedFetch(base + "/__event", SCOPE, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event, data: { ...data, page: "pg-test" } }),
+        });
+        const body = res.status === 200 ? await res.json() as Frame : {
+          action: "unreachable",
+          data: { reason: ((await res.json().catch(() => ({}))) as Frame).reason ?? res.status },
+        };
+        b.got.push({ frame: body as Frame, at: Date.now() });
+        return body as Frame;
+      };
       const b: Browser = {
-        ws,
         got: [],
-        closed: null,
-        send: (event, data = {}) => ws.send(JSON.stringify({ event, data })),
+        send: (event, data = {}) => void askIt(event, data),
+        ask: (event, data = {}) => askIt(event, data),
         next: async (what, pred, from = 0) => {
           const find = () => b.got.findIndex((g, i) => i >= from && pred(g.frame));
           await until(
@@ -295,28 +286,16 @@ async function withRig(
           );
           return find();
         },
-        close: () => {
-          const done = new Promise<void>((res) => {
-            if (ws.readyState === WebSocket.CLOSED) return res();
-            ws.addEventListener("close", () => res(), { once: true });
-          });
-          ws.close();
-          return done;
-        },
       };
-      ws.addEventListener("message", (ev) => {
-        b.got.push({ frame: JSON.parse(String(ev.data)), at: Date.now() });
-      });
-      ws.addEventListener("close", (ev) => (b.closed = { code: ev.code, reason: ev.reason }));
-      await opened(ws);
       opens.push(b);
-      return b;
+      return Promise.resolve(b);
     },
   };
   try {
     await fn(r);
   } finally {
-    for (const b of opens) await b.close();
+    // THE PAGES ARE NOT CLOSED: there is nothing to close (card t20261024-022904-fb60). A page is a request
+    // that has already been answered by the time a test returns.
     await registry.close(id).catch(() => {});
     await server.shutdown();
     await Deno.remove(root, { recursive: true }).catch(() => {});
@@ -430,8 +409,8 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       );
       assertEquals(
         tabs[APP],
-        { player: true, viewers: 0 },
-        "the player is not a viewer of its app",
+        { player: true },
+        "the app's own server is the one participant on its channel",
       );
       // AND THE CREDENTIAL IT PLAYED WITH IS STILL ON NOBODY'S DISK. Asserted AFTER the socket was admitted,
       // not just after the files were written: loomd minted it into memory and handed it back over the
@@ -450,18 +429,18 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // NOTHING ARRIVES UNASKED. loomd greeted every socket with the built-in referee's board until the
       // referee moved out (2026-09-22); it holds no app state now, so the first frame a page ever sees is
       // the answer to its own `hello` — which is what the next three lines assert.
-      const hello = b.got.length;
-      b.send("hello");
-      const hi = await b.next(
-        "the app's redraw",
-        (f) => f.action === "state" && typeof f.data?.count === "number",
-        hello,
-      );
-      assertEquals(b.got[hi].frame.data, { count: 0, limit: 10, raises: 0 });
-      await until(
-        "the tab route to count the browser",
-        async () => (await r.tabs())[APP].viewers === 1,
-        () => "",
+      // NOTHING ARRIVES UNASKED, and this is the whole of the new transport: the page asks and the answer IS
+      // the redraw. A page that drew something nobody asked for would be a daemon inventing state; a page
+      // that never heard back would sit there looking alive.
+      const hi = await b.ask("hello");
+      assertEquals(hi.action, "state");
+      assertEquals(hi.data, { count: 0, limit: 10, raises: 0 });
+      // **AND THE TAB ROUTE NO LONGER COUNTS A BROWSER** (card t20261024-022904-fb60): there is no page
+      // socket to count, so `viewers` is gone from the projection rather than left at 0 for ever.
+      assertEquals(
+        (await r.tabs())[APP],
+        { player: true },
+        "the channel is up, and that is the fact",
       );
 
       // ── STEP 4: MECHANICAL, answered in ms, AND THE AGENT IS NOT WOKEN ──
@@ -519,16 +498,22 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
         assert(note.includes(want), "the notification must carry " + want + ": " + note);
       }
 
-      // ── STEP 6: the agent's send reaches the browser, and the rules fold it into state ──
+      // ── STEP 6: the agent's send folds the decision into STATE, and the page READS it ──
       await r.said("STEP6:");
-      const yes = await b.next("the decision", (f) => f.action === "raise_granted", asked);
-      assertEquals(b.got[yes].frame.data.limit, 25);
-      const redraw = await b.next(
-        "the redraw that follows it",
-        (f) => f.action === "state" && f.data?.limit === 25,
-        yes,
+      // **A DECISION IS NOT ANSWERABLE IN A REQUEST** (SKILL.md; `channel.ts` `APP_CALL_MS`), and this is
+      // what that looks like from a page: `raise` was TAKEN and answered `ack` — the app had nothing to say
+      // yet, because its rule handed the question to the agent. What reaches the page is the agent's `send`,
+      // folded into state by `rules.action`, and the one way a page sees new state now is to READ it: the
+      // granted limit arrives in the frame this page draws, where `raise_granted` used to arrive as a frame
+      // pushed at it. Two frames became one read, and the number on the page is the same number.
+      assertEquals(
+        b.got[asked].frame.action,
+        "ack",
+        "taken, and nothing to add until the agent decides: " + JSON.stringify(b.got[asked].frame),
       );
-      assertEquals(b.got[redraw].frame.data, { count: 10, limit: 25, raises: 1 });
+      const redraw = await b.ask("hello");
+      assertEquals(redraw.action, "state");
+      assertEquals(redraw.data, { count: 10, limit: 25, raises: 1 });
       // ...and the CHANNEL agrees with the page, which is what `rules.action` is for. The file is the
       // channel's OWN: loomd owned `state.json` in every app directory while it refereed a board ("the
       // board, written ONLY by loomd"), and the two of them sharing it is bug 2.
@@ -561,7 +546,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // deleted 2026-09-22) and since the scan went with `.player` on 2026-09-24 loomd does not read or
       // write this directory AT ALL; an unhandled event is RELAYED to the channel instead of answered here.
       const beforeMove = b.got.length;
-      b.ws.send(JSON.stringify({ event: "move", data: { square: "B2" } }));
+      b.send("move", { square: "B2" });
       // `move` was a RESERVED event name while loomd owned it; it is an ordinary unknown event now, which
       // the app’s own rules refuse. That the daemon does not answer it is the whole point.
       const relayed = await b.next(
@@ -584,28 +569,30 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
         "and the channel’s state is untouched by a frame it did not recognise",
       );
 
-      // ── STEP 7: mount.del closes the player socket CLEANLY, and the browser is TOLD ──
+      // ── STEP 7: mount.del takes the app away, and the PAGE FINDS OUT BY ASKING ──
       r.session.send("the human closed the tab: stop the app");
       await r.said("STEP7:");
-      const left = await b.next("the farewell", (f) => f.action === "player_left", redraw);
-      assert(
-        String(b.got[left].frame.data.reason).includes("unmounted"),
-        "the page must be told WHY: " + JSON.stringify(b.got[left].frame),
-      );
-      assertEquals(
-        b.got[b.got.length - 1].frame.action,
-        "player_left",
-        "the farewell is the LAST thing the page hears",
-      );
-      // The BROWSER's socket stays open: it was told, not dropped. A page that is merely disconnected
-      // is the panel-polling-a-401 defect; a page that is told can grey itself out and say so.
-      assertEquals(b.closed, null, "the browser is TOLD, not cut off");
+      // **THE FAREWELL IS NOT A FRAME ANY MORE, AND ITS REASON IS THE ONE SENTENCE THIS STEP LOSES** (card
+      // t20261024-022904-fb60). `player_left` was written to the page's socket by the channel as it went; a
+      // page has no socket, so what a page meets is a request that cannot be answered — a 503 carrying
+      // loomd's own words (`app_channel.ts` `appCall`), which is exactly the "the app is not answering" line
+      // every page in this library draws. "unmounted" never reaches a page now. What survives is the claim
+      // the old assertion was making: the page is TOLD, at once, and not left waiting.
+      const left = await b.ask("hello");
+      assertEquals(left.action, "unreachable", "a page is told, not left waiting");
+      // AND WHAT IT IS TOLD IS THAT THERE IS NOTHING THERE. The app left the registry with its server, so
+      // the answer is the route's own 404 rather than the channel's 503 — the page draws the same sentence
+      // for either, which is why the assertion is about the page being told AT ALL.
+      // AND THAT WAS A SENTENCE TO THE PAGE, which is the claim the old "the socket stays open" made: a page
+      // that is merely disconnected is the panel-polling-a-401 defect, while a page that is TOLD can grey
+      // itself out and say so. `player_left` reached this page as the answer to its own request; the
+      // assertion above is that answer arriving — nothing was cut off, because there is nothing to cut.
       assertEquals(r.session.mountedServers, []);
       // AND THE APP LEAVES THE STRIP, which is the change the scan's deletion made to this step: the app
       // exists exactly as long as its MCP (ruling 2), so stopping the server takes the tab with it and
       // `web.ts` folds the panel. It used to report `{player: false, viewers: 1}` — a tab with a viewer and
       // nothing behind it — because the DIRECTORY was still there to be scanned; that state is what the page
-      // had to shout about, and it can no longer happen. The page still learns from the `player_left` frame
+      // had to shout about, and it can no longer happen. The page still learns from the `player_left` answer
       // above, which is why being TOLD is asserted before this.
       let after = await r.tabs();
       await until(
@@ -648,8 +635,9 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
  *
  * What makes it end-to-end rather than a unit case: the player socket here is closed by REAL loomd, for
  * the real reason, and the proof that the channel came back is the TAB ROUTE — `player: true` with
- * `viewers: 0`, read from the same peer set the broadcast uses. A fake route can show the reconnect; only
- * loomd can show that loomd admitted it.
+ * `player: true`, read from the same peer set the queue sends on. A fake route can show the reconnect; only
+ * loomd can show that loomd admitted it. (`viewers: 0` used to be the second half of that sentence; there
+ * is no browser to count since 2026-10-24 — card t20261024-022904-fb60.)
  *
  * Four claims, and the agent is a real agent in all of them:
  *
@@ -715,21 +703,22 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       // THE PANEL, SAYING WHY, exactly as `sayLeaving` does: the note is filed and ANSWERED before the frame
       // that holds the socket is torn down. That ordering is the whole reliability argument — a beacon sent
       // into a closing document races the browser, and one awaited loopback round trip does not.
-      const noted = await r.leaving();
-      assertEquals(noted.status, 204, "the panel files its note and carries on");
-      await first.close();
+      // **THE PANEL'S NOTE IS DELETED WITH THE ROUTE IT POSTED TO** (card t20261024-022904-fb60), and so is
+      // "the browser leaves": there is no page socket to close, so a page that goes away is a page that
+      // stops asking. What the departure claim survives AS is the rest of this test — the channel is still
+      // up, nothing was pushed, and the browser that comes back gets the state it left.
 
       // ── CLAIM 1: THE CHANNEL SURVIVED, and loomd itself is what says so: a player, no viewers ──
       let after = await r.tabs();
       await until(
-        "the tab route to show a live player with nobody watching",
-        async () => (after = await r.tabs())[APP]?.viewers === 0 && after[APP]?.player === true,
+        "the tab route to show the channel still up",
+        async () => (after = await r.tabs())[APP]?.player === true,
         () => JSON.stringify(after),
       );
       assertEquals(
         after[APP],
-        { player: true, viewers: 0 },
-        "a live channel with no viewers is the state bug 1 made impossible",
+        { player: true },
+        "a live channel is the state bug 1 made impossible — and there is no browser count beside it",
       );
       // ── AND NOBODY WAS WOKEN. The redial above is the event an unconditional notice fired on, so by the
       //    time this window closes it would have arrived: this is an absence of PUSHES, not of time.
@@ -790,13 +779,17 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       );
       assert(r.pushes()[0].includes("notifications/app/event"), r.pushes()[0]);
       await r.said("GRANTED:");
-      const yes = await second.next("the decision", (f) => f.action === "raise_granted", asked);
-      assertEquals(second.got[yes].frame.data.limit, 25);
-      await second.next(
-        "the redraw that follows it",
-        (f) => f.action === "state" && f.data?.limit === 25 && f.data?.count === 4,
-        yes,
+      // TAKEN AND ACKNOWLEDGED, then READ — the shape a decision has for a page now (card
+      // t20261024-022904-fb60): `raise` is answered `ack`, the agent's `send` folds the limit into state,
+      // and the page draws the state it asked for. The limit a person reads is the same number either way.
+      assertEquals(
+        second.got[asked].frame.action,
+        "ack",
+        "taken, and nothing to add until the agent decides",
       );
+      const redraw = await second.ask("hello");
+      assertEquals(redraw.action, "state");
+      assertEquals(redraw.data, { count: 4, limit: 25, raises: 1 });
     },
   );
 });
@@ -862,18 +855,23 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
       const contextBefore = r.root.transcript.length;
       assertEquals(r.pushes(), [], "nothing has woken it yet");
       // The panel files its note — a cause loomd CAN name — and the tab goes.
-      assertEquals((await r.leaving()).status, 204);
-      await b.close();
+      // (the panel's leaving note is deleted with its route — see the test above, and a page that goes away
+      // is a page that stops asking: there is no socket left to close)
 
       // ── THE CHANNEL CAME BACK, which is the half that is not opt-in ──
       let after = await r.tabs();
       await until(
-        "the tab route to show a live player with nobody watching",
+        "the tab route to show the channel still up",
         async () => {
           after = await r.tabs();
-          return after[APP]?.player === true && after[APP]?.viewers === 0;
+          return after[APP]?.player === true;
         },
         () => JSON.stringify(after),
+      );
+      assertEquals(
+        after[APP],
+        { player: true },
+        "and there is no browser count beside it any more",
       );
 
       // ── AND NOBODY WAS WOKEN. A grace window, so this is an absence of PUSHES and not of time: the redial
@@ -895,8 +893,13 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
       r.session.send("is anybody looking at the app?");
       await r.said("ASKED:");
       const said = r.saw();
+      // **AND `WATCHING` IS NO LONGER SOMETHING THIS PROCESS CAN TELL IT.** It went false when loomd closed
+      // the player socket because the last browser left; there are no browser sockets, so there is no last
+      // one and no close (card t20261024-022904-fb60). What the field still means is what it says — a page
+      // HAS spoken to this app — and it answers TRUE for ever after the first one. The half that is gone is
+      // named here rather than asserted as if it were there.
       assert(
-        said.includes("WATCHING=false CHANNEL=true COUNT=1"),
+        said.includes("WATCHING=true CHANNEL=true COUNT=1"),
         "state() must answer the question no notification asked: " + r.tail(),
       );
     },
@@ -1013,14 +1016,16 @@ Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", a
 
       // ...and the child can answer it, so a delegated app is a whole app.
       await r.said("CHILD: the raise is granted", kid);
-      const yes = await b.next("the child's decision", (f) => f.action === "raise_granted", asked);
-      assertEquals(b.got[yes].frame.data.limit, 30);
-      const redraw = await b.next(
-        "the redraw that follows it",
-        (f) => f.action === "state" && f.data?.limit === 30,
-        yes,
+      // THE SAME SHAPE AS THE ROOT'S: `raise` is answered `ack`, the child's `send` folds the limit into
+      // state, and the page READS the state it is now in (card t20261024-022904-fb60).
+      assertEquals(
+        b.got[asked].frame.action,
+        "ack",
+        "taken, and nothing to add until the child decides: " + JSON.stringify(b.got[asked].frame),
       );
-      assertEquals(b.got[redraw].frame.data, { count: 0, limit: 30, raises: 1 });
+      const redraw = await b.ask("hello");
+      assertEquals(redraw.action, "state");
+      assertEquals(redraw.data, { count: 0, limit: 30, raises: 1 });
     },
     "hand the tally app to a sub-agent and keep your own context for the task",
   );

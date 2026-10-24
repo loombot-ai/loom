@@ -37,22 +37,11 @@ import { MAX_APP_BYTES, MAX_APP_FILES, RegisteredApps, servedId } from "../loomd
 import { MAX_APP_TITLE } from "../loomd/apps.ts";
 import { NO_APP_LAYER } from "../loom/worker/bridge.ts";
 import type { AppCaller } from "../loom/worker/types.ts";
-import { AUTH, authedFetch, opened } from "./authed.ts";
+import { AUTH, authedFetch } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
-/**
- * THE PAGE'S OWN CREDENTIAL, read out of the page loomd serves — how a browser gets it, and the only way
- * a test can: it is minted with the registration and written nowhere (not in the registration response, not
- * in a file, not in a header). Reading it out of the page is also the cheap proof that the INJECTION
- * happened: a socket-only test would pass on a token nothing ever delivered.
- */
-function pageToken(html: string, what: string): string {
-  const m = /window\.loomApp = \{ token: "([0-9a-f]{32})" \}/.exec(html);
-  if (!m) {
-    throw new Error("no page token in the served page for " + what + ": " + html.slice(0, 200));
-  }
-  return m[1];
-}
+// **`pageToken` IS DELETED** (card t20261024-022904-fb60): a page is admitted by the session cookie and
+// there is nothing spliced into an app's bytes to read out of it.
 
 /** One fixed scope, because the cookie NAME carries a hash of it — see `tests/authed.ts`. */
 const SCOPE = "/app-register-test";
@@ -72,20 +61,20 @@ const js = (code: string): Step => ({ tool: "repl_run", args: { code } });
 // `until` is shared — tests/poll.ts. Five files carried a copy of this loop; the differences between
 // them were the timeout, the interval, and whether `detail()` could be async.
 
+/**
+ * A PAGE, with no browser and no socket: `ask` is the `fetch` its own `app.js` makes, and what comes back is
+ * the frame it draws (card t20261024-022904-fb60).
+ */
 interface Browser {
-  ws: WebSocket;
-  got: Frame[];
-  send(event: string, data?: Record<string, unknown>): void;
-  next(what: string, pred: (f: Frame) => boolean, from?: number): Promise<number>;
-  close(): Promise<void>;
+  ask(event: string, data?: Record<string, unknown>): Promise<Frame>;
 }
 
 interface Tab {
   name: string;
   id: string;
   title?: string;
+  /** Whether the app's own server is connected. `viewers` is gone with the browser sockets. */
   player: boolean;
-  viewers: number;
   version?: number;
   /** loomd's reveal COUNT for the app (`loomd/registered.ts`): registrations that asked to be shown. */
   reveal?: number;
@@ -180,53 +169,34 @@ async function withRig(
         "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId) + "/" + file,
         SCOPE,
       ),
-    browser: async (appId) => {
-      // NO `?player`, NO COOKIE: this is a PAGE, and what admits it is the token loomd minted for this
-      // registration and spliced into the page it serves — read out of that page, as a browser reads it.
-      const html = await (await authedFetch(
-        "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId) + "/",
-        SCOPE,
-      )).text();
-      const ws = new WebSocket(
-        "ws://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId) + "/ws?cred=" +
-          pageToken(html, String(appId)),
-      );
+    browser: (appId) => {
+      // A PAGE IS ONE `fetch` NOW (card t20261024-022904-fb60): `POST __event` under the app's own address,
+      // carried by the session cookie every request from a browser carries. NO TOKEN, NO `?cred`, NO SOCKET
+      // — nothing is spliced into an app's bytes to admit a page, and what the answer is, is the frame the
+      // page draws.
+      const base = "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId);
       const b: Browser = {
-        ws,
-        got: [],
-        send: (event, data = {}) => ws.send(JSON.stringify({ event, data })),
-        next: async (what, pred, from = 0) => {
-          const find = () => b.got.findIndex((f, i) => i >= from && pred(f));
-          await until(
-            "the page to receive " + what,
-            () => find() >= 0,
-            () => JSON.stringify(b.got),
-          );
-          return find();
-        },
-        close: () => {
-          const done = new Promise<void>((res) => {
-            if (ws.readyState === WebSocket.CLOSED) return res();
-            ws.addEventListener("close", () => res(), { once: true });
+        ask: async (event, data = {}) => {
+          const res = await authedFetch(base + "/__event", SCOPE, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ event, data: { ...data, page: "pg-test" } }),
           });
-          ws.close();
-          return done;
+          const body = await res.json();
+          assert(
+            res.status === 200,
+            event + " was answered " + res.status + ": " + JSON.stringify(body),
+          );
+          return body as Frame;
         },
       };
-      ws.addEventListener("message", (ev) => {
-        try {
-          b.got.push(JSON.parse(String(ev.data)));
-        } catch { /* a non-JSON frame is not something this app sends */ }
-      });
-      await opened(ws);
       opens.push(b);
-      return b;
+      return Promise.resolve(b);
     },
   };
   try {
     await fn(r);
   } finally {
-    for (const b of opens) await b.close().catch(() => {});
     await registry.close(id).catch(() => {});
     await server.shutdown();
     await Deno.remove(root, { recursive: true }).catch(() => {});
@@ -370,19 +340,18 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
       const rules = await r.asset(APP, "rules.ts");
       assertEquals(rules.status, 404, "rules.ts is the channel own code, never an asset");
 
-      // ── a real browser plays it, which proves the credential loomd MINTED ────────────────────────
+      // ── a page ASKS AND THE APP ANSWERS, which is the whole of a page's half now ─────────────────
       const b = await r.browser(APP);
-      b.send("bump");
-      const at = await b.next("the mechanical answer", (f) => f.action === "count");
-      assertEquals(b.got[at].data.count, 1);
+      assertEquals((await b.ask("bump")).data.count, 1);
 
-      // ── 3. PUSH NEW ASSETS WITHOUT RESTARTING, and the open page is TOLD (ruling 3) ──────────────
+      // ── 3. PUSH NEW ASSETS WITHOUT RESTARTING, and the VERSION moves under the open page (ruling 3) ──
       await writeSource(r.dir, "v2");
       r.session.send("the page is open: publish what I just edited");
       await r.said("STEP2:");
-      await b.next("the app_replaced notice", (f) => f.action === "app_replaced");
-      const told = b.got.find((f) => f.action === "app_replaced");
-      assertEquals(told?.data.version, 2, "the page is told WHICH version it is now stale against");
+      // **THE PAGE IS NOT TOLD BY A FRAME ANY MORE** (card t20261024-022904-fb60): `app_replaced` was
+      // broadcast to the page's socket, and a page has none. What remains is the VERSION, which is what the
+      // PANEL acts on — it reloads the frame when the version moves (`web.ts`) — and the bytes, asserted
+      // below. A page that never hears a word about a republish is correct.
       await until(
         "the strip to carry version 2",
         async () => (await r.tabs())[APP]?.version === 2,
@@ -394,14 +363,12 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
       // under an open page reload it, but a panel the human hid stays hidden. MUTANT: every registration
       // revealing and this is 2.
       assertEquals((await r.tabs())[APP].reveal, 1, "a publish does not reveal");
-      // THE CHANNEL SURVIVED: a publish is not a restart, so the socket and the state are still there.
-      b.send("bump");
-      const again = await b.next(
-        "a second answer on the SAME socket",
-        (f) => f.action === "count",
-        at + 1,
+      // THE CHANNEL SURVIVED: a publish is not a restart, so the app is still there and its STATE with it.
+      assertEquals(
+        (await b.ask("bump")).data.count,
+        2,
+        "state survived the new assets",
       );
-      assertEquals(b.got[again].data.count, 2, "state survived the new assets");
 
       // ── 3b. publish({reveal: true}) IS the agent bringing it to the front ─────────────────────────────
       r.session.send("show me the app");
@@ -593,7 +560,7 @@ Deno.test("renaming a running app is publish({title}): same URL, same version, t
         async () => JSON.stringify(await r.tabs()),
       );
       assertEquals((await r.tabs())[APP].title, undefined, "no title until one is given");
-      const b = await r.browser(APP);
+      // (no page is opened: this test is about the STRIP, and a page would tell it nothing)
       r.session.send("rename it");
       await r.said("STEP2:");
       const renamed = (await r.tabs())[APP];
@@ -611,12 +578,10 @@ Deno.test("renaming a running app is publish({title}): same URL, same version, t
       // is the refine loop, so it bumps and tells the page as it always has.
       r.session.send("publish again");
       await r.said("STEP3:");
-      await b.next("the app_replaced for the republish", (f) => f.action === "app_replaced");
-      assertEquals(
-        b.got.filter((f) => f.action === "app_replaced").map((f) => f.data.version),
-        [2],
-        "the rename told the open page nothing; the republish told it once",
-      );
+      // **AND WHAT THE PAGE IS TOLD IS NOTHING, BECAUSE IT HAS NO SOCKET TO BE TOLD ON** (card
+      // t20261024-022904-fb60): `app_replaced` went to a page's socket and is deleted with it. The two
+      // registrations are still distinguishable to a PERSON, which is what this file can still assert — the
+      // rename moved no version, the republish moved it — and the strip is where they see it.
       const again = (await r.tabs())[APP];
       assertEquals([again.title, again.version], ["Budget planner", 2]);
       // A BAD TITLE is loomd's refusal, carried back as a failed publish, and nothing changed.
@@ -624,7 +589,6 @@ Deno.test("renaming a running app is publish({title}): same URL, same version, t
       await r.said("STEP4:");
       assertStringIncludes(r.saw(), "title must be a string");
       assertEquals((await r.tabs())[APP].version, 2);
-      await b.close();
     },
     (dir) => writeSource(dir, "v1"),
   );

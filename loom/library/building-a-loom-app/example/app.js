@@ -15,31 +15,23 @@
 // also the thing whose state the channel server persists (channel-state.json — state.json is loomd's
 // board file, and two writers on it corrupt each other silently).
 
-// THE SOCKET, and this is the whole of the page's half of the app contract (SKILL.md, "The page contract").
+// THE ENDPOINT, and this is the whole of the page's half of the app contract (SKILL.md, "The page contract").
 //
-//   * the SCHEME follows the page and the HOST comes from the page: location.protocol + location.host,
-//     NEVER location.origin: that is the one fact a frame with an OPAQUE origin cannot give you (it reads
-//     "null", and a URL built from it throws before anything is sent). protocol and host are facts of this
-//     page's own URL, they survive that, and while loomd serves the page the page IS at loomd — so this same
-//     line needs no port, no session id and no app name, and a publisher that serves these bytes elsewhere
-//     supplies the page's address rather than the app spelling a host.
-//   * the TOKEN is the PAGE's: loomd splices window.loomApp.token into every app page IT SERVES, and this
-//     socket presents it as ?cred=. The session cookie is NOT what admits this socket — it is only ever
-//     there while the page is same-origin, so a published page has none, which is the case this exists for.
-//     Wrong or missing is a plain 401, before the upgrade.
-//
-// (?player=<credential> on the same path is the app's OWN SERVER. One socket, two ends, two credentials.)
-const wsScheme = location.protocol === "https:" ? "wss://" : "ws://";
-const wsPath = location.pathname.replace(/\/+$/, "") + "/ws";
-// `globalThis` and `window` are the same object in a page; written this way because these files are
-// linted as Deno modules, which have no `window`.
-const pageToken = (globalThis.loomApp && globalThis.loomApp.token) || "";
-const ws = new WebSocket(
-  wsScheme + location.host + wsPath + "?cred=" + encodeURIComponent(pageToken),
-);
+//   * the ADDRESS comes from the page: location.pathname IS this app's address, and its data is one POST
+//     under it. Never location.origin — that is the one fact a frame with an OPAQUE origin cannot give you
+//     (it reads "null", and a URL built from it throws before anything is sent). pathname is a fact of this
+//     page's own URL, it survives that, and it needs no port, no session id and no app name: a publisher
+//     that serves these bytes elsewhere supplies the page's address rather than the app spelling a host.
+//   * the CREDENTIAL is the SESSION COOKIE, which the browser sends by itself because the page is served
+//     from the address it asks. Nothing is spliced into these bytes for it, so there is nothing to read out
+//     of them and nothing to keep.
+//   * NOTHING IS PUSHED AT A PAGE. Every frame this page draws is the ANSWER to a request it made, and a
+//     change the app has — a publish, or the agent's decision folded into state — arrives as ONE
+//     `loom/app-changed` message from the panel, after which the page READS. That is the whole transport:
+//     one request, one frame back.
+const ENDPOINT = location.pathname.replace(/\/+$/, "") + "/__event";
 
 const el = (id) => document.getElementById(id);
-const send = (event, data = {}) => ws.send(JSON.stringify({ event, data }));
 
 // ── draw ─────────────────────────────────────────────────────────────────────────────────────────────
 // One renderer, fed only by the "state" action. The buttons do not touch it: a click that drew its own
@@ -62,62 +54,85 @@ el("ask").onclick = () => {
   send("raise", { to: Number(el("to").value), why: el("why").value });
 };
 
-// ── actions from the channel ─────────────────────────────────────────────────────────────────────────
-ws.onmessage = (ev) => {
-  const { action, data = {} } = JSON.parse(ev.data);
+// ── the answers ───────────────────────────────────────────────────────────────────────────────────────
+// Nothing arrives here that this page did not ask for, so this is `handle(what came back)`, not a listener.
+function handle(action, data = {}) {
   switch (action) {
-    // Mechanical, and the only thing that ever draws the numbers. A change the app pushes is APPLIED AT
-    // ONCE, and nothing this page is in the middle of doing refuses it (SKILL.md, the page contract, rule
-    // 6: a page's state never gates another page's action, or the agent's). A page that holds something it
-    // would lose — the file viewer's unsaved buffer — keeps it, says a change is waiting, and draws the
-    // change when the person is done; an app with nothing unsaved has nothing to keep.
+    // Mechanical, and the only thing that ever draws the numbers. The buttons do not touch it: a click that
+    // drew its own result would be a second copy of the rules, and it would be wrong the first time one is
+    // refused. It also UNDOES the dead state below — an app that answers again is alive again, and nothing
+    // but a successful read is needed to say so.
     case "state":
       draw(data);
       el("note").textContent = "";
+      document.body.classList.remove("dead");
       return;
-
-    // Mechanical too: the rules refused, with a reason, before any model was involved. If this ever
-    // feels slow, something has been moved out of rules.ts that belongs in it.
+    // The app TOOK the event and has nothing to add yet: "raise" is on its way to the agent, and the answer
+    // comes back later as a change this page is told about (see the listener below). Say so rather than
+    // pretending to know.
+    case "ack":
+      return;
+    // Mechanical too: the rules refused, with a reason, before any model was involved. If this ever feels
+    // slow, something has been moved out of rules.ts that belongs in it.
     case "refused":
       draw(data);
       el("note").textContent = data.reason ?? "refused";
       return;
-
-    // The agent's decision. "state" follows it (rules.action returns one), so this only has to say what
-    // was decided — the numbers redraw themselves.
+    // The agent's decision, folded into state by the rules — and "state" follows it, so these two only have
+    // to say what was decided. The numbers redraw themselves.
     case "raise_granted":
       el("verdict").textContent = "granted: the limit is now " + data.limit;
       return;
     case "raise_denied":
       el("verdict").textContent = "declined: " + (data.reason ?? "no reason given");
       return;
-
-    // THE CHANNEL IS DOWN, and this page is where the person finds out. The strip that leads here draws
-    // ONE dot with two states — the app's channel is up, or it is not, orange when it is not — and it
-    // stops there. THIS is where the person actually is, so the page says the same thing and stops
-    // pretending to be interactive. `player_left` arrives here because the app ENDED: its own Quit, or
-    // the agent's stopWorker, which closes the MCP server and sends this before it closes the socket.
-    case "player_left":
-      document.body.classList.add("dead");
-      el("note").textContent = "the app's channel is down (" + (data.reason ?? "unmounted") +
-        "). Nothing is listening; reload once it is running again.";
-      return;
-
     case "error":
       el("note").textContent = data.reason ?? "error";
       return;
   }
-};
+}
 
-// The socket closing WITHOUT a player_left first means loomd went away (or the last viewer left and it
-// tidied up). THE SAME STATE AND THE SAME WORDS, a different cause: the strip has one dot for both,
-// because what the person needs from either is one answer — nothing is answering here.
-ws.onclose = () => {
-  if (document.body.classList.contains("dead")) return;
+/**
+ * Ask the app something and get the frame to draw back — the ONE way this page talks to it.
+ *
+ * A request that cannot be answered is not a lost click: the fetch REJECTS with a sentence, and a person
+ * reading the page sees it. That is the whole of the error handling an app needs, and it is why the page
+ * has no retry ladder of its own: a re-read is cheap and idempotent, and the next click or the next change
+ * is what retries.
+ */
+async function ask(event, data = {}) {
+  const res = await fetch(ENDPOINT, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ event, data }),
+  });
+  if (!res.ok) throw new Error("the app is not answering (" + res.status + ")");
+  return await res.json();
+}
+
+/** A click: ask, and draw the answer. */
+function send(event, data = {}) {
+  ask(event, data).then((frame) => handle(frame.action, frame.data)).catch(dead);
+}
+
+// THE CHANNEL IS DOWN, and this page is where the person finds out. The strip that leads here draws ONE dot
+// with two states — the app's channel is up, or it is not, orange when it is not — and it stops there. THIS
+// is where the person actually is, so the page says the same thing and stops pretending to be interactive.
+// When the app ENDS (its own Quit, or the agent's stopWorker) there is nothing left to answer at all: the
+// request fails, and the answer to "why" is the one thing loomd cannot give a page — so the sentence is
+// about what a person can act on, which is a reload once the app is running again.
+function dead(err) {
   document.body.classList.add("dead");
-  el("note").textContent = "the app's channel is down. Reload when loom is back.";
-};
+  el("note").textContent = "the app's channel is down (" + String(err?.message ?? err) +
+    "). Reload once it is running again.";
+}
 
-// A reloaded page must not have to be told what the state is by a model: `hello` is mechanical, so this
-// costs one round trip over a socket that is already open.
-ws.onopen = () => send("hello");
+// A CHANGE THE APP HAS — a publish, or the agent's decision folded into state — is not pushed at a page.
+// The panel posts ONE `loom/app-changed` message into this document and the page READS. It is a document
+// event rather than a callback so an app needs no code beyond this listener, and it carries no data: the
+// page knows what it is showing.
+document.addEventListener("loom/app-changed", () => send("hello"));
+
+// A reloaded page must not have to be told what the state is by a model: `hello` is mechanical, so this is
+// one round trip. loomd sends nothing on its own — it holds no app state, and has stopped pretending to.
+send("hello");

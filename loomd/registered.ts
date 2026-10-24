@@ -122,22 +122,12 @@ interface Registration {
   /** The player credential, minted here and never written to disk. */
   player: string;
   /**
-   * THE PAGE TOKEN — what a BROWSER presents on this app's socket, and the reason it no longer needs the
-   * session cookie to be let in.
-   *
-   * A browser socket used to be admitted by the session-cookie auth guard, which works only while the page
-   * is SAME-ORIGIN: a page served by loomd carries loomd's cookie (SameSite=Strict is applied to a
-   * WebSocket handshake, `tracking:loomd-checks-no-origin-or-host`), and a page published on its own origin
-   * carries nothing at all. So the credential a page uses has to travel WITH the page, and this is it:
-   * minted here, injected into the `index.html` loomd serves (see the app route in routes.ts), presented by
-   * the page as `?cred=`.
-   *
-   * SCOPE: exactly one registration, exactly one socket. It is not the player credential and cannot start a
-   * player socket (`?cred` is read only for a BROWSER, see `appSocket`), and the cookie is not a way in
-   * either — the app socket route answers above the guard. It is never written down and it goes when the
-   * registration does, which is the whole of ruling 2.
+   * **THE PAGE TOKEN IS DELETED, AND THIS IS WHERE ITS FIELD WAS** (card t20261024-022904-fb60): it existed
+   * to admit a page's SOCKET, and a page has no socket. A page's data is `POST __event` under its own
+   * address, carried by the session cookie like every other request a browser makes — on the machine's own
+   * origin directly, and at the edge by the service worker. `player` above is the only credential this
+   * process mints, and `verdict` compares one thing.
    */
-  page: string;
   at: number;
 }
 
@@ -247,9 +237,8 @@ function newPlayerToken(): string {
  * is a browser showing its page. A function called `newToken` would invite the day someone hands one out for
  * the other, and the route reads which one it was given from the PARAMETER, so the two never meet.
  */
-function newPageToken(): string {
-  return newPlayerToken();
-}
+// THE PAGE TOKEN'S GENERATOR IS DELETED WITH THE TOKEN (card t20261024-022904-fb60): one credential is
+// minted now, the player's, and a page's requests carry the session cookie like any other browser request.
 
 /**
  * Every registered app in this process, by SESSION.
@@ -409,11 +398,9 @@ export class RegisteredApps {
       // buys nothing and breaks the reconnect an app does whenever the last browser leaves. (`.player`
       // used to be idempotent on disk for this reason; the token is in memory now and never written.)
       player: had?.player ?? newPlayerToken(),
-      // AND THE PAGE TOKEN SURVIVES A REPLACEMENT FOR THAT REASON AND ONE OF ITS OWN: a page already open
-      // reconnects on its own, and the panel reloads the frame only when the VERSION moves — a rename-only
-      // re-registration keeps it deliberately — so rotating this would break the socket of a page nobody
-      // reloaded. It dies with the registration, exactly as the player credential does.
-      page: had?.page ?? newPageToken(),
+      // **AND THERE IS NO PAGE TOKEN TO CARRY OVER** (card t20261024-022904-fb60): it was minted so a page
+      // could admit itself to its own socket, and a page has no socket to admit itself to. The player
+      // credential is the one that survives a replacement, for the reason above.
       at: Date.now(),
     };
     mine.set(id, next);
@@ -505,21 +492,16 @@ export class RegisteredApps {
    * said the same about an absent or empty `.player` file, and refused to mint one on a request path.)
    */
   samePlayer(sessionId: string, id: string, given: string): boolean {
-    return this.verdict("player", sessionId, id, given) === "match";
+    return this.verdict(sessionId, id, given) === "match";
   }
 
   /**
-   * Whether `given` is this registration's PAGE token — the browser's half of the same question, answered
-   * CONSTANT-TIME by the same comparison.
-   *
-   * Every way of not having one is a NO, copied from `samePlayer` because the failure it prevents is the
-   * same one: an app whose token went missing must not become reachable by the first caller to guess an
-   * empty string, and a token from ANOTHER registration is a different registration's secret — the lookup
-   * is keyed by (session, app), so app A's token is simply not this app's.
+   * **`samePage` IS DELETED WITH THE PAGE TOKEN** (card t20261024-022904-fb60), and so is the token itself:
+   * it was minted per registration so that a page could admit itself to its own SOCKET, and a page has no
+   * socket. Its requests are same-origin, they carry the session cookie like every other request a browser
+   * makes, and at the edge the service worker carries them. Nothing in this process mints a credential a
+   * page could present, which is the end of `?cred=` and of the second half of this comparison.
    */
-  samePage(sessionId: string, id: string, given: string): boolean {
-    return this.verdict("page", sessionId, id, given) === "match";
-  }
 
   /**
    * THE COMPARISON ITSELF, ANSWERED AS WHICH WAY IT FAILED. The two booleans above are this with
@@ -528,14 +510,9 @@ export class RegisteredApps {
    * socket's routes keep one per decision and a test asserts on it - so `a credential that did not match`
    * stops being the same finding as `a credential that was never presented`.
    */
-  verdict(
-    which: "player" | "page",
-    sessionId: string,
-    id: string,
-    given: string,
-  ): CredentialVerdict {
+  verdict(sessionId: string, id: string, given: string): CredentialVerdict {
     const held = this.#byWs.get(sessionId)?.get(id);
-    const want = (which === "player" ? held?.player : held?.page) ?? "";
+    const want = held?.player ?? "";
     // NO CREDENTIAL FIRST, exactly as `!given || !want` had it: a caller who presented nothing learns
     // nothing about whether a registration answers to that name. This answer never crosses the wire - the
     // refusal does, and every refusal is the same 401 - but the order costs nothing and says what it means.

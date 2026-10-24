@@ -608,4 +608,6 @@ Deno.test("channel: a request's answer carries its `reply`, and a push carries n
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+// (It sat ABOVE the fetch-seam tests, which were appended after it and made the registration check fail with
+// "channel_test.ts: add removeScratchAtEnd() as its last line" — the one red test in the whole suite.)
 removeScratchAtEnd();

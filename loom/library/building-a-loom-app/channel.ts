@@ -13,8 +13,8 @@
  *
  *     registration with loomd         `POST /app/register` — what it wants, and what re-registering means
  *     the one socket, and `?player`   the credential registration handed back; a wrong one is a plain 401
- *     the page's own credential       `?cred`, presented by the PAGE — loomd mints and injects it; see
- *                                     THE PAGE CONTRACT below, which is the other half of this socket
+ *     the page's credential           GONE WITH THE PAGE'S SOCKET (card t20261024-022904-fb60): a page is
+ *                                     one `POST __event` on its session cookie. THE PAGE CONTRACT below.
  *     clean close vs abnormal         1000 = the last browser left, reconnect ANYWAY; anything else = the ladder
  *     whether anyone is LOOKING       a page's frame says yes; loomd's last-browser-left close says no,
  *                                     until a page speaks again — `watching()`, which `live()` cannot answer
@@ -35,42 +35,34 @@
  * page's state gates nothing, see `building-a-loom-app/SKILL.md`, the page contract, rule 6. The asset
  * manifest is the caller's too — walking a directory is `app_mcp`'s layout convention, not loomd's.
  *
- * ## THE PAGE CONTRACT — the half of the socket this module does not implement, and could not
+ * ## THE PAGE CONTRACT — how an app's page talks to this channel, which is NOT over this socket
  *
- * Above is the SERVER half: registration, `?player`, the retry ladder. The other half is the page's: the
- * two rules below are written in the app's own `app.js` — so they are documented here, beside the protocol
- * they belong to, and they are carried with their comments intact in `example/app.js` and
- * `example-ttt/app.js`. Copy one of those. The third thing the page needs is not the app's to write (below).
+ * Above is the SERVER half: registration, `?player`, the retry ladder. The page's half is one `fetch` now
+ * (card `t20261024-022904-fb60`): `POST __event` under the page's own address, answered by the frame the
+ * page draws, and `loom/app-changed` as the page's cue to read again. A page has NO SOCKET, so the two rules
+ * that used to be written in every `app.js` — derive the socket from protocol+host, present the injected
+ * page token as `?cred=` — are DELETED rather than documented: there is no socket to derive and no token
+ * spliced into the bytes. `loomd/routes.ts` `appPageSnippet` still injects ONE line, for the two jobs a page
+ * cannot do for itself (the panel dismiss, and `loom/app-changed` as a document event).
  *
- * Two rules, and both exist for ONE reason: the day a page is served from ITS OWN ORIGIN (publishing —
- * `tracking:app-publication-and-the-portal`), the session cookie is not sent, nothing same-origin resolves,
- * and the page still has to reach this channel.
+ * What is left of the old page half, and is now the only thing an app must get right about it:
  *
- *   * THE SOCKET IS DERIVED from `location.protocol` + `location.host` and NEVER from `location.origin`:
- *     `origin` reads `"null"` in a document with an OPAQUE origin and a socket URL built from it throws
- *     before anything is sent. `protocol` and `host` are facts of the page's own URL, they survive that,
- *     and while loomd serves the page the page IS at loomd — which is why no host is spelled in the app.
- *   * THE TOKEN IS PRESENTED as `?cred=` — `window.loomApp.token`, placed in the `index.html` loomd serves
- *     for this app (`loomd/routes.ts`, `appPageSnippet`). Neither the app nor its server ever sees this
- *     token: it belongs to the registration, and it is the reason a BROWSER socket needs no cookie. Absent
- *     or wrong is the same plain 401 a wrong `?player` gets.
- *
- * AND THE REDIAL IS NOT THE APP'S TO WRITE. Until 2026-10-10 the PAGE half of this socket had no retry of
- * its own (board `t20261010-030308-caf2`): a dropped socket stayed dropped until a human reloaded the tab,
- * so every app said "the channel closed. Reload when loom is back." over a channel that was often one dial
- * away from being back — seen most on a phone (iOS silently kills a backgrounded page's socket) and gone
- * after "switch to another app and back", which reloads the frame and dials once. The ladder, the
- * hidden-page rule and the give-up all live in the injected line (`loomd/routes.ts`, `appPageSnippet`,
- * job 3), so an app WRITES NOTHING for this and an app written before the fix gets it too. What it means for
- * an app is only what `open` and `close` now mean: `open` fires on EVERY dial that succeeds — re-send your
- * `ready` there, and clear whatever you said when you were told the channel was gone (the file viewer
- * already un-greys there) — and `close` means THE HOST HAS STOPPED TRYING, which is when "reload when loom
- * is back" is the truth instead of a shrug. A close the APP asked for is passed through, never redialled.
+ *   * BUILD THE ADDRESS FROM `location.pathname`, never from `location.origin`: `origin` reads `"null"` in a
+ *     document with an OPAQUE origin, and a URL built from it throws before anything is sent. `pathname` is a
+ *     fact of the page's own URL, it survives that, and it spells no host — which is why the same bytes work
+ *     when a publisher serves them from somewhere else.
+ *   * THE CREDENTIAL IS THE SESSION COOKIE, and a page does nothing to present it. That is the one place
+ *     this differs from publishing's original worry: a page served from another origin is served by
+ *     something that must admit it, and loomd never sees that request at all.
+ *   * THERE IS NO REDIAL, because there is no connection to drop: a re-read is one request, its failure is
+ *     the page's `dead` state, and the next click or the next `loom/app-changed` is the retry. The ladder
+ *     this module runs for the PLAYER socket (`MAX_RETRIES`) is the channel's own business and no page
+ *     implements any part of it.
  *
  * A page also must not reach into `parent` or loomd's document: that compiles while the frame is
  * same-origin and stops compiling the day it is not. The one thing that needs the parent — shutting loomd's
- * app menu when the person clicks inside the page — is done by the same injected line, which posts
- * `{type:"loom/panel-dismiss"}` to the parent.
+ * app menu when the person clicks inside the page — is done by the injected line, which posts
+
  * Everything here is closures over one channel's state, so a caller may destructure
  * (`const { reply, toolResult } = ch`) without losing anything: no method reads `this`.
  */

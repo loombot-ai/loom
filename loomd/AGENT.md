@@ -116,11 +116,12 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   `/apis/version`, `/apis/instance`, `/theme.css` and `/favicon.ico`. `serve.ts` declares the relay's own
   host out of `relay.url` into `publicHosts`, which is what lets a phone's app socket be admitted while a
   cross-site `Origin` is refused with 403 before any credential is compared.
-- **An app page's socket is admitted by a PAGE TOKEN and never by the cookie.** 16 random bytes as 32 hex,
-  minted per registration in memory (`registered.ts` `newPageToken`), delivered only by loomd in the page
-  it serves (`routes.ts` `appPageSnippet`), presented as `?cred=`. `?player` is the app's own server;
-  a handshake with NEITHER is `no-credential`, refused ABOVE the cookie guard - a good session cookie does
-  not admit it. `loomd/admissions.ts` is the tally, and `explain()` is its sentence.
+- **An app PAGE has no socket, and the token that admitted one is deleted** (card `t20261024-022904-fb60`).
+  A page's data is `POST /a/<id>/app/<name>/__event`, admitted by the same session cookie as every other
+  request from a browser, answered by the frame the page draws; `routes.ts` `appPageSnippet` no longer
+  splices a credential into the page it serves, and `registered.ts` mints one credential — the PLAYER's,
+  presented as `?player`, which is still a handshake with no cookie that must not be admitted on one.
+  `loomd/admissions.ts` is the tally, and `explain()` is its sentence; `page-token` is gone from it.
 - **loomd HOLDS AN APP'S PAGE BYTES** - the files travel INSIDE the registration, and loomd never reads
   the app's own files. So editing an app's page needs a RE-registration (the app process re-publishes),
   never a loomd restart, and curling the app's URL without the session cookie returns a 401 stub that
