@@ -494,12 +494,15 @@ export function channel(init: ChannelInit): Channel {
   function toBrowsers(action: string, data: Rec = {}): boolean {
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
     const frame = replying === null ? { action, data } : { action, data, reply: replying };
+    if (replying !== null) answeredThisFrame = true;
     ws.send(JSON.stringify(frame));
     return true;
   }
 
   /** The id of the request being answered, or null between frames. See `toBrowsers` above. */
   let replying: unknown = null;
+  /** Whether anything has been written under that id yet — what `answering` needs to decide about `ack`. */
+  let answeredThisFrame = false;
 
   /**
    * ONE FRAME IN, ANSWERED UNDER ITS OWN ID. `reply` is loomd's correlation for a fetch that is waiting:
@@ -515,10 +518,21 @@ export function channel(init: ChannelInit): Channel {
       asked = null;
     }
     replying = asked;
+    answeredThisFrame = false;
     try {
       await init.onFrame?.(text);
+      // **EVERY REQUEST IS ANSWERED, EVEN WHEN THE APP HAS NOTHING TO SAY.** A rule that returns only
+      // `{state}` — `showing` on the task board is exactly that — produces no frame at all, and before
+      // fetch-first that cost nothing: nobody was waiting. A request IS waiting now, so silence would hold
+      // it until loomd gave up (`app_channel.ts` `APP_CALL_MS`) and then tell the page the app had failed,
+      // for an event the app had taken perfectly. `ack` says "taken, and nothing to add", and a page draws
+      // nothing for it.
+      if (asked !== null && !answeredThisFrame && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: "ack", data: {}, reply: asked }));
+      }
     } finally {
       replying = null;
+      answeredThisFrame = false;
     }
   }
 
