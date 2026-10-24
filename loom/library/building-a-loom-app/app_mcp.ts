@@ -118,7 +118,7 @@
  * server and counts from zero; the page forgets its high-water mark for an app that left the strip or
  * whose count went down (`drawTabs` in `client/conversation.js`), so the new life's 1 is an event.
  *
- * ## The tool surface is THREE tools, and that is a ceiling
+ * ## The tool surface is THREE generic tools, plus whatever the app's rules declare
  *
  *     send({action, data})   the agent's decision, to every browser on this app
  *     state()                what the rules currently hold
@@ -127,7 +127,10 @@
  *
  * Every tool here lives in the owning agent's repl for as long as the app does. A toolbox on a
  * channel is a design failure: anything an app needs beyond these belongs in `rules.ts`, where it costs
- * no context and answers instantly.
+ * no context and answers instantly. AND SINCE 2026-10-24 THAT INCLUDES TOOLS: a rules module may export
+ * `tools`, and each is registered beside these three with the app's own name and schema — `move` on the
+ * board, say — so the agent calls the app's verb and an illegal call comes back as THAT TOOL'S ERROR,
+ * with the rules' reason, in the same call. An app that declares none gets exactly the three.
  *
  * `publish` is the one addition, and it is not app-specific: it is the machinery of the refine loop
  * (Xiaohu, 2026-09-24, "do both restart and push new assets"), and without it pushing new bytes would
@@ -331,11 +334,51 @@ interface Handled {
 // every app is free to declare its own type in its own rules module (the example does).
 // deno-lint-ignore no-explicit-any
 type State = any;
+
+/**
+ * ONE TOOL THE APP DECLARES, and the answer to the thing an agent could previously only guess. It is
+ * declared in `rules.ts` — beside the rules it enforces — and registered here beside `send`, `state` and
+ * `publish`, so ONE module serves two audiences: the page's clicks and the agent's calls go through the
+ * same `legal()`/`commit()`.
+ *
+ * **AND AN ILLEGAL CALL IS THE TOOL'S ERROR** — `ok: false` with the rules' own reason. That error is a
+ * RETURN VALUE of the call the agent made, so it learns in the same breath and retries in the same turn;
+ * nothing is pushed to the page and no notification is written. It replaces the old shape, where an
+ * `illegal` action was broadcast while no request was being answered — loomd turned it into "this app
+ * changed" and delivered it to nobody, so the agent was told only that its move had been sent.
+ *
+ * `run` may be async (a tool that reads a file), but the RULES stay synchronous: `event` is called
+ * without `await` (see the header of SKILL.md), and that rule is unchanged.
+ */
+interface AppTool {
+  name: string;
+  description?: string;
+  /** JSON Schema, passed to `tools/list` unchanged — this is how the agent learns the arguments. */
+  inputSchema?: Rec;
+  run(args: Rec, state: State): ToolOutcome | Promise<ToolOutcome>;
+}
+
+/**
+ * What an app-declared tool answers with. THE DISCRIMINANT IS `ok`, and the two halves mean different
+ * things to the dispatcher rather than two flavours of success:
+ *
+ *     { ok: false, error }        AN MCP ERROR RESULT. Nothing is applied, nothing is pushed, nobody is
+ *                                 notified — `handled` is ignored even if the rules supplied one.
+ *     { ok: true, text?, handled? }  the call succeeded: `handled` is adopted, persisted and broadcast
+ *                                 exactly as a browser event's result is, and `text` is what the agent
+ *                                 reads back.
+ */
+type ToolOutcome =
+  | { ok: true; text?: string; handled?: Handled }
+  | { ok: false; error: string };
+
 interface AppRules {
   initial?: unknown;
   /** `null` (or nothing) means THIS IS A DECISION — the agent is asked, and only then. */
   event(name: string, data: Rec, state: State): Handled | null | undefined;
   action?(name: string, data: Rec, state: State): Handled | null | undefined | void;
+  /** THE APP'S OWN MCP TOOLS. Absent is the normal case: the fixed three and nothing else. */
+  tools?: readonly AppTool[];
 }
 
 let rules: AppRules | undefined;
@@ -390,6 +433,31 @@ async function loadApp(): Promise<void> {
   const mod = await import("file://" + await Deno.realPath(RULES_PATH)) as Partial<AppRules>;
   if (typeof mod.event !== "function") {
     throw new Error(RULES_PATH + ": a rules module must export `event(name, data, state)`");
+  }
+  // THE APP'S OWN TOOLS ARE VALIDATED HERE, AND A BROKEN DECLARATION IS FATAL — the same standard a
+  // broken `event` gets. Silently dropping one would be the third mutant this file is tested against:
+  // a rules app whose tools vanish from the surface while the rules module that declared them looks fine.
+  // A tool that would shadow one of the fixed three cannot be dispatched either (the fixed names are
+  // matched first), so it is refused rather than half-registered.
+  if (mod.tools !== undefined) {
+    if (!Array.isArray(mod.tools)) {
+      throw new Error(
+        RULES_PATH + ": `tools` must be an array of {name, description, inputSchema, run}",
+      );
+    }
+    const taken = new Set(TOOLS.map((t) => t.name));
+    mod.tools.forEach((t, i) => {
+      const what = RULES_PATH + ": tools[" + i + "]";
+      if (!t || typeof t !== "object") throw new Error(what + " is not an object");
+      if (typeof t.name !== "string" || !t.name) throw new Error(what + " has no name");
+      if (typeof t.run !== "function") {
+        throw new Error(what + " (" + t.name + ") has no run(args, state)");
+      }
+      if (taken.has(t.name)) {
+        throw new Error(what + " is named " + t.name + ", which this server already exposes");
+      }
+      taken.add(t.name);
+    });
   }
   rules = mod as AppRules;
   // ABSENT is the normal first boot; UNPARSEABLE is a loss, so it boots on `initial` (an app must not
@@ -528,6 +596,22 @@ const TOOLS = [
     },
   },
 ];
+
+/**
+ * THE WHOLE SURFACE: the fixed three, then whatever the app's rules declare. The declared ones are
+ * mapped rather than passed through so `run` (a function, and the app's own code) never travels the
+ * wire, and a tool with no schema of its own still lists as a legal empty-object call.
+ */
+function allTools() {
+  return [
+    ...TOOLS,
+    ...(rules?.tools ?? []).map((t) => ({
+      name: t.name,
+      description: t.description ?? "",
+      inputSchema: t.inputSchema ?? { type: "object", properties: {} },
+    })),
+  ];
+}
 
 // ── registration: how this app becomes VISIBLE, and where its socket comes from ───────────────────────
 
@@ -670,14 +754,24 @@ async function onFrame(text: string): Promise<void> {
     return;
   }
   if (out === null || out === undefined) {
+    // THE DOOR THE AGENT ANSWERS THROUGH IS THE APP'S OWN, when it declared one: an app whose rules
+    // declare `move` does not want its player told to `send` — and the sentence says what an illegal
+    // answer does, because the brief that told agents to wait for an `illegal` frame was the lie this
+    // whole mechanism exists to correct.
+    const own = rules!.tools ?? [];
+    const answer = own.length
+      ? own.map((t) => "workers." + APP + "." + t.name + "({...})").join(" or ")
+      : "workers." + APP + ".send({action, data})";
     notify(NOTIFY_EVENT, {
       app: APP,
       event: name,
       data,
       state,
       text: 'app "' + APP + '" needs a DECISION on event "' + name + '": ' + JSON.stringify(data) +
-        ". State: " + JSON.stringify(state) + ". Answer with workers." + APP +
-        ".send({action, data}) — the page is waiting and its rules could not decide this one.",
+        ". State: " + JSON.stringify(state) + ". Answer with " + answer +
+        (own.length
+          ? " — an illegal answer is that tool's ERROR, returned by the same call; no frame follows it."
+          : " — the page is waiting and its rules could not decide this one."),
     });
     return;
   }
@@ -985,7 +1079,7 @@ async function handle(msg: any): Promise<void> {
   }
   if (typeof method === "string" && method.startsWith("notifications/")) return;
   if (method === "ping") return reply(id, {});
-  if (method === "tools/list") return reply(id, { tools: TOOLS });
+  if (method === "tools/list") return reply(id, { tools: allTools() });
   if (method === "tools/call") {
     const name = msg.params?.name;
     const args = (msg.params?.arguments ?? {}) as Rec;
@@ -1043,10 +1137,47 @@ async function handle(msg: any): Promise<void> {
         );
       }
     }
+    // AN APP-DECLARED TOOL, before the fixed vocabulary gets a say: these names belong to the rules
+    // module, and its `run` IS the app's answer — legality included. The three shapes it can come back
+    // in are ordered by what they may touch:
+    //
+    //   a THROW       logged, answered as an error, nothing else. A broken tool is not a decision and
+    //               not a state change.
+    //   `ok: false`   THE ERROR RESULT, and it is the WHOLE result: the reason goes back to the agent
+    //               that made the call and nothing else in the process moves. No `apply`, so no state
+    //               is adopted, nothing is persisted, no frame is pushed and no page is told — the page
+    //               has nothing to learn from an answer the agent is about to correct. No notification,
+    //               because an error result is a return value, not an event.
+    //   `ok: true`    the same path a browser event's result takes: `apply` adopts and persists the
+    //               state, then broadcasts, and only then is the tool answered — so the result never
+    //               claims a state the disk has not finished with.
+    const appTool = rules?.tools?.find((t) => t.name === name);
+    if (appTool) {
+      let out: ToolOutcome | undefined;
+      try {
+        out = await appTool.run(args, state);
+      } catch (e) {
+        logLine("tool", name, "threw:", e instanceof Error ? (e.stack ?? e.message) : e);
+        return toolResult(id, "the app's tool threw; see the app_mcp log", true);
+      }
+      if (!out || out.ok !== true) {
+        const reason = out && typeof out.error === "string" && out.error
+          ? out.error
+          : "the app's tool answered neither a result nor a reason";
+        logLine("tool", name, "refused:", reason);
+        return toolResult(id, reason, true);
+      }
+      let closing = "";
+      if (out.handled) closing = await apply(out.handled);
+      toolResult(id, out.text ?? "done", false);
+      if (closing) await closeApp(closing, "agent");
+      return;
+    }
     if (name !== "send") {
       return toolResult(
         id,
-        "unknown tool: " + name + "; this server exposes send, state and publish",
+        "unknown tool: " + name + "; this server exposes " +
+          allTools().map((t) => t.name).join(", "),
         true,
       );
     }

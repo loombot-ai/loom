@@ -55,6 +55,14 @@ const APP_MCP = fromFileUrl(
 const EXAMPLE_RULES = fromFileUrl(
   new URL("../loom/library/building-a-loom-app/example/rules.ts", import.meta.url),
 );
+/**
+ * The BOARD example's rules — the app that DECLARES its own tool (`move`). The rig copies them the same
+ * way, so the tool tests run against the rules an actual app ships rather than a fixture that only the
+ * test can see.
+ */
+const TTT_RULES = fromFileUrl(
+  new URL("../loom/library/building-a-loom-app/example-ttt/rules.ts", import.meta.url),
+);
 const APP = "tally";
 
 // deno-lint-ignore no-explicit-any
@@ -263,6 +271,7 @@ async function rig(
   unwritableState = false,
   extraArgs: string[] = [],
   rulesPatch?: (src: string) => string,
+  rulesFrom: string = EXAMPLE_RULES,
 ): Promise<Rig> {
   const dir = await scratchDir("loom-app-mcp-");
   // 32 hex characters — the credential exactly as loomd mints one, and the fake bridge hands it back in the
@@ -273,7 +282,7 @@ async function rig(
   // The app's DIRECTORY: the SHIPPED example's rules, plus the page that travels in the registration.
   // Copying rather than pointing `--rules` at the repo keeps the state file out of the tree and exercises
   // the production invocation, which passes `--dir` and `--app` and no more.
-  await Deno.copyFile(EXAMPLE_RULES, dir + "/rules.ts");
+  await Deno.copyFile(rulesFrom, dir + "/rules.ts");
   if (rulesPatch) {
     const src = await Deno.readTextFile(dir + "/rules.ts");
     const patched = rulesPatch(src);
@@ -469,6 +478,11 @@ async function rig(
   return r;
 }
 
+/** The rig on the board example: the app whose rules DECLARE their own tool. */
+function withTttRig(fn: (r: Rig) => Promise<void>): Promise<void> {
+  return withRig(fn, undefined, false, [], undefined, TTT_RULES);
+}
+
 /** Every test gets a fresh app directory, route and server, and every one of them is torn down. */
 async function withRig(
   fn: (r: Rig) => Promise<void>,
@@ -476,8 +490,9 @@ async function withRig(
   unwritableState = false,
   extraArgs: string[] = [],
   rulesPatch?: (src: string) => string,
+  rulesFrom?: string,
 ): Promise<void> {
-  const r = await rig(seed, unwritableState, extraArgs, rulesPatch);
+  const r = await rig(seed, unwritableState, extraArgs, rulesPatch, rulesFrom);
   try {
     await fn(r);
   } finally {
@@ -1529,6 +1544,195 @@ Deno.test("app_mcp: `close` from rules.action is by the agent, and its send is a
     [],
     QUITTING,
   ));
+// ── THE APP'S OWN TOOLS (card t20261024-055432-1aeb) ─────────────────────────────────────────────────
+//
+// A rules module may declare tools, and `app_mcp.ts` registers them beside `send`/`state`/`publish`. The
+// reason the mechanism exists is the finding this card fixes: the board's brief told the opponent that an
+// illegal square "comes back as an `illegal` action", and it never came back — the agent's move went out
+// through `send`, so the refusal was a frame written while NO request was being answered, which loomd
+// turns into "this app changed" and delivers to nobody. A TOOL has a result, and the result goes back to
+// the caller that is waiting: an illegal move is the tool's ERROR, and the agent learns in the same call.
+
+Deno.test("app_mcp: an app's own tool is on the surface, with the rules' name and schema", () =>
+  withTttRig(async (r) => {
+    const listed = await r.rpc("tools/list");
+    const names = listed.result.tools.map((t: Frame) => t.name);
+    assertEquals(
+      names,
+      ["send", "state", "publish", "move"],
+      "the app's tool sits beside the fixed three, and nothing replaces them",
+    );
+    const move = listed.result.tools.find((t: Frame) => t.name === "move");
+    assertEquals(
+      move.inputSchema.properties.square.type,
+      "string",
+      "the rules' schema, listed verbatim",
+    );
+    assertEquals(move.inputSchema.required, ["square"]);
+    assertStringIncludes(
+      move.description,
+      "REFUSED BY THIS TOOL",
+      "the tool's description says what an illegal call does, because that is where an agent reads it",
+    );
+  }));
+
+Deno.test("app_mcp: an app that declares no tools has exactly today's surface", () =>
+  withRig(async (r) => {
+    const listed = await r.rpc("tools/list");
+    assertEquals(
+      listed.result.tools.map((t: Frame) => t.name),
+      ["send", "state", "publish"],
+      "absent `tools` is the normal case, and it changes nothing at all",
+    );
+  }));
+
+Deno.test("app_mcp: an ILLEGAL move is the tool's error, with the rules' reason — and nothing else moves", () =>
+  withTttRig(async (r) => {
+    const b = await r.browser();
+    b.send("hello");
+    await b.waitFor("state");
+    b.send("play", { square: "B2" });
+    await until(
+      "the human's stone to land",
+      () => b.got.some((g) => g.action === "state" && g.data.cells[4] === "X"),
+      () => r.out.join("\n"),
+    );
+    const frames = b.got.length;
+    const notes = r.notes().length;
+    const saved = await Deno.readTextFile(r.statePath);
+
+    // THE CALL, exactly as the agent's `workers.<app>.move({square})` makes it.
+    const res = await r.rpc("tools/call", { name: "move", arguments: { square: "B2" } });
+    assertEquals(res.result.isError, true, JSON.stringify(res.result));
+    assertStringIncludes(
+      res.result.content[0].text,
+      "taken",
+      "the reason is the rules' own, not a generic refusal: " + JSON.stringify(res.result),
+    );
+
+    // AN ERROR IS THE WHOLE RESULT: nothing is applied, nothing is pushed, nobody is woken, nothing is
+    // written. The three waits below are long enough for any of those to have happened if the dispatcher
+    // let them — the MUTANT that calls `apply` on an error path fails all three.
+    await sleep(200);
+    assertEquals(b.got.length, frames, "no frame follows an error: the page is not told");
+    assertEquals(r.notes().length, notes, "an error result is a return value, not a notification");
+    assertEquals(
+      await Deno.readTextFile(r.statePath),
+      saved,
+      "and nothing was persisted: the position is unchanged",
+    );
+  }));
+
+Deno.test("app_mcp: a legal move through the tool commits, and the page reads the new state", () =>
+  withTttRig(async (r) => {
+    const b = await r.browser();
+    b.send("hello");
+    await b.waitFor("state");
+    b.send("play", { square: "B2" });
+    await until(
+      "the human's stone to land",
+      () => b.got.some((g) => g.action === "state" && g.data.cells[4] === "X"),
+      () => r.out.join("\n"),
+    );
+
+    const res = await r.rpc("tools/call", { name: "move", arguments: { square: "A1" } });
+    assertEquals(res.result.isError, false, JSON.stringify(res.result));
+    assertStringIncludes(
+      res.result.content[0].text,
+      "played A1",
+      "the tool's text is the agent's receipt: the square and the board it produced",
+    );
+
+    // The commit went out as a push, and a page DRAWS ONLY FROM AN ANSWER: it re-reads, and the re-read is
+    // what carries the agent's stone.
+    await until(
+      "the agent's stone to reach the channel",
+      () => b.got.some((g) => g.action === "state" && g.data.cells[0] === "O"),
+      () => r.out.join("\n"),
+    );
+    const mark = b.got.length;
+    b.send("hello");
+    await until(
+      "the page's re-read to answer",
+      () => b.got.slice(mark).some((g) => g.action === "state" && g.data.cells[0] === "O"),
+      () => r.out.join("\n"),
+    );
+    // DURABLE BEFORE THE ANSWER, the same standard a browser frame is held to: the tool result claims a
+    // state the disk has already finished with.
+    const onDisk = JSON.parse(await Deno.readTextFile(r.statePath));
+    assertEquals(onDisk.cells[0], "O");
+    assertEquals(onDisk.asked, 1, "a legal answer is a decision, and the count records it");
+  }));
+
+Deno.test("app_mcp: the DECISION notification names the app's own tool, and says what an illegal answer does", () =>
+  withTttRig(async (r) => {
+    const b = await r.browser();
+    b.send("hello");
+    await b.waitFor("state");
+    b.send("play", { square: "B2" });
+    await until(
+      "the human's stone to land",
+      () => b.got.some((g) => g.action === "state" && g.data.cells[4] === "X"),
+      () => r.out.join("\n"),
+    );
+    b.send("opponent");
+    await until("the decision notification", () => r.notes().length > 0, () => r.out.join("\n"));
+    assertEquals(r.notes().length, 1, "exactly one, per decision: " + JSON.stringify(r.notes()));
+    const n = r.notes()[0];
+    assertEquals(n.method, "notifications/app/event");
+    assertEquals(n.params.event, "opponent");
+    assertStringIncludes(
+      n.params.text,
+      "workers." + APP + ".move",
+      "the notification points at the door the app declared: " + n.params.text,
+    );
+    assertStringIncludes(
+      n.params.text,
+      "ERROR",
+      "and says what an illegal answer is, so no brief has to promise a frame that never comes",
+    );
+    assertStringIncludes(n.params.text, "no frame follows it");
+  }));
+
+Deno.test("app_mcp: a broken tool declaration fails the START rather than vanishing from the surface", async () => {
+  const spawn = async (append: string): Promise<string> => {
+    const dir = await scratchDir("loom-app-tools-bad-");
+    await Deno.copyFile(EXAMPLE_RULES, dir + "/rules.ts");
+    await Deno.writeTextFile(
+      dir + "/rules.ts",
+      (await Deno.readTextFile(dir + "/rules.ts")) + append,
+    );
+    await Deno.writeTextFile(dir + "/index.html", "<h1>" + APP + "</h1>");
+    // The usage check runs BEFORE `loadApp`, so the env a mount carries is part of the setup: without the
+    // bridge variables this server would exit 2 for a reason that has nothing to do with the tools. The
+    // bridge is never contacted — the broken declaration throws first — so any url will do.
+    const out = await new Deno.Command("deno", {
+      args: ["run", "-A", APP_MCP, "--dir", dir, "--app", APP],
+      stdin: "null",
+      stdout: "null",
+      stderr: "piped",
+      env: {
+        APP_MCP_LOG: dir + "/app.log",
+        TMPDIR: dir,
+        LOOM_BRIDGE_URL: "http://127.0.0.1:9",
+        LOOM_BRIDGE_TOKEN: "unused: the declaration fails before any registration",
+      },
+    }).output();
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+    return new TextDecoder().decode(out.stderr);
+  };
+  // A tool with no `run` — and one that would shadow a fixed name it could never be dispatched as. Neither
+  // is dropped: a rules app whose tools silently vanish is the mutant this guards, and a half-registered
+  // surface is worse than a failed start.
+  const noRun = await spawn(
+    '\nexport const tools = [{ name: "bump2", inputSchema: { type: "object" } }];\n',
+  );
+  assert(noRun.includes("has no run(args, state)"), noRun.slice(-500));
+  const shadow = await spawn(
+    '\nexport const tools = [{ name: "send", run: () => ({ ok: true }) }];\n',
+  );
+  assert(shadow.includes("already exposes"), shadow.slice(-500));
+});
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.

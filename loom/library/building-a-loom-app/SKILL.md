@@ -208,12 +208,17 @@ the version moves. A page is never sent anything about a publish — there is no
 The start REPORTS what it added — both signatures, every argument with its own line — so what `send`
 takes arrives with the call that started the channel rather than from a follow-up `help`.
 
-You get exactly three tools, and that is a ceiling rather than a start:
+You get the three GENERIC tools, plus whatever the app's own `rules.ts` declares:
 
     await workers.tally.send({ action: "raise_granted", data: { limit: 25 } })   // your decision, to the page
     (await workers.tally.state()).data                                            // what the rules hold now
     await workers.tally.publish({})                                               // re-register the assets
     await workers.tally.publish({ reveal: true })                                 // ...and open the panel
+
+An app whose agent needs a VERB declares it in `rules.ts` (`tools`, below), and it appears beside these
+under the app's own name and schema — the board example ships one:
+
+    await workers.board.move({ square: "B2" })   // the app's own tool; an illegal call is ITS error
 
 Every MCP tool returns `{ text, files, data? }` — `data` is a JSON object result, parsed. Parenthesise
 before reading a field: `(await workers.tally.state()).data`; `await workers.tally.state().data` reads
@@ -738,8 +743,20 @@ then `exit(0)`. The example's Quit is ONE line of `example-ttt/rules.ts` and no 
       // return null                -> a DECISION: one notification, and you are asked
     }
     export function action(name, data, state) {            // OPTIONAL
-      // fold the agent's answer into state; the action itself has already gone to the page
+      // fold a generic `send` into state; the action itself has already gone to the page
     }
+    export const tools = [{                                // OPTIONAL — the app's OWN verbs
+      name: "move", description: "...",                    // listed beside send/state/publish, as-is
+      inputSchema: { type: "object", properties: {...}, required: [...] },
+      run(args, state) {
+        // return { ok: false, error }   -> THE TOOL'S ERROR: the agent reads it in the same call it
+        //                                  made; nothing is applied, pushed or notified
+        // return { ok: true, text, handled } -> applied, persisted and broadcast like any rule's result
+      },
+    ]
+    // The tool is how an app gives the agent a VERB with the rules' own validation behind it: one rules
+    // module, two audiences (the page's click and the agent's call through the same checks). An illegal
+    // call is the tool's error and nothing else — never a frame the agent must wait for.
 
 A plain Deno module with **no import of loom**, so it type-checks on its own and the directory can be
 copied anywhere. Five things about it are worth knowing before you write one:
@@ -752,9 +769,11 @@ copied anywhere. Five things about it are worth knowing before you write one:
   click and applying both moves when the answer comes — makes the human's OWN move wait on a model, which
   is the exact failure this whole design exists to prevent.
 
-- **`action` is not optional in practice.** Any decision that CHANGES something needs it, or the channel
-  and the page disagree: the agent raises the limit to 25, the page renders 25, and the next mechanical
-  check still refuses against 10 — a bug that looks like the model lying.
+- **A decision that CHANGES something needs `action` — or its own tool.** Without one of the two, the
+  channel and the page disagree: the agent raises the limit to 25, the page renders 25, and the next
+  mechanical check still refuses against 10 — a bug that looks like the model lying. An app whose whole
+  agent vocabulary is its declared tools (the board) exports no `action` at all; an app that answers a
+  decision through the generic `send` (the tally) does.
 - **An unknown event is not a decision.** Return an `error` action. Waking a model for a typo in your own
   page teaches it to debug your JavaScript one turn boundary at a time.
 - **A throwing rule is not a decision either.** The server tells the page and logs it; it does not ask you
