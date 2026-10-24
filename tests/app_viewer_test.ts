@@ -8,13 +8,16 @@
  * its bridge carries loomd's app layer, the server started the way an agent starts it, and the bytes read
  * back over HTTP from the route a browser would use.
  *
- * **The "browser" here is a Deno WebSocket, not Chrome** — the same fiction `tests/app_e2e_test.ts` names
- * in its own header ("the browser, with no browser"). What that buys is every byte the page would draw
- * from: the `show` frame a fresh page gets for `ready` (a text file's text, hash and — for markdown — its
- * rendering), `doc.pdf`, and the page's own assets. What it cannot see is pixels, so where a claim is about
- * what the human READS (the truncation banner), it is asserted as the frame carrying the sentence AND the
- * served page holding the line that prints it — stated at that assertion rather than hidden. The EDIT half
- * (saves, conflicts, the modes) is `tests/app_viewer_edit_test.ts`; pixels are the real-Chrome probe.
+ * **The "browser" here is ONE `fetch`, not Chrome** — the same fiction `tests/app_e2e_test.ts` names in its
+ * own header ("the browser, with no browser"), and since 2026-10-24 it is also the page's whole transport
+ * (card t20261024-022904-fb60): the page POSTs `{event, data}` to `__event` under its own address and the
+ * ANSWER is the frame it draws, so what this file reads is exactly what a page reads. What that buys is
+ * every byte the page would draw from: the `show` frame a fresh page gets for `ready` (a text file's text,
+ * hash and — for markdown — its rendering), `doc.pdf`, and the page's own assets. What it cannot see is
+ * pixels, so where a claim is about what the human READS (the truncation banner), it is asserted as the
+ * frame carrying the sentence AND the served page holding the line that prints it — stated at that
+ * assertion rather than hidden. The EDIT half (saves, conflicts, the modes) is
+ * `tests/app_viewer_edit_test.ts`; pixels are the real-Chrome probe.
  *
  * ONE CLAIM PER TEST, and the order is the order a human would notice a fault in:
  *
@@ -40,22 +43,16 @@ import { PAGE } from "../loomd/web.ts";
 import type { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
-import { AUTH, authedFetch, opened } from "./authed.ts";
+import { AUTH, authedFetch } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * THE PAGE'S OWN CREDENTIAL, read out of the page loomd serves — how a browser gets it, and the only way
- * a test can: it is minted with the registration and written nowhere (not in the registration response, not
- * in a file, not in a header). Reading it out of the page is also the cheap proof that the INJECTION
- * happened: a socket-only test would pass on a token nothing ever delivered.
+ * **THERE IS NO PAGE CREDENTIAL ANY MORE** (card t20261024-022904-fb60), and this is where the function
+ * that read one out of the served page used to be. A token was minted per registration to admit the page's
+ * SOCKET; a page has no socket, its requests are same-origin and carry the session cookie like every other
+ * request a browser makes, and loomd splices nothing into an app's bytes for one. The injection that is
+ * left carries `loom/app-changed` and the panel's dismiss, and nothing a test could hand a socket.
  */
-function pageToken(html: string, what: string): string {
-  const m = /window\.loomApp = \{ token: "([0-9a-f]{32})" \}/.exec(html);
-  if (!m) {
-    throw new Error("no page token in the served page for " + what + ": " + html.slice(0, 200));
-  }
-  return m[1];
-}
 
 /** One fixed scope, because the session cookie's NAME carries a hash of it — `tests/authed.ts`. */
 const SCOPE = "/app-viewer-test";
@@ -191,14 +188,13 @@ async function fixtures(dir: string, above: string): Promise<void> {
 
 // ── the rig: loomd, a workspace, and a session whose turns are scripted ───────────────────────────────
 
+/**
+ * A PAGE, with no browser and no socket: `ask` is the `fetch` its own `app.js` makes, and what comes back
+ * is the frame it draws. Every claim below is stated as the answer to a request, which is what a page now
+ * has instead of a stream of frames it had to sort through.
+ */
 interface Browser {
-  ws: WebSocket;
-  got: Frame[];
-  /** `null` until the page's own socket closes — claim 3 is that it never does. */
-  closed: { code: number; reason: string } | null;
-  send(event: string, data?: Record<string, unknown>): void;
-  next(what: string, pred: (f: Frame) => boolean, from?: number): Promise<number>;
-  close(): Promise<void>;
+  ask(event: string, data?: Record<string, unknown>): Promise<Frame>;
 }
 
 interface Tab {
@@ -254,7 +250,7 @@ interface Rig {
   /** The descriptor, as a FRESH page gets it: a browser that sends `ready`. */
   current(): Promise<Current>;
   tabs(): Promise<Record<string, Tab>>;
-  browser(): Promise<Browser>;
+  browser(): Browser;
   said(text: string): Promise<void>;
   saw(): string;
   tail(): string;
@@ -350,17 +346,7 @@ async function withRig(
         "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(APP) + "/" + file,
         SCOPE,
       ),
-    current: async () => {
-      const b = await r.browser();
-      b.send("ready", { id: "fresh" });
-      const at = await b.next(
-        "the answer to ready",
-        (f) => f.action === "show" && f.data?.id === "fresh",
-      );
-      const cur = b.got[at].data as Current;
-      await b.close();
-      return cur;
-    },
+    current: async () => (await (await r.browser()).ask("ready")).data as Current,
     tabs: async () => {
       const res = await authedFetch("http://" + host + "/a/" + id + "/apps", SCOPE);
       const body = await res.json() as { apps: Tab[] };
@@ -369,48 +355,29 @@ async function withRig(
     log: async () =>
       await Deno.readTextFile(join(session.rollout.tmpDir, "loom-viewer-" + APP + ".log"))
         .catch((e) => "(no viewer log: " + e + ")"),
-    browser: async () => {
-      // NO `?player`, and NO COOKIE EITHER: this is a PAGE, and what admits it is the page's own token,
-      // read out of the page loomd serves — which is the only place it exists, and the read a browser
-      // does for free by being handed the page.
-      const html = await (await authedFetch(
-        "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(APP) + "/",
-        SCOPE,
-      )).text();
-      const ws = new WebSocket(
-        "ws://" + host + "/a/" + id + "/app/" + encodeURIComponent(APP) + "/ws?cred=" +
-          pageToken(html, APP),
-      );
+    browser: () => {
+      // A PAGE IS ONE `fetch` NOW: `POST __event` under the app's own address, carried by the session
+      // cookie every request from a browser carries. NO TOKEN, NO `?cred`, NO SOCKET — there is nothing
+      // for a page to hold open and nothing for loomd to splice into its bytes to admit it.
+      //
+      // THE PAGE'S OWN NAME rides on every request (`data.page`, `viewer_mcp.ts` `dirtyPages` keys
+      // unsaved-ness by it). One constant here, because this rig is one page.
+      const base = "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(APP);
       const b: Browser = {
-        ws,
-        got: [],
-        closed: null,
-        send: (event, data = {}) => ws.send(JSON.stringify({ event, data })),
-        next: async (what, pred, from = 0) => {
-          const find = () => b.got.findIndex((f, i) => i >= from && pred(f));
-          await until(
-            "the page to receive " + what,
-            () => find() >= 0,
-            () => JSON.stringify(b.got.map((f) => ({ action: f.action, v: f.data?.version }))),
-          );
-          return find();
-        },
-        close: () => {
-          const done = new Promise<void>((res) => {
-            if (ws.readyState === WebSocket.CLOSED) return res();
-            ws.addEventListener("close", () => res(), { once: true });
+        ask: async (event, data = {}) => {
+          const res = await authedFetch(base + "/__event", SCOPE, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ event, data: { ...data, page: "pg-test" } }),
           });
-          ws.close();
-          return done;
+          const body = await res.json();
+          assert(
+            res.status === 200,
+            event + " was answered " + res.status + ": " + JSON.stringify(body),
+          );
+          return body as Frame;
         },
       };
-      ws.addEventListener("message", (ev) => {
-        try {
-          b.got.push(JSON.parse(String(ev.data)));
-        } catch { /* a non-JSON frame is not something this app sends */ }
-      });
-      ws.addEventListener("close", (ev) => (b.closed = { code: ev.code, reason: ev.reason }));
-      await opened(ws);
       opens.push(b);
       return b;
     },
@@ -418,7 +385,6 @@ async function withRig(
   try {
     await fn(r);
   } finally {
-    for (const b of opens) await b.close().catch(() => {});
     await registry.close(id).catch(() => {});
     await server.shutdown();
     await Deno.remove(above, { recursive: true }).catch(() => {});
@@ -485,7 +451,11 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
         async () => (tabs = await r.tabs())[APP]?.player === true,
         () => JSON.stringify(tabs),
       );
-      assertEquals(tabs[APP].viewers, 0, "the player is not a viewer of its own app");
+      assertEquals(
+        tabs[APP].player,
+        true,
+        "the app's own server is the one participant on its channel",
+      );
 
       r.session.send("show me docs/hello.md");
       await r.said("SHOWN");
@@ -594,40 +564,34 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       assertEquals(tabs[APP].reveal, 0, "starting an app is not somebody asking to see a file");
 
       const b = await r.browser();
-      // The page asks: `app.js` sends `ready` on open and the server answers with whatever is current.
-      b.send("ready");
-      const one = await b.next("the answer to ready", (f) => f.action === "show");
-      assertEquals(b.got[one].data.version, 1);
-      assertEquals(b.got[one].data.kind, "empty");
+      // The page asks: `app.js` posts `ready` and the server answers with whatever is current.
+      const one = await b.ask("ready");
+      assertEquals(one.action, "show");
+      assertEquals(one.data.version, 1);
+      assertEquals(one.data.kind, "empty");
 
       r.session.send("show me docs/hello.md");
       await r.said("SHOWN-1");
-      const two = await b.next(
-        "the redraw for the first file",
-        (f) => f.action === "show" && f.data?.display === "docs/hello.md",
-        one + 1,
-      );
-      assertEquals(b.got[two].data.kind, "markdown");
+      // A PUSH IS A RE-READ, and this is what that sentence means for a person: the agent shows a file,
+      // the panel tells the page its app said something, and the page asks again — THIS is what it draws.
+      const two = await b.ask("ready");
+      assertEquals(two.data.display, "docs/hello.md");
+      assertEquals(two.data.kind, "markdown");
 
       r.session.send("now show me loom/tiny.ts instead");
       await r.said("SHOWN-2");
-      const three = await b.next(
-        "the redraw for the second file",
-        (f) => f.action === "show" && f.data?.display === "loom/tiny.ts",
-        two + 1,
-      );
-      assertEquals(b.got[three].data.kind, "code");
+      const three = await b.ask("ready");
+      assertEquals(three.data.display, "loom/tiny.ts");
+      assertEquals(three.data.kind, "code");
       assertEquals(
-        b.got[three].data.text,
+        three.data.text,
         TINY_TS,
         "the bytes behind the frame ARE the second file",
       );
 
-      // TWO FILES ON ONE SOCKET, and ONE VERSION. Nothing restarted: the page was never closed, never told to reload,
-      // and the same server is still the player. This is the claim the human would notice first if it
-      // broke, because the symptom is a tab that goes blank and comes back.
-      assertEquals(b.closed, null, "the page's socket must still be open");
-      assertEquals(b.ws.readyState, WebSocket.OPEN);
+      // TWO FILES ON ONE PAGE, and ONE VERSION. Nothing restarted: the app was never re-registered, so the
+      // panel was never told to reload, and the same server is still the player. This is the claim the human
+      // would notice first if it broke, because the symptom is a tab that goes blank and comes back.
       tabs = await r.tabs();
       // A TEXT FILE IS NOT IN THE REGISTRATION — it travels in the frame — so a show re-registers the SAME
       // bytes under a new title (`tiny.ts`), which loomd treats as a RENAME and keeps the version:
@@ -644,7 +608,6 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       // a file somebody asked for without opening for every app that merely pushed new bytes.
       assertEquals(tabs[APP].reveal, 2, "show({path}) IS the human asking, and each one says so");
       assertEquals(tabs[APP].player, true, "the same server, still playing");
-      assertEquals(tabs[APP].viewers, 1, "the same browser, still watching");
       assertEquals((await r.current()).display, "loom/tiny.ts");
 
       // A GRACE WINDOW, or this asserts an absence of TIME rather than an absence of pushes.
@@ -657,60 +620,33 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       );
       assertEquals(r.session.busy, false, "with no turn left in flight");
 
-      // ── AND NEITHER DOES THE LAST BROWSER LEAVING (2026-09-24) ──
+      // ── AND NEITHER DOES A PAGE GOING AWAY (2026-09-24) ──
       //
       // This app asked to be told "nobody is looking" for one day, and Xiaohu killed it: "or the fileview
       // still notifies the agent when no-one is viewing? If so, why do we want the file viewer to notify?"
       // Zero browsers is a tab switch, a folded panel, a reload or a person walking away —
       // indistinguishable — and the notice cost its owner a turn whose most obvious action was to stop an
-      // app somebody was reading. The notice itself is DELETED for every app now (2026-10-20), so nothing
-      // here can be woken by a departure at all.
+      // app somebody was reading. The notice itself is DELETED for every app (2026-10-20).
       //
-      // AND THE MOMENT IS NO LONGER HANDED TO THE APP EITHER. loomd closes the player ("no viewers left"),
-      // the app dials back in, and the ONE thing the app's own code does there — the parameter it used to
-      // answer with, `notifyWhenIdle`, whose hook dropped a stale per-page dirty flag — is DELETED with the
-      // `show` refusal that flag used to back up (2026-10-20, the card after the one above). What is left of
-      // the departure is one line in the log, which is all that is asserted below. THE REAL DEPARTURE,
-      // through the real loomd.
-      await b.close();
-      let back = await r.tabs();
-      await until(
-        "the channel to come back with nobody watching",
-        async () => {
-          back = await r.tabs();
-          return back[APP]?.player === true && back[APP]?.viewers === 0;
-        },
-        () => JSON.stringify(back),
-      );
-      // A grace window, for the reason the first one had: what used to be pushed waited for the REDIAL, which
-      // has now happened, so a notification would already be in the transcript.
+      // **AND THE DEPARTURE IS NO LONGER A SIGNAL AT ALL** (card t20261024-022904-fb60). It used to be: a
+      // page held a socket, so the last one closing was an event loomd could see, and it closed the player
+      // with a reason the app read (`channel.ts` set `watching` false and dialled straight back in). A page
+      // has no socket now, so there is nothing to close, nothing to report and NOTHING TO WAKE — which is
+      // the whole of what this half of the test can still assert, and it is asserted rather than assumed.
+      // WHAT CEASED WITH IT, by name: the `viewers` count on this projection, the "the last page left (no
+      // viewers left)" log line, and `watching()` ever going back to false. Nothing replaced them.
       await new Promise((res) => setTimeout(res, 500));
       assertEquals(
         r.pushes(),
         [],
-        "the last browser leaving must not wake the agent: " + r.tail(),
+        "a page going away must not wake the agent: " + r.tail(),
       );
-      // AND THE DEPARTURE IS STILL ON THE RECORD: loomd's own reason for it, in the channel's own words.
-      // Nothing else reaches this log line any more — there is no caller's sentence to append, because no
-      // caller is called (`channel.ts`, ChannelInit) — so this is the whole of what a departure leaves.
-      const log = await r.log();
-      assertStringIncludes(
-        log,
-        "the last page left (no viewers left)",
-        "a silence that is a DECISION and a silence that is a bug look identical from outside: " +
-          log,
-      );
-      assert(
-        !log.includes("NOTIFY_WHEN_IDLE"),
-        "the viewer's own words for a call that no longer happens are still in the log: " + log,
-      );
-      // WHAT MUST STILL HAPPEN, because "do not wake my owner" is not "go away": a page that comes back
-      // finds the file it left, on a channel nobody had to restart.
+      // WHAT MUST STILL HAPPEN, because "do not wake my owner" is not "go away": a page that comes back —
+      // a reload, a swapped-back tab — finds the file it left, and nothing had to restart for it.
       const again = await r.browser();
-      again.send("ready");
-      const back3 = await again.next("the answer to a RETURNING page", (f) => f.action === "show");
-      assertEquals(again.got[back3].data.version, 1, "the version it left");
-      assertEquals(again.got[back3].data.display, "loom/tiny.ts", "and the file it left");
+      const back = await again.ask("ready");
+      assertEquals(back.data.version, 1, "the version it left");
+      assertEquals(back.data.display, "loom/tiny.ts", "and the file it left");
       assertEquals(r.pushes(), [], "and the return is not a notification either");
     },
   );
@@ -1158,7 +1094,7 @@ function fakeEl(): FakeEl {
 }
 
 /**
- * RUN the page's script against a fake DOM, push it one `show` frame, and hand back what it drew.
+ * RUN the page's script against a fake DOM, hand it one `show` frame, and hand back what it drew.
  *
  * Every global `page/app.js` touches is a PARAMETER of a `new Function`, so a fake shadows each one —
  * `globalThis` included: shadowing it is what lets a test say "this page is inside a frame"
@@ -1172,8 +1108,8 @@ async function runPage(
   el: (id: string) => FakeEl;
   body: FakeEl;
   imports: () => number;
-  // deno-lint-ignore no-explicit-any
-  socket: any;
+  /** EVERY event the page asked its app for, in order — `ready` at load, and nothing else in these tests. */
+  asked: string[];
 }> {
   const els = new Map<string, FakeEl>();
   const el = (id: string): FakeEl => {
@@ -1189,22 +1125,34 @@ async function runPage(
     getElementById: (id: string) => el(id),
     body,
     title: "",
-    // THE PAGE RECONNECTS (see app_viewer_edit_test.ts): it listens for `visibilitychange` and retries a
-    // dropped socket on a timer, so a fake document needs the two surfaces a browser gives it. The timer
-    // is immediate here, which makes the retry land on the next line rather than after a second.
+    // THE PAGE HAS A RETRY LADDER OF ITS OWN and listens for `visibilitychange` and `loom/app-changed`, so a
+    // fake document needs the listener surface a browser gives it. The timer is immediate here, which is why
+    // a retry would land on the next line rather than after a second — and this rig's app always answers.
     hidden: false,
     addEventListener: () => {},
   };
-  // deno-lint-ignore no-explicit-any
-  let socket: any = null;
-  // deno-lint-ignore no-explicit-any
-  function FakeSocket(this: any, u: string) {
-    this.url = u;
-    this.readyState = 1;
-    this.send = () => {};
-    socket = this;
-  }
-  FakeSocket.OPEN = 1;
+  const asked: string[] = [];
+  /**
+   * THE APP, as one request and one answer: `ready` is answered with the frame this test is about — which is
+   * what a page DRAWS now that it has no socket to be pushed down — and anything else is taken and has
+   * nothing to add.
+   */
+  // deno-lint-ignore no-unused-vars
+  const fetchApp = (u: string, init?: { body?: string }) => {
+    let event = "";
+    try {
+      event = String(JSON.parse(String(init && init.body)).event);
+    } catch { /* the page builds the body; a malformed one is its own bug */ }
+    asked.push(event);
+    const frame = event === "ready"
+      ? { action: "show", data: JSON.parse(JSON.stringify(opts.cur)) as unknown }
+      : { action: "ack", data: {} };
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(frame),
+    } as unknown as Response);
+  };
   let imports = 0;
   const stub = {
     createEditor: () => ({
@@ -1220,11 +1168,15 @@ async function runPage(
   const imp = 'return import("./code.js");';
   assert(src.includes(imp), "app.js no longer imports code.js the way this rig rewrites");
   const here = {};
-  const glob = opts.framed ? { self: here, top: {} } : { self: here, top: here };
+  const glob = {
+    self: here,
+    top: opts.framed ? {} : here,
+    addEventListener: () => {},
+  };
   new Function(
     "document",
     "location",
-    "WebSocket",
+    "fetch",
     "globalThis",
     "addEventListener",
     "setTimeout",
@@ -1234,16 +1186,15 @@ async function runPage(
   )(
     document,
     { origin: url.origin, pathname: url.pathname, href: opts.href },
-    FakeSocket,
+    fetchApp,
     glob,
     () => {},
     (fn: () => void) => (fn(), 0),
     () => {},
     () => (imports++, Promise.resolve(stub)),
   );
-  socket.onmessage({ data: JSON.stringify({ action: "show", data: opts.cur }) });
   for (let i = 0; i < 20; i++) await Promise.resolve();
-  return { el, body, socket, imports: () => imports };
+  return { el, body, imports: () => imports, asked };
 }
 
 /** The descriptor the MCP registers for a PDF — claim 4 above asserts these exact fields off the wire. */
@@ -1380,28 +1331,27 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
         "and the caveat stays off: in a tab both browsers render a PDF, so saying otherwise is noise",
       );
 
-      // ── and it goes away when the next file is not a PDF, over the socket the panel page holds ──
-      framed.socket.onmessage({
-        data: JSON.stringify({
-          action: "show",
-          data: {
-            ...PDF_CUR,
-            version: 4,
-            kind: "markdown",
-            asset: "",
-            path: "/w/docs/hello.md",
-            display: "docs/hello.md",
-            text: "# hi\n",
-            html: "<h1>hi</h1>",
-            editable: true,
-          },
-        }),
+      // ── and the caveat is about the FILE, so a markdown file needs none: the same page, run again with a
+      // different frame, which is what a re-read draws when the agent shows something else ──
+      const then = await runPage(pageJs, {
+        framed: true,
+        href: "http://127.0.0.1:7791/a/ws1/app/viewer/?v=4",
+        cur: {
+          ...PDF_CUR,
+          version: 4,
+          kind: "markdown",
+          asset: "",
+          path: "/w/docs/hello.md",
+          display: "docs/hello.md",
+          text: "# hi\n",
+          html: "<h1>hi</h1>",
+          editable: true,
+        },
       });
-      for (let i = 0; i < 20; i++) await Promise.resolve();
-      assert(!framed.el("hint").classes.has("on"), "a markdown file needs no PDF caveat");
-      assertEquals(framed.imports(), 1, "positive control: a text file DOES import code.js");
+      assert(!then.el("hint").classes.has("on"), "a markdown file needs no PDF caveat");
+      assertEquals(then.imports(), 1, "positive control: a text file DOES import code.js");
       assertEquals(
-        framed.el("pdf").attrs.src,
+        then.el("pdf").attrs.src,
         "about:blank",
         "and the PDF is navigated away: dropping an <iframe>'s src leaves the old document loaded",
       );
@@ -1489,39 +1439,33 @@ Deno.test("app viewer: a click on a link opens a file of the workspace HERE, and
       r.session.send("show me docs/hello.md");
       await r.said("SHOWN");
       const b = await r.browser();
-      b.send("ready", { id: "fresh" });
-      await b.next("the file on show", (f) => f.action === "show" && f.data?.id === "fresh");
+      await b.ask("ready");
 
       // THE HREF IS THE PAGE'S, THE RESOLUTION IS THE SERVER'S: `../loom/tiny.ts` written in `docs/hello.md`
-      // is the workspace's `loom/tiny.ts`, handed to the page as an ordinary `show`.
-      b.send("open", { id: "l1", href: "../loom/tiny.ts" });
-      const linked = await b.next(
-        "the linked file",
-        (f) => f.action === "show" && f.data?.display === "loom/tiny.ts",
-      );
-      assertEquals(b.got[linked].data.text, TINY_TS, "the bytes are the linked file's");
+      // is the workspace's `loom/tiny.ts`, answered as an ordinary `show`.
+      const linked = await b.ask("open", { href: "../loom/tiny.ts" });
+      assertEquals(linked.action, "show");
+      assertEquals(linked.data.display, "loom/tiny.ts");
+      assertEquals(linked.data.text, TINY_TS, "the bytes are the linked file's");
       assertEquals(
-        b.got[linked].data.by,
+        linked.data.by,
         "link",
         "the page is told a link opened it, not the agent",
       );
 
       // A URL IS NOT A FILE. The refusal is the page's own sentence, and it promises nothing: this app
       // follows no URL at all, and says what a URL is and where it can be copied from instead.
-      b.send("open", { id: "l2", href: "https://example.com/x" });
-      const url = await b.next("the refusal", (f) => f.action === "error" && f.data?.id === "l2");
-      assertStringIncludes(b.got[url].data.reason, "is a URL, not a file in this workspace");
-      assertStringIncludes(b.got[url].data.reason, "copied from");
-      assertStringIncludes(b.got[url].data.reason, "https://example.com/x");
+      const url = await b.ask("open", { href: "https://example.com/x" });
+      assertEquals(url.action, "error");
+      assertStringIncludes(url.data.reason, "is a URL, not a file in this workspace");
+      assertStringIncludes(url.data.reason, "copied from");
+      assertStringIncludes(url.data.reason, "https://example.com/x");
 
       // AND OUT OF THE WORKSPACE IS THE ANSWER A PATH GETS: the fixture that lives above the workspace is
       // not reachable from a link either.
-      b.send("open", { id: "l3", href: "../../outside.md" });
-      const out = await b.next(
-        "the refusal for a link out of the tree",
-        (f) => f.action === "error" && f.data?.id === "l3",
-      );
-      assertStringIncludes(b.got[out].data.reason, "outside this viewer's workspace");
+      const out = await b.ask("open", { href: "../../outside.md" });
+      assertEquals(out.action, "error");
+      assertStringIncludes(out.data.reason, "outside this viewer's workspace");
 
       // A GRACE WINDOW, or this asserts an absence of TIME rather than an absence of pushes.
       await new Promise((res) => setTimeout(res, 500));
