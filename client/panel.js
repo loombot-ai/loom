@@ -30,6 +30,53 @@ function panelMsg(text, bad) {
   m.className = bad ? "err" : "";
 }
 /**
+ * THE SAME LINE, WITH THE ONE PRESS THAT FIXES WHAT IT SAYS (card t20261024-002409-03ed).
+ *
+ * A PAGE THAT IS NOT CONNECTED IS OWED MORE THAN A SENTENCE, and the platform decides WHICH sentence and
+ * whether there is a press at all (`client/platform.relay.js` `announce`'s `repair`): a renewal the account
+ * would not take because its session was not on the request is repaired by signing in, and the sign-in is on
+ * the account's page - so this is the door to it, and the person is not sent there by a navigation nobody
+ * asked for. `panelMsg` writes TEXT ONLY, which is why a door needs its own writer: setting `textContent`
+ * after appending an anchor would delete the anchor.
+ *
+ * THE HREF IS CHECKED BEFORE IT IS USED, and the check is deliberately structural rather than an origin match:
+ * this is the one place on the page that puts a URL the platform handed it into an `href`, and a door is an
+ * ABSOLUTE address - `repairDoor` builds it from the document's own account line and one path
+ * (`client/platform.relay.js`), so a relative value, a `javascript:` one or a fragment is not a door and is not
+ * drawn. The origin itself is not re-checked here because this file cannot see it: that line is the platform's,
+ * and a second copy of the rule in the panel is the kind of duplicate that drifts.
+ */
+function panelMsgDoor(text, door) {
+  drawDoor(document.getElementById("panelmsg"), text, door, "err");
+  // **AND WHERE A PHONE ACTUALLY LOOKS.** `#panelmsg` is inside the drawer, which is SHUT on a phone - measured
+  // on this page at 390x844 with the fix already in it: the sentence was in the panel and the screenshot showed
+  // only the welcome card. So the same words go into the composer's own line, which is the slot this page
+  // already uses for a refusal a person has to act on (`conversation.js` `say`, "a refusal is WORDS IN THE
+  // COMPOSER, not a console line"), and which is `role="status"` so a screen reader hears it too. TWO SLOTS AND
+  // NOT ONE, because they are two jobs: the composer's line is the notice, the panel's is the record that
+  // survives whatever the conversation does with its own.
+  drawDoor(document.getElementById("composermsg"), text, door, "");
+}
+
+/**
+ * One sentence and at most one door, in one slot. `panelMsg` writes text only, so a link needs its own writer:
+ * setting `textContent` after appending an anchor would delete the anchor.
+ */
+function drawDoor(slot, text, door, bad) {
+  if (!slot) return;
+  slot.textContent = text || "";
+  if (bad) slot.className = bad;
+  slot.hidden = false;
+  if (!door || typeof door.href !== "string" || typeof door.label !== "string") return;
+  if (!/^https?:\/\//.test(door.href)) return;
+  var a = document.createElement("a");
+  a.className = "open";
+  a.href = door.href;
+  a.textContent = door.label;
+  slot.appendChild(document.createTextNode(" "));
+  slot.appendChild(a);
+}
+/**
  * WHAT JUST HAPPENED, ON THE PAGE YOU LAND ON.
  *
  * Deleting the session this page is SHOWING sends you home (see runPanelVerb), and a line written into
@@ -3298,6 +3345,13 @@ if (!provState) {
   if (settingsDoor) settingsDoor.textContent = "model: not read";
 }
 whenCarried(function (what) {
+  // THE SAME SENTENCE GOES WHERE A PERSON LOOKS WHEN HE IS NOT SENT ANYWHERE (card
+  // t20261024-002409-03ed): `#provempty` lives inside the settings sheet, behind a press, while `#panelmsg`
+  // is the panel's own line - the one `deleted <name>` appears on. A refusal that keeps the page where it is
+  // has to be readable on the page it kept him on, or it is a dead end with a label.
+  if (what && what.ok === false && typeof what.why === "string") {
+    panelMsgDoor(what.why, what.repair);
+  }
   // THE ANSWER WINS, ALWAYS: it is drawn by `drawProvider`, and a redraw of these words over it would be
   // this block arguing with the machine.
   if (provState) return;

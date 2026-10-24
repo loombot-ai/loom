@@ -181,6 +181,30 @@ that exists only at the edge, and the page the machine serves in its place:
   reads afterwards. The socket is wrapped before the document loads (`Page.addScriptToEvaluateOnNewDocument`);
   an own `onmessage` on the INSTANCE would not work, because the handler attribute is an accessor backed by
   an internal slot the browser dispatches through and ignores a shadow.
+- **`lease_renewal_probe.ts`** (standalone) — **THE RENEWAL'S OWN ANSWER, FORCED** (card
+  t20261024-002409-03ed). Xiaohu, on a phone: "after a while the page sent him back to the loom account page and
+  he had to press connect again". The page leaves on the answer to `POST /client/lease`, so this asks it three
+  times, each run differing in exactly one thing: the account takes the renewal (200), the request carries no
+  session (401), and the phone was kicked (403). It ends `--serve-tree`'s client with `serveClientFromTree`, or
+  the run measures the bundle the edge already deployed — **which is the code with the bug in it.**
+  **NOTHING IS WAITED FOR.** A lease is minutes long, so the page is put into `due` by hand: the credential's
+  `exp` is shortened to thirty seconds and the lease's SIGNATURE has one character flipped, which is the one
+  segment whose corruption the relay refuses while the payload still parses. Flipping the payload's FIRST
+  segment corrupts the VERSION instead and `LoomClient` refuses to dial at all (the page half-starts and asks
+  nobody anything); flipping the signature's LAST base64url character changes no bit of the 64-byte signature
+  and the relay accepts it. Both were measured here, so the run ASSERTS the tamper bit before it believes
+  anything: a link that comes back `ready` is a run that measured nothing.
+  It reads the request and its answer **off the wire** (CDP `requestWillBeSent`/`responseReceived`/`getResponseBody`,
+  and `requestWillBeSentExtraInfo` for the `Cookie` header the account's `HttpOnly` session actually rode on),
+  because the revoked run's page NAVIGATES and its own instrument goes with it — that is why `status` came back
+  `null` on the first three attempts. And it records the session cookie's attributes from `/auth/dev`'s own
+  `set-cookie`: **`Path=/; HttpOnly; SameSite=Lax; Max-Age=15552000; Secure`, with NO `Domain`** — host-only
+  for `loombot.ai`, which is where the renewal POST goes, so the cookie is on it (`SameSite` asks for SAME-SITE
+  and `relay.loombot.ai` is the same site). The 401 run deletes EVERY cookie of that name by its own domain and
+  path first: a planted `.loombot.ai` cookie and a host-only `loombot.ai` one are two cookies, and deleting one
+  left the session riding.
+  It unbinds the machine on the way out, and with `--keep` left off it removes its own tree and says what it
+  was: **53–154 MB**, almost all of it the Chrome profile.
 - **`cdp.ts` exposes `on`**, the CDP event stream, which `cdp_events.ts` had grown a second launcher for.
   Nothing uses it yet; it is what a rig needs to ANSWER the browser (`Fetch.requestPaused`) rather than ask it.
 - **THE PAGE'S REQUESTS DO NOT ALL RIDE `fetch`.** On the machine `client/platform.js`'s `send` IS `fetch`, so
