@@ -4694,7 +4694,7 @@ if ((location.search || "").indexOf("composerprobe") !== -1) {
   probePanel.id = "composerprobe";
   probePanel.setAttribute(
     "style",
-    "position:fixed;top:0;left:0;right:0;background:#111;color:#eee;font:11px/1.6 monospace;padding:6px 8px;max-height:46vh;overflow:auto;white-space:pre",
+    "position:fixed;top:0;left:0;right:0;background:#111;color:#eee;font:11px/1.6 monospace;padding:6px 8px;max-height:46vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere",
   );
   var probeHead = document.createElement("div");
   var probeBtns = document.createElement("div");
