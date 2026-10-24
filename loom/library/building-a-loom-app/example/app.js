@@ -8,7 +8,9 @@
 //     request that asked;
 //   * the ONE event that needs judgement ("raise the limit") comes back when the agent has answered,
 //     which is seconds, because a model answers at a turn boundary. Say so in the UI rather than
-//     pretending otherwise — "asking the agent…" is the honest spinner.
+//     pretending otherwise — "asking the agent…" is the honest spinner. What the answer looks like
+//     when it lands is the one rule this file states about decisions, and it states it once, at the
+//     switch below.
 //
 // What this file must NOT do: enforce the limit itself. Not because it could not, but because there
 // would then be two copies of the rule — one here and one in rules.ts — and the day they disagree the
@@ -35,12 +37,31 @@ const ENDPOINT = location.pathname.replace(/\/+$/, "") + "/__event";
 const el = (id) => document.getElementById(id);
 
 // ── draw ─────────────────────────────────────────────────────────────────────────────────────────────
-// One renderer, fed only by the "state" action. The buttons do not touch it: a click that drew its own
-// result would be a second copy of the rules, and it would be wrong the first time one is refused.
+// One renderer, fed by the "state" action and by one fact of its own: whether an ask of ours is out
+// (`pending`, below). The buttons decide nothing — a click that drew its own result would be a second
+// copy of the rules, and it would be wrong the first time one is refused; what a click may say is what
+// it is WAITING for, and `draw` owns the line from the first read onwards.
+let pending = false;
+
 function draw(s) {
   el("count").textContent = String(s.count);
   el("limit").textContent = "limit " + s.limit +
     (s.raises ? " (raised " + s.raises + "\u00d7 by the agent)" : "");
+  // THE VERDICT LINE, drawn like every other fact: from the state's `verdict` field, which the rules
+  // keep when the agent's decision is folded (rules.ts). While one of OUR asks is still out, the
+  // spinner wins — no read has answered it yet. The read that carries a verdict IS the answer: it
+  // names the outcome and ends the wait. (A SECOND ask can be ended early by the PREVIOUS ask's
+  // verdict still in the state; the page then shows the last settled answer, which is the state that
+  // is true, until the new one lands. The ask itself cannot live in the rules' state — a decision and
+  // a state change are exclusive, `event` returns one or the other — so this is the page's own fact.)
+  el("verdict").textContent = pending && !s.verdict
+    ? "asking the agent\u2026"
+    : s.verdict === "granted"
+    ? "granted \u2014 the limit is " + s.limit
+    : s.verdict === "denied"
+    ? "denied \u2014 the limit stays " + s.limit
+    : "";
+  if (s.verdict) pending = false;
 }
 
 // ── clicks: send an event, render nothing ────────────────────────────────────────────────────────────
@@ -49,8 +70,11 @@ el("down").onclick = () => send("bump", { by: -1 });
 el("reset").onclick = () => send("reset");
 
 el("ask").onclick = () => {
-  // THE ONE DECISION. It reaches the agent as an MCP notification and is answered at a turn boundary,
-  // so the page says it is waiting. Nothing else in this app costs a model call.
+  // THE ONE DECISION. It reaches the agent as an MCP notification — one that names the app's own tool
+  // as the way to answer — and is answered at a turn boundary, so the page says it is waiting, here so
+  // the person sees it at once and from every read until the answer lands. Nothing else in this app
+  // costs a model call.
+  pending = true;
   el("verdict").textContent = "asking the agent\u2026";
   send("raise", { to: Number(el("to").value), why: el("why").value });
 };
@@ -64,12 +88,13 @@ function handle(action, data = {}) {
     // refused. It also UNDOES the dead state below — an app that answers again is alive again, and nothing
     // but a successful read is needed to say so.
     case "state":
+      // THE STATE IS ALSO THE ANSWER TO "WHAT DID THE AGENT DECIDE", so the verdict line is drawn from it
+      // like everything else (see `draw`). A page left saying "asking the agent…" after the agent has
+      // answered is that trap in its smallest form, and a line the click may write but no read may redraw
+      // is how it happens — the click's spinner is the one thing on this page that is not state, and the
+      // next read owns replacing it.
       draw(data);
       el("note").textContent = "";
-      // THE STATE IS ALSO THE ANSWER TO "WHAT DID THE AGENT DECIDE", so the line that asked stops asking
-      // here. There is no `raise_granted` frame to wait for (see below), and a page left saying "asking the
-      // agent…" after the agent has answered is that trap in its smallest form.
-      el("verdict").textContent = "";
       document.body.classList.remove("dead");
       return;
     // The app TOOK the event and has nothing to add yet: "raise" is on its way to the agent, and the answer
@@ -83,10 +108,13 @@ function handle(action, data = {}) {
       draw(data);
       el("note").textContent = data.reason ?? "refused";
       return;
-    // AND NO `raise_granted` / `raise_denied` CASE, which this file used to carry. The agent's decision is
-    // not a frame sent to this page: a frame nothing is waiting for makes every page READ AGAIN, and what
-    // the rules folded the decision into arrives as `state` — the limit line says "(raised 1× by the
-    // agent)", which is the whole of what a person needs from it. A case for either name could not run.
+    // AND NO CASE FOR THE DECISION ITSELF — this file used to carry `raise_granted` / `raise_denied` arms
+    // that could not run, and the rule they got wrong is stated here once: A DECISION'S ANSWER REACHES A
+    // PAGE AS STATE. The agent answers through the app's own `verdict` tool (rules.ts), the tool's fold is
+    // adopted, persisted and broadcast, and a broadcast is one "the app changed" that makes every page
+    // READ AGAIN — the action name on it is delivered to nobody, because no request is waiting on a frame
+    // (app_mcp.ts, above `Handled`). So the decision arrives as the re-read's `state`, and the two dead
+    // arms are one live reading of it, in `draw`.
     case "error":
       el("note").textContent = data.reason ?? "error";
       return;

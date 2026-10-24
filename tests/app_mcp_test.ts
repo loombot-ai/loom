@@ -981,8 +981,8 @@ Deno.test("app_mcp: the FIRST registration reveals; rules, send and publish do n
     b.send("bump", { by: 1 });
     await until("the move", () => b.got.some((g) => g.data.count === 1), () => r.out.join("\n"));
     const sent = await r.rpc("tools/call", {
-      name: "send",
-      arguments: { action: "raise_granted", data: { limit: 25 } },
+      name: "verdict",
+      arguments: { outcome: "granted", limit: 25 },
     });
     assert(!sent.result.isError, JSON.stringify(sent.result));
     assertEquals([r.route.registered.length, reveals()], [1, 1], "a move is not a registration");
@@ -1068,8 +1068,13 @@ Deno.test("app_mcp: a DECISION event reaches the agent as a notification", () =>
       "the state comes with the question",
     );
     assert(
-      String(n.params.text).includes("workers." + APP + ".send"),
-      "the text must name the tool that answers it: " + n.params.text,
+      String(n.params.text).includes("workers." + APP + ".verdict"),
+      "the text must name the tool that answers it — the app's OWN, since its rules declare one: " +
+        n.params.text,
+    );
+    assert(
+      String(n.params.text).includes("that tool's ERROR"),
+      "and must say what an illegal answer does, in the same sentence: " + n.params.text,
     );
     // The rules did NOT answer the page: a decision is not silently faked into a mechanical reply.
     assertEquals(
@@ -1080,14 +1085,22 @@ Deno.test("app_mcp: a DECISION event reaches the agent as a notification", () =>
   }));
 
 /**
- * STEP 3: the agent's answer reaches the browser — and its rules fold it into state.
+ * STEP 3: the agent's answer reaches the state the page reads — through the tool the app DECLARES.
  *
- * The fold is the second half of the claim and the more interesting one. Without it the agent grants a
- * limit of 25, the page renders 25, and the next mechanical `bump` is refused against 10 — a bug that
- * looks like the model lying to the user. So the assertion is not only "the page got the action": it is
- * that the rules will now ALLOW what they refused a moment ago.
+ * The fold is the claim and the more interesting half. Without it the agent grants a limit of 25, the
+ * page renders 25, and the next mechanical `bump` is refused against 10 — a bug that looks like the
+ * model lying to the user. So the assertion is not only "the call succeeded": it is that the tool
+ * returned what it folded, that the fold is on the disk by the time the call is answered, and that the
+ * rules now ALLOW what they refused a moment ago. What the PAGE gets is the broadcast the fold causes —
+ * one `state` carrying the new limit and the verdict field its verdict line draws from. No frame named
+ * after the decision exists to wait for: a push's name reaches nobody (`Handled`, above).
+ *
+ * MUTANTS, each confirmed to fail here: a `verdict` that answers ok and folds nothing (the state on
+ * disk still reads limit 10, and the bump is refused again); a fold that is answered before it is
+ * persisted (the disk read below races it); a tool that broadcasts the old state (the limit 25 read
+ * fails).
  */
-Deno.test("app_mcp: the agent's tool call reaches the browser, and the rules fold it in", () =>
+Deno.test("app_mcp: the agent's TOOL folds the decision in, and the reply says what was folded", () =>
   withRig(async (r) => {
     const b = await r.browser();
     b.send("hello");
@@ -1102,21 +1115,31 @@ Deno.test("app_mcp: the agent's tool call reaches the browser, and the rules fol
     await b.waitFor("refused");
 
     const res = await r.rpc("tools/call", {
-      name: "send",
-      arguments: { action: "raise_granted", data: { limit: 25 } },
+      name: "verdict",
+      arguments: { outcome: "granted", limit: 25 },
     });
-    assert(!res.result.isError, "send must succeed: " + JSON.stringify(res.result));
+    assert(!res.result.isError, "a legal grant must succeed: " + JSON.stringify(res.result));
     assert(
-      String(res.result.content[0].text).includes("folded it into state"),
-      "the result must say the rules folded the decision in: " + JSON.stringify(res.result),
+      String(res.result.content[0].text).includes("limit is 25"),
+      "the reply must say what was folded: " + JSON.stringify(res.result),
     );
 
-    const granted = await b.waitFor("raise_granted");
-    assertEquals(granted.limit, 25, "the page hears the decision itself");
+    // THE PAGE'S ONLY VIEW of the decision, and it is state: the fold's redraw, with the limit and the
+    // verdict field the page's verdict line names the outcome from. Keyed on the NEW limit, because
+    // `waitFor("state")` would return the hello's — a decision's frame is not a name to wait for, it is
+    // a state to read.
     await until(
       "the redraw that follows the decision",
-      () => b.got.some((g) => g.action === "state" && g.data.limit === 25),
+      () =>
+        b.got.some((g) =>
+          g.action === "state" && g.data.limit === 25 && g.data.verdict === "granted"
+        ),
       () => r.out.join("\n"),
+    );
+    assertEquals(
+      JSON.parse(await Deno.readTextFile(r.statePath)),
+      { count: 10, limit: 25, raises: 1, verdict: "granted" },
+      "the fold is durable before the call is answered",
     );
 
     // And now the mechanical rule agrees with the decision, with no further agent involvement.
@@ -1128,7 +1151,46 @@ Deno.test("app_mcp: the agent's tool call reaches the browser, and the rules fol
       () => r.out.join("\n"),
     );
     assertEquals(r.notes().length, notesBefore, "the bump after a raise is mechanical again");
-    assertEquals((await r.state()).state, { count: 11, limit: 25, raises: 1 });
+    assertEquals((await r.state()).state, { count: 11, limit: 25, raises: 1, verdict: "granted" });
+  }));
+
+/**
+ * AN ILLEGAL ANSWER IS THE TOOL'S ERROR, and the error is the WHOLE result: nothing is applied,
+ * nothing is broadcast, nobody is notified. This is the tally's half of the property the board's
+ * illegal-move tests pin — and the page-shaped half matters as much: an error result produces NO
+ * frame, so a page that is waiting ("asking the agent…") hears nothing while the agent corrects
+ * itself inside the call it already has open.
+ */
+Deno.test("app_mcp: an illegal verdict is the tool's error — nothing applied, nothing pushed, nobody told", () =>
+  withRig(async (r) => {
+    const b = await r.browser();
+    b.send("hello");
+    await b.waitFor("state");
+    const before = b.got.length;
+
+    for (
+      const args of [{ outcome: "maybe" }, { outcome: "granted" }, {
+        outcome: "GRANTED",
+        limit: 25,
+      }]
+    ) {
+      const res = await r.rpc("tools/call", { name: "verdict", arguments: args });
+      assert(
+        res.result.isError,
+        "the tool must refuse " + JSON.stringify(args) + ": " + JSON.stringify(res.result),
+      );
+      assert(
+        String(res.result.content[0].text).length > 0,
+        "the refusal must carry its reason: " + JSON.stringify(res.result),
+      );
+    }
+    assertEquals(
+      (await r.state()).state,
+      { count: 0, limit: 10, raises: 0 },
+      "nothing was folded by any of them",
+    );
+    assertEquals(b.got.length, before, "no frame reached the page");
+    assertEquals(r.notes(), [], "and no notification was written");
   }));
 
 /**
@@ -1325,14 +1387,21 @@ Deno.test("app_mcp: a RETURNING browser finds a live app — state intact, mecha
     // The other half of the bug: the agent still has a socket to answer ON. Before the fix there was
     // none, so a decision could be asked for and never delivered.
     const res = await r.rpc("tools/call", {
-      name: "send",
-      arguments: { action: "raise_granted", data: { limit: 25 } },
+      name: "verdict",
+      arguments: { outcome: "granted", limit: 25 },
     });
     assert(
       !res.result.isError,
-      "the agent's send must reach the returning browser: " + JSON.stringify(res.result),
+      "the agent's answer must reach the returning browser: " + JSON.stringify(res.result),
     );
-    assertEquals((await second.waitFor("raise_granted")).limit, 25);
+    await until(
+      "the returning browser's redraw to carry the decision",
+      () =>
+        second.got.some((g) =>
+          g.action === "state" && g.data.limit === 25 && g.data.verdict === "granted"
+        ),
+      () => r.out.join("\n"),
+    );
   }));
 
 /**
@@ -1492,8 +1561,19 @@ const QUITTING = (src: string) =>
       'case "quit":\n      return { state: { ...s, count: 99 }, actions: [{ action: "bye" }], close: "the Quit button" };\n    case "reset": {',
     )
     .replace(
-      'if (name !== "raise_granted") return;',
-      'if (name === "shut") return { close: "the agent asked" };\n  if (name !== "raise_granted") return;',
+      // THE SHIPPED EXAMPLE HAS NO `action` — its decision is the `verdict` tool its rules declare. The
+      // close-by-agent path (`send` -> `rules.action`) is still server contract for an app that declares
+      // no tools, so the patch adds the `action` the SKILL says may live there, rather than pretending
+      // the example ships one.
+      "export const tools: AppTool[] = [",
+      [
+        "export function action(name: string, _data: Rec, _s: Tally): Handled | void {",
+        '  if (name === "shut") return { close: "the agent asked" };',
+        "  return;",
+        "}",
+        "",
+        "export const tools: AppTool[] = [",
+      ].join("\n"),
     );
 
 Deno.test("app_mcp: a rule that returns `close` ends the app — notified, unregistered, exited, state kept", () =>
@@ -1576,13 +1656,45 @@ Deno.test("app_mcp: an app's own tool is on the surface, with the rules' name an
     );
   }));
 
-Deno.test("app_mcp: an app that declares no tools has exactly today's surface", () =>
+/** The shipped example DECLARES `verdict`; the no-tools app is the same rules with the declaration
+ * cut — which is exactly what an app answered through the generic `send` looks like. */
+const NOTOOLS = (src: string) => src.replace(/export const tools: AppTool\[\] = \[[\s\S]*$/, "");
+
+Deno.test("app_mcp: an app that declares no tools has exactly the fixed three", () =>
+  withRig(
+    async (r) => {
+      const listed = await r.rpc("tools/list");
+      assertEquals(
+        listed.result.tools.map((t: Frame) => t.name),
+        ["send", "state", "publish"],
+        "absent `tools` is the normal case, and it changes nothing at all",
+      );
+    },
+    undefined,
+    false,
+    [],
+    NOTOOLS,
+  ));
+
+Deno.test("app_mcp: the tally's own verdict tool is on the surface, with the rules' name and schema", () =>
   withRig(async (r) => {
     const listed = await r.rpc("tools/list");
     assertEquals(
       listed.result.tools.map((t: Frame) => t.name),
-      ["send", "state", "publish"],
-      "absent `tools` is the normal case, and it changes nothing at all",
+      ["send", "state", "publish", "verdict"],
+      "the app's decision tool sits beside the fixed three, and nothing replaces them",
+    );
+    const verdict = listed.result.tools.find((t: Frame) => t.name === "verdict");
+    assertEquals(
+      verdict.inputSchema.properties.outcome.enum,
+      ["granted", "denied"],
+      "the rules' schema, listed verbatim",
+    );
+    assertEquals(verdict.inputSchema.required, ["outcome"]);
+    assertStringIncludes(
+      verdict.description,
+      "THIS CALL'S error",
+      "the tool's description says what an illegal call does, because that is where an agent reads it",
     );
   }));
 
@@ -1698,9 +1810,15 @@ Deno.test("app_mcp: a broken tool declaration fails the START rather than vanish
   const spawn = async (append: string): Promise<string> => {
     const dir = await scratchDir("loom-app-tools-bad-");
     await Deno.copyFile(EXAMPLE_RULES, dir + "/rules.ts");
+    // INSERTED into the array the shipped example already declares (it declares `verdict`), not
+    // appended after it — a second `export const tools` would be a SyntaxError and fail the start for
+    // a reason that has nothing to do with the validation under test.
     await Deno.writeTextFile(
       dir + "/rules.ts",
-      (await Deno.readTextFile(dir + "/rules.ts")) + append,
+      (await Deno.readTextFile(dir + "/rules.ts")).replace(
+        "export const tools: AppTool[] = [",
+        "export const tools: AppTool[] = [" + append,
+      ),
     );
     await Deno.writeTextFile(dir + "/index.html", "<h1>" + APP + "</h1>");
     // The usage check runs BEFORE `loadApp`, so the env a mount carries is part of the setup: without the
@@ -1725,11 +1843,11 @@ Deno.test("app_mcp: a broken tool declaration fails the START rather than vanish
   // is dropped: a rules app whose tools silently vanish is the mutant this guards, and a half-registered
   // surface is worse than a failed start.
   const noRun = await spawn(
-    '\nexport const tools = [{ name: "bump2", inputSchema: { type: "object" } }];\n',
+    '\n  { name: "bump2", inputSchema: { type: "object" } },',
   );
   assert(noRun.includes("has no run(args, state)"), noRun.slice(-500));
   const shadow = await spawn(
-    '\nexport const tools = [{ name: "send", run: () => ({ ok: true }) }];\n',
+    '\n  { name: "send", run: () => ({ ok: true }) },',
   );
   assert(shadow.includes("already exposes"), shadow.slice(-500));
 });
