@@ -274,8 +274,10 @@ export async function renew() {
     // a credential, then reported as success. Measured 2026-10-18: the page said ok, held an empty lease,
     // took the no-lease branch on its own re-entry, and never dialled again - a silent dead end that is
     // worse than a refusal, because nothing tells the person to reload. A plain-JS file, so no type caught it.
-    // THE STATUS TRAVELS WITH THE SENTENCE, because the caller above branches on WHICH refusal it was a
-    // credential (401/403 - go to the account) and which was anything else (stay and say so).
+    // THE STATUS TRAVELS WITH THE SENTENCE, because the caller above branches on WHICH answer it was: a 403 is
+    // the account cutting this phone off and leaves for the account page, a 401 is its session missing from the
+    // request and stays with the sign-in offered (`unrenewable` below), and anything else is not a refusal at
+    // all and stays with the sentence alone.
     if (!next.ok) {
       return { ok: false, why: next.failure.why, status: next.failure.status };
     }
@@ -363,7 +365,16 @@ export const capabilities = {
  *   NO_CREDENTIAL  no lease in this tab and no ticket on the address. Nothing is in flight and nothing will be,
  *                  so there is no answer to wait for either: this one leaves on a fact it already has.
  *   REFUSED        the account would not take this browser's credential - a claim of a spent or made-up ticket,
- *                  a renewal of an expired or revoked one (401/403). It leaves ON THAT ANSWER.
+ *                  or a renewal of one the account has CUT OFF (403: the phone was kicked, the machine is gone,
+ *                  no subscription, too many phones). It leaves ON THAT ANSWER.
+ *
+ * AND A RE-EXAMINATION OF THE THIRD WORD, because it held two different facts (2026-10-24, card
+ * t20261024-002409-03ed). A RENEWAL CAN BE REFUSED WITHOUT ANYTHING BEING WRONG WITH THE CREDENTIAL: the
+ * account answers 401 when its session was not on the request ("sign in in this browser once"), and that is a
+ * press of Connect, not a machine list. Leaving on THAT took Xiaohu off his machine on a phone and asked him
+ * to start again. So the page leaves for 403 and STAYS for 401 - where it says the account's own sentence and
+ * offers the sign-in - and `unrenewable` below is the whole of that decision, measured on production by
+ * `test/browser-test/lease_renewal_probe.ts`.
  *   NO_MACHINE     the credential is good and the relay took it; the relay then said the one thing it knows and
  *                  this page cannot work out for itself - no device is connected (`NO_DEVICE_CLOSE` in
  *                  `relay/protocol.ts`). It leaves ON THAT ANSWER, which arrives as a close on a socket this
@@ -463,15 +474,58 @@ export function leavingFor(status) {
 }
 
 /**
- * WHICH REFUSALS SEND A PERSON TO THE ACCOUNT, AND WHICH KEEP THE PAGE WHERE IT IS.
+ * WHICH ANSWERS ARE THE ACCOUNT SAYING NO - the account answered, and the answer was a refusal rather than a
+ * dropped network or a 500.
  *
- * 401 and 403 are the account saying it will not take this credential - expired, revoked, or a browser it does
- * not know - and NO renewal can fix any of them from here. Everything else (a fetch that threw, a 500, a
- * timeout) is a failure to ASK, and reporting that as a taken-away credential would be the page inventing the
- * one fact it must not: a network that dropped is not an account that said no.
+ * IT IS NOT THE QUESTION "SHOULD THE PAGE LEAVE", which is `unrenewable` below. This one is asked twice: to
+ * know that there IS a door worth offering (a network failure has none), and by the tests that pin the pair
+ * apart.
  */
 export function refusedByCredential(status) {
   return status === 401 || status === 403;
+}
+
+/**
+ * THE ONE REFUSAL THAT EARNS THE REDIRECT - and it is 403, which is the account refusing THIS PHONE.
+ *
+ * MEASURED ON PRODUCTION, 2026-10-24, at the moment of a forced renewal (`test/browser-test/lease_renewal_probe.ts`
+ * answers all four of these; the sentences are the account's own, `apps/loom-account/src/clients.ts`
+ * `renewClient`):
+ *
+ *   200                    a new lease, and the page does not move.
+ *   401 no_session         "renewing a client's lease needs the account's session in this browser: sign in in
+ *                          this browser once". THE REQUEST CARRIED NO SESSION. Nothing was refused - the
+ *                          account could not see who was asking - and ONE PRESS OF CONNECT REPAIRS IT. It used
+ *                          to leave the page too, which is Xiaohu's bug on a phone: the account page asked him
+ *                          to start again over a login that was never broken.
+ *   403 phone_revoked      "this client was kicked from the account: its lease runs out and is not renewed".
+ *   403 device_revoked     "the machine this client was given is not here any more".
+ *   403 not_entitled       the account has no subscription, so it renews no lease.
+ *   403 too_many_clients   eight live phones; kick one on the account page first.
+ *
+ * THE FOUR 403s SHARE ONE PROPERTY AND THAT IS WHY THEY MAY LEAVE: nothing a person does ON THIS PAGE changes
+ * any of them, and the account page is where each is fixed (kick a phone, bind the machine again, subscribe).
+ * A 401 is the opposite: the credential is intact, the repair is a sign-in, and the sign-in is a press a person
+ * can make on the page he is already looking at.
+ */
+export function unrenewable(status) {
+  return status === 403;
+}
+
+/**
+ * THE DOOR A REFUSAL THAT IS NOT FINAL IS OWED: where the sign-in that repairs it lives, and the words that say
+ * so. The address is `accountAddress`'s - the account's own origin out of the document, one path, and the
+ * machine out of a credential - so this cannot be aimed anywhere a redirect could not.
+ *
+ * `REFUSED` IS THE REASON WORD AND NOT A NEW ONE: the account page already draws that arrival, and it is the
+ * truth about a renewal the account would not take. A FOURTH WORD WOULD BE A FOURTH THING ITS DOCUMENT HAS TO
+ * LEARN (`apps/loom-account/src/page.ts` `ARRIVAL_REASONS`), for an arrival that is not a new case.
+ */
+export function repairDoor(device, accountOrigin) {
+  return {
+    href: accountAddress(REFUSED, device, accountOrigin),
+    label: "sign in to loom and connect again",
+  };
 }
 
 /**
@@ -607,22 +661,34 @@ export function startRemote() {
               startRemote();
               return;
             }
+            // A CREDENTIAL THE ACCOUNT HAS CUT OFF IS ONE OF THE THREE STATES AND IT LEAVES (403). Anything
+            // else KEEPS THE PAGE WHERE IT IS, and that includes the 401 that used to leave with it: the
+            // account could not see this browser's session, which a press of Connect repairs, and taking a
+            // person off his machine for that is the bug this line was (card t20261024-002409-03ed - see
+            // `unrenewable` above for all five answers, measured on production).
+            if (unrenewable(r.status)) {
+              leave(REFUSED);
+              return;
+            }
             // STOP FIRST, THEN SAY WHY. `client.stop()` drives the peer to `stopped`, and that branch
             // announces its own general sentence - so announcing first left the page saying
             // "the link to that machine dropped" instead of the reason the renewal gave (measured
             // 2026-10-18). Last writer wins, so the specific sentence has to be the last one.
-            // A REFUSED CREDENTIAL IS ONE OF THE THREE STATES, AND THE ACCOUNT JUST NAMED IT (401/403): this
-            // page's credential has expired or been revoked, nothing here can renew it, and a person is owed
-            // the machine list rather than a sentence and a dead page. Any OTHER failure - the account could
-            // not be reached, it answered 500 - is not that, and the page keeps its own sentence for it: a
-            // network that dropped must not be reported as a credential that was taken away.
-            if (refusedByCredential(r.status)) {
-              leave(REFUSED);
-              return;
-            }
+            //
+            // AND THE SENTENCE NOW ARRIVES WITH A DOOR WHEN THERE IS ONE (`repair`): a refusal that is not
+            // final is a state a person can act on in place, and a page that says nothing is a page that has
+            // only moved the dead end. A failure to ASK - the account could not be reached, it answered 500 -
+            // carries no door, because a network that dropped must not be reported as a credential that was
+            // taken away and there is nothing on the account page to press about it.
             saidWhy = true;
             if (client !== null && typeof client.stop === "function") client.stop();
-            announce({ ok: false, why: r.why });
+            announce({
+              ok: false,
+              why: r.why,
+              repair: refusedByCredential(r.status)
+                ? repairDoor(deviceHeld(), ACCOUNT_ORIGIN)
+                : null,
+            });
           });
         }
       },
