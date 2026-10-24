@@ -467,6 +467,15 @@ export function runPage(
      */
     open?: (id: string) => Record<string, unknown> | undefined;
     /**
+     * WHAT THE MACHINE REFUSES THE START WITH (card t20261024-181820-e632): a status and the TEXT body,
+     * exactly what loomd answers — 404 `no such session: <id>` for a stale row, 500 `cannot open ...`
+     * for one it cannot start, and — the OLDER MACHINE — the generic fallthrough 404, body `not found`.
+     * The page must say this body, not swallow it.
+     */
+    openRefused?: (id: string) => { status: number; body: string } | undefined;
+    /** The open request itself fails to answer: the wire, not the machine. The page says so too. */
+    openThrows?: (id: string) => string | undefined;
+    /**
      * WHAT `POST /apis/sessions` ANSWERS, when a test starts a session from the page. `{ok: true, id, held:
      * true}` is this machine; `{ok: true, id}` with NO `held` is an older one, and the difference is the
      * deploy-order fallback (`handOver`, client/conversation.js). Omitted, the page is answered as a machine
@@ -648,6 +657,9 @@ export function runPage(
     // THE COMPOSER'S ATTACHMENT CHIPS and its refusal line (a paste that was not attached).
     chips: new El(),
     composermsg: new El(),
+    // THE PANEL'S OWN LINE (in the drawer), which panelOpenSaid writes beside the composer's: a test that
+    // asserts a refusal was SAID reads both, because a phone shows only the composer's.
+    panelmsg: new El(),
     // THE WELCOME (shared/web_page_html.ts #welcome), which SHIPS HIDDEN and which the page script reveals on
     // the picker alone. Set here as the markup ships it -- a fake element does not parse HTML, so an attribute
     // the page reads at load has to be here or the test reads null where a browser reads "true".
@@ -945,6 +957,20 @@ export function runPage(
     if (openOf && init?.method === "POST") {
       const id = decodeURIComponent(openOf[1]);
       opens.push(id);
+      // THE WIRE FAILED: no answer at all, which the page must say rather than leave as a mute press.
+      const thrown = opts.openThrows?.(id);
+      if (thrown) return Promise.reject(new TypeError(thrown));
+      // THE MACHINE REFUSED: the status and the body are the machine's own, and text() is what the page
+      // reads first (panelOpen says the body before it tries any JSON).
+      const refused = opts.openRefused?.(id);
+      if (refused) {
+        return Promise.resolve({
+          status: refused.status,
+          ok: false,
+          text: () => Promise.resolve(refused.body),
+          json: () => Promise.reject(new SyntaxError("Unexpected token in JSON")),
+        });
+      }
       return Promise.resolve({
         status: 200,
         ok: true,

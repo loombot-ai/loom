@@ -1732,6 +1732,25 @@ function panelRedrawRow(id) {
   panelShow(panelRowsSeen, panelCurrentSeen, changed);
 }
 /**
+ * A START THAT WAS REFUSED, SAID WHERE A PERSON IS LOOKING (card t20261024-181820-e632).
+ *
+ * `panelOpen`'s answer is the row the press was promised, and a machine that answers with anything else —
+ * a route the running loomd does not have, a session it cannot start, a wire that failed — used to leave
+ * the row where the press found it: pressed, boxed, and mute. The machine's words go into BOTH slots
+ * `panelMsgDoor` writes, TEXT ONLY (no door here — the machine's sentence is the whole of it): the
+ * composer's line, which is the slot a phone has on screen (`#panelmsg` is inside the drawer, shut), and
+ * the panel's line, which is the record that survives the conversation's next word.
+ */
+function panelOpenSaid(id, text) {
+  var row = null;
+  for (var i = 0; i < panelRowsSeen.length; i++) {
+    if (panelRowsSeen[i].id === id) row = panelRowsSeen[i];
+  }
+  var said = "could not start" + (row && row.title ? " " + row.title : "") + ": " + text;
+  drawDoor(document.getElementById("panelmsg"), said, null, "err");
+  drawDoor(document.getElementById("composermsg"), said, null, "");
+}
+/**
  * A ROW THAT SAID IT WAS `closed` IS STARTED BY A SWITCH (card t20261024-035214-0959).
  *
  * `POST /a/<id>/open` IS THE SERVER'S HALF: `registry.open()`, the same call a press on a row reaches
@@ -1755,6 +1774,15 @@ function panelRedrawRow(id) {
  * CALLED FROM `switchTo` AND NOWHERE ELSE. A press that loads a document needs none of this — the server
  * starts the session as it serves the page — and a row this page has never seen is not the page's to
  * start: the socket the switch opens asks `/a/<id>/ws`, which opens it too.
+ *
+ * THE REFUSAL IS SAID (card t20261024-181820-e632), never swallowed: a machine that answers anything but
+ * the row — a route it does not have, a session it cannot start, a wire that fails — is spoken where the
+ * person reads (`panelOpenSaid`), and the row goes back to what the machine last said it is. The one
+ * sentence the page writes itself is the 404 the machine did not spell: an OLDER loomd answers the bare
+ * word `not found` (the old fallthrough, loomd/routes.ts) where the route's own 404 says
+ * `no such session: <id>`. The page and the machine deploy in two acts — the bundle at the edge, the
+ * daemon a process somebody started and restarts when they please — so a machine older than this page is
+ * a PERMANENT world to speak into, and that sentence actuates: update loomd on the machine.
  */
 export async function panelOpen(id) {
   if (!id || id === "new" || panelOpening === id) return;
@@ -1768,22 +1796,49 @@ export async function panelOpen(id) {
   panelOpening = id;
   panelRedrawRow(id);
   var row = null;
+  var said = "";
   try {
     var res = await authedFetch("/a/" + encodeURIComponent(id) + "/open", { method: "POST" });
-    // A 401 THAT COULD NOT BE RENEWED IS THE PAGE ON ITS WAY TO THE DOOR: there is no body to read, and the
-    // row keeps whatever the last read said.
+    // A 401 THAT COULD NOT BE RENEWED IS THE PAGE ON ITS WAY TO THE DOOR: there is no body to read, the row
+    // keeps whatever the last read said, and the page says nothing — it is leaving.
     if (res !== null) {
-      var got = await res.json().catch(function () {
-        return null;
-      });
-      if (got && got.ok && got.row && got.row.id === id) row = got.row;
+      if (!res.ok) {
+        // THE MACHINE'S OWN WORDS: every refusal this route answers is a TEXT body that names itself
+        // (loomd/routes.ts — "no such session", "cannot open", the 403 name and origin refusals). The body
+        // is the sentence; the page adds none of its own but the one case the body cannot name.
+        said = (await res.text().catch(function () {
+          return "";
+        })).replace(/\s+/g, " ").trim();
+        // **A 404 THE MACHINE DID NOT SPELL IS AN OLDER MACHINE.** A loomd without this route falls through
+        // to the generic 404, whose body is the bare word `not found`; the route's own 404 says
+        // `no such session: <id>` (loomd/routes.ts). The status code cannot tell the two apart; the body can.
+        if (res.status === 404 && said === "not found") {
+          said =
+            "this machine answered 'not found' for the start route — it is running an older loomd; " +
+            "update loomd on the machine (restart it) and press again";
+        }
+      } else {
+        var got = await res.json().catch(function () {
+          return null;
+        });
+        if (got && got.ok && got.row && got.row.id === id) row = got.row;
+        else said = "the machine answered the start without this session's row";
+      }
     }
-  } catch { /* NO ANSWER AT ALL: THE ROW GOES BACK TO SAYING WHAT THE PAGE KNOWS, BELOW */ }
+  } catch (e) {
+    // NO ANSWER AT ALL: the wire failed — the machine is gone, the tunnel is down, the request died. What
+    // the page knows is that nothing started, and it says so instead of leaving the press mute.
+    said = "the machine could not be reached" + (e && e.message ? " (" + e.message + ")" : "");
+  }
   // THE ROW THAT CLEARED IT FIRST WINS: a frame or a read may have arrived while this was in flight, and
   // it has already drawn the truth — so this redraws nothing.
   if (panelOpening !== id) return;
   panelOpening = null;
   if (row) panelApplyFrame([row], null);
+  // A REFUSAL IS SAID, NEVER SWALLOWED (card t20261024-181820-e632): the row goes back to what the machine
+  // last said it is — true — and the sentence goes where a person reads. The difference between "pressed
+  // and nothing happened" and an answer.
+  else if (said) panelOpenSaid(id, said);
   panelRedrawRow(id);
 }
 /**
