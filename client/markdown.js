@@ -449,6 +449,21 @@ function inlineInto(el, nodes) {
       shownUrl(shownNow[n.href]).then(function (u) {
         pic.src = u;
       });
+      // **A PICTURE WHOSE BYTES DID NOT COME IS SAID, NOT LEFT AS A BROKEN GLYPH** (2026-10-24, card
+      // t20261023-235935-762c). `platform.relay.js` `assetUrl` answers `data:,` when the machine's bytes could
+      // not be fetched, and that is deliberate: it makes this <img> fire `error` so that the caller draws the
+      // sentence. This renderer had NO such handler, so a reply's picture that failed over the relay was an
+      // empty box with a question mark in it - the one thing a person cannot read.
+      pic.onerror = function () {
+        var note = document.createElement("span");
+        note.className = "picgone";
+        note.appendChild(
+          document.createTextNode(
+            "(a picture here is not shown: it could not be fetched from the machine)",
+          ),
+        );
+        if (pic.parentNode) pic.parentNode.replaceChild(note, pic);
+      };
       pic.alt = altText(n.children);
       el.appendChild(pic);
       continue;

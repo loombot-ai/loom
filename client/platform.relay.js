@@ -1070,13 +1070,25 @@ export function sessionAddress(id) {
  * /a/<id>/upload and an app it serves at /a/<id>/app/<name>/ are all spelled /s/<id>/... here. This puts
  * the prefix back, and it is THE ONE PLACE that knows which paths belong to the machine.
  */
-function machinePath(path) {
+export function machinePath(path) {
   // **ANY SESSION'S ADDRESS, NOT ONLY THIS PAGE'S** (2026-10-22, card t20261022-043219-09eb). The rule used to
   // be "rewrite the page's own session", which is every path a SESSION page asks for — but the picker uploads a
   // picture under the row it has just made, and that row is not the page it is standing on: the request would
   // have gone down the tunnel still spelled `/s/<id>/upload`, which is an address loomd does not have.
-  const mine = /^\/s\/([^/]+)(\/.*)?$/.exec(path);
-  if (mine === null) return path;
+  //
+  // **AND THE EDGE'S DEVICE PREFIX COMES OFF FIRST** (2026-10-24, card t20261023-235935-762c). The relay client
+  // is served under `/d/<device>`, and `contentBase()` is `location.pathname`, so every address this page builds
+  // from it — a picture's `/shown/<key>`, an upload, an app frame — begins with that pair. It was sent down the
+  // tunnel still spelled `/d/<device>/s/<id>/shown/<key>`, which is not an address loomd has, so the fetch
+  // failed and a picture became a broken glyph. THIS is the one place that knows which paths belong to the
+  // MACHINE (the comment above says so), so the prefix comes off here rather than at each of the three callers.
+  //
+  // The `?? "/"` is not decoration: `/d/<device>` with nothing after it is the client's root, and the machine's
+  // own spelling of that root is `/`.
+  const onMachine = /^\/d\/[^/]+(\/.*)?$/.exec(path);
+  const from = onMachine === null ? path : (onMachine[1] ?? "/");
+  const mine = /^\/s\/([^/]+)(\/.*)?$/.exec(from);
+  if (mine === null) return from;
   return "/a/" + mine[1] + (mine[2] ?? "");
 }
 

@@ -839,12 +839,14 @@ function renderItem(it) {
       // AND IF THE BYTES ARE GONE ANYWAY, SAY IT. `readSnapshot` answers 404 for a key it cannot read, and
       // that 404 is the one thing this change makes possible: the bytes used to BE the frame. A broken
       // image icon with no explanation is what this replaces.
+      // THE PARENT IS ASKED FOR, NOT ASSUMED (2026-10-24, card t20261023-235935-762c). This used to call
+      // `inner.replaceChild`, which THROWS when the <img> is not a direct child - a tool-result picture is
+      // wrapped in its thumbnail - and the `catch` below then swallowed the throw, so the sentence this handler
+      // exists to draw never appeared and the picture stayed a broken glyph. The one case that matters is the
+      // node still being in the document, so that is what is checked.
       img.onerror = function () {
-        try {
-          inner.replaceChild(goneNote("it is no longer on this machine"), img);
-        } catch (_) {
-          // A re-render already replaced this node; the item's own note is the current one.
-        }
+        var note = goneNote("it is no longer on this machine");
+        if (img.parentNode) img.parentNode.replaceChild(note, img);
       };
       // A TOOL-RESULT image FOLDS to a thumbnail and expands on click (Xiaohu, 2026-09-25): it is what the
       // agent saw, kept for the audit trail, but a debugging turn with ten screenshots must not drown the

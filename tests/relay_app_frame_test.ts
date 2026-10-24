@@ -23,6 +23,7 @@ const SESSION = "20261002T033536";
 async function platform(): Promise<{
   appFrameAddress: (path: string) => string | null;
   carriedPath: (path: string) => string | null;
+  machinePath: (path: string) => string;
 }> {
   const g = globalThis as unknown as Record<string, unknown>;
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
@@ -47,8 +48,41 @@ async function platform(): Promise<{
   return await import("../client/platform.relay.js") as unknown as {
     appFrameAddress: (path: string) => string | null;
     carriedPath: (path: string) => string | null;
+    machinePath: (path: string) => string;
   };
 }
+
+/**
+ * **THE EDGE'S DEVICE PREFIX IS THE PAGE'S, NOT THE MACHINE'S** (2026-10-24, card t20261023-235935-762c).
+ *
+ * `contentBase()` is `location.pathname`, and under the relay client that is `/d/<device>/s/<id>`, so every
+ * address this page builds from it begins with the device pair. It went down the tunnel still spelled
+ * `/d/<device>/s/<id>/shown/<key>`, which is not an address loomd has: the fetch failed, `assetUrl` answered
+ * `data:,`, and a picture became a broken glyph. The machine's own home was untouched, because there `assetUrl`
+ * is the identity function.
+ *
+ * WHY THE TESTS ABOVE DID NOT CATCH IT: `platform()` stubs `location.pathname` to the MACHINE's spelling,
+ * `/s/<session>`, so nothing in this file had ever passed a `/d/<device>` path through. This one does, for
+ * every caller there is, and then holds the machine's own spelling still.
+ */
+Deno.test("the machine never sees the edge's device prefix: a shown picture, an upload, an api path, the root", async () => {
+  const { machinePath } = await platform();
+  assertEquals(
+    machinePath("/d/" + DEVICE + "/s/" + SESSION + "/shown/abc.png"),
+    "/a/" + SESSION + "/shown/abc.png",
+    "the picture a block names, which is the one this card is about",
+  );
+  assertEquals(
+    machinePath("/d/" + DEVICE + "/s/" + SESSION + "/upload/x"),
+    "/a/" + SESSION + "/upload/x",
+    "an upload from the picker, which is the case t20261022-043219-09eb added",
+  );
+  assertEquals(machinePath("/d/" + DEVICE + "/apis/sessions"), "/apis/sessions", "an API path");
+  assertEquals(machinePath("/d/" + DEVICE), "/", "the client's root, which the machine spells /");
+  // AND ON THE MACHINE'S OWN HOME NOTHING MOVES, which is the half a regression here would quietly break.
+  assertEquals(machinePath("/s/" + SESSION + "/shown/abc.png"), "/a/" + SESSION + "/shown/abc.png");
+  assertEquals(machinePath("/apis/provider"), "/apis/provider");
+});
 
 Deno.test("an app page's address carries the device, and the machine's own path after it", async () => {
   const { appFrameAddress } = await platform();
