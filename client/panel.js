@@ -1282,6 +1282,17 @@ var panelTurn = null;
 export function setPanelTurn(t) {
   panelTurn = t;
 }
+// THE PAGE'S OWN SESSION SWITCH, LENT BACK THE SAME WAY (card t20261024-110104-aa28). `switchTo` lives in
+// the conversation module, and panel.js cannot import it - the import runs the other way - but the sheet's
+// close on a settings PLACE has to make the exact move pressing a row makes: address, socket and log, in
+// this document, with no load. The conversation page lends it at load (`setSessionGo(switchTo)`), beside
+// the turn it already lends here; a page that has not registered one (a page with no conversation module
+// behind it) leaves it null, and the close falls back to the app's own address. A SETTER rather than an
+// exported binding, for the same reason `setPanelTurn` is one.
+var sessionGo = null;
+export function setSessionGo(fn) {
+  sessionGo = fn;
+}
 /**
  * THE MENUS, AND THERE IS ONE OPEN AT A TIME -- ONE PLACE THAT SAYS SO (card t20261021-063446-f637).
  *
@@ -3411,6 +3422,23 @@ function settingsViewClose() {
     // WHERE THAT ADDRESS IS DIFFERS BY HOME AND NOWHERE ELSE DOES (`client/platform.js` / `platform.relay.js`
     // `appAddress`): the machine's app is at `/`, the edge's is the one document at `/client/` under the device
     // this page was served for.
+    // AND THE PLACE CLOSES ONTO THE CONVERSATION THE PAGE CAN NAME (card t20261024-110104-aa28, the machine's
+    // picker question). `appAddress` on this home is `/` - which since `4a428cc` is the PICKER - so this
+    // close pushed a person who closed settings onto the picker, and the card names it as a defect of its
+    // own. What the page CAN name is the TOP ROW of the list: the session the person most recently had
+    // (`panelPlace` puts the newest first, and PANEL_BOOT wrote the rows in before this page ran), and
+    // `sessionGo` - the switch the conversation page lent at load - is the exact move pressing that row
+    // makes, address and socket and log, with no document load. A machine with no session has no
+    // conversation to return to, and a page whose conversation module never registered a switch falls back
+    // to the app's own address below; on the edge the same two answers hold, with the app's address under
+    // the device. The browser numbers are in the card's evidence: close on /settings landed on /a/<id> with
+    // the welcome hidden and the transcript on screen, where the old close landed on / with the welcome up.
+    settingsShut();
+    var recent = panelRowsSeen.length ? platform.sessionAddress(panelRowsSeen[0].id) : "";
+    if (recent && sessionGo) {
+      sessionGo(panelRowsSeen[0].id);
+      return;
+    }
     history.pushState(null, "", platform.appAddress(deviceMount()));
     settingsShut();
     return;
