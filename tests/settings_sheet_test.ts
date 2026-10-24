@@ -181,6 +181,11 @@ function rig(startHash: string, startPath = "/client/") {
       "setInterval",
       "localStorage",
       "addEventListener",
+      // A PAGE MOVES ITS OWN ADDRESS WITH `history.pushState` (2026-10-24), because closing the settings view
+      // changes the address WITHOUT loading a document - which is the whole point: a load resets the scroll and
+      // redraws the controls. The rig has to model that, and modelling it is what lets this file assert that the
+      // address moved and nothing reloaded. `pushState` must NOT fire an event; the browser does not.
+      "history",
       PANEL,
     );
     make2(
@@ -199,6 +204,22 @@ function rig(startHash: string, startPath = "/client/") {
       { getItem: () => null, setItem: () => {}, removeItem: () => {} },
       (name: string, fn: () => void) => {
         (onWindow[name] ??= []).push(fn);
+      },
+      // THE ADDRESS FOLLOWS A `pushState`, AS IT DOES IN A BROWSER, and no document is loaded: `where` is the
+      // one object the page reads as `location`, so this is the whole of "the address moved".
+      {
+        length: 2,
+        pushState: (_s: unknown, _t: string, url?: string) => {
+          if (!url) return;
+          where.href = url;
+          where.pathname = url.split("?")[0].split("#")[0];
+        },
+        replaceState: (_s: unknown, _t: string, url?: string) => {
+          if (!url) return;
+          where.href = url;
+          where.pathname = url.split("?")[0].split("#")[0];
+        },
+        back: () => {},
       },
     );
   };

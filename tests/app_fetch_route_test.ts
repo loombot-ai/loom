@@ -4,7 +4,7 @@ import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, authedFetch, authedSocket, opened } from "./authed.ts";
-import { scratchDir } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * **AN APP'S DATA IS ONE `fetch`, AND THIS IS THE SEAM** (card t20261024-022904-fb60).
@@ -228,3 +228,5 @@ Deno.test("`__event` cannot be registered as a file, so it can never be shadowed
     return Promise.resolve();
   });
 });
+
+removeScratchAtEnd();
