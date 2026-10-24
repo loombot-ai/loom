@@ -224,11 +224,21 @@ instead of following the last action: a `select` reaches whoever is connected at
 replayed, so a task pointed at while the human had another app in the panel used to open on nobody's screen.
 The fact now lives in the app's state and travels BOTH ways:
 
-    await workers.board.send({ action: "select", data: { id } })   // the agent points — opens it AND remembers it
-    await workers.board.send({ action: "refresh" })                // the agent moved a RECORD: every page re-draws
-                                                                   // a fresh read, with NO version bump
-    a click on a row in the page                                   // the human's own choice: sends `showing`
-    (await workers.board.state()).data                             // ...and `showing` is what the app remembers
+    await workers.board.select({ id })      // the agent points — checked against the board, opens it AND remembers it
+    await workers.board.refresh()           // the agent moved a RECORD: every page re-draws a fresh read, NO version bump
+    a click on a row in the page            // the human's own choice: sends `showing`
+    (await workers.board.state()).data      // ...and `showing` is what the app remembers
+
+*** THE AGENT'S DOOR IS THE APP'S OWN TOOLS, AND AN ILLEGAL CALL IS THE TOOL'S ERROR (1aeb; card
+t20261024-183002-8072, audit 097b). *** `rules.ts` declares `select({id})` and `refresh()` as the app's own
+mcp tools (`AppTool[]`, the way example-ttt declares `move`), registered beside the three GENERIC tools every
+app_mcp surface carries — `send`, `state`, `publish`, which is the whole surface an app that declares NO
+tools is left with. A tool's run goes through the same `readBoard`/`remember` the page's own `showing` fold
+takes — one rules module, two audiences — and the answer is the TOOL RESULT: an id the board does not hold
+is `select`'s error, naming the ids the last read held, and NOTHING moves (no fold, no frame, no parts
+broadcast, no notification); a board that cannot be re-read is `refresh`'s error, and the pages keep the
+read they have. The generic `send` stays on the surface and is NOT the door: its answer ("sent select to
+the app; rules.action folded it into state") is written before anyone asks what the fold did.
 
 *** AND `refresh` IS NOT `publish`, WHICH IS THE ONE MISTAKE THAT COSTS A READER THEIR SCREEN (Xiaohu, 2026-10-20,
 with a screenshot: "task 更新后看板会空掉，我必须点击刷新按钮才能重新显示"). *** `publish({})` RE-REGISTERS the app —
@@ -238,14 +248,16 @@ moment it loads, nobody can answer in that window, and THE BOARD STAYS EMPTY UNT
 `publish` when the app's BYTES change (a UI edit) and `refresh` when a RECORD does; only one of them is a code
 change, and only a code change has any business reloading the page.
 
-**THE PAGE HAS NO SOCKET, AND BOTH OF THOSE `send`s REACH IT AS A RE-READ** (card t20261024-022904-fb60).
+**THE PAGE HAS NO SOCKET, AND BOTH OF THOSE REACH IT AS A RE-READ** (card t20261024-022904-fb60).
 The page asks its own app one question at a time — `POST __event` under its own address — and the answer is
-the frame it draws. So `select` is not a frame the page receives: the app folds it into STATE
-(`rules.action` -> `remember`), loomd tells the panel the app said something, the panel posts one message
-into the frame, and the page reads again — the same `board` frame, now carrying the new `showing`. `refresh`
-is the same shape, and it is why neither of them is a code change. One consequence to know rather than
-discover: an id that is NOT on the board is refused by the app before any page sees it, so there is no
-"no such task" sentence on the page for it — the card a person was reading simply stays.
+the frame it draws. So `select` is not a frame the page receives: the tool folds it into STATE
+(`remember` — the same fold a page's own `showing` takes), loomd tells the panel the app said something, the
+panel posts one message into the frame, and the page reads again — the same `board` frame, now carrying the
+new `showing`. `refresh` is the same shape, and it is why neither of them is a code change. One consequence
+to know rather than discover: an id that is NOT on the board is `select`'s ERROR, said to the agent that
+made the call and to nobody else — nothing is applied, nothing is pushed, and the card a person was reading
+simply stays. The page still says `no task <id> on the board that was last read` for its OWN paths (a link
+in a record, a pasted address, a Back): two audiences, two channels.
 
 Every `board` frame carries `showing` beside the ROWS, which is the whole of how a page that connects
 LATE, reloads, or is swapped back into the panel opens the same task rather than the list. A selection that
@@ -270,9 +282,9 @@ opened:
   a click, an agent `select` or a pasted address pointed — not a census of what each page is drawing, and
   both of its jobs still hold: a page connecting late opens it, and `state()` tells the agent where the
   human was last taken. Any page that reloads, reconnects or hits Refresh syncs to it;
-- **the two directions are deliberately different.** The AGENT's `select` reaches every page, because that
-  is what `send` MEANS — "put this in front of whoever is there" — and it is the agent's act, not a
-  reader's; a `refresh` re-reads the board for all of them for the same reason. A reader's click is the
+- **the two directions are deliberately different.** The AGENT's `select` reaches every page, because
+  pointing the page at a task is the agent's act, not a reader's — the tool folds it and every page
+  follows; a `refresh` re-reads the board for all of them for the same reason. A reader's click is the
   reader's;
 - **the honest cost**: two pages can show two tasks while the state names one. The FILE VIEWER answers the
   same question the other way, and the difference is what each app IS: there, the file on show is the
@@ -323,10 +335,11 @@ item, which loaded the app in its own browser tab, was deleted on 2026-10-24 (ca
 and nothing replaced it, so the value stays text, to read and to copy.
 
 **To put the person in front of one task**, point the page at it:
-`await workers.board.send({ action: "select", data: { id: "<the task id>" } })`. The detail opens as a click on
-the row would, nothing reaches the agent, and the app REMEMBERS it — so a page that is not connected right
-now opens the same task when it arrives. An id the last read does not hold is said on the page and leaves
-the view where it was; Refresh first if the task was created after the page last read the board.
+`await workers.board.select({ id: "<the task id>" })`. The detail opens as a click on the row would — the
+fold is the same `remember` the click takes — and the call replies `showing <id> — <title>`: the app
+REMEMBERS it, so a page that is not connected right now opens the same task when it arrives. An id the
+board does not hold is the call's ERROR, naming the ids the last read held, and nothing moves: read the
+ids, pick again, call once more in the same turn.
 
 **The same card can be HANDED OVER as a URL**, which is the only move for a person who is not looking at the
 panel: the page's own address takes `?id=<task id>` (`#<task id>` is read too), so

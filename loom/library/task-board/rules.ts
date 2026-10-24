@@ -21,8 +21,8 @@
  * The records themselves are read-only here: no event changes one, and `board/` is still their only
  * store. What travels as well is a SELECTION, because it is the one fact only the two ends have:
  *
- *     the agent   `send({action: \"select\", data: {id}})`  → opens the task in every page, AND is
- *                                                          folded here by `action()`
+ *     the agent   `workers.board.select({id})`            → the DECLARED tool (`tools` below): checked
+ *                                                          against the board, folded here by `remember()`
  *     the human   a click on a row                        → the page sends `showing`, folded here
  *     a page that connects, reloads or refreshes          → `board` carries `showing` back to it
  *
@@ -30,6 +30,20 @@
  * is connected at that instant and is NEVER REPLAYED. Four `select`s in one afternoon opened a task on
  * nobody's screen, because the panel happened to be showing another app at the time. STATE is what a late
  * page can be given; an action is not.
+ *
+ * ## The agent's door is the app's OWN tools (1aeb): `select` and `refresh` are declared, not sent
+ *
+ * An app IS an MCP server, and its verbs are its own tools: `tools` at the foot of this file declares
+ * `select({id})` and `refresh()` as `AppTool[]`, and `app_mcp.ts` registers them beside the three GENERIC
+ * tools every app_mcp surface carries (`send`, `state`, `publish` — the whole surface an app that
+ * declares NO tools is left with). A tool's run goes through the same `readBoard`/`remember` a page's
+ * `showing` event folds through — one rules module, two audiences — and its answer is the TOOL RESULT:
+ * an id the board does not hold is `select`'s error, naming the ids the last read held, and NOTHING
+ * moves — no fold, no frame, no parts broadcast, no notification; a board that cannot be re-read is
+ * `refresh`'s error, and the pages keep the read they have. The generic `send` stays on the surface and
+ * is not the board's door (`action()` below is what it finds): its answer is written before anyone asks
+ * what the fold did, which is the two-audience lie an error result replaces (card t20261024-183002-8072,
+ * audit 097b).
  *
  * ## A second page is a second READER, not a stale copy of the first
  *
@@ -341,18 +355,30 @@ interface Handled {
 }
 
 /**
+ * THE MEMBERSHIP ANSWER, ON A READ — does this read hold the id. ONE function, because two audiences ask
+ * it: the page's `showing` fold (through `onTheBoard` below) and the agent's `select` tool, which refuses
+ * with the ids around the miss. A second copy of this line would be the second thing that can drift from
+ * `remember`.
+ */
+export function holdsId(records: unknown[], id: string): boolean {
+  return records.some((record) => (record as { id?: unknown }).id === id);
+}
+
+/**
  * IS THAT ID A TASK ON THE BOARD? The app remembers what it can point at, and an id that names nothing
  * would be remembered as a task nobody can see — the page would say "no task", and the next page to
  * connect would be pointed at it all over again.
  *
  * A board that cannot be READ is not a reason to forget a selection: the id is taken at its word, and the
- * next read is what says whether it is still there. (`readBoard` is a folder read — 6ms for this repo's
- * 108 records — once per click or select, beside a render that repaints the whole list.)
+ * next read is what says whether it is still there. (The `select` TOOL answers an unreadable board the
+ * other way — its own error, checking nothing — because an agent can re-read and call again; a click
+ * cannot.) (`readBoard` is a folder read — 6ms for this repo's 108 records — once per click or select,
+ * beside a render that repaints the whole list.)
  */
 function onTheBoard(id: unknown, dir: string): string | null {
   if (typeof id !== "string" || !id) return null;
   try {
-    return readBoard(dir).some((r) => (r as { id?: unknown }).id === id) ? id : null;
+    return holdsId(readBoard(dir), id) ? id : null;
   } catch {
     return id;
   }
@@ -448,12 +474,14 @@ export function event(name: string, data: Rec = {}, state: BoardState = initial)
 }
 
 /**
- * THE AGENT POINTING THE PAGE AT ONE TASK — `send({action: "select", data: {id}})`, folded into state.
- *
- * The action itself has already gone to every connected page; that is what `send` means. This is the half
- * that makes it STICK: the app remembers the selection, so the page that connects five minutes later opens
- * the same task instead of the list. Claiming a task and moving it between states stay with the agent
- * (`tasks.ts`), and no record is written here.
+ * THE GENERIC SEND'S FOLD — what `workers.board.send({action, data})` finds. The agent's DOOR is the
+ * declared `select`/`refresh` tools at the foot of this file, where an illegal call is the tool's error;
+ * `send` is one of the three GENERIC tools every app_mcp surface carries, it stays, and it is not the
+ * documented door (example-ttt's OPPONENT.md: it is NOT your door). The action itself has already gone to
+ * every connected page when this runs; this is the half that makes a select STICK: the app remembers the
+ * selection, so the page that connects five minutes later opens the same task instead of the list.
+ * Claiming a task and moving it between states stay with the agent (`tasks.ts`), and no record is written
+ * here.
  */
 export function action(name: string, data: Rec = {}, state: BoardState = initial): Handled | void {
   // *** A DATA CHANGE IS NOT A CODE CHANGE, AND THIS IS WHERE THAT DISTINCTION IS PAID. ***
@@ -485,3 +513,139 @@ export function action(name: string, data: Rec = {}, state: BoardState = initial
   // the task already open moves nothing (`remember` gives the same object back).
   return { state: next, parts: next === state ? [] : [SHOWN, CARD] };
 }
+
+// ── the agent's door: the app's OWN tools (1aeb; card t20261024-183002-8072, audit 097b) ─────────────
+
+// The board failed the app-is-mcp principle in exactly the way it is written to fail it: `select` and
+// `refresh` — the two verbs an agent actually has against the page — had NO declaration, so they rode the
+// generic `send`, whose answer ("sent select to the app; rules.action folded it into state") is written
+// before anyone asks what the fold did. An unknown id answered success while the fold silently nulled the
+// selection and the reason was said only on the page; a fold that threw answered the same success. The
+// references are example-ttt's `move` (the shape below is its shape, at 1aeb) and example's `verdict`.
+
+/** A REFUSED CALL. The reason is the tool's MCP error text, and nothing else in the process moves. */
+export interface ToolRefusal {
+  ok: false;
+  error: string;
+}
+
+/** A legal call: `handled` is adopted, persisted and broadcast by `app_mcp.ts`, then the call is answered. */
+export interface ToolAnswer {
+  ok: true;
+  /** What the agent reads back: what is now showing, or what a re-read counted. */
+  text?: string;
+  /** The fold — the SAME `remember` a page's `showing` event takes, so the two audiences cannot drift. */
+  handled?: Handled;
+}
+
+export type ToolOutcome = ToolAnswer | ToolRefusal;
+
+export interface AppTool {
+  name: string;
+  description: string;
+  /** JSON Schema, listed verbatim — this is how the agent learns what the tool takes. */
+  inputSchema: Rec;
+  /**
+   * The third parameter is the BOARD DIR, defaulted to this process's `--board`: `app_mcp.ts` calls
+   * `run(args, state)`, and a test drives the same run against a board of its own — the convention
+   * `boardFrame`, `remember`, `event` and `action` already follow.
+   */
+  run(args: Rec, s: BoardState, dir?: string): ToolOutcome;
+}
+
+export const tools: AppTool[] = [
+  {
+    name: "select",
+    description: [
+      "Point every page of this board at one task, and the app REMEMBERS it — a page that connects later",
+      "opens the same task instead of the list. The id is checked against the board on disk, through the",
+      "same read a page's own click folds through; an id the board does not hold is THIS CALL'S error,",
+      "naming the ids the last read held, and nothing moves — no fold, no frame, no page is told. Read the",
+      "ids, pick again, call select once more in the same turn.",
+    ].join(" "),
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: {
+          type: "string",
+          description:
+            'The task id to open, exactly as a record carries it, e.g. "t20261024-183002-8072".',
+        },
+      },
+      required: ["id"],
+    },
+    run(args, s, dir = BOARD) {
+      if (typeof args.id !== "string" || !args.id) {
+        return {
+          ok: false,
+          error: 'select takes the id of a task on this board: { "id": "<task id>" }',
+        };
+      }
+      const id = args.id;
+      // ONE READ, and it answers three things: membership, the ids a refusal names, and the title an
+      // adoption quotes. It is the same `readBoard` the page reads through — no second copy of the
+      // record format, and nothing cached that could disagree with the disk.
+      let records: unknown[];
+      try {
+        records = readBoard(dir);
+      } catch (e) {
+        return {
+          ok: false,
+          error: "the board at " + dir + " could not be read, so no id can be checked: " +
+            (e instanceof Error ? e.message : String(e)),
+        };
+      }
+      if (!holdsId(records, id)) {
+        const ids = records.map((r) => String((r as Rec).id ?? "")).filter((x) => x !== "");
+        return {
+          ok: false,
+          error: "no task " + JSON.stringify(id) + " on the board — the ids the last read held (" +
+            ids.length + "): " + (ids.length ? ids.join(", ") : "(none)"),
+        };
+      }
+      // THE FOLD IS THE PAGE'S OWN: `remember` is what a click's `showing` event folds through, so the
+      // two audiences cannot disagree about what is showing. A select of the task already showing comes
+      // back as the same object and names no parts — the same answer a click on the open card gives.
+      const next = remember(id, s, dir);
+      const rec = records.find((r) => (r as Rec).id === id) as Rec;
+      const title = typeof rec.title === "string" ? rec.title : "";
+      return {
+        ok: true,
+        text: "showing " + id + (title ? " — " + title : "") +
+          (next === s ? " (it was already showing)" : ""),
+        handled: { state: next, parts: next === s ? [] : [SHOWN, CARD] },
+      };
+    },
+  },
+  {
+    name: "refresh",
+    description: [
+      "Re-read the board from disk and hand every open page the fresh list — call this after you moved a",
+      "record (claim, update, release, create): the records live on disk and the app learns of a write",
+      "only when it is told. THIS IS NOT publish: publish re-registers the app, bumps the version and",
+      "reloads every panel, which mints a fresh player credential and can leave a board EMPTY until the",
+      "human presses refresh; refresh changes no version and reloads no page. A board that cannot be",
+      "re-read is THIS CALL'S error, and the pages keep the read they have.",
+    ].join(" "),
+    inputSchema: { type: "object", properties: {} },
+    run(_args, s, dir = BOARD) {
+      const frame = boardFrame(dir, s.showing);
+      // A READ THAT THREW IS THE TOOL'S ERROR, NOT A SUCCESSFUL PUSH OF AN ERROR FRAME: a page can be
+      // HANDED an error frame and draws it, but an agent that called refresh must be told the re-read
+      // failed — the old send-shaped door answered "sent refresh to the app" while the fold threw.
+      if (frame.error) {
+        return {
+          ok: false,
+          error: "the board could not be re-read, so no page was handed a new frame: " +
+            frame.error,
+        };
+      }
+      return {
+        ok: true,
+        text: String(frame.records.length) + " tasks on the board, read at " + frame.at +
+          " — every page re-draws this; no version bump, no reload.",
+        handled: { actions: [{ action: "board", data: frame }], parts: [LIST] },
+      };
+    },
+  },
+];
