@@ -26,7 +26,7 @@ never comes. Not a refusal, not an error: silence, which reads as a broken page.
 **AND NOTHING TYPE-CHECKS IT FOR YOU.** `app_mcp.ts` loads your module through `as Partial<AppRules>` — a cast — so an
 `async` method typechecks perfectly where it stands and `deno check` says nothing. There is no type-level guard behind
 this rule: the whole defence is keeping every rule synchronous, which is why this paragraph is here rather than in a type.
-`rules.ts` is optional in exactly one way: an app with NOTHING on its socket to decide — every behaviour
+`rules.ts` is optional in exactly one way: an app with NOTHING its page sends that needs deciding — every behaviour
 is arithmetic in the page — leaves it out and is a **static app** (below). Absent rules mean every browser
 event is REFUSED, never that every event becomes your decision.
 
@@ -51,9 +51,11 @@ HTTP surface of its own for a page to `fetch` from, so a page that wants data as
 measured over the channel is a file up to 2 MiB. Nothing larger has ever been sent, so nothing larger should be
 assumed.
 
-**What you do NOT need, and could not get:** loomd's port, the workspace id, a credential file, a URL. The
+**What you do NOT need to assemble:** loomd's port, the workspace id, a credential file, a URL. The
 registration answers with the page URL, the socket and a credential minted for it, and the server uses
-them itself. An app also lives exactly as long as its server: `stopWorker` and the tab goes.
+them itself; the one address an AGENT ever reads back arrives in a tool result that carries it
+(`publish`'s `page`), never one you built. An app also lives exactly as long as its server: `stopWorker`
+and the tab goes.
 
 `.loom/apps/<name>/` is still a fine place to KEEP the files — point `--dir` at it — but it is now an
 ordinary folder: loomd scanned it for apps until 2026-09-24 and does not any more, so a directory nobody is
@@ -76,7 +78,7 @@ move it.
                                   ON THE SESSION COOKIE like any other request from a browser.
 
 A SUB-AGENT's app is served at `/a/<id>/app/<name>@<agent>/` instead, so two agents may own an app of one
-name and neither serves the other's bytes. You are told your own URL; you never build it.
+name and neither serves the other's bytes. You never build the URL: the one you can read back comes in a tool result that carries it (`publish`'s `page`), suffix included.
 
 **Two working examples sit beside this file, and they are two halves of the same lesson.** Copy one,
 rename the events, keep the comments:
@@ -263,10 +265,9 @@ the old tab goes when its server does. From your own channel code it is `ch.regi
 click, and the caret stays in the composer. Only that FIRST registration does it: a `publish`, a `--watch`
 rebuild and a rule answering a move change the bytes and leave the panel as the human left it, so a panel
 they hid stays hidden. `publish({ reveal: true })` is how you bring it back to the front when they ask to
-they hid stays hidden. `publish({ reveal: true })` is how you bring it back to the front when they ask to
 see it; THERE IS NO WAY TO START AN APP HIDDEN -- whether to reveal is loomd's business, not the app's and
-not the agent's, so a start ALWAYS asks (Xiaohu, 2026-10-20: `--no-reveal` is deleted). A page
-a RESTART of the same app is a new first registration, so it opens again on a page that watched the first
+not the agent's, so a start ALWAYS asks (Xiaohu, 2026-10-20: `--no-reveal` is deleted).
+A RESTART of the same app is a new first registration, so it opens again on a page that watched the first
 life: loomd counts the new life from zero, and the page forgets an app's reveal mark when the app leaves the
 strip or its count goes down (`drawTabs` in `client/conversation.js`). On a phone the app covers the conversation,
 so the composer is hidden while it is open; the draft is kept. The mechanism is loomd's per-registration
@@ -443,9 +444,10 @@ page holding unsaved edits keeps them and says they were NOT saved, telling the 
 reloading — throwing a half-written file away because a _request_ failed is a different act, and the one this
 contract forbids.
 
-`example-ttt/app.js` `unreachable`/`ended` is the shortest copy of it. Each of the three shipped pages has a
+`example-ttt/app.js` `unreachable`/`ended` is the shortest copy of it. Three of the four shipped pages have a
 test per status, asserting the sentence a person reads AND whether a retry is scheduled:
-`tests/app_ttt_page_test.ts`, `tests/app_viewer_edit_test.ts`, `tests/board_page_test.ts`.
+`tests/app_ttt_page_test.ts`, `tests/app_viewer_edit_test.ts`, `tests/board_page_test.ts` — the tally is the
+one without, and its page does not branch on the status at all (rule 5 below, and the examples' caveat).
 
 ### When it re-reads: one message, no protocol
 
@@ -506,8 +508,11 @@ about, and it shipped twice.
 ## The page contract: what a page must not get wrong
 
 **This is what makes your page work when it is served from somewhere else** — which is what publishing an
-app means, and it is why these rules exist now rather than later. Both examples beside this file obey all
-of them. Copy their `app.js`.
+app means, and it is why these rules exist now rather than later. The board example obeys all of them. The
+tally — the smaller read — obeys them except the 404/503 split: its one `catch` says "channel down" and
+names the status, with no branch and no retry, which is honest enough for a page that holds nothing a
+person can lose. Copy the board's `app.js` when the page holds anything worth keeping, and the tally's
+for anything simpler.
 
 **1. Build the address from `location.pathname`, NEVER from `location.origin`.**
 
@@ -690,8 +695,12 @@ if it is wanted.
 
 ## Two pages on one app: what an action reaches, and what a page keeps to itself
 
-loomd delivers each page's frame TO YOUR APP and each action of a rule to EVERY browser — there is no
-"the other tab". So an action is always a broadcast, and `send` is too, even when only one page is looking.
+loomd delivers each page's event TO YOUR APP. What a rule writes back goes one of two ways, and which one
+is decided by whether a request is open: a frame written while a page's request is being answered carries
+that request's `reply` and reaches ONLY the page that asked; a frame written when nobody is waiting is a
+PUSH, which loomd turns into "this app changed", and every open page answers it with a re-read. `send` is
+the push shape — the agent's act folds into state and every open page re-reads, even when only one page is
+looking.
 When the event is a page's OWN act (a click, a scroll, a search box), that has three consequences worth
 deciding out loud rather than discovering:
 
@@ -708,9 +717,10 @@ deciding out loud rather than discovering:
   the file viewer's file, whose name is the tab's label — then that value IS a thing to broadcast, and a
   page with something to lose says so instead of being redrawn (the viewer's dirty page keeps its buffer and
   says a change is waiting; it never REFUSES the push — the page contract's rule 6). Know which of the two
-  your app has. And if your app serves its own pages rather than
-  loading a rules module, you have a fourth move a rules app does not: answer the page that asked. The
-  viewer's `goto_anchor` is that — a scroll stays one page's while the file reaches every page.
+  your app has. And a per-page act needs no extra mechanism in a rules app either: the answer half above is
+  already the reply to the page that asked — return the action and fold nothing into state. The viewer's
+  `goto_anchor` is that from its own server — a scroll stays one page's while the file is state every page
+  reads.
 
 ## Letting the person close it: the app draws its own control
 
@@ -781,7 +791,7 @@ copied anywhere. Five things about it are worth knowing before you write one:
   is asked and NOTHING is applied — so one event cannot both commit something and ask about it. A game
   needs exactly that: the human's stone must appear now, and only then is there a position to ask about. So
   the page sends TWO events (`example-ttt/rules.ts`): `play` commits mechanically, `opponent` is the
-  question. One extra frame on an open socket costs microseconds. The alternative — returning `null` on the
+  question. One extra request on a carriage that is already warm costs microseconds. The alternative — returning `null` on the
   click and applying both moves when the answer comes — makes the human's OWN move wait on a model, which
   is the exact failure this whole design exists to prevent.
 
@@ -815,10 +825,11 @@ copied anywhere. Five things about it are worth knowing before you write one:
 - **loom never opens a browser WINDOW.** Starting the app shows it in the panel of a page the human already
   has open (above), and that is all; put the link in your reply for anyone who has no page open. An agent
   that opens browser windows while someone is working is hostile.
-- **An ACTION is never replayed.** `send` reaches whoever is connected at that instant, and the panel
-  shows ONE app at a time — so a "show this task", a "raise the limit", a "point at this file" that goes out
-  while the human is looking at another app is GONE, not queued, and the app looks broken from your side
-  because `send` answers "delivered" the moment loomd has the socket. Four `select`s in one afternoon
+- **An ACTION is never replayed.** A push reaches the pages that are open at that instant as one "look
+  again", and the panel shows ONE app at a time — so a "show this task", a "raise the limit", a "point at
+  this file" pushed while the human is looking at another app is GONE from the page they are on, not queued,
+  and the app looks broken from your side because `send` answers "sent" the moment the fold is done. Four
+  `select`s in one afternoon
   opened a task on nobody's screen (2026-10-09, the task board). **What a page can be given LATER is
   STATE**: put the fact in your `rules` state, fold the page's own answer into it (`event(name, data,
   state)`), and answer the page's FIRST frame (`ready`) with it — then a page that connects late, reloads

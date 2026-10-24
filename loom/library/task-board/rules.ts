@@ -325,7 +325,7 @@ export const initial: BoardState = { showing: null };
  * (card t20261024-061052-2740).
  *
  *     list    the records — every task and its state. Written by the AGENT (`tasks.ts`), so the app
- *             learns of a write only when it is told: `send({action:"refresh"})`, which moves this and
+ *             learns of a write only when it is told: `workers.board.refresh()`, which moves this and
  *             nothing else.
  *     card    the brief of the task on screen.
  *     shown   WHICH task is on screen — the pointer, and it is ITS OWN PART. That is not a convention to
@@ -485,7 +485,7 @@ export function event(name: string, data: Rec = {}, state: BoardState = initial)
  */
 export function action(name: string, data: Rec = {}, state: BoardState = initial): Handled | void {
   // *** A DATA CHANGE IS NOT A CODE CHANGE, AND THIS IS WHERE THAT DISTINCTION IS PAID. ***
-  // `workers.board.send({action: "refresh"})` is what an agent calls after it moves a record: the board's
+  // `workers.board.refresh()` is what an agent calls after it moves a record: the board's
   // BYTES did not change, only the records did, so the pages are handed the new read AS AN ACTION. The
   // version never moves, so no page reloads and no player credential is re-minted.
   //

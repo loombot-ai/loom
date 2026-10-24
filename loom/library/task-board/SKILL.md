@@ -343,8 +343,11 @@ ids, pick again, call once more in the same turn.
 
 **The same card can be HANDED OVER as a URL**, which is the only move for a person who is not looking at the
 panel: the page's own address takes `?id=<task id>` (`#<task id>` is read too), so
-`(await workers.board.publish({})).data.page + "?id=" + id` opens the app AT that card — its group expanded
-and its detail showing. That address is a VIEW of the same selection the paragraph above sets, not a second
+`page + "?id=" + id` opens the app AT that card — its group expanded and its detail showing. `page` is what
+`(await workers.board.publish({})).data.page` hands back — the only call that returns it — and it is worth
+taking ONCE and keeping: a publish re-registers the app (the warning above), the URL is the app's name and
+survives every publish, so a second hand-over needs no second publish. That address is a VIEW of the same
+selection the paragraph above sets, not a second
 one: `select` wins over it, every change of the selection is written back (`pushState` for a card a human
 picked, `replaceState` for one that arrived), and Back and Forward move between cards. What writing an
 address inside the panel's frame is allowed to be — and the assignment to `location` that is not an address

@@ -289,7 +289,7 @@ subject that is still in this checkout.
 - `repeated-work` — KEEP. `sh` reports once when its body ends, a shell worker speaks per line, and `wait` is
   outside the repl: all three still the case.
 - `software-engineering` — KEEP.
-- `task-board` — KEEP. `tasks.ts` exports `create/list/show/claim/update/readBoard` (VERSION 4) as its
+- `task-board` — KEEP. `tasks.ts` exports `create/list/show/claim/release/update/readBoard` (VERSION 4) as its
   invocation says, `board_mcp.ts` + `rules.ts` + `page/` are beside it, and `tests/task_board_test.ts` +
   `board_page_test.ts` exist.
 - `terse-turns` — KEEP.

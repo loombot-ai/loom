@@ -248,11 +248,20 @@ loomd's origin (and its cookie), and a CDN does not work offline. **To bump it:*
                      gone {}                         pagehide: this page is leaving; its dirty flag goes with it
                      open {href}                     a CLICK on a markdown link: the href as it was drawn, `#fragment`
                                                      included
+                     expand {path}                   a folder clicked in the tree: ONE level comes back as `children`,
+                                                     decided and read by the server (`viewer_mcp.ts` `expand`)
+                     open_path {path}                a file clicked in the tree: the same path a `show` takes,
+                                                     driven by the page — never resolved from a string it sent
                      (every frame also carries `page`, the page's own id, minted once per load)
     server -> page   show {kind, path, display, text, hash, html?, editable, noEdit, truncated, line, version}
                      saved {hash, bytes, lines, html?} | save_refused {conflict, reason} | goto {line} | error
                      goto_anchor {anchor, path}      scroll the rendering to that heading id — the ONE frame that goes
                                                      to the page that asked, not to every page (`openLink`)
+                     children {id, path, children, note}   the tree level `expand` asked for; `note` carries a
+                                                     refusal in the human's words
+                     ack                             the app took the event and has nothing to say (`dirty`, `gone`)
+                     player_left {app, reason}       the app ended — the answer to THIS page's own Close; a 404 to
+                                                     anything else says the same thing (`unreachable`)
 
 (The `close_refused {path, reason}` frame was deleted on 2026-10-20 with the refusal it carried — see
 "What it refuses": a page's state never gates another page's action, so there is no question to ask.)
