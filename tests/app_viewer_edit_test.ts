@@ -1651,19 +1651,35 @@ const app = {
   show: null as Record<string, unknown> | null,
   /** An answer placed for the NEXT request that is none of the defaults — a refusal, a scroll, one level. */
   next: null as Record<string, unknown> | null,
+  /**
+   * THE APP'S STATE VERSION, or null for "this app keeps none" — which is the default so that every test
+   * written before the revision existed reads exactly the frames it was written against, and the ones
+   * below SET it (card t20261024-061042-9b1e).
+   */
+  rev: null as number | null,
 };
 /** EVERY request the page has made, in the order it made them. */
 let sent: { url: string; event: string; data: Record<string, unknown> }[] = [];
 /** Requests the app has not answered: the load, and every save. */
 let held: { event: string; settle: (frame: Record<string, unknown>) => void }[] = [];
 
-/** The frame this app answers `event` with — the SAME frames `viewer_mcp.ts` writes. */
+/**
+ * THE FRAME THIS APP ANSWERS `event` WITH — the SAME frames `viewer_mcp.ts` writes, with `rev` on every
+ * one of them when the app keeps a revision at all. `channel.ts` stamps it on every frame in the real
+ * thing, so a test that sets `app.rev` is a test of a viewer whose app counts, and one that leaves it
+ * null is the compatibility case (an app, or a loomd, from before the field existed).
+ */
 function answerFor(event: string, data: Record<string, unknown>): Record<string, unknown> {
   if (app.next !== null) {
     const next = app.next;
     app.next = null;
     return next;
   }
+  const frame = answerBody(event, data);
+  return app.rev === null ? frame : { ...frame, rev: app.rev };
+}
+
+function answerBody(event: string, data: Record<string, unknown>): Record<string, unknown> {
   if (event === "ready" || event === "reload" || event === "open_path" || event === "open") {
     return { action: "show", data: app.show ?? {} };
   }
@@ -1925,20 +1941,28 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
       const waiting = held;
       held = [];
       if (waiting.length > 0) { for (const h of waiting) h.settle(answerFor(h.event, {})); }
-      else listeners["loom/app-changed"]?.({});
+      else listeners["loom/app-changed"]?.({ detail: { rev: app.rev } });
       await settle();
     },
     /**
-     * SOMETHING CHANGED IN THE APP, and the page is told the way the panel tells it: ONE document event, no
-     * data, no id. That is what the agent's `show`, a rename and another page's reload all reach this page
-     * as — the app's state moved, and the frame re-reads.
+     * SOMETHING CHANGED IN THE APP, and the page is told the way the panel tells it: ONE document event,
+     * no data, no id, and the app's revision as its `detail`. That is what the agent's `show`, a rename and
+     * another page's reload all reach this page as — the app's state moved, and the frame re-reads.
+     *
+     * `rev` is the number the change carries: pass none and the event carries the app's own, which is what
+     * the panel does for a real change; pass `null` deliberately to be a loomd that keeps no revision.
      */
-    async changed(show?: unknown) {
+    async changed(show?: unknown, parts?: string[], rev?: number | null) {
       // AN APP THAT IS DOWN STAYS DOWN: the change is still announced, and the read it causes is the one
-      // that fails — which is how a page with no socket learns its app went away.
-      if (app.up !== false) app.up = true;
+      // that fails — which is how a page with no socket learns its app went away. AND ONE THE TEST IS
+      // HOLDING STAYS HELD (`hold`): that is how changes are put inside one read's flight, and a `changed`
+      // that answered them as they arrived would measure a sequence instead of a burst.
+      if (app.up !== false && app.up !== "pending") app.up = true;
       if (show !== undefined) app.show = show as Record<string, unknown>;
-      listeners["loom/app-changed"]?.({});
+      const detail: { parts?: string[]; rev?: number | null } = {};
+      if (parts !== undefined) detail.parts = parts;
+      if (rev !== undefined) detail.rev = rev === null ? null : (rev ?? app.rev);
+      listeners["loom/app-changed"]?.({ detail });
       await settle();
     },
     /** AN ANSWER PLACED for the NEXT request that is none of the defaults — a refusal, a scroll, one level. */
@@ -3103,4 +3127,147 @@ Deno.test("viewer page: the tree and the file are two screens, and Back is the h
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+/**
+ * **A SAVE WHOSE OWN CHANGE IS PUSHED COSTS ONE REQUEST INSTEAD OF TWO** (card t20261024-061042-9b1e,
+ * acceptance 1) — the measurement the whole field exists for.
+ *
+ * The save is one POST. Its answer carries the app's revision, the page remembers it, and the notification
+ * that follows the SAME change is therefore not news: the page does nothing. Before the number, that
+ * notification was a second request against the same app.
+ *
+ * AND THE OTHER HALF IS IN THE SAME TEST, because a dedupe that only ever skips is a page that goes stale:
+ * a change the page has NOT drawn is read, always. A newer number, or no number at all, is news.
+ */
+Deno.test("viewer page: a save whose own change is pushed costs ONE request, not two", async () => {
+  const p = await runPage();
+  const reads = () => p.asked().filter((a) => a.event === "ready").length;
+  try {
+    app.rev = 3;
+    await p.up(TS);
+    assertEquals(reads(), 1, "the load is one read: " + JSON.stringify(p.asked()));
+    await p.click("edit");
+    p.type("let a = 2;\n");
+    await p.click("save");
+    assertEquals(p.asked().filter((a) => a.event === "save").length, 1, "the save is one request");
+    // THE WRITE LANDED, so the app's state moved and the answer carries the new number (`viewer_mcp.ts`
+    // calls `ch.touched()` on a save and `channel.ts` stamps every frame with it).
+    app.rev = 4;
+    await p.reply({
+      action: "saved",
+      data: { path: "/w/src/a.ts", hash: "h2", bytes: 11, lines: 1 },
+      rev: 4,
+    });
+    assertEquals([p.mode(), reads()], ["view", 1], "the save's own answer must not cost a read");
+    // THE PUSH THAT FOLLOWS THE SAME CHANGE: `parts` says the file changed and `rev` says it is the state
+    // the answer already carried, so the page does NOTHING. This is the second request the card is about,
+    // and it is the ONLY saving a single number can make — see `mustRead` for what `parts` adds.
+    await p.changed({ ...TS, hash: "h2" }, ["file"], 4);
+    assertEquals(
+      reads(),
+      1,
+      "the page read again for a change whose number it already held: " + JSON.stringify(p.asked()),
+    );
+    // AND A CHANGE THAT IS NEWER IS READ, whatever else is true: the number may only ever save a read.
+    app.rev = 5;
+    await p.changed({ ...TS, hash: "h3" }, ["file"], 5);
+    assertEquals(reads(), 2, "a newer change must be read: " + JSON.stringify(p.asked()));
+  } finally {
+    app.rev = null;
+  }
+});
+
+/**
+ * **A BURST IS ONE READ, NOT THREE** (acceptance 2), and the mechanism is not a timer: the first change
+ * starts a read, the other two arrive while it is in flight, and the page reads ONCE MORE when it lands —
+ * because a single number cannot say whether that answer already included them. Two reads for three
+ * changes, and never a stale file.
+ */
+
+Deno.test("viewer page: three unasked changes about one state cost ONE read", async () => {
+  const p = await runPage();
+  const reads = () => p.asked().filter((a) => a.event === "ready").length;
+  try {
+    app.rev = 10;
+    await p.up(TS);
+    assertEquals(reads(), 1, "the load is one read");
+    // THE READ IS STILL IN FLIGHT WHILE ALL THREE LAND, which is a burst the way a person causes one:
+    // a save, a move and a delete inside the round trip the first of them started.
+    p.hold();
+    app.rev = 11;
+    await p.changed({ ...TS, hash: "h2" }, ["file"], 11);
+    app.rev = 12;
+    await p.changed({ ...TS, hash: "h3" }, ["file"], 12);
+    app.rev = 13;
+    await p.changed({ ...TS, hash: "h4" }, ["file"], 13);
+    assertEquals(
+      reads(),
+      2,
+      "three changes must be ONE read on top of the load: " + JSON.stringify(p.asked()),
+    );
+    // THE CHANGES LANDED WHILE THE READ WAS IN FLIGHT, so one more read is owed — and it is exactly ONE,
+    // however many arrived: the flag is a boolean and the answer clears it.
+    await p.reply({ action: "show", data: { ...TS, hash: "h4" }, rev: 13 });
+    assertEquals(
+      reads(),
+      3,
+      "a change that landed during the read must cost ONE more read, not one per change: " +
+        JSON.stringify(p.asked()),
+    );
+    p.up({ ...TS, hash: "h4" });
+    assertEquals(reads(), 3, "and the read it started is the last one");
+  } finally {
+    app.rev = null;
+  }
+});
+
+/**
+ * **AND A CHANGE THAT ARRIVES WHILE A READ IS IN FLIGHT IS NOT SWALLOWED BY IT** (acceptance 3, the half
+ * that must never break): the read was answered with 21, a change carrying 22 landed meanwhile, so one
+ * more read is owed. A page that skipped this would be stale and would look perfectly healthy — which is
+ * the failure the number must never become a way of having.
+ */
+Deno.test("viewer page: a change NEWER than the read in flight is read once more", async () => {
+  const p = await runPage();
+  const reads = () => p.asked().filter((a) => a.event === "ready").length;
+  try {
+    app.rev = 20;
+    await p.up(TS);
+    p.hold();
+    app.rev = 21;
+    await p.changed({ ...TS, hash: "h2" }, ["file"], 21);
+    app.rev = 22;
+    await p.changed({ ...TS, hash: "h3" }, ["file"], 22);
+    assertEquals(reads(), 2, "one read is in flight and the second change waits on it");
+    await p.reply({ action: "show", data: { ...TS, hash: "h2" }, rev: 21 });
+    assertEquals(
+      reads(),
+      3,
+      "the answer was older than a change that had already arrived, so exactly one more read: " +
+        JSON.stringify(p.asked()),
+    );
+  } finally {
+    app.rev = null;
+  }
+});
+
+/**
+ * **AN APP THAT KEEPS NO REVISION BEHAVES EXACTLY AS IT DID** (acceptance 4) — the field is an
+ * optimization and must never be a requirement. `app.rev = null` is a viewer whose server counts nothing,
+ * and a `changed()` with no number is a loomd older than this: every change is a read, which is the
+ * behaviour this whole change replaced.
+ */
+Deno.test("viewer page: with no revision at all, every change is a read, as before", async () => {
+  const p = await runPage();
+  const reads = () => p.asked().filter((a) => a.event === "ready").length;
+  await p.up(TS);
+  assertEquals(reads(), 1);
+  await p.changed({ ...TS, hash: "h2" });
+  await p.changed({ ...TS, hash: "h3" });
+  assertEquals(
+    reads(),
+    3,
+    "an app (or a loomd) with no number must cost a read per change: " + JSON.stringify(p.asked()),
+  );
+});
+
 removeScratchAtEnd();

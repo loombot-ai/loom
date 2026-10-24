@@ -25,6 +25,29 @@
  */
 export const appPeers = new Map<string, Set<WebSocket>>();
 
+/**
+ * NOTHING IS KEPT HERE, and that is the point (card t20261024-061052-2740): the frame names the parts it
+ * changed, this process carries the names, and the PAGE decides. There is no counter to store, no map to
+ * compare and nothing that can fall out of step between a machine and the page it is talking to — a
+ * revision would have been a second state loomd owns, and this design has tried that once already.
+ */
+/**
+ * THE PARTS AN APP NAMED, as they go on to a page — or `null` for a frame that names none.
+ *
+ * A NAME IS ALL THIS IS, and that is deliberate: this process never compares, counts or stores them
+ * (card t20261024-061052-2740). Names, not versions, because there is nothing for loomd to keep and
+ * nothing that can fall out of step: the PAGE holds what it has drawn and decides. Anything that is not a
+ * list of strings is "names none", which a page reads as "read everything you draw" — so a malformed frame
+ * costs a read rather than an update.
+ */
+export function partNames(parts: unknown): string[] | null {
+  if (!Array.isArray(parts)) return null;
+  const names = parts.filter((p): p is string => typeof p === "string" && p !== "");
+  // AN EMPTY LIST IS NOT "NO NAMES": it is an app saying it changed nothing, which is an answer a page can
+  // act on. Only a frame that carries no list at all is the "read everything" case.
+  return parts.length === 0 && names.length === 0 ? [] : names;
+}
+
 // probe
 
 // ── THE APP AS AN HTTP ANSWER: one request in, one answer out ─────────────────────────────────────────

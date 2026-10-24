@@ -94,7 +94,7 @@ import {
   writeAccount,
 } from "./account.ts";
 import type { AccountView } from "../shared/account_line.ts";
-import { appAnswered, appCall, appPeers, appPlayer } from "./app_channel.ts";
+import { appAnswered, appCall, appPeers, appPlayer, partNames } from "./app_channel.ts";
 import { noneMatch } from "./apps.ts";
 import { noteAdmit, noteRefuse, refusalCount } from "./admissions.ts";
 import { etagOf } from "./registered.ts";
@@ -166,7 +166,13 @@ function isSpeculative(headers: Headers): boolean {
  *      showing. It becomes a DOCUMENT EVENT here, so an app listens with
  *      `document.addEventListener("loom/app-changed", reRead)` and nothing else. Validated on both halves
  *      (the parent window, and this page's own origin), because any window can post to a page.
+ *      **AND IT NOW CARRIES ONE FACT, `rev`, which is a VERSION and not an id** (card
+ *      t20261024-061042-9b1e): the app's state version, handed over as `detail.rev`. A page that has
+ *      already drawn that state may skip the read — that is what turns a save's own change into ONE
+ *      request instead of two — and a page that ignores it, or an app that keeps no number, reads on
+ *      every notice exactly as before. It is the one thing that can be carried without being understood.
  *
+
  * AND THE FRAME DECODER IS SAID HERE RATHER THAN LEFT AS A GAP: it existed because every page did
  * `JSON.parse(ev.data)` and through the relay the wire carries bytes (`relay/protocol.ts`), which was
  * measured on 2026-10-22 (card t20261022-040459-37bd — the board's `#list` holding 1 child through the relay
@@ -187,11 +193,22 @@ export function appPageSnippet(): string {
     "     published app cannot know its embedder's origin in advance. A constant travels, nothing else.",
     "",
     "     THE PAGE SAYS WHEN SOMETHING CHANGED. An app's server sends on the panel's session socket, and the",
-    "     panel posts ONE message into this page: `{type:'loom/app-changed'}`. It carries no data, no id and",
-    "     no app name -- the frame knows what it is showing -- and it is turned into a DOCUMENT EVENT here,",
-    "     so an app listens with `document.addEventListener('loom/app-changed', reRead)` and nothing else.",
-    "     Validated on both halves (the parent window, and this page's own origin), because any window can",
-    "     post to a page. A push is a RE-READ: the page asks its own app again, and draws the answer. */",
+    "     panel posts ONE message into this page: `{type:'loom/app-changed', parts, rev}` -- the NAMES of the",
+    "     parts of the app's state that changed (null when the app names none), and the app's revision (null",
+    "     when it keeps none). It carries no data and no id -- the frame knows what it is showing -- and it",
+    "     is turned into a DOCUMENT EVENT here, so an app listens with",
+    "     `document.addEventListener('loom/app-changed', reRead)` and nothing else. A push is a RE-READ: the",
+    "     page asks its own app again, and draws the answer.",
+    "",
+    "     AND THE TWO ARE AN OPTIMIZATION, NEVER A FILTER. `detail.parts` says WHAT changed and",
+    "     `detail.rev` says WHETHER this page has already handled it -- the page keeps the `rev` its own",
+    "     ANSWER carried, so the push that echoes the save it just made is not newer and costs it nothing.",
+    "     THE RULE THAT MAKES THE NAMES SAFE IS THE READER'S: a name the page does not know, and a push",
+    "     that names none, BOTH mean READ EVERYTHING YOU DRAW -- so a forgotten name, or a wrong one, costs",
+    "     a read and can never cost an update. And one number cannot certify which PARTS a page holds: a",
+    "     named part it is drawing is read whenever the number is newer. An app that names nothing, and a",
+    "     page that ignores all of this, behave exactly as before",
+    "     (building-a-loom-app/SKILL.md, THE PAGE CONTRACT, rule 7). */",
     "(function () {",
     "  addEventListener('pointerdown', function () {",
     "    if (parent !== window) parent.postMessage({ type: 'loom/panel-dismiss' }, '*');",
@@ -200,7 +217,11 @@ export function appPageSnippet(): string {
     "    if (e.source !== parent || e.origin !== location.origin) return;",
     "    var d = e.data;",
     "    if (!d || d.type !== 'loom/app-changed') return;",
-    "    document.dispatchEvent(new Event('loom/app-changed'));",
+    "    var parts = Array.isArray(d.parts) ? d.parts : null;",
+    "    var rev = typeof d.rev === 'number' && isFinite(d.rev) ? d.rev : null;",
+    "    document.dispatchEvent(",
+    "      new CustomEvent('loom/app-changed', { detail: { parts: parts, rev: rev } })",
+    "    );",
     "  });",
     "})();",
     "</script>",
@@ -382,6 +403,28 @@ export const CLIENT_EVENT_APPS = "apps";
  *
  * SPOKEN ON A CONVERSATION SOCKET ONLY, like `CLIENT_EVENT_APPS`: an app belongs to one session, and a page
  * showing another session's app must not reload a frame it is not showing.
+ *
+ * **IT NAMES THE PARTS THE APP CHANGED WHEN THE APP NAMED THEM** (card t20261024-061052-2740):
+ * `{event:"app", app, parts:["list"]}`. The word's meaning is unchanged — "this app changed, look" — and
+ * the names let a page keep its place: a page reads the parts it is DRAWING among those named, and the page
+ * contract's rule 7 is what makes a name safe rather than an instruction (a name a page does not know, and
+ * a push that names none, both mean READ EVERYTHING — so a wrong or forgotten name costs a read and never
+ * an update).
+ *
+ * AND IT CARRIES THE APP'S `rev` WHEN THE APP KEEPS ONE — ONE MONOTONIC NUMBER for the whole app, which
+ * answers only "is this newer than what I handled". The page learns it from the ANSWER to its own request
+ * (the app stamps `rev` on every frame, answers included), so the push that echoes the page's own save is
+ * not newer and costs it nothing. What one number CANNOT do is certify which parts a page holds: a named
+ * part it is drawing is read whenever the number is newer, and rule 7 says so in as many words.
+ *
+ * NAMES AND A NUMBER DO DIFFERENT JOBS: `parts` says WHAT changed, `rev` says WHETHER this page has
+ * already handled it. Neither is an instruction, and this process interprets neither — it carries what the
+ * app said, because loomd holding an opinion about an app's state is the thing every design in this file
+ * has avoided.
+ *
+ * ABSENT IS NORMAL AND SAFE in both directions: an app that names nothing sends no `parts`, one that keeps
+ * no counter sends no `rev`, a page in front of a loomd that carries neither reads on every notice, and all
+ * of that is exactly how things behaved before either field existed.
  */
 export const CLIENT_EVENT_APP = "app";
 
@@ -1148,9 +1191,23 @@ export function serveRegistry(
       // `tools.<app>.send(...)` or a rule asking the agent — nothing is waiting, and what a page gets
       // instead is ONE WORD, "this app changed", which is what makes it read again (`CLIENT_EVENT_APP`).
       if (asked !== null && appAnswered(key, asked)) return;
+      // **THE PUSH NAMES THE PARTS IT CHANGED, AND THIS PROCESS CARRIES THE NAMES** (card
+      // t20261024-061052-2740). Nothing is compared or remembered here: the names are the app's, the map of
+      // what a page has drawn is the page's, and a middle that kept its own idea of either would be a
+      // second state to get out of step. `partNames` only refuses a shape a page could not read.
+      const parts = partNames(asked?.parts);
+      // AND THE APP'S NUMBER, when it keeps one: the page holds the number its own ANSWER carried, so a
+      // push that is not newer is the echo of a change it has already drawn and costs it nothing. This
+      // process does not compare them — it has no idea what a page holds (`app_channel.ts` `partNames`).
+      const rev = typeof asked?.rev === "number" && Number.isFinite(asked.rev) ? asked.rev : null;
       for (const [sock, on] of sockets) {
         if (on !== id || sock.readyState !== WebSocket.OPEN) continue;
-        sock.send(JSON.stringify({ event: CLIENT_EVENT_APP, app: name }));
+        sock.send(JSON.stringify({
+          event: CLIENT_EVENT_APP,
+          app: name,
+          ...(rev === null ? {} : { rev }),
+          ...(parts === null ? {} : { parts }),
+        }));
       }
     };
     return response;

@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **An app's push NAMES THE PARTS that changed and carries ONE NUMBER for how new it is** (cards
+  `t20261024-054221-779a` and `t20261024-061052-2740`; Xiaohu: "the file viewer is a file or folder path plus
+  an optional line number; the board is the task list... but if a TASK's status changes, does that change also
+  force the front end to switch what it is showing?"). `CLIENT_EVENT_APP` is now
+  `{event:"app", app, parts:["list"], rev:12}`, and every frame an app writes to a page carries the same two
+  fields — answers and `ack`s included (`loomd/routes.ts`, `channel.ts` `named`/`touched`). `parts` is WHAT
+  changed, in the app's own vocabulary (`file`, `tree`, `cursor`, `shown` for the viewer; `list`, `card`,
+  `shown` for the board); `rev` is one monotonic number per app, moved where the app's state is assigned and
+  never on a request, so the answer to a page's own save makes the push that echoes it free — **a save whose
+  own change is pushed costs ONE request instead of two**, asserted in `tests/app_viewer_edit_test.ts`.
+  **THE POINTER IS ITS OWN PART** (`shown`), which is the whole answer to the question above: a status change
+  writes `list`, `shown` is not in it, so nothing about a data change can move a page off the card its reader
+  is reading — `tests/board_page_test.ts` changes a listed task's state under an open card and asserts the
+  card stays, and asks nothing of the server. **A NAME CAN ONLY EVER SAVE A READ**: a page reads the parts it
+  is DRAWING among those named, and an unknown name — or a push naming none — means READ EVERYTHING, so a
+  forgotten name, a wrong name and an older loomd each cost a request and none can cost an update
+  (`loom/library/building-a-loom-app/SKILL.md`, the page contract, rule 7, which also states what the number
+  CANNOT do: one number cannot certify which parts a page holds). Both directions are backward compatible and
+  tested: an app that names nothing sends neither field, and a page in front of a loomd that carries neither
+  reads on every notice. `loomd/app_channel.ts` keeps nothing — the dedupe is the page's, because the page is
+  the only thing that knows what it has drawn.
+
 - **A refusal says WHICH of the account's four it was, and stops taking the page away** (card
   `t20261024-050844-59c9`). `POST /client/lease` answered **403 five times in four hours against eighteen
   successes** on Xiaohu's own relay page, and every one of them redirected to the account page in the same

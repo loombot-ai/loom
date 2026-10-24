@@ -207,7 +207,12 @@ function fakeRoute(token: string): Route {
 interface Browser {
   ws: WebSocket;
   /** Every action this page was sent, in order, with the millisecond it arrived. */
-  got: { action: string; data: Frame; at: number }[];
+  /**
+   * Every action this page was sent, in order, with the millisecond it arrived — AND the frame's `rev`,
+   * which is kept because it is the one field of a frame that is not the app's data: it is the app's state
+   * version, and a page compares it with what it has already drawn (card t20261024-061042-9b1e).
+   */
+  got: { action: string; data: Frame; at: number; rev?: number; parts?: string[] }[];
   closed: { code: number; reason: string } | null;
   send: (event: string, data?: Frame) => void;
   waitFor: (action: string) => Promise<Frame>;
@@ -406,7 +411,13 @@ async function rig(
       };
       ws.addEventListener("message", (ev) => {
         const m = JSON.parse(String(ev.data));
-        b.got.push({ action: m.action, data: m.data ?? {}, at: Date.now() });
+        b.got.push({
+          action: m.action,
+          data: m.data ?? {},
+          at: Date.now(),
+          rev: m.rev,
+          parts: m.parts,
+        });
       });
       ws.addEventListener("close", (ev) => (b.closed = { code: ev.code, reason: ev.reason }));
       await opened(ws);
@@ -546,6 +557,124 @@ Deno.test("app_mcp: a MECHANICAL event is answered by the server, in ms, with no
     assertEquals(viaTool.state, onDisk);
     assertEquals(viaTool.live, true);
     assertEquals(viaTool.app, APP);
+  }));
+
+/**
+ * **THE ONE CONDITION EVERYTHING RESTS ON: THE REVISION GROWS WHEN THE STATE CHANGES, AND NEVER WHEN A
+ * REQUEST ARRIVES** (card t20261024-061042-9b1e).
+ *
+ * A page keeps the number of the last answer it drew and ignores a change that is not newer, so a revision
+ * that moved on a read would make every page's own read look out of date — the mechanism would then cost a
+ * read per read, which is worse than not having it. And a revision that FAILED to move on a change would
+ * make the page skip a real update: a machine for missing updates, looking perfectly healthy.
+ *
+ * So both directions are measured here, on the shipped example's rules, through the shipped server:
+ *
+ *   ten reads      `hello` is mechanical and states nothing (`example/rules.ts`), so ten of them are one
+ *                  number — asserted as a SET, because "the same" is the claim, not "roughly the same".
+ *   a change       a `bump` folds a new state in, so the frame that carries it carries a LARGER number.
+ *   a refusal      a bump past a limit changes nothing, so its frame carries the number the page already
+ *                  has — the case that would otherwise send a page to read for a refusal.
+ *
+ * It is `app_mcp.ts`'s `apply` that calls `ch.touched()` and no app's `rules.ts` that knows the number
+ * exists, which is what makes this a property of the engine rather than a discipline every app must keep.
+ */
+/**
+ * **THE PARTS A RULE NAMES REACH THE PAGE, AND A READ NAMES NOTHING** (card t20261024-061052-2740).
+ *
+ * `rules.ts` returns `{state, parts}`; `apply` is the one place that reads them and `channel.ts` puts them
+ * on the frame. The example's own rules name nothing, so this patches them to name `count` on a bump —
+ * which is also the compatibility claim: an app that names nothing keeps working, with no `parts` on its
+ * frames, and every page reads everything it draws.
+ */
+Deno.test("app_mcp: a rule's `parts` reach the frame, and a read carries none", () =>
+  withRig(
+    async (r) => {
+      const b = await r.browser();
+      // A READ: `hello` returns actions and no state, so nothing moved and nothing is named.
+      b.send("hello");
+      await b.waitFor("state");
+      assertEquals(b.got.at(-1)?.parts, undefined, "a read must name no parts");
+      const before = b.got.at(-1)?.rev!;
+      // A CHANGE THE RULES NAMED: the frame says which part, and the number is newer than the read's.
+      b.send("bump", { by: 1 });
+      await until(
+        "the bump",
+        () => b.got.some((g) => g.action === "state" && Number(g.data.count) === 1),
+        () => r.out.join("\n"),
+      );
+      const changed = b.got.at(-1)!;
+      assertEquals(changed.parts, ["count"]);
+      assert(
+        typeof changed.rev === "number" && changed.rev > before,
+        "a state change must move the revision: " + before + " -> " + changed.rev,
+      );
+    },
+    undefined,
+    false,
+    [],
+    (src: string) =>
+      src.replace(
+        "return { state: after, actions: [shown(after)] };",
+        'return { state: after, parts: ["count"], actions: [shown(after)] };',
+      ),
+  ));
+
+Deno.test("app_mcp: ten reads do not move the revision, a state change does, a refusal does not", () =>
+  withRig(async (r) => {
+    const b = await r.browser();
+    const reads: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const before = b.got.length;
+      b.send("hello");
+      await until(
+        "read " + (i + 1) + " of the state",
+        () => b.got.length > before,
+        () => r.out.join("\n"),
+      );
+      const frame = b.got[b.got.length - 1];
+      assertEquals(frame.action, "state");
+      assert(
+        typeof frame.rev === "number",
+        "every frame a page gets carries the revision: " + JSON.stringify(frame),
+      );
+      reads.push(frame.rev);
+    }
+    assertEquals(
+      new Set(reads).size,
+      1,
+      "a read must not move the revision — ten of them read " + JSON.stringify(reads),
+    );
+    const held = reads[0];
+
+    // A CHANGE MOVES IT, and the frame that carries the change is where a page learns the new number.
+    // EVERY WAIT HERE IS ON A FRAME THAT ARRIVED AFTER THE SEND: `got` starts with the ten reads above and
+    // they carry `count: 0`, so "a frame says count 0" is true before the bump is even sent.
+    const nextFrameAfter = async (what: string, send: () => void) => {
+      const before = b.got.length;
+      send();
+      await until(what, () => b.got.length > before, () => r.out.join("\n"));
+      return b.got[b.got.length - 1];
+    };
+    const changed = await nextFrameAfter("the bump to land", () => b.send("bump", { by: 1 }));
+    assertEquals([changed.action, Number(changed.data.count)], ["state", 1]);
+    assert(
+      typeof changed.rev === "number" && changed.rev > held,
+      "a state change must move the revision: held " + held + ", after the bump " + changed.rev,
+    );
+
+    // A REFUSAL CHANGES NOTHING, so it speaks with the number the page already holds: a page that read it
+    // as news would make a refusal cost a request for nothing.
+    const zero = await nextFrameAfter("the count back to zero", () => b.send("bump", { by: -1 }));
+    assertEquals([zero.action, Number(zero.data.count)], ["state", 0]);
+    assert(zero.rev! > changed.rev!, "going back is still a state change: it moved");
+    const refused = await nextFrameAfter("the refusal", () => b.send("bump", { by: -1 }));
+    assertEquals(refused.action, "refused");
+    assertEquals(
+      refused.rev,
+      zero.rev,
+      "a refused event is not a state change, and its frame must not claim to be one",
+    );
   }));
 
 /**

@@ -225,7 +225,12 @@ Deno.test("board rules: a SELECTION is state — `ready` hands it back, and that
     // here would move a second tab — or another device — to the task a reader in THIS page clicked. A
     // click is that reader's; `state` is what every page syncs to. Adding `actions` to this answer is the
     // flip, and this assertion is what would go red; the argument is in rules.ts and SKILL.md.
-    assertEquals(event("showing", { id: own }, pointed), { state: { showing: own } });
+    // (IT NAMES THE TWO PARTS THAT MOVED, which is the other half of the same answer: `shown` and the card
+    // that travels with it — card t20261024-061052-2740.)
+    assertEquals(event("showing", { id: own }, pointed), {
+      state: { showing: own },
+      parts: ["shown", "card"],
+    });
     // FOUR: AN ID THAT IS NOT ON THE BOARD IS NOT REMEMBERED. The page would say "no task", and the next
     // page to connect would be pointed at that nothing all over again.
     assertEquals(
@@ -235,7 +240,7 @@ Deno.test("board rules: a SELECTION is state — `ready` hands it back, and that
     );
     assertEquals(
       event("showing", { id: "t-not-a-card" }, pointed),
-      { state: { showing: null } },
+      { state: { showing: null }, parts: ["shown", "card"] },
       "and so is the page's",
     );
     // AND NOTHING HERE IS A DECISION: both events answer the page from a rule, and neither is a promise.
@@ -254,10 +259,15 @@ Deno.test("board rules: a SELECTION is state — `ready` hands it back, and that
 
 // ── the page, against a fake DOM ─────────────────────────────────────────────────────────────────────
 
-/** The two fields of a document event this page's menu logic reads. */
+/**
+ * The fields of a document event this page reads: `target` and `key` for the menu logic, and `detail` for
+ * `loom/app-changed`, whose one field is the app's revision (`e.detail.rev`, card t20261024-061042-9b1e).
+ */
 interface DocEvent {
   target?: El;
   key?: string;
+  /** `loom/app-changed`'s one field: the NAMES of the parts the app changed (`rules.ts` `parts`). */
+  detail?: { parts?: string[] };
 }
 
 /** One node of the fake DOM: exactly what page/app.js touches, and nothing else. */
@@ -380,6 +390,13 @@ const app = {
   over: {} as Record<string, unknown>,
   /** An answer for the NEXT request that is not the board — an unreadable board, a `player_left`. */
   next: null as Record<string, unknown> | null,
+  /**
+   * THE APP'S STATE VERSION, or null for "this app keeps none" — the default, so every test written
+   * before the revision existed reads exactly the frames it was written against. `answerFor` puts it on
+   * every frame when it is set, which is what `channel.ts` does in the real thing (card
+   * t20261024-061052-2740).
+   */
+  rev: null as number | null,
 };
 /** EVERY request the page has made, in the order it made them. */
 let asked: { url: string; event: string; data: Record<string, unknown> }[] = [];
@@ -393,6 +410,11 @@ function answerFor(event: string): Record<string, unknown> {
     app.next = null;
     return next;
   }
+  const frame = answerBody(event);
+  return app.rev === null ? frame : { ...frame, rev: app.rev };
+}
+
+function answerBody(event: string): Record<string, unknown> {
   // THE CLOSE BUTTON, as the real pair answers it: the rule returns `close`, and the app's server sends
   // `player_left` before it exits — which is the frame the page reads as "the app is over".
   if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
@@ -765,10 +787,22 @@ async function runPage(address = "") {
      * data, no id. That is what `workers.board.send({action:"select", …})` reaches a page as now — the app's
      * `rules.action` folds it into state, and the next read carries it.
      */
-    async changed(over: Record<string, unknown> = {}) {
-      app.up = true;
+    /**
+     * SOMETHING CHANGED IN THE APP, and the page is told the way the panel tells it: ONE document event
+     * with the NAMES of the parts the app changed as its `detail` (`rules.ts` `parts`), no id and no
+     * payload (card t20261024-061052-2740).
+     *
+     * `parts` is that list: pass an array to name parts, `[]` for "named, and nothing moved", and NO
+     * ARGUMENT AT ALL for a push that names none — which a page must read for, exactly as before names
+     * existed.
+     */
+    async changed(over: Record<string, unknown> = {}, parts?: string[], rev?: number | null) {
+      if (app.up !== false && app.up !== "pending") app.up = true;
       app.over = { ...over };
-      docListeners["loom/app-changed"]?.();
+      const detail: { parts?: string[]; rev?: number | null } = {};
+      if (parts !== undefined) detail.parts = parts;
+      if (rev !== undefined) detail.rev = rev;
+      docListeners["loom/app-changed"]?.({ detail });
       await settle();
     },
     /** THE APP IS GONE: every request from here on fails, in these words. */
@@ -1716,6 +1750,102 @@ Deno.test("task board: `refresh` re-reads the board for every page, as an ACTION
   assert(sel && sel.state, "select still folds the selection into the state");
   // AND AN ACTION NOBODY KNOWS IS STILL IGNORED, which is what keeps this function's silence meaningful.
   assertEquals(action("nonsense", {}, { showing: null }), undefined);
+});
+
+/**
+ * **A TASK'S STATUS CHANGE NEVER MOVES THE CARD A READER HAS OPEN** — Xiaohu's own fear, stated as a check
+ * (card t20261024-061052-2740, acceptance 3, and the acceptance that matters most).
+ *
+ * The agent moves a task between states and tells the pages so: the app names `list` and nothing else
+ * (`rules.ts` `refresh`). A page with a card open is drawing `card` and `shown`, so the notification costs
+ * it NOTHING — no request, no redraw, no switching what it shows. That is not a guard somebody remembered
+ * to write: `shown` is simply not among the names, so the thing that would have moved the page is not in
+ * the message at all.
+ */
+Deno.test("board page: a status change in the list does not move the card a reader has open", async () => {
+  const p = await runPage();
+  const card = BOARD[1];
+  await p.connect({ showing: card.id });
+  assertStringIncludes(p.els("detail").text(), String(card.title), "the card never opened");
+  const before = p.attempts();
+  await p.changed({}, ["list"]);
+  assertEquals(
+    p.attempts(),
+    before,
+    "a list change must not make a page with a card open read: " + JSON.stringify(p.asked()),
+  );
+  assertStringIncludes(
+    p.els("detail").text(),
+    String(card.title),
+    "the card the reader had open is gone",
+  );
+  assertEquals(p.els("detail").hidden, false, "the page went back to the list on a status change");
+  // THE SAME CHANGE REACHES THE PAGE THAT IS DRAWING THE LIST, which is the half that proves the names are
+  // not simply ignored: Back, then the same notification, and now it reads.
+  p.els("back").fire("click");
+  assertEquals(p.els("list").hidden, false);
+  const onList = p.attempts();
+  await p.changed({}, ["list"]);
+  assertEquals(
+    p.attempts(),
+    onList + 1,
+    "a list change must be read by a page showing the list: " + JSON.stringify(p.asked()),
+  );
+});
+
+/**
+ * **A NAME THIS PAGE DOES NOT KNOW MEANS READ** (card t20261024-061052-2740, acceptance 1) — the rule that
+ * makes a name safe. It may be a part of an app newer than this page, and the page cannot tell that from a
+ * part it does not draw, so it reads: a name can cost a request, never an update.
+ */
+Deno.test("board page: an unknown part name, and a push with no names, both mean read", async () => {
+  const p = await runPage();
+  await p.connect({ showing: BOARD[1].id });
+  const before = p.attempts();
+  await p.changed({}, ["q"]);
+  assertEquals(
+    p.attempts(),
+    before + 1,
+    "an unknown part name must be read, or a newer app goes unnoticed: " +
+      JSON.stringify(p.asked()),
+  );
+  // AND A PUSH THAT NAMES NONE — an app written before parts, or a loomd that carries none — is read too,
+  // which is exactly what every page did before any of this existed.
+  const afterUnknown = p.attempts();
+  await p.changed();
+  assertEquals(
+    p.attempts(),
+    afterUnknown + 1,
+    "a push with no names must be read: " + JSON.stringify(p.asked()),
+  );
+  // AN EMPTY LIST IS THE ONE ANSWER THAT COSTS NOTHING: the app named parts and says none of them moved.
+  const afterNone = p.attempts();
+  await p.changed({}, []);
+  assertEquals(
+    p.attempts(),
+    afterNone,
+    "an empty list says nothing a page draws moved: " + JSON.stringify(p.asked()),
+  );
+});
+
+/**
+ * **THE APP'S OWN RULES SAY WHICH PARTS EACH RESULT CHANGED** (card t20261024-061052-2740), asserted on the
+ * shipped module rather than through a page: this is what the agent's `refresh` and `select` reach every
+ * page as, and the names are the whole contract between the two halves.
+ */
+Deno.test("task board rules: the names a result carries, and `shown` is never in a data change", () => {
+  // THE AGENT SAYS THE RECORDS CHANGED: `list`, and the pointer is NOT in it. This is the answer to "does a
+  // status change force a page to switch what it shows" — the name that would do it is not in the message.
+  assertEquals(action("refresh", {}, { showing: CARD.id })?.parts, ["list"]);
+  // POINTING EVERY PAGE AT A TASK MOVES THE POINTER AND THE CARD WITH IT.
+  assertEquals(action("select", { id: "elsewhere" }, { showing: CARD.id })?.parts, [
+    "shown",
+    "card",
+  ]);
+  // A PAGE REPORTING THE CARD ALREADY OPEN MOVES NOTHING — named, and empty, which a page can act on.
+  assertEquals(event("showing", { id: CARD.id }, { showing: CARD.id })?.parts, []);
+  // AND A READ NAMES NOTHING AT ALL: ten `ready`s are ten reads, and not one of them is a change.
+  assertEquals(event("ready", {}, { showing: null })?.parts, undefined);
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

@@ -165,9 +165,31 @@ export interface BoardState {
 
 export const initial: BoardState = { showing: null };
 
+/**
+ * **THIS APP'S PARTS, AND THE WHOLE OF THE ANSWER TO "DOES A STATUS CHANGE MOVE THE CARD?"**
+ * (card t20261024-061052-2740).
+ *
+ *     list    the records — every task and its state. Written by the AGENT (`tasks.ts`), so the app
+ *             learns of a write only when it is told: `send({action:"refresh"})`, which moves this and
+ *             nothing else.
+ *     card    the brief of the task on screen.
+ *     shown   WHICH task is on screen — the pointer, and it is ITS OWN PART. That is not a convention to
+ *             remember: a status change moves `list`, `shown` is not in that number, so nothing about a
+ *             status change can move a page off the card its reader is reading.
+ *
+ * A page keeps the map it drew and re-reads only for a part it is DRAWING whose number moved. So the
+ * board page with a card open draws `card` and `shown` and not `list`: the agent moving a task from open
+ * to done costs that reader nothing at all, and the card stays where it is.
+ */
+const LIST = "list";
+const CARD = "card";
+const SHOWN = "shown";
+
 /** What a rule returns. Never `null` here: a DECISION would wake the agent, and nothing in this app is. */
 interface Handled {
   state?: BoardState;
+  /** Which parts of this app's state this result moved — see `LIST`/`CARD`/`SHOWN` above. */
+  parts?: string[];
   /**
    * What the page is handed: an action name and its payload, which `app_mcp` passes on verbatim. The
    * payload is `unknown` rather than `Rec` because the board frame is a NAMED shape (`Frame`) and an
@@ -223,11 +245,21 @@ export function remember(id: unknown, state: BoardState, dir: string = BOARD): B
  * `{state: remember(data.id, state), actions: [{action: "select", data: {id}}]}`.
  */
 export function event(name: string, data: Rec = {}, state: BoardState = initial): Handled {
+  // **A READ, AND IT MOVES NOTHING.** `ready`, `reload` and `refresh` answer with the board a page draws
+  // and state nothing, so ten of them leave every number where it was — the property the whole map rests
+  // on (`building-a-loom-app/SKILL.md`, rule 7). A version that grew here would make every page's own
+  // read look out of date and the mechanism would cost a read per read.
   if (name === "ready" || name === "reload" || name === "refresh") {
     return { actions: [{ action: "board", data: boardFrame(BOARD, state.showing) }] };
   }
   if (name === "showing") {
-    return { state: remember(data.id, state) };
+    // A SELECTION: `shown` moved if the id is a different one, and `card` moved with it, because the
+    // brief on screen is the brief of that id. Answered with NO action — the page that reported it is
+    // already showing it, and an action here would move every OTHER page. A click on the task already
+    // open is the same object back (`remember`) and moves nothing, which is why the empty list is an
+    // answer rather than an omission.
+    const next = remember(data.id, state);
+    return { state: next, parts: next === state ? [] : [SHOWN, CARD] };
   }
   if (name === "close") {
     // THE HUMAN'S Close, drawn by the page: the agent is told (`notifications/app/closed`, `by: "user"`),
@@ -269,8 +301,20 @@ export function action(name: string, data: Rec = {}, state: BoardState = initial
   // page asks for the board the moment it connects, nobody can answer, and THE BOARD IS EMPTY UNTIL THE HUMAN
   // PRESSES REFRESH. `publish` is still right when the app's BYTES change; it was never right for a record.
   if (name === "refresh") {
-    return { actions: [{ action: "board", data: boardFrame(BOARD, state.showing) }] };
+    // **THE AGENT SAYS THE RECORDS CHANGED, AND THAT MOVES `list` AND NOTHING ELSE.** This is the one
+    // place the board learns of a write at all: the records live on disk and the AGENT writes them
+    // (`tasks.ts`), so the app cannot see a status change — it is told one happened. `shown` is
+    // deliberately NOT in this list, and that is the whole answer to "does a status change force a page
+    // to switch what it shows": the pointer is its own part, so a page with a card open is not even sent
+    // looking, and the card its reader is reading stays where it is (card t20261024-061052-2740).
+    return {
+      actions: [{ action: "board", data: boardFrame(BOARD, state.showing) }],
+      parts: [LIST],
+    };
   }
   if (name !== "select") return;
-  return { state: remember(data.id, state) };
+  const next = remember(data.id, state);
+  // THE AGENT POINTING EVERY PAGE AT ONE TASK: the pointer moved, and the card with it. A `select` for
+  // the task already open moves nothing (`remember` gives the same object back).
+  return { state: next, parts: next === state ? [] : [SHOWN, CARD] };
 }

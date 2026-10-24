@@ -553,9 +553,29 @@ Deno.test("routes: /a/<id>/app/<name> serves the app in THAT session", async () 
     const first = await fetch("http://" + c.base + "/a/" + one + "/app/chess", { headers: HEAD });
     assertEquals(first.status, 200);
     assert((first.headers.get("content-type") ?? "").includes("text/html"));
-    // CONTAINS, not equals: loomd splices its own one line into a page it serves (the page token and the
-    // panel dismiss, `loomd/routes.ts` `appPageSnippet`), and the app's own bytes are all still there.
-    assertStringIncludes(await first.text(), "<h1>ONE-BOARD</h1>");
+    // CONTAINS, not equals: loomd splices its own one line into a page it serves (the panel dismiss and
+    // `loom/app-changed`, `loomd/routes.ts` `appPageSnippet`), and the app's own bytes are all still there.
+    const pageText = await first.text();
+    assertStringIncludes(pageText, "<h1>ONE-BOARD</h1>");
+    // **AND THE CHANGE EVENT CARRIES THE APP'S NAMES AND ITS NUMBER** (card t20261024-061052-2740):
+    // `detail.parts` says WHAT changed and `detail.rev` says WHETHER the page has already handled it. It is
+    // dispatched as a `CustomEvent` — still an `Event`, so every page that listens with a plain function is
+    // unaffected — and each field is validated on the way in, at `null` when the app said nothing.
+    assertStringIncludes(
+      pageText,
+      "new CustomEvent('loom/app-changed', { detail: { parts: parts, rev: rev } })",
+      "the served page does not hand over the names and the number",
+    );
+    assertStringIncludes(
+      pageText,
+      "var parts = Array.isArray(d.parts) ? d.parts : null;",
+      "the snippet does not validate the names",
+    );
+    assertStringIncludes(
+      pageText,
+      "typeof d.rev === 'number'",
+      "the snippet does not validate the number",
+    );
 
     const second = await fetch("http://" + c.base + "/a/" + two + "/app/chess", { headers: HEAD });
     assertStringIncludes(
