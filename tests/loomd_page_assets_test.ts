@@ -93,8 +93,14 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // of the page's OWN code. What this number exists to catch is a LIBRARY arriving - KaTeX is 273,596 bytes on
   // its own - and not three hundred bytes of a real feature. A change that needs to move this line says what
   // it bought, which the page switch does: 1,159-1,193 ms per switch down to 72-77 ms.
+  //
+  // 106,000 -> 109,000 (2026-10-24, card t20261024-183405-a7de): the keyboard-resize re-follow in panel.js
+  // is a few hundred bytes, and the COMPOSER-GAP PROBE behind ?composerprobe=1 is ~3 KB of release bytes --
+  // a debug page that exists so the one oracle (Xiaohu's phone, no soft keyboard in any rig here) can
+  // screenshot the viewport and composer numbers. THE CEILING COMES BACK DOWN WHEN THE PROBE GOES: the card
+  // records its removal, and a probe that outlives its card is a finding, not a tool.
   assert(
-    session.length < 106_000,
+    session.length < 109_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

@@ -24,6 +24,9 @@ import { join } from "@std/path";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { stored } from "../loom/worker/agent.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+// THE GAP PROBE AND THE KEYBOARD RESIZE (card t20261024-183405-a7de): the rig below, with the bar,
+// the form in it, the address search and a mutable innerHeight that a soft keyboard needs to say.
+import { runPage } from "./fixtures/loomd_page.ts";
 
 /**
  * A PICTURE STORE THAT KEEPS WHAT IT WAS HANDED.
@@ -945,7 +948,7 @@ Deno.test("the log's bottom padding tracks the bar instead of being a fixed gues
   // still about call sites; it is the FORMATTING that moved.
   assertEquals(
     (script.match(/^\s*syncBarSpace\(\);$/gm) ?? []).length,
-    9,
+    10,
     "called from autoGrow, from the two writes into the status row (the word and the context reading — " +
       "separate elements, 2026-10-09; the refusal count's own write went with the part, 2026-10-10), from " +
       "the agent count showing or hiding, from the chip row, from the composer's refusal line, and from the " +
@@ -953,9 +956,12 @@ Deno.test("the log's bottom padding tracks the bar instead of being a fixed gues
       "(2026-10-22, card t20261021-041736-11b3: a switch is a move inside the document now, so those " +
       "two writes are this page own) — the eight things that resize the bar (the last " +
       "is 2026-10-02: on a phone the panel has #bar display:none, so folding it puts back on screen a bar whose " +
-      "height nobody has reserved room for yet)",
+      "height nobody has reserved room for yet) — and from the keyboard resize (2026-10-24, card " +
+      "t20261024-183405-a7de: the band is rewritten before the re-follow decides from it)",
   );
-  assertStringIncludes(script, 'addEventListener("resize", syncBarSpace)');
+  // Pinned against the SOURCE: the bundler prints a function expression with its own spacing, and a
+  // pin on the bundle would be a pin on esbuild's formatter.
+  assertStringIncludes(SESSION_SRC, 'addEventListener("resize", function () {');
 });
 
 // THE APP TABS. One tab per app registered with this workspace, and the thing worth pinning is not that they
@@ -2204,6 +2210,109 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
   // AND THE PAIRING PAGE'S OWN TWO (#ask, #row) ARE HELD WHERE THEY LIVE: that page writes its own sheet
   // inside auth.ts, out of this file's scope on purpose, and tests/pairing_page_script_test.ts asserts its
   // #ask[hidden], #row[hidden] line beside the markup it is about.
+});
+
+// **THE GAP BETWEEN THE COMPOSER AND THE KEYBOARD** (card t20261024-183405-a7de, Xiaohu, from a phone).
+//
+// The mechanism is iOS-local -- a soft keyboard reshapes the viewport the page is laid out in -- and
+// headless Chrome has no soft keyboard, so the phone is the oracle and the probe (behind
+// ?composerprobe=1, client/panel.js) is the instrument. What the fake CAN prove is the code's own
+// behaviour: which element the band is computed from, that the keyboard's own scroll events cannot
+// demote a reader who never moved, and that the probe renders -- and renders numbers, dashed where a
+// reading is missing -- with NO layout at all. The mutant where a probe renders nothing on a real
+// phone dies here, because the fake is the machine with the least to render from.
+
+Deno.test("the gap probe mounts behind ?composerprobe=1, renders with no layout, and takes no page handler's seat", () => {
+  const off = runPage({ here: "probeless" });
+  assertEquals(
+    off.body.children.filter((c) => c.id === "composerprobe").length,
+    0,
+    "no probe without the parameter: the page a reader gets is the page without it",
+  );
+  const on = runPage({ here: "probe", search: "?composerprobe=1" });
+  const panel = on.body.children.find((c) => c.id === "composerprobe");
+  assert(panel, "the probe mounts when the parameter is on the address");
+  // THE HEAD holds the current readings; the fake has no visualViewport, no layout, no computed style
+  // -- and the panel still names every reading, dashed where the API is missing. A probe that rendered
+  // nothing here would render nothing on a phone that had lost one API too.
+  const head = panel.children[0].textContent ?? "";
+  assertStringIncludes(head, "composer gap probe");
+  assertStringIncludes(head, "innerHeight");
+  assertStringIncludes(head, "visualViewport absent");
+  assertStringIncludes(head, "bar absent");
+  assertStringIncludes(head, "composerform absent");
+  assertStringIncludes(head, "log.paddingBottom");
+  // THE LOG: one line per event, counter first, monotonic across kinds.
+  const log = panel.children[2];
+  assertEquals(log.children.length, 1, "the load line is #1");
+  assertEquals(log.children[0].textContent, "#1 load");
+  on.win("resize");
+  on.win("scroll");
+  assertEquals(log.children.length, 3, "one line per viewport event");
+  assertEquals(log.children[1].textContent, "#2 win resize");
+  assertEquals(log.children[2].textContent, "#3 win scroll");
+  // THE PAGE'S OWN HANDLER KEPT ITS SEAT: the probe registers, it does not replace.
+  assert(typeof on.nodes.in.oninput === "function", "edited is still the input handler");
+  assertEquals(
+    on.nodes.in.elListeners.filter(([t]) => t === "input").length,
+    1,
+    "the probe listens alongside, not instead",
+  );
+  // AND THE GATE IS THE PARAMETER, not a build flag or a hardcoded on: the bytes decide.
+  assertStringIncludes(SESSION_SRC, 'indexOf("composerprobe")');
+});
+
+Deno.test("a keyboard resize does not un-follow the bottom, and the band is written from the bar that wraps the form", () => {
+  const p = runPage({ here: "gap", barHeight: 88, innerHeight: 844 });
+  p.body.scrollHeight = 3000;
+  p.scrollY(2156); // the reader at the live edge in an 844px window: shortfall 0
+  p.win("scroll"); // the settled reading that says so
+  const before = p.scrolls.length;
+  // THE KEYBOARD OPENS. iOS scrolls the page itself to keep the caret visible, and the scroll events
+  // arrive while innerHeight is still moving: the first reading (the page has not scrolled yet) is
+  // taken at a height the last one was not taken at, and it is REFUSED -- under the old code it said
+  // "off the edge, by 336px", demoted a reader who never moved, and the follow died there.
+  p.innerHeight(508);
+  p.win("scroll");
+  // ...then the caret-keep lands: the reader is short of the edge by 60px, INSIDE the bar's own 88,
+  // which is the shortfall the keyboard's own placement leaves. Settled now, it demotes atBottom --
+  // the live flag -- and the edge memory holds, because the bar is taller than the shortfall.
+  p.scrollY(2432);
+  p.win("scroll");
+  assertEquals(p.scrolls.length, before, "nothing followed during the keyboard's own scrolls");
+  // THE RESIZE: the keyboard moved the window, not the reader. The re-follow is the rung.
+  p.win("resize");
+  assertEquals(p.scrolls.length, before + 1, "the resize re-followed the live edge");
+  assertEquals(p.scrolls[p.scrolls.length - 1], [0, 3000], "onto the document's end");
+  // AND THE BAND WAS WRITTEN FROM THE BAR -- 88 + 24 -- not from the form inside it (44 + 24 would be
+  // 68): the form took the textarea's seat (032b595), and the seat the band reads is still the bar's.
+  assertEquals(
+    p.nodes.log.style.paddingBottom,
+    "112px",
+    "the band is the bar's height + 24, and the bar wraps the form",
+  );
+});
+
+Deno.test("a reader who left the edge is not re-followed by a resize", () => {
+  const p = runPage({ here: "gap2", barHeight: 88, innerHeight: 844 });
+  p.body.scrollHeight = 3000;
+  p.scrollY(2156);
+  p.win("scroll"); // at the edge
+  p.innerHeight(508);
+  // THE READER, NOT THE KEYBOARD: up in their history, past the bar's own height -- 3000 - 1900 - 508
+  // = 592, past 40 + 88. The first reading after the resize is refused with everything else (the
+  // height changed under it too); the settled one unsets the edge, and the resize that follows must
+  // leave them exactly where they are.
+  p.scrollY(1900);
+  p.win("scroll");
+  p.win("scroll");
+  const before = p.scrolls.length;
+  p.win("resize");
+  assertEquals(
+    p.scrolls.length,
+    before,
+    "no re-follow for a reader who is up in their history",
+  );
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
