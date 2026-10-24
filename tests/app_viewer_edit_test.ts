@@ -2464,9 +2464,9 @@ Deno.test("viewer page: every frame names this page, and leaving (pagehide) says
  * builds one, and the click goes to the page's own listener — so what is asserted is the whole chain.
  *
  * WHAT THE HUMAN PAYS FOR, one line each: a relative link opens the file HERE (the page asks, the server
- * shows, the location does not move), a URL is asked about too and comes back as the server sentence
- * naming the one way out of the sandboxed frame (loomd ↗, "Open in Tab"), and a url the renderer refused
- * is not sent anywhere at all.
+ * shows, the location does not move), a URL is asked about too and comes back as the server's sentence —
+ * it is not a file in this workspace, this viewer opens files, and the URL can be copied from the file's
+ * own source — and a url the renderer refused is not sent anywhere at all.
  *
  * MUTANT: an `href` back in render.ts — or the page handing the click to the browser — navigates this frame
  * inside the panel and takes the app with it. `anchorFrom` refuses that markup, and `p.location.href` is the
@@ -2509,15 +2509,19 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
   assertStringIncludes(p.el("status").textContent, "opened from a link");
 
   // A URL IS NOT A FILE: the page still ASKS (it decides nothing about what a url is), and the answer that
-  // lands on screen is the server's sentence — which names the way out: loomd ↗ (Open in Tab).
+  // lands on screen is the server's sentence — which says what is so and offers no way out.
   assertEquals(await p.clickOn(anchorFrom(md, "the spec")), true);
   const askedUrl = p.lastSent("open");
   assertEquals(askedUrl.href, "https://example.com/x");
   await p.push("error", {
     id: askedUrl.id,
-    reason: "a URL is not a file in this workspace — the way out is loomd ↗ (Open in Tab)",
+    reason:
+      "https://example.com/x is a URL, not a file in this workspace. This viewer opens files in " +
+      "the workspace, so there is nothing here to open it with — and a press on it would take this frame " +
+      "away from the app, with no way back. The URL itself is in the file on show, which is where it can " +
+      "be copied from.",
   });
-  assertStringIncludes(p.el("status").textContent, "Open in Tab");
+  assertStringIncludes(p.el("status").textContent, "not a file in this workspace");
   assertEquals(p.location.href, where);
 
   // A URL THE RENDERER REFUSED IS NOT SENT AT ALL: it carries no url (data-href is empty), so the click

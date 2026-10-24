@@ -510,9 +510,10 @@ deciding out loud rather than discovering:
 
 ## Letting the person close it: the app draws its own control
 
-loomd's top row is LAYOUT only (↗ open in a tab, – hide); it never draws a close, because only the app knows
-what closing costs (`loom-hq/docs/tracking/features/open/closing-an-app.md`). To loom an app is just an MCP server it
-starts and stops, so an app that may be closed by its person draws the control itself and ends itself. The
+loomd's top row is LAYOUT only (the apps menu, with – hide inside it); it never draws a close, because
+only an app knows what closing costs (`loom-hq/docs/tracking/features/open/closing-an-app.md`). To loom an
+app is just an MCP server it starts and stops, so an app that may be closed by its person draws the control
+itself and ends itself. The
 convention, so apps feel alike without loomd enforcing it:
 
 - **Where:** at the end of the app's own header or button row — the viewer puts **Close** after Edit/Save/

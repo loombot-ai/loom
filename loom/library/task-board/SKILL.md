@@ -251,7 +251,7 @@ delivers every action of a rule to EVERY browser — there is no "the other tab"
 "broadcast the click" would move every page to the task one reader just opened:
 
 - **a second page is not a stale copy of the first.** The panel shows one app at a time, so a second page
-  is one somebody opened ON PURPOSE elsewhere — loomd's ↗ "Open in Tab", or another device — and the two
+  is one somebody opened ON PURPOSE elsewhere — another device — and the two
   are two readers at two places. Moving one of them mid-read is an interruption with no way back (the
   panel keeps no history), and it makes a second tab useless for holding a second card at all;
 - **what it costs not to is bounded, and it heals.** `showing` is what the app REMEMBERS — the last place
@@ -285,8 +285,9 @@ safe half of this); `target="_blank"` opens nothing at all, because the sandbox 
 loomd's tab strip does not reload a frame it already has, so the panel offers no way back. So the page
 draws every link value as TEXT a reader can copy, and the ONE value it makes clickable is a value that
 names a task on the board: that opens the task's detail in the page, through the same path
-`action: "select"` takes, and touches no location. To follow a URL, loomd's **↗ (Open in Tab)** opens the
-app at its own URL in a real tab, where a link is an ordinary link again.
+`action: "select"` takes, and touches no location. Nothing on the page follows a URL: the panel's **↗**
+item, which loaded the app in its own browser tab, was deleted on 2026-10-24 (card t20261024-open-in-tab)
+and nothing replaced it, so the value stays text, to read and to copy.
 
 **To put the person in front of one task**, point the page at it:
 `await workers.board.send({ action: "select", data: { id: "<the task id>" } })`. The detail opens as a click on

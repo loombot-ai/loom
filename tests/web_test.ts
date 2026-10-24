@@ -1034,14 +1034,15 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
  * panel control lives in this row). Pinned four ways: in the MARKUP the row is a direct child of body, inside
  * neither the conversation nor the app panel, and holds the strip; in the CSS the row is fixed to the
  * viewport's full width and no rule ties it or the strip to either panel (data-app, --appw, data-side,
- * data-drawer); the two app controls are OUT OF THE ROW entirely (display, not visibility) while no app is
+ * data-drawer); the app menu's one action is OUT OF THE ROW entirely (display, not visibility) while no app is
  * open -- visibility:hidden kept a 72 px empty bar at the right end, measured in Chrome at 390 px and at
  * 1400 px (2026-09-29) -- and the columns that used to share the top start below it. The measured half: the
  * row 42.00 px tall with its left edge and its list control unmoved in all 16 width x state combinations, and the tabs
  * sliding 72 px only when an app opens or closes. Real Chrome, numbers in the commit message.
  *
  * MUTANTS, each confirmed to fail here: a body[data-app="on"] #tabs margin-right rule; the row moved into
- * #log; position:sticky instead of fixed; flex-wrap:wrap; #appopen hidden by visibility:hidden; #app back at top:0.
+ * #log; position:sticky instead of fixed; flex-wrap:wrap; #appclose hidden by visibility:hidden; #app back
+ * at top:0.
  */
 Deno.test("web: the top row spans the page above both columns, and nothing about either panel moves it or a tab", () => {
   const body = PAGE.slice(PAGE.indexOf("<body>"), PAGE.indexOf("<script"));
@@ -1126,23 +1127,25 @@ Deno.test("web: the top row spans the page above both columns, and nothing about
         rule,
     );
   }
-  // THE TWO ACTIONS ARE OUT OF THE MENU WITH NO APP OPEN: every rule naming them sets display, and none
-  // leaves an invisible box behind. visibility:hidden reserved their 72px on every screen — on a phone that
-  // was a strip of empty bar at the right end, for controls that could do nothing (reported 2026-09-29). The
-  // argument survives the move into the menu: Hide and Open in Tab both act on the app ON SCREEN, so with
-  // none there is nothing for them to do and a menu row that did nothing would be worse than absent.
-  const controls = rules.match(/[^{}]*#app(open|close)\b[^{}]*\{[^}]*\}/g) ?? [];
-  assert(controls.length >= 2, "the app actions are styled");
+  // THE ACTION IS OUT OF THE MENU WITH NO APP OPEN: every rule naming it sets display, and none leaves an
+  // invisible box behind. visibility:hidden reserved its 72px on every screen — on a phone that was a strip
+  // of empty bar at the right end, for controls that could do nothing (reported 2026-09-29). The argument
+  // survives the move into the menu: Hide acts on the app ON SCREEN, so with none there is nothing for it to
+  // do and a menu row that did nothing would be worse than absent. (#appopen was the second of the two until
+  // 2026-10-24; card t20261024-open-in-tab took it out, and the RULE for it with the control.)
+  const controls = rules.match(/[^{}]*#appclose\b[^{}]*\{[^}]*\}/g) ?? [];
+  assert(controls.length >= 2, "the action is styled");
   for (const rule of controls) {
     assert(
       /display\s*:/.test(rule),
       "in the menu by display, so nothing is reserved while there is no app: " + rule,
     );
   }
-  assertStringIncludes(css, "#appmenusep, #appclose, #appopen { display:none }");
+  assert(!/#appopen\b/.test(rules), "and no rule names the open-in-a-tab control that was deleted");
+  assertStringIncludes(css, "#appmenusep, #appclose { display:none }");
   assertStringIncludes(
     css,
-    'body[data-app="on"] #appclose, body[data-app="on"] #appopen { display:flex }',
+    'body[data-app="on"] #appclose { display:flex }',
     "and in the menu only while an app is open",
   );
   assertStringIncludes(

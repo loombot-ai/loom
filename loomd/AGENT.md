@@ -219,11 +219,12 @@ agent loses its shell, a capability denied by omission.
 ## What is OPEN here, carried from the entries as open rather than as fact
 
 - **One workspace's app can drive every other workspace's agent.** Apps are served from loomd's OWN
-  origin, the session cookie is `Path=/`, the app panel's frame carries `allow-same-origin`, and
-  "open in a tab" is not sandboxed - so a model-written app in workspace A can dial `/a/<B>/ws` with the
-  owner's cookie. The fix is a separate origin with a per-workspace scoped token, or at minimum a
-  per-workspace cookie path; the review of 2026-09-25 called it the largest gap in the design and it was
-  still open then.
+  origin, the session cookie is `Path=/`, the app panel's frame carries `allow-same-origin`, and an app's
+  own URL opened outside that frame is not sandboxed at all — the panel's ↗ item that used to open it is
+  gone (2026-10-24), but the URL is one loomd serves and typing it is the whole of what a tab needs - so a
+  model-written app in workspace A can dial `/a/<B>/ws` with the owner's cookie. The fix is a separate
+  origin with a per-workspace scoped token, or at minimum a per-workspace cookie path; the review of
+  2026-09-25 called it the largest gap in the design and it was still open then.
 - **The push loop polls, and it is one loop for every workspace.** `routes.ts` rebuilds and re-serialises
   each socket's frame on a 250 ms `setInterval` whether or not anything changed, and `registry.list()`
   reads the disk on the same tick; the panel re-reads when loomd nudges it, not on a clock, per tab. Nothing

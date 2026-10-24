@@ -425,18 +425,20 @@ body[data-apps="some"] #appmenubtn { display:flex }
    which is what makes this menu and the other two space their items by the same number. */
 #tabs { display:flex; flex-direction:column; min-width:0 }
 /* THE RULE between switching and doing is the theme's .loom-menu-sep, named in the markup. Hidden with the
-   two items it separates: with no app on screen there is nothing below it to separate from. */
-/* THE TWO ACTIONS, and they exist only while an app is on screen — Hide and Open in Tab both act on THAT
-   app, and with none there is nothing for them to do. Hidden by display, so they leave the Tab order and the
-   accessibility tree, which is what "not there" has to mean. */
-#appmenusep, #appclose, #appopen { display:none }
+   item it separates: with no app on screen there is nothing below it to separate from. */
+/* THE ONE ACTION, and it exists only while an app is on screen — Hide acts on THAT app, and with none there
+   is nothing for it to do. Hidden by DISPLAY, so it leaves the Tab order and the accessibility tree, which
+   is what "not there" has to mean: an invisible box still takes room, and on a phone that was 72px of empty
+   bar at the right end, for controls that could do nothing (reported 2026-09-29). display:flex and not
+   block, because the shown rule restates the SHOWN value and not merely a visible one. */
+#appmenusep, #appclose { display:none }
 body[data-app="on"] #appmenusep { display:block }
-body[data-app="on"] #appclose, body[data-app="on"] #appopen { display:flex }
+body[data-app="on"] #appclose { display:flex }
 /* AND NO .appitem ANY MORE: that class WAS the row face here (its own border, its own radius, its own
    padding), and a row is the THEME's now -- matched by the panel's own button and link rule. The class is
    deleted from the markup rather than left naming nothing. */
-/* THE ROW'S ICON BUTTONS: the list (#menu), open-in-a-new-tab (#appopen) and hide (#appclose). One box for
-   all three, so the row reads as one control vocabulary; position:relative is what #menubadge sits against. */
+/* THE ROW'S ICON BUTTONS: the list (#menu) and the app menu's control (#appmenubtn). One box for both, so
+   the row reads as one control vocabulary; position:relative is what #menubadge sits against. */
 .topbtn { flex:none; position:relative; box-sizing:border-box; width:30px; height:30px; padding:0; display:flex;
   align-items:center; justify-content:center; font:inherit; font-size:var(--fs-body); line-height:1; background:none;
   color:var(--dim2); border:1px solid transparent; border-radius:6px; text-decoration:none; cursor:pointer }
@@ -445,14 +447,6 @@ body[data-app="on"] #appclose, body[data-app="on"] #appopen { display:flex }
    makes these real buttons, so no rule on this page may style a focus ring away. tests/web_test.ts
    asserts that over the whole sheet (outline:none, outline:0: zero of them) rather than trusting a comment. */
 .topbtn:focus-visible { outline:1px solid var(--line-hover); outline-offset:1px }
-/* ONLY WHILE AN APP IS OPEN, and hidden by DISPLAY, so the slot is not reserved either (see #top). An
-   invisible box still takes the row's width: on a phone that was 72px of empty bar at the right end, for two
-   controls that could do nothing with no app to act on — the black space reported 2026-09-29. display also
-   takes them out of the Tab order and the accessibility tree, which is what "not there" has to mean.
-   display:flex and not block, because .topbtn centres with it — the shown rule must restate the SHOWN value,
-   not merely a visible one. The shift visibility bought away comes back with the app: the tabs move by the
-   controls' width when one opens or closes, on the action that did it. */
-
 /* THE ATTENTION BADGE on the list control: the panel dot colours (amber = a turn failed, red = failed or
    stopped), but placed on the icon's top-right corner and ringed in the page background, so it reads as a
    badge on a control and not as the "•" some app titles use as a separator. [hidden] restated: .dot sets

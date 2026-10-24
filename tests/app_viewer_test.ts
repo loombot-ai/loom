@@ -1470,13 +1470,13 @@ Deno.test("app viewer: a file whose NAME is longer than a tab label still opens,
  * and nothing else. Everything a path could get wrong is decided HERE, in one place: the href resolves
  * against the file ON SHOW — a link is written relative to the file it is written in — through the same
  * realpath check `show` makes, so a link out of the workspace is refused exactly as a path is. A URL is not
- * a file: it is refused with the sentence that names the only way out of the sandboxed frame, loomd's ↗
- * (Open in Tab).
+ * a file: it is refused with a sentence that says so and offers nothing — a URL is not a file in this
+ * workspace, this viewer opens files, and the URL can be copied from the file's own source.
  *
  * AND NOBODY IS WOKEN. A human opening another file is a read, and the failure a person would notice here
  * is a turn boundary arriving for a click, so the same absence `show` asserts is asserted again.
  */
-Deno.test("app viewer: a click on a link opens a file of the workspace HERE, and a URL is refused with the way out", async () => {
+Deno.test("app viewer: a click on a link opens a file of the workspace HERE, and a URL is refused as the text it is", async () => {
   await withRig(
     (c) => [
       js(mount(c.dir)),
@@ -1506,11 +1506,12 @@ Deno.test("app viewer: a click on a link opens a file of the workspace HERE, and
         "the page is told a link opened it, not the agent",
       );
 
-      // A URL IS NOT A FILE. The refusal is the page's own sentence, and it names the way out of the frame:
-      // loomd's ↗ (Open in Tab) is the only link-following this app has.
+      // A URL IS NOT A FILE. The refusal is the page's own sentence, and it promises nothing: this app
+      // follows no URL at all, and says what a URL is and where it can be copied from instead.
       b.send("open", { id: "l2", href: "https://example.com/x" });
       const url = await b.next("the refusal", (f) => f.action === "error" && f.data?.id === "l2");
-      assertStringIncludes(b.got[url].data.reason, "Open in Tab");
+      assertStringIncludes(b.got[url].data.reason, "is a URL, not a file in this workspace");
+      assertStringIncludes(b.got[url].data.reason, "copied from");
       assertStringIncludes(b.got[url].data.reason, "https://example.com/x");
 
       // AND OUT OF THE WORKSPACE IS THE ANSWER A PATH GETS: the fixture that lives above the workspace is

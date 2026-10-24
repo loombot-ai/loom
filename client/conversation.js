@@ -218,14 +218,6 @@ function markTabs() {
     else t.removeAttribute("aria-current");
     if (appLabels[tid]) t.title = tabTip(appLabels[tid], on);
   }
-  // AND THE MENU'S OPEN-IN-A-NEW-TAB LINK POINTS AT IT, in the same pass and for the same reason: it is the
-  // "this app, in a browser tab" control, so it has an href exactly while that app is on screen (CSS shows
-  // it, and #appclose, only then).
-  var open = document.getElementById("appopen");
-  if (open) {
-    if (openedApp && appShowing()) open.href = appUrl(openedApp);
-    else open.removeAttribute("href");
-  }
   // AND THE BUTTON SAYS WHICH APP IS ON SCREEN. That is the whole reason the row can afford one control
   // instead of a tab each: the answer to "what am I looking at" is in the label, not in which of n
   // equal-looking tabs is tinted. With none on screen it says "Apps", which is what the menu then offers.
@@ -428,7 +420,9 @@ async function openApp(id) {
   // that already means "show me this app", and a frame that is not the app is the one thing a person
   // looking at the panel would click it about. The BROWSER can undo such a navigation -- a frame navigation
   // is one joint-history entry, so top-level history.back() brings the app back (measured, 6176) -- but the
-  // panel offers no Back and, until this, no reload either: the only way out was loomd's own ↗, another tab.
+  // panel offers no Back and, until this, no reload either: a way out was a second browser tab -- loomd's own
+  // ↗ item until it was deleted (2026-10-24), and still a cmd-click on a tab row -- and this same click is
+  // now the whole of it.
   if (same && home && appShowing()) return;
   if (!same) {
     if (openedApp) await sayLeaving(openedApp);
@@ -640,12 +634,6 @@ if (appClose) {
     foldApp();
   };
 }
-// OPEN IN A NEW TAB: a real link whose href markTabs keeps on the app on screen. Its click is the browser's,
-// untouched -- the default (a new tab) is the whole point. The menu closes on the way out, so coming back to
-// this tab does not find it hanging open.
-var appOpen = document.getElementById("appopen");
-keepFocus(appOpen);
-if (appOpen) appOpen.onclick = closeAppMenu;
 // **THE WELCOME IS THE PICKER'S, AND IT IS ALWAYS THERE** (Xiaohu, 2026-10-22: "Clicking new session should
 // go to the home page, and it should show the welcome message whether or not there are other sessions").
 // The markup is in the document (`shared/web_page_html.ts` #welcome, shipped with `hidden`), because the edge
