@@ -4793,9 +4793,21 @@ if ((location.search || "").indexOf("composerprobe") !== -1) {
     }
     return L.join("\n");
   }
+  // AND THE PANEL RIDES THE VISUAL VIEWPORT, because Xiaohu hit the flaw in the first probe (2026-10-24:
+  // "keyboard open, you cannot see it"): position:fixed pins to the LAYOUT viewport, and the keyboard
+  // pans the visual one, so the panel was exactly off-screen in the one state it exists to read. The iOS
+  // trick is to translate by vv.offsetTop on every event - the panel then sits at the TOP of what he can
+  // see, keyboard up or down. Dashed where the API is missing, like every reading above.
+  function probePin() {
+    var vv = typeof visualViewport !== "undefined" && visualViewport ? visualViewport : null;
+    if (!vv || typeof vv.offsetTop !== "number" || !probePanel.style) return;
+    probePanel.style.transform = "translateY(" + vv.offsetTop + "px)";
+    if (typeof vv.width === "number") probePanel.style.width = vv.width + "px";
+  }
   // One line per event, counter first, the oldest dropped once the panel is full, so the SEQUENCE is
   // what a screenshot shows: the step, and whether it repeated.
   function probeLine(kind) {
+    probePin();
     probeN++;
     var row = document.createElement("div");
     row.textContent = "#" + probeN + " " + kind;
