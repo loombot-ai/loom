@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **The task board's list carries a ROW, and a card's body is its own request** (card
+  `t20261024-052218-0bb3`). Measured on Xiaohu's own board: 164 cards, 1,556,519 bytes of text of which the
+  front matter is 71,138 (4.6%) — and every re-read sent all of it, because `rules.ts` `boardFrame` read
+  every file and put every record's full text in the frame, while a click did not ask for a row (`showing`
+  folded the state and the page drew the detail out of the frame it already had). The same board today, 259
+  cards, measured before and after the change in one process: the list's frame is **1,977,123 bytes before
+  and 58,208 after** — 7,633 bytes a card down to 225, and 93.8% of what used to travel was text nobody had
+  opened. Three reads now, each mechanical and none of them a turn: `board` (`ready`/`reload`/`refresh`)
+  carries a **ROW** per record — id, title, state, tags, owner, worktree, updated, and nothing else
+  (`rowOf`); `card` carries **ONE card**, whole, rendered beside its own words (`cardFrame`, the same
+  `rendered` the markdown tests already pinned); `search` carries the **IDS** a query matched (`searchFrame`).
+  **THE FILTER STILL REACHES THE BODY, and that moved rather than went**: `matches` is now `rules.ts`'s, run
+  over the record read off disk, so the page holds no corpus and a query is one request whose answer is ids —
+  the page's own `matches(rec)` is gone, and so is the assertion that a keystroke sends nothing, because both
+  lived in the arithmetic that needed the corpus; `tests/board_page_test.ts` asserts the same visible result
+  (a word that is in `why` and in no title still finds the card) plus, on the rules side, that `matches` reads
+  both halves of a body and requires every word. What this costs is stated: one request per card opened and
+  one per narrowing keystroke — plus ONE MORE when a re-read arrives with a query still in the box, because
+  the ids the page holds are an answer and new rows are not what they were computed from — each a synchronous
+  `readBoard`, 19-31 ms for 259 cards on this machine and 81-126 ms with it at load average 34, against the
+  old frame's 247-289 ms, of which 217 ms was the markdown renderer running over every one of the 259 bodies a
+  list never draws. **The mtime/size cache is deliberately NOT here**: the server still re-reads every file,
+  that fix is independent of the bytes on the wire, and two changes in one commit cannot be measured apart.
+  The browser proof is Xiaohu's; `test/browser-test/`'s board rigs were not run for this.
+
 - **A refusal says WHICH of the account's four it was, and stops taking the page away** (card
   `t20261024-050844-59c9`). `POST /client/lease` answered **403 five times in four hours against eighteen
   successes** on Xiaohu's own relay page, and every one of them redirected to the account page in the same

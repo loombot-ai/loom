@@ -12,11 +12,19 @@
       its state go through the agent, which is the half that decides — so this page draws buttons for
       reading (Refresh, an icon) and for ending the app (Close, an icon) and nothing that writes.
 
-      Three things worth knowing about it:
+      Five things worth knowing about it:
 
-        1. It draws NOTHING from a file. Every byte it shows arrives as one `board` action from
+        1. It draws NOTHING from a file. Every byte it shows arrives as one of THREE actions from
            rules.ts, which reads the board with tasks.ts — one parser, and no second implementation of
-           the record format anywhere in a browser. This page has no path and no fetch.
+           the record format anywhere in a browser. This page has no path, and its only request is its
+           own `__event`:
+             board   a ROW per record — id, title, state, tags, owner, worktree, updated. The only
+                     thing that travels unasked, and it carries no card's body (card
+                     t20261024-052218-0bb3: on a 259-card board that frame was 1,977,123 bytes, 93.8%
+                     of it text nobody had opened).
+             card    ONE whole card, asked for when somebody opens it, rendered beside its own words.
+             search  the IDS a query matched, asked for as it is typed — the filter still reaches the
+                     BODY, which is on the app's side of the wire, so this page never holds a corpus.
         2. It keeps no index and caches nothing. `board/` is the only store: Refresh re-reads it, and a
            reload starts from the same place.
         3. The grouping is `<details>`, so "open (12)" is expanded and the older states are one click

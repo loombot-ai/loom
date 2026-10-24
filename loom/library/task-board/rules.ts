@@ -61,10 +61,24 @@ function flag(name: string): string | undefined {
 
 const BOARD = flag("board") ?? "board";
 
-/** One read of the board, as the page gets it: every record, full, plus where and when it was read. */
+/**
+ * ONE READ OF THE LIST, as the page gets it: a ROW per record — never the record — and where and when it was
+ * read.
+ *
+ * **THE BODY IS NOT IN HERE, AND THAT IS THIS FRAME'S WHOLE SHAPE** (card t20261024-052218-0bb3). Measured
+ * on a 259-card board before the split: this frame was 1,977,123 bytes, and 1,854,085 of them — 93.8% — were
+ * card text nobody had opened. Every re-read sent all of it, and a click did not ask for a row: the page drew
+ * the detail from the frame it already had, so the list had to carry the corpus.
+ *
+ * Now a row is what a ROW draws (`rowOf`) and nothing else, and the other two things a page needs are
+ * REQUESTS: one card is `cardFrame` (the page's `card` event), a search is `searchFrame` (its `search`
+ * event). What travels on a re-read is a twentieth of the bytes, and the page never holds a corpus it did
+ * not open.
+ */
 export interface Frame {
   board: string;
   at: string;
+  /** A ROW per record, in board order — see `rowOf`, and `cardFrame` for the card the row stands for. */
   records: unknown[];
   /**
    * WHICH TASK THE PAGE IS SHOWING, as this app remembers it — null for the list. It travels in the
@@ -88,9 +102,9 @@ export interface Frame {
 export function boardFrame(dir: string, showing: string | null = null): Frame {
   const at = new Date().toISOString();
   try {
-    // FULL records, not summaries: the page searches the BODY and draws the detail from this one read,
-    // so a click is arithmetic in the page and never a second round trip.
-    return { board: dir, at, records: readBoard(dir).map(rendered), showing };
+    // ROWS, not records: the body of a card is the `card` event's answer, and a list never needs one (see
+    // `Frame` above). This is the only thing the list is drawn from.
+    return { board: dir, at, records: rowsOf(readBoard(dir)), showing };
   } catch (e) {
     // A BOARD THAT CANNOT BE READ STILL SAYS WHAT IS SHOWING: the records are what failed, not the
     // selection, and a page handed no `showing` would go back to the list the human was just pointed
@@ -106,6 +120,129 @@ export function boardFrame(dir: string, showing: string | null = null): Frame {
 }
 
 /**
+ * WHAT ONE ROW OF THE LIST IS, and it is exactly what a row DRAWS: the title and its tags, the state it is
+ * grouped under, and the three facts on its meta line — its id, its owner and their worktree, and when it
+ * last changed.
+ *
+ * NOTHING ELSE IS ON THE WIRE. No `why`, no `acceptance`, no rendered HTML, no `links`, no `source`, no
+ * `notes`, no `path`, no `created`: every one of those is the card's DETAIL, which the page asks for when
+ * somebody opens one (`cardFrame`). Empty fields are DROPPED rather than sent as `""`, so a board whose
+ * records have no owner and no worktree pays for neither — and the page already draws a missing owner as
+ * "unowned" and a missing worktree as nothing at all.
+ */
+export function rowOf(record: unknown): Rec {
+  const rec = record as Rec;
+  const row: Rec = {};
+  for (const key of ["id", "title", "state", "tags", "owner", "worktree", "updated"]) {
+    const value = rec[key];
+    if (value === undefined || value === null || value === "") continue;
+    if (Array.isArray(value) && value.length === 0) continue;
+    row[key] = value;
+  }
+  return row;
+}
+
+/** A whole board as ROWS — what the list's frame carries, in one call. */
+export function rowsOf(records: unknown[]): Rec[] {
+  return records.map(rowOf);
+}
+
+/**
+ * DOES THIS RECORD MATCH A QUERY — over its ID, its TITLE and its BODY (why + acceptance criteria).
+ *
+ * **IT LIVES HERE, IN THE SERVER, AND THAT IS THE POINT** (t20261024-052218-0bb3). The page holds rows, so
+ * a page that matched could only match a title — and the filter over the BODY is the thing that is not free
+ * in this change, so it moved to the side of the wire the body is on. The app reads the records (through
+ * `tasks.ts`, one parser) and answers the query with the IDS that match; the page draws those rows. That is
+ * smaller in both directions: the page sends a query and receives ids, instead of holding every card's text
+ * so it can search what nobody opened.
+ *
+ * THE MEANING OF A SEARCH IS UNCHANGED, line for line, from the page's old `matches`: every word has to
+ * appear, case does not matter, and a SUBSTRING of the id is enough — a person and an agent quote a card by
+ * its short suffix ("97d6"). It is exported because the rules are where a search is defined now, and the
+ * page's own harness drives this function rather than a second copy of it.
+ */
+export function matches(record: unknown, query: string): boolean {
+  if (query === "") return true;
+  const rec = record as Rec;
+  const why = typeof rec.why === "string" ? rec.why : "";
+  const acceptance = Array.isArray(rec.acceptance) ? rec.acceptance.join("\n") : "";
+  const hay = [rec.id, rec.title, why, acceptance]
+    .map((part) => (part === undefined || part === null ? "" : String(part)))
+    .join("\n")
+    .toLowerCase();
+  return query.toLowerCase().split(/\s+/).filter((word) => word !== "").every((word) =>
+    hay.includes(word)
+  );
+}
+
+/** The ids `matches` picks, in board order — what a search answers with. */
+export function idsOf(records: unknown[], query: string): string[] {
+  return records
+    .filter((record) => matches(record, query))
+    .map((record) => String((record as Rec).id ?? ""));
+}
+
+/**
+ * THE DETAIL'S OWN REQUEST: ONE card, whole — the record's own words BESIDE the HTML the shared renderer
+ * made of them (see `rendered` below), which is what the page puts in one `innerHTML`.
+ *
+ * `record: null` is an ANSWER and not an error: the id is not on the board (it moved, it was dropped, the
+ * address named a card nobody has), and the page says so in its note. `error` is the board failing to read
+ * at all, which is a different thing and is said differently.
+ */
+export interface CardFrame {
+  board: string;
+  at: string;
+  /** The id that was ASKED FOR, whatever came back — so a page can drop an answer it no longer wants. */
+  id: string;
+  /** The card, rendered, or null when the board does not hold that id. */
+  record: unknown;
+  error?: string;
+}
+
+/**
+ * ONE CARD, read from disk at the moment somebody opens it — which is also what makes an open card FOLLOW
+ * the file: a re-read of the list is followed by a re-read of the card the page is showing, so a record that
+ * changed on disk shows its change in a detail that is already open.
+ */
+export function cardFrame(dir: string, id: string): CardFrame {
+  const at = new Date().toISOString();
+  try {
+    const found = readBoard(dir).find((record) => (record as Rec).id === id);
+    return { board: dir, at, id, record: found === undefined ? null : rendered(found) };
+  } catch (e) {
+    return { board: dir, at, id, record: null, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * THE SEARCH'S OWN REQUEST, and its answer is IDS rather than records: the page already HOLDS the rows, so
+ * sending them again would be paying twice for bytes it has. A query of `""` is every id on the board.
+ *
+ * `q` travels back so a page that has typed on can drop an answer to a query it no longer has — three
+ * keystrokes are three requests, and a fast one must not draw over a slow one's answer.
+ */
+export interface SearchFrame {
+  board: string;
+  at: string;
+  /** The query this answer is FOR. */
+  q: string;
+  ids: string[];
+  /** Set when the board could not be read — a failed read must not be drawn as "no record matches". */
+  error?: string;
+}
+
+export function searchFrame(dir: string, q: string): SearchFrame {
+  const at = new Date().toISOString();
+  try {
+    return { board: dir, at, q, ids: idsOf(readBoard(dir), q) };
+  } catch (e) {
+    return { board: dir, at, q, ids: [], error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
  * ONE RECORD WITH ITS MARKDOWN RENDERED, BESIDE ITS OWN TEXT — a frame carries BOTH, never one instead
  * of the other.
  *
@@ -113,9 +250,9 @@ export function boardFrame(dir: string, showing: string | null = null): Frame {
  * top-level bullet under `## Acceptance criteria`. The record's own words go on the wire unchanged, and
  * these two fields are ADDED beside them:
  *
- *     why, acceptance            the record's own words, character for character. The page SEARCHES these
- *                                (app.js matches on id, title and body), and an agent reading a frame
- *                                wants what the file has.
+ *     why, acceptance            the record's own words, character for character. The APP searches these
+ *                                (`matches` above, over the record it just read), and an agent reading a
+ *                                frame wants what the file has.
  *     whyHtml, acceptanceHtml    the SAME strings, run through the shared renderer.
  *
  * WHY THE RENDERER IS NOT WRITTEN HERE, and not copied either: `../file-viewer/render.ts` is the file
@@ -132,8 +269,12 @@ export function boardFrame(dir: string, showing: string | null = null): Frame {
  * IT RUNS IN THE SERVER, for the reason the renderer's header gives: it runs in the server, and the page
  * is handed finished, escaped HTML to put in one `innerHTML`. The page reads no file and parses no
  * markdown.
+ *
+ * EXPORTED because it is the CARD's shape and the page's own harness answers a `card` request with a
+ * record it holds in memory — the rig puts records through THIS function rather than inventing a card, so
+ * a page that needed a field the frame does not carry fails there instead of in a browser.
  */
-function rendered(record: unknown): unknown {
+export function rendered(record: unknown): unknown {
   const rec = record as Record<string, unknown>;
   const why = typeof rec.why === "string" ? rec.why : "";
   const acceptance = Array.isArray(rec.acceptance)
@@ -211,7 +352,13 @@ export function remember(id: unknown, state: BoardState, dir: string = BOARD): B
 /**
  * The events this page sends, all of them MECHANICAL — and the one thing it does not send, which is a
  * decision. `ready` (a page has just connected), `reload` and `refresh` (the human asked) are ONE answer:
- * read the board again and put it in front of the page, with what is showing beside it.
+ * the LIST, read again, with what is showing beside it.
+ *
+ * `card` and `search` are the other two reads, and they are separate requests ON PURPOSE: the list's frame
+ * carries rows, so the body of a card costs nothing until somebody opens that card, and a search costs one
+ * query instead of a corpus (see `Frame`). Neither is ever asked with `send` — they are the page's
+ * `fetch`es, answered by this rule from the board on disk.
+
  *
  * `showing` is the human's own choice coming back — they opened a task, or went back to the list — and it
  * is why `state()` can be asked "which task is open in the page?" at any moment. It answers with NO
@@ -225,6 +372,25 @@ export function remember(id: unknown, state: BoardState, dir: string = BOARD): B
 export function event(name: string, data: Rec = {}, state: BoardState = initial): Handled {
   if (name === "ready" || name === "reload" || name === "refresh") {
     return { actions: [{ action: "board", data: boardFrame(BOARD, state.showing) }] };
+  }
+  // THE OTHER TWO READS, and each is a REQUEST rather than a field of the list's frame: one CARD, and a
+  // SEARCH. Both are answered from this process, in about a millisecond, and neither is a decision — the
+  // agent is not woken by somebody opening a card or typing in the box.
+  if (name === "card") {
+    return {
+      actions: [{
+        action: "card",
+        data: cardFrame(BOARD, typeof data.id === "string" ? data.id : ""),
+      }],
+    };
+  }
+  if (name === "search") {
+    return {
+      actions: [{
+        action: "search",
+        data: searchFrame(BOARD, typeof data.q === "string" ? data.q : ""),
+      }],
+    };
   }
   if (name === "showing") {
     return { state: remember(data.id, state) };
@@ -242,7 +408,8 @@ export function event(name: string, data: Rec = {}, state: BoardState = initial)
       data: {
         event: name,
         reason: 'unknown event "' + name +
-          '"; this board answers ready, reload, refresh, showing and close, and it writes no record',
+          '"; this board answers ready, reload, refresh, card, search, showing and close, and it writes' +
+          " no record",
       },
     }],
   };
