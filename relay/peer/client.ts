@@ -33,7 +33,17 @@ import {
 } from "../peer.ts";
 import { PeerHttp, toResponse, type TunnelRequest, type TunnelResponse } from "../peer_http.ts";
 import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
-import { CLIENT_SOCKET_PATH } from "../protocol.ts";
+import { CLIENT_SOCKET_PATH, PEER_TAG_PREFIX } from "../protocol.ts";
+
+/**
+ * THE DIAL'S SUBPROTOCOL LIST, with the tab's tag on the end when it has one. The lease stays where
+ * `clientLeaseProtocols` put it - the edge reads its own prefixes off the list and ignores the rest - and
+ * the tag rides last, one token among the things a handshake may offer.
+ */
+function withPeerTag(protocols: string[], peerTag?: string): string[] {
+  if (peerTag === undefined || peerTag === "") return protocols;
+  return [...protocols, PEER_TAG_PREFIX + peerTag];
+}
 
 /** Where the client dials, given the origin it was served from: its OWN name, so the handshake is same-origin. */
 export function clientSocketUrl(origin: string): string {
@@ -59,6 +69,13 @@ export interface ClientOptions {
   readonly lease: string;
   /** The origin the page was served from - the relay's own name. */
   readonly origin: string;
+  /**
+   * THIS TAB'S REDIAL TAG (`protocol.ts` `PEER_TAG_PREFIX`), offered on every dial beside the lease, or
+   * nothing. The object behind the device id uses it to retire the socket this same tab opened before it -
+   * a redial is positive evidence that twin is gone - and a dial with no tag is admitted or refused exactly
+   * as before. The page makes it (`client/platform.relay.js`); the transport only carries it.
+   */
+  readonly peerTag?: string;
   /** The socket. A browser's `WebSocket` by default; a test hands its own pipe. */
   readonly transport?: PeerTransport;
   readonly now?: () => number;
@@ -100,7 +117,7 @@ export class LoomClient {
     this.peer = new PeerClient({
       url: clientSocketUrl(opts.origin),
       transport: opts.transport ?? webSocketTransport(),
-      protocols: clientLeaseProtocols(opts.lease),
+      protocols: withPeerTag(clientLeaseProtocols(opts.lease), opts.peerTag),
       session: peerSessions({
         aead: browserAead(),
         deriveKey: browserKeyFromTranscript,

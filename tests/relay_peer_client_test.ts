@@ -21,7 +21,12 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { newLeaseKey, signClientLease } from "../relay/lease_issue.ts";
 import { clientSocketUrl, leaseFacts, LoomClient } from "../relay/peer/client.ts";
-import { CLIENT_SOCKET_PATH, HEARTBEAT_MS, IDLE_TIMEOUT_MS } from "../relay/protocol.ts";
+import {
+  CLIENT_SOCKET_PATH,
+  HEARTBEAT_MS,
+  IDLE_TIMEOUT_MS,
+  PEER_TAG_PREFIX,
+} from "../relay/protocol.ts";
 import { countingBytes } from "./fixtures/relay_fakes.ts";
 import { ADMISSION, DeviceEnd, Pipe, SILENT } from "./fixtures/relay_peer_fakes.ts";
 
@@ -39,7 +44,7 @@ const CLIENT_IDLE_MS = 75_000;
  * ONE CLIENT, ITS PIPE, AND A CLOCK THE TEST MOVES. The device is the fixture's real far end, so the hello -
  * and therefore "the link is ready" - is the protocol's own rather than this file's idea of it.
  */
-async function clientRig(opts: { idleTimeoutMs?: number } = {}) {
+async function clientRig(opts: { idleTimeoutMs?: number; peerTag?: string } = {}) {
   const pipe = new Pipe();
   const logs: string[] = [];
   const phases: string[] = [];
@@ -57,6 +62,7 @@ async function clientRig(opts: { idleTimeoutMs?: number } = {}) {
     log: (line) => logs.push(line),
     onStatus: (status) => phases.push(status.phase),
     ...(opts.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: opts.idleTimeoutMs }),
+    ...(opts.peerTag === undefined ? {} : { peerTag: opts.peerTag }),
   });
   const device = new DeviceEnd(pipe, SILENT, countingBytes());
   return {
@@ -91,6 +97,29 @@ Deno.test("client: it dials the relay's own path, offers the lease, and reaches 
   r.device.attach();
   assertEquals(r.client.ready, true, "the hello made it one: " + r.logs.join(" | "));
   assertEquals(r.client.status().phase, "ready");
+});
+
+Deno.test("client: the dial carries the tab's tag beside the lease, and no tag dials without one", async () => {
+  const tagged = await clientRig({ peerTag: "tab-one" });
+  tagged.client.connect();
+  // THE TAG RIDES THE HANDSHAKE the lease rides: one subprotocol list, the edge reads its own prefixes out
+  // of it, and the object reads the tag. A redial under the same tag is what retires the vanished twin.
+  assert(
+    tagged.pipe.protocols[0]?.includes(PEER_TAG_PREFIX + "tab-one") === true,
+    "the tag is on the handshake: " + (tagged.pipe.protocols[0] ?? []).join(", "),
+  );
+  assert(
+    tagged.pipe.protocols[0]?.includes(tagged.lease) === true,
+    "the lease is still on the handshake: " + (tagged.pipe.protocols[0] ?? []).join(", "),
+  );
+  // AND A PAGE THAT OFFERS NO TAG DIALS WITHOUT ONE - the wire is unchanged for it, and so is the object's
+  // answer, which is what makes the tag additive rather than a second credential.
+  const plain = await clientRig();
+  plain.client.connect();
+  assert(
+    (plain.pipe.protocols[0] ?? []).every((protocol) => !protocol.startsWith(PEER_TAG_PREFIX)),
+    "no tag, no token: " + (plain.pipe.protocols[0] ?? []).join(", "),
+  );
 });
 
 Deno.test("client: the phone's link gives up on the relay at ITS OWN 75s, not at the wire's 90s", async () => {

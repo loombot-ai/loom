@@ -1209,6 +1209,26 @@ export const RELAY_SUBPROTOCOL = "loom-relay.2";
 export const MAX_PEERS_PER_DEVICE = 8;
 
 /**
+ * WHAT PRECEDES A REDIAL'S OWN IDENTITY in the subprotocol list, and why a redial carries one at all.
+ *
+ * A browser socket whose end VANISHED - a phone that slept, a train that went into a tunnel - raises no
+ * close event: there was no close frame and no FIN, so the runtime reports the socket OPEN until it has a
+ * reason to write to it. Measured on workerd, 2026-10-24: eight such vanished sockets held all eight
+ * places, and every redial was refused for the whole six minutes the probe ran; the eighth sleep-wake of
+ * ONE client was enough to brick the device for that client and every other one. The socket's own close
+ * path (`webSocketClose`) is fine and reaps a FIN or a reset at once; it is the SILENT socket that never
+ * reaches it, and no sweep exists to reap it - there is no sweep to re-time.
+ *
+ * So the redial names itself. A page generates one tag per tab and offers it beside its lease on every
+ * dial, and the object retires the socket holding the SAME tag on the SAME path before it counts places -
+ * a redial is positive evidence its twin is gone. The tag is not a credential (the lease is, and the edge
+ * checks it first) and not a secret: its whole power is to name the socket this same page opened, and a
+ * stranger who offered one would first have to hold the lease. Absent, nothing changes: a dial with no tag
+ * is admitted or refused exactly as before.
+ */
+export const PEER_TAG_PREFIX = "loom-peer.";
+
+/**
  * HOW MUCH ONE ADMITTED DEVICE MAY ASK OF THE RELAY, and these are the relay's limits, not the device's.
  *
  * A device cannot declare them: the relay sees only counted messages, and what a device would declare (open

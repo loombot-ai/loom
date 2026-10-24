@@ -27,7 +27,7 @@
 // already open a session to the device at will, and what keeps it out is loomd's own login inside the tunnel,
 // not this. What the token buys is that a connection which has not got it costs the relay one cheap hash and
 // wakes no Durable Object.
-import { RELAY_SUBPROTOCOL } from "./protocol.ts";
+import { PEER_TAG_PREFIX, RELAY_SUBPROTOCOL } from "./protocol.ts";
 
 // WEBCRYPTO AND NOTHING ELSE, which is why every function here is async. This file runs in loomd, in a phone,
 // and in the relay's Worker, and the Worker is bundled by wrangler from a directory with no node_modules: an
@@ -149,6 +149,21 @@ export function tokenOffered(header: string | null): string | null {
     part.startsWith(ADMISSION_PREFIX)
   );
   return found.length === 1 ? found[0].slice(ADMISSION_PREFIX.length) : null;
+}
+
+/**
+ * The redial tag a handshake offered (`protocol.ts` `PEER_TAG_PREFIX`), or null. THE SAME SHAPE AS
+ * `tokenOffered` above - scan, pick the one that is this kind, refuse two - and the same refusal of two:
+ * an honest client offers one tag, and choosing between two would be a guess about intent. It is read by
+ * the OBJECT (`apps/loom-relay/object.ts` `browserArrives`), never by the edge: the tag decides nothing
+ * about admission, and an edge that read it would be checking a credential that does not entitle anything.
+ */
+export function peerTagOffered(header: string | null): string | null {
+  const found =
+    header?.split(",").map((part) => part.trim()).filter((part) =>
+      part.startsWith(PEER_TAG_PREFIX)
+    ) ?? [];
+  return found.length === 1 ? found[0] : null;
 }
 
 /**

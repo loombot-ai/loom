@@ -65,6 +65,7 @@ export function account() {
 
 const LEASE_KEY = "loom.client.lease";
 const DEVICE_KEY = "loom.client.device";
+const PEER_TAG_KEY = "loom.client.peer";
 const TICK_MS = 1000;
 
 /**
@@ -86,6 +87,34 @@ function leaseHeld() {
 function deviceHeld() {
   try {
     return sessionStorage.getItem(DEVICE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * THIS TAB'S REDIAL TAG, made once and kept in the session (`relay/protocol.ts` `PEER_TAG_PREFIX`).
+ *
+ * THE SOCKET THIS TAB'S TWIN HELD IS THE ONE THAT BLOCKS THE REDIAL: a phone that slept raises no close
+ * event - no close frame, no FIN - so the relay's object still counts the socket its page opened before the
+ * sleep, and a redial arrives to a count that is full of the tab's own dead twins. MEASURED on workerd,
+ * 2026-10-24: eight vanished sockets held all eight places and every redial was refused, the refusal
+ * outliving a six-minute probe, and one tab's repeated sleep-wake filled the device by its eighth cycle.
+ * The relay's answer is on the dial, not on a clock: this tag rides every dial this tab makes, and the
+ * object retires the socket holding the same tag on the same path before it counts places. One tag per tab
+ * (`sessionStorage`, like the lease) and one socket per path is what makes that safe - the twin a redial
+ * names is this tab's own, and a tab never holds two live sockets on one path.
+ *
+ * THE CATCH IS A BROWSER THAT REFUSES STORAGE: it dials without a tag, exactly as it already dials without
+ * a lease, and is admitted or refused as before - nothing on the relay waits for a tag.
+ */
+function peerTag() {
+  try {
+    const held = sessionStorage.getItem(PEER_TAG_KEY);
+    if (held !== null && /^[A-Za-z0-9_-]{1,128}$/.test(held)) return held;
+    const made = crypto.randomUUID();
+    sessionStorage.setItem(PEER_TAG_KEY, made);
+    return made;
   } catch {
     return "";
   }
@@ -722,6 +751,7 @@ export function startRemote() {
     client = new LoomClient({
       lease,
       origin: location.origin,
+      peerTag: peerTag(),
       onStatus: (status) => {
         // THE FIELD IS `phase` (`relay/peer.ts` `PeerStatus`), NOT `kind`: this read `status.kind === "open"`,
         // a name that interface never had, so BOTH branches were dead, `announce` was never called, and the
