@@ -469,28 +469,54 @@ Deno.test("app page: a re-registration keeps the token and re-serves the line", 
 // The half that has to be true BEFORE anyone writes an app: an agent copies one of these files, so a rule
 // that only lives in a comment in loomd is a rule the next app will not follow. Asserted against the SOURCE,
 // because the alternative is reading them and hoping.
-Deno.test("the shipped example pages derive their socket the contract\u2019s way", async () => {
+Deno.test("the shipped example pages obey the contract each one teaches", async () => {
   const root = new URL("../loom/library/building-a-loom-app/", import.meta.url);
+  /** CODE, not comments: what the page DOES is what breaks when the page is published. */
+  const codeOf = async (dir: string) =>
+    (await Deno.readTextFile(new URL(dir + "/app.js", root)))
+      .split("\n").filter((l) => !l.trimStart().startsWith("//")).join("\n");
   for (const dir of ["example", "example-ttt"]) {
-    const js = await Deno.readTextFile(new URL(dir + "/app.js", root));
-    // CODE, not comments: what the page DOES is what breaks when the page is published.
-    const code = js.split("\n").filter((l) => !l.trimStart().startsWith("//")).join("\n");
     assert(
-      !code.includes("location.origin"),
-      dir + "/app.js must NEVER build its socket from location.origin",
-    );
-    assertStringIncludes(code, "location.protocol");
-    assertStringIncludes(code, "location.host");
-    assertStringIncludes(code, "?cred=");
-    assert(
-      /(?:globalThis|window)\.loomApp/.test(code),
-      dir + "/app.js must read the token loomd injected (window.loomApp / globalThis.loomApp)",
-    );
-    assert(
-      !/\bparent\b/.test(code),
+      !/\bparent\b/.test(await codeOf(dir)),
       dir + "/app.js must not reach into parent (or into loomd\u2019s document)",
     );
   }
+
+  // THE OLD CONTRACT, and it is still one app's: `example/` has not moved yet, so it opens a socket, and it
+  // must open it the one way that survives being served from somewhere else.
+  const socket = await codeOf("example");
+  assert(
+    !socket.includes("location.origin"),
+    "example/app.js must NEVER build its socket from location.origin",
+  );
+  assertStringIncludes(socket, "location.protocol");
+  assertStringIncludes(socket, "location.host");
+  assertStringIncludes(socket, "?cred=");
+  assert(
+    /(?:globalThis|window)\.loomApp/.test(socket),
+    "example/app.js must read the token loomd injected (window.loomApp / globalThis.loomApp)",
+  );
+
+  // THE CONTRACT THAT SHIPS (card t20261024-044557-4620): `example-ttt/` is FETCH-FIRST, and a socket coming
+  // back is the failure this half exists for — a page with one works on the machine and is BLANK at the edge,
+  // where a published app is served by a service worker and no app socket is carried. This is the example the
+  // next app is copied from, so what it teaches is asserted rather than read and hoped.
+  const fetched = await codeOf("example-ttt");
+  assert(
+    !/new WebSocket/.test(fetched),
+    "example-ttt/app.js must open NO socket: an app is fetch-first, and a socket is blank at the edge",
+  );
+  assert(
+    !/location\.(host|origin|protocol|pathname)/.test(fetched),
+    "example-ttt/app.js must not spell its own address: `__event` is relative to the document",
+  );
+  assert(
+    !fetched.includes("?cred="),
+    "example-ttt/app.js has no credential to present: a fetch carries the page's own session",
+  );
+  assertStringIncludes(fetched, '"__event"');
+  assertStringIncludes(fetched, "fetch(");
+  assertStringIncludes(fetched, 'document.addEventListener("loom/app-changed"');
 });
 
 // ── 6. WHAT A REFUSAL MUST NEVER CARRY ──────────────────────────────────────────────────────────────────
