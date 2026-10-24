@@ -3276,18 +3276,24 @@ function settingsViewClose() {
   // app's own address, which is this same document (one asset, read at two addresses) and a move the browser
   // makes. A `close` that only shut the card would leave a settings address showing the app.
   if (pagePath(location.pathname).indexOf("/settings") === 0) {
-    // *** A SETTINGS ADDRESS IS A PLACE, SO LEAVING IT IS A NAVIGATION AND THAT IS THE POINT (2026-10-21). ***
-    // It was a dialog over the transcript, and a dialog's close must not reload - which is why this line
-    // was briefly a `replaceState`. As a place it is the opposite: the way back is a NEW navigation,
-    // and the browser's own Back then restores the conversation AT THE SCROLL POSITION it was left at,
-    // which a `replaceState` cannot do. The comment above still governs why a close may not merely shut
-    // the card: a settings address showing the app is a lie.
+    // *** LEAVING A SETTINGS ADDRESS CHANGES THE ADDRESS AND DOES NOT NAVIGATE (2026-10-24, and it was right
+    // the first time). *** `38dc045` made this a no-reload close; `31b4f78` replaced it with
+    // `location.href = ...` and justified a navigation by saying the browser's Back then restores the
+    // conversation's scroll position. That is TRUE OF BACK and says nothing about the CLOSE button, which is
+    // what a person actually presses: a document load puts the conversation back at the TOP and redraws the
+    // settings control from a document that on the edge carries no model state, so it returns GREY. Xiaohu
+    // reported both symptoms twice, and reported yesterday's fix as undone.
     //
-    // WHERE THAT PLACE IS DIFFERS BY HOME AND NOWHERE ELSE DOES (`client/platform.js` / `platform.relay.js`
-    // `appAddress`): the machine's app is at `/`, and the edge's is the one document at `/client/`, under
-    // the device this page was served for. This line was `deviceMount() + "/client/"` for both, which on the
-    // machine left the person on a 404 the moment the sheet became its own address there.
-    location.href = platform.appAddress(deviceMount());
+    // AN IN-PAGE MOVE IS AVAILABLE NOW AND WAS NOT WHEN THE NAVIGATION WAS WRITTEN: `ac2b5f2` made a session
+    // switch a `pushState` that keeps the log exactly where it is, which is the same mechanism and proves it
+    // holds. What the old comment was right about stays true: the address must change, because a settings
+    // address showing the app is a lie.
+    //
+    // WHERE THAT ADDRESS IS DIFFERS BY HOME AND NOWHERE ELSE DOES (`client/platform.js` / `platform.relay.js`
+    // `appAddress`): the machine's app is at `/`, the edge's is the one document at `/client/` under the device
+    // this page was served for.
+    history.pushState(null, "", platform.appAddress(deviceMount()));
+    settingsShut();
     return;
   }
   if (settingsWanted()) location.hash = "";
@@ -3298,6 +3304,11 @@ function settingsFromAddress() {
   else settingsShut();
 }
 addEventListener("hashchange", settingsFromAddress);
+// AND THE BACK BUTTON TOO, now that leaving a settings address pushes an entry rather than navigating: without
+// this, Back would land on `/settings` and leave the sheet SHUT - an address that says one thing and a page that
+// shows another, which is the lie the close branch above exists to avoid. `popstate` is also how `switchTo`
+// hears a session move, so this joins a listener rather than starting one.
+addEventListener("popstate", settingsFromAddress);
 // THE DOOR'S ADDRESS, SET ONCE, AND ON BOTH HOMES: the markup draws `href="/settings"` (the address a person
 // can copy, and the one a script-less page still has), and here it becomes the FRAGMENT - a press stays on
 // this page and opens the sheet over it, with no navigation and no socket. THE LABEL AND THE TITLE STAY
