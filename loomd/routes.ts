@@ -2659,6 +2659,50 @@ export function serveRegistry(
         status: r.ok ? 200 : 400,
       });
     }
+    // START A ROW THAT SAYS IT IS CLOSED: POST /a/<id>/open (card t20261024-035214-0959).
+    //
+    // A CLICK ON A CLOSED ROW STARTS IT, and until this route there were exactly two places that did it:
+    // `GET /a/<id>` (`pageMatch`, below) and `/a/<id>/ws`. BOTH ARE BEHIND A DOCUMENT OR A SOCKET, and a
+    // page that SWITCHES to another session inside itself loads none — `client/conversation.js` `switchTo`,
+    // which is the only kind of switch the relay home has. So a closed row pressed there started nothing:
+    // the page showed the session's conversation while its row sat under the divider still labelled
+    // `closed`, which is what Xiaohu read as a broken page.
+    //
+    // `registry.open()` IS THE WHOLE OF BOTH HALVES, which is why this is six lines: for a closed session
+    // it creates it — the one thing that stamps a start — and for a running one it hands back the agent it
+    // already has and stamps NOTHING (see the `startedAt` comment on `Session`). Pressing a running agent
+    // must not move its row (Xiaohu, 2026-09-25), so this route is safe to call on EVERY switch, including
+    // the machine's own home, where the document that was just loaded has already opened the session.
+    //
+    // THE ANSWER IS THE ROW, in the shape the panel already reads — the same projection and the same `rev`
+    // as `GET /apis/sessions` (`Registry.row`) — so the page draws the truth it asked for at once instead of
+    // waiting for the next nudge, and a caller that called twice cannot tell the answers apart.
+    //
+    // POST, like every other verb that CHANGES something here (/stop, /rename, /model, /delete): a prefetch
+    // must not be able to start an agent. That is also why the page route starts nothing for a speculative
+    // load and this route exists at all.
+    const openMatch = path.match(/^[/]a[/]([^/]+)[/]open$/);
+    if (openMatch && req.method === "POST") {
+      const id = decodeURIComponent(openMatch[1]);
+      // AN ID THIS REGISTRY DOES NOT HOLD is a 404 that names it, exactly as `/a/<id>/ws` answers (and for
+      // the same reason): a row left on a page that has been open a while is the ordinary way to get here,
+      // and a 500 reads as loomd failing rather than as the answer. A malformed escape never reaches this
+      // line — the path is checked whole, above (400).
+      if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
+      try {
+        await registry.open(id);
+      } catch (e) {
+        // A SESSION THAT CANNOT START IS THE MACHINE'S SENTENCE, not a throw: the same shape the socket
+        // route gives it, so a page reads one thing about one failure on either path.
+        return new Response(`cannot open ${id}: ${e instanceof Error ? e.message : e}`, {
+          status: 500,
+        });
+      }
+      // AND THE OTHER PAGES ARE TOLD NOW rather than on the next tick: the row changed groups, and the
+      // frame is a diff (`pushClients`), so a page holding nothing new hears nothing.
+      pushClients();
+      return Response.json({ ok: true, row: registry.row(id) });
+    }
     // A PICTURE A REPLY SHOWED: /a/<id>/shown/<name> (`loom/shown.ts`). Takes a snapshot NAME, never a
     // path — the name must be a content hash loom wrote beside this session's conversation, so a browser
     // can only ask for what loom already copied, and traversal is not a question to defend against. Below

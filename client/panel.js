@@ -1155,9 +1155,12 @@ function panelRow(w, here) {
   var name = document.createElement("span");
   name.className = "name";
   var dot = document.createElement("span");
+  var word = panelWord(w);
   // PARKED BECAUSE THE LAST TURN FAILED: not the green 'idle' dot. The word beside it says which, so the
   // amber is shared with 'waiting' without either being ambiguous (loomd/registry.ts stalled()).
-  dot.className = "dot " + (w.stalled ? "stalled" : w.status);
+  // AND `opening` WHILE IT IS BEING STARTED, dot and word together: a hollow `closed` dot beside the word
+  // 'opening' would be the same contradiction in a smaller size.
+  dot.className = "dot " + (word || (w.stalled ? "stalled" : w.status));
   name.appendChild(dot);
   // THE NAME IS THE ROW'S TEXT, and it is a NAME: not unique, never a key, and not the id (which is never
   // displayed at all). A directory or a request would be a string that changes under the reader, and this line
@@ -1175,7 +1178,7 @@ function panelRow(w, here) {
   // The STATUS WORD, and what it does not say on its own: an agent whose last turn was refused is 'idle'
   // by the enum and parked by any reading a person cares about (Xiaohu, 2026-09-25 — six refused turns
   // under a green idle dot). The row has no space for the reason; the page it links to has it twice.
-  st.textContent = w.stalled ? w.status + " · last turn failed" : w.status;
+  st.textContent = word || (w.stalled ? w.status + " · last turn failed" : w.status);
   top.appendChild(name);
   top.appendChild(st);
   a.appendChild(top);
@@ -1238,6 +1241,20 @@ export var panelCurrentSeen = null;
 // mid-interaction and an open menu would shut itself while you were reading it.
 export var panelMenuFor = null;
 var panelStopping = null;
+/**
+ * WHICH ROW IS BEING OPENED, as a session id, or null (card t20261024-035214-0959).
+ *
+ * A ROW THAT IS BEING STARTED SAYS SO rather than saying `closed`. The word comes off the SERVER's row
+ * (`status` is `closed` for a session with no agent, and `running` is the server's fact about the
+ * divider), so between the press and the first row that says the session is up, the row the reader is
+ * looking at is the CURRENT one, marked as here, and labelled `closed` — which is what Xiaohu saw and
+ * read as a broken page. What is added is ONE WORD for as long as this holds it; the grouping below the
+ * divider is not touched, because where the divider goes is the server's answer and not this page's.
+ *
+ * AN ID RATHER THAN A CLASS on the row, for the reason panelStopping is: drawPanel rebuilds rows, and a
+ * flag living in the DOM would be wiped by the next redraw.
+ */
+var panelOpening = null;
 // WHICH ROW IS BEING RENAMED, and what has been typed into it so far. An id like the two above, and for one
 // more reason: SAVE reads panelRenameText rather than the field, so what you typed is not the DOM's to keep.
 // While it is set the dialog is open (openRenameModal) and the redraw is PAUSED (refreshPanel).
@@ -1378,10 +1395,14 @@ function drawPanelWhere(rows, currentId) {
     if (rows[i].id === currentId) here = rows[i];
   }
   name.textContent = here ? here.title : "";
-  dot.className = "dot " + (here ? (here.stalled ? "stalled" : here.status) : "closed");
+  // THE SAME WORD THE ROW WEARS, `opening` included: on a phone this line IS the row you pressed, and a
+  // second spelling of one status here is how the two come to disagree.
+  var word = here ? panelWord(here) : null;
+  dot.className = "dot " +
+    (word || (here ? (here.stalled ? "stalled" : here.status) : "closed"));
   name.title = here
     ? here.title + " · " + here.where + " · " +
-      (here.stalled ? "last turn failed" : here.status)
+      (word || (here.stalled ? "last turn failed" : here.status))
     : "";
   if (line) line.title = name.title;
 }
@@ -1473,6 +1494,16 @@ function panelScreens(list) {
   }
   return { rows: rows, gap: gap, none: none };
 }
+/**
+ * WHAT A ROW IS DOING WHILE IT IS BEING OPENED — `opening` — or null when it is not (panelOpening).
+ *
+ * A RUNNING ROW IS NEVER `opening`: the guard is `!w.running`, so the moment the server's row says the
+ * session is up, the row says what the server says. The two renderers that show a row's word (the row
+ * itself, and the phone's current-session line) read it here, so they cannot drift.
+ */
+function panelWord(w) {
+  return panelOpening !== null && w.id === panelOpening && !w.running ? "opening" : null;
+}
 /** THE LINE between the running agents and the closed ones (Xiaohu, 2026-09-25). */
 function panelGapNode() {
   var gap = document.createElement("div");
@@ -1556,6 +1587,14 @@ function panelReconcile(list, rows, currentId, changed) {
 function panelShow(rows, currentId, changed) {
   panelRowsSeen = rows;
   panelCurrentSeen = currentId;
+  // A ROW THAT IS NOW RUNNING IS NOT OPENING ANY MORE, and this is the ONE place it can be said: every
+  // row reaches the screen through here — a read, a frame, and the answer to the open itself — so a
+  // session that started under its own steam (the socket this switch opened reached `registry.open`
+  // first) stops saying `opening` in the very pass that draws what it says instead. Cleared BEFORE the
+  // nodes are built, or the row would be rebuilt still wearing the old word.
+  for (var o = 0; o < rows.length && panelOpening !== null; o++) {
+    if (rows[o].id === panelOpening && rows[o].running) panelOpening = null;
+  }
   drawPanelMark(rows);
   drawPanelWhere(rows, currentId);
   var list = document.getElementById("wslist");
@@ -1664,6 +1703,69 @@ export function drawPanel(rows, currentId) {
   var drawn = [];
   for (var k = 0; k < rows.length; k++) drawn.push(applyRow(panelRowsSeen, rows[k]));
   panelShow(drawn, currentId, null);
+}
+/**
+ * ONE ROW REBUILT AND NOTHING ELSE ON THE PANEL — what a change of WORD costs (`panelReconcile`).
+ */
+function panelRedrawRow(id) {
+  var changed = {};
+  changed[id] = true;
+  panelShow(panelRowsSeen, panelCurrentSeen, changed);
+}
+/**
+ * A ROW THAT SAID IT WAS `closed` IS STARTED BY A SWITCH (card t20261024-035214-0959).
+ *
+ * `POST /a/<id>/open` IS THE SERVER'S HALF: `registry.open()`, the same call a press on a row reaches
+ * through `GET /a/<id>` and through the session's own socket. A SWITCH INSIDE THE DOCUMENT (`switchTo`,
+ * `client/conversation.js`) is a third way to arrive at a session, and it is the one that does not ASK
+ * for the session to be started: the row it arrives at was reported still labelled `closed` on the
+ * relay home, where a switch in the page is the only kind of switch there is (Xiaohu, card
+ * t20261024-035214-0959: the current row wearing `closed` under a divider that means 'not running',
+ * which reads as a broken page). So the press asks, explicitly, and the answer is the row.
+ *
+ * THE ANSWER IS THE ROW (`{ ok, row }`, the same projection and `rev` as the list), and it is APPLIED
+ * here: the page draws the truth it asked for instead of waiting for the next nudge, and the row stops
+ * saying `opening` in the same pass.
+ *
+ * NOTHING IS ASKED FOR A ROW THAT SAYS IT IS RUNNING. Pressing a running agent must not move its row
+ * (Xiaohu, 2026-09-25): the route is idempotent anyway, and a page that does not ask cannot be wrong.
+ * The same line is what makes the machine's own home the harmless case rather than a special one — there
+ * the document that was loaded has already opened the session, so this is a second `open()` of a running
+ * one: the row it already is, and no stamp (`loomd/registry.ts` `startedAt`).
+ *
+ * CALLED FROM `switchTo` AND NOWHERE ELSE. A press that loads a document needs none of this — the server
+ * starts the session as it serves the page — and a row this page has never seen is not the page's to
+ * start: the socket the switch opens asks `/a/<id>/ws`, which opens it too.
+ */
+export async function panelOpen(id) {
+  if (!id || id === "new" || panelOpening === id) return;
+  var arriving = null;
+  for (var i = 0; i < panelRowsSeen.length; i++) {
+    if (panelRowsSeen[i].id === id) arriving = panelRowsSeen[i];
+  }
+  if (!arriving || arriving.running) return;
+  // THE WORD FIRST, BEFORE THE REQUEST: the press is what the reader is looking at, and the round trip is
+  // the thing being covered up.
+  panelOpening = id;
+  panelRedrawRow(id);
+  var row = null;
+  try {
+    var res = await authedFetch("/a/" + encodeURIComponent(id) + "/open", { method: "POST" });
+    // A 401 THAT COULD NOT BE RENEWED IS THE PAGE ON ITS WAY TO THE DOOR: there is no body to read, and the
+    // row keeps whatever the last read said.
+    if (res !== null) {
+      var got = await res.json().catch(function () {
+        return null;
+      });
+      if (got && got.ok && got.row && got.row.id === id) row = got.row;
+    }
+  } catch { /* NO ANSWER AT ALL: THE ROW GOES BACK TO SAYING WHAT THE PAGE KNOWS, BELOW */ }
+  // THE ROW THAT CLEARED IT FIRST WINS: a frame or a read may have arrived while this was in flight, and
+  // it has already drawn the truth — so this redraws nothing.
+  if (panelOpening !== id) return;
+  panelOpening = null;
+  if (row) panelApplyFrame([row], null);
+  panelRedrawRow(id);
 }
 /**
  * A 401 IS NOT A LOGOUT, AND A PAGE THAT RE-READS ITS LIST MUST NOT RELOAD ITSELF (2026-10-06, when

@@ -59,6 +59,10 @@ export const PANEL_CSS = `
 /* CLOSED is hollow, on purpose: a registered workspace with no process is not a state of the agent, it is
    the absence of one, and a filled dot would read as a fourth kind of alive. */
 .dot.closed { background:transparent; box-shadow:inset 0 0 0 1px var(--dim) }
+/* OPENING is a session being started by the press that is on it (client/panel.js panelWord): the ring of
+   CLOSED in the busy colour, because it is neither closed nor yet running, and the row's word says the same
+   thing. It lasts as long as the start does, and the row never wears it while it is running. */
+.dot.opening { background:transparent; box-shadow:inset 0 0 0 1px var(--busy) }
 .dot.idle { background:var(--ok) }
 .dot.parked { background:var(--you) }
 .dot.thinking, .dot.running { background:var(--busy) }

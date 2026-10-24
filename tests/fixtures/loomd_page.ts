@@ -426,6 +426,12 @@ export function runPage(
      * answer, which the panel ignores. */
     workspaces?: Record<string, unknown>[];
     /**
+     * WHAT `POST /a/<id>/open` ANSWERS — the row the switch asked the machine to start
+     * (`client/panel.js` `panelOpen`). `{ ok: true, row }` is the real answer; omitted, the rig answers
+     * `{ ok: true }` with no row, which is a machine that started nothing the page can draw.
+     */
+    open?: (id: string) => Record<string, unknown> | undefined;
+    /**
      * WHAT `POST /apis/sessions` ANSWERS, when a test starts a session from the page. `{ok: true, id, held:
      * true}` is this machine; `{ok: true, id}` with NO `held` is an older one, and the difference is the
      * deploy-order fallback (`handOver`, client/conversation.js). Omitted, the page is answered as a machine
@@ -515,6 +521,10 @@ export function runPage(
   win: (type: string, e?: unknown) => void;
   /** What the page read out of the address it was served at (see `PageReads`). */
   page: PageReads;
+  /** EVERY `POST /a/<id>/open` this load issued, by id (see `opens` in runPage). */
+  opens: string[];
+  /** Every address move the page made (`pushState`/`replaceState`), in order, as the browser would. */
+  address: { how: string; url: string }[];
   /** THE SHELL'S window, when `frame` was given: where it is scrolled to, the events the page would hear
    * from it, and every scroll the page asked IT for (the frame's OWN window is `scrolls`). */
   parent?: {
@@ -710,6 +720,37 @@ export function runPage(
     host: "127.0.0.1:1",
     origin: "http://127.0.0.1:1",
   };
+  /**
+   * THE BROWSER'S HISTORY, WHICH A PAGE HAS AND THIS RIG DID NOT (2026-10-24, card
+   * t20261024-035214-0959).
+   *
+   * `client/conversation.js` `switchTo` moves the address with `history.pushState`, wrapped in a try/catch
+   * whose fallback is `location.href = ...` and RETURN: with no `history` in scope the push threw, the
+   * switch left the page at the address it was loaded on, and nothing after it ran — so a test of what a
+   * switch does would have passed while measuring only the fallback. The fake follows a push the way the
+   * browser does (the address moves, no document loads, no event fires) and records every move, which is
+   * also how a test says WHERE the reader came to be.
+   */
+  const address: { how: string; url: string }[] = [];
+  const moveAddress = (url: string) => {
+    const abs = new URL(url, "http://localhost" + fakeloc.pathname);
+    fakeloc.href = abs.href;
+    fakeloc.pathname = abs.pathname;
+    fakeloc.search = abs.search;
+  };
+  const fakeHistory = {
+    length: 1,
+    pushState: (_state: unknown, _title: string, url?: string) => {
+      address.push({ how: "pushState", url: String(url ?? "") });
+      if (url) moveAddress(String(url));
+    },
+    replaceState: (_state: unknown, _title: string, url?: string) => {
+      address.push({ how: "replaceState", url: String(url ?? "") });
+      if (url) moveAddress(String(url));
+    },
+    back: () => {},
+    forward: () => {},
+  };
   let sock: Sockish & {
     onclose?: (e: { code: number }) => void;
     onopen?: () => void;
@@ -756,6 +797,14 @@ export function runPage(
   const starts: unknown[] = [];
   /** Every GET of the session list this page made, in order: what a patching frame must not add to. */
   const reads: string[] = [];
+  /**
+   * EVERY `POST /a/<id>/open` THIS LOAD ISSUED, in order, by id.
+   *
+   * THE COUNT IS THE PROPERTY a switch is asserted on (`client/panel.js` `panelOpen`): a closed row that
+   * is pressed asks the machine ONCE, and a running row asks NOTHING — the request that must not happen
+   * is invisible in any assertion about what came back.
+   */
+  const opens: string[] = [];
   const fetchFake = (url: string, init?: { method?: string; headers?: Record<string, string> }) => {
     // THE QUESTION A CLOSED SOCKET ASKS: a plain GET of the socket's own path (loomd/routes.ts answers 404
     // for a workspace that is not registered, 426 for one that is).
@@ -787,6 +836,18 @@ export function runPage(
     if (url === "/apis/sessions" && init?.method === "POST") {
       (starts as unknown[]).push(JSON.parse((init as { body?: string }).body ?? "{}"));
       return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(opts.started) });
+    }
+    // START A SESSION FROM A SWITCH: the route a press on a CLOSED row asks (card t20261024-035214-0959),
+    // which is the one request this page makes that no other test in this rig has ever made.
+    const openOf = /^\/a\/([^/]+)\/open$/.exec(url);
+    if (openOf && init?.method === "POST") {
+      const id = decodeURIComponent(openOf[1]);
+      opens.push(id);
+      return Promise.resolve({
+        status: 200,
+        ok: true,
+        json: () => Promise.resolve({ ok: true, row: opts.open?.(id) }),
+      });
     }
     // EVERY READ OF THE SESSION LIST, so a test can say that a frame cost ZERO of them - which is the
     // property the frames carrying their rows exist for (client/panel.js applyRow).
@@ -870,6 +931,7 @@ export function runPage(
   const page = new Function(
     "document",
     "location",
+    "history",
     "WebSocket",
     "addEventListener",
     "innerHeight",
@@ -908,6 +970,7 @@ export function runPage(
   )(
     doc,
     fakeloc,
+    fakeHistory,
     FakeWS,
     (type: string, fn: (e: unknown) => void) => void winListeners.push([type, fn]),
     opts.innerHeight ?? 800,
@@ -939,6 +1002,8 @@ export function runPage(
   ) as PageReads;
   return {
     page,
+    opens,
+    address,
     log: nodes.log,
     nodes,
     /** Fire every window listener of a type, the way the browser would. */

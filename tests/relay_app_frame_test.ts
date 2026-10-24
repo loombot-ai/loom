@@ -84,6 +84,31 @@ Deno.test("the machine never sees the edge's device prefix: a shown picture, an 
   assertEquals(machinePath("/apis/provider"), "/apis/provider");
 });
 
+/**
+ * A ROW'S OWN VERBS ARE THE MACHINE'S PATH, ON BOTH HOMES, AND THE RELAY MUST NOT REWRITE THEM (card
+ * t20261024-035214-0959).
+ *
+ * `client/panel.js` builds every per-session verb as `/a/<id>/<verb>` — stop, rename, model, and now `open`,
+ * which is the ask a switch makes for a row that says it is closed. Those are LOOMD's paths already
+ * (`relay/peer/client.ts` `call`: the path is "LOOMD's ... never a path below /d/<id>"), so on the relay
+ * they ride the tunnel as they are and the edge needs to know nothing about this route — the other half of
+ * the picture and the upload above, in the other direction.
+ *
+ * WOULD BREAK: a rewrite that put this page's mount back on (`/s/<id>/open`), or that turned it into
+ * `/d/<device>/...` — an address loomd does not have, which is exactly how a pasted picture 404ed on
+ * 2026-10-24.
+ */
+Deno.test("a row's verbs are already the machine's paths: the relay carries /a/<id>/open untouched", async () => {
+  const { machinePath } = await platform();
+  for (const verb of ["open", "stop", "rename", "model", "delete"]) {
+    assertEquals(
+      machinePath("/a/" + SESSION + "/" + verb),
+      "/a/" + SESSION + "/" + verb,
+      "the machine's own spelling of the " + verb + " verb",
+    );
+  }
+});
+
 Deno.test("an app page's address carries the device, and the machine's own path after it", async () => {
   const { appFrameAddress } = await platform();
   // THE PAGE'S MOUNT SPELLING, which is what `conversation.js` `appUrl` gives (`/s/<session>/app/<name>/`),
