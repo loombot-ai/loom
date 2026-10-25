@@ -1,30 +1,46 @@
 #!/usr/bin/env -S deno run -A
 /**
- * FOUR RUNS, ONE STATE EACH, ON A LOCAL EDGE (card t20261022-032215-74eb).
+ * THE RELAY CLIENT'S ANSWERS ON A LOCAL EDGE, AND THE WINDOW AN ABSENT MACHINE IS GIVEN (cards
+ * t20261022-032215-74eb and t20261025-022128-934f).
  *
  *   deno run -A test/browser-test/relay_redirect.ts [--port auto] [--keep]
  *
- * WHAT THIS PROVES, AND WHY THE FOUR ARE FOUR. Xiaohu's requirement: the relay client "must not sit at
- * `connecting...`. It should redirect to the account page immediately" - for no permission, for an expired
- * credential, AND (his correction of the design) for "a credential accepted and the machine genuinely absent".
- * The acceptance test is four runs that differ in EXACTLY ONE THING each, because a control that differs in two
- * wasted three hypotheses on a neighbouring bug on the night this card was written:
+ * WHAT THIS PROVES, AND WHY IT IS SIX RUNS. Xiaohu's requirement was that the relay client must not sit at
+ * `connecting...`: "it should redirect to the account page immediately" - for no permission, for an expired
+ * credential, and (his correction) for "a credential accepted and the machine genuinely absent". Then, on
+ * 2026-10-25, the other half arrived with the evidence: HIS OWN PAGE read `why=no-machine&device=0ee9507e...`,
+ * said the machine was OFFLINE, and a refresh a moment later said ONLINE. The relay knows a machine by the socket
+ * it holds, and he had restarted loomd seconds earlier - so the page had turned a moment into a fact, and the
+ * redirect was the instrument of it.
  *
- *   1  no ticket at all                       -> the account, `why=no-credential`
- *   2  a garbage ticket                       -> the account, `why=refused`
- *   3  a valid ticket, machine stopped        -> the account, `why=no-machine`
- *   4  a valid ticket, machine CONNECTED      -> NOT the account: the page stays, which is the healthy case
+ * SO NOTHING NAVIGATES ON ITS OWN ANY MORE, and this file is written to the page that shipped instead:
+ *
+ *   1  no ticket at all                       -> STAYS: "no session", one press, why=no-credential
+ *   2  a garbage ticket                       -> STAYS: the account's own refusal, one press, why=refused
+ *   3  a valid ticket, machine stopped        -> STAYS ~5s (three reads), then the relay's sentence and one
+ *                                                press, why=no-machine - and it left on the FIRST answer until
+ *                                                2026-10-25, which is the bug
+ *   4  a valid ticket, machine connected      -> STAYS, says nothing, offers nothing (the healthy case)
+ *   5  the window: connected, socket KILLED, socket BACK   -> NOTHING AT ALL. No sentence, no control, no
+ *                                                navigation. This is the 2:25 reproduction.
+ *   6  connected, socket KILLED and left dead -> the control for run 5: the sentence and the press DO arrive,
+ *                                                and the page still has not moved; the press is what moves it.
+ *
+ * WHAT RUNS 5 AND 6 DO AND DO NOT PROVE. The device socket here is NOT a loomd: the handshake past the admission
+ * does not complete, so a machine that comes back takes the page to `handshaking`, not `ready` (run 4's note says
+ * the same). That is enough for what this file is about, because the fact the page acts on is the RELAY's - "is
+ * there a device socket for this credential" - and it is the relay that answers it. The step from `handshaking`
+ * to `ready` clears the window too, and that half is pinned by `tests/client_redirect_test.ts`
+ * ("a machine that comes back inside the window produces NOTHING"), which can hand the page that status.
  *
  * WHERE IT RUNS: a LOCAL edge - `apps/loom-relay/tools/dev_stack.ts` in `--local` mode, one origin, the account
- * on a local D1 and the relay under workerd - so runs 1 to 3 reach an account and a relay without touching
- * production, and run 3 gets a real client lease signed by the same key the relay verifies.
+ * on a local D1 and the relay under workerd - so no run touches production and run 3 gets a real client lease
+ * signed by the same key the relay verifies.
  *
- * WHAT RUN 4 IS AND IS NOT. The one thing that differs from run 3 is a DEVICE SOCKET on the run's own device id:
- * a real WebSocket to `/d/<id>/device` carrying a real admission token and a real machine lease, exactly as
- * `apps/loom-relay/tests/dev_stack_test.ts` step 5 dials one. It is NOT a loomd, so the handshake past the
- * admission does not complete and the page sits in `handshaking` rather than `ready`. That is enough for what
- * this file is about - the page does not LEAVE - and it is stated rather than glossed: the full tunnel is
- * proved by that step, not here.
+ * THE PAGE IT MEASURES IS BUILT FROM THIS CHECKOUT. The stack builds the edge's client through loom-hq's `loom/`
+ * mapping, so a checkout that is not the one the mapping names measures the WRONG BYTES - which is what the first
+ * run of this file against a worktree did, silently, until the four old rows "passed". `LOOM_HQ` must name a
+ * loom-hq whose `apps/loom-relay/deno.json` maps `loom/` at the tree you are changing.
  */
 import { evaluate, launchChrome, navigate } from "./cdp.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../../relay/admission.ts";
@@ -51,23 +67,22 @@ const devStack = await import(
 
 const say = (line: string) => console.log("[stack] " + line);
 
-/** The four runs' outcomes, in order, as this script reports them. */
+/** One run's outcome, and the two things worth reading when it is wrong: where the tab is, and what it said. */
 interface Run {
   readonly name: string;
   readonly differs: string;
+  /** Where the tab ended up - the URL, whether it moved or not. */
   readonly landed: string;
-  /**
-   * THE REASON THE ADDRESS CARRIES (`?why=...`), which is the evidence that SURVIVES the redirect. The page's own
-   * `globalThis.__leave` does not: it is written in the document that navigates away, so reading it afterwards
-   * always answers null - measured here, and the reason this field is not that one.
-   */
+  /** THE LINE THE PERSON WOULD READ (`#composermsg`), which is the surface every row below is about. */
+  readonly said: string;
+  /** The reason word on the door's own address, which is the evidence that survives a press. */
   readonly why: string;
   readonly ok: boolean;
 }
 
 const runs: Run[] = [];
 
-/** A machine the account has bound, and (for run 4) a socket on the relay for it. */
+/** A machine the account has bound, and (for runs 4 to 6) a socket on the relay for it. */
 async function bindMachine(
   origin: string,
   cookie: string,
@@ -120,22 +135,29 @@ async function ticketFor(
   return location.startsWith("http") ? location : origin + location;
 }
 
-/** A device's socket on the relay, exactly as a loomd offers it: its admission token and its machine lease. */
+/**
+ * A device's socket on the relay, exactly as a loomd offers it: its admission token and its machine lease.
+ *
+ * THE HANDLE COMES BACK WITH THE ANSWER, and that is what runs 5 and 6 are made of: the window is a machine that
+ * goes away, and the only way to make one go away is to close this socket. A rig that dropped the handle could
+ * only ever test a machine that was never there.
+ */
 function dialDevice(
   origin: string,
   deviceId: string,
   protocols: readonly string[],
-): Promise<{ opened: boolean; why: string }> {
+): Promise<{ socket: WebSocket; opened: boolean; why: string }> {
   const url = origin.replace(/^http/, "ws") + "/d/" + deviceId + "/device";
   return new Promise((resolve) => {
-    const ws = new WebSocket(url, protocols.slice());
-    ws.onopen = () => resolve({ opened: true, why: "" });
-    ws.onerror = () => resolve({ opened: false, why: "error" });
-    ws.onclose = (event) => resolve({ opened: false, why: "close " + event.code });
+    const socket = new WebSocket(url, protocols.slice());
+    socket.onopen = () => resolve({ socket: socket, opened: true, why: "" });
+    socket.onerror = () => resolve({ socket: socket, opened: false, why: "error" });
+    socket.onclose = (event) =>
+      resolve({ socket: socket, opened: false, why: "close " + event.code });
   });
 }
 
-/** WHERE THE TAB IS, once it has stopped moving: a redirect is a SECOND document load. */
+/** WHERE THE TAB IS, once it has stopped moving: a redirect is a SECOND document load, and a claim reloads once. */
 async function settle(
   chrome: Awaited<ReturnType<typeof launchChrome>>,
 ): Promise<string> {
@@ -162,6 +184,48 @@ async function forget(
   await evaluate(chrome, "sessionStorage.clear(); localStorage.clear(); 'ok'");
 }
 
+/**
+ * THE PAGE'S OWN LINE AND ITS ONE CONTROL, read out of the DOM - `#composermsg` is the slot a phone actually shows
+ * (`client/panel.js` `panelMsgDoor`), and the anchor in it is the press the platform handed the panel.
+ */
+interface OnPage {
+  readonly landed: string;
+  readonly said: string;
+  readonly door: string;
+  readonly peer: string;
+  readonly announced: string;
+}
+
+async function readPage(
+  chrome: Awaited<ReturnType<typeof launchChrome>>,
+): Promise<OnPage> {
+  const raw = await evaluate<string>(
+    chrome,
+    "JSON.stringify({landed: location.href, " +
+      "said: (document.getElementById('composermsg') || {}).hidden === true ? '' : " +
+      "((document.getElementById('composermsg') || {}).textContent || ''), " +
+      "door: ((document.querySelector('#composermsg a') || {}).href) || '', " +
+      "peer: (globalThis.__peer && globalThis.__peer.phase) || '', " +
+      "announced: globalThis.__announced || ''})",
+  );
+  return JSON.parse(raw) as OnPage;
+}
+
+/** WAIT FOR THE PAGE TO SAY SOMETHING, and give up loudly: a sentence that never arrives is a run that failed. */
+async function waitForSaid(
+  chrome: Awaited<ReturnType<typeof launchChrome>>,
+  ms: number,
+): Promise<OnPage> {
+  const until = Date.now() + ms;
+  let seen = await readPage(chrome);
+  while (Date.now() < until) {
+    if (seen.said !== "" || seen.door !== "") return seen;
+    await new Promise((ok) => setTimeout(ok, 250));
+    seen = await readPage(chrome);
+  }
+  return seen;
+}
+
 async function main(): Promise<void> {
   const argv = Deno.args.length === 0 ? ["--local", "--port", "auto"] : Deno.args;
   const options = devStack.parseOptions(argv);
@@ -184,8 +248,8 @@ async function main(): Promise<void> {
     // which is exactly what a real loomd does when it asks for six digits.
     const stoppedKey = crypto.getRandomValues(new Uint8Array(32));
     const healthyKey = crypto.getRandomValues(new Uint8Array(32));
-    // TWO DEVICES, because runs 3 and 4 must differ in ONE thing: the same ticket path, the same page, and a
-    // device socket on one of them and not the other.
+    // TWO DEVICES, because the runs must differ in ONE thing: the same ticket path, the same page, and a device
+    // socket on one of them and not the other.
     const stopped = await bindMachine(
       stack.origin,
       cookie,
@@ -198,10 +262,7 @@ async function main(): Promise<void> {
       "the connected one",
       await deviceIdOfKey(healthyKey),
     );
-    const stoppedTicket = await ticketFor(stack.origin, cookie, stopped);
-    const healthyTicket = await ticketFor(stack.origin, cookie, healthy);
 
-    // RUN 4's one difference: a real device socket, dialled the way a loomd dials it.
     const signing = JSON.parse(await Deno.readTextFile(devStack.devLeaseKeyPath()));
     const token = await admissionToken(healthyKey);
     const lease = await signLease(signing, {
@@ -209,71 +270,156 @@ async function main(): Promise<void> {
       deviceId: healthy,
       exp: Date.now() + 3_600_000,
     });
-    const socket = await dialDevice(
-      stack.origin,
-      healthy,
-      admissionProtocols(token, lease),
-    );
-    if (!socket.opened) {
-      throw new Error("the relay refused run 4's device: " + socket.why);
-    }
-    console.log("[stack] run 4's device socket is open on " + healthy);
 
     const tab = await launchChrome();
     chrome = tab;
     await navigate(tab, stack.origin + "/client/", { timeoutMs: 20_000 });
 
-    const check = async (
+    const record = (
       name: string,
       differs: string,
-      url: string,
-      expect: "account" | "not-account",
+      seen: OnPage,
+      ok: boolean,
     ) => {
-      await forget(tab);
-      await navigate(tab, url, { timeoutMs: 20_000 });
-      const landed = await settle(tab);
-      const why = new URL(landed).searchParams.get("why") ?? "";
-      // THE PAGE'S OWN RECORD OF WHAT IT GOT TO (`__dial`, `__peer`, `__sr`): a run that lands in the wrong
-      // place has to say WHICH half was wrong, or the only evidence is a URL that looks fine.
-      const probe = await evaluate<string>(
-        tab,
-        "JSON.stringify({peer: globalThis.__peer ?? null, dial: globalThis.__dial ?? null, " +
-          "claim: (globalThis.__sr && globalThis.__sr.claim) ?? null, " +
-          "announced: globalThis.__announced ?? null})",
-      );
-      console.log("        probe: " + probe);
-      const onAccount = landed.indexOf(stack.origin + "/account") === 0;
-      const ok = expect === "account" ? onAccount : !onAccount;
-      runs.push({ name: name, differs: differs, landed: landed, why: why, ok: ok });
+      const why = seen.door === "" ? "" : (new URL(seen.door).searchParams.get("why") ?? "");
+      runs.push({ name, differs, landed: seen.landed, said: seen.said, why, ok });
       console.log(
-        (ok ? "PASS  " : "FAIL  ") + name + "  (" + differs + ")\n        landed: " + landed +
-          (why === "" ? "" : "\n        said:   why=" + why),
+        (ok ? "PASS  " : "FAIL  ") + name + "  (" + differs + ")\n        landed: " + seen.landed +
+          (seen.said === "" ? "\n        said:   (nothing)" : "\n        said:   " + seen.said) +
+          (seen.door === "" ? "\n        door:   (none)" : "\n        door:   " + seen.door) +
+          "\n        probe:  peer=" + seen.peer + " announced=" + seen.announced,
       );
+      return { why };
     };
 
-    await check(
+    /** THE PRESS, and the whole point of it: the address it drew is where it goes, on one press. */
+    const pressDoor = async (): Promise<string> => {
+      await evaluate(
+        tab,
+        "document.querySelector('#composermsg a').click(); 'pressed'",
+      );
+      return await settle(tab);
+    };
+
+    // ---- 1: a page with no credential at all ------------------------------------------------------------
+    await forget(tab);
+    await navigate(tab, stack.origin + "/client/", { timeoutMs: 20_000 });
+    let seen = await waitForSaid(tab, 10_000);
+    await record(
       "1 no ticket at all",
       "nothing to dial with",
-      stack.origin + "/client/",
-      "account",
+      seen,
+      seen.landed.indexOf(stack.origin + "/client") === 0 && /no session/i.test(seen.said) &&
+        seen.door !== "" && new URL(seen.door).searchParams.get("why") === "no-credential",
     );
-    await check(
+
+    // ---- 2: a ticket the account will refuse ------------------------------------------------------------
+    await forget(tab);
+    await navigate(tab, stack.origin + "/client/?ticket=not-a-ticket-at-all", {
+      timeoutMs: 20_000,
+    });
+    seen = await waitForSaid(tab, 10_000);
+    // THE ACCOUNT'S OWN WORDS ARE ON THE PAGE, and this is what says so: the claim refused the ticket, so the
+    // sentence a person reads is the account's refusal of it - not a sentence this rig made up.
+    await record(
       "2 a garbage ticket",
       "a ticket the account will refuse",
-      stack.origin + "/client/?ticket=not-a-ticket-at-all",
-      "account",
+      seen,
+      seen.landed.indexOf(stack.origin + "/client") === 0 && /ticket/i.test(seen.said) &&
+        seen.door !== "" && new URL(seen.door).searchParams.get("why") === "refused",
     );
-    await check(
+
+    // ---- 3: a real lease, and no device socket: the window, then the relay's sentence -------------------
+    await forget(tab);
+    await navigate(tab, await ticketFor(stack.origin, cookie, stopped), { timeoutMs: 20_000 });
+    await settle(tab);
+    // NOTHING FOR THE FIRST MOMENTS: this is the card. The sentence is owed only after the window is spent,
+    // so a page that says it here is a page that believed the first answer.
+    const early = await readPage(tab);
+    seen = await waitForSaid(tab, 15_000);
+    await record(
       "3 a valid ticket, machine stopped",
       "a real lease, and no device socket",
-      stoppedTicket,
-      "account",
+      seen,
+      early.said === "" && early.door === "" &&
+        seen.landed.indexOf(stack.origin + "/client") === 0 &&
+        seen.said.indexOf("no machine is connected to the relay") === 0 &&
+        seen.said.indexOf("why=no-machine") > 0 &&
+        new URL(seen.door).searchParams.get("why") === "no-machine" &&
+        new URL(seen.door).searchParams.get("device") === stopped,
     );
-    await check(
+    // AND THE PRESS IS WHAT MOVES IT: the address the door drew, once.
+    const pressed = await pressDoor();
+    await record(
+      "3b the press on that door",
+      "one press, no navigation before it",
+      await readPage(tab),
+      pressed.indexOf(stack.origin + "/account") === 0 &&
+        new URL(pressed).searchParams.get("why") === "no-machine",
+    );
+
+    // ---- 4: a real lease, and a device socket on the id: the healthy case --------------------------------
+    let socket = await dialDevice(stack.origin, healthy, admissionProtocols(token, lease));
+    if (!socket.opened) {
+      throw new Error("the relay refused run 4's device: " + socket.why);
+    }
+    console.log("[stack] run 4's device socket is open on " + healthy);
+    await forget(tab);
+    await navigate(tab, await ticketFor(stack.origin, cookie, healthy), { timeoutMs: 20_000 });
+    await settle(tab);
+    await new Promise((ok) => setTimeout(ok, 3000));
+    seen = await readPage(tab);
+    await record(
       "4 a valid ticket, machine connected",
       "a real lease, and a device socket on the id",
-      healthyTicket,
-      "not-account",
+      seen,
+      seen.landed.indexOf(stack.origin + "/client") === 0 && seen.said === "" && seen.door === "",
+    );
+
+    // ---- 5: THE WINDOW. The machine goes away for a moment and comes back: NOTHING happens ---------------
+    //
+    // THIS IS XIAOHU'S 2:25. The socket is closed the way a loomd's is when it restarts, the page redials and
+    // meets "there is no machine here", and the socket is back before the window is spent - so there is no event
+    // to report, and the page must report none: no sentence, no control, no navigation.
+    const before = (await readPage(tab)).landed;
+    socket.socket.close(1000);
+    await new Promise((ok) => setTimeout(ok, 1000));
+    socket = await dialDevice(stack.origin, healthy, admissionProtocols(token, lease));
+    if (!socket.opened) {
+      throw new Error("the relay refused the machine's return: " + socket.why);
+    }
+    console.log("[stack] run 5: the machine's socket came back " + healthy);
+    // THE WHOLE WINDOW IS SAMPLED, not just its end: a sentence that appeared and was cleared is still a page
+    // that said "your machine is gone" over a machine that was coming back.
+    let spokeEarly = "";
+    for (let i = 0; i < 24; i++) {
+      const during = await readPage(tab);
+      if (spokeEarly === "" && (during.said !== "" || during.door !== "")) {
+        spokeEarly = during.said + " " + during.door;
+      }
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
+    seen = await readPage(tab);
+    await record(
+      "5 the machine went away and came back",
+      "the socket killed and restored inside the window",
+      seen,
+      spokeEarly === "" && seen.said === "" && seen.door === "" && seen.landed === before,
+    );
+    if (spokeEarly !== "") console.log("        SAID DURING THE WINDOW: " + spokeEarly);
+
+    // ---- 6: THE CONTROL. The same, and the machine stays away: the sentence and the press DO arrive --------
+    socket.socket.close(1000);
+    console.log("[stack] run 6: the machine's socket is gone and stays gone");
+    const staying = await readPage(tab);
+    seen = await waitForSaid(tab, 20_000);
+    await record(
+      "6 the machine stayed away",
+      "the socket killed and left dead (the control for run 5)",
+      seen,
+      seen.said.indexOf("no machine is connected to the relay") === 0 &&
+        seen.said.indexOf("why=no-machine") > 0 && seen.landed === staying.landed &&
+        new URL(seen.door).searchParams.get("why") === "no-machine",
     );
   } finally {
     if (chrome !== null) {

@@ -73,6 +73,17 @@ function drawDoor(slot, text, door, bad) {
   a.className = "open";
   a.href = door.href;
   a.textContent = door.label;
+  // A DOOR MAY CARRY ITS OWN PRESS (2026-10-25, card t20261025-022128-934f): the platform's `pressDoor` binds
+  // one so that the page's ONE navigation - `client/platform.relay.js` `leave`, with its once-guard and its
+  // link stopped on the way out - runs on a person's press. The href STAYS, so the address is still copyable
+  // and still opens in another tab; a door without a press (the 401's sign-in, the four 403s) behaves exactly
+  // as it did, because following an href already IS a press.
+  if (typeof door.press === "function") {
+    a.addEventListener("click", function (event) {
+      event.preventDefault();
+      door.press();
+    });
+  }
   slot.appendChild(document.createTextNode(" "));
   slot.appendChild(a);
 }

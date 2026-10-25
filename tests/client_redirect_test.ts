@@ -6,10 +6,22 @@
  * and then, correcting the design, "the third case, a credential accepted and the machine genuinely absent,
  * should ALSO redirect, so the person can see which machines are online and which are not."
  *
- * SO THE PAGE HAS TWO ANSWERS AND TWO NON-ANSWERS, AND THE NON-ANSWERS ARE THE ONES EASY TO BREAK:
+ * AND SINCE 2026-10-25 NO ANSWER NAVIGATES AT ALL (card t20261025-022128-934f). Every row below is a SENTENCE on
+ * the page the person is already looking at and at most ONE PRESS: a status that arrives on a socket is a moment,
+ * and Xiaohu's own page turned a machine's two-second reconnection into a machine that was gone.
  *
- *   no credential (no lease, no ticket)          -> the account
- *   the relay says there is no device            -> the account
+ * SO THE PAGE HAS FOUR ANSWERS AND ONE NON-ANSWER, AND THE NON-ANSWER IS THE ONE EASY TO BREAK:
+ *
+ *   no credential (no lease, no ticket)          -> NOT the account any more (2026-10-25). The page says what it
+ *                                                  is missing, offers the account page as one press, and stays.
+ *                                                  It left on the spot until then: 74eb's decision, and the same
+ *                                                  flaw `99439e3` found on the 403s.
+ *   the relay says there is no device            -> NOT the account any more (2026-10-25), and NOT on the first
+ *                                                  answer. The answer is read again across a bounded window -
+ *                                                  three reads, ~5 seconds - and a machine that comes back
+ *                                                  produces NOTHING AT ALL: no sentence, no control, no
+ *                                                  navigation. Only a machine that STAYS absent earns the
+ *                                                  relay's own sentence, its reason word, and ONE PRESS.
  *   the account CUT THIS PHONE OFF (403)         -> NOT the account any more (2026-10-24, card
  *                                                  t20261024-050844-59c9). The page STAYS and says WHICH of the
  *                                                  account's four it was, in the account's own words, with the
@@ -40,9 +52,15 @@ type Status = { phase: string; why: string | null };
 /** What the account answered a renewal with, as `relay/peer/credential.ts` `renewCredential` reports it. */
 type Refusal = { why?: string; status?: number };
 
+/** A door the page may draw: an address, the words on it, and - for the two that stay - the press that leaves. */
+type Door = { href: string; label: string; press?: () => void };
+
+/** The window an absent machine is given, as `client/platform.relay.js` `absentStep` reads and writes it. */
+type Grace = { rereads: number; since: number | null; said: boolean };
+
 /** The sentence, and at most one press, that the page is owed for a refusal (`client/platform.relay.js`). */
 type RefusalPlan = {
-  say: { ok: boolean; why: string; repair: { href: string; label: string } | null };
+  say: { ok: boolean; why: string; repair: Door | null };
 };
 
 /**
@@ -72,16 +90,34 @@ interface Platform {
   announce(what: { ok: boolean; why?: string }): void;
   whenCarried(fn: (what: { ok: boolean; why?: string }) => void): void;
   onSaid(fn: (what: { ok: boolean; why?: string }) => void): void;
+  absentGrace(): Grace;
+  absentStep(grace: Grace, status: Status | null, now: number): { grace: Grace; act: string };
+  absentAct(status: Status | null, where: { device: string; accountOrigin: string }): RefusalPlan;
+  absentSentence(status: Status | null): string;
+  noCredentialAct(where: { device: string; accountOrigin: string }): RefusalPlan;
+  pressDoor(reason: string, device: string, accountOrigin: string): Door;
+  ABSENT_REREADS: number;
+  ABSENT_GAP_MS: number;
+  ABSENT_DEADLINE_MS: number;
 }
 
-async function platform(): Promise<Platform> {
+/**
+ * THE PAGE'S MODULE, LOADED - and `fresh` IS A SECOND INSTANCE OF IT, not a convenience.
+ *
+ * `left` IS MODULE STATE (`client/platform.relay.js` `leave`: a page leaves ONCE), so two tests that both press a
+ * door are two pages - exactly as two tabs would be - and Deno caches a module by URL, so the query is what asks
+ * for another one. Without it the second test's press is correctly refused by the first test's guard, and the test
+ * would be measuring the order it happened to run in.
+ */
+async function platform(fresh = ""): Promise<Platform> {
   const g = globalThis as unknown as Record<string, unknown>;
   // THE DOCUMENT'S OWN LINE, and the caps a build folds out: set before the import, read as the module loads.
   g.LOOM_ACCOUNT_ORIGIN = "https://loombot.test";
   g.LOOM_CAPS_ACCOUNT = true;
   g.LOOM_CAPS_DEVICES = false;
   g.LOOM_CAPS_PAIRING = false;
-  return await import("../client/platform.relay.js") as unknown as Platform;
+  const spec = "../client/platform.relay.js" + (fresh === "" ? "" : "?page=" + fresh);
+  return await import(spec) as unknown as Platform;
 }
 
 const DEVICE = "0ff668d0c0946256c4282fc6ca7af3cd";
@@ -345,22 +381,28 @@ Deno.test("client: a refusal is SAID before anything else happens, and nothing n
   assertEquals(announced, FOUR[0][1], "the sentence that reached the page was not the account's");
 });
 
-Deno.test("client: a 403 LEAVES NOTHING, and the two states that do leave still do", async () => {
-  // THE DECISION IS THE ABSENCE OF A LINE, so the line is what this reads. A page that navigates cannot show a
-  // sentence, so the redirect was not made slower or better-worded - it was REMOVED (2026-10-24, Xiaohu: "if I
-  // am redirected, where does that sentence show?"). Put it back and this fails.
+Deno.test("client: NOTHING navigates on its own - `leave` has one call site, and it is the door's press", async () => {
+  // THE DECISION IS THE ABSENCE OF A CALL, so the calls are what this reads. A page that navigates cannot show a
+  // sentence - the sentence leaves with the document - and since 2026-10-25 that holds for EVERY path: the four
+  // 403s (2026-10-24, `99439e3`), the claim refusal, the NO_MACHINE status and the visit with no credential at
+  // all. Put any one of them back and this fails.
   const source = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
+  // COMMENTS ARE NOT CODE, and this file argues in them: what is left once the lines that START a comment are
+  // dropped is the one declaration and the ONE call inside `pressDoor`. A count of two is the whole rule; the
+  // reason words are listed under it so the failure says WHICH path came back rather than only that one did.
+  const code = source.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
   assertEquals(
-    /leave\(\s*REFUSED\s*\)/.test(source),
-    false,
-    "a refusal navigates again: `leave(REFUSED)` is back in client/platform.relay.js",
+    (code.match(/\bleave\(/g) ?? []).length,
+    2,
+    "client/platform.relay.js calls `leave(` somewhere other than the door - a navigation nobody pressed",
   );
-  // AND THE ONE THAT MUST STILL LEAVE IS STILL THERE, because removing that would be a different bug: a page
-  // whose machine is absent has nothing to say and nowhere to say it, and waiting is the state 74eb ended.
-  assert(
-    /leave\(\s*NO_MACHINE\s*\)/.test(source),
-    "a page whose machine is absent now waits forever",
-  );
+  for (const reason of ["NO_MACHINE", "REFUSED", "NO_CREDENTIAL", "move", "reason"]) {
+    assertEquals(
+      new RegExp("leave\\(\\s*" + reason + "\\s*\\)").test(code),
+      false,
+      "a path navigates again: `leave(" + reason + ")` is back in client/platform.relay.js",
+    );
+  }
 });
 
 Deno.test("client: a body the page could not read still says it was refused, and why it cannot say more", async () => {
@@ -451,4 +493,224 @@ Deno.test("client: a refusal HOURS into a working page still reaches the page's 
     "the permanent hearer missed an answer: " + JSON.stringify(always),
   );
   assertEquals(always[1], FOUR[0][1], "and the answer it heard was not the account's sentence");
+});
+// ============ AN ABSENT MACHINE IS A MOMENT, NOT A FACT (card t20261025-022128-934f) ============
+//
+// Xiaohu restarted loomd at about 2:25. The relay knows a machine by the socket it holds, so for the seconds the
+// machine spent reconnecting its object answered "there is no machine here", the page's status callback called
+// `leave(NO_MACHINE)`, and the account page he was sent to said the machine was OFFLINE. A refresh a moment later
+// said ONLINE and connectable. THE NUMBERS IN THESE TESTS ARE THAT WINDOW, and each one kills a mutant:
+//
+//   a path that navigates without a press      -> `NOTHING navigates on its own` (the source scan above) and
+//                                                 `and nothing navigates before the press`
+//   a grace that never ends                    -> `a window that never gets another answer still ends`
+//   a machine that returns, still sentenced    -> `a machine that comes back inside the window produces NOTHING`
+//   a second navigation                        -> the press, pressed twice, in the same test
+
+/** The relay's own answer, as `relay/peer.ts` reports it: a stopped phase with its sentence on `why`. */
+const ABSENT: Status = { phase: "stopped", why: NO_DEVICE_CLOSE.reason };
+
+/** Inside the window, the page's own dialling: no answer either way, and nothing to say about it. */
+const DIALING: Status = { phase: "dialing", why: null };
+
+/**
+ * THE PAGE'S OWN READ (`readAgain`), as this test has to model it: THE COUNT MOVES WHERE A DIAL HAPPENS, and a
+ * status callback can never make one - which is the second thing the dev stack taught this window (2026-10-25).
+ */
+function read(grace: Grace): Grace {
+  return { rereads: grace.rereads + 1, since: grace.since, said: grace.said };
+}
+
+Deno.test("client: an absent machine is read again before it is believed, and only then believed", async () => {
+  const page = await platform();
+  // THE ANSWER THAT STARTS THE WINDOW: the relay's first "no machine", a moment after the machine's socket went.
+  // Nothing is said yet, and the page owes a read.
+  const first = page.absentStep(page.absentGrace(), ABSENT, 1000);
+  assertEquals(first.act, "again", "the first answer was believed on the spot");
+  assertEquals(first.grace.rereads, 0, "the window started having already read");
+  // READ ONE, a gap later, and still nothing said.
+  const second = page.absentStep(read(first.grace), ABSENT, 3500);
+  assertEquals(second.act, "again", "one re-read was treated as the whole window");
+  // READ TWO: the machine did not come back inside the window, and THAT is the conviction.
+  const third = page.absentStep(read(second.grace), ABSENT, 6000);
+  assertEquals(
+    third.act,
+    "say",
+    "two re-reads of an absent machine and the page still said nothing",
+  );
+  // AND THE WINDOW IS FIVE SECONDS OF WALL CLOCK - the card's "2-3 reads, about 5-6 seconds": the answer read
+  // once and twice again. Read off the constants, so a change to either is a red gate rather than a new
+  // behaviour nobody noticed.
+  assertEquals(page.ABSENT_REREADS, 2);
+  const windowMs = page.ABSENT_REREADS * page.ABSENT_GAP_MS;
+  assert(
+    windowMs >= 4000 && windowMs <= 7000,
+    "the window is " + windowMs + "ms, not 'about 5-6 seconds'",
+  );
+  // SAID ONCE. A link that keeps reporting `stopped` behind the sentence must not keep reading, and must not say
+  // it again - the second half of the shape 2026-10-18 was.
+  const fourth = page.absentStep(third.grace, ABSENT, 6500);
+  assertEquals(fourth.act, "nothing", "a fourth read of an absent machine said the sentence again");
+  assertEquals(page.absentStep(fourth.grace, ABSENT, 60_000).act, "nothing");
+});
+
+Deno.test("client: a status that repeats is not a second read - a frozen answer costs nothing", async () => {
+  const page = await platform();
+  // THE DEFECT THE DEV STACK FOUND (2026-10-25), and it is the one that mattered: after `NO_DEVICE_CLOSE` the peer
+  // STOPS, so the page's own ticker reports the SAME stopped answer once a second. A window that counted statuses
+  // counted three reads in two seconds, said the sentence, and never made its first re-dial at all - a page
+  // concluding inside the very window that exists to widen it.
+  let grace = page.absentStep(page.absentGrace(), ABSENT, 0).grace;
+  for (let t = 1000; t <= 6000; t += 1000) {
+    const step = page.absentStep(grace, ABSENT, t);
+    grace = step.grace;
+    assertEquals(step.act, "again", "a frozen answer stopped asking for a read at " + t + "ms");
+    assertEquals(grace.rereads, 0, "a repeated answer was counted as a read at " + t + "ms");
+  }
+  // AND THE DEADLINE IS STILL WHAT CLOSES A WINDOW NOBODY EVER READS AGAIN.
+  const closed = page.absentStep(grace, ABSENT, page.ABSENT_DEADLINE_MS);
+  assertEquals(closed.act, "say", "a window with no reads ever made never closed");
+});
+
+Deno.test("client: a machine that comes back inside the window produces NOTHING", async () => {
+  const page = await platform();
+  const first = page.absentStep(page.absentGrace(), ABSENT, 1000);
+  assertEquals(first.act, "again");
+  // THE MACHINE RECONNECTED: the relay admitted the socket, the pair handshook, and the page is READY - which is
+  // exactly the refresh Xiaohu did by hand at ~2:25.
+  const back = page.absentStep(first.grace, { phase: "ready", why: null }, 2000);
+  assertEquals(
+    back.act,
+    "nothing",
+    "a machine that returned was still reported as absent: " + back.act,
+  );
+  // AND THE WINDOW IS GIVEN BACK rather than paused: a machine that goes absent again later is a NEW absence.
+  assertEquals(back.grace.rereads, 0);
+  assertEquals(back.grace.since, null);
+  assertEquals(back.grace.said, false);
+  // AND `handshaking` IS THE SAME FACT, WHICH IS THE CASE A REAL BROWSER FOUND (dev stack, 2026-10-25): the relay
+  // admits this page's socket before loomd's hello arrives, so a machine that has just come back reports
+  // `handshaking` - and a window that waited for `ready` went on reading and then said the sentence over a
+  // machine that was already there.
+  const admitted = page.absentStep(
+    page.absentStep(page.absentGrace(), ABSENT, 1000).grace,
+    { phase: "handshaking", why: null },
+    2000,
+  );
+  assertEquals(admitted.act, "nothing", "an admitted socket was reported as an absent machine");
+  assertEquals(admitted.grace.since, null);
+  const again = page.absentStep(back.grace, ABSENT, 60_000);
+  assertEquals(again.act, "again", "a second absence inherited the first one's window");
+  assertEquals(again.grace.rereads, 0, "a new window started having already read");
+});
+
+Deno.test("client: a window that never gets another answer still ends - the grace cannot run forever", async () => {
+  const page = await platform();
+  let grace = page.absentStep(page.absentGrace(), ABSENT, 0).grace;
+  // THE SHAPE 2026-10-18 WAS: a page asking forever and concluding nothing. Here every status after the first
+  // read is a dial in flight that never completes, so NOTHING but the deadline can close the window.
+  let saidAt = -1;
+  for (let t = 1000; t <= 30_000; t += 1000) {
+    const step = page.absentStep(grace, DIALING, t);
+    grace = step.grace;
+    if (step.act === "say") {
+      saidAt = t;
+      break;
+    }
+    assertEquals(
+      step.act,
+      "wait",
+      "a dial in flight was answered with " + step.act + " at " + t + "ms",
+    );
+  }
+  assert(saidAt > 0, "a window with no answer never closed: the grace runs forever");
+  assert(
+    saidAt >= page.ABSENT_DEADLINE_MS && saidAt <= page.ABSENT_DEADLINE_MS + 1000,
+    "the window closed at " + saidAt + "ms, not on the " + page.ABSENT_DEADLINE_MS + "ms deadline",
+  );
+  // AND IT STAYS CLOSED: the page keeps its sentence and does not start asking again.
+  for (let t = saidAt; t <= saidAt + 20_000; t += 1000) {
+    const step = page.absentStep(grace, DIALING, t);
+    grace = step.grace;
+    assertEquals(step.act, "nothing", "the page said it again at " + t + "ms");
+  }
+});
+
+Deno.test("client: an absent machine earns ONE sentence, its reason word and a press - nothing before it", async () => {
+  const page = await platform("absent");
+  const g = globalThis as unknown as Record<string, unknown>;
+  const went: string[] = [];
+  // THE ONLY THING THE PAGE MAY DO ON ITS OWN IS SAY IT. This `location` is the whole of the browser the test
+  // needs: `leave` reads it at the press, and nothing else on this path touches it.
+  g.location = { replace: (to: string) => went.push(String(to)), search: "" };
+  const plan = page.absentAct(ABSENT, WHERE);
+  assertEquals(plan.say.ok, false);
+  // THE RELAY'S OWN WORDS, byte for byte, with the reason word beside them - the token Xiaohu read off his own
+  // address bar, `why=no-machine`, and the one thing on the line that is a code rather than prose.
+  assertEquals(
+    plan.say.why.indexOf(NO_DEVICE_CLOSE.reason),
+    0,
+    "the sentence was not the relay's own: " + plan.say.why,
+  );
+  assert(
+    plan.say.why.indexOf("why=no-machine") > 0,
+    "the reason word is not on the line: " + plan.say.why,
+  );
+  // ONE CONTROL, at the address today's code would have navigated to.
+  const door = plan.say.repair;
+  assert(door !== null, "an absent machine was given no way to the account page");
+  assertEquals(door!.label, "open the account page");
+  assertEquals(door!.href, page.accountAddress("no-machine", WHERE.device, WHERE.accountOrigin));
+  assertEquals(went, [], "the page navigated before anyone pressed anything");
+  // THE PRESS IS THE NAVIGATION, AND ONCE: the door is drawn in TWO slots (`client/panel.js` `panelMsgDoor`), and
+  // a second press must not be a second render on the account that nobody asked for.
+  assert(typeof door!.press === "function", "the control cannot navigate: it carries no press");
+  door!.press!();
+  assertEquals(went, [door!.href], "the press did not take the person to the address it drew");
+  door!.press!();
+  assertEquals(went.length, 1, "a second press navigated again");
+});
+
+Deno.test("client: a page with no credential says so and offers the press - it does not leave on its own", async () => {
+  const page = await platform("credential");
+  const g = globalThis as unknown as Record<string, unknown>;
+  const went: string[] = [];
+  g.location = { replace: (to: string) => went.push(String(to)), search: "" };
+  // THE FIRST OF THE FOUR, and the LAST to stop leaving (2026-10-25): 74eb decided a page with nothing in flight
+  // must not sit at `connecting…`, and it was right; it also left on the spot, which is the part `99439e3` undid
+  // for the 403s and this undoes here.
+  assertEquals(page.openingMove(null), "no-credential");
+  const plan = page.noCredentialAct(WHERE);
+  assertEquals(plan.say.ok, false);
+  assert(
+    /no session/i.test(plan.say.why),
+    "the page did not say what it was missing: " + plan.say.why,
+  );
+  assert(
+    plan.say.why.indexOf("why=no-credential") > 0,
+    "the reason word is not on the line: " + plan.say.why,
+  );
+  const door = plan.say.repair;
+  assert(door !== null, "a page with no session was given no way to the account page");
+  assertEquals(door!.href, page.accountAddress("no-credential", WHERE.device, WHERE.accountOrigin));
+  assertEquals(went, [], "a page with no lease navigated on its own");
+  door!.press!();
+  assertEquals(went, [door!.href]);
+});
+
+Deno.test("client: the absent sentence is the relay's, and it says so even with no status to read", async () => {
+  const page = await platform();
+  // THE RELAY'S SENTENCE IS THE FACT, and this page must not improve on it: `NO_DEVICE_CLOSE.reason` is what
+  // `relay/peer.ts` puts on the status, so it is what a person reads.
+  assertEquals(
+    page.absentSentence({ phase: "stopped", why: NO_DEVICE_CLOSE.reason }),
+    NO_DEVICE_CLOSE.reason + " (why=no-machine)",
+  );
+  // AND A WINDOW THAT CLOSED ON ITS DEADLINE HAS NO STATUS IN HAND: the constant is the same sentence, so the
+  // page cannot end up saying nothing (or saying something of its own invention) in that case.
+  assertEquals(page.absentSentence(null), NO_DEVICE_CLOSE.reason + " (why=no-machine)");
+  assertEquals(
+    page.absentSentence({ phase: "dialing", why: null }),
+    NO_DEVICE_CLOSE.reason + " (why=no-machine)",
+  );
 });
