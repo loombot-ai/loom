@@ -85,8 +85,8 @@ function handle(action, data = {}) {
   switch (action) {
     // Mechanical, and the only thing that ever draws the numbers. The buttons do not touch it: a click that
     // drew its own result would be a second copy of the rules, and it would be wrong the first time one is
-    // refused. It also UNDOES the dead state below — an app that answers again is alive again, and nothing
-    // but a successful read is needed to say so.
+    // refused. THE FAULT IS NOT UNDONE HERE: `answered` has already taken the dead class, the sentence and
+    // the retry ladder off, because a page told a `refused` or an `ack` is a page whose app answered.
     case "state":
       // THE STATE IS ALSO THE ANSWER TO "WHAT DID THE AGENT DECIDE", so the verdict line is drawn from it
       // like everything else (see `draw`). A page left saying "asking the agent…" after the agent has
@@ -94,8 +94,6 @@ function handle(action, data = {}) {
       // is how it happens — the click's spinner is the one thing on this page that is not state, and the
       // next read owns replacing it.
       draw(data);
-      el("note").textContent = "";
-      document.body.classList.remove("dead");
       return;
     // The app TOOK the event and has nothing to add yet: "raise" is on its way to the agent, and the answer
     // comes back later as a change this page is told about (see the listener below). Say so rather than
@@ -124,44 +122,158 @@ function handle(action, data = {}) {
 /**
  * Ask the app something and get the frame to draw back — the ONE way this page talks to it.
  *
- * A request that cannot be answered is not a lost click: the fetch REJECTS with a sentence, and a person
- * reading the page sees it. That is the whole of the error handling an app needs, and it is why the page
- * has no retry ladder of its own: a re-read is cheap and idempotent, and the next click or the next change
- * is what retries.
+ * A REQUEST THAT CANNOT BE ANSWERED IS NOT A LOST CLICK: the fetch REJECTS with a sentence, and a person
+ * reading the page sees it. What it must NOT do is throw the failure away half-read — THE STATUS IS KEPT on
+ * the error, because a 404 and a 503 are two different facts about an app and `unreachable` below is where
+ * they are told apart. One `catch` that treats every failure alike reports an app that is GONE as a channel
+ * that is down, and a person who believes it is coming back waits for ever.
  */
 async function ask(event, data = {}) {
-  const res = await fetch(ENDPOINT, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ event, data }),
-  });
-  if (!res.ok) throw new Error("the app is not answering (" + res.status + ")");
+  let res;
+  try {
+    res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event, data }),
+    });
+  } catch (e) {
+    // NOTHING ANSWERED AT ALL — the network's own words, which is a console's "Failed to fetch" and not a
+    // sentence to hand a person. No status is set, because there was no answer to carry one: that is the
+    // retryable half, and `dropped` is what says so.
+    throw new Error((e && e.message) || "the app did not answer");
+  }
+  if (!res.ok) {
+    // LOOMD'S OWN SENTENCE IS PASSED THROUGH rather than replaced by this page's guess: a 503 carries a
+    // `reason` naming the actual cause ("no player is connected to this app"), and a 404 is `no such app:
+    // <name>` as PLAIN TEXT — so a body that is not JSON is nothing to add, not a failure of its own.
+    let why = "";
+    try {
+      const said = await res.json();
+      why = said && said.reason ? String(said.reason) : "";
+    } catch { /* a body that is not JSON is not an error here */ }
+    const err = new Error(why || ("the app answered " + res.status));
+    err.status = res.status; // 404 IS the app being over — `unreachable` reads this, and nothing else does
+    throw err;
+  }
   return await res.json();
 }
 
-/** A click: ask, and draw the answer. */
+/** A click, a change or a retry: ask, and hand whatever comes back to the one switch. */
 function send(event, data = {}) {
-  ask(event, data).then((frame) => handle(frame.action, frame.data)).catch(dead);
+  ask(event, data).then(answered, unreachable);
 }
 
-// THE CHANNEL IS DOWN, and this page is where the person finds out. The strip that leads here draws ONE dot
-// with two states — the app's channel is up, or it is not, orange when it is not — and it stops there. THIS
-// is where the person actually is, so the page says the same thing and stops pretending to be interactive.
-// When the app ENDS (its own Quit, or the agent's stopWorker) there is nothing left to answer at all: the
-// request fails, and the answer to "why" is the one thing loomd cannot give a page — so the sentence is
-// about what a person can act on, which is a reload once the app is running again.
-function dead(err) {
+// ── the two ways a request fails, and the ONE difference between them ─────────────────────────────────
+//
+// THE PAGE IS WHERE THE PERSON FINDS OUT. The strip that leads here draws ONE dot with two states — the
+// app's channel is up, or it is not, orange when it is not — and it stops there. THIS is where the person
+// actually is, so the page says the same thing and stops pretending to be interactive.
+//
+// FOUR STATES, AND THE LAST TWO ARE TOLD APART BY THE STATUS CODE RATHER THAN BY THE WORDS:
+//
+//   answering      a request was answered. Say NOTHING about the channel: that silence is the healthy
+//                  case's signature, and `answered` below is where it is drawn.
+//   thinking       the app answered `ack` — a decision it put to the agent. `pending` and the verdict line
+//                  draw that wait, and this section never touches it: it is not a fault.
+//   not answering  a 503, or a fetch that threw. RETRYABLE: say it, say when it tries again, and ask.
+//   over           a 404. TERMINAL: the app is not slow, it is gone. No retry, and one move offered.
+//
+// **A 404 IS THE APP BEING OVER, AND A 503 IS NOT.** `stopWorker`, a crash and a session that ended leave
+// loomd with no registration, and the next request is answered `404 no such app` (`loomd/routes.ts`). No
+// socket is there to be pushed a farewell down, so this failing request is the ONLY witness a page has — and
+// it is terminal: nothing is listening, and nothing will be until the app is started again, so a retry would
+// be a page arguing with a fact. A 503 is the other fact: the app is STILL registered and nobody answered
+// the event YET, so the channel is not up and the page keeps asking. Draw the two alike and a stopped app is
+// reported as a temporary fault — which is the bug this whole section exists for.
+const FIRST_RETRY_MS = 1000;
+const LAST_RETRY_MS = 15000;
+/** The delay the NEXT retry waits: doubled on every failure, and put back to FIRST by any answer. */
+let retryMs = FIRST_RETRY_MS;
+/** The pending retry's timer, or 0 for none — one at a time, whatever else is clicking. */
+let retryTimer = 0;
+/** The app is OVER: nothing is asked of it again, neither by a click nor by a retry. */
+let over = false;
+
+/** A FAILED REQUEST — and the status is the whole of the decision: which of the two facts is this? */
+function unreachable(err) {
+  if (over) return;
+  if (err && err.status === 404) return gone();
+  return dropped(err);
+}
+
+/**
+ * THE APP IS OVER — one sentence and one move, and NOTHING scheduled: a retry that cannot land is a page
+ * telling a person to wait for something that is not coming.
+ *
+ * The sentence is FIXED rather than the error's message, because loomd's 404 body is plain text (`no such
+ * app: <name>`) and a page cannot read a reason out of it: the status is the whole of the fact, and `no
+ * such app` is what it says. A 503's reason IS readable, and `dropped` passes that one through.
+ */
+function gone() {
+  over = true;
+  clearTimeout(retryTimer);
+  retryTimer = 0;
   document.body.classList.add("dead");
-  el("note").textContent = "the app's channel is down (" + String(err?.message ?? err) +
-    "). Reload once it is running again.";
+  el("note").textContent =
+    "the app is over (no such app). Nothing is listening; start it again and " +
+    "reload this page.";
+}
+
+/**
+ * NOT ANSWERING YET — a 503 or a failed connection, in its own words, and ASKED AGAIN on this page's own
+ * ladder: the delay doubles up to LAST_RETRY_MS, because a page that hammered loomd would be somebody else's
+ * outage. Nothing here waits for a person to press something.
+ */
+function dropped(err) {
+  document.body.classList.add("dead");
+  el("note").textContent = "the app is not answering (" + said(err) + ") \u2014 retrying in " +
+    Math.round(retryMs / 1000) + "s.";
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(read, retryMs);
+  retryMs = Math.min(retryMs * 2, LAST_RETRY_MS);
+}
+
+/** The failure's own words, for a sentence: an `Error`'s message, or whatever else was thrown. */
+function said(err) {
+  return String(err?.message ?? err);
+}
+
+/**
+ * ANY ANSWER AT ALL IS THE APP ANSWERING, and that is the only proof this page needs to take a fault off:
+ * the class, the sentence and the ladder all go, and the next failure starts its back-off over. One place,
+ * and it is here rather than inside the switch so that a `refused` or an `ack` ends a wait with the rest —
+ * an app that answers again is alive again, whatever it answered.
+ */
+function answered(frame) {
+  clearTimeout(retryTimer);
+  retryTimer = 0;
+  retryMs = FIRST_RETRY_MS;
+  over = false;
+  document.body.classList.remove("dead");
+  el("note").textContent = "";
+  handle(frame.action, frame.data);
+}
+
+/**
+ * READ THE APP — the ONE place a read is started, so the first read, a change and a retry cannot drift into
+ * three different requests. `hello` is mechanical (`rules.ts`): it answers from the app's own state, so no
+ * read here costs a turn boundary — and it is what a retry asks for too, because a CLICK THAT FAILED IS NOT
+ * RE-SENT: the state is the truth, and one re-read carries all of it.
+ */
+function read() {
+  send("hello");
 }
 
 // A CHANGE THE APP HAS — a publish, or the agent's decision folded into state — is not pushed at a page.
 // The panel posts ONE `loom/app-changed` message into this document and the page READS. It is a document
 // event rather than a callback so an app needs no code beyond this listener, and it carries no data: the
 // page knows what it is showing.
-document.addEventListener("loom/app-changed", () => send("hello"));
+document.addEventListener("loom/app-changed", () => {
+  // AN APP THAT IS OVER IS ASKED NOTHING: a `changed` is not a reason to ask what a 404 has already answered
+  // for ever (`unreachable`'s guard is the same fact, from the other side).
+  if (!over) read();
+});
 
 // A reloaded page must not have to be told what the state is by a model: `hello` is mechanical, so this is
 // one round trip. loomd sends nothing on its own — it holds no app state, and has stopped pretending to.
-send("hello");
+read();
