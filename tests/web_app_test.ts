@@ -19,6 +19,7 @@ import {
   openMenu,
   panelRowEl,
   runPage,
+  settled,
   textOf,
 } from "./fixtures/loomd_page.ts";
 
@@ -64,13 +65,17 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(body.dataset.app, "on");
   assertEquals(nodes.appframe.src, "/a/x/app/tally/");
-  assertEquals(store.get("loom.app.x"), "tally", "and it is remembered per workspace");
+  assertEquals(
+    [...store.keys()],
+    [],
+    "and NOTHING about the panel is written down: which frame is open is this visit's, not the record's",
+  );
 
   // THE SELECTED TAB DOES NOTHING: still claimed (no navigation), still open, still remembered -- and NOT
   // loaded again, which is the half a browser makes expensive (the assignment IS the load: El.srcWrites).
   assert(click(), "claimed, so it does not navigate either");
   assertEquals(body.dataset.app, "on", "clicking the selected tab does not close it");
-  assertEquals(store.get("loom.app.x"), "tally");
+  assertEquals([...store.keys()], [], "and a second press still writes nothing down");
   // SETTLED TOO: "it wrote nothing" only means that once the second click has had its turn to write.
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(
@@ -90,7 +95,10 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
     "/a/x/app/tally/",
     "the frame stays LOADED, so reopening is instant",
   );
-  assertEquals(store.get("loom.app.x"), undefined, "a closed app is not reopened on the next load");
+  // AND THERE IS NOTHING FOR A NEXT LOAD TO FIND, for any app: the fold is a surface fact, held in memory
+  // for the rest of the visit and gone with the document (card t20261025-022128-31f0; the visit tests below
+  // are where the folding and the reloading are measured).
+  assertEquals([...store.keys()], [], "a fold puts nothing in storage");
 
   // AFTER X, THE TAB OPENS IT.
   click();
@@ -366,9 +374,9 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
     "and its tab is the selected one",
   );
   assertEquals(
-    store.get("loom.app.x"),
-    "viewer",
-    "a revealed app is remembered like a clicked one",
+    [...store.keys()],
+    [],
+    "a revealed app is held by this visit like a clicked one, and in memory alone",
   );
   // THE CARET STAYS IN THE COMPOSER. A panel that mounts itself mid-sentence must not take the keyboard —
   // the same rule every control in the top row follows (keepFocus).
@@ -408,12 +416,239 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   assertEquals(body.dataset.app, "on", "a show after a fold is visible again");
   assertEquals(nodes.appframe.src, "/a/x/app/tally/?v=2", "showing what the push actually carried");
   assertEquals(
-    store.get("loom.app.x"),
-    "tally",
-    "and remembered, because the human is looking at it",
+    [...store.keys()],
+    [],
+    "and still nothing written down, because the human is looking at it in THIS visit",
   );
   assertEquals(focused, [], "no part of this ever asked for the caret");
 });
+/**
+ * **A VISIT BEGINS ON THE CONVERSATION** (card t20261025-022128-31f0; Xiaohu, 2026-10-24: "opening a session
+ * often lands him on the BOARD app frame instead of the conversation").
+ *
+ * THE ONE SENTENCE: DURABLE STATE IS WHAT THE APP KNOWS; SURFACE STATE IS WHAT THIS VISIT CHOSE. The panel
+ * used to keep both in one key, and the conflation is what the phone was feeling:
+ *
+ *   - `loom.app.<session>` meant "the app this browser had open here", and its PRESENCE meant openness: the
+ *     load read it into `pendingApp` and `drawTabs` mounted that app, so a reload, an address typed in, a
+ *     second tab all arrived on the app instead of the conversation. The board's `showing` -- which card is
+ *     selected -- belongs to the APP and is durable; a frame being open does not.
+ *   - and the same key was the switch's handover (`switchTo` read it), so this could not be fixed in one
+ *     branch: drop the load's read and the switch still restores, and the reveal still mounts an app whose
+ *     "somebody asked for me" predates the visit (the count is loomd's and never cleared).
+ *
+ * What replaced it is `visitApp` in `client/conversation.js`: which app each session's frame has open IN
+ * THIS DOCUMENT, in memory and nowhere else. A load starts empty, a switch carries it across, a fold writes
+ * `null` for the session it folded, and THE DURABLE HALF IS NOT TOUCHED AT ALL -- which is what every
+ * `store` assertion below is for.
+ *
+ * THE MUTANTS, each confirmed to fail here: a visit that restores frame openness (read the key back at
+ * load — test 1, on both homes); a fold that forgets within the visit (`visitApp[appOwner] = null`
+ * dropped — test 3); a switch that does not carry the visit's frame (`nextApp` left null — test 2 at "back
+ * to x"); the arriving strip treated as a reveal (`drewStrip = false` dropped in `switchTo` — test 2 at
+ * "y lands folded", whose app carries the count it was started with); the surface record written down
+ * (`visitApp` persisted — every `store` assertion). The durable half and the app's own document are
+ * measured in a browser (`test/browser-test/frame_visit.ts`): the board still opens on the card it
+ * remembered, after all of this.
+ */
+const appOf = (name: string, extra: Record<string, unknown> = {}) => ({
+  id: name,
+  name,
+  player: true,
+  viewers: 0,
+  version: 1,
+  reveal: 0,
+  ...extra,
+});
+const sessionRow = (id: string) => ({
+  id,
+  title: "the " + id,
+  last: "",
+  path: "/work/" + id,
+  created: Date.parse("2026-10-01T09:15:00Z"),
+  at: Date.parse("2026-10-01T10:00:00Z"),
+  turns: 1,
+  open: false,
+  status: "closed",
+  running: false,
+});
+type Visited = ReturnType<typeof runPage>;
+/** A press on a session row — the side list's door, and the same `switchTo` a Back or a row on the home takes. */
+function pressRow(page: Visited, id: string): boolean {
+  const anchor = panelRowEl(page.nodes.wslist, id)!.children[0];
+  let prevented = false;
+  page.fire("click", {
+    button: 0,
+    defaultPrevented: false,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    preventDefault: () => {
+      prevented = true;
+    },
+    target: { closest: () => anchor },
+  });
+  return prevented;
+}
+
+Deno.test("web visit: a load lands on the CONVERSATION with every frame folded, on both homes", async () => {
+  // BOTH HOMES: loomd's own `/a/<id>` and the edge's `/d/<device>/s/<id>`, which is the same document at
+  // another address (`pagePath` takes the device pair off). The frame's openness is this document's
+  // business on either.
+  for (const path of ["/a/x", "/d/dev1/s/x"]) {
+    // THE APP THAT WAS ALREADY ASKING TO BE SEEN WHEN THE VISIT BEGAN. loomd's reveal count is its own and
+    // never cleared, so this is exactly what a session with a running app looks like at a reload — and the
+    // other half of the phone's bug: with the load's read gone, an app carrying a stale "somebody asked for
+    // me" would still mount itself.
+    const page = runPage({
+      apps: [appOf("viewer", { reveal: 4, version: 3 })],
+      path,
+      // AND THE KEY THE RESTORING LOAD USED TO READ. It must be inert.
+      store: new Map([["loom.app.x", "viewer"]]),
+    });
+    await settled();
+    assertEquals(page.nodes.tabs.children.length, 1, path + ": the app is in the strip, as a tab");
+    assertEquals(page.body.dataset.app, undefined, path + ": and the frame is FOLDED");
+    assertEquals(page.nodes.appframe.src, "", path + ": and nothing was loaded into the frame");
+    assertEquals(
+      page.nodes.tabs.children[0].getAttribute("aria-current"),
+      null,
+      path + ": and no tab reads as the one on screen",
+    );
+  }
+});
+
+Deno.test("web visit: a switch is not a put-away — the frame this visit opened comes back open, one it never opened lands folded", async () => {
+  const apps = [appOf("viewer", { reveal: 1 })];
+  const page = runPage({ here: "x", apps, workspaces: ["x", "y", "z"].map(sessionRow) });
+  await settled();
+  // A REVEAL IS A CHOICE THIS VISIT MADE, like a press: `workers.viewer.show()` is "put this in front of me".
+  apps[0].reveal = 2;
+  await page.nudge();
+  assertEquals(page.body.dataset.app, "on", "the reveal mounted it");
+  assertEquals(page.nodes.appframe.src, "/a/x/app/viewer/");
+
+  // AWAY TO Y, whose app nobody has opened in this visit.
+  assert(pressRow(page, "y"), "the row press is the page's");
+  await settled();
+  assertEquals(
+    page.address[page.address.length - 1].url,
+    "/a/y",
+    "the address moved with the press",
+  );
+  assertEquals(
+    page.body.dataset.app,
+    "off",
+    "y lands folded — its app carries the reveal count it was started with, which is not this visit's ask",
+  );
+
+  // BACK TO X: AS THIS VISIT LEFT IT — open again. The frame itself was torn down on the way out (a switch
+  // empties the strip, and an app that has gone from it takes the frame with it), so coming back loads it;
+  // what must NOT be left to the strip is whether a frame is OPEN. That is the visit's record, and it is
+  // all this asserts.
+  pressRow(page, "x");
+  await settled();
+  assertEquals(
+    page.body.dataset.app,
+    "on",
+    "x's frame is open again, because this visit left it open",
+  );
+  assertEquals(page.nodes.appframe.src, "/a/x/app/viewer/", "and it is the app this visit opened");
+
+  // AND Z, WHOSE APP NOBODY OPENED IN THIS VISIT, IS THE CONVERSATION — the same as y.
+  pressRow(page, "z");
+  await settled();
+  assertEquals(
+    page.body.dataset.app,
+    "off",
+    "a session this visit never opened an app in lands folded, however long its app has been registered",
+  );
+});
+
+Deno.test("web visit: a fold is remembered for the rest of the visit, and a reload is a new visit", async () => {
+  const apps = [appOf("viewer", { reveal: 1 })];
+  const store = new Map<string, string>();
+  const first = runPage({ here: "x", apps, store, workspaces: ["x", "y"].map(sessionRow) });
+  await settled();
+  first.nodes.tabs.children[0].onclick!({ preventDefault: () => {} });
+  await settled();
+  assertEquals(first.body.dataset.app, "on", "the tab opened it");
+
+  // THE PERSON HIDES IT (the top row's x), and that is how they left it.
+  first.nodes.appclose.onclick!({ preventDefault: () => {} });
+  assertEquals(first.body.dataset.app, "off");
+  pressRow(first, "y");
+  await settled();
+  pressRow(first, "x");
+  await settled();
+  assertEquals(
+    first.body.dataset.app,
+    "off",
+    "a fold made in this visit is not undone by leaving and coming back",
+  );
+
+  // OPEN IT AGAIN, so the reload below has something that must NOT come back.
+  first.nodes.tabs.children[0].onclick!({ preventDefault: () => {} });
+  await settled();
+  assertEquals(first.body.dataset.app, "on");
+
+  // A RELOAD: the same storage, a NEW document — the door the report came in by.
+  const second = runPage({ here: "x", apps, store });
+  await settled();
+  assertEquals(
+    second.body.dataset.app,
+    undefined,
+    "a reload is a new visit, and a visit begins folded",
+  );
+  assertEquals(
+    [...store.keys()],
+    [],
+    "and nothing about which frame is open is in storage for it to have found",
+  );
+});
+
+Deno.test("web visit: an app list for the session just LEFT cannot open the one it arrived at", async () => {
+  // **THE RACE, AND IT IS NOT HYPOTHETICAL.** Measured on the relay inside the browser rig (about one run in
+  // three): the strip for the session you left is still in the air when you switch, and its empty list drawn
+  // after the switch deletes every reveal mark AND sets `drewStrip` — so the arriving session's own strip
+  // then reads as a reveal and mounts an app this visit never opened, on a frame the person had folded. It
+  // is the same bug as the card's, one session over, and it is why `refreshTabs` drops an answer for a
+  // session the page has left (mutant: drop the `forHere === HERE` guard; this test fails).
+  const delay: Record<string, number> = { x: 0, y: 0 };
+  const apps = [appOf("viewer", { reveal: 1 })];
+  const page = runPage({
+    here: "x",
+    apps,
+    workspaces: ["x", "y"].map(sessionRow),
+    // Y HAS NO APP OF ITS OWN, and that is what makes its late answer dangerous: an empty list drawn after
+    // the switch deletes every reveal mark, and the arriving session's strip then reads as a fresh ask.
+    appsNone: ["y"],
+    appsDelay: (id) => delay[id] ?? 0,
+  });
+  await settled();
+  // THIS VISIT OPENS THE APP AND THEN FOLDS IT, so coming back may find it folded and nothing else.
+  page.nodes.tabs.children[0].onclick!({ preventDefault: () => {} });
+  await settled();
+  assertEquals(page.body.dataset.app, "on", "the tab opened it");
+  page.nodes.appclose.onclick!({ preventDefault: () => {} });
+  assertEquals(page.body.dataset.app, "off", "and the tab hid it again, in this visit");
+
+  // NOW THE RACE: y's read is fired first and answers SECOND-to-last, x's after it. Both are in the air when
+  // the page has already moved, which is the window the relay opens for a few hundred milliseconds.
+  delay.y = 40;
+  delay.x = 90;
+  pressRow(page, "y");
+  pressRow(page, "x");
+  await new Promise((r) => setTimeout(r, 250));
+  assertEquals(
+    page.body.dataset.app,
+    "off",
+    "the stale list opened nothing: a fold made in this visit is still a fold",
+  );
+  assertEquals(page.address[page.address.length - 1].url, "/a/x", "and the page is where it says");
+});
+
 /**
  * THE TAB YOU ARE LOOKING AT LOOKS SELECTED (Xiaohu, 2026-09-25): "It is not intuitive to tell which is the
  * one the user is viewing, so I often have to click each to find out. Instead of showing the number of
@@ -721,7 +956,7 @@ Deno.test("web reveal: a version bump on an app nobody opened mounts nothing, an
   assertEquals(
     later.body.dataset.app,
     undefined,
-    "a page loaded after the asking does not open the panel: only the app this browser had open is restored",
+    "a page loaded after the asking does not open the panel: a visit begins on the conversation",
   );
 });
 

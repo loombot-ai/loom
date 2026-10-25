@@ -4883,9 +4883,10 @@ export function autoGrow() {
 // saves this slot, calls `setHere` (which re-derives it) and restores the new one. It WAS a NAVIGATION when
 // this comment was written -- each session is its own URL, /a/<id> -- so the textarea was a brand new empty
 // element and whatever was typed went with the old document. Hence localStorage, keyed per session
-// ('loom.draft.' + HERE) beside the panel's own 'loom.app.' + HERE: a half-written message belongs to the
-// conversation it was being written to, so two sessions must not share one slot, and coming back has to
-// find YOUR text rather than the last thing typed anywhere.
+// ('loom.draft.' + HERE): a half-written message belongs to the conversation it was being written to, so
+// two sessions must not share one slot, and coming back has to find YOUR text rather than the last thing
+// typed anywhere. The app panel's memory is NOT here any more: which frame is open is SURFACE state, held
+// for one visit in memory only (card t20261025-022128-31f0, `visitApp` in conversation.js).
 //
 // Written on every keystroke, with no throttle: a draft is a few hundred bytes, and setItem on a string that
 // small is not measurable beside the render this page already does on every frame it is pushed.
