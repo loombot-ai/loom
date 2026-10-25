@@ -2250,6 +2250,99 @@ Deno.test("the gap probe is gone: the parameter mounts nothing, and the bytes ca
     "the parameter is inert: the probe did its job and went",
   );
   assert(!SESSION_SRC.includes("composerprobe"), "the served bytes do not carry the probe");
+  // AND THE WALK PROBE (card t20261025-165753-864d, round two) KEEPS THE SAME TWO SENTENCES WITHOUT
+  // ITS OWN PARAMETER, and the old parameter does not arm it. The walk probe is ON THE CARD until the
+  // fix lands -- the test below pins what it mounts and renders behind ?walkprobe=1 -- and when that
+  // round takes the block out, THESE are the lines that grow its "the parameter is inert" sentence.
+  assertEquals(
+    off.body.children.filter((c) => c.id === "walkprobe").length,
+    0,
+    "no walk probe without the parameter",
+  );
+  assertEquals(
+    on.body.children.filter((c) => c.id === "walkprobe").length,
+    0,
+    "the old parameter stays inert: it must not arm the new probe",
+  );
+});
+
+Deno.test("the walk probe mounts behind ?walkprobe=1, one row per input and viewport event, and takes no page handler's seat", () => {
+  const on = runPage({ here: "probe", search: "?walkprobe=1" });
+  const panel = on.body.children.find((c) => c.id === "walkprobe");
+  assert(panel, "the probe mounts when the parameter is on the address");
+  assertEquals(
+    on.body.children[on.body.children.length - 1],
+    panel,
+    "LAST in the body: this page decides paint by document order and allows no z-index",
+  );
+  // THE LEGEND NAMES EVERY READING, so a screenshot from the phone is readable without this file open.
+  const legend = panel.children[0].textContent ?? "";
+  for (
+    const name of [
+      "walkprobe",
+      "t20261025-165753-864d",
+      "vv.offsetTop",
+      "vv.height",
+      "vv.pageTop",
+      "documentElement.clientHeight",
+      "innerHeight",
+      "scrollY",
+      "docH",
+      "rect.top/bottom",
+      "caret",
+      "paddingBottom",
+      "composerform",
+    ]
+  ) {
+    assertStringIncludes(legend, name, "the legend names the reading " + name);
+  }
+  // THE ROWS: one per input event, counter first and NEVER reset, every reading the card names as
+  // textContent -- a number where the fake can give one, a dash where the API is missing. The fake has
+  // no visualViewport, no layout and no selection, so a probe that rendered nothing on a real phone
+  // dies here: the row exists, and carries its dashes beside the readings the fake CAN give.
+  const log = panel.children[1];
+  on.nodes.log.style.paddingBottom = "155px";
+  const fireInput = () => {
+    for (const [type, fn] of on.nodes.in.elListeners) {
+      if (type === "input") fn({});
+    }
+  };
+  fireInput();
+  fireInput();
+  assertEquals(log.children.length, 2, "one row per input event");
+  const first = log.children[0].textContent ?? "";
+  const second = log.children[1].textContent ?? "";
+  assert(first.startsWith("#1 input"), "the counter leads the row: " + first);
+  assert(second.startsWith("#2 input"), "and never resets across events: " + second);
+  for (
+    const reading of [
+      "vvt -",
+      "vvh -",
+      "ppt -",
+      "dcm -",
+      "ih 800",
+      // The fake's readings are real readings: it hands innerHeight 800 and scrollY 0 (value-of
+      // objects the probe coerces) and a body that is 0 tall until a test gives it scrollHeight; it
+      // has no visualViewport, no documentElement, no layout and no selection -- those are the dashes.
+      "sy 0",
+      "dh 0",
+      "bar -/-",
+      "car -/-",
+      "bnd 155",
+      "box -",
+    ]
+  ) {
+    assertStringIncludes(first, reading, "the row carries the reading or its dash");
+  }
+  // THE PAGE'S OWN HANDLER KEPT ITS SEAT: the probe registers, it does not replace.
+  assert(typeof on.nodes.in.oninput === "function", "edited is still the input handler");
+  assertEquals(
+    on.nodes.in.elListeners.filter(([t]) => t === "input").length,
+    1,
+    "the probe listens alongside, not instead",
+  );
+  // AND THE GATE IS THE PARAMETER, not a build flag or a hardcoded on: the bytes decide.
+  assertStringIncludes(SESSION_SRC, 'indexOf("walkprobe")');
 });
 
 Deno.test("a keyboard resize does not un-follow the bottom, and the band is written from the bar that wraps the form", () => {
