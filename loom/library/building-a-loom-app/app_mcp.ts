@@ -124,6 +124,26 @@
  * server and counts from zero; the page forgets its high-water mark for an app that left the strip or
  * whose count went down (`drawTabs` in `client/conversation.js`), so the new life's 1 is an event.
  *
+ * ## A PAGE'S CLOSE ENDS A SESSION APP, AND DETACHES A DURABLE ONE (card t20261025-061114-f6b7)
+ *
+ * The page's own Close control is an event like any other, and what answers it is the app: the rules
+ * return `close`, and this server does the ending. TWO semantics, and the registration carries the
+ * choice (`RegisterOptions.durable` in `channel.ts`, `--durable` here):
+ *
+ *     not durable (the default; ttt, the tally)   the tab IS the app. A page's Close ends it —
+ *                                                 `notifications/app/closed {by: "user"}`, the tab
+ *                                                 leaves the strip, exit 0. Starting it again is the
+ *                                                 agent's verb.
+ *     durable (`--durable`; the board, the viewer) the app is a FIXTURE backed by records that outlive
+ *                                                 it. A page's Close DETACHES THAT PAGE — the page is
+ *                                                 answered `detached {reason}` and says so — and the
+ *                                                 server stays registered, so the tab stays in the
+ *                                                 strip and the next open needs nobody.
+ *
+ * THE AGENT'S OWN CLOSE IS THE SAME UNDER BOTH: a rule answering a `send`, and `stopWorker`, end any
+ * app — durable changes what a PAGE can end, never what the agent can. Whether a durable app should
+ * even OFFER a close is a question for the tab, not the panel, and it is not decided here.
+ *
  * ## The tool surface is THREE generic tools, plus whatever the app's rules declare
  *
  *     send({action, data})   the agent's decision, to every browser on this app
@@ -144,8 +164,9 @@
  *
  * ## THE PROTOCOL IS NOT IN THIS FILE: `channel.ts`, beside it
  *
- * Registration, the one player socket and its `?player`, clean-close-versus-abnormal, the retry ladder,
- * the last-page call, the run-dir log and the graceful unmount are `channel.ts` — one module, because the
+ * Registration, the one player socket and its `?player`, clean-close-versus-abnormal, the retry ladder
+ * and the re-registration it hands over to, the last-page call, the run-dir log and the graceful unmount
+ * are `channel.ts` — one module, because the
  * file viewer speaks the same protocol and three protocol changes in one evening each had to be made in
  * two files (`tracking:one-channel-two-apps`). What is LEFT here is the app MODEL: the rules engine, the
  * three tools, the state file, and every decision about whether the agent is asked at all.
@@ -221,8 +242,17 @@ const RULES_FLAG = flag("rules");
 const RULES_PATH = RULES_FLAG ?? APP_DIR + "/rules.ts";
 /** `sh -c` this before every registration, in the CWD. See the header. */
 const BUILD = flag("build");
-/** Paths whose changes rebuild and republish, mechanically. See the header. */
 const WATCH = flags("watch");
+/**
+ * WHETHER A PAGE'S CLOSE ENDS THIS APP. A flag, not a value: `--durable` present, and that is the whole
+ * of it. Absent keeps the session-app semantics — a page's Close ends the app, because the tab IS the
+ * app (a game, a one-off tally). Present makes this app a FIXTURE (the board, the file viewer): a page's
+ * Close detaches that page — the page is answered `detached {reason}` — and the server stays registered,
+ * so the tab stays in the strip and the next open needs nobody. The AGENT's own close still ends it.
+ * The full statement of the semantics is in the header, beside the reveal rule; the option rides the
+ * registration (`RegisterOptions.durable` in `channel.ts`) and is carried there, never sent to loomd.
+ */
+const DURABLE = Deno.args.includes("--durable");
 
 /**
  * Where the rules' state lives: `TMPDIR`, WHICH WE ALREADY INHERIT.
@@ -697,7 +727,8 @@ async function assets(dir: string): Promise<Manifest> {
 
 /**
  * THE ONE CHANNEL, and everything loomd-facing is the module's: registration, the socket and its
- * `?player`, a clean 1000 versus the retry ladder, the idle facts, the log, the graceful unmount.
+ * `?player`, a clean 1000 versus the retry ladder and the re-registration it hands over to, the idle
+ * facts, the log, the graceful unmount.
  *
  * THE TWO THINGS THIS FILE STILL DECIDES, which is why they are arguments and not the module's
  * business: WHAT a frame from a browser MEANS (handed to this app's `rules.ts` as `onFrame`), and
@@ -1000,7 +1031,7 @@ async function watchCycle(): Promise<void> {
   cycling = true;
   const n = ++cycles;
   try {
-    const out = await publishNow("watch cycle " + n);
+    const out = await publishNow("watch cycle " + n, { durable: DURABLE });
     logLine("watch cycle", n, "published version", out.version);
   } catch (e) {
     logLine(
@@ -1103,8 +1134,12 @@ async function handle(msg: any): Promise<void> {
           static: isStatic,
           build: BUILD ?? null,
           watch: WATCH,
-          // What the last build-and-register did, whoever started it: the watch loop never notifies, so
-          // this is where a failed cycle is found.
+          // THE CLOSE SEMANTICS THIS APP RUNS UNDER, and what the channel's own recovery has done:
+          // a registration loomd lost comes back by itself or the channel says so loudly, and this is
+          // where both facts are readable without the log.
+          durable: ch.durable(),
+          recovered: ch.recovered(),
+          lastRecovery: ch.lastRecovery(),
           lastPublish,
           state,
         }),
@@ -1118,7 +1153,7 @@ async function handle(msg: any): Promise<void> {
         // comes back below as "publish failed" with loomd's own sentence.
         // REVEAL ONLY WHEN ASKED, and only the literal true: a publish is the refine loop by default, and
         // the refine loop must not reopen a panel the human hid.
-        const opts: RegisterOptions = { reveal: args.reveal === true };
+        const opts: RegisterOptions = { reveal: args.reveal === true, durable: DURABLE };
         if (args.title !== undefined) opts.title = args.title as string;
         const out = await publishNow("publish", opts);
         return toolResult(
@@ -1268,6 +1303,19 @@ async function shutdown(why: string): Promise<void> {
  * BEFORE anything else, unregisters so the tab leaves the strip, flushes the state and exits.
  */
 async function closeApp(why: string, by: "user" | "agent"): Promise<void> {
+  // **A DURABLE APP OUTLIVES ITS PAGES** (card t20261025-061114-f6b7): a page's Close DETACHES THAT
+  // PAGE and ends nothing. The frame below is the honest answer to "end the app" — no — and it rides
+  // the request, so it is what the page that pressed the button gets. The server stays registered, the
+  // tab stays in the strip, and the next open of the tab needs nobody. A page going away is otherwise
+  // NOTHING AT ALL (the protocol's own rule): a log line, no notification, no unregister.
+  //
+  // THE AGENT'S OWN CLOSE IS NOT TOUCHED: `by: "agent"` is the agent ending an app it started, which
+  // is stopWorker's semantics and stays — durable changes what a PAGE can end, never what the agent can.
+  if (by === "user" && ch.durable()) {
+    logLine("a page closed on a durable app — the page detaches, the app stays registered:", why);
+    ch.toBrowsers("detached", { reason: why });
+    return;
+  }
   if (!(await quiesce())) return;
   await ch.close(why, { by, flush: () => stateTail });
 }
@@ -1311,7 +1359,7 @@ try {
   // to open the panel is LOOMD's business, not the app's and not the agent's ("THE FIRST REGISTRATION OPENS
   // THE PANEL" in the header, and `loom/worker/types.ts` `AppRegistration.reveal` for the rule itself). The
   // `--no-reveal` exception that used to sit here is deleted; a start always asks.
-  await publishNow("startup", { reveal: true });
+  await publishNow("startup", { reveal: true, durable: DURABLE });
 } catch (e) {
   logLine("registration FAILED, so this app has no page:", e instanceof Error ? e.message : e);
   Deno.exit(2);

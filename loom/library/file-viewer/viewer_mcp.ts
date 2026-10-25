@@ -41,9 +41,10 @@
  *   ATOMIC      temp file in the same directory, the original's mode, then rename (`files.ts` saveAtomic).
  *   BINARY      refused. PAST 2 MiB or NOT UTF-8: shown, and NOT editable, saying why.
  *   UNSAVED     each page reports when it is dirty (per page: `dirtyPages`). It REFUSES NOTHING: a page's
- *               unsaved work is that page's own fact and never gates the agent's `show` or another page's
- *               Close (`building-a-loom-app/SKILL.md`, the page contract, rule 6). The page keeps the
- *               human's text, says a change is waiting, and applies it at the human's pace.
+ *               unsaved work is that page's own fact and never gates the agent's `show` or another
+ *               page's Close (`building-a-loom-app/SKILL.md`, the page contract, rule 6). The page keeps
+ *               the human's text, says a change is waiting, and applies it at the human's pace. A Close
+ *               ends nothing since 2026-10-25 (durable): the page detaches, the server stays.
  *
  * ## The tree, and the one thing a click may name
  *
@@ -108,7 +109,6 @@ import {
   bridgeFromEnv,
   captureConsole,
   channel,
-  closedText,
   logFile,
   openLog,
 } from "../building-a-loom-app/channel.ts";
@@ -336,10 +336,11 @@ async function refreshTree(shown: string): Promise<void> {
  * dirty flag, and a Close from the new tab then went through without asking.
  *
  * WHAT IT IS FOR is what a page cannot do for itself: the `*` in the tab title, the sentence on a `show`
- * result that says who is holding something, and the file named to the agent when a Close takes the whole
- * app down. It REFUSES nothing: the agent's `show` of another file and a plain Close were both refused for
- * it until 2026-10-20, and both refusals were one disease — a page's state gating another page's action,
- * and the agent's (`building-a-loom-app/SKILL.md`, the page contract, rule 6).
+ * result that says who is holding something. IT REFUSES nothing: the agent's `show` of another file and
+ * a plain Close were both refused for it until 2026-10-20, and both refusals were one disease — a
+ * page's state gating another page's action, and the agent's (`building-a-loom-app/SKILL.md`, the page
+ * contract, rule 6). Since 2026-10-25 a Close ends nothing at all — the viewer is durable, and the
+ * page that pressed it detaches — so what a stale flag costs is only the `*` and the sentence.
  *
  * An entry goes when THAT page reports clean, saves, or reloads (`ready`/`reload`: it holds nothing
  * unsaved), or leaves (`gone`, sent on pagehide). A page that left has no buffer any more; what it typed
@@ -587,14 +588,8 @@ const ch = channel({
   // left, so that a page which crashed without sending `gone` could not refuse the agent's `show` for
   // ever. Nothing refuses now, so nothing needs backing up — see the `dirtyPages` doc above for what that
   // page's leftover flag costs instead.
-  // A person's close (`closeViewer` below) writes its own sentence; this default is only a fallback there.
-  // THE CHANNEL CASE STATES THE STATE FIRST, and the verb only because it is not ambiguous: three redials
-  // failed, so there is no page left to serve and no channel to get one back.
-  closedText: (f) =>
-    f.by !== "channel" ? closedText(f) : 'app "' + f.app + '": its channel is gone (' + f.reason +
-      "), so nothing it shows can reach a " +
-      "browser and it cannot dial back in. Anything unsaved in the page is the page's; " +
-      'stopWorker("' + f.app + '") is what reclaims the process.',
+  // The channel's own endings — the dial ladder and the re-registration ladder it hands over to — write
+  // the channel's own sentences, which name the recovery and the verb, so nothing is overridden here.
 });
 const { reply, send, toolResult } = ch;
 
@@ -686,7 +681,9 @@ function register(reveal: boolean): Promise<void> {
     if (!reveal && title === sentTitle) return;
     sentTitle = title;
     try {
-      await ch.register({ reveal, title });
+      // DURABLE (card t20261025-061114-f6b7): the viewer is a fixture, not a session toy — a page's
+      // Close detaches that page, the server stays registered, and the next `show` needs no restart.
+      await ch.register({ reveal, title, durable: true });
     } catch (e) {
       // A TITLE THE BRIDGE NEVER ACCEPTED MUST NOT BLOCK THE NEXT ATTEMPT: nothing is known to be there
       // any more, so the next change registers whatever the title then is (`titleNow` is never empty).
@@ -881,14 +878,17 @@ async function onFrame(text: string): Promise<void> {
     return;
   }
   if (name === "close") {
-    // THE CLOSE BUTTON, which a page shows only in view mode, where it cannot be dirty — so what this did
-    // was refuse a CLEAN page's Close because ANOTHER page held unsaved edits. That refusal is deleted
-    // (2026-10-20): a close ends the app for every page, and a page's state never gates another page's
-    // action (`SKILL.md`, the page contract, rule 6). Nothing is lost with the app that the app was
-    // holding: the text in the other page survives as its own localStorage DRAFT, offered on the next show,
-    // which is why the refusal could go rather than be softened. What the agent gets instead is the FACT:
-    // the file whose buffer went with the close is named in the notice (`closeViewer`).
-    await closeViewer(oldestDirty()?.abs ?? "");
+    // **THE CLOSE BUTTON, ON A DURABLE APP, DETACHES THE PAGE** (card t20261025-061114-f6b7). It used
+    // to end the whole viewer — the refusal of a CLEAN page's Close because ANOTHER page held unsaved
+    // edits was deleted on 2026-10-20, but the ending stayed, and closing the panel to glance at the
+    // conversation killed the server and made the next `show` need a human to start it again. The
+    // viewer is a fixture now (`durable: true` on every registration): the page is answered
+    // `detached {reason}` — the honest answer to "end the app", which is no — and the server stays
+    // registered. NOTHING IS FLUSHED AND NOTHING IS NAMED TO THE AGENT: the page that asked is still
+    // open, its buffer is still its own, and a page going away is NOTHING AT ALL (the protocol's rule)
+    // — a log line, no notification, no unregister. The agent's own ending is `stopWorker`, unchanged.
+    logLine("a page closed on a durable viewer — the page detaches, the app stays registered");
+    ch.toBrowsers("detached", { reason: "the Close button" });
     return;
   }
   logLine("unknown event:", name);
@@ -1185,36 +1185,6 @@ async function shutdown(reason: string): Promise<void> {
   for (const abs of [...bursts.keys()]) sendNotice(abs);
   await ch.unmount(reason);
   Deno.exit(0);
-}
-
-/**
- * THE HUMAN PRESSED CLOSE: the viewer ends itself (`ch.close`) — the agent is told first, with the file it
- * was showing and what was left unsaved in ANOTHER page — then the tab goes and the process exits.
- * `unsaved` is the file another page held unsaved edits to, or "".
- *
- * THE CLOSE IS NOT REFUSED FOR THAT FILE (2026-10-20). It used to be: the asking page was answered
- * `close_refused`, with a question, and only `discard: true` got through. A page's state never gates
- * another page's action (`building-a-loom-app/SKILL.md`, the page contract, rule 6) — and nothing is lost
- * by closing, because the text in that page survives as its own localStorage DRAFT, offered on the next
- * show. So the human is asked nothing they cannot already answer, and the AGENT is told what went with the
- * app, which is the part nobody can see from the page.
- */
-async function closeViewer(unsaved: string): Promise<void> {
-  if (ch.unmounting()) return;
-  for (const abs of [...bursts.keys()]) sendNotice(abs);
-  const file = current.kind === "empty" ? null : rel(current.abs);
-  const reason = "the Close button";
-  await ch.close(reason, {
-    data: { file, unsaved: unsaved ? rel(unsaved) : null },
-    text: 'app "' + APP + '" was closed by the user (' + reason + ")" +
-      (file ? " while it showed " + file : "") +
-      (unsaved
-        ? ", with UNSAVED edits to " + rel(unsaved) +
-          " open in another page — its browser keeps them as a draft"
-        : "") +
-      ". Its tab is gone and its server exits now, so there is nothing to stop. Start it again to show " +
-      "a file.",
-  });
 }
 
 // ── main ─────────────────────────────────────────────────────────────────────────────────────────────

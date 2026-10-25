@@ -10,7 +10,8 @@
       THE TASK BOARD's page: every record on a board, grouped by state, searchable, and clickable through
       to the detail a brief is made from. It is READ-ONLY in this version — claiming a task and changing
       its state go through the agent, which is the half that decides — so this page draws buttons for
-      reading (Refresh, an icon) and for ending the app (Close, an icon) and nothing that writes.
+      reading (Refresh, an icon) and for asking the app to end (Close, an icon) and nothing that writes.
+      A durable board (this one) declines that ask: the page detaches, and the server stays.
 
       Five things worth knowing about it:
 
@@ -90,8 +91,9 @@
        on the viewer's, with a DIFFERENT number (0.4rem), which is how two buttons of the same size came to
        sit in two strips that were visibly not the same strip (reported 2026-10-09, measured in a real
        browser). What is left is the one thing the BOARD decides about its own strip: it does not grow --
-       the heading above it takes the slack. Close ending the app is still why the pair is not flush, and
-       still the reason the number is what it is; that reason now lives beside the number. */
+       the heading above it takes the slack. The Close button — a page's ask to end the app, which a
+       durable board declines — is still why the pair is not flush, and still the reason the number is
+       what it is; that reason now lives beside the number. */
     .icons {
       flex: none;
     }

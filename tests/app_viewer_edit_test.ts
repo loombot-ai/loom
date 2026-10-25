@@ -1321,70 +1321,88 @@ Deno.test("viewer server: a broken link is refused in the human's voice, and the
 
 /** What `page/app.js` touches of an element, and nothing more. */
 /**
- * THE CLOSE BUTTON ends the viewer (`ch.close`, `tracking:closing-an-app`): the agent is told WHY, with the
- * file it was showing, the tab is unregistered, the page gets `player_left`, and the process exits 0 by
- * itself. One notification shape across apps: `notifications/app/closed {app, by, reason, text, ...}`.
+/*
+ * THE CLOSE BUTTON ON A DURABLE VIEWER DETACHES THE PAGE (card t20261025-061114-f6b7). It used to end
+ * the viewer — `ch.close`, the agent told WHY with the file it was showing, the tab unregistered, exit
+ * 0 — and closing the panel to glance at the conversation killed the server, so the next `show` needed
+ * a human to start it again. The viewer registers `durable: true`: the page is answered
+ * `detached {reason}` — the honest answer to "end the app" — and NOTHING ends. No notification (a
+ * page going away is nothing at all), no unregister (the tab stays in the strip), no exit; the same
+ * process serves the next show.
  */
-Deno.test("viewer server: Close ends the viewer — the agent is told, the tab goes, the process exits", async () => {
-  await withViewer(async (r) => {
-    await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
-    const page = await r.page();
-    await r.call({ path: "a.md" });
-    await page.next("show");
-    page.send("close", { id: 1, discard: false });
-    assertEquals(await Promise.race([r.exited, sleep(8_000).then(() => -999)]), 0);
-    const closed = r.closed();
-    assertEquals(closed.length, 1, JSON.stringify(r.frames()));
-    const { text, ...facts } = closed[0].params;
-    assertEquals(facts, {
-      app: APP,
-      by: "user",
-      reason: "the Close button",
-      file: "a.md",
-      // WHAT WENT WITH THE APP, IN THE APP'S OWN FIELD: `unsaved` names the file ANOTHER page held a buffer
-      // for, or null. It replaced `discarded` on 2026-10-20 — the close used to be REFUSED until the human
-      // answered "Close and discard", and now nobody is asked, so nothing is discarded BY CHOICE.
-      unsaved: null,
+Deno.test(
+  "viewer server: a page's Close detaches the page — the viewer stays, registered, for the next show",
+  async () => {
+    await withViewer(async (r) => {
+      await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
+      const page = await r.page();
+      await r.call({ path: "a.md" });
+      await page.next("show");
+      const at = page.got.length;
+      page.send("close", { id: 1, discard: false });
+      const d = await page.next("detached", undefined, at);
+      assertStringIncludes(String(d.reason), "the Close button");
+      // NOTHING ENDED: no notification, no unregister, no exit — and the same process answers the next show.
+      assertEquals(
+        await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
+        "alive",
+        "a page's Close on a durable viewer ends nothing",
+      );
+      assertEquals(
+        r.closed(),
+        [],
+        "a page going away is nothing at all: " + JSON.stringify(r.frames()),
+      );
+      assertEquals(r.unregistered, [], "the tab stays in the strip");
+      await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
+      await r.call({ path: "b.md" });
+      await page.next("show", (x) => String(x.display).includes("b.md"));
     });
-    assertStringIncludes(text, "closed by the user (the Close button) while it showed a.md");
-    assertEquals(r.unregistered, [APP], "the tab leaves the strip");
-    await page.next("player_left", (d) => d.reason === "the Close button");
-  });
-});
+  },
+);
 
 /**
- * A PLAIN CLOSE IS NEVER REFUSED FOR UNSAVED WORK (2026-10-20).
- *
- * It used to be: a close was answered `close_refused`, naming the dirty file, and only `discard: true` — the
- * page's own "Close and discard", asked after that refusal — got through. A close from one page ends the app
- * for every page, which is how the refusal was justified; but ONE PAGE'S STATE NEVER GATES ANOTHER PAGE'S
- * ACTION (SKILL.md, the page contract, rule 6), and the text in that page is not lost by closing — its
- * browser keeps it as a DRAFT and offers it on the next show, which is why the refusal could be deleted
- * rather than softened. So the close goes, and the AGENT — which can act on it and is not being asked
- * anything — is told which file went with the app.
+/*
+ * A CLOSE IS NEVER REFUSED FOR UNSAVED WORK, AND ON A DURABLE VIEWER IT ENDS NOTHING (2026-10-20, then
+ * 2026-10-25). It used to be: a close was answered `close_refused`, naming the dirty file, and only
+ * `discard: true` got through; then the refusal went and the close ended the app, naming what went
+ * unsaved. Now the close detaches the page: the dirty flag is THAT page's own fact (SKILL.md, the page
+ * contract, rule 6), the text stays in the page that holds it, and the star stays with it — nothing is
+ * flushed, because nothing is going anywhere.
  */
-Deno.test("viewer server: a Close while a page is dirty LANDS, and names the file that went unsaved", async () => {
-  await withViewer(async (r) => {
-    await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
-    const page = await r.page();
-    await r.call({ path: "a.md" });
-    const d = await page.next("show");
-    page.send("dirty", { path: d.path, dirty: true });
-    await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
-    const at = page.got.length;
-    page.send("close", { id: 7, discard: false });
-    assertEquals(await Promise.race([r.exited, sleep(8_000).then(() => -999)]), 0);
-    // NO QUESTION COMES BACK FIRST — `close_refused` is deleted, and this is where it used to arrive.
-    assert(
-      !page.got.slice(at).some((g) => g.action === "close_refused"),
-      JSON.stringify(page.got.slice(at)),
-    );
-    const [n] = r.closed();
-    assertEquals([n.params.by, n.params.unsaved], ["user", "a.md"]);
-    assertStringIncludes(n.params.text, "with UNSAVED edits to a.md open in another page");
-    assertEquals(r.unregistered, [APP]);
-  });
-});
+Deno.test(
+  "viewer server: a Close while a page is dirty detaches that page, and the star stays with it",
+  async () => {
+    await withViewer(async (r) => {
+      await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
+      const page = await r.page();
+      await r.call({ path: "a.md" });
+      const d = await page.next("show");
+      page.send("dirty", { path: d.path, dirty: true });
+      await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
+      const at = page.got.length;
+      page.send("close", { id: 7, discard: false });
+      // NO QUESTION COMES BACK FIRST — `close_refused` is deleted, and this is where it used to arrive.
+      assert(
+        !page.got.slice(at).some((g) => g.action === "close_refused"),
+        JSON.stringify(page.got.slice(at)),
+      );
+      await page.next("detached", undefined, at);
+      assertEquals(
+        await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
+        "alive",
+      );
+      assertEquals(r.unregistered, [], "the tab stays in the strip");
+      // THE FLAG IS THAT PAGE'S OWN FACT, AND THE PAGE IS STILL THERE: the star stays until the page
+      // itself reports clean, saves or leaves.
+      assertEquals(
+        r.regs.at(-1)!.title,
+        "a.md*",
+        "nothing was flushed: the buffer is still the page's",
+      );
+    });
+  },
+);
 
 /**
  * TWO PAGES: WHAT ONE HAS UNSAVED IS THAT PAGE'S OWN FACT (2026-10-20).
@@ -1392,8 +1410,8 @@ Deno.test("viewer server: a Close while a page is dirty LANDS, and names the fil
  * This is the honest proof of the principle, and the reason it drives TWO page ids: unsaved work is tracked
  * per page (`dirtyPages`), and the rule is that it GATES NOTHING — not another page's action, not the
  * agent's (SKILL.md, the page contract, rule 6). What it still does is the display: the `*` in the tab
- * title while that file is the one on show, and the file named when a Close takes the whole app down. Each
- * claim is asserted against the other page, in this order, because a Close ends the app.
+ * title while that file is the one on show. Each claim is asserted against the other page, in this order,
+ * because what one page holds must never move another page's fact.
  *
  * The per-page tracking itself is what the old version of this test was written for: one flag for the APP
  * was cleared by any page's `ready`, so a second tab opening made a Close from it go through over the first
@@ -1430,14 +1448,18 @@ Deno.test("viewer server: A's unsaved work does not gate B's Close or the agent'
     assert(!shown.isError, "A's unsaved work must not refuse the agent's show: " + shown.text);
     assertStringIncludes(shown.text, "A page holds UNSAVED changes to a.md");
     await b.next("show", (x) => String(x.display).includes("b.md"));
-    // AND B'S CLOSE LANDS — no `close_refused` for A's buffer — with A's file named to the agent.
+    // AND B'S CLOSE LANDS — no `close_refused` for A's buffer — and ends nothing: B detaches, A keeps its
+    // flag, and the viewer stays registered.
     b.send("close", { page: "B", id: "c1", discard: false });
-    assertEquals(await Promise.race([r.exited, sleep(8_000).then(() => -999)]), 0);
+    await b.next("detached");
     assertEquals(
-      r.closed()[0].params.unsaved,
-      "a.md",
-      "the file A was holding is named, not asked about",
+      await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
+      "alive",
+      "a page's Close ends nothing on a durable viewer",
     );
+    // B'S DETACH TOUCHES NOBODY'S FACT: the label is still the file on show, and A's flag is A's own —
+    // asserted above by the sentence the show result carried while A was dirty.
+    assertEquals(r.regs.at(-1)!.title, "b.md", "the label is untouched by B's close");
   });
 });
 
@@ -1449,46 +1471,51 @@ Deno.test("viewer server: A's unsaved work does not gate B's Close or the agent'
  * page was refused, so the only answer that showed the flag was gone was the label going back to `a.md`.
  * The refusal is deleted, and what is left to pin is the rule from both sides: B's Close LANDS whether or
  * not A's flag is there (the test above closes with A dirty and names `a.md`; this one closes with the flag
- * gone and names nothing), and the flag DOES go when the page says it is leaving — a display fact, asserted
- * where it shows, in the tab title. A page that dies WITHOUT a `gone` keeps its flag: that is the test above
- * the next one, and the cost this card accepted.
+ * not A's flag is there (the test above closes with A dirty; this one closes with the flag gone), and
+ * the flag DOES go when the page says it is leaving — a display fact, asserted where it shows, in the
+ * tab title. A page that dies WITHOUT a `gone` keeps its flag: that is the test above the next one, and
+ * the cost this card accepted. EITHER WAY a Close now ends nothing (durable): it detaches the page.
  */
-Deno.test("viewer server: a dirty page that says gone takes its flag with it — and B's Close lands either way", async () => {
-  await withViewer(async (r) => {
-    await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
-    const a = await r.page();
-    await r.call({ path: "a.md" });
-    const d = await a.next("show");
-    const b = await r.page();
-    b.send("ready", { page: "B", id: "rb" });
-    await b.next("show", (x) => x.id === "rb");
-    a.send("dirty", { page: "A", path: d.path, dirty: true });
-    await until("A's star", () => r.regs.at(-1)!.title === "a.md*");
-    // A LEAVES, SAYING SO — pagehide — so its entry goes with it, and the label is where that shows. The
-    // wait reads a derived value on purpose: `goto`/`show`/`close` answers say nothing about THIS page's
-    // flag, and this test is the flag's own subject. (The wait that used to burn its ceiling here was the
-    // REVERTING one, and that is pinned separately, with the registration round-trip forced open, by the
-    // `2026-10-19` test below.)
-    a.send("gone", { page: "A" });
-    await until(
-      "A's flag to go with it",
-      () => r.regs.at(-1)!.title === "a.md",
-      () => JSON.stringify(r.regs.map((g) => g.title)),
-      { timeoutMs: 20_000 },
-    );
-    // AND WITH NOTHING LEFT TO NAME, B'S CLOSE STILL LANDS — asserted by the close REACHING THE RIG, which
-    // is the shape that replaced "a refusal comes back". (That it also lands with A dirty, and names the
-    // file, is the test above.)
-    b.send("close", { page: "B", id: "c1", discard: false });
-    await until("the close to land", () => r.closed().length > 0);
-    assertEquals(await Promise.race([r.exited, sleep(8_000).then(() => -999)]), 0);
-    assertEquals(
-      r.closed()[0].params.unsaved,
-      null,
-      "A said it was leaving: nothing was unsaved here",
-    );
-  });
-});
+Deno.test(
+  "viewer server: a dirty page that says gone takes its flag with it — and B's Close detaches either way",
+  async () => {
+    await withViewer(async (r) => {
+      await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
+      const a = await r.page();
+      await r.call({ path: "a.md" });
+      const d = await a.next("show");
+      const b = await r.page();
+      b.send("ready", { page: "B", id: "rb" });
+      await b.next("show", (x) => x.id === "rb");
+      a.send("dirty", { page: "A", path: d.path, dirty: true });
+      await until("A's star", () => r.regs.at(-1)!.title === "a.md*");
+      // A LEAVES, SAYING SO — pagehide — so its entry goes with it, and the label is where that shows. The
+      // wait reads a derived value on purpose: `goto`/`show`/`close` answers say nothing about THIS page's
+      // flag, and this test is the flag's own subject. (The wait that used to burn its ceiling here was the
+      // REVERTING one, and that is pinned separately, with the registration round-trip forced open, by the
+      // `2026-10-19` test below.)
+      a.send("gone", { page: "A" });
+      await until(
+        "A's flag to go with it",
+        () => r.regs.at(-1)!.title === "a.md",
+        () => JSON.stringify(r.regs.map((g) => g.title)),
+        { timeoutMs: 20_000 },
+      );
+      // AND B'S CLOSE STILL LANDS — no `close_refused` for a flag that is nobody's gate — and ends nothing.
+      b.send("close", { page: "B", id: "c1", discard: false });
+      await b.next("detached");
+      assertEquals(
+        r.regs.at(-1)!.title,
+        "a.md",
+        "A said it was leaving: nothing is unsaved here",
+      );
+      assertEquals(
+        await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
+        "alive",
+      );
+    });
+  },
+);
 
 /**
  * A FLAG THAT REVERTS INSIDE THE REGISTRATION ROUND-TRIP IS STILL REGISTERED (t20261019-000143-f36c).

@@ -555,9 +555,11 @@ function answerBody(event: string, data: Record<string, unknown>): Record<string
   // THE READ'S OWN STAMP, which a test may move: `at` is the whole of how a kept read decides which of two
   // is newer, so a rig with one fixed clock could not test that rule at all.
   const AT = String(app.over.at ?? "2026-10-05T03:00:00.000Z");
-  // THE CLOSE BUTTON, as the real pair answers it: the rule returns `close`, and the app's server sends
-  // `player_left` before it exits — which is the frame the page reads as "the app is over".
-  if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
+  // THE CLOSE BUTTON, as the real pair answers it now (the durable board, card t20261025-061114-f6b7):
+  // the rule returns `close`, and the app's server DECLINES it — `detached`, with the board still running.
+  if (event === "close") {
+    return { action: "detached", data: { reason: "the Close button" } };
+  }
   if (event === "ready" || event === "reload" || event === "refresh") {
     return {
       action: "board",
@@ -1411,14 +1413,47 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
   assertEquals(p.rows().length, BOARD.length, "the last read is still on the screen");
   assertStringIncludes(p.els("note").text(), "what is below is the last read");
 
-  // THE APP IS OVER, and the page knows it from the ANSWER to its own Close: the rule returns `close`, the
-  // app's server says `player_left` and exits, and loomd hands this page that frame. A page that has been
-  // told is a page that stops pretending to be interactive.
+  // THE PAGE'S CLOSE, DECLINED (card t20261025-061114-f6b7): the rule returns `close`, and the durable
+  // server answers `detached` — the board stays running and its tab stays in the strip — so the page says
+  // so and stays INTERACTIVE: the app is alive, and its next read is served by the same process.
   p.els("close").fire("click");
   await p.settle();
   assertEquals(p.asked().map((a) => a.event), ["ready", "refresh", "ready", "close"]);
-  assertEquals(p.els("body").classList.contains("dead"), true);
-  assertStringIncludes(p.els("note").text(), "the Close button");
+  assertEquals(
+    p.els("body").classList.contains("dead"),
+    false,
+    "the app did not end; the page is not dead",
+  );
+  assertStringIncludes(
+    p.els("note").text(),
+    "the board stays running",
+  );
+  // AND THE PAGE STILL WORKS: a refresh after the detach is answered, not a 404.
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertEquals(p.rows().length, BOARD.length, "the board is still being served");
+});
+
+/**
+ * THE FAREWELL, WHEN IT REALLY IS ONE: `player_left` rides on a request that was being answered when the
+ * app ended (`channel.ts` `unmount`) — an agent's stop, a crash, a session ending — and the page draws
+ * its terminal state from it. The board's own Close no longer produces this frame (it is answered
+ * `detached`, the test above); this branch is what a NON-durable board serves, and what any ending that
+ * was mid-request looks like from a page.
+ */
+Deno.test("board page: a farewell riding on a request draws the terminal state, with the reason", async () => {
+  const p = await runPage();
+  await p.connect();
+  // THE FAREWELL IS PLACED FOR THE NEXT REQUEST, which the refresh press makes: a page receives this frame
+  // only as the answer to something it asked while the app was ending.
+  await p.answers({
+    action: "player_left",
+    data: { app: "board", reason: "the agent unmounted this app" },
+  });
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertEquals(p.els("body").classList.contains("dead"), true, "the app is over");
+  assertStringIncludes(p.els("note").text(), "the agent unmounted this app");
 });
 
 /**

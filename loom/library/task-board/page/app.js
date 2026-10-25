@@ -16,7 +16,8 @@
 //   * SO TYPING IS A REQUEST AND NOT A TURN. A keystroke sends the query to its own app and the answer is a
 //     list of IDS — the page has the rows, so the ids are all it needs, and the BODY never has to be here
 //     for the filter to reach it. The events this page sends are `ready` on connect, `refresh` when the
-//     human asks, `close` when they end the app, `showing` when THEY open a task, and the two reads `card`
+//     human asks, `close` when they ask to end the app (a durable board declines, and the page
+//     detaches), `showing` when THEY open a task, and the two reads `card`
 //     and `search` — each one mechanical, each one answered in about a millisecond, none the agent's.
 //   * it WRITES NO RECORD, and it KEEPS ONE FACT. No button changes a record: claiming a task and moving
 //     it between states are decisions, and they go through the agent (`tasks.ts`). Which task is open is
@@ -1242,12 +1243,23 @@ function handle(action, data) {
     note(data.reason || "error", true);
     return;
   }
+  if (action === "detached") {
+    // THE PAGE'S CLOSE, DECLINED (the durable board, card t20261025-061114-f6b7): the server answers
+    // the request with this frame and ends nothing — the board stays registered, its tab stays in the
+    // strip, and the page stays WORKING (the app is alive; reads keep working). Said, not pretended
+    // away: the note is the whole of what a press here produces, and the panel is folded with Hide.
+    note(
+      "this page is detached; the board stays running — fold the panel with Hide, or reopen it from its tab",
+    );
+    return;
+  }
   if (action === "player_left") {
-    // THE APP IS OVER, and this frame is the answer to the Close button (`rules.ts` returns a `close`). **IT
-    // IS NOT THE ONLY WAY, AND `stopWorker` IS NOT ONE OF THEM**: a board the agent stopped, one that crashed,
-    // or a session that ended pushes this same farewell at nobody, and the page learns it from a `404 no such
-    // app` on its next request — `unreachable` above. One state and one sentence for both, because it is one
-    // fact about the same app.
+    // THE APP IS OVER, and this frame rides on a request that was being answered when the app ended
+    // (`unmount`). **IT IS NOT THE ONLY WAY, AND `stopWorker` IS NOT ONE OF THEM**: a board the agent
+    // stopped, one that crashed, or a session that ended pushes this same farewell at nobody, and the
+    // page learns it from a `404 no such app` on its next request — `unreachable` above. One state and
+    // one sentence for both, because it is one fact about the same app. A page's OWN Close is answered
+    // `detached` (above), not this: the durable board ends for nobody's button.
     ended(data.reason);
   }
 }

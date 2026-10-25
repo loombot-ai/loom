@@ -18,7 +18,14 @@
  *     clean close vs abnormal         a 1000 gets a straight redial (nothing failed); anything else = the ladder
  *     whether anyone is LOOKING       a page's request says yes, and NOTHING ever says no — `watching()`,
  *                                     which `live()` cannot answer and `state()` reports as null first
- *     the retry / backoff ladder      bounded, then `app/closed`, because nothing may outlive interest in it
+ *     the retry / backoff ladder      three dials, then the RE-REGISTRATION LADDER: the registration is
+ *                                     the probe that answers "is my registration still there", and it
+ *                                     is bounded too (MAX_REGISTERS), then `app/closed` — an app outlives
+ *                                     any loomd life, and gives up LOUDLY when it cannot (card
+ *                                     t20261025-061114-f6b7)
+ *     a page's Close, per app kind    the caller answers it; `durable: true` on a registration says the
+ *                                     app is a fixture — the page detaches (`detached`), the server stays
+ *                                     (RegisterOptions.durable below)
  *     the run-dir log                 one sink, and the only place the layout is spelled
  *     graceful unmount                `player_left`, `close(1000, "player unmounted")`, and the write tail
  *     closing itself (`close`)        notify WHY, unmount, `/app/unregister`, exit — a convenience, not contract
@@ -222,6 +229,26 @@ export interface RegisterOptions {
    * same bytes under a new title keep loomd's version, so an open panel is relabelled and not reloaded.
    */
   title?: string;
+  /**
+   * THE APP OUTLIVES ITS PAGES — FALSE by default, which is the session-app half. A page's Close is an
+   * event like any other, and what answers it is the APP: by default the rules return `close`, the app
+   * ends, the tab leaves the strip and the next open needs the agent again (the tab IS the app — a game,
+   * a one-off tally). An app that registers `durable: true` is a FIXTURE backed by records that outlive
+   * it (the board, the file viewer): its page's Close DETACHES THAT PAGE — the page is answered
+   * `detached {reason}` and says so — while the server stays registered, so the tab stays in the strip
+   * and reopening it needs nobody. The AGENT's own close (a rule answering a `send`, or `stopWorker`)
+   * still ends a durable app: durable changes what a PAGE can end, never what the agent can.
+   *
+   * CARRIED BY THE CHANNEL, NOT SENT TO LOOMD: nothing there behaves differently. The tab leaves the
+   * strip only when the app unregisters or its server dies (ruling 2), and that is true either way. The
+   * consumer is the app's own close decision (`app_mcp.ts` `closeApp`, the viewer's `close` event),
+   * which reads `ch.durable()` — the one place the semantics are stated is the caller's header, beside
+   * the reveal rule.
+   *
+   * STICKY, like the title: once true, a later registration cannot unset it — the close semantics must
+   * not change under a page that is already open.
+   */
+  durable?: boolean;
 }
 
 /** What loomd handed back, and what a caller could not have worked out for itself. */
@@ -254,24 +281,30 @@ export function closedText(f: ClosedFacts): string {
 
 /**
  * THREE, not for ever: a process reconnecting to a loomd that is gone is precisely the thing that outlives
- * interest in the app. When they run out the agent hears about it and can stop it — a channel that cannot
- * reach its page is worth nothing and should not be kept.
+ * interest in the app. When they run out, they hand over to the RE-REGISTRATION LADDER below — and when
+ * THAT gives up, the agent hears `app/closed`, and starting the app again is the verb.
  *
  * **WHAT THREE DIALS CAN AND CANNOT DO, because "should they be longer?" is the obvious next question
- * (2026-10-10).** They ride out a socket that died under a loomd that is STILL THERE — an abnormal drop of a
- * connection whose registration is alive. They do NOT bring an app back from a loomd that was REPLACED, and
- * no number of attempts would: this socket redials with the credential `/app/register` handed back, a
- * registration lives in that process's memory and nowhere else (`loomd/registered.ts`: the player credential
- * and the page token "die with the registration"), and loomd's shutdown tears down the MCP servers of every
- * agent (`loomd/serve.ts`, `registry.closeAll`) — so after a restart there is no registration, no valid
- * credential, and no app process left to dial at all. Every dial is then the plain 401 `tests/channel_test.ts`
- * records, which is also exactly what a wrong `?player` looks like. The recovery is the `app/closed`
- * notification below: the agent mounts the app again — a NEW registration, a new version and a fresh page —
- * and that is why the page's own message, once ITS ladder has run out, is "reload when loom is back" rather
- * than a lie. An unbounded ladder here would buy nothing and would keep a process alive for a conversation
- * nobody is having, which is the thing this comment has always been about.
+ * (2026-10-10).** They ride out a socket that died under a loomd that is STILL THERE — an abnormal drop of
+ * a connection whose registration is alive. They cannot, by themselves, bring an app back from a loomd
+ * that was REPLACED: this socket redials with the credential `/app/register` handed back, and a
+ * registration lives in that process's memory and nowhere else (`loomd/registered.ts`: the player
+ * credential and the page token "die with the registration"). What brings the app back is
+ * `reregister()` — the registration is the one thing that can be asked for again, and the bridge
+ * credential that asks survives an loomd restart, because it is minted by the loom process, which did not
+ * restart. An unbounded dial ladder would still buy nothing: it would keep a process alive for a
+ * conversation nobody is having, which is the thing this comment has always been about.
  */
 export const MAX_RETRIES = 3;
+/**
+ * **THE RE-REGISTRATION LADDER'S BOUND** (card t20261025-061114-f6b7): FIVE attempts, TWO SECONDS APART —
+ * about ten seconds of trying, which is several times what a loomd restart takes and far less than a
+ * process that has been abandoned. `MAX_RETRIES` bounds the DIALS of one registration;
+ * `MAX_REGISTERS` bounds the re-registrations of one recovery. Both give up LOUDLY.
+ */
+export const MAX_REGISTERS = 5;
+/** Between the re-registration attempts of one recovery — long enough for a loomd to finish coming back. */
+export const REGISTER_RETRY_MS = 2_000;
 /**
  * BOUNDED, and this is the trap `tests/authed.ts` records: a REFUSED handshake looks exactly like a slow
  * one — the socket simply never opens — so an unbounded wait for `open` hangs for ever on a 401.
@@ -315,6 +348,12 @@ export interface ChannelInit {
   out?: { write(p: Uint8Array): Promise<number> };
   maxRetries?: number;
   handshakeMs?: number;
+  /**
+   * The re-registration ladder's bound and pace, for a test that cannot wait seconds. Defaults are
+   * `MAX_REGISTERS` and `REGISTER_RETRY_MS`; nothing in production passes these.
+   */
+  maxRegisters?: number;
+  registerRetryMs?: number;
   /** How `close()` ends the process. Defaults to `Deno.exit`; a test passes a recorder. */
   exit?: (code: number) => void;
 }
@@ -356,6 +395,12 @@ export interface Channel {
   page(): string;
   version(): number;
   socket(): string;
+  /** Whether a page's Close ends this app — false until a registration says `durable: true`. */
+  durable(): boolean;
+  /** Successful automatic re-registrations — the recovery episodes that ended in a socket. */
+  recovered(): number;
+  /** What the last recovery episode did, for `state()`: null until a dial ladder has ever run out. */
+  lastRecovery(): Rec | null;
   /**
    * WRITE ONE FRAME ON THE PLAYER SOCKET. `false` means there was no channel to send it on.
    *
@@ -440,6 +485,8 @@ export function channel(init: ChannelInit): Channel {
   const maxRetries = init.maxRetries ?? MAX_RETRIES;
   const handshakeMs = init.handshakeMs ?? HANDSHAKE_MS;
   const closedWords = init.closedText ?? closedText;
+  const maxRegisters = init.maxRegisters ?? MAX_REGISTERS;
+  const registerRetryMs = init.registerRetryMs ?? REGISTER_RETRY_MS;
   const exit = init.exit ?? ((code: number) => Deno.exit(code));
 
   /** Filled in by registration, and by nothing else. */
@@ -450,6 +497,16 @@ export function channel(init: ChannelInit): Channel {
   let appId = app;
   // The tab label, sticky across registrations (RegisterOptions.title). "" means none: the tab shows the name.
   let title = "";
+  // STICKY once true (RegisterOptions.durable): the close semantics must not change under an open page.
+  let durable = false;
+
+  // ── the recovery: one episode = the re-registration ladder, then the fresh dial it owes ────────────
+  // True from the moment a dial ladder has run out until a socket OPENS or the channel gives up. It is
+  // what makes a stray close event during a recovery a log line instead of a second, racing ladder.
+  let recovering = false;
+  /** Successful automatic re-registrations, and what the last episode did — `state()` reads both. */
+  let recoveredCount = 0;
+  let lastRecovery: Rec | null = null;
 
   let ws: WebSocket | undefined;
   let connecting = false;
@@ -634,7 +691,10 @@ export function channel(init: ChannelInit): Channel {
   }
 
   async function register(opts: RegisterOptions = {}): Promise<Registration> {
+    // THE TITLE AND THE FLAG ARE STICKY, and both are adopted BEFORE the call: a registration that
+    // fails must not make the next one forget what this app is called or how its pages close.
     if (opts.title !== undefined) title = opts.title;
+    if (opts.durable === true) durable = true;
     const files = await init.files();
     const res = await fetch(bridge.url + "/app/register", {
       method: "POST",
@@ -714,6 +774,9 @@ export function channel(init: ChannelInit): Channel {
         return retry(attempt, "handshake refused or timed out (a wrong ?player is a plain 401)");
       }
       ws = sock;
+      // THE EPISODE IS OVER, HOWEVER IT WENT: the socket is open, so whatever happens next is a fresh
+      // story with the whole ladder available to it.
+      recovering = false;
       log("player socket open:", socket);
       sock.addEventListener("message", (ev) => {
         // A REQUEST FROM A PAGE is the only word there is on whether anyone is looking, and it is a
@@ -739,6 +802,12 @@ export function channel(init: ChannelInit): Channel {
         //
         // THE LADDER STAYS, for the case it was written for: an ABNORMAL close is loomd going away or
         // restarting, where the route may not be there yet.
+        if (recovering) {
+          // THE OLD SOCKET'S CLOSE, DURING A RECOVERY: expected — this is the episode that is already
+          // dialling. Starting a second ladder here would double every dial and halve no outage.
+          log("the player socket closed during a recovery — the recovery owns the dialling");
+          return;
+        }
         if (ev.code === 1000) {
           // NOTHING IS ASKED OF THE CALLER HERE, and nothing is told to one. This line read
           // `announceIdle = wantsIdle()` (the value decided whether `notifications/app/idle` was pushed
@@ -770,14 +839,109 @@ export function channel(init: ChannelInit): Channel {
   function retry(attempt: number, why: string): void {
     if (stopping) return;
     if (attempt >= maxRetries) {
-      log("giving up after", attempt, "attempts:", why);
-      const facts: ClosedFacts = { app, by: "channel", browsers: 0, reason: why };
-      notify(NOTIFY_CLOSED, { ...facts, text: closedWords(facts) });
+      // THE LADDER RAN OUT, and a dial that cannot open on a channel whose credential was valid at
+      // registration is the signature of a registration loomd no longer holds — a loomd replaced under
+      // this process. The probe that answers "is my registration still there" is the registration
+      // itself, because the WebSocket error event carries no status to read (see `reregister`).
+      if (recovering) {
+        giveUp(
+          "its registration came back but the player socket did not: " + why,
+          'app "' + app + '": its registration came back but the player socket did not (' + why +
+            "). Nothing is re-registering it; starting the app again is the verb — startWorker.mcp with" +
+            ' the same command, and stopWorker("' + app + '") first if its record is still held.',
+        );
+        return;
+      }
+      void reregister(why);
       return;
     }
     const ms = backoffMs(attempt);
     log("reconnecting in", ms + "ms:", why);
     setTimeout(() => connect(attempt + 1), ms);
+  }
+
+  /**
+   * THE RE-REGISTRATION LADDER — what an exhausted dial ladder hands over to, and the half that brings an
+   * app back from a loomd that was REPLACED (card t20261025-061114-f6b7).
+   *
+   * **THE DETECTION, and why no status is read anywhere in it:** the dial's WebSocket error event carries
+   * no HTTP status — a 401 (a wrong `?player`), a 404 (no such route) and a timeout all arrive as "the
+   * handshake never opened" (`connect`). So nothing here inspects a status. THE PROBE THAT ANSWERS "is
+   * my registration still there" IS THE REGISTRATION ITSELF: `register()` against the bridge, which
+   * either restores the registration or names why it cannot. The bridge credential survives an loomd
+   * restart — it is minted by the loom process, which did not restart — so a replaced loomd is the case
+   * this ladder recovers, and a bridge that answers nothing is the case it gives up on.
+   *
+   * **NO REVEAL** (`register({})`): a re-registration is not a person asking, and the reveal count is
+   * what mounts an app on a screen nobody clicked (`loom/worker/types.ts`, `AppRegistration.reveal`).
+   * The held title rides along, as on every registration; `durable` is already sticky.
+   *
+   * **THE VERSION, AND WHY NO OPEN PAGE RELOADS** (`loomd/registered.ts`, card t20261025-051703-9964):
+   * after a restart the first registration is version 1 — loomd keeps no memory across a restart on
+   * purpose (ruling 2), so there are no held bytes to compare — and the panel reloads only on an UPWARD
+   * move (`client/conversation.js` `drawTabs`), so 1 is never newer than the version a page held and no
+   * reload fires; the app left the strip during the restart anyway. THE RESIDUAL HOLE: a restart fast
+   * enough that no strip redraw sees the app gone, with bytes that CHANGED between lives, leaves an open
+   * frame on old bytes — the version moved 7 → 1 and the client reads only the direction. The fix that
+   * would close it is the client comparing the bytes' identity (the ETag loomd already computes per file)
+   * rather than the version's direction, and it is its own decision, not this one.
+   *
+   * **THE BOUND:** `MAX_REGISTERS` attempts, `REGISTER_RETRY_MS` apart — then ONE `app/closed`
+   * `{by: "channel"}` that says what happened and names the verb, and the channel stops trying, exactly
+   * as an exhausted dial ladder always has. A recovery that registers but cannot then open its socket is
+   * the same ending (`retry`). What is NOT bounded is the number of EPISODES: a socket that opens resets
+   * everything, so a session that outlives five loomd restarts recovers five times — an app outlives any
+   * loomd life, and only the episode that cannot end in a socket ends the channel.
+   */
+  async function reregister(why: string): Promise<void> {
+    recovering = true;
+    const started = Date.now();
+    let lastError = "";
+    for (let n = 1; n <= maxRegisters; n++) {
+      if (stopping) return;
+      try {
+        const reg = await register({});
+        recoveredCount++;
+        lastRecovery = {
+          at: new Date().toISOString(),
+          ok: true,
+          attempts: n,
+          version: reg.version,
+        };
+        log(
+          "RE-REGISTERED after the dial ladder ran out (" + why + "): attempt " + n + " of " +
+            maxRegisters + ", version " + reg.version +
+            ", reveal=false — dialling the fresh socket.",
+        );
+        connect(0);
+        return;
+      } catch (e) {
+        lastError = e instanceof Error ? e.message : String(e);
+        lastRecovery = { at: new Date().toISOString(), ok: false, attempts: n, error: lastError };
+        log("re-registration failed (" + n + "/" + maxRegisters + "):", lastError);
+        if (n < maxRegisters) await new Promise((r) => setTimeout(r, registerRetryMs));
+      }
+    }
+    if (stopping) return;
+    const seconds = Math.round((Date.now() - started) / 100) / 10;
+    giveUp(
+      "loomd lost this registration and " + maxRegisters + " re-registration attempts over " +
+        seconds +
+        "s failed (last: " + lastError + ")",
+      'app "' + app + '": loomd lost its registration and ' + maxRegisters +
+        " automatic re-registration attempts over " + seconds + "s failed (" + lastError +
+        "). Nothing is serving its page. Starting the app again is the verb — startWorker.mcp with the " +
+        'same command, and stopWorker("' + app + '") first if its record is still held.',
+    );
+  }
+
+  /** THE END OF EVERY LADDER: one `app/closed`, by the channel, saying what happened and the one verb. */
+  function giveUp(what: string, text: string): void {
+    if (stopping) return;
+    recovering = false;
+    log("giving up:", what);
+    const facts: ClosedFacts = { app, by: "channel", browsers: 0, reason: what };
+    notify(NOTIFY_CLOSED, { ...facts, text });
   }
 
   function unmount(why: string): Promise<void> {
@@ -863,6 +1027,11 @@ export function channel(init: ChannelInit): Channel {
     page: () => page,
     version: () => version,
     socket: () => socket,
+    /** Whether a page's Close ends this app — false unless a registration said `durable: true`. */
+    durable: () => durable,
+    /** Successful automatic re-registrations, and what the last recovery episode did. */
+    recovered: () => recoveredCount,
+    lastRecovery: () => lastRecovery,
     toBrowsers,
     touched,
     named,

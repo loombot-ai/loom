@@ -3,6 +3,7 @@ import { happensWithin, sleep, until } from "./poll.ts";
 import {
   backoffMs,
   channel,
+  MAX_REGISTERS,
   MAX_RETRIES,
   NOTIFY_CLOSED,
   openLog,
@@ -45,7 +46,31 @@ interface Fake {
   players: WebSocket[];
   /** Handshakes turned away with a plain 401 — a wrong credential, or a loomd that is not there. */
   refused: number;
-  registrations: { name: string; files: string[]; title?: string }[];
+  /**
+   * The credential the CURRENT registration handed back — what the player route accepts. A new
+   * registration mints a new one, which is how a re-registration proves it dials with what the bridge
+   * gave it: the old credential's dial is a plain 401 now.
+   */
+  player: string;
+  registrations: {
+    name: string;
+    files: string[];
+    title?: string;
+    reveal: boolean;
+    /** Always false: `durable` is carried by the channel and never travels to loomd. */
+    durable: boolean;
+  }[];
+  /**
+   * What every `POST /app/register` answered — the attempts, accepted or not. The re-registration
+   * ladder's bound is asserted against this, not against `registrations`, which only the accepted
+   * ones reach.
+   */
+  registerAttempts: number;
+  /**
+   * The status every `POST /app/register` answers with. 200 is a bridge that is up; anything else is
+   * a loomd (or its bridge) that is not answering properly — the retryable half of a restart.
+   */
+  registerStatus: number;
   /** False: the route answers 401 to everything, which is what a loomd that went away looks like. */
   up: boolean;
   /** How each player socket ended, as the ROUTE saw it — the unmount's own close code included. */
@@ -75,9 +100,13 @@ function fakeLoomd(credential: string): Fake {
     players: [],
     refused: 0,
     registrations: [],
+    /** The credential the CURRENT registration minted — what the player route accepts. */
+    player: "",
     up: true,
     closes: [],
     unregistered: [],
+    registerAttempts: 0,
+    registerStatus: 200,
     frames: [],
     notesNow: () => 0,
   } as unknown as Fake;
@@ -86,6 +115,11 @@ function fakeLoomd(credential: string): Fake {
     async (req) => {
       const u = new URL(req.url);
       if (u.pathname === "/app/register" && req.method === "POST") {
+        f.registerAttempts++;
+        if (f.registerStatus !== 200) {
+          // A LOOMD THAT DOES NOT ANSWER PROPERLY: the re-registration ladder waits it out, bounded.
+          return new Response("unavailable", { status: f.registerStatus });
+        }
         if (!req.headers.get("X-Loom-Token")) {
           return Response.json({ ok: false, error: "no token" }, { status: 403 });
         }
@@ -93,20 +127,30 @@ function fakeLoomd(credential: string): Fake {
           name?: string;
           files?: Record<string, unknown>;
           title?: string;
+          reveal?: boolean;
+          durable?: boolean;
         };
         f.registrations.push({
           name: String(body.name),
           files: Object.keys(body.files ?? {}).sort(),
           // Only when sent, so a registration without one reads exactly as it did before titles existed.
           ...(body.title !== undefined ? { title: body.title } : {}),
+          reveal: body.reveal === true,
+          durable: body.durable === true,
         });
+        // A REGISTRATION IS BACK, SO THE ROUTE IS SERVING AGAIN — the shape of a loomd that came back
+        // mid-recovery: the bridge answers, and the player route accepts the new credential it minted.
+        f.up = true;
+        f.player = f.player === ""
+          ? credential
+          : "c" + f.registerAttempts + Math.random().toString(16).slice(2, 6);
         return Response.json({
           ok: true,
           id: body.name,
           version: f.registrations.length,
           url: "http://127.0.0.1:" + f.port + "/a/w1/app/" + APP + "/",
           socket: "ws://127.0.0.1:" + f.port + "/a/w1/app/" + APP + "/ws",
-          player: credential,
+          player: f.player,
         });
       }
       if (u.pathname === "/app/unregister" && req.method === "POST") {
@@ -119,7 +163,7 @@ function fakeLoomd(credential: string): Fake {
       }
       // A WRONG `?player` IS A PLAIN 401, and so is a route that is not serving this app any more. The
       // module cannot tell them apart and must not try: both are a handshake that never opens.
-      if (!f.up || u.searchParams.get("player") !== credential) {
+      if (!f.up || u.searchParams.get("player") !== f.player) {
         f.refused++;
         return new Response("unauthorized", { status: 401 });
       }
@@ -177,13 +221,13 @@ interface Rig {
 /**
  * A registered, connected channel on a fake loomd.
  *
- * @param extra one overridable seam, and no more: a test that ends the app itself passes an `exit`.
+ * @param extra any channel-init override a test needs — an `exit` recorder, a faster register ladder.
  *              THERE IS NO CALLER HOOK TO PASS ANY MORE. The departure used to be handed to the caller —
  *              the parameter `notifyWhenIdle`, a boolean or a thunk — and that parameter is deleted
  *              (2026-10-20) with the refusal it backed up; see the CLEAN-close test below.
  */
 async function rig(
-  extra: { exit?: (code: number) => void } = {},
+  extra: Partial<Parameters<typeof channel>[0]> = {},
 ): Promise<Rig> {
   const dir = await scratchDir("loom-channel-");
   const credential = "c0ffee" + Math.random().toString(16).slice(2);
@@ -200,7 +244,12 @@ async function rig(
   });
   fake.notesNow = () => out.notes().length;
   const reg = await ch.register();
-  assertEquals(fake.registrations, [{ name: APP, files: ["index.html"] }]);
+  assertEquals(fake.registrations, [{
+    name: APP,
+    files: ["index.html"],
+    reveal: false,
+    durable: false,
+  }]);
   // The three things a channel could not have worked out for itself, and it was TOLD all three.
   assertEquals(reg.player, credential, "the credential is loomd's, minted per registration");
   assertEquals(reg.version, 1);
@@ -361,71 +410,64 @@ Deno.test("channel: a clean close is reported in the log, hands the app nothing,
 });
 
 /**
- * ANYTHING BUT 1000 IS loomd GOING AWAY: the bounded ladder, and then `app/closed`.
+/*
+ * ANYTHING BUT 1000 IS loomd GOING AWAY, and the ladder that follows is the DIAL half only: three
+ * attempts at 250/500/1000ms, and then the exhausted ladder hands over to the RE-REGISTRATION LADDER
+ * (`reregister`), because a dial that cannot open on a channel whose credential was valid at
+ * registration is the signature of a registration loomd no longer holds — a loomd replaced under this
+ * process.
  *
- * The ladder is THREE attempts at 250/500/1000ms and then it stops trying, because a process reconnecting
- * to a loomd that is gone is precisely the thing that must not outlive interest in the app. The agent is
- * told once, with what the last attempt failed with, and `stopWorker` is the only verb left.
- *
- * The route answers 401 to every dial after the close, which is what a loomd that is not serving this app
- * looks like from here — and is the same thing a wrong `?player` looks like. That is why the module's own
- * words for a failed handshake name it.
+ * The fake models that restart faithfully: `up = false` strips the registration (every dial is the
+ * plain 401 a wrong `?player` is), and the next accepted `POST /app/register` is the loomd that came
+ * back — it mints a NEW credential and the player route accepts only that one, so a channel that is
+ * registered and live again is a channel that used what the bridge handed it.
  */
-Deno.test("channel: an ABNORMAL close climbs the bounded ladder, then announces app/closed", async () => {
-  const r = await rig();
-  try {
-    r.fake.up = false;
-    const t0 = Date.now();
-    r.fake.closePlayers(1011, "loomd went away");
-    await until(
-      "the ladder to run out and the agent to be told",
-      () => r.out.notes().length === 1,
-      () => r.out.raw() + "\nrefused: " + r.fake.refused,
-      15_000,
-    );
-    const elapsed = Date.now() - t0;
+Deno.test(
+  "channel: a loomd that lost the registration is recovered by re-registering — no restart, no reveal",
+  async () => {
+    const r = await rig();
+    try {
+      await until("the first player socket", () => r.fake.players.length === 1, r.out.raw);
+      r.fake.up = false;
+      r.fake.closePlayers(1011, "loomd went away");
+      await until(
+        "the channel to come back registered and live",
+        () => r.fake.players.length === 2 && r.ch.live(),
+        () => r.out.raw() + "\nrefused: " + r.fake.refused,
+        15_000,
+      );
 
-    const n = r.out.notes()[0];
-    const params = n.params as Record<string, unknown>;
-    assertEquals(
-      n.method,
-      NOTIFY_CLOSED,
-      "the channel is really gone, so this is not a departure notice",
-    );
-    assertEquals(params.app, APP);
-    assertEquals(params.by, "channel", "one shape for every app/closed: who ended it");
-    assertEquals(
-      r.fake.refused,
-      MAX_RETRIES,
-      "three dials, all refused — and then it stopped, which is what BOUNDED means",
-    );
-    assert(
-      String(params.reason).includes("handshake refused"),
-      "it names what the last attempt failed with: " + params.reason,
-    );
-    const text = String(params.text);
-    assert(text.includes('stopWorker("' + APP + '")'), "and the one verb left: " + text);
-    assert(!r.ch.live(), "there is no socket, and the agent is not told there is");
-
-    // THE LADDER IS THE LADDER: it waited out 250 + 500 + 1000ms of backoff before giving up, so a loomd
-    // that is restarting gets found and nobody is kept waiting longer than that.
-    const floor = backoffMs(0) + backoffMs(1) + backoffMs(2);
-    assert(
-      elapsed >= floor,
-      "gave up after only " + elapsed + "ms, under the ladder's " + floor + "ms",
-    );
-    assert(elapsed < floor + 5_000, "took " + elapsed + "ms, which is not a bounded ladder");
-
-    // AND IT REALLY STOPPED. A fourth dial would be the failure this bound exists to prevent, and it
-    // would arrive after this window if the ladder were unbounded.
-    const refusedThen = r.fake.refused;
-    await sleep(1_200);
-    assertEquals(r.fake.refused, refusedThen, "it kept dialling a loomd that is gone");
-    assertEquals(r.out.notes().length, 1, "and it said so exactly once: " + r.out.raw());
-  } finally {
-    await r.stop();
-  }
-});
+      // THE DIAL LADDER RAN FIRST: three refused dials before anything was re-registered, because a
+      // socket that would have opened needed no new registration.
+      assertEquals(
+        r.fake.refused,
+        MAX_RETRIES,
+        "the dial ladder ran out before the re-registration ladder started",
+      );
+      // AND THE REGISTRATION CAME BACK, from the same process: two registrations, one channel.
+      assertEquals(r.fake.registerAttempts, 2, "one re-registration, after the boot one");
+      assertEquals(
+        r.fake.registrations[1].reveal,
+        false,
+        "a re-registration is not a person asking",
+      );
+      assertEquals(
+        r.fake.registrations[1].durable,
+        false,
+        "`durable` is carried by the channel and never travels to loomd",
+      );
+      assertEquals(r.ch.recovered(), 1, "the channel counts its own recoveries");
+      assertEquals(r.ch.lastRecovery()?.ok, true, "and records what the last one did");
+      assertEquals(r.out.notes().length, 0, "a recovery is not an ending: " + r.out.raw());
+      const log = await r.log();
+      assert(log.includes("RE-REGISTERED"), "the recovery is loud in the log: " + log);
+      assert(log.includes("reveal=false"), log);
+      assert(r.ch.live(), "live on the fresh socket");
+    } finally {
+      await r.stop();
+    }
+  },
+);
 
 /**
  * THE LADDER RESETS WHEN A DIAL SUCCEEDS. It carried the attempt count across a successful open, so a
@@ -453,16 +495,115 @@ Deno.test("channel: a second outage gets the whole ladder, not what the first on
       10_000,
     );
     assertEquals(r.out.notes().length, 0, "outage one was survived, so nobody was told anything");
-    // Outage two: a fresh ladder is MAX_RETRIES more dials before the agent hears app/closed.
+    // Outage two: a fresh ladder AND a fresh recovery — an episode that ends in a socket resets
+    // everything, so the second restart costs exactly what the first one did.
     r.fake.up = false;
     r.fake.closePlayers(1011, "loomd restarting again");
     await until(
-      "the second ladder to run out",
-      () => r.out.notes().length === 1,
-      () => r.out.raw(),
+      "the second outage's own recovery",
+      () => r.fake.players.length === 3 && r.ch.live(),
+      () => r.out.raw() + "\nrefused: " + r.fake.refused,
       15_000,
     );
-    assertEquals(r.fake.refused - 2, MAX_RETRIES, "dials in the second outage");
+    assertEquals(r.out.notes().length, 0, "two outages, two recoveries, nobody told");
+    assertEquals(
+      r.fake.refused - 2,
+      MAX_RETRIES,
+      "the second outage dialled its own full ladder first",
+    );
+    assertEquals(r.ch.recovered(), 1, "only outage two needed a re-registration");
+  } finally {
+    await r.stop();
+  }
+});
+
+/**
+ * THE BOUND, and what giving up says: MAX_REGISTERS re-registration attempts, REGISTER_RETRY_MS apart,
+ * then ONE `app/closed {by: "channel"}` whose text says what happened and names the verb — and then
+ * STOP. A channel that cannot come back must not outlive the conversation by retrying for ever, and
+ * the agent that reads the notice must be able to act on it without the log.
+ */
+Deno.test("channel: the re-registration ladder is bounded, and it gives up loudly", async () => {
+  const r = await rig({ registerRetryMs: 40 });
+  try {
+    await until("the first player socket", () => r.fake.players.length === 1, r.out.raw);
+    // A LOOMD THAT NEVER COMES BACK: the route refuses every dial and the bridge answers nothing usable.
+    r.fake.up = false;
+    r.fake.registerStatus = 503;
+    const t0 = Date.now();
+    r.fake.closePlayers(1011, "loomd went away for good");
+    await until(
+      "the agent to be told",
+      () => r.out.notes().length === 1,
+      () => r.out.raw() + "\nattempts: " + r.fake.registerAttempts,
+      15_000,
+    );
+    const elapsed = Date.now() - t0;
+
+    const n = r.out.notes()[0];
+    const params = n.params as Record<string, unknown>;
+    assertEquals(
+      n.method,
+      NOTIFY_CLOSED,
+      "the channel is really gone, so this is not a departure notice",
+    );
+    assertEquals(params.app, APP);
+    assertEquals(params.by, "channel", "one shape for every app/closed: who ended it");
+    assertEquals(
+      r.fake.registerAttempts - 1,
+      MAX_REGISTERS,
+      "MAX_REGISTERS re-registration attempts — the boot registration is not one of them",
+    );
+    assertEquals(r.fake.registrations.length, 1, "none of them were accepted");
+    const text = String(params.text);
+    assert(text.includes("re-registration"), "it says what happened: " + text);
+    assert(text.includes("Starting the app again is the verb"), "and the verb: " + text);
+    assert(!r.ch.live(), "there is no socket, and the agent is not told there is");
+    // THE DIAL LADDER RAN FIRST, at its own pace: the floor is the dial backoff, before any register.
+    const floor = backoffMs(0) + backoffMs(1) + backoffMs(2);
+    assert(
+      elapsed >= floor,
+      "gave up after only " + elapsed + "ms, under the dial ladder's " + floor + "ms",
+    );
+    // AND IT REALLY STOPPED. A sixth re-registration would arrive after this window if the ladder
+    // were unbounded, and so would a fourth dial.
+    const attemptsThen = r.fake.registerAttempts;
+    const refusedThen = r.fake.refused;
+    await sleep(400);
+    assertEquals(
+      r.fake.registerAttempts,
+      attemptsThen,
+      "it kept registering against a bridge that refuses",
+    );
+    assertEquals(r.fake.refused, refusedThen, "it kept dialling a loomd that is gone");
+    assertEquals(r.out.notes().length, 1, "and it said so exactly once: " + r.out.raw());
+    // THE FACT IS READABLE WITHOUT THE LOG: the card names state() beside it, and this is what feeds it.
+    assertEquals(r.ch.lastRecovery()?.ok, false, "the failed episode is the last one");
+    assertEquals(r.ch.lastRecovery()?.attempts, MAX_REGISTERS);
+    assert(r.ch.lastRecovery()?.error, "with the error the last attempt failed with");
+  } finally {
+    await r.stop();
+  }
+});
+
+/**
+ * THE DURABLE FLAG IS THE CALLER'S, CARRIED STICKY, AND NEVER SENT: once a registration says it, the
+ * channel answers `durable()` true for the app's life — the close semantics must not change under a
+ * page that is already open — and no `POST /app/register` ever carries it, because loomd has nothing
+ * to do with it (the tab leaves the strip only when the app unregisters or its server dies).
+ */
+Deno.test("channel: durable is sticky once said, and it is not sent to loomd", async () => {
+  const r = await rig();
+  try {
+    await r.ch.register({ durable: true });
+    await r.ch.register();
+    await r.ch.register({ durable: false });
+    assertEquals(r.ch.durable(), true, "once true, a later registration cannot unset it");
+    assertEquals(
+      r.fake.registrations.map((g) => g.durable),
+      [false, false, false, false],
+      "the POST body carries no durable field, whatever the channel holds",
+    );
   } finally {
     await r.stop();
   }

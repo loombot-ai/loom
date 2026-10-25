@@ -710,8 +710,11 @@ card, the same place, no answer needed for the first paint).
 ## What reaches you, and what to do about it
 
     notifications/app/event    a DECISION: the event, its data, and the state to decide with
-    notifications/app/closed   the app is OVER — `by` says who: "user" (its own Close/Quit), "agent" (a
-                               rule answering your send), "channel" (loomd went away, retries ran out)
+    notifications/app/closed   the app is OVER — `by` says who: "user" (its own Close/Quit, on an app
+                               that is not durable), "agent" (a rule answering your send), "channel"
+                               (loomd lost the registration and the channel's own re-registration ladder
+                               ran out — the app could not come back by itself, and starting it again
+                               is the verb)
 
 Answer the first through the tool the notification names — the app's own verb when it declares one
 (`workers.tally.verdict({outcome, limit})`, `workers.board.move({square})`; an illegal answer is that
@@ -797,15 +800,30 @@ app is just an MCP server it starts and stops, so an app that may be closed by i
 itself and ends itself. The
 convention, so apps feel alike without loomd enforcing it:
 
+**FIRST, WHOSE CLOSE ENDS WHAT (card t20261025-061114-f6b7).** A page's Close is an event, and what
+answers it is the app — two semantics, and the registration carries the choice (`RegisterOptions.durable`
+in `channel.ts`; `--durable` for an `app_mcp` app):
+
+- **Not durable (the default; a game, a one-off tally)** — the tab IS the app. A page's Close ends it:
+  the shape below, exit and all, and starting it again is the agent's verb.
+- **Durable (`--durable`; the board, the file viewer)** — the app is a FIXTURE backed by records that
+  outlive it. A page's Close DETACHES THAT PAGE: the page is answered `detached {reason}` and says so
+  ("this page is detached; the app stays running"), while the server stays registered, the tab stays in
+  the strip, and the next open of the tab needs nobody. Nothing is notified — a page going away is
+  nothing at all. THE AGENT'S OWN CLOSE IS THE SAME UNDER BOTH: a rule answering a `send`, and
+  `stopWorker`, end any app. Whether a durable app should even OFFER a close is a question for the tab,
+  not the panel.
+
 - **Where:** at the end of the app's own header or button row — the viewer puts **Close** after Edit/Save/
   Cancel, the tic-tac-toe example puts **Quit** after its game buttons.
 - **What it is called:** **Close** for a tool that shows something (a viewer, an editor), **Quit** for a game
   or a session, **Done** for a task. An app that must not be closed by its person draws NOTHING.
-- **Confirm only when something is lost.** The viewer asks (inline — the panel frame has no dialogs) only
-  with unsaved edits; the board asks never, because its state is on disk. A close from one page ends the app
-  for every page — but the check belongs WHERE THE STATE IS KNOWN, which is the page holding it and never
-  another one: a close is not refused because some other tab is mid-edit (page contract rule 6), and the text
-  there is not lost anyway, because the browser keeps it as a draft.
+- **Confirm only when something is lost — and on a durable app, nothing is.** The viewer asked (inline —
+  the panel frame has no dialogs) only with unsaved edits; the board asks never, because its state is on
+  disk. On a durable app a Close ends nothing, so it asks never; on a session app a close from one page
+  ends the app for every page — but the check belongs WHERE THE STATE IS KNOWN, which is the page
+  holding it and never another one: a close is not refused because some other tab is mid-edit (page
+  contract rule 6), and the text there is not lost anyway, because the browser keeps it as a draft.
 - **Notify BEFORE exiting, with one shape:** `notifications/app/closed {app, by, reason, text, ...your
   fields}` — `by: "user"`, `reason` your own words ("the Quit button"), `text` the sentence the agent reads.
   Before, because a notice still queued when the process exits is lost; the notice says WHY, and that the
