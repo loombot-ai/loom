@@ -2227,44 +2227,26 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
 // reading is missing -- with NO layout at all. The mutant where a probe renders nothing on a real
 // phone dies here, because the fake is the machine with the least to render from.
 
-Deno.test("the gap probe mounts behind ?composerprobe=1, renders with no layout, and takes no page handler's seat", () => {
+// THE PROBE IS GONE FOR GOOD (2026-10-25, card fac6): it mounted behind ?composerprobe=1, Xiaohu read it
+// on his phone with the keyboard up (twice - the first version was pinned to the layout viewport and
+// invisible with the keys up), and the numbers it showed pointed the way to the fix: the gap appears only
+// when typing at the BOTTOM of the transcript, so the bottom-follow was the culprit and not the keys.
+// A debug page left in the bundle is a finding, not a tool - the block is out, the parameter is inert, and
+// these bytes must not carry either.
+Deno.test("the gap probe is gone: the parameter mounts nothing, and the bytes carry nothing", () => {
   const off = runPage({ here: "probeless" });
   assertEquals(
     off.body.children.filter((c) => c.id === "composerprobe").length,
     0,
-    "no probe without the parameter: the page a reader gets is the page without it",
+    "no probe without the parameter",
   );
   const on = runPage({ here: "probe", search: "?composerprobe=1" });
-  const panel = on.body.children.find((c) => c.id === "composerprobe");
-  assert(panel, "the probe mounts when the parameter is on the address");
-  // THE HEAD holds the current readings; the fake has no visualViewport, no layout, no computed style
-  // -- and the panel still names every reading, dashed where the API is missing. A probe that rendered
-  // nothing here would render nothing on a phone that had lost one API too.
-  const head = panel.children[0].textContent ?? "";
-  assertStringIncludes(head, "composer gap probe");
-  assertStringIncludes(head, "innerHeight");
-  assertStringIncludes(head, "visualViewport absent");
-  assertStringIncludes(head, "bar absent");
-  assertStringIncludes(head, "composerform absent");
-  assertStringIncludes(head, "log.paddingBottom");
-  // THE LOG: one line per event, counter first, monotonic across kinds.
-  const log = panel.children[2];
-  assertEquals(log.children.length, 1, "the load line is #1");
-  assertEquals(log.children[0].textContent, "#1 load");
-  on.win("resize");
-  on.win("scroll");
-  assertEquals(log.children.length, 3, "one line per viewport event");
-  assertEquals(log.children[1].textContent, "#2 win resize");
-  assertEquals(log.children[2].textContent, "#3 win scroll");
-  // THE PAGE'S OWN HANDLER KEPT ITS SEAT: the probe registers, it does not replace.
-  assert(typeof on.nodes.in.oninput === "function", "edited is still the input handler");
   assertEquals(
-    on.nodes.in.elListeners.filter(([t]) => t === "input").length,
-    1,
-    "the probe listens alongside, not instead",
+    on.body.children.filter((c) => c.id === "composerprobe").length,
+    0,
+    "the parameter is inert: the probe did its job and went",
   );
-  // AND THE GATE IS THE PARAMETER, not a build flag or a hardcoded on: the bytes decide.
-  assertStringIncludes(SESSION_SRC, 'indexOf("composerprobe")');
+  assert(!SESSION_SRC.includes("composerprobe"), "the served bytes do not carry the probe");
 });
 
 Deno.test("a keyboard resize does not un-follow the bottom, and the band is written from the bar that wraps the form", () => {

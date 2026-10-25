@@ -1368,8 +1368,6 @@ export async function update(id: string, patch?: any): Promise<any> {
 }
 
 /**
-
-/**
  * `release` — give a claim up: the card goes back into `open/` for whoever takes it next.
  *
  * A CLAIM THAT CANNOT BE RELEASED IS A LIE WITH NO EXIT. `claim` refuses a second claimer and
