@@ -1605,27 +1605,63 @@ Deno.test("app_mcp: a rule that returns `close` ends the app — notified, unreg
     QUITTING,
   ));
 
-Deno.test("app_mcp: `close` from rules.action is by the agent, and its send is answered before the exit", () =>
+/**
+ * **A DURABLE APP OUTLIVES ITS PAGES** (card t20261025-061114-f6b7). The same `close` from the same
+ * rules, under `--durable`: the page is answered `detached` — the honest answer to "end the app" —
+ * and NOTHING ends. No notification (a page going away is nothing at all), no unregister (the tab
+ * stays in the strip), no exit; the same process answers the next event. THE AGENT'S OWN CLOSE IS NOT
+ * TOUCHED: `by: "agent"` from the same rules still ends it, notified and unregistered, exactly as
+ * above.
+ */
+Deno.test("app_mcp: on a durable app a page's Close detaches the page and ends nothing", () =>
   withRig(
     async (r) => {
+      const state = await r.rpc("tools/call", { name: "state" });
+      assertEquals(
+        JSON.parse(state.result.content[0].text).durable,
+        true,
+        "the flag is on the surface",
+      );
+      const b = await r.browser();
+      b.send("hello");
+      await b.waitFor("state");
+      b.send("quit");
+      const d = await b.waitFor("detached");
+      assertEquals(d.reason, "the Quit button", "the page is told its close was declined, and why");
+      // NOTHING ENDED: the process is still there, the tab is still in the strip, and nobody was woken.
+      assertEquals(
+        await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
+        "alive",
+        "a page's Close on a durable app ends nothing",
+      );
+      assertEquals(r.route.unregistered, [], "the tab stays in the strip");
+      assertEquals(
+        r.notes().filter((n) => n.method === "notifications/app/closed").length,
+        0,
+        "a page going away is nothing at all: " + JSON.stringify(r.notes()),
+      );
+      // AND THE APP IS STILL SERVING: the next event is answered by the same process.
+      b.send("bump", { by: 1 });
+      await b.waitFor("state");
+      // THE AGENT'S OWN CLOSE IS NOT TOUCHED:
       const res = await r.rpc("tools/call", { name: "send", arguments: { action: "shut" } });
-      const said = res.result.content[0].text;
-      assert(said.includes("CLOSED the app (the agent asked)"), said);
-      assertEquals(await Promise.race([r.exited, sleep(8_000).then(() => -999)]), 0);
-      const closed = r.notes().filter((n) => n.method === "notifications/app/closed");
-      assertEquals(closed.map((n) => [n.params.by, n.params.reason]), [[
-        "agent",
-        "the agent asked",
-      ]]);
-      assertEquals(r.route.unregistered, [APP]);
+      assert(
+        res.result.content[0].text.includes("CLOSED the app (the agent asked)"),
+        res.result.content[0].text,
+      );
+      assertEquals(
+        await Promise.race([r.exited, sleep(8_000).then(() => -999)]),
+        0,
+        "the agent still ends it",
+      );
     },
     undefined,
     false,
-    [],
+    ["--durable"],
     QUITTING,
   ));
+
 // ── THE APP'S OWN TOOLS (card t20261024-055432-1aeb) ─────────────────────────────────────────────────
-//
 // A rules module may declare tools, and `app_mcp.ts` registers them beside `send`/`state`/`publish`. The
 // reason the mechanism exists is the finding this card fixes: the board's brief told the opponent that an
 // illegal square "comes back as an `illegal` action", and it never came back — the agent's move went out

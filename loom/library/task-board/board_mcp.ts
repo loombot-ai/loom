@@ -43,9 +43,10 @@
  * (`rules.ts`), because an action is never replayed to a page that connects later and the state is the
  * only place a late page could have learned it.
  *
- * The app lives exactly as long as this process: `stopWorker("board")` on the agent's side, the Close
- * button on the human's (that is `rules.ts` returning a `close`), or the panel's own hide, which keeps
- * it running.
+ * The app lives exactly as long as this process, and three things end it: `stopWorker("board")` on the
+ * agent's side, a rule's own `close` answering the AGENT's `send`, or the session ending. The page's
+ * Close button does NOT (this entry starts the app durable, card t20261025-061114-f6b7): it detaches
+ * that page — the page is told — and the server stays registered for the next open of the tab.
  *
  * Start it BY HAND and there is no loomd to register with, so app_mcp.ts prints its usage line and
  * exits 2 — an app is started by an agent, which is what puts the bridge in the environment.
@@ -56,6 +57,11 @@ const defaults: string[] = [];
 if (!has("dir")) defaults.push("--dir", HERE + "page");
 if (!has("app")) defaults.push("--app", "board");
 if (!has("rules")) defaults.push("--rules", HERE + "rules.ts");
+// **A FIXTURE, NOT A SESSION TOY** (card t20261025-061114-f6b7): the board's records are on disk and
+// outlive every page and every loomd life, so a page's Close DETACHES that page and ends nothing —
+// the server stays registered, the tab stays in the strip, and the next open needs nobody. See the
+// close-semantics section in `app_mcp.ts`'s header; the agent's own close still ends it.
+if (!has("durable")) defaults.push("--durable");
 Deno.args.push(...defaults);
 
 // A DYNAMIC import, and that is the point rather than a style: `app_mcp.ts` runs its whole server at

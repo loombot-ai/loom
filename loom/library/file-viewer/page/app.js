@@ -609,12 +609,20 @@ function handle(action, data) {
   }
   // `app_replaced` (loomd swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was
   // loomd's own count of registrations; the show frame describing the swap follows as a re-read.
+  if (action === "detached") {
+    // THE PAGE'S CLOSE, DECLINED (the durable viewer, card t20261025-061114-f6b7): the server answers
+    // the request with this frame and ends nothing — the viewer stays registered for the next `show`,
+    // the tab stays in the strip, and this page keeps working. The sentence is the whole of what a
+    // press here produces; the panel is folded with Hide.
+    say("this page is detached; the viewer stays running — fold the panel with Hide", "");
+    return;
+  }
   if (action === "player_left") {
-    // THE APP IS OVER, and this frame is the answer to its own Close button: the app writes the farewell and
-    // then exits, so the request that caused it carries it back. **IT IS NOT THE ONLY WAY, AND `stopWorker`
-    // IS NOT ONE OF THEM**: a viewer the agent stopped, one that crashed, or a session that ended pushes
-    // this same farewell at nobody, and the page learns it from a `404 no such app` on its next request —
-    // `unreachable` above. One state and one sentence for both, because it is one fact.
+    // THE APP IS OVER, and this frame rides on a request that was being answered when the app ended
+    // (`unmount`) — it is NOT the answer to this page's Close any more: the durable viewer answers
+    // that with `detached` (above) and ends for nobody's button. A viewer the agent stopped, one that
+    // crashed, or a session that ended pushes this farewell at nobody, and the page learns it from a
+    // `404 no such app` on its next request — `unreachable` above.
     ended(d.reason);
   }
 }

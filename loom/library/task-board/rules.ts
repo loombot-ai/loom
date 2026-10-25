@@ -466,8 +466,11 @@ export function event(name: string, data: Rec = {}, state: BoardState = initial)
     return { state: next, parts: next === state ? [] : [SHOWN, CARD] };
   }
   if (name === "close") {
-    // THE HUMAN'S Close, drawn by the page: the agent is told (`notifications/app/closed`, `by: "user"`),
-    // the tab leaves the strip and this process exits. The board is on disk, so nothing is lost.
+    // THE HUMAN'S Close, drawn by the page. What it ENDS is this server's call, not the rules': with
+    // `--durable` (this entry's default, card t20261025-061114-f6b7) the page detaches and the app
+    // stays registered — the tab stays in the strip and the next open needs nobody. Without it the app
+    // ends: the agent is told (`notifications/app/closed`, `by: "user"`), the tab leaves the strip and
+    // the process exits. Either way the board is on disk, so nothing is lost.
     return { close: "the Close button" };
   }
   // AN UNKNOWN EVENT IS NOT A DECISION: waking a model for a typo in our own page teaches it to debug
