@@ -1,15 +1,15 @@
 {
   "port": 7793,
-  "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5",
-  "boardDir": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/board",
+  "rig": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5",
+  "boardDir": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/board",
   "steps": [
     {
       "n": 1,
       "name": "loomd on a real pty, own workdir + own HOME",
       "ok": true,
       "evidence": [
-        "[loomd] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/work — every session may read and write there, and no session chooses another",
-        "port 7793, HOME /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/home, no .loom/relay.json (a new device)"
+        "[loomd] workdir ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/work — every session may read and write there, and no session chooses another",
+        "port 7793, HOME ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/home, no .loom/relay.json (a new device)"
       ]
     },
     {
@@ -70,10 +70,10 @@
         "the machine serves /a/20261022T035039/app/board/ → 200: 24924 bytes, <style> present, identical to the file: false",
         "the frame's own copy (read back off its blob: URL): 24924 bytes, <style> present, identical to the file: false",
         "the frame's src http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e35… — the token the spliced script set: 40629fa6f9f57880079d271e34d406e4",
-        "desktop 1400x900 → /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-desktop-1400x900.png (69097 bytes)",
-        "phone 390x844 → /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-phone-390x844.png (45203 bytes)",
-        "THE CONTROL — the same page at http://127.0.0.1:7793/a/20261022T035039/app/board/ (no tunnel, no blob:), 1400x900 → /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-1400x900.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}",
-        "THE CONTROL at 390x844 → /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-390x844.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}"
+        "desktop 1400x900 → ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-desktop-1400x900.png (69097 bytes)",
+        "phone 390x844 → ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-phone-390x844.png (45203 bytes)",
+        "THE CONTROL — the same page at http://127.0.0.1:7793/a/20261022T035039/app/board/ (no tunnel, no blob:), 1400x900 → ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-1400x900.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}",
+        "THE CONTROL at 390x844 → ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-390x844.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}"
       ]
     },
     {
@@ -126,7 +126,7 @@
   },
   "bytes": {
     "file": {
-      "path": "/Users/xxie/Workspace/loom/loom/library/task-board/page/index.html",
+      "path": "~/Workspace/loom/loom/library/task-board/page/index.html",
       "bytes": 18473,
       "hasStyleBlock": true,
       "styleOpenAt": 2847,
@@ -500,10 +500,10 @@
     }
   ],
   "screenshots": {
-    "desktop": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-desktop-1400x900.png",
-    "phone": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-phone-390x844.png",
-    "control1400": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-1400x900.png",
-    "control390": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-390x844.png",
+    "desktop": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-desktop-1400x900.png",
+    "phone": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-phone-390x844.png",
+    "control1400": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-1400x900.png",
+    "control390": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-390x844.png",
     "controlBytes": [
       122154,
       234252

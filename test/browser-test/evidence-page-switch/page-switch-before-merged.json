@@ -1,10 +1,10 @@
 {
   "tag": "before-merged",
-  "checkout": "/Users/xxie/.loom/worktrees/page-switch/test/browser-test/../..",
+  "checkout": "~/.loom/worktrees/page-switch/test/browser-test/../..",
   "when": "2026-10-23T05:19:17.371Z",
   "viewport": "390x844",
   "port": 51787,
-  "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/loom-pageswitch-rig-eb117b18799d0e7a",
+  "rig": "~/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/loom-pageswitch-rig-eb117b18799d0e7a",
   "sessions": {
     "count": 12
   },

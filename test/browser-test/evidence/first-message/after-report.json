@@ -1,14 +1,14 @@
 {
   "port": 7801,
-  "rig": "/Users/xxie/Workspace/rig-fm-after7",
+  "rig": "~/Workspace/rig-fm-after7",
   "steps": [
     {
       "n": 1,
       "name": "loomd on a real pty, own workdir + own HOME",
       "ok": true,
       "evidence": [
-        "[loomd] workdir /Users/xxie/Workspace/rig-fm-after7/work — every session may read and write there, and no session chooses another",
-        "port 7801, HOME /Users/xxie/Workspace/rig-fm-after7/home, no .loom/relay.json (a new device)"
+        "[loomd] workdir ~/Workspace/rig-fm-after7/work — every session may read and write there, and no session chooses another",
+        "port 7801, HOME ~/Workspace/rig-fm-after7/home, no .loom/relay.json (a new device)"
       ]
     },
     {
@@ -68,9 +68,9 @@
         "the picker pasted and pressed: session(s) [\"20261022T202429\"]",
         "what the AGENT was given, carrying the probe: [{\"blocks\":[\"text\",\"image_url\"],\"images\":1,\"imageChars\":13194}]",
         "the no-picture control: null",
-        "/Users/xxie/Workspace/rig-fm-after7/evidence/first-message-01-picker-pasted.png",
-        "/Users/xxie/Workspace/rig-fm-after7/evidence/first-message-02-after-enter.png",
-        "/Users/xxie/Workspace/rig-fm-after7/evidence/first-message-04-session-landed.png"
+        "~/Workspace/rig-fm-after7/evidence/first-message-01-picker-pasted.png",
+        "~/Workspace/rig-fm-after7/evidence/first-message-02-after-enter.png",
+        "~/Workspace/rig-fm-after7/evidence/first-message-04-session-landed.png"
       ]
     },
     {
@@ -82,7 +82,7 @@
         "the page fetched those bytes over its own tunnel socket and handed the frame https://relay.loombot.ai/d/db61d500c5121d25d62… (a blob: URL — NOT a path, which is the trap)",
         "the app's own words in the frame: \"RIG APP this page came down the tunnel It is inside the pane…\"",
         "the token loomd spliced: present (e8cd5a…)",
-        "screenshot /Users/xxie/Workspace/rig-fm-after7/evidence/app-panel.png (106712 bytes)"
+        "screenshot ~/Workspace/rig-fm-after7/evidence/app-panel.png (106712 bytes)"
       ]
     },
     {
@@ -555,7 +555,7 @@
         }
       ],
       "uploadsOnDisk": [],
-      "screenshot": "/Users/xxie/Workspace/rig-fm-after7/evidence/first-message-06-no-picture.png"
+      "screenshot": "~/Workspace/rig-fm-after7/evidence/first-message-06-no-picture.png"
     },
     "retry": {
       "pasted": "pasted rig-notes.txt",
@@ -619,7 +619,7 @@
         }
       ],
       "uploadsOnDisk": [],
-      "screenshot": "/Users/xxie/Workspace/rig-fm-after7/evidence/first-message-07-after-retry.png"
+      "screenshot": "~/Workspace/rig-fm-after7/evidence/first-message-07-after-retry.png"
     }
   },
   "servedClient": {

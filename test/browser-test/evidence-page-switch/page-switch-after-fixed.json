@@ -1,10 +1,10 @@
 {
   "tag": "after-fixed",
-  "checkout": "/Users/xxie/.loom/worktrees/page-switch/test/browser-test/../..",
+  "checkout": "~/.loom/worktrees/page-switch/test/browser-test/../..",
   "when": "2026-10-23T05:30:48.605Z",
   "viewport": "390x844",
   "port": 55113,
-  "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/loom-pageswitch-rig-400f339757b0b166",
+  "rig": "~/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/loom-pageswitch-rig-400f339757b0b166",
   "sessions": {
     "count": 12
   },

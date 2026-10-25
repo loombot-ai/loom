@@ -46,8 +46,13 @@ import { evaluate, launchChrome, navigate } from "./cdp.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../../relay/admission.ts";
 import { signLease } from "../../relay/lease_issue.ts";
 
-const LOOM_HQ = Deno.env.get("LOOM_HQ") ??
-  "/Users/xxie/Workspace/loombot-ai/loom-hq";
+const LOOM_HQ = Deno.env.get("LOOM_HQ") ?? "";
+if (LOOM_HQ === "") {
+  throw new Error(
+    "LOOM_HQ is unset - this rig measures a page built through loom-hq's `loom/` mapping, so name a" +
+      " checkout of loom-hq whose apps/loom-relay/deno.json maps loom/ at the tree being changed",
+  );
+}
 const RELAY_APP = LOOM_HQ + "/apps/loom-relay";
 
 const devStack = await import(

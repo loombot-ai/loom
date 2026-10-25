@@ -32,8 +32,8 @@
  * until the next write (`~/.loom/library/a-committed-baseline-of-something-outside-the-repo-is-a-fossil`).
  * The NUMBER from that run is in the card's answer and in the commit that added this file.
  *
- *     deno run -A tools/state_lines.ts /Users/xxie/Workspace/loombot-ai/loom-hq
- *     deno run -A tools/state_lines.ts --list /Users/xxie/Workspace/loombot-ai/loom-hq/docs/tracking
+ *     deno run -A tools/state_lines.ts ~/Workspace/loombot-ai/loom-hq
+ *     deno run -A tools/state_lines.ts --list ~/Workspace/loombot-ai/loom-hq/docs/tracking
  *     deno run -A tools/state_lines.ts ..                       # this repository, for a control
  *
  * `--root <dir>` or a positional <dir>, one or more. `--list` prints only the contradictions.

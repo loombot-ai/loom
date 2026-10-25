@@ -77,7 +77,7 @@ no-picture control, and the page after a three-press retry.
 ## After unification — `/` is the session document, measured in a real browser (2026-10-22, step 3)
 
     deno run -A test/browser-test/picker_local.ts \
-      --checkout /Users/xxie/Workspace/loom-wt-first-message \
+      --checkout ~/Workspace/loom-wt-first-message \
       --rig /tmp/rig-picker --evidence /tmp/rig-picker/evidence
 
 `unified-report.json` is that run; `unified-01-picker-pasted.png` is `/` with the chip in it, and

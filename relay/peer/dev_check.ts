@@ -6,7 +6,7 @@
 // WHERE THE WORKER IS, BECAUSE IT IS NOT IN THIS REPOSITORY ANY MORE (2026-10-17, commit `40e65a4`): the
 // Worker, its `wrangler.toml` and its assets moved to `loom-hq/apps/loom-relay`, so this rig spawns
 // `wrangler dev` THERE. `LOOM_RELAY_APP` names that directory (default the sibling checkout
-// `/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-relay`, which is the same shape `tools/account_e2e.ts`
+// `~/Workspace/loombot-ai/loom-hq/apps/loom-relay`, which is the same shape `tools/account_e2e.ts`
 // uses for `apps/loom-account`) - and it is a PREREQUISITE, not an accident: with no directory there the rig
 // FAILS naming the repository, the commit and the variable, because a rig that skips itself reads exactly
 // like one that passed. Until 2026-10-20 this line named `relay/worker/`, which this repository has not had
@@ -17,7 +17,7 @@
 // AND A GREEN HERE SPANS TWO CHECKOUTS, which is the boundary to know before trusting one: the PEER half
 // (this file's imports) and `loomd/main.ts` are read from THIS tree, while the Worker half - and, through
 // the sibling's generated `wire_source.ts`, `loom/relay/{protocol,admission,lease}.ts` - is read from
-// whatever the sibling's own mapping resolves `loom/` to: `/Users/xxie/Workspace/loom`, the MAIN checkout,
+// whatever the sibling's own mapping resolves `loom/` to: `~/Workspace/loom`, the MAIN checkout,
 // never this worktree. A change to the wire is not under test here until that mapping is pointed at it
 // (`two-repo-change-through-an-import-map`), and this paragraph is here so nobody has to find that out
 // from a green run.
@@ -101,11 +101,9 @@ const ACCOUNT_AT = (Deno.env.get("ACCOUNT_ORIGIN") ?? "https://loombot.ai").repl
 // THE WORKER IS NOT IN THIS REPOSITORY ANY MORE, and this is where that is DECIDED rather than assumed:
 // `relay/worker/` was deleted on 2026-10-17 (commit 40e65a4, "REPO-PLAN") with the Worker that moved to
 // `loom-hq/apps/loom-relay`. `LOOM_RELAY_APP` points at a worktree of that repository when the Worker under
-// test is not the main one; the default is the sibling checkout `tools/account_e2e.ts` names by absolute
-// path for the account. A path that is not a directory is an ERROR below, NEVER a skip (the header says
-// why, and cards 5712 and a9de in loom-hq are the same failure from the other side).
-const RELAY_APP = Deno.env.get("LOOM_RELAY_APP") ??
-  "/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-relay";
+// test is not the main one. A path that is unset or not a directory is an ERROR below, NEVER a skip (the
+// header says why, and cards 5712 and a9de in loom-hq are the same failure from the other side).
+const RELAY_APP = Deno.env.get("LOOM_RELAY_APP") ?? "";
 const WORKER_DIR = RELAY_APP.endsWith("/") ? RELAY_APP : RELAY_APP + "/";
 const REPO = new URL("../../", import.meta.url).pathname;
 
@@ -259,12 +257,13 @@ try {
   // which names a directory and not a reason. This names the repository, the commit that moved it, and the
   // variable that points at another checkout. It THROWS rather than skipping - a version that skipped would
   // be a check that measured nothing while printing green, which is the failure this file exists inside.
-  const workerThere = await Deno.stat(WORKER_DIR).then((one) => one.isDirectory, () => false);
+  const workerThere = RELAY_APP !== "" &&
+    await Deno.stat(WORKER_DIR).then((one) => one.isDirectory, () => false);
   if (!workerThere) {
     throw new Error(
-      "no relay Worker at " + WORKER_DIR +
-        " - it left this repository on 2026-10-17 (commit 40e65a4) and lives in loom-hq's apps/loom-relay;" +
-        " check that repository out, or set LOOM_RELAY_APP=<path to its apps/loom-relay>",
+      (RELAY_APP === "" ? "LOOM_RELAY_APP is unset" : "no relay Worker at " + WORKER_DIR) +
+        " - the Worker left this repository on 2026-10-17 (commit 40e65a4) and lives in loom-hq's" +
+        " apps/loom-relay; check that repository out, or set LOOM_RELAY_APP=<path to its apps/loom-relay>",
     );
   }
 

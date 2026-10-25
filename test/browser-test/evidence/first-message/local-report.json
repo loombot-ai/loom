@@ -1,8 +1,8 @@
 {
-  "checkout": "/Users/xxie/Workspace/loom-wt-first-message",
+  "checkout": "~/Workspace/loom-wt-first-message",
   "port": 51420,
-  "rig": "/Users/xxie/Workspace/rig-local-picker",
-  "workdir": "[loomd] workdir /Users/xxie/Workspace/rig-local-picker/work — every session may read and write there, and no session chooses another",
+  "rig": "~/Workspace/rig-local-picker",
+  "workdir": "[loomd] workdir ~/Workspace/rig-local-picker/work — every session may read and write there, and no session chooses another",
   "localPicker": {
     "before": {
       "path": "/",
@@ -193,7 +193,7 @@
         "images": 0
       }
     ],
-    "screenshot": "/Users/xxie/Workspace/rig-local-picker/evidence/local-01-picker-pasted.png"
+    "screenshot": "~/Workspace/rig-local-picker/evidence/local-01-picker-pasted.png"
   },
   "localSession": {
     "url": "http://127.0.0.1:51420/a/20261022T194155",
@@ -640,7 +640,7 @@
         "images": 1
       }
     ],
-    "screenshot": "/Users/xxie/Workspace/rig-local-picker/evidence/local-02-session-sent.png"
+    "screenshot": "~/Workspace/rig-local-picker/evidence/local-02-session-sent.png"
   },
   "said": [
     "the local / page loads [\"(inline)\",\"home.84a255fca58d8b72.js\"]",

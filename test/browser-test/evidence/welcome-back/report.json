@@ -1,6 +1,6 @@
 {
   "port": 55195,
-  "evidence": "/Users/xxie/Workspace/loom-worktrees/welcome-back-evidence",
+  "evidence": "~/Workspace/loom-worktrees/welcome-back-evidence",
   "phoneNone": {
     "path": "/",
     "viewport": {
@@ -380,10 +380,10 @@
     ]
   },
   "shots": [
-    "/Users/xxie/Workspace/loom-worktrees/welcome-back-evidence/phone-390x844-picker-no-sessions.png",
-    "/Users/xxie/Workspace/loom-worktrees/welcome-back-evidence/phone-390x844-picker-three-sessions.png",
-    "/Users/xxie/Workspace/loom-worktrees/welcome-back-evidence/phone-390x844-session.png",
-    "/Users/xxie/Workspace/loom-worktrees/welcome-back-evidence/phone-390x844-after-the-door.png",
-    "/Users/xxie/Workspace/loom-worktrees/welcome-back-evidence/desktop-1440x900-picker.png"
+    "~/Workspace/loom-worktrees/welcome-back-evidence/phone-390x844-picker-no-sessions.png",
+    "~/Workspace/loom-worktrees/welcome-back-evidence/phone-390x844-picker-three-sessions.png",
+    "~/Workspace/loom-worktrees/welcome-back-evidence/phone-390x844-session.png",
+    "~/Workspace/loom-worktrees/welcome-back-evidence/phone-390x844-after-the-door.png",
+    "~/Workspace/loom-worktrees/welcome-back-evidence/desktop-1440x900-picker.png"
   ]
 }

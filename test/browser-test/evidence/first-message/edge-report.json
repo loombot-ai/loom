@@ -1,14 +1,14 @@
 {
   "port": 7792,
-  "rig": "/Users/xxie/Workspace/rig-fm-before2",
+  "rig": "~/Workspace/rig-fm-before2",
   "steps": [
     {
       "n": 1,
       "name": "loomd on a real pty, own workdir + own HOME",
       "ok": true,
       "evidence": [
-        "[loomd] workdir /Users/xxie/Workspace/rig-fm-before2/work — every session may read and write there, and no session chooses another",
-        "port 7792, HOME /Users/xxie/Workspace/rig-fm-before2/home, no .loom/relay.json (a new device)"
+        "[loomd] workdir ~/Workspace/rig-fm-before2/work — every session may read and write there, and no session chooses another",
+        "port 7792, HOME ~/Workspace/rig-fm-before2/home, no .loom/relay.json (a new device)"
       ]
     },
     {
@@ -68,9 +68,9 @@
         "the picker pasted and pressed: session(s) [\"20261022T193823\"]",
         "what the AGENT was given, carrying the probe: [{\"blocks\":[\"(a string)\"],\"images\":0,\"imageChars\":0},{\"blocks\":[\"(a string)\"],\"images\":0,\"imageChars\":0}]",
         "the no-picture control: null",
-        "/Users/xxie/Workspace/rig-fm-before2/evidence/first-message-01-picker-pasted.png",
-        "/Users/xxie/Workspace/rig-fm-before2/evidence/first-message-02-after-enter.png",
-        "/Users/xxie/Workspace/rig-fm-before2/evidence/first-message-03-pressed-again.png"
+        "~/Workspace/rig-fm-before2/evidence/first-message-01-picker-pasted.png",
+        "~/Workspace/rig-fm-before2/evidence/first-message-02-after-enter.png",
+        "~/Workspace/rig-fm-before2/evidence/first-message-03-pressed-again.png"
       ]
     },
     {
@@ -82,7 +82,7 @@
         "the page fetched those bytes over its own tunnel socket and handed the frame https://relay.loombot.ai/d/7b7c2c130d628c058f3… (a blob: URL — NOT a path, which is the trap)",
         "the app's own words in the frame: \"RIG APP this page came down the tunnel It is inside the pane…\"",
         "the token loomd spliced: present (729b07…)",
-        "screenshot /Users/xxie/Workspace/rig-fm-before2/evidence/app-panel.png (104305 bytes)"
+        "screenshot ~/Workspace/rig-fm-before2/evidence/app-panel.png (104305 bytes)"
       ]
     },
     {
@@ -951,7 +951,7 @@
         }
       ],
       "uploadsOnDisk": [],
-      "screenshot": "/Users/xxie/Workspace/rig-fm-before2/evidence/first-message-06-no-picture.png"
+      "screenshot": "~/Workspace/rig-fm-before2/evidence/first-message-06-no-picture.png"
     }
   },
   "frame": {

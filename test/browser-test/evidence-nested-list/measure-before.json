@@ -267,7 +267,7 @@
   "shots": [
     {
       "name": "nested-view-top900",
-      "path": "/Users/xxie/Workspace/loom/test/browser-test/evidence-nested-list/before-nested-view-top900.png",
+      "path": "~/Workspace/loom/test/browser-test/evidence-nested-list/before-nested-view-top900.png",
       "pngWidth": 900,
       "pngHeight": 1400,
       "bytes": 94168

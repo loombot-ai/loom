@@ -107,9 +107,10 @@ import { verifyLease } from "../relay/lease.ts";
 import { relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { deviceFlow, readLease, renewLeaseOnFile, writeAccount } from "../loomd/account.ts";
 
-/** The account app this rig drives, and the default for `--account` when the flag is absent. */
-const DEFAULT_ACCOUNT_REPO = "/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-account";
-const WRANGLER = Deno.env.get("WRANGLER") ?? "/Users/xxie/.npm-global/bin/wrangler";
+/** The account app this rig drives, and the default for `--account` when the flag is absent:
+ * `LOOM_ACCOUNT_APP` names it, since the app is loom-hq's and is not in this repository. */
+const DEFAULT_ACCOUNT_REPO = Deno.env.get("LOOM_ACCOUNT_APP") ?? "";
+const WRANGLER = Deno.env.get("WRANGLER") ?? "wrangler";
 /** The local D1's name in that app's `wrangler.toml`, which `d1 execute` wants spelled out. */
 const DB = "loom-account";
 /** The development door (`apps/loom-account/src/dev.ts`), which is POST-only. */
@@ -345,6 +346,12 @@ async function deploymentLeaseKey(): Promise<
 // wrong path, a port somebody else holds, or a value from the wrong stack is visible before it is used.
 // ---------------------------------------------------------------------------------------------------------
 const accountRepo = arg("--account") ?? DEFAULT_ACCOUNT_REPO;
+if (accountRepo === "") {
+  throw new Error(
+    "no account repo: pass --account <path> or set LOOM_ACCOUNT_APP - the account app is loom-hq's" +
+      " apps/loom-account, which does not live in this repository",
+  );
+}
 const remote = arg("--origin")?.replace(/\/+$/, "");
 const port = Number(arg("--port") ?? String(8800 + Math.floor(Math.random() * 90)));
 const ORIGIN = remote ?? "http://127.0.0.1:" + port;

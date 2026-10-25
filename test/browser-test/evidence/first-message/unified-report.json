@@ -1,8 +1,8 @@
 {
-  "checkout": "/Users/xxie/Workspace/loom-wt-first-message",
+  "checkout": "~/Workspace/loom-wt-first-message",
   "port": 51237,
-  "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/rig-picker",
-  "workdir": "[loomd] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/rig-picker/work — every session may read and write there, and no session chooses another",
+  "rig": "~/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/rig-picker",
+  "workdir": "[loomd] workdir ~/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/rig-picker/work — every session may read and write there, and no session chooses another",
   "localPicker": {
     "before": {
       "path": "/",
@@ -176,7 +176,7 @@
                 "blocks": [
                   {
                     "kind": "text",
-                    "text": "Welcome to loom. Write code to act — rig:rig-canned@http://127.0.0.1:51238/v1\n/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/rig-picker/work · Enter sends · the ⋯ menu in the list stops a turn"
+                    "text": "Welcome to loom. Write code to act — rig:rig-canned@http://127.0.0.1:51238/v1\n~/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/rig-picker/work · Enter sends · the ⋯ menu in the list stops a turn"
                   }
                 ]
               }
@@ -230,7 +230,7 @@
                 "blocks": [
                   {
                     "kind": "text",
-                    "text": "Welcome to loom. Write code to act — rig:rig-canned@http://127.0.0.1:51238/v1\n/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/rig-picker/work · Enter sends · the ⋯ menu in the list stops a turn"
+                    "text": "Welcome to loom. Write code to act — rig:rig-canned@http://127.0.0.1:51238/v1\n~/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/rig-picker/work · Enter sends · the ⋯ menu in the list stops a turn"
                   }
                 ]
               }
@@ -372,7 +372,7 @@
         "images": 1
       }
     ],
-    "screenshot": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/evidence/local-01-picker-pasted.png"
+    "screenshot": "~/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/evidence/local-01-picker-pasted.png"
   },
   "localSession": {
     "url": "http://127.0.0.1:51237/a/20261022T210537",
@@ -836,7 +836,7 @@
         "images": 1
       }
     ],
-    "screenshot": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/evidence/local-02-session-sent.png"
+    "screenshot": "~/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/v3/evidence/local-02-session-sent.png"
   },
   "said": [
     "the local / page loads [\"(inline)\",\"katex.b154b6812d5d7f3d.js\",\"session.5a44007e76592279.js\"]",
