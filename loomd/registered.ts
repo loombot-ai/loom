@@ -25,8 +25,10 @@
  *  3. **TWO AGENTS MAY REGISTER ONE NAME** (ruling 4), so a registration is keyed by the pair (owner,
  *     name) and the URL segment carries the agent when the owner is not the root — see `servedId`.
  *  4. **THE REFINE LOOP IS BOTH HALVES** (ruling 3): "do both restart and push new assets". A restart
- *     re-registers and a running app can `register` again, and either way the swap is ATOMIC and bumps
- *     `version`, which is what tells an open page it is looking at the old bytes.
+ *     re-registers and a running app can `register` again, and either way the swap is ATOMIC. `version`
+ *     moves ONLY WHEN THE BYTES DO (2026-10-25, card t20261025-051703-9964): it is what tells an open page
+ *     it is looking at old bytes, so a re-registration of the same bytes must leave it alone — see
+ *     `register`, where the whole argument is.
  *
  * What is NOT here, deliberately: any notion of where the app's files live, what they are called, or how
  * many of them make an app. "It's the MCP's business" (ruling 5) — loom holds what it was handed.
@@ -107,7 +109,10 @@ interface Registration {
   agent: string;
   /** The MCP server that registered it — the thing whose stopping takes it away. */
   server: string;
-  /** 1 on the first registration, +1 on every replacement. */
+  /**
+   * 1 on the first registration, and +1 ONLY when the bytes change: it is the number of the app's ASSETS,
+   * not of its registrations (`register` below says why, card t20261025-051703-9964).
+   */
   version: number;
   /**
    * HOW MANY TIMES THIS APP HAS ASKED TO BE REVEALED — a serial, not a boolean, and loomd never clears it.
@@ -375,12 +380,28 @@ export class RegisteredApps {
           '" of agent "' + had.agent + '". Stop that server, or register under another name.',
       );
     }
-    // A RENAME IS NOT NEW BYTES. The same files under a new title keep the version, so an open panel is
-    // not reloaded (drawTabs reloads on a version move) and no page is told it is stale — the tab just
-    // reads differently at the next read. Anything else, including the same bytes under the SAME title,
-    // bumps exactly as it always has: a re-register that changes nothing is still the refine loop saying
-    // "reload", and this does not second-guess it.
-    const renamed = had !== undefined && had.title !== title && sameFiles(had.files, files);
+    // **THE VERSION IS THE BYTES' NUMBER, AND ONLY THE BYTES MOVE IT** (card t20261025-051703-9964). A
+    // registration that hands loomd the SAME files keeps the version it had — under a new title (a rename is
+    // not new assets) and, since 2026-10-25, under the same title too. What a moving version DOES is reload
+    // every open page (`client/conversation.js` `drawTabs`), and a re-registration happens for reasons that
+    // are not new bytes: the refine loop's restart half re-registers on every start, and an MCP server is
+    // restarted by things that never touched a file. Measured on a phone: a byte-identical re-registration
+    // reloaded a task board out from under the person reading it.
+    //
+    // NOTHING IS LOST BY HOLDING IT STILL. Every file is served `cache-control: no-cache` with a strong ETag
+    // (`loomd/apps.ts`), so a reload revalidates and takes only what actually changed — which means a page
+    // that is NOT reloaded is not stale either: identical bytes are identical bytes, and an open page
+    // re-reads its own DATA on its own schedule (`loom/app-changed`, `ready`), never on a registration.
+    // `onReplaced` follows the same rule, because what it announces is exactly "the bytes under this app are
+    // new".
+    //
+    // WHY NOT THE ETAG ITSELF AT THIS SITE, since the serving path already computes it: `etagOf` is a digest,
+    // and `register` above is SYNCHRONOUS ON PURPOSE — every check before the one `set`, so a refusal leaves
+    // the previous version serving and two registrations cannot interleave at an await. The comparison below
+    // is the same fact computed without one: exact byte identity, which is what the ETag hashes, and so the
+    // version and the cache can never disagree about what "changed" means.
+    const sameBytes = had !== undefined && sameFiles(had.files, files);
+    const version = had === undefined ? 1 : sameBytes ? had.version : had.version + 1;
     const next: Registration = {
       id,
       name,
@@ -388,7 +409,7 @@ export class RegisteredApps {
       owner: who.worker,
       agent: who.agent,
       server: who.server,
-      version: renamed ? had.version : (had?.version ?? 0) + 1,
+      version,
       // THE HUMAN ASKED, carried from this one registration and added to the app's own tally. A push with
       // the flag unset leaves the count exactly where it was, so an app that refines itself in a loop
       // (`example-ttt` on every move) never reveals anything.
@@ -405,7 +426,7 @@ export class RegisteredApps {
     };
     mine.set(id, next);
     this.#byWs.set(sessionId, mine);
-    if (had && !renamed) this.onReplaced?.(sessionId, next);
+    if (had && !sameBytes) this.onReplaced?.(sessionId, next);
     return {
       name,
       id,

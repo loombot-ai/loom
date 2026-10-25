@@ -137,6 +137,56 @@ let askPending = false;
  */
 let gaveUp = false;
 
+// ── the last read, kept across a reload ───────────────────────────────────────────────────────────────
+//
+// **THE PAGE CONTRACT, RULE 8** (SKILL.md; `task-board/page/app.js` has the long copy of this). This page is
+// reloaded by something that is not a person finishing with it — the panel reloads an open frame when the
+// app's version moves, and a restart of the MCP re-registers — and a page whose only copy of the position
+// was a variable came back as an EMPTY GRID, which is exactly what a game nobody has started looks like. So
+// the last position is kept, and painted before the first ask:
+//
+//   * ONE KEY PER APP AND SESSION, from the ADDRESS — `/a/<session>/app/<name>/` is the machine and
+//     `/d/<device>/a/<session>/app/<name>/` is the edge, so two sessions never share a board;
+//   * WRITTEN BY A SUCCESSFUL READ AND NEVER OTHERWISE, and drawn back only after the same shape check a
+//     frame would have to pass, so a corrupt value is no position rather than a board of `undefined`.
+//
+// AND THE PAINT ASKS NOTHING: `draw` alone, never `fold` — a painted position is a picture of what the
+// rules held, and whether it is somebody's move is the APP's fact that the next read settles. This app's
+// frames carry no `at`, so "the newer read" is simply the read that succeeded last.
+const MINE = /\/a\/([^/]+)\/app\/([^/]+)/.exec(location.pathname);
+const KEEP = MINE ? "app:" + MINE[1] + ":" + MINE[2] + ":read" : null;
+
+/** Whether this is a position this page can draw — the one shape check, used keeping and reading back. */
+function whole(s) {
+  return !!s && typeof s === "object" && Array.isArray(s.cells) &&
+    typeof s.size === "number" && s.cells.length === s.size * s.size &&
+    (s.human === "X" || s.human === "O");
+}
+
+function keep(s) {
+  if (KEEP === null || !whole(s)) return;
+  try {
+    localStorage.setItem(KEEP, JSON.stringify({ v: 1, state: s }));
+  } catch { /* a full or refusing store is not this page's fault: the screen is unaffected */ }
+}
+
+let paintedNote = false;
+/** THE LAST POSITION, drawn before anybody answers — and NAMED as old, in the note the next read replaces. */
+function paintLastRead() {
+  if (KEEP === null) return;
+  let kept = null;
+  try {
+    kept = JSON.parse(localStorage.getItem(KEEP) || "null");
+  } catch {
+    return; // a corrupt value is no position
+  }
+  if (!kept || kept.v !== 1 || !whole(kept.state)) return;
+  draw(kept.state);
+  el("note").textContent =
+    "showing the last position this page read — asking the app for a newer one.";
+  paintedNote = true;
+}
+
 // ── draw ─────────────────────────────────────────────────────────────────────────────────────────────
 // One renderer, fed ONLY by the state the rules send. A click draws nothing: the board on screen is always
 // the board the rules hold, which is what makes an illegal position impossible to render. The agent's
@@ -288,6 +338,16 @@ function handle(action, data = {}) {
     // could lose, so there is nothing to keep while a change is waiting.
     case "state":
       draw(data);
+      // AND THE PAINTED SENTENCE GOES WITH IT: the note named an OLD position, and a read that answered is
+      // not old. Only that sentence — a note a click or a refusal wrote is the page's own, and `fold` owns
+      // when it goes.
+      if (paintedNote) {
+        paintedNote = false;
+        el("note").textContent = "";
+      }
+      // AND THE READ IS KEPT, for the document after this one (the section above): a successful read, and
+      // only one.
+      keep(data);
       // The position is committed, so NOW there is something to ask about. This is the second half of the
       // two-request sequence, and the rules refuse it if it is not actually the opponent's move.
       fold(data);
@@ -505,6 +565,9 @@ document.addEventListener("visibilitychange", () => {
 });
 globalThis.addEventListener("online", wake);
 
+// THE LAST POSITION FIRST, THEN THE READ (rule 8): what a reload brings back is drawn from storage before
+// anything is asked, and `fresh` below is what replaces it.
+paintLastRead();
 // LAST, and it has to be: `fresh` reads the state declared above it, and a `const` read before its own
 // line has executed is a temporal-dead-zone throw rather than a page that merely failed to read.
 fresh();

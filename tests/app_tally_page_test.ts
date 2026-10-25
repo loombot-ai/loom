@@ -37,6 +37,31 @@ interface Handled {
   actions?: { action: string; data?: Rec }[];
 }
 
+/**
+ * THIS BROWSER'S `localStorage`, as the page sees one: strings in, strings out, and nothing else. Two
+ * `runPage`s handed the SAME object are one browser with two documents, which is exactly what a reload is;
+ * a fresh one is a browser that has never loaded this app.
+ */
+interface FakeStorage {
+  getItem: (k: string) => string | null;
+  setItem: (k: string, v: string) => void;
+  removeItem: (k: string) => void;
+  /** Every key it holds — what "ONE key per app and session" is asserted against. */
+  keys: () => string[];
+  /** The raw text under one key, which is how a test reads what the page kept. */
+  raw: (k: string) => string | null;
+}
+function fakeStorage(seed: Record<string, string> = {}): FakeStorage {
+  const items = new Map<string, string>(Object.entries(seed));
+  return {
+    getItem: (k: string) => (items.has(k) ? items.get(k) as string : null),
+    setItem: (k: string, v: string) => void items.set(k, String(v)),
+    removeItem: (k: string) => void items.delete(k),
+    keys: () => [...items.keys()],
+    raw: (k: string) => items.get(k) ?? null,
+  };
+}
+
 // ── the fake DOM: exactly what app.js touches, and nothing else ───────────────────────────────────────
 /** One node. `onclick` is a property rather than a listener because that is how the page wires a click;
  * `value` is there because the two inputs are read at click time, as a browser reads them. */
@@ -58,8 +83,12 @@ const app = {
   /** How many events the rules could NOT answer — each one is a turn boundary, and a mechanical click
    * must not be one. */
   decisions: 0,
-  /** An app that answers, or one that does not — the only way a failure reaches a page with no socket. */
-  up: true,
+  /**
+   * An app that answers, one that does not, or one that HOLDS the request — `true`, `false`, `"held"`. The
+   * held shape is how "the page painted its last read BEFORE any answer" is observable at all: a rig that
+   * answered the load's read would bury the paint under the answer in the same tick.
+   */
+  up: true as boolean | "held",
   /** The sentence a failing request carries when nothing answers at all: the network's own words. */
   why: "the app did not answer",
   /**
@@ -115,13 +144,16 @@ function fakeFetch(_url: string, init?: { body?: string }): Promise<Response> {
     } as unknown as Response);
   }
   if (!app.up) return Promise.reject(new TypeError(app.why));
-  return Promise.resolve(
-    new Response(JSON.stringify(answerFor(name, data)), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    }),
-  );
+  const frame = new Response(JSON.stringify(answerFor(name, data)), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+  if (app.up === "held") return new Promise<Response>((resolve) => held.push(() => resolve(frame)));
+  return Promise.resolve(frame);
 }
+
+/** Requests the app has taken and not answered: released by `connect()`, so no test ends with one hanging. */
+const held: (() => void)[] = [];
 
 /** LET THE PAGE FINISH: one request/answer is a few microtasks, and a test may not assert before they run. */
 async function settle(): Promise<void> {
@@ -165,11 +197,11 @@ function fakeClock() {
 }
 
 // ── the page, started against that app ────────────────────────────────────────────────────────────────
-async function runPage() {
+async function runPage(storage: FakeStorage = fakeStorage(), hold = false) {
   app.state = structuredClone(initial);
   app.asked = [];
   app.decisions = 0;
-  app.up = true;
+  app.up = hold ? "held" : true;
   app.why = "the app did not answer";
   app.status = 0;
   app.say = "";
@@ -203,17 +235,28 @@ async function runPage() {
   // fact the page contract gives it — `location.pathname` IS the app's address), `fetch`, and the two
   // timers its retry runs on (the test's clock, so "time passes" is something a test says). A page that
   // reaches for a socket, `history` or anything else throws here instead of on a phone.
-  new Function("document", "location", "fetch", "setTimeout", "clearTimeout", src)(
+  // AND THE PAGE'S STORAGE, which rule 8 keeps its last read in: handed rather than reached for, so a
+  // page that guesses at a global throws here, and a test says which browser each document gets.
+  new Function("document", "location", "fetch", "setTimeout", "clearTimeout", "localStorage", src)(
     document,
     { pathname: "/a/w/app/tally/" },
     fakeFetch,
     clock.setTimeout,
     clock.clearTimeout,
+    storage,
   );
   await settle();
 
   return {
     clock,
+    /** THE STORAGE THIS DOCUMENT GOT: hand it to the next `runPage` and the storage survives a reload. */
+    store: storage,
+    /** The app comes up: whatever was held is answered, which is what "the read answered" means. */
+    async connect(): Promise<void> {
+      app.up = true;
+      for (const go of held.splice(0)) go();
+      await settle();
+    },
     count: () => byId("count").textContent,
     limit: () => byId("limit").textContent,
     /** THE VERDICT LINE — the whole subject of this file. */
@@ -248,6 +291,68 @@ async function runPage() {
     askedFor: () => app.asked.map((r) => r.event),
   };
 }
+
+// ── the last read, kept (the page contract, rule 8; card t20261025-051703-9964) ───────────────────────
+//
+// This page is reloaded by something that is not a person finishing with it, and it used to come back EMPTY
+// and then ask a server before it could say anything at all. What is pinned here: the last state is painted
+// before any answer, a failed read leaves it standing, and the key names this app AND this session.
+
+Deno.test("the page: a reload paints the last state BEFORE any answer, and a failed read leaves it standing", async () => {
+  const first = await runPage();
+  assertEquals(first.count(), "0", "the opening state, read from the app");
+  first.button("up");
+  await settle();
+  assertEquals(first.count(), "1", "a click, and the state it drew");
+  assertEquals(
+    first.store.keys(),
+    ["app:w:tally:read"],
+    "ONE key, and it names this app and this session",
+  );
+
+  // THE SAME BROWSER, A NEW DOCUMENT — and the app behind it is FRESH (`runPage` resets it) and HOLDS the
+  // load's read, so a count of 1 on the screen can only have come out of storage.
+  const again = await runPage(first.store, true);
+  assertEquals(again.count(), "1", "mutant: a page that paints EMPTY first");
+  assertEquals(
+    again.note(),
+    "showing the last state this page read — asking the app for a newer one.",
+    "and it says WHICH read it is: silence would claim a freshness it has not got",
+  );
+  // THE READ TAKES ITS PLACE: the fresh app's opening state is 0, and the note goes back to what a read says.
+  await again.connect();
+  assertEquals(again.count(), "0");
+  assertEquals(again.note(), "", "a read that answered is not described as an old one");
+
+  // AND A FAILED READ NEVER EMPTIES THE SCREEN. The state is made distinctive first, so that "still there"
+  // and "was never there" are not the same assertion.
+  app.state = { count: 5, limit: 10, raises: 0 };
+  await again.changed();
+  assertEquals(again.count(), "5");
+  app.up = false;
+  await again.changed();
+  assertEquals(again.count(), "5", "the last read is still on the screen");
+  assertStringIncludes(again.note(), "not answering");
+  // AND NOTHING ABOUT THE FAILED READ WAS KEPT: what is stored is still the read that worked.
+  const kept = JSON.parse(again.store.raw("app:w:tally:read") as string) as {
+    state: { count: number };
+  };
+  assertEquals(kept.state.count, 5, "a failed read writes nothing");
+});
+
+Deno.test("the page: a corrupt kept state is no state, and the page works without its memory", async () => {
+  const junk = fakeStorage({ "app:w:tally:read": "{not json" });
+  const p = await runPage(junk);
+  assertEquals(p.note(), "", "nothing painted, and nothing claimed to be old");
+  await p.changed();
+  assertEquals(p.count(), "0", "and the read goes on exactly as it would have");
+  // A STATE THAT IS NOT WHOLE is dropped the same way: a row this page cannot draw would be `undefined`.
+  const half = fakeStorage({
+    "app:w:tally:read": JSON.stringify({ v: 1, state: { count: "five", limit: 10, raises: 0 } }),
+  });
+  // (HELD, so the answer cannot bury the paint: the same reason the test above holds it.)
+  assertEquals((await runPage(half, true)).count(), "");
+});
 
 // ── what a person sees ────────────────────────────────────────────────────────────────────────────────
 

@@ -36,6 +36,54 @@ const ENDPOINT = location.pathname.replace(/\/+$/, "") + "/__event";
 
 const el = (id) => document.getElementById(id);
 
+// ── the last read, kept across a reload ───────────────────────────────────────────────────────────────
+//
+// **THE PAGE CONTRACT, RULE 8** (SKILL.md; `task-board/page/app.js` has the long copy of this). This page is
+// reloaded by something that is not a person finishing with it — the panel reloads an open frame when the
+// app's version moves, and a restart of the MCP re-registers — and a page whose only copy of the state was a
+// variable came back EMPTY and then had to ask a server before it could say anything at all. So the last
+// state is kept, and painted before the first ask:
+//
+//   * ONE KEY PER APP AND SESSION, from the ADDRESS — `/a/<session>/app/<name>/` is the machine and
+//     `/d/<device>/a/<session>/app/<name>/` is the edge, so two sessions never share a read;
+//   * WRITTEN BY A SUCCESSFUL READ AND NEVER OTHERWISE, and drawn back only after the same shape check a
+//     frame would have to pass, so a corrupt value is no state rather than a page of `undefined`.
+//
+// This app's frames carry no `at`, so "the newer read" is simply the read that succeeded last; an app that
+// stamps its reads compares them, which is what the board's page does.
+const MINE = /\/a\/([^/]+)\/app\/([^/]+)/.exec(location.pathname);
+const KEEP = MINE ? "app:" + MINE[1] + ":" + MINE[2] + ":read" : null;
+
+/** Whether this is a state this page can draw — the one shape check, used keeping and reading back. */
+function whole(s) {
+  return !!s && typeof s === "object" &&
+    typeof s.count === "number" && typeof s.limit === "number" && typeof s.raises === "number";
+}
+
+function keep(s) {
+  if (KEEP === null || !whole(s)) return;
+  try {
+    localStorage.setItem(KEEP, JSON.stringify({ v: 1, state: s }));
+  } catch { /* a full or refusing store is not this page's fault: the screen is unaffected */ }
+}
+
+let paintedNote = false;
+/** THE LAST STATE, drawn before anybody answers — and NAMED as old, in the note the next read replaces. */
+function paintLastRead() {
+  if (KEEP === null) return;
+  let kept = null;
+  try {
+    kept = JSON.parse(localStorage.getItem(KEEP) || "null");
+  } catch {
+    return; // a corrupt value is no state
+  }
+  if (!kept || kept.v !== 1 || !whole(kept.state)) return;
+  draw(kept.state);
+  el("note").textContent =
+    "showing the last state this page read — asking the app for a newer one.";
+  paintedNote = true;
+}
+
 // ── draw ─────────────────────────────────────────────────────────────────────────────────────────────
 // One renderer, fed by the "state" action and by one fact of its own: whether an ask of ours is out
 // (`pending`, below). The buttons decide nothing — a click that drew its own result would be a second
@@ -94,6 +142,15 @@ function handle(action, data = {}) {
       // is how it happens — the click's spinner is the one thing on this page that is not state, and the
       // next read owns replacing it.
       draw(data);
+      // AND THE PAINTED SENTENCE GOES WITH IT: the note named an OLD read, and a read that answered is not
+      // old. Only that sentence — a note a click wrote is the page's own, and nothing here owns it.
+      if (paintedNote) {
+        paintedNote = false;
+        el("note").textContent = "";
+      }
+      // AND THE READ IS KEPT, for the document after this one (the section above): a successful read, and
+      // only one.
+      keep(data);
       return;
     // The app TOOK the event and has nothing to add yet: "raise" is on its way to the agent, and the answer
     // comes back later as a change this page is told about (see the listener below). Say so rather than
@@ -274,6 +331,9 @@ document.addEventListener("loom/app-changed", () => {
   if (!over) read();
 });
 
+// THE LAST STATE FIRST, THEN THE READ (rule 8): what a reload brings back is drawn from storage before
+// anything is asked, and the read below is what replaces it.
+paintLastRead();
 // A reloaded page must not have to be told what the state is by a model: `hello` is mechanical, so this is
 // one round trip. loomd sends nothing on its own — it holds no app state, and has stopped pretending to.
 read();

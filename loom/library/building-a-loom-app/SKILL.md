@@ -204,8 +204,11 @@ alternative is a mount that "worked" and a tab that never appears.
 Both halves of the loop work (Xiaohu: "do both restart and push new assets"). `publish` keeps the channel
 and the state and is what you want mid-conversation; restarting the server re-registers from scratch and
 costs both. Either way an open page is TOLD, and the telling is the PANEL's act: it reloads the frame when
-the version moves. A page is never sent anything about a publish — there is nothing to push at one, and
-`app_replaced` (a frame on a page's socket) is deleted with the socket.
+the version moves. **AND THE VERSION MOVES ONLY WHEN THE BYTES DO** (2026-10-25, card t20261025-051703-9964):
+a `publish` that changed no file, and a restart that re-registered the same files, move nothing and reload
+nothing — a version is the number of your app's assets, not of its registrations
+(`loomd/registered.ts` `register`). A page is never sent anything about a publish — there is nothing to push
+at one, and `app_replaced` (a frame on a page's socket) is deleted with the socket.
 
 The start REPORTS what it added — both signatures, every argument with its own line — so what `send`
 takes arrives with the call that started the channel rather than from a follow-up `help`.
@@ -252,7 +255,9 @@ Asked to "rename the app" (or "call the tab X"), re-register under the SAME name
 
 The NAME is the id, the URL and the worker you address; the title is only what the tab
 shows. So a rename keeps the URL, and when the files did not change it keeps loomd's version too — an open
-panel is relabelled in place, NOT reloaded, and loomd's version does not move. The title sticks across
+panel is relabelled in place, NOT reloaded, and loomd's version does not move. That is now the general rule
+and not a rename's exception: ANY re-registration of the same bytes keeps the version, under any title
+(`loomd/registered.ts` `register`, 2026-10-25). The title sticks across
 later publishes; `publish({ title: "" })` goes back to the name. loomd trims it, refuses anything that is not
 a string or is over 64 characters (the publish fails with its sentence and nothing changes), and renders it
 as text, never markup. Restarting under a new NAME is not a rename: it is a second app with a new URL, and
@@ -337,6 +342,12 @@ app can share modules and css across pages freely, and republishing the WHOLE ap
 cheap: only that file's ETag moves. Do not add version query strings (`app.js?v=3`) to force freshness —
 loomd already guarantees it, and a query string defeats the 304s. There is no `max-age`, on purpose: a
 stale `app.js` across a publish is the page-and-server drift registration exists to prevent.
+
+**The version is what an open page is reloaded BY, and so it is the BYTES' number.** The panel reloads a
+frame whose app's version moved (`client/conversation.js`), which is right for new bytes and wrong for
+anything else — so a re-registration of the same files keeps the version it had (2026-10-25, card
+t20261025-051703-9964). An MCP server is restarted by things that never touched a file, and before that rule
+every such restart threw away what every open page of that app was showing.
 
 **Types come from the extension, case-insensitively**: html, js/mjs, css, json/map, webmanifest, txt, md, csv,
 xml, wasm, svg, png, jpg/jpeg, gif, webp, avif, ico, woff/woff2/ttf/otf, mp3/wav/ogg/m4a, mp4/webm, pdf.
@@ -640,6 +651,61 @@ as they did. **If you write your own app server**, call `channel.named(...)` and
 change happens — never on a read, which changes nothing and therefore moves nothing. A rules app gets this for
 free: `rules.ts` returns `parts` (`{"state": …, "parts": ["list"]}`) and `app_mcp.ts` puts them on the frame
 and moves the number.
+
+**8. THE LAST READ OUTLIVES THE DOCUMENT** (card t20261025-051703-9964, reported from a phone). Your page is
+reloaded by something that is not a person finishing with it: the panel reloads an open frame when the app's
+version moves (`client/conversation.js` `drawTabs`), and a restart of your MCP re-registers — so the reload
+lands while somebody is reading. A page whose only copy of its data is a variable draws an EMPTY screen and
+then asks a server to fill it, and when that request fails the report is "the app is not answering — retrying
+in 8s" over nothing, which is exactly what a page that read an empty list looks like.
+
+So keep the last read, and **PAINT IT BEFORE THE FIRST FETCH**:
+
+    const MINE = /\/a\/([^/]+)\/app\/([^/]+)/.exec(location.pathname);  // the session and the app
+    const KEEP = MINE ? "app:" + MINE[1] + ":" + MINE[2] + ":read" : null;
+
+    function keep(data) {   // a successful read, and only one
+      try { localStorage.setItem(KEEP, JSON.stringify({ v: 1, records: data.records })); } catch { /* full */ }
+    }
+    function remembered() { /* read it back, CHECK THE SHAPE, and null for anything that is not a read */ }
+
+    remembered() && paintIt();   // first paint, from storage
+    fresh();                     // and then the ask
+
+Three rules make it safe, and `task-board/page/app.js` is the copy of it (the section "the last read, kept
+across a reload"):
+
+- **ONE KEY PER APP AND SESSION, from the ADDRESS** — `/a/<session>/app/<name>/` on the machine and
+  `/d/<device>/a/<session>/app/<name>/` at the edge. A key that did not name the session would paint one
+  session's data into another's page; a key that took the WHOLE URL would lose the read on every version
+  bump, because the bump IS a new `?v=` on the same path.
+- **WRITTEN ON A SUCCESSFUL READ AND NEVER OTHERWISE** — not by a failure, not by an empty answer — and
+  replaced only by a newer one (the frame's `at`, if it keeps one), so two tabs of one app cannot make it
+  go backwards.
+- **A FAILED READ NEVER EMPTIES THE SCREEN.** The failure is said BESIDE the last read — the board's
+  sentence is "the app is not answering (…) — retrying in 1s. The board below is the last read and stays
+  readable." — and the rows stay. The same holds for a read the app answered and then failed: `rules.ts`
+  sends `records: []` WITH its `error`, and a page that assigns that frame like any other has thrown away
+  the one thing its reader could still see.
+
+**AND KEEP THE VIEW WITH THE ROWS, because the reload is not only a version bump.** The panel re-points the
+frame at the app's ENTRY page whenever the frame has walked away — and a fold and re-open goes through the
+same `openApp` — so a page somebody was reading comes back as a NEW document by design ("the tab means show
+me this app", `client/conversation.js` `openApp`). That reload is not a defect to fight; what must not
+survive it is a page that forgot where it was. So the record carries, beside the rows:
+
+    showing    which card is open — the app's own fact, restored only when the painted rows still hold it,
+               and the card's BODY is still a request: what the detail draws until it answers is the row's
+               own facts, which is exactly the state a click leaves the page in.
+    expanded   which groups the human had open, so a restored list is the list they were reading.
+    scroll     how far down — AIMED at on the first paint, and applied again after each answer until it
+               lands, because a painted detail is the row's facts and is SHORTER than the card the read
+               brings back. It stops the moment it is reached or the reader moves: a page that yanks the
+               scroll out from under a person is the defect this rule exists against.
+
+The board's page is the copy of all of it (the section "the last read, kept across a reload", and the
+browser rig `test/browser-test/board_keeps_its_read.ts` measures a fold and a re-open end to end: the same
+card, the same place, no answer needed for the first paint).
 
 ## What reaches you, and what to do about it
 

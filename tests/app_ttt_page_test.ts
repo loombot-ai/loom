@@ -38,6 +38,31 @@ interface Handled {
   close?: string;
 }
 
+/**
+ * THIS BROWSER'S `localStorage`, as the page sees one: strings in, strings out, and nothing else. Two
+ * `runPage`s handed the SAME object are one browser with two documents, which is exactly what a reload is;
+ * a fresh one is a browser that has never loaded this app.
+ */
+interface FakeStorage {
+  getItem: (k: string) => string | null;
+  setItem: (k: string, v: string) => void;
+  removeItem: (k: string) => void;
+  /** Every key it holds — what "ONE key per app and session" is asserted against. */
+  keys: () => string[];
+  /** The raw text under one key, which is how a test reads what the page kept. */
+  raw: (k: string) => string | null;
+}
+function fakeStorage(seed: Record<string, string> = {}): FakeStorage {
+  const items = new Map<string, string>(Object.entries(seed));
+  return {
+    getItem: (k: string) => (items.has(k) ? items.get(k) as string : null),
+    setItem: (k: string, v: string) => void items.set(k, String(v)),
+    removeItem: (k: string) => void items.delete(k),
+    keys: () => [...items.keys()],
+    raw: (k: string) => items.get(k) ?? null,
+  };
+}
+
 // ── the fake DOM: exactly what app.js touches, and nothing else ───────────────────────────────────────
 /** One node. `onclick` is a property rather than a listener because that is how the page wires a cell. */
 interface El {
@@ -228,7 +253,7 @@ async function settle(): Promise<void> {
 }
 
 // ── the page, started against that app ────────────────────────────────────────────────────────────────
-async function runPage() {
+async function runPage(storage: FakeStorage = fakeStorage(), path = "/a/w/app/ttt/") {
   app.state = newGame();
   app.asked = [];
   app.decisions = 0;
@@ -254,15 +279,27 @@ async function runPage() {
   const listeners: Record<string, () => void> = {};
   const clock = fakeClock();
   const src = await Deno.readTextFile(new URL("app.js", LIB));
-  // THE FIVE THINGS THE PAGE IS HANDED, and no more: `document`, `globalThis` (its `online` listener),
-  // `fetch` (the fixture above), and the two timers (the clock above). A page that reaches for `location`,
-  // `history` or `WebSocket` throws here instead of on a phone.
-  new Function("document", "globalThis", "fetch", "setTimeout", "clearTimeout", src)(
+  // WHAT THE PAGE IS HANDED, and no more: `document`, `location` (THE PAGE CONTRACT gives it the pathname,
+  // and since rule 8 the kept read is keyed on it — handed as that one fact and nothing else), `globalThis`
+  // (its `online` listener), `fetch` (the fixture above), the two timers (the clock above), and the page's
+  // own storage. A page that reaches for `history` or `WebSocket` still throws here instead of on a phone.
+  new Function(
+    "document",
+    "location",
+    "globalThis",
+    "fetch",
+    "setTimeout",
+    "clearTimeout",
+    "localStorage",
+    src,
+  )(
     document,
+    { pathname: path },
     { addEventListener: (name: string, fn: () => void) => void (listeners[name] = fn) },
     fakeFetch,
     clock.setTimeout,
     clock.clearTimeout,
+    storage,
   );
   // THE FIRST READ IS ALREADY IN FLIGHT, unanswered — which is the page's "connecting" state.
   await settle();
@@ -270,6 +307,8 @@ async function runPage() {
   return {
     els: byId,
     clock,
+    /** THE STORAGE THIS DOCUMENT GOT: hand it to the next `runPage` and the storage survives a reload. */
+    store: storage,
     /** The grid, as text: one entry per cell, "" for an empty square. */
     cells: () => byId("board").children.map((b) => b.textContent),
     /** The width the page told the grid it has, in columns — the state's `size`, and nothing else. */
@@ -612,4 +651,71 @@ Deno.test("the page: a new game with the agent first asks it, and nobody presses
   await p.changed();
   assertEquals(p.cells()[0], "X", "the agent's stone is where it played");
   assertEquals(p.verdict(), "your move");
+});
+
+// ── the last read, kept (the page contract, rule 8; card t20261025-051703-9964) ───────────────────────
+//
+// An empty grid is exactly what a game nobody has started looks like, so a reload used to be a page that
+// could not say whether it had lost the position or never had one. Pinned here: the last position is
+// painted before any answer, the paint asks for NO MOVE (a painted position is a picture, not a turn), a
+// failed read leaves it standing, and another session's page paints nothing.
+
+Deno.test("ttt page: a reload paints the last position BEFORE any answer, and asks nothing of the agent", async () => {
+  const first = await runPage();
+  await first.connect();
+  first.click("B2");
+  await settle();
+  assertEquals(first.cells()[4], "X", "the human's stone, drawn from the read");
+  assertEquals(
+    first.store.keys(),
+    ["app:w:ttt:read"],
+    "ONE key, and it names this app and this session",
+  );
+
+  // THE SAME BROWSER, A NEW DOCUMENT — and the app behind it is a FRESH GAME, so an X in the middle can
+  // only have come out of storage.
+  const again = await runPage(first.store);
+  assertEquals(again.cells()[4], "X", "mutant: a page that paints an EMPTY grid first");
+  assertEquals(
+    again.askedFor().at(-1),
+    "hello",
+    "the paint asked for no move: a painted position is a picture, and whose turn it is is the app's fact",
+  );
+
+  // THE READ SETTLES IT, and the note goes back to what a read says.
+  await again.connect();
+  assertEquals(again.cells()[4], "", "the fresh game's empty board, from the read");
+  assertEquals(again.note(), "", "a read that answered is not described as an old one");
+
+  // AND A FAILED READ NEVER EMPTIES THE SCREEN: the failure is said in the CHANNEL, which is where this
+  // page says it, and the sentence names what is still on the board.
+  app.state = newGame(3, 3, "X");
+  await again.changed();
+  app.up = false;
+  await again.changed();
+  assertStringIncludes(again.channel(), "the app is not answering");
+  assertStringIncludes(again.channel(), "The board below is the last position it read.");
+  assertEquals(again.note(), "", "and the note is not doing the channel's job");
+});
+
+Deno.test("ttt page: the kept position is ONE KEY PER APP AND SESSION — another session paints nothing", async () => {
+  const mine = await runPage();
+  await mine.connect();
+  mine.click("A1");
+  await settle();
+  // A DIFFERENT SESSION, THE SAME BROWSER: one origin, one `localStorage`, a different ADDRESS — which is
+  // the only thing that makes them different, and therefore the only thing the key may be made of.
+  const theirs = await runPage(mine.store, "/a/w2/app/ttt/");
+  assertEquals(
+    theirs.cells().every((c) => c === ""),
+    true,
+    "mutant: a storage key shared between two sessions",
+  );
+  await theirs.connect();
+  assertEquals(theirs.store.keys().sort(), ["app:w2:ttt:read", "app:w:ttt:read"]);
+  assertEquals(
+    mine.store.raw("app:w:ttt:read")?.includes("X"),
+    true,
+    "the first session's read is untouched",
+  );
 });
