@@ -168,6 +168,110 @@ export function renewalGuard(readLease) {
   };
 }
 
+/**
+ * HOW MANY FRESH DIALS A REFUSED ONE IS WORTH, AND HOW FAR APART (card t20261024-185833-2804, reopened
+ * 2026-10-25).
+ *
+ * THE TWO WINDOWS A REFUSAL CAN MEAN ARE NOT DISTINGUISHABLE, AND ONLY ONE OF THEM NEEDS A SENTENCE. The relay
+ * refuses a dial with the same bytes on purpose - no prober may ask which half was wrong - so this page cannot
+ * tell "the machine is between connections" (its socket has gone and its places have not, so a dial meets a
+ * full count until it returns: that window closes on its own) from "a twin under another tag is holding the
+ * place" (a page from before the tag, or another tab: that window never closes). IT DOES NOT HAVE TO TELL THEM
+ * APART. The difference is TIME, and six
+ * seconds of it settles the question empirically: an attempt admitted inside the window is the whole answer,
+ * and a budget that runs out leaves the page exactly where it already was - at the honest sentence, said once.
+ *
+ * MEASURED 2026-10-18, ON THIS CARD, AND THE BOUND IS THAT MEASUREMENT: an earlier page retried a refused dial
+ * every 30s FOREVER, said nothing, and left a person looking at a page that would never load. So the retry is
+ * bounded in three numbers, every attempt is counted where a person can read it (`globalThis.__dial`), and the
+ * end of the budget is the sentence rather than silence.
+ *
+ * HOW THE THREE NUMBERS SPEND ABOUT SIX SECONDS: a fresh dial at once (0s), then one 1.5s later, then one 3.0s
+ * after that (4.5s) - and the last is given the same 1.5s to be admitted before the page concludes (6.0s).
+ */
+export const REDIAL_ATTEMPTS = 3;
+/** The wait before the second attempt. Each attempt after it doubles the wait before the next. */
+export const REDIAL_FIRST_GAP_MS = 1500;
+/** How long the LAST dial is given to be admitted before the sentence: the same 1.5s, hence six seconds. */
+export const REDIAL_PATIENCE_MS = 1500;
+
+/**
+ * THE NEXT STEP AFTER `made` REDIALS, AS DATA - so the bound lives in one place rather than in a counter three
+ * functions away, and so a test can ask it the question the page asks it.
+ *
+ * `waitMs` MEANS BOTH THINGS IT HAS TO MEAN: how long until the next decision, and - in the `dial: false` case -
+ * how long the dial that has just gone out is given before the sentence. The end of the budget is reached by
+ * COUNT and never by a clock, so no clock that jumps can make the retry endless, and `made` being anything but
+ * a small integer (`NaN` included) is the end of it rather than a dial with a `NaN` wait.
+ */
+export function redialStep(made) {
+  const attempt = Number(made) + 1;
+  if (!(attempt >= 1 && attempt <= REDIAL_ATTEMPTS)) {
+    return { dial: false, waitMs: REDIAL_PATIENCE_MS };
+  }
+  return {
+    dial: true,
+    waitMs: attempt === 1 ? 0 : REDIAL_FIRST_GAP_MS * Math.pow(2, attempt - 2),
+  };
+}
+
+/**
+ * THE BOUNDED REDIAL, AS A THING A TEST CAN DRIVE: the page's own acts are handed in, so what "three attempts,
+ * then the sentence, once" MEANS is pinned by `tests/client_redial_test.ts` rather than by a browser - the
+ * conclusion the two-bug hunt of 2026-10-18 reached about this page, and the reason `renewalGuard` and
+ * `tunnelUp` are shaped the way they are.
+ *
+ * FOUR ACTS AND NO FIFTH, each one a thing the page already does:
+ *   up()        is the link up NOW - asked before every attempt and again before the sentence, so a page that
+ *               joined while the budget ran is neither dialled at again nor told it was refused.
+ *   dial(n)     one FRESH dial, `n` counted from 1: the caller drops the refused client and starts a new one.
+ *   say()       THE SENTENCE. It is the last thing that happens here and nothing follows it.
+ *   after(ms, f) a timer, injected because a test must not spend six seconds of wall clock on this.
+ *
+ * start() IS SAFE TO CALL TWICE and the second call does nothing: two chains would be two dials at once and,
+ * worse, a second sentence.
+ */
+export function boundedRedial(acts) {
+  let made = 0;
+  let over = false;
+  let began = false;
+
+  function step() {
+    if (over) return;
+    if (acts.up() === true) {
+      over = true;
+      return;
+    }
+    const next = redialStep(made);
+    if (!next.dial) {
+      over = true;
+      acts.say();
+      return;
+    }
+    made += 1;
+    acts.dial(made);
+    const then = redialStep(made);
+    acts.after(then.waitMs, step);
+  }
+
+  return {
+    attempts: REDIAL_ATTEMPTS,
+    /** How many fresh dials this window has spent. */
+    made: function () {
+      return made;
+    },
+    /** Whether this window is finished - by a join, or by the sentence. */
+    over: function () {
+      return over;
+    },
+    start: function () {
+      if (began) return;
+      began = true;
+      acts.after(0, step);
+    },
+  };
+}
+
 let client = null;
 
 // THE CREDENTIAL A RENEWAL HAS BEEN ASKED FOR IS THE GUARD'S (`renewalGuard` above), and this is the one
@@ -299,7 +403,19 @@ export async function renew() {
     // session was alive and every sub-agent in it was running (Xiaohu, 2026-10-24, from the phone); a reload
     // rejoined it. The only word this page may trust for "ended" is the relay's own close - a 1008 with the
     // session's reason on it - and a refused handshake is not that word. So say what is known and what to do:
-    return { ok: false, why: "the relay refused this page; reload to rejoin the session" };
+    //
+    // AND IT IS NOT SAID YET (card t20261024-185833-2804, reopened 2026-10-25): a credential that is fine is
+    // exactly what makes this refusal a WINDOW rather than a verdict. Xiaohu hit this sentence again on
+    // 2026-10-25 and a reload rejoined the session, so what the relay refused was a dial inside one of the two
+    // windows `REDIAL_ATTEMPTS` above describes - and one of the two closes in seconds. `nothingToRenew` is how
+    // this answer says WHICH question it answered: nothing was asked of the account, so the caller owes the
+    // dial a bounded retry (`boundedRedial`) before the sentence - and the sentence the budget ends with is
+    // this same string, unchanged, in one place (fc1d22e).
+    return {
+      ok: false,
+      why: "the relay refused this page; reload to rejoin the session",
+      nothingToRenew: true,
+    };
   }
   try {
     const next = await renewCredential({
@@ -335,6 +451,32 @@ export async function renew() {
       why: "your access to that machine has ended: " + String((e && e.message) || e),
     };
   }
+}
+
+/**
+ * WHICH OF THE THREE THINGS A RENEWAL'S ANSWER MEANS (card t20261024-185833-2804, reopened 2026-10-25).
+ *
+ *   "again"    THE ACCOUNT ISSUED ONE: the store holds the credential the renewal wrote, and the page dials
+ *              again with it (finding 2 of card t20261020-0844 - `renewal.renewed()` reads the store, never the
+ *              dead string the ask was made for).
+ *   "redial"   NOTHING WAS ASKED, BECAUSE THERE WAS NOTHING TO RENEW: `renew()` found the credential fine and
+ *              declined to spend an ask on it, so what the relay refused is the DIAL. That is a window, and the
+ *              only thing that tells the two windows apart is time - so the bounded retry, before the sentence.
+ *   "refusal"  THE ACCOUNT ANSWERED NO, or this browser holds no credential at all: a settled failure, and the
+ *              page owes it the sentence and (for a 403 of the account's four) one press to the account page.
+ *
+ * A FUNCTION OF ITS OWN for the reason `renewalGuard`, `refusalAct` and `openingMove` are: this page only ever
+ * runs in a browser, so which answer leads where has to be readable by a test without one. IT DECIDES NOTHING
+ * ABOUT THE CREDENTIAL - in particular it never asks whether one needed renewing, because `renew()` has already
+ * asked that with the credential in its hand and `nothingToRenew` IS its answer. That is what keeps the retry
+ * off the path that belongs to the renewal: an expired lease is never a retry, it is one ask.
+ */
+export function renewalAnswer(answer) {
+  if (answer !== null && typeof answer === "object" && answer.ok === true) return "again";
+  if (answer !== null && typeof answer === "object" && answer.nothingToRenew === true) {
+    return "redial";
+  }
+  return "refusal";
 }
 
 function safeStore() {
@@ -675,6 +817,85 @@ export function carryOutRefusal(plan, acts) {
  * `stopped` branch announces "the link to that machine dropped" for any stop it sees, and is silent only for
  * one this page has already explained.
  */
+/**
+ * THE ONE REDIAL WINDOW THIS PAGE MAY HAVE OPEN (card t20261024-185833-2804, reopened 2026-10-25).
+ *
+ * `liveRedial` is the window itself: at most one is open, a second `redialRefused` during one is ignored (`a
+ * window is not restarted by the callbacks already inside it`), and a finished one is replaced by the next
+ * refusal's. `redialsTried` is the PROBE'S history and it is here rather than only on `globalThis.__dial`
+ * because that object is REWRITTEN by every `startRemote()` - the one place the history cannot live is inside
+ * the thing each attempt replaces.
+ */
+let liveRedial = null;
+const redialsTried = [];
+
+/** Every attempt, where a person on the live page can read it: attempt number, how many there are, and when. */
+function probeRedial(field) {
+  try {
+    globalThis.__dial.redial = field;
+    globalThis.__dial.redials = redialsTried.slice();
+  } catch {
+    /* probe only: a page with no `__dial` is a page with no probe, not a page that must fail */
+  }
+}
+
+/**
+ * THE REFUSED CLIENT IS LET GO BEFORE ANOTHER DIALS, and it is not tidiness: where it still has a socket, that
+ * socket is exactly the twin the next dial would meet - this tab's tag on this path, which the relay's object
+ * retires when it sees the redial (`relay/admission.ts` `peerTagOffered`). Closing it here is the same act one
+ * round trip earlier, and it is what stops a window's three attempts from leaving three sockets behind.
+ */
+function dropRefusedClient() {
+  try {
+    if (client !== null && typeof client.stop === "function") client.stop();
+  } catch { /* a link that refuses to close must not keep the retry from going out */ }
+  client = null;
+}
+
+/**
+ * SPEND THE BUDGET ON FRESH DIALS, THEN SAY THE SENTENCE ONCE (card t20261024-185833-2804, reopened 2026-10-25).
+ *
+ * `answered` is the renewal's answer that got here - the one carrying `nothingToRenew` - and it is handed back
+ * to `answerRefusal` when the attempts run out, so the words a person reads are the ones fc1d22e wrote,
+ * unchanged, produced in one place. NOTHING HERE NAVIGATES: the acts are a dial, a probe, and the sentence
+ * `answerRefusal` already stands for (`say` then `stop`, no `leave`), so a second navigation is not something
+ * this path can produce.
+ */
+function redialRefused(answered) {
+  if (liveRedial !== null && liveRedial.over() === false) return;
+  let last = null;
+  liveRedial = boundedRedial({
+    up: function () {
+      // THE SAME QUESTION `startRemote` AND `tunnelUp` ASK: a client object is not a link, and `ready` is what
+      // says the hello has crossed. A page that joined on an earlier attempt is not dialled at again.
+      return client !== null && client.ready === true;
+    },
+    dial: function (attempt) {
+      dropRefusedClient();
+      startRemote();
+      const at = Date.now();
+      last = { attempt: attempt, of: REDIAL_ATTEMPTS, at: at };
+      redialsTried.push({ attempt: attempt, at: at });
+      probeRedial(last);
+    },
+    say: function () {
+      const lastAt = last === null ? Date.now() : last.at;
+      probeRedial({
+        attempt: last === null ? REDIAL_ATTEMPTS : last.attempt,
+        of: REDIAL_ATTEMPTS,
+        at: lastAt,
+        gaveUp: true,
+        gaveUpAt: Date.now(),
+      });
+      answerRefusal(answered);
+    },
+    after: function (ms, fn) {
+      setTimeout(fn, ms);
+    },
+  });
+  liveRedial.start();
+}
+
 function answerRefusal(failure) {
   return carryOutRefusal(
     refusalAct(failure, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
@@ -806,16 +1027,24 @@ export function startRemote() {
           // goes out and is still refused - and then this asks for a new lease, once, and dials again with it.
           status && renewal.due({ phase: status.phase, lease, held, now: Date.now() })
         ) {
-          // A HANDSHAKE THE RELAY REFUSED BECAUSE THE LEASE IS PAST ITS TIME. The relay answers NOT_ENTITLED
-          // before the 101 (loom-hq/apps/loom-relay/index.ts), and a browser reports only a failed handshake - never the
+          // A HANDSHAKE THE RELAY REFUSED. The relay answers NOT_ENTITLED before the 101
+          // (loom-hq/apps/loom-relay/index.ts), and a browser reports only a failed handshake - never the
           // reason - so the page reads ITS OWN credential, which it can: needsRenewal is the same test the
-          // relay is making. Renewing is the one thing that fixes it, and it is asked ONCE PER CREDENTIAL: a
-          // renewal that fails is a settled failure a person has to act on, not a reason to keep knocking
-          // with the same dead lease. Measured 2026-10-18: this page retried a refused lease every 30s
-          // forever, said nothing, and left a person looking at a page that would never load.
+          // relay is making. WHEN THE LEASE IS PAST ITS TIME, renewing is the one thing that fixes it, and it
+          // is asked ONCE PER CREDENTIAL: a renewal that fails is a settled failure a person has to act on,
+          // not a reason to keep knocking with the same dead lease. Measured 2026-10-18: this page retried a
+          // refused lease every 30s forever, said nothing, and left a person looking at a page that would
+          // never load.
+          //
+          // AND THE RE-READ MAY FIND THE CREDENTIAL FINE, which is not the same state and is not this branch's
+          // "renew": the authority is what `renew()` reads with the credential in its hand, never this
+          // callback's operand. Then nothing is owed to the account, the refusal was about the DIAL, and the
+          // answer is TIME - the bounded retry `renewalAnswer`'s "redial" below spends (card
+          // t20261024-185833-2804, reopened 2026-10-25).
           renewal.asked(lease);
           void renew().then(function (r) {
-            if (r.ok === true) {
+            const move = renewalAnswer(r);
+            if (move === "again") {
               // **THE CREDENTIAL THE RENEWAL WROTE, AND THE GUARD MOVES TO IT** (finding 2 of card
               // t20261020-0844): `renew()` set `LEASE_KEY` before it answered ok, so this is the same string
               // the `startRemote()` below will read - and without this line the success cleared the very
@@ -824,6 +1053,17 @@ export function startRemote() {
               client = null;
 
               startRemote();
+              return;
+            }
+            // NOTHING TO RENEW, SO THE REFUSAL WAS ABOUT THE DIAL AND THE WINDOW IS SPENT BEFORE THE SENTENCE
+            // (card t20261024-185833-2804, reopened 2026-10-25). Both states the relay can refuse are answered
+            // with the same bytes on purpose - a machine between connections, whose window closes in seconds,
+            // and a twin holding the place under another tag, whose window never closes - so the page spends
+            // three fresh dials over about six seconds instead of asserting which one it is. An attempt that
+            // is admitted is the end of it, and a page that joined says nothing; a budget that runs out ends in
+            // the sentence, ONCE, unchanged.
+            if (move === "redial") {
+              redialRefused(r);
               return;
             }
             // THE ACCOUNT ANSWERED THIS RENEWAL WITH A NO, AND THE PAGE OWES IT THE SENTENCE BEFORE ANYTHING
