@@ -392,6 +392,11 @@ export interface Judgment {
 }
 
 export const LEDGER: Record<string, Judgment> = {
+  "shadow-union: denied | granted": {
+    verdict: "distinct",
+    why:
+      "ONE DECLARATION, TWO SHAPES, BOTH DERIVED: the tally state's `verdict` union and the verdict tool's\n      schema enum are the same two outcomes, and the schema derives its enum from the exported\n      VERDICT_OUTCOMES constant beside the union (rules.ts). The scanner reads source text, so it still sees\n      the literal inside the constant; the derivation is the judgment.",
+  },
   "duplicate: .git, node_modules": {
     verdict: "distinct",
     why:

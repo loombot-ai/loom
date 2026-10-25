@@ -43,6 +43,9 @@ interface Tally {
    */
   verdict?: "granted" | "denied";
 }
+/** The two outcomes a decision can have, DECLARED ONCE: the state field above reads it as a union and the
+ * tool's schema derives its enum from it (the list audit caught the two spellings drifting apart). */
+export const VERDICT_OUTCOMES = ["granted", "denied"] as const;
 
 type Rec = Record<string, unknown>;
 interface Handled {
@@ -161,7 +164,10 @@ export const tools: AppTool[] = [
       properties: {
         outcome: {
           type: "string",
-          enum: ["granted", "denied"],
+          // THE SAME TWO WORDS AS THE STATE FIELD ABOVE, and the list audit exists to catch exactly this:
+          // one declaration, two spellings. The schema derives its enum from the union's members so a third
+          // outcome or a rename cannot make the tool and the state disagree.
+          enum: VERDICT_OUTCOMES,
           description: "The decision on the pending raise.",
         },
         limit: {
