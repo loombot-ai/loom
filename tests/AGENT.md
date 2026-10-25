@@ -26,6 +26,13 @@ cost a night here:
   `loomd_loom_args_test.ts` takes a `cwd` argument (`parseLoomdArgv(argv, cwd)`).
 - **An assertion about an absolute machine number measures the neighbours.** A process table, a free port, a
   resource count, a wall-clock bound - say whether the number is the criterion or a hang detector.
+- **A page rig that does not stub `localStorage` is using DENO'S REAL ONE, and it persists across runs.**
+  Deno ships a working global `localStorage` (backed on disk), so an app page run without a stub WRITES its
+  keep/drafts into the machine's store and the NEXT run reads a record a previous test left there - a test
+  then paints yesterday's file instead of the frame it is about (measured 2026-10-25:
+  `app_viewer_test.ts`'s PDF rig drew a markdown file a page-rig run before it had kept). Every page rig
+  passes a fresh stub as a parameter, the way `runPage` does in `app_viewer_edit_test.ts`,
+  `board_page_test.ts` and `app_tally_page_test.ts`; the stub is part of the rig, not a courtesy.
 
 **A temp dir is made through `tests/fixtures/scratch.ts`, and the file ENDS with `removeScratchAtEnd()`.**
 The registry is per FILE because an isolate is per file, so a fixture's dir is registered by whichever test

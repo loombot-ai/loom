@@ -458,11 +458,18 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   // its ladder, and the comments that say why a change is a re-read and why the page does not read while
   // somebody is typing. It is prose-heavy on purpose: this file is what an agent copies.
   //
+  // 144 KiB, raised from 128 on 2026-10-25 by the kept read (card t20261025-061113-3784). MEASURED,
+  // without the bundle: 135,994 bytes (132.8 KiB: app.js 82,004 + index.html 27,928 + code.js 13,353 +
+  // the licence 12,709) against 109,901 at the old line — the 17.3 KiB are the last read's own section:
+  // the rule, the one-key-per-session key, the measured size policy and its stale degradation, and the
+  // comments that say why a failed read never empties the screen. The same prose-heavy-on-purpose file.
+  //
   // WHAT IT GUARDS IS UNCHANGED and is nowhere near: the bundle is 752,393 bytes, some 640 KiB above this
   // line, and a VENDORED BLOB inside the page a PDF is registered in is what it would catch. The raises are
-  // recorded because the number has now moved three times (64 KiB from 2026-10-09, 88 -> 100 on 2026-10-21,
-  // 100 -> 128 here) and a cap nobody can move would only teach the next pass to delete its own comments.
-  assert(bundle > 500_000 && total - bundle < 128 * 1024, "page " + total + ", bundle " + bundle);
+  // recorded because the number has now moved four times (64 KiB from 2026-10-09, 88 -> 100 on 2026-10-21,
+  // 100 -> 128 here, 128 -> 144 on 2026-10-25) and a cap nobody can move would only teach the next pass to
+  // delete its own comments.
+  assert(bundle > 500_000 && total - bundle < 144 * 1024, "page " + total + ", bundle " + bundle);
 
   const src = await Deno.readTextFile(LIB + "page/codemirror.js");
   assertStringIncludes(src.slice(0, 300), "sh loom/library/file-viewer/vendor/build.sh");
@@ -1571,6 +1578,8 @@ interface El {
   onclick: null | (() => void);
   /** A menu item that cannot act is DISABLED rather than absent (`paint` in app.js, theme.ts `.loom-menu`). */
   disabled: boolean;
+  /** HOW FAR DOWN THE READER IS (`theScroll` in app.js): a real element has one; the rig records it. */
+  scrollTop: number;
 
   classList: {
     add(c: string): void;
@@ -1630,6 +1639,7 @@ function fakeEl(id: string): El {
     children: [],
     onclick: null,
     disabled: false,
+    scrollTop: 0,
 
     classList: {
       add: (c) => void classes.add(c),
@@ -1833,7 +1843,12 @@ async function settle(): Promise<void> {
  * `clock` is how many attempts the page has made and when it makes the next one, which is what makes the
  * retry testable: a page that gave up asks once, and one that is alive asks again.
  */
-async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
+async function runPage(
+  href = "http://127.0.0.1:1/a/w1/app/viewer/",
+  /** THE STORE A RELOAD KEEPS: the same map, a new document — which is what the panel's reload of an
+      open frame is, and the whole of what the kept read has to survive. */
+  keepStore: Map<string, string> | null = null,
+) {
   const els = new Map<string, El>();
   const el = (id: string): El => {
     if (!els.has(id)) els.set(id, fakeEl(id));
@@ -1845,6 +1860,9 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
     body,
     title: "",
     createElement: (tag: string) => fakeEl("<" + tag + ">"),
+    // THE FILE SCREEN'S SCROLLER (`scroller` in app.js): `main` has no id, so the page finds it here,
+    // and the tree's section and #view are found by id as everywhere else in this rig.
+    querySelector: (sel: string) => (sel === "main" ? el("main") : null),
     // THE PAGE LISTENS FOR `visibilitychange` to retry the moment the person comes back to the tab, and for
     // `loom/app-changed`, which is the ONE message the panel posts into this frame. The rig fires one by
     // calling `p.listeners.visibilitychange()` / `p.changed()`.
@@ -1870,7 +1888,7 @@ async function runPage(href = "http://127.0.0.1:1/a/w1/app/viewer/") {
     return c;
   };
 
-  const store = new Map<string, string>();
+  const store = keepStore ?? new Map<string, string>();
   const localStorage = {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, v),
@@ -2189,8 +2207,12 @@ Deno.test("viewer page: view is the default; Edit makes the SAME editor editable
   assertEquals([p.el("mark").textContent, p.document.title], ["●", "viewer • a.ts*"]);
   assert(p.body.classes.has("dirty"));
   assertEquals(p.lastSent("dirty"), { path: "/w/src/a.ts", dirty: true, page: p.pageId() });
-  // THE DRAFT, under the per-app prefix — never loomd's own `loom.`.
-  assertEquals([...p.store.keys()], ["app:w1:viewer:draft:/w/src/a.ts"]);
+  // THE DRAFT, under the per-app prefix — never loomd's own `loom.` — beside the kept read, which
+  // is the page's other resident (card t20261025-061113-3784).
+  assertEquals([...p.store.keys()].sort(), [
+    "app:w1:viewer:draft:/w/src/a.ts",
+    "app:w1:viewer:read",
+  ]);
   await p.click("save");
   const s = p.lastSent("save")!;
   assertEquals([s.path, s.text, s.base, s.force, s.done], [
@@ -2208,7 +2230,11 @@ Deno.test("viewer page: view is the default; Edit makes the SAME editor editable
     "",
     "viewer • a.ts",
   ]);
-  assertEquals([...p.store.keys()], [], "the draft outlived the save");
+  assertEquals(
+    [...p.store.keys()].filter((k) => k.includes(":draft:")),
+    [],
+    "the draft outlived the save",
+  );
   // The next edit is based on what was just written.
   await p.click("edit");
   p.type("let a = 3;\n");
@@ -3382,6 +3408,229 @@ Deno.test("viewer page: with no revision at all, every change is a read, as befo
     3,
     "an app (or a loomd) with no number must cost a read per change: " + JSON.stringify(p.asked()),
   );
+});
+
+// ── THE LAST READ IS KEPT (card t20261025-061113-3784) ───────────────────────────────────────────────
+//
+// THE DEFECT, from a phone screenshot (Xiaohu, 2026-10-25): the panel reloads an open frame when the
+// app's version moves — and a restart of the app's MCP re-registers, so it moves — and every byte this
+// page held was in `cur`. What came back was "Nothing shown yet" plus a fetch of the WHOLE frame, and
+// when that fetch failed the channel's sentence was reported over nothing, which is what a viewer with
+// nothing on show looks like. The board's page had the same hole first (card t20261025-051703-9964);
+// the shape is its rule 8, and what differs here is the SIZE: the read is BYTES, so a record past the
+// ceiling degrades to the path, the facts and a `stale` note, and the page says so.
+//
+// THE THREE MUTANTS, each named where it is killed: a page that paints EMPTY first, a failure that
+// CLEARS the screen, and a storage key SHARED between two sessions.
+
+/** A markdown file as the server renders it: the frame keeps the SOURCE and the RENDERING both, and
+    the record keeps both — which is what makes the ceiling a decision rather than a guess. */
+const MD = {
+  ...TS,
+  kind: "markdown",
+  path: "/w/notes.md",
+  display: "notes.md",
+  text: "# Hello\n\nWorld.\n",
+  html: '<h1 id="hello">Hello</h1>\n<p>World.</p>\n',
+  bytes: 20,
+  lines: 4,
+};
+
+Deno.test("viewer page: a reload paints the last read BEFORE any answer, and says which read it is", async () => {
+  const first = await runPage();
+  await first.up(TS);
+  assertEquals(first.ed.loads, 1, "the file, read once");
+  assertEquals(
+    [...first.store.keys()],
+    ["app:w1:viewer:read"],
+    "kept under this app AND this session",
+  );
+  // THE SAME BROWSER, A NEW DOCUMENT: the storage is the whole of what a reload keeps.
+  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", first.store);
+  // NOTHING HAS ANSWERED — `runPage` leaves the first request in flight — and the file is already drawn.
+  assertEquals(again.asked().length, 1, "the page still asks, and no answer has arrived");
+  assertEquals(again.ed.text, TS.text, "mutant: a page that paints EMPTY first");
+  assertEquals(again.el("title").textContent, "a.ts");
+  assertEquals(again.el("path").textContent, TS.display);
+  const status = again.el("status").textContent;
+  assertStringIncludes(status, "the last read", "a page drawing an old file in silence would be");
+  assertStringIncludes(status, "reading the file again", "claiming a freshness it has not got");
+  // THE ANSWER TAKES ITS PLACE, and the page stops describing memory as what is on screen.
+  await again.up({ ...TS, hash: "h2" });
+  assertEquals(again.ed.text, TS.text);
+  assertEquals(again.el("status").textContent, "", "a fresh read is not described as an old one");
+  // AND THE KEPT RECORD FOLLOWED THE ANSWER: the same one key, now holding what the app said last.
+  const kept = JSON.parse(first.store.get("app:w1:viewer:read") || "null") as {
+    frame: { hash: string };
+  };
+  assertEquals(kept.frame.hash, "h2");
+});
+
+Deno.test("viewer page: a FAILED read never empties the screen — the file stays, the failure beside it", async () => {
+  const p = await runPage();
+  await p.up(TS);
+  const text = p.ed.text;
+  // THE CHANNEL: the app stops answering. The next read fails, and what was read stays on screen.
+  p.drop("Load failed");
+  await p.changed();
+  const said = p.el("status").textContent;
+  assertStringIncludes(said, "the viewer's server is not answering (Load failed)");
+  assertStringIncludes(said, "the file on screen is the last one read");
+  assertEquals(p.ed.text, text, "mutant: a failure that CLEARS the screen");
+  assertEquals(p.el("title").textContent, "a.ts");
+  // AND THE LADDER'S OWN RETRIES CANNOT EMPTY IT EITHER: each one fails, and the file stays. The
+  // settle is what lets the retry's own read fail and be said: `advance` fires the timer, and the
+  // rejection it causes is a microtask behind it.
+  p.advance(16_000); // past LAST_RETRY_MS (15s): every ladder step fails, and the file stays
+  await p.settle();
+  assertEquals(p.ed.text, text);
+  assertStringIncludes(p.el("status").textContent, "not answering");
+  // AND NOTHING ABOUT THE FAILED READ IS KEPT: the next document paints the last one that WORKED.
+  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
+  assertEquals(again.ed.text, text, "a failed read is not what a reload brings back");
+});
+
+Deno.test("viewer page: the kept read is ONE KEY PER APP AND SESSION — another session paints nothing", async () => {
+  const mine = await runPage();
+  await mine.up(TS);
+  // A DIFFERENT SESSION, THE SAME BROWSER: one origin, one `localStorage`, a different ADDRESS — which
+  // is the only thing that makes them different, and therefore the only thing the key may be made of.
+  const theirs = await runPage("http://127.0.0.1:1/a/w2/app/viewer/", mine.store);
+  assertEquals(theirs.ed.loads, 0, "mutant: a storage key shared between two sessions");
+  assertStringIncludes(theirs.el("status").textContent, "connecting to the viewer's server");
+  await theirs.up({ ...TS, path: "/w/b.ts", display: "b.ts", text: "let b = 2;\n" });
+  assertEquals(theirs.ed.text, "let b = 2;\n");
+  assertEquals([...mine.store.keys()].sort(), ["app:w1:viewer:read", "app:w2:viewer:read"]);
+  // AND NEITHER PAINTS THE OTHER'S: each session's page comes back with its own read, whole.
+  assertEquals((await runPage("http://127.0.0.1:1/a/w1/app/viewer/", mine.store)).ed.text, TS.text);
+  assertEquals(
+    (await runPage("http://127.0.0.1:1/a/w2/app/viewer/", mine.store)).ed.text,
+    "let b = 2;\n",
+  );
+  // AND TWO AGENTS' APPS OF ONE NAME ARE TWO READS: loomd serves the second as `viewer@bee`, and one
+  // agent's viewer painted into another agent's page would be the same fault with an uglier face — a
+  // kept read has no hash to check itself against, which is why the key keeps the suffix the draft
+  // key strips.
+  const bees = await runPage("http://127.0.0.1:1/a/w1/app/viewer@bee/", mine.store);
+  assertEquals(bees.ed.loads, 0, "another agent's app of one name is not this app's read");
+  await bees.up({ ...TS, display: "bee.md" });
+  assertEquals([...mine.store.keys()].sort(), [
+    "app:w1:viewer:read",
+    "app:w1:viewer@bee:read",
+    "app:w2:viewer:read",
+  ]);
+});
+
+Deno.test("viewer page: a corrupt kept read is no read, and an OLDER read never replaces a newer one", async () => {
+  // A VALUE THAT IS NOT ONE OF THIS PAGE'S READS IS DROPPED WITHOUT A WORD — the page a browser that
+  // has never loaded this app gets, rather than a throw on the first line of a page somebody waits for.
+  const junk = new Map([["app:w1:viewer:read", "{not json"]]);
+  const p = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", junk);
+  assertEquals(p.ed.loads, 0);
+  assertStringIncludes(p.el("status").textContent, "connecting to the viewer's server");
+  // AND A FRAME THAT IS NOT A SHOW: a kept frame with no text would draw an editor over `undefined`.
+  const half = new Map([[
+    "app:w1:viewer:read",
+    JSON.stringify({
+      v: 1,
+      rev: 1,
+      frame: { kind: "code", path: "/w/a.ts", display: "a.ts" },
+      screen: "file",
+      scroll: 0,
+    }),
+  ]]);
+  assertEquals((await runPage("http://127.0.0.1:1/a/w1/app/viewer/", half)).ed.loads, 0);
+  // THE NEWER READ WINS. Two tabs of one app land their reads out of order, and the older one must not
+  // overwrite the newer one already kept — while the page itself still draws the answer it was handed.
+  app.rev = 5;
+  const two = await runPage();
+  await two.up(TS);
+  const keptAt5 = two.store.get("app:w1:viewer:read");
+  await two.answers({
+    action: "show",
+    data: { ...TS, path: "/w/old.ts", display: "old.ts", text: "let old = 1;\n" },
+    rev: 3,
+  });
+  await two.changed(undefined, undefined, null);
+  assertEquals(
+    two.ed.text,
+    "let old = 1;\n",
+    "the page draws the answer it was handed, however old it says it is",
+  );
+  assertEquals(
+    two.store.get("app:w1:viewer:read"),
+    keptAt5,
+    "an older read never replaces a newer one already kept",
+  );
+  // AND THE NEXT DOCUMENT PAINTS THE NEWER ONE.
+  assertEquals((await runPage("http://127.0.0.1:1/a/w1/app/viewer/", two.store)).ed.text, TS.text);
+  app.rev = null;
+});
+
+Deno.test("viewer page: a read past the ceiling keeps the PATH and the FACTS, and says the bytes were dropped", async () => {
+  const big = {
+    ...TS,
+    text: "x".repeat(2 * 1024 * 1024 + 4096),
+    bytes: 2 * 1024 * 1024 + 4096,
+    lines: 1,
+  };
+  const p = await runPage();
+  await p.up(big);
+  const kept = JSON.parse(p.store.get("app:w1:viewer:read") || "null") as Record<string, unknown>;
+  assertEquals(kept.stale, true, "a record past KEPT_MAX is not kept whole");
+  assertEquals(kept.display, big.display);
+  assertEquals(kept.path, big.path);
+  const facts = String(kept.facts);
+  assertStringIncludes(facts, "2052", "the facts line the reload paints is the one that was shown");
+  assertStringIncludes(facts, "KiB");
+  assertEquals(kept.text, undefined, "nothing of the bytes is kept");
+  // THE RELOAD: the header is the file's, the bytes are not there, and the page says why.
+  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
+  assertEquals(again.ed.loads, 0, "no bytes, no editor");
+  assertEquals(again.el("title").textContent, "a.ts");
+  assertEquals(again.el("path").textContent, big.display);
+  assertStringIncludes(again.el("facts").textContent, "2052");
+  assertStringIncludes(again.el("view").textContent, "too big to keep");
+  assertStringIncludes(again.el("status").textContent, "the last read");
+  assert(again.el("edit").disabled && again.el("refresh").disabled, "what cannot act is disabled");
+  // AND THE READ IT ASKS FOR ANYWAY IS WHAT FILLS THE SCREEN — the file, whole, and the record with it.
+  await again.up(TS);
+  assertEquals(again.ed.text, TS.text);
+  const fresh = JSON.parse(p.store.get("app:w1:viewer:read") || "null") as Record<string, unknown>;
+  assertEquals(fresh.stale, undefined, "a read that fits replaces the stale note with the bytes");
+});
+
+Deno.test("viewer page: the SCREEN and the SCROLL come back — the view is kept with the read", async () => {
+  const tree = { display: "w", path: "/w", note: "", nodes: [{ path: "/w/a.ts", name: "a.ts" }] };
+  const p = await runPage();
+  await p.up({ ...TS, tree });
+  // THE READER WENT TO THE TREE, and scrolled it.
+  await p.click("back");
+  assert(p.body.classes.has("screen-tree"), "the tree screen is up");
+  p.el("tree").scrollTop = 300;
+  (p.listeners.scroll as () => void)();
+  p.advance(300);
+  const kept = JSON.parse(p.store.get("app:w1:viewer:read") || "null") as {
+    screen: string;
+    scroll: number;
+  };
+  assertEquals(kept.screen, "tree", "which screen is up is a view fact");
+  assertEquals(kept.scroll, 300);
+  // A RELOAD COMES BACK ON THE SCREEN THEY WERE ON, at the place they were.
+  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
+  assert(again.body.classes.has("screen-tree"), "the screen the reader was on");
+  assertEquals(again.el("tree").scrollTop, 300, "the place the reader was");
+  // AND THE FILE SCROLL TOO: the rendering's scroller is `main`, and the aim applies once the draw has
+  // the text — which is the whole reason the aim is an aim and not a one-shot.
+  const md = await runPage();
+  await md.up(MD);
+  md.el("main").scrollTop = 250;
+  (md.listeners.scroll as () => void)();
+  md.advance(300);
+  const mdKept = JSON.parse(md.store.get("app:w1:viewer:read") || "null") as { scroll: number };
+  assertEquals(mdKept.scroll, 250);
+  const mdAgain = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", md.store);
+  assertEquals(mdAgain.el("main").scrollTop, 250, "the place the reader was in the file");
 });
 
 removeScratchAtEnd();
