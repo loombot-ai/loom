@@ -1177,9 +1177,14 @@ Deno.test("web: the page draws a tab per app and says when a player has gone", (
     "the app rows live in the menu",
   );
   const js = SESSION_JS;
+  // THE SESSION THE READ WAS STARTED FOR, and not `HERE` at the moment the answer lands: a switch moves
+  // HERE, and a list that belongs to the session just left must not be drawn at all (card
+  // t20261025-022128-31f0 — an empty one clears the reveal marks and the arriving strip then reads as an
+  // ask). Same guarantee as before — the strip is this workspace's own app list, not a global one — read
+  // off the one line that names it.
   assertStringIncludes(
     js,
-    `"/a/" + encodeURIComponent(HERE) + "/apps"`,
+    `"/a/" + encodeURIComponent(forHere) + "/apps"`,
     "the strip is the workspace own app list, not a global one",
   );
   // ONE DOT WITH TWO STATES, AND THEY ARE THE CHANNEL'S. The words that used to sit beside it -- "player

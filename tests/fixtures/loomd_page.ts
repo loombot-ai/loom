@@ -433,6 +433,21 @@ export function runPage(
     /** Which workspace this load is of — the page reads it out of the path, as `HERE`. */
     here?: string;
     /**
+     * HOW LONG ONE SESSION'S `/apps` ANSWER TAKES, in ms. The tab strip's read is the one request whose
+     * answer can be about a session the page has already LEFT — a switch moves `HERE` while it is in the air
+     * — and `client/conversation.js` `refreshTabs` drops such an answer rather than draw it: a list for the
+     * session just left clears every reveal mark and then the arriving session's own strip reads as a
+     * reveal, which mounts an app into a conversation nobody opened it in (card t20261025-022128-31f0). A
+     * test that wants that window has to be able to slow ONE answer down and leave the other alone.
+     */
+    appsDelay?: (id: string) => number;
+    /**
+     * SESSIONS WITH NO APP OF THEIR OWN: their `/apps` answer is the empty list. A rig where every session
+     * answers with the same apps cannot model the thing a switch has to get right — a strip that belongs to
+     * the session you have LEFT — so the one test about a stale list needs this.
+     */
+    appsNone?: string[];
+    /**
      * THE PAGE'S WHOLE PATH, when it is not `/a/<here>`: the REMOTE client is served from the edge at
      * `/d/<device>/...` (`docs/client-split-step2.md`, 2d), and that address is the one `HERE`,
      * `provOnSettings` and `base` read — so a test of the prefixed shape has to be able to say what the
@@ -919,7 +934,10 @@ export function runPage(
    * is invisible in any assertion about what came back.
    */
   const opens: string[] = [];
-  const fetchFake = (url: string, init?: { method?: string; headers?: Record<string, string> }) => {
+  const fetchFake = async (
+    url: string,
+    init?: { method?: string; headers?: Record<string, string> },
+  ): Promise<Record<string, unknown>> => {
     // THE QUESTION A CLOSED SOCKET ASKS: a plain GET of the socket's own path (loomd/routes.ts answers 404
     // for a workspace that is not registered, 426 for one that is).
     if (url.endsWith("/ws")) {
@@ -980,13 +998,19 @@ export function runPage(
     // EVERY READ OF THE SESSION LIST, so a test can say that a frame cost ZERO of them - which is the
     // property the frames carrying their rows exist for (client/panel.js applyRow).
     if (url === "/apis/sessions") reads.push(url);
+    const appsOf = /^\/a\/([^/]+)\/apps$/.exec(url);
+    if (appsOf && opts.appsDelay) {
+      const ms = opts.appsDelay(decodeURIComponent(appsOf[1]));
+      if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+    }
+    const none = appsOf ? (opts.appsNone ?? []).includes(decodeURIComponent(appsOf[1])) : false;
     return Promise.resolve({
       status: 200,
       ok: true,
       json: () =>
         Promise.resolve(
           url.endsWith("/apps")
-            ? { ok: true, apps: opts.apps ?? [] }
+            ? { ok: true, apps: none ? [] : (opts.apps ?? []) }
             : url === "/apis/sessions" && opts.workspaces
             ? opts.workspaces
             : { ok: true, workspaces: [] },

@@ -137,9 +137,11 @@ function drawTabs(apps) {
     box.appendChild(tabEl(apps[i]));
     live[apps[i].id || apps[i].name] = apps[i];
   }
-  // RESTORED ONLY ONCE A REDRAW HAS PROVED THE APP EXISTS. A frame pointed at an app that has since been
-  // unmounted is a blank panel with nothing to say why, so the remembered app waits here instead of
-  // opening on load.
+  // OPENED ONLY ONCE A REDRAW HAS PROVED THE APP EXISTS, and only for a SWITCH. A frame pointed at an app
+  // that has since been unmounted is a blank panel with nothing to say why, so the app waits here instead
+  // of opening blind. `pendingApp` is set by switchTo from this visit's `visitApp` -- the app this visit
+  // had open in the session being arrived at -- and a LOAD sets nothing at all, which is why a reload
+  // lands on the conversation.
   if (pendingApp && live[pendingApp]) {
     var want = pendingApp;
     pendingApp = null;
@@ -171,9 +173,11 @@ function drawTabs(apps) {
   // (loom/worker/types.ts, AppRegistration.reveal) and this is the only place that acts on it.
   //
   // A HIGH-WATER MARK PER APP, because the flag rides on a registration loomd never clears: what makes a
-  // reveal an EVENT is the count moving while this page was watching. The first strip only takes a
-  // baseline, deliberately -- a page loaded long after somebody asked for a file must not open it, and the
-  // one app a fresh load does restore is the one this browser itself had open (pendingApp, above).
+  // reveal an EVENT is the count moving while this page was watching. The FIRST strip of a visit only
+  // takes a baseline, deliberately: a page loaded long after somebody asked for a file must not open it,
+  // and neither may the app a session was last seen with. A VISIT STARTS FOLDED (card
+  // t20261025-022128-31f0), so the strip a SWITCH draws is a baseline too -- switchTo puts `drewStrip`
+  // back to false for it (see there). A count that moves after that baseline is this visit's event.
   //
   // LAST IN THIS FUNCTION, after fold-when-gone and reload-on-new-bytes: a reveal is the decision about
   // what is on screen, so it has the final say over both.
@@ -254,13 +258,21 @@ async function refreshTabs() {
   // NO SESSION, NO TAB STRIP: `/` is the picker (`HERE === "new"`), and `/a/new/apps` was a 404 on every
   // picker load — a request nobody could answer, made by the one page that has no apps to name.
   if (HERE === "new") return;
+  // **THE ANSWER BELONGS TO THE SESSION THAT ASKED FOR IT.** A switch moves HERE, and a read already in the
+  // air answers about the session just LEFT — a list that says this session has no apps. Drawing it after
+  // the switch is not a stale picture: `drawTabs` would delete every reveal mark (the apps are "gone") and
+  // set `drewStrip`, so the ARRIVING session's own strip then reads as a reveal and mounts an app into a
+  // conversation nobody opened it in. MEASURED on the relay, about one run in three, on the card this
+  // guards (t20261025-022128-31f0): coming back to a session whose frame had been folded found it open.
+  // A stale answer is dropped, and the strip it would have drawn is the one already on screen.
+  var forHere = HERE;
   try {
-    var res = await authedFetch("/a/" + encodeURIComponent(HERE) + "/apps");
+    var res = await authedFetch("/a/" + encodeURIComponent(forHere) + "/apps");
     // Same reasoning as the panel's own read: a 401 is a lost cookie, and authedFetch renews the session
     // rather than letting one more read fire another navigation to the door.
     if (res === null) return;
     var r = await res.json();
-    if (r.ok) drawTabs(r.apps);
+    if (r.ok && forHere === HERE) drawTabs(r.apps);
   } catch { /* a failed read leaves the last good strip up, exactly as the panel does */ }
 }
 // THE APP PANEL. One app at a time. A tab opens or switches to its app and does nothing else; #appclose, at
@@ -272,11 +284,11 @@ var appFrame = document.getElementById("appframe");
 // and the app on screen are two different questions -- these two names keep them apart.
 var openedApp = null;
 // WHICH SESSION THE APP ON SCREEN BELONGS TO, and it is not the same question as HERE. A switch moves HERE
-// to the session it is going to BEFORE it folds the one it is leaving, so a fold that forgot
-// `loom.app.<HERE>` deleted the ARRIVING session's memory -- exactly the key switchTo is about to read.
+// to the session it is going to BEFORE it folds the one it is leaving, so a fold that wrote the surface
+// record under HERE would mark the ARRIVING session folded -- exactly the one switchTo is about to read.
 // Set by openApp, the one place that knows which session the panel is actually showing; cleared by foldApp,
-// which is the one place that stops showing it. Null means the panel is showing nothing, so no session
-// loses its memory when it folds.
+// which is the one place that stops showing it. Null means the panel is showing nothing, so no session's
+// frame is folded by a fold that is really some other session leaving.
 var appOwner = null;
 // The version of the app in the frame, so a re-registration can be told from a redraw. 0 when the app is
 // not in the strip yet, so there is nothing to compare against.
@@ -285,6 +297,20 @@ var openedVersion = 0;
 var appLabels = {};
 // id -> its tab element in the strip as last drawn, for markTabs. Replaced whole by every drawTabs.
 var tabEls = {};
+// WHICH APP EACH SESSION'S FRAME HAS OPEN IN THIS DOCUMENT -- THE SURFACE HALF of the panel (card
+// t20261025-022128-31f0). A visit BEGINS with every frame folded, so this starts empty and is never
+// written to any storage: a reload, a second tab, tomorrow are all new visits and all begin here.
+//
+//   absent     never opened in this visit, so folded
+//   "viewer"   this visit put it on screen (a press, or a reveal)
+//   null       the person folded it here, and that is how the rest of the visit finds it
+//
+// KEYED BY SESSION, because a switch is not a put-away: leaving one session and coming back has to find
+// its frame as it was left. What the APP remembers (the board's `showing`, the viewer's file) is the other
+// half and is DURABLE -- it lives in the app's own document, and this map never touches it.
+var visitApp = Object.create(null);
+// THE APP A STRIP SHOULD OPEN ONCE IT HAS PROVED THAT APP STILL EXISTS. Set by switchTo alone, from
+// `visitApp`: a load sets nothing, because a visit begins on the conversation.
 var pendingApp = null;
 // THE REVEAL HIGH-WATER MARK: served id -> the reveal count this page has already acted on. Per PAGE and
 // not per app, because "has this browser seen that reveal" is a fact about this browser; loomd only counts.
@@ -292,7 +318,6 @@ var revealSeen = {};
 // Whether a strip has been drawn at all. The first one is a baseline and never reveals -- see drawTabs.
 var drewStrip = false;
 try {
-  pendingApp = localStorage.getItem("loom.app." + HERE);
   var savedW = parseInt(localStorage.getItem("loom.appw"), 10);
   if (savedW > 0) document.body.style.setProperty("--appw", savedW + "px");
 } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
@@ -344,16 +369,13 @@ function foldApp() {
   // THE FRAME KEEPS ITS SRC, which is the only thing that makes a fold worth having over a close: unfolding
   // costs nothing. The price is worth stating plainly -- a folded app stays CONNECTED, so it still counts
   // as a viewer, and the agent is told someone is watching a panel nobody can see.
-  // THE MEMORY IS THE OWNER'S, NOT HERE'S: a switch has already moved HERE to the session it is going to,
-  // so `loom.app.<HERE>` here deleted the arriving session's memory on the way past. What a fold means is
-  // "the session whose app was on screen no longer has it open", and appOwner is the only record of which
-  // session that is. A fold with nothing on screen forgets nothing.
+  // THE SURFACE RECORD IS THE OWNER'S, NOT HERE'S: a switch has already moved HERE to the session it is
+  // going to. What a fold means is "the session whose app was on screen has it folded, in this visit", and
+  // appOwner is the only record of which session that is. A fold with NOTHING on screen records nothing
+  // -- which is exactly what a SWITCH does (it clears appOwner first): leaving a session is not a
+  // put-away, and coming back to it must find the frame the way it was left.
   if (appOwner) {
-    try {
-      localStorage.removeItem("loom.app." + appOwner);
-    } catch {
-      /* no localStorage (private mode, quota, corrupt value): the page works without it */
-    }
+    visitApp[appOwner] = null;
     appOwner = null;
   }
 }
@@ -477,10 +499,10 @@ async function openApp(id) {
   // THE SESSION THIS PANEL IS NOW SHOWING, recorded where the panel actually opens: this is the only place
   // that knows it, and foldApp needs it later when HERE may already be another session.
   appOwner = HERE;
+  // AND THIS VISIT REMEMBERS WHAT IT IS SHOWING, per session, in memory and nowhere else (see `visitApp`):
+  // what a reload must NOT find, and what a switch away and back must.
+  visitApp[HERE] = name;
   markTabs();
-  try {
-    localStorage.setItem("loom.app." + HERE, name);
-  } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
 }
 // REVEAL -- "put this in front of me". Both go through openApp, and they are kept apart because the one
 // thing a reveal must never do is close the app the human just asked for, and that is worth a name. An app
@@ -2597,15 +2619,12 @@ function switchTo(id, push) {
   }
   // THE OUTGOING SESSION'S DRAFT IS PUT AWAY BEFORE `HERE` MOVES, because the slot is keyed by it.
   saveDraft();
-  // THE ARRIVING SESSION'S APP IS READ HERE, WHILE `HERE` IS STILL THE SESSION BEING LEFT, and held in a
-  // local rather than in `pendingApp`: three folds happen on the way through (the foldApp below,
-  // `drawTabs([])` a few lines down, and the strip's own redraw when the arriving list lands), and the
-  // value has to be in hand before any of them can run. Reading `loom.app.<id>` after `setHere` is what
-  // made the first attempt at this a no-op -- it read the key the fold had just deleted.
-  var nextApp = null;
-  try {
-    nextApp = localStorage.getItem("loom.app." + id);
-  } catch { /* no localStorage (private mode, quota, corrupt value): the page works without it */ }
+  // THE ARRIVING SESSION'S FRAME, AS THIS VISIT LEFT IT: the app this document had open there, or nothing
+  // at all -- and nothing is every arrival on a fresh page. Held in a local rather than in `pendingApp`
+  // because `drawTabs` consumes that for whichever strip comes next, and the strip on the way through is
+  // the OUTGOING one. This is memory, so there is no storage to be missing and no read to throw: the
+  // visit is the only place it can come from (card t20261025-022128-31f0).
+  var nextApp = visitApp[id] || null;
   // 1. THE ADDRESS.
   if (push !== false) {
     try {
@@ -2654,13 +2673,18 @@ function switchTo(id, push) {
   autoGrow();
   CHIPS = CHIP_KEY + HERE;
   loadChips();
-  // THE APP PANEL IS PER SESSION, and `loom.app.<id>` was read ONCE at load (see `pendingApp`): without
-  // this a switch never restored the app the session you ARRIVED at remembers. The value was read above,
-  // before `HERE` moved and before anything could fold; it is handed over HERE, after `drawTabs([])` has
-  // folded the outgoing app, so nothing on the way can clear it first. The arriving list consumes it when
-  // it lands (`drawTabs`, which opens the app only once the strip has proved the app still exists).
+  // THE APP PANEL IS SURFACE STATE, PER SESSION (`visitApp`): what THIS VISIT had open in the session being
+  // arrived at, or nothing at all. It is handed over HERE, after `drawTabs([])` has drawn the empty strip,
+  // because that call is the outgoing app's fold -- the arriving strip is the one that may open anything,
+  // and only once it has proved the app still exists.
   drawTabs([]);
   pendingApp = nextApp;
+  // AND THE ARRIVING STRIP TAKES A BASELINE, NOT A REVEAL. `drawTabs([])` has just set `drewStrip`, and a
+  // reveal count is loomd's own and never cleared -- so an app started with "somebody asked to see me"
+  // arrives carrying it, and acting on that mounts the app into a session the person has only just
+  // arrived at. That is the bug this card is about (see `visitApp`); a count that moves after this strip
+  // is an ask made DURING the visit, and it mounts exactly as it always did.
+  drewStrip = false;
   refreshTabs();
 }
 

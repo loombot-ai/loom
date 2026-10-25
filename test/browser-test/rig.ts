@@ -47,6 +47,9 @@ import { firstMessageOnPicker, serveClientFromTree } from "./first_message_repro
 // transcript's top node and the settings control, read off the deployed page - or this tree's bundle in
 // its place. `--settings-probe` runs it.
 import { settingsCloseOnRelay } from "./settings_relay.ts";
+// A VISIT BEGINS ON THE CONVERSATION (card t20261025-022128-31f0): every door a person opens a session by,
+// on BOTH homes, plus the app's own durable memory and its own document. `--frame-visit` runs it.
+import { frameVisitOnBothHomes } from "./frame_visit.ts";
 // THE REAL MODULE CACHE, so the rig's loomd does not build a second copy of it (see `DENO_CACHE` below).
 import { denoCacheDir } from "../../tests/spawned.ts";
 
@@ -1081,6 +1084,68 @@ async function main(): Promise<void> {
       );
     }
 
+    // ── 7d. A VISIT BEGINS ON THE CONVERSATION (card t20261025-022128-31f0). Opt-in, because it is a
+    // measurement rather than a step: the doors a person opens a session by — the address, a reload, a row
+    // in the session list — and the two halves of the state they must not confuse, on the machine's own
+    // page AND on the relay's, in a 390x844 window (the phone the report came from).
+    //
+    // IT NEEDS A SECOND SESSION, with no app of its own: the row this measurement switches away to, which is
+    // the only way to see "a switch is not a put-away" (come back and the frame is as you left it). It is
+    // created the way the picker creates one, and nothing is sent to it — a session with an empty
+    // conversation is exactly what a row press has to land on.
+    let frameVisit: unknown = null;
+    if (has("--frame-visit")) {
+      const other = await (async () => {
+        const r = await fetch(`http://127.0.0.1:${port}/apis/sessions`, {
+          method: "POST",
+          headers: { cookie: loomdCookieValue, "content-type": "application/json" },
+          body: JSON.stringify({ text: "a second session: the row to switch away to" }),
+        });
+        const body = await r.json().catch(() => ({})) as { ok?: boolean; id?: string };
+        if (!body.ok || !body.id) throw new Error(`a second session was refused: ${r.status}`);
+        return body.id;
+      })();
+      const visit = await frameVisitOnBothHomes({
+        chrome: view,
+        machine: `http://127.0.0.1:${port}`,
+        relay: relayOrigin,
+        device,
+        session: sessionId,
+        other,
+        evidence,
+        tree: REPO,
+        apps: async () => {
+          const r = await fetch(
+            `http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/apps`,
+            {
+              headers: { cookie: loomdCookieValue },
+            },
+          );
+          const body = await r.json().catch(() => ({})) as {
+            apps?: Array<Record<string, unknown>>;
+          };
+          return (body.apps ?? []).map((a) => ({
+            name: a.name,
+            reveal: a.reveal,
+            version: a.version,
+          }));
+        },
+      });
+      frameVisit = visit.readings;
+      steps.push({
+        n: 72,
+        name: "a visit begins on the conversation, on both homes",
+        ok: visit.ok,
+        evidence: visit.evidence,
+      });
+      const checks = (visit.readings.checks ?? []) as Array<{ name: string; ok: boolean }>;
+      say(
+        "7d/8 a visit begins on the conversation",
+        (visit.ok ? "ok — " : "FAILED — ") +
+          `${checks.filter((c) => c.ok).length}/${checks.length} checks`,
+      );
+    }
+
     await Deno.writeTextFile(evidence + "/loomd.log", transcript.text());
     await Deno.writeTextFile(
       evidence + "/report.json",
@@ -1095,6 +1160,7 @@ async function main(): Promise<void> {
           upload: uploadReadings,
           firstMessage,
           settingsClose,
+          frameVisit,
           servedClient,
           frame: {
             src: frameInfo.src,
