@@ -444,10 +444,10 @@ page holding unsaved edits keeps them and says they were NOT saved, telling the 
 reloading — throwing a half-written file away because a _request_ failed is a different act, and the one this
 contract forbids.
 
-`example-ttt/app.js` `unreachable`/`ended` is the shortest copy of it. Three of the four shipped pages have a
-test per status, asserting the sentence a person reads AND whether a retry is scheduled:
-`tests/app_ttt_page_test.ts`, `tests/app_viewer_edit_test.ts`, `tests/board_page_test.ts` — the tally is the
-one without, and its page does not branch on the status at all (rule 5 below, and the examples' caveat).
+`example-ttt/app.js` `unreachable`/`ended` is the shortest copy of it. **EACH of the four shipped pages has
+a test per status**, asserting the sentence a person reads AND whether a retry is scheduled:
+`tests/app_ttt_page_test.ts`, `tests/app_viewer_edit_test.ts`, `tests/board_page_test.ts`,
+`tests/app_tally_page_test.ts`.
 
 ### When it re-reads: one message, no protocol
 
@@ -508,11 +508,11 @@ about, and it shipped twice.
 ## The page contract: what a page must not get wrong
 
 **This is what makes your page work when it is served from somewhere else** — which is what publishing an
-app means, and it is why these rules exist now rather than later. The board example obeys all of them. The
-tally — the smaller read — obeys them except the 404/503 split: its one `catch` says "channel down" and
-names the status, with no branch and no retry, which is honest enough for a page that holds nothing a
-person can lose. Copy the board's `app.js` when the page holds anything worth keeping, and the tally's
-for anything simpler.
+app means, and it is why these rules exist now rather than later. **Both examples beside this file obey all
+of them**, and the `catch` in each one reads the STATUS: a 404 is said as an app that is OVER and a 503 as
+a channel that is not up yet, which is the difference between a page a person reloads and a page that
+retries itself. Copy the board's `app.js` when the page holds anything worth keeping, and the tally's for
+anything simpler.
 
 **1. Build the address from `location.pathname`, NEVER from `location.origin`.**
 
@@ -551,8 +551,9 @@ can be refused.)
 
 **5. Say when your channel is down, because that is where the person is.** A request that cannot be
 answered is the page's whole knowledge that something is wrong, and both examples say it the same way: the
-`catch` on `ask` puts a `dead` class on `<body>`, dims the page and says it is not answering and when to
-reload; a successful read takes the class off again, so a page that comes back is alive without a reload.
+`catch` on `ask` puts a `dead` class on `<body>`, dims the page and says what is wrong AND what it does
+about it — the reload is the move for a 404, a counted retry is the move for a 503; any answer takes the
+class off again, so a page that comes back is alive without a reload.
 **AND SAY WHICH OF THE TWO IT IS**: a 404 is the app being OVER — `no such app`, so nothing is listening and
 the reload is the only move — while a 503 or a failed connection is a channel that is not answering yet, and
 only that one is retried. Four states, two of them faults, and the status code is the difference.

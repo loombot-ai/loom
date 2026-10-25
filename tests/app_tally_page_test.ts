@@ -60,8 +60,15 @@ const app = {
   decisions: 0,
   /** An app that answers, or one that does not — the only way a failure reaches a page with no socket. */
   up: true,
-  /** The sentence a failing request carries. */
+  /** The sentence a failing request carries when nothing answers at all: the network's own words. */
   why: "the app did not answer",
+  /**
+   * A STATUS FAILURE INSTEAD OF AN ANSWER: `404` for an app loomd has no registration for, `503` for one
+   * nobody answered. `say` is loomd's own sentence — a JSON `reason` on a 503, and PLAIN TEXT on a 404, as
+   * it really arrives (`loomd/routes.ts`). The two are the whole subject of the last two tests here.
+   */
+  status: 0,
+  say: "",
 };
 
 /**
@@ -92,6 +99,21 @@ function fakeFetch(_url: string, init?: { body?: string }): Promise<Response> {
   const name = String(sent.event);
   const data = (sent.data ?? {}) as Rec;
   app.asked.push({ event: name, data });
+  // LOOMD'S TWO FAILURES ARE NOT THE SAME SHAPE, and a page must not depend on them being so: a 404 is
+  // `no such app: <name>` as PLAIN TEXT, and a 503 is JSON with a `reason`. A rig that gave both a JSON body
+  // would let a page that reads one pass here and fail on a real 404.
+  if (app.status !== 0) {
+    const gone = app.status === 404;
+    return Promise.resolve({
+      ok: false,
+      status: app.status,
+      json: () =>
+        gone
+          ? Promise.reject(new SyntaxError("Unexpected token 'n'"))
+          : Promise.resolve({ ok: false, reason: app.say }),
+      text: () => Promise.resolve(gone ? "no such app: tally" : app.say),
+    } as unknown as Response);
+  }
   if (!app.up) return Promise.reject(new TypeError(app.why));
   return Promise.resolve(
     new Response(JSON.stringify(answerFor(name, data)), {
@@ -106,6 +128,42 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 16; i++) await Promise.resolve();
 }
 
+/**
+ * A CLOCK THE TEST OWNS. The page's retry is a `setTimeout`, and a test that waited for real ones would be
+ * slower than the ladder and flakier than the thing it checks — so the page is handed these, and a test says
+ * when time passes. It is also what makes "NOTHING is scheduled" an assertion rather than a hope.
+ */
+function fakeClock() {
+  let now = 0;
+  let seq = 0;
+  const due = new Map<number, { at: number; fn: () => void }>();
+  return {
+    setTimeout: (fn: () => void, ms?: number): number => {
+      const id = ++seq;
+      due.set(id, { at: now + (ms ?? 0), fn });
+      return id;
+    },
+    clearTimeout: (id?: number): void => void due.delete(Number(id)),
+    /** How long the pending retry waits, in ms, or null when nothing is pending. */
+    nextIn: (): number | null => {
+      const all = [...due.values()];
+      if (all.length === 0) return null;
+      return Math.min(...all.map((t) => t.at)) - now;
+    },
+    /** TIME PASSES: every timer due within `ms` runs, in the order it was due. */
+    tick(ms: number): void {
+      now += ms;
+      const ready = [...due.entries()]
+        .filter(([, t]) => t.at <= now)
+        .sort((a, b) => a[1].at - b[1].at);
+      for (const [id, t] of ready) {
+        due.delete(id);
+        t.fn();
+      }
+    },
+  };
+}
+
 // ── the page, started against that app ────────────────────────────────────────────────────────────────
 async function runPage() {
   app.state = structuredClone(initial);
@@ -113,6 +171,8 @@ async function runPage() {
   app.decisions = 0;
   app.up = true;
   app.why = "the app did not answer";
+  app.status = 0;
+  app.say = "";
 
   const els = new Map<string, El>();
   const byId = (id: string): El => {
@@ -120,32 +180,47 @@ async function runPage() {
     return els.get(id) as El;
   };
   const docListeners: Record<string, () => void> = {};
+  // THE BODY'S CLASSES, KEPT: the page dims itself with `dead` when a request fails and takes it off when
+  // the app answers, and "is it drawn as a fault" is that one class rather than any sentence's wording.
+  const classes = new Set<string>();
   const document = {
     getElementById: byId,
-    body: { classList: { add: () => {}, remove: () => {} } },
+    body: {
+      classList: {
+        add: (name: string) => void classes.add(name),
+        remove: (name: string) => void classes.delete(name),
+      },
+    },
     addEventListener: (name: string, fn: () => void) => void (docListeners[name] = fn),
   };
   // The page's own inputs, as the HTML ships them: `to` defaults to 25, `why` to whatever is typed.
   byId("to").value = "25";
   byId("why").value = "the report has 23 rows";
 
+  const clock = fakeClock();
   const src = await Deno.readTextFile(new URL("app.js", LIB));
-  // THE THREE THINGS THE PAGE IS HANDED, and no more: its document, the ADDRESS it is served at (the
-  // one fact the page contract gives it — `location.pathname` IS the app's address), and `fetch`. A
-  // page that reaches for a socket, `history` or anything else throws here instead of on a phone.
-  new Function("document", "location", "fetch", src)(
+  // THE FIVE THINGS THE PAGE IS HANDED, and no more: its document, the ADDRESS it is served at (the one
+  // fact the page contract gives it — `location.pathname` IS the app's address), `fetch`, and the two
+  // timers its retry runs on (the test's clock, so "time passes" is something a test says). A page that
+  // reaches for a socket, `history` or anything else throws here instead of on a phone.
+  new Function("document", "location", "fetch", "setTimeout", "clearTimeout", src)(
     document,
     { pathname: "/a/w/app/tally/" },
     fakeFetch,
+    clock.setTimeout,
+    clock.clearTimeout,
   );
   await settle();
 
   return {
+    clock,
     count: () => byId("count").textContent,
     limit: () => byId("limit").textContent,
     /** THE VERDICT LINE — the whole subject of this file. */
     verdict: () => byId("verdict").textContent,
     note: () => byId("note").textContent,
+    /** Whether the page is drawn as a FAULT — the `dead` class on `<body>`, which dims it in the CSS. */
+    dead: () => classes.has("dead"),
     /** A person pressing ask (or any button). */
     button(id: string): void {
       byId(id).onclick?.();
@@ -272,6 +347,104 @@ Deno.test("the page: an illegal answer is the tool's error, and the page is not 
   assertEquals(p.note(), "", "the error is the AGENT's to read, not the page's");
 });
 
+// ── THE TWO WAYS A REQUEST FAILS, and the status code is the whole of the difference ─────────────────
+//
+// The page used to have ONE `catch`: it said "the app's channel is down (404)" and retried nothing. That
+// reported an app loomd has no registration for as a channel that would come back, and left a 503 — the
+// app is there and nobody answered — waiting for a person to press something. Two facts, two sentences,
+// and only one of them is worth asking again (card t20261024-125917-c0de, SKILL.md rule 5).
+Deno.test("the page: a 404 is the app being OVER — said once, and nothing is asked of it again", async () => {
+  const p = await runPage();
+  assertEquals(
+    p.count(),
+    "0",
+    "the opening read answered, so there is something on the page to keep",
+  );
+
+  // THE APP IS STOPPED (`stopWorker`, a crash, the session ending): loomd holds no registration, so the next
+  // request is answered `404 no such app` — and that failing request is the ONLY way a page with no socket
+  // ever hears of it. A click is one way to ask.
+  app.status = 404;
+  p.button("up");
+  await settle();
+
+  // MUTANT: the single `catch` this page used to have — "the app's channel is down (404). Reload once it is
+  // running again." — which reports an app that is GONE as a channel that will come back.
+  assertStringIncludes(p.note(), "the app is over");
+  assertStringIncludes(
+    p.note(),
+    "start it again and reload this page",
+    "and names the ONE move that helps",
+  );
+  assert(
+    !p.note().includes("channel is down"),
+    "a 404 is not a channel: the app is not there at all",
+  );
+  assertEquals(
+    p.dead(),
+    true,
+    "it is drawn as a fault: the page dims and stops pretending to be usable",
+  );
+  assertEquals(
+    p.clock.nextIn(),
+    null,
+    "an app that is over is not a channel to retry: nothing is scheduled",
+  );
+
+  // AND IT STOPS ASKING: a terminal state that kept re-asking would hammer a route that answers 404 for ever.
+  // MUTANT: a retry that fires anyway, from the catch or from a "changed".
+  const asked = p.askedFor().length;
+  await p.changed();
+  p.clock.tick(15000);
+  await settle();
+  assertEquals(p.askedFor().length, asked, "nothing is asked of an app that is over");
+  assertEquals(p.count(), "0", "and the state it last read stays readable under the sentence");
+});
+
+Deno.test("the page: a 503 is a channel NOT UP YET — loomd's words, a retry it owns, and the retry re-reads", async () => {
+  const p = await runPage();
+  app.status = 503;
+  app.say = "no player is connected to this app";
+  await p.changed();
+  await settle();
+
+  // LOOMD'S REASON IS PASSED THROUGH rather than replaced by this page's guess: it names the actual cause,
+  // and "the app did not answer" does not. MUTANT: a catch that says "channel down" over every failure.
+  assertStringIncludes(p.note(), "(no player is connected to this app)");
+  assertStringIncludes(p.note(), "the app is not answering", "a 503 is the RETRYABLE half");
+  assertStringIncludes(
+    p.note(),
+    "retrying in 1s",
+    "and the sentence says WHEN, so a person need not guess",
+  );
+  assertEquals(p.dead(), true, "it is a fault while it lasts, and the page says so");
+  // AND THE RETRY IS ALREADY WAITING, with nobody pressing anything. MUTANT: the bug this test is for — a
+  // page that reports a 503 and then does nothing, which leaves an app that is merely not up yet looking
+  // exactly like one that is over.
+  assertEquals(p.clock.nextIn(), 1000);
+
+  // TIME PASSES AND THE RETRY ASKS AGAIN — and what it asks is `hello`, a RE-READ, not the click that
+  // failed: the state is the truth and one read carries all of it. It is answered with the same 503 here,
+  // so this also pins the LADDER: the second failure waits twice as long, so a page cannot hammer loomd
+  // into somebody else's outage.
+  p.clock.tick(1000);
+  await settle();
+  assertEquals(p.askedFor().at(-1), "hello", "the retry re-reads the app");
+  assertEquals(p.clock.nextIn(), 2000, "and the ladder backs off: the next wait is twice as long");
+
+  // THE APP COMES UP: the retry is what finds out, and any answer takes the fault off the page — the class,
+  // the sentence, and the ladder with them.
+  app.status = 0;
+  app.say = "";
+  p.clock.tick(2000);
+  await settle();
+  assertEquals(p.askedFor().at(-1), "hello", "the second retry re-reads too");
+  assertEquals(p.note(), "", "an app that answers is silent: the fault is off the page");
+  assertEquals(p.dead(), false);
+  assertEquals(p.clock.nextIn(), null, "and nothing is left waiting");
+  assertEquals(p.count(), "0", "the state the retry read is what is drawn");
+});
+
 Deno.test("the example and its SKILL state the rule once: a decision is a tool with a reply, never a pushed frame", async () => {
   // THE PAGE: no arm keyed on a decision's name — that name is delivered to nobody, so an arm for it
   // could not run, and carrying one is how an example teaches the push by accident.
@@ -294,5 +467,34 @@ Deno.test("the example and its SKILL state the rule once: a decision is a tool w
   assert(
     !skill.includes("raise_granted"),
     "the pushed decision's name is still taught somewhere in the SKILL",
+  );
+});
+
+Deno.test("the SKILL's page contract is claimed STRONG, and this page is what makes the claim true", async () => {
+  // TWO CLAIMS WERE SOFTENED because this page could not back them (card t20261024-125917-c0de): "both
+  // examples beside this file obey all of them" became "the board obeys them, the tally does not branch on
+  // the status", and "each of the three shipped pages has a test per status" became "three of the four, the
+  // tally is the one without". They are pinned HERE, beside the behaviour that makes them true, so the SKILL
+  // cannot quietly go back to describing this page as the exception. MUTANT: the claim left soft.
+  const skill = await Deno.readTextFile(new URL("../SKILL.md", LIB));
+  assert(
+    skill.includes("Both examples beside this file obey all"),
+    "the SKILL must say both examples obey every rule of the page contract",
+  );
+  assert(
+    skill.includes("EACH of the four shipped pages has"),
+    "and that every one of the FOUR shipped pages has a test per status",
+  );
+  assert(
+    skill.includes("`tests/app_tally_page_test.ts`"),
+    "this file is one of them: the tally is held to the same per-status test as the other three",
+  );
+  assert(
+    !skill.includes("404/503 split"),
+    "the tally is still named as the exception to the 404/503 split",
+  );
+  assert(
+    !skill.includes("the tally is the"),
+    "and it is still called the page without the per-status test",
   );
 });
