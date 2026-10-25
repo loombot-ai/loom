@@ -341,10 +341,14 @@ Deno.test("board rules: a SELECTION is state — `ready` hands it back, and that
     assertEquals(remember(first.id, pointed, dir).showing, first.id);
     assertEquals(remember(null, pointed, dir).showing, null, "back to the list is a choice too");
     // ...AND THE RULE THAT FOLDS IT SENDS NOTHING, which is a DECISION and not an omission
-    // (t20261009-193432-d5f1): `app_mcp.ts` delivers a rule's actions to EVERY browser, so an action
-    // here would move a second tab — or another device — to the task a reader in THIS page clicked. A
-    // click is that reader's; `state` is what every page syncs to. Adding `actions` to this answer is the
-    // flip, and this assertion is what would go red; the argument is in rules.ts and SKILL.md.
+    // (t20261009-193432-d5f1). THIS COMMENT USED TO GIVE THE WRONG REASON — "`app_mcp.ts` delivers a
+    // rule's actions to EVERY browser, so an action here would move a second tab", with the flip offered
+    // as the alternative. Since the reply/push split a rule's frame is an ANSWER: written inside
+    // `onFrame`, it carries the asking request's `reply` id and reaches ONLY the page that asked. So
+    // `actions` here would reach this page, which has already moved, and nobody else — the flip is not
+    // available, rather than merely unwanted. What keeps a click local is that the rule writes NO FRAME
+    // AT ALL, which is what this assertion pins; the two kinds of frame are stated once, in rules.ts
+    // above `event()`.
     // (IT NAMES THE TWO PARTS THAT MOVED, which is the other half of the same answer: `shown` and the card
     // that travels with it — card t20261024-061052-2740.)
     assertEquals(event("showing", { id: own }, pointed), {

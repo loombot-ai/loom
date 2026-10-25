@@ -295,7 +295,7 @@ Deno.test("task board: the module exports SIX verbs and no seventh", async () =>
   // or was stopped said it was being worked on for ever, and the workaround - move it to another state
   // and back - reorders the notes. A claim with no exit is not a claim, it is a lock nobody holds the key
   // to. This assertion still earns its place: a seventh verb should be a deliberate decision, not drift.
-  // `readBoard` IS NOT A VERB. The five verbs are async, and a RULES MODULE cannot await one:
+  // `readBoard` IS NOT A VERB. The six verbs are async, and a RULES MODULE cannot await one:
   // `app_mcp.ts` calls `rules.event(...)` without an await, so an app whose rules READ a board would
   // otherwise have to reimplement the record grammar — which is the second parser this module exists
   // to prevent. It writes nothing and decides nothing, and `spec` does not document it.
