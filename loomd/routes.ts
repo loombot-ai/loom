@@ -2344,44 +2344,66 @@ export function serveRegistry(
       // THE SESSION'S PROVIDER's limits, the ones `imageBlock` enforces at the send — so this refusal and that
       // one are one number (`Provider.attachmentLimits`). From the provider, not the root: the provider
       // exists from `Session.open`, so a paste before the root does is held to the same limits.
-      const limits = session.attachmentLimits;
-      // Refused BEFORE the body is read when the browser says how big it is, so a huge drop is not buffered.
-      if (declared > uploadCap(limits)) {
-        await req.body?.cancel();
-        return Response.json({ ok: false, error: tooBig(label, declared, limits) }, {
-          status: 413,
-        });
-      }
-      // AND COUNTED WHILE IT IS READ, for the body that says nothing: a chunked upload has no
-      // content-length, `declared` is 0 and the check above passes it. It was read whole with
-      // `arrayBuffer()` and refused only after — measured, a 200 MiB chunked POST was buffered in full to be
-      // told it was over 4.5 MB. Now the read stops at the first byte past the cap.
-      const cap = uploadCap(limits);
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      const reader = req.body?.getReader();
-      for (;;) {
-        const got = reader ? await reader.read() : { done: true as const, value: undefined };
-        if (got.done) break;
-        total += got.value.byteLength;
-        if (total > cap) {
-          await reader?.cancel();
-          return Response.json({ ok: false, error: tooBig(label, total, limits, true) }, {
+      try {
+        const limits = session.attachmentLimits;
+        // Refused BEFORE the body is read when the browser says how big it is, so a huge drop is not buffered.
+        if (declared > uploadCap(limits)) {
+          await req.body?.cancel();
+          return Response.json({ ok: false, error: tooBig(label, declared, limits) }, {
             status: 413,
           });
         }
-        chunks.push(got.value);
+        // AND COUNTED WHILE IT IS READ, for the body that says nothing: a chunked upload has no
+        // content-length, `declared` is 0 and the check above passes it. It was read whole with
+        // `arrayBuffer()` and refused only after — measured, a 200 MiB chunked POST was buffered in full to be
+        // told it was over 4.5 MB. Now the read stops at the first byte past the cap.
+        const cap = uploadCap(limits);
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        const reader = req.body?.getReader();
+        for (;;) {
+          const got = reader ? await reader.read() : { done: true as const, value: undefined };
+          if (got.done) break;
+          total += got.value.byteLength;
+          if (total > cap) {
+            await reader?.cancel();
+            return Response.json({ ok: false, error: tooBig(label, total, limits, true) }, {
+              status: 413,
+            });
+          }
+          chunks.push(got.value);
+        }
+        const bytes = new Uint8Array(total);
+        let at = 0;
+        for (const c of chunks) {
+          bytes.set(c, at);
+          at += c.byteLength;
+        }
+        const r = saveUpload(session.runDir, bytes, name, limits);
+        return Response.json(r, {
+          status: r.ok ? 200 : r.error.includes(" takes at most ") ? 413 : 415,
+        });
+      } catch (e) {
+        // **THE MACHINE'S OWN PLUMBING CAN FAIL, AND THAT IS A REFUSAL LIKE ANY OTHER** (2026-10-25, card
+        // t20261025-064420-a7dd). `saveUpload` writes under the run, and a run dir that cannot take a file —
+        // the disk full, a permission, an obstruction — used to throw PAST this route, and the server's
+        // default 500 answered in text. The page read no JSON in it and said the one sentence its fallback
+        // has, "the machine would not take <file>" — no reason, about a refusal the machine never worded.
+        // Now every throw here is the machine's own JSON refusal, with the reason word the composer quotes;
+        // measured against a real loomd, the same failure that answered `Internal Server Error` answers this.
+        try {
+          await req.body?.cancel();
+        } catch { /* the body is not ours to cancel any more */ }
+        return Response.json(
+          {
+            ok: false,
+            error: `${label} was not attached: the machine could not store it — ${
+              e instanceof Error ? e.message : String(e)
+            } (why=upload-store)`,
+          },
+          { status: 500 },
+        );
       }
-      const bytes = new Uint8Array(total);
-      let at = 0;
-      for (const c of chunks) {
-        bytes.set(c, at);
-        at += c.byteLength;
-      }
-      const r = saveUpload(session.runDir, bytes, name, limits);
-      return Response.json(r, {
-        status: r.ok ? 200 : r.error.includes(" takes at most ") ? 413 : 415,
-      });
     }
     // A staged paste's bytes, for the chip's thumbnail — which is how a chip restored from a draft after a
     // reload draws its picture without the draft holding any bytes. Images only, by sniff; only an id

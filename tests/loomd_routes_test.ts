@@ -1117,6 +1117,50 @@ Deno.test("routes: GET /a/<id>/shown/<name> serves a reply's snapshot to the coo
   });
 });
 
+/**
+ * **AN UPLOAD THE MACHINE CANNOT STORE IS A REFUSAL WITH A REASON, NOT A BARE 500** (2026-10-25, card
+ * t20261025-064420-a7dd). A run dir that cannot take the staged file threw PAST this route, and the
+ * server's default 500 answered in text; the page read no JSON in it and could only say "the machine
+ * would not take <file>" — no reason, about a refusal the machine never worded. Measured against a real
+ * loomd with a file standing where `<run>/uploads` would be: 500, body `Internal Server Error`, content
+ * type none.
+ *
+ * MUTANT: the try/catch removed from the upload route — this answers 500 with a body no JSON parser takes.
+ */
+Deno.test("routes: an upload the machine cannot store is the machine's own JSON refusal, with the reason word", async () => {
+  await withServer(async (c) => {
+    const made = c.reg.create();
+    if (!made.ok) throw new Error(made.reason);
+    const id = made.sess.id;
+    const agent = await c.reg.open(id);
+    // THE WRITE FAILING: a regular file stands where <run>/uploads would be, so `saveUpload`'s
+    // mkdirSync throws before the write is even attempted.
+    await Deno.remove(join(agent.runDir, "uploads"), { recursive: true }).catch(() => {});
+    await Deno.writeTextFile(join(agent.runDir, "uploads"), "not a directory");
+    try {
+      const r = await fetch(`http://${c.base}/a/${id}/upload`, {
+        method: "POST",
+        headers: { ...HEAD, "x-loom-name": encodeURIComponent("image.png") },
+        body: PNG,
+      });
+      assertEquals(r.status, 500);
+      const j = await r.json();
+      assertEquals(j.ok, false);
+      assertStringIncludes(j.error, "image.png was not attached: the machine could not store it");
+      assertStringIncludes(j.error, "(why=upload-store)");
+    } finally {
+      await Deno.remove(join(agent.runDir, "uploads"));
+    }
+    // AND THE ROUTE TAKES THE FILE once the obstruction is gone — the catch swallowed nothing else.
+    const good = await fetch(`http://${c.base}/a/${id}/upload`, {
+      method: "POST",
+      headers: { ...HEAD, "x-loom-name": encodeURIComponent("image.png") },
+      body: PNG,
+    });
+    assertEquals(good.status, 200, await good.text());
+  });
+});
+
 /** A real 1x1 PNG: the upload route and `imageBlock` both decide by these BYTES, so a fake header would do, but a real one is what a browser pastes. */
 const PNG = Uint8Array.from(
   atob(
