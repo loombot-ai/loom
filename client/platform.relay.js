@@ -394,6 +394,16 @@ export function renewing() {
   return false;
 }
 
+/**
+ * THE SENTENCE A REFUSED DIAL ENDS WITH, WRITTEN ONCE (card t20261024-185833-2804, reopened 2026-10-25).
+ *
+ * `renew()`'s "nothing to renew" answer carries it, and the handshake deadline's exhausted window ends at
+ * it (`handshakeExpired` below) - one string, one place, so the two paths a person can land on after the
+ * relay refused a dial say the same words. `tests/client_redial_test.ts` counts the literal in this file;
+ * a second copy here would be two places for the words to drift.
+ */
+const REFUSED_SENTENCE = "the relay refused this page; reload to rejoin the session";
+
 export async function renew() {
   const device = deviceHeld();
   const held = device ? readCredential(safeStore(), device) : null;
@@ -418,7 +428,7 @@ export async function renew() {
     // this same string, unchanged, in one place (fc1d22e).
     return {
       ok: false,
-      why: "the relay refused this page; reload to rejoin the session",
+      why: REFUSED_SENTENCE,
       nothingToRenew: true,
     };
   }
@@ -777,6 +787,75 @@ export function absentStep(grace, status, now) {
 }
 
 /**
+ * HOW LONG A DIAL IS GIVEN TO REACH `ready` BEFORE IT IS TREATED AS REFUSED (card t20261025-052106-b591).
+ *
+ * EVERY OTHER FAILURE HAS A PATH: a refused dial gets the bounded redial and then the sentence (2804), a
+ * no-machine answer gets the grace window, the sentence and a press (934f). But a handshake that NEITHER
+ * COMPLETES NOR FAILS had no clock at all - and it is a real state on this stack, not a theory: the relay
+ * admits the page's socket BEFORE loomd's hello (the `handshaking` phase the no-machine lane measured),
+ * and the relay is a Durable Object that can be evicted, restarted by a deploy, or slow to wake, any of
+ * which leaves a handshake hanging rather than refused. The page waited for a `ready` that never came, the
+ * row sat at `connecting…`, and only a reload recovered it (Xiaohu, 2026-10-25, from the phone).
+ *
+ * TEN SECONDS, AND WHY THAT NUMBER: longer than the six seconds the redial window spends (REDIAL_* above),
+ * so a dial inside a window is concluded by the window's own patience long before this fires, and shorter
+ * than a person's patience - about how long a row may say `connecting…` before the page owes either a
+ * link or a sentence.
+ *
+ * THE CLOCK IS CANCELLED ON READY, ON CLOSE AND ON STOP - the three ways a dial ends that are not this
+ * failure - and each arrives as a phase on a status: `ready` is the arrival, `waiting` is a close (the
+ * peer's own backoff owns the retry, and the page arms again for the dial it makes next), `stopped` is a
+ * stop. WHAT THE EXPIRY MEANS is `handshakeFireAct` below; the status cannot say, because it cannot see
+ * `ready` any better than the clock could.
+ */
+export const HANDSHAKE_DEADLINE_MS = 10000;
+
+/**
+ * WHAT ONE STATUS TELLS THE HANDSHAKE DEADLINE, AS DATA - the shape `absentStep` above answers in, for the
+ * same reason: this page only ever runs in a browser, so a decision left in a status callback is a decision
+ * nothing can hold still.
+ *
+ *   "arm"     a dial is in flight (`dialing` or `handshaking`) and no clock is running: start one. THE
+ *             STATUS ARMS, and not only `startRemote`, because a dial the page did not make is still a
+ *             dial: the peer redials on its own after a close, and each of its dials is owed the same clock.
+ *   "wait"    a clock is running and the dial has not run it out - or there is nothing in flight to time.
+ *   "cancel"  the dial ended one of the three ways that are not this failure: give the clock back.
+ *   "fire"    the clock ran out on a dial still in flight: the deadline has expired.
+ */
+export function handshakeStep(since, status, now) {
+  const phase = status && typeof status.phase === "string" ? status.phase : "";
+  if (
+    phase === "ready" || phase === "waiting" || phase === "stopped" ||
+    phase === "offline"
+  ) {
+    return { since: null, act: since === null ? "wait" : "cancel" };
+  }
+  if (phase !== "dialing" && phase !== "handshaking") {
+    return { since: since, act: "wait" };
+  }
+  if (since === null) return { since: now, act: "arm" };
+  if (now - since >= HANDSHAKE_DEADLINE_MS) return { since: null, act: "fire" };
+  return { since: since, act: "wait" };
+}
+
+/**
+ * WHAT AN EXPIRED DEADLINE MEANS, AS DATA - the two guards that keep a clock from refusing a dial that does
+ * not deserve it, decided where a test can drive them.
+ *
+ *   ready  THE DIAL MADE IT while the clock ran out. A clock that refused one would close a working link and
+ *          redial over a page that was up - the mutant `tests/client_handshake_deadline_test.ts` breaks
+ *          this file with, and the reason the fire asks `ready` again instead of trusting the timer.
+ *   said   THE PAGE HAS ALREADY SAID ITS PIECE: a sentence is on the screen and the client behind it was
+ *          stopped when it was drawn (`stayActs`). A deadline that opened a second window behind a
+ *          sentence would end in a second one.
+ */
+export function handshakeFireAct(ready, said) {
+  if (ready) return "none";
+  if (said) return "none";
+  return "refused";
+}
+
+/**
  * WHICH ANSWERS ARE THE ACCOUNT SAYING NO - the account answered, and the answer was a refusal rather than a
  * dropped network or a 500.
  *
@@ -1106,6 +1185,75 @@ function answerRefusal(failure) {
   );
 }
 
+// THE HANDSHAKE DEADLINE'S OWN STATE, and the probe's counters beside it. `handshakeSince` is the clock
+// the status handler reads and writes through `handshakeStep`; the counters are CUMULATIVE and live here
+// rather than only on `globalThis.__dial` because that object is REWRITTEN by every `startRemote()` -
+// the same reason `redialsTried` above lives outside it.
+let handshakeTimer = null;
+let handshakeSince = null;
+let handshakesTimed = 0;
+let handshakesExpired = 0;
+let handshakesExpiredAt = 0;
+
+/** The deadline, where a person on the live page can read it: how many clocks started, how many ran out. */
+function probeHandshake() {
+  try {
+    globalThis.__dial.deadline = {
+      started: handshakesTimed,
+      expired: handshakesExpired,
+      expiredAt: handshakesExpiredAt,
+      since: handshakeSince,
+    };
+  } catch {
+    /* probe only: a page with no `__dial` is a page with no probe, not a page that must fail */
+  }
+}
+
+/**
+ * ONE CLOCK, FOR THE DIAL NOW IN FLIGHT. A second arm replaces the first - the redial window's dials chain
+ * arms, and a timer left pending behind a newer one would fire on a dial that is no longer the current one.
+ */
+function armHandshake() {
+  if (handshakeTimer !== null) clearTimeout(handshakeTimer);
+  handshakeSince = Date.now();
+  handshakesTimed += 1;
+  // A REAL TIMER, and not a field the status poll reads late: the ticker that delivers statuses dies with
+  // the client it ticks (`tick` below), and a deadline that depended on it could hang with the handshake
+  // it was timing.
+  handshakeTimer = setTimeout(handshakeExpired, HANDSHAKE_DEADLINE_MS);
+  probeHandshake();
+}
+
+/** THE CLOCK IS GIVEN BACK - on ready, on close, on stop - and the timer with it, so nothing fires later. */
+function cancelHandshake() {
+  if (handshakeTimer !== null) clearTimeout(handshakeTimer);
+  handshakeTimer = null;
+  handshakeSince = null;
+  probeHandshake();
+}
+
+/**
+ * THE DEADLINE RAN OUT ON A DIAL THAT NEVER REACHED `ready`: treat it as refused (card t20261025-052106-b591).
+ *
+ * The clock is spent FIRST, so whichever of the two paths got here (this timer, or the status handler reading
+ * the same fact a second later) leaves nothing pending behind a dial that is no longer the current one. Then
+ * the fire decision's two guards, and then THE EXISTING REFUSAL PATH: the hung socket is closed - the same
+ * act the redial window's own dial does - and `redialRefused` runs, three fresh dials and then the
+ * sentence ONCE, the same words a refused dial ends with. NOTHING HERE SAYS ANYTHING ITSELF: a sentence
+ * without the redial having run is the mutant this order exists to refuse.
+ */
+function handshakeExpired() {
+  cancelHandshake();
+  if (
+    handshakeFireAct(client !== null && client.ready === true, saidWhy) === "none"
+  ) return;
+  handshakesExpired += 1;
+  handshakesExpiredAt = Date.now();
+  probeHandshake();
+  dropRefusedClient();
+  redialRefused({ ok: false, why: REFUSED_SENTENCE });
+}
+
 /**
  * THE PAGE'S OWN TWO ACTS FOR A SENTENCE IT STAYS TO SHOW, IN ONE PLACE BECAUSE THREE PATHS NOW OWE THEM.
  *
@@ -1284,6 +1432,17 @@ export function startRemote() {
         grace = step.grace;
         if (step.act === "again") readAgain();
         else if (step.act === "say") sayAbsent(status);
+        // ============ A HANDSHAKE THAT NEITHER COMPLETES NOR FAILS GETS A CLOCK ============
+        //
+        // Asked on EVERY status, beside `absentStep`, because two clocks watch one stream for two
+        // failures: the grace window believes an ANSWER (there is no machine), this one believes the ABSENCE
+        // of one - a dial in flight that never arrives and never refuses. `handshakeStep` is the whole
+        // decision; this is where its four acts are carried out, and none of them navigates.
+        const clock = handshakeStep(handshakeSince, status, Date.now());
+        handshakeSince = clock.since;
+        if (clock.act === "arm") armHandshake();
+        else if (clock.act === "cancel") cancelHandshake();
+        else if (clock.act === "fire") handshakeExpired();
         if (status && status.phase === "ready") {
           saidWhy = false;
           announce({ ok: true });
@@ -1377,6 +1536,10 @@ export function startRemote() {
       globalThis.__dial.connected = true;
     } catch { /* probe only */ }
     client.connect();
+    // THE DIAL'S OWN CLOCK, ARMED AT THE DIAL rather than at the first status a second later: every
+    // dial this page makes is owed the deadline, and this is where a dial begins. (`handshakeStep`
+    // arms the peer's own dials, which never pass through here.)
+    armHandshake();
     if (!tickerOn) {
       tickerOn = true;
       setTimeout(tick, TICK_MS);
@@ -1394,8 +1557,11 @@ export function startRemote() {
 }
 
 function tick() {
-  if (client === null) return;
-  client.tick();
+  // THE CHAIN DOES NOT DIE WITH A NULL CLIENT (card t20261025-052106-b591). Between the deadline's
+  // drop of a hung socket and the redial window's first dial there is a macrotask with no client at all,
+  // and a tick that landed in it would end the chain for good - no statuses, no heartbeat, a page that
+  // looks alive and is not. A tick with no client is a no-op, and the chain outlives it.
+  if (client !== null) client.tick();
   setTimeout(tick, TICK_MS);
 }
 
