@@ -187,13 +187,6 @@ img { max-width:100%; border:1px solid var(--img-line); border-radius:4px; displ
 .machine img.thumb { max-width:160px; max-height:120px; cursor:zoom-in }
 .machine img.thumb.open { max-width:100%; max-height:none; cursor:zoom-out }
 #bar { position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid var(--line); padding:var(--sp-3) }
-/* THE BAR RIDES THE VISIBLE BOTTOM (2026-10-25, experiment for card fac6). The probe proved the technique on
-   Xiaohu's phone: with the keyboard up this iOS keeps the LAYOUT viewport at the keyboard top while innerHeight
-   reports the VISUAL viewport's height, so a bar in flow sat offsetTop px above the keys over bare canvas. Fixed
-   at the layout bottom, translated by visualViewport.offsetTop (client/panel.js syncBarSpace), it sits on the
-   keys' edge in both states. The log's paddingBottom (bar + 24) was already the reservation an overlay needs;
-   the background is here because content now scrolls under this element instead of stopping above it. */
-#bar { position:fixed; left:0; right:0; bottom:0; background:var(--bg) }
 #row { max-width:var(--lane); margin:0 auto; display:flex; gap:var(--sp-2); align-items:flex-end }
 /* THE FORM AROUND THE COMPOSER is the autofill suppression (web_page_html.ts, second rung, 2026-10-24), and it
    took the textarea's seat in the flex row above: a form is a flex item like any other, it shrink-wrapped, and
