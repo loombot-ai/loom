@@ -932,6 +932,70 @@ Deno.test("web: the count cap is refused at the paste, the machine's refusal at 
   assertEquals(JSON.parse(p.sent.at(-1)!).uploads, ids, "the same ids go in the frame");
 });
 
+/**
+ * **A REFUSAL WITH NO REASON WORD IS THE BUG THIS CARD IS ABOUT** (2026-10-25, card
+ * t20261025-064420-a7dd). Xiaohu's composer said "not sent: the machine would not take image.png" — the
+ * one sentence in the upload path with nothing in it the page could quote as a reason, reached whenever
+ * the upload's answer is not a JSON refusal: the machine's route throwing (a bare 500 in text, measured
+ * against a real loomd), an edge's error page, an older machine's text 404. The fallback now says what is
+ * known and names its branch; a link that fails names itself; and the chip stays either way, with its ×
+ * and its bytes, because the next press is the retry.
+ *
+ * MUTANTS, each measured failing here: the fallback sentence without "(why=" — the reason word gone;
+ * `forgetBytes` in the upload's catch — the picture's bytes gone with the failed send.
+ */
+Deno.test("web: an upload answer this page cannot read, and one that never arrives, are refused WITH a reason and the chip stays", async () => {
+  // THE ANSWER THAT IS NOT A REFUSAL THIS PAGE CAN READ: the shape a bare 500 or an edge's 502 page takes.
+  {
+    const p = runPage({
+      store: new Map<string, string>(),
+      here: "w",
+      uploadText: "<html>502 Bad Gateway</html>",
+      uploadStatus: 502,
+    });
+    p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+    pasteFiles(p.nodes, ["image.png"]);
+    await settled();
+    p.nodes.in.value = "look at this";
+    press(p.nodes, "Enter");
+    await settled();
+    assertStringIncludes(
+      p.nodes.composermsg.textContent,
+      "image.png did not get a readable answer from the machine",
+    );
+    assertStringIncludes(p.nodes.composermsg.textContent, "(why=upload-answer)");
+    assertEquals(p.nodes.chips.children.length, 1, "the chip stays: the next press is the retry");
+    assertEquals(p.bytes.size, 1, "and its bytes are still here");
+    // AND THE × STILL WORKS: a person who gives up removes the chip, bytes and all.
+    const x = p.nodes.chips.children[0].children.at(-1) as unknown as { onclick: () => void };
+    x.onclick();
+    await settled();
+    assertEquals(p.nodes.chips.children.length, 0);
+    assertEquals(p.bytes.size, 0, "a removed chip takes its bytes with it");
+  }
+  // THE LINK FAILING: the fetch itself throws, and the refusal names the attachment and the branch
+  // instead of leaving the browser's "Failed to fetch" to stand alone.
+  {
+    const p = runPage({
+      store: new Map<string, string>(),
+      here: "w",
+      uploadThrows: () => "Failed to fetch",
+    });
+    p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+    pasteFiles(p.nodes, ["image.png"]);
+    await settled();
+    p.nodes.in.value = "look at this";
+    press(p.nodes, "Enter");
+    await settled();
+    assertStringIncludes(
+      p.nodes.composermsg.textContent,
+      "image.png did not reach the machine -- Failed to fetch",
+    );
+    assertStringIncludes(p.nodes.composermsg.textContent, "(why=upload-link)");
+    assertEquals(p.nodes.chips.children.length, 1, "the chip stays here too");
+  }
+});
+
 Deno.test("web: a refused send WITHOUT attachments brings back its words and no earlier message's chips", async () => {
   // A send that cannot reach the agent now comes back as `refused` whatever stopped it (routes.ts), not
   // only for pasted files. The page restored chips from `lastSent`, which only a send WITH chips set - so

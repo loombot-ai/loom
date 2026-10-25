@@ -460,6 +460,14 @@ export function runPage(
     /** What POST /a/<id>/upload answers for a PICTURE ON ITS WAY OUT -- at the send, since 2026-10-22 -- and
      * refused with any other cause: the composer says the machine's own sentence. The default is a chip. */
     upload?: (name: string, n: number) => Record<string, unknown>;
+    /** THE UPLOAD ANSWERED NOTHING (card t20261025-064420-a7dd): the fetch itself rejects with this
+     * message, which is the link failing and not the machine refusing. */
+    uploadThrows?: (name: string, n: number) => string | undefined;
+    /** THE UPLOAD'S ANSWER IS NOT JSON (a bare 500 the route did not word, an edge's error page, an older
+     * machine's text 404): `json()` rejects, which is the shape the page's answer-reader falls back on. */
+    uploadText?: string;
+    /** The status the non-JSON answer carries, when 500 is not the story (an edge's 502, say). */
+    uploadStatus?: number;
     /**
      * THE DRAFT'S BYTES (IndexedDB), keeping what the page put there across loads the way `store` keeps
      * localStorage: a chip is a `Blob` under a key this page minted, and a reload is only worth testing if it
@@ -957,6 +965,18 @@ export function runPage(
       const name = decodeURIComponent(init.headers?.["x-loom-name"] ?? "");
       uploads.push(name);
       const n = uploads.length;
+      // THE LINK FAILING (card t20261025-064420-a7dd): no answer at all, which the page must say with its
+      // own reason word rather than leave to the browser's "Failed to fetch".
+      const thrown = opts.uploadThrows?.(name, n);
+      if (thrown) return Promise.reject(new TypeError(thrown));
+      // AND THE ANSWER NOT BEING A REFUSAL THIS PAGE CAN READ: a bare 500 in text, an edge's error page,
+      // an older machine's 404. `json()` is what the page tries first, so the rig refuses it the same way.
+      if (opts.uploadText !== undefined) {
+        return Promise.resolve({
+          status: opts.uploadStatus ?? 500,
+          json: () => Promise.reject(new SyntaxError("Unexpected token in JSON")),
+        });
+      }
       return Promise.resolve({
         json: () =>
           Promise.resolve(

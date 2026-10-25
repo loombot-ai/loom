@@ -1842,14 +1842,27 @@ async function uploadChips(list, to) {
     // machine's picker the mount is `""`, which builds `/upload`. `platform.sessionAddress` is the one
     // spelling of a session that each home maps to its own path (`/a/<id>` on the machine, `/s/<id>` at the
     // edge, where `machinePath` turns it back into `/a/<id>` inside the tunnel).
-    var r = await platform.machineFetch(
-      to ? platform.sessionAddress(to) + "/upload" : uploadUrl(),
-      {
-        method: "POST",
-        body: c.blob,
-        headers: { "x-loom-name": encodeURIComponent(c.name) },
-      },
-    );
+    var r;
+    try {
+      r = await platform.machineFetch(
+        to ? platform.sessionAddress(to) + "/upload" : uploadUrl(),
+        {
+          method: "POST",
+          body: c.blob,
+          headers: { "x-loom-name": encodeURIComponent(c.name) },
+        },
+      );
+    } catch (e) {
+      // **THE FILE THAT NEVER REACHED THE MACHINE IS SAID SO** (2026-10-25, card t20261025-064420-a7dd).
+      // A fetch that threw surfaced the browser's own words ("Failed to fetch") as the whole refusal --
+      // true, and nameless: nothing said WHICH attachment, or that this is the link and not the machine's
+      // verdict on the file. The reason word is the dial work's discipline: a code a person can paste back
+      // to us that names the branch it came from.
+      throw new Error(
+        c.name + " did not reach the machine -- " + (e && e.message ? e.message : e) +
+          " (why=upload-link)",
+      );
+    }
     var j = null;
     try {
       j = await r.json();
@@ -1857,7 +1870,16 @@ async function uploadChips(list, to) {
       j = null;
     }
     if (!j || j.ok !== true) {
-      throw new Error((j && j.error) || ("the machine would not take " + c.name));
+      // THE MACHINE'S REFUSAL IS THE SENTENCE, when it is one this page can read. When it is NOT -- a 500
+      // the route did not word, an edge's error page, an older machine's text 404 -- this page used to say
+      // "the machine would not take <file>", which reads as a verdict on a file the machine may never have
+      // refused. What is KNOWN is that the exchange failed and the message did not go: say that, name the
+      // branch, and leave the chip where it is for the next press.
+      throw new Error(
+        (j && j.error) ||
+          (c.name +
+            " did not get a readable answer from the machine -- press send again (why=upload-answer)"),
+      );
     }
     c.id = j.id;
     if (j.kind) c.kind = j.kind;
