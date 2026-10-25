@@ -4651,9 +4651,32 @@ function barHidden() {
 export function syncBarSpace() {
   if (!bar || !log.style || barHidden()) return;
   log.style.paddingBottom = (bar.offsetHeight + 24) + "px";
-  if (atBottom) {
+  // AND THE BOTTOM-FOLLOW STANDS DOWN WHILE THE KEYS ARE UP (2026-10-25, card fac6's fifth experiment, and
+  // it is Xiaohu's own observation that made it obvious): the gap appears ONLY when he types at the BOTTOM
+  // of the transcript, and is GONE after scrolling up - because scrolled up `atBottom` is false and this
+  // line does not run. Scrolling to `scrollHeight` at the moment the keyboard opens sends the document's end
+  // to a place iOS then pans past, and the canvas beyond is the gap. With the keys up the composer is
+  // already the document's last element and iOS keeps the caret visible by itself: nothing here needs to
+  // scroll, so nothing does. The resting height is what tells the keys from a desktop focus - on this iOS
+  // innerHeight and visualViewport.height agree with each other, so only a remembered keyboard-down height
+  // can tell them apart.
+  if (atBottom && !keysAreUp()) {
     readerScrollTo(readerHeight());
   }
+}
+/**
+ * ARE THE ON-SCREEN KEYS UP? A remembered height, because this iOS reports the SAME innerHeight and
+ * visualViewport.height with and without them (measured: 343 == 343 with the keyboard, 713 without) - so the
+ * only honest signal is a drop against a height the page recorded while they were down. 100px, because a
+ * browser chrome change moves it by tens and a keyboard by hundreds.
+ */
+var restingHeight = 0;
+function keysAreUp() {
+  if (typeof innerHeight === "number" && innerHeight > 0) {
+    if (!restingHeight || innerHeight > restingHeight + 100) restingHeight = innerHeight;
+    return innerHeight < restingHeight - 100;
+  }
+  return false;
 }
 // **A KEYBOARD RESIZE DOES NOT UN-FOLLOW THE BOTTOM** (card t20261024-183405-a7de): the soft keyboard
 // shrinks the window the reader stands in -- the keyboard moved their window, not their place -- so a
