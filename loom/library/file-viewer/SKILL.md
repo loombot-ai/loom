@@ -157,6 +157,29 @@ conflict you are shown) or **Discard**. The key is `app:<workspace>:viewer:draft
 prefix, never `loom.`, which is loomd's own (`loom-hq/docs/tracking/features/open/apps-for-non-trivial-uis.md`, G).
 A failed draft write is SAID on the page.
 
+## The last read survives a reload, and the bytes have a measured ceiling
+
+The panel reloads an open frame when the app's version moves, and an MCP restart re-registers — so the
+reload lands while somebody is reading. The page keeps its last read in **localStorage under
+`app:<workspace>:viewer@<agent>:read`** and paints it before the first fetch, so a reload comes back as the
+file somebody was reading: the file, the screen they were on, and how far down they were (card
+t20261025-061113-3784; the rule is `building-a-loom-app/SKILL.md` rule 8, which this page is the second
+worked example of). A failed read never empties the screen — the failure is said in `#status` beside the
+file, which is what makes the channel sentence ("the file on screen is the last one read") true. The key
+keeps the `@agent` suffix although the draft key strips it: a draft has the base hash to check itself
+against, a kept read has nothing, so two agents' viewers of one name must not share.
+
+**The read is BYTES, so the keep has a ceiling and the ceiling is measured, not guessed** — `localStorage`
+is about 5 MB of characters for the whole origin, and the drafts live in it too. `KEPT_MAX` is 2 MiB of
+JSON characters, measured with the real `files.ts`/`render.ts` against the records themselves: a source
+file at the server's own 2 MiB ceiling keeps to a 2,098,213-character record, a 457 KB markdown document to
+1,532,672 with its rendering, one level of a directory tree to 2,772. A read past the ceiling is not
+dropped: the record degrades to the path, the facts line and a `stale` note, and the page paints the header
+and says the bytes were too big to keep while it re-reads — which costs, measured, markdown past ~600 KB of
+source and a source file within ~3 KB of the ceiling. The reload the keep exists for re-reads the whole
+frame (10.5 ms of server work for the 2 MiB file, 238 ms for the markdown document — the rendering is the
+cost — plus the frame on the wire); without the keep the screen was blank for all of it.
+
 ## Where the bytes travel, and the budget
 
 The page is `index.html`, `app.js`, `code.js` and the vendored CodeMirror bundle. **A text file travels

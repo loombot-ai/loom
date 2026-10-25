@@ -79,6 +79,285 @@ let waiting = false;
 /** The save in flight: the text it carried, and whether it was the Save BUTTON (back to view). */
 let inflight = null;
 
+// ── the last read, kept across a reload ─────────────────────────────────────────────────────────────
+//
+// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT USED TO BE A BLANK PAGE** (card t20261025-061113-3784;
+// the board's page had the same hole first). The panel reloads an open frame when the app's version
+// moves, and a restart of the app's MCP re-registers, so the reload lands while a file is being read;
+// every byte this page held was in `cur`, so a reload was "Nothing shown yet" plus a fetch of the
+// whole frame, and a failed fetch was reported over nothing. The rule this follows is the board's
+// (building-a-loom-app/SKILL.md, the page contract, rule 8), with the differences a read of BYTES
+// forces — the full measurement story lives there and on the card; what the page needs is this:
+//
+//   * ONE KEY PER APP AND SESSION, from this page's own ADDRESS (`app:<session>:<app>:read`, the
+//     keyspace the drafts live in). The name keeps its `@agent` suffix although the draft key strips
+//     it: a draft has the base hash to check itself against, a kept read has nothing, so two agents'
+//     apps of one name must not share.
+//   * WRITTEN ON A SUCCESSFUL READ AND NEVER OTHERWISE — a `show` that was drawn, and the save that
+//     replaced it — and replaced only by a read whose `rev` is not OLDER, so two tabs of one app
+//     cannot make it go backwards.
+//   * A FAILED READ NEVER EMPTIES THE SCREEN: the file stays, the failure is said in `#status`
+//     beside it, and the channel sentence ("the file on screen is the last one read") is at last true.
+//   * THE VIEW IS KEPT WITH THE READ — which screen is up, and how far down the reader was.
+//
+// THE SIZE IS THE DECISION THE MEASUREMENT MADE: `localStorage` is ONE budget of about 5 MB of
+// characters for the whole origin (loomd's own page keeps a person's unsent draft in it; so do the
+// drafts below), and the read is BYTES. Measured with the real `files.ts` and `render.ts`: a source
+// file at the server's own ceiling keeps to a record of 2,098,213 characters, a 457 KB markdown
+// document to 1,532,672 with its rendering, one level of a directory tree to 2,772. So the ceiling is
+// `KEPT_MAX`, 2 MiB of characters — a record no bigger than the biggest file the server shows whole,
+// ~40% of the origin — and a read past it is not dropped: it degrades to the PATH, the facts and a
+// `stale` note, and the page paints the header and says the bytes were too big to keep while it reads
+// again (measured: markdown past ~600 KB of source, and a source file within ~3 KB of the ceiling).
+const KEPT_VERSION = 1;
+/** THE CEILING, in characters of JSON — the server's own file ceiling (`files.ts` `MAX_FILE_BYTES`). */
+const KEPT_MAX = 2 * 1024 * 1024;
+/** THE ONE KEY A READ IS KEPT UNDER, from the address the page was served at. No address (this page
+    opened outside loomd), no keep: a read has nothing to be right about without one. */
+const APPRAW = where ? decodeURIComponent(where[2]) : "viewer";
+const KEEP = where === null ? null : "app:" + WS + ":" + APPRAW + ":read";
+/** THE STATE VERSION OF THE LAST FRAME THAT ARRIVED (`answered`) — what `keepRead` labels a read with.
+    Null when the app keeps none, and then nothing is refused. */
+let lastRev = null;
+/** Whether WHAT IS ON SCREEN is the kept read rather than an answer — the connecting line's fact. */
+let keptOnScreen = false;
+/** The read this document is holding in memory, as the record keeps it — or null for nothing kept. */
+let keptNow = null;
+/** THE OFFSET A PAINT COULD NOT REACH YET, and the file it belongs to — see `aimScroll`. */
+let rescroll = 0;
+let rescrollPath = "";
+
+/** THIS BROWSER'S STORAGE, or null — a privacy mode refuses it, and a page with no memory is simply
+    the page this one used to be. Nothing here may throw: what is on screen never depends on the copy. */
+function storage() {
+  try {
+    return typeof localStorage === "undefined" || localStorage === null ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** THE KEPT READ, as the record stores it, or null. A value that is not one of this page's reads is
+    dropped without a word — there is no schema between this page and itself across a reload, so the
+    shape is checked where it is read, not trusted where it was written. */
+function remembered() {
+  const s = storage();
+  if (s === null || KEEP === null) return null;
+  let kept = null;
+  try {
+    kept = JSON.parse(s.getItem(KEEP) || "null");
+  } catch {
+    return null;
+  }
+  if (!kept || kept.v !== KEPT_VERSION) return null;
+  if (kept.stale === true) {
+    return typeof kept.path === "string" && typeof kept.display === "string" &&
+        typeof kept.kind === "string"
+      ? kept
+      : null;
+  }
+  const f = kept.frame;
+  if (
+    !f || typeof f.path !== "string" || typeof f.display !== "string" || typeof f.kind !== "string"
+  ) {
+    return null;
+  }
+  if ((f.kind === "code" || f.kind === "markdown") && typeof f.text !== "string") return null;
+  return {
+    rev: typeof kept.rev === "number" ? kept.rev : null,
+    frame: f,
+    screen: kept.screen === "tree" ? "tree" : "file",
+    scroll: typeof kept.scroll === "number" && isFinite(kept.scroll) && kept.scroll >= 0
+      ? Math.round(kept.scroll)
+      : 0,
+  };
+}
+
+/** PUT ONE RECORD IN THE STORE — the one place a read is written. A record past the ceiling is not
+    thrown away: it degrades to the PATH, the facts and a `stale` note — unless this is a view change,
+    which never demotes a read a previous write kept whole. */
+function storeRead(record, allowStale = true) {
+  const s = storage();
+  if (s === null || KEEP === null) return;
+  const text = JSON.stringify({ v: KEPT_VERSION, ...record });
+  if (text.length > KEPT_MAX) {
+    if (allowStale) storeStale(record.frame);
+    return;
+  }
+  try {
+    s.setItem(KEEP, text);
+    keptNow = record;
+  } catch {
+    // A FULL OR REFUSING STORE IS NOT THIS PAGE'S FAULT: what is on screen is unaffected, and the next
+    // successful read is what brings the kept copy up to date.
+  }
+}
+
+/** THE PATH AND THE FACTS, when the bytes do not fit: a reload paints the header of the file that was
+    on show and says why the bytes are not under it. Nothing of the bytes is kept — that is the point
+    of the ceiling — and the read the page asks for anyway is what fills the screen. */
+function storeStale(frame) {
+  const s = storage();
+  if (s === null || KEEP === null || !frame) return;
+  const record = {
+    stale: true,
+    path: String(frame.path || ""),
+    display: String(frame.display || frame.path || ""),
+    kind: String(frame.kind || ""),
+    bytes: typeof frame.bytes === "number" ? frame.bytes : 0,
+    lines: typeof frame.lines === "number" ? frame.lines : 0,
+    noEdit: String(frame.noEdit || ""),
+    facts: el("facts").textContent,
+  };
+  try {
+    s.setItem(KEEP, JSON.stringify({ v: KEPT_VERSION, ...record }));
+    keptNow = record;
+  } catch { /* as above: what is on screen is unaffected */ }
+}
+
+/** THE APP SAID THERE IS NOTHING ON SHOW: the kept read goes with it, so a reload starts from the
+    truth rather than from a file the app has put away. */
+function dropRead() {
+  keptNow = null;
+  keptOnScreen = false;
+  rescroll = 0;
+  try {
+    const s = storage();
+    if (s !== null && KEEP !== null) s.removeItem(KEEP);
+  } catch { /* nothing to drop */ }
+}
+
+/** KEEP THIS READ — when a `show` has been drawn and when the save that replaced it has landed, and
+    nowhere else. The frame kept is the frame on screen; the rev is the one the answer that produced it
+    carried, and an OLDER read never replaces a newer one already kept. */
+function keepRead(rev) {
+  if (KEEP === null || !cur || cur.kind === "empty") return;
+  const at = typeof rev === "number" ? rev : null;
+  const was = remembered();
+  if (was !== null && !was.stale && was.rev !== null && at !== null && at < was.rev) return;
+  storeRead({
+    frame: { ...cur },
+    rev: at,
+    screen: body.classList.contains("screen-tree") ? "tree" : "file",
+    scroll: theScroll(),
+  });
+}
+
+/** AND THE VIEW IS KEPT WITH THE READ, written when it changes and not only when a read lands — a
+    fold and re-open re-points the frame at the app's entry page and re-loads the document
+    (`client/conversation.js` `openApp`), and what must not survive that is a page that forgot where it
+    was. A scroll is one stringify of the whole record (measured 2.5-5.5 ms at the sizes that fit), so
+    the write is DEBOUNCED TRAILING — once per pause, not once per 300 ms of a burst: the one place
+    this page differs from the board's 90 KB of rows. */
+let viewTimer = 0;
+function keepViewSoon() {
+  clearTimeout(viewTimer);
+  viewTimer = setTimeout(() => {
+    viewTimer = 0;
+    keepView();
+  }, 300);
+}
+function keepView() {
+  if (keptNow === null || keptNow.stale || !cur || cur.kind === "empty") return;
+  if (cur.path !== keptNow.frame.path) return;
+  storeRead({
+    frame: { ...cur },
+    rev: keptNow.rev,
+    screen: body.classList.contains("screen-tree") ? "tree" : "file",
+    scroll: theScroll(),
+  }, false);
+}
+
+/** THE ELEMENT THAT SCROLLS THE SCREEN THE READER IS ON, or null: the tree screen scrolls its own
+    section, the source scrolls inside CodeMirror, and everything else — the rendering, a PDF, a
+    picture — scrolls `main`. */
+function scroller() {
+  if (body.classList.contains("screen-tree")) return el("tree");
+  if (body.classList.contains("cm")) {
+    return ed && ed.view && ed.view.scrollDOM ? ed.view.scrollDOM : null;
+  }
+  return typeof document.querySelector === "function" ? document.querySelector("main") : null;
+}
+
+/** HOW FAR DOWN THE READER IS, as the record keeps it: 0 for a screen that does not scroll. */
+function theScroll() {
+  const s = scroller();
+  const at = s && typeof s.scrollTop === "number" ? s.scrollTop : 0;
+  return isFinite(at) && at > 0 ? Math.round(at) : 0;
+}
+
+/** AIM FOR THE KEPT OFFSET: at the paint, and after every draw of the file it belongs to, until it is
+    reached or the file changes. The editor fills ASYNC (the bundle imports on first text), so the
+    place the reader was may only exist once the text has landed — an aim, not a one-shot. */
+function aimScroll() {
+  const s = scroller();
+  const at = s && typeof s.scrollTop === "number" ? s.scrollTop : 0;
+  if (rescroll === 0 || !cur || cur.path !== rescrollPath || at >= rescroll) {
+    rescroll = 0;
+    return;
+  }
+  if (s) s.scrollTop = rescroll;
+}
+
+/** A SCROLL ANYWHERE IN THIS PAGE: the reader's place moved — or the aim just applied it, which is the
+    same write — so the view is kept soon, and an aim that has not landed yet is over. Scroll events do
+    not bubble, but the capture phase still walks down from the document, which is why this hears the
+    tree's section, `main` and CodeMirror's scroller alike. */
+document.addEventListener("scroll", () => {
+  rescroll = 0;
+  keepViewSoon();
+}, { capture: true, passive: true });
+
+/** THE LAST READ IS PAINTED BEFORE ANY FETCH: the document a reload brings back is the file somebody
+    was reading. The paint goes through the page's own `draw` — the header and the tree are
+    synchronous, the text fills when the bundle lands, and the connecting line is SAID AGAIN after the
+    draw, because the draw's own lines would have cleared it. */
+function paintLastRead() {
+  const kept = remembered();
+  if (kept === null) return;
+  if (kept.stale) return paintStale(kept);
+  keptNow = kept;
+  lastRev = kept.rev;
+  rescroll = kept.scroll;
+  rescrollPath = kept.frame.path;
+  // THE READER'S OWN FACTS the agent's frame carried at the time are not re-asserted by memory: a kept
+  // `line` was the agent's goto at show time, honored when it was shown, and a kept `by: "link"` would
+  // say the human just clicked a link. The FILE is what memory restores; where in it is the scroll.
+  const again = { ...kept.frame, line: null, by: kept.frame.by === "link" ? "" : kept.frame.by };
+  void draw(again, true).then(() => {
+    // A FRESH ANSWER GOT THERE FIRST and drew some other file: memory does not argue with the app.
+    if (!cur || cur.path !== kept.frame.path) return;
+    if (kept.screen === "tree" && cur.tree) showScreen("tree");
+    aimScroll();
+    // AND THE RESTORED VIEW IS THE RECORD, written now rather than on the scroll debounce: the 300 ms
+    // between this and a debounced write is a window in which a second reload forgets the restore
+    // this one just did.
+    keepView();
+    renderChannel();
+  }).catch(() => renderChannel());
+}
+
+/** THE STALE RECORD: the header of the file that was on show, and the sentence that says why the bytes
+    are not under it. Nothing here needs the app — it is painted before the ask, and the ask, or its
+    failure said beside it in `#status`, is what replaces it. */
+function paintStale(kept) {
+  keptNow = kept;
+  keptOnScreen = true;
+  const name = kept.display.slice(kept.display.lastIndexOf("/") + 1);
+  el("title").textContent = name;
+  el("path").textContent = kept.display;
+  el("path").title = kept.path;
+  el("facts").textContent = kept.facts || "";
+  el("noedit").textContent = kept.noEdit || "";
+  el("back").disabled = true;
+  el("refresh").disabled = true;
+  el("edit").disabled = true;
+  document.title = APP + " • " + name;
+  view.className = "empty";
+  view.textContent = kept.display +
+    " is what was on show — its bytes were too big to keep across this reload, so it is being read again.";
+}
+
 // ── CodeMirror, loaded once and only for text ───────────────────────────────────────────────────────
 
 /** THE ONE PLACE the bundle is imported. A PDF or an image never calls this. */
@@ -259,6 +538,12 @@ function channelText() {
       ". Saving is not possible until it is back, and the file on screen is the last one read.";
   }
   if (channel === "connecting") {
+    // A KEPT READ IS WHAT THE SCREEN HOLDS while this ask is in flight — the one line this page has
+    // says so, because a page drawing an old file in silence would be claiming a freshness it has not
+    // got. This is the board's #note sentence, said here: this page's channel line is its only note.
+    if (keptOnScreen) {
+      return "reading the file again — what is on screen is the last read this page kept";
+    }
     return everOpened ? "reading the file again…" : "connecting to the viewer's server…";
   }
   return "";
@@ -278,6 +563,10 @@ function renderChannel() {
  * `player_left` frame, and a 404 to any request (`unreachable` below).
  */
 function answered(frame) {
+  // THE STATE VERSION THIS ANSWER CARRIES, first of all — the draw this answer drives captures it, and
+  // `keepRead` labels the read it stores with the rev of the answer that produced it, so two tabs of
+  // one app cannot make the kept read go backwards. Null when the app keeps none.
+  lastRev = frame && typeof frame.rev === "number" ? frame.rev : null;
   if (channel !== "over") {
     everOpened = true;
     channel = "open";
@@ -522,10 +811,6 @@ document.addEventListener("visibilitychange", () => {
 });
 globalThis.addEventListener("online", wake);
 
-// LAST, and it has to be: `fresh` reads the state declared above it, and a `const` read before its own line
-// has executed is a temporal-dead-zone throw rather than a page that merely failed to read.
-fresh();
-
 /**
  * WHAT THE APP SAID, by its action — one switch, and it is the whole of this page's reading half. The frame
  * is exactly what a socket used to deliver, so the drawing below never learns which carrier brought it.
@@ -720,6 +1005,9 @@ function showScreen(name) {
   body.classList.toggle("screen-tree", name === "tree");
   body.classList.toggle("screen-file", name === "file");
   paint();
+  // WHICH SCREEN IS UP IS A VIEW FACT the record keeps: a reload comes back on the screen the reader
+  // was on, not on the file the frame put up.
+  keepViewSoon();
 }
 /** A `show` starts a fresh stack: the tree (when the frame carried one) under the file it is showing. */
 function startScreens(hasTree) {
@@ -744,13 +1032,21 @@ function back() {
 function openFromTree(path) {
   return send("open_path", { path });
 }
-async function draw(d) {
+async function draw(d, kept = false) {
   // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer (an agent's later show,
   // a reload this page asked for).
   waiting = false;
+  // WHAT PUT THIS FRAME THERE: the app speaking (an answer — memory is no longer what is on screen), or
+  // the kept read (memory speaking, before any answer). The connecting line's sentence reads it, and
+  // `drewRev` is the version of THIS frame, captured before the first await — the tail's keep must not
+  // label the frame with a rev an answer that landed mid-draw carried.
+  keptOnScreen = kept;
+  const drewRev = lastRev;
   if (!d || d.kind === "empty") {
     // NOTHING IS ON SHOW, so there is no screen to go back to either: the tree went with the file it drew.
+    // AND THE KEPT READ GOES WITH IT: the app said there is nothing, and memory does not outlive that.
     cur = null;
+    dropRead();
     drawTree(null);
     startScreens(false);
     return;
@@ -810,6 +1106,16 @@ async function draw(d) {
   setMode("view");
   if (d.line) e.goto(d.line);
   if (d.editable) offerDraft(d);
+  // THE READ IS KEPT, and the reader's place is aimed for. The agent's `line` is the one instruction
+  // that outranks memory — it is where the agent just said to look — so it ends any aim this page held;
+  // every other draw of the file the reader was reading puts them back where they were. The kept paint
+  // re-keeps its own frame here, which is what writes the restored screen and scroll into the record.
+  if (d.line) rescroll = 0;
+  // THE AIM BEFORE THE KEEP: the record a reload restores is written at the place the aim just put the
+  // reader, not at the top the load started them at — no 300 ms window in which a second reload would
+  // forget the restore it just did.
+  aimScroll();
+  keepRead(drewRev);
 }
 
 function drawUrl(d) {
@@ -951,6 +1257,9 @@ function saved(d) {
   send("dirty", { path: cur.path, dirty });
   if (!dirty) dropDraft();
   el("facts").textContent = factsOf(code.langName(cur.path), kib(d.bytes), d.lines + " lines");
+  // THE SAVE IS A READ TOO: the file on screen is now the file that was written, and the record a
+  // reload restores is this one — not the one the show served, whose hash would offer a stale draft.
+  keepRead(lastRev);
   const when = new Date().toLocaleTimeString();
   const what = "saved " + d.bytes + " bytes, " + d.lines + " lines" +
     (d.force ? " (overwrote the disk)" : "");
@@ -1282,3 +1591,19 @@ function hideBar() {
   el("bar").classList.remove("on");
   el("bar").textContent = "";
 }
+
+// ── and then the page starts ────────────────────────────────────────────────────────────────────────
+//
+// THE KEPT READ IS PAINTED FIRST, and the ask follows it: a reload comes back as the file somebody was
+// reading, and the read is what replaces it or confirms it. BOTH are here at the file's end, and that
+// is not cosmetic: the paint goes through the page's own `draw`, whose synchronous half touches what
+// the sections above declare (`stack` among them), and a call from higher up would reach it in the
+// declaration's temporal dead zone — which is exactly the throw the line above `fresh` warns about,
+// reached one section earlier. The paint is SYNCHRONOUS as far as the header, the tree and the screens;
+// the text fills when the editor bundle lands, and the ask below is what replaces the paint or
+// confirms it.
+paintLastRead();
+
+// LAST, and it has to be: `fresh` reads the state declared above it, and a `const` read before its own line
+// has executed is a temporal-dead-zone throw rather than a page that merely failed to read.
+fresh();

@@ -1,0 +1,214 @@
+{
+  "at": "2026-10-25T19:06:27.019Z",
+  "origin": "http://127.0.0.1:65331",
+  "claims": [
+    {
+      "claim": "1. the app answered and the file is drawn",
+      "ok": true,
+      "saw": [
+        "kept.md",
+        true
+      ],
+      "want": [
+        "kept.md",
+        true
+      ]
+    },
+    {
+      "claim": "1. and the read is KEPT, under one key for this app and session",
+      "ok": true,
+      "saw": [
+        "app:w1:viewer:read"
+      ],
+      "want": [
+        "app:w1:viewer:read"
+      ]
+    },
+    {
+      "claim": "1. the kept read is the file",
+      "ok": true,
+      "saw": "docs/kept.md",
+      "want": "docs/kept.md"
+    },
+    {
+      "claim": "1b. where the page was scrolled to is in the record",
+      "ok": true,
+      "saw": 120,
+      "want": 120
+    },
+    {
+      "claim": "2. a reload with NO answer still has the file (mutant: a page that paints empty first)",
+      "ok": true,
+      "saw": [
+        "kept.md",
+        true
+      ],
+      "want": [
+        "kept.md",
+        true
+      ]
+    },
+    {
+      "claim": "2. the editor's text came from the record too",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "2. and the page says WHICH read it is",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "2. the request is still in flight: the app has answered nothing",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "2. the URL's ?v= is not part of the key",
+      "ok": true,
+      "saw": [
+        "app:w1:viewer:read"
+      ],
+      "want": [
+        "app:w1:viewer:read"
+      ]
+    },
+    {
+      "claim": "2b. the same file, still drawn, at the reader's place",
+      "ok": true,
+      "saw": [
+        "kept.md",
+        120
+      ],
+      "want": [
+        "kept.md",
+        120
+      ]
+    },
+    {
+      "claim": "4. the failure is in words, with loomd's reason",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "4. and it says the file on screen is the last one read",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "4. the file is STILL THERE (mutant: a failure that clears the screen)",
+      "ok": true,
+      "saw": [
+        "kept.md",
+        true
+      ],
+      "want": [
+        "kept.md",
+        true
+      ]
+    },
+    {
+      "claim": "4. a failed read did not overwrite the kept one",
+      "ok": true,
+      "saw": 120,
+      "want": 120
+    },
+    {
+      "claim": "4b. a reload paints the old read first",
+      "ok": true,
+      "saw": [
+        "kept.md",
+        true
+      ],
+      "want": [
+        "kept.md",
+        true
+      ]
+    },
+    {
+      "claim": "4b. and the failure line is beside the file, not instead of it",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "5. another session's page paints none of the first session's file",
+      "ok": true,
+      "saw": [
+        "",
+        ""
+      ],
+      "want": [
+        "",
+        ""
+      ]
+    },
+    {
+      "claim": "5. it says it is connecting, not that a read is on screen",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "5. the first session's kept read is untouched and still the only one",
+      "ok": true,
+      "saw": [
+        "app:w1:viewer:read"
+      ],
+      "want": [
+        "app:w1:viewer:read"
+      ]
+    },
+    {
+      "claim": "6. the record past the ceiling is the STALE note, not the bytes",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "6. nothing of the bytes is in it",
+      "ok": true
+    },
+    {
+      "claim": "6. a reload paints the header of the file that was on show",
+      "ok": true,
+      "saw": [
+        "big.ts",
+        "src/big.ts"
+      ],
+      "want": [
+        "big.ts",
+        "src/big.ts"
+      ]
+    },
+    {
+      "claim": "6. and the facts line with it",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "6. no editor, because there are no bytes",
+      "ok": true,
+      "saw": "",
+      "want": ""
+    },
+    {
+      "claim": "6. and the page says why",
+      "ok": true,
+      "saw": true,
+      "want": true
+    },
+    {
+      "claim": "6. the read that answered replaced the note with the file",
+      "ok": true,
+      "saw": "docs/kept.md",
+      "want": "docs/kept.md"
+    }
+  ]
+}

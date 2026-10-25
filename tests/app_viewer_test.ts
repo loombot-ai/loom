@@ -1182,6 +1182,7 @@ async function runPage(
     "setTimeout",
     "clearTimeout",
     "loadStub",
+    "localStorage",
     src.replace(imp, "return loadStub();"),
   )(
     document,
@@ -1192,6 +1193,10 @@ async function runPage(
     (fn: () => void) => (fn(), 0),
     () => {},
     () => (imports++, Promise.resolve(stub)),
+    // THE PAGE KEEPS ITS LAST READ in `localStorage` now (card t20261025-061113-3784), and Deno HAS a
+    // real one — a rig without a stub would read a record a previous test left in it and paint that
+    // instead of the frame this test is about, and write this test's frame into the machine's store.
+    { getItem: () => null, setItem: () => {}, removeItem: () => {} },
   );
   for (let i = 0; i < 20; i++) await Promise.resolve();
   return { el, body, imports: () => imports, asked };
