@@ -43,16 +43,9 @@ export const head = (title: string): string =>
 <html lang="en"><head><meta charset="utf-8"><title>${title}</title>
 ${ICON_LINKS}
 <!-- Without this a phone lays the page out at ~980 CSS pixels and then zooms out: the fixed input bar and
-     the panel become unreadable. INTERACTIVE-WIDGET IS OUT, AS AN EXPERIMENT (2026-10-25, card fac6), and
-     the reasoning is a measurement: with it, this iOS kept the LAYOUT viewport at the keyboard top (offsetTop
-     + vv.height = 679 in every settled probe reading) while innerHeight reported the VISUAL viewport's height
-     (343, 251) - so the attribute was half-honoured and the page's own bottom-follow scroll fought the
-     caret-keep, leaving offsetTop px of bare canvas above the keys. Xiaohu's own detail points the same way:
-     the gap appears ONLY when typing at the bottom of the transcript (the follow runs) and is gone after
-     scrolling up (it does not). Without the attribute iOS does its default thing - layout viewport stays
-     full, the page scrolls - which is the behaviour every classic mobile chat relies on. If this loses the
-     log or pushes the bar under the keys, put the attribute back and the experiment is answered. -->
-<meta name="viewport" content="width=device-width, initial-scale=1">`;
+     the panel become unreadable. interactive-widget keeps the log visible when the keyboard comes up
+     instead of the bar being pushed under it. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">`;
 
 export const documentShell = (o: { title: string; css: string; body: string }): string => {
   // THE TAIL IS THIS FUNCTION'S TOO, AND A BODY THAT WRITES ONE IS REFUSED (2026-10-19).
