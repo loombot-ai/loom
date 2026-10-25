@@ -99,8 +99,14 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // a debug page that exists so the one oracle (Xiaohu's phone, no soft keyboard in any rig here) can
   // screenshot the viewport and composer numbers. THE CEILING COMES BACK DOWN WHEN THE PROBE GOES: the card
   // records its removal, and a probe that outlives its card is a finding, not a tool.
+  // 106,000 -> 109,000 (2026-10-25, card t20261025-165753-864d, round two): the composer-walk probe
+  // behind ?walkprobe=1 is 2,583 bytes of release bytes -- a debug page that exists so the one oracle
+  // (Xiaohu's phone, no soft keyboard in any rig here) can screenshot the walk and the pan's direction
+  // during consecutive deletes with the keys up. THE CEILING COMES BACK DOWN WHEN THE PROBE GOES: the
+  // fix round removes the block and takes the parameter inert with it (the a62d4f8 rule), and this line
+  // returns to 106,000 in the same commit.
   assert(
-    session.length < 106_000,
+    session.length < 109_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

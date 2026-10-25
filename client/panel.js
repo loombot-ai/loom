@@ -4818,3 +4818,106 @@ platform.machineName().then(function (name) {
   host.textContent = " on " + name;
   who.after(host);
 });
+
+// **THE COMPOSER-WALK PROBE -- A DEBUG PAGE BEHIND A QUERY PARAM, AND NOTHING ELSE** (card
+// t20261025-165753-864d, round two). The walk cannot be reproduced in any rig here -- headless Chrome
+// has no soft keyboard and performs no visual-viewport pan, and a mocked visualViewport changes what
+// the page can READ, not where the browser paints a fixed bar -- so the numbers come off the phone
+// again. READ-ONLY over the page, no behaviour of its own: ONE row per input and per visualViewport
+// event (resize/scroll), each row carrying every reading the residual's sign and gate need --
+// vv.offsetTop/height/pageTop, documentElement.clientHeight beside innerHeight (the layout/visual
+// split the a7de flags carry), scrollY, docH, #bar's rect top/bottom, the caret's rect top/bottom, the
+// band and the box -- under a counter that never resets, so ONE screenshot shows the walk and the
+// pan's direction in the same frame. REMOVAL IS ON THE CARD: the fix round takes this block out and
+// the parameter goes inert -- a debug page left in the bundle is a finding, not a tool (a62d4f8). The
+// a7de probe's shape is kept where it was bought: position:fixed top:0 (a panel pinned to the layout
+// viewport was invisible with the keys up), LAST IN THE BODY (this page decides paint by document
+// order and allows no z-index anywhere), every value as textContent, and a dash wherever an API is
+// missing -- the DOM fake has no layout at all and the probe must still render there, which is what
+// makes the fake the strongest reader of this block.
+if ((location.search || "").indexOf("walkprobe") !== -1) {
+  var probeN = 0;
+  var probePanel = document.createElement("div");
+  probePanel.id = "walkprobe";
+  probePanel.setAttribute(
+    "style",
+    "position:fixed;top:0;left:0;right:0;background:#111;color:#eee;font:11px/1.5 monospace;padding:6px 8px;max-height:56vh;overflow:auto;white-space:pre-wrap",
+  );
+  var probeLegend = document.createElement("div");
+  probeLegend.setAttribute("style", "color:#9ab;border-bottom:1px solid #456;padding-bottom:4px");
+  probeLegend.textContent =
+    "walkprobe t20261025-165753-864d  rows: input, vv resize, vv scroll  vvt vv.offsetTop  vvh vv.height  ppt vv.pageTop  dcm documentElement.clientHeight  ih innerHeight  sy scrollY  dh docH  bar rect.top/bottom  car caret top/bottom  bnd log.paddingBottom  box composerform.height";
+  var probeLog = document.createElement("div");
+  probePanel.appendChild(probeLegend);
+  probePanel.appendChild(probeLog);
+  // LAST IN THE BODY, which is the whole of the paint-order argument.
+  document.body.appendChild(probePanel);
+
+  // A number or a dash: null and undefined are readings the API did not give, not zeroes. The fake
+  // hands innerHeight and scrollY as valueOf objects, and Number() takes those -- the fake's readings
+  // are real readings, which is what lets a test assert numbers it did not hard-code the shape of.
+  function probeNum(v) {
+    if (v === null || v === undefined || v === "") return "-";
+    var n = Number(v);
+    return isFinite(n) ? String(Math.round(n * 10) / 10) : "-";
+  }
+  // ONE row per event, counter first: the SEQUENCE is what a screenshot shows -- the step, and whether
+  // it repeats. The log keeps the newest 30 rows; the counter never resets, so the rows a screenshot
+  // dropped are still numbered in the ones it kept.
+  function probeRow(kind) {
+    probeN++;
+    var vv = typeof visualViewport !== "undefined" && visualViewport ? visualViewport : null;
+    var dcm = document.documentElement;
+    var barR = bar && typeof bar.getBoundingClientRect === "function"
+      ? bar.getBoundingClientRect()
+      : null;
+    var caret = null;
+    if (typeof getSelection === "function") {
+      var s = getSelection();
+      if (s && s.rangeCount) {
+        var cr = s.getRangeAt(0).getBoundingClientRect();
+        // A zero rect is no caret at all (the rig's rule), not a caret at the origin.
+        if (cr && !(cr.top === 0 && cr.bottom === 0)) caret = cr;
+      }
+    }
+    var band = log && log.style ? parseFloat(log.style.paddingBottom) : null;
+    if (typeof getComputedStyle === "function" && log) {
+      band = parseFloat(getComputedStyle(log).paddingBottom);
+    }
+    var form = document.getElementById("composerform");
+    var row = document.createElement("div");
+    row.textContent = "#" + probeN + " " + kind +
+      "  vvt " + probeNum(vv ? vv.offsetTop : null) +
+      "  vvh " + probeNum(vv ? vv.height : null) +
+      "  ppt " + probeNum(vv ? vv.pageTop : null) +
+      "  dcm " + probeNum(dcm ? dcm.clientHeight : null) +
+      "  ih " + probeNum(typeof innerHeight === "undefined" ? null : innerHeight) +
+      "  sy " + probeNum(typeof scrollY === "undefined" ? null : scrollY) +
+      "  dh " + probeNum(document.body ? document.body.scrollHeight : null) +
+      "  bar " + (barR ? probeNum(barR.top) + "/" + probeNum(barR.bottom) : "-/-") +
+      "  car " + (caret ? probeNum(caret.top) + "/" + probeNum(caret.bottom) : "-/-") +
+      "  bnd " + probeNum(band) +
+      "  box " + probeNum(form ? form.offsetHeight : null);
+    probeLog.appendChild(row);
+    while (probeLog.children.length > 30) probeLog.removeChild(probeLog.children[0]);
+    probePanel.scrollTop = probePanel.scrollHeight;
+  }
+  // The page's own handlers keep their seats: inp.oninput is assigned above, and these are
+  // addEventListener registrations alongside it, never replacements.
+  if (inp && typeof inp.addEventListener === "function") {
+    inp.addEventListener("input", function () {
+      probeRow("input");
+    });
+  }
+  if (
+    typeof visualViewport !== "undefined" && visualViewport &&
+    typeof visualViewport.addEventListener === "function"
+  ) {
+    visualViewport.addEventListener("resize", function () {
+      probeRow("vv resize");
+    });
+    visualViewport.addEventListener("scroll", function () {
+      probeRow("vv scroll");
+    });
+  }
+}
