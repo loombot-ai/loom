@@ -21,6 +21,7 @@ import {
   imeEnter,
   inp,
   keepFocus,
+  keysAreUp,
   log,
   logHideRemember,
   menuLayer,
@@ -1255,8 +1256,10 @@ function frameText(data) {
     // status word above, not this.
     setTurnBusy(!!msg.busy);
     // Only autoscroll if the reader was already at the bottom: yanking the view while someone reads
-    // back is the single most annoying thing a chat UI does.
-    if (atBottom) readerScrollTo(readerHeight());
+    // back is the single most annoying thing a chat UI does. AND NOT WHILE THE ON-SCREEN KEYS ARE UP:
+    // this is the SECOND follower (the first is syncBarSpace), and it is the one Xiaohu saw jump when a
+    // state frame arrived while he was typing - an update with no transcript change still ran it.
+    if (atBottom && !keysAreUp()) readerScrollTo(readerHeight());
   }
 }
 /**

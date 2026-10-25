@@ -4682,7 +4682,7 @@ export function syncBarSpace() {
  * browser chrome change moves it by tens and a keyboard by hundreds.
  */
 var restingHeight = 0;
-function keysAreUp() {
+export function keysAreUp() {
   if (typeof innerHeight === "number" && innerHeight > 0) {
     if (!restingHeight || innerHeight > restingHeight + 100) restingHeight = innerHeight;
     return innerHeight < restingHeight - 100;
@@ -4703,7 +4703,9 @@ addEventListener("resize", function () {
   syncBarSpace();
   if (!wasAtEdge || barHidden()) return;
   atBottom = true;
-  readerScrollTo(readerHeight());
+  // AND NOT WHILE THE KEYS ARE UP, for the same reason syncBarSpace stands down: this listener fires
+  // EXACTLY when the keyboard opens, which is the one moment the follow must not run (card fac6).
+  if (!keysAreUp()) readerScrollTo(readerHeight());
 });
 
 // **THE COMPOSER-GAP PROBE -- A DEBUG PAGE BEHIND A QUERY PARAM, AND NOTHING ELSE** (card
