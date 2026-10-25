@@ -16,7 +16,7 @@
 //
 //   1. an app with NO directory anywhere appears in the strip and its assets are served (ruling 1)
 //   2. a DIRECTORY under `.loom/apps` gives you nothing at all — no tab, no bytes (the scan is deleted)
-//   3. a re-registration replaces the assets, bumps the version and the open page is TOLD (ruling 3)
+//   3. a re-registration replaces the assets, and bumps the version ONLY when the bytes changed (ruling 3)
 //   4. stopping the MCP removes the app (ruling 2)
 //   5. two agents may hold one NAME and neither can see, serve or drop the other (ruling 4)
 //   6. a run with no app layer refuses, and the refusal says why (the answer to --loomd-addr)
@@ -525,10 +525,16 @@ Deno.test("two agents may register one NAME, and neither sees, serves nor drops 
  * that is NOT new assets: the version stays, so an open panel is relabelled and not reloaded
  * (drawTabs reloads on a version move), and no open page is sent app_replaced.
  *
+ * **AND SINCE 2026-10-25 THE RULE IS THE BYTES AND NOTHING ELSE** (card t20261025-051703-9964): the same
+ * files under the SAME title keep the version too, because a re-registration of identical bytes changed
+ * nothing a page can see — while an MCP restart that touched no file re-registers exactly like that, and
+ * used to reload every open app for it.
+ *
  * MUTANTS, each confirmed to fail here: the version bumped on a rename (the "keeps the version"
- * assertion); onReplaced fired on a rename (the "no page told" assertion); the trim/collapse dropped (the
- * "Budget planner" assertion); the length cap dropped (the refusal); the typeof check dropped (the
- * non-string refusal); title left out of the /apps entry (the strip assertion).
+ * assertion); the version bumped on a byte-identical re-registration (the "mutant:" assertion below);
+ * onReplaced fired on a rename or on identical bytes (the "no page told" assertions); the trim/collapse
+ * dropped (the "Budget planner" assertion); the length cap dropped (the refusal); the typeof check dropped
+ * (the non-string refusal); title left out of the /apps entry (the strip assertion).
  */
 /**
  * RENAMING THROUGH THE SHIPPED SERVER, end to end: the agent calls publish({title}) on the app MCP, which
@@ -574,21 +580,24 @@ Deno.test("renaming a running app is publish({title}): same URL, same version, t
         "Budget planner",
         "the publish result tells the agent what loomd stored",
       );
-      // THE STICKY HALF: a plain publish keeps the title, and -- new registration, same bytes, same title --
-      // is the refine loop, so it bumps and tells the page as it always has.
+      // THE STICKY HALF: a plain publish keeps the title — and, since 2026-10-25, it keeps the VERSION
+      // too (card t20261025-051703-9964). Neither registration changed a byte, and a version move reloads
+      // every open page (`drawTabs`), so the reload it used to cause was a page thrown away and fetched
+      // again for nothing. STEP2 above is this file's other side of the rule: it writes "v2" and the strip
+      // carries version 2 BECAUSE the bytes moved.
       r.session.send("publish again");
       await r.said("STEP3:");
       // **AND WHAT THE PAGE IS TOLD IS NOTHING, BECAUSE IT HAS NO SOCKET TO BE TOLD ON** (card
-      // t20261024-022904-fb60): `app_replaced` went to a page's socket and is deleted with it. The two
-      // registrations are still distinguishable to a PERSON, which is what this file can still assert — the
-      // rename moved no version, the republish moved it — and the strip is where they see it.
+      // t20261024-022904-fb60): `app_replaced` went to a page's socket and is deleted with it. What a
+      // person sees is the strip, and what an open page gets is nothing at all — which is right here,
+      // because nothing it draws has changed.
       const again = (await r.tabs())[APP];
-      assertEquals([again.title, again.version], ["Budget planner", 2]);
+      assertEquals([again.title, again.version], ["Budget planner", 1]);
       // A BAD TITLE is loomd's refusal, carried back as a failed publish, and nothing changed.
       r.session.send("try a bad one");
       await r.said("STEP4:");
       assertStringIncludes(r.saw(), "title must be a string");
-      assertEquals((await r.tabs())[APP].version, 2);
+      assertEquals((await r.tabs())[APP].version, 1);
     },
     (dir) => writeSource(dir, "v1"),
   );
@@ -630,8 +639,9 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
     const [tab] = await strip();
     assertEquals([tab.name, tab.id, tab.title, tab.version], [APP, APP, "Budget planner", 1]);
 
-    // NEW BYTES bump as always, title or not; and the same bytes under the SAME title are still the
-    // refine loop, which bumps too -- only a pure rename is exempt.
+    // NEW BYTES BUMP, TITLE OR NOT — AND NOTHING ELSE DOES. The same bytes under the SAME title are the
+    // refine loop re-registering, which used to bump and is the gratuitous reload: a version move reloads
+    // every open page, and an MCP restart that touched no file re-registers exactly like that.
     assertEquals(
       c.apps.register(
         c.id,
@@ -646,16 +656,17 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
         { name: APP, files: { "index.html": "y" }, title: "Budget planner" },
         ROOT_AGENT,
       ).version,
-      3,
+      2,
+      "mutant: the version bumped on a byte-identical re-registration",
     );
-    assertEquals(replaced, [2, 3]);
+    assertEquals(replaced, [2], "and no page is told the bytes are new, because they are not");
     // Dropping the title is a rename back to the name, and also keeps the version.
     const back = c.apps.register(
       c.id,
       { name: APP, files: { "index.html": "y" }, title: "   " },
       ROOT_AGENT,
     );
-    assertEquals([back.title, back.version], [undefined, 3]);
+    assertEquals([back.title, back.version], [undefined, 2]);
 
     // REFUSED, with the reason, and nothing changed: not a string, and past the cap.
     assertThrows(

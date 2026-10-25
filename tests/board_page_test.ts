@@ -552,7 +552,9 @@ function answerFor(event: string, data: Record<string, unknown> = {}): Record<st
 function answerBody(event: string, data: Record<string, unknown>): Record<string, unknown> {
   /** The records this app is reading — the harness's own board, unless a test handed it another. */
   const records = (app.over.records ?? BOARD) as Array<Record<string, unknown>>;
-  const AT = "2026-10-05T03:00:00.000Z";
+  // THE READ'S OWN STAMP, which a test may move: `at` is the whole of how a kept read decides which of two
+  // is newer, so a rig with one fixed clock could not test that rule at all.
+  const AT = String(app.over.at ?? "2026-10-05T03:00:00.000Z");
   // THE CLOSE BUTTON, as the real pair answers it: the rule returns `close`, and the app's server sends
   // `player_left` before it exits — which is the frame the page reads as "the app is over".
   if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
@@ -565,6 +567,8 @@ function answerBody(event: string, data: Record<string, unknown>): Record<string
         // A ROW PER RECORD, as `rules.ts` `rowOf` sends them: no `why`, no `acceptance`, no HTML.
         records: rowsOf(records),
         showing: app.over.showing ?? null,
+        // A BOARD THAT COULD NOT BE READ ARRIVES AS `records: []` AND THIS — `rules.ts` `boardFrame`.
+        ...(app.over.error ? { error: String(app.over.error) } : {}),
       },
     };
   }
@@ -697,14 +701,45 @@ const BOARD = [
  * nothing — measured in a real frame, they reload the document and take the board with it. `location.hash =
  * "#<card>"` is the one assignment that is still a write: measured, it is a same-document navigation.
  */
-function fakeAddress(at: string, onNavigate: () => void) {
+/**
+ * THIS BROWSER'S `localStorage`, as the page sees one: strings in, strings out, and nothing else. A rig that
+ * handed the page a REAL one would leak a read from one test into the next — and the whole subject here is a
+ * read surviving a DOCUMENT, so a test says which storage a document gets: two `runPage`s handed the SAME
+ * object are one browser with two documents, which is exactly what a reload is.
+ */
+interface FakeStorage {
+  getItem: (k: string) => string | null;
+  setItem: (k: string, v: string) => void;
+  removeItem: (k: string) => void;
+  clear: () => void;
+  /** Every key it holds — what a test asserts ONE key per app and session against. */
+  keys: () => string[];
+  /** The raw text under one key, which is how a test reads what the page kept. */
+  raw: (k: string) => string | null;
+  /** The whole thing, for handing to the next document. */
+  all: () => Record<string, string>;
+}
+function fakeStorage(seed: Record<string, string> = {}): FakeStorage {
+  const items = new Map<string, string>(Object.entries(seed));
+  return {
+    getItem: (k: string) => (items.has(k) ? items.get(k) as string : null),
+    setItem: (k: string, v: string) => void items.set(k, String(v)),
+    removeItem: (k: string) => void items.delete(k),
+    clear: () => items.clear(),
+    keys: () => [...items.keys()],
+    raw: (k: string) => items.get(k) ?? null,
+    all: () => Object.fromEntries(items),
+  };
+}
+
+function fakeAddress(at: string, onNavigate: () => void, path = "/a/w1/app/board/") {
   let search = "";
   let hash = "";
   const navigations: string[] = [];
   const calls: { how: string; url: string }[] = [];
   /** A same-document write, resolved against this page's own path exactly as a browser resolves one. */
   const apply = (url: string) => {
-    const u = new URL(url, "http://127.0.0.1:9/a/w1/app/board/");
+    const u = new URL(url, "http://127.0.0.1:9" + path);
     search = u.search;
     hash = u.hash;
   };
@@ -723,7 +758,7 @@ function fakeAddress(at: string, onNavigate: () => void) {
   const location = {
     protocol: "http:",
     host: "127.0.0.1:9",
-    pathname: "/a/w1/app/board/",
+    pathname: path,
     get search() {
       return search;
     },
@@ -731,7 +766,7 @@ function fakeAddress(at: string, onNavigate: () => void) {
       return hash;
     },
     get href() {
-      return "http://127.0.0.1:9/a/w1/app/board/" + search + hash;
+      return "http://127.0.0.1:9" + path + search + hash;
     },
     set href(url: string) {
       navigations.push("location.href = " + url);
@@ -808,7 +843,11 @@ function fakeClock() {
   };
 }
 
-async function runPage(address = "") {
+async function runPage(
+  address = "",
+  storage: FakeStorage = fakeStorage(),
+  path = "/a/w1/app/board/",
+) {
   const els = new Map<string, El>();
   const byId = (id: string): El => {
     if (!els.has(id)) els.set(id, fakeEl("#" + id));
@@ -837,10 +876,12 @@ async function runPage(address = "") {
     },
   };
   let reloads = 0;
-  const addr = fakeAddress(address, () => void reloads++);
+  const addr = fakeAddress(address, () => void reloads++, path);
   // THE PAGE'S OWN LISTENERS: `popstate` is how it learns that the human moved, and `online` is the
   // network coming back — nothing in a fake DOM would ever fire one, so the rig has to be able to.
   const listeners: Record<string, () => void> = {};
+  /** Every `scrollTo` the page made, in order — what a restored scroll offset is asserted from. */
+  const scrolled: number[] = [];
   const clock = fakeClock();
   asked = [];
   held = [];
@@ -852,6 +893,13 @@ async function runPage(address = "") {
   // `setTimeout`/`clearTimeout` ARE PARAMETERS, so the page's retry ladder runs on `clock` and no real timer
   // is ever left pending behind a test (which is also what the op sanitiser would catch). `fetch` is one too:
   // the app the page talks to is the fixture above, and a real request has nowhere to go.
+  const globalThis_ = {
+    addEventListener: (name: string, fn: () => void) => void (listeners[name] = fn),
+    // WHERE THE PAGE IS SCROLLED TO, and where it scrolls back to: rule 8 keeps the offset, so the rig
+    // owns both halves and a test can set one and read the other.
+    scrollY: 0,
+    scrollTo: (_x: number, y: number) => void scrolled.push(y),
+  };
   new Function(
     "document",
     "location",
@@ -860,17 +908,17 @@ async function runPage(address = "") {
     "globalThis",
     "setTimeout",
     "clearTimeout",
+    "localStorage",
     src,
   )(
     document,
     addr.location,
     addr.history,
     fakeFetch,
-    {
-      addEventListener: (name: string, fn: () => void) => void (listeners[name] = fn),
-    },
+    globalThis_,
     clock.setTimeout,
     clock.clearTimeout,
+    storage,
   );
   // THE FIRST READ IS ALREADY IN FLIGHT, unanswered — which is the "connecting" state, and it is what the
   // page is in when it loads against an app that has not answered yet.
@@ -878,6 +926,12 @@ async function runPage(address = "") {
   const head = () => els.get("head");
   return {
     els: byId,
+    /** THE STORAGE THIS DOCUMENT GOT: hand it to the next `runPage` and the storage survives a reload. */
+    store: storage,
+    /** The window the page was handed: a test sets `scrollY` on it and reads what the page kept. */
+    win: globalThis_ as { scrollY: number },
+    /** Every `scrollTo` the page made, in order. */
+    scrolled: () => scrolled,
     /** The clock the page's retry runs on. */
     clock,
     /** The network comes back, as a browser says it: `online` on the window. */
@@ -1350,7 +1404,12 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
   await p.fail("record /w/board/open/not-a-record.md has no complete front matter");
   assertStringIncludes(p.els("note").text(), "not-a-record.md");
   assertEquals(p.els("note").classList.contains("bad"), true);
-  assertEquals(p.rows().length, 0);
+  // **AND THE ROWS STAY** (card t20261025-051703-9964). This assertion used to read `0`: the frame that
+  // could not be read was assigned like any other, and a board somebody was reading became one sentence
+  // over nothing. The last read is what the board said, so it is still on the screen and the failure is
+  // drawn beside it — the same rule the block below asserts from the other side.
+  assertEquals(p.rows().length, BOARD.length, "the last read is still on the screen");
+  assertStringIncludes(p.els("note").text(), "what is below is the last read");
 
   // THE APP IS OVER, and the page knows it from the ANSWER to its own Close: the rule returns `close`, the
   // app's server says `player_left` and exits, and loomd hands this page that frame. A page that has been
@@ -2268,6 +2327,232 @@ Deno.test("task board rules: the names a result carries, and `shown` is never in
   assertEquals(event("showing", { id: CARD.id }, { showing: CARD.id })?.parts, []);
   // AND A READ NAMES NOTHING AT ALL: ten `ready`s are ten reads, and not one of them is a change.
   assertEquals(event("ready", {}, { showing: null })?.parts, undefined);
+});
+
+// ── THE LAST READ IS KEPT (card t20261025-051703-9964) ───────────────────────────────────────────────
+//
+// THE DEFECT, reported from a phone. The panel reloads an open frame when the app's version moves — and a
+// restart of the app's MCP re-registers, so it moves — and every row this page held was a variable. What came
+// back was an empty board plus a fetch, and when that fetch failed the report was "the app is not answering
+// (Load failed) — retrying in 8s" over nothing at all, which is what a board with nothing on it looks like.
+//
+// THE THREE MUTANTS, each named where it is killed: a page that paints EMPTY first, a failure that CLEARS
+// what is on screen, and a storage key SHARED between two sessions.
+
+Deno.test("board page: a reload paints the last read BEFORE any answer, and says which read it is", async () => {
+  const first = await runPage();
+  await first.connect();
+  assertEquals(first.rows().length, BOARD.length, "the board, read once");
+  assertEquals(first.store.keys(), ["app:w1:board:read"], "kept under this app AND this session");
+  // THE SAME BROWSER, A NEW DOCUMENT: the storage is the whole of what a reload keeps.
+  const again = await runPage("", first.store);
+  // NOTHING HAS ANSWERED — `runPage` leaves the first request in flight — and the board is already drawn.
+  assertEquals(again.asked().length, 1, "the page still asks, and no answer has arrived");
+  assertEquals(again.rows().length, BOARD.length, "mutant: a page that paints EMPTY first");
+  assertStringIncludes(again.els("count").text(), BOARD.length + " tasks");
+  // AND IT SAYS WHICH READ IT IS: a page drawing an old board in silence would be claiming a freshness it
+  // has not got, which is the defect this whole section exists against.
+  const note = again.els("note");
+  assertStringIncludes(note.text(), "the last read");
+  assertStringIncludes(note.text(), "2026-10-05 03:00");
+  assertStringIncludes(note.text(), "asking the app for a newer one");
+  assertEquals(note.classList.contains("bad"), false, "an old read is not a fault");
+  // THE ANSWER TAKES ITS PLACE, and the note goes back to naming the read that has just happened.
+  await again.connect({ records: BOARD.slice(0, 2) });
+  assertEquals(again.rows().length, 2);
+  assertStringIncludes(again.els("note").text(), "read 2026-10-05 03:00");
+  assertEquals(
+    again.els("note").text().includes("the last read"),
+    false,
+    "a fresh read is not described as an old one",
+  );
+});
+
+Deno.test("board page: a FAILED read never empties the screen — the rows stay, the failure beside them", async () => {
+  const p = await runPage();
+  await p.connect();
+  const rows = p.rows().length;
+  // (a) THE CHANNEL: the app stops answering. The next read fails, and what was read stays readable.
+  p.drop("Load failed");
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertEquals(p.els("channel").hidden, false);
+  assertStringIncludes(p.els("channel").text(), "the app is not answering");
+  assertStringIncludes(
+    p.els("channel").text(),
+    "The board below is the last read and stays readable",
+  );
+  assertEquals(p.rows().length, rows, "the rows are still on the screen");
+  // (b) THE BOARD ITSELF: the app ANSWERS, and says the board could not be read. `rules.ts` sends
+  // `records: []` WITH that error, and assigning that frame like any other is what a page that CLEARS does.
+  await p.connect();
+  p.answers({
+    action: "board",
+    data: {
+      board: "board",
+      at: "2026-10-05T03:00:00.000Z",
+      records: [],
+      showing: null,
+      error: "the record /w/board/open/x.md has no complete front matter",
+    },
+  });
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertEquals(p.rows().length, rows, "mutant: a failure that CLEARS what is on screen");
+  const note = p.els("note");
+  assertStringIncludes(note.text(), "the board could not be read");
+  assertStringIncludes(note.text(), "no complete front matter");
+  assertStringIncludes(note.text(), "what is below is the last read");
+  assertEquals(note.classList.contains("bad"), true, "and it is drawn as the fault it is");
+  assertEquals(p.els("count").text().includes("0 tasks"), false, "not a count of nothing");
+  // AND NOTHING ABOUT THAT FAILED READ IS KEPT: the next document paints the last one that WORKED.
+  const again = await runPage("", p.store);
+  assertEquals(again.rows().length, rows, "a failed read is not what a reload brings back");
+});
+
+Deno.test("board page: the kept read is ONE KEY PER APP AND SESSION — another session paints nothing", async () => {
+  const mine = await runPage();
+  await mine.connect();
+  // A DIFFERENT SESSION, THE SAME BROWSER: one origin, one `localStorage`, a different ADDRESS — which is the
+  // only thing that makes them different, and therefore the only thing the key may be made of.
+  const theirs = await runPage("", mine.store, "/a/w2/app/board/");
+  assertEquals(theirs.rows().length, 0, "mutant: a storage key shared between two sessions");
+  assertStringIncludes(theirs.els("list").text(), "connecting to the app");
+  await theirs.connect({ records: BOARD.slice(0, 1) });
+  assertEquals(theirs.rows().length, 1);
+  assertEquals(mine.store.keys().sort(), ["app:w1:board:read", "app:w2:board:read"]);
+  // AND NEITHER PAINTS THE OTHER'S: each session's page comes back with its own read, whole.
+  assertEquals((await runPage("", mine.store)).rows().length, BOARD.length);
+  assertEquals((await runPage("", mine.store, "/a/w2/app/board/")).rows().length, 1);
+  // AND TWO AGENTS' APPS OF ONE NAME ARE TWO READS: `servedId` makes the second `board@bee`, and one agent's
+  // board painted into another agent's page would be the same fault with an uglier face.
+  assertEquals(
+    (await runPage("", mine.store, "/a/w1/app/board@bee/")).rows().length,
+    0,
+    "an agent's app of the same name has a read of its own",
+  );
+});
+
+Deno.test("board page: a corrupt kept read is no read, and an OLDER read never replaces a newer one", async () => {
+  // A VALUE THAT IS NOT ONE OF THIS PAGE'S READS IS DROPPED WITHOUT A WORD — the page a browser that has
+  // never loaded this app gets, rather than a throw on the first line of a page a person is waiting for.
+  const junk = fakeStorage({ "app:w1:board:read": "{not json" });
+  const p = await runPage("", junk);
+  assertEquals(p.rows().length, 0);
+  assertStringIncludes(p.els("list").text(), "connecting to the app");
+  // AND A READ WHOSE ROWS ARE NOT ROWS: a row with no title would draw `undefined` and could not be opened.
+  const half = fakeStorage({
+    "app:w1:board:read": JSON.stringify({
+      v: 1,
+      board: "b",
+      at: "2026-10-05T03:00:00.000Z",
+      records: [{ id: "t20261005-010000-aaaa" }],
+    }),
+  });
+  assertEquals(
+    (await runPage("", half)).rows().length,
+    0,
+    "a row this page cannot draw is no read",
+  );
+  // THE NEWER READ WINS. Two tabs of one app land their reads out of order, and the older one must not
+  // overwrite the newer one already kept — while the page itself still draws the answer it was given.
+  const two = await runPage();
+  await two.connect({ at: "2026-10-05T04:00:00.000Z" });
+  await two.changed({ at: "2026-10-05T02:00:00.000Z", records: BOARD.slice(0, 2) });
+  assertEquals(
+    two.rows().length,
+    2,
+    "the page draws the answer it was handed, however old it says it is",
+  );
+  const kept = JSON.parse(two.store.raw("app:w1:board:read") as string) as {
+    at: string;
+    records: unknown[];
+  };
+  assertEquals(kept.at, "2026-10-05T04:00:00.000Z", "and the kept read is still the newer one");
+  assertEquals(kept.records.length, BOARD.length);
+  // AND A STORE THAT REFUSES IS NOT A PAGE'S FAULT: a full one, or a privacy mode, changes nothing on screen.
+  const full = fakeStorage();
+  full.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  const q = await runPage("", full);
+  await q.connect();
+  assertEquals(q.rows().length, BOARD.length, "a read that cannot be kept is still a read");
+});
+
+Deno.test("board page: a fold and a re-open comes back to the SAME CARD at the SAME place", async () => {
+  const first = await runPage();
+  await first.connect();
+  // THE READER'S OWN ACTS, each of which the panel survives: a card opened (which is a `showing` the app
+  // remembers), a group shut, and a scroll.
+  (first.rows().find((r) => r.text().includes("Taken")) as El).fire("click");
+  await first.settle();
+  assertEquals(first.els("detail").hidden, false, "a card is open");
+  assertStringIncludes(first.els("detail").text(), "Taken");
+  // A SCROLL IS A VIEW CHANGE TOO, and it is throttled: the event, then the timer it scheduled.
+  first.win.scrollY = 240;
+  first.doc("scroll");
+  first.clock.tick(300);
+  await first.settle();
+  const kept = JSON.parse(first.store.raw("app:w1:board:read") as string) as {
+    showing: string;
+    scroll: number;
+  };
+  assertEquals(kept.showing, "t20261005-010000-cccc", "the open card is in the record");
+  assertEquals(kept.scroll, 240, "and so is where the page was scrolled to");
+
+  // THE SAME BROWSER, A NEW DOCUMENT — a fold and a re-open, or a version bump: either way a new document
+  // at the app's entry page, and the app HOLDS its answer, so everything below is the paint.
+  const again = await runPage("", first.store);
+  assertEquals(again.els("detail").hidden, false, "the card is open again, before any answer");
+  assertStringIncludes(again.els("detail").text(), "Taken", "the SAME card");
+  assertStringIncludes(again.els("note").text(), "the last read");
+  // AND THE READ SETTLES IT: the app still remembers the card, so the detail stays and the body arrives —
+  // and the body is what makes the page as tall as the place the reader was, which a row-only detail is not.
+  await again.connect({ showing: "t20261005-010000-cccc" });
+  assertEquals(again.els("detail").hidden, false);
+  assertStringIncludes(
+    again.els("detail").text(),
+    "why it exists",
+    "the card's body, from the read",
+  );
+  // The rig cannot scroll, so the aim is never reached and every answer aims again — the board's frame and
+  // then the card's body. In a browser the paint's own call lands when the document can take it, and the
+  // rule stops there (`at >= rescroll`), which is what keeps a restore from re-aiming for ever.
+  assertEquals(again.scrolled(), [240, 240, 240], "at the SAME place");
+});
+
+Deno.test("board page: the ADDRESS wins over a kept card, and an id the rows do not hold is waited for", async () => {
+  const seed = (showing: unknown) =>
+    fakeStorage({
+      "app:w1:board:read": JSON.stringify({
+        v: 1,
+        board: "board",
+        at: "2026-10-05T03:00:00.000Z",
+        records: rowsOf(BOARD),
+        showing,
+        expanded: [["done", true]],
+        scroll: 0,
+      }),
+    });
+  // THE ADDRESS IS AN INSTRUCTION: a page handed `?id=` opens THAT, not what its memory says.
+  const addressed = await runPage("?id=t20261005-010000-aaaa", seed("t20261005-010000-cccc"));
+  assertEquals(
+    addressed.els("detail").text().includes("A task"),
+    true,
+    "the card the address names, not the one the record kept",
+  );
+  // AND A KEPT ID THE ROWS DO NOT HOLD IS NOT PAINTED: a detail that can never finish filling in is the
+  // thing this page refuses to draw, from a frame and from storage alike.
+  const gone = await runPage("", seed("t20261009-000000-dead"));
+  assertEquals(gone.els("detail").hidden, true, "no card");
+  assertEquals(gone.rows().length, BOARD.length, "the rows, all the same");
+  // AND A KEPT GROUP STATE COMES BACK: the list a reload brings back is the one being read.
+  const groups = gone.groups();
+  const done = groups.find((g) => gone.groupState(g) === "done") as El;
+  assertEquals(done.open, true, "the group the reader had open, open again");
+  const open_ = groups.find((g) => gone.groupState(g) === "open") as El;
+  assertEquals(open_.open, true, "and the default is untouched");
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

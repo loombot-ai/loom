@@ -123,8 +123,12 @@ const TASK_ID = /^t[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
  * THE LIST, as the last `board` frame said it is — {board, at, records, showing, error?}, where each record
  * is a ROW (`rules.ts` `rowOf`) and not a card.
  *
- * It is not a cache. Nothing is reused across a reload, no copy is kept anywhere, and `board/` is still
- * the only store: Refresh asks rules.ts to read it again, and this object is replaced whole.
+ * `board/` IS STILL THE ONLY STORE, and a read still replaces this object whole. What changed on 2026-10-25
+ * (card t20261025-051703-9964) is that the LAST READ ALSO OUTLIVES THE DOCUMENT: it is kept in
+ * `localStorage` on every successful read and painted before the first fetch — because this page is reloaded
+ * by something that is not a person finished with it (the panel reloads an open frame when the app
+ * re-registers, `client/conversation.js` `drawTabs`), and a page whose only copy of the rows was a variable
+ * came back as an empty board with a fetch that could fail. The section below is that half.
  */
 let board = null;
 /**
@@ -153,6 +157,269 @@ let card = null;
 let selectedId = null;
 /** Which groups the human has opened or shut, by state. Untouched groups follow DEFAULT_OPEN. */
 const expanded = new Map();
+
+// ── the last read, kept across a reload ──────────────────────────────────────────────────────────────
+//
+// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT USED TO BE A BLANK PAGE** (card t20261025-051703-9964,
+// reported from a phone). The panel reloads an open frame when the app's version moves, deliberately — new
+// bytes under a page somebody is looking at — and a restart of the app's MCP re-registers, so the reload
+// lands while a board is being read. Every row this page held was in a variable, so a reload was an empty
+// board plus a fetch: and when that fetch failed, the report was "the app is not answering (Load failed) —
+// retrying in 8s" over nothing, which looks exactly like a board with nothing on it.
+//
+// So the last read is KEPT, and the two rules it obeys are the whole of it:
+//
+//   * ONE KEY PER APP AND SESSION, derived from this page's own ADDRESS — never one key for "the board". The
+//     address is `/a/<session>/app/<name>/` on the machine and `/d/<device>/a/<session>/app/<name>/` at the
+//     edge, so two sessions, two devices, and two agents' apps that happen to share a name never share a
+//     read: the worst thing one shared key could do is paint one session's tasks into another's page.
+//   * WRITTEN ON A SUCCESSFUL READ AND NEVER OTHERWISE — not by a failed read, not by an empty frame, not by
+//     a `card` answer — and replaced only by a read whose `at` is not older, so two tabs of one app cannot
+//     make it go backwards.
+//
+// What it is NOT: a second store of anybody's records. `board/` remains the only one, the page still reads
+// on load, on every change and on its own ladder, and the note on screen has always said out loud which read
+// is being drawn ("read <at> from <board>") — this is that same fact, kept where a reload cannot lose it.
+//
+// AND THE CARD'S BODY IS STILL A REQUEST. What is kept of a selection is WHICH card — the app's own fact,
+// adopted on every frame — and what a restored detail draws until the body answers is the row's own facts,
+// which is exactly the state a click leaves the page in. A kept BODY would be a second store of something
+// the app answers for, and the address — `?id=<card>` — is still what overrides all of it: an instruction
+// wins over memory, and an id the painted rows do not hold is waited for, spent as always on the first
+// read that answers (`entryId`).
+const KEPT_VERSION = 1;
+/**
+ * A CEILING ON WHAT ONE APP MAY KEEP, in characters of JSON. `localStorage` is ONE budget for the whole
+ * origin — loomd's own page keeps a person's unsent draft in it — so a read too big to be worth that is not
+ * written at all, and the page behaves exactly as it did before this existed. A 259-card board's rows
+ * measure about 90 KB, so this is room for a board several times the largest one that exists.
+ */
+const KEPT_MAX = 512 * 1024;
+/**
+ * THE ONE IDENTITY A PAGE CAN READ FOR ITSELF, and the same one the file viewer's draft key already uses
+ * (`file-viewer/page/app.js` `draftKey`): nothing is spliced into these bytes, and the address is the one
+ * fact that survives a page being served from somewhere else. The app name keeps its `@agent` suffix —
+ * two agents may register one name (`loomd/registered.ts` `servedId`), and their boards are two boards.
+ */
+const MINE = /\/a\/([^/]+)\/app\/([^/]+)/.exec(location.pathname);
+const KEEP = MINE === null
+  ? null
+  : "app:" + decodeURIComponent(MINE[1]) + ":" + decodeURIComponent(MINE[2]) + ":read";
+
+/**
+ * THIS BROWSER'S STORAGE, or null. A privacy mode refuses it and a page with no memory is simply the page
+ * this one used to be, so nothing here may throw: the read on screen never depends on the copy.
+ */
+function storage() {
+  try {
+    return typeof localStorage === "undefined" || localStorage === null ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * WHETHER A FRAME'S RECORDS ARE A LIST THIS PAGE CAN DRAW — one shape check, used when a read is kept and
+ * again when it is read back. There is no schema between this page and itself across a reload, and a row
+ * with no id or no title would draw `undefined` and could not be opened: a kept read that fails this is
+ * dropped without a word, which is the same thing as a browser that has never loaded this app.
+ */
+function drawable(rows) {
+  return Array.isArray(rows) && rows.every((rec) =>
+    rec !== null && typeof rec === "object" &&
+    typeof rec.id === "string" && typeof rec.title === "string" &&
+    STATES.indexOf(rec.state) >= 0
+  );
+}
+
+// AND THE VIEW IS KEPT WITH THE ROWS, because the reload this exists for is not only a version bump: the
+// panel re-points the frame at the app's ENTRY page whenever the frame has walked away — and a frame walks
+// away when the app navigates itself, which the board does not do, but a FOLD AND RE-OPEN on a phone goes
+// through the same `openApp` and re-loads the document (`client/conversation.js` `openApp`, "the tab means
+// show me this app"). That reload is DELIBERATE and it stays; what must not survive it is a page that
+// forgot where it was. So the record carries three facts beside the rows, written when they change and not
+// only when a read lands:
+//
+//   * `showing`   which card is open — the app's own fact, adopted on every frame, and restored only when
+//                 the painted rows still hold it. The card's BODY is still a request (`askCard`): what the
+//                 detail draws until it answers is the row's own facts, which is exactly the state a click
+//                 leaves the page in.
+//   * `expanded`  which groups the human had open, so a restored list is the list they were reading.
+//   * `scroll`    how far down, restored after the rows are painted and before anything is asked.
+//
+// THE ADDRESS STILL WINS over a kept `showing`: `?id=<card>` is an instruction, and a page that opens what
+// its memory says when the address names something else is arguing with the person who handed it over.
+let keptNow = null;
+
+/** THE VIEW THIS PAGE IS SHOWING, as the record keeps it: which card, which groups, how far down. */
+function theView() {
+  return {
+    showing: typeof selectedId === "string" ? selectedId : null,
+    expanded: [...expanded],
+    scroll: typeof globalThis.scrollY === "number" && isFinite(globalThis.scrollY)
+      ? Math.max(0, Math.round(globalThis.scrollY))
+      : 0,
+  };
+}
+
+/** PUT ONE RECORD IN THE STORE — the one place a write happens, for a read and for a view change alike. */
+function store(frame, view) {
+  const s = storage();
+  if (s === null || KEEP === null || !drawable(frame.records)) return;
+  const text = JSON.stringify({
+    v: KEPT_VERSION,
+    board: String(frame.board || ""),
+    at: String(frame.at || ""),
+    records: frame.records,
+    showing: view.showing,
+    expanded: view.expanded,
+    scroll: view.scroll,
+  });
+  if (text.length > KEPT_MAX) return;
+  try {
+    s.setItem(KEEP, text);
+    keptNow = {
+      board: String(frame.board || ""),
+      at: String(frame.at || ""),
+      records: frame.records,
+      showing: view.showing,
+      expanded: view.expanded,
+      scroll: view.scroll,
+    };
+  } catch {
+    // A FULL OR REFUSING STORE IS NOT THIS PAGE'S FAULT: what is on screen is unaffected, and the next
+    // successful read is what brings the kept copy up to date.
+  }
+}
+
+/**
+ * KEEP THE VIEW, AND THE ROWS WITH IT — called when the view changes (a card opened or shut, a group, a
+ * scroll) and nowhere else. It writes the rows THIS DOCUMENT holds, and refuses to write an OLDER read over
+ * a newer one, which is the same rule `keep` applies to reads: two tabs of one app, and the one whose reader
+//  is moving around must not drag the kept read backwards.
+ */
+function keepView() {
+  if (keptNow === null || board === null) return;
+  if (board.at !== "" && keptNow.at !== "" && board.at < keptNow.at) return;
+  store(board, theView());
+}
+
+/**
+ * THE OFFSET A PAINT COULD NOT REACH YET, or 0 for none. What a reload paints is the ROW's facts, and a
+ * row is SHORTER than the card the read brings back — so the place the reader was may only exist once the
+ * body has arrived. So the page AIMs for the kept offset — at the paint, and after each answer until it
+ * lands — and stops the moment it is reached or the reader moves, which is what keeps this from being a
+ * page that yanks somebody's scroll out from under them.
+ */
+let rescroll = 0;
+
+/** AIM FOR THE KEPT OFFSET, and give up on it the moment it is reached (a reader's move ends it too). */
+function applyRescroll() {
+  const at = typeof globalThis.scrollY === "number" ? globalThis.scrollY : 0;
+  if (rescroll === 0 || at >= rescroll) {
+    rescroll = 0;
+    return;
+  }
+  if (typeof globalThis.scrollTo === "function") globalThis.scrollTo(0, rescroll);
+}
+/** A VIEW CHANGE THAT ARRIVES FASTER THAN IT IS WORTH WRITING: a scroll is one of those. */
+let viewTimer = 0;
+function keepViewSoon() {
+  if (viewTimer !== 0) return;
+  viewTimer = setTimeout(() => {
+    viewTimer = 0;
+    keepView();
+  }, 300);
+}
+
+/**
+ * THE KEPT READ, as a `board` of the same shape a frame has, or null. `{v, board, at, records}` is the whole
+ * of what is written below, and `v` is what lets this survive its own shape changing.
+ */
+function remembered() {
+  const store = storage();
+  if (store === null || KEEP === null) return null;
+  let kept = null;
+  try {
+    kept = JSON.parse(store.getItem(KEEP) || "null");
+  } catch {
+    return null;
+  }
+  if (!kept || kept.v !== KEPT_VERSION || !drawable(kept.records)) return null;
+  if (typeof kept.showing !== "string" && kept.showing !== null) return null;
+  const groups = Array.isArray(kept.expanded)
+    ? kept.expanded.filter((e) =>
+      Array.isArray(e) && STATES.indexOf(e[0]) >= 0 && typeof e[1] === "boolean"
+    )
+    : [];
+  const scroll = typeof kept.scroll === "number" && isFinite(kept.scroll) && kept.scroll >= 0
+    ? Math.round(kept.scroll)
+    : 0;
+  return {
+    board: String(kept.board || ""),
+    at: String(kept.at || ""),
+    records: kept.records,
+    showing: kept.showing,
+    expanded: groups,
+    scroll,
+  };
+}
+
+/**
+ * KEEP THIS READ — called on every successful `board` frame, and nowhere else.
+ *
+ * THE `at` COMPARISON IS THE WHOLE OF "the newer read wins": `rules.ts` stamps each frame with
+ * `new Date().toISOString()`, so two strings of that shape order as the times they name. Two tabs of one app
+ * can land their reads out of order and the older one must not overwrite the newer one already there; an
+ * `at` this page cannot read (empty) is not a reason to refuse a read that has just happened.
+ */
+function keep(data) {
+  if (KEEP === null || !drawable(data.records)) return;
+  const at = String(data.at || "");
+  const was = remembered();
+  if (was !== null && was.at !== "" && at !== "" && at < was.at) return;
+  store(data, theView());
+}
+
+/**
+ * THE LAST READ IS PAINTED BEFORE ANY FETCH: the document a reload brings back is the board somebody was
+ * reading, and the read at the bottom of this file is what replaces it. It says WHICH read it is, in the
+ * same note that says what was read — a page drawing an old board in silence would be claiming a freshness
+ * it has not got, which is the defect this whole section exists against.
+ */
+function paintLastRead() {
+  const kept = remembered();
+  if (kept === null) return;
+  keptNow = kept;
+  // THE ROWS, first: the list is the thing a reload used to throw away.
+  board = kept;
+  // WHICH CARD, second — the address wins when it names one the painted rows hold, and the app's own
+  // remembering is what a reload restores when it does not. An id the rows do NOT hold is waited for: it
+  // is spent, as always, on the first read that answers (`entryId`).
+  const want = entryId !== "" && holds(kept.records, entryId)
+    ? entryId
+    : kept.showing !== null && holds(kept.records, kept.showing)
+    ? kept.showing
+    : null;
+  if (want !== null) selectedId = want;
+  for (const [state, open] of kept.expanded) expanded.set(state, open);
+  render();
+  note(
+    "the last read, " + long(kept.at) + " from " + kept.board +
+      " — asking the app for a newer one.",
+    false,
+  );
+  // HOW FAR DOWN, last: the rows and the detail are on the page by now, so the offset means what it
+  // meant — as far as this document is tall, which a row-only detail may not yet be. What is left of it is
+  // `rescroll`, and the first read that answers applies the rest.
+  rescroll = kept.scroll;
+  applyRescroll();
+}
+
+/** Whether the records this page holds name this id — the one check a restored selection must pass. */
+function holds(records, id) {
+  return records.some((rec) => rec.id === id);
+}
 
 // ── the address: the same one fact, as a URL ─────────────────────────────────────────────────────────
 //
@@ -279,6 +546,7 @@ globalThis.addEventListener("popstate", () => {
     selectedId = null;
     render();
     send("showing", { id: null });
+    keepView();
     return;
   }
   if (showTask(id, false)) send("showing", { id });
@@ -369,7 +637,7 @@ function renderList() {
     // list, because an empty list is exactly what a board with nothing on it looks like. This is the
     // sentence that was missing on the phone: the chrome was drawn and under it there was nothing at all.
     const said = line(readingText());
-    said.classList.toggle("bad", fault());
+    said.classList.toggle("bad", fault() || readFail !== "");
     list.append(said);
     return;
   }
@@ -388,7 +656,10 @@ function renderList() {
     group.open = ids !== null
       ? true
       : (expanded.has(state) ? expanded.get(state) : DEFAULT_OPEN.includes(state));
-    group.addEventListener("toggle", () => expanded.set(state, group.open));
+    group.addEventListener("toggle", () => {
+      expanded.set(state, group.open);
+      keepViewSoon();
+    });
 
     const summary = document.createElement("summary");
     summary.append(document.createTextNode(state + " "));
@@ -457,6 +728,7 @@ function row(rec) {
     // ARRIVES instead — `showing` in a frame, the agent's `select`, an id in the page's own address —
     // replaces, because a view does not own anybody's history.
     showInAddress(true);
+    keepView();
   };
   node.addEventListener("click", open);
   node.addEventListener("keydown", (e) => {
@@ -506,6 +778,7 @@ function backToList() {
   render();
   send("showing", { id: null });
   showInAddress(true);
+  keepView();
 }
 
 function renderDetail() {
@@ -737,6 +1010,7 @@ function showTask(id, push) {
   // page's own address and the agent's `select` all arrive through this one path, so none of them can open a
   // detail the app was never asked about.
   askCard(rec.id);
+  keepView();
   return true;
 }
 
@@ -846,6 +1120,20 @@ el("close").addEventListener("click", pick(() => send("close")));
  */
 function handle(action, data) {
   if (action === "board") {
+    // **A READ THAT FAILED IS NOT A BOARD, AND IT MUST NEVER EMPTY THE SCREEN** (card
+    // t20261025-051703-9964). `rules.ts` answers a board it could not read with `records: []` AND an
+    // `error`, and this page used to assign that frame like any other: the rows went, the count said
+    // "0 tasks", and a board somebody was reading became one sentence over nothing at all — the same
+    // picture as a page that never reached its app. What is already on screen is the LAST READ, which is
+    // still what the board said, so the failure goes BESIDE it and the rows stay. Nothing else in this
+    // frame is acted on either: a selection, an entry id and a query all need records, and it has none.
+    if (data.error) {
+      readFail = String(data.error);
+      note(failedText(), true);
+      render();
+      return;
+    }
+    readFail = "";
     board = data;
     // WHAT THE PAGE WAS SHOWING BEFORE THIS FRAME, because "the app moved the selection" is a DIFFERENCE
     // and not a state: a re-read that says the same thing must not write the address it already has.
@@ -857,8 +1145,14 @@ function handle(action, data) {
     render();
     // WHAT WAS READ AND WHEN, and a read that failed says so here rather than pretending the board is
     // empty — a corrupt record is the one thing rules.ts cannot answer and this page cannot either.
-    if (data.error) note("the board could not be read: " + data.error, true);
-    else note("read " + long(data.at) + " from " + data.board, false);
+    note("read " + long(data.at) + " from " + data.board, false);
+    // AND THE READ IS KEPT, for the document after this one (the section near the top of this file): on
+    // every successful read, and only on one.
+    keep(data);
+    // AND THE OFFSET A PAINT COULD NOT REACH YET: the board's frame is here, but the card's BODY is a
+    // request of its own and the page is not tall until it lands — so this aims, and the `card` answer
+    // aims again.
+    applyRescroll();
     // A FRAME CAN ALSO TAKE THE SELECTION AWAY — a card that moved off the board, or a re-read that no
     // longer holds it: `renderDetail` has drawn the LIST, and the address has to stop naming a card nobody
     // is looking at. A non-null `showing` that leaves `selectedId` null is that whole condition.
@@ -919,6 +1213,8 @@ function handle(action, data) {
       }
     }
     render();
+    // AND THE SAME AIM, now that the body has made the page as tall as the place the reader was.
+    applyRescroll();
     return;
   }
   if (action === "search") {
@@ -996,6 +1292,8 @@ let retryTimer = 0;
 let everOpened = false;
 /** Why the last attempt failed, in the app's or the network's own words, or "" — the sentence in `#channel`. */
 let closedReason = "";
+/** Why the last READ of the board failed, in the app's own words, or "" — and it is NOT `closedReason`. */
+let readFail = "";
 
 /** Whether the channel is in a state a person has to ACT on, as opposed to a moment in the life of one. */
 function fault() {
@@ -1024,6 +1322,20 @@ function channelText() {
 }
 
 /**
+ * THE ONE SENTENCE A FAILED READ OWES, said in two places for one reason: a `board` frame carrying an `error`
+ * has no records, so a page holding nothing would otherwise draw the words "could not be read" and nothing
+ * else. With a read already held the sentence says WHICH read is still on screen — "what is below is the
+ * last read (…)" — because a page showing old rows and saying nothing about them would be claiming a
+ * freshness it has not got.
+ */
+function failedText() {
+  const why = readFail === "" ? "the app did not answer" : readFail;
+  if (board === null) return "the board could not be read: " + why + ".";
+  return "the board could not be read: " + why + " — what is below is the last read (" +
+    long(board.at) + " from " + board.board + ").";
+}
+
+/**
  * WHAT THE LIST SAYS WHEN THERE IS NO BOARD TO DRAW — in the place the cards would be, because that is where
  * a person looked and found nothing. Deliberately NOT the empty board's sentence: "this board is empty" is
  * a claim about a board, and this page can only make it once it has read one.
@@ -1038,6 +1350,9 @@ function readingText() {
       (closedReason === "" ? "the app did not answer" : closedReason) +
       ". It retries by itself, and this list fills in when it does.";
   }
+  // THE APP ANSWERED AND THE BOARD IS WHAT FAILED: a different fact from a channel that is down, and
+  // one no retry of this page's is scheduled for — Refresh is the move, so it is the move that is named.
+  if (readFail !== "") return failedText() + " Refresh asks again.";
   return "connecting to the app… and this list fills in by itself when it answers.";
 }
 
@@ -1286,7 +1601,28 @@ document.addEventListener("visibilitychange", () => {
   if (!backgrounded()) wake();
 });
 globalThis.addEventListener("online", wake);
+// AND THE VIEW IS WRITTEN AS IT CHANGES: a scroll is throttled (one write per 300 ms, not one per frame),
+// and the document GOING AWAY is the one change that must not wait for the timer — a fold and a re-open is
+// exactly a pagehide, and the whole point is what the next document paints.
+document.addEventListener("scroll", () => {
+  // A READER HAS MOVED if the page is not where the restore aims: that ends the restore, whatever the
+  // next read does to the page's height. (The restore's own landing reads as `scrollY === rescroll`, and
+  // `applyRescroll` has already cleared it by then.)
+  if (rescroll !== 0 && globalThis.scrollY !== rescroll) rescroll = 0;
+  keepViewSoon();
+}, { passive: true });
+globalThis.addEventListener("pagehide", () => {
+  if (viewTimer !== 0) {
+    clearTimeout(viewTimer);
+    viewTimer = 0;
+  }
+  keepView();
+});
 
+// THE LAST READ FIRST, THEN THE READ (card t20261025-051703-9964): `paintLastRead` is what a reloaded
+// document draws before anything has been asked, and `fresh` below is the asking. It stands beside
+// `fresh` for the same reason `fresh` is last — the state it reads is declared above it.
+paintLastRead();
 // LAST, and it has to be: `fresh` reads the state declared above it, and a `const` read before its own line
 // has executed is a temporal-dead-zone throw rather than a page that merely failed to read.
 fresh();
