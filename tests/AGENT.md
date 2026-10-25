@@ -38,7 +38,7 @@ reaches a `scratchDir` call without that last line, and prints the files and lin
 ## The gate, and the three things that are gone
 
     deno task check   =  deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test
-    deno task test    =  deno task disk && DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel
+    deno task test    =  deno task disk && deno run -A tools/run_tests.ts   (the flag lives there, and so does the sentence a SIGSEGV death is answered with)
 
 - **THE TYPE STEP IS THE WHOLE TREE (2026-10-19, card t20261019-101809-592b), and that replaced ONE entry
   point.** It was `deno check relay/peer/dev_check.ts`, with `deno test` loading what its test files

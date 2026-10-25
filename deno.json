@@ -21,7 +21,7 @@
     "library:inventory": "deno run -A tools/library_inventory.ts",
     "library:plan": "deno run -A tools/library_plan.ts",
     "library:tree": "deno run -A tools/library_tree.ts",
-    "test": "deno task disk && DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel",
+    "test": "deno task disk && deno run -A tools/run_tests.ts",
     "test:live": "deno test -A tests/live/anthropic.ts tests/live/openai.ts",
     "test:changed": "deno run -A tools/test_changed.ts",
     "test:range": "deno run -A tools/deno_range.ts",

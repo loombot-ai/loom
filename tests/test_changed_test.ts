@@ -223,9 +223,12 @@ Deno.test("the tasks: test:changed is the inner loop and check is the ONE gate -
         " there is ONE gate, `deno task check`, and `test:changed` is the inner loop it runs in full",
     );
   }
+  // The whole-suite property moved BEHIND the wrapper (2026-10-24): the task line delegates, and
+  // `tools/run_tests.ts` carries the flags and the args - `tests/run_tests_test.ts` pins that those
+  // args are the whole suite with NO file list, which is the property this used to pin on the line itself.
   assert(
-    /deno test -A --parallel\s*$/.test(tasks.test),
-    "`test` is no longer the whole suite, with no file list: " + tasks.test,
+    tasks.test.endsWith("deno run -A tools/run_tests.ts"),
+    "`test` no longer runs the suite through the runner's door: " + tasks.test,
   );
   assert(
     /deno task test(\s|$)/.test(tasks.check),
@@ -384,11 +387,10 @@ Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", asy
   // `DENO_V8_FLAGS` is NOT the idiom this pins against: it is a plain assignment of a flag Deno already
   // understands, not a `${VAR:-default}` the task shell leaves unexpanded.  The literal is pinned for the
   // same reason as the job count -- a pin catches the next person who reaches for the spelling that
-  // silently runs one file at a time.
-  assertEquals(
-    cfg.tasks.test,
-    "deno task disk && DENO_V8_FLAGS=--no-concurrent-recompilation deno test -A --parallel",
-  );
+  // silently runs one file at a time. Since 2026-10-24 the step runs through `tools/run_tests.ts`, whose
+  // own file carries the flag and the sentence a SIGSEGV death is answered with; the pin is the one thing
+  // that says the step has a WRAPPER at all, because a task line that grew a tool looks like a rename.
+  assertEquals(cfg.tasks.test, "deno task disk && deno run -A tools/run_tests.ts");
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/anthropic.ts");
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/openai.ts");
   for (const f of ["tests/live/anthropic.ts", "tests/live/openai.ts"]) {

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **A SIGSEGV from the test RUNNER is now a sentence, not a re-run invitation** (card
+  `t20261024-074409-7785`). Measured on 2026-10-24: `deno test -A --parallel tests/` died with exit 139
+  **3 of 6 runs** (plus the five the card records), every one of them the `deno test` process ITSELF, with
+  **zero failures** and the last lines of output being tests that PASSED — so the gate's last words taught
+  the reader to run it again until it was green, which is the reflex `a-red-gate-is-a-question` exists to
+  stop. The three crash reports this session produced agree byte for byte: the same 13 native frames, 8 JIT
+  frames, `KERN_INVALID_ADDRESS at 0x8`, on a `tokio-runtime-worker` thread, ~200 s in, and the machine's
+  own ceilings were clear at every death (~32 deno and ~950 processes under a 1,392 limit, ~2.5 GiB of deno
+  RSS of 8 GiB, 1,048,575 files) — so this is not a process, descriptor or memory ceiling the suite reaches,
+  and the crashed runs were on a LIGHTER box than the ones that finished (load 32 against 35-37), which is
+  the opposite of the load story. `tests/stream_differential_test.ts` passes alone 3 of 3 (32 tests, 0.6 s),
+  and `DENO_V8_FLAGS=--no-concurrent-recompilation` — on the step since 2026-10-16 for exactly this — was
+  ON for all six measured runs, so a V8 flag does not close it. `tools/run_tests.ts` now runs the step: it
+  keeps the flag, passes the child's exit code through unchanged, and when the child dies of a SIGNAL it
+  prints one block that names the runner, says there is no failing test behind it, and says what to do
+  instead (the files you changed; count runs, never one green one). `tests/run_tests_test.ts` pins the
+  sentence, and `tests/test_changed_test.ts` pins that the step has a wrapper at all.
+
 - **A machine that was away for a MOMENT is no longer reported as a machine that is gone** (card
   `t20261025-022128-934f`). Xiaohu restarted loomd at about 2:25 and read the address the account page had been
   reached by: `why=no-machine&device=0ee9507ec6d31077132cf25347d859f0`, the machine OFFLINE on that page — and a
