@@ -511,7 +511,13 @@ body { --appw-eff: min(var(--appw), 75vw) }
 #app { display:none; position:fixed; top:var(--tabsh, 0px); right:0; bottom:0; width:var(--appw-eff);
   background:var(--bg); border-left:1px solid var(--line); flex-direction:column }
 body[data-app="on"] #app { display:flex }
-#appframe { flex:1 1 auto; width:100%; border:0; background:var(--bg) }
+/* THE FRAME POOL'S CONTAINER takes the slot the one iframe had, and every frame fills it. Exactly one
+   frame of the six is displayed at a time -- openApp swaps the hidden attribute -- and a hidden frame is
+   NOT display:none by accident: it is what makes a background app's document report itself hidden and
+   stop asking, and the shown frame the one reporting visibility. */
+#appframes { flex:1 1 auto; width:100%; display:flex; flex-direction:column; min-height:0 }
+#appframes > iframe { flex:1 1 auto; width:100%; border:0; background:var(--bg) }
+#appframes > iframe[hidden] { display:none }
 /* THE GRIP is the divider you drag. 8px and sitting half outside the panel, because a 1px border cannot be
    hit with a mouse and certainly not with a finger. */
 #appgrip { position:absolute; left:-4px; top:0; bottom:0; width:8px; cursor:col-resize }

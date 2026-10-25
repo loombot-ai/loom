@@ -359,7 +359,7 @@ async function copyTree(from: string, to: string): Promise<void> {
 
 /** One frame's requests, from the frame's own point of view. */
 const FRAME_PERF = `(() => {
-  const f = document.getElementById("appframe");
+  const f = document.querySelector("#appframes > iframe:not([hidden])");
   const d = f && f.contentDocument;
   if (!d || d.readyState !== "complete" || !d.body) return null;
   const one = (e) => ({
@@ -454,7 +454,7 @@ async function reloadFrame(view: Chrome2): Promise<void> {
   await evaluate(
     view,
     `(() => {
-    const f = document.getElementById("appframe");
+    const f = document.querySelector("#appframes > iframe:not([hidden])");
     window.__frameAddress = f.src;
     f.src = "about:blank";
     window.__asks = [];
@@ -466,7 +466,7 @@ async function reloadFrame(view: Chrome2): Promise<void> {
   await until(
     view,
     `(() => {
-      const f = document.getElementById("appframe");
+      const f = document.querySelector("#appframes > iframe:not([hidden])");
       const d = f && f.contentDocument;
       return !!d && d.URL === "about:blank" && d.readyState === "complete";
     })()`,
@@ -476,14 +476,14 @@ async function reloadFrame(view: Chrome2): Promise<void> {
     view,
     `(() => {
       window.__asks = [];
-      document.getElementById("appframe").src = window.__frameAddress;
+      document.querySelector("#appframes > iframe:not([hidden])").src = window.__frameAddress;
       return true;
     })()`,
   );
   await until(
     view,
     `(() => {
-      const f = document.getElementById("appframe");
+      const f = document.querySelector("#appframes > iframe:not([hidden])");
       const d = f && f.contentDocument;
       return !!d && d.readyState === "complete" && d.URL !== "about:blank" && !!d.body;
     })()`,
@@ -1167,7 +1167,7 @@ async function main(): Promise<void> {
     }>(
       view,
       `(() => {
-        const f = document.getElementById("appframe");
+        const f = document.querySelector("#appframes > iframe:not([hidden])");
         if (!f || !f.src) return null;
         let d = null;
         try { d = f.contentDocument; } catch (e) { return null; }
@@ -1201,7 +1201,7 @@ async function main(): Promise<void> {
     // file on this disk. Then the same document is asked what its styles are — because "it looks unstyled"
     // and "no stylesheet applied" are different claims, and only the second one can be proven.
     const FRAME = `(async () => {
-  const f = document.getElementById("appframe");
+  const f = document.querySelector("#appframes > iframe:not([hidden])");
   if (!f || !f.src) return null;
   let d = null;
   try { d = f.contentDocument; } catch (e) { return null; }
@@ -1300,7 +1300,7 @@ async function main(): Promise<void> {
     // WHAT THE FRAME HAS, AS TEXT, so it can be compared with the file byte for byte in this process.
     const frameText = await evaluate<string>(
       view,
-      `fetch(document.getElementById("appframe").src).then((r) => r.text())`,
+      `fetch(document.querySelector("#appframes > iframe:not([hidden])").src).then((r) => r.text())`,
     );
 
     // ── 7c. **THE CONTROL, AND IT DIFFERS IN ONE THING: HOW THE PAGE IS ADDRESSED.**
@@ -1480,12 +1480,12 @@ async function main(): Promise<void> {
     const cost: Record<string, unknown> = {};
     const relayAddress = relayOrigin + "/s/" + encodeURIComponent(sessionId);
     const FRAME_READY = `(() => {
-      const f = document.getElementById("appframe");
+      const f = document.querySelector("#appframes > iframe:not([hidden])");
       const d = f && f.contentDocument;
       return !!d && d.readyState === "complete" && !!d.body;
     })()`;
     const ADDRESS = `(() => {
-      const f = document.getElementById("appframe");
+      const f = document.querySelector("#appframes > iframe:not([hidden])");
       return f && f.src ? f.src : null;
     })()`;
     /** The relay's page, the app pressed, the frame's document complete - the state every reading starts in. */

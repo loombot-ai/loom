@@ -23,7 +23,7 @@
  *   F. a reload after all of that → the conversation again, and then the tab opens onto what the app
  *      REMEMBERED (`pinned 1`), which is the durable half proving it was not disturbed.
  *   G. the app's own document, fetched at its own address → it is its own document (`window.parent ===
- *      window`), it still remembers, and it has no `#appframe` in it at all: a published app's page is not
+ *      window`), it still remembers, and it has no `#appframes` in it at all: a published app's page is not
  *      this page and this change did not reach it.
  *
  * THE TRAP THIS FILE EXISTS TO AVOID. "The frame was open" and "the app was remembered" were ONE key
@@ -75,7 +75,7 @@ const INSTRUMENT = `(() => {
 /** THE PANEL AND THE CONVERSATION, read in one evaluate so the page cannot move between the readings. */
 const READ = `(() => {
   const log = document.getElementById("log");
-  const f = document.getElementById("appframe");
+  const f = document.querySelector("#appframes > iframe:not([hidden])");
   return {
     docMark: window.__docMark ?? null,
     app: document.body.dataset.app || null,
@@ -94,7 +94,7 @@ const READ = `(() => {
 
 /** THE APP'S OWN DOCUMENT, read from the parent: what it says, and whether it is still the same load. */
 const IN_FRAME = `(() => {
-  const f = document.getElementById("appframe");
+  const f = document.querySelector("#appframes > iframe:not([hidden])");
   let d = null;
   try { d = f && f.contentDocument; } catch (e) { return null; }
   if (!d || d.readyState !== "complete" || !d.body) return null;
@@ -113,7 +113,7 @@ const IN_FRAME = `(() => {
 
 /** THE APP'S OWN CHOICE, made inside its own document: `#pin` writes the app's storage and `#memory` reads it. */
 const PIN = `(() => {
-  const f = document.getElementById("appframe");
+  const f = document.querySelector("#appframes > iframe:not([hidden])");
   let d = null;
   try { d = f && f.contentDocument; } catch (e) { return null; }
   if (!d || !d.body) return null;
@@ -189,7 +189,7 @@ async function oneHome(
     await until(
       chrome,
       `(() => {
-      const f = document.getElementById("appframe");
+      const f = document.querySelector("#appframes > iframe:not([hidden])");
       let d = null;
       try { d = f && f.contentDocument; } catch (e) { return false; }
       return !!(d && d.readyState === "complete" && d.body &&
@@ -391,7 +391,7 @@ async function oneHome(
         topLevel: window.parent === window,
         rig: body.indexOf("rig app") >= 0,
         memory: mem ? mem.textContent : null,
-        panelHere: !!document.getElementById("appframe"),
+        panelHere: !!document.getElementById("appframes"),
         owner: document.getElementById("at") ? "the app's own document" : "not the app's page",
       };
     })()`,
