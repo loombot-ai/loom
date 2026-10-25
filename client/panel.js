@@ -4650,6 +4650,13 @@ function barHidden() {
 }
 export function syncBarSpace() {
   if (!bar || !log.style || barHidden()) return;
+  // AND THE BAR RIDES THE VISIBLE BOTTOM, the whole of card fac6's experiment: `#bar` is fixed to the layout
+  // viewport's bottom (web_shell_css.ts), and this iOS pans the VISUAL viewport down by offsetTop to keep the
+  // caret - so the bar is translated by that same amount and lands on the keys' edge. Keyboard down, offsetTop
+  // is 0 and nothing moves. The same trick the probe panel uses to stay on screen.
+  var rideVv = typeof visualViewport !== "undefined" && visualViewport ? visualViewport : null;
+  var ride = rideVv && typeof rideVv.offsetTop === "number" ? rideVv.offsetTop : 0;
+  if (bar.style) bar.style.transform = ride ? "translateY(" + ride + "px)" : "";
   log.style.paddingBottom = (bar.offsetHeight + 24) + "px";
   if (atBottom) {
     readerScrollTo(readerHeight());
