@@ -988,7 +988,7 @@ async function main(): Promise<void> {
     }>(
       view,
       `(() => {
-        const f = document.getElementById("appframe");
+        const f = document.querySelector("#appframes > iframe:not([hidden])");
         if (!f || !f.src) return null;
         let d = null;
         try { d = f.contentDocument; } catch (e) { return null; }

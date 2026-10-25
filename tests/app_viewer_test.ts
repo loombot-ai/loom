@@ -40,6 +40,7 @@ import { Registry } from "../loomd/registry.ts";
 import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { PAGE } from "../loomd/web.ts";
+import { SESSION_SRC } from "./page_script.ts";
 import type { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
@@ -1357,13 +1358,15 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
       );
 
       // ── 4. the premise, from loomd's own page ──
+      // THE SANDBOX IS SET PER FRAME by the page script now (the frame pool, card
+      // t20261025-165029-f0bb), so the pin is on the page's SOURCE rather than on the served markup.
       assertStringIncludes(
-        PAGE,
-        'sandbox="allow-scripts allow-forms allow-same-origin"',
+        SESSION_SRC,
+        '"sandbox", "allow-scripts allow-forms allow-same-origin"',
         "the app frame is sandboxed, which is WHY a plugin cannot load in it",
       );
       assert(
-        !/sandbox="[^"]*allow-popups/.test(PAGE),
+        !/allow-popups/.test(SESSION_SRC) && !/sandbox="[^"]*allow-popups/.test(PAGE),
         "and grants no allow-popups, which is why the caveat is text and not a link",
       );
     },

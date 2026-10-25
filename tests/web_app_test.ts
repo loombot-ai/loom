@@ -24,6 +24,24 @@ import {
 } from "./fixtures/loomd_page.ts";
 
 /**
+ * ONE FRAME OF THE POOL, by the app it was opened for (and, when it matters, the session): what
+ * `nodes.appframe` was before card t20261025-165029-f0bb replaced the one iframe with a pool. The page
+ * BUILDS each frame (openApp -> makeFrame, document.createElement), so a frame exists only once its app
+ * has been opened, and it is findable by the two attributes the page writes on it. The tests here open
+ * apps at session "x" unless they say otherwise, so the session defaults to it.
+ */
+function frameOf(
+  page: { nodes: Record<string, El> },
+  name: string,
+  session = "x",
+): El | undefined {
+  return page.nodes.appframes.children.find((c) =>
+    c.getAttribute("data-app") === name &&
+    c.getAttribute("data-session") === session
+  );
+}
+
+/**
  * THE APP PANEL: a tab opens its app BESIDE the conversation rather than in another browser tab (Xiaohu,
  * 2026-09-23), driven through the page's own click handler -- the only way to tell "opened the panel" from
  * "navigated away" is whether the click was cancelled.
@@ -64,7 +82,14 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   // "no write at all", which is the one answer these assertions must not confuse with a real one.
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(body.dataset.app, "on");
-  assertEquals(nodes.appframe.src, "/a/x/app/tally/");
+  // ONE FRAME PER OPEN APP (card t20261025-165029-f0bb): built on first open, named for the display it is
+  // (data-app AND data-session -- two sessions can hold an app of one name, and those are two documents),
+  // and it is the frame on screen because it is the only one.
+  const frame = () => frameOf({ nodes }, "tally")!;
+  assertEquals(frame()!.src, "/a/x/app/tally/");
+  assertEquals(frame()!.getAttribute("data-session"), "x");
+  assertEquals(frame()!.hidden, false, "the frame built is the one shown");
+  assertEquals(nodes.appframes.children.length, 1, "one app opened, one frame");
   assertEquals(
     [...store.keys()],
     [],
@@ -79,7 +104,7 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   // SETTLED TOO: "it wrote nothing" only means that once the second click has had its turn to write.
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(
-    nodes.appframe.srcWrites,
+    frame()!.srcWrites,
     ["/a/x/app/tally/"],
     "and it is not pointed at the app a second time, which would reload it",
   );
@@ -91,7 +116,7 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   nodes.appclose.onclick!({ preventDefault: () => {} });
   assertEquals(body.dataset.app, "off", "x closes the panel");
   assertEquals(
-    nodes.appframe.src,
+    frame()!.src,
     "/a/x/app/tally/",
     "the frame stays LOADED, so reopening is instant",
   );
@@ -150,17 +175,21 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
     tab.onclick!({ preventDefault: () => {} });
     await new Promise((r) => setTimeout(r, 0));
   };
-  const frame = nodes.appframe;
   /** WHERE THE FRAME IS, as its own window answers: the app's URL, or anywhere else. */
   const frameAt = (pathname: string) => {
-    frame.contentWindow = { location: { pathname } } as unknown;
+    frame()!.contentWindow = { location: { pathname } } as unknown;
   };
   await click();
+  // ONE FRAME PER OPEN APP: the pool built it on this first open, named for the display it is.
+  const frame = () => frameOf({ nodes }, "tally")!;
   assertEquals(
-    frame.srcWrites,
+    frame()!.srcWrites,
     ["/a/x/app/tally/"],
     "opening the app points the frame at it, once",
   );
+  assertEquals(frame()!.getAttribute("data-app"), "tally");
+  assertEquals(frame()!.getAttribute("data-session"), "x");
+  assertEquals(frame()!.hidden, false, "and it is the frame on screen");
   assertEquals(body.dataset.app, "on");
 
   // A FRAME THAT IS HOME: nothing happens, and nothing is LOADED -- the assignment IS the load in a browser,
@@ -168,7 +197,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   frameAt("/a/x/app/tally/");
   await click();
   assertEquals(
-    frame.srcWrites,
+    frame()!.srcWrites,
     ["/a/x/app/tally/"],
     "the selected tab does not reload the app on screen",
   );
@@ -179,7 +208,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   frameAt("/a/x/app/tally/gone");
   await click();
   assertEquals(
-    frame.srcWrites,
+    frame()!.srcWrites,
     ["/a/x/app/tally/", "/a/x/app/tally/"],
     "the tab of the app on screen brings the frame back to the app's own URL",
   );
@@ -189,18 +218,18 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   // reason to leave the frame alone. Both shapes are here -- a window whose location cannot be touched at
   // all, and the one Chrome really gives (measured 2026-10-09: `location` itself is readable and the PROPERTY
   // read throws, which is why both reads sit inside frameIsHome's guard).
-  frame.contentWindow = {
+  frame()!.contentWindow = {
     get location() {
       throw new Error("SecurityError");
     },
   } as unknown;
   await click();
   assertEquals(
-    frame.srcWrites.length,
+    frame()!.srcWrites.length,
     3,
     "a window with no readable location is a frame that left",
   );
-  frame.contentWindow = {
+  frame()!.contentWindow = {
     location: {
       get pathname(): string {
         throw new Error("SecurityError");
@@ -209,7 +238,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   } as unknown;
   await click();
   assertEquals(
-    frame.srcWrites,
+    frame()!.srcWrites,
     ["/a/x/app/tally/", "/a/x/app/tally/", "/a/x/app/tally/", "/a/x/app/tally/"],
     "and so is a location Chrome refuses to read",
   );
@@ -222,7 +251,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   await click();
   assertEquals(body.dataset.app, "on", "the tab unfolds it");
   assertEquals(
-    frame.srcWrites,
+    frame()!.srcWrites,
     [
       "/a/x/app/tally/",
       "/a/x/app/tally/",
@@ -241,7 +270,11 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   nodes.appclose.onclick!({ preventDefault: () => {} });
   await click();
   assertEquals(body.dataset.app, "on", "the tab unfolds it again");
-  assertEquals(frame.srcWrites.length, 5, "and unfolding a frame that stayed home loads nothing");
+  assertEquals(
+    frame()!.srcWrites.length,
+    5,
+    "and unfolding a frame that stayed home loads nothing",
+  );
 });
 
 /**
@@ -367,7 +400,11 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
     "on",
     "the panel opened itself, with nobody having clicked the tab",
   );
-  assertEquals(nodes.appframe.src, "/a/x/app/viewer/");
+  const viewer = () => frameOf({ nodes }, "viewer")!;
+  const tally = () => frameOf({ nodes }, "tally")!;
+  assertEquals(viewer()!.src, "/a/x/app/viewer/");
+  assertEquals(viewer()!.hidden, false, "the revealed app's frame is the one shown");
+  assertEquals(nodes.appframes.children.length, 1, "one app mounted, one frame built");
   assertEquals(
     nodes.tabs.children[0].getAttribute("aria-current"),
     "true",
@@ -390,20 +427,27 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   await nudge();
   assertEquals(body.dataset.app, "on", "asking twice leaves it open");
   assertEquals(
-    nodes.appframe.src,
+    viewer()!.src,
     "/a/x/app/viewer/?v=3",
-    "and the frame is reloaded onto the bytes the new push carried",
+    "and the frame is reloaded onto the bytes the new push carried -- its own record's version moved, so only this frame is re-pointed",
   );
 
   // IT SWITCHES. Asking for a file while a board is open is a real thing, so the reveal takes the panel off
   // the app that had it — and tells loomd why, which is what makes the other app stop saying "1 viewer".
   apps[1].reveal = 1;
   await nudge();
-  assertEquals(nodes.appframe.src, "/a/x/app/tally/");
+  assertEquals(tally()!.src, "/a/x/app/tally/");
+  // AND THE SWITCH KEEPS THE DOCUMENT IT SWITCHED AWAY FROM (card t20261025-165029-f0bb): the viewer's
+  // frame is built and loaded and now HIDDEN -- not emptied, not re-pointed, still the document the
+  // reveal gave it, ?v=3 and all. The next reveal of it shows that document again, instantly.
+  assertEquals(viewer()!.hidden, true, "the app switched away from keeps its frame");
+  assertEquals(viewer()!.src, "/a/x/app/viewer/?v=3", "kept whole -- nothing was re-pointed");
+  assertEquals(nodes.appframes.children.length, 2, "two open apps, two frames");
 
   // A POLL THAT SAYS NOTHING NEW DOES NOTHING: the count is a high-water mark, not a flag to re-fire.
   await nudge();
-  assertEquals(nodes.appframe.src, "/a/x/app/tally/", "no reveal, no reload, no switch");
+  assertEquals(tally()!.src, "/a/x/app/tally/", "no reveal, no reload, no switch");
+  assertEquals(tally()!.srcWrites.length, 1, "and the shown frame was not written again either");
 
   // AND THE FOLD GAP, which is the case that was invisible: folding keeps the frame loaded, so a workers.viewer.show()
   // after a fold changed bytes nobody could see and said nothing about it. Closed by the top row's x, the
@@ -414,7 +458,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   apps[1].version = 2;
   await nudge();
   assertEquals(body.dataset.app, "on", "a show after a fold is visible again");
-  assertEquals(nodes.appframe.src, "/a/x/app/tally/?v=2", "showing what the push actually carried");
+  assertEquals(tally()!.src, "/a/x/app/tally/?v=2", "showing what the push actually carried");
   assertEquals(
     [...store.keys()],
     [],
@@ -510,7 +554,12 @@ Deno.test("web visit: a load lands on the CONVERSATION with every frame folded, 
     await settled();
     assertEquals(page.nodes.tabs.children.length, 1, path + ": the app is in the strip, as a tab");
     assertEquals(page.body.dataset.app, undefined, path + ": and the frame is FOLDED");
-    assertEquals(page.nodes.appframe.src, "", path + ": and nothing was loaded into the frame");
+    assertEquals(
+      page.nodes.appframes.children.length,
+      0,
+      path +
+        ": and nothing was loaded -- a frame is built when an app is first OPENED, not when it registers",
+    );
     assertEquals(
       page.nodes.tabs.children[0].getAttribute("aria-current"),
       null,
@@ -521,13 +570,20 @@ Deno.test("web visit: a load lands on the CONVERSATION with every frame folded, 
 
 Deno.test("web visit: a switch is not a put-away — the frame this visit opened comes back open, one it never opened lands folded", async () => {
   const apps = [appOf("viewer", { reveal: 1 })];
-  const page = runPage({ here: "x", apps, workspaces: ["x", "y", "z"].map(sessionRow) });
+  // Y ANSWERS WITH NO APPS, which is what makes the away-leg a real test of the pool: the strip the page
+  // draws on arrival names no app at all, and a frame keyed to x must survive that.
+  const page = runPage({
+    here: "x",
+    apps,
+    workspaces: ["x", "y", "z"].map(sessionRow),
+    appsNone: ["y"],
+  });
   await settled();
   // A REVEAL IS A CHOICE THIS VISIT MADE, like a press: `workers.viewer.show()` is "put this in front of me".
   apps[0].reveal = 2;
   await page.nudge();
   assertEquals(page.body.dataset.app, "on", "the reveal mounted it");
-  assertEquals(page.nodes.appframe.src, "/a/x/app/viewer/");
+  assertEquals(frameOf(page, "viewer")!.src, "/a/x/app/viewer/");
 
   // AWAY TO Y, whose app nobody has opened in this visit.
   assert(pressRow(page, "y"), "the row press is the page's");
@@ -543,10 +599,14 @@ Deno.test("web visit: a switch is not a put-away — the frame this visit opened
     "y lands folded — its app carries the reveal count it was started with, which is not this visit's ask",
   );
 
-  // BACK TO X: AS THIS VISIT LEFT IT — open again. The frame itself was torn down on the way out (a switch
-  // empties the strip, and an app that has gone from it takes the frame with it), so coming back loads it;
-  // what must NOT be left to the strip is whether a frame is OPEN. That is the visit's record, and it is
-  // all this asserts.
+  // AND THE AWAY-LEG KEPT THE DOCUMENT (card t20261025-165029-f0bb): the frame is keyed to x, and a strip
+  // that names no app -- y's -- is not witness over it. Still in the pool, still the bytes it was opened
+  // at, behind a panel that y arrived with FOLDED -- nothing here has anything to hide it from.
+  assertEquals(frameOf(page, "viewer")!.src, "/a/x/app/viewer/", "and never re-pointed");
+
+  // BACK TO X: AS THIS VISIT LEFT IT — open again, and the frame is the SAME DOCUMENT, not a rebuild: the
+  // pool kept it while the page was away. What must NOT be left to the strip is whether a frame is OPEN;
+  // that is the visit's record, and it is all this asserts.
   pressRow(page, "x");
   await settled();
   assertEquals(
@@ -554,7 +614,16 @@ Deno.test("web visit: a switch is not a put-away — the frame this visit opened
     "on",
     "x's frame is open again, because this visit left it open",
   );
-  assertEquals(page.nodes.appframe.src, "/a/x/app/viewer/", "and it is the app this visit opened");
+  assertEquals(
+    frameOf(page, "viewer")!.src,
+    "/a/x/app/viewer/",
+    "and it is the app this visit opened",
+  );
+  assertEquals(
+    frameOf(page, "viewer")!.srcWrites.length,
+    1,
+    "and coming back did not reload it -- the switch was a display swap, not a load",
+  );
 
   // AND Z, WHOSE APP NOBODY OPENED IN THIS VISIT, IS THE CONVERSATION — the same as y.
   pressRow(page, "z");
@@ -709,10 +778,17 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
   click(0);
   assertEquals(selected(), ["paper"], "the opened app's tab is selected at once");
 
-  // SWITCH: the switch awaits the leaving note (one loopback fetch), then swaps the frame -- and the tab.
+  // SWITCH: one settle for the platform's microtask, then the swap -- of frames AND of the tab. The frame
+  // this swap moves OFF screen is kept, document and all (card t20261025-165029-f0bb): a switch is a
+  // display swap, and nothing is re-pointed.
   click(1);
   await new Promise((r) => setTimeout(r, 0));
-  assertEquals(nodes.appframe.src, "/a/x/app/viewer/");
+  const viewer = () => frameOf({ nodes }, "viewer")!;
+  const paper = () => frameOf({ nodes }, "paper")!;
+  assertEquals(viewer()!.src, "/a/x/app/viewer/");
+  assertEquals(viewer()!.hidden, false);
+  assertEquals(paper()!.hidden, true, "the app switched away from keeps its frame, hidden");
+  assertEquals(paper()!.src, "/a/x/app/paper/", "and nothing about it was re-pointed");
   assertEquals(selected(), ["viewer"], "the selection moved with the panel");
 
   assertEquals(
@@ -728,7 +804,7 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
   close();
   assertEquals(body.dataset.app, "off");
   assertEquals(
-    nodes.appframe.src,
+    viewer()!.src,
     "/a/x/app/viewer/",
     "the frame stays LOADED, so reopening is instant",
   );
@@ -749,14 +825,22 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
   // REVEAL: an app asking to be shown mounts, and its tab is selected in the same redraw.
   apps[0].reveal = 1;
   await nudge();
-  assertEquals(nodes.appframe.src, "/a/x/app/paper/");
+  assertEquals(paper()!.src, "/a/x/app/paper/", "a kept frame is shown again, not rebuilt");
+  assertEquals(paper()!.srcWrites.length, 1, "the reveal re-showed the document it kept");
   assertEquals(selected(), ["paper"], "a reveal selects what it revealed");
 
-  // THE APP GOES AWAY: the panel folds and the strip it leaves has nothing selected.
+  // THE APP GOES AWAY: the panel folds, its frame is EVICTED (a real unload -- the app is gone, and a
+  // frame for it is a document about nothing), and the strip it leaves has nothing selected.
   apps.splice(0, 1);
   await nudge();
   assertEquals(body.dataset.app, "off");
   assertEquals(selected(), [], "the selected app vanished; nothing else is selected in its place");
+  assertEquals(nodes.appframes.children.length, 1, "the gone app's frame was unloaded");
+  assertEquals(
+    frameOf({ nodes }, "paper"),
+    undefined,
+    "and it is the gone app's frame that went -- the kept one is still in the pool",
+  );
 });
 /**
  * A TITLE IS WHAT THE TAB SAYS, and renaming does not disturb what is open. The strip shows the title, else
@@ -790,13 +874,13 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
   tabs()[0].onclick!({ preventDefault: () => {} });
   // The frame is loaded through the platform (`openApp` -> `platform.assetUrl`), so it lands a microtask later.
   await new Promise((r) => setTimeout(r, 0));
-  assertEquals(nodes.appframe.src, "/a/x/app/paper/");
+  assertEquals(frameOf({ nodes }, "paper")!.src, "/a/x/app/paper/");
 
   apps[0].title = "Final";
   await nudge();
   assertEquals(tabs()[0].children[1].textContent, "Final", "renamed in place");
   assertEquals(
-    nodes.appframe.src,
+    frameOf({ nodes }, "paper")!.src,
     "/a/x/app/paper/",
     "the frame was NOT reloaded: same version, same src",
   );
@@ -882,7 +966,10 @@ Deno.test("web reveal: an app that leaves and comes back reveals again, and so d
   apps.push({ id: "tally", name: "tally", player: true, viewers: 0, version: 1, reveal: 1 });
   await nudge();
   assertEquals(body.dataset.app, "on", "a restart is a start: its first reveal counts");
-  assertEquals(nodes.appframe.src, "/a/x/app/tally/");
+  // AND THE FRAME THE FIRST LIFE HAD IS GONE: the app left the strip, and the pool unloaded it -- what the
+  // restart builds is a NEW document, pointed at the app once.
+  assertEquals(frameOf({ nodes }, "tally")!.src, "/a/x/app/tally/");
+  assertEquals(frameOf({ nodes }, "tally")!.srcWrites.length, 1);
 
   // A RESTART INSIDE ONE POLL: the page never sees the app gone, only its count drop (3 -> 1).
   apps[0].reveal = 3;
@@ -936,7 +1023,11 @@ Deno.test("web reveal: a version bump on an app nobody opened mounts nothing, an
     await nudge();
   }
   assertEquals(body.dataset.app, undefined, "no click and no reveal: no panel");
-  assertEquals(nodes.appframe.src, "", "and nothing was ever pointed at the app");
+  assertEquals(
+    nodes.appframes.children.length,
+    0,
+    "and nothing was ever pointed at the app: no frame exists to point",
+  );
   assertEquals(
     nodes.tabs.children[0].children.filter((c) => c.className === "open").length,
     0,
@@ -1279,7 +1370,9 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
   // different type, and a string instead of an object.
   // MUTANT: drop the source or the origin check, or re-attach a listener in the frame's document.
   const frameWindow = {};
-  nodes.appframe.contentWindow = frameWindow;
+  // THE FRAME THE POOL BUILT for the app this test opened above -- provenance is checked against the
+  // frames the panel actually keeps, not against a node a fixture happens to have.
+  frameOf({ nodes }, "viewer")!.contentWindow = frameWindow;
   const elsewhere = {};
   const HERE = "http://127.0.0.1:1";
   click(nodes.appmenubtn);
@@ -1304,7 +1397,7 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
   // press happened in there and all that arrived was the news of it — and a cross-origin frame, which has
   // no document to hand over, is now the SAME path rather than an untested one.
   const panelDoc = new Doc();
-  nodes.appframe.contentDocument = panelDoc;
+  frameOf({ nodes }, "viewer")!.contentDocument = panelDoc;
   assertEquals(
     panelDoc.listeners.length,
     0,
@@ -1395,9 +1488,11 @@ Deno.test("web menus: one open at a time, Escape shuts the row menu, and a press
   assertEquals(rowOpen(), false);
 
   // THE PRESS INSIDE THE APP. The app's own document posts this line on a pointer down (loomd/routes.ts
-  // appPageSnippet); nothing of this page's ever fires for a press in there.
+  // appPageSnippet); nothing of this page's ever fires for a press in there. And there IS an app on screen
+  // to press in: the pool builds a frame only when an app is opened, so this scenario opens one.
+  nodes.tabs.children[0].onclick!({ preventDefault: () => {} });
   const frameWindow = {};
-  nodes.appframe.contentWindow = frameWindow;
+  frameOf({ nodes }, "tally")!.contentWindow = frameWindow;
   const HERE = "http://127.0.0.1:1";
   const dismiss = () =>
     win("message", { source: frameWindow, origin: HERE, data: { type: "loom/panel-dismiss" } });
@@ -1593,12 +1688,12 @@ Deno.test("web: a page served as the shell's frame reads whether the reader is u
  * arrow restored; the frame left pointing at an app that is not on screen.
  */
 Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an arrow, and nothing there opens a tab", async () => {
-  // THE BAR IS GONE: inside the panel, only the grip comes before the frame.
-  const panel = PAGE.slice(PAGE.indexOf('<div id="app"'), PAGE.indexOf('<iframe id="appframe"'));
+  // THE BAR IS GONE: inside the panel, only the grip comes before the frame POOL's container.
+  const panel = PAGE.slice(PAGE.indexOf('<div id="app"'), PAGE.indexOf('<div id="appframes"'));
   assertEquals(
     panel.replace(/<!--[\s\S]*?-->/g, "").replace(/\s+/g, ""),
     '<divid="app"aria-label="apppanel"><divid="appgrip"></div>',
-    "no bar between the panel's top and its frame",
+    "no bar between the panel's top and its frames",
   );
   // THE MARKUP. The top row carries the list control and ONE app control; the apps and the one action are in
   // that control's menu, which sits at the END of the body so document order paints it over the app panel
@@ -1660,41 +1755,50 @@ Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an ar
   const arrows = () => tabs().map((t) => t.children.filter((c) => c.className === "open").length);
   // THE FAKE EMPTIES A REMOVED ATTRIBUTE TO "" rather than null (removeAttribute, tests/fixtures/loomd_page.ts):
   // what a browser would report as null is "" here, and either way it is no URL.
-  assertEquals(nodes.appframe.getAttribute("src"), "", "nothing on screen: no app in the frame");
+  assertEquals(
+    nodes.appframes.children.length,
+    0,
+    "nothing on screen: no app opened, no frame built",
+  );
 
-  // A ROW PUTS THAT APP IN THE FRAME -- the fact the deleted link's href used to be the witness of, on the
-  // one consumer of appUrl() that is left. The id is encoded and the trailing slash kept: it is the app's URL.
+  // A ROW PUTS THAT APP IN A FRAME OF ITS OWN -- the fact the deleted link's href used to be the witness
+  // of, on the one consumer of appUrl() that is left. The id is encoded and the trailing slash kept: it is
+  // the app's URL.
   tabs()[0].onclick!({ preventDefault: () => {} });
   // A TICK: openApp hands the URL through platform.assetUrl, so the frame gets it on the next microtask.
   await new Promise((r) => setTimeout(r, 0));
+  const ttt = () => frameOf({ nodes }, "example-ttt@player")!;
+  const viewer = () => frameOf({ nodes }, "viewer")!;
   assertEquals(
-    nodes.appframe.getAttribute("src"),
+    ttt()!.getAttribute("src"),
     "/a/x/app/example-ttt%40player/",
     "the app on screen, encoded, with its slash",
   );
   assertEquals(arrows(), [0, 0], "no tab carries an arrow");
   tabs()[1].onclick!({ preventDefault: () => {} });
   await new Promise((r) => setTimeout(r, 0));
-  assertEquals(nodes.appframe.getAttribute("src"), "/a/x/app/viewer/", "it follows a switch");
+  assertEquals(viewer()!.getAttribute("src"), "/a/x/app/viewer/", "it follows a switch");
+  assertEquals(ttt()!.hidden, true, "and the switch KEPT the frame it moved off screen");
   await nudge();
-  assertEquals(nodes.appframe.getAttribute("src"), "/a/x/app/viewer/", "and survives the redraw");
+  assertEquals(viewer()!.getAttribute("src"), "/a/x/app/viewer/", "and survives the redraw");
   assertEquals(arrows(), [0, 0]);
 
   // HIDE HIDES, AND ONLY HIDES: the panel goes and the frame is LEFT LOADED, which is what the button's own
   // label promises (the app keeps running, so picking it again is instant).
   nodes.appclose.onclick!({ preventDefault: () => {} });
   assertEquals(body.dataset.app, "off", "Hide takes the panel off screen");
-  assertEquals(nodes.appframe.getAttribute("src"), "/a/x/app/viewer/", "and leaves the app loaded");
+  assertEquals(viewer()!.getAttribute("src"), "/a/x/app/viewer/", "and leaves the app loaded");
   tabs()[1].onclick!({ preventDefault: () => {} });
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(body.dataset.app, "on", "picking it again unfolds the same frame");
-  assertEquals(nodes.appframe.getAttribute("src"), "/a/x/app/viewer/");
+  assertEquals(viewer()!.getAttribute("src"), "/a/x/app/viewer/");
 
-  // AND AN APP THAT GOES AWAY TAKES THE PANEL WITH IT, and empties the frame rather than leaving a panel
-  // pointed at a document that is no longer an app.
+  // AND AN APP THAT GOES AWAY TAKES THE PANEL WITH IT, and EVICTS its frame -- a real unload -- rather
+  // than leaving the pool holding a document that is no longer an app.
   apps.splice(1, 1);
   await nudge();
   assertEquals(body.dataset.app, "off", "the app went away, and the panel with it");
-  assertEquals(nodes.appframe.getAttribute("src"), "", "and the frame is emptied");
+  assertEquals(frameOf({ nodes }, "viewer"), undefined, "and the frame is gone from the pool");
+  assertEquals(nodes.appframes.children.length, 1, "the kept frame of the other app is untouched");
   assertEquals(focused, [], "no part of this ever asked for the caret");
 });

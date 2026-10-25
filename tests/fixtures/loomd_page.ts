@@ -663,11 +663,14 @@ export function runPage(
     agentcount: new El(),
     agentcard: new El(),
     // THE APP PANEL. getElementById returns undefined for anything missing here, so an element the page
-    // uses unconditionally — appframe has its src assigned — must exist or the whole script throws before
-    // a single test runs. (The panel's bar -- appname, appfold -- is gone: 2026-09-26.)
+    // uses unconditionally — appframes is the container the pool hangs its frames in (one per open app,
+    // built by openApp through document.createElement, which the fake below answers) — must exist or the
+    // whole script throws before a single test runs. (The panel's bar -- appname, appfold -- is gone:
+    // 2026-09-26. The one static appframe went with card t20261025-165029-f0bb: a test that wants a frame
+    // reads it out of appframes.children, by data-app and data-session.)
     tabs: new El(),
     app: new El(),
-    appframe: new El(),
+    appframes: new El(),
     appgrip: new El(),
     // THE COMPOSER'S ATTACHMENT CHIPS and its refusal line (a paste that was not attached).
     chips: new El(),

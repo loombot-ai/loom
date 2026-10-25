@@ -218,7 +218,9 @@ export const PAGE = documentShell({
      coming later, and this one must sit over the transcript (the phone drawer comes later still). -->
 <div id="app" aria-label="app panel">
   <div id="appgrip"></div>
-  <!-- SANDBOX, and allow-same-origin is here because it was MEASURED to be necessary, not for convenience.
+  <!-- SANDBOX, set by the page script on EVERY frame it builds (conversation.js makeFrame -- there is
+      more than one frame now, see #appframes below), and allow-same-origin is in it because it was
+      MEASURED to be necessary, not for convenience.
        Without it the frame gets an OPAQUE origin, location.origin reads "null", and an app building its own
        socket URL from it throws before sending anything: headless Chrome, 2026-09-23, the app document and
        its app.js both loaded and the /ws handshake never arrived at the server at all. An app would also
@@ -244,7 +246,15 @@ export const PAGE = documentShell({
        enters this document, so it can never reach the transcript renderer, which is what web_test.ts
        guards. SERVING AN APP FROM ANOTHER ORIGIN is the remaining step, and it is what closes this:
        tracked, not done here. -->
-  <iframe id="appframe" title="app" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
+  <!-- ONE FRAME PER OPEN APP, CREATED ON FIRST OPEN AND KEPT (card t20261025-165029-f0bb): this is the
+       CONTAINER they live in, and the page script (client/conversation.js openApp) builds one sandboxed
+       iframe per app inside it -- six at most, the least-recently-SHOWN evicted, and an eviction a real
+       unload. A switch swaps which frame is displayed and never re-points one, so a switch is neither a
+       reload nor a refetch: each frame keeps its own document, its own storage-backed read (the page
+       contract, rule 8) and its own version stamp, and a hidden frame is still told loom/app-changed,
+       which is what makes coming back instant and current at once. The sandbox each frame carries is the
+       one the comment above; what is load-bearing there is load-bearing per frame. -->
+  <div id="appframes"></div>
 </div>
 <div id="scrim"></div>
 <!-- THE APP MENU, and it is DOWN HERE for the reason #panel is: this page sets z-index nowhere, so document

@@ -984,13 +984,16 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
   // So the boundary is stated for what it is: sandboxed WITHOUT allow-top-navigation, so an app cannot
   // navigate this page, open popups or run plugins; and the protection that does the real work is that the
   // app is a separate DOCUMENT, so model-authored markup never reaches this page's renderer at all.
+  // THE ATTRIBUTE IS SET BY THE SCRIPT since the frame pool (card t20261025-165029-f0bb): the markup
+  // carries the container, and EVERY frame makeFrame builds carries this sandbox -- so the pin moved to
+  // the page's own SOURCE, and the negative half runs against the source and the served page both.
   assertStringIncludes(
-    PAGE,
-    'sandbox="allow-scripts allow-forms allow-same-origin"',
-    "the app frame is sandboxed, and says which capabilities it grants",
+    SESSION_SRC,
+    '"sandbox", "allow-scripts allow-forms allow-same-origin"',
+    "every frame the panel builds is sandboxed, and says which capabilities it grants",
   );
   assert(
-    !/sandbox="[^"]*allow-top-navigation/.test(PAGE),
+    !/allow-top-navigation/.test(SESSION_SRC) && !/allow-top-navigation/.test(PAGE),
     "but never allow-top-navigation: an app must not be able to move the page out from under you",
   );
   // AND IT DOES NOT REACH INTO THE APP'S DOCUMENT. The app menu's dismiss used to be a capture-phase

@@ -149,25 +149,31 @@ function drawTabs(apps) {
     openApp(want);
   }
   // AND IT FOLDS WHEN THE APP GOES AWAY. The strip can say an app has gone; the panel cannot, because what
-  // it would be showing is exactly nothing.
-  if (openedApp && !live[openedApp]) {
+  // it would be showing is exactly nothing. THE STRIP IS THIS SESSION'S, so it is witness only for THIS
+  // session's frame: a kept frame of another session survives whatever this strip says -- that is the
+  // whole difference between a switch (nothing torn down) and an app that has really gone.
+  var shownRec = openedKey ? framePool.get(openedKey) : null;
+  if (shownRec && shownRec.session === HERE && !live[shownRec.name]) {
     foldApp();
+    evictFrame(openedKey);
     openedApp = null;
-    appFrame.removeAttribute("src");
-  } else if (openedApp && live[openedApp] && live[openedApp].version > openedVersion) {
-    // **NEW ASSETS UNDER A PAGE THAT IS ALREADY OPEN.** A registered app is refined in a loop and a
-    // re-registration replaces its bytes (tracking:apps-register-themselves, ruling 3: "do both restart
-    // and push new assets"),
-    // so the version in the strip moving is the signal that what this frame is showing is stale. Left to a
-    // reload it would be the human who noticed, and only if they thought to press it.
-    openedVersion = live[openedApp].version;
-    // AN APP IS THE MACHINE OWN DOCUMENT, so the frame is given it the way any other machine bytes are
-    // (platform.assetUrl): through the relay they are fetched down the tunnel and the frame loads the
-    // blob. A frame cannot be routed anywhere else - fetch never sees an iframe src.
-    platform.assetUrl(appUrl(openedApp) + "?v=" + openedVersion).then(function (u) {
-      appFrame.src = u;
-    }, showFrameRefusal);
+    openedKey = null;
   }
+  // **NEW ASSETS UNDER PAGES THAT ARE ALREADY OPEN, PER FRAME.** A registered app is refined in a loop and
+  // a re-registration replaces its bytes (tracking:apps-register-themselves, ruling 3: "do both restart
+  // and push new assets"), so the version in the strip moving is the signal that what a frame is showing
+  // is stale. Left to a reload it would be the human who noticed, and only if they thought to press it.
+  // THE VERSION LOGIC IS PER FRAME (card t20261025-165029-f0bb): each record carries the version its own
+  // bytes were loaded at, and a move re-points ONLY that app's frame -- the others, shown or hidden, keep
+  // the document they were reading.
+  framePool.forEach(function (rec) {
+    if (rec.session !== HERE) return;
+    var l = live[rec.name];
+    if (l && l.version > rec.version) {
+      rec.version = l.version;
+      pointFrame(rec, "?v=" + rec.version);
+    }
+  });
   // THE REVEAL: an app that pushed with the reveal flag set is MOUNTED here, whether or not this browser
   // ever clicked its tab. "The human asked to see this" is something only the APP knows -- loomd cannot
   // tell it from an agent pushing state on its own -- so the app says so on the push
@@ -280,10 +286,29 @@ async function refreshTabs() {
 // the top row's right end, is the one control that hides it (unified-panels (b); it only FOLDS -- the id
 // says close for the tests' sake, the label says hide, because the app keeps running), and the top row is never
 // covered, so on a phone -- where the panel covers the conversation -- the way back is always in view.
-var appFrame = document.getElementById("appframe");
-// LOADED is not SHOWING. Folding leaves the frame loaded so unfolding is instant, so the app in the frame
-// and the app on screen are two different questions -- these two names keep them apart.
+var appFrames = document.getElementById("appframes");
+// ONE FRAME PER OPEN APP, CREATED ON FIRST OPEN AND KEPT (card t20261025-165029-f0bb). Used to be one
+// iframe here, and every switch REPOINTED it -- destroying the previous app's document and loading the
+// target from scratch, so a switch was a reload AND a refetch, and the flash Xiaohu reported was the
+// app's page painting nothing while it started over. Now this is a pool: one iframe per open app, each
+// holding its own document, its own storage-backed read (the page contract, rule 8) and its own version
+// stamp, and a switch only swaps which one is displayed. A hidden frame is not dead weight: it is still
+// told loom/app-changed (one postMessage, below), so it re-reads on its own and comes back FRESH -- a
+// switch never has to refresh anything. THE BILL IS MEMORY ONLY: six documents at most (APP_FRAME_CAP),
+// the least-recently-shown evicted, and an eviction is a real unload. There is no socket budget anywhere
+// -- an app page is fetch-first; the ONE socket is this page's, and it fans out.
+var framePool = new Map();
+// THE POOL KEY NAMES ONE DISPLAY OF ONE APP: the session it was opened in, and the app. Two sessions can
+// each hold an app of one name, and those are two documents, not one.
+function appKey(session, name) {
+  return session + "/app/" + name;
+}
+// LOADED is not SHOWING. Folding leaves every frame loaded so unfolding is instant, so the app in the
+// shown frame and the app on screen are two different questions -- these two names keep them apart.
 var openedApp = null;
+// THE POOL KEY OF THE APP ON SCREEN, and not the same question as openedApp: openedApp is a NAME, and
+// two sessions can hold an app of one name. Null whenever openedApp is.
+var openedKey = null;
 // WHICH SESSION THE APP ON SCREEN BELONGS TO, and it is not the same question as HERE. A switch moves HERE
 // to the session it is going to BEFORE it folds the one it is leaving, so a fold that wrote the surface
 // record under HERE would mark the ARRIVING session folded -- exactly the one switchTo is about to read.
@@ -291,9 +316,6 @@ var openedApp = null;
 // which is the one place that stops showing it. Null means the panel is showing nothing, so no session's
 // frame is folded by a fold that is really some other session leaving.
 var appOwner = null;
-// The version of the app in the frame, so a re-registration can be told from a redraw. 0 when the app is
-// not in the strip yet, so there is nothing to compare against.
-var openedVersion = 0;
 // id -> its last entry in the strip: its version for openApp, its title for the tab's tooltip.
 var appLabels = {};
 // id -> its tab element in the strip as last drawn, for markTabs. Replaced whole by every drawTabs.
@@ -387,25 +409,89 @@ function appUrl(id) {
   // this page and `/d/<device>/a/<id>` where the edge does, and the app frame is a frame of THIS page.
   return contentBase() + "/app/" + encodeURIComponent(id) + "/";
 }
-// TELLING loomd THAT A FRAME IS ABOUT TO GO, and it is the only place a reason for a departure exists.
+// THE FRAME POOL'S VERBS. One record per open app: the element, the session and app it was opened for,
+// the ENTRY ADDRESS the panel put it at (frozen at creation -- appUrl() spells THIS page's mount, and a
+// frame of another session must be judged against ITS OWN address, never the one it is being visited
+// from), and the version its bytes were loaded at.
 //
-// A socket close carries no cause: the agent that owns an app is told "nobody is looking" whether the human
-// switched apps, closed the tab, reloaded or crashed. THIS case the panel knows for certain, because it is
-// the one doing it -- so it files a note and loomd puts its own sentence in the close reason.
-//
-// IT NAMES NO CAUSE AND THE BODY IS NOT READ: there is one cause, loomd writes its words (`PANEL_LEFT` in
-// loomd/app_channel.ts), and this POST is the whole of what a page says. It used to carry a code out of a
-// table on the other side; the table went on 2026-10-20 (card t20261020-165357-4d8c).
-//
-// AWAITED, and that is the whole reliability argument: the note has to be filed BEFORE the old frame is torn
-// down, and assigning src is what tears it down. A beacon or an un-awaited fetch races the browser closing
-// that socket; one loopback round trip does not, and costs about a millisecond. Failure is not a problem --
-// the swap happens anyway and the reason falls back to what loomd observed.
-async function sayLeaving(id) {
-  try {
-    await fetch(appUrl(id) + "leaving", { method: "POST" });
-  } catch { /* a note nobody took is a reason nobody gets; the swap still has to happen */ }
+// THE MAP'S ORDER IS THE LRU ORDER: touchFrame re-inserts on every SHOW, so the first key is always the
+// least-recently-SHOWN display -- the one an eviction takes when a seventh app is opened.
+var APP_FRAME_CAP = 6;
+
+function frameOf(key) {
+  return framePool.get(key) || null;
 }
+
+// FIRST OPEN: build the frame, remember what it is, and hang it in the container hidden -- the caller
+// shows it. The sandbox is the one web_page_html.ts documents: allow-same-origin is measured to be
+// necessary (an opaque origin makes location.origin read "null" and an app's own fetches throw), and the
+// rest of the strong sandbox is what keeps an app out of this document.
+function makeFrame(key, name, version) {
+  var el = document.createElement("iframe");
+  el.title = "app";
+  el.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin");
+  el.setAttribute("data-app", name);
+  el.setAttribute("data-session", HERE);
+  el.hidden = true;
+  var rec = { el: el, name: name, session: HERE, home: appUrl(name), version: version };
+  framePool.set(key, rec);
+  appFrames.appendChild(el);
+  return rec;
+}
+
+// THE ONE PLACE A FRAME IS POINTED AT ITS APP -- and since this pool, the only times it ever is: the
+// frame's first open, a frame that WALKED OFF being brought home, and a version move.
+// **EVERY ASSIGNMENT LOADS, EVEN OF THE IDENTICAL STRING** (headless Chrome, 2026-10-09, against this
+// very sandbox), which is why a switch reaches for this never: handing an element the URL it already
+// holds would reload it and drop the app's document -- exactly the flash this pool exists to end.
+function pointFrame(rec, query) {
+  platform.assetUrl(rec.home + (query || "")).then(function (u) {
+    rec.el.src = u;
+  }, function (e) {
+    showFrameRefusal(e, rec);
+  });
+}
+
+// THE DISPLAY SWAP, and the whole of what a switch does now: hide every frame, show this one. Nothing is
+// re-pointed, so nothing reloads and nothing refetches -- and the frame that appears is exactly the
+// document the person left, kept current by the loom/app-changed posts it kept receiving while hidden.
+function showFrame(rec) {
+  framePool.forEach(function (r) {
+    r.el.hidden = r !== rec;
+  });
+}
+
+// MARK THE DISPLAY AS JUST SHOWN -- the LRU's whole bookkeeping, one re-insertion.
+function touchFrame(key) {
+  var rec = framePool.get(key);
+  if (!rec) return;
+  framePool.delete(key);
+  framePool.set(key, rec);
+}
+
+// A REAL UNLOAD: the element leaves the document, and the browser destroys the app's document with it --
+// its state and its reads in flight. What survives is what always survived a reload: the app's own
+// storage-backed read (the page contract, rule 8), so a frame built again paints where it was. This is
+// the one way a frame ever goes away short of the page dying, and the pool is what decides it: the cap,
+// or an app that has gone from the strip.
+function evictFrame(key) {
+  var rec = framePool.get(key);
+  if (!rec) return;
+  framePool.delete(key);
+  appFrames.removeChild(rec.el);
+}
+
+// THE MEMORY CAP. A seventh open evicts the least-recently-shown display -- never the one on screen,
+// which was just touched and is therefore last in the map. (Ordered by ATTENTION, not open-time: the one
+// LRU loomd ever ran taught that lesson -- loomd/registry.ts -- and this cap pays it forward.)
+function lruTrim() {
+  while (framePool.size > APP_FRAME_CAP) {
+    var oldest = framePool.keys().next().value;
+    if (oldest === openedKey) break;
+    evictFrame(oldest);
+  }
+}
+
 // IS THE FRAME STILL WHERE THE PANEL PUT IT? The one thing this page can know about a document it cannot
 // hear from, and the question the selected tab now turns on: an app can navigate ITSELF -- a form submit
 // (the sandbox allows forms), a location write in the app's own code, a second page of a multi-page app --
@@ -419,15 +505,18 @@ async function sayLeaving(id) {
 // An app is served by loomd and is therefore SAME-ORIGIN, which is what makes this readable at all. The
 // other case is not an error to swallow: reading a location on ANOTHER origin THROWS, and a document from
 // another origin is exactly a frame that is not the app we put here.
-function frameIsHome(id) {
-  var w = appFrame && appFrame.contentWindow;
+function frameIsHome(rec) {
+  var w = rec && rec.el.contentWindow;
   // NO WINDOW TO ASK is not a frame that left: the frame has not loaded yet -- or this is a rig with no
   // browser in it -- and the panel only ever points this frame at an app.
   if (!w) return true;
   try {
     // A location-less window is the same nothing: there is no document to have walked off. Both reads are
-    // INSIDE the guard because either can be the one that throws.
-    return !w.location || w.location.pathname === appUrl(id);
+    // INSIDE the guard because either can be the one that throws. AGAINST THE FRAME'S OWN ENTRY ADDRESS
+    // (rec.home), never appUrl() live: appUrl spells THIS page's mount, and the frame being asked about
+    // may belong to the session just left -- a switch must not read a kept frame as a walked-off one
+    // because the mount it is judged from has moved.
+    return !w.location || w.location.pathname === rec.home;
   } catch {
     // CROSS-ORIGIN, WHICH IS ITSELF THE ANSWER.
     return false;
@@ -444,23 +533,26 @@ function frameIsHome(id) {
  * `srcdoc` and not a second request: the words are ours, there are no bytes to fetch, and the frame is a
  * sandboxed document either way.
  */
-function showFrameRefusal(e) {
+function showFrameRefusal(e, rec) {
   var why = String((e && e.message) || e || "this app cannot be shown here");
-  appFrame.removeAttribute("src");
-  appFrame.srcdoc = '<!doctype html><meta charset="utf-8">' +
+  rec.el.removeAttribute("src");
+  rec.el.srcdoc = '<!doctype html><meta charset="utf-8">' +
     '<body style="margin:0;padding:24px;font:14px/1.5 system-ui,sans-serif;color:#ddd;background:#11131a">' +
     "<p>" + why.replace(/[&<>]/g, function (c) {
       return c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;";
     }) + "</p></body>";
 }
 
-async function openApp(id) {
+function openApp(id) {
   var name = id;
-  // THE TWO FACTS THIS FUNCTION'S WHOLE SHAPE TURNS ON: whether this is the app already selected, and
-  // whether that app's frame is still where the panel put it (frameIsHome). A SWITCH needs no second
-  // opinion about the frame -- it is about to be pointed at something else anyway.
-  var same = openedApp === name;
-  var home = !same || frameIsHome(name);
+  // THE THREE FACTS THIS FUNCTION'S WHOLE SHAPE TURNS ON: which DISPLAY of which app this is (the key --
+  // two sessions can hold an app of one name, and those are two documents), whether it is the one already
+  // on screen, and whether THAT display's frame is still where the panel put it (frameIsHome, per frame).
+  // A SWITCH needs no second opinion about the frame -- it is not pointing at anything anyway.
+  var key = appKey(HERE, name);
+  var rec = frameOf(key);
+  var same = openedApp === name && openedKey === key;
+  var home = !same || frameIsHome(rec);
   // THE SELECTED TAB DOES NOTHING (unified-panels (b)): the app is already on screen and IS the app, so
   // there is nothing to do -- #appclose is what hides the panel.
   //
@@ -471,28 +563,30 @@ async function openApp(id) {
   // panel offers no Back and, until this, no reload either: a way out was a second browser tab -- loomd's own
   // ↗ item until it was deleted (2026-10-24), and still a cmd-click on a tab row -- and this same click is
   // now the whole of it.
-  if (same && home && appShowing()) return;
+  if (same && rec && home && appShowing()) return;
   if (!same) {
-    if (openedApp) await sayLeaving(openedApp);
     openedApp = name;
-    openedVersion = (appLabels[name] && appLabels[name].version) || 0;
+    openedKey = key;
   }
-  // THE ONE LOAD, and the condition is the shape above: a SWITCH always points the frame at the app, and the
-  // app already selected is pointed only when it is NOT THERE any more.
-  //
-  // **EVERY ASSIGNMENT LOADS, EVEN OF THE IDENTICAL STRING** (headless Chrome, 2026-10-09, against this
-  // very sandbox): that is why the assignment lives here and nowhere else -- handing the element the URL it
-  // already holds RELOADS the frame and drops the app socket, which is what would make every unfold a
-  // reload. It is also why coming home needs no new call and no history write: the assignment a switch
-  // makes is the whole of it, whether or not the string it is handed says anything new.
-  //
-  // NO LEAVING NOTE either: the app is not being left. What unloads is the frame that walked off -- the
-  // app's own sub-page, which reconnects as the entry page, or a document with no socket in it at all.
-  if (!same || !home) {
-    platform.assetUrl(appUrl(name)).then(function (u) {
-      appFrame.src = u;
-    }, showFrameRefusal);
+  // THE ONE LOAD, PER FRAME, and the conditions are the shape above. A SWITCH points NOTHING: the target
+  // display's frame already exists -- kept, exactly the document the person left -- so showing it is the
+  // whole of the switch. A frame is built and pointed once, on first open; the app already selected is
+  // pointed only when its OWN frame is not there any more (evicted while folded -- the cap's price, and
+  // the storage-backed read is what the new document paints) or has WALKED OFF, and the walked-off case
+  // is the selected tab's one exception: the same click that "does nothing" is the way home.
+  if (!rec) {
+    // FIRST OPEN. The record is born at the strip's version, so a re-registration AFTER this shows up as
+    // a move and reloads this frame and no other.
+    rec = makeFrame(key, name, (appLabels[name] && appLabels[name].version) || 0);
+    pointFrame(rec);
+  } else if (!home) {
+    // A frame that walked off is brought home. NO LEAVING NOTE and no history write: the app is not being
+    // left -- what unloads is the frame that walked off, the app's own sub-page, which reconnects as the
+    // entry page or a document with nothing in it at all.
+    pointFrame(rec);
   }
+  touchFrame(key);
+  showFrame(rec);
   // WHERE THE READER IS, TAKEN BEFORE THE LOG GOES BEHIND THE PANEL: on a phone this is the last moment
   // at which the log has a scroll position at all. foldApp is the other end of it.
   logHideRemember();
@@ -504,6 +598,9 @@ async function openApp(id) {
   // what a reload must NOT find, and what a switch away and back must.
   visitApp[HERE] = name;
   markTabs();
+  // AND THE CAP IS PAID LAST: the pool now holds at most six documents -- the seventh's least-recently
+  // shown rival gone, the one on screen never it.
+  lruTrim();
 }
 // REVEAL -- "put this in front of me". Both go through openApp, and they are kept apart because the one
 // thing a reveal must never do is close the app the human just asked for, and that is worth a name. An app
@@ -517,7 +614,7 @@ async function openApp(id) {
 // the same rule every top-row control cancels mousedown for -- because a panel that grabbed the caret
 // would make asking to see a file eat the next thing you typed.
 function revealApp(id) {
-  if (openedApp === id && appShowing()) return;
+  if (openedApp === id && openedKey === appKey(HERE, id) && appShowing()) return;
   openApp(id);
 }
 // DRAG TO RESIZE, with setPointerCapture because the pointer crossing the IFRAME would otherwise end the
@@ -632,7 +729,7 @@ addEventListener("pointerdown", (e) => {
 // the menu stayed open over the app while the same click on the banner or the chat shut it.
 //
 // THE APP'S DOCUMENT TELLS US, and this page does not reach in. It attached a capture-phase pointerdown
-// listener INSIDE the frame until 2026-10-02, through appFrame.contentDocument -- which works only while the
+// listener INSIDE the frame until 2026-10-02, through the frame's own contentDocument -- which works only while the
 // frame is SAME-ORIGIN, and same-origin is exactly what an app stops being the day it is PUBLISHED: served
 // by its own origin, contentDocument is null, and this page has no business listening in there anyway. The
 // page loomd serves has one line spliced into it (loomd/routes.ts, appPageSnippet) which posts
@@ -653,7 +750,14 @@ addEventListener("pointerdown", (e) => {
 // STILL NOT COVERED, said rather than discovered later: a document nested INSIDE the app (the file viewer's
 // PDF is one) is a third document, and a click in there is invisible to the app page's own listener too.
 addEventListener("message", (e) => {
-  if (!appFrame || e.source !== appFrame.contentWindow) return;
+  // FROM ONE OF THE PANEL'S OWN FRAMES, checked against the pool whole rather than the shown frame alone:
+  // the provenance that matters is "one of ours", and which one it was does not change what a press in an
+  // app's document means.
+  var fromOurs = false;
+  framePool.forEach(function (r) {
+    if (r.el.contentWindow && e.source === r.el.contentWindow) fromOurs = true;
+  });
+  if (!fromOurs) return;
   if (e.origin !== location.origin) return;
   var d = e.data;
   if (!d || d.type !== "loom/panel-dismiss") return;
@@ -1054,12 +1158,15 @@ function frameText(data) {
   // name, because the frame knows what it is showing and there is exactly one app in it. The app answers by
   // asking again, which is the same call it makes when a person presses Refresh -- one code path, not two.
   //
-  // AND IT IS ONLY SENT TO THE FRAME SHOWING THAT APP: `openedApp` is what the panel has loaded (it stays
-  // loaded when folded), so a notice about another session's app, or about an app nobody opened, moves
-  // nothing. A folded frame is still told: it is a live document and its next look should be current.
+  // AND IT GOES TO THE FRAMES THAT EXIST: `openedApp` no longer gates this -- the pool holds a document
+  // per open app, shown or hidden, and a notice about an app nobody opened moves nothing because there is
+  // no frame to tell. A HIDDEN frame is told too, and that is more than the one frame ever got: it is a
+  // live document, it re-reads on its own, and it comes back current instead of stale (card
+  // t20261025-165029-f0bb). The postMessage is nearly free; the frame reads on its own schedule.
   if (msg.event === "app") {
-    if (!appFrame || !openedApp || msg.app !== openedApp) return;
-    var win = appFrame.contentWindow;
+    var fwd = framePool.get(appKey(HERE, msg.app));
+    if (!fwd) return;
+    var win = fwd.el.contentWindow;
     if (!win) return;
     // **AND THE PARTS GO WITH IT** (card t20261024-061052-2740). Not because this page interprets them --
     // it draws no app state at all -- but because the FRAME is the only thing that knows what it has drawn,
