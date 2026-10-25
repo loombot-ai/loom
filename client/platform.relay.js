@@ -289,6 +289,11 @@ let carried = null;
 // the ticker). Declared HERE, above every reader: a `let` below its first use is a TDZ throw, not a
 // hoisted undefined.
 let saidWhy = false;
+// THE WINDOW AN ABSENT MACHINE IS GIVEN (`absentStep` above), and the ONE timer that reads it again. Declared
+// here with `saidWhy`, above every reader: the status handler writes both, and a `let` below its first use is a
+// TDZ throw rather than a hoisted undefined.
+let grace = absentGrace();
+let graceTimer = null;
 const waiting = [];
 // AND THE ONES THAT HEAR EVERY ANSWER, which is a different job from the ones above: see `onSaid` below.
 const hearing = [];
@@ -565,8 +570,9 @@ export const capabilities = {
  * `test/browser-test/lease_renewal_probe.ts`.
  *   NO_MACHINE     the credential is good and the relay took it; the relay then said the one thing it knows and
  *                  this page cannot work out for itself - no device is connected (`NO_DEVICE_CLOSE` in
- *                  `relay/protocol.ts`). It leaves ON THAT ANSWER, which arrives as a close on a socket this
- *                  page already opened.
+ *                  `relay/protocol.ts`). IT DOES NOT LEAVE ON THAT ANSWER ANY MORE, and the paragraph below the
+ *                  constant block is why: a relay knows a machine by the socket it holds, so this answer can be
+ *                  true for a second and false the next, and it is read again before it is believed.
  *
  * AND THE ONE WAIT THAT STAYS IS NONE OF THE THREE: `startRemote` assigns `client` before the link is ready,
  * and `tunnelUp` above exists for exactly that window. It is the handshake of a working pair in flight - the
@@ -576,10 +582,34 @@ export const capabilities = {
  * THE REASON IS A FIXED WORD AND NEVER A SENTENCE. It travels in a URL and the account draws its own words
  * from it; a sentence here would be this page's prose inside another page's document, arriving from whoever
  * typed the address.
+ *
+ * ================ AND NO PATH NAVIGATES ON ITS OWN (2026-10-25, card t20261025-022128-934f) ================
+ *
+ * Xiaohu restarted loomd at about 2:25 and read the address the account page had been reached by:
+ * `why=no-machine&device=0ee9507ec6d31077132cf25347d859f0`, the machine OFFLINE on that page - and a refresh a
+ * moment later said ONLINE and connectable. A MOMENT WAS TREATED AS A FACT. The relay knows a machine by the
+ * socket it holds, so for the seconds the machine spent reconnecting the object behind its id answered "there is
+ * no machine here", the status callback called `leave(NO_MACHINE)`, and the page replaced itself with the
+ * account page over a machine that was about to be there.
+ *
+ * SO `leave()` IS REACHABLE ONLY FROM A PERSON'S PRESS. The account's four 403s stopped leaving on 2026-10-24
+ * (`99439e3` - say the sentence, offer the door) and the claim refusal with them; the two that were left are now
+ * with them: the NO_MACHINE status, which gets a bounded window and then a sentence (`absentStep` and
+ * `absentAct` below), and the visit that arrives with no credential at all (`noCredentialAct`). A callback that
+ * navigates cannot be argued with, because the sentence leaves with the document - which was the whole argument
+ * of `99439e3`, and it holds twice over when the fact acted on may be gone by the time the next document renders.
+ *
+ * THE ONE NAVIGATION THAT IS NOT A LEAVE IS NOT A COUNTER-EXAMPLE: `claim` ends with
+ * `location.replace(location.pathname)` after a ticket has been SPENT, which reloads this same page to take the
+ * single-use ticket out of the address bar. It goes nowhere, and it is the only act on this page that must happen
+ * without being pressed.
  */
 const NO_CREDENTIAL = "no-credential";
 const REFUSED = "refused";
 const NO_MACHINE = "no-machine";
+
+/** The words on the one press a page that is staying owes, wherever it is owed (`pressDoor` below). */
+const OPEN_ACCOUNT_LABEL = "open the account page";
 
 /** The account's machine list: the one surface that can say which machines are online and why one is not. */
 const ACCOUNT_PAGE_PATH = "/account";
@@ -604,28 +634,38 @@ export function accountAddress(reason, device, accountOrigin) {
     query.join("&");
 }
 
-// THE PAGE HAS LEFT ONCE, OR NOT AT ALL. Two of the three states can be concluded twice from the same link -
-// a claim refusal and a status callback, or two status callbacks - and a second navigation is a second render
-// on the account that nobody asked for.
+// THE PAGE HAS LEFT ONCE, OR NOT AT ALL. A door is drawn in TWO slots (`client/panel.js` `panelMsgDoor` writes
+// the panel's line and the composer's), and a second press there - or a navigation from anywhere else - is a
+// second render on the account that nobody asked for.
 let left = false;
 
 /**
- * GO, ONCE, AND STOP THE LINK ON THE WAY OUT.
+ * GO, ONCE, AND STOP THE LINK ON THE WAY OUT - AND ONLY EVER FROM A PERSON'S PRESS (2026-10-25, card
+ * t20261025-022128-934f).
  *
  * `replace` RATHER THAN `assign`, on purpose: a Back button that returns to a page whose only act is to leave
  * again is a loop a person would read as a browser that cannot make up its mind.
+ *
+ * THERE IS EXACTLY ONE CALL SITE AND IT IS INSIDE THE DOOR: every path that used to arrive here on its own now
+ * says its sentence and offers a `pressDoor` instead. `tests/client_redirect_test.ts` reads this file for that
+ * (one `leave(` call, no reason word called with it) and presses the door twice to require one navigation - so a
+ * path that navigates again, and a second navigation, are each a red gate rather than a matter of care.
+ *
+ * `to` IS THE ADDRESS THE DOOR ALREADY DREW, handed on rather than rebuilt from `deviceHeld()` here: the href a
+ * person can copy, the href a middle-click opens and the address a press takes them to have to be one string.
+ * The reason word is inside it (`?why=`), so `globalThis.__leave` still names the branch this page left on.
  */
-function leave(reason) {
-  if (left) return;
+function leave(to) {
+  if (left) return false;
   left = true;
-  const to = accountAddress(reason, deviceHeld(), ACCOUNT_ORIGIN);
   try {
-    globalThis.__leave = { reason: reason, to: to };
+    globalThis.__leave = { to: to };
   } catch { /* probe only */ }
   try {
     if (client !== null && typeof client.stop === "function") client.stop();
   } catch { /* a link that refuses to close must not keep a person here */ }
   location.replace(to);
+  return true;
 }
 
 /**
@@ -659,6 +699,81 @@ export function leavingFor(status) {
   if (status.phase === "ready") return null;
   if (status.why === NO_DEVICE_CLOSE.reason) return NO_MACHINE;
   return null;
+}
+
+/**
+ * HOW LONG A "THERE IS NO MACHINE HERE" IS GIVEN BEFORE IT IS BELIEVED (2026-10-25, card t20261025-022128-934f).
+ *
+ * THE RELAY KNOWS A MACHINE BY THE SOCKET IT HOLDS, so a machine that has just restarted, or slept, or moved
+ * networks is absent for as long as it takes to dial again - and the answer this page reads in that window is the
+ * same answer a machine that is switched off gives. Measured on Xiaohu's own page: `why=no-machine`, the machine
+ * OFFLINE there, and a refresh a moment later ONLINE. So the answer is READ AGAIN before it is believed: the
+ * answer that starts the window and `ABSENT_REREADS` more, `ABSENT_GAP_MS` apart, is about five seconds - and
+ * while that runs NOTHING is said, drawn or navigated. A machine that comes back inside it produces nothing at
+ * all, which is the whole point: there was no event to report.
+ *
+ * A READ IS A DIAL AND NOT A STATUS, which is the second thing the dev stack taught this (2026-10-25). After
+ * `NO_DEVICE_CLOSE` the peer STOPS, so the page's own ticker reports the SAME frozen answer once a second; a
+ * window that counted statuses counted three reads in two seconds, said the sentence, and never made its first
+ * re-dial at all. So what is counted is the page's own DIALS (`readAgain` moves it where one happens), and a
+ * repeat of an answer already in hand costs nothing.
+ *
+ * AND IT IS BOUNDED IN TWO WAYS, because the shape this must not become is 2026-10-18: a page that asked again
+ * every 30 seconds forever, said nothing while it did, and left a person looking at a page that would never load.
+ * The COUNT is the ordinary end of a window; `ABSENT_DEADLINE_MS` is the wall clock that ends one which produced
+ * NO answer at all - a dial that never completes, a status frozen at `dialing`, a client torn down mid-read. Once
+ * the sentence is said the page stops reading, and the only thing that opens a window afterwards is a machine the
+ * relay has stopped admitting (a socket that stays up is the relay saying a device is attached).
+ */
+export const ABSENT_REREADS = 2;
+export const ABSENT_GAP_MS = 2500;
+export const ABSENT_DEADLINE_MS = 8000;
+
+/** A window that has not started: no read made, no clock running, nothing said. */
+export function absentGrace() {
+  return { rereads: 0, since: null, said: false };
+}
+
+/**
+ * ONE STATUS, AND WHAT THIS PAGE DOES WITH IT: the plan, and the window it leaves behind.
+ *
+ * A FUNCTION OF ITS OWN for the reason `openingMove`, `leavingFor` and `renewalGuard` are - this page only ever
+ * runs in a browser, so a decision left inside a status callback is a decision nothing can hold still, and
+ * `tests/client_redirect_test.ts` drives all four answers with a clock of its own.
+ *
+ *   `nothing`  say nothing, draw nothing, navigate nowhere: the machine is back, or the window is over and the
+ *              sentence already said.
+ *   `again`    the relay said "no machine" and the window still owes a read: dial once more.
+ *   `wait`     a read is in flight and there is no answer yet: touch nothing (the deadline still ticks).
+ *   `say`      the window is spent: the sentence and the press, ONCE.
+ */
+export function absentStep(grace, status, now) {
+  // THE RELAY HAS A SOCKET FOR THIS PAGE, WHICH IS THE RELAY SAYING A DEVICE IS ATTACHED - and that is the one
+  // answer with nothing to say. `handshaking` COUNTS AS MUCH AS `ready`, and it is the case that was measured:
+  // the admission happens BEFORE the handshake, so a page whose machine has just come back sits at `handshaking`
+  // until loomd's hello arrives (dev stack, 2026-10-25: a window that waited only for `ready` went on reading and
+  // then SAID the sentence over a machine that was already back). The window closes too: the reads are given
+  // back, and a machine that goes absent again later is a new absence rather than the tail of this one.
+  if (status && (status.phase === "ready" || status.phase === "handshaking")) {
+    return { grace: absentGrace(), act: "nothing" };
+  }
+  const absent = leavingFor(status) === NO_MACHINE;
+  if (grace.since === null) {
+    // NOTHING IS RUNNING: only the relay's own answer starts a window. Every other status is this page dialling,
+    // which is none of this decision's business.
+    if (!absent) return { grace: grace, act: "nothing" };
+    return { grace: { rereads: 0, since: now, said: false }, act: "again" };
+  }
+  // SAID ONCE, AND NEVER AGAIN: the page is staying with its sentence and its press, and a link that keeps
+  // reporting `stopped` behind it must not keep spending reads the window no longer has.
+  if (grace.said) return { grace: grace, act: "nothing" };
+  // THE COUNT IS THE PAGE'S OWN DIALS, so this only ASKS: `again` is answered by `readAgain`, which coalesces a
+  // timer that is already pending and counts the read when it makes one - so a status that repeats asks again
+  // and costs nothing, and a frozen answer can never be read as three.
+  if (grace.rereads >= ABSENT_REREADS || now - grace.since >= ABSENT_DEADLINE_MS) {
+    return { grace: { rereads: grace.rereads, since: grace.since, said: true }, act: "say" };
+  }
+  return { grace: grace, act: absent ? "again" : "wait" };
 }
 
 /**
@@ -736,7 +851,91 @@ export function refusalDoor(device, accountOrigin) {
   // THE SAME DOOR `repairDoor` BUILDS, WITH ITS WORDS CHANGED AND NOTHING ELSE: the href is taken from it
   // rather than spelled again here, so the two can never drift into two destinations.
   const door = repairDoor(device, accountOrigin);
-  return { href: door.href, label: "open the account page" };
+  return { href: door.href, label: OPEN_ACCOUNT_LABEL };
+}
+
+/**
+ * THE ONE DOOR THAT NAVIGATES, AND IT NAVIGATES ON A PRESS (2026-10-25, card t20261025-022128-934f).
+ *
+ * `refusalDoor` above is an `href` the browser follows and that is already a press; this is the same address with
+ * the PRESS in it, so that the one navigation this page allows runs through `leave` - the once-guard, the link
+ * stopped on the way out, `replace` rather than `assign`. `client/panel.js` `drawDoor` binds `press` to the anchor
+ * and keeps the href, so the address is still copyable and still opens in another tab.
+ *
+ * IT IS BUILT FROM THE SAME `accountAddress` EVERY OTHER DOOR IS, with the reason word chosen by the caller, so a
+ * press can never be a worse destination than the navigation it replaced.
+ */
+export function pressDoor(reason, device, accountOrigin) {
+  const href = accountAddress(reason, device, accountOrigin);
+  return {
+    href: href,
+    label: OPEN_ACCOUNT_LABEL,
+    press: function () {
+      leave(href);
+    },
+  };
+}
+
+/** One sentence and the reason word it is owed, on one line a person can read and quote to us. */
+function reasonLine(said, reason) {
+  return said + " (why=" + reason + ")";
+}
+
+/** THE RELAY'S OWN SENTENCE OFF A STATUS, or the constant it carries when there is no status to read it from. */
+function relaySentence(status) {
+  const said = status && typeof status.why === "string" ? status.why.trim() : "";
+  return said === "" ? NO_DEVICE_CLOSE.reason : said;
+}
+
+/**
+ * THE SENTENCE A MACHINE THAT STAYED ABSENT EARNS, AND THE REASON WORD BESIDE IT (card t20261025-022128-934f).
+ *
+ * THE RELAY'S OWN WORDS, VERBATIM: `NO_DEVICE_CLOSE.reason` is what `relay/peer.ts` puts on the status this page
+ * read, and it is the only sentence anyone has about the fact - this page has nothing to add to it. The reason
+ * word is the one the account page's address carries (`?why=no-machine`), the same token Xiaohu read off his own
+ * address bar, so what he pastes to us names the branch it came from. It is a CODE, and it is the one part of this
+ * line that is not prose.
+ */
+export function absentSentence(status) {
+  return reasonLine(relaySentence(status), NO_MACHINE);
+}
+
+/**
+ * THE SENTENCE A PAGE WITH NO CREDENTIAL AT ALL OWES: its own words, because no relay has answered and there is
+ * nothing to quote. It says what is missing, and it carries its reason word like every other sentence here.
+ */
+const NO_CREDENTIAL_SENTENCE =
+  "this page has no session to dial with: no lease in this tab and no ticket on its address";
+
+/**
+ * WHAT THIS PAGE OWES A MACHINE THAT STAYED ABSENT: the relay's sentence, the reason word, and the account page as
+ * ONE PRESS - the address today's code would have navigated to, `accountAddress('no-machine', device, origin)`, on
+ * the page he is already looking at.
+ *
+ * THE SAME SHAPE AS A REFUSAL'S PLAN (`refusalAct` above) ON PURPOSE: one sentence and at most one door, carried
+ * out by the same two acts in the same order and drawn by the same `client/panel.js` line. An absent machine and a
+ * refused credential are different facts, and the page treats them alike because its own rule is the same for
+ * both - say it HERE, and let the person decide when to go.
+ */
+export function absentAct(status, where) {
+  return {
+    say: {
+      ok: false,
+      why: absentSentence(status),
+      repair: pressDoor(NO_MACHINE, where.device, where.accountOrigin),
+    },
+  };
+}
+
+/** AND WHAT THIS PAGE OWES A VISIT THAT ARRIVED WITH NO CREDENTIAL AT ALL (`openingMove`'s other answer). */
+export function noCredentialAct(where) {
+  return {
+    say: {
+      ok: false,
+      why: reasonLine(NO_CREDENTIAL_SENTENCE, NO_CREDENTIAL),
+      repair: pressDoor(NO_CREDENTIAL, where.device, where.accountOrigin),
+    },
+  };
 }
 
 /**
@@ -800,6 +999,10 @@ export function refusalAct(failure, where) {
  * cannot show a sentence - the sentence leaves with the document - so "say it, then leave" was incoherent.
  * `tests/client_redirect_test.ts` holds `acts` to these two calls and reads this file for a REFUSED leave that
  * must not come back.
+ *
+ * AND IT IS THE PAGE'S ONLY CARRIER FOR A SENTENCE IT STAYS TO SHOW (2026-10-25, card t20261025-022128-934f): a
+ * machine that stayed absent and a visit with no credential ride this same pair of acts, with their own plans
+ * (`absentAct` and `noCredentialAct`) and the same reason for the order.
  */
 export function carryOutRefusal(plan, acts) {
   acts.say(plan.say);
@@ -899,17 +1102,87 @@ function redialRefused(answered) {
 function answerRefusal(failure) {
   return carryOutRefusal(
     refusalAct(failure, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
-    {
-      say: function (what) {
-        saidWhy = true;
-        announce(what);
-      },
-      stop: function () {
-        try {
-          if (client !== null && typeof client.stop === "function") client.stop();
-        } catch { /* a link that refuses to close must not keep a person here */ }
-      },
+    stayActs(),
+  );
+}
+
+/**
+ * THE PAGE'S OWN TWO ACTS FOR A SENTENCE IT STAYS TO SHOW, IN ONE PLACE BECAUSE THREE PATHS NOW OWE THEM.
+ *
+ * The order and the reason for it are `carryOutRefusal`'s; what this adds is that a refused credential, a machine
+ * that stayed absent and a visit with no credential all speak through the SAME pair, so none of the three can
+ * drift into stopping first and having the vague sentence drawn over it.
+ */
+function stayActs() {
+  return {
+    say: function (what) {
+      saidWhy = true;
+      announce(what);
     },
+    stop: function () {
+      try {
+        if (client !== null && typeof client.stop === "function") client.stop();
+      } catch { /* a link that refuses to close must not keep a person here */ }
+    },
+  };
+}
+
+/**
+ * ONE MORE READ OF THE WINDOW (`absentStep`'s `again`): dial again, and let the status that dial brings be the next
+ * read.
+ *
+ * A REDIAL RATHER THAN A QUESTION, because a relay has no other way to be asked: the peer STOPS its reconnect on
+ * `NO_DEVICE_CLOSE` (`relay/peer.ts` - which is what keeps a page from sitting at `connecting…` over a machine
+ * nobody is running), and the object decides "is this device here" at the dial. The redial carries this tab's peer
+ * tag, so the socket this page's own last dial left behind is retired rather than counted (`relay/protocol.ts`
+ * `PEER_TAG_PREFIX`, 2026-10-24): a window cannot fill the device with its own twins.
+ *
+ * THE TIMER ASKS THE WINDOW FIRST, WITH NO STATUS AT ALL, and that is what keeps the whole thing bounded: a client
+ * torn down mid-read, or a dial that could not be made at all, leaves no status to be read, and the deadline is
+ * then the only thing left to close the window on. A read also never outlives its question - a window that closed
+ * while this timer slept (the machine came back, or the sentence is already said) dials nothing.
+ */
+function readAgain() {
+  if (graceTimer !== null) return;
+  graceTimer = setTimeout(function () {
+    graceTimer = null;
+    const step = absentStep(grace, null, Date.now());
+    grace = step.grace;
+    if (step.act === "say") {
+      sayAbsent(null);
+      return;
+    }
+    if (step.act === "nothing") return;
+    // THIS IS THE READ, SO THIS IS WHERE IT IS COUNTED. A status callback cannot count one: the page's own ticker
+    // reports the same frozen answer every second, which read as three reads in two seconds on the dev stack and
+    // spent the window before its first re-dial.
+    grace = { rereads: grace.rereads + 1, since: grace.since, said: false };
+    if (client !== null) {
+      try {
+        client.stop();
+      } catch { /* a link that refuses to close must not keep a person here */ }
+      client = null;
+    }
+    // THE STOP ABOVE CAN REACH THE SENTENCE ITSELF (that is how the renewal's refusal is reported - a status
+    // handled inside it), and a window that has said its piece dials nothing more.
+    if (grace.said) return;
+    startRemote();
+  }, ABSENT_GAP_MS);
+}
+
+/** THE WINDOW IS SPENT: the relay's own sentence, the reason word, and the one press (`absentAct` above). */
+function sayAbsent(status) {
+  return carryOutRefusal(
+    absentAct(status, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
+    stayActs(),
+  );
+}
+
+/** NO LEASE AND NO TICKET: the sentence, the reason word and the press, and the page stays (`noCredentialAct`). */
+function noCredential() {
+  return carryOutRefusal(
+    noCredentialAct({ device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
+    stayActs(),
   );
 }
 
@@ -953,20 +1226,24 @@ export function startRemote() {
       };
     } catch { /* probe only */ }
     if (lease === "") {
-      // NO LEASE IS A STATE THIS PAGE CANNOT EXPLAIN, SO IT DOES NOT STAY TO TRY (card t20261022-032215-74eb).
-      // It used to announce a sentence and hold the page there; the sentence was true and useless, because
-      // this page has no machine list, no pairing state and no agent state to put beside it - the ACCOUNT is
-      // the only surface that can say why nothing is happening (`accountAddress` below carries the argument).
+      // NO LEASE IS A STATE THIS PAGE CANNOT EXPLAIN, SO IT DOES NOT SIT AT `connecting…` OVER IT (card
+      // t20261022-032215-74eb) - AND IT NO LONGER LEAVES ON THE SPOT EITHER (2026-10-25, card
+      // t20261025-022128-934f). What 74eb was right about survives whole: there is nothing here to wait for,
+      // and no machine list, no pairing state and no agent state to put beside the sentence - the ACCOUNT is the
+      // only surface that can say why nothing is happening (`accountAddress` above carries the argument). What it
+      // got wrong is what `99439e3` found on the 403s: a page that replaces itself in the same turn has nowhere
+      // to show the sentence it was owed. So it says what it knows, offers the account page as one press, and
+      // stays.
       //
       // A TICKET IS THE ONE THING THAT STILL GOES OUT FIRST: a first visit arrives holding one, and the claim
-      // is what turns it into a credential. Its refusal is the next state, a page away from here.
+      // is what turns it into a credential. Its refusal is the next state, and it says-and-stays too.
       const move = openingMove(ticket);
       if (move === "claim") {
         try {
           globalThis.__dial.claimed = true;
         } catch { /* probe only */ }
         void claim(ticket);
-      } else leave(move);
+      } else noCredential();
       return;
     }
     client = new LoomClient({
@@ -997,6 +1274,16 @@ export function startRemote() {
             already: renewal.askedFor() === lease,
           };
         } catch { /* probe only */ }
+        // ============ AN ABSENT MACHINE IS READ AGAIN BEFORE IT IS BELIEVED ============
+        //
+        // Asked on EVERY status and not only on `NO_MACHINE`, because a window can also end with no answer at all
+        // - a dial that never completes, a client torn down mid-read - and `ABSENT_DEADLINE_MS` is the only thing
+        // that closes that one. `absentStep` is the whole decision; this is where its three acts are carried out,
+        // and NONE of them navigates.
+        const step = absentStep(grace, status, Date.now());
+        grace = step.grace;
+        if (step.act === "again") readAgain();
+        else if (step.act === "say") sayAbsent(status);
         if (status && status.phase === "ready") {
           saidWhy = false;
           announce({ ok: true });
@@ -1009,14 +1296,22 @@ export function startRemote() {
           // read BEFORE the general one below - that one would say "the link to that machine dropped" about a
           // machine that was never there.
           //
-          // AND IT LEAVES RATHER THAN WAITING FOR THE MACHINE TO APPEAR. That is Xiaohu's correction of the
-          // design and it is the whole of the third state: a person whose machine is asleep has no way to know
-          // it from a page, and the account is where they can see which machines are online and which are
-          // not. Nothing is in flight here - the answer has arrived - so this is not a timeout, it is the
-          // relay's own sentence acted on.
-          leave(NO_MACHINE);
+          // AND THIS BRANCH SAYS NOTHING AND GOES NOWHERE. It is a READ, not a conclusion: `absentStep` above has
+          // just decided whether it spends one of the window's three, and the sentence belongs to the LAST one.
+          // A machine that comes back inside the window produces no sentence, no control and no navigation,
+          // because there was no event to report - which is Xiaohu's 2:25, and the whole of this card.
+          //
+          // WHAT 74eb WAS RIGHT ABOUT IS KEPT AND IT IS THE PART THAT MATTERS: nothing is in flight, so this is
+          // not a timeout to wait out. It is five seconds of reading, and then the relay's own sentence and a
+          // press - no longer a page that replaces itself over a machine that was about to be there.
         } else if (status && status.phase === "stopped") {
-          if (!saidWhy) announce({ ok: false, why: "the link to that machine dropped" });
+          // AND A RUNNING WINDOW KEEPS THIS BRANCH QUIET TOO: its reads tear a client down and dial again, so
+          // `stop()` produces `stopped` statuses of this page's own making - and "the link to that machine
+          // dropped" over a machine the page is still asking about is a sentence about an event that has not
+          // happened.
+          if (!saidWhy && grace.since === null) {
+            announce({ ok: false, why: "the link to that machine dropped" });
+          }
         } else if (
           // NOT `why !== null`: a REFUSED HANDSHAKE is reported as another dial in flight (`phase: dialing`,
           // `why: null` between attempts - measured 2026-10-18, 5 refusals with the lease 104s past its time

@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- **A machine that was away for a MOMENT is no longer reported as a machine that is gone** (card
+  `t20261025-022128-934f`). Xiaohu restarted loomd at about 2:25 and read the address the account page had been
+  reached by: `why=no-machine&device=0ee9507ec6d31077132cf25347d859f0`, the machine OFFLINE on that page — and a
+  refresh a moment later said ONLINE and connectable. The relay knows a machine by the socket it holds, so for the
+  seconds the machine spent reconnecting its object answered "there is no machine here", the relay client's status
+  callback called `leave(NO_MACHINE)`, and a MOMENT WAS TREATED AS A FACT. **No path navigates on its own any
+  more**: `leave()` is reachable only from a person's press, a rule the four 403s joined on 2026-10-24
+  (`99439e3`) with the claim refusal, and the two that were left are now with them — the NO_MACHINE status and the
+  visit with no credential at all. A relay "no machine" is READ AGAIN before it is believed: the answer that
+  starts the window and two more re-dials 2.5 s apart, about five seconds, with nothing said, drawn or navigated
+  while it runs (`client/platform.relay.js` `absentStep`, `ABSENT_REREADS`/`ABSENT_GAP_MS`/`ABSENT_DEADLINE_MS`).
+  A machine that comes back inside the window produces NOTHING AT ALL; one that stays absent earns the relay's own
+  sentence, the reason word (`why=no-machine`) and ONE press at `accountAddress('no-machine', device, origin)`,
+  drawn on the composer's own line by the same `client/panel.js` `panelMsgDoor` a refusal uses. **A read is a DIAL
+  and not a status**, which is the dev stack's own finding: after `NO_DEVICE_CLOSE` the peer stops and the page's
+  ticker repeats the same frozen answer once a second, so a window that counted statuses counted three reads in two
+  seconds and said the sentence before its first re-dial; and `handshaking` counts as the machine being back,
+  because the relay admits the page's socket before loomd's hello arrives (a window waiting only for `ready` said
+  the sentence over a machine already there). Bounded twice, against the 2026-10-18 forever-page: the count, and
+  `ABSENT_DEADLINE_MS` for a window that no answer ever closes. **MEASURED IN CHROME against
+  `deno task devstack --local`** (`test/browser-test/relay_redirect.ts`, 7 of 7): the four states all STAY and say
+  their own sentence with a door carrying the right `why=`; a press lands on the account; and the 2:25
+  reproduction itself — the machine's socket killed and restored inside the window — says nothing, offers nothing
+  and does not move, where its control (killed and left dead) says the sentence and still does not move.
+  `tests/client_redirect_test.ts` drives the window, the frozen status, the return, the deadline, and a door
+  pressed twice. What is NOT changed: the four 403 sentences and their behaviours, and `fc1d22e`'s sentence for a
+  refused dial (card 2804's lane).
+
 - **The task board's list carries a ROW, and a card's body is its own request** (card
   `t20261024-052218-0bb3`). Measured on Xiaohu's own board: 164 cards, 1,556,519 bytes of text of which the
   front matter is 71,138 (4.6%) — and every re-read sent all of it, because `rules.ts` `boardFrame` read

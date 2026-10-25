@@ -1,7 +1,7 @@
 ---
 name: client
-description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loomd serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the four facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loomd's boot line, the settings view is ONE SHEET on both homes (it was a page locally until 2026-10-23), and katex travels as a hashed file the edge serves - and what to run before calling a change here done.
-as_of: 2026-10-19
+description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loomd serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the five facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loomd's boot line, the settings view is ONE SHEET on both homes (it was a page locally until 2026-10-23), katex travels as a hashed file the edge serves, and a relay STATUS is a moment rather than a fact (only a press may navigate) - and what to run before calling a change here done.
+as_of: 2026-10-25
 ---
 
 # `client/` - what a change here has to know
@@ -33,6 +33,37 @@ counted 2026-10-24; the "two things plus four" in the older prose is a 2026-10-1
 three times since. **WHY `onSaid` IS IN THE SHARED SET**: a refusal must be drawn on a page that has been
 working for hours, `whenCarried` is a one-shot spent on the first answer, and a name only ONE build has is a
 name the panel cannot import.
+
+## A relay status is a MOMENT; only a press may navigate (2026-10-25, card t20261025-022128-934f)
+
+Xiaohu restarted loomd at about 2:25. The account page he was sent to said the machine was OFFLINE; a refresh a
+moment later said ONLINE and connectable. The relay knows a machine by the socket it holds, so for those seconds
+its answer was "there is no machine here" — and `client/platform.relay.js`'s status callback answered it with
+`leave(NO_MACHINE)`, a `location.replace` over a machine that was reconnecting. The page was not wrong about what
+it had been told; it was wrong to treat one report as a fact.
+
+- **`leave()` IS REACHABLE ONLY FROM A PERSON'S PRESS.** Its one call site is inside `pressDoor`, the
+  `{href, label, press}` a plan carries; `client/panel.js` `drawDoor` binds `press` to the anchor and KEEPS the
+  href, so the address is still copyable and still opens in another tab. The four 403s joined this rule on
+  2026-10-24 (`99439e3`) and the claim refusal with them. `tests/client_redirect_test.ts` counts the textual
+  `leave(` sites (two: the declaration and the press) and presses a door twice to require ONE navigation.
+- **An absent machine is READ AGAIN before it is believed** (`absentStep`): the answer plus two re-dials 2.5 s
+  apart, about five seconds, with nothing said, drawn or navigated while it runs. `ABSENT_DEADLINE_MS` closes a
+  window that no answer ever closes, and `ready` or `handshaking` gives the whole window back — the relay admits
+  the page's socket only when a device is attached, and that admission happens BEFORE loomd's hello, so a window
+  waiting only for `ready` says its sentence over a machine that is already there (measured on the dev stack).
+- **A READ IS A DIAL, NOT A STATUS.** The peer stops on `NO_DEVICE_CLOSE` and the page's own ticker repeats the
+  same frozen answer once a second; counting statuses counted three reads in two seconds and said the sentence
+  before the first re-dial. The count moves in `readAgain`, where a dial actually happens.
+- **The one navigation that is not a LEAVE** is `claim`'s `location.replace(location.pathname)` after a ticket is
+  spent: it reloads the same page to take a single-use ticket out of the address bar, goes nowhere, and must stay.
+
+Proof: `test/browser-test/relay_redirect.ts` in Chrome against `deno task devstack --local` — 7 of 7, including the
+reproduction (the machine's socket killed and restored inside the window says nothing, offers nothing and does not
+move) and its control (killed and left dead: the sentence and the press arrive, and the page still has not moved).
+**Read `~/.loom/library/devstack-builds-the-page-from-the-loom-mapping/` before running that rig from a worktree**:
+the stack builds the edge's client through loom-hq's `loom/` mapping, so an unadjusted run measures the MAIN
+checkout's client — every row passes, and none of them is about your change.
 
 ## A session switch is a DOCUMENT NAVIGATION, and that is a decision (9aa7960, 2026-10-18)
 
