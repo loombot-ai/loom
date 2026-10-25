@@ -69,7 +69,7 @@ function oneLine(value: unknown): string {
  *
  * It reads a block that `@std/yaml` refuses the way the TASK BOARD's own reader reads it
  * (`loom/library/task-board/tasks.ts`, `parseFrontMatter` + `scalar`). The board cannot import this
- * module — it is a library entry, it runs on the five verbs and inside a page's rules, where nothing can
+ * module — it is a library entry, it runs on the six verbs and inside a page's rules, where nothing can
  * be imported — so the card's rule is that the readers give ONE answer for the same bytes, and on a
  * block that is not YAML the board's answer is this one. `tests/front_matter_read_test.ts` pins the
  * mirror, so the two cannot drift apart in silence, and that test is what says when this can go.

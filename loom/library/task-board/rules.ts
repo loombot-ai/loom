@@ -47,14 +47,15 @@
  *
  * ## A second page is a second READER, not a stale copy of the first
  *
- * loomd delivers every action of a rule to EVERY browser on the app, so "broadcast this click" means
- * moving every page — and the human's own click is the one thing that must not (t20261009-193432-d5f1;
+ * A RULE'S FRAME IS AN ANSWER, AND AN ANSWER HAS ONE READER — `event()`'s own comment states the rule
+ * once, so it is not restated here. What is worth having here is the DECISION behind `showing` answering
+ * with no action: the human's own click is the one thing that must not move anyone (t20261009-193432-d5f1;
  * the argument in full is in SKILL.md). The panel shows one app at a time, so a second page is a page
- * somebody opened ON PURPOSE elsewhere (another device); moving one of them
- * mid-read is an interruption with no way back, while NOT moving it costs a disagreement that heals —
- * `showing` is what the app REMEMBERS, not a census of what each page draws. So `event("showing")` folds
- * the state and sends nothing, and the agent's `select`/`refresh` (the other direction) still reach every
- * page, because that is what `send` means.
+ * somebody opened ON PURPOSE elsewhere (another device); moving one of them mid-read is an interruption
+ * with no way back, while NOT moving it costs a disagreement that heals — `showing` is what the app
+ * REMEMBERS, not a census of what each page draws. So `event("showing")` folds the state and returns NO
+ * actions at all, and the agent's `select`/`refresh` are the PUSH: their run adopts state, and every open
+ * page reads again.
  *
  * ## Where the board is
  *
@@ -408,14 +409,24 @@ export function remember(id: unknown, state: BoardState, dir: string = BOARD): B
  * `fetch`es, answered by this rule from the board on disk.
 
  *
+ * ## A FRAME FROM HERE IS AN ANSWER, AND AN ANSWER HAS ONE READER — WHICH IS WHY THERE IS NO FLIP
+ *
+ * THE RULE, SAID ONCE, because this comment used to offer a flip that does not exist. What a rule writes
+ * back goes one of two ways, and the SUBSTRATE decides which, not the rule: a frame produced while a
+ * page's request is being handled carries that request's `reply` id and reaches ONLY the page that asked
+ * (`channel.ts` `toBrowsers`, `app_mcp.ts` `onFrame`), and a frame nothing is waiting for is a PUSH, which
+ * loomd turns into "this app changed" and every open page reads again. Everything this function returns is
+ * written inside `onFrame`, so NOTHING RETURNED HERE CAN MOVE ANOTHER PAGE — an action included. The push
+ * is the agent's act: `workers.board.select({id})` and `workers.board.refresh()` are declared in `tools`
+ * below, their run adopts state, and every open page reads again.
+ *
  * `showing` is the human's own choice coming back — they opened a task, or went back to the list — and it
  * is why `state()` can be asked "which task is open in the page?" at any moment. It answers with NO
- * action, and THAT IS THE DECISION (t20261009-193432-d5f1, argued in SKILL.md): the page that reported
- * it is already showing it, and an action here would move every OTHER page — a second tab, another
- * device — to a task a reader in this one clicked. A click is that reader's; the state is what every
- * page syncs to. (The agent's `select` is the other direction and IS for all of them: `send` means "put
- * this in front of whoever is there".) To flip it, return the action as well:
- * `{state: remember(data.id, state), actions: [{action: "select", data: {id}}]}`.
+ * action, and THAT IS THE DECISION (t20261009-193432-d5f1, argued in SKILL.md): a click is that reader's,
+ * and moving a second tab — or another device — to the task this one clicked is an interruption with no
+ * way back. Adding `actions` here would not even buy it: the frame would carry the clicking page's own
+ * `reply`, so it would reach that page, which has already moved, and nobody else. So this branch names
+ * the two parts that moved and returns no actions at all.
  */
 export function event(name: string, data: Rec = {}, state: BoardState = initial): Handled {
   // **A READ, AND IT MOVES NOTHING.** `ready`, `reload` and `refresh` answer with the board a page draws
@@ -446,10 +457,11 @@ export function event(name: string, data: Rec = {}, state: BoardState = initial)
   }
   if (name === "showing") {
     // A SELECTION: `shown` moved if the id is a different one, and `card` moved with it, because the
-    // brief on screen is the brief of that id. Answered with NO action — the page that reported it is
-    // already showing it, and an action here would move every OTHER page. A click on the task already
-    // open is the same object back (`remember`) and moves nothing, which is why the empty list is an
-    // answer rather than an omission.
+    // brief on screen is the brief of that id. Answered with NO action — a click is that reader's, and an
+    // action here would move nobody else anyway: this frame carries the clicking page's `reply` and
+    // reaches only the page that asked (the rule is stated in this function's comment above). A click on
+    // the task already open is the same object back (`remember`) and moves nothing, which is why the empty
+    // list is an answer rather than an omission.
     const next = remember(data.id, state);
     return { state: next, parts: next === state ? [] : [SHOWN, CARD] };
   }

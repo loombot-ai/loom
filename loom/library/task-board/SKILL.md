@@ -1,13 +1,13 @@
 ---
 name: task-board
-description: Read when work has to outlive the sentence that asked for it — putting a task on disk, claiming one before starting it so two agents cannot start the same one, or handing a task to a sub-agent as a brief. Five verbs over one file per task, and a read-only page over the same records.
+description: Read when work has to outlive the sentence that asked for it — putting a task on disk, claiming one before starting it so two agents cannot start the same one, or handing a task to a sub-agent as a brief. Six verbs over one file per task, and a read-only page over the same records.
 ---
 
 # A task board that is a folder
 
 Work that begins as a sentence ends up nowhere: nobody can see what is open, two agents start the same
 thing, and a task handed to a sub-agent gets retyped instead of quoted. This entry is the smallest
-thing that fixes that — a folder of markdown files, one folder per state, and five verbs over it.
+thing that fixes that — a folder of markdown files, one folder per state, and six verbs over it.
 Nothing in loom changes and nothing is installed: the module lives in this library, and the records
 live in your working directory.
 
@@ -23,7 +23,7 @@ live in your working directory.
 In a loom checkout the path is `loom/library/task-board/tasks.ts`. That call writes one file,
 `<dir>/open/<id>-<slug>.md`, and `ls <dir>/open` is then the list of what nobody has taken.
 
-## The five verbs — and there is no sixth
+## The six verbs — and there is no seventh
 
 Every verb takes the same optional `dir`, so one module serves a repo board and a machine-local one:
 
@@ -39,7 +39,16 @@ Every verb takes the same optional `dir`, so one module serves a repo board and 
 - `show(id, {dir?})` — one full record, from whichever state folder holds it, its WHY and acceptance
   criteria included: the brief, ready to quote into a sub-agent's task.
 - `claim(id, {owner, worktree?, dir?})` — take an open task **atomically**: the record is renamed into
-  `claimed/` with `owner` and `worktree` set, and a second claimer is refused with `ALREADY_CLAIMED`.
+  `claimed/` with `owner` and `worktree` set, and a second claimer is refused with `ALREADY_CLAIMED`,
+  whose sentence names `release` as the way out.
+- `release(id, {owner, dir?})` — give a claim up, which is the ONLY exit a claim has: the record is
+  renamed back into `open/`, `owner` and `worktree` are CLEARED (an open card that still names an owner
+  lies about who is on it), and the notes gain ONE bullet saying who released it, in the order they had.
+  `owner` is REQUIRED and must be the name the record holds, or the call is refused with `NOT_OWNER`:
+  one agent must not be able to free another's card and have the same work started twice. A card nobody
+  claimed is refused with `NOT_CLAIMED` rather than answered `ok`, because `open` is already the state a
+  release asks for, and an `ok` to a call that changed nothing is the silence this module refuses
+  everywhere.
 - `update(id, {state?, title?, why?, acceptance?, links?, tags?, source?, owner?, worktree?, note?,
   dir?})` —
   change what has changed, and append a `note` (`{who, text}`) to the record's history. A new `state`
@@ -47,9 +56,9 @@ Every verb takes the same optional `dir`, so one module serves a repo board and 
 
 The same functions are the module's exports, so a test or a script can
 
-    import { claim, create, list, show, update } from ".../task-board/tasks.ts";
+    import { claim, create, list, release, show, update } from ".../task-board/tasks.ts";
 
-**One more export belongs to the page and is not a verb**: `readBoard(dir)` returns every record, full,
+**One export belongs to the page and is not a verb**: `readBoard(dir)` returns every record, full,
 read SYNCHRONOUSLY. A rule module cannot await `list`/`show` — `app_mcp.ts` calls `rules.event(...)`
 with no await, so a promise it returns is neither a decision nor an answer — and an app whose rules
 read a board must not grow a second parser to do it. `readBoard` is the same `parseRecord`; only the
@@ -189,13 +198,19 @@ the one thing that would corrupt, and one file per task is the whole reason this
 left behind by a crash is taken as stale after a minute, and a live holder is waited for rather than
 skipped (`BUSY` after five seconds).
 
+And a claim has an EXIT, which is what `release` is for. The LOCK expires after a minute, but a claim in
+a folder does not: a card claimed by an agent that died, was stopped or never started would say it is
+being worked on for ever, and the workaround — move it to another state and back — reorders the notes.
+`release` renames the record back into `open/`; the notes are the history and keep their order.
+
 ## When it refuses
 
 Every refusal carries a code, so a caller branches instead of parsing prose: `INVALID` (a required
 argument is missing, a state outside the five, or an `acceptance`/`links`/`tags` value that is neither
-a paragraph nor an array of paragraphs), `NOT_FOUND`, `ALREADY_CLAIMED`, `CORRUPT` (a file that is not a
-record, two records carrying one id, or a record carrying a `state` field), `BUSY` (another writer held
-the lock too long), `EXISTS` (no free file name — not expected).
+a paragraph nor an array of paragraphs), `NOT_FOUND`, `ALREADY_CLAIMED`, `NOT_CLAIMED` (a `release` of a
+card nobody claimed) and `NOT_OWNER` (a `release` by a name the record does not hold), `CORRUPT` (a file
+that is not a record, two records carrying one id, or a record carrying a `state` field), `BUSY` (another
+writer held the lock too long), `EXISTS` (no free file name — not expected).
 
 ## The page: `board_mcp.ts`, `rules.ts` and `page/`
 
@@ -215,9 +230,9 @@ flag already on argv wins, which is what makes the call above the whole command.
 `rules.ts` is the mechanical layer, and it is the whole reason a page turn is never a turn of the
 agent's: it reads the board by importing `tasks.ts` BESIDE IT — one parser, no second implementation of
 the record format anywhere in a browser — and answers `ready`, `reload` and `refresh` with every record
-in one action. There is no event that writes a RECORD. Claiming a task and changing its state stay with the
-agent (`claim`/`update` above), which is also the repo's own lesson: loomd refereed a board once, and two
-writers corrupted one state file in silence.
+in one action. There is no event that writes a RECORD. Claiming a task and changing its state stay with
+the agent (`claim`/`release`/`update` above), which is also the repo's own lesson: loomd refereed a board
+once, and two writers corrupted one state file in silence.
 
 **The one thing it remembers is WHICH TASK IS SHOWING**, and that is what makes the panel follow the app
 instead of following the last action: a `select` reaches whoever is connected at that instant and is never
@@ -269,10 +284,12 @@ socket). `live` is the different fact: it is about the socket to loomd, and that
 watching.
 
 **A CLICK IN ONE PAGE DOES NOT MOVE ANOTHER PAGE**, and that is a decision rather than an omission (card
-t20261009-193432-d5f1; the `showing` event above answers with no action for exactly this reason). A rule's
-action reaches EVERY page — as one "this app changed", which makes each of them read again — and there is
-no "the other tab" to address, so "broadcast the click" would move every page to the task one reader just
-opened:
+t20261009-193432-d5f1; the `showing` event above answers with no action for exactly this reason). It is
+also not a move a rule HAS: a rule's frames are ANSWERS to the request that produced them — each carries
+that request's `reply` id and reaches the page that asked — so the only frame every open page answers is a
+PUSH, which is the agent's `select`/`refresh` and never a rule's reply. (The two kinds of frame are stated
+once, where `rules.ts` documents its `event()`.) What follows is why it would not be wanted even if a rule
+could do it — it would move every page to the task one reader just opened:
 
 - **a second page is not a stale copy of the first.** The panel shows one app at a time, so a second page
   is one somebody opened ON PURPOSE elsewhere — another device — and the two
@@ -290,10 +307,6 @@ opened:
   same question the other way, and the difference is what each app IS: there, the file on show is the
   app's identity — the tab is titled after it, so two pages showing two files are two tabs lying about
   what this is — while a card open on one page of a board is a reader's place inside a document.
-
-To flip it, `event("showing")` returns the action as well —
-`{state, actions: [{action: "select", data: {id}}]}` — and every page follows. Not for consistency alone:
-the interruption is the thing being avoided.
 
 `page/` holds `index.html` and `app.js`: grouped by state with open and claimed expanded and the older
 states one click away, a search over id, title and body, and a click for the detail — title, why, the

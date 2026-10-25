@@ -7,7 +7,7 @@
 // answering ok while the read threw, a SKILL paragraph still teaching the send door, and a refusal that
 // carries a fold.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { create } from "../loom/library/task-board/tasks.ts";
+import { create, spec } from "../loom/library/task-board/tasks.ts";
 import {
   boardFrame,
   type BoardState,
@@ -257,11 +257,52 @@ Deno.test("board tools: SKILL.md teaches the declared door, not the send door", 
     false,
     "the sentence routing an unknown id to the page is still in SKILL.md",
   );
+  // AND THE FLIP THE ENTRY USED TO OFFER IS GONE, because it never worked: a rule's frames are ANSWERS to
+  // the request that produced them, so returning an action from `showing` reaches only the page that
+  // asked — the one that has already moved. What keeps a click local is that the rule writes no frame at
+  // all, and the two kinds of frame are stated once, in rules.ts above `event()` (t20261024-055349-aa03).
+  assertEquals(
+    skill.includes("To flip it"),
+    false,
+    "SKILL.md still offers the flip: an event's actions are its ANSWER, and reach only the page that asked",
+  );
   // AND THE GENERIC THREE ARE NAMED AS WHAT THEY ARE: the surface an app with NO declared tools has.
   assertStringIncludes(
     skill,
     "declares NO",
     "send/state/publish are named as the declared-no-tools shape",
+  );
+});
+
+Deno.test("board tools: SKILL.md's verb list is the module's verbs, count and all", async () => {
+  const skill = await Deno.readTextFile(
+    new URL("../loom/library/task-board/SKILL.md", import.meta.url),
+  );
+  // THE SETS MUST BE ONE SET, and the drift this closes is the entry's own: it said "five verbs — and
+  // there is no sixth" while `tasks.ts` exported six, so `release` — the only exit a claim has — was
+  // taught nowhere, and a reader who needed it would have written it a second time
+  // (t20261024-055348-61ae). The list here is read off the ENTRY'S OWN BYTES — its bullets and its
+  // heading — and never kept in this file, so a seventh verb is held to the same standard as the sixth:
+  // add it to `spec` alone and this goes red.
+  const bullets = [...skill.matchAll(/^- `([a-z]+)\(/gm)].map((m) => m[1]).sort();
+  assertEquals(
+    bullets,
+    Object.keys(spec).sort(),
+    "the entry's bullets are exactly the verbs `spec` documents",
+  );
+  // The heading's two words, for the counts a board plausibly has. A row is added here rather than the
+  // check being relaxed: a count it cannot read is the drift, not an inconvenience.
+  const COUNT: Record<number, string[]> = {
+    5: ["five", "sixth"],
+    6: ["six", "seventh"],
+    7: ["seven", "eighth"],
+  };
+  const heading = /^## The ([a-z]+) verbs — and there is no ([a-z]+)$/m.exec(skill);
+  assert(heading, "the verb section is still where the count is taught");
+  assertEquals(
+    [heading[1], heading[2]],
+    COUNT[bullets.length],
+    "the heading counts the verbs the module has, and names the one after it as absent",
   );
 });
 
