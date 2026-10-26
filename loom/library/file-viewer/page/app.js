@@ -558,28 +558,30 @@ function renderChannel() {
 /**
  * A FRAME FROM THE APP: the channel is open (whatever it said), the ladder is back, and it is drawn.
  *
- * A page that has said the app is OVER is not talked out of it by an answer that was already in flight
- * when the app died — `handle` is skipped, and there are exactly TWO things that bring that state on: a
- * `player_left` frame, and a 404 to any request (`unreachable` below).
+ * **AN ANSWER IS THE CONNECTION, BACK** (card t20261026-024522-fd4a): `over` is per CONNECTION, not per
+ * for ever. The frame in hand is the app answering — the one fact a page without a socket can hold — so
+ * whatever `over` the restart window said is spent HERE, before `handle` draws. The state still exists
+ * and two things still bring it on (a `player_left` frame, a 404 to any request): what no longer exists
+ * is its FOREVER. A `player_left` that arrives as an answer un-overs here and is ended again by its own
+ * draw, which is the same page, one request later.
  */
 function answered(frame) {
   // THE STATE VERSION THIS ANSWER CARRIES, first of all — the draw this answer drives captures it, and
   // `keepRead` labels the read it stores with the rev of the answer that produced it, so two tabs of
   // one app cannot make the kept read go backwards. Null when the app keeps none.
   lastRev = frame && typeof frame.rev === "number" ? frame.rev : null;
-  if (channel !== "over") {
-    everOpened = true;
-    channel = "open";
-    retryMs = FIRST_RETRY_MS;
-    // CLEAR FIRST, THEN FORGET: an id zeroed before `clearTimeout` is a timer nobody can cancel, and it
-    // fires into a page that has already read its file. (Counted on the board's page first, by the test
-    // that reads pending timers; the same line is here for the same reason.)
-    clearTimeout(retryTimer);
-    retryTimer = 0;
-    retryInMs = 0;
-    closedReason = "";
-    body.classList.remove("dead");
-  }
+  // THE STATE CLEARS BEFORE `handle` DRAWS, and the frame itself is the re-read — no second request.
+  everOpened = true;
+  channel = "open";
+  retryMs = FIRST_RETRY_MS;
+  // CLEAR FIRST, THEN FORGET: an id zeroed before `clearTimeout` is a timer nobody can cancel, and it
+  // fires into a page that has already read its file. (Counted on the board's page first, by the test
+  // that reads pending timers; the same line is here for the same reason.)
+  clearTimeout(retryTimer);
+  retryTimer = 0;
+  retryInMs = 0;
+  closedReason = "";
+  body.classList.remove("dead");
   handle(frame && frame.action, (frame && frame.data) || {});
   // **THE ANSWER'S NUMBER IS WHAT THIS PAGE HAS HANDLED** — the one fact the echo of its own save is
   // compared against (`loom/app-changed` above). Absent when the app keeps none, and then `held` stays
@@ -782,7 +784,29 @@ function read() {
 }
 
 document.addEventListener("loom/app-changed", (e) => {
-  if (channel === "over") return;
+  if (channel === "over") {
+    // THE CHANNEL RE-COVERS ITSELF (card t20261025-061114-f6b7: the dial ladder hands over to a
+    // re-registration ladder, and an app outlives any loomd life), so the `over` this page said in the
+    // restart window is often already stale when the next announcement lands. ONE read, here: the page
+    // looks again instead of staying deaf to an app that returned (card t20261026-024522-fd4a — the
+    // change-blind page was the whole of the dead clicks). The buffer still gates the read as everywhere
+    // else (rule 6), and a read already in flight is answered once more (`again`) rather than doubled.
+    if (dirty) {
+      waiting = true;
+      say(
+        "a change is waiting from the viewer — your unsaved edits here are kept; it opens when you are done with them",
+        "warn",
+      );
+      return;
+    }
+    if (reading > 0) {
+      again = true;
+      return;
+    }
+    retryMs = FIRST_RETRY_MS;
+    fresh();
+    return;
+  }
   // THE SAVE THIS PAGE JUST MADE: the answer to its own POST carried this number, so the push that
   // follows the same change is the echo of a state already drawn. This is the one line the number buys.
   const rev = revOf(e);
@@ -859,6 +883,16 @@ function handle(action, data) {
     // ONE LEVEL, decided and read by the server (viewer_mcp.ts `expand`): which folders are in it, and
     // whether this click may open one, were both settled there. This page only puts the nodes where the
     // node they were asked for is.
+    //
+    // A WALK THE SERVER REFUSED IS SAID, and one kind of it is a REFRESH TRIGGER (card
+    // t20261026-024522-fd4a): `stale` on the frame means the server never drew this node at all — the
+    // page holds a tree from an older life, the restart's — and reading once is how the page stops being
+    // frozen. A bound's refusal ("5 levels deep") is true of every life this app has had, so it is only
+    // said, where the children would have gone, as before.
+    if (d.note) {
+      say(d.note, "bad");
+      if (d.stale) return read();
+    }
     return openTree(d);
   }
   if (action === "saved") return saved(d);
@@ -889,7 +923,12 @@ function handle(action, data) {
   // edits, and the question was asked on this page. BOTH ARE GONE (2026-10-20): the server does not refuse
   // the close, and a page's state never gates another page's action (SKILL.md, the page contract, rule 6).
   if (action === "error") {
+    // THE SERVER'S REFUSAL, said where the person is looking. An open_path refusal (`from` on the frame,
+    // viewer_mcp.ts) is staleness evidence — this page named a path the server no longer remembers — so
+    // it is a refresh trigger, not silence: ONE read (card t20261026-024522-fd4a). A link's refusal is
+    // not staleness, and says only.
     say(d.reason || "error", "bad");
+    if (d.from === "open_path") return read();
     return;
   }
   // `app_replaced` (loomd swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was

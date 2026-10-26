@@ -806,8 +806,26 @@ async function onFrame(text: string): Promise<void> {
     // a folder browser for the machine, and the answer is ONE level — the page's own click is the only
     // thing that makes the next read happen.
     const path = String(data.path ?? "");
+    // THE TWO REFUSALS A WALK CAN MEET ARE NOT THE SAME FACT, and the frame CARRIES WHICH ONE IT WAS
+    // (card t20261026-024522-fd4a). `renderedDir` refusing is STALENESS: the page named a node this
+    // server never drew — the tree of an older life, the restart's — and it is the one refusal the page
+    // reads again on (`stale` on the frame). A `listTree` refusal (a bound, a gone folder) is true of
+    // every life this app has had, and is only said.
+    let depth: number;
     try {
-      const depth = renderedDir(path, treeNodes);
+      depth = renderedDir(path, treeNodes);
+    } catch (e) {
+      ch.toBrowsers("children", {
+        id,
+        path,
+        children: [],
+        note: refusalText(e, "human"),
+        stale: true,
+      });
+      logLine("expand refused (stale):", why(e));
+      return;
+    }
+    try {
       const children = await listTree(path, ROOT, depth);
       for (const child of children) treeNodes.set(child.path, { dir: child.dir, depth: depth + 1 });
       ch.toBrowsers("children", { id, path, children, note: "" });
@@ -841,7 +859,11 @@ async function onFrame(text: string): Promise<void> {
       );
     } catch (e) {
       logLine("open refused:", why(e));
-      ch.toBrowsers("error", { id, reason: refusalText(e, "human") });
+      // `from` IS THE PAGE'S KEY to the one refusal that is staleness evidence: an open_path the server
+      // never rendered means the page holds a tree this life did not draw — the restart's — and the page
+      // reads once on it (card t20261026-024522-fd4a: a refusal is a refresh trigger, not silence). A
+      // link's refusal is nobody's staleness, and carries no key.
+      ch.toBrowsers("error", { id, reason: refusalText(e, "human"), from: "open_path" });
     }
     return;
   }

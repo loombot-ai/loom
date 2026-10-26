@@ -1241,6 +1241,11 @@ Deno.test("viewer server: the tree arrives with show — the file's own folder, 
     const never = await page.next("children", (g) => g.id === "e0");
     assertEquals(never.children, [], "nothing is read for a folder the tree never drew");
     assertStringIncludes(never.note, "not one the viewer showed you");
+    assertEquals(
+      never.stale,
+      true,
+      "and the frame carries WHICH refusal it was: staleness is the one the page reads again on",
+    );
     // THE ".." ROW IS A NODE LIKE ANY OTHER, and the server drew it: clicking it opens the workspace, which
     // is the only way the top of the tree is ever reached from a file four folders down.
     page.send("expand", { id: "e1", path: up.path });
@@ -1290,6 +1295,11 @@ Deno.test("viewer server: the tree arrives with show — the file's own folder, 
     page.send("open_path", { id: "p2", path: r.ws + "/other/x.md" });
     const refused = await page.next("error", (g) => g.id === "p2");
     assertStringIncludes(refused.reason, "not one the viewer showed you");
+    assertEquals(
+      refused.from,
+      "open_path",
+      "and it names the door it came through: the page's key to the one refusal that is staleness",
+    );
     // **AND A SAVE TO A PAGE-OPENED FILE LANDS**, which is the half of "a click replaces the file the agent
     // showed" that matters: the click went through `showAbs`, so the file is in `served` with the hash this
     // frame carried, and the save rule needs no second spelling for it (card t20261020-181818-5573).
@@ -3040,9 +3050,12 @@ Deno.test("viewer page: an app that stops answering is RETRIED, so a re-register
 // **A 404 AND A 503 ARE NOT THE SAME FACT, AND THE PAGE MUST NOT DRAW THEM ALIKE.** `loomd/routes.ts`
 // answers `404 no such app: <name>` when the app is not registered — which is what `stopWorker`, a crash and
 // the session ending all leave — and `503` when there is a registration but nobody answered the event. The
-// first is the app being OVER (nothing will come back until it is started again); the second is a channel
+// first is the app being OVER (nothing will ANSWER until it is started again); the second is a channel
 // that is not answering (it retries, and says when). One sentence per state, and the LADDER is what proves
 // which one the page thinks it is in: a pending retry cannot be drawn by a page that believes the app is gone.
+// `over` IS PER CONNECTION, NOT PER FOR EVER (card t20261026-024522-fd4a): the state is what the page says
+// until evidence of life arrives — an answer, the panel's announcement, a refused request's say-so — and
+// each of those doors is pinned in the tests that follow this one.
 Deno.test("viewer page: a 503 is NOT ANSWERING — said, retried, and the file it never threw away stays", async () => {
   const p = await runPage();
   await p.up(TS);
@@ -3056,7 +3069,7 @@ Deno.test("viewer page: a 503 is NOT ANSWERING — said, retried, and the file i
   assertEquals(p.el("path").textContent, "src/a.ts", "and the file is not lost with the channel");
 });
 
-Deno.test("viewer page: a 404 is the app being OVER — terminal, said once, and nothing left to retry", async () => {
+Deno.test("viewer page: a 404 is the app being OVER — said, not retried, and no longer for ever", async () => {
   const p = await runPage();
   await p.up(TS);
   app.status = 404;
@@ -3068,10 +3081,21 @@ Deno.test("viewer page: a 404 is the app being OVER — terminal, said once, and
   assertStringIncludes(p.el("status").textContent, "reload this page once it is running again");
   assertEquals(p.body.classes.has("dead"), true, "and it is drawn as a fault like any other");
   assertEquals(p.pending(), [], "an app that is over is not a channel to retry");
-  // AND IT STOPS ASKING: one more change from the panel, and this page says nothing to an app that is gone.
+  // THE RESTART WINDOW CLOSES FROM THE OTHER SIDE: the app came back — the channel re-registered it — and
+  // the panel's next announcement is the door. ONE read (card t20261026-024522-fd4a), and the page is
+  // looking again instead of staying change-blind to an app that returned.
+  app.status = 0;
+  app.up = true;
   const before = p.sent.length;
   await p.changed();
-  assertEquals(p.sent.length, before, "nothing is asked of an app that is over");
+  assertEquals(
+    p.sent.slice(before).map((s) => s.event),
+    ["ready"],
+    "ONE re-read is the whole of the revival",
+  );
+  assertEquals(p.body.classes.has("dead"), false, "the answer un-overs the page");
+  assertEquals(p.el("path").textContent, "src/a.ts", "and what the app has is drawn");
+  assertEquals(p.pending(), [], "and no retry is left behind");
 });
 
 Deno.test("viewer page: a 404 arriving MID-EDIT keeps the unsaved buffer, and warns it was not saved", async () => {
@@ -3097,6 +3121,160 @@ Deno.test("viewer page: a 404 arriving MID-EDIT keeps the unsaved buffer, and wa
     "your unsaved edits are still on screen and were NOT saved",
   );
   assertEquals(p.pending(), [], "and no retry is scheduled for an app that is over");
+});
+
+/** THE TREE'S ROW, as drawTree drew it: the heading <p> then the <ul>, so the list is the box's last child. */
+function rowOf(p: Awaited<ReturnType<typeof runPage>>, path: string): El {
+  const box = p.el("tree");
+  const ul = box.children[box.children.length - 1];
+  const walk = (el: El): El | null => {
+    for (const n of el.children) {
+      if (n.getAttribute("data-path") === path) return n;
+      const deeper = walk(n);
+      if (deeper) return deeper;
+    }
+    return null;
+  };
+  const row = walk(ul);
+  assert(row, "no tree row drew for " + path);
+  return row;
+}
+
+Deno.test("viewer page: the revival of an app the page is over on WAITS for the buffer, like every change", async () => {
+  const p = await runPage();
+  await p.up(TS);
+  await p.click("edit");
+  p.type("half written\n");
+  // THE SAVE IS THE REQUEST THAT MEETS THE 404 (the shape tonight actually made): the page goes over WITH
+  // the buffer still its own — a Refresh would have dropped the draft, and that is the one thing it is for.
+  app.status = 404;
+  await p.click("save");
+  assert(p.body.classes.has("dead"), "control: the 404 put the page over");
+  assertEquals(p.ed.text, "half written\n", "and the buffer survived it, as ended() says");
+  // THE APP CAME BACK, and the announcement reaches a page that is editing (rule 6): the read waits, and
+  // the waiting is SAID — the revival does not get a special door past the buffer.
+  app.status = 0;
+  app.up = true;
+  const before = p.sent.length;
+  await p.changed({
+    ...TS,
+    path: "/w/src/b.ts",
+    display: "src/b.ts",
+    text: "let b = 2;\n",
+    hash: "h2",
+  });
+  assertEquals(
+    p.sent.length,
+    before,
+    "no read was made while the buffer was unsaved",
+  );
+  assertStringIncludes(p.el("status").textContent, "a change is waiting from the viewer");
+  // AND IT OPENS WHEN THE BUFFER IS RESOLVED — the save lands, and the read that opens the waiting change
+  // is also the one that un-overs the page.
+  await p.click("save");
+  const s = p.lastSent("save")!;
+  await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
+  assertEquals(
+    [p.mode(), p.el("path").textContent],
+    ["view", "src/b.ts"],
+    "the waiting change opened",
+  );
+  assertEquals(p.body.classes.has("dead"), false, "and the page is not over any more");
+});
+
+Deno.test("viewer page: a refused open_path says so and reads ONCE — a refusal is a refresh trigger, not silence", async () => {
+  const p = await runPage();
+  // A RESTART happened under this page: the life that drew this tree is gone, and the tree it drew is
+  // what the page still holds. The click rides into a life that never rendered it.
+  await p.up({
+    ...TS,
+    tree: {
+      dir: "/w/src",
+      display: "src",
+      nodes: [{ name: "b.ts", path: "/w/src/b.ts", dir: false }],
+      note: "",
+    },
+  });
+  // THE LIFE THAT ANSWERS THE CLICK HAS NOTHING ON SHOW (a restart's state), so the refresh the refusal
+  // buys draws the EMPTY frame — which is also why the sentence below survives to be asserted: the empty
+  // draw, like every draw of nothing, says nothing over it.
+  app.show = { kind: "empty" };
+  await p.answers({
+    action: "error",
+    data: {
+      reason:
+        "refused: this file is not one the viewer showed you, so it cannot be opened here. Nothing was opened.",
+      from: "open_path",
+    },
+  });
+  const before = p.sent.length;
+  await p.clickOn(rowOf(p, "/w/src/b.ts"));
+  assertStringIncludes(
+    p.el("status").textContent,
+    "not one the viewer showed you",
+    "the refusal is said where the person is looking",
+  );
+  assertEquals(
+    p.sent.slice(before).map((s) => s.event),
+    ["open_path", "ready"],
+    "the refusal bought ONE re-read",
+  );
+  assertEquals(p.body.classes.has("dead"), false, "and the answer un-overs a page that was over");
+});
+
+Deno.test("viewer page: a tree walk the server never drew reads once; a bound's refusal only says", async () => {
+  const p = await runPage();
+  await p.up({
+    ...TS,
+    tree: {
+      dir: "/w/src",
+      display: "src",
+      nodes: [
+        { name: "deep", path: "/w/src/deep", dir: true },
+        { name: "far", path: "/w/src/far", dir: true },
+      ],
+      note: "",
+    },
+  });
+  // THE READS BELOW DRAW NOTHING (the life that answers has nothing on show), so the sentences stay on
+  // screen for their assertions instead of being cleared by a draw.
+  app.show = { kind: "empty" };
+  // A BOUND FIRST, while the tree is still on screen: true of every life this app has had, so it is only
+  // said — the sentence draws where the children would be, and no read is bought.
+  await p.answers({
+    action: "children",
+    data: {
+      path: "/w/src/far",
+      note: "refused: this folder is 5 levels deep, and the tree opens 4. Nothing was opened.",
+      children: [],
+    },
+  });
+  await p.clickOn(rowOf(p, "/w/src/far"));
+  assertStringIncludes(p.el("status").textContent, "5 levels deep");
+  assertEquals(
+    p.sent.filter((s) => s.event === "ready").length,
+    1, // the boot read, and nothing since
+    "a bound's refusal is not a refresh trigger",
+  );
+  // THEN STALENESS: the server never drew this node (an older life's tree), so the click is a refresh
+  // trigger — ONE read, which draws the EMPTY frame the restart's life has, tree and all.
+  await p.answers({
+    action: "children",
+    data: {
+      path: "/w/src/deep",
+      note:
+        "refused: this folder is not one the viewer showed you, so it cannot be opened here. Nothing was opened.",
+      stale: true,
+      children: [],
+    },
+  });
+  await p.clickOn(rowOf(p, "/w/src/deep"));
+  assertStringIncludes(p.el("status").textContent, "not one the viewer showed you");
+  assertEquals(
+    p.sent.filter((s) => s.event === "ready").length,
+    2, // the boot read, and the one the refusal bought
+    "the staleness refusal read ONCE",
+  );
 });
 
 Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, and the answer opens it", async () => {
