@@ -34,8 +34,12 @@
  *   7. THE CAP IS SIX, and the victim is the LEAST-RECENTLY-SHOWN app: eviction is a real unload (the
  *      frame is gone from the pool, every other stamp is unchanged), and the evicted app comes back as a
  *      NEW document that fetches again;
- *   8. A VERSION MOVE RELOADS ONE FRAME ONLY: the app whose version moved gets `?v=`, and every other
- *      frame keeps the document it was reading.
+ *   8. A GENUINE RE-REGISTRATION -- count, bytes and tag moving together -- reloads ONE frame, marked by
+ *      the tag it moved to, and every other frame keeps the document it was reading;
+ *   9. THE FAST RESTART (card t20261025-201529-5968): loomd back with the count reset BELOW the frame
+ *      and the bytes changed -- the frame still re-points, which the old upward-only check could not do;
+ *   10. THE RESTART THAT TOUCHED NOTHING: the count falls, the tag does not, and no frame reloads;
+ *   11. A VERSION MOVE WITHOUT A TAG CHANGE (a rename's shape) reloads nothing: the bytes decide.
  *
  * THE BILL, for the record: memory — six documents at most. No sockets anywhere: an app page is
  * fetch-first, the parent holds the one socket and fans out, and a hidden frame's updates arrive as one
@@ -88,6 +92,13 @@ const AT = "2026-10-25T16:50:29.000Z";
  */
 const APP_NAMES = ["board-a", "board-b", "app-c", "app-d", "app-e", "app-f", "app-g"];
 const versions: Record<string, number> = {};
+/** WHAT THE RIG SERVES AS "THE APP'S BYTES": a generation per app. A re-registration that changed the
+ * bytes bumps it, and the page the rig serves is baked at that generation, so "which bytes is this frame
+ * on" is readable from the frame itself. The strip's etag is the generation's quoted hex, standing in for
+ * the SHA-256 loomd computes over a manifest (loomd/registered.ts `appEtagOf`): changed bytes, changed
+ * tag; unchanged bytes, unchanged tag. */
+const gens: Record<string, number> = {};
+const etagOf = (name: string) => '"' + (gens[name] ?? 0).toString(16).padStart(8, "0") + '"';
 const apps = () =>
   APP_NAMES.map((name) => ({
     name,
@@ -95,6 +106,7 @@ const apps = () =>
     player: true,
     viewers: 0,
     version: versions[name] ?? 1,
+    etag: etagOf(name),
     reveal: 0,
   }));
 
@@ -119,14 +131,14 @@ function json(status: number, body: unknown): Response {
     headers: { "content-type": "application/json" },
   });
 }
-const stampLine = (name: string) =>
+const stampLine = (name: string, gen: number) =>
   "<script>window.__stamp = " +
   JSON.stringify(name + "@" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)) +
-  ";</script>";
+  ";window.__gen = " + gen + ";</script>";
 
 /** The tiny app: a stamp, a read on open, a re-read on loom/app-changed, and what it thinks it is. */
-function tinyPage(stamp: string): string {
-  return `<!doctype html><meta charset="utf-8"><head>` + stampLine(stamp) + `</head><body>
+function tinyPage(stamp: string, gen: number): string {
+  return `<!doctype html><meta charset="utf-8"><head>` + stampLine(stamp, gen) + `</head><body>
 <p id="at"></p><p id="reads">0</p><p id="vis"></p>
 <script>
 document.getElementById('at').textContent = window.__stamp;
@@ -218,14 +230,15 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     }
     if (rest === "" || rest === "index.html") {
       const stamp = name + "@" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
-      const served = appPageSnippet() + stampLine(stamp);
+      const gen = gens[name] ?? 0;
+      const served = appPageSnippet() + stampLine(stamp, gen);
       if (name.startsWith("board-")) {
         const html = await Deno.readTextFile(BOARD_PAGE + "index.html");
         return new Response(html.replace(/<head\b[^>]*>/i, (m) => m + served), {
           headers: { "content-type": "text/html; charset=utf-8" },
         });
       }
-      return new Response(tinyPage(stamp).replace(/<head[^>]*>/, (m) => m + served), {
+      return new Response(tinyPage(stamp, gen).replace(/<head[^>]*>/, (m) => m + served), {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
@@ -333,6 +346,24 @@ try {
 
   /** A redraw on demand: the page refetches the strip when the window is focused (refreshNow). */
   const redraw = () => evaluate(chrome, `window.dispatchEvent(new Event("focus"))`);
+
+  /** WHICH BYTES the frame's document is on: the generation the rig baked in when it served. */
+  const genOf = (name: string) =>
+    evaluate<number | null>(
+      chrome,
+      `(() => {
+      try {
+        const f = document.querySelector('#appframes > iframe[data-app="${name}"]');
+        const w = f && f.contentDocument && f.contentDocument.defaultView;
+        return w ? (w.__gen ?? null) : null;
+      } catch (e) {
+        return null;
+      }
+    })()`,
+    );
+
+  /** A BOUNDED WAIT FOR NOTHING: a negative claim can only be read after the reload it forbids had time. */
+  const settle = () => new Promise<void>((r) => setTimeout(r, 400));
   const fetchCount = (name: string) => fetches[name] ?? 0;
   /** The page's READS, as the server counted them -- the number a push is supposed to move. */
   const readCount = (name: string) => reads[name] ?? 0;
@@ -588,14 +619,15 @@ try {
   ], [true, 6, true]);
   await screenshot(chrome, evidence + "/seven-opens-six-frames.png");
 
-  // ── 8. A VERSION MOVE RELOADS ONE FRAME ONLY ───────────────────────────────────────────────────
+  // ── 8. A GENUINE RE-REGISTRATION -- COUNT, BYTES AND TAG MOVING TOGETHER, ONE RELOAD ────────────
   versions["board-a"] = 2;
+  gens["board-a"] = 1;
   await redraw();
   await until(
     chrome,
     `(() => {
     const f = document.querySelector('#appframes > iframe[data-app="board-a"]');
-    return !!(f && (f.getAttribute("src") || "").indexOf("v=2") >= 0);
+    return !!(f && (f.getAttribute("src") || "").indexOf("e=00000001") >= 0);
   })()`,
     { what: "A's frame re-pointed at its new bytes", timeoutMs: 20_000 },
   );
@@ -614,18 +646,123 @@ try {
   );
   const s8 = await state();
   check(
-    "8. the version move re-pointed A at its own bytes",
+    "8. the re-registration re-pointed A, marked by the tag it moved to",
     s8.frames.find((f) => f.app === "board-a")!.src,
-    "/a/demo/app/board-a/?v=2",
+    "/a/demo/app/board-a/?e=00000001",
   );
+  check("8. the document it shows is the new bytes", await genOf("board-a"), 1);
   check(
     "8. and ONLY A: the other five frames kept their documents",
-    ["board-b", "app-c", "app-d", "app-e", "app-f"]
+    // app-c went in claim 7's eviction (the LRU when board-b came back); the pool's sixth is app-g.
+    ["board-b", "app-d", "app-e", "app-f", "app-g"]
       .every((n) => s8.stamps[n] === s7d.stamps[n]),
     true,
   );
   check("8. and the pool still holds six", s8.frames.length, 6);
   await screenshot(chrome, evidence + "/version-move-one-frame.png");
+
+  // ── 9. THE FAST RESTART (card t20261025-201529-5968): THE COUNT STARTS OVER BELOW THE FRAME ─────
+  // loomd keeps no memory (ruling 2), so the next life re-registers and counts from 1: a version-1 strip
+  // arrives under a frame whose record stands at 2, WITH the bytes changed (generation 2, tag moved).
+  // The old upward-only check read 1 > 2 as false and stranded the frame on the old bytes; the tag cannot.
+  versions["board-a"] = 1;
+  gens["board-a"] = 2;
+  await redraw();
+  await until(
+    chrome,
+    `(() => {
+    const f = document.querySelector('#appframes > iframe[data-app="board-a"]');
+    return !!(f && (f.getAttribute("src") || "").indexOf("e=00000002") >= 0);
+  })()`,
+    { what: "A's frame re-pointed across the restart", timeoutMs: 20_000 },
+  );
+  // THE NEW DOCUMENT, NOT JUST A CHANGED src ATTRIBUTE: the attribute moves the moment the panel writes
+  // it and the document swaps at commit, so waiting on the stamp can still read the OLD document -- and
+  // that stale stamp is exactly what claim 11 compares against. Wait for the generation the restart served.
+  await until(
+    chrome,
+    `(() => {
+    try {
+      const f = document.querySelector('#appframes > iframe[data-app="board-a"]');
+      const d = f && f.contentDocument;
+      return !!(d && d.readyState === "complete" && d.defaultView && d.defaultView.__gen === 2);
+    } catch (e) {
+      return false;
+    }
+  })()`,
+    { what: "A's new document, the generation the restart served" },
+  );
+  const s9 = await state();
+  check("9. the restart with changed bytes re-pointed A, whatever the count did", [
+    s9.frames.find((f) => f.app === "board-a")!.src,
+    await genOf("board-a"),
+  ], ["/a/demo/app/board-a/?e=00000002", 2]);
+  check(
+    "9. and only A: every other frame kept its document",
+    ["board-b", "app-d", "app-e", "app-f", "app-g"].every((n) => s9.stamps[n] === s7d.stamps[n]),
+    true,
+  );
+
+  // ── 10. THE RESTART THAT TOUCHED NOTHING: THE COUNT FALLS, THE TAG DOES NOT ─────────────────────
+  // D re-registers for real first, so a reset has a count to fall from. (Not app-c: claim 7's eviction
+  // took its frame out of the pool, and an app with no frame has nothing to re-point.)
+  versions["app-d"] = 4;
+  gens["app-d"] = 1;
+  await redraw();
+  await until(
+    chrome,
+    `(() => {
+    const f = document.querySelector('#appframes > iframe[data-app="app-d"]');
+    return !!(f && (f.getAttribute("src") || "").indexOf("e=00000001") >= 0);
+  })()`,
+    { what: "D's frame re-pointed at its new bytes", timeoutMs: 20_000 },
+  );
+  await until(
+    chrome,
+    `(() => {
+    try {
+      const f = document.querySelector('#appframes > iframe[data-app="app-d"]');
+      const d = f && f.contentDocument;
+      return !!(d && d.readyState === "complete" && d.defaultView && d.defaultView.__gen === 1);
+    } catch (e) {
+      return false;
+    }
+  })()`,
+    { what: "D's new document" },
+  );
+  const s10a = await state();
+  // AND NOW THE RESET: a new life of loomd, the same bytes -- version 1 under a frame standing at 4, and
+  // the tag equal. Equal bytes reload nothing, whichever way the count moved. THE STAMP is the assertion
+  // that bites: a re-point under the same tag would still load a new document, and the stamp would move.
+  versions["app-d"] = 1;
+  await redraw();
+  await settle();
+  const s10 = await state();
+  check("10. equal bytes across a count reset: D keeps its address and its document", [
+    s10.frames.find((f) => f.app === "app-d")!.src,
+    s10.stamps["app-d"] === s10a.stamps["app-d"],
+    await genOf("app-d"),
+  ], ["/a/demo/app/app-d/?e=00000001", true, 1]);
+  check(
+    "10. and nothing anywhere re-pointed",
+    ["board-a", "board-b", "app-e", "app-f", "app-g"].every((n) =>
+      s10.stamps[n] === s10a.stamps[n]
+    ),
+    true,
+  );
+
+  // ── 11. A VERSION MOVE WITHOUT A TAG CHANGE (A RENAME'S SHAPE) RELOADS NOTHING ──────────────────
+  // The count is not the signal and never was: the bytes did not move, so the frame does not. Under the
+  // direction this page used to read, 7 > 2 was a reload; the stamp says it is not one any more.
+  versions["board-a"] = 7;
+  await redraw();
+  await settle();
+  const s11 = await state();
+  check("11. the count moved, the bytes did not: A keeps the document it was reading", [
+    s11.frames.find((f) => f.app === "board-a")!.src,
+    s11.stamps["board-a"] === s9.stamps["board-a"],
+    await genOf("board-a"),
+  ], ["/a/demo/app/board-a/?e=00000002", true, 2]);
 } finally {
   await chrome.stop();
   await chrome.removeProfile();

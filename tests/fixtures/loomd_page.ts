@@ -424,6 +424,9 @@ export function runPage(
       viewers?: number;
       /** New bytes under the app (a re-registration). The panel reloads a frame it is already showing. */
       version?: number;
+      /** The app's bytes' IDENTITY (loomd/registered.ts), quoted as the ETag it would ride a header with:
+       * what the panel reloads a frame on now -- the version's direction is the no-tag fallback. */
+      etag?: string;
       /** The app's display label, when it registered one: the tab and the panel bar show it, the URL never. */
       title?: string;
       /** How many times this app has asked to be REVEALED — loomd's own count, never reset, so a page acts

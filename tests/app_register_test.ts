@@ -76,6 +76,8 @@ interface Tab {
   /** Whether the app's own server is connected. `viewers` is gone with the browser sockets. */
   player: boolean;
   version?: number;
+  /** The BYTES' identity (`loomd/registered.ts`), quoted: equal across a restart iff the bytes are equal. */
+  etag?: string;
   /** loomd's reveal COUNT for the app (`loomd/registered.ts`): registrations that asked to be shown. */
   reveal?: number;
   agent?: string;
@@ -638,6 +640,14 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
     assertStringIncludes(two.url, "/app/" + APP + "/", "and so is the URL");
     const [tab] = await strip();
     assertEquals([tab.name, tab.id, tab.title, tab.version], [APP, APP, "Budget planner", 1]);
+    // AND THE STRIP CARRIES THE BYTES' IDENTITY (card t20261025-201529-5968), beside the version: quoted
+    // like the per-file ETags, and the thing a page reloads a frame on -- the version's direction lies
+    // across a restart, this does not.
+    const lifeOne = tab.etag!;
+    assert(
+      typeof lifeOne === "string" && lifeOne.startsWith('"') && lifeOne.endsWith('"'),
+      "the strip carries the app's ETag, quoted: " + lifeOne,
+    );
 
     // NEW BYTES BUMP, TITLE OR NOT — AND NOTHING ELSE DOES. The same bytes under the SAME title are the
     // refine loop re-registering, which used to bump and is the gratuitous reload: a version move reloads
@@ -650,6 +660,8 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
       ).version,
       2,
     );
+    const [newBytes] = await strip();
+    assert(newBytes.etag !== lifeOne, "new bytes move the tag (card t20261025-201529-5968)");
     assertEquals(
       c.apps.register(
         c.id,
@@ -659,14 +671,49 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
       2,
       "mutant: the version bumped on a byte-identical re-registration",
     );
+    const [again] = await strip();
+    assertEquals(
+      again.etag,
+      newBytes.etag,
+      "the same bytes re-registered keep the tag: only the bytes decide",
+    );
     assertEquals(replaced, [2], "and no page is told the bytes are new, because they are not");
+    // AND THE BYTES COMING BACK BRING THE TAG BACK, whatever the count has become: a refine loop reverting
+    // a file, or the same app republished from an older tree. MUTANT: a tag derived from the version --
+    // this equality fails, the count now standing at 3 where life one stood at 1 (card
+    // t20261025-201529-5968). It is the same equality the restart below asserts, met inside one life.
+    const reverted = c.apps.register(c.id, { name: APP, files }, ROOT_AGENT);
+    assertEquals(reverted.version, 3);
+    const [revertedTab] = await strip();
+    assertEquals(
+      revertedTab.etag,
+      lifeOne,
+      "the bytes are life one's, so the tag is, at any count",
+    );
     // Dropping the title is a rename back to the name, and also keeps the version.
     const back = c.apps.register(
       c.id,
       { name: APP, files: { "index.html": "y" }, title: "   " },
       ROOT_AGENT,
     );
-    assertEquals([back.title, back.version], [undefined, 2]);
+    // (the revert above put the bytes back to life one's, so this return to "y" is a real change again)
+    assertEquals([back.title, back.version], [undefined, 4]);
+
+    // THE RESTART (ruling 2) — the property the version CANNOT have, and the reason the strip carries the
+    // tag: loomd keeps no memory, so the next life re-registers with `had === undefined` and the count
+    // starts over at 1. One process cannot restart itself, so this is modelled the only way that leaves
+    // no memory either: the server's stop takes the registration, and the app registers again. THE BYTES
+    // ARE LIFE ONE'S, so the tag must be too — this equality is what a page's frame check stands on when
+    // a fast restart lands under an open frame.
+    assertEquals(c.apps.serverGone(c.id, ROOT_AGENT), 1, "the server's stop takes the app");
+    const reborn = c.apps.register(c.id, { name: APP, files }, ROOT_AGENT);
+    assertEquals(
+      reborn.version,
+      1,
+      "a new life counts from one, under a page that was standing on two",
+    );
+    const [rebornTab] = await strip();
+    assertEquals(rebornTab.etag, lifeOne, "and the tag is the bytes', which did not change");
 
     // REFUSED, with the reason, and nothing changed: not a string, and past the cap.
     assertThrows(

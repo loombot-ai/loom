@@ -501,6 +501,9 @@ const appOf = (name: string, extra: Record<string, unknown> = {}) => ({
   player: true,
   viewers: 0,
   version: 1,
+  // The BYTES' IDENTITY loomd now serves beside the version (card t20261025-201529-5968); absent on the
+  // entries of tests that pin the no-tag fallback.
+  etag: undefined as string | undefined,
   reveal: 0,
   ...extra,
 });
@@ -886,6 +889,93 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
   );
   assertEquals(body.dataset.app, "on", "and the panel is still open");
   assertEquals(tabs()[0].getAttribute("aria-current"), "true", "still the selected tab");
+});
+/**
+ * THE FRAME FOLLOWS ITS APP'S BYTES, NOT THE VERSION'S DIRECTION (card t20261025-201529-5968). The strip
+ * carries each app's ETag beside the version, and the TAG -- not the direction -- is what a redraw reloads
+ * an open frame on: loomd keeps no memory across a restart (ruling 2), so the next life counts from 1 under
+ * a frame standing on 3, and the old upward-only check stranded the frame on the old bytes. Equal bytes give
+ * an equal tag across a restart, so a restart that touched nothing reloads nothing; a version move with no
+ * tag change (a rename's shape) reloads nothing; and an answer with no tag at all -- an older loomd, an edge
+ * on the bundle it was released with -- keeps the old rule whole.
+ *
+ * MUTANTS, each confirmed to fail here: the reload keyed on ANY version move instead of the tag (the
+ * version-move-without-a-tag case reloads); the tag compared against the strip's own entry rather than the
+ * record's frozen stamp (the entry is always the new value, so every real change is missed and the restart
+ * case never reloads); the record's stamp never updated (the next redraw reloads again -- the unchanged
+ * case shows it).
+ */
+Deno.test("web app bytes: a frame follows its app's ETag across a restart, and only a tag change reloads", async () => {
+  const apps = [
+    appOf("viewer", { version: 2, etag: '"a1"' }),
+    appOf("tally", { version: 1, etag: '"b2"' }),
+  ];
+  const { nodes, nudge } = runPage({ apps });
+  await new Promise((r) => setTimeout(r, 0));
+  const viewer = () => frameOf({ nodes }, "viewer")!;
+  const tally = () => frameOf({ nodes }, "tally")!;
+  nodes.tabs.children[0].onclick!({ preventDefault: () => {} });
+  nodes.tabs.children[1].onclick!({ preventDefault: () => {} });
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(viewer().src, "/a/x/app/viewer/", "born on the strip's bytes, unmarked");
+  assertEquals(tally().src, "/a/x/app/tally/");
+  assertEquals(viewer().srcWrites.length, 1);
+  assertEquals(tally().srcWrites.length, 1);
+
+  // THE FAST RESTART WITH CHANGED BYTES: loomd came back, the app re-registered with new assets, and the
+  // count started over BELOW where the frame is standing (2 -> 1). The tag moved, so the frame moves --
+  // onto the tag itself, an address no previous life can have handed it.
+  apps[0].version = 1;
+  apps[0].etag = '"c3"';
+  await nudge();
+  assertEquals(
+    viewer().src,
+    "/a/x/app/viewer/?e=c3",
+    "the downward move carried a real change, and the frame followed the tag",
+  );
+  assertEquals(tally().src, "/a/x/app/tally/", "the other frame keeps its document");
+
+  // THE RESTART THAT TOUCHED NOTHING: the same reset, the same bytes -- equal tag, no reload.
+  const held = viewer().srcWrites.length;
+  apps[0].version = 1;
+  await nudge();
+  assertEquals(viewer().src, "/a/x/app/viewer/?e=c3", "unchanged bytes, unchanged address");
+  assertEquals(viewer().srcWrites.length, held, "and the frame was not written again");
+
+  // A VERSION MOVE WITHOUT A TAG CHANGE (a rename's shape -- the bytes did not move, whatever the count
+  // says): the direction is dead, so this reloads nothing.
+  apps[0].version = 5;
+  await nudge();
+  assertEquals(
+    viewer().src,
+    "/a/x/app/viewer/?e=c3",
+    "the count moved, the bytes did not: no reload",
+  );
+  assertEquals(viewer().srcWrites.length, held);
+
+  // A GENUINE RE-REGISTRATION moves both -- and fires ONCE, decided by the tag.
+  apps[0].version = 6;
+  apps[0].etag = '"d4"';
+  await nudge();
+  assertEquals(viewer().src, "/a/x/app/viewer/?e=d4", "one change, one re-point");
+  assertEquals(
+    viewer().srcWrites.length,
+    held + 1,
+    "not two: the version and the tag are one fact",
+  );
+  apps[0].version = 6;
+  await nudge();
+  assertEquals(viewer().srcWrites.length, held + 1, "and the redraw after it fires nothing");
+
+  // AN ANSWER WITH NO TAG: an older loomd. The version's direction, exactly as before this card.
+  apps[0].etag = undefined;
+  apps[0].version = 7;
+  await nudge();
+  assertEquals(
+    viewer().src,
+    "/a/x/app/viewer/?v=7",
+    "no tag in the answer: the old rule, unchanged",
+  );
 });
 /**
  * ONE DOT, TWO STATES, AND NO WORDS. A tab is a dot, a label and a tooltip: the dot says whether the app's
