@@ -1,15 +1,15 @@
 {
   "port": 7793,
-  "rig": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5",
-  "boardDir": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/board",
+  "rig": "~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/loom-app-rig-21761c825217cba5",
+  "boardDir": "~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/loom-app-rig-21761c825217cba5/board",
   "steps": [
     {
       "n": 1,
       "name": "loomd on a real pty, own workdir + own HOME",
       "ok": true,
       "evidence": [
-        "[loomd] workdir ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/work — every session may read and write there, and no session chooses another",
-        "port 7793, HOME ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-21761c825217cba5/home, no .loom/relay.json (a new device)"
+        "[loomd] workdir ~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/loom-app-rig-21761c825217cba5/work — every session may read and write there, and no session chooses another",
+        "port 7793, HOME ~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/loom-app-rig-21761c825217cba5/home, no .loom/relay.json (a new device)"
       ]
     },
     {
@@ -48,7 +48,7 @@
       "name": "a session with a registered app",
       "ok": true,
       "evidence": [
-        "session 20261022T035039, apps: board",
+        "session REDACTED-SESSION, apps: board",
         "registered by app_mcp through the bridge, 2 canned model request(s)"
       ]
     },
@@ -67,13 +67,13 @@
       "ok": true,
       "evidence": [
         "the file on disk: 18473 bytes, <style> at byte 2847",
-        "the machine serves /a/20261022T035039/app/board/ → 200: 24924 bytes, <style> present, identical to the file: false",
+        "the machine serves /a/REDACTED-SESSION/app/board/ → 200: 24924 bytes, <style> present, identical to the file: false",
         "the frame's own copy (read back off its blob: URL): 24924 bytes, <style> present, identical to the file: false",
         "the frame's src http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e35… — the token the spliced script set: 40629fa6f9f57880079d271e34d406e4",
-        "desktop 1400x900 → ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-desktop-1400x900.png (69097 bytes)",
-        "phone 390x844 → ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-phone-390x844.png (45203 bytes)",
-        "THE CONTROL — the same page at http://127.0.0.1:7793/a/20261022T035039/app/board/ (no tunnel, no blob:), 1400x900 → ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-1400x900.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}",
-        "THE CONTROL at 390x844 → ~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-390x844.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}"
+        "desktop 1400x900 → ~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/evidence-after/board-desktop-1400x900.png (69097 bytes)",
+        "phone 390x844 → ~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/evidence-after/board-phone-390x844.png (45203 bytes)",
+        "THE CONTROL — the same page at http://127.0.0.1:7793/a/REDACTED-SESSION/app/board/ (no tunnel, no blob:), 1400x900 → ~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/evidence-after/board-machine-1400x900.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}",
+        "THE CONTROL at 390x844 → ~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/evidence-after/board-machine-390x844.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7793/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}"
       ]
     },
     {
@@ -87,7 +87,7 @@
         "button {\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"15px\",\"background-color\":\"rgba(0, 0, 0, 0)\",\"border-top-width\":\"0px\",\"padding\":\"5.6px 9.6px\"}",
         "body {\"font-family\":\"system-ui, sans-serif\",\"background-color\":\"rgb(17, 19, 26)\",\"color\":\"rgb(221, 221, 238)\",\"margin-top\":\"0px\"}",
         "#list children 1, #channel \"\"",
-        "frame resources [\"http://localhost:61509/theme.css :: link\",\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js :: script\"]",
+        "frame resources [\"http://localhost:61509/theme.css :: link\",\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/app.js :: script\"]",
         "console/Log entries kept: 5; responses seen: 10"
       ]
     },
@@ -103,7 +103,7 @@
     }
   ],
   "device": "4900aa9c5f4627bd63c08ea9e3578c0c",
-  "session": "20261022T035039",
+  "session": "REDACTED-SESSION",
   "apps": [
     {
       "name": "board",
@@ -117,11 +117,11 @@
     }
   ],
   "frame": {
-    "src": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
-    "machinePath": "/a/20261022T035039/app/board/",
+    "src": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/",
+    "machinePath": "/a/REDACTED-SESSION/app/board/",
     "directStatus": 200,
     "spliced": true,
-    "text": "Tasks Refresh Close ← all tasks address http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/ connecting to loomd… and this lis",
+    "text": "Tasks Refresh Close ← all tasks address http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/ connecting to loomd… and this lis",
     "token": "40629fa6f9f57880079d271e34d406e4"
   },
   "bytes": {
@@ -168,7 +168,7 @@
   },
   "measured": {
     "desktop": {
-      "src": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "src": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/",
       "readyState": "complete",
       "served": {
         "status": 200,
@@ -242,12 +242,12 @@
       "loomAppToken": "40629fa6f9f57880079d271e34d406e4",
       "resources": [
         "http://localhost:61509/theme.css :: link",
-        "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js :: script"
+        "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/app.js :: script"
       ],
       "domTextLength": 25234
     },
     "phone": {
-      "src": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "src": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/",
       "readyState": "complete",
       "served": {
         "status": 200,
@@ -321,12 +321,12 @@
       "loomAppToken": "40629fa6f9f57880079d271e34d406e4",
       "resources": [
         "http://localhost:61509/theme.css :: link",
-        "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js :: script"
+        "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/app.js :: script"
       ],
       "domTextLength": 25234
     },
     "machine": {
-      "where": "http://127.0.0.1:7793/a/20261022T035039/app/board/",
+      "where": "http://127.0.0.1:7793/a/REDACTED-SESSION/app/board/",
       "title": "task board",
       "viewport": "1400x900",
       "styleSheets": [
@@ -372,13 +372,13 @@
       "channel": "",
       "resources": [
         "http://127.0.0.1:7793/theme.css :: link",
-        "http://127.0.0.1:7793/a/20261022T035039/app/board/app.js :: script",
+        "http://127.0.0.1:7793/a/REDACTED-SESSION/app/board/app.js :: script",
         "http://127.0.0.1:7793/favicon.ico :: other"
       ],
       "rows": 5
     },
     "machinePhone": {
-      "where": "http://127.0.0.1:7793/a/20261022T035039/app/board/",
+      "where": "http://127.0.0.1:7793/a/REDACTED-SESSION/app/board/",
       "title": "task board",
       "viewport": "390x844",
       "styleSheets": [
@@ -424,7 +424,7 @@
       "channel": "",
       "resources": [
         "http://127.0.0.1:7793/theme.css :: link",
-        "http://127.0.0.1:7793/a/20261022T035039/app/board/app.js :: script",
+        "http://127.0.0.1:7793/a/REDACTED-SESSION/app/board/app.js :: script",
         "http://127.0.0.1:7793/favicon.ico :: other"
       ],
       "rows": 5
@@ -434,12 +434,12 @@
     "Log.entryAdded :: {\"entry\":{\"source\":\"security\",\"level\":\"warning\",\"text\":\"An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.\",\"timestamp\":1792641040988.775,\"url\":\"about:blank\"}}",
     "Log.entryAdded :: {\"entry\":{\"source\":\"security\",\"level\":\"warning\",\"text\":\"An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.\",\"timestamp\":1792641041097.45,\"url\":\"about:blank\"}}",
     "Log.entryAdded :: {\"entry\":{\"source\":\"security\",\"level\":\"warning\",\"text\":\"An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.\",\"timestamp\":1792641041297.806,\"url\":\"about:blank\"}}",
-    "Log.entryAdded :: {\"entry\":{\"source\":\"security\",\"level\":\"warning\",\"text\":\"An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.\",\"timestamp\":1792641042839.326,\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/\"}}",
-    "Runtime.exceptionThrown :: {\"timestamp\":1792641042901.547,\"exceptionDetails\":{\"exceptionId\":1,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":1,\"scriptId\":\"19\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/\",\"stackTrace\":{\"callFrames\":[{\"functionName\":\"onMessage\",\"scriptId\":\"18\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js\",\"lineNumber\":710,\"columnNumber\":19},{\"functionName\":\"fire\",\"scriptId\":\"17\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/\",\"lineNumber\":96,\"columnNumber\":39},{\"functionName\":\"cur.onmessage\",\"scriptId\":\"17\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/\",\"lineNumber\":104,\"columnNumber\":38}]},\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"SyntaxError\",\"description\"…"
+    "Log.entryAdded :: {\"entry\":{\"source\":\"security\",\"level\":\"warning\",\"text\":\"An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.\",\"timestamp\":1792641042839.326,\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/\"}}",
+    "Runtime.exceptionThrown :: {\"timestamp\":1792641042901.547,\"exceptionDetails\":{\"exceptionId\":1,\"text\":\"Uncaught\",\"lineNumber\":0,\"columnNumber\":1,\"scriptId\":\"19\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/\",\"stackTrace\":{\"callFrames\":[{\"functionName\":\"onMessage\",\"scriptId\":\"18\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/app.js\",\"lineNumber\":710,\"columnNumber\":19},{\"functionName\":\"fire\",\"scriptId\":\"17\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/\",\"lineNumber\":96,\"columnNumber\":39},{\"functionName\":\"cur.onmessage\",\"scriptId\":\"17\",\"url\":\"http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/\",\"lineNumber\":104,\"columnNumber\":38}]},\"exception\":{\"type\":\"object\",\"subtype\":\"error\",\"className\":\"SyntaxError\",\"description\"…"
   ],
   "responses": [
     {
-      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/",
       "status": 200,
       "mimeType": "text/html",
       "contentLength": null
@@ -451,37 +451,37 @@
       "contentLength": null
     },
     {
-      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/app.js",
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/app.js",
       "status": 200,
       "mimeType": "text/javascript",
       "contentLength": null
     },
     {
-      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/",
       "status": 200,
       "mimeType": "text/html",
       "contentLength": null
     },
     {
-      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/",
       "status": 200,
       "mimeType": "text/html",
       "contentLength": null
     },
     {
-      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/",
       "status": 200,
       "mimeType": "text/html",
       "contentLength": null
     },
     {
-      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/20261022T035039/app/board/",
+      "url": "http://localhost:61509/d/4900aa9c5f4627bd63c08ea9e3578c0c/a/REDACTED-SESSION/app/board/",
       "status": 200,
       "mimeType": "text/html",
       "contentLength": null
     },
     {
-      "url": "http://127.0.0.1:7793/a/20261022T035039/app/board/",
+      "url": "http://127.0.0.1:7793/a/REDACTED-SESSION/app/board/",
       "status": 200,
       "mimeType": "text/html",
       "contentLength": null
@@ -493,17 +493,17 @@
       "contentLength": null
     },
     {
-      "url": "http://127.0.0.1:7793/a/20261022T035039/app/board/app.js",
+      "url": "http://127.0.0.1:7793/a/REDACTED-SESSION/app/board/app.js",
       "status": 200,
       "mimeType": "text/javascript",
       "contentLength": null
     }
   ],
   "screenshots": {
-    "desktop": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-desktop-1400x900.png",
-    "phone": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-phone-390x844.png",
-    "control1400": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-1400x900.png",
-    "control390": "~/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/evidence-after/board-machine-390x844.png",
+    "desktop": "~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/evidence-after/board-desktop-1400x900.png",
+    "phone": "~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/evidence-after/board-phone-390x844.png",
+    "control1400": "~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/evidence-after/board-machine-1400x900.png",
+    "control390": "~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/evidence-after/board-machine-390x844.png",
     "controlBytes": [
       122154,
       234252

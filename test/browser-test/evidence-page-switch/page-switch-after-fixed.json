@@ -4,7 +4,7 @@
   "when": "2026-10-23T05:30:48.605Z",
   "viewport": "390x844",
   "port": 55113,
-  "rig": "~/Workspace/.loom/sessions/20261002T033536/run-20261022T150804/tmp/loom-pageswitch-rig-400f339757b0b166",
+  "rig": "~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/loom-pageswitch-rig-400f339757b0b166",
   "sessions": {
     "count": 12
   },
@@ -530,7 +530,7 @@
   },
   "account": {
     "identity": "dev:agent-test",
-    "user": "u_3bb73a9ed61248cf",
+    "user": "u_REDACTED",
     "origin": "https://loombot.ai"
   },
   "device": "6c5e0b160e92ae0150c21ab683290207",
@@ -547,8 +547,8 @@
     "steps": [
       {
         "label": "forward: a press on another row",
-        "expected": "/s/20261023T053051",
-        "path": "/s/20261023T053051",
+        "expected": "/s/REDACTED-SESSION",
+        "path": "/s/REDACTED-SESSION",
         "pollMs": 216,
         "ms": 127,
         "sheetOrRows": null,
@@ -583,8 +583,8 @@
       },
       {
         "label": "back: the browser's own button",
-        "expected": "/s/20261023T053052",
-        "path": "/s/20261023T053052",
+        "expected": "/s/REDACTED-SESSION",
+        "path": "/s/REDACTED-SESSION",
         "pollMs": 213,
         "ms": 123,
         "sheetOrRows": null,
@@ -619,8 +619,8 @@
       },
       {
         "label": "forward again: the browser's own button",
-        "expected": "/s/20261023T053051",
-        "path": "/s/20261023T053051",
+        "expected": "/s/REDACTED-SESSION",
+        "path": "/s/REDACTED-SESSION",
         "pollMs": 211,
         "ms": 69,
         "sheetOrRows": null,
@@ -1012,8 +1012,8 @@
   "inRow": [
     {
       "label": "warm: back and forth between two sessions",
-      "href": "https://relay.loombot.ai/s/20261023T053051",
-      "path": "/s/20261023T053051",
+      "href": "https://relay.loombot.ai/s/REDACTED-SESSION",
+      "path": "/s/REDACTED-SESSION",
       "timeOrigin": 1792733487429.5,
       "counts": {
         "rows": 12,
@@ -1049,8 +1049,8 @@
     },
     {
       "label": "warm: back and forth between two sessions",
-      "href": "https://relay.loombot.ai/s/20261023T053052",
-      "path": "/s/20261023T053052",
+      "href": "https://relay.loombot.ai/s/REDACTED-SESSION",
+      "path": "/s/REDACTED-SESSION",
       "timeOrigin": 1792733487429.5,
       "counts": {
         "rows": 12,
@@ -1086,8 +1086,8 @@
     },
     {
       "label": "warm: back and forth between two sessions",
-      "href": "https://relay.loombot.ai/s/20261023T053051",
-      "path": "/s/20261023T053051",
+      "href": "https://relay.loombot.ai/s/REDACTED-SESSION",
+      "path": "/s/REDACTED-SESSION",
       "timeOrigin": 1792733487429.5,
       "counts": {
         "rows": 12,
@@ -1118,8 +1118,8 @@
     },
     {
       "label": "warm: back and forth between two sessions",
-      "href": "https://relay.loombot.ai/s/20261023T053052",
-      "path": "/s/20261023T053052",
+      "href": "https://relay.loombot.ai/s/REDACTED-SESSION",
+      "path": "/s/REDACTED-SESSION",
       "timeOrigin": 1792733487429.5,
       "counts": {
         "rows": 12,
@@ -1152,11 +1152,11 @@
   "inPage": [
     {
       "label": "press the model control",
-      "href": "https://relay.loombot.ai/s/20261023T053051#settings",
-      "path": "/s/20261023T053051#settings",
+      "href": "https://relay.loombot.ai/s/REDACTED-SESSION#settings",
+      "path": "/s/REDACTED-SESSION#settings",
       "timeOrigin": 1792733487429.5,
       "zero": 2817.9000000953674,
-      "documentIdentity": "https://relay.loombot.ai/s/20261023T053051#settings",
+      "documentIdentity": "https://relay.loombot.ai/s/REDACTED-SESSION#settings",
       "marks": [
         {
           "name": "sheet:open",
@@ -1167,11 +1167,11 @@
     },
     {
       "label": "press the model control",
-      "href": "https://relay.loombot.ai/s/20261023T053051#settings",
-      "path": "/s/20261023T053051#settings",
+      "href": "https://relay.loombot.ai/s/REDACTED-SESSION#settings",
+      "path": "/s/REDACTED-SESSION#settings",
       "timeOrigin": 1792733487429.5,
       "zero": 5147.700000286102,
-      "documentIdentity": "https://relay.loombot.ai/s/20261023T053051#settings",
+      "documentIdentity": "https://relay.loombot.ai/s/REDACTED-SESSION#settings",
       "marks": [
         {
           "name": "sheet:open",
@@ -1182,11 +1182,11 @@
     },
     {
       "label": "press the model control",
-      "href": "https://relay.loombot.ai/s/20261023T053051#settings",
-      "path": "/s/20261023T053051#settings",
+      "href": "https://relay.loombot.ai/s/REDACTED-SESSION#settings",
+      "path": "/s/REDACTED-SESSION#settings",
       "timeOrigin": 1792733487429.5,
       "zero": 7469.5,
-      "documentIdentity": "https://relay.loombot.ai/s/20261023T053051#settings",
+      "documentIdentity": "https://relay.loombot.ai/s/REDACTED-SESSION#settings",
       "marks": [
         {
           "name": "sheet:open",
