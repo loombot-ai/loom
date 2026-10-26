@@ -770,6 +770,13 @@ export function serveRegistry(
       // The VERSION is how a page knows a re-registration from a reconnect, and how the panel knows to reload
       // the frame it is already showing (ruling 3).
       version: r.version,
+      // AND THE BYTES' IDENTITY beside it (card t20261025-201529-5968): the version's direction says "the
+      // bytes moved" only within one life of loomd — a restart resets the count to 1 under a page whose
+      // frame is standing on version 3 of the last life — so the page reloads when THIS changes and not on
+      // the direction. Equal bytes across a restart give an equal tag (`registered.ts` `appEtagOf`), so
+      // a restart that touched nothing reloads nothing, and one that changed the bytes reloads whatever the
+      // count did.
+      etag: r.etag,
       // THE REVEAL SERIAL, beside the version because the page needs BOTH and they answer different
       // questions: the version says the bytes moved, this says the human asked to be shown. A page acts on
       // this one going UP while it was watching (`web.ts`, `drawTabs`), never on its value.

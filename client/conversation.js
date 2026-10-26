@@ -162,15 +162,38 @@ function drawTabs(apps) {
   }
   // **NEW ASSETS UNDER PAGES THAT ARE ALREADY OPEN, PER FRAME.** A registered app is refined in a loop and
   // a re-registration replaces its bytes (tracking:apps-register-themselves, ruling 3: "do both restart
-  // and push new assets"), so the version in the strip moving is the signal that what a frame is showing
-  // is stale. Left to a reload it would be the human who noticed, and only if they thought to press it.
-  // THE VERSION LOGIC IS PER FRAME (card t20261025-165029-f0bb): each record carries the version its own
-  // bytes were loaded at, and a move re-points ONLY that app's frame -- the others, shown or hidden, keep
-  // the document they were reading.
+  // and push new assets"), so the strip is where an open frame learns that what it is showing is stale.
+  // Left to a reload it would be the human who noticed, and only if they thought to press it.
+  //
+  // THE BYTES DECIDE, NOT THE VERSION'S DIRECTION (card t20261025-201529-5968). The strip carries each
+  // app's ETag -- loomd's identity of the manifest's bytes -- and a frame whose app's tag has CHANGED is
+  // re-pointed, whichever way the version moved: loomd keeps no memory across a restart (ruling 2), so the
+  // next life counts from 1 again and an upward move can miss a real change just as a downward one can
+  // carry it. Equal bytes give an equal tag across a restart, so unchanged bytes reload nothing. And ONE
+  // reload, decided here: a genuine re-registration moves the version AND the tag, and this branch fires
+  // once, on the tag.
+  //
+  // THE VERSION LOGIC IS PER FRAME (card t20261025-165029-f0bb): each record carries the version and the
+  // tag its own bytes were loaded at, and a change re-points ONLY that app's frame -- the others, shown or
+  // hidden, keep the document they were reading.
   framePool.forEach(function (rec) {
     if (rec.session !== HERE) return;
     var l = live[rec.name];
-    if (l && l.version > rec.version) {
+    if (!l) return;
+    if (l.etag !== undefined) {
+      if (l.etag !== rec.etag) {
+        rec.etag = l.etag;
+        if (typeof l.version === "number") rec.version = l.version;
+        // THE RE-POINT'S MARKER IS THE TAG ITSELF, not the version: a restart can hand a frame a version
+        // it has already shown (?v=1 twice over, for two lives of different bytes), so the address moves
+        // exactly when the bytes do. The quotes are the ETag header's form, not the URL's.
+        pointFrame(rec, "?e=" + l.etag.replace(/"/g, ""));
+      }
+      return;
+    }
+    // AN ANSWER WITH NO ETAG is an older loomd, or an edge still serving the bundle it was released with:
+    // the version's direction, exactly as before this card, blind spot and all.
+    if (l.version > rec.version) {
       rec.version = l.version;
       pointFrame(rec, "?v=" + rec.version);
     }
@@ -413,7 +436,8 @@ function appUrl(id) {
 // THE FRAME POOL'S VERBS. One record per open app: the element, the session and app it was opened for,
 // the ENTRY ADDRESS the panel put it at (frozen at creation -- appUrl() spells THIS page's mount, and a
 // frame of another session must be judged against ITS OWN address, never the one it is being visited
-// from), and the version its bytes were loaded at.
+// from), and the version and the ETAG its bytes were loaded at (card t20261025-201529-5968: the tag is
+// what a redraw compares -- see drawTabs).
 //
 // THE MAP'S ORDER IS THE LRU ORDER: touchFrame re-inserts on every SHOW, so the first key is always the
 // least-recently-SHOWN display -- the one an eviction takes when a seventh app is opened.
@@ -427,14 +451,14 @@ function frameOf(key) {
 // shows it. The sandbox is the one web_page_html.ts documents: allow-same-origin is measured to be
 // necessary (an opaque origin makes location.origin read "null" and an app's own fetches throw), and the
 // rest of the strong sandbox is what keeps an app out of this document.
-function makeFrame(key, name, version) {
+function makeFrame(key, name, version, etag) {
   var el = document.createElement("iframe");
   el.title = "app";
   el.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin");
   el.setAttribute("data-app", name);
   el.setAttribute("data-session", HERE);
   el.hidden = true;
-  var rec = { el: el, name: name, session: HERE, home: appUrl(name), version: version };
+  var rec = { el: el, name: name, session: HERE, home: appUrl(name), version: version, etag: etag };
   framePool.set(key, rec);
   appFrames.appendChild(el);
   return rec;
@@ -576,9 +600,14 @@ function openApp(id) {
   // the storage-backed read is what the new document paints) or has WALKED OFF, and the walked-off case
   // is the selected tab's one exception: the same click that "does nothing" is the way home.
   if (!rec) {
-    // FIRST OPEN. The record is born at the strip's version, so a re-registration AFTER this shows up as
-    // a move and reloads this frame and no other.
-    rec = makeFrame(key, name, (appLabels[name] && appLabels[name].version) || 0);
+    // FIRST OPEN. The record is born at the strip's version AND its tag, so a re-registration AFTER this
+    // shows up as a change in drawTabs and reloads this frame and no other (card t20261025-201529-5968).
+    rec = makeFrame(
+      key,
+      name,
+      (appLabels[name] && appLabels[name].version) || 0,
+      appLabels[name] && appLabels[name].etag,
+    );
     pointFrame(rec);
   } else if (!home) {
     // A frame that walked off is brought home. NO LEAVING NOTE and no history write: the app is not being

@@ -33,6 +33,8 @@
  * What is NOT here, deliberately: any notion of where the app's files live, what they are called, or how
  * many of them make an app. "It's the MCP's business" (ruling 5) — loom holds what it was handed.
  */
+import { createHash } from "node:crypto";
+
 import { badAppName, badFileName, checkTitle, contentType } from "./apps.ts";
 import { sameSecret } from "./auth.ts";
 import type { AppCaller, AppLayer, AppRegistered, AppRegistration } from "../loom/worker/types.ts";
@@ -96,6 +98,42 @@ function sameFiles(a: Map<string, Uint8Array>, b: Map<string, Uint8Array>): bool
   return true;
 }
 
+/**
+ * THE APP'S OWN ETAG: the identity of a registration's BYTES, quoted like the per-file tags are.
+ *
+ * A SECOND identity beside `version` (card t20261025-201529-5968). The version says "the bytes moved" only
+ * WITHIN one life of loomd: it counts up from 1 at registration and loomd keeps no memory across a restart
+ * (ruling 2), so a restart that arrives with CHANGED bytes resets the count below where an open page's frame
+ * is standing — the direction then lies, and a page that reloads on an upward move strands the frame on the
+ * old bytes. So the strip carries the bytes' identity and the page compares THAT, whatever the version does:
+ * the tag is a pure function of the manifest, so equal bytes give an equal tag across lives (a restart that
+ * touched nothing reloads nothing) and changed bytes give a different one (a restart that changed something
+ * reloads whatever the count did).
+ *
+ * WHY A CRYPTOGRAPHIC HASH — the same answer `etagOf` gives below: a collision here is a frame that misses
+ * a real change, the stale frame this card is about, and it would be silent. SHA-256 makes it 2^128-work.
+ *
+ * WHY SYNCHRONOUS, and so computed AT REGISTRATION rather than on first ask like `etagOf`: the strip's
+ * answer is built synchronously (`routes.ts` `appEntries` — the nudge compares the serialized bytes, and
+ * making it a promise would reach the 250ms push loop), and `register` is synchronous on purpose — every
+ * check before the one `set`. A sync digest fits both: no await, nothing interleaves, and the ~12 ms per
+ * registration the cap comment already budgets is paid once per registration — a publish or a refine, a
+ * human-scale event, not a hot path. `node:crypto` rather than `crypto.subtle` for the same reason
+ * `loom/shown.ts` hashes with it: the caller is synchronous and `subtle` is not.
+ *
+ * THE FRAMING IS UNAMBIGUOUS: name, NUL, bytes, per file, names in sorted order. A name cannot hold a NUL
+ * (`badAppName` refuses one), so no boundary in the stream can be forged by moving bytes between files.
+ */
+function appEtagOf(files: Map<string, Uint8Array>): string {
+  const hash = createHash("sha256");
+  for (const name of [...files.keys()].sort()) {
+    hash.update(name, "utf8").update("\x00");
+    hash.update(files.get(name)!);
+    hash.update("\x01");
+  }
+  return '"' + hash.digest("hex") + '"';
+}
+
 /** One app as loomd holds it. `files` is the whole app; there is no path to fall back to. */
 interface Registration {
   /** The URL segment: `<name>` for the root's app, `<name>@<agent>` for a sub-agent's. */
@@ -114,6 +152,12 @@ interface Registration {
    * not of its registrations (`register` below says why, card t20261025-051703-9964).
    */
   version: number;
+  /**
+   * THE BYTES' IDENTITY (`appEtagOf` below), quoted like the per-file tags: what the strip carries so a
+   * page can tell "the bytes moved" from "the version moved" (card t20261025-201529-5968). Equal across a
+   * restart iff the bytes are equal — the property `version` has only within one life of loomd.
+   */
+  etag: string;
   /**
    * HOW MANY TIMES THIS APP HAS ASKED TO BE REVEALED — a serial, not a boolean, and loomd never clears it.
    *
@@ -410,6 +454,11 @@ export class RegisteredApps {
       agent: who.agent,
       server: who.server,
       version,
+      // THE BYTES' IDENTITY, computed now because the strip answers synchronously (`appEtagOf` says why):
+      // the same manifest registered again — a rename, or an MCP restart that touched no file — hashes to
+      // the SAME tag, so a page holding a frame can tell "the bytes moved" from "the version did" (card
+      // t20261025-201529-5968).
+      etag: appEtagOf(files),
       // THE HUMAN ASKED, carried from this one registration and added to the app's own tally. A push with
       // the flag unset leaves the count exactly where it was, so an app that refines itself in a loop
       // (`example-ttt` on every move) never reveals anything.
