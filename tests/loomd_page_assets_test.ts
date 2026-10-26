@@ -103,9 +103,10 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // bytes went with it (the a62d4f8 rule -- a debug page left in the bundle is a finding, not a tool),
   // and what the phone's rows bought stayed: the walk correction beside keysAreUp() is 759 bytes of
   // release bytes -- the idempotent raise of the composer back onto the keyboard's top edge on every
-  // visual-viewport event while the keys are up. 106,505 sits under this line; 106,000 would not.
+  // visual-viewport event while the keys are up. The fix branch measured 106,505 without the
+  // notifications row; merged with it the session is 112,465, and the line holds there.
   assert(
-    session.length < 107_000,
+    session.length < 113_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
