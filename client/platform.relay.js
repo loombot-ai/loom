@@ -294,6 +294,19 @@ let saidWhy = false;
 // TDZ throw rather than a hoisted undefined.
 let grace = absentGrace();
 let graceTimer = null;
+// THE ABSENCE THE RESUME REDIAL ANSWERS (`resumeStep` below), and what the page saw while it ran. `hiddenAt`
+// is the moment the page was last seen hiding - null while it is not away - and `resumeSawClose` says whether
+// ANY status inside that window told the page the link had left `ready`. A close reaches this page only as a
+// STATUS (the peer's own `onLinkLost` the moment a close lands, or the ticker's read a second into being
+// visible), so that is where it is observed - never from a socket event this page does not have. Declared
+// here with the other module state the status handler writes: a `let` below its first use is a TDZ throw,
+// not a hoisted undefined.
+let hiddenAt = null;
+let resumeSawClose = false;
+// THE PROBE'S COUNTS, cumulative across the re-entries that rewrite `globalThis.__dial` - the same reason
+// `redialsTried` below lives outside it.
+let resumeRedials = 0;
+let resumeHiddenFor = null;
 const waiting = [];
 // AND THE ONES THAT HEAR EVERY ANSWER, which is a different job from the ones above: see `onSaid` below.
 const hearing = [];
@@ -856,6 +869,44 @@ export function handshakeFireAct(ready, said) {
 }
 
 /**
+ * HOW LONG A PAGE MAY TRUST THE SOCKET IT LEFT BEHIND WHEN IT COMES BACK (card t20261026-052016-e2b7).
+ *
+ * iOS SUSPENDS THE PAGE, and a suspended page's socket can die without a close event - no close frame, no
+ * FIN - while the peer's own idle timeout needs the ticks a suspended page does not run. So the page that
+ * comes back holds a transport that says `ready` and carries nothing, and it hangs on that belief; a page
+ * that RELOADS joins at once, which is the proof the path beyond the socket is fine and the socket is the
+ * thing that died. THE FIX IS DISTRUST: after a long absence the page closes the socket it left behind and
+ * dials fresh - the same teardown and dial a refused dial's window uses, with the handshake deadline backing
+ * the new dial. The cost when the socket was in fact alive is one fresh handshake; the cost of trusting a
+ * zombie is a page that hangs on "connecting" until a person reloads it.
+ *
+ * TEN SECONDS, AND WHY THAT NUMBER: shorter is a tab switch, and a tab switch must not cost a dial. It is
+ * also the wall the handshake deadline itself draws (`HANDSHAKE_DEADLINE_MS` above) - a dial that was in
+ * flight when the page hid is THAT clock's to judge, not this one's.
+ */
+export const RESUME_REDIAL_MS = 10000;
+
+/**
+ * WHAT COMING BACK VISIBLE MEANS, AS DATA - the shape `absentStep` and `handshakeStep` answer in, so the
+ * gate is drivable without a browser (`tests/client_resume_redial_test.ts`).
+ *
+ *   hold    keep what the page came back to. The absence was too short to matter, or the page SAW the link
+ *           leave (a close during the absence is the peer's own reconnect to finish, or an answer the absent
+ *           window owns), or there is no held link to distrust - `up` false is a dial in flight, which is
+ *           the deadline's case, or a stopped link, which is the absent window's.
+ *   redial  the page was gone longer than it may trust a socket, saw no close in that time, and holds a link
+ *           that says `ready`: exactly the shape of the zombie. `hiddenFor` rides along for the probe.
+ */
+export function resumeStep(hiddenAt, sawClose, up, now) {
+  if (hiddenAt === null) return { act: "hold", hiddenFor: null };
+  const hiddenFor = now - hiddenAt;
+  if (hiddenFor <= RESUME_REDIAL_MS) return { act: "hold", hiddenFor };
+  if (sawClose) return { act: "hold", hiddenFor };
+  if (up !== true) return { act: "hold", hiddenFor };
+  return { act: "redial", hiddenFor };
+}
+
+/**
  * WHICH ANSWERS ARE THE ACCOUNT SAYING NO - the account answered, and the answer was a refusal rather than a
  * dropped network or a 500.
  *
@@ -1178,6 +1229,67 @@ function redialRefused(answered) {
   liveRedial.start();
 }
 
+/**
+ * THE PAGE CAME BACK VISIBLE, AND THIS IS WHAT IT DOES ABOUT THE SOCKET IT LEFT BEHIND
+ * (card t20261026-052016-e2b7).
+ *
+ * `resumeStep` above is the whole decision; this is where its one act is carried out, and it is carried out
+ * with the page's own hands: the same teardown a refused dial's window uses (`dropRefusedClient` - which is
+ * also what stops the socket the relay still holds, so the fresh dial this makes meets no twin of its own but
+ * the zombie the relay is about to retire) and the same dial (`startRemote`, whose handshake the deadline
+ * now backs). NOTHING HERE SAYS ANYTHING: the page came back to a link it believed was up, so no sentence is
+ * owed, and a dial that joins announces `ok` the way any join does.
+ *
+ * `now` IS A PARAMETER AND NOT `Date.now()` for the reason `absentStep` and `handshakeStep` are
+ * functions: the gate must be drivable with a clock the test moves. The listener below is the only caller
+ * that hands it a real one.
+ *
+ * A REDIAL WINDOW STILL OPEN WINS, and that is not an interlock for its own sake: its attempts ARE the fresh
+ * dial this would make, under the same tag, and a second teardown racing the window's would only spend the
+ * joins the relay counts.
+ */
+export function resumeOnVisible(now) {
+  const at = hiddenAt;
+  hiddenAt = null;
+  const step = resumeStep(at, resumeSawClose, client !== null && client.ready === true, now);
+  if (step.act !== "redial") return step;
+  if (liveRedial !== null && liveRedial.over() === false) return step;
+  resumeRedials += 1;
+  resumeHiddenFor = step.hiddenFor;
+  // AND A WINDOW FOR AN ABSENT MACHINE ENDS HERE: it was opened by answers read before the absence, and the
+  // fresh dial this is, is the newest word - a read left pending behind it would tear the fresh link down to
+  // read again over a machine that is answering.
+  if (graceTimer !== null) {
+    clearTimeout(graceTimer);
+    graceTimer = null;
+  }
+  grace = absentGrace();
+  dropRefusedClient();
+  startRemote();
+  return step;
+}
+
+/**
+ * THE LISTENER, AND WHY IT IS WIRING RATHER THAN A DECISION: `visibilitychange` fires twice that matter
+ * here. The page hid - the absence begins, and whatever the page saw inside it is evidence for the gate, so
+ * the saw-close mark is cleared here where the window opens. The page is visible again - the absence ends,
+ * and what is left of it is `resumeOnVisible`'s to judge.
+ */
+function onVisibility() {
+  if (document.visibilityState === "hidden") {
+    hiddenAt = Date.now();
+    resumeSawClose = false;
+    return;
+  }
+  resumeOnVisible(Date.now());
+}
+
+// THE RELAY CLIENT'S BUILD ONLY: the local client (`platform.js`) never imports this file, and a test
+// harness imports it without a document - both answers are already the right ones for them.
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("visibilitychange", onVisibility);
+}
+
 function answerRefusal(failure) {
   return carryOutRefusal(
     refusalAct(failure, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
@@ -1353,6 +1465,7 @@ export function startRemote() {
       threw: null,
       replaced: client === null ? null : (client.__dialId || "unnumbered"),
       leaseLen: leaseHeld().length,
+      resume: { hiddenFor: resumeHiddenFor, redialed: resumeRedials },
     };
   } catch { /* probe only */ }
   if (client !== null) return;
@@ -1406,6 +1519,16 @@ export function startRemote() {
         try {
           globalThis.__peer = { phase: status && status.phase, why: status && status.why };
         } catch { /* a page that cannot write a global is not a page that must fail */ }
+
+        // A CLOSE DURING AN ABSENCE IS SEEN HERE OR NOWHERE (`resumeStep` above): the page is hidden, so
+        // no ticker runs, and the one event a close produces is the status this callback is - the peer's own
+        // `onLinkLost` the moment the close lands, or the ticker's read a second into being visible. Any
+        // phase that is not `ready` is evidence the link left the page's hands, and the resume redial
+        // stands down for whichever machinery already owns it (the peer's reconnect, the absent window, or
+        // the handshake deadline).
+        if (hiddenAt !== null && status !== null && status.phase !== "ready") {
+          resumeSawClose = true;
+        }
 
         // KEPT FOR A NAMED CRITERION (2026-10-18): "a handshake the relay refuses because the lease is past
         // its time makes the page renew itself once and come back". It is the operands of the gate below,
