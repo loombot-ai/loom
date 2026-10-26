@@ -12,12 +12,12 @@
  * THE KEY IS THE ONE SUBTLETY, and it is crypto rather than design: a push subscription is bound to
  * the VAPID PUBLIC KEY it was made with, and only the holder of that key's private half can push to
  * it. So the machine does not invent a key and hope - it CHECKS: a subscription is accepted only when
- * its `applicationServerKey` is the public half of the key already in the config. The spike's page
- * (still installed, still the one page that can subscribe) made its subscription with the spike's
- * key, so this phase's setup is: set the VAPID key first (`POST /apis/push/vapid`, write-only, the
- * provider-key pattern), then hand over the subscription. When the real page's own worker lands, the
- * machine generates ITS OWN keypair at first enable and serves the public half at `GET /apis/push`,
- * and the check keeps working unchanged.
+ * its `applicationServerKey` is the public half of the key already in the config. THE MACHINE MINTS
+ * ITS OWN KEYPAIR the first time something needs one (`ensureKey`, asked by the page over
+ * `POST /apis/push/key` on its way to subscribing) and serves the public half at `GET /apis/push`;
+ * an existing key is NEVER regenerated, so every device's toggle lands on the same half and the
+ * check keeps working unchanged. Nothing is pasted, and no key concept reaches a person (card
+ * t20261026-050929-85ce).
  *
  * THE FILE IS WRITTEN FIRST AND MEMORY MOVES ONLY ON SUCCESS (`devices.ts`'s rule): a caller that is
  * told `true` has a config that is on disk, and a caller that is told why-not has lost nothing.
@@ -36,9 +36,14 @@ export function pushPathOf(scope: string): string {
   return join(scope.replace(/[/]+$/, ""), ".loom", "push.json");
 }
 
-/** The VAPID signing key, as the private JWK the person holds. Write-only in every API: it is read
- * back never, and the public half is DERIVED (`vapidPublicKey`) so there is no second value to keep
- * in step - the same move the spike's page made. */
+/** The subject a key signs with when the config names none: the `mailto:` or `https:` address a
+ * push service can complain to. The machine's own key is minted with it (`ensureKey`), and
+ * `parseVapid` falls back to it for a key on file that carries no `sub`. */
+const DEFAULT_SUBJECT = "mailto:spike@loombot.ai";
+
+/** The VAPID signing key, as the private JWK the machine mints (`ensureKey`) or reads from its own
+ * config. Write-only in every API: it is read back never, and the public half is DERIVED
+ * (`vapidPublicKey`) so there is no second value to keep in step. */
 export interface VapidConfig {
   /** The private key as a `P-256` JSON Web Key: `kty`, `crv`, `x`, `y` and `d`. */
   readonly jwk: JsonWebKey;
@@ -106,16 +111,14 @@ function parseSubscription(raw: unknown, at: number): StoredSubscription {
   return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth }, at };
 }
 
-/** The private JWK a person pasted, checked by name: anything that cannot sign is refused here, at
- * the moment it was handed over, rather than at the moment a notification needed it. */
+/** The private JWK the config holds, checked by name: anything that cannot sign is refused here,
+ * the moment it is read, rather than at the moment a notification needed it. */
 function parseVapid(raw: unknown): VapidConfig {
   if (typeof raw !== "object" || raw === null) {
     throw new PushConfigError("the VAPID key is a JSON Web Key, and this was not");
   }
   const jwk = raw as Record<string, unknown>;
-  const subject = typeof jwk.sub === "string" && jwk.sub.length > 0
-    ? jwk.sub
-    : "mailto:spike@loombot.ai";
+  const subject = typeof jwk.sub === "string" && jwk.sub.length > 0 ? jwk.sub : DEFAULT_SUBJECT;
   const out = { jwk: jwk as unknown as JsonWebKey, subject };
   if (
     jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" ||
@@ -206,14 +209,49 @@ export class PushStore {
     return this.#vapid === undefined ? undefined : vapidPublicKey(this.#vapid.jwk);
   }
 
-  /** Set the signing key. Replaces any previous one: the subscriptions that belonged to the old key
-   * can no longer be pushed to by the new one, so they go with it - a config holding a subscription
-   * its key cannot sign for is a phone that silently stops being pushed to. */
-  setVapid(raw: unknown): void {
-    const vapid = parseVapid(raw);
-    this.#vapid = vapid;
-    this.#subscriptions = [];
+  /**
+   * THE MACHINE MINTS ITS OWN KEY THE FIRST TIME SOMETHING NEEDS ONE (card t20261026-050929-85ce):
+   * nobody is handed a JWK to hold - the first toggle that can subscribe asks for the public half
+   * (`POST /apis/push/key`), and this generates the pair if the config has none, writes it (0600,
+   * `#write`), and serves the public half. AN EXISTING KEY IS NEVER REGENERATED: a subscription is
+   * bound to the key it was made with, so a second device's toggle - or this machine's own second
+   * one - must land on the same half, and a key minted over a held one would break every
+   * subscription the machine already carries. Two first toggles that overlap share one generation
+   * (the in-flight promise below), so a race cannot mint two keys and quietly keep the loser.
+   *
+   * Returns the public half the page subscribes with.
+   */
+  ensureKey(): Promise<string> {
+    const mine = this.publicKeyOf();
+    if (mine !== undefined) return Promise.resolve(mine);
+    if (this.#generating === undefined) {
+      this.#generating = this.#generateKey().finally(() => {
+        this.#generating = undefined;
+      });
+    }
+    return this.#generating;
+  }
+
+  #generating?: Promise<string>;
+
+  async #generateKey(): Promise<string> {
+    const pair = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      true,
+      ["sign", "verify"],
+    ) as CryptoKeyPair;
+    const full = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    // THE FILE HOLDS THE FIVE FIELDS THE SIGNER READS, and nothing beside them (the export's `ext`
+    // and `key_ops` do not survive): the same shape `parseVapid` accepts on load, so what loads
+    // back is what was written.
+    this.#vapid = {
+      jwk: { kty: full.kty, crv: full.crv, x: full.x, y: full.y, d: full.d } as JsonWebKey,
+      subject: DEFAULT_SUBJECT,
+    };
     this.#write();
+    const served = this.publicKeyOf();
+    if (served === undefined) throw new Error("the key was minted but has no public half");
+    return served;
   }
 
   /**
@@ -225,7 +263,7 @@ export class PushStore {
   addSubscription(raw: unknown, now: number): StoredSubscription {
     if (this.#vapid === undefined) {
       throw new PushConfigError(
-        "set the machine's VAPID key first (the settings row's key field) - a subscription is only good for the key it was made with",
+        "the machine has no VAPID key to sign with yet - turn notifications on first (the press that subscribes mints the machine's key)",
       );
     }
     // THE SHAPE FIRST, so a malformed hand-over is a sentence rather than a TypeError half-way
@@ -254,7 +292,7 @@ export class PushStore {
   }
 
   /** OFF: drop every subscription. The KEY STAYS - it is this machine's identity as a pusher, not a
-   * switch, and re-enabling is then one subscription away instead of two pastes. */
+   * switch, and re-enabling is then one subscription away. */
   clear(): void {
     this.#subscriptions = [];
     this.#write();

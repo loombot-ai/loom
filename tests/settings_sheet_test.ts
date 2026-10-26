@@ -488,9 +488,10 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
 });
 
 Deno.test("the notifications row: the machine's document carries it, the edge's does not", () => {
-  // THE SECTION IS THE MACHINE'S (like the devices'): the machine stores the subscription and
-  // pushes, and the acts here are machine-level. The relay client's document carries none of it -
-  // which is the phase's honest shape, the real page's worker being a later step.
+  // THE SECTION IS THE MACHINE'S (like the devices'): the machine mints the signing key, stores the
+  // subscription and pushes, and the acts here are machine-level. The relay client's document
+  // carries none of it - which is the phase's honest shape, the real page's worker being a later
+  // step.
   assert(MACHINE_SETTINGS_VIEW.includes('id="settingsnotify"'), "the machine sheet has no row");
   assert(MACHINE_SETTINGS_VIEW.includes('id="notifybox"'), "the machine sheet has no toggle");
   // A CONTROL WHOSE ANSWER IS NOT IN YET MUST NOT LOOK PRESSABLE (the devices' rule): the toggle
@@ -500,10 +501,17 @@ Deno.test("the notifications row: the machine's document carries it, the edge's 
     "the toggle ships pressable with no state behind it",
   );
   assert(
-    MACHINE_SETTINGS_VIEW.includes('id="notifysetup"') &&
-      MACHINE_SETTINGS_VIEW.includes('id="notifyvapid"') &&
-      MACHINE_SETTINGS_VIEW.includes('id="notifysub"'),
-    "the hand-over block (the phase's bridge) is missing",
+    MACHINE_SETTINGS_VIEW.includes('id="notifysetup"'),
+    "the while-off note block is missing",
+  );
+  // THE PASTE FIELDS ARE GONE (card t20261026-050929-85ce): the machine mints its own key, so there
+  // is nothing for a person to paste - not a private JWK, and not a subscription, which can only
+  // ever be made with the half the machine itself serves.
+  assert(
+    !MACHINE_SETTINGS_VIEW.includes("notifyvapid") &&
+      !MACHINE_SETTINGS_VIEW.includes("notifysubbtn") &&
+      !MACHINE_SETTINGS_VIEW.includes("notifymsg"),
+    "the paste fields are still in the bytes",
   );
   assert(
     !SETTINGS_VIEW.includes("settingsnotify"),
@@ -530,6 +538,18 @@ Deno.test("the notifications row: the honest sentence and the socket frame are i
   // on it - the frame names are the wire, so they are pinned here.
   assert(PANEL.includes('"notify-subscribe"'), "the hand-over does not use the socket");
   assert(PANEL.includes('"notify-off"'), "off is not the same channel as on");
-  // AND THE KEY IS WRITE-ONLY: the panel POSTs it and nothing reads it back.
-  assert(PANEL.includes("/apis/push/vapid"), "the key has no route in the panel");
+  // THE KEY IS THE MACHINE'S OWN, ASKED FOR AT THE PRESS (card t20261026-050929-85ce): the flow
+  // POSTs `/apis/push/key` - the machine mints a pair if it has none and answers the public half -
+  // and the PASTE route is gone with the paste field.
+  assert(PANEL.includes("/apis/push/key"), "the flow never asks the machine for a key");
+  assert(!PANEL.includes("/apis/push/vapid"), "the paste route is still in the code");
+  // THE ASK IS INSIDE THE SUBSCRIBE FLOW, which the permission's answer runs, and it PRECEDES the
+  // subscribe call: a subscription made before the machine served its half is made for a key
+  // nobody has named, and the machine would refuse the page's own subscription.
+  const ask = PANEL.indexOf('"/apis/push/key"');
+  const subscribe = PANEL.indexOf("pushManager.subscribe");
+  assert(
+    ask !== -1 && subscribe !== -1 && ask < subscribe,
+    "the key is not asked before the page subscribes",
+  );
 });
