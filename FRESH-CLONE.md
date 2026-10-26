@@ -109,7 +109,9 @@ What each needs; every one of these is an env var or a flag now, none a path wri
 
 ## Where the personal state used to be
 
-The pass that wrote this file removed every `/Users/xxie` from tracked files — 33 files, 116 occurrences.
+The pass that wrote this file removed every personal absolute path (`/Users/<name>`) from tracked
+files — 33 files, 116 occurrences — so `git grep "/Users/"` is empty here, and it is a check worth
+re-running after any edit that quotes a machine.
 What replaced them: env indirections at the six code sites, a fixture board for the frame-cost rig, and
 `~` in prose and evidence records. `git grep "/Users/xxie"` is empty, and it is a check worth re-running
 after any edit that quotes a machine.
