@@ -16,7 +16,11 @@
  *      phone that silently stops being pushed to;
  *   5. the config the machine keeps: a subscription handed over lands in
  *      `<scope>/.loom/push.json`, a subscription made for another key is refused with a sentence,
- *      and the pruned one is gone from the file.
+ *      and the pruned one is gone from the file;
+ *   6. the key the machine MINTS (`ensureKey`, card t20261026-050929-85ce): the first ask generates
+ *      the pair and serves the public half (the file 0600), a second ask lands on the SAME key -
+ *      nothing is regenerated, and a held subscription survives - and the served half verifies the
+ *      signing key, the crypto acceptance from the card above, reused.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
@@ -225,6 +229,27 @@ async function withStore(what: (store: PushStore, scope: string) => Promise<void
   await what(PushStore.load(scope), scope);
 }
 
+/** A store whose key is ALREADY ON FILE - the shape a machine that has toggled once loads with:
+ * the key is in push.json, and nothing mints a new one over it. (The paste route that used to put
+ * a key there is gone; the file is what the machine would have loaded either way.) */
+async function withKeyedStore(
+  what: (
+    store: PushStore,
+    scope: string,
+    vapid: Awaited<ReturnType<typeof aVapidKey>>,
+  ) => Promise<void>,
+): Promise<void> {
+  const scope = await scratchDir("push_store_");
+  const vapid = await aVapidKey();
+  await Deno.mkdir(join(scope, ".loom"), { recursive: true });
+  await Deno.writeTextFile(
+    pushPathOf(scope),
+    JSON.stringify({ vapid: { ...vapid.jwk, sub: "mailto:loom@example.com" }, subscriptions: [] }) +
+      "\n",
+  );
+  await what(PushStore.load(scope), scope, vapid);
+}
+
 function aSubscriptionJson(keys: { p256dh: string; auth: string }, applicationServerKey: string) {
   return {
     endpoint: "https://web.push.apple.com/QGVsbG8",
@@ -235,13 +260,11 @@ function aSubscriptionJson(keys: { p256dh: string; auth: string }, applicationSe
 }
 
 Deno.test("a subscription handed over lands in the machine's config, and stays there", async () => {
-  await withStore(async (store, scope) => {
+  await withKeyedStore(async (store, scope, vapid) => {
     const browser = await aBrowser();
-    const vapid = await aVapidKey();
     const jwkWithSub = { ...vapid.jwk, sub: "mailto:loom@example.com" };
-    store.setVapid(jwkWithSub);
-    // Refused before the key: a subscription is only good for the key it was made with, and the
-    // machine has none yet.
+    // Refused before the key: a subscription is only good for the key it was made with, and "not-
+    // the-key" is not the half the machine serves.
     try {
       store.addSubscription(aSubscriptionJson(browser.keys, "not-the-key"), Date.now());
       throw new Error("a subscription was accepted with no key in the config");
@@ -269,10 +292,8 @@ Deno.test("a subscription handed over lands in the machine's config, and stays t
 });
 
 Deno.test("a subscription made for another key is refused with a sentence", async () => {
-  await withStore(async (store) => {
+  await withKeyedStore(async (store) => {
     const browser = await aBrowser();
-    const vapid = await aVapidKey();
-    store.setVapid({ ...vapid.jwk, sub: "mailto:loom@example.com" });
     try {
       store.addSubscription(aSubscriptionJson(browser.keys, bytesToB64url(new Uint8Array(65))), 0);
       throw new Error("a mismatched subscription was accepted");
@@ -288,32 +309,22 @@ Deno.test("a subscription made for another key is refused with a sentence", asyn
   });
 });
 
-Deno.test("a new key takes its subscriptions with it, and OFF keeps the key", async () => {
-  await withStore(async (store) => {
+Deno.test("OFF drops the subscriptions and keeps the key", async () => {
+  await withKeyedStore(async (store, _scope, vapid) => {
     const browser = await aBrowser();
-    const first = await aVapidKey();
-    const second = await aVapidKey();
-    store.setVapid({ ...first.jwk, sub: "mailto:loom@example.com" });
-    store.addSubscription(aSubscriptionJson(browser.keys, vapidPublicKey(first.jwk)), 1);
+    store.addSubscription(aSubscriptionJson(browser.keys, vapidPublicKey(vapid.jwk)), 1);
     assertEquals(store.subscriptions.length, 1);
-    // A KEY THE SUBSCRIPTION WAS NOT MADE FOR cannot push to it - keeping the row would be a phone
-    // that silently stops being pushed to, so the new key takes the old subscriptions with it.
-    store.setVapid({ ...second.jwk, sub: "mailto:loom@example.com" });
-    assertEquals(store.subscriptions.length, 0);
     // OFF drops the subscriptions and KEEPS the key: it is this machine's identity as a pusher, not
-    // a switch, and re-enabling is one subscription away instead of two pastes.
-    store.addSubscription(aSubscriptionJson(browser.keys, vapidPublicKey(second.jwk)), 2);
+    // a switch, and re-enabling is one subscription away.
     store.clear();
     assertEquals(store.enabled, false);
-    assertEquals(store.publicKeyOf(), vapidPublicKey(second.jwk));
+    assertEquals(store.publicKeyOf(), vapidPublicKey(vapid.jwk));
   });
 });
 
 Deno.test("a pruned subscription is gone from the config", async () => {
-  await withStore(async (store, scope) => {
+  await withKeyedStore(async (store, scope, vapid) => {
     const browser = await aBrowser();
-    const vapid = await aVapidKey();
-    store.setVapid({ ...vapid.jwk, sub: "mailto:loom@example.com" });
     store.addSubscription(aSubscriptionJson(browser.keys, vapidPublicKey(vapid.jwk)), 3);
     const other = await aBrowser();
     store.addSubscription(
@@ -337,10 +348,8 @@ Deno.test("a pruned subscription is gone from the config", async () => {
 });
 
 Deno.test("a subscription is stored once, whatever the phone does", async () => {
-  await withStore(async (store) => {
+  await withKeyedStore(async (store, _scope, vapid) => {
     const browser = await aBrowser();
-    const vapid = await aVapidKey();
-    store.setVapid({ ...vapid.jwk, sub: "mailto:loom@example.com" });
     const sub = aSubscriptionJson(browser.keys, vapidPublicKey(vapid.jwk));
     for (let i = 0; i < 3; i++) store.addSubscription(sub, i);
     // One phone that subscribed three times is ONE subscription - the same endpoint replaced its
@@ -350,10 +359,8 @@ Deno.test("a subscription is stored once, whatever the phone does", async () => 
   });
 });
 
-Deno.test("a malformed subscription or key is refused by name, and nothing is stored", async () => {
-  await withStore(async (store, scope) => {
-    const vapid = await aVapidKey();
-    store.setVapid({ ...vapid.jwk, sub: "mailto:loom@example.com" });
+Deno.test("a malformed subscription is refused by name, and nothing is stored", async () => {
+  await withKeyedStore(async (store, scope) => {
     const before = await Deno.readTextFile(pushPathOf(scope));
     for (
       const bad of [null, "x", 42, { endpoint: "http://insecure.example/x" }, {
@@ -367,15 +374,120 @@ Deno.test("a malformed subscription or key is refused by name, and nothing is st
         assert(e instanceof PushConfigError, "not a sentence: " + String(e));
       }
     }
-    try {
-      store.setVapid({ kty: "RSA" });
-      throw new Error("accepted an RSA key");
-    } catch (e) {
-      assert(e instanceof PushConfigError);
-      assert(e.message.includes("P-256"), "the refusal does not name the shape: " + e.message);
-    }
     assertEquals(await Deno.readTextFile(pushPathOf(scope)), before, "a refusal wrote to the file");
     assertEquals(join(scope, ".loom", "push.json"), pushPathOf(scope));
+  });
+});
+
+Deno.test("a key that cannot sign is refused when the config is READ, not when a push needs it", async () => {
+  const scope = await scratchDir("push_store_");
+  await Deno.mkdir(join(scope, ".loom"), { recursive: true });
+  await Deno.writeTextFile(
+    pushPathOf(scope),
+    JSON.stringify({ vapid: { kty: "RSA" }, subscriptions: [] }) + "\n",
+  );
+  try {
+    PushStore.load(scope);
+    throw new Error("accepted an RSA key");
+  } catch (e) {
+    assert(e instanceof PushConfigError);
+    assert(e.message.includes("P-256"), "the refusal does not name the shape: " + e.message);
+  }
+});
+
+// THE MINTED KEY (card t20261026-050929-85ce): the machine generates its own pair the first time
+// something needs one, and nobody pastes anything. Three judgements: the first ask generates and
+// serves; a second ask lands on the same key; and the served half verifies the signing key.
+
+Deno.test("the first toggle mints the machine's key, serves its public half, and the file is 0600", async () => {
+  await withStore(async (store, scope) => {
+    assertEquals(store.publicKeyOf(), undefined, "a machine that has never toggled has no key");
+    const served = await store.ensureKey();
+    // THE RAW HALF: an uncompressed P-256 point - 65 bytes, 87 base64url characters.
+    assertEquals(served.length, 87);
+    assertEquals(store.publicKeyOf(), served);
+    assertEquals(store.enabled, false, "a key with no subscription is not pushing yet");
+    // ON DISK, 0600: the private half is in the file, and it is this machine's secret. The shape is
+    // the five fields the signer reads, and the subject is the module's own default - the mint asked
+    // nobody, so the constant is what signs.
+    const mode = Deno.statSync(pushPathOf(scope)).mode ?? 0;
+    assertEquals(mode & 0o777, 0o600);
+    const file = JSON.parse(await Deno.readTextFile(pushPathOf(scope)));
+    assertEquals(file.vapid.kty, "EC");
+    assertEquals(file.vapid.crv, "P-256");
+    assert(typeof file.vapid.x === "string" && file.vapid.x.length > 0);
+    assert(typeof file.vapid.y === "string" && file.vapid.y.length > 0);
+    assert(typeof file.vapid.d === "string" && file.vapid.d.length > 0);
+    assertEquals(file.vapid.sub, "mailto:spike@loombot.ai");
+    assertEquals(file.subscriptions, []);
+    // AND IT LOADS BACK the same: a restarted loomd serves the same half, not a new key.
+    assertEquals(PushStore.load(scope).publicKeyOf(), served);
+  });
+});
+
+Deno.test("a second toggle lands on the SAME key: nothing is regenerated, a held subscription survives", async () => {
+  await withStore(async (store, scope) => {
+    const first = await store.ensureKey();
+    const browser = await aBrowser();
+    // A subscription made with the first toggle's half, the way the flow hands it over.
+    store.addSubscription(aSubscriptionJson(browser.keys, first), 1);
+    assertEquals(store.enabled, true);
+    const fileAfterFirst = await Deno.readTextFile(pushPathOf(scope));
+    // THE SECOND TOGGLE - a second device's press, or this machine's own second one: the same half.
+    // This is the mutant the card names: a toggle that regenerates an existing key breaks the held
+    // subscription, because a subscription is bound to the key it was made with.
+    assertEquals(await store.ensureKey(), first, "an existing key was regenerated");
+    assertEquals(store.enabled, true, "the held subscription did not survive the second toggle");
+    assertEquals(store.subscriptions.length, 1);
+    assertEquals(
+      await Deno.readTextFile(pushPathOf(scope)),
+      fileAfterFirst,
+      "the second toggle rewrote the config",
+    );
+    // AND A RESTART lands on it too: the key on file is the key, not a prompt to mint another.
+    assertEquals(await PushStore.load(scope).ensureKey(), first);
+  });
+});
+
+Deno.test("the served public half verifies the signing key (the crypto acceptance, reused)", async () => {
+  await withStore(async (store, scope) => {
+    const served = await store.ensureKey();
+    // THE KEY ON FILE signs - through the machine's own signing path, `vapidAuthorization` - and the
+    // token it signs is VERIFIED against the half the machine SERVES, imported from the raw bytes a
+    // browser would hold. A served half that is not the signing key's public half fails here, on
+    // the machine, rather than as a 403 on a phone.
+    const file = JSON.parse(await Deno.readTextFile(pushPathOf(scope)));
+    const authorization = await vapidAuthorization(
+      "https://web.push.apple.com/QGVsbG8",
+      {
+        jwk: {
+          kty: file.vapid.kty,
+          crv: file.vapid.crv,
+          x: file.vapid.x,
+          y: file.vapid.y,
+          d: file.vapid.d,
+        },
+        subject: file.vapid.sub,
+      },
+    );
+    assertStringIncludes(authorization, "vapid t=");
+    const [token, k] = authorization.slice("vapid ".length).split(", ");
+    assertEquals(k.slice(2), served, "the token does not name the served half");
+    const verifying = await crypto.subtle.importKey(
+      "raw",
+      b64urlToBytes(served),
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"],
+    );
+    const [header, claims, signature] = token.slice(2).split(".");
+    const verified = await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      verifying,
+      b64urlToBytes(signature),
+      encoder.encode(header + "." + claims),
+    );
+    assert(verified, "the signature does not verify against the served public half");
   });
 });
 

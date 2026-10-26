@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **The machine mints its own VAPID key the first time Notifications turns on, and the paste field
+  dies** (card `t20261026-050929-85ce`). Asking a self-hosted user to paste a private JWK was spike
+  plumbing, not product: on the first toggle that can subscribe, the page asks `POST /apis/push/key`
+  and the machine generates an EC P-256 pair over WebCrypto, stores it in `<scope>/.loom/push.json`
+  (0600), and serves the public half - the page subscribes with that half and hands the subscription
+  over the session socket exactly as before (`notify-subscribe`). AN EXISTING KEY IS NEVER
+  REGENERATED: a subscription is bound to the key it was made with, so a second device's toggle lands
+  on the same half (`PushStore.ensureKey` returns the held key unchanged, and two overlapping first
+  toggles share one in-flight generation rather than minting two). `POST /apis/push/vapid` and both
+  paste fields (the private-JWK field and the subscription textarea) are removed: a subscription can
+  only ever be made with the half the machine itself serves, so a paste had nothing left to hand
+  over. `PushStore.setVapid` is gone with its route - a machine never replaces its key now - and a
+  key that cannot sign is refused when the config is READ (`parseVapid` on load), not when a push
+  needs it. Tests judge all three acceptances (first toggle mints and serves, the file 0600; a
+  second toggle lands on the same key with the held subscription surviving; the served half verifies
+  the signing key through `vapidAuthorization` - the crypto acceptance from the push card, reused)
+  and both mutants are killed: a toggle that regenerates an existing key, and a served half that
+  does not match the signing key.
+
 - **A SIGSEGV from the test RUNNER is now a sentence, not a re-run invitation** (card
   `t20261024-074409-7785`). Measured on 2026-10-24: `deno test -A --parallel tests/` died with exit 139
   **3 of 6 runs** (plus the five the card records), every one of them the `deno test` process ITSELF, with

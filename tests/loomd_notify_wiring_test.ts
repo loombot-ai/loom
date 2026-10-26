@@ -17,9 +17,9 @@ import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { pushPathOf } from "../loomd/push.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
-import { bytesToB64url, vapidPublicKey } from "../loomd/push_web.ts";
+import { bytesToB64url } from "../loomd/push_web.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
-import { aBrowser, aVapidKey, decrypt } from "./fixtures/push_decrypt.ts";
+import { aBrowser, decrypt } from "./fixtures/push_decrypt.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const MARK = "boot-secret";
@@ -149,18 +149,23 @@ Deno.test("a subscription handed over a socket lands in the machine's config, an
       // ABSENT, NOT NULL, when there is no key: the field is the public half, and there is none yet.
       assertEquals(before, { on: false });
 
-      // THE KEY, pasted once (write-only). After it, the machine can say who it signs as.
-      const vapid = await aVapidKey();
-      const jwk = { ...vapid.jwk, sub: "mailto:loom@example.com" };
-      const setKey = await call(base, home, "/apis/push/vapid", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jwk }),
-      });
-      assertEquals(setKey.status, 200, await setKey.text());
-      const keyed = await (await call(base, home, "/apis/push")).json();
+      // THE FIRST TOGGLE'S ASK: the machine mints the key it signs with and serves the public
+      // half. NO PASTE ANYWHERE - the answer is the half the page subscribes with.
+      const mint = await call(base, home, "/apis/push/key", { method: "POST" });
+      const keyed = await mint.json() as { ok: boolean; on: boolean; publicKey: string };
+      assertEquals(mint.status, 200, JSON.stringify(keyed));
+      assertEquals(keyed.ok, true);
       assertEquals(keyed.on, false, "a key with no subscription is not pushing yet");
-      assertEquals(keyed.publicKey, vapidPublicKey(jwk));
+      // THE FILE IS 0600: the private half is the machine's own secret, in its own workdir.
+      assertEquals((Deno.statSync(pushPathOf(home)).mode ?? 0) & 0o777, 0o600);
+      // THE SECOND ASK (a second device's toggle) lands on the SAME half: an existing key is never
+      // regenerated, or the second toggle would break the first device's subscription.
+      const again = await call(base, home, "/apis/push/key", { method: "POST" });
+      assertEquals(((await again.json()) as { publicKey: string }).publicKey, keyed.publicKey);
+      // AND THE GET AGREES with what the POST serves.
+      const served = await (await call(base, home, "/apis/push")).json();
+      assertEquals(served.on, false);
+      assertEquals(served.publicKey, keyed.publicKey);
 
       // A SESSION, so this page holds a session socket.
       const made = await call(base, home, "/apis/sessions", {
@@ -173,6 +178,8 @@ Deno.test("a subscription handed over a socket lands in the machine's config, an
       const socket = await openConversation(base, id);
 
       // THE HAND-OVER, and the machine answers on the socket - correlated by the request's id.
+      // THE SUBSCRIPTION IS MADE WITH THE SERVED HALF: this is the machine's own crypto acceptance
+      // answering a page that did nothing but ask.
       const browser = await aBrowser();
       socket.send(JSON.stringify({
         type: "notify-subscribe",
@@ -181,7 +188,7 @@ Deno.test("a subscription handed over a socket lands in the machine's config, an
           endpoint: push.url,
           expirationTime: null,
           keys: browser.keys,
-          applicationServerKey: vapidPublicKey(jwk),
+          applicationServerKey: keyed.publicKey,
         },
       }));
       const answer = await nextFrame(socket);
@@ -229,13 +236,12 @@ Deno.test("a finished turn is pushed to the subscription, and a 410 prunes it", 
   push.setStatus(410);
   try {
     await withLoomd(async (base, _reg, home) => {
-      const vapid = await aVapidKey();
-      const jwk = { ...vapid.jwk, sub: "mailto:loom@example.com" };
-      await call(base, home, "/apis/push/vapid", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jwk }),
-      });
+      // THE MACHINE MINTS ITS OWN KEY - the toggle's ask - and the subscription below is made with
+      // the half the answer serves, exactly as the page subscribes with it.
+      const mint = await call(base, home, "/apis/push/key", { method: "POST" });
+      const answered = await mint.json() as { publicKey: string };
+      assertEquals(mint.status, 200, JSON.stringify(answered));
+      const { publicKey } = answered;
       const browser = await aBrowser();
 
       // THE SESSION FIRST: its turn runs for three seconds, so the subscription below is in place
@@ -261,7 +267,7 @@ Deno.test("a finished turn is pushed to the subscription, and a 410 prunes it", 
         subscription: {
           endpoint: push.url,
           keys: browser.keys,
-          applicationServerKey: vapidPublicKey(jwk),
+          applicationServerKey: publicKey,
         },
       }));
       const answer = await nextFrame(socket);
@@ -313,7 +319,7 @@ Deno.test("a finished turn is pushed to the subscription, and a 410 prunes it", 
         await new Promise((r) => setTimeout(r, 250));
       }
       const off = await (await call(base, home, "/apis/push")).json();
-      assertEquals(off, { on: false, publicKey: vapidPublicKey(jwk) });
+      assertEquals(off, { on: false, publicKey });
       socket.close();
     });
   } finally {
