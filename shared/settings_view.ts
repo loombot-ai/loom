@@ -372,9 +372,45 @@ export function settingsView(o: { machine?: boolean } = {}): string {
 <div class="viewtitle">settings<button id="viewclose" class="btn" type="button">close</button></div>
 ${MODEL_SECTION}
 ${CONSENT_SECTION}
-${o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION : ""}</div>
+${o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION + "\n" + NOTIFICATIONS_SECTION : ""}</div>
 </div>`;
 }
+
+/**
+ * **THE NOTIFICATIONS: THE MACHINE'S ROW, AND THE ONE HONEST SENTENCE ABOUT iOS**
+ * (card t20261025-042734-8733).
+ *
+ * IT IS THE MACHINE'S SECTION and not the relay client's, like the devices': the machine is the thing
+ * that stores the subscription and pushes, and the acts here (a key pasted once, a subscription handed
+ * over) are machine-level. The relay client's document carries none of it, so a phone sees no row
+ * until the real page's own worker lands - which is the phase's honest shape, not an oversight.
+ *
+ * THE INSTALL INSTRUCTION IS IN THE SCRIPT, not here, because it is said only when it is TRUE - an
+ * uninstalled iOS has no Notifications API at all, and a desktop without the page's worker has a
+ * different honest sentence. The toggle ships DISABLED IN THE BYTES (the devices' rule: a control
+ * whose answer is not in yet must not look pressable) and the script enables it with the answer.
+ */
+export const NOTIFICATIONS_SECTION = `<section id="settingsnotify" class="fieldcol">
+<h2>notifications</h2>
+<p class="provnote">The machine pushes one line - a turn finished, a turn failed, an app's ask waiting - naming the session and nothing else. No transcript text ever leaves this machine, and a session a page is looking at pushes nothing.</p>
+<label id="notifyrow"><input type="checkbox" id="notifybox" disabled> tell me when a turn ends or something wants a decision</label>
+<p id="notifysay" class="provnote"></p>
+<p id="notifywarn" class="provnote bad" hidden></p>
+<div id="notifysetup" class="fieldcol" hidden>
+<p class="provnote">This page has no service worker yet, so a subscription made elsewhere is handed over here: the push spike page can subscribe - paste what it holds.</p>
+<p class="provlab">the machine's VAPID key - once, before the first subscription</p>
+<input id="notifyvapid" type="password" autocomplete="off" placeholder="the private JWK, one line of JSON">
+<div class="actrow">
+<button id="notifyvapidbtn" class="btn" type="button">save key</button>
+</div>
+<p class="provlab">a subscription to hand the machine</p>
+<textarea id="notifysub" rows="4" placeholder="the subscription JSON, as the subscribing page held it"></textarea>
+<div class="actrow">
+<button id="notifysubbtn" class="btn" type="button">hand to the machine</button>
+</div>
+</div>
+<p id="notifymsg" class="provnote" role="status"></p>
+</section>`;
 
 /** THE RELAY CLIENT'S DOCUMENT: the model section in a card, shut, filled in by `tools/client_build.ts`. */
 export const SETTINGS_VIEW = settingsView();

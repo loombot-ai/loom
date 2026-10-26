@@ -99,8 +99,14 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // a debug page that exists so the one oracle (Xiaohu's phone, no soft keyboard in any rig here) can
   // screenshot the viewport and composer numbers. THE CEILING COMES BACK DOWN WHEN THE PROBE GOES: the card
   // records its removal, and a probe that outlives its card is a finding, not a tool.
+  //
+  // 109,000 -> 112,500 (2026-10-25, card t20261025-042734-8733): the notifications row - the toggle and
+  // its refresh, the subscribe flow (permission first, the machine's public key), the hand-over of a
+  // subscription over the session socket with its correlated answer, the quiet rule's visibility report
+  // (one beat every 10s while the page is visible, one on every change and every open), and the honest
+  // sentences. Measured 111,706; the row is the card's step 3, not a probe, so the ledger line stays.
   assert(
-    session.length < 106_000,
+    session.length < 112_500,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

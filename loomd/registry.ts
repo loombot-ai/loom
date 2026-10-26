@@ -1077,6 +1077,32 @@ export class Registry {
     return last.at >= said ? { at: last.at, text: last.text } : undefined;
   }
 
+  /**
+   * AN APP'S ASK IS WAITING (card t20261025-042734-8733, the third transition): the NEWEST thing in
+   * this session's conversation is an app channel's `notifications/app/event` - the decision the
+   * app's own rules could not make - and nothing has answered it. The moment anything newer is said
+   * (the agent's answer, a further message, the failure notice a failed turn appends) the ask is no
+   * longer waiting, and this reads false without anybody tracking it.
+   *
+   * THE SHAPE IT MATCHES is what `session.ts` pushes when an MCP server's notification arrives: an
+   * output whose blocks open with the method name, stored with `from: "loom"` and `about.kind:
+   * "mcp"`. A log record (`notifications/message`) is the same shape with a different method and is
+   * NOT an ask - only the app channel's event is a question somebody is waiting on.
+   *
+   * DERIVED, like `stalled` above it, and for the same reason: there is no second account of "what
+   * is the newest thing here" to drift from.
+   */
+  askWaiting(id: string): boolean {
+    const root = this.sessions.get(id)?.agent?.rollout.root;
+    const last = root?.transcript.at(-1);
+    if (!last || last.from !== "loom" || last.about?.kind !== "mcp") return false;
+    const blocks = Array.isArray(last.content) ? last.content : [];
+    return blocks.some((b) =>
+      b.type === "text" && typeof b.text === "string" &&
+      b.text.startsWith("notifications/app/event")
+    );
+  }
+
   /** The notices file's identity — mtime and size, or "" when there is none. Keys both memos. */
   private noticeKey(sess: Session): string {
     try {

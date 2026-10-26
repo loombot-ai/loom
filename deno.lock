@@ -31,6 +31,7 @@
     "npm:@xterm/headless@6": "6.0.0",
     "npm:chalk@5.6.2": "5.6.2",
     "npm:esbuild@0.28.2": "0.28.2",
+    "npm:http_ece@^1.2.0": "1.2.1",
     "npm:ink@^7.1.1": "7.1.1_@types+react@19.3.0_react@19.3.0",
     "npm:openai@6": "6.49.0_zod@4.6.4",
     "npm:react@^19.3.0": "19.3.0",
@@ -924,6 +925,9 @@
         "toidentifier"
       ]
     },
+    "http_ece@1.2.1": {
+      "integrity": "sha512-+tzLoMYgXvicu60sVFoswTiu6BiQ6EX3DORRJQ3W2dNpNWCyZ3tcmRFZZ3jgVyw8ziWUCeUARKCkYDY6JgFx+w=="
+    },
     "iconv-lite@0.7.3": {
       "integrity": "sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==",
       "dependencies": [
@@ -1338,6 +1342,7 @@
       "npm:@types/react@^19.2.0",
       "npm:@xterm/headless@6",
       "npm:esbuild@0.28.2",
+      "npm:http_ece@^1.2.0",
       "npm:ink@^7.1.1",
       "npm:openai@6",
       "npm:react@^19.3.0",

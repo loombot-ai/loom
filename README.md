@@ -245,7 +245,9 @@ loom/                     session.ts (interface-agnostic), mcp.ts, traces.ts, se
   repl/                   repl.ts, proc.ts, js_repl.ts — the code session
   providers/              types, scripted, openai, bedrock, anthropic, aws_creds, retry, factory
 loomd/                    main.ts (binary), serve.ts (HTTP), registry.ts (workspaces),
-                          web.ts (renderer), auth.ts (token + cookie)
+                          web.ts (renderer), auth.ts (token + cookie),
+                          notify.ts + push.ts (the machine's own push: the decision layer and
+                          the config/send), push_web.ts (RFC 8291 + 8292 over WebCrypto)
 servers/                  stdio.ts — the MCP *server* base for mocked domains
 tests/                    worker_core_test.ts (pure), rollout_surface_test.ts (e2e), mcp_test.ts,
                           aws_creds_test.ts, bedrock_shape_test.ts, retry_h2_test.ts

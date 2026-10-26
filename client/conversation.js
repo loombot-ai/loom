@@ -41,6 +41,7 @@ import {
   saveDraft,
   setDrawer,
   setHere,
+  setNotifySend,
   setPanelTimer,
   setPanelTurn,
   setSessionGo,
@@ -1191,6 +1192,18 @@ function frameText(data) {
   // Only one message is ever in flight (`sending`), so an answer to anything else is not this page's
   // message -- a frame from before a reload, say, or an older message's -- and is ignored rather than
   // clearing a box it knows nothing about.
+  // **THE MACHINE'S ANSWER TO THE SETTINGS ROW** (card t20261025-042734-8733): a subscription
+  // handed over landed, or the sentence saying why not. Correlated by the request's own `id`, the
+  // scheme `sent` uses - one row, one answer, and an answer to nothing is ignored.
+  if (msg.type === "notify-saved") {
+    const cb = typeof msg.id === "string" ? notifyWaiting.get(msg.id) : undefined;
+    if (cb) {
+      notifyWaiting.delete(msg.id);
+      cb(msg);
+    }
+    return;
+  }
+
   if (msg.type === "sent") {
     if (!answersOurSend(msg)) return;
     // THE MESSAGE LEAVES, AN EDIT AFTERWARDS DOES NOT: the words stay in the box while this is in flight, so
@@ -1584,6 +1597,10 @@ function onOpen() {
   // is present only when the answer is yes, so its absence is what an old machine - and an old page - mean by
   // "no": nothing here has to be read by a server that predates it.
   wsSend(CAN_INFLATE ? { type: "watch", inflate: true } : { type: "watch" });
+  // AND WHAT THE QUIET RULE NEEDS FROM THIS PAGE, on every open: the machine's record of this
+  // socket's visibility died with the socket, so the first thing a reconnecting page says is whether
+  // it is being looked at (card t20261025-042734-8733).
+  if (HERE !== "new") sendNow({ type: "visible", value: document.visibilityState === "visible" });
   while (pending.length) ws.send(pending.shift());
   // **THE FIRST MESSAGE OF THIS SESSION, IF THE PICKER HANDED ONE OVER** (2026-10-22, card
   // t20261022-043219-09eb): the record is read and removed here, everything queued before the link came up has
@@ -1597,6 +1614,62 @@ function onOpen() {
   refreshPanelUnlessSwitched();
   refreshTabs();
 }
+/* ════════════════════════════════════════════════════════════════════════════
+   THE QUIET RULE'S REPORT (card t20261025-042734-8733): this page says whether it is BEING LOOKED AT,
+   over the session socket it already holds, and the machine keeps the report for a short TTL. The
+   socket alone means "open", not "looking" - the card's words, and the reason the report carries
+   visibility rather than existence: a background tab is open and must not keep its session quiet,
+   because the person who is being pushed to is the person who is NOT looking.
+
+   THE BEATS: one report on every open (the machine's record of this socket died with it), one on
+   every visibilitychange (an event, which fires in a hidden tab where timers do not), and one every
+   10s while visible - a timer only runs reliably in a visible tab, which is exactly the state the
+   beat is for; the TTL on the machine is three beats. A report is sent on an OPEN socket or dropped
+   (`sendNow`, the interrupt's rule): a report queued across a reconnect would quiet a session the
+   person may have left, and the next open reports the truth anyway.
+   ════════════════════════════════════════════════════════════════════════════ */
+var NOTIFY_BEAT_MS = 10000;
+var visibleBeat = null;
+function reportVisibility() {
+  // A PAGE WITH NO SESSION HAS NOTHING TO QUIET: the report is per session, and the socket this page
+  // holds at the picker is the client socket, which takes no messages at all.
+  if (HERE === "new") return;
+  var visible = document.visibilityState === "visible";
+  // THE BEAT RUNS ONLY WHILE VISIBLE, and starts and stops with it: a hidden tab's timers are
+  // throttled to once a minute anyway, and the visibilitychange event already said "not looking".
+  if (visible && visibleBeat === null) visibleBeat = setInterval(reportVisibility, NOTIFY_BEAT_MS);
+  if (!visible && visibleBeat !== null) {
+    clearInterval(visibleBeat);
+    visibleBeat = null;
+  }
+  sendNow({ type: "visible", value: visible });
+}
+document.addEventListener("visibilitychange", reportVisibility);
+if (document.visibilityState === "visible") {
+  visibleBeat = setInterval(reportVisibility, NOTIFY_BEAT_MS);
+}
+
+/* THE SETTINGS ROW'S WAY TO THE MACHINE (card t20261025-042734-8733): the row lives in PANEL_JS and
+   the session socket is THIS page's, so the send is lent at load the way `sessionGo` is - and the
+   answers come back on the same socket, dispatched here where every frame already arrives. A page
+   with no session refuses out loud: the subscription is handed over a session's socket, and sending
+   it into the client socket would be dropped by a server that reads nothing there. */
+var notifySeq = 0;
+var notifyWaiting = new Map();
+setNotifySend(function notifySend(frame, onAnswer) {
+  if (HERE === "new") {
+    if (onAnswer) {
+      onAnswer({
+        error: "open a conversation first: the subscription is handed over a session's socket",
+      });
+    }
+    return;
+  }
+  var rid = "notify-" + (++notifySeq);
+  if (onAnswer) notifyWaiting.set(rid, onAnswer);
+  wsSend(Object.assign({}, frame, { id: rid }));
+});
+
 // Height follows content, so a long message wraps into a growing box instead of scrolling sideways.
 // Reset to auto first: scrollHeight only shrinks if the element is allowed to.
 // 48153 -> 48.2k. Tokens are read as a magnitude, never counted exactly — same rule as the CLI row.
