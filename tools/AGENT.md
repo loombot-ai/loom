@@ -161,7 +161,7 @@ before quoting a run as evidence.
 
 ## `census:state-lines` - a state line against the folder it sits in (2026-10-20)
 
-    deno task census:state-lines -- /Users/xxie/Workspace/loombot-ai/loom-hq
+    deno task census:state-lines -- ~/Workspace/loombot-ai/loom-hq
 
 A REPORT, not a gate, for the same measured reason as `paths:prose`: an entry under `merged/` KEEPS its
 pre-merge record ("Was: open, small"), so most of what a guard would fail on must stay. Built for card

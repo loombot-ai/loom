@@ -339,6 +339,23 @@ async function copyTree(from: string, to: string): Promise<void> {
   }
 }
 
+/** A FIXTURE BOARD, so the rig is self-contained: the library's own task-board module writes real records
+ * into a scratch directory, and no machine's own board is ever read or written. 164 is the size of the
+ * board this rig was built against (CHANGELOG, 2026-10-25: 164 cards), so the page carries the weight the
+ * frame cost was measured against. */
+async function seedBoard(dir: string, count: number): Promise<void> {
+  const { create } = await import("file://" + REPO + "loom/library/task-board/tasks.ts");
+  for (let i = 1; i <= count; i++) {
+    await create({
+      dir,
+      title: "fixture card " + i + ": fills the board the rig measures",
+      why: "seeded by test/browser-test/frame_cost.ts so a fresh clone needs no machine state",
+      acceptance: ["the record renders in the board app's page"],
+      source: { who: "frame_cost", words: "seed the fixture board" },
+    });
+  }
+}
+
 /**
  * ── THE COST OF A FRAME, MEASURED (this lane, 2026-10-22) ────────────────────────────────────────────────
  *
@@ -613,10 +630,13 @@ async function main(): Promise<void> {
   await Deno.mkdir(work, { recursive: true });
   await Deno.mkdir(home + "/.loom", { recursive: true });
   await Deno.mkdir(evidence, { recursive: true });
-  // **THE BOARD THE APP READS IS A COPY**, and never `/Users/xxie/Workspace/tasks`: this rig must be able
-  // to fill the page with records without a single write reaching the real one.
+  // **THE BOARD THE APP READS IS NEVER A REAL ONE**: `--board-src` (or `LOOM_BOARD_SRC`) names a directory
+  // to copy when the measurement must match a particular board; without one the rig seeds a fixture board
+  // with the library's own task-board module, so a fresh clone needs no machine state at all.
   const boardDir = rig + "/board";
-  await copyTree(flag("--board-src") ?? "/Users/xxie/Workspace/tasks", boardDir);
+  const boardSrc = flag("--board-src") ?? Deno.env.get("LOOM_BOARD_SRC");
+  if (boardSrc) await copyTree(boardSrc, boardDir);
+  else await seedBoard(boardDir, 164);
 
   // ── 0. THE GROUND: a port of our own, a config with providers and NO relay section, and a HOME of our own.
   if (!await portFree(port)) {

@@ -1,0 +1,32 @@
+# EVERY HIT JUDGED (card t20261025-224608-2c23, the pre-open-source pass, 2026-10-25). gitleaks ran over
+# tracked files and over `--log-opts="--all"` history; what is allowlisted here is what that pass judged
+# NOT to be a secret. Anything new still fails the scan, and this file is the record of why these did not.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "judged 2026-10-25: test fixtures and dead rig-local tokens, not secrets"
+  regexes = [
+    # RFC 6455 section 1.3's own example nonce ("the sample nonce"), exercised by the WebSocket handshake
+    # tests: tests/auth_test.ts, tests/loomd_pairing_test.ts, tests/loomd_relay_upgrade_test.ts,
+    # tests/relay_upgrade_test.ts, relay/peer/dev_check.ts (and relay/worker/dev_check.ts in history).
+    '''dGhlIHNhbXBsZSBub25jZQ==''',
+    # the nested-list rig's dummy: sequential hex, a fixture constant
+    '''0123456789abcdef0123456789abcdef''',
+    # the admission golden vector: what admissionToken derives from the fixed test key
+    # `new Uint8Array(32).fill(7)` in tests/relay_admission_test.ts - a derivation vector, never issued
+    '''9O5Hf4EH6DC955pppyGDSROmy5Ij8An1Xi1Apos3dF4''',
+  ]
+  paths = [
+    # The evidence folders are RUN REPORTS: every token recorded in them was minted by that run's own
+    # loomd on 127.0.0.1, in a HOME that has since been deleted - dead by construction. The folders are
+    # slated for sanitize-or-move (card t20261025-224608-2c23); history carries the same values.
+    '''^test/browser-test/evidence/''',
+    '''^test/browser-test/evidence-''',
+    '''^rename-probe/evidence-''',
+    # relay/worker/ was deleted (commit 40e65a4, the Worker moved to loom-hq); its history holds an HTML
+    # `i.placeholder=` fragment the generic-api-key rule matched
+    '''^relay/worker/''',
+    # this file quotes the judged values above, which is the point of it
+    '''^\.gitleaks\.toml''',
+  ]

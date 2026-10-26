@@ -1066,7 +1066,13 @@ if (import.meta.main) {
   };
   const library = flag("--library", (Deno.env.get("HOME") ?? "") + "/.loom/library");
   const loom = flag("--repo", new URL("..", import.meta.url).pathname).replace(/\/+$/, "");
-  const hq = flag("--hq", "/Users/xxie/Workspace/loombot-ai/loom-hq");
+  const hq = flag("--hq", Deno.env.get("LOOM_HQ") ?? "");
+  if (hq === "") {
+    throw new Error(
+      "no loom-hq: pass --hq <path> or set LOOM_HQ - the plan splits entries between this repository and" +
+        " loom-hq, which does not live in this repository",
+    );
+  }
   const p = await plan(library, loom, hq);
   const text = report(p, { list: args.includes("--list") || args.includes("--write") });
   console.log(text);

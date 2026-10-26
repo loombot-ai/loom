@@ -37,10 +37,12 @@ async function deviceId(): Promise<string | null> {
   const given = Deno.env.get("LOOM_DEVICE_ID");
   if (given) return given;
   const home = Deno.env.get("HOME") ?? "";
+  const extra = Deno.env.get("LOOM_CONFIG");
   const candidates = [
     home + "/.loom/config.json",
     home + "/.loom/loom.json",
-    "/Users/xxie/Workspace/.loom/config.json",
+    // a machine whose config is not under its HOME names it here; the repo carries no personal path
+    ...(extra ? [extra] : []),
   ];
   for (const path of candidates) {
     try {

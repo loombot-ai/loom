@@ -16,8 +16,8 @@
 // It imports appPageSnippet and THEME_CSS from the repo itself, so the page the browser gets is loomd's
 // page and not a copy of it. The failure mode this guard exists for: a stand-in that serves the page
 // WITHOUT the snippet leaves window.loomApp undefined and the page never connects.
-import { appPageSnippet } from "file:///Users/xxie/Workspace/loom/loomd/routes.ts";
-import { THEME_CSS } from "file:///Users/xxie/Workspace/loom/shared/theme.ts";
+import { appPageSnippet } from "file://~/Workspace/loom/loomd/routes.ts";
+import { THEME_CSS } from "file://~/Workspace/loom/shared/theme.ts";
 
 const ARGS = Deno.args;
 const flag = (n, d) => {

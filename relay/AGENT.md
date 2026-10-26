@@ -14,7 +14,7 @@ visible from the file in front of you, and what to run before calling a change h
 
 | what left                                                                                                                                                                               | when                    | where it is                                                                                                                                                                                                |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `relay/worker/` — the Worker, the per-device Durable Object, `routing.ts`, `say.ts`, `workerd.ts`, `contract.ts`, `wrangler.toml`, the hand-run rig, and the five tests that drove them | 2026-10-17 → 2026-10-19 | `/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-relay/` (there is no `Workspace/loom-hq`; the repo root is `loombot-ai/loom-hq`)                                                                       |
+| `relay/worker/` — the Worker, the per-device Durable Object, `routing.ts`, `say.ts`, `workerd.ts`, `contract.ts`, `wrangler.toml`, the hand-run rig, and the five tests that drove them | 2026-10-17 → 2026-10-19 | `~/Workspace/loombot-ai/loom-hq/apps/loom-relay/` (there is no `Workspace/loom-hq`; the repo root is `loombot-ai/loom-hq`)                                                                                 |
 | the phone PAGE — `relay/peer_page.ts`, `relay/peer/main.ts` (66 KB), `relay/peer/page.js` (147,523 B), `relay/peer/shell.ts`, `relay/peer/sw.ts`                                        | 2026-10-19              | **nowhere.** One change across two trees deleted the layer; the phone's page is the edge's client document now (`loom-hq/apps/loom-relay/assets/client/index.html`, built by `loom/tools/client_build.ts`) |
 | the rigs `relay/worker/{phone_check,new_page_check,credential_check,edge_check}.ts`                                                                                                     | with the Worker         | **in neither repo** as of tonight — a `find` over loom-hq matches none of those four names. Their assertions live on in loom-hq's `tests/relay_worker_test.ts` and `tools/dev_stack.ts`                    |
 | 28 tests (`relay_page_bundle_test.ts`, `relay_peer_page_test.ts`) and `relay_subresources_test.ts`                                                                                      | 2026-10-19 / 2026-10-17 | deleted with their subjects                                                                                                                                                                                |
@@ -158,7 +158,7 @@ say, and why a rig or a test that needs loomd belongs beside the test and not in
   2026-10-20, card `t20261019-114111-50c8`; from 2026-10-17 until then it did not run AT ALL — exit 1 in
   0.4 s, `Failed to spawn '.../bin/wrangler': No such cwd '.../relay/worker'`, which is everything it said
   while the gate kept type-checking it). `LOOM_RELAY_APP` names the app it runs `wrangler dev` in (default
-  `/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-relay`, the shape `tools/account_e2e.ts` uses for the
+  `~/Workspace/loombot-ai/loom-hq/apps/loom-relay`, the shape `tools/account_e2e.ts` uses for the
   account); a directory that is not there FAILS naming the repository, the commit and the variable — never a
   skip — and loomd is started in a scratch scope under TMP, because the relay identity is the WORKDIR's
   (`<scope>/.loom/relay.json`) and not the machine's. 13 checks, about 14 s, exit 0. Two facts had moved
@@ -172,7 +172,7 @@ say, and why a rig or a test that needs loomd belongs beside the test and not in
   reds exactly the `/stop` check. Its browser half went with the phone page, so `document` and the fetch
   shim are still covered by nothing.
 - Two-repo seam rules that cost rounds, both measured: `loom-hq`'s `loom/` mapping resolves through the
-  `/Users/xxie/loom` SYMLINK to the MAIN checkout, so a test run in a worktree measures a tree nobody
+  `~/loom` SYMLINK to the MAIN checkout, so a test run in a worktree measures a tree nobody
   edited; and `--import-map` REPLACES an app's `imports` rather than merging them.
 
 ## Refuted, and where each one went

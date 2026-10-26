@@ -4,7 +4,7 @@
 // IT IS A TEST AND NOT A COMMENT because both halves are silent when they break: a door that stopped
 // stamping would make every phone unpaired again (which looks exactly like the bug this change fixes), and a
 // comparison that accepted anything would make every LOCAL process a phone. Measured 2026-10-13 with the
-// real pipeline in `/Users/xxie/.loom/library/phone-page-render-rig` as well.
+// real pipeline in `~/.loom/library/phone-page-render-rig` as well.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { VIA_RELAY_HEADER, viaRelay } from "../loomd/auth.ts";
 import { loopbackDoor } from "../relay/door.ts";

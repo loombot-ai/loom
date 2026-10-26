@@ -687,13 +687,13 @@ export const LEDGER: Record<string, Row> = {
     verdict: "out",
     why: "another repo of Xiaohu's: loom-hq's shared checkout.",
     quote:
-      "Read before creating a branch in /Users/xxie/Workspace/loombot-ai/loom-hq - the MAIN checkout is shared with other sessions and the checked-out BRANCH CHANGED U",
+      "Read before creating a branch in ~/Workspace/loombot-ai/loom-hq - the MAIN checkout is shared with other sessions and the checked-out BRANCH CHANGED U",
   },
   "loom-hq-shared-checkout-sweeps-uncommitted-work": {
     verdict: "out",
     why: "another repo of Xiaohu's: loom-hq's shared checkout.",
     quote:
-      "Read before editing /Users/xxie/Workspace/loombot-ai/loom-hq - take a branch or a worktree BEFORE the first edit, because other sessions work in that same main ",
+      "Read before editing ~/Workspace/loombot-ai/loom-hq - take a branch or a worktree BEFORE the first edit, because other sessions work in that same main ",
   },
   "loombot-ai-custom-domain-lags-the-deployment": {
     verdict: "out",
@@ -775,7 +775,7 @@ export const LEDGER: Record<string, Row> = {
     verdict: "out",
     why: "another repo of Xiaohu's: where loom-hq actually lives.",
     quote:
-      "Read before writing any path into the loom-hq repository - I typed /Users/xxie/Workspace/loom-hq twice in two consecutive calls and both failed; the real one is",
+      "Read before writing any path into the loom-hq repository - I typed ~/Workspace/loom-hq twice in two consecutive calls and both failed; the real one is",
   },
   "verifying-a-homebrew-formula-locally": {
     verdict: "out",

@@ -1,15 +1,15 @@
 {
   "port": 7802,
-  "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-33ecb7d2ebf3fec7",
-  "boardDir": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-33ecb7d2ebf3fec7/board",
+  "rig": "~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/loom-app-rig-33ecb7d2ebf3fec7",
+  "boardDir": "~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/loom-app-rig-33ecb7d2ebf3fec7/board",
   "steps": [
     {
       "n": 1,
       "name": "loomd on a real pty, own workdir + own HOME",
       "ok": true,
       "evidence": [
-        "[loomd] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-33ecb7d2ebf3fec7/work — every session may read and write there, and no session chooses another",
-        "port 7802, HOME /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261021T050942/tmp/loom-app-rig-33ecb7d2ebf3fec7/home, no .loom/relay.json (a new device)"
+        "[loomd] workdir ~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/loom-app-rig-33ecb7d2ebf3fec7/work — every session may read and write there, and no session chooses another",
+        "port 7802, HOME ~/Workspace/.loom/sessions/REDACTED-SESSION/run-REDACTED-SESSION/tmp/loom-app-rig-33ecb7d2ebf3fec7/home, no .loom/relay.json (a new device)"
       ]
     },
     {
@@ -17,7 +17,7 @@
       "name": "signed in as the TEST user against production",
       "ok": true,
       "evidence": [
-        "https://loombot.ai/auth/dev → 200, identity dev:agent-test, account u_3bb73a9ed61248cf, entitled true",
+        "https://loombot.ai/auth/dev → 200, identity dev:agent-test, account u_REDACTED, entitled true",
         "cookie loom_acct planted for .loombot.ai (Xiaohu's session is never read or used)",
         "the account lists 3 live machine(s) before this run"
       ]
@@ -37,9 +37,9 @@
       "ok": true,
       "evidence": [
         "approved user_code 736676 — the approval page's own form, pressed in the browser",
-        "work/.loom/relay.json device 0004b17fd6fed8d1198cd8c9fa55c4aa, work/.loom/account.json + lease.json written",
+        "work/.loom/relay.json device dev_REDACTED, work/.loom/account.json + lease.json written",
         "work/.loom/lease.json renewed against https://loombot.ai",
-        "the account lists 4 live machine(s), 0004b17fd6fed8d1198cd8c9fa55c4aa among them",
+        "the account lists 4 live machine(s), dev_REDACTED among them",
         "loomd said `relay: connected`"
       ]
     },
@@ -48,7 +48,7 @@
       "name": "a session with a registered app",
       "ok": true,
       "evidence": [
-        "session 20261022T031142, apps: board",
+        "session REDACTED-SESSION, apps: board",
         "registered by app_mcp through the bridge, 1 canned model request(s)"
       ]
     },
@@ -67,13 +67,13 @@
       "ok": true,
       "evidence": [
         "the file on disk: 18473 bytes, <style> at byte 2847",
-        "the machine serves /a/20261022T031142/app/board/ → 200: 24924 bytes, <style> present, identical to the file: false",
+        "the machine serves /a/REDACTED-SESSION/app/board/ → 200: 24924 bytes, <style> present, identical to the file: false",
         "the frame's own copy (read back off its blob: URL): 24924 bytes, <style> present, identical to the file: false",
         "the frame's src blob:https://relay.loombot.ai/9864bb13-cab3-4bdd-af5… — the token the spliced script set: b35d1ed229664ee25411ef1c309ade62",
-        "desktop 1400x900 → /Users/xxie/Workspace/loom/test/browser-test/evidence-board/board-desktop-1400x900.png (57436 bytes)",
-        "phone 390x844 → /Users/xxie/Workspace/loom/test/browser-test/evidence-board/board-phone-390x844.png (19242 bytes)",
-        "THE CONTROL — the same page at http://127.0.0.1:7802/a/20261022T031142/app/board/ (no tunnel, no blob:), 1400x900 → /Users/xxie/Workspace/loom/test/browser-test/evidence-board/board-machine-1400x900.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7802/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}",
-        "THE CONTROL at 390x844 → /Users/xxie/Workspace/loom/test/browser-test/evidence-board/board-machine-390x844.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7802/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}"
+        "desktop 1400x900 → ~/Workspace/loom/test/browser-test/evidence-board/board-desktop-1400x900.png (57436 bytes)",
+        "phone 390x844 → ~/Workspace/loom/test/browser-test/evidence-board/board-phone-390x844.png (19242 bytes)",
+        "THE CONTROL — the same page at http://127.0.0.1:7802/a/REDACTED-SESSION/app/board/ (no tunnel, no blob:), 1400x900 → ~/Workspace/loom/test/browser-test/evidence-board/board-machine-1400x900.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7802/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}",
+        "THE CONTROL at 390x844 → ~/Workspace/loom/test/browser-test/evidence-board/board-machine-390x844.png: {\"sheets\":[{\"href\":\"http://127.0.0.1:7802/theme.css\",\"owner\":\"LINK\",\"rules\":17},{\"href\":null,\"owner\":\"STYLE\",\"rules\":60}],\"h1\":{\"font-family\":\"system-ui, sans-serif\",\"font-size\":\"16px\",\"font-weight\":\"600\"},\"list\":5,\"rows\":5}"
       ]
     },
     {
@@ -98,12 +98,12 @@
       "evidence": [
         "the account listed 3 live machine(s) before the run: 12921b41622a95fe3757f98b3dad8275, 5c26699d052f2a67bfca0184c0828f55, 551016910c9384f21d1dc623cf1c0368",
         "POST /apis/account/unbind on the rig's own loomd → 303",
-        "the account lists 3 live machine(s) afterwards, and 0004b17fd6fed8d1198cd8c9fa55c4aa is NOT among them"
+        "the account lists 3 live machine(s) afterwards, and dev_REDACTED is NOT among them"
       ]
     }
   ],
-  "device": "0004b17fd6fed8d1198cd8c9fa55c4aa",
-  "session": "20261022T031142",
+  "device": "dev_REDACTED",
+  "session": "REDACTED-SESSION",
   "apps": [
     {
       "name": "board",
@@ -118,7 +118,7 @@
   ],
   "frame": {
     "src": "blob:https://relay.loombot.ai/9864bb13-cab3-4bdd-af5f-ba04df214729",
-    "machinePath": "/a/20261022T031142/app/board/",
+    "machinePath": "/a/REDACTED-SESSION/app/board/",
     "directStatus": 200,
     "spliced": true,
     "text": "Tasks Refresh Close ← all tasks",
@@ -126,7 +126,7 @@
   },
   "bytes": {
     "file": {
-      "path": "/Users/xxie/Workspace/loom/loom/library/task-board/page/index.html",
+      "path": "~/Workspace/loom/loom/library/task-board/page/index.html",
       "bytes": 18473,
       "hasStyleBlock": true,
       "styleOpenAt": 2847,
@@ -316,7 +316,7 @@
       "domTextLength": 24833
     },
     "machine": {
-      "where": "http://127.0.0.1:7802/a/20261022T031142/app/board/",
+      "where": "http://127.0.0.1:7802/a/REDACTED-SESSION/app/board/",
       "title": "task board",
       "viewport": "1400x900",
       "styleSheets": [
@@ -362,13 +362,13 @@
       "channel": "",
       "resources": [
         "http://127.0.0.1:7802/theme.css :: link",
-        "http://127.0.0.1:7802/a/20261022T031142/app/board/app.js :: script",
+        "http://127.0.0.1:7802/a/REDACTED-SESSION/app/board/app.js :: script",
         "http://127.0.0.1:7802/favicon.ico :: other"
       ],
       "rows": 5
     },
     "machinePhone": {
-      "where": "http://127.0.0.1:7802/a/20261022T031142/app/board/",
+      "where": "http://127.0.0.1:7802/a/REDACTED-SESSION/app/board/",
       "title": "task board",
       "viewport": "390x844",
       "styleSheets": [
@@ -414,7 +414,7 @@
       "channel": "",
       "resources": [
         "http://127.0.0.1:7802/theme.css :: link",
-        "http://127.0.0.1:7802/a/20261022T031142/app/board/app.js :: script",
+        "http://127.0.0.1:7802/a/REDACTED-SESSION/app/board/app.js :: script",
         "http://127.0.0.1:7802/favicon.ico :: other"
       ],
       "rows": 5
@@ -428,7 +428,7 @@
   ],
   "responses": [
     {
-      "url": "http://127.0.0.1:7802/a/20261022T031142/app/board/",
+      "url": "http://127.0.0.1:7802/a/REDACTED-SESSION/app/board/",
       "status": 200,
       "mimeType": "text/html",
       "contentLength": null
@@ -440,17 +440,17 @@
       "contentLength": null
     },
     {
-      "url": "http://127.0.0.1:7802/a/20261022T031142/app/board/app.js",
+      "url": "http://127.0.0.1:7802/a/REDACTED-SESSION/app/board/app.js",
       "status": 200,
       "mimeType": "text/javascript",
       "contentLength": null
     }
   ],
   "screenshots": {
-    "desktop": "/Users/xxie/Workspace/loom/test/browser-test/evidence-board/board-desktop-1400x900.png",
-    "phone": "/Users/xxie/Workspace/loom/test/browser-test/evidence-board/board-phone-390x844.png",
-    "control1400": "/Users/xxie/Workspace/loom/test/browser-test/evidence-board/board-machine-1400x900.png",
-    "control390": "/Users/xxie/Workspace/loom/test/browser-test/evidence-board/board-machine-390x844.png",
+    "desktop": "~/Workspace/loom/test/browser-test/evidence-board/board-desktop-1400x900.png",
+    "phone": "~/Workspace/loom/test/browser-test/evidence-board/board-phone-390x844.png",
+    "control1400": "~/Workspace/loom/test/browser-test/evidence-board/board-machine-1400x900.png",
+    "control390": "~/Workspace/loom/test/browser-test/evidence-board/board-machine-390x844.png",
     "controlBytes": [
       97134,
       189287
