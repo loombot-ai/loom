@@ -29,27 +29,30 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
-import { opened } from "./authed.ts";
+import { AUTH, authedFetch, opened } from "./authed.ts";
 import { fromFileUrl, join } from "@std/path";
 import {
   Conflict,
   inlineImages,
   lineDelta,
-  listTree,
+  LIST_ENTRIES,
+  listDir,
+  moreNote,
   readForShow,
   refusalText,
   Refused,
-  renderedDir,
-  renderedFile,
+  renderedNode,
   resolveInWorkspace,
   saveAtomic,
   sha256,
   toBase64,
-  TREE_DEPTH,
-  TREE_ENTRIES,
 } from "../loom/library/file-viewer/files.ts";
 import { markdownHtml } from "../loom/library/file-viewer/render.ts";
 import { VIEWER_MAX_APP_BYTES as MAX_APP_BYTES } from "../loom/library/file-viewer/viewer_mcp.ts";
+import { appPlayer } from "../loomd/app_channel.ts";
+import { Registry } from "../loomd/registry.ts";
+import { serveRegistry } from "../loomd/serve.ts";
+import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { sleep, until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -103,7 +106,9 @@ Deno.test("viewer files: a path resolves to the REAL file, and only inside the w
     );
     await assertRejects(() => resolveInWorkspace(out + "/there.txt", a), Refused, "outside");
     await assertRejects(() => resolveInWorkspace("nope.txt", a), Refused, "no such file");
-    await assertRejects(() => resolveInWorkspace("sub", a), Refused, "is a directory");
+    // A DIRECTORY RESOLVES NOW (card t20261026-023551-35ae): resolveInWorkspace answers WHERE, and the
+    // caller decides file or folder by kind.
+    assertEquals((await resolveInWorkspace("sub", a)).abs, a + "/sub");
     await assertRejects(() => resolveInWorkspace("", a), Refused, "show needs a path");
   } finally {
     for (const d of [a, out]) await Deno.remove(d, { recursive: true });
@@ -303,7 +308,7 @@ Deno.test("viewer files: +/- lines is the shortest edit, as git counts it", () =
  * file's header): a path outside `ROOT`, a file where a folder was asked for, a folder past either bound,
  * and — the one that matters — a path THE APP NEVER RENDERED.
  */
-Deno.test("viewer files: the tree reads ONE level, skips dotfiles and node_modules, and stays in ROOT", async () => {
+Deno.test("viewer files: a listing reads ONE folder, skips dotfiles and node_modules, stays in ROOT, and sorts folders first", async () => {
   const root = await tmp(), beyond = await tmp();
   try {
     await Deno.mkdir(root + "/src/deep", { recursive: true });
@@ -314,31 +319,43 @@ Deno.test("viewer files: the tree reads ONE level, skips dotfiles and node_modul
     await Deno.writeTextFile(root + "/z.txt", "z");
     await Deno.writeTextFile(root + "/.env", "e");
     await Deno.writeTextFile(root + "/node_modules/pkg/i.js", "i");
-    const nodes = await listTree(root, root, 0);
+    const { entries } = await listDir(root, root);
     assertEquals(
-      nodes.map((n) => n.name),
+      entries.map((n) => n.name),
       ["src", "z.txt"],
       "folders first, then names — and a dotfile or node_modules is not an entry at all",
     );
-    assertEquals(nodes.map((n) => n.dir), [true, false]);
-    assertEquals(nodes[0].path, root + "/src", "a node carries the REALPATH the page sends back");
-    // ONE LEVEL: `deep` is not in the answer to the root. It is what the NEXT click reads.
-    const kids = await listTree(nodes[0].path, root, 1);
-    assertEquals(kids.map((n) => n.name), ["deep", "a.ts"], "one folder, one level, per click");
+    assertEquals(entries.map((n) => n.dir), [true, false]);
+    assertEquals(
+      entries[0].path,
+      root + "/src",
+      "an entry carries the REALPATH the page sends back",
+    );
+    // ONE FOLDER, ONE READ: `deep` is not in the answer to the root. It is what the NEXT click reads.
+    const kids = await listDir(entries[0].path, root);
+    assertEquals(kids.entries.map((n) => n.name), ["deep", "a.ts"], "one folder, per listing");
+    // AN ENTRY CARRIES ITS FACTS: a file's size and mtime; a folder's size is not a thing.
+    const file = kids.entries.find((n) => n.name === "a.ts")!;
+    assertEquals(file.bytes, 1, "the file's own size");
+    assert(file.mtime > 0, "and its mtime, in epoch ms");
+    assertEquals(kids.entries.find((n) => n.name === "deep")!.bytes, 0, "a folder carries no size");
     // A FILE where a folder was asked for, and a path outside ROOT: sentences, in both voices.
-    const notDir = await assertRejects(() => listTree(root + "/z.txt", root, 0), Refused);
+    const notDir = await assertRejects(() => listDir(root + "/z.txt", root), Refused);
     assertStringIncludes(notDir.message, root + "/z.txt is a file");
     assertStringIncludes(notDir.human, "that is a file, not a folder");
-    const away = await assertRejects(() => listTree("/etc", root, 0), Refused);
+    const away = await assertRejects(() => listDir("/etc", root), Refused);
     assertStringIncludes(away.message, "outside this viewer's workspace");
     assertStringIncludes(away.human, "outside this viewer's workspace");
     // A SYMLINK OUT OF THE WORKSPACE IS NOT A DOOR: it resolves outside, so it is not an entry at all.
     await Deno.writeTextFile(beyond + "/secret.txt", "s");
     await Deno.symlink(beyond, root + "/link");
     await Deno.symlink(root + "/src", root + "/inside");
-    const linked = await listTree(root, root, 0);
-    assert(!linked.some((n) => n.name === "link"), "a link out of the workspace is not a node");
-    const ins = linked.find((n) => n.name === "inside")!;
+    const linked = await listDir(root, root);
+    assert(
+      !linked.entries.some((n) => n.name === "link"),
+      "a link out of the workspace is not an entry",
+    );
+    const ins = linked.entries.find((n) => n.name === "inside")!;
     assertEquals(
       [ins.dir, ins.path],
       [true, root + "/src"],
@@ -349,53 +366,52 @@ Deno.test("viewer files: the tree reads ONE level, skips dotfiles and node_modul
   }
 });
 
-Deno.test("viewer files: a folder past either bound is a SENTENCE, never an empty listing", async () => {
+Deno.test("viewer files: a huge folder DEGRADES — the first entries plus the count, the cap stated, never a refusal", async () => {
   const root = await tmp();
   try {
     await Deno.mkdir(root + "/big", { recursive: true });
-    for (let i = 0; i <= TREE_ENTRIES; i++) {
+    for (let i = 0; i <= LIST_ENTRIES; i++) {
       await Deno.writeTextFile(root + "/big/f" + String(i).padStart(4, "0") + ".txt", "");
     }
-    const big = await assertRejects(() => listTree(root + "/big", root, 1), Refused);
-    assertStringIncludes(big.message, "holds " + (TREE_ENTRIES + 1) + " entries");
-    assertStringIncludes(big.human, "at most " + TREE_ENTRIES);
-    // THE DEPTH BOUND IS THE TREE'S, NOT ONE CALL'S: the folder's depth is handed in from the node that
-    // rendered it, so a folder nothing rendered has no depth to give and cannot get past `renderedDir`.
-    await Deno.mkdir(root + "/a/b/c/d/e", { recursive: true });
-    const deep = await assertRejects(
-      () => listTree(root + "/a/b/c/d/e", root, TREE_DEPTH + 1),
-      Refused,
+    // THE CAP CUTS THE SORTED LIST and says what it left out, in a sentence the page draws verbatim: the
+    // first page of a huge directory is a page, not an error.
+    const big = await listDir(root + "/big", root);
+    assertEquals(big.entries.length, LIST_ENTRIES, "the first page");
+    assertEquals(big.more, 1, "and the count of what was left out");
+    assertStringIncludes(
+      moreNote(big.more),
+      String(LIST_ENTRIES),
+      "the cap is stated, not implied",
     );
-    assertStringIncludes(deep.message, "is " + (TREE_DEPTH + 1) + " levels below");
-    assertStringIncludes(deep.human, "and the tree opens " + TREE_DEPTH);
-    assertEquals(
-      (await listTree(root + "/a/b/c/d/e", root, TREE_DEPTH)).length,
-      0,
-      "at the bound it reads",
-    );
+    // A SMALL FOLDER IS WHOLE: nothing is said about a cap it did not touch.
+    const small = await listDir(root, root);
+    assertEquals([small.entries.length, small.more], [1, 0]);
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
 
 /**
- * THE SECURITY ONE. A page may name only a folder the app ITSELF rendered, and "it exists" is not the
+ * THE SECURITY ONE. A page may name only a path the app ITSELF rendered, and "it exists" is not the
  * question: the answer is a LOOKUP in the app's own map, so nothing that comes off the socket is ever
- * resolved into a path — not `..`, not a symlink's target, not a real directory the app never drew.
+ * resolved into a path — not `..`, not a symlink's target, not a real folder the app never drew. The
+ * lookup's ANSWER is the kind (a listing or a file), which is the caller's routing and not a second rule.
  */
-Deno.test("viewer files: a path the tree never rendered is refused, and no page string becomes a path", async () => {
+Deno.test("viewer files: a path the app never rendered is refused, and no page string becomes a path", async () => {
   const root = await tmp(), beyond = await tmp();
   try {
     await Deno.mkdir(root + "/src");
     await Deno.mkdir(root + "/other");
     await Deno.writeTextFile(beyond + "/secret.txt", "s");
-    const rendered = new Map([[root + "/src", { dir: true, depth: 1 }]]);
+    const rendered = new Map([[root + "/src", { dir: true }]]);
     assertEquals(
-      renderedDir(root + "/src", rendered),
-      1,
-      "what the app rendered opens, at its depth",
+      renderedNode(root + "/src", rendered),
+      true,
+      "what the app rendered opens, and the lookup answers the KIND",
     );
 
+    // EVERY ESCAPE IS A MISS: not rendered, so refused. The root bound holds TWICE — nothing outside the
+    // workspace is ever rendered into the map, and nothing not in the map is ever opened.
     const paths = [
       root + "/other",
       root + "/src/../other",
@@ -407,27 +423,22 @@ Deno.test("viewer files: a path the tree never rendered is refused, and no page 
       "",
     ];
     for (const path of paths) {
-      const e = assertThrows(() => renderedDir(path, rendered), Refused);
-      assertStringIncludes(e.message, "is not a folder this viewer put in its tree");
+      const e = assertThrows(() => renderedNode(path, rendered), Refused);
+      assertStringIncludes(e.message, "is not a path this viewer is showing you");
       assertStringIncludes(e.human, "not one the viewer showed you");
     }
-    // AND THE SAME STRING OPENS once the app itself has rendered it: the string is the app's own word for a
-    // folder it drew, and that is the whole of what makes it usable.
+    // AND THE SAME STRING OPENS once the app itself has rendered it: the string is the app's own word for
+    // what it drew, and that is the whole of what makes it usable.
     assertEquals(
-      renderedDir(root + "/other", new Map([[root + "/other", { dir: true, depth: 2 }]])),
-      2,
+      renderedNode(root + "/other", new Map([[root + "/other", { dir: true }]])),
+      true,
     );
-    // **A CLICK ON A FILE IS THE SAME LOOKUP, of the other kind** (`renderedFile`, which is what
-    // `open_path` is checked against): a file the tree drew may be SHOWN, a path it never drew may not, and
-    // the two kinds are not interchangeable — a folder is not shown by a click and a file does not open.
-    const drawn = new Map([[root + "/src/a.ts", { dir: false, depth: 1 }]]);
-    renderedFile(root + "/src/a.ts", drawn);
-    const neverDrawn = assertThrows(() => renderedFile(root + "/other", drawn), Refused);
-    assertStringIncludes(neverDrawn.message, "is not a file this viewer put in its tree");
+    // **A FILE IS THE SAME LOOKUP, OF THE OTHER KIND**: a file the app drew may be SHOWN, a path it never
+    // drew may not.
+    const drawn = new Map([[root + "/src/a.ts", { dir: false }]]);
+    assertEquals(renderedNode(root + "/src/a.ts", drawn), false);
+    const neverDrawn = assertThrows(() => renderedNode(root + "/other", drawn), Refused);
     assertStringIncludes(neverDrawn.human, "not one the viewer showed you");
-    const wrongKind = assertThrows(() => renderedFile(root + "/src", rendered), Refused);
-    assertStringIncludes(wrongKind.message, "is a folder, and a click asked for a file");
-    assertThrows(() => renderedDir(root + "/src/a.ts", drawn), Refused);
   } finally {
     for (const d of [root, beyond]) await Deno.remove(d, { recursive: true }).catch(() => {});
   }
@@ -1198,7 +1209,7 @@ Deno.test("viewer server: a click on a #fragment scrolls the page, and a fragmen
  * show again" is addressed to the agent, and the status line it lands on is read by the person who
  * clicked — who cannot run `ls`. The agent's own sentence is unchanged, and this pins BOTH.
  */
-Deno.test("viewer server: the tree arrives with show — the file's own folder, the file marked — and a click reads ONE level of only what it drew", async () => {
+Deno.test("viewer server: the crumb arrives with show — the folder the file sits in — and a click opens only what the view drew", async () => {
   await withViewer(async (r) => {
     await Deno.mkdir(r.ws + "/src/deep", { recursive: true });
     await Deno.mkdir(r.ws + "/other", { recursive: true });
@@ -1209,83 +1220,64 @@ Deno.test("viewer server: the tree arrives with show — the file's own folder, 
     const page = await r.page();
     await r.call({ path: "src/a.ts" });
     const d = await page.next("show");
-    // **THE TREE STARTS AT THE FOLDER THE SHOWN FILE SITS IN** (card t20261020-181818-5573), ONE level of it,
-    // with a ".." row because it is not the workspace — a tree you cannot walk out of is a decoration.
+    // **THE BREADCRUMB IS THE FOLDER THE SHOWN FILE SITS IN** (card t20261026-023551-35ae): the server's
+    // own name for it, the realpath the page sends back, and no other path the page could name.
     assertEquals(
-      [d.tree.dir, d.tree.display],
+      [d.dir, d.dirName],
       [r.ws + "/src", "src"],
-      "the tree starts where the file is: " + JSON.stringify(d.tree),
+      "the crumb is where the file is: " + JSON.stringify([d.dir, d.dirName]),
     );
-    assertEquals(
-      d.tree.nodes.map((n: Frame) => [n.name, n.dir]),
-      [["..", true], ["deep", true], ["a.ts", false]],
-      "one level of src/, folders first, and the way out",
-    );
-    // THE FILE ON SHOW IS MARKED, which is what makes the tree say WHERE YOU ARE rather than only what is
-    // beside you. The page could not work this out: it holds the paths it was given and nothing else.
-    assertEquals(
-      d.tree.nodes.filter((n: Frame) => n.current).map((n: Frame) => n.name),
-      ["a.ts"],
-    );
-    const up = d.tree.nodes[0];
-    const deepNode = d.tree.nodes[1];
-    assertEquals(
-      [up.path, deepNode.path],
-      [r.ws, r.ws + "/src/deep"],
-      "a node carries the realpath the page sends back, and the `..` row the parent the server chose",
-    );
-
     // A PATH THE APP NEVER RENDERED IS REFUSED — and this one EXISTS, is a directory, and is in the
     // workspace: the check is the lookup, so nothing off the socket becomes a path.
-    page.send("expand", { id: "e0", path: r.ws + "/other" });
-    const never = await page.next("children", (g) => g.id === "e0");
-    assertEquals(never.children, [], "nothing is read for a folder the tree never drew");
-    assertStringIncludes(never.note, "not one the viewer showed you");
-    // THE ".." ROW IS A NODE LIKE ANY OTHER, and the server drew it: clicking it opens the workspace, which
-    // is the only way the top of the tree is ever reached from a file four folders down.
-    page.send("expand", { id: "e1", path: up.path });
-    const root = await page.next("children", (g) => g.id === "e1");
+    page.send("open_path", { id: "e0", path: r.ws + "/other" });
+    const never = await page.next("error", (g) => g.id === "e0");
+    assertStringIncludes(never.reason, "not one the viewer showed you");
     assertEquals(
-      root.children.map((n: Frame) => n.name),
+      never.from,
+      "open_path",
+      "and it names the door it came through: the page's key to the one refusal that is staleness",
+    );
+    // **A CLICK ON THE CRUMB IS `showListing` DRIVEN BY THE PAGE**: the folder the file sits in, by the
+    // path the frame carried, and the answer is the listing frame.
+    page.send("open_path", { id: "e1", path: d.dir });
+    // THE LISTING RIDES THE `show` ACTION, like every frame — its KIND is what says folder.
+    const listed = await page.next("show", (g) => g.kind === "listing" && g.by === "page");
+    assertEquals([listed.kind, listed.path, listed.display], ["listing", r.ws + "/src", "src"]);
+    assertEquals(
+      listed.entries.map((n: Frame) => [n.name, n.dir]),
+      [["..", true], ["deep", true], ["a.ts", false]],
+      "the way out first, then the folder's entries, folders first",
+    );
+    // …AND THE LISTING'S OWN ".." ROW OPENS THE WORKSPACE, which is the only way up from here — through
+    // the row the server drew, and never a path the page worked out.
+    const up = listed.entries.find((n: Frame) => n.up)!;
+    assertEquals(up.path, r.ws, "the parent the server chose");
+    page.send("open_path", { id: "e2", path: up.path });
+    const rootListed = await page.next(
+      "show",
+      (g: Frame) => g.kind === "listing" && g.path === r.ws,
+    );
+    assertEquals(
+      rootListed.entries.map((n: Frame) => n.name),
       ["other", "src", "top.md"],
-      "folders first",
+      "folders first, and NO `..` — the root is the wall",
     );
-    // …AND ONE LEVEL OF A FOLDER THE APP ITSELF DREW, which is the whole rule — through the row it drew
-    // for it, and never a path the test worked out on the page's behalf.
-    page.send("expand", { id: "e2", path: deepNode.path });
-    const kids = await page.next("children", (g) => g.id === "e2");
-    assertEquals(
-      kids.children.map((n: Frame) => n.name),
-      ["b.ts"],
-      "ONE level: the folder that was clicked, and nothing below it",
+    assert(
+      !rootListed.entries.some((n: Frame) => n.up),
+      "the root listing has no way out, because there is no further up to go",
     );
-    assert(!JSON.stringify(kids).includes("a.ts"), "and no sibling of the folder that was opened");
-    page.send("expand", { id: "e3", path: r.ws + "/src/deep" });
-
-    const deep = await page.next("children", (g) => g.id === "e3");
-    assertEquals([deep.note, deep.children.map((n: Frame) => n.name)], ["", ["b.ts"]]);
     // **A CLICK ON A FILE IS `show` DRIVEN BY THE PAGE** (`open_path`): the same frame an agent's show
-    // makes, carrying `by: "tree"` — and the tree comes with it, for the folder the new file sits in.
+    // makes, carrying `by: "page"` — and the crumb comes with it, for the folder the new file sits in.
     page.send("open_path", { id: "p1", path: r.ws + "/top.md" });
-    const shown = await page.next("show", (g) => g.by === "tree");
+    const shown = await page.next("show", (g) => g.by === "page" && g.kind !== "listing");
     assertEquals([shown.path, shown.display], [r.ws + "/top.md", "top.md"]);
     assertEquals(
-      shown.tree.display,
+      shown.dirName,
       r.ws.split("/").pop(),
-      "at the workspace root the heading is the workspace's own name",
+      "at the workspace root the crumb is the workspace's own name",
     );
-
-    assertEquals(
-      shown.tree.nodes.map((n: Frame) => n.name),
-      ["other", "src", "top.md"],
-      "and it is the folder the NEW file sits in, which is the workspace root here",
-    );
-    assertEquals(
-      shown.tree.nodes.filter((n: Frame) => n.current).map((n: Frame) => n.name),
-      ["top.md"],
-      "the file that was just opened is the marked one",
-    );
-    // AND A FILE THE TREE NEVER DREW IS REFUSED, in the human's voice: a click may name only what the app
+    assertEquals(shown.dir, r.ws, "and the path it sends back is the root the server chose");
+    // AND A FILE THE VIEW NEVER DREW IS REFUSED, in the human's voice: a click may name only what the app
     // put in front of the person, and `other/x.md` has never been drawn.
     page.send("open_path", { id: "p2", path: r.ws + "/other/x.md" });
     const refused = await page.next("error", (g) => g.id === "p2");
@@ -1302,6 +1294,75 @@ Deno.test("viewer server: the tree arrives with show — the file's own folder, 
     const saved = await page.next("saved", (g) => g.id === "s9");
     assertEquals(saved.path, r.ws + "/top.md");
     assertEquals(await Deno.readTextFile(r.ws + "/top.md"), "# t\n\nhello\n");
+  });
+});
+
+Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, sizes, the cap — and reload re-lists", async () => {
+  await withViewer(async (r) => {
+    await Deno.mkdir(r.ws + "/docs/sub", { recursive: true });
+    await Deno.writeTextFile(r.ws + "/docs/b.md", "# b\n");
+    await Deno.writeTextFile(r.ws + "/docs/zz.txt", "z");
+    await Deno.mkdir(r.ws + "/docs/.hidden", { recursive: true });
+    await Deno.mkdir(r.ws + "/docs/node_modules", { recursive: true });
+    const page = await r.page();
+    const res = await r.call({ path: "docs" });
+    assert(!res.isError, res.text);
+    assertStringIncludes(res.text, "showing the folder docs (3 entries)");
+    const d = await page.next("show", (g) => g.kind === "listing");
+    assertEquals([d.kind, d.path, d.display], ["listing", r.ws + "/docs", "docs"]);
+    // FOLDERS FIRST, SORTED; dotfiles and node_modules are not entries at all — the walk's own policy.
+    assertEquals(
+      d.entries.map((n: Frame) => [n.name, n.dir]),
+      [["..", true], ["sub", true], ["b.md", false], ["zz.txt", false]],
+      JSON.stringify(d.entries),
+    );
+    // AN ENTRY CARRIES ITS FACTS, and no ".." above the workspace-relative root of THIS listing's parent…
+    const file = d.entries.find((n: Frame) => n.name === "b.md")!;
+    assertEquals(file.bytes, 4, "the file's own size");
+    assert(typeof file.mtime === "number" && file.mtime > 0, "and its mtime");
+    // …because the listing DOES carry the way out: the parent is inside the workspace.
+    assertEquals(d.entries.filter((n: Frame) => n.up).map((n: Frame) => n.path), [r.ws]);
+    assertEquals(d.editable, false, "a folder is not editable");
+    assertStringIncludes(d.noEdit, "a folder is not a file");
+    // THE ROOT IS THE WALL, at draw time too: `show` of a path that escapes is the same refusal it always
+    // was, and a listing can never carry an entry outside it (listDir drops what realpaths out).
+    const out = await tmp();
+    try {
+      await Deno.writeTextFile(out + "/s.txt", "s");
+      await Deno.symlink(out, r.ws + "/docs/away");
+      const res2 = await r.call({ path: "docs" });
+      assert(!res2.isError, res2.text);
+      const d2 = await page.next("show", (g) => g.kind === "listing");
+      assert(
+        !d2.entries.some((n: Frame) => n.name === "away"),
+        "a link out of the workspace is not an entry",
+      );
+      // A REFUSAL COMES BACK AS THE TOOL RESULT (isError), not as a thrown call.
+      const escaped = await r.call({ path: "../" + out.split("/").pop() });
+      assert(escaped.isError, "a path that escapes the root is refused: " + escaped.text);
+      assertStringIncludes(escaped.text, "outside this viewer's workspace");
+    } finally {
+      await Deno.remove(out, { recursive: true }).catch(() => {});
+    }
+    // A RELOAD OF THE PAGE RE-LISTS: what is on disk NOW is what the page gets (rule 8 — the listing is a
+    // read), so a file created since is in the answer.
+    await Deno.writeTextFile(r.ws + "/docs/new.md", "# n\n");
+    page.send("reload", { id: "r1" });
+    const relisted = await page.next("show", (g) => g.kind === "listing" && g.id === "r1");
+    assert(
+      relisted.entries.some((n: Frame) => n.name === "new.md"),
+      "the listing was read again from disk: " +
+        JSON.stringify(relisted.entries.map((n: Frame) => n.name)),
+    );
+    // AND THE AGENT'S SHOW OF A FILE AFTER A FOLDER PUTS THE FILE BACK, with its own crumb.
+    const res3 = await r.call({ path: "docs/b.md" });
+    assert(!res3.isError, res3.text);
+    const back = await page.next("show", (g) => g.by === "agent" && g.kind !== "listing");
+    assertEquals([back.kind, back.path, back.dir], [
+      "markdown",
+      r.ws + "/docs/b.md",
+      r.ws + "/docs",
+    ]);
   });
 });
 
@@ -1735,9 +1796,8 @@ function answerBody(event: string, data: Record<string, unknown>): Record<string
       data: { path: String(data.path ?? ""), hash: "h2", bytes: 11, lines: 1 },
     };
   }
-  if (event === "expand") {
-    return { action: "children", data: { path: String(data.path ?? ""), note: "", children: [] } };
-  }
+  // (the `expand`/`children` pair is gone with the tree screen — card t20261026-023551-35ae: a click on
+  // a folder is `open_path` like every other row, and the tests place the listing frame with `app.next`)
   // THE CLOSE BUTTON, as the real pair answers it: the app ends itself and says so before it goes.
   if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
   // `dirty` and `gone` change the app's own bookkeeping and produce no frame at all; `channel.ts` answers
@@ -1848,6 +1908,10 @@ async function runPage(
   /** THE STORE A RELOAD KEEPS: the same map, a new document — which is what the panel's reload of an
       open frame is, and the whole of what the kept read has to survive. */
   keepStore: Map<string, string> | null = null,
+  /** THE WIRE THE PAGE ASKS ON: the fake app by default. The chain tests below hand the page a REAL
+      fetch instead — an authed POST to loomd's own __event route, answered by the real viewer
+      subprocess — which is what makes the chain between the two halves testable at all. */
+  wire: (url: string, init?: { body?: string }) => Promise<Response> = fakeFetch,
 ) {
   const els = new Map<string, El>();
   const el = (id: string): El => {
@@ -1953,7 +2017,7 @@ async function runPage(
   )(
     document,
     loc,
-    fakeFetch,
+    wire,
     {
       self: {},
       top: {},
@@ -2920,7 +2984,7 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
   const css = page.slice(page.indexOf("<style"), page.indexOf("</style>"));
   // ONE LEVEL OF @media is all this sheet has, and nothing under test lives inside it — AND THE COMMENTS GO
   // FIRST: the rule parser below reads a selector as everything since the last `}`, which glues the comment
-  // ABOVE a rule onto its selector (that is how `body.screen-file main` arrived looking like a paragraph).
+  // ABOVE a rule onto its selector (that is how a display toggle arrived looking like a scroll container).
   const flat = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]*\{[^}]*\}/g, "");
 
   const rules = [...flat.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({
@@ -2935,11 +2999,10 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
   assertStringIncludes(bare[0].body, "min-height: 0");
   // EVERY main RULE THAT MAKES THE BOX IS A SCROLL CONTAINER: auto in the ordinary case, hidden in the two
   // modes whose content scrolls itself (the CodeMirror editor, the PDF). Never `visible` — which is what
-  // makes main the box a heading can be scrolled to at all.
-  // `body.screen-file main` IS NOT ONE OF THEM: it is the SCREEN TOGGLE (card t20261020-181818-5573), and it
-  // says WHETHER the box is in the layout — the tree is the other screen and only one of the two is up. A
-  // `display` rule is not a box, so the rule this test is about is unchanged.
-  const boxRules = mainRules.filter((r) => r.sel !== "body.screen-file main");
+  // makes main the box a heading can be scrolled to at all. There is no SCREEN TOGGLE any more (card
+  // t20261026-023551-35ae): which of the two views is up is the FRAME's own kind, and main is always in
+  // the layout — a `display` rule on it would be a second way to draw nothing.
+  const boxRules = mainRules;
   assert(
     boxRules.length >= 1,
     "the bare main rule has to be here: " + mainRules.map((r) => r.sel).join(" | "),
@@ -2950,9 +3013,6 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
       r.sel + " is not a scroll container: " + r.body.trim(),
     );
   }
-  const toggle = mainRules.find((r) => r.sel === "body.screen-file main");
-  assert(toggle, "no screen toggle for main: the tree screen would never give it back");
-  assertStringIncludes(toggle.body, "display: block;");
 
   // AND NO RULE ON AN ANCESTOR OF A HEADING IS A SCROLL CONTAINER OF ITS OWN: the nearest scrollable
   // ancestor of a heading inside `#view` has to be main, or the scroll lands somewhere nobody is looking.
@@ -3040,9 +3100,12 @@ Deno.test("viewer page: an app that stops answering is RETRIED, so a re-register
 // **A 404 AND A 503 ARE NOT THE SAME FACT, AND THE PAGE MUST NOT DRAW THEM ALIKE.** `loomd/routes.ts`
 // answers `404 no such app: <name>` when the app is not registered — which is what `stopWorker`, a crash and
 // the session ending all leave — and `503` when there is a registration but nobody answered the event. The
-// first is the app being OVER (nothing will come back until it is started again); the second is a channel
+// first is the app being OVER (nothing will ANSWER until it is started again); the second is a channel
 // that is not answering (it retries, and says when). One sentence per state, and the LADDER is what proves
 // which one the page thinks it is in: a pending retry cannot be drawn by a page that believes the app is gone.
+// `over` IS PER CONNECTION, NOT PER FOR EVER (card t20261026-024522-fd4a): the state is what the page says
+// until evidence of life arrives — an answer, the panel's announcement, a refused request's say-so — and
+// each of those doors is pinned in the tests that follow this one.
 Deno.test("viewer page: a 503 is NOT ANSWERING — said, retried, and the file it never threw away stays", async () => {
   const p = await runPage();
   await p.up(TS);
@@ -3056,7 +3119,7 @@ Deno.test("viewer page: a 503 is NOT ANSWERING — said, retried, and the file i
   assertEquals(p.el("path").textContent, "src/a.ts", "and the file is not lost with the channel");
 });
 
-Deno.test("viewer page: a 404 is the app being OVER — terminal, said once, and nothing left to retry", async () => {
+Deno.test("viewer page: a 404 is the app being OVER — said, not retried, and no longer for ever", async () => {
   const p = await runPage();
   await p.up(TS);
   app.status = 404;
@@ -3068,10 +3131,21 @@ Deno.test("viewer page: a 404 is the app being OVER — terminal, said once, and
   assertStringIncludes(p.el("status").textContent, "reload this page once it is running again");
   assertEquals(p.body.classes.has("dead"), true, "and it is drawn as a fault like any other");
   assertEquals(p.pending(), [], "an app that is over is not a channel to retry");
-  // AND IT STOPS ASKING: one more change from the panel, and this page says nothing to an app that is gone.
+  // THE RESTART WINDOW CLOSES FROM THE OTHER SIDE: the app came back — the channel re-registered it — and
+  // the panel's next announcement is the door. ONE read (card t20261026-024522-fd4a), and the page is
+  // looking again instead of staying change-blind to an app that returned.
+  app.status = 0;
+  app.up = true;
   const before = p.sent.length;
   await p.changed();
-  assertEquals(p.sent.length, before, "nothing is asked of an app that is over");
+  assertEquals(
+    p.sent.slice(before).map((s) => s.event),
+    ["ready"],
+    "ONE re-read is the whole of the revival",
+  );
+  assertEquals(p.body.classes.has("dead"), false, "the answer un-overs the page");
+  assertEquals(p.el("path").textContent, "src/a.ts", "and what the app has is drawn");
+  assertEquals(p.pending(), [], "and no retry is left behind");
 });
 
 Deno.test("viewer page: a 404 arriving MID-EDIT keeps the unsaved buffer, and warns it was not saved", async () => {
@@ -3099,170 +3173,265 @@ Deno.test("viewer page: a 404 arriving MID-EDIT keeps the unsaved buffer, and wa
   assertEquals(p.pending(), [], "and no retry is scheduled for an app that is over");
 });
 
-Deno.test("viewer page: the tree draws collapsed, a click asks for ONE level, and the answer opens it", async () => {
-  const p = await runPage();
-  const TREE = {
-    dir: "/w/src",
-    display: "src",
-    nodes: [
-      { name: "..", path: "/w", dir: true, up: true },
-      { name: "src", path: "/w/src", dir: true },
-      { name: "a.ts", path: "/w/a.ts", dir: false, current: true },
-    ],
-    note: "",
+/** THE LISTING'S ROW, as drawListing drew it: #list holds the heading <p>, the <ul>, and any note. */
+function rowOf(p: Awaited<ReturnType<typeof runPage>>, path: string): El {
+  const box = p.el("list");
+  const ul = box.children.find((n) => n.getAttribute("id") === "listrows");
+  assert(ul, "no listing drew at all");
+  const walk = (el: El): El | null => {
+    for (const n of el.children) {
+      if (n.getAttribute("data-path") === path) return n;
+      const deeper = walk(n);
+      if (deeper) return deeper;
+    }
+    return null;
   };
-  await p.up({ ...TS, tree: TREE });
-  const box = p.el("tree");
-  assertEquals(box.classes.has("on"), true, "a show that carries a tree puts the screen on");
-  // THE SCREEN'S HEADING IS THE SERVER'S WORD FOR THE FOLDER, and it is the first thing on the tree screen:
-  // a list of names with no heading does not say which folder you are looking at.
-  assertEquals(
-    box.children[0].textContent,
-    "src",
-    "the heading names the folder the tree started at",
-  );
-  const root = box.children[box.children.length - 1];
-  assertEquals(root.id, "<ul>");
-  assertEquals(
-    root.children.map((li) => [li.textContent, li.getAttribute("data-path")]),
-    [["../", "/w"], ["src/", "/w/src"], ["a.ts", "/w/a.ts"]],
-    "the names are the server's, and so is every path this page can send back",
-  );
-  // THE FILE ON SHOW IS MARKED: the tree says where you are, and the mark is the server's fact.
-  assertEquals(root.children[2].getAttribute("aria-current"), "page");
-  assertEquals(root.children[0].getAttribute("data-up"), "1");
-  const src = root.children[1];
+  const row = walk(ul);
+  assert(row, "no listing row drew for " + path);
+  return row;
+}
 
-  // A CLICK ON THE FOLDER sends back the path the node was DRAWN with, and nothing else.
+/** A LISTING FRAME the fake app can be told to have on show — the shape viewer_mcp.ts's listingFrame makes. */
+function listingOf(
+  abs: string,
+  rel: string,
+  entries: Record<string, unknown>[],
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    kind: "listing",
+    path: abs,
+    display: rel,
+    editable: false,
+    noEdit:
+      "a folder is not a file — the rows below open, and a file in the folder is the thing to read or edit",
+    entries,
+    more: 0,
+    note: "",
+    by: "agent",
+    ...extra,
+  };
+}
+
+Deno.test("viewer page: the revival of an app the page is over on WAITS for the buffer, like every change", async () => {
+  const p = await runPage();
+  await p.up(TS);
+  await p.click("edit");
+  p.type("half written\n");
+  // THE SAVE IS THE REQUEST THAT MEETS THE 404 (the shape tonight actually made): the page goes over WITH
+  // the buffer still its own — a Refresh would have dropped the draft, and that is the one thing it is for.
+  app.status = 404;
+  await p.click("save");
+  assert(p.body.classes.has("dead"), "control: the 404 put the page over");
+  assertEquals(p.ed.text, "half written\n", "and the buffer survived it, as ended() says");
+  // THE APP CAME BACK, and the announcement reaches a page that is editing (rule 6): the read waits, and
+  // the waiting is SAID — the revival does not get a special door past the buffer.
+  app.status = 0;
+  app.up = true;
+  const before = p.sent.length;
+  await p.changed({
+    ...TS,
+    path: "/w/src/b.ts",
+    display: "src/b.ts",
+    text: "let b = 2;\n",
+    hash: "h2",
+  });
+  assertEquals(
+    p.sent.length,
+    before,
+    "no read was made while the buffer was unsaved",
+  );
+  assertStringIncludes(p.el("status").textContent, "a change is waiting from the viewer");
+  // AND IT OPENS WHEN THE BUFFER IS RESOLVED — the save lands, and the read that opens the waiting change
+  // is also the one that un-overs the page.
+  await p.click("save");
+  const s = p.lastSent("save")!;
+  await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
+  assertEquals(
+    [p.mode(), p.el("path").textContent],
+    ["view", "src/b.ts"],
+    "the waiting change opened",
+  );
+  assertEquals(p.body.classes.has("dead"), false, "and the page is not over any more");
+});
+
+Deno.test("viewer page: a refused open_path says so and reads ONCE — a refusal is a refresh trigger, not silence", async () => {
+  const p = await runPage();
+  // A RESTART happened under this page: the life that drew this listing is gone, and the listing it drew
+  // is what the page still holds. The click rides into a life that never rendered it.
+  await p.up(
+    listingOf("/w/src", "src", [{
+      name: "b.ts",
+      path: "/w/src/b.ts",
+      dir: false,
+      bytes: 11,
+      mtime: 0,
+    }]),
+  );
+  // THE LIFE THAT ANSWERS THE CLICK HAS NOTHING ON SHOW (a restart's state), so the refresh the refusal
+  // buys draws the EMPTY frame — which is also why the sentence below survives to be asserted: the empty
+  // draw, like every draw of nothing, says nothing over it.
+  app.show = { kind: "empty" };
   await p.answers({
-    action: "children",
+    action: "error",
     data: {
-      path: "/w/src",
-      note: "",
-      children: [
-        { name: "deep", path: "/w/src/deep", dir: true },
-        { name: "inner.ts", path: "/w/src/inner.ts", dir: false },
-      ],
+      reason:
+        "refused: this path is not one the viewer showed you, so it cannot be opened here. Nothing was opened.",
+      from: "open_path",
     },
   });
-  await p.clickOn(src);
-  assertEquals(p.lastSent("expand")!.path, "/w/src");
-  const asked = p.sent.filter((s) => s.event === "expand").length;
-  // THE SERVER'S ONE LEVEL ARRIVES AS THE ANSWER, and it is drawn under the node it was asked for.
-  assertEquals(src.classes.has("open"), true, "the node opens on the answer");
-  assertEquals(
-    src.children[0].children.map((li) => li.textContent),
-    ["deep/", "inner.ts"],
+  const before = p.sent.length;
+  await p.clickOn(rowOf(p, "/w/src/b.ts"));
+  assertStringIncludes(
+    p.el("status").textContent,
+    "not one the viewer showed you",
+    "the refusal is said where the person is looking",
   );
+  assertEquals(
+    p.sent.slice(before).map((s) => s.event),
+    ["open_path", "ready"],
+    "the refusal bought ONE re-read",
+  );
+  assertEquals(p.body.classes.has("dead"), false, "and the answer un-overs a page that was over");
+});
 
-  // CLOSING IT AND OPENING IT AGAIN COSTS NO REQUEST: the one level it read is the level it keeps.
-  await p.clickOn(src);
-  assertEquals(src.classes.has("open"), false);
-  await p.clickOn(src);
-  assertEquals(src.classes.has("open"), true);
-  assertEquals(
-    p.sent.filter((s) => s.event === "expand").length,
-    asked,
-    "already read: no second ask",
-  );
-  // A FOLDER THE SERVER REFUSED IS A SENTENCE WHERE ITS CHILDREN WOULD BE — never an empty node.
-  await p.answers({
-    action: "children",
-    data: {
-      path: "/w/src/deep",
-      note: "refused: this folder is 5 levels deep, and the tree opens 4. Nothing was opened.",
-      children: [],
-    },
+// **A MARKDOWN LINK INSIDE A RENDERED LIST ITEM OPENS** — the one dead link this page had. The old click
+// handler resolved a press with closest("li"), which matched a markdown list item, found no data-path, and
+// returned before the link branch could run. The listing's rows are li.row, so the two can never be
+// confused; this test is the press the old handler swallowed.
+Deno.test("viewer page: a markdown link inside a list item opens — the rows are li.row, not any li", async () => {
+  const p = await runPage();
+  // THE HTML, hand-built: the point is the CLICK's resolution, not the rendering — an anchor inside a
+  // list item, exactly the shape render.ts draws for a list item that carries a link.
+  const md = '<ul><li>an item with <a data-href="b.md">a link</a> in it</li></ul>';
+  await p.up({
+    ...TS,
+    kind: "markdown",
+    path: "/w/a.md",
+    display: "a.md",
+    text: "# A\n",
+    html: md,
   });
-  await p.clickOn(src.children[0].children[0]);
-  const deep = src.children[0].children[0];
-  assertEquals(deep.children.map((n) => n.textContent), [
-    "refused: this folder is 5 levels deep, and the tree opens 4. Nothing was opened.",
-  ]);
-  assertEquals(deep.children[0].className, "note");
-  // **AN ANSWER TO ANOTHER PAGE CANNOT ARRIVE HERE ANY MORE** (card t20261024-022904-fb60): this used to
-  // push a `children` frame carrying an id it had not sent and assert that nothing was drawn, which was a
-  // page sifting a shared socket. An answer goes to the request that asked it (`reply`, asserted at the
-  // seam in `tests/app_fetch_route_test.ts`), so there is no filtering left for this page to do and no
-  // assertion here to make. Nothing replaced it, and nothing needs to.
-
-  // **A CLICK ON A FILE INSIDE AN OPEN FOLDER DOES NOT COLLAPSE THE FOLDER.** It used to: the click was
-  // resolved with `closest("li[data-dir]")`, which walks UP past the file's own row to the folder's, so a
-  // press on `inner.ts` shut `src/` and the file vanished from under the pointer (measured in Chrome on
-  // 2026-10-21). The row that was pressed is the row that answers. The app is HELD here so the assertion is
-  // about the press itself, before any answer has rebuilt the tree.
-  p.hold();
-  const inner = src.children[0].children[1];
-  const expandsBefore = p.sent.filter((s) => s.event === "expand").length;
-  await p.clickOn(inner);
+  const link = anchorFrom(md, "a link");
+  const li = fakeEl("<li>");
+  li.appendChild(link);
+  p.el("view").appendChild(li);
+  await p.clickOn(link);
   assertEquals(
-    src.classes.has("open"),
-    true,
-    "the folder stays open under the file that was pressed",
+    p.lastSent("open")!.href,
+    "b.md",
+    "the link's click reached the server, past the list item it sits in",
   );
+});
+
+// ── the two view kinds, on the page ──────────────────────────────────────────────────────────────────
+
+const LISTING_ENTRIES = [
+  { name: "..", path: "/w", dir: true, bytes: 0, mtime: 0, up: true },
+  { name: "sub", path: "/w/src/sub", dir: true, bytes: 0, mtime: 1730000000000 },
+  { name: "a.ts", path: "/w/src/a.ts", dir: false, bytes: 11, mtime: 1730000000000 },
+];
+
+Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds, sizes, dates, and the way out", async () => {
+  const p = await runPage();
+  await p.up(listingOf("/w/src", "src", LISTING_ENTRIES));
+  // THE FOLDER IS THE VIEW: #list is what is up, the file view is out of the way, and the heading is the
+  // folder the frame names — the page works out no path of its own.
+  assertEquals(p.el("list").classes.has("on"), true, "the listing view is up");
+  assertEquals(p.el("view").style.display, "none", "the file view is not beside it");
+  const head = p.el("list").children[0];
+  assertEquals([head.textContent, head.getAttribute("title")], ["src", "/w/src"]);
+  const ul = p.el("list").children[1];
+  assertEquals(
+    ul.children.map((li) => [li.children[0].textContent, li.getAttribute("data-path")]),
+    [
+      ["../", "/w"],
+      ["sub/", "/w/src/sub"],
+      ["a.ts", "/w/src/a.ts"],
+    ],
+    "the names, in frame order: the server sorted them, folders first",
+  );
+  // THE DIM HALF OF THE FILE'S ROW: its size, as kib says it. A folder's row has no size to show.
+  const at = ul.children[2].children[1];
+  assertEquals(at.className, "at");
+  assertStringIncludes(at.textContent, "11 B");
+  assertEquals(
+    ul.children[1].children[1].textContent.includes("B"),
+    false,
+    "a folder carries no size — its date only",
+  );
+  // THE KIND IS ON THE ROW: a folder carries data-dir and its trailing slash; a file carries its size and
+  // date, and no slash.
+  assertEquals(ul.children[0].getAttribute("data-up"), "1", "the way out, drawn by the server");
+  assertEquals(ul.children[1].getAttribute("data-dir"), "1");
+  assertEquals(ul.children[2].getAttribute("data-dir"), null);
+  // A FOLDER IS NOT A FILE: Edit is refused where the reason is visible, and Refresh re-lists.
+  assertEquals(p.el("edit").disabled, true, "a folder has nothing to edit");
+  assertStringIncludes(p.el("noedit").textContent, "a folder is not a file");
+  assertEquals(
+    p.el("refresh").disabled,
+    false,
+    "a listing is a read, and a read can be read again",
+  );
+  // THE WAY OUT IS A ROW LIKE ANY OTHER: its click asks for the folder the server drew.
+  await p.answers({ action: "show", data: listingOf("/w", "w", []) });
+  await p.clickOn(rowOf(p, "/w"));
   assertEquals(
     p.lastSent("open_path")!.path,
-    "/w/src/inner.ts",
-    "and the click asks the server to SHOW that file, by the path the node was drawn with",
-  );
-  assertEquals(
-    p.sent.filter((s) => s.event === "expand").length,
-    expandsBefore,
-    "with no expand sent for the folder BEHIND the file: the call that closed it",
-  );
-
-  // A CLICK ON THE ".." ROW ASKS FOR THE FOLDER THE SERVER DREW: the page works out no parent of its own.
-  await p.clickOn(root.children[0]);
-  assertEquals(
-    p.lastSent("expand")!.path,
     "/w",
-    "the way out of a tree that is not at the workspace",
+    "the way-out row asks for the parent the server chose",
   );
-  assertEquals(root.children[0].classes.has("open"), true);
+});
+
+Deno.test("viewer page: click-through — a file row SHOWS, the crumb goes up, a folder row opens its listing", async () => {
+  const p = await runPage();
+  await p.up(listingOf("/w/src", "src", LISTING_ENTRIES));
+  // A FILE: the click sends the path the row was DRAWN with, and the answer is the frame a show makes.
+  await p.answers({ action: "show", data: { ...TS, dir: "/w/src", dirName: "src" } });
+  await p.clickOn(rowOf(p, "/w/src/a.ts"));
+  assertEquals(p.lastSent("open_path")!.path, "/w/src/a.ts");
+  assertEquals([p.el("path").textContent, p.mode()], ["src/a.ts", "view"], "and the file is drawn");
+  // BACK UP BY THE CRUMB, one click: the answer is the listing the folder is.
+  await p.answers({ action: "show", data: listingOf("/w/src", "src", LISTING_ENTRIES) });
+  await p.click("crumb");
+  assertEquals(p.lastSent("open_path")!.path, "/w/src", "the crumb asks for the file's own folder");
+  assertEquals(p.el("list").classes.has("on"), true, "and the listing is what is up");
+  // DOWN AGAIN, by a folder row: the same ONE event, and the answer is the nested listing.
+  await p.answers({
+    action: "show",
+    data: listingOf("/w/src/sub", "src/sub", [
+      { name: "deep.md", path: "/w/src/sub/deep.md", dir: false, bytes: 2, mtime: 0 },
+    ]),
+  });
+  await p.clickOn(rowOf(p, "/w/src/sub"));
+  assertEquals(p.lastSent("open_path")!.path, "/w/src/sub", "the folder row asks for the folder");
+  assertEquals(p.el("list").classes.has("on"), true, "and the nested listing is what is up");
+  // AND THE TITLES FOLLOW THE VIEW: the folder's name is the tab's, the file's was before it.
+  assertEquals(p.el("title").textContent, "sub");
 });
 
 /**
- * THE TWO SCREENS (card t20261020-181818-5573): the tree and the file are never on screen together, because
- * on a 420px panel a column beside the file left 172px for the file — measured. Back is a HISTORY of
- * screens, not a toggle: the tree is what a `show` puts UNDER the file, and Back returns to it as it was
- * left (the DOM is not rebuilt, so every folder the person opened is still open).
+ * THE BREADCRUMB (card t20261026-023551-35ae): a file view carries the folder it sits in, ONE click to the
+ * listing — the "where am I" the tree screen used to say, said from where the reader already is.
  */
-Deno.test("viewer page: the tree and the file are two screens, and Back is the history between them", async () => {
+Deno.test("viewer page: the file view carries its folder as a crumb, one click to the listing", async () => {
   const p = await runPage();
-  const TREE = {
-    dir: "/w/src",
-    display: "src",
-    nodes: [
-      { name: "..", path: "/w", dir: true, up: true },
-      { name: "a.ts", path: "/w/src/a.ts", dir: false, current: true },
-    ],
-    note: "",
-  };
-  await p.up({ ...TS, tree: TREE });
-  // A SHOW IS THE FILE, because that is what was asked for — and the tree is right behind it.
+  await p.up({ ...TS, dir: "/w/src", dirName: "src" });
+  // THE CRUMB IS THE FOLDER, named as the server names it, with the full path in its title.
+  assertEquals(p.el("crumb").classes.has("on"), true, "a file with a folder has a crumb");
+  assertEquals([p.el("crumb").textContent, p.el("crumb").title], ["src/", "/w/src"]);
+  // ONE CLICK: the listing frame arrives, and the crumb goes OFF — the listing IS the folder.
+  await p.answers({ action: "show", data: listingOf("/w/src", "src", []) });
+  await p.click("crumb");
+  assertEquals(p.lastSent("open_path")!.path, "/w/src");
   assertEquals(
-    [p.body.classes.has("screen-file"), p.body.classes.has("screen-tree")],
-    [true, false],
-    "a show puts the file screen up",
+    p.el("crumb").classes.has("on"),
+    false,
+    "the listing is the folder; it has no crumb",
   );
-  assertEquals(p.el("back").disabled, false, "and there is somewhere to go back to");
-  await p.click("back");
-  assertEquals(
-    [p.body.classes.has("screen-file"), p.body.classes.has("screen-tree")],
-    [false, true],
-    "Back puts the TREE screen up, and the file is not in the layout beside it",
-  );
-  assertEquals(
-    p.el("back").disabled,
-    true,
-    "at the bottom of the stack there is nowhere further back",
-  );
-  // THE TREE IS STILL THE ONE THE FRAME DREW — the same nodes, not a fresh read.
-  assertEquals(p.el("tree").classes.has("on"), true);
-  // AND A SHOW WITH NO TREE (a viewer with nothing to walk, or a folder the walk refused) DOES NOT PUT AN
-  // EMPTY SCREEN BEHIND THE FILE: Back stays disabled rather than opening a blank one.
-  await p.changed({ ...TS, tree: undefined });
-  assertEquals(p.el("back").disabled, true, "no tree, so nowhere to go back to");
+  // A FILE WITH NO FOLDER IN THE FRAME draws no crumb — and nothing else breaks.
+  await p.changed(TS);
+  assertEquals(p.el("crumb").classes.has("on"), false, "no dir in the frame, no crumb");
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
@@ -3599,29 +3768,438 @@ Deno.test("viewer page: a read past the ceiling keeps the PATH and the FACTS, an
   const fresh = JSON.parse(p.store.get("app:w1:viewer:read") || "null") as Record<string, unknown>;
   assertEquals(fresh.stale, undefined, "a read that fits replaces the stale note with the bytes");
 });
+const CHAIN_SCOPE = "/app-viewer-chain-test";
 
-Deno.test("viewer page: the SCREEN and the SCROLL come back — the view is kept with the read", async () => {
-  const tree = { display: "w", path: "/w", note: "", nodes: [{ path: "/w/a.ts", name: "a.ts" }] };
+/** THE CHAIN PAGE'S LISTING ROW: #list holds the heading <p>, the <ul>, and any note the frame carried. */
+function chainRow(p: Awaited<ReturnType<typeof runPage>>, path: string): El | null {
+  const box = p.el("list");
+  const ul = box.children.find((n) => n.getAttribute("id") === "listrows");
+  if (!ul) return null;
+  const walk = (el: El): El | null => {
+    for (const n of el.children) {
+      if (n.getAttribute("data-path") === path) return n;
+      const deeper = walk(n);
+      if (deeper) return deeper;
+    }
+    return null;
+  };
+  return walk(ul);
+}
+
+/**
+ * One viewer life, one page, one real route. BOTH lives get the SAME `TMPDIR` — that is what a restart
+ * is (the agent's run continues; only the MCP server is new), and it is why per-run state, if the
+ * server ever keeps any, survives a restart and not a session.
+ */
+async function withChain(
+  fn: (c: {
+    ws: string;
+    p: Awaited<ReturnType<typeof runPage>>;
+    /** Every request the page made, in order, as the route received it. */
+    sent: { event: string; data: Frame }[];
+    show: (path: string) => Promise<void>;
+    startViewer: () => Promise<void>;
+    stopViewer: () => Promise<number>;
+    announce: () => void;
+    untilTitle: (t: string) => Promise<void>;
+    untilRow: (path: string) => Promise<void>;
+    untilStatus: (part: string) => Promise<void>;
+    beat: () => Promise<void>;
+  }) => Promise<void>,
+): Promise<void> {
+  const root = await Deno.realPath(await scratchDir("app-viewer-chain-"));
+  const home = join(root, "home");
+  await Deno.mkdir(home, { recursive: true });
+  const script = join(root, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "idle" }]));
+  const registry = new Registry({
+    home,
+    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    workdir: home,
+    sessionOptions: () => ({
+      maxContext: DEFAULT_MAX_CONTEXT,
+      workdir: "",
+      provider: "scripted:" + script,
+      task: "",
+    }),
+  });
+  const ws = join(root, "ws");
+  await Deno.mkdir(ws + "/docs/deep/sub", { recursive: true });
+  await Deno.writeTextFile(
+    ws + "/docs/deep/sub/inner.md",
+    "# inner\n\nthe file the agent showed.\n",
+  );
+  await Deno.writeTextFile(ws + "/docs/deep/sub/deepest.md", "# deepest\n\none further down.\n");
+  const made = registry.create(ws);
+  if (!made.ok) throw new Error(made.reason);
+  const sess = made.sess.id;
+  const server = serveRegistry(registry, 0, { ...AUTH, scope: CHAIN_SCOPE });
+  const port = (server.addr as Deno.NetAddr).port;
+  const CHAIN_WHO = { worker: "w-1", agent: "root", root: true, server: APP };
+
+  // THE MINI-BRIDGE: the two routes an app calls, translated to the real registry exactly as
+  // loom/worker/bridge.ts translates them. No loom session and no MCP stream — the registration is the
+  // only thing the app needs from its bridge.
+  let registrations = 0;
+  const bridge = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
+    if (req.headers.get("x-loom-token") !== "bridge") {
+      return Response.json({ ok: false, error: "no token" }, { status: 401 });
+    }
+    const body = await req.json().catch(() => ({}) as Frame);
+    const path = new URL(req.url).pathname;
+    const who = { ...CHAIN_WHO, server: String(body.name ?? "") };
+    if (path === "/app/register") {
+      registrations++;
+      try {
+        const out = registry.registered.register(
+          sess,
+          {
+            name: String(body.name ?? ""),
+            files: (body.files ?? {}) as Record<string, string | { base64: string }>,
+          },
+          who,
+        );
+        return Response.json({ ok: true, ...out });
+      } catch (e) {
+        return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    if (path === "/app/unregister") {
+      const was = registry.registered.unregister(sess, String(body.name ?? ""), who);
+      return Response.json({ ok: true, was });
+    }
+    return Response.json(
+      { ok: false, error: "the bridge serves /app/*, not " + path },
+      { status: 404 },
+    );
+  });
+  const bridgePort = (bridge.addr as Deno.NetAddr).port;
+
+  const runTmp = join(root, "tmp");
+  await Deno.mkdir(runTmp, { recursive: true });
+  let proc: Deno.ChildProcess | null = null;
+  let writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  const out: string[] = [];
+  let reader: Promise<void> = Promise.resolve();
+  const spawnViewer = () => {
+    proc = new Deno.Command("deno", {
+      args: ["run", "-A", VIEWER_MCP, "--save-notice-ms", "300"],
+      cwd: ws,
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "null",
+      env: {
+        LOOM_BRIDGE_URL: "http://127.0.0.1:" + bridgePort,
+        LOOM_BRIDGE_TOKEN: "bridge",
+        TMPDIR: runTmp,
+      },
+    }).spawn();
+    writer = proc.stdin.getWriter();
+    const dec = new TextDecoder();
+    let buf = "";
+    reader = (async () => {
+      for await (const chunk of proc!.stdout) {
+        buf += dec.decode(chunk, { stream: true });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          out.push(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+        }
+      }
+    })();
+  };
+  let rpcId = 0;
+  const rpc = async (method: string, params?: Frame): Promise<Frame> => {
+    const n = ++rpcId;
+    await writer!.write(
+      enc.encode(JSON.stringify({ jsonrpc: "2.0", id: n, method, params }) + "\n"),
+    );
+    await until(
+      method + " to answer",
+      () => out.some((l) => l.includes('"id":' + n)),
+      () => out.join("\n"),
+    );
+    return JSON.parse(out.find((l) => l.includes('"id":' + n))!);
+  };
+
+  const registered = () => registry.registered.get(sess, APP) !== undefined;
+  const playerUp = () => appPlayer(sess + "/" + APP) !== null;
+  const startViewer = async () => {
+    spawnViewer();
+    await rpc("initialize", {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "t", version: "1" },
+    });
+    await until(
+      "the viewer to register and dial",
+      () => registered() && playerUp(),
+      () => out.join("\n"),
+    );
+  };
+  const stopViewer = async (): Promise<number> => {
+    proc!.kill("SIGTERM");
+    const st = await proc!.status;
+    // WHAT THE BRIDGE DOES WHEN LOOM'S CONNECTION TO THE SERVER DIES (loom/worker/bridge.ts): the
+    // token stops working and the app goes with it — `serverGone`, once per server, from the Session
+    // that held it (`loomd/registered.ts` ruling 2). The channel's own unmount does NOT unregister.
+    const dropped = registry.registered.serverGone(sess, CHAIN_WHO);
+    assert(
+      dropped >= 1,
+      "the bridge took the app away on the connection dying, as it does: got " + dropped,
+    );
+    await until("the player socket to go", () => !playerUp());
+    return st.code;
+  };
+
+  // THE PAGE, on the real wire: every request it makes is recorded here and POSTed to the real route
+  // with the cookie a browser would carry.
+  const sent: { event: string; data: Frame }[] = [];
+  const answers: { event: string; status: number; body: unknown }[] = [];
+  const PAGE = "http://127.0.0.1:" + port + "/a/" + sess + "/app/" + APP + "/";
+  const wire = async (url: string, init?: { body?: string }): Promise<Response> => {
+    let asked: Frame = {};
+    try {
+      asked = JSON.parse(String(init && init.body));
+    } catch {
+      /* the page builds the body; a malformed one fails at the route, which is the honest place */
+    }
+    sent.push({ event: String(asked.event ?? ""), data: (asked.data ?? {}) as Frame });
+    const res = await authedFetch(new URL(url, PAGE).href, CHAIN_SCOPE, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: init?.body ?? "",
+    });
+    // THE ANSWER, AS THE ROUTE GAVE IT — what the rig is for: a click that sends and draws nothing is
+    // decided by THIS body, not by a guess at one.
+    answers.push({
+      event: String(asked.event ?? ""),
+      status: res.status,
+      body: await res.clone().json().catch(() => null),
+    });
+    return res;
+  };
+  await startViewer();
+  const p = await runPage(PAGE, null, wire);
+  const dump = () =>
+    JSON.stringify({
+      sent: sent.map((s) => s.event + " " + JSON.stringify(s.data.path ?? s.data.href ?? "")),
+      answers: answers.map((a) => a.event + " -> " + a.status + " " + JSON.stringify(a.body)),
+      log: out.slice(-4),
+      status: p.el("status").textContent,
+      title: p.el("title").textContent,
+      registrations,
+    });
+
+  const untilTitle = (t: string) =>
+    until("the page to draw " + t, () => p.el("title").textContent === t, dump);
+  const untilRow = (path: string) =>
+    until("the listing to draw " + path, () => chainRow(p, path) !== null, dump);
+  const untilStatus = (part: string) =>
+    until(
+      part === "" ? "the status to clear" : "the status to say " + JSON.stringify(part),
+      () =>
+        part === "" ? p.el("status").textContent === "" : p.el("status").textContent.includes(part),
+      dump,
+    );
+  const beat = () => sleep(120);
+
+  try {
+    // THE BOOT READ lands before the test starts: the viewer has nothing on show, and the page draws
+    // exactly that (an empty frame is a real answer — the kept read drops, by design).
+    await until("the boot read to be answered", () => sent.some((s) => s.event === "ready"), dump);
+    await beat();
+    await fn({
+      ws,
+      p,
+      sent,
+      show: async (path) => {
+        await rpc("tools/call", { name: "show", arguments: { path } });
+        // THE PANEL'S HALF: a push reaches a page as ONE document event, and the page re-reads. There
+        // is no panel here, so the test is the panel — the same post the frame's parent makes.
+        p.listeners["loom/app-changed"]?.({ detail: {} });
+      },
+      startViewer,
+      stopViewer,
+      announce: () => p.listeners["loom/app-changed"]?.({ detail: {} }),
+      untilTitle,
+      untilRow,
+      untilStatus,
+      beat,
+    });
+  } finally {
+    // THE FINALLY READS THEM AS WHAT THEY ARE: the closures above assigned them, and this function's
+    // flow analysis cannot see that.
+    const dying = proc as Deno.ChildProcess | null;
+    const w = writer as WritableStreamDefaultWriter<Uint8Array> | null;
+    try {
+      dying?.kill("SIGKILL");
+    } catch {
+      // A RESTART already reaped it - which is exactly what a stop is, and no reason to mask the
+      // test's own error with this one.
+    }
+    await dying?.status.catch(() => {});
+    await w?.close().catch(() => {});
+    await reader.catch(() => {});
+    await bridge.shutdown();
+    await server.shutdown();
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+}
+
+// ── the chain tests: the page's fetch, loomd's route, the viewer's server, end to end ────────────────
+//
+// THE CHANNEL A CLICK RIDES, END TO END (card t20261026-024522-fd4a; the redesign it now rides is card
+// t20261026-023551-35ae). Every test above fakes ONE end: the page tests hand app.js a fake app, the
+// server tests hand the server a fake page — and a break in the MIDDLE (the POST route, the player
+// socket, the credential a restart mints) is invisible to both. This rig fakes only loom's own session
+// plumbing:
+//
+//     the REAL page — app.js in the fake DOM above, but its `fetch` is REAL: an authed POST to
+//       /a/<sess>/app/viewer/__event, the route loomd really serves (serveRegistry + appCall: the real
+//       correlation id, the real 404 and 503 shapes),
+//       down the player socket to
+//     the REAL viewer_mcp.ts — a subprocess registered through a MINI-BRIDGE that translates
+//       /app/register and /app/unregister to the real registry, exactly as loom/worker/bridge.ts does.
+//
+// What it pins: a click on a listing row is RECEIVED by the server and answered with a redraw — and that
+// survives the sequence tonight broke, the viewer's MCP restarting under an open page.
+
+Deno.test("viewer chain: a click rides the real wire — crumb → list, a file row → shown, a detach swallows nothing", async () => {
+  await withChain(async (c) => {
+    await c.show("docs/deep/sub/inner.md");
+    await c.untilTitle("inner.md");
+    // THE CRUMB THE FILE CAME WITH: one click to the folder's listing, on the REAL route.
+    await c.p.click("crumb");
+    await c.untilRow(c.ws + "/docs/deep/sub/deepest.md");
+    assert(
+      c.sent.some((s) => s.event === "open_path" && s.data.path === c.ws + "/docs/deep/sub"),
+      "the server received the crumb's open_path: " + JSON.stringify(c.sent.map((s) => s.event)),
+    );
+    // A FILE ROW: the click SHOWS it, with no turn spent.
+    const file = chainRow(c.p, c.ws + "/docs/deep/sub/deepest.md");
+    assert(file, "the row the listing drew");
+    await c.p.clickOn(file);
+    await c.untilTitle("deepest.md");
+    // THE DURABLE DETACH (card t20261025-061114-f6b7): a Close ends nothing, says so, and a click after
+    // it still rides the same channel — the mutant "a detach that swallows clicks silently".
+    await c.p.click("close");
+    await c.untilStatus("detached");
+    await c.p.click("crumb");
+    await c.untilRow(c.ws + "/docs/deep/sub/deepest.md");
+    // AND UP, by the ".." row the listing drew: the way out, one folder at a time, never past the root.
+    const up = chainRow(c.p, c.ws + "/docs/deep");
+    assert(up, "the .. row the server drew");
+    await c.p.clickOn(up);
+    await c.untilRow(c.ws + "/docs/deep/sub");
+    assert(
+      c.sent.filter((s) => s.event === "open_path" && s.data.path === c.ws + "/docs/deep").length >
+        0,
+      "the server received the .. row's open_path: " + JSON.stringify(c.sent.map((s) => s.event)),
+    );
+  });
+});
+
+Deno.test("viewer chain: an MCP restart under an open page — the page un-overs on the announcement, ONE re-read, and a click then works", async () => {
+  await withChain(async (c) => {
+    await c.show("docs/deep/sub/inner.md");
+    await c.untilTitle("inner.md");
+    await c.p.click("crumb");
+    await c.untilRow(c.ws + "/docs/deep/sub/deepest.md");
+    // TONIGHT'S SEQUENCE. The agent stops the viewer; the bridge takes the registration away when the
+    // connection dies, and the page's next request is answered 404 — the `over` the old design made
+    // permanent, and the state the phone's dead clicks were frozen in. A LISTING ROW is the click that
+    // meets it (a listing has no crumb; its rows are the navigation).
+    assertEquals(await c.stopViewer(), 0, "the graceful stop exits 0");
+    await c.p.clickOn(chainRow(c.p, c.ws + "/docs/deep/sub/deepest.md")!);
+    await c.untilStatus("the viewer's server stopped");
+    assert(c.p.body.classes.has("dead"), "over, as said");
+    // THE NEW LIFE registers by itself (the channel's own recovery: the re-registration ladder), and the
+    // panel announces it into the frame the way it announces every change.
+    await c.startViewer();
+    const before = c.sent.length;
+    c.announce();
+    await until(
+      "the revival read to go out",
+      () => c.sent.length > before,
+      () => JSON.stringify(c.sent.map((s) => s.event)),
+    );
+    // THE ANSWER LANDS AS THE EMPTY DRAW — the one visible fact a revived page shows: the recovered
+    // server has nothing on show (per-run state dies with the process), so the honest answer to the
+    // revival read is the empty frame, and the kept read drops with it.
+    await until(
+      "the empty answer to land",
+      () => c.p.el("list").classes.has("on") === false,
+      () => JSON.stringify({ sent: c.sent.map((s) => s.event) }),
+    );
+    assertEquals(
+      c.sent.length,
+      before + 1,
+      "ONE re-read: " + JSON.stringify(c.sent.map((s) => s.event)),
+    );
+    assertEquals(c.p.body.classes.has("dead"), false, "the page un-overs");
+    assertEquals(c.p.pending(), [], "and no retry is left behind");
+    // AND THE CLICK THEN WORKS — the acceptance the card was written for: the agent shows a file again,
+    // the announcement draws it, and the page's click is RECEIVED by the new life and answered.
+    await c.show("docs/deep/sub/inner.md");
+    await c.untilTitle("inner.md");
+    await c.p.click("crumb");
+    await c.untilRow(c.ws + "/docs/deep/sub/deepest.md");
+    assert(
+      c.sent.filter((s) => s.event === "open_path").length >= 2,
+      "the click reached the restarted server: " + JSON.stringify(c.sent.map((s) => s.event)),
+    );
+  });
+});
+
+// **A KEPT READ CARRIES THE DIR/FILE DISTINCTION THROUGH A RELOAD** (card t20261026-023551-35ae, rule 8):
+// a listing IS a read, so it is kept like one — and what a reload repaints is the KIND the frame had. The
+// record holds no screen field any more: the frame's own `kind` is the view, and the two tests below are
+// the two halves of that fact — a listing repaints as a listing, a file as a file.
+Deno.test("viewer page: a kept LISTING repaints as a listing on reload — the folder you were in", async () => {
   const p = await runPage();
-  await p.up({ ...TS, tree });
-  // THE READER WENT TO THE TREE, and scrolled it.
-  await p.click("back");
-  assert(p.body.classes.has("screen-tree"), "the tree screen is up");
-  p.el("tree").scrollTop = 300;
+  await p.up(listingOf("/w/src", "src", LISTING_ENTRIES));
+  p.el("main").scrollTop = 120;
   (p.listeners.scroll as () => void)();
   p.advance(300);
   const kept = JSON.parse(p.store.get("app:w1:viewer:read") || "null") as {
-    screen: string;
+    frame: { kind: string };
     scroll: number;
   };
-  assertEquals(kept.screen, "tree", "which screen is up is a view fact");
-  assertEquals(kept.scroll, 300);
-  // A RELOAD COMES BACK ON THE SCREEN THEY WERE ON, at the place they were.
+  assertEquals(kept.frame.kind, "listing", "what is kept is the listing frame, kind and all");
+  assertEquals(kept.scroll, 120, "and the place the reader scrolled it to");
+  // THE RELOAD: the listing is PAINTED BEFORE ANY ANSWER — rows, heading, the view kind it had.
   const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
-  assert(again.body.classes.has("screen-tree"), "the screen the reader was on");
-  assertEquals(again.el("tree").scrollTop, 300, "the place the reader was");
-  // AND THE FILE SCROLL TOO: the rendering's scroller is `main`, and the aim applies once the draw has
-  // the text — which is the whole reason the aim is an aim and not a one-shot.
+  assertEquals(again.el("list").classes.has("on"), true, "the folder view is what is up");
+  assertEquals(again.el("main").scrollTop, 120, "at the place the reader was");
+  const ul = again.el("list").children[1];
+  assertEquals(
+    ul.children.map((li) => li.getAttribute("data-path")),
+    ["/w", "/w/src/sub", "/w/src/a.ts"],
+    "the rows the app drew, not a re-read and not a file view",
+  );
+  assertEquals(again.el("edit").disabled, true, "and a folder is still not a file");
+});
+
+Deno.test("viewer page: a kept FILE repaints as a file on reload — the distinction is the frame's kind", async () => {
+  const p = await runPage();
+  await p.up({ ...TS, dir: "/w/src", dirName: "src" });
+  p.advance(300);
+  const kept = JSON.parse(p.store.get("app:w1:viewer:read") || "null") as {
+    frame: { kind: string };
+  };
+  assertEquals(kept.frame.kind, "code", "what is kept is the file frame");
+  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
+  assertEquals(again.el("list").classes.has("on"), false, "no listing drew");
+  // A CODE FILE IN VIEW MODE IS THE EDITOR (body.cm): the file view is what is up, not a listing.
+  assertEquals(again.body.classes.has("cm"), true, "the file view is up");
+  assertEquals(again.el("crumb").classes.has("on"), true, "and its folder is still one click away");
+  assertEquals([again.el("crumb").textContent, again.el("crumb").title], ["src/", "/w/src"]);
+});
+
+Deno.test("viewer page: the SCROLL comes back — the view is kept with the read", async () => {
+  // THE RENDERING'S SCROLLER IS `main`, and the aim applies once the draw has the text — which is the
+  // whole reason the aim is an aim and not a one-shot.
   const md = await runPage();
   await md.up(MD);
   md.el("main").scrollTop = 250;

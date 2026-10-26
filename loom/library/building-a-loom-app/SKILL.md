@@ -619,7 +619,9 @@ wants a decision from the person asks the page holding the state, which is the o
 `parts` is **the NAMES of the pieces of the app's state that changed** — `["list"]` when the agent moves a
 task between states, `["shown", "card"]` when it points a page at a task. `rev` is **ONE monotonic number for
 the whole app**, which answers only "is this newer than what I handled". Split your state where it has its own
-reason to change — the viewer's are `tree`, `file`, `cursor`, `shown`; the board's are `list`, `card`, `shown`
+reason to change — the viewer's are `listing`, `file`, `cursor`, `shown` (`tree` became `listing` when the
+tree screen did, card t20261026-023551-35ae — a rename is FREE in the safe direction, because a name a page
+does not know is a read); the board's are `list`, `card`, `shown`
 — and call `channel.named("list")` and `channel.touched()` where the change happens. A page reads only the
 names it is DRAWING, and skips a change that is not newer than the number its own answer carried. Both fields
 travel on every frame an app writes, answers and `ack`s included — which is what makes a save cost ONE
@@ -732,13 +734,15 @@ failed. Three more things differ, and none of them is the rule:
                 rev an answer that landed mid-draw carried.
     paint       the paint goes through the page's own `draw`, which is ASYNC (the editor bundle imports on
                 first text) — so "painted before the first fetch" is "STARTED before the first fetch": the
-                header and the tree are synchronous, the text fills when the bundle lands, and the
+                header and the listing are synchronous, the text fills when the bundle lands, and the
                 connecting line is said AGAIN after the draw, because the draw's own lines would have
                 cleared it. And the paint runs at the file's END, beside the ask: a synchronous call from
-                higher up reaches the page's own later declarations (`stack` among them) in their temporal
-                dead zone, which is the same throw the rule about `fresh` being last warns about, one
-                section earlier.
-    view        which screen is up (the tree or the file) is kept beside the scroll, and the scroll is
+                higher up reaches the page's own later declarations (`view`, `list` among them) in their
+                temporal dead zone, which is the same throw the rule about `fresh` being last warns about,
+                one section earlier.
+    view        WHICH VIEW is up is the kept frame's own `kind` — a listing repaints as a listing, a file
+                as a file, and the record holds no separate screen field to disagree with it (card
+                t20261026-023551-35ae) — and the scroll is
                 AIMED at after every draw of the same file — the board aims after each answer; the viewer
                 aims after each draw, because a re-read of the file the reader is reading is the common
                 case, and the editor fills async. A scroll write is DEBOUNCED TRAILING (one stringify of

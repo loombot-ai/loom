@@ -166,7 +166,6 @@ function remembered() {
   return {
     rev: typeof kept.rev === "number" ? kept.rev : null,
     frame: f,
-    screen: kept.screen === "tree" ? "tree" : "file",
     scroll: typeof kept.scroll === "number" && isFinite(kept.scroll) && kept.scroll >= 0
       ? Math.round(kept.scroll)
       : 0,
@@ -235,10 +234,11 @@ function keepRead(rev) {
   const at = typeof rev === "number" ? rev : null;
   const was = remembered();
   if (was !== null && !was.stale && was.rev !== null && at !== null && at < was.rev) return;
+  // THE KIND IS THE VIEW: the frame kept is whole, so a reload repaints a LISTING as a listing and a file
+  // as a file — the dir/file distinction is the frame's own `kind`, and the record loses it for nothing.
   storeRead({
     frame: { ...cur },
     rev: at,
-    screen: body.classList.contains("screen-tree") ? "tree" : "file",
     scroll: theScroll(),
   });
 }
@@ -263,16 +263,13 @@ function keepView() {
   storeRead({
     frame: { ...cur },
     rev: keptNow.rev,
-    screen: body.classList.contains("screen-tree") ? "tree" : "file",
     scroll: theScroll(),
   }, false);
 }
 
-/** THE ELEMENT THAT SCROLLS THE SCREEN THE READER IS ON, or null: the tree screen scrolls its own
-    section, the source scrolls inside CodeMirror, and everything else — the rendering, a PDF, a
-    picture — scrolls `main`. */
+/** THE ELEMENT THAT SCROLLS WHAT THE READER IS ON, or null: the source scrolls inside CodeMirror, and
+    everything else — the rendering, a listing, a PDF, a picture — scrolls `main`. */
 function scroller() {
-  if (body.classList.contains("screen-tree")) return el("tree");
   if (body.classList.contains("cm")) {
     return ed && ed.view && ed.view.scrollDOM ? ed.view.scrollDOM : null;
   }
@@ -301,15 +298,15 @@ function aimScroll() {
 
 /** A SCROLL ANYWHERE IN THIS PAGE: the reader's place moved — or the aim just applied it, which is the
     same write — so the view is kept soon, and an aim that has not landed yet is over. Scroll events do
-    not bubble, but the capture phase still walks down from the document, which is why this hears the
-    tree's section, `main` and CodeMirror's scroller alike. */
+    not bubble, but the capture phase still walks down from the document, which is why this hears
+    `main` and CodeMirror's scroller alike. */
 document.addEventListener("scroll", () => {
   rescroll = 0;
   keepViewSoon();
 }, { capture: true, passive: true });
 
 /** THE LAST READ IS PAINTED BEFORE ANY FETCH: the document a reload brings back is the file somebody
-    was reading. The paint goes through the page's own `draw` — the header and the tree are
+    was reading. The paint goes through the page's own `draw` — the header and the listing are
     synchronous, the text fills when the bundle lands, and the connecting line is SAID AGAIN after the
     draw, because the draw's own lines would have cleared it. */
 function paintLastRead() {
@@ -325,9 +322,8 @@ function paintLastRead() {
   // say the human just clicked a link. The FILE is what memory restores; where in it is the scroll.
   const again = { ...kept.frame, line: null, by: kept.frame.by === "link" ? "" : kept.frame.by };
   void draw(again, true).then(() => {
-    // A FRESH ANSWER GOT THERE FIRST and drew some other file: memory does not argue with the app.
+    // A FRESH ANSWER GOT THERE FIRST and drew some other view: memory does not argue with the app.
     if (!cur || cur.path !== kept.frame.path) return;
-    if (kept.screen === "tree" && cur.tree) showScreen("tree");
     aimScroll();
     // AND THE RESTORED VIEW IS THE RECORD, written now rather than on the scroll debounce: the 300 ms
     // between this and a debounced write is a window in which a second reload forgets the restore
@@ -349,9 +345,9 @@ function paintStale(kept) {
   el("path").title = kept.path;
   el("facts").textContent = kept.facts || "";
   el("noedit").textContent = kept.noEdit || "";
-  el("back").disabled = true;
   el("refresh").disabled = true;
   el("edit").disabled = true;
+  el("crumb").disabled = true;
   document.title = APP + " • " + name;
   view.className = "empty";
   view.textContent = kept.display +
@@ -558,28 +554,30 @@ function renderChannel() {
 /**
  * A FRAME FROM THE APP: the channel is open (whatever it said), the ladder is back, and it is drawn.
  *
- * A page that has said the app is OVER is not talked out of it by an answer that was already in flight
- * when the app died — `handle` is skipped, and there are exactly TWO things that bring that state on: a
- * `player_left` frame, and a 404 to any request (`unreachable` below).
+ * **AN ANSWER IS THE CONNECTION, BACK** (card t20261026-024522-fd4a): `over` is per CONNECTION, not per
+ * for ever. The frame in hand is the app answering — the one fact a page without a socket can hold — so
+ * whatever `over` the restart window said is spent HERE, before `handle` draws. The state still exists
+ * and two things still bring it on (a `player_left` frame, a 404 to any request): what no longer exists
+ * is its FOREVER. A `player_left` that arrives as an answer un-overs here and is ended again by its own
+ * draw, which is the same page, one request later.
  */
 function answered(frame) {
   // THE STATE VERSION THIS ANSWER CARRIES, first of all — the draw this answer drives captures it, and
   // `keepRead` labels the read it stores with the rev of the answer that produced it, so two tabs of
   // one app cannot make the kept read go backwards. Null when the app keeps none.
   lastRev = frame && typeof frame.rev === "number" ? frame.rev : null;
-  if (channel !== "over") {
-    everOpened = true;
-    channel = "open";
-    retryMs = FIRST_RETRY_MS;
-    // CLEAR FIRST, THEN FORGET: an id zeroed before `clearTimeout` is a timer nobody can cancel, and it
-    // fires into a page that has already read its file. (Counted on the board's page first, by the test
-    // that reads pending timers; the same line is here for the same reason.)
-    clearTimeout(retryTimer);
-    retryTimer = 0;
-    retryInMs = 0;
-    closedReason = "";
-    body.classList.remove("dead");
-  }
+  // THE STATE CLEARS BEFORE `handle` DRAWS, and the frame itself is the re-read — no second request.
+  everOpened = true;
+  channel = "open";
+  retryMs = FIRST_RETRY_MS;
+  // CLEAR FIRST, THEN FORGET: an id zeroed before `clearTimeout` is a timer nobody can cancel, and it
+  // fires into a page that has already read its file. (Counted on the board's page first, by the test
+  // that reads pending timers; the same line is here for the same reason.)
+  clearTimeout(retryTimer);
+  retryTimer = 0;
+  retryInMs = 0;
+  closedReason = "";
+  body.classList.remove("dead");
   handle(frame && frame.action, (frame && frame.data) || {});
   // **THE ANSWER'S NUMBER IS WHAT THIS PAGE HAS HANDLED** — the one fact the echo of its own save is
   // compared against (`loom/app-changed` above). Absent when the app keeps none, and then `held` stays
@@ -698,7 +696,7 @@ function wake() {
  * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE** (card t20261024-061052-2740;
  * `building-a-loom-app/SKILL.md`, THE PAGE CONTRACT, rule 7).
  *
- * A push names the parts of the app's state that changed — `["file"]`, `["tree", "shown"]` — and a page
+ * A push names the parts of the app's state that changed — `["file"]`, `["listing", "shown"]` — and a page
  * reads the ones it is DRAWING among them. `DRAWN` is that set, `KNOWN` is every part this page has ever
  * heard of, and the difference between them is the whole of the safety:
  *
@@ -712,11 +710,12 @@ function wake() {
  *     UNNECESSARY. Getting a name wrong, or forgetting one, therefore costs a request and never an update,
  *     which is what makes this a fact to compare rather than an instruction to obey.
  *
- * The viewer DRAWS ALL FOUR (`tree`, `file`, `cursor`, `shown`): a file is on screen, and the tree and the
- * cursor are behind and around it. So for this app the saving is in the parts it does NOT draw, which today
- * is none — and the rule is still written out, because the next app is copied from this one.
+ * The viewer DRAWS ALL FOUR (`listing`, `file`, `cursor`, `shown`): a file or a folder is on screen, and
+ * the listing and the cursor are behind and around it. So for this app the saving is in the parts it does
+ * NOT draw, which today is none — and the rule is still written out, because the next app is copied from
+ * this one.
  */
-const DRAWN = ["tree", "file", "cursor", "shown"];
+const DRAWN = ["listing", "file", "cursor", "shown"];
 /** Every part this page has heard of. A name outside it is treated as changed (`mustRead`). */
 const KNOWN = DRAWN;
 
@@ -782,7 +781,29 @@ function read() {
 }
 
 document.addEventListener("loom/app-changed", (e) => {
-  if (channel === "over") return;
+  if (channel === "over") {
+    // THE CHANNEL RE-COVERS ITSELF (card t20261025-061114-f6b7: the dial ladder hands over to a
+    // re-registration ladder, and an app outlives any loomd life), so the `over` this page said in the
+    // restart window is often already stale when the next announcement lands. ONE read, here: the page
+    // looks again instead of staying deaf to an app that returned (card t20261026-024522-fd4a — the
+    // change-blind page was the whole of the dead clicks). The buffer still gates the read as everywhere
+    // else (rule 6), and a read already in flight is answered once more (`again`) rather than doubled.
+    if (dirty) {
+      waiting = true;
+      say(
+        "a change is waiting from the viewer — your unsaved edits here are kept; it opens when you are done with them",
+        "warn",
+      );
+      return;
+    }
+    if (reading > 0) {
+      again = true;
+      return;
+    }
+    retryMs = FIRST_RETRY_MS;
+    fresh();
+    return;
+  }
   // THE SAVE THIS PAGE JUST MADE: the answer to its own POST carried this number, so the push that
   // follows the same change is the echo of a state already drawn. This is the one line the number buys.
   const rev = revOf(e);
@@ -855,12 +876,8 @@ function handle(action, data) {
     if (!cur || d.path !== cur.path) return;
     return jumpTo(d.anchor);
   }
-  if (action === "children") {
-    // ONE LEVEL, decided and read by the server (viewer_mcp.ts `expand`): which folders are in it, and
-    // whether this click may open one, were both settled there. This page only puts the nodes where the
-    // node they were asked for is.
-    return openTree(d);
-  }
+  // (the `children` frame is gone with the tree screen — card t20261026-023551-35ae: a folder is shown,
+  // not expanded, and the click that opens one is `open_path` like every other)
   if (action === "saved") return saved(d);
   if (action === "save_refused") {
     const leave = inflight ? inflight.leave : false;
@@ -889,7 +906,12 @@ function handle(action, data) {
   // edits, and the question was asked on this page. BOTH ARE GONE (2026-10-20): the server does not refuse
   // the close, and a page's state never gates another page's action (SKILL.md, the page contract, rule 6).
   if (action === "error") {
+    // THE SERVER'S REFUSAL, said where the person is looking. An open_path refusal (`from` on the frame,
+    // viewer_mcp.ts) is staleness evidence — this page named a path the server no longer remembers — so
+    // it is a refresh trigger, not silence: ONE read (card t20261026-024522-fd4a). A link's refusal is
+    // not staleness, and says only.
     say(d.reason || "error", "bad");
+    if (d.from === "open_path") return read();
     return;
   }
   // `app_replaced` (loomd swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was
@@ -914,131 +936,79 @@ function handle(action, data) {
 
 // ── drawing a file ──────────────────────────────────────────────────────────────────────────────────
 
-// ── the tree ─────────────────────────────────────────────────────────────────────────────────────────
+// ── the listing ──────────────────────────────────────────────────────────────────────────────────────
 //
-// THE WORKSPACE, AS THE SERVER DREW IT: one level, every folder collapsed, and a click sends back the path
-// the node was DRAWN with (`data-path` — the server's own realpath) so the server can open ONE level of it
-// (`children`), SHOW the file (`open_path`) or answer with a sentence (`note`). This page never reads a
-// directory and never works out a path: which folders exist, whether a click may open one, which file is on
-// show, and how much of one is listed are all decided on the server (files.ts `listTree`, `renderedDir`,
-// `renderedFile`). An empty node is not a thing this page can draw.
-//
-// AND IT IS A SCREEN (`body.screen-tree`), not a column beside the file: on a 420px panel a sidebar left the
-// file 172px of width, which is measured. One of the two screens is up at a time and Back goes between them.
+// THE FOLDER VIEW (card t20261026-023551-35ae): the folder is a showable object, and its listing is one of
+// the TWO things this page draws — a file, or a folder's entries. The rows carry the path the SERVER drew
+// (`data-path`, the server's own realpath) and the click sends it back (`open_path`); the ".." row and the
+// breadcrumb are rows like any other. This page never reads a directory and never works out a path: what
+// exists, what a click may open, and how much of a huge directory is listed are all decided on the server
+// (files.ts `listDir`, `renderedNode`). An empty view is not a thing this page can draw.
 
-/** ONE NODE. A folder is a row that opens; a file is a row that SHOWS it; ".." is the way out. */
-function treeItem(n) {
+/** THE DATE A ROW SHOWS, short: month and day, with the year only when it is not this one. */
+function whenOf(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const opts = { month: "short", day: "numeric" };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+  return d.toLocaleDateString(undefined, opts);
+}
+
+/** ONE ROW. A folder is a row that opens its own listing (the trailing "/" says which); a file SHOWS; ".."
+    is the way out. The name is what the person reads; the size and the date are the dim half of the row.
+    The class is `row` and not bare `li` on purpose: a rendered markdown file has list items of its own,
+    and the click that walks up from one must find no listing row behind it. */
+function listRow(n) {
   const li = document.createElement("li");
+  li.classList.add("row");
   li.setAttribute("data-path", n.path);
-  if (n.dir) {
-    li.setAttribute("data-dir", "1");
-    li.textContent = n.name + "/";
-  } else li.textContent = n.name;
-  // THE FILE ON SHOW, as the SERVER marked it: the tree says where you are, and this page could not work
-  // that out for itself (the paths it holds are the ones it was given).
-  if (n.current) {
-    li.setAttribute("data-current", "1");
-    li.setAttribute("aria-current", "page");
-  }
+  li.setAttribute("data-name", n.name);
+  if (n.dir) li.setAttribute("data-dir", "1");
   if (n.up) li.setAttribute("data-up", "1");
+  const name = document.createElement("span");
+  name.textContent = n.dir ? n.name + "/" : n.name;
+  li.appendChild(name);
+  const at = document.createElement("span");
+  at.className = "at";
+  at.textContent = [n.dir ? "" : kib(n.bytes), whenOf(n.mtime)].filter(Boolean).join(" · ");
+  li.appendChild(at);
   return li;
 }
-/** A SENTENCE WHERE THE CHILDREN WOULD BE: a folder past its bound is never an empty node. */
-function treeNote(text) {
-  const p = document.createElement("p");
-  p.className = "note";
-  p.textContent = text;
-  return p;
-}
-/** WHERE THE TREE IS, as the server's own word for that folder — the screen's heading, never a path this
-    page worked out. Rendered text, not a path: it is what the person reads. */
-function treeHead(t) {
-  const p = document.createElement("p");
-  p.setAttribute("id", "treedir");
-  p.textContent = t.display || "";
-  return p;
-}
-/** THE WHOLE TREE, from a `show` frame. No tree at all = nothing has drawn one, and the screen is not
-    reachable (app.js `canBack`), because a back button onto an empty screen is a dead end. */
-function drawTree(t) {
-  const box = el("tree");
-  box.classList.toggle("on", !!t);
+
+/** THE LISTING VIEW, from a `show` frame whose kind is "listing": the folder named where the file's path
+    would be, the rows, and the server's own sentences — a refused walk's (`note`), a capped one's
+    (`moreNote`) — where the rest of the entries would have been. Rebuilt whole, like the file view is:
+    what is on screen is what the frame carried, nothing older. */
+function drawListing(d) {
+  const box = el("list");
   box.textContent = "";
-  if (!t) return;
-  box.appendChild(treeHead(t));
-  if (t.note) box.appendChild(treeNote(t.note));
+  box.classList.add("on");
+  const head = document.createElement("p");
+  head.setAttribute("id", "listdir");
+  head.textContent = d.display;
+  head.setAttribute("title", d.path);
+  box.appendChild(head);
   const ul = document.createElement("ul");
-  for (const n of t.nodes || []) ul.appendChild(treeItem(n));
+  ul.setAttribute("id", "listrows");
+  for (const n of d.entries || []) ul.appendChild(listRow(n));
   box.appendChild(ul);
-}
-
-/** THE NODE A PATH NAMES, found in the DOM the server's own frame drew it into. */
-function treeNode(box, path) {
-  for (const n of box.children) {
-    if (n.getAttribute("data-path") === path) return n;
-    const deeper = treeNode(n, path);
-    if (deeper) return deeper;
+  const said = [d.note, d.moreNote].filter(Boolean);
+  if (said.length) {
+    const p = document.createElement("p");
+    p.className = "note";
+    p.textContent = said.join(" ");
+    box.appendChild(p);
   }
-  return null;
-}
-/** ONE LEVEL ARRIVES: the node opens, and its children (or the sentence) go under it. */
-function openTree(d) {
-  const li = treeNode(el("tree"), d.path);
-  if (!li) return;
-  li.setAttribute("data-loaded", "1");
-  li.classList.add("open");
-  if (d.note) {
-    li.appendChild(treeNote(d.note));
-    return;
-  }
-  const ul = document.createElement("ul");
-  for (const n of d.children || []) ul.appendChild(treeItem(n));
-  li.appendChild(ul);
-}
-
-// ── the screens ──────────────────────────────────────────────────────────────────────────────────────
-//
-// TWO SCREENS, ONE AT A TIME: the TREE (where the file you are reading sits, and what is beside it) and the
-// FILE (all of the width). A click on a folder opens it IN PLACE on the tree screen — one level, which is
-// what the server sends — and a click on a file puts the FILE screen up. BACK GOES BACK: it is a STACK, not
-// a toggle (card t20261020-181818-5573), so the tree you return to is the tree you left, with every folder
-// you had opened still open, because the DOM is not rebuilt to go back.
-//
-// THE STACK IS NOT PERSISTED and does not need to be: which screen is up is a view of the ONE `show` on the
-// page, and every `show` rebuilds both the tree and the stack.
-let stack = [];
-
-/** WHICH SCREEN IS UP, which is ONE class on the body: the CSS does the rest. */
-function showScreen(name) {
-  body.classList.toggle("screen-tree", name === "tree");
-  body.classList.toggle("screen-file", name === "file");
+  el("facts").textContent = factsOf(
+    (d.entries || []).length === 1 ? "1 entry" : (d.entries || []).length + " entries",
+  );
+  el("noedit").textContent = d.noEdit || "";
+  body.classList.remove("cm");
+  el("crumb").classList.remove("on");
+  savedText = null;
+  setMode("view");
+  dirty = false;
   paint();
-  // WHICH SCREEN IS UP IS A VIEW FACT the record keeps: a reload comes back on the screen the reader
-  // was on, not on the file the frame put up.
-  keepViewSoon();
-}
-/** A `show` starts a fresh stack: the tree (when the frame carried one) under the file it is showing. */
-function startScreens(hasTree) {
-  stack = hasTree ? ["tree", "file"] : ["file"];
-  body.classList.toggle("screen-tree", false);
-  body.classList.toggle("screen-file", true);
-}
-/** Is there anything to go back to? ".." is not this: that is the tree, and Back is the history of screens. */
-function canBack() {
-  return stack.length > 1;
-}
-/** BACK: pop one screen. Nothing is discarded — the file is not edited here, and a dirty buffer cannot be
-    on screen with the menu (edit mode has Save and Cancel, and no menu at all). */
-function back() {
-  if (!canBack()) return;
-  stack.pop();
-  showScreen(stack[stack.length - 1]);
-}
-/** A CLICK ON A FILE IN THE TREE: the same act as `show`, driven by the page. The server looks the path up
-    (it may only be one it DREW), and answers with the frame a `show` would make — which is what puts the
-    file screen up, with an updated tree. Nothing is decided here. */
-function openFromTree(path) {
-  return send("open_path", { path });
 }
 async function draw(d, kept = false) {
   // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer (an agent's later show,
@@ -1051,22 +1021,19 @@ async function draw(d, kept = false) {
   keptOnScreen = kept;
   const drewRev = lastRev;
   if (!d || d.kind === "empty") {
-    // NOTHING IS ON SHOW, so there is no screen to go back to either: the tree went with the file it drew.
-    // AND THE KEPT READ GOES WITH IT: the app said there is nothing, and memory does not outlive that.
+    // NOTHING IS ON SHOW, so there is no view to keep either: the listing is cleared and the breadcrumb
+    // goes. AND THE KEPT READ GOES WITH IT: the app said there is nothing, and memory does not outlive
+    // that. (The file view's last content stays on screen — an empty frame is the app saying nothing is on
+    // show, and chrome that stays is honestly stale.)
     cur = null;
     dropRead();
-    drawTree(null);
-    startScreens(false);
+    el("list").classList.remove("on");
+    el("list").textContent = "";
+    el("crumb").classList.remove("on");
     return;
   }
 
   cur = d;
-  drawTree(d.tree || null);
-  // THE SCREENS ARE STARTED FROM THIS FRAME: the tree, when one came with the file, under the file itself.
-  // A `show` is always the FILE, because that is what the agent (or a click) just asked for; Back is how the
-  // person gets to the tree, and it is the frame's OWN tree they land on.
-  startScreens(!!d.tree);
-
   el("path").textContent = d.display;
   el("path").title = d.path;
   hideBar();
@@ -1075,32 +1042,48 @@ async function draw(d, kept = false) {
   // is the whole message, and the sentence was a row of the header (Xiaohu, 2026-10-15, phone screenshot:
   // "为什么有个 shown by the agent？删掉"; measured the same day, it took the 390x844 header from
   // 113.16px to 136.44px). `say("")` leaves the span empty, and `#meta > span:empty { display: none }`
-  // (index.html) is what keeps an empty span from taking a row. A file opened from the TREE (by: tree) says
-  // nothing either: the person clicked it, and the file on the screen is the answer.
+  // (index.html) is what keeps an empty span from taking a row. A file opened by a CLICK in the page
+  // (by: page) says nothing either: the person clicked it, and what is on the screen is the answer.
   say(d.by === "link" ? "opened from a link" : "");
   // TRUNCATION IS SAID OUT LOUD: the server wrote the sentence, and the page prints it verbatim.
   notice.textContent = d.truncated ? "truncated: " + d.truncated.note : "";
   notice.classList[d.truncated ? "add" : "remove"]("on");
+  // about:blank rather than removing the attribute: dropping an <iframe>'s src does not navigate it, so
+  // the old PDF would stay loaded behind a display:none element. BOTH views start from this clean slate.
+  pdf.setAttribute("src", "about:blank");
+  pdf.classList.remove("on");
+  img.classList.remove("on");
+  body.classList.remove("pdf");
+  hint.classList.remove("on");
+  if (d.kind === "listing") {
+    // THE FOLDER VIEW (card t20261026-023551-35ae): the entries where the file would be, and no breadcrumb
+    // — the listing IS the folder, and its ".." row is the way out.
+    drawListing(d);
+    aimScroll();
+    keepRead(drewRev);
+    return;
+  }
   // **WHY THE EDIT ITEM IS DISABLED IS THIS LINE, and it is here in EVERY case that has a reason** — too
   // big, not UTF-8, or shown `readonly`. It used to be dropped for a readonly show ("no Edit button says
   // that", 2026-10-01), which was true while the button was ON the header: inside a closed menu nothing is
   // visible, so the absent item cannot be the sentence any more and this line carries it (card
   // t20261020-181818-5573).
   el("noedit").textContent = d.noEdit || "";
-
   body.classList.toggle("can-edit", d.editable === true);
+  // THE BREADCRUMB: the folder this file sits in, as the server named it — one click to its listing. The
+  // page works out no path of its own: `d.dir` IS what a click on it sends back.
+  el("crumb").classList.toggle("on", !!d.dir);
+  if (d.dir) {
+    el("crumb").textContent = (d.dirName || "") + "/";
+    el("crumb").title = d.dir;
+  }
+  el("list").classList.remove("on");
+  el("list").textContent = "";
   savedText = null;
   setMode("view");
   dirty = false;
   paint();
   if (d.kind === "pdf" || d.kind === "image") return drawUrl(d);
-  // about:blank rather than removing the attribute: dropping an <iframe>'s src does not navigate it, so
-  // the old PDF would stay loaded behind a display:none element.
-  pdf.setAttribute("src", "about:blank");
-  pdf.classList.remove("on");
-  img.classList.remove("on");
-  body.classList.remove("pdf");
-  hint.classList.remove("on");
   const e = await editor();
   el("facts").textContent = factsOf(code.langName(d.path), kib(d.bytes), d.lines + " lines");
   savedText = d.text;
@@ -1221,9 +1204,11 @@ function paint() {
   // Inside a closed menu the ABSENCE of an item cannot be the sentence it used to be, so an action that
   // cannot run is drawn DISABLED — and the reason an edit cannot run is the facts group's `#noedit` line,
   // which is why that line is filled in every case that has a reason (see `draw`).
-  el("back").disabled = !canBack();
-  el("refresh").disabled = !cur || cur.editable !== true;
+  // REFRESH RE-READS WHAT IS ON SHOW — a folder as much as a file (rule 8 reaches listings because a
+  // listing IS a read). The crumb is page chrome, not a menu row: it is enabled with the file it names.
+  el("refresh").disabled = !cur || (cur.kind !== "listing" && cur.editable !== true);
   el("edit").disabled = !cur || cur.editable !== true;
+  el("crumb").disabled = !cur || !cur.dir;
   el("close").disabled = false;
 }
 
@@ -1352,7 +1337,7 @@ function openWaiting() {
  * by Cancel's question.
  */
 function refreshFromDisk() {
-  if (!cur || cur.editable !== true) return;
+  if (!cur || (cur.kind !== "listing" && cur.editable !== true)) return;
   reloadFromDisk();
 }
 
@@ -1363,7 +1348,14 @@ const pick = (fn) => () => {
   el("menu").open = false;
   fn();
 };
-el("back").onclick = pick(() => back());
+// THE BREADCRUMB (card t20261026-023551-35ae): the folder the file on show sits in, ONE click from its
+// listing. The path it sends is the frame's own (`cur.dir`, the server's realpath) — the page works out
+// nothing.
+el("crumb").onclick = () => {
+  if (!cur || !cur.dir) return;
+  send("open_path", { path: cur.dir });
+  say("opening " + (cur.dirName || "") + "…");
+};
 el("refresh").onclick = pick(() => refreshFromDisk());
 el("edit").onclick = pick(() => enterEdit());
 el("save").onclick = () => save(false, true);
@@ -1456,31 +1448,21 @@ addEventListener("click", (e) => {
   // THE OUTSIDE PRESS LEFT THIS HANDLER: a menu is closed on a pointerdown now, with the key beside it, where
   // the rest of the menu's logic is (see "THE MENU'S OTHER TWO EXITS" above). One exit, one place, and the
   // same two lines on the board's page.
-  // A ROW IN THE TREE, first: it is not inside #view, so it can never be a markdown link, and a click sends
-  // back the path the node was DRAWN with and nothing else (viewer_mcp.ts `expand`, `open_path`).
-  const li = t && t.closest ? t.closest("li") : null;
-  if (li) {
-    const path = li.getAttribute("data-path");
-    // **THE FOLDER IS THE ROW ITSELF, NOT AN ANCESTOR THAT HAPPENS TO BE ONE.** This used to resolve the
-    // click with `closest("li[data-dir]")`, which walks UP — so a press on a FILE inside an open folder
-    // found the folder's own row and collapsed it, and the file the person was pointing at vanished from
-    // the tree. Measured in Chrome on 2026-10-21 (headless, a real mouse event on `inner.md`: the folder
-    // `deep/` closed and the page did not move).
-    if (li.getAttribute("data-dir")) {
-      if (li.classList.contains("open")) {
-        li.classList.remove("open");
-        return;
-      }
-      li.classList.add("open");
-      // ALREADY READ: the node keeps its children or its sentence, and re-opening it costs no request.
-      if (li.getAttribute("data-loaded")) return;
-      send("expand", { path });
-      return;
-    }
-    // A FILE: the SAME THING `show` DOES, driven by the page (viewer_mcp.ts `open_path`). The path is the
-    // one the node was drawn with, and the server looks it up — which is the whole of what a click may ask.
+  // A ROW OF THE LISTING, first: it is not inside #view, so it can never be a markdown link, and a click
+  // sends back the path the row was DRAWN with and nothing else (viewer_mcp.ts `open_path` — ONE event for
+  // a file row, a folder row and the ".." row; the server's lookup routes it).
+  //
+  // THE ROW IS `li.row` AND NOT BARE `li` ON PURPOSE: a rendered markdown file has list items of its own,
+  // and this handler used to resolve a click with `closest("li")` — which matched THOSE, so a link inside
+  // a markdown list item fell into the tree branch, found no path, and returned before the link branch
+  // could run: the one dead link this page had. Measured here as the fix (2026-10-26): the link in a
+  // rendered list item opens, and a listing row still answers.
+  const row = t && t.closest ? t.closest("li.row") : null;
+  if (row) {
+    const path = row.getAttribute("data-path");
     if (!path) return;
-    if (openFromTree(path)) say("opening " + (li.textContent || "") + "…");
+    send("open_path", { path });
+    say("opening " + (row.getAttribute("data-name") || "") + "…");
     return;
   }
   const a = e.target && e.target.closest ? e.target.closest("a[data-href]") : null;
@@ -1605,9 +1587,9 @@ function hideBar() {
 // THE KEPT READ IS PAINTED FIRST, and the ask follows it: a reload comes back as the file somebody was
 // reading, and the read is what replaces it or confirms it. BOTH are here at the file's end, and that
 // is not cosmetic: the paint goes through the page's own `draw`, whose synchronous half touches what
-// the sections above declare (`stack` among them), and a call from higher up would reach it in the
+// the sections above declare (`view`, `list` among them), and a call from higher up would reach it in the
 // declaration's temporal dead zone — which is exactly the throw the line above `fresh` warns about,
-// reached one section earlier. The paint is SYNCHRONOUS as far as the header, the tree and the screens;
+// reached one section earlier. The paint is SYNCHRONOUS as far as the header, the listing and the views;
 // the text fills when the editor bundle lands, and the ask below is what replaces the paint or
 // confirms it.
 paintLastRead();
