@@ -596,6 +596,17 @@ export function runPage(
   opens: string[];
   /** Every address move the page made (`pushState`/`replaceState`), in order, as the browser would. */
   address: { how: string; url: string }[];
+  /** THE LAYOUT VIEWPORT'S HEIGHT, as `documentElement.clientHeight`: the walk corrector reads it
+   * beside innerHeight, and the phone holds the two apart (round one), so a test pins it in numbers. */
+  dcm: (n: number) => void;
+  /** The visual viewport's offset from the layout viewport's top, as `vv.offsetTop`. */
+  vvTop: (n: number) => void;
+  /** The visual viewport's height, as `vv.height` -- by default the same slot innerHeight reads. */
+  vvHeight: (n: number) => void;
+  /** Fire the page's visualViewport listeners for one event type, as the browser would. */
+  vv: (type: string, e?: unknown) => void;
+  /** The event kinds the page registered on the visual viewport, once each, sorted. */
+  vvKinds: () => string[];
   /** THE SHELL'S window, when `frame` was given: where it is scrolled to, the events the page would hear
    * from it, and every scroll the page asked IT for (the frame's OWN window is `scrolls`). */
   parent?: {
@@ -616,6 +627,27 @@ export function runPage(
   // setter goes out on the bag, because the thing the gap probe exists to measure is the viewport
   // CHANGING SIZE under the reader (a soft keyboard opening), and a constant cannot say that.
   let viewportH = opts.innerHeight ?? 800;
+  // THE LAYOUT VIEWPORT'S HEIGHT, mutable beside it: the walk corrector reads documentElement.clientHeight
+  // BESIDE innerHeight, because the phone reports the VISUAL viewport in innerHeight while the layout
+  // stays put (round one) -- so a test drives the two SEPARATELY. The default is the same valueOf object
+  // innerHeight carries (the desktop truth: the window IS the layout viewport), and dcm(n) pins a number.
+  let documentElementH: number | { valueOf(): number } = { valueOf: () => viewportH };
+  // THE VISUAL VIEWPORT, mocked the way the phone measures it: offsetTop/pageTop plain, height the same
+  // mutable slot innerHeight reads (the phone reports the visual viewport there), listeners recorded so a
+  // test can fire what the page registered. The defaults are the flush desktop shape -- offset 0, height
+  // the reported viewport -- so every page run computes a shortfall of 0 and the correction stands down.
+  const vvListeners: [string, (e: unknown) => void][] = [];
+  let vvHeight: number | { valueOf(): number } = { valueOf: () => viewportH };
+  const fakeVV = {
+    offsetTop: 0,
+    pageTop: 0,
+    get height() {
+      return vvHeight;
+    },
+    addEventListener(type: string, fn: (e: unknown) => void) {
+      vvListeners.push([type, fn]);
+    },
+  };
   let built = 0;
   const uploads: string[] = [];
   // Every frame the page put on the wire. Recorded rather than discarded so a test can assert a key chord
@@ -725,6 +757,12 @@ export function runPage(
     // renderer out), and a document with no doctype is exactly that. loomd serves a doctype, so the fake
     // carries what a real one would report -- otherwise every run of this rig prints its warning.
     compatMode: "CSS1Compat",
+    // THE LAYOUT VIEWPORT, which the walk corrector reads beside innerHeight (see documentElementH above).
+    documentElement: {
+      get clientHeight() {
+        return documentElementH;
+      },
+    },
     getElementById: (id: string) => nodes[id],
     // WHICH CONTROL HAS THE CARET. A browser blurs a control the moment it is disabled, so this is what a
     // page reads to know whether re-enabling one should put the caret back (see `El.focus` above).
@@ -1110,6 +1148,7 @@ export function runPage(
     "setTimeout",
     "frameElement",
     "parent",
+    "visualViewport",
     // THE MATH PATH PARSES KATEX'S OWN OUTPUT WITH ONE: the page really calls it, so a rig without it
     // would fail at the first formula for a reason that is not the page's fault.
     "DOMParser",
@@ -1152,6 +1191,7 @@ export function runPage(
       : setTimeout,
     opts.frame ? new El("iframe") : null,
     parentWin,
+    fakeVV,
     FakeDOMParser,
     {},
   ) as PageReads;
@@ -1181,6 +1221,13 @@ export function runPage(
     scrolls,
     scrollY: (y: number) => void (pageScrollY = y),
     innerHeight: (h: number) => void (viewportH = h),
+    dcm: (n: number) => void (documentElementH = n),
+    vvTop: (n: number) => void (fakeVV.offsetTop = n),
+    vvHeight: (n: number) => void (vvHeight = n),
+    vv: (type: string, e: unknown = {}) => {
+      for (const [t, fn] of vvListeners) if (t === type) fn(e);
+    },
+    vvKinds: () => [...new Set(vvListeners.map(([t]) => t))].sort(),
     body: doc.body,
     store,
     /** THE BYTES THE PAGE KEPT, by chip key (IndexedDB). A reload finds them when the caller shares `draft`. */

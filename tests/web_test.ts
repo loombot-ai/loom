@@ -2250,10 +2250,11 @@ Deno.test("the gap probe is gone: the parameter mounts nothing, and the bytes ca
     "the parameter is inert: the probe did its job and went",
   );
   assert(!SESSION_SRC.includes("composerprobe"), "the served bytes do not carry the probe");
-  // AND THE WALK PROBE (card t20261025-165753-864d, round two) KEEPS THE SAME TWO SENTENCES WITHOUT
-  // ITS OWN PARAMETER, and the old parameter does not arm it. The walk probe is ON THE CARD until the
-  // fix lands -- the test below pins what it mounts and renders behind ?walkprobe=1 -- and when that
-  // round takes the block out, THESE are the lines that grow its "the parameter is inert" sentence.
+  // AND THE WALK PROBE WENT WITH THE FIX (card t20261025-165753-864d): it measured the walk (rows
+  // #27/#153 healthy, #316/#317/#318 walking -- the shortfall dcm - (vvt + vvh) growing a line per
+  // delete) and the correction that the numbers bought took the block out in the same change. BOTH
+  // parameters are inert now, on the fake and in the bytes: no parameter mounts nothing, the old
+  // parameter arms nothing, and neither name is in the served script.
   assertEquals(
     off.body.children.filter((c) => c.id === "walkprobe").length,
     0,
@@ -2262,89 +2263,74 @@ Deno.test("the gap probe is gone: the parameter mounts nothing, and the bytes ca
   assertEquals(
     on.body.children.filter((c) => c.id === "walkprobe").length,
     0,
-    "the old parameter stays inert: it must not arm the new probe",
+    "the old parameter stays inert: it must not arm the walk probe either",
+  );
+  const walkOn = runPage({ here: "probe", search: "?walkprobe=1" });
+  assertEquals(
+    walkOn.body.children.filter((c) => c.id === "walkprobe").length,
+    0,
+    "the walk probe's parameter is inert: the probe did its job and went",
+  );
+  assert(!SESSION_SRC.includes("composerprobe"), "the served bytes do not carry the gap probe");
+  assert(!SESSION_SRC.includes("walkprobe"), "the served bytes do not carry the walk probe");
+});
+
+// **THE WALK SHORTFALL IS THE FLUSH CONDITION THE PHONE'S ROWS SHOW** (card t20261025-165753-864d).
+// The pure function, cut out of the rendered script the way wordStart is above: a page that computed
+// the shortfall any other way fails here before it fails on a phone. The rows are Xiaohu's -- flush
+// 679 == 336 + 343, then two walking rows a line short each -- and the negative row is the a7de-gap
+// side (the visual viewport panned past the layout bottom), which the correction must NOT touch.
+Deno.test("the walk shortfall is the flush condition the phone's rows show", () => {
+  const at = SESSION_SRC.indexOf("function walkShortfall(");
+  assert(at >= 0, "walkShortfall is gone from the page -- pick another way to pin the arithmetic");
+  const fn = SESSION_SRC.slice(at, SESSION_SRC.indexOf("\n}\n", at) + 2);
+  const walkShortfall = new Function(fn + "\nreturn walkShortfall;")() as (
+    dcm: number,
+    vvt: number,
+    vvh: number,
+  ) => number;
+  assertEquals(walkShortfall(679, 336, 343), 0, "row #27/#153: flush on the keyboard");
+  assertEquals(walkShortfall(679, 289, 342), 48, "row #317: one delete's walk");
+  assertEquals(walkShortfall(679, 265, 342), 72, "row #318: another line under the keyboard");
+  assertEquals(
+    walkShortfall(679, 400, 343),
+    -64,
+    "panned past the bottom: the a7de-gap side, not ours",
   );
 });
 
-Deno.test("the walk probe mounts behind ?walkprobe=1, one row per input and viewport event, and takes no page handler's seat", () => {
-  const on = runPage({ here: "probe", search: "?walkprobe=1" });
-  const panel = on.body.children.find((c) => c.id === "walkprobe");
-  assert(panel, "the probe mounts when the parameter is on the address");
+// **THE CORRECTION STANDS DOWN WITHOUT THE KEYS, AND NEVER SCROLLS** (card t20261025-165753-864d).
+// The fake cannot model keys-up -- innerHeight arrives as a valueOf object and keysAreUp() reads its
+// typeof, so the keys-up path is the CDP rig's (the library entry beside shrink_rig.ts drives dcm 679,
+// vvt 336->289, vvh 343->342 against the real bar). What the fake CAN prove is the gate's other face:
+// a shortfall that a desktop pinch-zoom produces just as well (vvt + vvh short of dcm, keys down)
+// moves NOTHING, and no driven path ever scrolls the page -- a correction that scrolled would fight
+// the caret-keep it is meant to outlive.
+Deno.test("the walk correction stands down without the keys, and never scrolls", () => {
+  const p = runPage({ here: "walk", barHeight: 88 });
+  const before = p.scrolls.length; // the load's own bottom-follow, if the boot made one
+  // THE CORRECTION IS REGISTERED ON THE VISUAL VIEWPORT, both kinds, beside the page's own listeners.
+  assertEquals(p.vvKinds(), ["resize", "scroll"], "the correction rides every vv event kind");
+  // The flush desktop shape first: shortfall 0, and the resting height records while the keys are down
+  // -- the same reason the phone's first reading is a keyboard-down one.
+  p.vv("scroll");
+  assertEquals(p.nodes.bar.style.bottom ?? "", "", "flush: the bar keeps its CSS seat");
+  assertEquals(p.nodes.log.style.paddingBottom, "112px", "and the band is the bar's own 88 + 24");
+  // A ZOOM-SHAPED SHORTFALL WITH THE KEYS DOWN: the same numbers the walk showed (dcm 679, vvt 289,
+  // vvh 342), produced the way a desktop produces them. Nothing moves, and nothing scrolls.
+  p.dcm(679);
+  p.vvTop(289);
+  p.vvHeight(342);
+  p.vv("scroll");
+  p.vv("resize");
   assertEquals(
-    on.body.children[on.body.children.length - 1],
-    panel,
-    "LAST in the body: this page decides paint by document order and allows no z-index",
+    p.nodes.bar.style.bottom ?? "",
+    "",
+    "no keys, no correction: the shortfall is not enough",
   );
-  // THE LEGEND NAMES EVERY READING, so a screenshot from the phone is readable without this file open.
-  const legend = panel.children[0].textContent ?? "";
-  for (
-    const name of [
-      "walkprobe",
-      "t20261025-165753-864d",
-      "vv.offsetTop",
-      "vv.height",
-      "vv.pageTop",
-      "documentElement.clientHeight",
-      "innerHeight",
-      "scrollY",
-      "docH",
-      "rect.top/bottom",
-      "caret",
-      "paddingBottom",
-      "composerform",
-    ]
-  ) {
-    assertStringIncludes(legend, name, "the legend names the reading " + name);
-  }
-  // THE ROWS: one per input event, counter first and NEVER reset, every reading the card names as
-  // textContent -- a number where the fake can give one, a dash where the API is missing. The fake has
-  // no visualViewport, no layout and no selection, so a probe that rendered nothing on a real phone
-  // dies here: the row exists, and carries its dashes beside the readings the fake CAN give.
-  const log = panel.children[1];
-  on.nodes.log.style.paddingBottom = "155px";
-  const fireInput = () => {
-    for (const [type, fn] of on.nodes.in.elListeners) {
-      if (type === "input") fn({});
-    }
-  };
-  fireInput();
-  fireInput();
-  assertEquals(log.children.length, 2, "one row per input event");
-  const first = log.children[0].textContent ?? "";
-  const second = log.children[1].textContent ?? "";
-  assert(first.startsWith("#1 input"), "the counter leads the row: " + first);
-  assert(second.startsWith("#2 input"), "and never resets across events: " + second);
-  for (
-    const reading of [
-      "vvt -",
-      "vvh -",
-      "ppt -",
-      "dcm -",
-      "ih 800",
-      // The fake's readings are real readings: it hands innerHeight 800 and scrollY 0 (value-of
-      // objects the probe coerces) and a body that is 0 tall until a test gives it scrollHeight; it
-      // has no visualViewport, no documentElement, no layout and no selection -- those are the dashes.
-      "sy 0",
-      "dh 0",
-      "bar -/-",
-      "car -/-",
-      "bnd 155",
-      "box -",
-    ]
-  ) {
-    assertStringIncludes(first, reading, "the row carries the reading or its dash");
-  }
-  // THE PAGE'S OWN HANDLER KEPT ITS SEAT: the probe registers, it does not replace.
-  assert(typeof on.nodes.in.oninput === "function", "edited is still the input handler");
-  assertEquals(
-    on.nodes.in.elListeners.filter(([t]) => t === "input").length,
-    1,
-    "the probe listens alongside, not instead",
-  );
-  // AND THE GATE IS THE PARAMETER, not a build flag or a hardcoded on: the bytes decide.
-  assertStringIncludes(SESSION_SRC, 'indexOf("walkprobe")');
+  assertEquals(p.nodes.log.style.paddingBottom, "112px", "the band did not move with it");
+  assertEquals(p.scrolls.length, before, "and no driven path ever scrolled the page");
 });
-
 Deno.test("a keyboard resize does not un-follow the bottom, and the band is written from the bar that wraps the form", () => {
   const p = runPage({ here: "gap", barHeight: 88, innerHeight: 844 });
   p.body.scrollHeight = 3000;
