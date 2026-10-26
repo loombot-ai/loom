@@ -99,20 +99,13 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // a debug page that exists so the one oracle (Xiaohu's phone, no soft keyboard in any rig here) can
   // screenshot the viewport and composer numbers. THE CEILING COMES BACK DOWN WHEN THE PROBE GOES: the card
   // records its removal, and a probe that outlives its card is a finding, not a tool.
-  // 106,000 -> 109,000 (2026-10-25, card t20261025-165753-864d, round two): the composer-walk probe
-  // behind ?walkprobe=1 is 2,583 bytes of release bytes -- a debug page that exists so the one oracle
-  // (Xiaohu's phone, no soft keyboard in any rig here) can screenshot the walk and the pan's direction
-  // during consecutive deletes with the keys up. THE CEILING COMES BACK DOWN WHEN THE PROBE GOES: the
-  // fix round removes the block and takes the parameter inert with it (the a62d4f8 rule), and this line
-  // returns to the row's level in the same commit.
-  //
-  // 109,000 -> 112,500 (2026-10-25, card t20261025-042734-8733): the notifications row - the toggle and
-  // its refresh, the subscribe flow (permission first, the machine's public key), the hand-over of a
-  // subscription over the session socket with its correlated answer, the quiet rule's visibility report
-  // (one beat every 10s while the page is visible, one on every change and every open), and the honest
-  // sentences. Measured 111,706; the row is the card's step 3, not a probe, so the ledger line stays.
+  // 109,000 -> 107,000 (2026-10-25, card t20261025-165753-864d, the fix round): the probe's 2,583
+  // bytes went with it (the a62d4f8 rule -- a debug page left in the bundle is a finding, not a tool),
+  // and what the phone's rows bought stayed: the walk correction beside keysAreUp() is 759 bytes of
+  // release bytes -- the idempotent raise of the composer back onto the keyboard's top edge on every
+  // visual-viewport event while the keys are up. 106,505 sits under this line; 106,000 would not.
   assert(
-    session.length < 115_000,
+    session.length < 107_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
