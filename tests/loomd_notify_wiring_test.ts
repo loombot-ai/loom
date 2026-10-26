@@ -1,0 +1,324 @@
+/**
+ * THE WIRING, AGAINST A REAL LOOMD (card t20261025-042734-8733, the card's step 2): a subscription
+ * handed over the SESSION SOCKET lands in the machine's own config; the machine's tick decides a
+ * turn finished, encrypts, signs, and pushes DIRECTLY to the subscription's endpoint - no relay, no
+ * account service, and the endpoint here is this test's own HTTP server; and a service that answers
+ * 410 has its subscription pruned from the config, so a dead phone is not pushed to forever.
+ *
+ * THE DECISION LAYER'S RULES ARE NOT RE-TESTED HERE - `loomd_notify_test.ts` drives them purely.
+ * What this file proves is the part a pure test cannot: the socket frame the page sends is read by
+ * THIS server, the config file is written where the card says, and the bytes that leave the machine
+ * decrypt to the decided format.
+ */
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import { join } from "@std/path";
+import { VIA_RELAY_HEADER } from "../loomd/auth.ts";
+import { Registry } from "../loomd/registry.ts";
+import { serveRegistry } from "../loomd/serve.ts";
+import { pushPathOf } from "../loomd/push.ts";
+import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { bytesToB64url, vapidPublicKey } from "../loomd/push_web.ts";
+import { AUTH, sessionCookie } from "./authed.ts";
+import { aBrowser, aVapidKey, decrypt } from "./fixtures/push_decrypt.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+
+const MARK = "boot-secret";
+const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
+
+/** A real loomd, with a relay link up, on a port nobody else has - the client-socket rig's shape. */
+async function withLoomd(
+  what: (base: string, reg: Registry, home: string) => Promise<void>,
+): Promise<void> {
+  const root = await scratchDir("notify_wiring_");
+  const home = join(root, "home");
+  await Deno.mkdir(home, { recursive: true });
+  // A `scripted:` PROVIDER NAMES A FILE, and its first turn CALLS A TOOL THAT TAKES REAL TIME: the
+  // tick observes the machine every 250ms, and a turn that starts and ends between two ticks is a
+  // transition nothing can see - the tick would only ever have seen `idle`. A `sleep 3` is a turn
+  // the tick catches mid-flight, the way every real provider turn is caught.
+  const script = join(root, "script.json");
+  await Deno.writeTextFile(
+    script,
+    JSON.stringify([{ tool: "repl_sh", args: { cmd: "sleep 3" } }, { final: "idle" }]),
+  );
+  const reg = new Registry({
+    home,
+    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    workdir: home,
+    sessionOptions: () => ({
+      workdir: "",
+      provider: "scripted:" + script,
+      task: "",
+      mode: "interactive",
+      maxContext: DEFAULT_MAX_CONTEXT,
+    }),
+  });
+  const server = serveRegistry(reg, 0, {
+    ...AUTH,
+    scope: home,
+    hostname: "127.0.0.1",
+    home,
+    relay: { isOn: () => true, start: () => Promise.resolve(), stop: () => {}, tunnelMark: MARK },
+  });
+  const base = "127.0.0.1:" + (server.addr as Deno.NetAddr).port;
+  try {
+    await what(base, reg, home);
+  } finally {
+    await server.shutdown();
+    await reg.closeAll();
+  }
+}
+
+/** The page's socket, opened the way a page opens one - down the link, with the door's mark. */
+function openConversation(base: string, id: string): Promise<WebSocket> {
+  const socket = new WebSocket("ws://" + base + "/a/" + encodeURIComponent(id) + "/ws", {
+    headers: RELAYED,
+  });
+  return new Promise((resolve, reject) => {
+    socket.onopen = () => resolve(socket);
+    socket.onerror = () => reject(new Error("the page's own socket was refused"));
+    setTimeout(() => reject(new Error("the page's own socket never opened")), 5000);
+  });
+}
+
+function nextFrame(socket: WebSocket, ms = 10_000): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no frame arrived within " + ms + "ms")), ms);
+    socket.addEventListener("message", (event) => {
+      clearTimeout(timer);
+      resolve(JSON.parse(String(event.data)));
+    }, { once: true });
+  });
+}
+
+/** A fetch that carries the session cookie, exactly as a browser's would. */
+async function call(
+  base: string,
+  home: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("cookie", await sessionCookie(home));
+  return fetch("http://" + base + path, { ...init, headers });
+}
+
+/** THE PUSH SERVICE, STANDING IN FOR APPLE: one endpoint, every request recorded, and the status
+ * the test tells it to answer - 201 while the phone lives, 410 the moment it is dead. */
+function aPushService(): Promise<{
+  url: string;
+  requests: { headers: Headers; body: Uint8Array }[];
+  status: () => number;
+  setStatus: (s: number) => void;
+  close: () => Promise<void>;
+}> {
+  const requests: { headers: Headers; body: Uint8Array }[] = [];
+  let answering = 201;
+  let server: Deno.HttpServer | undefined;
+  const ready = new Promise<{ url: string; close: () => Promise<void> }>((resolve) => {
+    server = Deno.serve({ hostname: "127.0.0.1", port: 0 }, async (req) => {
+      requests.push({
+        headers: req.headers,
+        body: new Uint8Array(await req.arrayBuffer()),
+      });
+      return new Response(null, { status: answering });
+    });
+    const addr = server.addr as Deno.NetAddr;
+    resolve({
+      url: "http://127.0.0.1:" + addr.port + "/push",
+      close: () => (server ? server.shutdown() : Promise.resolve()),
+    });
+  });
+  return ready.then(({ url, close }) => ({
+    url,
+    requests,
+    status: () => answering,
+    setStatus: (s: number) => {
+      answering = s;
+    },
+    close,
+  }));
+}
+
+Deno.test("a subscription handed over a socket lands in the machine's config, and a bad one is refused", async () => {
+  const push = await aPushService();
+  try {
+    await withLoomd(async (base, _reg, home) => {
+      // THE STATE BEFORE ANYTHING: off, and no public key to subscribe with.
+      const before = await (await call(base, home, "/apis/push")).json();
+      // ABSENT, NOT NULL, when there is no key: the field is the public half, and there is none yet.
+      assertEquals(before, { on: false });
+
+      // THE KEY, pasted once (write-only). After it, the machine can say who it signs as.
+      const vapid = await aVapidKey();
+      const jwk = { ...vapid.jwk, sub: "mailto:loom@example.com" };
+      const setKey = await call(base, home, "/apis/push/vapid", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jwk }),
+      });
+      assertEquals(setKey.status, 200, await setKey.text());
+      const keyed = await (await call(base, home, "/apis/push")).json();
+      assertEquals(keyed.on, false, "a key with no subscription is not pushing yet");
+      assertEquals(keyed.publicKey, vapidPublicKey(jwk));
+
+      // A SESSION, so this page holds a session socket.
+      const made = await call(base, home, "/apis/sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "the wiring test's session" }),
+      });
+      assertEquals(made.status, 200, await made.clone().text());
+      const { id } = await made.json() as { id: string };
+      const socket = await openConversation(base, id);
+
+      // THE HAND-OVER, and the machine answers on the socket - correlated by the request's id.
+      const browser = await aBrowser();
+      socket.send(JSON.stringify({
+        type: "notify-subscribe",
+        id: "r1",
+        subscription: {
+          endpoint: push.url,
+          expirationTime: null,
+          keys: browser.keys,
+          applicationServerKey: vapidPublicKey(jwk),
+        },
+      }));
+      const answer = await nextFrame(socket);
+      assertEquals(answer.type, "notify-saved");
+      assertEquals(answer.id, "r1");
+      assertEquals(answer.error, undefined);
+
+      // ON DISK, in the workdir's own file - the card's "the machine stores it in its own config".
+      const file = JSON.parse(await Deno.readTextFile(pushPathOf(home)));
+      assertEquals(file.subscriptions.length, 1);
+      assertEquals(file.subscriptions[0].endpoint, push.url);
+      const state = await (await call(base, home, "/apis/push")).json();
+      assertEquals(state.on, true);
+
+      // AND A SUBSCRIPTION MADE FOR ANOTHER KEY is refused with the sentence, not stored.
+      socket.send(JSON.stringify({
+        type: "notify-subscribe",
+        id: "r2",
+        subscription: {
+          endpoint: push.url + "2",
+          keys: browser.keys,
+          applicationServerKey: bytesToB64url(new Uint8Array(65).fill(7)),
+        },
+      }));
+      const refusal = await nextFrame(socket);
+      assertEquals(refusal.type, "notify-saved");
+      assertEquals(refusal.id, "r2");
+      assertStringIncludes(String(refusal.error), "different VAPID key");
+      assertEquals(
+        JSON.parse(await Deno.readTextFile(pushPathOf(home))).subscriptions.length,
+        1,
+        "a refused subscription was stored",
+      );
+      socket.close();
+    });
+  } finally {
+    await push.close();
+  }
+});
+
+Deno.test("a finished turn is pushed to the subscription, and a 410 prunes it", async () => {
+  const push = await aPushService();
+  // THE SERVICE'S ANSWER, from the first push on: the phone is gone. The test still records the
+  // request (so the format is judged), and the machine is told what a real dead subscription gets.
+  push.setStatus(410);
+  try {
+    await withLoomd(async (base, _reg, home) => {
+      const vapid = await aVapidKey();
+      const jwk = { ...vapid.jwk, sub: "mailto:loom@example.com" };
+      await call(base, home, "/apis/push/vapid", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jwk }),
+      });
+      const browser = await aBrowser();
+
+      // THE SESSION FIRST: its turn runs for three seconds, so the subscription below is in place
+      // while the machine is mid-turn, and the transition the tick decides is the one it WATCHED -
+      // running, then idle, then the grace, then the push.
+      const made = await call(base, home, "/apis/sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "the wiring test's turn" }),
+      });
+      assertEquals(made.status, 200, await made.clone().text());
+      const { id } = await made.json() as { id: string };
+      // THE NAME THE NOTIFICATION CARRIES is the row's - the session is named by its first request,
+      // the same derivation the panel reads - so the row, not the POST answer, is what the test
+      // holds the body up against.
+      const rows = await (await call(base, home, "/apis/sessions")).json();
+      const title = (rows as { id: string; title: string }[]).find((r) => r.id === id)?.title;
+
+      const socket = await openConversation(base, id);
+      socket.send(JSON.stringify({
+        type: "notify-subscribe",
+        id: "r1",
+        subscription: {
+          endpoint: push.url,
+          keys: browser.keys,
+          applicationServerKey: vapidPublicKey(jwk),
+        },
+      }));
+      const answer = await nextFrame(socket);
+      assertEquals(
+        answer.error,
+        undefined,
+        "the subscription was refused: " + JSON.stringify(answer),
+      );
+
+      // THE SECOND TURN, sent the way the page sends one, ends idle - a transition - and the grace
+      // (6.5s) runs out on a later tick. THE PUSH IS THE ASSERTION: the machine pushed DIRECTLY to
+      // this endpoint - no relay, no account service - encrypted, signed, and carrying the decided
+      // format and nothing else. The second message queues behind the turn still running; the
+      // transition the tick decides belongs to whichever turn the tick watched end.
+      socket.send(JSON.stringify({ type: "send", text: "the second turn, which notifies" }));
+      const deadline = Date.now() + 30_000;
+      while (push.requests.length === 0) {
+        if (Date.now() > deadline) {
+          throw new Error(
+            "no push arrived within 30s - the transition was never decided, or the push failed",
+          );
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      const req = push.requests[0];
+      assertEquals(req.headers.get("content-encoding"), "aes128gcm");
+      assertEquals(req.headers.get("content-type"), "application/octet-stream");
+      assertEquals(req.headers.get("ttl"), "86400");
+      assertStringIncludes(req.headers.get("authorization") ?? "", "vapid t=");
+      const opened = JSON.parse(new TextDecoder().decode(await decrypt(req.body, browser)));
+      assertEquals(opened.title, "loom");
+      assertEquals(opened.subtitle, Deno.hostname());
+      assertEquals(opened.body, title + " - a turn finished");
+      assertEquals(opened.tag, title);
+
+      // THE SERVICE SAYS THE PHONE IS GONE: this endpoint has answered every push 410, so the push
+      // above was both delivered to the test AND refused by the service - and the config stops
+      // holding a subscription the service has said is dead.
+      const prunedDeadline = Date.now() + 30_000;
+      for (;;) {
+        const file = JSON.parse(await Deno.readTextFile(pushPathOf(home)));
+        if (file.subscriptions.length === 0) break;
+        if (Date.now() > prunedDeadline) {
+          throw new Error(
+            "the subscription was never pruned: the config still holds " +
+              JSON.stringify(file.subscriptions),
+          );
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      const off = await (await call(base, home, "/apis/push")).json();
+      assertEquals(off, { on: false, publicKey: vapidPublicKey(jwk) });
+      socket.close();
+    });
+  } finally {
+    await push.close();
+  }
+});
+
+removeScratchAtEnd();

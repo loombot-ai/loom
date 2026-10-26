@@ -442,10 +442,13 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
     "the machine's sheet carries the devices and the daemon pair; the edge's carries neither",
   );
   assert(
-    machine < 6_000,
+    machine < 7_500,
     "the machine's sheet is in EVERY document at " + machine +
       " bytes (5,625 with the traces consent: model 2,887, the consent section 1,240, " +
-      "devices 1,100, the daemon pair 139, and the card's own 287)",
+      "devices 1,100, the daemon pair 139, and the card's own 287; RAISED 6,000 -> 7,500 on " +
+      "2026-10-25 for the notifications row - the toggle, the one honest sentence about iOS, and " +
+      "the phase's hand-over block, which is the machine's section and so on the machine's " +
+      "document alone)",
   );
   // THE CONSENT SECTION IS ON BOTH HOMES (card t20261022-t20261023-042640-be0c): it is a workdir's own
   // switch and a phone has to be able to reach it, so the edge's document carries it too - 1,240 bytes of
@@ -472,10 +475,61 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // 55,000 -> 56,000 THE SAME EVENING: the probe's settled reading (a 1200ms debounce logging the state
   // AFTER iOS stops animating) is the purchase - and it is TEMPORARY, like the probe it belongs to: both
   // come out when the gap is confirmed fixed. The ledger line stays so the return is also recorded.
+  // RAISED 56,000 -> 57,000 ON 2026-10-25, with the purchase named: the notifications row's code -
+  // the subscribe flow (permission first, the spike's lesson), the hand-over of a subscription over
+  // the session socket with its correlated answer, the write-only key POST, and the honest
+  // sentences. Measured 55,595; the row is product, not a probe, so the ledger line stays.
   assert(
-    served.length < 56_000,
+    served.length < 57_000,
     "the panel's served bundle is " + served.length +
-      " bytes (46,529 after row-push, of which the settings block was 1,217 and the traces " +
+      " bytes (51,800 at HEAD, of which the settings block was 1,217 and the traces " +
       "consent's own code 2,350): a third settings-sized block has arrived",
   );
+});
+
+Deno.test("the notifications row: the machine's document carries it, the edge's does not", () => {
+  // THE SECTION IS THE MACHINE'S (like the devices'): the machine stores the subscription and
+  // pushes, and the acts here are machine-level. The relay client's document carries none of it -
+  // which is the phase's honest shape, the real page's worker being a later step.
+  assert(MACHINE_SETTINGS_VIEW.includes('id="settingsnotify"'), "the machine sheet has no row");
+  assert(MACHINE_SETTINGS_VIEW.includes('id="notifybox"'), "the machine sheet has no toggle");
+  // A CONTROL WHOSE ANSWER IS NOT IN YET MUST NOT LOOK PRESSABLE (the devices' rule): the toggle
+  // ships disabled in the bytes, and the script enables it with the machine's answer.
+  assert(
+    MACHINE_SETTINGS_VIEW.includes('id="notifybox" disabled'),
+    "the toggle ships pressable with no state behind it",
+  );
+  assert(
+    MACHINE_SETTINGS_VIEW.includes('id="notifysetup"') &&
+      MACHINE_SETTINGS_VIEW.includes('id="notifyvapid"') &&
+      MACHINE_SETTINGS_VIEW.includes('id="notifysub"'),
+    "the hand-over block (the phase's bridge) is missing",
+  );
+  assert(
+    !SETTINGS_VIEW.includes("settingsnotify"),
+    "the edge's document carries the machine's notifications row",
+  );
+});
+
+Deno.test("the notifications row: the honest sentence and the socket frame are in the code", () => {
+  // THE ONE HONEST LINE ABOUT iOS, said when the API is missing (an uninstalled iOS has no
+  // Notifications API at all) - the install instruction is the product's own words for now.
+  assert(PANEL.includes("add this page to the Home Screen first"), "the honest line is gone");
+  // THE PERMISSION PROMPT IS THE FIRST THING THE PRESS DOES (the spike's page paid for this on a
+  // locked phone: iOS ignores a prompt that arrives after an await).
+  const honest = PANEL.indexOf('notifyHonest("add this page');
+  const prompt = PANEL.indexOf("Notification.requestPermission().then");
+  assert(honest !== -1 && prompt !== -1, "the enable flow is missing");
+  // AND THE SUBSCRIPTION HAPPENS INSIDE THE PERMISSION'S ANSWER, not beside it: the prompt is the
+  // first thing the press does, and the subscribe flow runs only once it is granted. (The spike's
+  // page pinned this by source order; this file pins it by CALL SITE, because the flow is a function
+  // of its own here and the bundler's order is not the runtime's.)
+  const granted = PANEL.indexOf("return notifySubscribe();", prompt);
+  assert(granted !== -1, "the subscribe flow does not wait for the permission's answer");
+  // THE SUBSCRIPTION IS HANDED OVER THE SESSION SOCKET (the card's step 2), and the machine answers
+  // on it - the frame names are the wire, so they are pinned here.
+  assert(PANEL.includes('"notify-subscribe"'), "the hand-over does not use the socket");
+  assert(PANEL.includes('"notify-off"'), "off is not the same channel as on");
+  // AND THE KEY IS WRITE-ONLY: the panel POSTs it and nothing reads it back.
+  assert(PANEL.includes("/apis/push/vapid"), "the key has no route in the panel");
 });

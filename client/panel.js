@@ -1304,6 +1304,15 @@ var sessionGo = null;
 export function setSessionGo(fn) {
   sessionGo = fn;
 }
+// THE NOTIFICATIONS ROW'S WAY TO THE MACHINE (card t20261025-042734-8733): the row lives in THIS file,
+// but the session socket is the conversation page's, so the send is LENT at load the way `sessionGo` is -
+// and with it the answers, which arrive on that socket as `notify-saved` frames the conversation page
+// dispatches. Null until the conversation module loads: a page without one has no socket to hand a
+// subscription over, and the row says so instead of sending into nothing.
+var notifySend = null;
+export function setNotifySend(fn) {
+  notifySend = fn;
+}
 /**
  * THE MENUS, AND THERE IS ONE OPEN AT A TIME -- ONE PLACE THAT SAYS SO (card t20261021-063446-f637).
  *
@@ -3464,6 +3473,7 @@ function settingsOpenNow() {
   // reaches it - down the tunnel, where `platform.send` already goes (card t20261022-t20261023-042640-be0c).
   if (consentWhenOpen) consentWhenOpen();
   if (devWhenOpen) devWhenOpen();
+  if (notifyWhenOpen) notifyWhenOpen();
 }
 // THE ADDRESS IS THE STATE, so closing is a move back to no fragment - and that leaves the browser's own
 // Back to reopen the view, which is the symmetry a fragment buys and a class cannot.
@@ -4100,6 +4110,248 @@ function consentLoad() {
   consentRefresh();
 }
 consentLoad();
+
+/* ════════════════════════════════════════════════════════════════════════════
+   THE NOTIFICATIONS ROW (card t20261025-042734-8733), in the machine's settings.
+
+   THE TOGGLE mirrors the machine's config (`GET /apis/push` - `on` is "a key to sign with and at
+   least one device listening", which is the whole of what the machine can do). Turning it ON runs the
+   subscribe/permission flow; turning it OFF sends `notify-off` over the session socket, the same
+   channel the subscription arrived on, and the machine drops them.
+
+   THE FLOW, AND THE ONE LESSON THE SPIKE'S PAGE PAID FOR: iOS ignores a permission prompt that
+   arrives after an await, so `Notification.requestPermission()` is the FIRST thing the press does -
+   nothing is awaited before it. Where the platform cannot subscribe (this phase: the real page has no
+   service worker yet; on an uninstalled iOS: no Notifications API at all), the row says the honest
+   sentence - the install instruction is the product's own words for now - and opens the hand-over
+   block, where a subscription made elsewhere (the push spike page, still installed) can be pasted and
+   is handed to the machine over the session socket. When the real page's worker lands, the same flow
+   subscribes with the machine's own public key (`notifyState.publicKey`) and the block is dead code.
+
+   THE KEY FIELD IS WRITE-ONLY, like the provider key: the machine answers whether it took the JWK,
+   and nothing echoes it back. It is needed once per machine, before the first subscription - a
+   subscription is only good for the key it was made with, and the machine refuses one that was made
+   for a different key rather than storing a phone it could never push to.
+   ════════════════════════════════════════════════════════════════════════════ */
+var notifyWhenOpen = null;
+var notifyState = null;
+var notifyBox = document.getElementById("notifybox");
+var notifySay = document.getElementById("notifysay");
+var notifyWarn = document.getElementById("notifywarn");
+var notifySetup = document.getElementById("notifysetup");
+var notifyMsg = document.getElementById("notifymsg");
+var notifyVapid = document.getElementById("notifyvapid");
+var notifyVapidBtn = document.getElementById("notifyvapidbtn");
+var notifySub = document.getElementById("notifysub");
+var notifySubBtn = document.getElementById("notifysubbtn");
+
+function notifyPaint(v) {
+  if (!v || typeof v !== "object") return;
+  var on = v.on === true;
+  if (notifyBox) {
+    notifyBox.checked = on;
+    notifyBox.disabled = false;
+  }
+  if (notifySay) {
+    notifySay.textContent = on
+      ? "notifications are ON: this machine pushes when a turn ends, when a turn has failed, or when an app's ask is waiting - and pushes nothing while a page is looking at the session."
+      : "notifications are OFF for this machine.";
+  }
+  // THE HAND-OVER BLOCK IS THE PHASE'S BRIDGE, shown while off and taken away when on: once the
+  // machine is pushing, the only control a person needs is the toggle.
+  if (notifySetup) notifySetup.hidden = on;
+}
+function notifyRefresh() {
+  authedFetch("/apis/push").then(function (res) {
+    if (res === null) return null;
+    return res.json();
+  }).then(function (v) {
+    if (v) {
+      notifyState = v;
+      notifyPaint(v);
+    }
+  }).catch(function () {
+    /* the served state stands */
+  });
+}
+notifyWhenOpen = notifyRefresh;
+
+/** The one honest sentence, where the state line goes: an install instruction is guidance, not an
+ * error, and a red line would read as something broken rather than as something to do first. */
+function notifyHonest(text) {
+  if (notifyBox) notifyBox.disabled = false;
+  if (notifySay) notifySay.textContent = text;
+  if (notifySetup) notifySetup.hidden = false;
+}
+function notifyFail(text) {
+  if (notifyBox) notifyBox.disabled = false;
+  if (notifyWarn) {
+    notifyWarn.hidden = false;
+    notifyWarn.textContent = text;
+  }
+}
+/** THE BYTES OF A BASE64URL KEY, as the spike's page mints them: `applicationServerKey` is a
+ * Uint8Array of the raw 65 bytes, and handing it the base64url STRING is accepted by some browsers
+ * and quietly refused by others. */
+function notifyDecode(text) {
+  var padded = text.replace(/-/g, "+").replace(/_/g, "/");
+  var raw = atob(padded + "=".repeat((4 - (padded.length % 4)) % 4));
+  var bytes = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+/** THE SUBSCRIBE FLOW, written for the page that WILL have a worker: permission first (done by the
+ * caller), then the registration, then the subscription with the machine's own public key. This
+ * phase the registration is not there, so the flow ends in the honest sentence and the hand-over
+ * block - and when the real page's worker lands, this is the code that starts working. */
+var NO_WORKER = "this page has no service worker yet - the real page's worker is a later step. " +
+  "The push spike page can subscribe: paste its subscription below.";
+function notifySubscribe() {
+  var st = notifyState || {};
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !st.publicKey) {
+    return notifyHonest(NO_WORKER);
+  }
+  return navigator.serviceWorker.getRegistration().then(function (reg) {
+    if (!reg) {
+      notifyHonest(NO_WORKER);
+      return undefined;
+    }
+    return reg.pushManager.getSubscription().then(function (existing) {
+      return existing || reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: notifyDecode(st.publicKey),
+      });
+    }).then(function (sub) {
+      notifyHand(JSON.stringify(sub));
+      return undefined;
+    });
+  }).catch(function (e) {
+    notifyFail("could not subscribe: " + (e && e.message ? e.message : e));
+  });
+}
+/** THE HAND-OVER: the subscription crosses the SESSION SOCKET, the channel the card prescribes, and
+ * the machine answers on it (`notify-saved`, correlated by the request's own id). No socket to send
+ * on (this page is not on a conversation) is said, not dropped. */
+function notifyHand(text) {
+  var sub;
+  try {
+    sub = JSON.parse(text);
+  } catch {
+    notifyFail("a subscription is JSON - this was not, so nothing was handed over");
+    return;
+  }
+  if (!notifySend) {
+    notifyFail("open a conversation first: the subscription is handed over a session's socket");
+    return;
+  }
+  if (notifyBox) notifyBox.disabled = true;
+  notifySend({ type: "notify-subscribe", subscription: sub }, function (answer) {
+    if (notifyBox) notifyBox.disabled = false;
+    if (answer && typeof answer.error === "string") {
+      notifyFail(answer.error);
+      return;
+    }
+    if (notifySub) notifySub.value = "";
+    notifyRefresh();
+  });
+}
+/** OFF, over the same channel the subscription arrived on. */
+function notifyOff() {
+  if (!notifySend) {
+    notifyFail("open a conversation first: the machine is told over a session's socket");
+    if (notifyBox) notifyBox.checked = true;
+    return;
+  }
+  if (notifyBox) notifyBox.disabled = true;
+  notifySend({ type: "notify-off" }, function (answer) {
+    if (notifyBox) notifyBox.disabled = false;
+    if (answer && typeof answer.error === "string") {
+      notifyFail(answer.error);
+      return;
+    }
+    notifyRefresh();
+  });
+}
+/** THE PRESS: ON runs the flow (permission first, always); OFF drops the subscriptions. */
+if (notifyBox) {
+  notifyBox.onchange = function () {
+    if (notifyWarn) notifyWarn.hidden = true;
+    if (notifyBox.checked === true) {
+      if (notifyBox) notifyBox.disabled = true;
+      // iOS IGNORES A PERMISSION PROMPT THAT ARRIVES AFTER AN AWAIT (the spike's lesson, paid for on
+      // a locked phone): the prompt is the first thing this press does, and everything else waits.
+      if (!("Notification" in window)) {
+        notifyHonest("add this page to the Home Screen first");
+        return;
+      }
+      Notification.requestPermission().then(function (permission) {
+        if (permission !== "granted") {
+          notifyFail("permission was not granted (" + permission + "), so nothing can be shown");
+          return undefined;
+        }
+        return notifySubscribe();
+      }).catch(function (e) {
+        notifyFail("could not ask for permission: " + (e && e.message ? e.message : e));
+      });
+    } else {
+      notifyOff();
+    }
+  };
+}
+/** THE KEY, once per machine, write-only. Taken before the first subscription: the machine refuses a
+ * subscription made for a key it does not hold, and the refusal says so. */
+if (notifyVapidBtn && notifyVapid) {
+  notifyVapidBtn.onclick = function () {
+    if (notifyWarn) notifyWarn.hidden = true;
+    var text = notifyVapid.value.trim();
+    if (!text) return;
+    var jwk;
+    try {
+      jwk = JSON.parse(text);
+    } catch {
+      notifyFail("the VAPID key is one line of JSON - the private JWK the keygen printed");
+      return;
+    }
+    notifyVapidBtn.disabled = true;
+    authedFetch("/apis/push/vapid", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jwk: jwk }),
+    }).then(function (res) {
+      if (res === null) return null;
+      return res.json();
+    }).then(function (got) {
+      notifyVapidBtn.disabled = false;
+      if (!got) return;
+      if (got.ok === true) {
+        notifyVapid.value = "";
+        if (notifyMsg) notifyMsg.textContent = "the machine will sign with this key.";
+        notifyRefresh();
+      } else {
+        notifyFail(typeof got.error === "string" ? got.error : "loomd refused that key");
+      }
+    }).catch(function () {
+      notifyVapidBtn.disabled = false;
+      notifyFail("loomd did not answer - the key is not set");
+    });
+  };
+}
+/** THE PASTE: a subscription made elsewhere (this phase, the push spike page), handed over the
+ * socket exactly as a real subscription would be. */
+if (notifySubBtn && notifySub) {
+  notifySubBtn.onclick = function () {
+    if (notifyWarn) notifyWarn.hidden = true;
+    var text = notifySub.value.trim();
+    if (text) notifyHand(text);
+  };
+}
+/** THE FIRST READ, on the device list's rule: while the sheet is showing. */
+function notifyLoad() {
+  var view = document.getElementById("settingsview");
+  if (!view || view.className.split(" ").indexOf("shut") >= 0) return;
+  notifyRefresh();
+}
+notifyLoad();
 
 /**
  * THE CHROME EVERY PAGE NEEDS -- and this is what makes PANEL_JS a whole LIST rather than half of one. The

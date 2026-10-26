@@ -607,9 +607,15 @@ Deno.test("web: Interrupt is in the ⋯ menu, live only mid-turn, and an interru
   assertEquals(page.sockets(), 2);
   page.openSocket();
   // THE WATCH ASK IS NOT ONE OF THESE. It rides every open by design (`client/conversation.js` `onOpen`,
-  // card t20261019-213042-a6d0) and it is the page's own business, not the queue's: what the slice below
-  // asserts is what a RECONNECT flushes, which is the typed message and never the interrupt.
-  const flushed = sent.map((s) => JSON.parse(s).type).filter((t) => t !== "watch").slice(1);
+  // card t20261019-213042-a6d0) and it is the page's own business, not the queue's - and so is the
+  // visibility report that rides with it since the notifications card (card t20261025-042734-8733:
+  // the machine's per-socket record of "being looked at" dies with the socket, so a reconnecting page
+  // says again whether it is visible). What the slice below asserts is what a RECONNECT flushes,
+  // which is the typed message and never the interrupt.
+  const flushed = sent.map((s) => JSON.parse(s).type).filter((t) =>
+    t !== "watch" && t !== "visible"
+  )
+    .slice(1);
   assertEquals(flushed, ["send"], "the message is delivered and the interrupt is not: " + flushed);
   assertEquals(interrupts(), 1, "no interrupt was replayed into the new session");
   // And it stays off until a frame from the NEW session says a turn is running. (The stale press above closed
@@ -1192,12 +1198,15 @@ Deno.test("web: a press on a CLOSED row asks the machine to start it once, and a
 Deno.test("web: the page asks its own socket to watch, once per open", () => {
   const page = runPage({ here: "api", workspaces: [], apps: [] });
   page.openSocket();
+  // AND, SINCE THE NOTIFICATIONS CARD, WHETHER IT IS BEING LOOKED AT (card t20261025-042734-8733):
+  // the machine's record of this socket's visibility dies with the socket, so the open says it
+  // again - the same socket, the same open, one extra frame no other reader has to know about.
   assertEquals(
     page.sent.map((s) => JSON.parse(s).type),
-    ["watch"],
-    "the ask, and nothing else, on the socket the page already had",
+    ["watch", "visible"],
+    "the ask and the report, on the socket the page already had",
   );
-  assertEquals(page.sockets(), 1, "and no second socket was built to carry it");
+  assertEquals(page.sockets(), 1, "and no second socket was built to carry them");
 });
 
 /**

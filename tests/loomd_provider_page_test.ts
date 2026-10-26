@@ -212,9 +212,13 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       !settings.body.includes("provpastemode") && !settings.body.includes('id="provkey"'),
       "the settings page has a field for a key VALUE in it again",
     );
-    assert(
-      !settings.body.includes('type="password"'),
-      "and no password field: there is nothing on this page to type a secret into",
+    // AND THE SHEET'S ONE SECRET FIELD IS THE NOTIFICATIONS KEY'S (card t20261025-042734-8733, a
+    // private JWK pasted once, write-only): the provider half of this page holds none - the key is a
+    // NAME, and the value lives in the environment of this process.
+    assertEquals(
+      settings.body.split('type="password"').length - 1,
+      1,
+      "the sheet's only password field is the notifications key's - a provider key VALUE has no field",
     );
     // **AND THE FORM IS A COLUMN OF FIELD ROWS, WHICH IS THE SCREENSHOT'S BUG** (Xiaohu, 2026-10-05: maxTokens
     // sat flush against the save/verify strip). #provform was a plain block inside a flex column, so the
@@ -448,7 +452,13 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
       assert(!page.body.includes(SECRET), "the served page carries the key");
       assertStringIncludes(page.body, '"set":true', "and it does say the key is set");
       assert(!page.body.includes('id="provkey"'), "the page has a key-VALUE box again");
-      assert(!page.body.includes('type="password"'), "the page has a password field at all");
+      // AND THE ONLY PASSWORD FIELD ON THE SHEET is the notifications key's (card t20261025-042734-8733),
+      // which is a different secret with its own write-only rule - not a provider key VALUE come back.
+      assertEquals(
+        page.body.split('type="password"').length - 1,
+        1,
+        "the sheet's one password field is not the notifications key's",
+      );
 
       // AND THE FILE KEEPS A NAME AND NOTHING ELSE, at 0600: the mode is a rule about this FILE rather than
       // about what happens to be in it today, and a config people attach to bug reports is the reason.
@@ -1016,8 +1026,8 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   );
   assertEquals(atHere.hops, [], "a settings address does not send itself to itself");
   await until(
-    "the three reads to land",
-    () => confirms.length === 3,
+    "the four reads to land",
+    () => confirms.length === 4,
     () => JSON.stringify(confirms),
     {
       timeoutMs: 5000,
@@ -1025,10 +1035,11 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   );
   assertEquals(
     [...confirms].sort(),
-    ["/apis/consent", "/apis/devices", "/apis/provider"],
-    "THREE READS AND NO MORE: the model, confirmed against the machine; the device list; and the traces " +
-      "consent, which is per workdir and so cannot be embedded. All three are in this document now and each is " +
-      "read once, when the sheet is asked for. Nothing polls, and no read repeats.",
+    ["/apis/consent", "/apis/devices", "/apis/provider", "/apis/push"],
+    "FOUR READS AND NO MORE: the model, confirmed against the machine; the device list; the traces " +
+      "consent, which is per workdir and so cannot be embedded; and the notifications state (card " +
+      "t20261025-042734-8733). All four are in this document now and each is read once, when the sheet is " +
+      "asked for. Nothing polls, and no read repeats.",
   );
 
   // AND A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE EITHER: no navigation, no confirm, and the list

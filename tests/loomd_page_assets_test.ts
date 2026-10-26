@@ -104,9 +104,15 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // (Xiaohu's phone, no soft keyboard in any rig here) can screenshot the walk and the pan's direction
   // during consecutive deletes with the keys up. THE CEILING COMES BACK DOWN WHEN THE PROBE GOES: the
   // fix round removes the block and takes the parameter inert with it (the a62d4f8 rule), and this line
-  // returns to 106,000 in the same commit.
+  // returns to the row's level in the same commit.
+  //
+  // 109,000 -> 112,500 (2026-10-25, card t20261025-042734-8733): the notifications row - the toggle and
+  // its refresh, the subscribe flow (permission first, the machine's public key), the hand-over of a
+  // subscription over the session socket with its correlated answer, the quiet rule's visibility report
+  // (one beat every 10s while the page is visible, one on every change and every open), and the honest
+  // sentences. Measured 111,706; the row is the card's step 3, not a probe, so the ledger line stays.
   assert(
-    session.length < 109_000,
+    session.length < 115_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

@@ -100,6 +100,15 @@ import { noteAdmit, noteRefuse, refusalCount } from "./admissions.ts";
 import { etagOf } from "./registered.ts";
 import { pastedInput, saveUpload, tooBig, uploadCap, uploadPath } from "./uploads.ts";
 import { sniffImage } from "../loom/repl/sendable.ts";
+// THE NOTIFICATIONS (card t20261025-042734-8733): the pure decision layer (`notify.ts` - the three
+// transitions that wake a person, the grace, the dedupe, the quiet rule, the format), the machine's own
+// push (`push.ts` - the workdir's config, the subscription check, the encrypted send and the prune),
+// and the two routes the settings row reads (`push_api.ts`). Mounted HERE because this file has the
+// tick, the session sockets and the guard: the machine decides every 250ms, a page hands over a
+// subscription on the socket it already holds, and the sheet's row reads its state over /apis.
+import { type Decision, formatNotification, NotifyDecider, QUIET_TTL_MS } from "./notify.ts";
+import { PushStore, pushTo } from "./push.ts";
+import { PUSH_PATH, PUSH_VAPID_PATH, pushApi } from "./push_api.ts";
 
 /** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
 
@@ -797,6 +806,86 @@ export function serveRegistry(
    * string: a removal cannot be described by a row, so the comparison has to be able to say "and this one
    * is not there any more" (`gone` below).
    */
+  /**
+   * THE MACHINE'S PUSH CONFIG, read once and kept in step (the DeviceRepo order: the file first,
+   * memory on success). Every mutation comes from a person - a subscription handed over a socket, a
+   * key pasted into the sheet, a service that said a subscription is gone - and the tick only reads.
+   * A config that will not parse is a REFUSAL at the moment it is read rather than a silent off.
+   */
+  const pushStore = PushStore.load(opts.scope);
+  /**
+   * THE EPISODES OF THE DECISION LAYER, one for the process: the tick feeds it observations, it
+   * answers with the notifications that are due. All of the rules live in `notify.ts`; this closure
+   * only reads the machine and fires what the layer decides.
+   */
+  const notifyDecider = new NotifyDecider();
+  /**
+   * THE LAST "I AM BEING LOOKED AT" each session socket reported, as a timestamp. The socket alone
+   * means "open", not "looking" (the card's words) - only a page that SAID it is visible within
+   * `QUIET_TTL_MS` keeps its session quiet, and a socket that closes loses its report with it.
+   */
+  const visibleUntil = new Map<WebSocket, number>();
+  /** Whether ANY page socket of this session reported itself visible within the TTL. */
+  const watched = (id: string, now: number): boolean => {
+    for (const [socket, sid] of sockets) {
+      if (sid === id && (visibleUntil.get(socket) ?? 0) > now - QUIET_TTL_MS) return true;
+    }
+    return false;
+  };
+  /**
+   * THE TICK'S NOTIFICATION HALF: observe every loaded session, let the decider decide, and push
+   * what it decided. THE PUSH IS FIRE-AND-FORGET on purpose - a slow push service must not stall the
+   * tick that drives every socket's frame - and its failures are one line each, because a phone that
+   * did not get a push has no way to say so; the log is the only place the attempt exists.
+   */
+  const notifyTick = (now: number): void => {
+    if (!pushStore.enabled) return;
+    const vapid = pushStore.config.vapid!;
+    const due: Decision[] = [];
+    for (const [id, sess] of registry.sessions) {
+      const agent = sess.agent;
+      const root = agent?.rollout.root;
+      due.push(...notifyDecider.step(id, {
+        status: agent ? root?.status ?? "idle" : "closed",
+        busy: agent?.busy ?? false,
+        stalled: registry.stalled(id) !== undefined,
+        askWaiting: registry.askWaiting(id),
+        watched: watched(id, now),
+      }, now));
+    }
+    // AND THE EPISODES OF SESSIONS THAT ARE GONE: an id is never reused, so an episode whose session
+    // was deleted can never fire or close by itself - dropped, or the map grows one entry forever.
+    for (const id of notifyDecider.ids) {
+      if (!registry.sessions.has(id)) notifyDecider.forget(id);
+    }
+    for (const d of due) {
+      // THE FORMAT IS THE PRIVACY LINE, applied where the text is built: a machine name, a session
+      // name and a state. Nothing read out of a transcript reaches the payload, ever.
+      const name = registry.row(d.session)?.title ?? d.session;
+      const payload = formatNotification(Deno.hostname(), name, d.state);
+      for (const sub of [...pushStore.subscriptions]) {
+        pushTo(sub, payload, vapid)
+          .then((answer) => {
+            if (answer.pruned) {
+              pushStore.prune(sub.endpoint);
+              console.error(
+                "[loomd] notify: pruned " + sub.endpoint + " (the service answered " +
+                  answer.status + ")",
+              );
+            } else if (!answer.ok) {
+              console.error("[loomd] notify: " + sub.endpoint + " answered " + answer.status);
+            }
+          })
+          .catch((e) =>
+            console.error(
+              "[loomd] notify: could not reach " + sub.endpoint + ": " +
+                (e instanceof Error ? e.message : String(e)),
+            )
+          );
+      }
+    }
+  };
+
   const clientSent = new Map<
     WebSocket,
     { sessions: Map<string, number>; model: string; apps?: string }
@@ -1102,6 +1191,9 @@ export function serveRegistry(
   const pushTimer = setInterval(() => {
     push();
     pushClients();
+    // AND THE NOTIFICATIONS' TICK, on the same clock for the same reason the sockets are polled: the
+    // transcript is the source of truth, and a decision made on anything else can disagree with it.
+    notifyTick(Date.now());
   }, 250);
 
   /**
@@ -1746,6 +1838,18 @@ export function serveRegistry(
     // loomd was started in. Nothing about the route changes on that path; what changes is who is asking.
     if (path === "/apis/consent") {
       const answered = await consentApi(req, opts.scope);
+      if (answered) return compressResponse(req, answered);
+    }
+
+    // **THE NOTIFICATIONS: what this machine would push, and the key it signs with** (card
+    // t20261025-042734-8733). `GET` is the state the settings row mirrors - `on`, and the public half
+    // a page subscribes with. `POST /vapid` is the private JWK, pasted once, WRITE-ONLY like the
+    // provider key: the answer says whether it was taken and nothing echoes it. THE SUBSCRIPTION IS
+    // NOT HERE - the card hands that over the session socket (`notify-subscribe` below), where the
+    // page already holds an authenticated channel. Behind the guard with the devices' routes, for the
+    // same reason: setting the key this machine signs with is not an act for a caller with no session.
+    if (path === PUSH_PATH || path === PUSH_VAPID_PATH) {
+      const answered = await pushApi(req, pushStore);
       if (answered) return compressResponse(req, answered);
     }
 
@@ -2493,6 +2597,10 @@ export function serveRegistry(
         // AND ITS CAPABILITY, which belongs to this socket the way all three do: a WebSocket is never reused,
         // so a set holding a closed one would only ever grow.
         inflate.delete(socket);
+        // AND ITS VISIBILITY REPORT, which is the quiet rule's input (card t20261025-042734-8733): a
+        // socket that is gone is not a person looking, and a report it left behind would keep the
+        // session quiet for nobody.
+        visibleUntil.delete(socket);
       };
       socket.onmessage = async (ev) => {
         try {
@@ -2594,6 +2702,39 @@ export function serveRegistry(
           } else if (msg.type === "interrupt") {
             session.interrupt();
             push();
+          } else if (msg.type === "visible") {
+            // **THE PAGE SAYS WHETHER IT IS BEING LOOKED AT** (card t20261025-042734-8733, the quiet
+            // rule). A NEW MESSAGE TYPE rather than a field on `watch`, for the reason `inflate` was a
+            // field and this is not: `watch` re-baselines the page's projection, and a visibility
+            // report is sent on every change and every beat - re-baselining under it could suppress a
+            // real change. An old loomd ignores a type it does not read, so a new page rolls out
+            // ahead of its machine; an old page never sends it, and absence means "not watching".
+            if (msg.value === true) visibleUntil.set(socket, Date.now());
+            else visibleUntil.delete(socket);
+          } else if (msg.type === "notify-subscribe") {
+            // **THE SUBSCRIPTION IS HANDED OVER THE SESSION SOCKET** (the card's step 2), and the
+            // machine stores it in its own config and pushes DIRECTLY - no relay, no account service
+            // in the path. The answer is correlated by the request's own `id`, the scheme `sent`
+            // uses, because the row needs to know it landed (or why not) without a second fetch.
+            const rid = typeof msg.id === "string" ? msg.id : undefined;
+            try {
+              pushStore.addSubscription(msg.subscription, Date.now());
+              socket.send(JSON.stringify({ type: "notify-saved", ...(rid ? { id: rid } : {}) }));
+            } catch (e) {
+              // A REFUSAL IS A SENTENCE: the key is missing, or the subscription was made for a
+              // different key. The row shows it; nothing is stored half-done.
+              socket.send(JSON.stringify({
+                type: "notify-saved",
+                ...(rid ? { id: rid } : {}),
+                error: e instanceof Error ? e.message : String(e),
+              }));
+            }
+          } else if (msg.type === "notify-off") {
+            // **OFF IS THE SAME CHANNEL AS ON**: the subscriptions are dropped from the config, the
+            // key stays (it is this machine's identity as a pusher, not a switch).
+            pushStore.clear();
+            const rid = typeof msg.id === "string" ? msg.id : undefined;
+            socket.send(JSON.stringify({ type: "notify-saved", ...(rid ? { id: rid } : {}) }));
           }
         } catch { /* a malformed frame is the client's problem, not the server's */ }
       };
