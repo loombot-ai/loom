@@ -1,6 +1,6 @@
 ---
 name: file-viewer
-description: "Read when someone asks to SEE or EDIT a file on screen in the loom web UI (\"show me <file>\", \"let me edit <file>\") rather than in the transcript — markdown rendered, code highlighted, a PDF, an image; text is editable and you hear when they save. A picture in your reply needs none of this: `![alt](path)`."
+description: "Read when someone asks to SEE or EDIT a file — or a FOLDER — on screen in the loom web UI (\"show me <file>\", \"let me edit <file>\") rather than in the transcript: markdown rendered, code highlighted, a PDF, an image, and a folder as its listing, click-through built in; text is editable and you hear when they save. A picture in your reply needs none of this: `![alt](path)`."
 ---
 
 # `viewer`: one tool, the file is on the page, and the human can edit it
@@ -9,11 +9,12 @@ description: "Read when someone asks to SEE or EDIT a file on screen in the loom
     await workers.viewer.show({ path: "loom/session.ts" })              // editable: the human sees Edit
     await workers.viewer.show({ path: "docs/plan.md", readonly: true }) // no Edit, saves refused
     await workers.viewer.show({ path: "main.tex", line: 40 })           // scrolled to line 40
+    await workers.viewer.show({ path: "docs" })                         // the FOLDER: its listing, click-through
 
-The tab is already there (loomd registered the page when the server started); `show` puts the file on it
-and REVEALS the panel, and the result line carries the URL. `show` again and the page swaps to that file;
-`stopWorker("viewer")` and the app is gone from the tab strip, because an app lives exactly as long as its
-MCP server (`tracking:apps-register-themselves`).
+The tab is already there (loomd registered the page when the server started); `show` puts the file — or the
+folder, as its listing — on it and REVEALS the panel, and the result line carries the URL. `show` again and
+the page swaps; `stopWorker("viewer")` and the app is gone from the tab strip, because an app lives exactly
+as long as its MCP server (`tracking:apps-register-themselves`).
 
 **For an IMAGE in your reply, skip the viewer**: `![alt](path)` is drawn full size in your lane of loomd's
 page, snapshotted as the reply lands. The viewer shows an image too, but it is for a file the human should
@@ -41,8 +42,8 @@ at). `#head1` is the first row and takes the whole line (`flex: 1 0 100%`); it h
 NAME, bold), `#path` (the dim path under it, one line cut at the LEFT — `direction: rtl`, the full path in
 its tooltip) and `#actions`, which in view mode holds exactly one thing: a native `<details>` whose
 `<summary>` is the menu button. `#path` is the span that GIVES WAY (`flex: 1 1 0`), so a long path can never
-push the button off the row. The menu holds **Back**, **Refresh**, **Edit** and **Close** — every one of
-them ALWAYS there, DISABLED when it cannot act (`paint` in `page/app.js`) — and the look of the panel is
+push the button off the row. The menu holds **Refresh**, **Edit** and **Close** — every one of them ALWAYS
+there, DISABLED when it cannot act (`paint` in `page/app.js`) — and the look of the panel is
 `shared/theme.ts`'s `.loom-menu`, not a page's own: ONE border on the panel, plain rows inside it, hover and
 focus as the affordance. `tests/app_icon_test.ts` pins it, exactly as it pins `.loom-icons`.
 
@@ -61,32 +62,34 @@ TOO**, which reverses the 2026-10-01 rule ("no Edit button is enough"): the Edit
 menu now, so its absence cannot be read off the header, and the `#noedit` line is what carries the reason in
 every case that has one.
 
-## The tree: two screens, and one click
+## The two view kinds: a file, or a folder (card t20261026-023551-35ae)
 
-`show` also draws a TREE, and the tree is a **SCREEN, not a sidebar**: on the 420px app frame a column
-beside the file left the file 172px of width (measured, the "before" run of the rig below), and a file needs
-the whole width. So exactly one of the two screens is up at a time — `body.screen-file` / `body.screen-tree`
-— and `Back` is the history between them.
+`show` takes a FILE **or a FOLDER**, and the page draws ONE of two views at a time — decided by the
+frame's own `kind`, with no screen stack and no tree screen (the tree, the `expand`/`children` protocol
+and the screen machinery went with this card, and the redesign DELETED more than it added):
 
-    show                     carries ONE LEVEL of THE FOLDER THE SHOWN FILE SITS IN, with that file MARKED
-                             ("where you are") and a `..` row when the folder is not `--root`
-    click a DIRECTORY        asks the app for THAT folder (`expand`, one level) and draws it IN
-    click a FILE             does the same thing `show` does, driven by the page (`open_path`)
-    Back                     pops one screen. The tree you return to is the one you left, folders open
-    Refresh / Edit / Close   act on the file on show; disabled when they cannot act
+    show a FILE              the file view as always, plus a BREADCRUMB: the folder it sits in, one click
+                             to that folder's listing (the "where am I" the tree screen used to say,
+                             said from where the reader already is)
+    show a FOLDER            the LISTING view: every entry with name, kind, size and date, FOLDERS FIRST
+                             and sorted, capped at `LIST_ENTRIES` (200) with a sentence that states the
+                             cap and the count left out — a huge directory degrades, it does not refuse
+    click a row              a file shows it; a folder opens its own listing; `..` goes up one — all ONE
+                             event (`open_path`), routed by the server's lookup
+    the `..` row            drawn by the server whenever the listing has a parent inside the workspace,
+                             and NEVER at the root: the root is the wall
+    Refresh / Edit / Close   act on what is on show; a folder re-lists on Refresh and offers no Edit
 
 **A FILE OPENED FROM THE PAGE REPLACES THE ONE THE AGENT SHOWED**, and it is not a turn: nobody is told, and
 the save notice for a file opened this way is the ordinary one — it went through the same `showAbs`, so it
-is in the `served` bookkeeping a save is checked against. The tree does not decide what is showable: it
-lists names and a click gets `files.ts`'s existing refusal sentence. The walk keeps its own bounds —
-`--root` (nothing outside the workspace), `node_modules` and dotfiles skipped, at most `TREE_ENTRIES` (200)
-per folder, and `TREE_DEPTH` (4) levels below the folder the tree started at — and a folder past one of them
-is a SENTENCE where its children would be, never an empty node. Deeper is one `show` away: a file further
-down starts the tree there.
+is in the `served` bookkeeping a save is checked against. A RULE 8 READ INCLUDES LISTINGS: the last listing
+is kept like a read (it IS one), so a reload repaints the folder the reader was in.
 
-**A CLICK IS NOT A NEW CAPABILITY.** The page sends a path it was GIVEN, and the server LOOKS IT UP in the
-nodes it drew (`files.ts` `renderedDir`, `renderedFile`) — no string a page sends is ever resolved into a
-path, exactly as with a save. So a page can name only what the agent already put in front of it.
+**A CLICK IS NOT A NEW CAPABILITY.** The page sends a path it was GIVEN, and the server LOOKS IT UP in what
+it rendered for the view in front of the person (`files.ts` `renderedNode`, rebuilt with every view by
+`renderRendered`) — no string a page sends is ever resolved into a path, exactly as with a save. So a page
+can name only what the app already put in front of it, and a path outside `--root` is never rendered at
+all: the root is the security boundary at draw time and again at lookup time.
 
 ## What you are told, and what to do about it
 
@@ -271,17 +274,18 @@ loomd's origin (and its cookie), and a CDN does not work offline. **To bump it:*
                      gone {}                         pagehide: this page is leaving; its dirty flag goes with it
                      open {href}                     a CLICK on a markdown link: the href as it was drawn, `#fragment`
                                                      included
-                     expand {path}                   a folder clicked in the tree: ONE level comes back as `children`,
-                                                     decided and read by the server (`viewer_mcp.ts` `expand`)
-                     open_path {path}                a file clicked in the tree: the same path a `show` takes,
-                                                     driven by the page — never resolved from a string it sent
+                     open_path {path}                a row clicked in the listing, its `..`, or the file view's
+                                                     breadcrumb: ONE event, the same path a `show` takes, driven
+                                                     by the page — looked up in what the server rendered, never
+                                                     resolved from a string it sent
                      (every frame also carries `page`, the page's own id, minted once per load)
     server -> page   show {kind, path, display, text, hash, html?, editable, noEdit, truncated, line, version}
+                                                     `kind: "listing"` is a FOLDER on show: entries (name, path,
+                                                     dir, bytes, mtime), `more`/`moreNote` past the cap, and a
+                                                     file's frame carries `dir`/`dirName` — the breadcrumb
                      saved {hash, bytes, lines, html?} | save_refused {conflict, reason} | goto {line} | error
                      goto_anchor {anchor, path}      scroll the rendering to that heading id — the ONE frame that goes
                                                      to the page that asked, not to every page (`openLink`)
-                     children {id, path, children, note}   the tree level `expand` asked for; `note` carries a
-                                                     refusal in the human's words
                      ack                             the app took the event and has nothing to say (`dirty`, `gone`)
                      player_left {app, reason}       the app ended — the answer to THIS page's own Close; a 404 to
                                                      anything else says the same thing (`unreachable`)
@@ -494,14 +498,15 @@ file used to name are GONE** — the directory had been deleted by 2026-10-15 an
 rig's README carries the traps: a `beforeunload` dialog stalls `Page.navigate`, every CDP call needs a
 deadline, and a page that connects AFTER a `show` draws a different header (`by: "ready"`, no status line).
 
-**AND THE SAME KIND OF RIG FOR THE TREE, which is the one thing a compiled page cannot show**
-(`tests/app_viewer_edit_test.ts` proves the frames and the DOM; only a browser proves that a CLICK lands on
-what a person sees). It is the same stand-in and the same server, and it does a REAL mouse click per step
-(`Input.dispatchMouseEvent` at the element's centre, after `elementFromPoint` says the pointer is over it):
-`show` a file three folders down → **the file screen, 396px of a 420px panel, the tree 0** (it was 172px
-for the file beside a 224px column) → open the menu (one panel, one border, four plain rows, all
-`0px none`) → Back → **the tree screen, 420px, headed `docs/deep`, `../` plus the level, `inner.md` in
-bold** → click `sub/` → its one level drawn in → click `deepest.md` → **`docs/deep/sub/deepest.md` on
-screen, by the page, with no turn** → Back → the tree for the NEW file's folder, `deepest.md` marked. Every
-step's JSON and PNG is written beside the rig; the numbers above are from the 2026-10-21 run, one object
-per step.
+**AND THE SAME KIND OF RIG FOR THE CLICK-THROUGH, which is the one thing a compiled page cannot show**
+(the chain tests in `tests/app_viewer_edit_test.ts` prove the frames, the DOM and the whole wire — page
+fetch → loomd route → real viewer subprocess → player socket — end to end; only a browser proves that a
+CLICK lands on what a person sees). The 2026-10-21 tree rig measured the two screens this design replaced
+(a 14rem column left the file 172px of a 420px panel, which is WHY the tree became a screen; the redesign
+replaced both with one full-width view at a time). Its click-per-step recipe
+(`Input.dispatchMouseEvent` at the element's centre, after `elementFromPoint` says the pointer is over
+it) is what to reuse when the next layout question needs a browser: `show` a file three folders down →
+the file view, crumb on → click the crumb → **the listing, 420px, headed `docs/deep/sub`, `../` first**
+→ click `deepest.md` → **`docs/deep/sub/deepest.md` on screen, by the page, with no turn** → click the
+crumb → the listing again → click `../` → **the listing of `docs/deep`**. Every step's JSON and PNG
+written beside the rig; the numbers above are from the 2026-10-21 run, one object per step.

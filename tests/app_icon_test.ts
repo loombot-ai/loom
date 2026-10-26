@@ -181,7 +181,9 @@ Deno.test("theme: the app menu's panel is defined HERE, once, and a page names i
   // board's row are the SAME chrome now (the card asks for "the same treatment" on both), each a native
   // disclosure in the theme's class with the theme's panel — and neither writes a look of its own.
   const ITEMS = {
-    "file-viewer": ["back", "refresh", "edit", "close"],
+    // (the Back row went with the tree screen — card t20261026-023551-35ae: the crumb and the ".." row
+    // are the upward paths, and one menu row fewer is one row fewer to read)
+    "file-viewer": ["refresh", "edit", "close"],
     "task-board": ["refresh", "close"],
   };
   for (const [name, items] of Object.entries(ITEMS)) {

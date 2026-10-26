@@ -285,92 +285,86 @@
       -webkit-user-select: all;
       overflow-wrap: anywhere;
     }
-    /* THE TREE IS A SCREEN, AND THE FILE IS ANOTHER ONE (t20261020-181818-5573). NOT a sidebar: on a narrow
-       panel -- the 420px app frame is the normal case, a phone in landscape is wider -- a 14rem column left
-       the file 172px, which is measured (the "before" run of the tree probe: `#view` 172px in a 420px
-       panel). So exactly ONE of the two is on screen, each takes the whole width, and BACK is the way from
-       one to the other. Which one is up is ONE class on the body (`screen-tree` / `screen-file`), because
-       everything else about both screens is already here. */
-    #split {
-      display: flex;
-      flex: 1;
-      min-height: 0;
-    }
-    /* THE TREE SCREEN: the workspace as the server drew it. It is OFF until a `show` draws one -- nothing has
-       rendered a tree before the first file arrives -- and it must not be reachable by Back when it is off
-       (app.js `canBack`). The names it shows are the server's, so this page needs no colour beyond the
-       theme's own; the SIZE is the reading size, because a list of names is read, not glanced at. */
-    #tree {
+    /* THE BREADCRUMB (card t20261026-023551-35ae): the folder the file on show sits in, ONE click to its
+       listing. OFF until a frame carries one — nothing has a folder before a show — and gone in edit
+       mode with the rest of the navigation (the menu is edit mode's whole header). */
+    #crumb {
       display: none;
-      flex: 1 1 auto;
-      min-width: 0;
-      overflow: auto;
-      padding: 0.6rem 0.9rem;
-      color: var(--dim2);
+      padding: 0.35rem 0.9rem;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg, Canvas);
+      color: var(--dim);
+      font: inherit;
       font-size: var(--fs-ui);
-      line-height: 1.7;
-    }
-    /* BOTH CONDITIONS, or the tree is a sidebar again: there has to BE a tree (`.on`, which is also what
-       Back is gated on) AND the tree screen has to be the one up. A tree that exists while the file is on
-       screen is a tree nobody can see — and measured before this line, it took 106px of a 420px panel away
-       from the file it was supposed to be out of the way of. */
-    body.screen-tree #tree.on {
-      display: block;
-    }
-
-    /* ONE SCREEN AT A TIME: the file is not in the layout at all while the tree is up, so a page never
-       pays for two layouts and a wide file is never squeezed by a column nobody asked to see. */
-    body.screen-file main {
-      display: block;
-    }
-
-    #tree ul {
-      margin: 0;
-      padding-left: 1rem;
-      list-style: none;
-    }
-    #tree > ul {
-      padding-left: 0;
-    }
-    /* A COLLAPSED NODE. Its children are in the DOM only once the server has answered for them, and this
-       is what keeps them out of sight until then. */
-    #tree li > ul {
-      display: none;
-    }
-    #tree li.open > ul {
-      display: block;
-    }
-    /* A ROW IS A HIT TARGET: a folder opens, a file is shown, and both are the same width of click. */
-    #tree li {
+      text-align: left;
       cursor: pointer;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    #tree li:hover {
+    #crumb.on {
+      display: block;
+    }
+    #crumb:hover {
       color: var(--fg);
     }
-    /* THE FILE ON SHOW, marked by the SERVER (`current` on the node): this is what makes the tree say
-       WHERE YOU ARE, which is the first thing it is for. `aria-current` is the same fact for a reader that
-       is not a pair of eyes. */
-    #tree li[data-current] {
-      color: var(--fg);
-      font-weight: 600;
+    body.editing #crumb {
+      display: none;
     }
-    /* THE ".." ROW, drawn by the server when the tree is not at the workspace root. */
-    #tree li[data-up] {
+
+    /* THE LISTING (the folder view): the entries where the file would be, one row each, the whole width.
+       The names are the server's, so this page needs no colour beyond the theme's own; the SIZE is the
+       reading size, because a list of names is read, not glanced at. OFF until a `show` of a folder draws
+       it — and never a column beside the file: what is on show is ONE thing, and it takes the whole width. */
+    #list {
+      display: none;
+    }
+    #list.on {
+      display: block;
+    }
+    #list #listdir {
+      margin: 0 0 0.4rem;
+      color: var(--dim2);
+      font-size: var(--fs-ui);
+    }
+    #list ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    /* A ROW IS A HIT TARGET: a folder opens its listing, a file is shown, and both are the same width of
+       click. The class is `row` and not bare `li`: a rendered markdown file has list items of its own, and
+       the click handler resolves a press with closest("li.row") so the two can never be confused. */
+    #list li.row {
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.9;
+    }
+    #list li.row:hover {
+      color: var(--fg);
+    }
+    /* THE ".." ROW, drawn by the server when the listing is not the root: the way out, dim like the path it is. */
+    #list li.row[data-up] {
       color: var(--dim);
     }
-    /* A FOLDER PAST ITS BOUND, or one the server refused, is a SENTENCE where its children would be. */
-    #tree .note {
-      margin: 0.2rem 0 0.2rem 1rem;
+    /* THE DIM HALF OF A ROW: the size and the date, after the name. */
+    #list .at {
+      color: var(--dim2);
+      font-size: 12px;
+      margin-left: 0.6rem;
+    }
+    /* A REFUSED WALK, or the cap's count: the server's own sentence where the rest of the entries would be. */
+    #list .note {
+      margin: 0.4rem 0 0;
       color: var(--notice);
       line-height: 1.35;
       white-space: normal;
       cursor: default;
     }
     main {
-      display: none;
       flex: 1 1 auto;
       min-width: 0;
       min-height: 0;
@@ -538,10 +532,7 @@
     }
     </style>
   </head>
-  <!-- THE FILE SCREEN IS WHERE A PAGE STARTS: `main { display: none }` and one class per screen means a body
-       with no class would draw NEITHER screen, and "Nothing shown yet" — the sentence this page opens with
-       before the agent shows anything — would be invisible. `draw` replaces it on the first frame. -->
-  <body class="screen-file">
+  <body>
     <header>
       <!--
         THE HEADER IS THE TITLE + THE PATH + ONE MENU BUTTON, and the facts are the row under it (card
@@ -567,10 +558,8 @@
                  them is here ALWAYS and is DISABLED when it cannot act, because inside a closed menu the
                  absence of an item cannot be the sentence it used to be. -->
             <div class="loom-menu-panel" role="menu">
-              <button type="button" id="back" role="menuitem"
-                title="Back to the tree">Back</button>
               <button type="button" id="refresh" role="menuitem"
-                title="Read this file from disk again">Refresh</button>
+                title="Read what is on show from disk again">Refresh</button>
               <button type="button" id="edit" role="menuitem"
                 title="Edit this file here">Edit</button>
               <button type="button" id="close" role="menuitem"
@@ -614,17 +603,21 @@
       built-in PDF viewer (Firefox renders it anyway). To read it, open this page in its own tab:
       <code id="hinturl"></code>
     </div>
-    <div id="split">
-      <section id="tree" aria-label="the workspace"></section>
-      <main>
-        <div id="view" class="empty">
-          Nothing shown yet — ask loom to show you a file (it calls <code>show({path})</code>).
-        </div>
-        <div id="editor"></div>
-        <iframe id="pdf" title="the PDF"></iframe>
-        <img id="img" alt="" />
-      </main>
-    </div>
+    <!-- THE BREADCRUMB (card t20261026-023551-35ae): the folder the file on show sits in, ONE click to its
+         listing. It is page chrome, OUTSIDE main, so a long file cannot scroll it away; OFF until a frame
+         carries one, and gone in edit mode with the rest of the navigation. -->
+    <button type="button" id="crumb"></button>
+    <main>
+      <div id="view" class="empty">
+        Nothing shown yet — ask loom to show you a file or a folder (it calls <code>show({path})</code>).
+      </div>
+      <div id="editor"></div>
+      <!-- THE LISTING (the folder view): rebuilt whole on every frame that carries one, the way the file
+           view is — head, rows, and the server's own sentences where entries are missing. -->
+      <section id="list" aria-label="the folder"></section>
+      <iframe id="pdf" title="the PDF"></iframe>
+      <img id="img" alt="" />
+    </main>
     <script src="app.js" type="module"></script>
   </body>
 </html>
