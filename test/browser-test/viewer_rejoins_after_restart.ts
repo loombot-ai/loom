@@ -23,16 +23,31 @@
  * and pushes, a reaping, and a FRESH INSTANCE that starts again at zero.
  *
  * THE CLAIMS, in the order they are made:
- *   1. the app is open and drawing a listing;
- *   2. `show(file)` while the FIRST instance is alive draws the file (the mechanism works at all);
- *   3. the app is reaped: the panel folds, and the frame's document is gone (`__stamp` is null);
- *   4. A FRESH INSTANCE registers — the SAME bytes, so the same etag, and `version` from 1 again — and
- *      then shows the same file: THE FRAME COMES BACK BY ITSELF, drawing that file, with NO page reload
- *      and NO manual refresh;
- *   5. it costs ONE re-read: the frame asks `ready` once in the rejoin (a page that re-read per push
- *      would be a request per announcement — the number is what makes "one" a fact rather than a hope);
- *   6. and the document that draws it is a NEW document (`__stamp` moved): the pool does not put a dead
- *      app's document back on screen.
+ *   1. the viewer is open in a frame and drawing its listing;
+ *   2. show(file) on the FIRST instance draws it — the mechanism works at all;
+ *   3. the reaped app takes its frame with it: the panel folds, and no document is left open;
+ *   4. a fresh instance registering and showing a file brings the frame back BY ITSELF;
+ *   5. and that rejoin costs ONE read;
+ *   6. on a NEW document — the pool does not put a dead instance's document back on screen;
+ *   7. A RESTART THE PAGE NEVER SAW (its socket was down) leaves the frame drawing the dead instance's
+ *      file: the new life counts from zero, so its pushes carry numbers this page has already handled;
+ *   8. ONE read when the page is looked at again draws what the new instance shows, with no reload;
+ *   9. and that costs exactly one read;
+ *  10. on the document that was already open — nothing reloaded the frame by hand;
+ *  11. **THE BLANK** (Xiaohu's evidence: "there was NOTHING, not even the navigation bar"): a frame left
+ *      holding an ERROR BODY is on screen with no app page in it — no header, no menu, no listener, and
+ *      no identity the strip could compare;
+ *  12. and it comes back by itself when the app registers: a frame with no app document is RE-POINTED at
+ *      the address the strip carries now, which is one re-read and no manual refresh;
+ *  13. and the panel was never reloaded to get there.
+ *
+ * WHAT IT IS FOR, in one sentence: **a frame must never persist on a bad document.** The fix this rig
+ * pins is `client/conversation.js`'s: `frameIsHome` asks the document whether it is an app page at all
+ * (the page contract sets `window.loomApp` in every page loomd serves), and the two announcements a panel
+ * gets — the strip, and a push — re-point a frame that fails that question at `?v=&e=`. It is also why
+ * the phone's dead taps were never a WebKit question: a frame sitting on an error body has no live handler
+ * of any kind, so nothing a person pressed could work. Measured on Xiaohu's phone: after the frame reloaded
+ * cleanly, both symptoms were gone.
  *
  *     deno run -A test/browser-test/viewer_rejoins_after_restart.ts [--evidence <dir>]
  *
@@ -346,23 +361,6 @@ try {
     );
 
   // A STAMP PER DOCUMENT: the app's page is served with one baked in, so "a new document" is readable.
-  const serveStamp = () =>
-    `window.__stamp = "doc-" + Date.now().toString(36) + "-" +
-    Math.random().toString(36).slice(2, 6);`;
-
-  /** PRESSING THE APP'S TAB, the way a person does: the panel's own row, and its click handler. */
-  const pressTab = () =>
-    evaluate<boolean>(
-      chrome,
-      `(() => {
-      const row = Array.from(document.querySelectorAll("#tabs a")).find((a) =>
-        (a.getAttribute("href") || "").indexOf("viewer") >= 0);
-      if (!row) return false;
-      row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-      return true;
-    })()`,
-    );
-
   await navigate(chrome, origin + "/a/demo");
   await until(chrome, `document.querySelectorAll("#tabs a").length > 0`, { timeoutMs: 8000 });
   await evaluate(
@@ -476,7 +474,7 @@ try {
   // keeps drawing the dead instance's file until somebody reloads.
   const beforeFast =
     (await (await fetch(origin + "/rig/state")).json() as { asks: unknown[] }).asks.length;
-  const away = await evaluate<{ frame: string | null; hidden: boolean }>(
+  await evaluate<{ frame: string | null; hidden: boolean }>(
     chrome,
     `(() => {
     // THE PHONE GOES IN A POCKET. The APP's document is the one whose gate reads the state — a frame in a
@@ -641,7 +639,6 @@ try {
   await sleep(800);
   const after = await probe();
   const s12 = await screen(chrome);
-  console.log("PROBE12 " + JSON.stringify(after) + " title=" + (s12.drawn && s12.drawn.title));
   check(
     "12. and it comes BACK by itself when the app registers — a frame with no document is re-pointed",
     {

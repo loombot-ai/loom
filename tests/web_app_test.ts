@@ -175,9 +175,17 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
     tab.onclick!({ preventDefault: () => {} });
     await new Promise((r) => setTimeout(r, 0));
   };
-  /** WHERE THE FRAME IS, as its own window answers: the app's URL, or anywhere else. */
-  const frameAt = (pathname: string) => {
-    frame()!.contentWindow = { location: { pathname } } as unknown;
+  /**
+   * WHERE THE FRAME IS, as its own window answers: the app's URL, or anywhere else. AN APP PAGE CARRIES THE
+   * PAGE CONTRACT (`loomd/routes.ts` appPageSnippet defines `window.loomApp`), which is how the panel tells
+   * a page it pointed at an app from an error body served in its place (card t20261027-145404-6a9e) — so a
+   * fake that models "the frame IS the app" has to carry the mark, exactly as the served page does.
+   */
+  const frameAt = (pathname: string, built?: string) => {
+    frame()!.contentWindow = {
+      location: { pathname },
+      loomApp: built === undefined ? {} : { built: built },
+    } as unknown;
   };
   await click();
   // ONE FRAME PER OPEN APP: the pool built it on this first open, named for the display it is.
@@ -274,6 +282,96 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
     frame()!.srcWrites.length,
     5,
     "and unfolding a frame that stayed home loads nothing",
+  );
+});
+
+/**
+ * **A FRAME MUST NEVER PERSIST ON A BAD DOCUMENT** (card t20261027-145404-6a9e). Xiaohu's phone: the app
+ * panel was blank — "there was NOTHING, not even the navigation bar" — and the viewer's header and menu are
+ * markup INSIDE its own document, so what he was looking at was a frame holding a body that was not the app's
+ * page (a 404/502 served AT THE APP'S ADDRESS, or a blank). That document has no listener, so the
+ * announcement meant for it — a postMessage — reached nothing, and the strip could not compare its way out
+ * either: its identity is the app's BYTES, which had not changed. So the panel asks the document what it is
+ * (`frameIsHome` -> the page contract's `window.loomApp`), and a frame that fails the question is pointed at
+ * the app's address again.
+ *
+ * MEASURED HERE: the announcement repairs the frame ONCE, and a second announcement does not storm (a page
+ * without the contract — an old cached one — would otherwise be reloaded by every push).
+ */
+/**
+ * **WHAT A FRAME DISPLAYS MUST BE THE BYTES ITS TAG NAMES** (card t20261027-145404-6a9e). Equal bytes give an
+ * equal tag across a restart, so the strip's reload rule — the one that re-points a frame when the app's
+ * bytes MOVE — fires and finds nothing to do while the document in the frame is an older page: a page from
+ * before the handlers a person is pressing. The record's `etag` is born from the strip and says what the APP
+ * is, not what this frame LOADED, so the two books only disagree where nobody was looking. The page reports
+ * the tag it was built from (`loomApp.built`, spliced by loomd, `appPageSnippet(tag)`), and the panel asks
+ * the DOCUMENT.
+ */
+Deno.test("web: a frame whose document was built from OTHER bytes is re-pointed, tag or no tag (6a9e)", async () => {
+  const page = runPage({
+    apps: [{ name: "tally", player: true, viewers: 1, version: 3, etag: '"tag-b"' }],
+  });
+  await settled();
+  const frame = () => frameOf({ nodes: page.nodes }, "tally")!;
+  page.nodes.tabs.children[0].onclick!({ preventDefault: () => {} });
+  await new Promise((r) => setTimeout(r, 0));
+  const wrote = frame().srcWrites.length;
+  // THE BABEL FISH: the strip says `tag-b`, the record says `tag-b`, and the DOCUMENT says it is `tag-a`.
+  frame().contentWindow = {
+    location: { pathname: "/a/x/app/tally/" },
+    loomApp: { built: '"tag-a"' },
+    postMessage: () => {},
+  } as unknown;
+  page.deliver({ event: "app", app: "tally", rev: 4 });
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(
+    frame().srcWrites.length,
+    wrote + 1,
+    "the frame is re-pointed at the tag the strip names, because its document is not those bytes",
+  );
+  // AND A DOCUMENT THAT IS THOSE BYTES COSTS NOTHING: no reload for a frame that is already right.
+  frame().contentWindow = {
+    location: { pathname: "/a/x/app/tally/" },
+    loomApp: { built: '"tag-b"' },
+    postMessage: () => {},
+  } as unknown;
+  page.deliver({ event: "app", app: "tally", rev: 5 });
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(
+    frame().srcWrites.length,
+    wrote + 1,
+    "a frame that IS the app's bytes is left alone",
+  );
+});
+Deno.test("web: a frame holding something that is not the app's page is re-pointed by the next announcement", async () => {
+  const page = runPage({ apps: [{ name: "tally", player: true, viewers: 1 }] });
+  await settled(); // the strip is drawn by a poll, so a tab exists only once that read has landed
+  const frame = () => frameOf({ nodes: page.nodes }, "tally")!;
+  const tab = page.nodes.tabs.children[0];
+  assert(tab, "the read at load drew a tab");
+  tab.onclick!({ preventDefault: () => {} });
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(
+    frame().srcWrites,
+    ["/a/x/app/tally/"],
+    "the first open points the frame at the app",
+  );
+  // THE DOCUMENT GOES BAD: an error body at the app's OWN address — the whole of what a person saw.
+  frame().contentWindow = { location: { pathname: "/a/x/app/tally/" } } as unknown;
+  page.deliver({ event: "app", app: "tally", rev: 2 });
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(
+    frame().srcWrites.slice(1),
+    ["/a/x/app/tally/?v=0"],
+    "the announcement re-points it at the app's own address, and not at the error body",
+  );
+  // AND ONE REPAIR PER IDENTITY, NOT A STORM: the same address is not tried twice.
+  page.deliver({ event: "app", app: "tally", rev: 3 });
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(
+    frame().srcWrites.length,
+    2,
+    "a page that is not the app is repaired once, never in a loop",
   );
 });
 

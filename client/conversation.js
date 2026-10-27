@@ -208,7 +208,7 @@ function drawTabs(apps) {
   framePool.forEach(function (rec) {
     if (rec.session !== HERE) return;
     if (!live[rec.name]) return;
-    if (!frameIsHome(rec)) pointFrame(rec, "?v=" + (rec.version || 0));
+    if (!frameIsHome(rec)) repairFrame(rec);
   });
   // THE REVEAL: an app that pushed with the reveal flag set is MOUNTED here, whether or not this browser
   // ever clicked its tab. "The human asked to see this" is something only the APP knows -- loomd cannot
@@ -489,6 +489,21 @@ function pointFrame(rec, query) {
   });
 }
 
+// A FRAME THAT HAS NO APP DOCUMENT IS POINTED AT ITS APP AGAIN -- and ONCE PER IDENTITY, which is what
+// keeps a repair from becoming a reload loop (card t20261027-145404-6a9e). A document that is an error
+// body, a blank, or a page that never finished loading cannot be told anything, so the only way back is a
+// fresh document; but a page that is simply an OLD one (no page contract in it, so no `window.loomApp`)
+// would be re-pointed by every announcement and never settle. So: the address we would send it to is
+// remembered, and the same address is tried once. A new registration moves the version or the tag, and
+// that is a new address and one more try -- never a storm.
+function repairFrame(rec) {
+  var query = "?v=" + (rec.version || 0) +
+    (rec.etag ? "&e=" + String(rec.etag).replace(/"/g, "") : "");
+  if (rec.repaired === query) return;
+  rec.repaired = query;
+  pointFrame(rec, query);
+}
+
 // THE DISPLAY SWAP, and the whole of what a switch does now: hide every frame, show this one. Nothing is
 // re-pointed, so nothing reloads and nothing refetches -- and the frame that appears is exactly the
 // document the person left, kept current by the loom/app-changed posts it kept receiving while hidden.
@@ -562,7 +577,21 @@ function frameIsHome(rec) {
     // (`loomd/routes.ts` appPageSnippet), and its first line defines `window.loomApp`; an error body
     // defines nothing. So the absence of that one mark is the honest answer to "is there a document here",
     // and it is the same question the walked-off case asks.
-    return !!w.loomApp;
+    if (!w.loomApp) return false;
+    // **AND IT HAS TO BE THE BYTES THAT TAG NAMES** (card t20261027-145404-6a9e). The record's `etag` is
+    // born from the strip — it says what the APP is, not what this frame actually loaded — so a browser
+    // holding an older document for the same address makes the two books disagree, and nothing else could
+    // see it: equal bytes give an equal tag, so the strip's reload rule fires and finds nothing to do,
+    // while the document in the frame is a page from before the handlers a person is pressing. The page
+    // reports the tag it was built from (`loomApp.built`, spliced by loomd), so the question is asked of
+    // the DOCUMENT. Absent on either side is an older loomd, or a page served before this existed, and then
+    // the marker above is the whole answer -- the panel does not invent a mismatch it cannot prove.
+    if (
+      typeof w.loomApp.built === "string" && w.loomApp.built !== "" && typeof rec.etag === "string"
+    ) {
+      return w.loomApp.built === rec.etag;
+    }
+    return true;
   } catch {
     // CROSS-ORIGIN, WHICH IS ITSELF THE ANSWER.
     return false;
@@ -832,6 +861,16 @@ addEventListener("message", (e) => {
     }
     return;
   }
+  // **A FRAME ASKING FOR THE SESSION TO BE RENEWED** (card t20261027-145404-6a9e). An app page's POST comes
+  // back 401 once the session cookie's absolute life has run out, and the renewal is THIS page's: the
+  // device exchange is one copy (`client/device.js`, behind `platform.renew()`), and an app page cannot
+  // reach it. The frame asks, this page renews, and the answer goes to the frame that asked. ONE EXCHANGE
+  // FOR THE WHOLE BURST -- `platform.renew()` is already single-flight, so six frames meeting the same
+  // expiry mint one session, not six.
+  if (d && d.type === "loom/app-renew") {
+    renewForFrame(e.source, d.id);
+    return;
+  }
   if (!d || d.type !== "loom/panel-dismiss") return;
   // AND IT SHUTS WHICHEVER MENU IS OPEN, not only this one (card t20261021-063446-f637). The press landed in
   // the app's own document, so no click of ours ever fires -- a menu over the panel stayed open on the one
@@ -840,6 +879,25 @@ addEventListener("message", (e) => {
   // there is deliberately no second one.
   shutMenu();
 });
+/**
+ * RENEW THIS PAGE'S SESSION FOR A FRAME THAT HAS JUST BEEN REFUSED, and tell it what happened.
+ *
+ * NOTHING NAVIGATES HERE. The panel's own read answers a 401 with `authedFetch`, which LEAVES for the door
+ * when the renewal fails (`it cannot get the session back`) — right for a read this page needs, wrong for a
+ * frame's request: navigating away would take the whole panel, and the app with it, out from under a person
+ * because one press was refused. So a failed renewal is a FALSE ANSWER and the frame says its own sentence.
+ */
+async function renewForFrame(win, id) {
+  if (!win) return;
+  var ok = false;
+  try {
+    var back = await platform.renew();
+    ok = !!(back && back.ok);
+  } catch { /* no renewal, and the frame is told so */ }
+  try {
+    win.postMessage({ type: "loom/app-renewed", id: id, ok: ok }, location.origin);
+  } catch { /* a frame that went away is nobody to answer */ }
+}
 // AND THE PLACEMENT FOLLOWS THE BUTTON while it is open: a resize (or a phone rotating) moves the row's right
 // edge, and a menu left at the old coordinates would sit away from its own button.
 addEventListener("resize", () => {
@@ -1244,10 +1302,7 @@ function frameText(data) {
     // frame is pointed at its app's CURRENT address instead — the version and the tag it is owed — and that
     // document paints from its kept read (page contract, rule 8) and asks its app once.
     if (!frameIsHome(fwd)) {
-      pointFrame(
-        fwd,
-        "?v=" + (fwd.version || 0) + (fwd.etag ? "&e=" + String(fwd.etag).replace(/"/g, "") : ""),
-      );
+      repairFrame(fwd);
       return;
     }
     var win = fwd.el.contentWindow;
