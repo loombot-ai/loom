@@ -2,7 +2,29 @@
 
 ## Unreleased
 
-- **An app closes with loomd: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).
+- **The upload answered the guard's 401 instead of renewing, so a stale session was a picture that never
+  landed** (card `t20261027-042210-28cd`). Xiaohu's screenshots failed with "did not get a readable answer
+  from the machine -- press send again (why=upload-answer)" and `<run>/uploads/` stayed empty. MEASURED on a
+  loomd started for the purpose: `POST /a/<id>/upload` with a live session cookie answers `200` with the
+  chip and stages the file, and the same POST with a cookie that names a session the machine no longer has
+  answers `401 text/plain` ("Open /pairing in a browser and type the six-digit code loomd printed in its
+  terminal") and stages nothing. The state is ordinary: `SESSION_TTL_MS` is fifteen minutes and ABSOLUTE
+  (`sessions.ts` `verify` never extends it) and the session table is in memory, so every loomd restart puts
+  every open page in it; on a phone that has been away, the press after unlocking is the first request out.
+  The EDGE was measured too and is not the branch: the same POST down a real tunnel (a real relay worker and
+  a client lease, the route `relay/peer/dev_check.ts` drives) answers `200` — `/s/<id>/upload` is a
+  plain-text 404 the page never sends, and a body past the door's 8 MiB cap is a stream RESET
+  (`why=upload-link`). The upload was the ONE request that went out through `platform.machineFetch` instead
+  of the page's own rule (`panel.js` `authedFetch`: a 401 is a session that has run out, renew and ask once
+  more — the guard runs ahead of every route, so a second ask is not a replay); it now does (`uploadFetch`),
+  and a renewal that cannot happen does not navigate away mid-send, it hands the 401 back. AND THE ANSWER IS
+  READ AS TEXT BEFORE IT IS PARSED (`unreadableAnswer`): a non-JSON answer used to be discarded whole, which
+  is how the machine's own sentence came out as "no readable answer". Pinned against the real page in
+  `tests/web_status_test.ts`: with a device key the 401 becomes `challenge`+`session` and a second POST whose
+  chip rides the frame; without one the composer quotes `401 unauthorized` and `(HTTP 401)`. Mutant:
+  `uploadFetch` returning the 401 instead of re-asking turns the test red.
+
+- **An app closes with loomd: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).- **An app closes with loomd: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).
   Xiaohu's ruling reverses app-revive - 'loomd重启就mcp就没了，app也消失': a loomd restart takes the
   registration, the tab and the panel with it, so the process f6b7's re-registration ladder kept alive
   was re-mounting a page on a strip nobody can see. In the shared channel layer
