@@ -472,6 +472,23 @@ export function runPage(
     /** The status the non-JSON answer carries, when 500 is not the story (an edge's 502, say). */
     uploadStatus?: number;
     /**
+     * THE UPLOAD MEETS THE GUARD (card t20261027-042210-28cd): the FIRST `n` uploads answer `401 text/plain`
+     * -- the machine's own sentence for a request with a session that has run out, which is the state every
+     * page is in fifteen minutes after its last sign-in (`sessions.ts` SESSION_TTL_MS) and after every
+     * loomd restart. What the page does with it is the subject: renew (`device` below), ask once more, and
+     * if nothing can be renewed, say what the machine said.
+     */
+    uploadStale?: number;
+    /** The body of that 401, when a test wants its own words. The default is loomd's sentence. */
+    uploadStaleText?: string;
+    /**
+     * THE DEVICE KEY THIS BROWSER HAS IN INDEXEDDB, or none. `client/device.js` `signIn` is what turns a 401
+     * back into a session, and it can only do it with a key: this is that key, in the shape the module reads
+     * (`{ id, key }` under `self`), so a rig can tell "this browser can sign itself in again" from
+     * "this one cannot". The door's two exchanges are answered by the fake fetch below.
+     */
+    device?: { id: string; key: CryptoKey };
+    /**
      * THE DRAFT'S BYTES (IndexedDB), keeping what the page put there across loads the way `store` keeps
      * localStorage: a chip is a `Blob` under a key this page minted, and a reload is only worth testing if it
      * finds the same bytes. Absent, this load gets its own, which is what a browser does NOT do.
@@ -573,6 +590,8 @@ export function runPage(
   focused: El[];
   /** The names of the files the page UPLOADED, in order — a paste refused at the page is not in here. */
   uploads: string[];
+  /** Every ask the door's own exchange was made with, in order: `challenge` then `session`, or neither. */
+  renewals: string[];
   /**
    * THE BODIES OF EVERY `POST /apis/sessions` this load sent, in order: what the picker asked the machine
    * for. `{text}` alone is the plain start; `{text, hold: true}` is the first message that has PICTURES in it,
@@ -986,6 +1005,8 @@ export function runPage(
    * is invisible in any assertion about what came back.
    */
   const opens: string[] = [];
+  /** Every ask the door's own exchange was made with, in order: `challenge` then `session`, or neither. */
+  const renewals: string[] = [];
   const fetchFake = async (
     url: string,
     init?: { method?: string; headers?: Record<string, string> },
@@ -1010,19 +1031,59 @@ export function runPage(
       // own reason word rather than leave to the browser's "Failed to fetch".
       const thrown = opts.uploadThrows?.(name, n);
       if (thrown) return Promise.reject(new TypeError(thrown));
-      // AND THE ANSWER NOT BEING A REFUSAL THIS PAGE CAN READ: a bare 500 in text, an edge's error page,
-      // an older machine's 404. `json()` is what the page tries first, so the rig refuses it the same way.
-      if (opts.uploadText !== undefined) {
+      // THE ANSWER IS TEXT OFF THE WIRE, AND THE PAGE READS IT AS TEXT FIRST (card t20261027-042210-28cd):
+      // `json()` alone threw the words of a non-JSON answer away, which is how the guard's own 401 came out
+      // as "did not get a readable answer from the machine". Every answer below therefore carries both.
+      // THE GUARD'S OWN REFUSAL: a session that has run out answers a POST in text, and never reaches a route.
+      if (opts.uploadStale !== undefined && n <= opts.uploadStale) {
         return Promise.resolve({
-          status: opts.uploadStatus ?? 500,
+          status: 401,
+          ok: false,
+          text: () =>
+            Promise.resolve(
+              opts.uploadStaleText ??
+                "401 unauthorized\n\nOpen /pairing in a browser and type the six-digit code loomd printed in its\nterminal.\n",
+            ),
           json: () => Promise.reject(new SyntaxError("Unexpected token in JSON")),
         });
       }
+      // AND THE ANSWER NOT BEING A REFUSAL THIS PAGE CAN READ: a bare 500 in text, an edge's error page,
+      // an older machine's 404.
+      if (opts.uploadText !== undefined) {
+        return Promise.resolve({
+          status: opts.uploadStatus ?? 500,
+          ok: false,
+          text: () => Promise.resolve(opts.uploadText as string),
+          json: () => Promise.reject(new SyntaxError("Unexpected token in JSON")),
+        });
+      }
+      const chip = opts.upload?.(name, n) ??
+        { ok: true, id: `up${n}.png`, kind: "image", name, size: 70 };
       return Promise.resolve({
-        json: () =>
-          Promise.resolve(
-            opts.upload?.(name, n) ?? { ok: true, id: `up${n}.png`, kind: "image", name, size: 70 },
-          ),
+        status: 200,
+        ok: true,
+        text: () => Promise.resolve(JSON.stringify(chip)),
+        json: () => Promise.resolve(chip),
+      });
+    }
+    // THE DOOR'S OWN TWO EXCHANGES, so a renewal can SUCCEED in this rig (card t20261027-042210-28cd):
+    // `client/device.js` `signIn` and nothing else is what the real page does with a 401 that has a device
+    // key behind it, and both halves of it are plain JSON. What is NOT faked is the signature: the module
+    // really signs, because a rig that stubbed that would be testing its own stub.
+    if (url === "/pairing/challenge" && init?.method === "POST") {
+      renewals.push("challenge");
+      return Promise.resolve({
+        status: 200,
+        ok: true,
+        json: () => Promise.resolve({ nonce: "the-rigs-nonce" }),
+      });
+    }
+    if (url === "/pairing/session" && init?.method === "POST") {
+      renewals.push("session");
+      return Promise.resolve({
+        status: 200,
+        ok: true,
+        json: () => Promise.resolve({ ok: true }),
       });
     }
     // THE FIRST REQUEST OF A SESSION, when a test asks for one: what comes back decides which of the two
@@ -1096,6 +1157,10 @@ export function runPage(
   // EVERY ANSWER IS ON A MICROTASK, never inside the call: the page awaits these, and a fake that answered
   // synchronously would hide exactly the window `chipsLoading` exists for.
   const bytes = opts.draft ?? new Map<string, unknown>();
+  // THE DEVICE KEY IS IN THE SAME STORE, under the one key `client/device.js` `read()` asks for (`self`):
+  // that module and the draft never share a name, so one fake index is enough for both - and a rig WITHOUT
+  // a key here is a browser that cannot sign itself back in, which is a case of its own.
+  if (opts.device) bytes.set("self", opts.device);
   const requested = (fn: () => unknown) => {
     const req: Record<string, unknown> = { result: undefined };
     Promise.resolve().then(() => {
@@ -1271,6 +1336,8 @@ export function runPage(
     clock: () => tick,
     focused: focusCalls,
     uploads,
+    /** The door's own exchange, when the page renewed a session: `challenge`, `session`, or nothing. */
+    renewals,
     closeSocket: (code = 1006) => {
       // CLOSED, as a real socket is by the time its onclose runs: a send the page tries now must not
       // reach the wire, and one that it QUEUES shows up at the next openSocket().

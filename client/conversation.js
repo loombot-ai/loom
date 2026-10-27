@@ -1910,6 +1910,67 @@ function uploadUrl(id) {
 }
 
 /**
+ * WHAT A PERSON IS TOLD WHEN THE UPLOAD'S ANSWER IS NOT A REFUSAL THIS PAGE CAN READ (card
+ * t20261027-042210-28cd).
+ *
+ * THE ANSWER IS READ BEFORE IT IS JUDGED, and that is the whole of this function. The answer used to be
+ * read as JSON and nothing else, so a TEXT answer was thrown away entire and the one sentence the page had
+ * left - "did not get a readable answer from the machine" - was true about the page and mute about the
+ * machine. The answer this card is about is the guard's `401 text/plain`, and it NAMES its own reason
+ * ("Open /pairing in a browser and type the six-digit code loomd printed in its terminal"): the status and
+ * the first line say which branch answered, which is what the reason word `why=upload-answer` exists for.
+ *
+ * `said` is empty when the answer WAS JSON and simply refused without an `error` of its own - a JSON body
+ * quoted back at a person is punctuation, and there is nothing in it to read.
+ */
+function unreadableAnswer(name, status, said) {
+  var first = String(said || "").replace(/\s+/g, " ").trim().slice(0, 160);
+  return name + " did not get a readable answer from the machine" +
+    (status ? " (HTTP " + status + ")" : "") +
+    (first ? " -- " + first : "") +
+    " -- press send again (why=upload-answer)";
+}
+
+/**
+ * ONE UPLOAD, WITH A 401 ANSWERED BY SIGNING THIS BROWSER IN AGAIN (card t20261027-042210-28cd).
+ *
+ * THE ONE REQUEST THIS PAGE MAKES THAT DID NOT FOLLOW THE PAGE'S OWN RULE. `panel.js` `authedFetch` is "the
+ * one place a page's requests leave through", and its whole content is: a 401 is not a refusal, it is a
+ * session that has run out - sign this device in again with the key in IndexedDB, then ask ONCE more,
+ * because the guard runs ahead of every route and a request that came back 401 never reached one. The
+ * upload goes out through `platform.machineFetch` instead (it must: both homes rewrite its path), so it was
+ * the ONE request that failed where every other request quietly recovered.
+ *
+ * MEASURED AGAINST A REAL LOOMD (2026-10-27, the card above): the same POST to `/a/<id>/upload` answers 200
+ * with a fresh cookie and `401 text/plain` with a stale one, and no file is staged - while the composer said
+ * "did not get a readable answer from the machine (why=upload-answer)" about bytes the machine never
+ * looked at. THE STATE IS NOT EXOTIC: a session's expiry is ABSOLUTE fifteen minutes (`sessions.ts`
+ * `SESSION_TTL_MS`, and `verify` never extends it) and the session table lives in memory, so every loomd
+ * restart puts every open page in it. A page that is being touched recovers within its own tick; on a phone
+ * that has been away, the press after unlocking is the FIRST request out - which made it the press that
+ * failed.
+ *
+ * ASKING AGAIN IS NOT A REPLAY: a 401 never reached a route, so nothing was stored, and the chip keeps the
+ * same bytes whichever attempt stages them.
+ *
+ * A RENEWAL THAT FAILS DOES NOT LEAVE THE PAGE, which is the one difference from `authedFetch`: a send is in
+ * flight, and a navigation would throw away the words in the box. The 401 is handed back instead, and what
+ * the person reads is the machine's own sentence (see `unreadableAnswer`).
+ */
+async function uploadFetch(url, init) {
+  var res = await platform.machineFetch(url, init);
+  if (!res || res.status !== 401) return res;
+  var back = null;
+  try {
+    back = await platform.renew();
+  } catch {
+    back = null;
+  }
+  if (!back || back.ok !== true) return res;
+  return await platform.machineFetch(url, init);
+}
+
+/**
  * THE UPLOADS ONE MESSAGE NEEDS, MADE NOW: one POST per chip, in the order they are shown, and each answers
  * with the id the machine will look for when the frame arrives.
  *
@@ -1946,7 +2007,7 @@ async function uploadChips(list, to) {
     // edge, where `machinePath` turns it back into `/a/<id>` inside the tunnel).
     var r;
     try {
-      r = await platform.machineFetch(
+      r = await uploadFetch(
         to ? platform.sessionAddress(to) + "/upload" : uploadUrl(),
         {
           method: "POST",
@@ -1965,22 +2026,30 @@ async function uploadChips(list, to) {
           " (why=upload-link)",
       );
     }
+    // THE ANSWER IS READ ONCE, AND READ BOTH WAYS (card t20261027-042210-28cd): the body is TEXT off the
+    // wire, so it is taken as text and then parsed - `json()` on the response consumed the body and threw
+    // the words away, which is how the guard's own 401 came out as "no readable answer".
+    var said = "";
+    try {
+      said = await r.text();
+    } catch {
+      said = "";
+    }
     var j = null;
     try {
-      j = await r.json();
+      j = JSON.parse(said);
     } catch {
       j = null;
     }
     if (!j || j.ok !== true) {
       // THE MACHINE'S REFUSAL IS THE SENTENCE, when it is one this page can read. When it is NOT -- a 500
-      // the route did not word, an edge's error page, an older machine's text 404 -- this page used to say
-      // "the machine would not take <file>", which reads as a verdict on a file the machine may never have
-      // refused. What is KNOWN is that the exchange failed and the message did not go: say that, name the
-      // branch, and leave the chip where it is for the next press.
+      // the route did not word, an edge's error page, an older machine's text 404, and the guard's 401 --
+      // this page used to say "the machine would not take <file>", which reads as a verdict on a file the
+      // machine may never have refused. What is KNOWN is that the exchange failed and the message did not
+      // go: say that, name the branch, quote what the machine did say, and leave the chip where it is for
+      // the next press.
       throw new Error(
-        (j && j.error) ||
-          (c.name +
-            " did not get a readable answer from the machine -- press send again (why=upload-answer)"),
+        (j && j.error) || unreadableAnswer(c.name, r.status, j === null ? said : ""),
       );
     }
     c.id = j.id;

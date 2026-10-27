@@ -996,6 +996,83 @@ Deno.test("web: an upload answer this page cannot read, and one that never arriv
   }
 });
 
+/**
+ * **THE ONE UPLOAD THIS PAGE COULD NOT RECOVER FROM** (card t20261027-042210-28cd).
+ *
+ * MEASURED, against a loomd started for the purpose: the same `POST /a/<id>/upload` answers `200` with a
+ * JSON chip against a live session cookie and `401 text/plain` against a session that is gone - and nothing
+ * is staged. The state is ordinary rather than exotic: a session expires FIFTEEN MINUTES after it was minted
+ * (`sessions.ts` `SESSION_TTL_MS`; `verify` never extends it) and the session table lives in memory, so every
+ * loomd restart puts every open page in it too. A page that is being touched recovers on its own tick; on a
+ * phone that has been away, the press after unlocking is the FIRST request out.
+ *
+ * Every other request this page makes goes through `panel.js` `authedFetch`, whose whole content is "a 401 is
+ * a session that has run out: sign this device in again and ask once more". The upload did not - it goes out
+ * through `platform.machineFetch` - so it was the one request that failed where the rest quietly recovered,
+ * and the composer said "did not get a readable answer from the machine (why=upload-answer)" about bytes the
+ * machine never looked at, while the machine had said exactly what was wrong.
+ *
+ * BOTH HALVES ARE HELD HERE: with a device key in the browser the 401 becomes a renewal and a second ask (one
+ * chip, no sentence); without one there is nothing to renew, and the machine's own words are quoted.
+ *
+ * MUTANTS, each measured failing here: `uploadFetch` returning the 401 instead of asking again - the message
+ * never goes; the page reading `json()` only - the sentence loses the machine's words and its status; a
+ * renewal that succeeds but is not followed by a retry - one attempt, no chip.
+ */
+Deno.test("web: an upload that meets the guard's 401 is signed in again and asked once more - and says the machine's words when it cannot be", async () => {
+  // ① THE BROWSER HAS A DEVICE KEY: the 401 is a session that ran out, not a refusal.
+  {
+    const key = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign", "verify"],
+    );
+    const p = runPage({
+      store: new Map<string, string>(),
+      here: "w",
+      uploadStale: 1,
+      device: { id: "aa65045a", key: key.privateKey },
+    });
+    p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+    pasteFiles(p.nodes, ["image.png"]);
+    await settled();
+    p.nodes.in.value = "look at this";
+    press(p.nodes, "Enter");
+    await settled();
+    assertEquals(p.renewals, ["challenge", "session"], "the door signed this browser in again");
+    assertEquals(p.uploads.length, 2, "and the upload was asked ONCE more");
+    const frame = JSON.parse(p.sent.at(-1)!) as unknown as { uploads: string[] };
+    const ids = frame.uploads;
+    assertEquals(ids, ["up2.png"], "the SECOND attempt's chip is what the frame carries");
+    assertEquals(
+      String(p.nodes.composermsg.textContent).includes("did not"),
+      false,
+      "nothing was refused, so nothing is said",
+    );
+    // AND THE SEND IS ORDINARY FROM THERE: the server's own confirmation takes the chip, which is what a
+    // message with a picture does on any other day.
+    p.deliver({ type: "sent", text: "look at this", uploads: ids });
+    await settled();
+    assertEquals(p.nodes.chips.children.length, 0, "the chip went with the confirmed message");
+  }
+  // ② NO DEVICE KEY, SO NOTHING TO RENEW: what the machine said is what the person reads.
+  {
+    const p = runPage({ store: new Map<string, string>(), here: "w", uploadStale: 1 });
+    p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+    pasteFiles(p.nodes, ["image.png"]);
+    await settled();
+    p.nodes.in.value = "look at this";
+    press(p.nodes, "Enter");
+    await settled();
+    assertEquals(p.renewals, [], "the door was never asked: there is no key in this browser");
+    assertEquals(p.uploads.length, 1, "and one attempt is all there was to make");
+    assertStringIncludes(p.nodes.composermsg.textContent, "(HTTP 401)");
+    assertStringIncludes(p.nodes.composermsg.textContent, "401 unauthorized");
+    assertStringIncludes(p.nodes.composermsg.textContent, "(why=upload-answer)");
+    assertEquals(p.nodes.chips.children.length, 1, "the chip stays: the next press is the retry");
+  }
+});
+
 Deno.test("web: a refused send WITHOUT attachments brings back its words and no earlier message's chips", async () => {
   // A send that cannot reach the agent now comes back as `refused` whatever stopped it (routes.ts), not
   // only for pasted files. The page restored chips from `lastSent`, which only a send WITH chips set - so
