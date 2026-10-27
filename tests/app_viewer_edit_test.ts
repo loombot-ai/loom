@@ -3083,7 +3083,7 @@ Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds
   assertEquals(ul.children[2].getAttribute("data-dir"), null);
   // A FOLDER IS NOT A FILE: Edit is refused where the reason is visible, and Refresh re-lists.
   assertEquals(p.el("edit").disabled, true, "a folder has nothing to edit");
-  assertStringIncludes(p.el("noedit").textContent, "a folder is not a file");
+  assertEquals(p.el("noedit").textContent, "", "a listing explains nothing (Xiaohu, 2026-10-27)");
   assertEquals(
     p.el("refresh").disabled,
     false,
