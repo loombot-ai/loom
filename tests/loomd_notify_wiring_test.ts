@@ -16,6 +16,7 @@ import { VIA_RELAY_HEADER } from "../loomd/auth.ts";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { pushPathOf } from "../loomd/push.ts";
+import { encodeNotifyFrame, NOTIFY_FRAME } from "../relay/protocol.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { bytesToB64url } from "../loomd/push_web.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
@@ -28,6 +29,13 @@ const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
 /** A real loomd, with a relay link up, on a port nobody else has - the client-socket rig's shape. */
 async function withLoomd(
   what: (base: string, reg: Registry, home: string) => Promise<void>,
+  /**
+   * WHAT THE RELAY LINK ANSWERS WHEN ASKED TO NOTIFY, and `undefined` for the ordinary box: the hosted path
+   * (card t20261026-050930-1717) is the ONE thing here a test has to stand in for, because the other end is a
+   * Durable Object on somebody else's edge. Every existing test leaves it out, and leave it out safely: they mint
+   * the machine's own key, so `hosted` is false and nothing asks.
+   */
+  relayNotify?: () => boolean,
 ): Promise<void> {
   const root = await scratchDir("notify_wiring_");
   const home = join(root, "home");
@@ -58,7 +66,13 @@ async function withLoomd(
     scope: home,
     hostname: "127.0.0.1",
     home,
-    relay: { isOn: () => true, start: () => Promise.resolve(), stop: () => {}, tunnelMark: MARK },
+    relay: {
+      isOn: () => true,
+      start: () => Promise.resolve(),
+      stop: () => {},
+      notify: () => relayNotify?.() ?? true,
+      tunnelMark: MARK,
+    },
   });
   const base = "127.0.0.1:" + (server.addr as Deno.NetAddr).port;
   try {
@@ -328,3 +342,46 @@ Deno.test("a finished turn is pushed to the subscription, and a 410 prunes it", 
 });
 
 removeScratchAtEnd();
+
+Deno.test("on a relay with no key of its own, a decided transition is ONE FRAME and no push", async () => {
+  // THE HOSTED SHAPE (card t20261026-050930-1717): this machine never mints a VAPID key, because the key an edge
+  // page subscribes with belongs to the SERVICE. What leaves the machine is one frame up the device socket - and
+  // the decision that produced it is the same `NotifyDecider` the test above drives, because both shapes come
+  // through the same tick.
+  const frames: string[] = [];
+  await withLoomd(async (base, _reg, home) => {
+    // NOTHING IS MINTED, and nothing is subscribed on this machine: `/apis/push` says off, which is what makes the
+    // `hosted` branch the one under test rather than the direct push.
+    const state = await (await call(base, home, "/apis/push")).json();
+    assertEquals(state.on, false);
+
+    const made = await call(base, home, "/apis/sessions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "the hosted wiring test's turn" }),
+    });
+    assertEquals(made.status, 200, await made.clone().text());
+    const { id } = await made.json() as { id: string };
+    const socket = await openConversation(base, id);
+    socket.send(JSON.stringify({ type: "send", text: "the second turn, which notifies" }));
+
+    // THE GRACE IS 6.5 SECONDS AND THE TICK IS 250ms, so this waits for a decision rather than for a clock.
+    const deadline = Date.now() + 30_000;
+    while (frames.length === 0) {
+      if (Date.now() > deadline) {
+        throw new Error(
+          "no notify frame was asked for within 30s - the hosted branch was never reached",
+        );
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    // ONE FRAME PER DECISION, and it is the content-free one: nothing of the session, the machine or the state is
+    // anywhere in what the link was asked to send.
+    assertEquals(frames.length, 1);
+    assertEquals(frames[0], NOTIFY_FRAME);
+    socket.close();
+  }, () => {
+    frames.push(encodeNotifyFrame());
+    return true;
+  });
+});
