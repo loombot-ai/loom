@@ -1191,7 +1191,11 @@ Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, size
     // …because the listing DOES carry the way out: the parent is inside the workspace.
     assertEquals(d.entries.filter((n: Frame) => n.up).map((n: Frame) => n.path), [r.ws]);
     assertEquals(d.editable, false, "a folder is not editable");
-    assertStringIncludes(d.noEdit, "a folder is not a file");
+    assertEquals(
+      d.noEdit,
+      "",
+      "a listing explains nothing: the folder sentence is gone (Xiaohu, 2026-10-27)",
+    );
     // THE ROOT IS THE WALL, at draw time too: `show` of a path that escapes is the same refusal it always
     // was, and a listing can never carry an entry outside it (listDir drops what realpaths out).
     const out = await tmp();
@@ -2916,8 +2920,7 @@ function listingOf(
     path: abs,
     display: rel,
     editable: false,
-    noEdit:
-      "a folder is not a file — the rows below open, and a file in the folder is the thing to read or edit",
+    noEdit: "",
     entries,
     more: 0,
     note: "",
