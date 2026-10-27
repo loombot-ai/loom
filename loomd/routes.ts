@@ -109,6 +109,10 @@ import { sniffImage } from "../loom/repl/sendable.ts";
 import { type Decision, formatNotification, NotifyDecider, QUIET_TTL_MS } from "./notify.ts";
 import { PushStore, pushTo } from "./push.ts";
 import { PUSH_KEY_PATH, PUSH_PATH, pushApi } from "./push_api.ts";
+// THE SPIKE (card t20261027-035613-3b36): one page and one worker that answer whether a service
+// worker can see the page a person is looking at. Above the guard, on its own token - see the mount
+// below. DELETE WITH THE MODULE.
+import { isSpikePath, SPIKE_PAGE_PATH, spikeRoute, SpikeStore } from "./push_spike.ts";
 
 /** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
 
@@ -820,6 +824,19 @@ export function serveRegistry(
    * A config that will not parse is a REFUSAL at the moment it is read rather than a silent off.
    */
   const pushStore = PushStore.load(opts.scope);
+  /**
+   * THE SPIKE'S OWN STATE (card t20261027-035613-3b36), beside the product's push config rather than
+   * inside it: a subscription kept in `push.json` would make this machine's real turn notifications
+   * arrive in the spike's worker, and the answer would be polluted by pushes nobody pressed for. The
+   * load mints nothing - the token appears the first time a spike route is asked for one - and an
+   * unreadable file is one line rather than a refusal to boot, because a scratch file must not be
+   * able to stop the daemon it is mounted in.
+   */
+  const spikeStore = SpikeStore.load(opts.scope);
+  // ONE LINE AT BOOT, AND IT NAMES THE FILE RATHER THAN THE TOKEN: loomd's log does not carry
+  // credentials (`relay.ts` makes the same rule for a device key), and the person holding the phone is
+  // the one who reads the file.
+  console.error("[loomd] push spike: " + SPIKE_PAGE_PATH + " (token in " + spikeStore.path + ")");
   /**
    * THE EPISODES OF THE DECISION LAYER, one for the process: the tick feeds it observations, it
    * answers with the notifications that are due. All of the rules live in `notify.ts`; this closure
@@ -1572,6 +1589,28 @@ export function serveRegistry(
     // keeps working for the same reason: the relay forwards the head VERBATIM, so the name the browser
     // dialled is the name READ here, and `serve.ts` declares it out of `relay.url`.
     if (misnamed) return misnamed;
+
+    // **THE PUSH SPIKE IS A ROUTE ABOVE THE GUARD** (card t20261027-035613-3b36), and the credential
+    // it takes is the token in its address, not a session - the shape the `?player` branch below and
+    // the client socket share: its own branch, its own credential, compared where the branch is.
+    //
+    // WHY IT CANNOT BE BEHIND THE GUARD, measured rather than assumed: the phone that has to press
+    // this page's buttons reaches loomd on a name no browser of his has ever paired with (the tailnet
+    // host `--public-host` declares; its pages are normally the RELAY'S origin, where loomd's routes
+    // arrive down a tunnel instead), so the door would ask for a six-digit code typed on a phone
+    // before a spike whose whole cost is meant to be two presses. What the token buys is exactly what
+    // the page does - subscribe ONE device and push to that device - and the host check above still
+    // runs first, so a rebinding page cannot reach it.
+    //
+    // DELETE THIS BLOCK WITH `push_spike.ts` when the card closes.
+    if (isSpikePath(path)) {
+      const answered = await spikeRoute(req, url, {
+        store: spikeStore,
+        pushStore,
+        say: (line) => console.error("[loomd] " + line),
+      });
+      if (answered) return compressResponse(req, answered);
+    }
 
     // **THE PLAYER SOCKET IS THE SECOND ROUTE ABOVE THE GUARD**, because the credential it presents is
     // not a session. An app owner is an AGENT: it has no browser and no cookie jar, and the
