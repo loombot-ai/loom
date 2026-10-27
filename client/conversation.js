@@ -198,6 +198,18 @@ function drawTabs(apps) {
       pointFrame(rec, "?v=" + rec.version);
     }
   });
+  // **A FRAME HOLDING SOMETHING THAT IS NOT ITS APP'S PAGE IS RE-POINTED HERE** (card t20261027-145404-6a9e).
+  // The strip is the other announcement a page gets, and the one that arrives when an app has just
+  // (re)registered: a frame whose document is an error body, a blank, or a page whose load never completed
+  // has no listener to be told anything, so nothing but a fresh document can bring the app back. It is
+  // pointed at the version and tag the strip carries NOW, which is the app that exists. A frame whose app is
+  // NOT in the strip is not restored at all — the fold-when-gone branch above already evicts it, which is
+  // why there is no list of dead frames to drop at load.
+  framePool.forEach(function (rec) {
+    if (rec.session !== HERE) return;
+    if (!live[rec.name]) return;
+    if (!frameIsHome(rec)) pointFrame(rec, "?v=" + (rec.version || 0));
+  });
   // THE REVEAL: an app that pushed with the reveal flag set is MOUNTED here, whether or not this browser
   // ever clicked its tab. "The human asked to see this" is something only the APP knows -- loomd cannot
   // tell it from an agent pushing state on its own -- so the app says so on the push
@@ -541,7 +553,16 @@ function frameIsHome(rec) {
     // (rec.home), never appUrl() live: appUrl spells THIS page's mount, and the frame being asked about
     // may belong to the session just left -- a switch must not read a kept frame as a walked-off one
     // because the mount it is judged from has moved.
-    return !w.location || w.location.pathname === rec.home;
+    if (!w.location || w.location.pathname !== rec.home) return false;
+    // **AND IT HAS TO BE THE APP'S PAGE, NOT A BODY loomd SENT IN ITS PLACE** (card t20261027-145404-6a9e).
+    // With the app gone, a request for its address is answered "no such app" AT THAT ADDRESS — same
+    // pathname, a text body, no page — so the check above cannot tell the two apart, and THIS is the frame
+    // Xiaohu saw: nothing at all, not even the navigation bar, because the viewer's header and menu are
+    // markup inside a document that never arrived. Every app page has the page contract spliced into it
+    // (`loomd/routes.ts` appPageSnippet), and its first line defines `window.loomApp`; an error body
+    // defines nothing. So the absence of that one mark is the honest answer to "is there a document here",
+    // and it is the same question the walked-off case asks.
+    return !!w.loomApp;
   } catch {
     // CROSS-ORIGIN, WHICH IS ITSELF THE ANSWER.
     return false;
@@ -1217,6 +1238,18 @@ function frameText(data) {
   if (msg.event === "app") {
     var fwd = framePool.get(appKey(HERE, msg.app));
     if (!fwd) return;
+    // **A FRAME WITH NO APP DOCUMENT IS RE-POINTED, NOT MESSAGED** (card t20261027-145404-6a9e). A
+    // postMessage is delivered to whatever document is in there, and a "no such app" body has no listener:
+    // the announcement that should have brought the app back was the one message it could not hear. So the
+    // frame is pointed at its app's CURRENT address instead — the version and the tag it is owed — and that
+    // document paints from its kept read (page contract, rule 8) and asks its app once.
+    if (!frameIsHome(fwd)) {
+      pointFrame(
+        fwd,
+        "?v=" + (fwd.version || 0) + (fwd.etag ? "&e=" + String(fwd.etag).replace(/"/g, "") : ""),
+      );
+      return;
+    }
     var win = fwd.el.contentWindow;
     if (!win) return;
     // **AND THE PARTS GO WITH IT** (card t20261024-061052-2740). Not because this page interprets them --

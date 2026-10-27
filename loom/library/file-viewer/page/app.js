@@ -817,8 +817,17 @@ document.addEventListener("loom/app-changed", (e) => {
   }
   // THE SAVE THIS PAGE JUST MADE: the answer to its own POST carried this number, so the push that
   // follows the same change is the echo of a state already drawn. This is the one line the number buys.
+  //
+  // **AND A NUMBER THAT WENT BACKWARDS IS NOT AN ECHO — IT IS A NEW LIFE** (card t20261027-145404-6a9e).
+  // Within one instance `rev` only ever goes UP (`viewer_mcp.ts` `moved`), so `rev < held` cannot be
+  // anything this page has drawn: it is a FRESH INSTANCE, counting from zero because nothing survives an
+  // app's server (ruling 2). Only `rev === held` is the echo. The `<=` this replaces made the page deaf to
+  // the whole second life — measured in test/browser-test/viewer_rejoins_after_restart.ts: a restart the
+  // page never saw (a sleeping phone, so no strip ever showed the app gone) sent the new instance's `show`
+  // as rev 1 against a held 2, the push was dropped, and the frame went on drawing a dead instance's file
+  // until the page was reloaded by hand.
   const rev = revOf(e);
-  if (rev !== null && held !== null && rev <= held) return;
+  if (rev !== null && held !== null && rev === held) return;
   if (!mustRead(partsOf(e))) return;
   if (dirty) {
     waiting = true;
@@ -839,7 +848,16 @@ document.addEventListener("loom/app-changed", (e) => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (!backgrounded()) wake();
+  if (backgrounded()) return;
+  // **A PAGE THAT IS LOOKED AT AGAIN READS ONCE** (card t20261027-145404-6a9e). A phone that slept is the
+  // case: while this page was away its app could be replaced, and NOTHING here says so — the strip is not
+  // this document's, and a new life's numbers can land on a number this page has already handled (which
+  // the comparison above drops as its own echo). One read answers it, and one read is what it costs. The
+  // buffer still gates it (rule 6), as everywhere.
+  if (channel === "over") return fresh();
+  if (channel === "closed") return wake();
+  if (dirty || reading > 0) return;
+  read();
 });
 globalThis.addEventListener("online", wake);
 

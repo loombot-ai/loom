@@ -1626,8 +1626,13 @@ document.addEventListener("loom/app-changed", (e) => {
   if (channel === "over") return;
   // THE CLICK THIS PAGE JUST MADE: the answer to its own POST carried this number, so a push that is not
   // newer is the echo of a state already drawn — the card it just opened costs it no second read.
+  //
+  // **A NUMBER THAT WENT BACKWARDS IS A NEW LIFE, NOT AN ECHO** (card t20261027-145404-6a9e, the same line
+  // the viewer's page carried): `rev` only goes up within one instance, so `rev < held` is a FRESH
+  // INSTANCE counting from zero — nothing survives an app's server (ruling 2). Only `rev === held` is the
+  // echo. With `<=` the page went deaf to the whole second life and waited for a manual reload.
   const rev = revOf(e);
-  if (rev !== null && held !== null && rev <= held) return;
+  if (rev !== null && held !== null && rev === held) return;
   if (!mustRead(partsOf(e))) return;
   // A READ IS ALREADY IN FLIGHT, and two reads at once would be two answers racing to draw the same board.
   // Whether that answer already includes this change cannot be known without numbers, so the page reads
