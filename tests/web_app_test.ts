@@ -92,15 +92,20 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   assertEquals(nodes.appframes.children.length, 1, "one app opened, one frame");
   assertEquals(
     [...store.keys()],
-    [],
-    "and NOTHING about the panel is written down: which frame is open is this visit's, not the record's",
+    ["loom.apps.x"],
+    "the open app is written down, so a refresh comes back to it (Xiaohu, 2026-10-27: a reload is the SAME visit)",
   );
+  assertEquals(store.get("loom.apps.x"), JSON.stringify({ apps: ["tally"], opened: "tally" }));
 
   // THE SELECTED TAB DOES NOTHING: still claimed (no navigation), still open, still remembered -- and NOT
   // loaded again, which is the half a browser makes expensive (the assignment IS the load: El.srcWrites).
   assert(click(), "claimed, so it does not navigate either");
   assertEquals(body.dataset.app, "on", "clicking the selected tab does not close it");
-  assertEquals([...store.keys()], [], "and a second press still writes nothing down");
+  assertEquals(
+    store.get("loom.apps.x"),
+    JSON.stringify({ apps: ["tally"], opened: "tally" }),
+    "a second press changes nothing",
+  );
   // SETTLED TOO: "it wrote nothing" only means that once the second click has had its turn to write.
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(
@@ -123,7 +128,11 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   // AND THERE IS NOTHING FOR A NEXT LOAD TO FIND, for any app: the fold is a surface fact, held in memory
   // for the rest of the visit and gone with the document (card t20261025-022128-31f0; the visit tests below
   // are where the folding and the reloading are measured).
-  assertEquals([...store.keys()], [], "a fold puts nothing in storage");
+  assertEquals(
+    store.get("loom.apps.x"),
+    JSON.stringify({ apps: ["tally"], opened: "tally" }),
+    "a fold keeps the open app on the record, so a reload comes back to it",
+  );
 
   // AFTER X, THE TAB OPENS IT.
   click();
@@ -509,9 +518,9 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
     "and its tab is the selected one",
   );
   assertEquals(
-    [...store.keys()],
-    [],
-    "a revealed app is held by this visit like a clicked one, and in memory alone",
+    store.get("loom.apps.x"),
+    JSON.stringify({ apps: ["viewer"], opened: "viewer" }),
+    "a revealed app is held by this visit like a clicked one, and written down for the next one",
   );
   // THE CARET STAYS IN THE COMPOSER. A panel that mounts itself mid-sentence must not take the keyboard —
   // the same rule every control in the top row follows (keepFocus).
@@ -558,9 +567,9 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   assertEquals(body.dataset.app, "on", "a show after a fold is visible again");
   assertEquals(tally()!.src, "/a/x/app/tally/?v=2", "showing what the push actually carried");
   assertEquals(
-    [...store.keys()],
-    [],
-    "and still nothing written down, because the human is looking at it in THIS visit",
+    store.get("loom.apps.x"),
+    JSON.stringify({ apps: ["viewer", "tally"], opened: "tally" }),
+    "and the open apps are on the record, so the next load comes back to them",
   );
   assertEquals(focused, [], "no part of this ever asked for the caret");
 });
@@ -763,18 +772,15 @@ Deno.test("web visit: a fold is remembered for the rest of the visit, and a relo
   await settled();
   assertEquals(first.body.dataset.app, "on");
 
-  // A RELOAD: the same storage, a NEW document — the door the report came in by.
+  // A RELOAD: the same storage, a NEW document - and the open app COMES BACK (Xiaohu, 2026-10-27:
+  // a reload is the SAME visit; the tab disappearing on a refresh was the bug).
   const second = runPage({ here: "x", apps, store });
   await settled();
+  assertEquals(second.body.dataset.app, "on", "a reload comes back to the app that was open");
   assertEquals(
-    second.body.dataset.app,
-    undefined,
-    "a reload is a new visit, and a visit begins folded",
-  );
-  assertEquals(
-    [...store.keys()],
-    [],
-    "and nothing about which frame is open is in storage for it to have found",
+    second.nodes.appframes.children.length >= 1,
+    true,
+    "and its frame is mounted again",
   );
 });
 

@@ -203,6 +203,12 @@ function drawTabs(apps) {
   // (re)registered: a frame whose document is an error body, a blank, or a page whose load never completed
   // has no listener to be told anything, so nothing but a fresh document can bring the app back. It is
   // pointed at the version and tag the strip carries NOW, which is the app that exists. A frame whose app is
+  // RESTORE ONCE PER LOAD: the apps that were open when the page last unloaded come back (a name that
+  // is no longer registered is skipped by restoreOpenApps).
+  if (!restoredOnce) {
+    restoredOnce = true;
+    restoreOpenApps(apps);
+  }
   // NOT in the strip is not restored at all — the fold-when-gone branch above already evicts it, which is
   // why there is no list of dead frames to drop at load.
   framePool.forEach(function (rec) {
@@ -454,6 +460,7 @@ function appUrl(id) {
 // THE MAP'S ORDER IS THE LRU ORDER: touchFrame re-inserts on every SHOW, so the first key is always the
 // least-recently-SHOWN display -- the one an eviction takes when a seventh app is opened.
 var APP_FRAME_CAP = 6;
+var restoredOnce = false;
 
 function frameOf(key) {
   return framePool.get(key) || null;
@@ -618,6 +625,37 @@ function showFrameRefusal(e, rec) {
     }) + "</p></body>";
 }
 
+// WHICH APPS ARE OPEN, KEPT ACROSS A REFRESH (2026-10-27, Xiaohu: '刷新页面后 tab 就隐藏了').
+// The frame pool is memory -- a refresh cleared it and the app had to be opened again from Apps.
+// The list is the app NAMES still open plus the one on screen; a name that is no longer registered
+// is skipped on restore, so a dead app cannot resurrect a tab.
+function saveOpenApps() {
+  try {
+    var apps = [];
+    framePool.forEach(function (r) {
+      if (r.session === HERE) apps.push(r.name);
+    });
+    localStorage.setItem("loom.apps." + HERE, JSON.stringify({ apps: apps, opened: openedApp }));
+  } catch { /* a full store costs the restore, never the panel */ }
+}
+function savedOpenApps() {
+  try {
+    return JSON.parse(localStorage.getItem("loom.apps." + HERE) || "null");
+  } catch {
+    return null;
+  }
+}
+function restoreOpenApps(apps) {
+  var saved = savedOpenApps();
+  if (!saved || !saved.apps) return;
+  var live = {};
+  for (var i2 = 0; i2 < apps.length; i2++) live[apps[i2].id || apps[i2].name] = true;
+  for (var j = 0; j < saved.apps.length; j++) {
+    if (live[saved.apps[j]]) openApp(saved.apps[j]);
+  }
+  if (saved.opened && live[saved.opened]) openApp(saved.opened);
+}
+
 function openApp(id) {
   var name = id;
   // THE THREE FACTS THIS FUNCTION'S WHOLE SHAPE TURNS ON: which DISPLAY of which app this is (the key --
@@ -667,6 +705,7 @@ function openApp(id) {
   }
   touchFrame(key);
   showFrame(rec);
+  saveOpenApps();
   // WHERE THE READER IS, TAKEN BEFORE THE LOG GOES BEHIND THE PANEL: on a phone this is the last moment
   // at which the log has a scroll position at all. foldApp is the other end of it.
   logHideRemember();
