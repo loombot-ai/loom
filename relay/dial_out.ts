@@ -35,6 +35,7 @@ import { GuardedClock } from "./clock.ts";
 import {
   type ConnectionState,
   decodePeerControl,
+  encodeNotifyFrame,
   encodePeerControl,
   HEARTBEAT_MS,
   MAX_PEERS_PER_DEVICE,
@@ -416,6 +417,21 @@ export class DialOut implements RelaySocketEvents {
     if (conn === null) return;
     conn.send(message);
     this.reconnect.sent();
+  }
+
+  /**
+   * REPORT A DECIDED TRANSITION TO THE RELAY (card t20261026-050930-1717): ONE CONTENT-FREE FRAME, and the whole
+   * of this machine's half of a hosted notification.
+   *
+   * `false` WHEN THERE IS NO LINK, which is a fact the caller logs rather than retries: the person who was not
+   * told about a turn that finished six and a half seconds ago is a person looking at the page they were already
+   * looking at. Nothing here decides whether a notification is DUE - `loomd/notify.ts` does, and this is the
+   * sentence it is handed to.
+   */
+  notify(): boolean {
+    if (this.conn === null) return false;
+    this.sendText(encodeNotifyFrame());
+    return true;
   }
 
   private sendText(text: string): void {

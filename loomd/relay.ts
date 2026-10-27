@@ -109,6 +109,12 @@ export interface RelayHandle {
    * drives the SAME thing instead of a copy of it, and `tickMs` stays a real interval: nothing sleeps.
    */
   tick(): void;
+  /**
+   * ASK THE RELAY TO NOTIFY (card t20261026-050930-1717): one content-free frame up the device socket, answered
+   * `false` when there is no socket to put it on. It is the dialer's own `notify` and nothing else - the decision
+   * that produced the ask lives in `notify.ts`, and the frame has no parameter to carry anything of it.
+   */
+  notify(): boolean;
 }
 
 /**
@@ -379,6 +385,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   }
 
   const handle: RelayHandle = {
+    notify: () => client.notify(),
     client,
     tick() {
       // THE DIALER'S SECOND FIRST, AND UNCONDITIONALLY: this is the heartbeat and the retry, and a renewal

@@ -873,6 +873,9 @@ export async function main(argv: string[]): Promise<number> {
    */
   const relayBox: RelayBox = {
     isOn: () => relay !== undefined && relay.client.state !== "idle",
+    // ONE FRAME UP THE DEVICE SOCKET, and `false` when there is no socket to put it on: the tick logs that and
+    // moves on (card t20261026-050930-1717). Nothing here decides anything - `notify.ts` already did.
+    notify: () => relay?.notify() ?? false,
     tunnelMark,
     start: async () => {
       if (relay !== undefined && relay.client.state !== "idle") return;

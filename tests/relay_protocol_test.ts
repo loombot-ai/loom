@@ -30,9 +30,11 @@ import {
   BACKOFF_STABLE_MS,
   debugFrame,
   decodeFrame,
+  decodeNotifyFrame,
   decodePeerControl,
   encodeFrame,
   encodeHello,
+  encodeNotifyFrame,
   encodePeerControl,
   type Frame,
   frameAad,
@@ -45,6 +47,7 @@ import {
   MAX_PAYLOAD_BYTES,
   MAX_PEER_ID,
   NonceWindow,
+  NOTIFY_FRAME,
   PEER_ID_BYTES,
   PROTOCOL_VERSION,
   Reconnect,
@@ -933,6 +936,37 @@ Deno.test("peer tag: a message that cannot name its browser is refused by name, 
       "PEER_TAG_ZERO",
     );
   }
+});
+
+Deno.test("the notify frame is one bit: it takes no argument, and nothing carrying text is one", () => {
+  // THE SIGNATURE IS THE GUARANTEE (card t20261026-050930-1717): a function with no parameter cannot be handed a
+  // transcript, a session name or a sentence, so nothing of the machine's decision layer can reach the wire. The
+  // arity is asserted rather than assumed, because it is the thing a later "just a title too" would change.
+  assertEquals(encodeNotifyFrame.length, 0);
+  assertEquals(encodeNotifyFrame(), NOTIFY_FRAME);
+  assertEquals(decodeNotifyFrame(encodeNotifyFrame()), true);
+  assertEquals(Object.keys(JSON.parse(NOTIFY_FRAME)), ["loom"]);
+
+  // AND THE DECODER READS NO FIELD: a frame whose `loom` value is intact and which carries a body as well is NOT
+  // a notification, which is the frame a JSON-reading decoder would have accepted.
+  for (
+    const loaded of [
+      "",
+      "ping",
+      '{"loom":"notify","body":"the user asked about the auth bug"}',
+      '{"loom":"notify","title":"loom","tag":"fix the auth bug"}',
+      '{"loom":"notify","session":"t20261026-050930-1717"}',
+      '{"body":"the transcript","loom":"notify"}',
+      NOTIFY_FRAME + "\n",
+      " " + NOTIFY_FRAME,
+      '{"peer":"drop","id":7}',
+    ]
+  ) {
+    assertEquals(decodeNotifyFrame(loaded), false, loaded);
+  }
+  // AND IT IS NOT A PEER CONTROL EITHER: the two languages on this channel stay apart, which is what lets the
+  // edge recognise these bytes without a new frame kind in this file's type.
+  assertEquals(decodePeerControl(NOTIFY_FRAME), null);
 });
 
 Deno.test("peer control: join, leave and drop round-trip, and text that is not about a browser is nobody's", () => {

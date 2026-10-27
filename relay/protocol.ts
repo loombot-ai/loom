@@ -1283,6 +1283,39 @@ export function untagMessage(message: Uint8Array): { peerId: number; body: Uint8
   return { peerId, body: message.slice(PEER_ID_BYTES) };
 }
 
+/**
+ * THE ONE FRAME A MACHINE SENDS TO ASK FOR A NOTIFICATION (card t20261026-050930-1717), and the whole of what
+ * crosses the relay for one.
+ *
+ * IT HAS NO PARAMETER, which is the point rather than a style: grace, dedupe, quiet and the format are decided IN
+ * `loomd/notify.ts` and stay there, so what the relay is told is the one bit "something is due". A function that
+ * cannot be handed text cannot leak any - the format is applied on this machine for the self-hosted path
+ * (`formatNotification`) and NOT APPLIED AT ALL here, because on the hosted path the relayer signs and sends an
+ * empty push and the browser's service worker shows its own sentence.
+ *
+ * THE OTHER HALF OF THIS LITERAL IS `loom-hq/apps/loom-relay/push_hosted.ts`, which recognises these exact bytes
+ * and nothing else. It is spelled twice ON PURPOSE: that Worker takes its protocol types from a generated file
+ * (`wire_source.ts`) that resolves through a SYMLINK to ONE checkout (see its AGENT.md), so a frame kind added
+ * here would make the edge's meaning depend on which tree the mapping found. Two copies of one constant, each
+ * pinned by its own test, beat a meaning that moves with a symlink.
+ */
+export const NOTIFY_FRAME = '{"loom":"notify"}';
+
+/** THE WHOLE OF THE MACHINE'S SIDE OF A HOSTED NOTIFICATION: no arguments, because it has nothing to say. */
+export function encodeNotifyFrame(): string {
+  return NOTIFY_FRAME;
+}
+
+/**
+ * Whether a text frame from a device IS that ask - a BYTE COMPARISON, for `decodePeerControl`'s reason read the
+ * other way round: a decoder that parsed JSON and looked at `frame.loom` would accept
+ * `{"loom":"notify","body":"the transcript"}`, and then the guarantee would be about a caller's discipline
+ * rather than about the format.
+ */
+export function decodeNotifyFrame(text: string): boolean {
+  return text === NOTIFY_FRAME;
+}
+
 export type PeerControl = { readonly peer: "join" | "leave" | "drop"; readonly id: number };
 
 /** The text the relay and a device exchange about one browser. */
