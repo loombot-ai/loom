@@ -1587,8 +1587,39 @@ function jumpTo(id) {
   say("");
 }
 
+/**
+ * A TAP IS ACTED ON AT POINTERUP, ONCE — because a click is NOT guaranteed on a phone (2026-10-27).
+ * iOS Safari can withhold the synthesized click for a press inside a scrollable region (measured on
+ * Xiaohu's iPhone: the document's click listener never fired for a listing row, while the same press
+ * on the header's crumb did). Pointerup fires for every completed press, so the row is resolved there
+ * too: a press that moved less than a finger's width is a TAP (a scroll is not), and a tap handled here
+ * marks itself so the synthesized click that follows does not run the action a second time.
+ */
+var lastTapAt = 0;
+function actOnRow(row) {
+  var path = row.getAttribute("data-path");
+  if (!path) return false;
+  send("open_path", { path });
+  say("opening " + (row.getAttribute("data-name") || "") + "…");
+  return true;
+}
+var downAt = null;
+addEventListener("pointerdown", (e) => {
+  downAt = { x: e.clientX, y: e.clientY, t: Date.now() };
+}, true);
+addEventListener("pointerup", (e) => {
+  var d = downAt;
+  downAt = null;
+  if (!d || !e.target || !e.target.closest) return;
+  if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12) return; // a scroll, not a tap
+  var row = e.target.closest("li.row");
+  if (!row) return;
+  if (actOnRow(row)) lastTapAt = Date.now();
+}, true);
+
 addEventListener("click", (e) => {
   const t = e.target;
+  if (Date.now() - lastTapAt < 500) return; // this click is the tap pointerup already handled
   // THE OUTSIDE PRESS LEFT THIS HANDLER: a menu is closed on a pointerdown now, with the key beside it, where
   // the rest of the menu's logic is (see "THE MENU'S OTHER TWO EXITS" above). One exit, one place, and the
   // same two lines on the board's page.
