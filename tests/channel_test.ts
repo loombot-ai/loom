@@ -3,7 +3,6 @@ import { happensWithin, sleep, until } from "./poll.ts";
 import {
   backoffMs,
   channel,
-  MAX_REGISTERS,
   MAX_RETRIES,
   NOTIFY_CLOSED,
   openLog,
@@ -61,9 +60,9 @@ interface Fake {
     durable: boolean;
   }[];
   /**
-   * What every `POST /app/register` answered — the attempts, accepted or not. The re-registration
-   * ladder's bound is asserted against this, not against `registrations`, which only the accepted
-   * ones reach.
+   * What every `POST /app/register` answered — the attempts, accepted or not. That NOTHING FURTHER
+   * arrives is what the death test asserts against this, not against `registrations`, which only the
+   * accepted ones reach.
    */
   registerAttempts: number;
   /**
@@ -117,7 +116,8 @@ function fakeLoomd(credential: string): Fake {
       if (u.pathname === "/app/register" && req.method === "POST") {
         f.registerAttempts++;
         if (f.registerStatus !== 200) {
-          // A LOOMD THAT DOES NOT ANSWER PROPERLY: the re-registration ladder waits it out, bounded.
+          // A LOOMD THAT DOES NOT ANSWER PROPERLY: every dial is refused, and the ladder that follows
+          // ends the app.
           return new Response("unavailable", { status: f.registerStatus });
         }
         if (!req.headers.get("X-Loom-Token")) {
@@ -221,7 +221,7 @@ interface Rig {
 /**
  * A registered, connected channel on a fake loomd.
  *
- * @param extra any channel-init override a test needs — an `exit` recorder, a faster register ladder.
+ * @param extra any channel-init override a test needs — an `exit` recorder, most of all.
  *              THERE IS NO CALLER HOOK TO PASS ANY MORE. The departure used to be handed to the caller —
  *              the parameter `notifyWhenIdle`, a boolean or a thunk — and that parameter is deleted
  *              (2026-10-20) with the refusal it backed up; see the CLEAN-close test below.
@@ -410,59 +410,63 @@ Deno.test("channel: a clean close is reported in the log, hands the app nothing,
 });
 
 /**
-/*
  * ANYTHING BUT 1000 IS loomd GOING AWAY, and the ladder that follows is the DIAL half only: three
- * attempts at 250/500/1000ms, and then the exhausted ladder hands over to the RE-REGISTRATION LADDER
- * (`reregister`), because a dial that cannot open on a channel whose credential was valid at
- * registration is the signature of a registration loomd no longer holds — a loomd replaced under this
- * process.
+ * attempts at 250/500/1000ms — riding out a loomd that is restarting — and then THE APP CLOSES WITH
+ * LOOMD (Xiaohu's ruling, card t20261027-030142-88f8, reversing f6b7's re-registration ladder): a
+ * registration lives in loomd's memory and nowhere else, so a loomd that came back could not serve the
+ * old one, and a process that re-registered anyway would be a page on a strip nobody can see.
  *
- * The fake models that restart faithfully: `up = false` strips the registration (every dial is the
- * plain 401 a wrong `?player` is), and the next accepted `POST /app/register` is the loomd that came
- * back — it mints a NEW credential and the player route accepts only that one, so a channel that is
- * registered and live again is a channel that used what the bridge handed it.
+ * The fake models the death faithfully: `up = false` refuses every dial (the plain 401 a wrong
+ * `?player` is), and nothing brings the route back in this test.
  */
 Deno.test(
-  "channel: a loomd that lost the registration is recovered by re-registering — no restart, no reveal",
+  "channel: a loomd that stays gone ends the app — the process exits cleanly, with the reason named",
   async () => {
-    const r = await rig();
+    const exits: number[] = [];
+    const r = await rig({ exit: (code) => exits.push(code) });
     try {
       await until("the first player socket", () => r.fake.players.length === 1, r.out.raw);
       r.fake.up = false;
+      const t0 = Date.now();
       r.fake.closePlayers(1011, "loomd went away");
       await until(
-        "the channel to come back registered and live",
-        () => r.fake.players.length === 2 && r.ch.live(),
+        "the process to end",
+        () => exits.length === 1,
         () => r.out.raw() + "\nrefused: " + r.fake.refused,
         15_000,
       );
-
-      // THE DIAL LADDER RAN FIRST: three refused dials before anything was re-registered, because a
-      // socket that would have opened needed no new registration.
-      assertEquals(
-        r.fake.refused,
-        MAX_RETRIES,
-        "the dial ladder ran out before the re-registration ladder started",
+      assertEquals(exits, [0], "a clean exit — the app did what the ruling says, it did not crash");
+      // THE DIAL LADDER RAN FIRST, at its own pace: the floor is the dial backoff, before the ending.
+      const floor = backoffMs(0) + backoffMs(1) + backoffMs(2);
+      assert(
+        Date.now() - t0 >= floor,
+        "ended after only " + (Date.now() - t0) + "ms, under the dial ladder's " + floor + "ms",
       );
-      // AND THE REGISTRATION CAME BACK, from the same process: two registrations, one channel.
-      assertEquals(r.fake.registerAttempts, 2, "one re-registration, after the boot one");
+      assertEquals(r.fake.refused, MAX_RETRIES, "the dial ladder ran out before the ending");
+      assertEquals(r.fake.registerAttempts, 1, "and NOTHING re-registered: the ladder is gone");
+      assertEquals(r.fake.registrations.length, 1, "the boot registration is the only one");
+      // THE AGENT IS TOLD, ONCE, with the shape every app/closed carries and the verb that is left.
+      assertEquals(r.out.notes().length, 1, "told exactly once: " + r.out.raw());
+      const n = r.out.notes()[0];
+      const params = n.params as Record<string, unknown>;
       assertEquals(
-        r.fake.registrations[1].reveal,
-        false,
-        "a re-registration is not a person asking",
+        n.method,
+        NOTIFY_CLOSED,
+        "the channel is really gone, so this is not a departure",
       );
-      assertEquals(
-        r.fake.registrations[1].durable,
-        false,
-        "`durable` is carried by the channel and never travels to loomd",
-      );
-      assertEquals(r.ch.recovered(), 1, "the channel counts its own recoveries");
-      assertEquals(r.ch.lastRecovery()?.ok, true, "and records what the last one did");
-      assertEquals(r.out.notes().length, 0, "a recovery is not an ending: " + r.out.raw());
+      assertEquals(params.app, APP);
+      assertEquals(params.by, "channel", "one shape for every app/closed: who ended it");
+      const text = String(params.text);
+      assert(text.includes("loomd is gone"), "it says what happened: " + text);
+      assert(text.includes("Starting it again"), "and the verb: " + text);
+      assert(!r.ch.live(), "there is no socket, and the agent is not told there is");
+      // THE REASON IS IN THE LOG, in the ruling's own words, with loomd's own words beside them.
       const log = await r.log();
-      assert(log.includes("RE-REGISTERED"), "the recovery is loud in the log: " + log);
-      assert(log.includes("reveal=false"), log);
-      assert(r.ch.live(), "live on the fresh socket");
+      assert(
+        log.includes("loomd is gone; this app closes with it"),
+        "the named reason, where a human looks: " + log,
+      );
+      assert(log.includes("loomd went away"), "with loomd's own words verbatim: " + log);
     } finally {
       await r.stop();
     }
@@ -470,12 +474,43 @@ Deno.test(
 );
 
 /**
+ * THE DISTINCTION THE RULING DRAWS (card t20261027-030142-88f8): a loomd that goes away ends the app,
+ * but the app's OWN unmount must never read as one. The unmount round-trip is the graceful path —
+ * farewell, close 1000, the tail — and the process ends because the CALLER ends it, not because a
+ * socket close looked like a death. MUTANT: the death exit firing on the unmount's own close.
+ */
+Deno.test("channel: an intentional unmount does not end the app as a death", async () => {
+  const exits: number[] = [];
+  const r = await rig({ exit: (code) => exits.push(code) });
+  try {
+    await until(
+      "the first player socket",
+      () => r.fake.players.length === 1 && r.ch.live(),
+      r.out.raw,
+    );
+    await r.ch.unmount("the agent unmounted this app");
+    await until("the route to see the unmount close", () => r.fake.closes.length === 1, r.out.raw);
+    assertEquals(r.fake.closes[0], { code: 1000, reason: "player unmounted" });
+    assertEquals(
+      exits,
+      [],
+      "the unmount is the caller's ending; the channel ends nothing: " + r.out.raw(),
+    );
+    assertEquals(r.out.notes().length, 0, "and no app/closed by channel: " + r.out.raw());
+    assertEquals(r.ch.unmounting(), true, "the round-trip is the graceful path, and it says so");
+  } finally {
+    await r.stop();
+  }
+});
+
+/**
  * THE LADDER RESETS WHEN A DIAL SUCCEEDS. It carried the attempt count across a successful open, so a
  * channel that rode out one loomd restart on its third dial had NO retries left for the next one: the
- * second abnormal close announced app/closed at once, without dialling at all.
+ * second abnormal close would have ended the app at once, without dialling at all.
  */
-Deno.test("channel: a second outage gets the whole ladder, not what the first one left over", async () => {
-  const r = await rig();
+Deno.test("channel: a second outage gets the whole ladder, and one that outlasts it ends the app", async () => {
+  const exits: number[] = [];
+  const r = await rig({ exit: (code) => exits.push(code) });
   try {
     await until("the first player socket", () => r.fake.players.length === 1, () => r.out.raw());
     // Outage one: refused twice, then loomd is back for the third dial.
@@ -495,36 +530,38 @@ Deno.test("channel: a second outage gets the whole ladder, not what the first on
       10_000,
     );
     assertEquals(r.out.notes().length, 0, "outage one was survived, so nobody was told anything");
-    // Outage two: a fresh ladder AND a fresh recovery — an episode that ends in a socket resets
-    // everything, so the second restart costs exactly what the first one did.
+    // Outage two: a fresh ladder AND the ending — an episode that ends in a socket resets the ladder,
+    // so the second outage dialled its own full ladder before the process ended.
     r.fake.up = false;
     r.fake.closePlayers(1011, "loomd restarting again");
     await until(
-      "the second outage's own recovery",
-      () => r.fake.players.length === 3 && r.ch.live(),
+      "the process to end",
+      () => exits.length === 1,
       () => r.out.raw() + "\nrefused: " + r.fake.refused,
       15_000,
     );
-    assertEquals(r.out.notes().length, 0, "two outages, two recoveries, nobody told");
+    assertEquals(exits, [0], "the ending is the clean one, not a crash");
+    assertEquals(r.out.notes().length, 1, "and the ending told the agent, once: " + r.out.raw());
     assertEquals(
       r.fake.refused - 2,
       MAX_RETRIES,
       "the second outage dialled its own full ladder first",
     );
-    assertEquals(r.ch.recovered(), 1, "only outage two needed a re-registration");
+    assertEquals(r.fake.registerAttempts, 1, "no re-registration, in either outage");
   } finally {
     await r.stop();
   }
 });
 
 /**
- * THE BOUND, and what giving up says: MAX_REGISTERS re-registration attempts, REGISTER_RETRY_MS apart,
- * then ONE `app/closed {by: "channel"}` whose text says what happened and names the verb — and then
- * STOP. A channel that cannot come back must not outlive the conversation by retrying for ever, and
- * the agent that reads the notice must be able to act on it without the log.
+ * THE BOUND, and what the ending says: MAX_RETRIES dials at the backoff's pace, then ONE `app/closed
+ * {by: "channel"}` whose text says what happened and names the verb — and then the process ENDS. A
+ * loomd that will not take the socket back must not be dialled for ever, and the agent that reads the
+ * notice must be able to act on it without the log.
  */
-Deno.test("channel: the re-registration ladder is bounded, and it gives up loudly", async () => {
-  const r = await rig({ registerRetryMs: 40 });
+Deno.test("channel: the dial ladder is bounded, and the ending is said exactly once", async () => {
+  const exits: number[] = [];
+  const r = await rig({ exit: (code) => exits.push(code) });
   try {
     await until("the first player socket", () => r.fake.players.length === 1, r.out.raw);
     // A LOOMD THAT NEVER COMES BACK: the route refuses every dial and the bridge answers nothing usable.
@@ -533,13 +570,18 @@ Deno.test("channel: the re-registration ladder is bounded, and it gives up loudl
     const t0 = Date.now();
     r.fake.closePlayers(1011, "loomd went away for good");
     await until(
-      "the agent to be told",
-      () => r.out.notes().length === 1,
+      "the process to end",
+      () => exits.length === 1,
       () => r.out.raw() + "\nattempts: " + r.fake.registerAttempts,
       15_000,
     );
-    const elapsed = Date.now() - t0;
-
+    assertEquals(exits, [0], "a clean exit, not a crash");
+    // THE DIAL LADDER RAN FIRST, at its own pace: the floor is the dial backoff, before the ending.
+    const floor = backoffMs(0) + backoffMs(1) + backoffMs(2);
+    assert(
+      Date.now() - t0 >= floor,
+      "ended after only " + (Date.now() - t0) + "ms, under the dial ladder's " + floor + "ms",
+    );
     const n = r.out.notes()[0];
     const params = n.params as Record<string, unknown>;
     assertEquals(
@@ -549,38 +591,18 @@ Deno.test("channel: the re-registration ladder is bounded, and it gives up loudl
     );
     assertEquals(params.app, APP);
     assertEquals(params.by, "channel", "one shape for every app/closed: who ended it");
-    assertEquals(
-      r.fake.registerAttempts - 1,
-      MAX_REGISTERS,
-      "MAX_REGISTERS re-registration attempts — the boot registration is not one of them",
-    );
     assertEquals(r.fake.registrations.length, 1, "none of them were accepted");
     const text = String(params.text);
-    assert(text.includes("re-registration"), "it says what happened: " + text);
-    assert(text.includes("Starting the app again is the verb"), "and the verb: " + text);
+    assert(text.includes("loomd is gone"), "it says what happened: " + text);
+    assert(text.includes("Starting it again"), "and the verb: " + text);
     assert(!r.ch.live(), "there is no socket, and the agent is not told there is");
-    // THE DIAL LADDER RAN FIRST, at its own pace: the floor is the dial backoff, before any register.
-    const floor = backoffMs(0) + backoffMs(1) + backoffMs(2);
-    assert(
-      elapsed >= floor,
-      "gave up after only " + elapsed + "ms, under the dial ladder's " + floor + "ms",
-    );
-    // AND IT REALLY STOPPED. A sixth re-registration would arrive after this window if the ladder
-    // were unbounded, and so would a fourth dial.
-    const attemptsThen = r.fake.registerAttempts;
+    // AND IT REALLY STOPPED. A further dial would arrive after this window if the ladder kept going,
+    // and a second notice would mean the ending was said twice.
     const refusedThen = r.fake.refused;
+    const notesThen = r.out.notes().length;
     await sleep(400);
-    assertEquals(
-      r.fake.registerAttempts,
-      attemptsThen,
-      "it kept registering against a bridge that refuses",
-    );
     assertEquals(r.fake.refused, refusedThen, "it kept dialling a loomd that is gone");
-    assertEquals(r.out.notes().length, 1, "and it said so exactly once: " + r.out.raw());
-    // THE FACT IS READABLE WITHOUT THE LOG: the card names state() beside it, and this is what feeds it.
-    assertEquals(r.ch.lastRecovery()?.ok, false, "the failed episode is the last one");
-    assertEquals(r.ch.lastRecovery()?.attempts, MAX_REGISTERS);
-    assert(r.ch.lastRecovery()?.error, "with the error the last attempt failed with");
+    assertEquals(r.out.notes().length, notesThen, "and it said so exactly once: " + r.out.raw());
   } finally {
     await r.stop();
   }

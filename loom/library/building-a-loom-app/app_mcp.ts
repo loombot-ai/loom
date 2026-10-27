@@ -165,7 +165,8 @@
  * ## THE PROTOCOL IS NOT IN THIS FILE: `channel.ts`, beside it
  *
  * Registration, the one player socket and its `?player`, clean-close-versus-abnormal, the retry ladder
- * and the re-registration it hands over to, the last-page call, the run-dir log and the graceful unmount
+ * and the exit a loomd that stays gone ends with, the last-page call, the run-dir log and the graceful
+ * unmount
  * are `channel.ts` — one module, because the
  * file viewer speaks the same protocol and three protocol changes in one evening each had to be made in
  * two files (`tracking:one-channel-two-apps`). What is LEFT here is the app MODEL: the rules engine, the
@@ -727,8 +728,8 @@ async function assets(dir: string): Promise<Manifest> {
 
 /**
  * THE ONE CHANNEL, and everything loomd-facing is the module's: registration, the socket and its
- * `?player`, a clean 1000 versus the retry ladder and the re-registration it hands over to, the idle
- * facts, the log, the graceful unmount.
+ * `?player`, a clean 1000 versus the retry ladder and the exit a loomd that stays gone ends with, the
+ * idle facts, the log, the graceful unmount.
  *
  * THE TWO THINGS THIS FILE STILL DECIDES, which is why they are arguments and not the module's
  * business: WHAT a frame from a browser MEANS (handed to this app's `rules.ts` as `onFrame`), and
@@ -1134,12 +1135,10 @@ async function handle(msg: any): Promise<void> {
           static: isStatic,
           build: BUILD ?? null,
           watch: WATCH,
-          // THE CLOSE SEMANTICS THIS APP RUNS UNDER, and what the channel's own recovery has done:
-          // a registration loomd lost comes back by itself or the channel says so loudly, and this is
-          // where both facts are readable without the log.
+          // THE CLOSE SEMANTICS THIS APP RUNS UNDER. A loomd that goes away ends this app with it — the
+          // channel logs the reason, tells the agent and exits (Xiaohu's ruling, 2026-10-27) — so a
+          // `live: false` that lasts is a process on its way out, not a state to wait out.
           durable: ch.durable(),
-          recovered: ch.recovered(),
-          lastRecovery: ch.lastRecovery(),
           lastPublish,
           state,
         }),

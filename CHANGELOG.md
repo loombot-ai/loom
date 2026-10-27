@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **An app closes with loomd: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).
+  Xiaohu's ruling reverses app-revive - 'loomd重启就mcp就没了，app也消失': a loomd restart takes the
+  registration, the tab and the panel with it, so the process f6b7's re-registration ladder kept alive
+  was re-mounting a page on a strip nobody can see. In the shared channel layer
+  (`loom/library/building-a-loom-app/channel.ts`, which `app_mcp`, `viewer_mcp` and `board_mcp` all
+  mount) the re-registration ladder is DELETED - `reregister()`, `giveUp()`, `MAX_REGISTERS`,
+  `REGISTER_RETRY_MS`, the `maxRegisters`/`registerRetryMs` init options and the
+  `recovered()`/`lastRecovery()` state, with the `state` tool's two recovery fields in `app_mcp`. When
+  the dial ladder runs out - three dials, KEPT, because they ride out a socket that died under a loomd
+  that is still there - `bridgeGone()` logs 'loomd is gone; this app closes with it (<why>)', tells the
+  agent one `notifications/app/closed {by: "channel"}` whose verb is starting the app again once loomd
+  is back, flushes the tail and exits 0. THE DISTINCTION THE RULING DRAWS: an intentional unmount
+  round-trip (the agent's stop, a rule's close - anything that set `stopping`) keeps its graceful path
+  and never reaches the death exit, so a self-unmount cannot be mistaken for bridge death. Tests: the
+  two re-registration tests are inverted (a loomd that stays gone ends the app within the dial ladder's
+  bound, exit 0, the reason named in the log and the notice, and NOTHING re-registered; the ending is
+  said exactly once and then the process stops), a new test pins that an intentional unmount does not
+  death-exit, and the second-outage test keeps the reset property and now ends on the second outage.
+
 - **The machine mints its own VAPID key the first time Notifications turns on, and the paste field
   dies** (card `t20261026-050929-85ce`). Asking a self-hosted user to paste a private JWK was spike
   plumbing, not product: on the first toggle that can subscribe, the page asks `POST /apis/push/key`

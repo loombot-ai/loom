@@ -4114,8 +4114,8 @@ Deno.test("viewer chain: an MCP restart under an open page — the page un-overs
     await c.p.clickOn(chainRow(c.p, c.ws + "/docs/deep/sub/deepest.md")!);
     await c.untilStatus("the viewer's server stopped");
     assert(c.p.body.classes.has("dead"), "over, as said");
-    // THE NEW LIFE registers by itself (the channel's own recovery: the re-registration ladder), and the
-    // panel announces it into the frame the way it announces every change.
+    // THE NEW LIFE registers at boot — a start is a registration, and the revival is the start, not a
+    // ladder — and the panel announces it into the frame the way it announces every change.
     await c.startViewer();
     const before = c.sent.length;
     c.announce();
