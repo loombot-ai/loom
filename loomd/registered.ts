@@ -296,9 +296,36 @@ function newPlayerToken(): string {
  * (which hands its bridge the layer) and the routes (which serve the bytes), and a second instance would
  * mean an app that registered and a tab strip that never heard about it.
  */
+/**
+ * WHAT THE ROUTES KNOW ABOUT AN APP'S OWN SOCKET, and the reason this file can answer "is that
+ * registration a corpse?" without knowing what a WebSocket is.
+ *
+ * Installed by `serveRegistry` the way `onReplaced` and `listenOn` are, and for the same reason: the peer
+ * sets are the ROUTES' bookkeeping (`loomd/app_channel.ts`), and a second copy of "who is connected" here
+ * would be a second thing that can disagree with reality. Absent, this file simply never finds a corpse
+ * and nothing is reaped — which is the honest answer for a loomd with no socket layer (a test, a script).
+ *
+ * TWO ANSWERS RATHER THAN ONE, because "no socket right now" is not the same fact as "its server died":
+ *
+ *   `live`        whether a server is on this app's channel NOW.
+ *   `wentAwayAt`  WHEN the last one closed, or undefined while one is connected (and for an app whose
+ *                 server has never dialled in). That timestamp is what makes the reap safe: it is
+ *                 evidence that a server EXISTED and then went, which is the only shape of app that may
+ *                 have its name taken from it.
+ */
+export interface AppChannels {
+  live(sessionId: string, id: string): boolean;
+  wentAwayAt(sessionId: string, id: string): number | undefined;
+}
+
 export class RegisteredApps {
   /** session id -> served id -> registration. */
   #byWs = new Map<string, Map<string, Registration>>();
+
+  /**
+   * THE APP'S OWN SOCKET, as the routes see it — see `AppChannels`. Installed once, at `serveRegistry`.
+   */
+  channels?: AppChannels;
   /** `host:port`, learned when the server binds: an app is TOLD its URLs, so loomd must know its own. */
   #origin = "";
 
@@ -417,7 +444,26 @@ export class RegisteredApps {
     // refine loop, either half of it. A DIFFERENT server of the same agent under one name is a mistake
     // worth naming: it would take over a page whose channel is somewhere else, and the socket would then
     // answer with the wrong app's rules.
-    if (had && (had.owner !== who.worker || had.server !== who.server)) {
+    //
+    // **UNLESS THE HOLDER IS A CORPSE** (card t20261026-194612-b639). A restart is a person waiting for a
+    // tab, and the registration a SIGTERM'd server left behind has no channel for anyone to answer on — so
+    // the "wrong app's rules" hazard below is not merely small, it is absent: there is no page being
+    // answered at all. `corpse` is narrow on purpose (its own doc has the three conditions), and a LIVE
+    // server's registration still refuses this, which is what keeps the sentence worth reading.
+    //
+    // A TAKEOVER IS A REPLACEMENT AND NOTHING ELSE: the version (moved only by the bytes), the etag, the
+    // player credential and the reveal count all carry forward below, exactly as they do for the same
+    // server re-registering. A takeover that began as a first registration would reset the version to 1,
+    // reload every open page for nothing, and hand the app a credential no page has — the row this call
+    // would then be serving is a freshly minted one over bytes that never changed.
+    if (had && had.owner !== who.worker) {
+      throw new Error(
+        'cannot register app "' + name + '": it is already registered by agent "' + had.agent +
+          '". An app is keyed by its owner and its name, and this name under this owner is not yours ' +
+          "to take: register under another name.",
+      );
+    }
+    if (had && had.server !== who.server && !this.corpse(sessionId, id)) {
       throw new Error(
         'cannot register app "' + name + '": it is already registered by MCP server "' +
           had.server +
@@ -502,8 +548,60 @@ export class RegisteredApps {
     if (!mine) return false;
     const id = servedId(who, String(name ?? "").trim());
     const had = mine.get(id);
-    if (!had || had.owner !== who.worker) return false;
+    // **THE SERVER AS WELL AS THE OWNER, and the server is the half that was missing** (card
+    // t20261026-194612-b639). A stop is now AWAITED before its process exits (`channel.ts` `unmount`),
+    // which is what removes the ghost — and it also means this POST can arrive AFTER the same agent has
+    // mounted the app's successor. Owner alone would then delete a LIVE registration with the corpse's
+    // dying breath: the app would vanish from the strip under a server that is running fine. A
+    // registration is one server's own (`register`'s ONE SERVER PER APP ID), so only that server may
+    // remove it, and a late call finds nothing of its own and answers false.
+    if (!had || had.owner !== who.worker || had.server !== who.server) return false;
     mine.delete(id);
+    if (mine.size === 0) this.#byWs.delete(sessionId);
+    return true;
+  }
+
+  /**
+   * **IS THIS REGISTRATION A DEAD SERVER'S?** — the question the reap and a takeover both ask (card
+   * t20261026-194612-b639).
+   *
+   * Three conditions, and every one of them is the difference between a corpse and a live app:
+   *
+   *   1. there IS a registration under this id;
+   *   2. its server's socket HAS BEEN AND GONE — `wentAwayAt` answers undefined while one is connected, so
+   *      a live server is never a corpse and its name is never taken from it. "No socket right now" is NOT
+   *      enough: a registration is a few milliseconds old when it is made and the channel dials in right
+   *      after, so the evidence has to be a socket that EXISTED and closed;
+   *   3. nothing has re-registered since it went (`reg.at > away` is a NEW life — a server that registered
+   *      after the old socket died and has not dialled back yet), and nothing is connected now
+   *      (`live`, re-read rather than inferred, because a redial between the two reads would otherwise be
+   *      missed and a live app's registration dropped).
+   *
+   * WHY THREE RATHER THAN A TIMER ALONE: the timer says "ten seconds passed", and ten seconds is not
+   * evidence about anybody's process. This is.
+   */
+  corpse(sessionId: string, id: string): boolean {
+    const reg = this.#byWs.get(sessionId)?.get(id);
+    const channels = this.channels;
+    if (!reg || !channels) return false;
+    const away = channels.wentAwayAt(sessionId, id);
+    if (away === undefined) return false;
+    if (channels.live(sessionId, id)) return false;
+    return reg.at <= away;
+  }
+
+  /**
+   * **RULING 2'S OTHER DOOR: DROP ONE REGISTRATION WHOSE SERVER IS GONE**, by the pair the routes hold
+   * rather than by a credential — a dead server has nothing left to speak with, and `serverGone` needs the
+   * harness to still have a record of it (card t20261026-194612-b639).
+   *
+   * Answers whether it went. Called by the reap, AFTER `corpse` has answered yes, and it re-checks nothing:
+   * "what makes a corpse" is stated once, above, and a second opinion here is a second thing to keep in
+   * step with it.
+   */
+  drop(sessionId: string, id: string): boolean {
+    const mine = this.#byWs.get(sessionId);
+    if (!mine?.delete(id)) return false;
     if (mine.size === 0) this.#byWs.delete(sessionId);
     return true;
   }

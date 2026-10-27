@@ -143,6 +143,15 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 - **Registrations and both app credentials are memory-only** (`registered.ts` has no filesystem write),
   and a fresh loomd adopts every session closed - which is why a restart is not recoverable by any retry
   and "reload when loom is back" is the honest sentence.
+- **A registration is dropped by TWO doors, and the socket is the one loomd can see for itself** (card
+  `t20261026-194612-b639`). The ordinary one is the harness: `Session` calls `serverGone` when it stops a
+  server, keyed by the pair (owner, server). The other is the app's OWN socket - `routes.ts` arms
+  `APP_REAP_MS` (10s) when the last player socket for an app closes and drops what is still registered if
+  nothing reconnects, because a registration must never outlive its server (`serverGone` is somebody
+  else's bookkeeping, and the ghost that cost a loomd restart was exactly the two disagreeing). So: never
+  cache a registration's liveness in a second place, and anything that closes a player socket terminates
+  search for that app. A fresh server of the same owner REPLACES a corpse at once (`corpse`), which is a
+  replacement and not a first registration - version, etag and the player credential carry forward.
 - **Measuring what loomd sends means a real loomd, a real `curl`, and three endpoints that moved**:
   readiness is `GET /apis/instance` (above the guard), the lists are `/apis/sessions` and `/apis/devices`,
   and a test rig must build the device table with `DeviceRepo.open(devicesPath(scope))` - the argument is
