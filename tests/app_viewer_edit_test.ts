@@ -879,170 +879,38 @@ Deno.test("viewer server: binary is refused to the agent; a file over the cap is
 });
 
 /**
- * A PAGE'S UNSAVED WORK NEVER REFUSES THE AGENT'S SHOW (2026-10-20).
- *
- * This WAS the refusal's test: `oldestDirty()` was consulted and, unless every dirty page was on the very
- * file being shown, the tool call THREW — "the human has UNSAVED changes to a.md … Ask them to Save or
- * Cancel first". With several pages open, one tab's buffer refused the agent for all of them; a page that
- * had crashed without saying `gone` refused it FOR EVER, in a sentence that told the agent to ask somebody
- * who was not there; and it was never protecting anything, because the person's text is ALSO a localStorage
- * draft, offered back on the next show (`page/app.js`).
- *
- * So the show LANDS, and what is left of the flag is a FACT in the result and a notice on the page that
- * holds the buffer. THE ASSERTIONS BELOW ARE THE ONES THAT MUST FAIL IF THE REFUSAL COMES BACK.
+ * **UNSAVED WORK NEVER REFUSES THE AGENT'S SHOW** (t20261020-205456-a1d9; the last of the ceremony on
+ * 2026-10-27, card 1325). What stood here was a `Refused` — "the human has UNSAVED changes to X, ask them
+ * to Save or Cancel first" — and it was the disease whole: one tab's buffer refused the agent for every
+ * tab, and a crashed page refused it for ever. The server holds NO dirty state now, so there is nothing to
+ * ask about: every show lands, every page is told, and the page holding a buffer keeps its text and draws
+ * the file when the human is done (the `viewer page:` tests below pin that half).
  */
-Deno.test("viewer server: unsaved work NEVER refuses the agent's show — the page is told what is waiting", async () => {
+Deno.test("viewer server: unsaved work NEVER refuses the agent's show — every show lands", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
     await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
     const page = await r.page();
     await r.call({ path: "a.md" });
-    const d = await page.next("show");
-    page.send("dirty", { path: d.path, dirty: true });
-    await until(
-      "the dirty title",
-      () => r.regs.at(-1)!.title === "a.md*",
-      () => JSON.stringify(r.regs.map((g) => g.title)),
-    );
-    const regsBefore = r.regs.length;
+    await page.next("show");
     const at = page.got.length;
-    // 1. ANOTHER FILE IS SHOWN WHILE THE PAGE IS DIRTY, and the agent is not turned away.
+    // ANOTHER FILE: the show lands and the page is told by the frame — nothing asks whether a page is busy.
     const other = await r.call({ path: "b.md" });
-    assert(!other.isError, "unsaved work must not refuse the agent's show: " + other.text);
+    assert(!other.isError, "a show is never refused for a page's buffer: " + other.text);
     assertStringIncludes(other.text, "showing b.md");
-    // 2. AND THE PAGE THAT HOLDS THE BUFFER IS TOLD, by the frame this app is about to push to it. What the
-    // page DOES with that frame — keep the text, say a change is waiting, apply it at the human's pace — is
-    // pinned against the real `app.js` in the `viewer page:` tests below.
     const shown = await page.next("show", (g) => String(g.display).includes("b.md"), at);
     assert(String(shown.path).endsWith("b.md"));
-    // 3. WHAT THE AGENT READS IS A FACT, NOT A WALL: the show happened, and somebody is mid-edit.
-    assertStringIncludes(other.text, "A page holds UNSAVED changes to a.md (for ");
-    assertStringIncludes(other.text, "it keeps them, and shows this when the human is done");
-    // 4. READ-ONLY OF THE SAME FILE IS NOT REFUSED EITHER — it was refused separately, as the one show that
-    // would drop the human's edits whatever page had asked for it.
+    // READ-ONLY OF ANOTHER FILE IS NOT REFUSED EITHER — and its frame lands too.
     const ro = await r.call({ path: "a.md", readonly: true });
     assert(!ro.isError, ro.text);
-    // AND ITS FRAME HAS LANDED BEFORE THE NEXT CALL IS MEASURED AGAINST A FRAME INDEX (t20261020-205456-a1d9).
-    // This is the show that DOES go over the page holding the buffer — it carries the DISK text, which is
-    // exactly why it used to be refused separately — and `at2` below is a valid mark only once it is in
-    // `page.got`: an index taken while a frame is still in flight counts THAT frame against the next call,
-    // and the `goto` the next call pushes is written after it, so the assertion below goes red for a show
-    // this call never sent. Measured red 2 of 40 runs at 6-way CPU load, both naming this frame
-    // (`readonly: true`, `by: "agent"`, a.md's disk text). The wait is on the FRAME, not on a duration.
     const roShow = await page.next("show", (g) => g.readonly === true, at);
     assert(String(roShow.path).endsWith("a.md"));
-    // 5. AND THE SAME FILE AT A LINE IS STILL THE ONE CASE WITH NOTHING TO PUSH: every dirty page is on the
-    // file already on the page, so the frame would carry the DISK text and drawing it would drop their work.
-    // The view moves, and no `show` goes over the buffer.
+    // AND AT A LINE: the same show with the cursor — one path, no special case for "the file on screen".
     const at2 = page.got.length;
     const same = await r.call({ path: "a.md", line: 1 });
     assert(!same.isError, same.text);
-    assertStringIncludes(same.text, "the page keeps their text — not what is on disk");
-    assertStringIncludes(same.text, "moved to line 1");
-    await page.next("goto", () => true, at2);
-    assert(
-      !page.got.slice(at2).some((g) => g.action === "show"),
-      "the human's text was replaced: " + JSON.stringify(page.got.slice(at2)),
-    );
-    assert(r.regs.length > regsBefore);
-    // 6. AND THE FACT GOES WHEN THE FLAG DOES, so nothing claims unsaved work that is not there.
-    page.send("dirty", { path: d.path, dirty: false });
-    await until("the clean title", () => r.regs.at(-1)!.title === "a.md");
-    const after = await r.call({ path: "b.md" });
-    assert(!after.text.includes("UNSAVED"), "nothing is unsaved any more: " + after.text);
-  });
-});
-
-/**
- * A STALE DIRTY FLAG MUST NOT SWALLOW THE AGENT'S SHOW EITHER (2026-10-20).
- *
- * The case above ("same file, nothing to push") is the ONE place a `show` does not push a frame, and what
- * makes it safe is that the file it names IS the file on the page. A dirty flag can outlive the file it was
- * raised on — a page keeps its buffer when another file is shown, and a crashed page is never cleared — so
- * without that condition a flag nobody can clear would turn a real `show` into a no-op: the app would go on
- * claiming to show the wrong file. Same disease as the refusal, one size smaller, and this is the test that
- * fails if the condition is dropped.
- */
-Deno.test("viewer server: a stale dirty flag does not stop a file that is NOT on show from being shown", async () => {
-  await withViewer(async (r) => {
-    await Deno.writeTextFile(r.ws + "/a.md", "# a\none\ntwo\n");
-    await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
-    const page = await r.page();
-    await r.call({ path: "a.md" });
-    const d = await page.next("show");
-    page.send("dirty", { path: d.path, dirty: true });
-    await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
-    // THE AGENT SHOWS ANOTHER FILE. The page keeps its `a.md` buffer (its own test); the app's file on show
-    // is `b.md`, and A's flag stays on `a.md`.
-    await r.call({ path: "b.md" });
-    await page.next("show", (g) => String(g.display).includes("b.md"));
-    // NOW THE AGENT SHOWS `a.md` AGAIN. It is NOT the file on show, so this is a CHANGE and it must land:
-    // the app's file has to become `a.md` and a page has to be told, not have the branch swallow it.
-    const at = page.got.length;
-    const back = await r.call({ path: "a.md", line: 2 });
-    assert(!back.isError, back.text);
-    assertStringIncludes(back.text, "showing a.md");
-    assertStringIncludes(back.text, "at line 2");
-    assertStringIncludes(back.text, "A page holds UNSAVED changes to a.md");
-    await page.next("show", (g) => String(g.display).includes("a.md"), at);
-  });
-});
-
-/**
- * A PAGE THAT VANISHED MID-EDIT CANNOT LOCK ANYTHING OUT — and NOT because something clears its flag.
- *
- * loomd closes the player socket when the last browser leaves, and nothing is called into the app at that
- * moment — a page's state gates nothing (SKILL.md, the page contract, rule 6), so a page that crashed without
- * sending `gone` cannot lock anything out and `dirtyPages` needs no one to clear it. Each half is measured:
- *
- *   - the flag SURVIVES the departure (nothing clears it, and the `*` in the tab title says so);
- *   - the show LANDS anyway — this is the assertion that must fail if the refusal comes back;
- *   - and the departure still pushes NOTHING at the agent.
- *
- * The stale flag is a display fact about a page that no longer exists, whose draft in that browser's
- * localStorage is what it still refers to. The cost is stated where the flag is declared (`viewer_mcp.ts`,
- * `dirtyPages`), because it is the one thing this card accepted in exchange for deleting the backstop.
- */
-Deno.test("viewer server: a page that VANISHES dirty keeps its flag, and nothing is refused for it", async () => {
-  await withViewer(async (r) => {
-    await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
-    await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
-    const page = await r.page();
-    await r.call({ path: "a.md" });
-    const d = await page.next("show");
-    page.send("dirty", { path: d.path, dirty: true });
-    await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
-    const before = r.frames().length;
-    // A CRASH OR A FORCE-QUIT: the socket goes, no `gone` ever arrives.
-    await page.close();
-    // THE DEPARTURE IS PROCESSED, and the barrier is a frame that had to cross the REDIALLED player socket:
-    // loomd closed it ("no viewers left"), the channel dialled back in, and a page's `ready` reaches the app
-    // and is answered. THE FRAME IS RE-SENT while that redial is in flight, and it has to be: loomd drops
-    // what a browser sends while no player socket is open (`loomd/routes.ts`, `socket.onmessage` sends to
-    // OPEN players only), so one attempt would be a coin flip against the redial rather than a barrier.
-    const back = await r.page();
-    await until(
-      "the redialled channel to answer a page",
-      () => {
-        back.send("ready", { page: "B2", id: "r" + back.got.length });
-        return back.got.some((g) => g.action === "show");
-      },
-      () => JSON.stringify(back.got),
-    );
-    // AND NOTHING WAS PUSHED AT THE AGENT — the notice that used to be sent here is deleted, and this is the
-    // moment it used to be sent at.
-    assert(
-      !r.frames().slice(before).some((f) => String(f.method ?? "").startsWith("notifications/")),
-      "the last page leaving must notify nothing: " + JSON.stringify(r.frames().slice(before)),
-    );
-    // THE FLAG OUTLIVED ITS PAGE, out loud: the star is still on the title, and this is the cost of having
-    // deleted the backstop rather than a refusal coming back. Asserted BEFORE the show below, because the
-    // star is about the file ON SHOW (`titleNow`).
-    assertEquals(r.regs.at(-1)!.title, "a.md*", "nothing clears a vanished page's flag any more");
-    // AND THE SHOW LANDS, naming what is held.
-    const ok = await r.call({ path: "b.md" });
-    assert(!ok.isError, "a vanished page's flag must not refuse the show: " + ok.text);
-    assertStringIncludes(ok.text, "A page holds UNSAVED changes to a.md");
+    assertStringIncludes(same.text, "at line 1");
+    await page.next("show", (g) => String(g.display).includes("a.md"), at2);
   });
 });
 
@@ -1220,12 +1088,13 @@ Deno.test("viewer server: the crumb arrives with show — the folder the file si
     const page = await r.page();
     await r.call({ path: "src/a.ts" });
     const d = await page.next("show");
-    // **THE BREADCRUMB IS THE FOLDER THE SHOWN FILE SITS IN** (card t20261026-023551-35ae): the server's
-    // own name for it, the realpath the page sends back, and no other path the page could name.
+    // **THE CRUMB IS THE CHAIN FROM THE ROOT TO THE FOLDER THE FILE SITS IN** (card t20261027-025619-fb7e):
+    // the server's own names, root first, the realpaths the page sends back — and never the file's own
+    // name (the header's title is the file; a crumb repeating it was the doubled title).
     assertEquals(
-      [d.dir, d.dirName],
-      [r.ws + "/src", "src"],
-      "the crumb is where the file is: " + JSON.stringify([d.dir, d.dirName]),
+      d.crumbs,
+      [{ name: r.ws.split("/").pop(), path: r.ws }, { name: "src", path: r.ws + "/src" }],
+      "the crumb chain: " + JSON.stringify(d.crumbs),
     );
     // A PATH THE APP NEVER RENDERED IS REFUSED — and this one EXISTS, is a directory, and is in the
     // workspace: the check is the lookup, so nothing off the socket becomes a path.
@@ -1237,9 +1106,9 @@ Deno.test("viewer server: the crumb arrives with show — the folder the file si
       "open_path",
       "and it names the door it came through: the page's key to the one refusal that is staleness",
     );
-    // **A CLICK ON THE CRUMB IS `showListing` DRIVEN BY THE PAGE**: the folder the file sits in, by the
-    // path the frame carried, and the answer is the listing frame.
-    page.send("open_path", { id: "e1", path: d.dir });
+    // **A CLICK ON A CRUMB SEGMENT IS `showListing` DRIVEN BY THE PAGE**: the folder the file sits in, by
+    // the path the frame carried (the chain's LAST segment), and the answer is the listing frame.
+    page.send("open_path", { id: "e1", path: d.crumbs[d.crumbs.length - 1].path });
     // THE LISTING RIDES THE `show` ACTION, like every frame — its KIND is what says folder.
     const listed = await page.next("show", (g) => g.kind === "listing" && g.by === "page");
     assertEquals([listed.kind, listed.path, listed.display], ["listing", r.ws + "/src", "src"]);
@@ -1272,11 +1141,10 @@ Deno.test("viewer server: the crumb arrives with show — the folder the file si
     const shown = await page.next("show", (g) => g.by === "page" && g.kind !== "listing");
     assertEquals([shown.path, shown.display], [r.ws + "/top.md", "top.md"]);
     assertEquals(
-      shown.dirName,
-      r.ws.split("/").pop(),
-      "at the workspace root the crumb is the workspace's own name",
+      shown.crumbs,
+      [{ name: r.ws.split("/").pop(), path: r.ws }],
+      "at the workspace root the crumb is ONE segment: the workspace's own name",
     );
-    assertEquals(shown.dir, r.ws, "and the path it sends back is the root the server chose");
     // AND A FILE THE VIEW NEVER DREW IS REFUSED, in the human's voice: a click may name only what the app
     // put in front of the person, and `other/x.md` has never been drawn.
     page.send("open_path", { id: "p2", path: r.ws + "/other/x.md" });
@@ -1358,11 +1226,12 @@ Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, size
     const res3 = await r.call({ path: "docs/b.md" });
     assert(!res3.isError, res3.text);
     const back = await page.next("show", (g) => g.by === "agent" && g.kind !== "listing");
-    assertEquals([back.kind, back.path, back.dir], [
-      "markdown",
-      r.ws + "/docs/b.md",
-      r.ws + "/docs",
-    ]);
+    assertEquals([back.kind, back.path], ["markdown", r.ws + "/docs/b.md"]);
+    assertEquals(
+      back.crumbs,
+      [{ name: r.ws.split("/").pop(), path: r.ws }, { name: "docs", path: r.ws + "/docs" }],
+      "and its crumb chain comes with it: root first, the file's folder last",
+    );
   });
 });
 
@@ -1389,17 +1258,15 @@ Deno.test("viewer server: a broken link is refused in the human's voice, and the
 
 /** What `page/app.js` touches of an element, and nothing more. */
 /**
-/*
- * THE CLOSE BUTTON ON A DURABLE VIEWER DETACHES THE PAGE (card t20261025-061114-f6b7). It used to end
- * the viewer — `ch.close`, the agent told WHY with the file it was showing, the tab unregistered, exit
- * 0 — and closing the panel to glance at the conversation killed the server, so the next `show` needed
- * a human to start it again. The viewer registers `durable: true`: the page is answered
- * `detached {reason}` — the honest answer to "end the app" — and NOTHING ends. No notification (a
- * page going away is nothing at all), no unregister (the tab stays in the strip), no exit; the same
- * process serves the next show.
+ * **A PAGE'S CLOSE ENDS THE VIEWER** (card t20261027-025619-fb7e): Xiaohu reversed the f6b7 premise on
+ * 2026-10-27 — apps die with loomd, and the agent starts what it needs next — after pressing a Close that
+ * did nothing. The ask is a REAL request now: the viewer takes the graceful path (`ch.close`: the agent
+ * is told WHY with `notifications/app/closed {by:"user"}`, the page gets its farewell, the tab
+ * unregisters, exit 0) — the same path `stopWorker` takes. The next `show` starts it again. The page's
+ * own half — fold and deregister, with no server to ask — is the page contract's `loomApp.close`.
  */
 Deno.test(
-  "viewer server: a page's Close detaches the page — the viewer stays, registered, for the next show",
+  "viewer server: a page's Close ENDS the viewer — the agent told, the tab gone, exit 0",
   async () => {
     await withViewer(async (r) => {
       await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
@@ -1408,222 +1275,42 @@ Deno.test(
       await page.next("show");
       const at = page.got.length;
       page.send("close", { id: 1, discard: false });
-      const d = await page.next("detached", undefined, at);
-      assertStringIncludes(String(d.reason), "the Close button");
-      // NOTHING ENDED: no notification, no unregister, no exit — and the same process answers the next show.
-      assertEquals(
-        await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
-        "alive",
-        "a page's Close on a durable viewer ends nothing",
-      );
-      assertEquals(
-        r.closed(),
-        [],
-        "a page going away is nothing at all: " + JSON.stringify(r.frames()),
-      );
-      assertEquals(r.unregistered, [], "the tab stays in the strip");
-      await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
-      await r.call({ path: "b.md" });
-      await page.next("show", (x) => String(x.display).includes("b.md"));
+      // THE ANSWER IS THE FAREWELL the app ends itself with, so the page that pressed hears it.
+      const d = await page.next("player_left", undefined, at);
+      assertStringIncludes(String(d.reason), "Close");
+      assertEquals(await r.exited, 0, "the viewer exits after a page's Close");
+      assertEquals(r.unregistered.length, 1, "the tab leaves the strip");
+      const closed = r.closed();
+      assertEquals(closed.length, 1, "the agent is told once: " + JSON.stringify(r.closed()));
+      assertEquals(closed[0].params.by, "user");
     });
   },
 );
 
 /**
-/*
- * A CLOSE IS NEVER REFUSED FOR UNSAVED WORK, AND ON A DURABLE VIEWER IT ENDS NOTHING (2026-10-20, then
- * 2026-10-25). It used to be: a close was answered `close_refused`, naming the dirty file, and only
- * `discard: true` got through; then the refusal went and the close ended the app, naming what went
- * unsaved. Now the close detaches the page: the dirty flag is THAT page's own fact (SKILL.md, the page
- * contract, rule 6), the text stays in the page that holds it, and the star stays with it — nothing is
- * flushed, because nothing is going anywhere.
+ * A CLOSE IS NEVER REFUSED (2026-10-20), AND IT ENDS THE APP (2026-10-27, card t20261027-025619-fb7e).
+ * It used to be: a close was answered `close_refused`, naming the dirty file, and only `discard: true`
+ * got through; then the refusal went. There is no question to ask and no flag to consult — the page's
+ * buffer is the page's own business, and the ask is a real close.
  */
-Deno.test(
-  "viewer server: a Close while a page is dirty detaches that page, and the star stays with it",
-  async () => {
-    await withViewer(async (r) => {
-      await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
-      const page = await r.page();
-      await r.call({ path: "a.md" });
-      const d = await page.next("show");
-      page.send("dirty", { path: d.path, dirty: true });
-      await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
-      const at = page.got.length;
-      page.send("close", { id: 7, discard: false });
-      // NO QUESTION COMES BACK FIRST — `close_refused` is deleted, and this is where it used to arrive.
-      assert(
-        !page.got.slice(at).some((g) => g.action === "close_refused"),
-        JSON.stringify(page.got.slice(at)),
-      );
-      await page.next("detached", undefined, at);
-      assertEquals(
-        await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
-        "alive",
-      );
-      assertEquals(r.unregistered, [], "the tab stays in the strip");
-      // THE FLAG IS THAT PAGE'S OWN FACT, AND THE PAGE IS STILL THERE: the star stays until the page
-      // itself reports clean, saves or leaves.
-      assertEquals(
-        r.regs.at(-1)!.title,
-        "a.md*",
-        "nothing was flushed: the buffer is still the page's",
-      );
-    });
-  },
-);
-
-/**
- * TWO PAGES: WHAT ONE HAS UNSAVED IS THAT PAGE'S OWN FACT (2026-10-20).
- *
- * This is the honest proof of the principle, and the reason it drives TWO page ids: unsaved work is tracked
- * per page (`dirtyPages`), and the rule is that it GATES NOTHING — not another page's action, not the
- * agent's (SKILL.md, the page contract, rule 6). What it still does is the display: the `*` in the tab
- * title while that file is the one on show. Each claim is asserted against the other page, in this order,
- * because what one page holds must never move another page's fact.
- *
- * The per-page tracking itself is what the old version of this test was written for: one flag for the APP
- * was cleared by any page's `ready`, so a second tab opening made a Close from it go through over the first
- * tab's edits. `page` names the page on every frame; its entry goes when THAT page saves, reports clean,
- * reloads, or says `gone` (pagehide).
- */
-Deno.test("viewer server: A's unsaved work does not gate B's Close or the agent's show; A's own save clears it", async () => {
+Deno.test("viewer server: a Close is never refused, and it ENDS the viewer", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
-    await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
-    const a = await r.page();
+    const page = await r.page();
     await r.call({ path: "a.md" });
-    const d = await a.next("show");
-    a.send("dirty", { page: "A", path: d.path, dirty: true });
-    await until("the dirty title", () => r.regs.at(-1)!.title === "a.md*");
-    const b = await r.page();
-    b.send("ready", { page: "B", id: "rb" });
-    await b.next("show", (x) => x.id === "rb");
-    // B'S READY — and every frame B sends — must not clean A's star.
-    assertEquals(r.regs.at(-1)!.title, "a.md*", "B's ready must not clean A's star");
-    // A'S OWN SAVE CLEARS IT, and only A's: the entry is keyed by the page that reported it.
-    a.send("save", { page: "A", id: "s1", path: d.path, text: "# a, saved\n", base: d.hash });
-    await a.next("saved", (x) => x.id === "s1");
-    await until(
-      "the star to go with A's save",
-      () => r.regs.at(-1)!.title === "a.md",
-      () => JSON.stringify(r.regs.map((g) => g.title)),
+    await page.next("show");
+    const at = page.got.length;
+    page.send("close", { id: 7, discard: false });
+    assert(
+      !page.got.slice(at).some((g) => g.action === "close_refused"),
+      "no question comes back first: " + JSON.stringify(page.got.slice(at)),
     );
-    // A IS DIRTY AGAIN, and now the AGENT acts while it is: the show is not refused, and the page holding
-    // the buffer is told what the agent did.
-    a.send("dirty", { page: "A", path: d.path, dirty: true });
-    await until("the dirty title again", () => r.regs.at(-1)!.title === "a.md*");
-    const shown = await r.call({ path: "b.md" });
-    assert(!shown.isError, "A's unsaved work must not refuse the agent's show: " + shown.text);
-    assertStringIncludes(shown.text, "A page holds UNSAVED changes to a.md");
-    await b.next("show", (x) => String(x.display).includes("b.md"));
-    // AND B'S CLOSE LANDS — no `close_refused` for A's buffer — and ends nothing: B detaches, A keeps its
-    // flag, and the viewer stays registered.
-    b.send("close", { page: "B", id: "c1", discard: false });
-    await b.next("detached");
-    assertEquals(
-      await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
-      "alive",
-      "a page's Close ends nothing on a durable viewer",
-    );
-    // B'S DETACH TOUCHES NOBODY'S FACT: the label is still the file on show, and A's flag is A's own —
-    // asserted above by the sentence the show result carried while A was dirty.
-    assertEquals(r.regs.at(-1)!.title, "b.md", "the label is untouched by B's close");
+    await page.next("player_left", undefined, at);
+    assertEquals(await r.exited, 0, "the close ends the viewer");
+    const closed = r.closed();
+    assertEquals(closed.length, 1, "the agent is told once: " + JSON.stringify(r.closed()));
+    assertEquals(closed[0].params.by, "user");
   });
-});
-
-/**
- * A PAGE THAT LEAVES TAKES ITS FLAG WITH IT (pagehide sends `gone`), AND NOTHING IS REFUSED EITHER WAY
- * (2026-10-20).
- *
- * Until this card the flag's DEPARTURE was proved by its effect: while a page was dirty a Close from another
- * page was refused, so the only answer that showed the flag was gone was the label going back to `a.md`.
- * The refusal is deleted, and what is left to pin is the rule from both sides: B's Close LANDS whether or
- * not A's flag is there (the test above closes with A dirty and names `a.md`; this one closes with the flag
- * not A's flag is there (the test above closes with A dirty; this one closes with the flag gone), and
- * the flag DOES go when the page says it is leaving — a display fact, asserted where it shows, in the
- * tab title. A page that dies WITHOUT a `gone` keeps its flag: that is the test above the next one, and
- * the cost this card accepted. EITHER WAY a Close now ends nothing (durable): it detaches the page.
- */
-Deno.test(
-  "viewer server: a dirty page that says gone takes its flag with it — and B's Close detaches either way",
-  async () => {
-    await withViewer(async (r) => {
-      await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
-      const a = await r.page();
-      await r.call({ path: "a.md" });
-      const d = await a.next("show");
-      const b = await r.page();
-      b.send("ready", { page: "B", id: "rb" });
-      await b.next("show", (x) => x.id === "rb");
-      a.send("dirty", { page: "A", path: d.path, dirty: true });
-      await until("A's star", () => r.regs.at(-1)!.title === "a.md*");
-      // A LEAVES, SAYING SO — pagehide — so its entry goes with it, and the label is where that shows. The
-      // wait reads a derived value on purpose: `goto`/`show`/`close` answers say nothing about THIS page's
-      // flag, and this test is the flag's own subject. (The wait that used to burn its ceiling here was the
-      // REVERTING one, and that is pinned separately, with the registration round-trip forced open, by the
-      // `2026-10-19` test below.)
-      a.send("gone", { page: "A" });
-      await until(
-        "A's flag to go with it",
-        () => r.regs.at(-1)!.title === "a.md",
-        () => JSON.stringify(r.regs.map((g) => g.title)),
-        { timeoutMs: 20_000 },
-      );
-      // AND B'S CLOSE STILL LANDS — no `close_refused` for a flag that is nobody's gate — and ends nothing.
-      b.send("close", { page: "B", id: "c1", discard: false });
-      await b.next("detached");
-      assertEquals(
-        r.regs.at(-1)!.title,
-        "a.md",
-        "A said it was leaving: nothing is unsaved here",
-      );
-      assertEquals(
-        await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
-        "alive",
-      );
-    });
-  },
-);
-
-/**
- * A FLAG THAT REVERTS INSIDE THE REGISTRATION ROUND-TRIP IS STILL REGISTERED (t20261019-000143-f36c).
- *
- * The bug, in the code's own shape: `retitle()`'s guard compared the CURRENT title against `sentTitle`,
- * which `register` assigned only AFTER `await ch.register(...)` reported back. A change that arrived
- * inside that round-trip was therefore compared against a title that no longer held and was DROPPED — no
- * registration, no frame, and nothing any deadline can wait for. That is what burned the wait above twice
- * (20005ms/1644 polls on 2026-10-09, 60002ms/4944 polls on 2026-10-18); raising the ceiling bought nine
- * days and fixed nothing.
- *
- * THE WINDOW IS FORCED HERE, NOT WAITED FOR: the route records the `*` registration and then holds its
- * ANSWER for 400ms, so the revert lands inside the round-trip on every run, on any machine. Before the fix
- * this failed with `a.md*` as the last title and no `a.md` registration at all; after it, the clean title
- * arrives — at a ceiling 30x below the suite's default, which is the whole point: the failure was never
- * slowness, it was a registration that never happened.
- */
-Deno.test("viewer server: a flag that reverts inside the registration round-trip still titles the tab", async () => {
-  await withViewer(
-    async (r) => {
-      await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
-      const page = await r.page();
-      await r.call({ path: "a.md" });
-      const d = await page.next("show");
-      page.send("dirty", { path: d.path, dirty: true });
-      await until("the `*` title to reach the bridge", () => r.regs.at(-1)!.title === "a.md*");
-      // The route HAS the title and the app has NOT been told it landed: this is the instant the old guard
-      // made its comparison in, and it answered "nothing to do".
-      page.send("dirty", { path: d.path, dirty: false });
-      await until(
-        "the clean title to be registered",
-        () => r.regs.at(-1)!.title === "a.md",
-        () => JSON.stringify(r.regs.map((g) => g.title)),
-        { timeoutMs: 2_000 },
-      );
-      assertEquals(r.regs.slice(-2).map((g) => g.title), ["a.md*", "a.md"]);
-    },
-    300,
-    400,
-  );
 });
 
 interface El {
@@ -1651,6 +1338,9 @@ interface El {
   setAttribute(k: string, v: string): void;
   getAttribute(k: string): string | null;
   appendChild(c: El): void;
+  /** The listeners the page registered ON this element (the crumb's delegated click), by event name. */
+  listeners: Record<string, (e?: Frame) => void>;
+  addEventListener(name: string, fn: (e?: Frame) => void): void;
   /** What `appendChild` sets: a click is resolved by walking UP, so a node has to know its parent. */
   parent: El | null;
   /** This node or the nearest ancestor `sel` names — how a click inside a link finds the link. */
@@ -1719,6 +1409,8 @@ function fakeEl(id: string): El {
       c.parent = el;
       el.children.push(c);
     },
+    listeners: {},
+    addEventListener: (name: string, fn: (e?: Frame) => void) => void (el.listeners[name] = fn),
   } as El;
   return el;
 }
@@ -2126,7 +1818,17 @@ async function runPage(
     },
     cmdS: () => hooks!.save(),
     click: async (id: string) => {
-      el(id).onclick!();
+      const node = el(id);
+      if (node.onclick) {
+        node.onclick();
+      } else {
+        // A DELEGATED LISTENER — the crumb's segments. The press lands on the DEEPEST segment the node
+        // drew: the folder the file sits in is the one a person's press reaches last.
+        const fn = node.listeners && node.listeners.click;
+        assert(fn, "no click handler on #" + id);
+        const segs = node.children.filter((c) => c.getAttribute("data-path") !== null);
+        fn({ target: segs.length ? segs[segs.length - 1] : node });
+      }
       await settle();
     },
     /** The inline question's buttons, by label. */
@@ -2270,7 +1972,7 @@ Deno.test("viewer page: view is the default; Edit makes the SAME editor editable
   p.type("let a = 2;\n");
   assertEquals([p.el("mark").textContent, p.document.title], ["●", "viewer • a.ts*"]);
   assert(p.body.classes.has("dirty"));
-  assertEquals(p.lastSent("dirty"), { path: "/w/src/a.ts", dirty: true, page: p.pageId() });
+  assertEquals(p.lastSent("dirty"), undefined, "nothing is reported to the server per keystroke");
   // THE DRAFT, under the per-app prefix — never loomd's own `loom.` — beside the kept read, which
   // is the page's other resident (card t20261025-061113-3784).
   assertEquals([...p.store.keys()].sort(), [
@@ -2343,7 +2045,7 @@ Deno.test("viewer page: Cancel leaves at once when clean, and ASKS inline when t
   await p.click("cancel");
   await p.answer("Discard changes");
   assertEquals([p.mode(), p.ed.text, p.body.classes.has("dirty")], ["view", "let a = 1;\n", false]);
-  assertEquals(p.lastSent("dirty"), { path: "/w/src/a.ts", dirty: false, page: p.pageId() });
+  assertEquals(p.lastSent("dirty"), undefined, "and nothing is reported to the server either way");
   assertEquals(p.lastSent("save"), undefined, "Cancel saved");
 });
 
@@ -2821,7 +2523,7 @@ Deno.test("viewer page: dirty never survives into view mode, so Close goes at on
   assertEquals(closes().length, 1, "and the page sends nothing more");
 });
 
-Deno.test("viewer page: every request names this page, and leaving (pagehide) says gone", async () => {
+Deno.test("viewer page: every request names this page, and leaving (pagehide) says NOTHING to the server", async () => {
   const p = await runPage();
   await p.up(TS);
   await p.click("edit");
@@ -2832,8 +2534,19 @@ Deno.test("viewer page: every request names this page, and leaving (pagehide) sa
     "ready carries a page id: " + JSON.stringify(p.sent[0]),
   );
   assertEquals([...new Set(p.sent.map((f) => f.data.page))], [id], "one id on every request");
-  p.listeners.pagehide({});
-  assertEquals(p.sent.at(-1), { url: "__event", event: "gone", data: { page: id } });
+  // LEAVING IS SILENT (card 1325): no per-page flag exists to clear, so pagehide sends nothing — the
+  // draft in this browser's storage is the whole of what the page keeps for the next show.
+  const before = p.sent.length;
+  assertEquals(
+    p.listeners.pagehide,
+    undefined,
+    "no pagehide listener at all: a page that leaves reports nothing (card 1325)",
+  );
+  assertEquals(p.sent.length, before, "and the page sends nothing on its own");
+  assert(
+    [...p.store.keys()].some((k) => k.endsWith(":draft:/w/src/a.ts")),
+    "the unsaved text is still the page's draft: " + JSON.stringify([...p.store.keys()]),
+  );
   const q = await runPage();
   assert(q.pageId() !== id, "a second page is a different page");
 });
@@ -3387,7 +3100,10 @@ Deno.test("viewer page: click-through — a file row SHOWS, the crumb goes up, a
   const p = await runPage();
   await p.up(listingOf("/w/src", "src", LISTING_ENTRIES));
   // A FILE: the click sends the path the row was DRAWN with, and the answer is the frame a show makes.
-  await p.answers({ action: "show", data: { ...TS, dir: "/w/src", dirName: "src" } });
+  await p.answers({
+    action: "show",
+    data: { ...TS, crumbs: [{ name: "loom", path: "/w" }, { name: "src", path: "/w/src" }] },
+  });
   await p.clickOn(rowOf(p, "/w/src/a.ts"));
   assertEquals(p.lastSent("open_path")!.path, "/w/src/a.ts");
   assertEquals([p.el("path").textContent, p.mode()], ["src/a.ts", "view"], "and the file is drawn");
@@ -3411,16 +3127,25 @@ Deno.test("viewer page: click-through — a file row SHOWS, the crumb goes up, a
 });
 
 /**
- * THE BREADCRUMB (card t20261026-023551-35ae): a file view carries the folder it sits in, ONE click to the
- * listing — the "where am I" the tree screen used to say, said from where the reader already is.
+ * THE CRUMB (card t20261027-025619-fb7e): a file view carries the CHAIN from the app's root to the folder
+ * it sits in — folder names, root first, one clickable segment each — and NEVER the file's own name (the
+ * title above it is the file; a crumb repeating it was the doubled title). A listing has none: its head
+ * says where it is.
  */
-Deno.test("viewer page: the file view carries its folder as a crumb, one click to the listing", async () => {
+Deno.test("viewer page: the file view carries its folder chain as a crumb, one click to the listing", async () => {
   const p = await runPage();
-  await p.up({ ...TS, dir: "/w/src", dirName: "src" });
-  // THE CRUMB IS THE FOLDER, named as the server names it, with the full path in its title.
-  assertEquals(p.el("crumb").classes.has("on"), true, "a file with a folder has a crumb");
-  assertEquals([p.el("crumb").textContent, p.el("crumb").title], ["src/", "/w/src"]);
-  // ONE CLICK: the listing frame arrives, and the crumb goes OFF — the listing IS the folder.
+  await p.up({ ...TS, crumbs: [{ name: "loom", path: "/w" }, { name: "src", path: "/w/src" }] });
+  // THE CHAIN, in the frame's own order and names: root first, the file's folder last.
+  assertEquals(p.el("crumb").classes.has("on"), true, "a file with a chain has a crumb");
+  const segs = p.el("crumb").children.filter((c) => c.getAttribute("data-path") !== null);
+  assertEquals(segs.map((s) => s.textContent), ["loom", "src"], "the folder names, root first");
+  assertEquals(
+    segs.map((s) => s.getAttribute("data-path")),
+    ["/w", "/w/src"],
+    "each segment carries the realpath a click sends back",
+  );
+  assertEquals(segs.length, 2, "and the file's own name is never a segment");
+  // ONE CLICK ON THE DEEPEST SEGMENT: the listing frame arrives, and the crumb goes OFF.
   await p.answers({ action: "show", data: listingOf("/w/src", "src", []) });
   await p.click("crumb");
   assertEquals(p.lastSent("open_path")!.path, "/w/src");
@@ -3429,9 +3154,9 @@ Deno.test("viewer page: the file view carries its folder as a crumb, one click t
     false,
     "the listing is the folder; it has no crumb",
   );
-  // A FILE WITH NO FOLDER IN THE FRAME draws no crumb — and nothing else breaks.
+  // A FRAME WITH NO CHAIN draws no crumb — and nothing else breaks.
   await p.changed(TS);
-  assertEquals(p.el("crumb").classes.has("on"), false, "no dir in the frame, no crumb");
+  assertEquals(p.el("crumb").classes.has("on"), false, "no crumbs in the frame, no crumb");
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
@@ -4081,21 +3806,15 @@ Deno.test("viewer chain: a click rides the real wire — crumb → list, a file 
     assert(file, "the row the listing drew");
     await c.p.clickOn(file);
     await c.untilTitle("deepest.md");
-    // THE DURABLE DETACH (card t20261025-061114-f6b7): a Close ends nothing, says so, and a click after
-    // it still rides the same channel — the mutant "a detach that swallows clicks silently".
+    // **A CLOSE ENDS THE APP** (2026-10-27, card t20261027-025619-fb7e): the ask rides the real wire, the
+    // viewer takes the graceful path, and the page draws the TERMINAL sentence from the farewell it rode
+    // on — the mutant "an ending that answers the page so quietly it looks like nothing happened".
     await c.p.click("close");
-    await c.untilStatus("detached");
-    await c.p.click("crumb");
-    await c.untilRow(c.ws + "/docs/deep/sub/deepest.md");
-    // AND UP, by the ".." row the listing drew: the way out, one folder at a time, never past the root.
-    const up = chainRow(c.p, c.ws + "/docs/deep");
-    assert(up, "the .. row the server drew");
-    await c.p.clickOn(up);
-    await c.untilRow(c.ws + "/docs/deep/sub");
+    await c.untilStatus("the viewer's server stopped");
+    // AND NOTHING IS LEFT HANGING: the click went out on the real wire, and the app behind it is gone.
     assert(
-      c.sent.filter((s) => s.event === "open_path" && s.data.path === c.ws + "/docs/deep").length >
-        0,
-      "the server received the .. row's open_path: " + JSON.stringify(c.sent.map((s) => s.event)),
+      c.sent.some((s) => s.event === "close"),
+      "the close reached the route: " + JSON.stringify(c.sent.map((s) => s.event)),
     );
   });
 });
@@ -4183,7 +3902,7 @@ Deno.test("viewer page: a kept LISTING repaints as a listing on reload — the f
 
 Deno.test("viewer page: a kept FILE repaints as a file on reload — the distinction is the frame's kind", async () => {
   const p = await runPage();
-  await p.up({ ...TS, dir: "/w/src", dirName: "src" });
+  await p.up({ ...TS, crumbs: [{ name: "loom", path: "/w" }, { name: "src", path: "/w/src" }] });
   p.advance(300);
   const kept = JSON.parse(p.store.get("app:w1:viewer:read") || "null") as {
     frame: { kind: string };
@@ -4194,7 +3913,13 @@ Deno.test("viewer page: a kept FILE repaints as a file on reload — the distinc
   // A CODE FILE IN VIEW MODE IS THE EDITOR (body.cm): the file view is what is up, not a listing.
   assertEquals(again.body.classes.has("cm"), true, "the file view is up");
   assertEquals(again.el("crumb").classes.has("on"), true, "and its folder is still one click away");
-  assertEquals([again.el("crumb").textContent, again.el("crumb").title], ["src/", "/w/src"]);
+  assertEquals(
+    again.el("crumb").children
+      .filter((c) => c.getAttribute("data-path") !== null)
+      .map((c) => [c.textContent, c.getAttribute("data-path")]),
+    [["loom", "/w"], ["src", "/w/src"]],
+    "the chain repaints from the kept frame",
+  );
 });
 
 Deno.test("viewer page: the SCROLL comes back — the view is kept with the read", async () => {

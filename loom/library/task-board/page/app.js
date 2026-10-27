@@ -16,8 +16,8 @@
 //   * SO TYPING IS A REQUEST AND NOT A TURN. A keystroke sends the query to its own app and the answer is a
 //     list of IDS — the page has the rows, so the ids are all it needs, and the BODY never has to be here
 //     for the filter to reach it. The events this page sends are `ready` on connect, `refresh` when the
-//     human asks, `close` when they ask to end the app (a durable board declines, and the page
-//     detaches), `showing` when THEY open a task, and the two reads `card`
+//     human asks, `close` when they ask to end the app (which ENDS it, 2026-10-27; the panel folds and
+//     the next show starts it again), `showing` when THEY open a task, and the two reads `card`
 //     and `search` — each one mechanical, each one answered in about a millisecond, none the agent's.
 //   * it WRITES NO RECORD, and it KEEPS ONE FACT. No button changes a record: claiming a task and moving
 //     it between states are decisions, and they go through the agent (`tasks.ts`). Which task is open is
@@ -1113,7 +1113,37 @@ document.addEventListener("keydown", (e) => {
 // WIRED ONCE, because this button lives in the header for the life of the page: a listener added per
 // render would stack. (The detail's own button was created fresh each time, so it could not.)
 el("back").addEventListener("click", backToList);
-el("close").addEventListener("click", pick(() => send("close")));
+el("close").addEventListener("click", pick(() => requestClose()));
+
+/**
+ * THE CLOSE, from the button — and the local half never waits for the ask (card t20261027-025619-fb7e):
+ * the frame is deregistered and the panel folds NOW, whether the ask lands, is refused, or is answered by
+ * an app that only detaches; and the ask goes too, so the app ends on the graceful path (the agent is
+ * told, the tab leaves the strip). A Close that needed the channel was a dead button.
+ */
+function requestClose() {
+  // **THE SENTENCE SAYS WHAT THIS PAGE CANNOT DO** (2026-10-27, card t20261027-025619-fb7e): the panel
+  // folds this frame NOW (the local half never waits for the app), so this page is detached from its
+  // app the moment the button is pressed. Said BEFORE `closeLocally`, because the panel reads `#note`
+  // at that post; the app's own farewell replaces it if the ask is answered.
+  note("this page is detached from the board — it cannot edit or save; the panel folds it here");
+  closeLocally();
+  send("close");
+}
+
+/**
+ * THE LOCAL HALF OF A CLOSE — the page contract's verb, and the ONE place this page calls it: loomd
+ * splices `loomApp.close` into every app page. It tells the panel to deregister this frame and fold, and
+ * answers whether there was a panel to tell. A standalone tab has none, and the sentence is then the
+ * whole of what the press produces.
+ */
+function closeLocally() {
+  try {
+    return !!(globalThis.loomApp && globalThis.loomApp.close && globalThis.loomApp.close());
+  } catch {
+    return false;
+  }
+}
 
 /**
  * WHAT THE APP SAID, by its action — one switch, and it is the whole of this page's reading half. The frame
@@ -1244,13 +1274,13 @@ function handle(action, data) {
     return;
   }
   if (action === "detached") {
-    // THE PAGE'S CLOSE, DECLINED (the durable board, card t20261025-061114-f6b7): the server answers
-    // the request with this frame and ends nothing — the board stays registered, its tab stays in the
-    // strip, and the page stays WORKING (the app is alive; reads keep working). Said, not pretended
-    // away: the note is the whole of what a press here produces, and the panel is folded with Hide.
-    note(
-      "this page is detached; the board stays running — fold the panel with Hide, or reopen it from its tab",
-    );
+    // THE PAGE'S CLOSE, DECLINED BY THE APP (the durable board, card t20261025-061114-f6b7): the server
+    // answers the request with this frame and ends nothing. THE PAGE STILL CLOSES LOCALLY (card
+    // t20261027-025619-fb7e): the frame is deregistered and the panel folds through the page contract's
+    // one verb (`loomApp.close`, spliced in by loomd), so the button works whatever the app decides. The
+    // sentence says what this page CANNOT do, never what it can.
+    closeLocally();
+    note("this page is detached — it cannot edit or save; Close folded the panel here");
     return;
   }
   if (action === "player_left") {

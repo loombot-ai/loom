@@ -1606,14 +1606,15 @@ Deno.test("app_mcp: a rule that returns `close` ends the app — notified, unreg
   ));
 
 /**
- * **A DURABLE APP OUTLIVES ITS PAGES** (card t20261025-061114-f6b7). The same `close` from the same
- * rules, under `--durable`: the page is answered `detached` — the honest answer to "end the app" —
- * and NOTHING ends. No notification (a page going away is nothing at all), no unregister (the tab
- * stays in the strip), no exit; the same process answers the next event. THE AGENT'S OWN CLOSE IS NOT
- * TOUCHED: `by: "agent"` from the same rules still ends it, notified and unregistered, exactly as
- * above.
+ * **A PAGE'S CLOSE ENDS THE APP, DURABLE OR NOT** (card t20261027-025619-fb7e, Xiaohu reversing the f6b7
+ * premise on 2026-10-27: apps die with loomd, and the agent starts what it needs next). The same `close`
+ * from the same rules, under `--durable`: the page is answered the farewell (`player_left`), the agent is
+ * woken with `notifications/app/closed {by: "user"}`, the app unregisters — the tab leaves the strip —
+ * and the process exits 0. `--durable` is still a FACT about the app (`state().durable`), never a close
+ * policy: until this card it answered `detached` here and kept the server registered, which measured on
+ * Xiaohu's phone as a Close button that did nothing.
  */
-Deno.test("app_mcp: on a durable app a page's Close detaches the page and ends nothing", () =>
+Deno.test("app_mcp: on a durable app a page's Close ENDS the app (notified, unregistered, exit 0)", () =>
   withRig(
     async (r) => {
       const state = await r.rpc("tools/call", { name: "state" });
@@ -1626,34 +1627,19 @@ Deno.test("app_mcp: on a durable app a page's Close detaches the page and ends n
       b.send("hello");
       await b.waitFor("state");
       b.send("quit");
-      const d = await b.waitFor("detached");
-      assertEquals(d.reason, "the Quit button", "the page is told its close was declined, and why");
-      // NOTHING ENDED: the process is still there, the tab is still in the strip, and nobody was woken.
-      assertEquals(
-        await Promise.race([r.exited.then(() => "exited"), sleep(1_500).then(() => "alive")]),
-        "alive",
-        "a page's Close on a durable app ends nothing",
-      );
-      assertEquals(r.route.unregistered, [], "the tab stays in the strip");
-      assertEquals(
-        r.notes().filter((n) => n.method === "notifications/app/closed").length,
-        0,
-        "a page going away is nothing at all: " + JSON.stringify(r.notes()),
-      );
-      // AND THE APP IS STILL SERVING: the next event is answered by the same process.
-      b.send("bump", { by: 1 });
-      await b.waitFor("state");
-      // THE AGENT'S OWN CLOSE IS NOT TOUCHED:
-      const res = await r.rpc("tools/call", { name: "send", arguments: { action: "shut" } });
-      assert(
-        res.result.content[0].text.includes("CLOSED the app (the agent asked)"),
-        res.result.content[0].text,
-      );
+      // THE PAGE THAT PRESSED IS ANSWERED THE FAREWELL, and the reason it pressed is the agent's to read.
+      const d = await b.waitFor("player_left");
+      assertEquals(d.reason, "the Quit button", "the page is told why the app ended");
       assertEquals(
         await Promise.race([r.exited, sleep(8_000).then(() => -999)]),
         0,
-        "the agent still ends it",
+        "a page's Close on a durable app ENDS it",
       );
+      const closed = r.notes().filter((n) => n.method === "notifications/app/closed");
+      assertEquals(closed.length, 1, "the agent is told once: " + JSON.stringify(r.notes()));
+      assertEquals(closed[0].params.by, "user");
+      assertEquals(closed[0].params.reason, "the Quit button");
+      assertEquals(r.route.unregistered, [APP], "the tab leaves the strip");
     },
     undefined,
     false,

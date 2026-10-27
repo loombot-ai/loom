@@ -555,8 +555,11 @@ function answerBody(event: string, data: Record<string, unknown>): Record<string
   // THE READ'S OWN STAMP, which a test may move: `at` is the whole of how a kept read decides which of two
   // is newer, so a rig with one fixed clock could not test that rule at all.
   const AT = String(app.over.at ?? "2026-10-05T03:00:00.000Z");
-  // THE CLOSE BUTTON, as the real pair answers it now (the durable board, card t20261025-061114-f6b7):
-  // the rule returns `close`, and the app's server DECLINES it — `detached`, with the board still running.
+  // THE CLOSE BUTTON. The REAL board now ENDS on a page's Close (card t20261027-025619-fb7e — it takes
+  // the graceful path: the agent told, the tab unregistered, exit 0), and the page hears the farewell in
+  // the test below. This harness answers `detached` instead, because that frame still exists for what it
+  // honestly describes — an app that only detaches, an older server — and the page must close LOCALLY
+  // and say what it cannot do when it gets one.
   if (event === "close") {
     return { action: "detached", data: { reason: "the Close button" } };
   }
@@ -1413,9 +1416,9 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
   assertEquals(p.rows().length, BOARD.length, "the last read is still on the screen");
   assertStringIncludes(p.els("note").text(), "what is below is the last read");
 
-  // THE PAGE'S CLOSE, DECLINED (card t20261025-061114-f6b7): the rule returns `close`, and the durable
-  // server answers `detached` — the board stays running and its tab stays in the strip — so the page says
-  // so and stays INTERACTIVE: the app is alive, and its next read is served by the same process.
+  // THE PAGE'S CLOSE, ANSWERED `detached` (an app that only detaches — an older server; the REAL board
+  // now ends, and the farewell test below is that end): the page says what it CANNOT do — edit or save —
+  // and never what it can, and it stays INTERACTIVE, because that app is alive and answers the next read.
   p.els("close").fire("click");
   await p.settle();
   assertEquals(p.asked().map((a) => a.event), ["ready", "refresh", "ready", "close"]);
@@ -1426,7 +1429,7 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
   );
   assertStringIncludes(
     p.els("note").text(),
-    "the board stays running",
+    "it cannot edit or save",
   );
   // AND THE PAGE STILL WORKS: a refresh after the detach is answered, not a 404.
   p.els("refresh").fire("click");
@@ -1435,11 +1438,11 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
 });
 
 /**
- * THE FAREWELL, WHEN IT REALLY IS ONE: `player_left` rides on a request that was being answered when the
- * app ended (`channel.ts` `unmount`) — an agent's stop, a crash, a session ending — and the page draws
- * its terminal state from it. The board's own Close no longer produces this frame (it is answered
- * `detached`, the test above); this branch is what a NON-durable board serves, and what any ending that
- * was mid-request looks like from a page.
+ * THE FAREWELL IS WHAT A CLOSE ENDS WITH NOW (card t20261027-025619-fb7e): `player_left` rides on the
+ * request the page asked while the app ended (`channel.ts` `unmount`), so the page that pressed Close is
+ * TOLD — the terminal sentence, with the reason — instead of inferring it from a 404. The test above is
+ * the other frame: an app that only detaches (`detached`), which the page still handles by closing
+ * locally and saying what it cannot do.
  */
 Deno.test("board page: a farewell riding on a request draws the terminal state, with the reason", async () => {
   const p = await runPage();

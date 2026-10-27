@@ -1070,6 +1070,13 @@ interface FakeEl {
   };
   setAttribute: (k: string, v: string) => void;
   removeAttribute: (k: string) => void;
+  getAttribute: (k: string) => string | null;
+  /** The crumb's segments, and the headings a document's rendering carries. */
+  children: FakeEl[];
+  appendChild: (c: FakeEl) => void;
+  /** The listeners the page registered on this element (the crumb's delegated click). */
+  listeners: Record<string, (e?: unknown) => void>;
+  addEventListener: (name: string, fn: (e?: unknown) => void) => void;
 }
 
 function fakeEl(): FakeEl {
@@ -1090,6 +1097,11 @@ function fakeEl(): FakeEl {
     },
     setAttribute: (k, v) => void (el.attrs[k] = v),
     removeAttribute: (k) => void delete el.attrs[k],
+    getAttribute: (k) => (k in el.attrs ? el.attrs[k] : null),
+    children: [],
+    appendChild: (c) => void el.children.push(c),
+    listeners: {},
+    addEventListener: (name: string, fn: (e?: unknown) => void) => void (el.listeners[name] = fn),
   };
   return el;
 }

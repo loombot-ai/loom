@@ -148,10 +148,9 @@ Saves are atomic: a temp file in the same directory, the original's mode, then `
 
 ## Unsaved changes are visible, and survive the panel going away
 
-A `●` and `(unsaved)` beside the path, `*` in the page title, and **`main.tex*` in loomd's tab strip** —
-the app `title`, which is just the file (loomd names the app in the tab's tooltip, `viewer — main.tex`),
-re-registered on each dirty/clean change as a RENAME (same bytes, so loomd keeps
-the version and the panel does not reload). The strip is pushed, so the star appears as the registration lands.
+A `●` beside the path and `(unsaved)` on the fact line, while the buffer differs from the file — the page's
+own state, drawn by the page (the title and loomd's tab strip say the file's name and nothing else since
+2026-10-27, card 1325: nothing is reported to the server).
 
 A standalone tab asks before leaving (`beforeunload`). **The panel frame cannot ask** — loomd's iframe
 sandbox has no `allow-modals` — so the page keeps a DRAFT in localStorage while dirty, and showing the file
@@ -269,45 +268,44 @@ loomd's origin (and its cookie), and a CDN does not work offline. **To bump it:*
     page -> server   ready {}                        a fresh page: the current file, a text file fresh from disk
                      reload {}                       "Reload from disk" after a conflict: the same, fresh
                      save {path, text, base, force?, done?}   base = the hash served; done = the Save button
-                     dirty {path, dirty}             on every change of unsaved-ness
                      close {}                        the Close button: the viewer ends, for every page
-                     gone {}                         pagehide: this page is leaving; its dirty flag goes with it
                      open {href}                     a CLICK on a markdown link: the href as it was drawn, `#fragment`
                                                      included
-                     open_path {path}                a row clicked in the listing, its `..`, or the file view's
-                                                     breadcrumb: ONE event, the same path a `show` takes, driven
+                     open_path {path}                a row clicked in the listing, its `..`, or a segment of the
+                                                     file view's crumb: ONE event, the same path a `show` takes, driven
                                                      by the page — looked up in what the server rendered, never
                                                      resolved from a string it sent
                      (every frame also carries `page`, the page's own id, minted once per load)
     server -> page   show {kind, path, display, text, hash, html?, editable, noEdit, truncated, line, version}
                                                      `kind: "listing"` is a FOLDER on show: entries (name, path,
                                                      dir, bytes, mtime), `more`/`moreNote` past the cap, and a
-                                                     file's frame carries `dir`/`dirName` — the breadcrumb
+                                                     file's frame carries `crumbs` — the chain from the app's root to the folder it sits in (`{name, path}`,
+                                                      root first, the file's own name never one of them)
                      saved {hash, bytes, lines, html?} | save_refused {conflict, reason} | goto {line} | error
                      goto_anchor {anchor, path}      scroll the rendering to that heading id — the ONE frame that goes
                                                      to the page that asked, not to every page (`openLink`)
-                     ack                             the app took the event and has nothing to say (`dirty`, `gone`)
+                     ack                             the app took the event and has nothing to say
                      player_left {app, reason}       the app ended — the answer to THIS page's own Close; a 404 to
                                                      anything else says the same thing (`unreachable`)
 
 (The `close_refused {path, reason}` frame was deleted on 2026-10-20 with the refusal it carried — see
 "What it refuses": a page's state never gates another page's action, so there is no question to ask.)
 
-**Close** is shown in VIEW mode only, after Edit, and closes at once (`ch.close`: notify, unregister,
-exit). A page cannot be dirty in view mode — dirty is set only while editing, and Cancel (which asks) and a
-landed Save are the ways out — so the page itself never asks. A draft kept by a closed panel is not a dirty
-buffer: it is offered on the next show, and a Close keeps it. **A `close` is never refused** (2026-10-20):
-one close ends the viewer for every page, but a page's state never gates another page's action
-(`building-a-loom-app/SKILL.md`, the page contract, rule 6), and the text in the other page is not lost with
-the app — its browser keeps it as a DRAFT. So the close goes, and what the AGENT gets is the FACT: the file
-that went with it is named in `notifications/app/closed` (`unsaved` above).
+**Close** is shown in VIEW mode only, after Edit, and closes at once (`ch.close`). **A CLOSE ENDS THE
+VIEWER** (2026-10-27, card t20261027-025619-fb7e): the ask is a real request, the agent is told
+(`notifications/app/closed`, by "user"), the page gets its farewell, the tab leaves the strip, and the next
+`show` starts it again — the same path `stopWorker` takes. THE PAGE'S BUFFER GATES NOTHING (the page
+contract, rule 6): a page with unsaved text is asked nothing and flushed nothing, and what it typed is
+still its own browser's draft. **The escape hatches are gone with the state**: `discard`, `unsaved`,
+`close_refused`, and (from 2026-10-20 to 2026-10-27) the `detached` answer to a Close are all deleted —
+grep the source before reintroducing one.
 
-The flag is PER PAGE (`dirtyPages`, keyed by the `page` id): a page's entry goes when that page reports
-clean, saves, reloads, or says `gone` on pagehide (a closed tab's text lives on only as its draft); and the
-`*` in the job's tab strip appears only while the dirty file IS the file on show. A tab that dies without a
-`gone` (a crash) keeps its entry — nothing clears it any more, since the backstop that used to clear it when
-the last browser left is deleted with the refusals — and all that costs is a stale `*` and one sentence too
-many on a `show` result. It cannot turn you away: nothing refuses.
+**THE SERVER HOLDS NO DIRTY STATE AT ALL** (2026-10-27, card 1325): no `dirty`/`gone` event, no per-page
+flag, no `*` in the tab title, no "who is holding something" sentence on a `show` result. That ceremony
+bought the agent one fact and cost every page a request per word, and the page was always the holder that
+mattered: the human's text, the `●` in the header, the draft in localStorage, and the wait until the human
+is done are all inside `page/app.js` (the page contract, rule 6). What is left to tidy up: nothing — a page
+that crashed has no stale flag anywhere.
 
 Every request carries an `id` and every answer echoes it, because loomd broadcasts a player's frame to every
 browser on the app: a second tab must not take another tab's `saved` as its own — and a tab with unsaved
