@@ -444,8 +444,14 @@ const PAGE_ID = "pg-" + Date.now().toString(36) + "-" + Math.random().toString(3
  */
 async function ask(event, data = {}) {
   let res;
+  // **THE SHARED LAYER, WHEN THERE IS ONE** (card t20261027-145404-6a9e): loomd splices
+  // `loomApp.fetch` into every app page it serves, and that half adds ONE renewal and ONE retry when the
+  // session cookie has run out — which is the fifteen-minute window in which every press in this page used
+  // to die in silence. This page keeps its own `fetch` for a page opened outside loomd (a file:// copy, a
+  // rig), where there is nothing to renew and nothing to ask.
+  const post = typeof globalThis.loomApp?.fetch === "function" ? globalThis.loomApp.fetch : fetch;
   try {
-    res = await fetch(ENDPOINT, {
+    res = await post(ENDPOINT, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ event, data: { ...data, page: PAGE_ID } }),
@@ -459,7 +465,16 @@ async function ask(event, data = {}) {
       const said = await res.json();
       why = said && said.reason ? String(said.reason) : "";
     } catch { /* a refusal with no body is still a refusal */ }
-    const err = new Error(why || ("the viewer's server answered " + res.status));
+    // **A 401 THAT SURVIVED THE RENEWAL IS SAID AS ITSELF** (card t20261027-145404-6a9e): it is not the
+    // app refusing anything and not a server that will come back — this page is not signed in any more, and
+    // no request it makes will land until it is paired again. Reloading is what pairs it.
+    const err = new Error(
+      why ||
+        (res.status === 401
+          ? "this page's session ran out and could not be renewed — the viewer is not reachable until the " +
+            "page is paired again (reload it)"
+          : "the viewer's server answered " + res.status),
+    );
     // THE NUMBER IS PART OF THE FACT and not spare detail: it is the whole difference between "not
     // answering, and it retries" and "this app is over", and a page that dropped it would have nothing
     // to tell the two apart by.

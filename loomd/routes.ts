@@ -198,7 +198,7 @@ function isSpeculative(headers: Headers): boolean {
  * measured on 2026-10-22 (card t20261022-040459-37bd — the board's `#list` holding 1 child through the relay
  * against 5 on loomd's own origin). A page receives no frame at all now, so there is no type to correct.
  */
-export function appPageSnippet(): string {
+export function appPageSnippet(tag?: string): string {
   return [
     '<script data-loom="page-contract">',
     "/* loomd splices this line into every app page IT SERVES (loomd/routes.ts, appPageSnippet). It is the",
@@ -250,6 +250,75 @@ export function appPageSnippet(): string {
     "    );",
     "  });",
     "  window.loomApp = window.loomApp || {};",
+    "  /*",
+    "     **AND WHICH BYTES THIS DOCUMENT WAS BUILT FROM** (card t20261027-145404-6a9e). The panel's record of",
+    "     a frame says what the APP is (the strip's tag), not what the frame actually loaded: a browser holding",
+    "     an older document for the same address leaves those two books disagreeing, and a frame running an",
+    "     older page's handlers is a panel whose every press does nothing — measured on Xiaohu's phone, where",
+    "     a nested restart moved the app's version and tag while the frame kept a document from before the",
+    "     handlers it was missing. So the app's registration tag travels INTO the page, and `frameIsHome` asks",
+    "     the document what it is instead of believing the record.",
+    "  window.loomApp.built = " + JSON.stringify(tag ?? "") + ";",
+    "     **A 401 IS NOT A REFUSAL — IT IS A SESSION THAT RAN OUT, AND NOTHING HERE COULD SAY SO** (card",
+    "     t20261027-145404-6a9e). loomd's session cookie has an ABSOLUTE life (`sessions.ts`",
+    "     `SESSION_TTL_MS`, 15 minutes). After it, every `__event` POST an app page makes comes back `401",
+    "     text/plain` — and an app page had no renewal, no retry and no sentence, so a press did NOTHING,",
+    "     for ever, until somebody reloaded the page (a reload goes through the door and gets a fresh",
+    "     cookie). That is the whole of Xiaohu's 'the taps are dead': measured on his phone with the page's",
+    "     own tap counter, the press ARRIVED (down 1, click 1, li.row) and the request it started was",
+    "     refused. So the layer every app page shares gets the same answer the panel's own upload got",
+    "     (card t20261027-042210-28cd): renew ONCE, retry ONCE.",
+    "",
+    "     THE RENEWAL IS THE PANEL'S, ASKED BY MESSAGE, and that is not indirection for its own sake: the",
+    "     device exchange is ONE copy (`client/device.js`, and the signed message is `device_auth.ts`'s",
+    "     subject), and an app page carrying a second copy is exactly the drift that module exists to",
+    "     prevent. This page cannot reach it (a different document), and the page that frames it has it —",
+    "     so the request goes up and an answer comes back. A standalone tab has no parent and answers",
+    "     `false`: there is nobody to renew for it, and the caller says its own sentence. */",
+    "  var renewing = null;",
+    "  window.loomApp.renew = function () {",
+    "    if (parent === window) return Promise.resolve(false);",
+    "    if (renewing) return renewing;",
+    "    var id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);",
+    "    renewing = new Promise(function (ok) {",
+    "      var done = function (e) {",
+    "        var d = e.data;",
+    "        if (!d || d.type !== 'loom/app-renewed' || d.id !== id) return;",
+    "        removeEventListener('message', done);",
+    "        ok(d.ok === true);",
+    "      };",
+    "      addEventListener('message', done);",
+    "      try {",
+    "        parent.postMessage({ type: 'loom/app-renew', id: id }, '*');",
+    "      } catch (x) {",
+    "        removeEventListener('message', done);",
+    "        ok(false);",
+    "      }",
+    "      // A RENEWAL THAT IS NEVER ANSWERED IS A FAILED ONE: the panel may be gone, or frozen, and an app",
+    "      // page waiting for ever is an app page whose every press hangs.",
+    "      setTimeout(function () {",
+    "        removeEventListener('message', done);",
+    "        ok(false);",
+    "      }, 20000);",
+    "    }).then(function (ok) {",
+    "      renewing = null;",
+    "      return ok;",
+    "    });",
+    "    return renewing;",
+    "  };",
+    "  /*",
+    "     THE ONE WAY AN APP PAGE ASKS ITS APP. `fetch` with ONE renewal and ONE retry, and nothing else:",
+    "     `404` (the app is over) and `503` (nobody answered this time) are the PAGE's business and are",
+    "     handed back untouched. When the renewal fails the 401 is handed back too, so the page can say one",
+    "     honest sentence of its own instead of inventing a reason here. */",
+    "  window.loomApp.fetch = function (url, init) {",
+    "    return fetch(url, init).then(function (res) {",
+    "      if (!res || res.status !== 401) return res;",
+    "      return window.loomApp.renew().then(function (ok) {",
+    "        return ok ? fetch(url, init) : res;",
+    "      });",
+    "    });",
+    "  };",
     "  window.loomApp.close = function () {",
     "    if (parent === window) return false;",
     "    try { parent.postMessage({ type: 'loom/app-close' }, '*'); } catch (e) { return false; }",
@@ -279,10 +348,10 @@ function headOfPage(html: string): number {
 }
 
 /** The served copy of a page file: the app's bytes with loomd's one line in them, and nothing else. */
-function appPageBytes(html: Uint8Array): Uint8Array {
+function appPageBytes(html: Uint8Array, tag?: string): Uint8Array {
   const text = new TextDecoder().decode(html);
   const at = headOfPage(text);
-  return new TextEncoder().encode(text.slice(0, at) + appPageSnippet() + text.slice(at));
+  return new TextEncoder().encode(text.slice(0, at) + appPageSnippet(tag) + text.slice(at));
 }
 
 /**
@@ -2416,7 +2485,10 @@ export function serveRegistry(
       // revalidate as well as the ones that download; measured here, that is 59 microseconds for a 15 KB
       // page (500 digests, this laptop) against the ~6.7 ms per 2 MiB a registration pays once.
       const inject = file === "index.html";
-      const bytes = inject ? appPageBytes(got.bytes) : got.bytes;
+      // THE APP'S OWN TAG GOES INTO THE PAGE (card t20261027-145404-6a9e): what the strip calls this app's
+      // bytes, so the document can say which bytes it is and a frame holding an older one can be proven
+      // stale instead of trusted.
+      const bytes = inject ? appPageBytes(got.bytes, reg.etag) : got.bytes;
       const etag = inject ? await etagOf(bytes) : await got.etag;
       // CONDITIONAL GET, and still no drift (ruling 1). An app is refined in a LOOP: `app.js` changes
       // under a page that is already open, so a browser must never serve an old one from cache without

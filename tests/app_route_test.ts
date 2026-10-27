@@ -657,7 +657,7 @@ Deno.test("app: an asset carries a content ETag and no-cache, and a matching If-
   });
 });
 
-Deno.test("app: a republish changes the ETag of a CHANGED file only, so the rest answer 304", async () => {
+Deno.test("app: a republish changes the ETag of a CHANGED file only (the page excepted, which names the app)", async () => {
   await withServer(async (base, app) => {
     const tagOf = async (file: string) => {
       const r = await authedFetch(`http://${base}/app/c2/${file}`, SCOPE);
@@ -679,7 +679,17 @@ Deno.test("app: a republish changes the ETag of a CHANGED file only, so the rest
       "a changed file gets a new ETag, so an open page never keeps the old app.js",
     );
     // MUTANT: an ETag derived from the registration's version fails both of these.
-    assertEquals(await tagOf(""), page1, "an unchanged file keeps its ETag across a republish");
+    //
+    // **THE PAGE IS THE ONE EXCEPTION, AND IT IS THE POINT** (card t20261027-145404-6a9e): loomd composes
+    // `index.html` — the page contract, which now carries THE APP'S OWN TAG (`window.loomApp.built`) so a
+    // frame can prove which bytes it was built from. So the page's served bytes DO move when the app
+    // republishes, and its tag with them: one small document re-downloaded per republish, which is what
+    // lets the panel see a frame holding an older page. Every OTHER file keeps its tag — its bytes are the
+    // file's, not the registration's.
+    assert(
+      (await tagOf("")) !== page1,
+      "the page carries the app's tag, so its ETag moves with it",
+    );
     assertEquals(await tagOf("words.json"), words1);
 
     const stale = await authedFetch(`http://${base}/app/c2/app.js`, SCOPE, {

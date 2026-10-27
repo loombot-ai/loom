@@ -73,8 +73,12 @@ const el = (id) => document.getElementById(id);
  */
 async function ask(event, data = {}) {
   let res;
+  // THE SHARED LAYER (card t20261027-145404-6a9e): `loomApp.fetch` is `fetch` plus one renewal and one
+  // retry for the session cookie that expired while the page sat open. A page opened outside loomd keeps
+  // plain `fetch`, because there is nothing there to renew.
+  const post = typeof globalThis.loomApp?.fetch === "function" ? globalThis.loomApp.fetch : fetch;
   try {
-    res = await fetch(ENDPOINT, {
+    res = await post(ENDPOINT, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ event, data }),
@@ -88,7 +92,15 @@ async function ask(event, data = {}) {
       const said = await res.json();
       why = said && said.reason ? String(said.reason) : "";
     } catch { /* a refusal with no body is still a refusal */ }
-    const err = new Error(why || ("the app answered " + res.status));
+    // A 401 THAT SURVIVED THE RENEWAL: this page is not signed in any more, and nothing it asks will land
+    // until it is paired again — reloading is what pairs it.
+    const err = new Error(
+      why ||
+        (res.status === 401
+          ? "this page's session ran out and could not be renewed — the board is not reachable until the " +
+            "page is paired again (reload it)"
+          : "the app answered " + res.status),
+    );
     // THE NUMBER IS PART OF THE FACT and not spare detail: it is the whole difference between "not
     // answering, and it retries" and "this app is over", and a page that dropped it would have nothing
     // to tell the two apart by.
