@@ -102,7 +102,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
 
 const origin = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
 const app = (v: string) => origin + "/a/w1/app/viewer/?v=" + v;
-const claims: { claim: string; ok: boolean; saw: unknown }[] = [];
+const claims: { claim: string; ok: boolean; saw: unknown; want: unknown }[] = [];
 const check = (claim: string, saw: unknown, want: unknown) =>
   claims.push({ claim, ok: JSON.stringify(saw) === JSON.stringify(want), saw, want });
 const look = `(() => ({
@@ -116,7 +116,7 @@ const look = `(() => ({
 
 const chrome = await launchChrome({ width: 700, height: 480 });
 await navigate(chrome, app("1"));
-await until(chrome, "document.querySelectorAll('#listrows li').length >= 4", { ms: 5000 });
+await until(chrome, "document.querySelectorAll('#listrows li').length >= 4", { timeoutMs: 5000 });
 const look1 = await evaluate<Record<string, unknown>>(chrome, look);
 check("show(folder) renders the listing: four rows, dirs, NO markdown", {
   rows: look1.rows,
@@ -127,7 +127,7 @@ await screenshot(chrome, "/tmp/folder-1-listing.png");
 
 // CLICK the client/ row: the page sends open_path and redraws onto the nested listing
 await evaluate(chrome, `document.querySelector('#listrows li[data-path="/loom/client"]').click()`);
-await until(chrome, "document.body.textContent.indexOf('panel.js') !== -1", { ms: 5000 });
+await until(chrome, "document.body.textContent.indexOf('panel.js') !== -1", { timeoutMs: 5000 });
 const look2 = await evaluate<Record<string, unknown>>(chrome, look);
 check("clicking a subdirectory enters its listing", { head: look2.head, rows: look2.rows }, {
   head: "client",
@@ -140,7 +140,7 @@ await evaluate(
   chrome,
   `document.querySelector('#listrows li[data-path="/loom/client/panel.js"]').click()`,
 );
-await until(chrome, "document.getElementById('view').innerHTML.length > 50", { ms: 5000 });
+await until(chrome, "document.getElementById('view').innerHTML.length > 50", { timeoutMs: 5000 });
 const look3 = await evaluate<Record<string, unknown>>(chrome, look);
 console.log("CLICKS " + JSON.stringify(clicks).slice(0, 300));
 console.log("L3 " + JSON.stringify(look3).slice(0, 300));
@@ -153,7 +153,7 @@ await screenshot(chrome, "/tmp/folder-3-file.png");
 // show(file) straight: a fresh navigate delivers the FILE frame first
 current = mdFrame;
 await navigate(chrome, app("2"));
-await until(chrome, "document.getElementById('view').innerHTML.length > 20", { ms: 5000 });
+await until(chrome, "document.getElementById('view').innerHTML.length > 20", { timeoutMs: 5000 });
 const look4 = await evaluate<Record<string, unknown>>(chrome, look);
 check("show(file) renders the file and shows NO directory", {
   rows: look4.rows,
