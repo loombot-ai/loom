@@ -40,21 +40,26 @@
  *               A base this server never served is refused too, so a page cannot claim one.
  *   ATOMIC      temp file in the same directory, the original's mode, then rename (`files.ts` saveAtomic).
  *   BINARY      refused. PAST 2 MiB or NOT UTF-8: shown, and NOT editable, saying why.
- *   UNSAVED     each page reports when it is dirty (per page: `dirtyPages`). It REFUSES NOTHING: a page's
- *               unsaved work is that page's own fact and never gates the agent's `show` or another
- *               page's Close (`building-a-loom-app/SKILL.md`, the page contract, rule 6). The page keeps
- *               the human's text, says a change is waiting, and applies it at the human's pace. A Close
- *               ends nothing since 2026-10-25 (durable): the page detaches, the server stays.
+ *   UNSAVED     THE PAGE'S OWN (2026-10-27, card t20261027-025619-fb7e / card 1325): the page keeps the
+ *               human's text, its own `dirty` flag and its own localStorage draft, says a change is
+ *               waiting, and applies it at the human's pace (`building-a-loom-app/SKILL.md`, the page
+ *               contract, rule 6). THIS SERVER HOLDS NO DIRTY STATE, is told nothing per keystroke, and
+ *               refuses nothing for it — the per-page flag (the tab title's `*`, the "who is holding
+ *               something" sentence) was a ceremony that bought the agent a fact and cost every page a
+ *               request per word. A Close ENDS THE APP: the ask is real, the tab leaves the strip, and
+ *               the next `show` starts it again.
  *
  * ## The two view kinds, and the one thing a click may name (card t20261026-023551-35ae)
  *
  * `show` takes a FILE or a FOLDER. A folder publishes its LISTING — one directory, read, folders first and
  * sorted, capped at `LIST_ENTRIES` with the count of what was left out (`more`, and the sentence that
- * states the cap). A file's frame carries the folder it sits in (`dir`/`dirName`): the page's breadcrumb,
- * one click from that folder's listing. There is no tree screen and no eager walk — the folder is a showable
- * object, and the page's own click is the only thing that opens the next one.
+ * states the cap). A file's frame carries its CRUMB CHAIN (`crumbs`): from the root to the folder the file
+ * sits in, folder names, root first, each segment one click from that folder's listing (card
+ * t20261027-025619-fb7e — the file's own name is never a segment). There is no tree screen and no eager
+ * walk — the folder is a showable object, and the page's own click is the only thing that opens the next
+ * one. A LISTING's head names its folder root-relative, and the root names itself ("loom").
  *
- * A click sends a path back (`open_path`, ONE event for a listing row, a ".." row and a breadcrumb) and
+ * A click sends a path back (`open_path`, ONE event for a listing row, a ".." row and a crumb segment) and
  * the LOOKUP routes it: a folder opens its listing, a file is shown by the same `showAbs` an agent's
  * `show` makes — THE PAGE OPENS IT, what was on screen is replaced, and the save notice is unchanged — so
  * a page-opened file the person then edits is announced exactly like one the agent showed.
@@ -299,20 +304,25 @@ function parentInside(abs: string): string {
 
 /**
  * REBUILD THE MAP FROM WHAT IS ON SHOW — the whole security model in five lines. A listing records its
- * entries; a file records itself; and anything with a parent inside the workspace records that parent,
- * which is what a ".." row and a breadcrumb are FOR. Nothing else is ever in the map, so a click can
- * never name a path the person was not already looking at — and nothing outside `--root` can ever be in
- * it, which is what makes the root the security boundary at draw time as well as at lookup time.
+ * entries; a file records itself and EVERY SEGMENT OF ITS CRUMB, which is what a crumb click is FOR (the
+ * ".." row of a listing comes in as one of that listing's entries). Nothing else is ever in the map, so a
+ * click can never name a path the person was not already looking at — and nothing outside `--root` can
+ * ever be in it, which is what makes the root the security boundary at draw time as well as at lookup
+ * time.
  */
 function renderRendered(): void {
   rendered.clear();
   if (current.kind === "listing") {
+    // THE ".." ROW IS DRAWN BY THE FRAME (`listingFrame`) AND NOT IN `entries`, so it is marked HERE:
+    // what the next click may name is what this frame puts in front of the person, and that row is one of
+    // the clicks the listing exists for.
+    const parent = parentInside(current.abs);
+    if (parent) rendered.set(parent, { dir: true });
     for (const e of current.entries ?? []) rendered.set(e.path, { dir: e.dir });
   } else if (current.kind !== "empty") {
     rendered.set(current.abs, { dir: false });
+    for (const c of crumbChain(current.abs)) rendered.set(c.path, { dir: true });
   }
-  const parent = parentInside(current.kind === "empty" ? ROOT : current.abs);
-  if (parent) rendered.set(parent, { dir: true });
 }
 
 /**
@@ -325,7 +335,9 @@ async function listNow(abs: string): Promise<Current> {
     ...EMPTY,
     kind: "listing",
     abs,
-    path: rel(abs),
+    // THE HEAD NAMES WHERE YOU ARE, and the root names ITSELF: `rel(ROOT)` is the absolute path, and a
+    // listing is the one place a person reads that name (`shownPath`).
+    path: shownPath(abs),
   };
   try {
     const walk = await listDir(abs, ROOT);
@@ -333,37 +345,6 @@ async function listNow(abs: string): Promise<Current> {
   } catch (e) {
     return { ...base, entries: [], more: 0, note: refusalText(e, "human") };
   }
-}
-
-/**
- * UNSAVED WORK, PER PAGE, AND IT GATES NOTHING. Every frame a page sends carries its `page` id (minted once
- * per page load in app.js); loomd relays browser frames to this player with no identity of its own, so the
- * page names itself. One flag for the whole app was wrong: a second tab's `ready` cleared the first tab's
- * dirty flag, and a Close from the new tab then went through without asking.
- *
- * WHAT IT IS FOR is what a page cannot do for itself: the `*` in the tab title, the sentence on a `show`
- * result that says who is holding something. IT REFUSES nothing: the agent's `show` of another file and
- * a plain Close were both refused for it until 2026-10-20, and both refusals were one disease — a
- * page's state gating another page's action, and the agent's (`building-a-loom-app/SKILL.md`, the page
- * contract, rule 6). Since 2026-10-25 a Close ends nothing at all — the viewer is durable, and the
- * page that pressed it detaches — so what a stale flag costs is only the `*` and the sentence.
- *
- * An entry goes when THAT page reports clean, saves, or reloads (`ready`/`reload`: it holds nothing
- * unsaved), or leaves (`gone`, sent on pagehide). A page that left has no buffer any more; what it typed
- * survives only as its localStorage draft, offered on its next show. A page that VANISHED without saying
- * `gone` (a crash, a force-quit) therefore leaves a flag nobody clears — the backstop that used to clear it
- * when the last browser left is deleted with the refusals — and what that costs is a stale `*` in the tab
- * title and one sentence too many on a `show` result, never a refusal: that is the whole reason the
- * deletion was safe.
- */
-const dirtyPages = new Map<string, { abs: string; since: number }>();
-/** The page's own id from a frame; "" for a page that sent none (all such pages share one entry). */
-const pageKey = (data: Record<string, unknown>): string => String(data.page ?? "");
-/** The OLDEST unsaved work on any page, or null — the one a note names. */
-function oldestDirty(): { abs: string; since: number } | null {
-  let o: { abs: string; since: number } | null = null;
-  for (const d of dirtyPages.values()) if (!o || d.since < o.since) o = d;
-  return o;
 }
 
 const remember = (abs: string, hash: string): void => {
@@ -390,6 +371,35 @@ const fragId = (frag: string): string => {
 
 /** The directory a file is in — the base a relative LINK or PICTURE inside it resolves against. */
 const dirOf = (abs: string): string => abs.slice(0, abs.lastIndexOf("/"));
+
+/**
+ * A PATH AS A PERSON READS IT. `rel` is right for everything UNDER the root — but the ROOT ITSELF has no
+ * root-relative spelling, so `rel(ROOT)` is the ABSOLUTE path, which is what put "/Users/xxie/Workspace/
+ * loom" in the listing's head on Xiaohu's phone (2026-10-27, card t20261027-025619-fb7e). The root reads
+ * as its BASENAME: the security boundary a person is standing at is named "loom", not by where it happens
+ * to live on this machine.
+ */
+const shownPath = (abs: string): string => (abs === ROOT ? baseName(ROOT) : rel(abs));
+
+/**
+ * THE CRUMB CHAIN: from the app's `--root` to the folder `abs` sits in, ROOT FIRST and named by its
+ * basename, one segment per folder — what the page draws, each segment a click to that folder's listing
+ * (card t20261027-025619-fb7e). The FILE is never a segment: the header's title is the file, and a crumb
+ * carrying its name was the doubled title Xiaohu photographed. A file AT the root gets the one-segment
+ * chain ("loom").
+ */
+function crumbChain(abs: string): { name: string; path: string }[] {
+  const dir = dirOf(abs);
+  const chain = [{ name: baseName(ROOT), path: ROOT }];
+  const rest = dir === ROOT ? "" : dir.startsWith(ROOT + "/") ? dir.slice(ROOT.length + 1) : "";
+  let at = ROOT;
+  for (const part of rest.split("/")) {
+    if (!part) continue;
+    at = at + "/" + part;
+    chain.push({ name: part, path: at });
+  }
+  return chain;
+}
 
 /**
  * A MARKDOWN FILE AS A FRAME CARRIES IT: the rendering, and the ids its headings were given — from the
@@ -470,7 +480,6 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
   // three fields go the same way: `listingFrame` is the frame builder for that kind, and no file frame
   // carries them.
   const { abs: _abs, rendered, entries: _e, more: _m, note: _n, ...rest } = cur;
-  const parent = parentInside(cur.abs);
   return {
     ...rest,
     path: cur.abs,
@@ -482,10 +491,10 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
     // The html was rendered when the file was READ, not here: a frame is drawn many times (a page
     // arriving, a reload, a retitle) and rendering is not what a frame does.
     ...(rendered ? { html: rendered.html } : {}),
-    // THE BREADCRUMB TRAVELS WITH THE FILE (card t20261026-023551-35ae): the folder it sits in, as the
-    // server names it, one click from the listing. The page works out no path of its own — this field is
-    // the whole of what its crumb button may send.
-    ...(parent ? { dir: parent, dirName: baseName(parent) } : {}),
+    // THE CRUMB TRAVELS WITH THE FILE (card t20261027-025619-fb7e): the chain from the root to the folder
+    // it sits in, folder NAMES, root first — one clickable segment each, and never the file's own name.
+    // The page works out no path of its own: these are the whole of what its crumb may send.
+    ...(cur.abs ? { crumbs: crumbChain(cur.abs) } : {}),
     ...extra,
   };
 }
@@ -656,8 +665,10 @@ const ch = channel({
   // NO `notifyWhenIdle` AND NO `idleHint` HERE (2026-10-20). They are deleted from `channel.ts` with the
   // refusal this app's hook existed to back up: the hook dropped the dirty flags when the last browser
   // left, so that a page which crashed without sending `gone` could not refuse the agent's `show` for
-  // ever. Nothing refuses now, so nothing needs backing up — see the `dirtyPages` doc above for what that
-  // page's leftover flag costs instead.
+
+  // ever. Nothing refuses now, so nothing needs backing up.
+  // The channel's own endings — the dial ladder and the re-registration ladder it hands over to — write
+  // the channel's own sentences, which name the recovery and the verb, so nothing is overridden here.
   // The channel's own endings — the dial ladder, and the exit a loomd that stays gone ends with — write
   // the channel's own sentences, which name what happened and the verb, so nothing is overridden here.
 });
@@ -686,7 +697,8 @@ const moved = (...which: string[]): void => {
 };
 
 /**
- * THE TAB LABEL: just the file, `main.tex`, and a `*` while the page holds unsaved changes. Not
+ * THE TAB LABEL: just the file, `main.tex` — no `*`: the page's buffer is the page's own and is reported
+ * nowhere (2026-10-27, card 1325). Not
  * `viewer • main.tex` any more (unified-panels (c), 2026-09-27): loomd labels a tab `title || name` at every
  * width and names the app in the tab's tooltip, so the prefix only cost width -- most of a phone's tab. An
  * empty viewer has no file, so its label is its name.
@@ -715,11 +727,7 @@ function shorten(name: string, max: number): string {
 
 function titleNow(): string {
   if (current.kind === "empty") return APP;
-  const dirty = [...dirtyPages.values()].some((d) => d.abs === current.abs);
-  // The star is part of the label, so it is part of the budget: a name at exactly the cap that goes
-  // dirty would otherwise be refused for one character.
-  const star = dirty ? "*" : "";
-  return shorten(baseName(current.abs), MAX_TITLE - star.length) + star;
+  return shorten(baseName(current.abs), MAX_TITLE);
 }
 
 /** Registrations one at a time: a reveal and a retitle racing would each send a stale title. */
@@ -782,11 +790,8 @@ async function onFrame(text: string): Promise<void> {
   const data = msg.data ?? {};
   const id = data.id ?? null;
   if (name === "ready" || name === "reload") {
-    // A FRESH PAGE, or "reload from disk" after a conflict (its human agreed to drop the edits): it holds
-    // nothing unsaved, and what is on show is read from disk NOW, not as it was served. THIS page only:
-    // another tab's unsaved work is still unsaved.
-    dirtyPages.delete(pageKey(data));
-    retitle();
+    // A FRESH PAGE, or "reload from disk" after a conflict (its human agreed to drop the edits): what is
+    // on show is read from disk NOW, not as it was served.
     if (current.kind === "listing") {
       // THE FOLDER IS READ AGAIN, like a file is: what is on disk now is what the page gets — rule 8
       // reaches listings because a listing IS a read. A walk that refuses now is a sentence where the
@@ -853,7 +858,6 @@ async function onFrame(text: string): Promise<void> {
           current = { ...current, rendered: await markdownOf(abs, data.text) };
         }
       }
-      dirtyPages.delete(pageKey(data));
       ch.toBrowsers("saved", {
         id,
         path: abs,
@@ -866,7 +870,6 @@ async function onFrame(text: string): Promise<void> {
       });
       logLine("saved", abs, s.bytes + " bytes", force ? "(forced)" : "");
       noteSave(abs, s.before, data.text, s.lines, force, data.done === true);
-      retitle();
     } catch (e) {
       ch.toBrowsers("save_refused", {
         id,
@@ -931,42 +934,31 @@ async function onFrame(text: string): Promise<void> {
     }
     return;
   }
-  if (name === "dirty") {
-    const abs = String(data.path ?? "");
-    const key = pageKey(data);
-    const was = dirtyPages.get(key);
-    if (data.dirty === true && abs) {
-      dirtyPages.set(key, was && was.abs === abs ? was : { abs, since: Date.now() });
-    } else dirtyPages.delete(key);
-    retitle();
-    return;
-  }
-  if (name === "gone") {
-    // THE PAGE IS LEAVING (pagehide: a closed tab, a reload, a navigation). Its buffer goes with it; its
-    // draft stays in its storage. Best effort — a crashed tab sends nothing, and then nothing clears its
-    // flag: see the `dirtyPages` doc above, where that is the accepted cost rather than a lock.
-    if (dirtyPages.delete(pageKey(data))) retitle();
-    return;
-  }
   if (name === "close") {
-    // **THE CLOSE BUTTON, ON A DURABLE APP, DETACHES THE PAGE** (card t20261025-061114-f6b7). It used
-    // to end the whole viewer — the refusal of a CLEAN page's Close because ANOTHER page held unsaved
-    // edits was deleted on 2026-10-20, but the ending stayed, and closing the panel to glance at the
-    // conversation killed the server and made the next `show` need a human to start it again. The
-    // viewer is a fixture now (`durable: true` on every registration): the page is answered
-    // `detached {reason}` — the honest answer to "end the app", which is no — and the server stays
-    // registered. NOTHING IS FLUSHED AND NOTHING IS NAMED TO THE AGENT: the page that asked is still
-    // open, its buffer is still its own, and a page going away is NOTHING AT ALL (the protocol's rule)
-    // — a log line, no notification, no unregister. The agent's own ending is `stopWorker`, unchanged.
-    logLine("a page closed on a durable viewer — the page detaches, the app stays registered");
-    ch.toBrowsers("detached", { reason: "the Close button" });
+    // **THE HUMAN PRESSED CLOSE, AND CLOSE ENDS THE VIEWER** (card t20261027-025619-fb7e): the f6b7
+    // premise — a durable app outlives its pages, so the page was answered `detached` and the server
+    // stayed — was reversed by Xiaohu on 2026-10-27 ("apps die with loomd, and the agent starts what it
+    // needs next"), after pressing a Close that did nothing twice. The ask is a REAL request now: the
+    // viewer takes the graceful path — the agent is told (`notifications/app/closed`, by "user"), the
+    // page gets its farewell, the tab leaves the strip, exit 0 — which is the same path `stopWorker`
+    // takes. The NEXT `show` starts it again. (A page that cannot reach its server closes LOCALLY
+    // instead — the page contract's `loomApp.close`; `detached` is not this button's answer any more.)
+    logLine("the human pressed Close — the viewer is ending");
+    await ch.close("the human pressed Close", {
+      by: "user",
+      // A PENDING SAVE NOTICE GOES NOW rather than lost: the save happened whether or not we linger.
+      flush: () => {
+        for (const abs of [...bursts.keys()]) sendNotice(abs);
+        return Promise.resolve();
+      },
+    });
     return;
   }
   logLine("unknown event:", name);
   ch.toBrowsers("error", {
     id,
     reason: 'unknown event "' + name +
-      '"; this app answers ready, reload, save, dirty, gone, open, open_path and close',
+      '"; this app answers ready, reload, save, open, open_path and close',
   });
 }
 
@@ -982,7 +974,7 @@ const TOOLS = [
       "source in a syntax-highlighted CodeMirror view, a PDF in the browser's PDF viewer, an image as",
       "itself — and a folder as its LISTING (name, kind, size, date; folders first, sorted, the largest",
       "directories capped with a sentence saying how many were left out). The human can click through: a",
-      "row opens a file or another listing, and a file view's breadcrumb returns to its folder. Only",
+      "row opens a file, another folder, or any folder on the file view's breadcrumb. Only",
       "paths inside the workspace (" + ROOT +
       ") can be shown. A TEXT file is EDITABLE by default: the",
       "human presses Edit, changes it, and Save writes it (atomic, refused if the file changed on disk",
@@ -1047,40 +1039,13 @@ async function showAbs(
 ): Promise<string> {
   const { readonly, line } = opts;
   const path = rel(abs);
-  // A PAGE'S UNSAVED WORK GATES NOTHING HERE (2026-10-20). What stood in this place was a `Refused` —
-  // "the human has UNSAVED changes to X … Ask them to Save or Cancel first" — and it was the disease whole:
-  // with several pages open, ONE tab's buffer refused the agent for all of them, and a page that had
-  // crashed without sending `gone` refused it FOR EVER, in a sentence that told the agent to ask somebody
-  // who was not there. The show LANDS now: every page draws it, and the page holding a buffer keeps that
-  // text, says a change is waiting, and shows the file when the human is done (`page/app.js`). Nothing is
-  // lost by letting it through, and that is why the refusal could go rather than be softened: the text is
-  // ALSO a localStorage draft, offered back on that page's next show.
-  //
-  // What the flag is still good for here is TELLING the agent who is holding something — a fact in the
-  // result, where there used to be a wall. `show` is the agent's own action, so it is never refused for a
-  // page, and `openLink` (the other caller) is a human's click on a link in the file ON SHOW: it used to
-  // land in this refusal and hand a READER the sentence "Ask them to Save", which nobody could act on.
-  const pageDirty = oldestDirty();
-  const other = [...dirtyPages.values()].find((d) => d.abs !== abs) ?? null;
-  // `current.abs === abs` IS PART OF THE CONDITION, not a redundancy: the claim below is that this file IS
-  // the one on the page. A dirty flag can outlive the file it was raised on — a page keeps its buffer when
-  // another file is shown, and a crashed page is never cleared — so without this a STALE flag would turn
-  // the agent's `show` of a file that is not on show into a no-op, which is the same disease in miniature.
-  if (pageDirty && !other && !readonly && current.abs === abs) {
-    // THE ONE CASE WITH NOTHING TO PUSH: every dirty page is on THIS file — the file already ON THE PAGE,
-    // with the human's own edits in it — so the frame it would carry is what is on DISK, and drawing that
-    // is exactly what would drop their work. The view moves and their text stays.
-    const ago = Math.round((Date.now() - pageDirty.since) / 1000);
-    current.line = line;
-    // THE CURSOR MOVED AND NOTHING ELSE DID: `goto` goes to every page, and a page drawing this file
-    // follows it. `shown` and `file` do NOT move — the same file is on screen, with the same text.
-    moved("cursor");
-    await register(true);
-    ch.toBrowsers("goto", { path: abs, line });
-    return "the human already has " + path + " open with UNSAVED changes (for " + ago +
-      "s), so the page keeps their text — not what is on disk" +
-      (line ? "; moved to line " + line : "") + ". You will be told when they save.";
-  }
+  // A PAGE'S BUFFER IS THE PAGE'S (2026-10-20, and the last of the ceremony on 2026-10-27, card 1325). A
+  // `Refused` stood here once ("Ask them to Save or Cancel first") and it was the disease whole: one tab's
+  // buffer refused the agent for every tab, and a crashed page refused it for ever. The show LANDS: every
+  // page is told, and the page holding a buffer keeps that text, says a change is waiting, and draws the
+  // file when the human is done (`page/app.js`). The text also survives as that page's own localStorage
+  // draft, offered on its next show — so nothing is lost by letting the show through, and THE SERVER HOLDS
+  // NO DIRTY STATE to sentence anybody about.
   const ext = baseName(abs).split(".").pop()?.toLowerCase() ?? "";
   const byUrl = BY_URL[ext];
   const next = byUrl
@@ -1129,14 +1094,6 @@ async function showAbs(
   return "showing " + path + " (" + facts.join(", ") + (line ? ", at line " + line : "") + ") at " +
     ch.page() + " — version " + ch.version() + edit +
     (current.truncated ? ". TRUNCATED: " + current.truncated.note : "") +
-    // THE FACT THAT REPLACED THE REFUSAL: the show landed everywhere, and THIS is who is holding something
-    // back for the moment. Naming the oldest dirty page is enough — the agent needs to know that somebody
-    // is mid-edit, not a census.
-    (pageDirty
-      ? ". A page holds UNSAVED changes to " + rel(pageDirty.abs) + " (for " +
-        Math.round((Date.now() - pageDirty.since) / 1000) +
-        "s): it keeps them, and shows this when the human is done."
-      : "") +
     pageNote(ch.watching());
 }
 

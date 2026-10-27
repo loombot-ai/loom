@@ -19,13 +19,12 @@
 //           a dialog: its sandbox has no allow-modals). The header then shows ONLY Save and Cancel: no
 //           hint line (Cmd/Ctrl-S is in Save's title) and no Close, which is a view-mode button.
 //
-// What the page does own is what only a page can know: whether its buffer is DIRTY. It reports each change
-// of that (`dirty`) so the server can put a `*` in the tab title and say who is holding something; it
-// keeps a DRAFT in localStorage, because inside the panel frame a beforeunload prompt is not allowed to
-// appear either; and IT IS WHERE A CHANGE THAT CANNOT BE DRAWN YET WAITS — a page's unsaved work never
-// gates the agent's `show` or another page, so a change that arrives while the human is typing here is
-// ANNOUNCED, the read that would apply it is NOT made, and the page reads and draws it when the buffer is
-// resolved (SKILL.md, the page contract, rule 6).
+// What the page does own is what only a page can know: whether its buffer is DIRTY — and it is the ONLY
+// holder of that fact (2026-10-27, card 1325): nothing is reported to the server per keystroke, the tab
+// title carries no `*`, and no show is ever refused for it. What the page keeps is a DRAFT in
+// localStorage (inside the panel frame a beforeunload prompt is not allowed to appear either), and a
+// change that arrives while the human is typing here is ANNOUNCED, the read that would apply it is NOT
+// made, and the page reads and draws it when the buffer is resolved (SKILL.md, rule 6).
 //
 // CodeMirror is loaded by `loadCode()` — a dynamic import of this app's own `code.js` — the first time a
 // text file is shown, and never for a PDF or an image.
@@ -35,6 +34,17 @@ const where = /\/a\/([^/]+)\/app\/([^/]+)/.exec(here);
 const WS = where ? decodeURIComponent(where[1]) : "";
 const APP = where ? decodeURIComponent(where[2]).replace(/@.*$/, "") : "viewer";
 const el = (id) => document.getElementById(id);
+/**
+ * WHERE IT SITS, for the head's second span — and EMPTY WHEN THAT IS THE NAME AGAIN: `#title` is the
+ * name and `#path` is the path, so a file at the app's root printed the name twice ("CHANGELOG.md
+ * CHANGELOG.md", measured on a phone, 2026-10-27). A nested path stays whole ("src/a.ts" under "a.ts"
+ * is a location, not a repetition), and CSS keeps an empty span from taking a row.
+ */
+const whereOf = (display) => {
+  const s = String(display ?? "");
+  const name = s.slice(s.lastIndexOf("/") + 1);
+  return s === name ? "" : s;
+};
 const view = el("view"), pdf = el("pdf"), img = el("img"), notice = el("notice"), hint = el("hint");
 const body = document.body;
 
@@ -337,17 +347,18 @@ function paintLastRead() {
     are not under it. Nothing here needs the app — it is painted before the ask, and the ask, or its
     failure said beside it in `#status`, is what replaces it. */
 function paintStale(kept) {
+  // A DRAW PATH OF ITS OWN — it never goes through `draw` — so it begins where every draw path begins.
+  resetPaint();
   keptNow = kept;
   keptOnScreen = true;
   const name = kept.display.slice(kept.display.lastIndexOf("/") + 1);
   el("title").textContent = name;
-  el("path").textContent = kept.display;
+  el("path").textContent = whereOf(kept.display);
   el("path").title = kept.path;
   el("facts").textContent = kept.facts || "";
   el("noedit").textContent = kept.noEdit || "";
   el("refresh").disabled = true;
   el("edit").disabled = true;
-  el("crumb").disabled = true;
   document.title = APP + " • " + name;
   view.className = "empty";
   view.textContent = kept.display +
@@ -412,11 +423,11 @@ globalThis.loomViewer = {
 /** THE ONE ADDRESS THIS PAGE ASKS, relative to its own document: the app's own data path. */
 const ENDPOINT = "__event";
 /**
- * THIS PAGE'S NAME, once per load, on every request. The server keeps unsaved-ness PER PAGE
- * (viewer_mcp.ts `dirtyPages`): one flag for all pages was cleared by any new tab's `ready`, so a Close
- * from that tab went through over another tab's edits. It identifies this page to its own server and is
- * NOT a correlation id — an answer comes back to the request that asked it, and needs no id to find its
- * way home (loomd mints `reply` for that and strips it before a page sees the frame).
+ * THIS PAGE'S NAME, once per load, on every request. It is NOT a correlation id — an answer comes back to
+ * the request that asked it, and needs no id to find its way home (loomd mints `reply` for that and
+ * strips it before a page sees the frame) — it is the name a page gives ITSELF, so a server that ever
+ * wants to know which page is asking can. Since 2026-10-27 no server state is keyed on it (the per-page
+ * dirty flag is gone), and it costs one field on a request.
  */
 const PAGE_ID = "pg-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
 
@@ -464,10 +475,10 @@ async function ask(event, data = {}) {
 
 /**
  * EVERY VERB THIS PAGE HAS goes through the same call, and `send` is its fire-and-forget half: a click, a
- * keystroke's dirty report and a departure report a fact and do not wait for the answer, because their
- * callers are event handlers and a handler that awaited would have to explain itself to nobody. It always
- * answers true: whether the request LANDED is not knowable synchronously any more, and a failure is said
- * when it comes (`unreachable`, below) rather than guessed at now.
+ * save, a close reports a fact and does not wait for the answer, because its caller is an event handler
+ * and a handler that awaited would have to explain itself to nobody. It always answers true: whether the
+ * request LANDED is not knowable synchronously any more, and a failure is said when it comes
+ * (`unreachable`, below) rather than guessed at now.
  */
 const send = (event, data = {}) => {
   void ask(event, data).then(answered, unreachable);
@@ -897,8 +908,8 @@ function handle(action, data) {
     return;
   }
   if (action === "ack") {
-    // THE APP TOOK IT AND HAS NOTHING TO SAY: `dirty` and `gone` change the app's own bookkeeping and
-    // produce no frame at all, and `channel.ts` answers that silence itself so no request is left hanging.
+    // THE APP TOOK IT AND HAS NOTHING TO SAY — a save's `dirty` report is the one such event left, and it
+    // produces no frame at all: `channel.ts` answers that silence itself so no request is left hanging.
     // Nothing to draw, and nothing wrong — it is the quiet success of every one of them.
     return;
   }
@@ -917,11 +928,13 @@ function handle(action, data) {
   // `app_replaced` (loomd swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was
   // loomd's own count of registrations; the show frame describing the swap follows as a re-read.
   if (action === "detached") {
-    // THE PAGE'S CLOSE, DECLINED (the durable viewer, card t20261025-061114-f6b7): the server answers
-    // the request with this frame and ends nothing — the viewer stays registered for the next `show`,
-    // the tab stays in the strip, and this page keeps working. The sentence is the whole of what a
-    // press here produces; the panel is folded with Hide.
-    say("this page is detached; the viewer stays running — fold the panel with Hide", "");
+    // THE PAGE'S CLOSE, DECLINED BY THE APP (the durable viewer, card t20261025-061114-f6b7): the server
+    // answers the request with this frame and ends nothing. THE PAGE STILL CLOSES LOCALLY (card
+    // t20261027-025619-fb7e): the frame is deregistered and the panel folds through the page contract's
+    // one verb (`loomApp.close`, spliced in by loomd), so the button works whatever the app decides.
+    // The sentence says what this page CANNOT do, never what it can.
+    closeLocally();
+    say("this page is detached — it cannot edit or save; Close folded the panel here", "");
     return;
   }
   if (action === "player_left") {
@@ -940,10 +953,84 @@ function handle(action, data) {
 //
 // THE FOLDER VIEW (card t20261026-023551-35ae): the folder is a showable object, and its listing is one of
 // the TWO things this page draws — a file, or a folder's entries. The rows carry the path the SERVER drew
-// (`data-path`, the server's own realpath) and the click sends it back (`open_path`); the ".." row and the
-// breadcrumb are rows like any other. This page never reads a directory and never works out a path: what
-// exists, what a click may open, and how much of a huge directory is listed are all decided on the server
-// (files.ts `listDir`, `renderedNode`). An empty view is not a thing this page can draw.
+// (`data-path`, the server's own realpath) and the click sends it back (`open_path`); the ".." row is a
+// row like any other, and the FILE view's crumb is the other way out (card t20261027-025619-fb7e). This
+// page never reads a directory and never works out a path: what exists, what a click may open, and how
+// much of a huge directory is listed are all decided on the server (files.ts `listDir`, `renderedNode`).
+// An empty view is not a thing this page can draw.
+
+// ── the one clearing place every draw path begins at ────────────────────────────────────────────────
+//
+// **A DRAW ERASES EVERY KIND'S CHROME FIRST, THEN PAINTS ITS OWN** (card t20261027-025619-fb7e). The page
+// draws two kinds — a file and a folder — and each kind's chrome is invisible on the other kind's screen:
+// the facts row, the crumb, the editor, the listing box, the pdf/image, the hint, the truncation notice.
+// So there is ONE reset, at the top of every draw path (`draw` for all frames, `paintStale` for the
+// too-big-to-keep record), and no path can leave the previous kind's sentence under its own. The phone
+// that proved it: a kept FILE read resumed after a FOLDER show had landed, and the file's facts sat under
+// the listing.
+//
+// THE RESET IS NOT A PAINT: the title/path (every kind's), `#status` (the CHANNEL's sentence, no draw's)
+// and `#view`'s content (hidden by `setMode` whenever a kind does not own it) are left alone.
+/** The generation of the paint in flight — a draw that awaits must not finish after a newer one. */
+let paintGen = 0;
+
+function resetPaint() {
+  el("facts").textContent = "";
+  el("noedit").textContent = "";
+  clearCrumb();
+  el("list").classList.remove("on");
+  el("list").textContent = "";
+  body.classList.remove("cm", "pdf");
+  // about:blank rather than removing the attribute: dropping an <iframe>'s src does not navigate it, so
+  // the old PDF would stay loaded behind a display:none element.
+  pdf.setAttribute("src", "about:blank");
+  pdf.classList.remove("on");
+  img.classList.remove("on");
+  hint.classList.remove("on");
+  notice.textContent = "";
+  notice.classList.remove("on");
+  hideBar();
+}
+
+/** NO CRUMB: no segments, and the band takes no pixel. Used by the reset and by a frame with no chain. */
+function clearCrumb() {
+  const box = el("crumb");
+  box.textContent = "";
+  box.classList.remove("on");
+}
+
+/**
+ * THE CRUMB: the chain from the app's `--root` to the folder this file sits in, ROOT FIRST and named by
+ * its basename, one clickable segment per folder — the frame's `crumbs`, which the server built. The page
+ * splits no path and names no segment of its own; the FILE is never a segment (the title above is the
+ * file, and a crumb repeating it was the doubled title Xiaohu photographed). A LISTING has no crumb: its
+ * own head says where it is, and the ".." row is the way up.
+ */
+function drawCrumb(crumbs) {
+  const box = el("crumb");
+  box.textContent = "";
+  if (!Array.isArray(crumbs) || crumbs.length === 0) {
+    box.classList.remove("on");
+    return;
+  }
+  let first = true;
+  for (const c of crumbs) {
+    if (!first) {
+      const sep = document.createElement("span");
+      sep.className = "sep";
+      sep.textContent = "/";
+      box.appendChild(sep);
+    }
+    const seg = document.createElement("button");
+    seg.type = "button";
+    seg.textContent = String(c.name || "");
+    seg.setAttribute("data-path", String(c.path || ""));
+    seg.title = c.path ? "open " + c.path : String(c.name || "");
+    box.appendChild(seg);
+    first = false;
+  }
+  box.classList.add("on");
+}
 
 /** THE DATE A ROW SHOWS, short: month and day, with the year only when it is not this one. */
 function whenOf(ms) {
@@ -1004,13 +1091,17 @@ function drawListing(d) {
   );
   el("noedit").textContent = d.noEdit || "";
   body.classList.remove("cm");
-  el("crumb").classList.remove("on");
   savedText = null;
   setMode("view");
   dirty = false;
   paint();
 }
 async function draw(d, kept = false) {
+  // EVERY DRAW PATH BEGINS AT THE ONE CLEARING PLACE, under a generation of its own: a newer frame can
+  // arrive while this paint has an await in it (the CodeMirror import), and a paint that resumed after a
+  // newer draw would put its own kind's chrome back on top of the other kind's screen.
+  const gen = ++paintGen;
+  resetPaint();
   // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer (an agent's later show,
   // a reload this page asked for).
   waiting = false;
@@ -1021,20 +1112,16 @@ async function draw(d, kept = false) {
   keptOnScreen = kept;
   const drewRev = lastRev;
   if (!d || d.kind === "empty") {
-    // NOTHING IS ON SHOW, so there is no view to keep either: the listing is cleared and the breadcrumb
-    // goes. AND THE KEPT READ GOES WITH IT: the app said there is nothing, and memory does not outlive
-    // that. (The file view's last content stays on screen — an empty frame is the app saying nothing is on
-    // show, and chrome that stays is honestly stale.)
+    // NOTHING IS ON SHOW, and `resetPaint` has already taken every kind's chrome off the screen — the
+    // listing, the crumb, the facts, the editor, the pdf and the hint. AND THE KEPT READ GOES WITH IT:
+    // the app said there is nothing, and memory does not outlive that.
     cur = null;
     dropRead();
-    el("list").classList.remove("on");
-    el("list").textContent = "";
-    el("crumb").classList.remove("on");
     return;
   }
 
   cur = d;
-  el("path").textContent = d.display;
+  el("path").textContent = whereOf(d.display);
   el("path").title = d.path;
   hideBar();
   // WHO PUT IT THERE, and only for a CLICK ON A LINK in the file that was on show (by: link): the human's
@@ -1070,21 +1157,19 @@ async function draw(d, kept = false) {
   // t20261020-181818-5573).
   el("noedit").textContent = d.noEdit || "";
   body.classList.toggle("can-edit", d.editable === true);
-  // THE BREADCRUMB: the folder this file sits in, as the server named it — one click to its listing. The
-  // page works out no path of its own: `d.dir` IS what a click on it sends back.
-  el("crumb").classList.toggle("on", !!d.dir);
-  if (d.dir) {
-    el("crumb").textContent = (d.dirName || "") + "/";
-    el("crumb").title = d.dir;
-  }
-  el("list").classList.remove("on");
-  el("list").textContent = "";
+  // THE CRUMB: the chain from the app's root to the folder this file sits in, each segment a click to
+  // that folder's listing — the server's `crumbs`, and never a path this page worked out.
+  drawCrumb(d.crumbs);
   savedText = null;
   setMode("view");
   dirty = false;
   paint();
   if (d.kind === "pdf" || d.kind === "image") return drawUrl(d);
   const e = await editor();
+  // A NEWER FRAME TOOK THE SCREEN WHILE THE IMPORT RAN: this paint is history, and finishing it would
+  // paint the old kind over the new one. The reset at the top was this paint's; a paint that did not
+  // begin most recently does not get to finish.
+  if (gen !== paintGen) return;
   el("facts").textContent = factsOf(code.langName(d.path), kib(d.bytes), d.lines + " lines");
   savedText = d.text;
   e.load(d.path, d.text);
@@ -1188,7 +1273,6 @@ function setDirty(v) {
   if (v === dirty) return;
   dirty = v;
   paint();
-  if (cur) send("dirty", { path: cur.path, dirty });
 }
 
 function paint() {
@@ -1205,10 +1289,10 @@ function paint() {
   // cannot run is drawn DISABLED — and the reason an edit cannot run is the facts group's `#noedit` line,
   // which is why that line is filled in every case that has a reason (see `draw`).
   // REFRESH RE-READS WHAT IS ON SHOW — a folder as much as a file (rule 8 reaches listings because a
-  // listing IS a read). The crumb is page chrome, not a menu row: it is enabled with the file it names.
+  // listing IS a read). THE CRUMB IS NOT A ROW OF THIS MENU and has nothing to enable: its segments exist
+  // only while a frame that carried a chain is drawn, and each one names a folder the server will open.
   el("refresh").disabled = !cur || (cur.kind !== "listing" && cur.editable !== true);
   el("edit").disabled = !cur || cur.editable !== true;
-  el("crumb").disabled = !cur || !cur.dir;
   el("close").disabled = false;
 }
 
@@ -1243,11 +1327,10 @@ function saved(d) {
   if (d.html != null) cur.html = d.html;
   savedText = text;
   hideBar();
-  // SAID AGAIN EITHER WAY: the server cleared its flag on the save, so text typed while the save was in
-  // flight has to be reported as dirty even though this page never stopped thinking so.
+  // SAID AGAIN EITHER WAY: text typed while the save was in flight is not on disk, so the buffer is
+  // dirty again even though this page never stopped thinking so — and its draft stays until it is not.
   dirty = ed.text() !== savedText;
   paint();
-  send("dirty", { path: cur.path, dirty });
   if (!dirty) dropDraft();
   el("facts").textContent = factsOf(code.langName(cur.path), kib(d.bytes), d.lines + " lines");
   // THE SAVE IS A READ TOO: the file on screen is now the file that was written, and the record a
@@ -1348,14 +1431,15 @@ const pick = (fn) => () => {
   el("menu").open = false;
   fn();
 };
-// THE BREADCRUMB (card t20261026-023551-35ae): the folder the file on show sits in, ONE click from its
-// listing. The path it sends is the frame's own (`cur.dir`, the server's realpath) — the page works out
-// nothing.
-el("crumb").onclick = () => {
-  if (!cur || !cur.dir) return;
-  send("open_path", { path: cur.dir });
-  say("opening " + (cur.dirName || "") + "…");
-};
+// THE CRUMB'S SEGMENTS, ONE DELEGATED HANDLER: the chain is rebuilt on every file draw, so a listener per
+// segment would be a listener per draw. The path a segment sends is the one the SERVER drew (`data-path`,
+// the server's realpath) — the page works out nothing (card t20261027-025619-fb7e).
+el("crumb").addEventListener("click", (e) => {
+  const seg = e.target && e.target.closest ? e.target.closest("button[data-path]") : null;
+  if (!seg) return;
+  send("open_path", { path: seg.getAttribute("data-path") });
+  say("opening " + seg.textContent + "…");
+});
 el("refresh").onclick = pick(() => refreshFromDisk());
 el("edit").onclick = pick(() => enterEdit());
 el("save").onclick = () => save(false, true);
@@ -1404,8 +1488,35 @@ function closeViewer() {
 }
 function requestClose() {
   hideBar();
-  say("closing the viewer…");
-  send("close", {});
+  // **THE SENTENCE SAYS WHAT THIS PAGE CANNOT DO** (card t20261027-025619-fb7e): the panel folds this
+  // frame NOW (the local half never waits for the app), so this page is detached from the viewer the
+  // moment the button is pressed — and if the ask is answered (`player_left`), the app's own farewell
+  // replaces this line. Said BEFORE `closeLocally`, because the panel reads `#status` at that post.
+  say(
+    "this page is detached from the viewer — it cannot edit or save; the panel closes it here",
+    "",
+  );
+  // **CLOSE ENDS THE APP, AND THE LOCAL HALF NEVER WAITS FOR IT** (card t20261027-025619-fb7e): the
+  // frame is deregistered and the panel folds NOW — whether the ask lands, is refused, or is answered
+  // by an app that only detaches — and the ask goes too, so the app ends on the graceful path
+  // (`ch.close`: the agent is told, the tab leaves the strip). A Close that needed the channel was a
+  // dead button; one that waited for it would be a slow one.
+  closeLocally();
+  send("close");
+}
+
+/**
+ * THE LOCAL HALF OF A CLOSE — the page contract's verb, and the ONE place this page calls it (card
+ * t20261027-025619-fb7e). loomd splices `loomApp.close` into every app page: it tells the panel to
+ * deregister this frame and fold, and answers whether there was a panel to tell. In a STANDALONE tab there
+ * is none, so the sentence is what the press produces — and nothing pretends otherwise.
+ */
+function closeLocally() {
+  try {
+    return !!(globalThis.loomApp && globalThis.loomApp.close && globalThis.loomApp.close());
+  } catch {
+    return false;
+  }
 }
 // Cmd/Ctrl-S outside the editor (the header) is still a save that STAYS, never the browser's "save page".
 addEventListener("keydown", (e) => {
@@ -1486,14 +1597,9 @@ addEventListener("beforeunload", (e) => {
   e.preventDefault();
   e.returnValue = "";
 });
-// LEAVING: tell the server this page's flag goes with it — a closed tab must not refuse Close for ever. Its
-// draft stays in localStorage and is offered on the next show. Quietly: nobody is reading the status now.
-addEventListener("pagehide", () => {
-  // A REQUEST IS THE ONLY WAY TO SAY IT NOW, and it is fired and not awaited: the page is leaving, and
-  // whether the answer arrives is not its business. Best effort by design — a crashed tab says nothing
-  // either, which is the accepted cost of a per-page flag rather than a lock (viewer_mcp.ts).
-  void ask("gone").catch(() => {});
-});
+// LEAVING SAYS NOTHING TO THE SERVER (2026-10-27, card 1325): there is no per-page flag to clear, so a
+// closed tab has nothing to report. THE DRAFT STAYS in localStorage and is offered on the next show —
+// that is the page's whole memory of unsaved work, and it needs no goodbye.
 
 // THE PER-APP PREFIX, app:<workspace>:<app name>: — loomd's own keys live under `loom.` in this same
 // origin, and one keyspace means an app could break the human's draft in loomd itself

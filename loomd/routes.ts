@@ -160,12 +160,12 @@ function isSpeculative(headers: Headers): boolean {
  * exactly the bytes the app handed over) and the served copy differs from it by ONE added line, first thing
  * in the head.
  *
- * **IT CARRIED FOUR JOBS AND IT CARRIES TWO** (card t20261024-022904-fb60). An app's page had a socket, so
- * loomd spliced in the token that admitted it (`window.loomApp.token`), a REDIAL for it, and a DECODER for
- * frames that crossed the relay as bytes. A page has no socket now: its data is one `fetch` to `__event`
- * under its own address, a `fetch` needs no credential loomd mints, and nothing is ever pushed at it. The
- * three jobs went with the socket, and what is left is the two things a page cannot do for itself — neither
- * of them about data:
+ * **IT CARRIED FOUR JOBS, IT CARRIED TWO, AND IT CARRIES THREE** (cards t20261024-022904-fb60 and
+ * t20261027-025619-fb7e). An app's page had a socket, so loomd spliced in the token that admitted it
+ * (`window.loomApp.token`), a REDIAL for it, and a DECODER for frames that crossed the relay as bytes. A
+ * page has no socket now: its data is one `fetch` to `__event` under its own address, a `fetch` needs no
+ * credential loomd mints, and nothing is ever pushed at it. The three jobs went with the socket, and what
+ * is left is the three things a page cannot do for itself — none of them about data:
  *
  *   1. THE PANEL DISMISS. A pointer down in this document never reaches the panel's window (a different
  *      document), so the panel is TOLD. Nothing is prevented, stopped or swallowed — the click still
@@ -184,7 +184,14 @@ function isSpeculative(headers: Headers): boolean {
  *      already drawn that state may skip the read — that is what turns a save's own change into ONE
  *      request instead of two — and a page that ignores it, or an app that keeps no number, reads on
  *      every notice exactly as before. It is the one thing that can be carried without being understood.
- *
+ *   3. THE LOCAL CLOSE. A page's Close is a REQUEST to its app (`__event` `close`), and the app may decline
+ *      it — a DURABLE app answers `detached` and keeps running — or may not be reachable at all. Either
+ *      way the human pressed Close, and the panel can deregister this frame and fold: it is the PARENT,
+ *      so only a message can ask it. `window.loomApp.close()` is that one verb: it posts
+ *      `{type:"loom/app-close"}`, answers whether there WAS a panel to tell (a standalone tab has none),
+ *      and never asks the app anything. A page that cannot reach its app is exactly the case it exists
+ *      for. **ONE VERB, EVERY APP**: the page contract, not the app's page, is where a Close that works
+ *      with the channel down lives — the viewer and the board both inherit it (card t20261027-025619-fb7e).
 
  * AND THE FRAME DECODER IS SAID HERE RATHER THAN LEFT AS A GAP: it existed because every page did
  * `JSON.parse(ev.data)` and through the relay the wire carries bytes (`relay/protocol.ts`), which was
@@ -195,8 +202,8 @@ export function appPageSnippet(): string {
   return [
     '<script data-loom="page-contract">',
     "/* loomd splices this line into every app page IT SERVES (loomd/routes.ts, appPageSnippet). It is the",
-    "   page's whole half of the app contract, and the app's own files need nothing for it. TWO things,",
-    "   and neither is about data — a page's DATA is one `fetch` to `__event` under its own address",
+    "   page's whole half of the app contract, and the app's own files need nothing for it. THREE things,",
+    "   and none of them about data — a page's DATA is one `fetch` to `__event` under its own address",
     "   (card t20261024-022904-fb60), and a fetch needs nothing spliced in:",
     "",
     "     a pointer down in this document never reaches the panel's window (a different document), so the",
@@ -221,7 +228,13 @@ export function appPageSnippet(): string {
     "     a read and can never cost an update. And one number cannot certify which PARTS a page holds: a",
     "     named part it is drawing is read whenever the number is newer. An app that names nothing, and a",
     "     page that ignores all of this, behave exactly as before",
-    "     (building-a-loom-app/SKILL.md, THE PAGE CONTRACT, rule 7). */",
+    "     (building-a-loom-app/SKILL.md, THE PAGE CONTRACT, rule 7).",
+    "",
+    "     THE LOCAL CLOSE. `window.loomApp.close()` is the page's whole half of a Close that cannot go",
+    "     through the app -- the channel is down, or the app is durable and declines with `detached`. It",
+    "     posts `{type:'loom/app-close'}` to the parent, which deregisters this frame and folds the panel,",
+    "     and answers whether there WAS a parent to tell (a standalone tab has none). It never asks the",
+    "     app anything: the point is that the page can close its own frame without one. */",
     "(function () {",
     "  addEventListener('pointerdown', function () {",
     "    if (parent !== window) parent.postMessage({ type: 'loom/panel-dismiss' }, '*');",
@@ -236,6 +249,12 @@ export function appPageSnippet(): string {
     "      new CustomEvent('loom/app-changed', { detail: { parts: parts, rev: rev } })",
     "    );",
     "  });",
+    "  window.loomApp = window.loomApp || {};",
+    "  window.loomApp.close = function () {",
+    "    if (parent === window) return false;",
+    "    try { parent.postMessage({ type: 'loom/app-close' }, '*'); } catch (e) { return false; }",
+    "    return true;",
+    "  };",
     "})();",
     "</script>",
   ].join("\n");

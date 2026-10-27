@@ -790,6 +790,27 @@ addEventListener("message", (e) => {
   if (!fromOurs) return;
   if (e.origin !== location.origin) return;
   var d = e.data;
+  // **A FRAME ASKED TO BE CLOSED** (card t20261027-025619-fb7e). The app's page posts this when its Close
+  // cannot go through its app — the channel is down, or the app is durable and answers `detached` — and
+  // THE HALF IT CANNOT DO IS THIS PAGE'S: deregister that frame (a real unload, so its document and state
+  // go) and, if it was the one on screen, fold the panel. The app KEEPS RUNNING and its TAB STAYS: the
+  // strip is loomd's view of what is registered, and a click on it re-opens the app as a fresh frame,
+  // which repaints from its own kept read (rule 8). One handler, every app: the page contract posts it.
+  if (d && d.type === "loom/app-close") {
+    var closedKey = null;
+    framePool.forEach(function (r, k) {
+      if (r.el.contentWindow && e.source === r.el.contentWindow) closedKey = k;
+    });
+    if (closedKey === null) return;
+    var onScreen = closedKey === openedKey;
+    if (onScreen) foldApp();
+    evictFrame(closedKey);
+    if (onScreen) {
+      openedApp = null;
+      openedKey = null;
+    }
+    return;
+  }
   if (!d || d.type !== "loom/panel-dismiss") return;
   // AND IT SHUTS WHICHEVER MENU IS OPEN, not only this one (card t20261021-063446-f637). The press landed in
   // the app's own document, so no click of ours ever fires -- a menu over the panel stayed open on the one

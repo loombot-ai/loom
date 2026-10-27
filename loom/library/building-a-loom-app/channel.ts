@@ -18,15 +18,18 @@
  *     clean close vs abnormal         a 1000 gets a straight redial (nothing failed); anything else = the ladder
  *     whether anyone is LOOKING       a page's request says yes, and NOTHING ever says no — `watching()`,
  *                                     which `live()` cannot answer and `state()` reports as null first
+
  *     the retry / backoff ladder      three dials — they ride out a socket that died under a loomd that
  *                                     is STILL THERE — then the app CLOSES WITH LOOMD: one log line,
  *                                     one `app/closed`, exit(0). Xiaohu's ruling (card
  *                                     t20261027-030142-88f8) reverses f6b7's re-registration ladder:
  *                                     a restart takes the registration and the tab with it, so a
  *                                     process that outlived one kept a page on a strip nobody could see
- *     a page's Close, per app kind    the caller answers it; `durable: true` on a registration says the
- *                                     app is a fixture — the page detaches (`detached`), the server stays
- *                                     (RegisterOptions.durable below)
+
+ *     a page's Close                  the caller answers it, and SINCE 2026-10-27 IT ENDS THE APP under
+ *                                     every kind (card t20261027-025619-fb7e): `durable` says what an
+ *                                     app's records do, never whether its page may close it
+
  *     the run-dir log                 one sink, and the only place the layout is spelled
  *     graceful unmount                `player_left`, `close(1000, "player unmounted")`, `/app/unregister`
  *                                     and the write tail — the telling is part of the unmount, because
@@ -234,23 +237,20 @@ export interface RegisterOptions {
    */
   title?: string;
   /**
-   * THE APP OUTLIVES ITS PAGES — FALSE by default, which is the session-app half. A page's Close is an
-   * event like any other, and what answers it is the APP: by default the rules return `close`, the app
-   * ends, the tab leaves the strip and the next open needs the agent again (the tab IS the app — a game,
-   * a one-off tally). An app that registers `durable: true` is a FIXTURE backed by records that outlive
-   * it (the board, the file viewer): its page's Close DETACHES THAT PAGE — the page is answered
-   * `detached {reason}` and says so — while the server stays registered, so the tab stays in the strip
-   * and reopening it needs nobody. The AGENT's own close (a rule answering a `send`, or `stopWorker`)
-   * still ends a durable app: durable changes what a PAGE can end, never what the agent can.
+   * WHETHER THIS APP IS A FIXTURE — false by default. True says its RECORDS outlive it (the board, the
+   * file viewer): what the app holds on disk is what makes reopening it worth anything, not a property
+   * of the process. **IT IS NOT A CLOSE POLICY** (card t20261027-025619-fb7e): until 2026-10-27 an app
+   * registering `durable: true` answered a page's Close with `detached` and stayed registered — the f6b7
+   * premise that a durable app outlives its pages. Xiaohu reversed that premise on 2026-10-27 (apps die
+   * with loomd, and the agent starts what it needs next), so a page's Close ends the app under both
+   * kinds, through the caller's own close decision (`app_mcp.ts` `closeApp`, the viewer's `close`
+   * event). The flag stays because it is still a true fact about the app, and `state().durable` is
+   * where an agent reads it.
    *
    * CARRIED BY THE CHANNEL, NOT SENT TO LOOMD: nothing there behaves differently. The tab leaves the
-   * strip only when the app unregisters or its server dies (ruling 2), and that is true either way. The
-   * consumer is the app's own close decision (`app_mcp.ts` `closeApp`, the viewer's `close` event),
-   * which reads `ch.durable()` — the one place the semantics are stated is the caller's header, beside
-   * the reveal rule.
+   * strip only when the app unregisters or its server dies (ruling 2), and that is true either way.
    *
-   * STICKY, like the title: once true, a later registration cannot unset it — the close semantics must
-   * not change under a page that is already open.
+   * STICKY, like the title: once true, a later registration cannot unset it.
    */
   durable?: boolean;
 }
@@ -403,7 +403,7 @@ export interface Channel {
   page(): string;
   version(): number;
   socket(): string;
-  /** Whether a page's Close ends this app — false until a registration says `durable: true`. */
+  /** Whether this app is a fixture whose records outlive it (a registration fact, not a close policy). */
   durable(): boolean;
   /**
    * WRITE ONE FRAME ON THE PLAYER SOCKET. `false` means there was no channel to send it on.
@@ -991,7 +991,6 @@ export function channel(init: ChannelInit): Channel {
     page: () => page,
     version: () => version,
     socket: () => socket,
-    /** Whether a page's Close ends this app — false unless a registration said `durable: true`. */
     durable: () => durable,
     toBrowsers,
     touched,

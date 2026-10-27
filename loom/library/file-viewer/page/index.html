@@ -285,29 +285,51 @@
       -webkit-user-select: all;
       overflow-wrap: anywhere;
     }
-    /* THE BREADCRUMB (card t20261026-023551-35ae): the folder the file on show sits in, ONE click to its
-       listing. OFF until a frame carries one — nothing has a folder before a show — and gone in edit
-       mode with the rest of the navigation (the menu is edit mode's whole header). */
+    /* THE CRUMB (card t20261027-025619-fb7e): the chain from the app's --root to the folder the file on
+       show sits in — folder NAMES, root first, one clickable segment each. It names no file and appears
+       for no listing (the listing's own head says where it is). OFF until a frame carries a chain, and
+       gone in edit mode with the rest of the navigation (the menu is edit mode's whole header).
+
+       FLEX: NONE IS THE BOX RULE, and it is a measurement, not a taste. The page is a height:100% FLEX
+       COLUMN and `main` scrolls, so the bands above it are flex items with a content basis. THIS band is
+       the only one that hides its overflow, and a flex item that is overflow:hidden has an automatic
+       MINIMUM size of ZERO — so a tall file shrank it: measured in real Chrome at 390x844, a 21.7px line
+       box in a 33px band collapsed to 16px and clipped the glyphs (Xiaohu's "10px sliver"). A band that
+       cannot shrink renders its text; a chain too long for the phone scrolls sideways inside it. */
     #crumb {
       display: none;
+      align-items: center;
+      gap: 0.15rem;
+      flex: none;
       padding: 0.35rem 0.9rem;
-      border: 0;
       border-bottom: 1px solid var(--line);
       background: var(--bg, Canvas);
       color: var(--dim);
       font: inherit;
       font-size: var(--fs-ui);
-      text-align: left;
-      cursor: pointer;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      overflow-x: auto;
+      overflow-y: hidden;
     }
     #crumb.on {
-      display: block;
+      display: flex;
     }
-    #crumb:hover {
+    #crumb button {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-size: inherit;
+      cursor: pointer;
+    }
+    #crumb button:hover,
+    #crumb button:focus-visible {
       color: var(--fg);
+      text-decoration: underline;
+    }
+    #crumb .sep {
+      color: var(--dim2);
     }
     body.editing #crumb {
       display: none;
@@ -603,10 +625,11 @@
       built-in PDF viewer (Firefox renders it anyway). To read it, open this page in its own tab:
       <code id="hinturl"></code>
     </div>
-    <!-- THE BREADCRUMB (card t20261026-023551-35ae): the folder the file on show sits in, ONE click to its
-         listing. It is page chrome, OUTSIDE main, so a long file cannot scroll it away; OFF until a frame
-         carries one, and gone in edit mode with the rest of the navigation. -->
-    <button type="button" id="crumb"></button>
+    <!-- THE CRUMB (card t20261027-025619-fb7e): the chain from the app's --root to the folder the file on
+         show sits in, one clickable segment per folder, root first. The page fills it from the frame's
+         `crumbs` and never names a segment itself; a LISTING draws no crumb. It is page chrome, OUTSIDE
+         main, so a long file cannot scroll it away; gone in edit mode with the rest of the navigation. -->
+    <nav id="crumb" aria-label="the folders this file sits in"></nav>
     <main>
       <div id="view" class="empty">
         Nothing shown yet — ask loom to show you a file or a folder (it calls <code>show({path})</code>).

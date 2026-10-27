@@ -124,25 +124,18 @@
  * server and counts from zero; the page forgets its high-water mark for an app that left the strip or
  * whose count went down (`drawTabs` in `client/conversation.js`), so the new life's 1 is an event.
  *
- * ## A PAGE'S CLOSE ENDS A SESSION APP, AND DETACHES A DURABLE ONE (card t20261025-061114-f6b7)
+ * ## A PAGE'S CLOSE ENDS THE APP (card t20261027-025619-fb7e)
  *
  * The page's own Close control is an event like any other, and what answers it is the app: the rules
- * return `close`, and this server does the ending. TWO semantics, and the registration carries the
- * choice (`RegisterOptions.durable` in `channel.ts`, `--durable` here):
+ * return `close`, and this server ends itself on the graceful path — `notifications/app/closed
+ * {by: "user"}`, `player_left` to the page, unregister (the tab leaves the strip), exit 0. The next
+ * `show` starts the app again.
  *
- *     not durable (the default; ttt, the tally)   the tab IS the app. A page's Close ends it —
- *                                                 `notifications/app/closed {by: "user"}`, the tab
- *                                                 leaves the strip, exit 0. Starting it again is the
- *                                                 agent's verb.
- *     durable (`--durable`; the board, the viewer) the app is a FIXTURE backed by records that outlive
- *                                                 it. A page's Close DETACHES THAT PAGE — the page is
- *                                                 answered `detached {reason}` and says so — and the
- *                                                 server stays registered, so the tab stays in the
- *                                                 strip and the next open needs nobody.
- *
- * THE AGENT'S OWN CLOSE IS THE SAME UNDER BOTH: a rule answering a `send`, and `stopWorker`, end any
- * app — durable changes what a PAGE can end, never what the agent can. Whether a durable app should
- * even OFFER a close is a question for the tab, not the panel, and it is not decided here.
+ * IT USED TO DEPEND ON `--durable` (card t20261025-061114-f6b7): a durable app answered `detached` and
+ * stayed registered. That premise was reversed on 2026-10-27 — apps die with loomd and the agent starts
+ * what it needs next — so the flag no longer changes what a page's Close does. `--durable` still says
+ * what it always said ABOUT THE APP (its records outlive it; the board, the viewer) and rides the
+ * registration as a fact, not a close policy.
  *
  * ## The tool surface is THREE generic tools, plus whatever the app's rules declare
  *
@@ -245,13 +238,12 @@ const RULES_PATH = RULES_FLAG ?? APP_DIR + "/rules.ts";
 const BUILD = flag("build");
 const WATCH = flags("watch");
 /**
- * WHETHER A PAGE'S CLOSE ENDS THIS APP. A flag, not a value: `--durable` present, and that is the whole
- * of it. Absent keeps the session-app semantics — a page's Close ends the app, because the tab IS the
- * app (a game, a one-off tally). Present makes this app a FIXTURE (the board, the file viewer): a page's
- * Close detaches that page — the page is answered `detached {reason}` — and the server stays registered,
- * so the tab stays in the strip and the next open needs nobody. The AGENT's own close still ends it.
- * The full statement of the semantics is in the header, beside the reveal rule; the option rides the
- * registration (`RegisterOptions.durable` in `channel.ts`) and is carried there, never sent to loomd.
+ * WHETHER THIS APP IS A FIXTURE — `--durable` present, and that is the whole of it: its records outlive
+ * it (the board, the file viewer), which is what the registration carries as a fact (`state().durable`).
+ * IT IS NOT A CLOSE POLICY ANY MORE (card t20261027-025619-fb7e): a page's Close ends the app under both,
+ * because the f6b7 premise — a durable app outlives its pages — was reversed on 2026-10-27. The option
+ * rides the registration (`RegisterOptions.durable` in `channel.ts`) and is carried there, never sent
+ * to loomd.
  */
 const DURABLE = Deno.args.includes("--durable");
 
@@ -1298,23 +1290,17 @@ async function shutdown(why: string): Promise<void> {
   Deno.exit(0);
 }
 /**
- * A RULE ENDED THE APP (`Handled.close`): the same teardown, then `ch.close` — which notifies the agent
- * BEFORE anything else, unregisters so the tab leaves the strip, flushes the state and exits.
+ * A RULE ENDED THE APP (`Handled.close`) — the page's own Close OR the agent's — the same teardown for
+ * both: `ch.close` notifies the agent BEFORE anything else, unmounts (the page gets `player_left`),
+ * unregisters so the tab leaves the strip, flushes the state and exits.
+ *
+ * **A PAGE'S CLOSE ENDS THE APP, DURABLE OR NOT** (card t20261027-025619-fb7e, Xiaohu reversing the f6b7
+ * premise on 2026-10-27: apps die with loomd, and the agent starts what it needs next). The old branch
+ * answered `detached` — "the honest answer to end the app", which was NO — and left the server registered;
+ * measured twice on his phone as a Close button that did nothing. The `detached` frame keeps its honest
+ * job (a page that lost its server is told so) and is no longer a refusal of this button.
  */
 async function closeApp(why: string, by: "user" | "agent"): Promise<void> {
-  // **A DURABLE APP OUTLIVES ITS PAGES** (card t20261025-061114-f6b7): a page's Close DETACHES THAT
-  // PAGE and ends nothing. The frame below is the honest answer to "end the app" — no — and it rides
-  // the request, so it is what the page that pressed the button gets. The server stays registered, the
-  // tab stays in the strip, and the next open of the tab needs nobody. A page going away is otherwise
-  // NOTHING AT ALL (the protocol's own rule): a log line, no notification, no unregister.
-  //
-  // THE AGENT'S OWN CLOSE IS NOT TOUCHED: `by: "agent"` is the agent ending an app it started, which
-  // is stopWorker's semantics and stays — durable changes what a PAGE can end, never what the agent can.
-  if (by === "user" && ch.durable()) {
-    logLine("a page closed on a durable app — the page detaches, the app stays registered:", why);
-    ch.toBrowsers("detached", { reason: why });
-    return;
-  }
   if (!(await quiesce())) return;
   await ch.close(why, { by, flush: () => stateTail });
 }
