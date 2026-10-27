@@ -635,12 +635,12 @@ function saveOpenApps() {
     framePool.forEach(function (r) {
       if (r.session === HERE) apps.push(r.name);
     });
-    localStorage.setItem("loom.apps." + HERE, JSON.stringify({ apps: apps, opened: openedApp }));
+    sessionStorage.setItem("loom.apps." + HERE, JSON.stringify({ apps: apps, opened: openedApp }));
   } catch { /* a full store costs the restore, never the panel */ }
 }
 function savedOpenApps() {
   try {
-    return JSON.parse(localStorage.getItem("loom.apps." + HERE) || "null");
+    return JSON.parse(sessionStorage.getItem("loom.apps." + HERE) || "null");
   } catch {
     return null;
   }
