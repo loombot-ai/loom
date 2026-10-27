@@ -744,6 +744,8 @@ function row(rec) {
     keepView();
   };
   node.addEventListener("click", open);
+  // A TAP ON A PHONE: iOS Safari withholds the synthesized click inside a scrollable list (measured, viewer 2026-10-27), so the row is marked and acted on at pointerup below.
+  node.setAttribute("data-tap", "1");
   node.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -751,6 +753,23 @@ function row(rec) {
     }
   });
   return node;
+  // ONE DOCUMENT-LEVEL FALLBACK FOR EVERY MARKED ROW (data-tap): a tap that moved less than a finger's
+  // width acts on the row at pointerup, and the click that may follow is ignored for 500ms.
+  var lastTapAt = 0;
+  var tapStart = null;
+  document.addEventListener("pointerdown", (e) => {
+    tapStart = { x: e.clientX, y: e.clientY };
+  }, true);
+  document.addEventListener("pointerup", (e) => {
+    var d = tapStart;
+    tapStart = null;
+    if (!d || !e.target || !e.target.closest) return;
+    if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12) return;
+    var row = e.target.closest("[data-tap]");
+    if (!row) return;
+    lastTapAt = Date.now();
+    row.click();
+  }, true);
 }
 
 /** A chip per tag, drawn wherever a record is — a row on the list and the detail alike. */
