@@ -754,9 +754,9 @@ failed. Three more things differ, and none of them is the rule:
     notifications/app/event    a DECISION: the event, its data, and the state to decide with
     notifications/app/closed   the app is OVER — `by` says who: "user" (its own Close/Quit, on an app
                                that is not durable), "agent" (a rule answering your send), "channel"
-                               (loomd lost the registration and the channel's own re-registration ladder
-                               ran out — the app could not come back by itself, and starting it again
-                               is the verb)
+                               (loomd is gone — a restart takes the registration and the tab with it,
+                               and the app closes with it; starting it again once loomd is back is
+                               the verb)
 
 Answer the first through the tool the notification names — the app's own verb when it declares one
 (`workers.tally.verdict({outcome, limit})`, `workers.board.move({square})`; an illegal answer is that

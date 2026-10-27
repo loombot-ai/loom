@@ -658,8 +658,8 @@ const ch = channel({
   // left, so that a page which crashed without sending `gone` could not refuse the agent's `show` for
   // ever. Nothing refuses now, so nothing needs backing up — see the `dirtyPages` doc above for what that
   // page's leftover flag costs instead.
-  // The channel's own endings — the dial ladder and the re-registration ladder it hands over to — write
-  // the channel's own sentences, which name the recovery and the verb, so nothing is overridden here.
+  // The channel's own endings — the dial ladder, and the exit a loomd that stays gone ends with — write
+  // the channel's own sentences, which name what happened and the verb, so nothing is overridden here.
 });
 const { reply, send, toolResult } = ch;
 
