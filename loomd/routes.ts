@@ -448,6 +448,24 @@ export const CLIENT_EVENT_APPS = "apps";
  */
 export const CLIENT_EVENT_APP = "app";
 
+/**
+ * **HOW LONG A REGISTRATION MAY OUTLIVE ITS SERVER'S SOCKET** (card t20261026-194612-b639).
+ *
+ * An app's own socket is the only first-hand evidence loomd has that its server is alive. The harness's
+ * table of MCP servers is a SECOND account of the same fact (`Session.#clients`), and the ghost this bound
+ * exists for is a registration that outlived that account: SIGTERM'd mid-unregister, the process gone, the
+ * name held until a loomd restart.
+ *
+ * Ten seconds is long enough for the channel's own dial ladder to bring a live server back (`channel.ts`: a
+ * clean close redials at once, an abnormal one climbs a few hundred milliseconds at a time) and short
+ * enough that a restart is not a person waiting. It is NOT the only door — a fresh server of the same owner
+ * takes a corpse over AT ONCE (`registered.ts` `corpse`), because waiting is what the bound is for and a
+ * restart has nothing to wait for.
+ *
+ * A TEST overrides it with `appReapMs`, and nothing else should: a shorter one reaps an app whose server is
+ * merely slow to dial, which is the very thing this bound exists to make impossible.
+ */
+export const APP_REAP_MS = 10_000;
 export function serveRegistry(
   registry: Registry,
   port: number,
@@ -470,6 +488,12 @@ export function serveRegistry(
      * LOOM_PROD are two answers the day they disagree.
      */
     prod?: boolean;
+    /**
+     * How long a registration may outlive its server's socket, in ms — see `APP_REAP_MS`, which is what an
+     * omitted value means. The only caller with a reason to move it is a test that cannot spend ten seconds
+     * proving a bound fired.
+     */
+    appReapMs?: number;
     /**
      * The teardown `POST /apis/close` runs. `main` passes the SAME function its SIGINT/SIGTERM listener calls
      * (`loomd/serve.ts`), so a close and a Ctrl-C cannot drift into two shutdowns.
@@ -1300,12 +1324,25 @@ export function serveRegistry(
     appPeers.set(key, peers);
     socket.onopen = () => {
       peers.add(socket);
+      // **A SERVER IS HERE, so whatever the reap was about to decide is the wrong decision**: the fact that
+      // it has been away is no longer true, and the timer it armed is cancelled rather than left to fire
+      // into a live app (card t20261026-194612-b639).
+      appGoneAt.delete(key);
+      clearReap(key);
       // NOTHING IS SENT ON OPEN, because this process holds no app state to send. It greeted every socket
       // with a board until the referee moved out, and a channel announces itself with its own first frame
       // now — which the app's own rules answer in about a millisecond.
     };
     socket.onclose = () => {
       peers.delete(socket);
+      // THE LAST ONE OUT STARTS THE CLOCK (`armReap`): a server that went away and did not come back is a
+      // registration loomd must not keep, and this is the evidence rather than the guess. The Set is what
+      // makes it correct for the one case that looks like a corpse and is not — a server redialling while
+      // its old socket is still closing, which is two sockets for a moment and not a departure.
+      if (peers.size === 0) {
+        appGoneAt.set(key, Date.now());
+        armReap(id, name, key);
+      }
       // NOTHING IS TOLD AND NOTHING IS CLOSED. The channel dials straight back in (`channel.ts`), which is
       // what makes a restart of loomd or of the app invisible to a person; a page is not this socket's
       // business, and no count of them is kept anywhere.
@@ -1347,6 +1384,67 @@ export function serveRegistry(
     };
     return response;
   }
+
+  /**
+   * **THE REAP** (card t20261026-194612-b639): loomd must not keep an app's name for a server that is gone.
+   *
+   * Ruling 2 is "an app lives exactly as long as its MCP", and until now it was implemented in one place
+   * only — `RegisteredApps.serverGone`, called by the HARNESS when it stops a server. That makes loomd's
+   * belief about who is alive a function of somebody else's bookkeeping, and a registration outlives its
+   * server the moment the two disagree: SIGTERM'd mid-unregister, the process gone, the name held until a
+   * loomd restart. The app's own socket is the evidence loomd can see for itself.
+   *
+   * So: when the last server socket for an app closes, note WHEN and give it `APP_REAP_MS` to come back. A
+   * redial cancels; a re-registration in the meantime makes the old registration not a corpse (see
+   * `RegisteredApps.corpse`, where the three conditions live); anything else is a dead server's
+   * registration and goes, which is what frees the name for the next one.
+   *
+   * THE TIMER IS UNREF'D, deliberately: a pending reap must never hold loomd's process open, and a stop
+   * that has just killed every app is exactly when one is pending.
+   */
+  const appGoneAt = new Map<string, number>();
+  const reaps = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function clearReap(key: string): void {
+    const timer = reaps.get(key);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    reaps.delete(key);
+  }
+
+  /** A server went away: say WHEN, and give it the bound to come back in. */
+  function armReap(sessionId: string, id: string, key: string): void {
+    clearReap(key);
+    const bound = opts.appReapMs ?? APP_REAP_MS;
+    const timer = setTimeout(() => {
+      reaps.delete(key);
+      // **THE ONLY QUESTION IS WHETHER IT IS A CORPSE**, and `corpse` re-reads the clock AND the live peer
+      // set rather than trusting the two lines of reasoning that armed this timer: a redial that arrived
+      // while the timer was queued is a live server, and its registration stays.
+      const corpse = registry.registered.corpse(sessionId, id);
+      appGoneAt.delete(key);
+      if (!corpse || !registry.registered.drop(sessionId, id)) return;
+      // SAID ONCE, because a registration leaving without anybody asking is the shape of a bug: an operator
+      // reading loomd's log must be able to tell this from "the agent stopped it".
+      console.error(
+        '[loomd] app: dropped "' + id + '" of session ' + sessionId +
+          " — its server's socket closed and nothing re-registered or reconnected in " + bound +
+          "ms",
+      );
+    }, bound);
+    Deno.unrefTimer(timer);
+    reaps.set(key, timer);
+  }
+
+  /**
+   * **WHAT THIS FILE KNOWS ABOUT AN APP'S OWN SOCKET, HANDED TO THE REGISTRY** (`registered.ts`
+   * `AppChannels`): the peer sets are this file's bookkeeping, so the registry asks rather than keeping a
+   * second idea of who is connected.
+   */
+  registry.registered.channels = {
+    live: (sessionId, id) => appPlayer(sessionId + "/" + id) !== null,
+    wentAwayAt: (sessionId, id) => appGoneAt.get(sessionId + "/" + id),
+  };
 
   const server = Deno.serve({ hostname, port }, async (req, info) => {
     const url = new URL(req.url);
@@ -2947,7 +3045,12 @@ export function serveRegistry(
   // discovery and no session id in the request. `server.addr` rather than `port` because `port: 0` is
   // what every test and every "pick me a port" caller passes, and a URL naming port 0 reaches nothing.
   registry.registered.listenOn(hostname, (server.addr as Deno.NetAddr).port);
-  server.finished.finally(() => clearInterval(pushTimer));
+  server.finished.finally(() => {
+    clearInterval(pushTimer);
+    // A PENDING REAP DOES NOT OUTLIVE THE SERVER it would have reaped for.
+    for (const timer of reaps.values()) clearTimeout(timer);
+    reaps.clear();
+  });
   // NEW ASSETS, and the open pages are TOLD (ruling 3). loomd is the postman for everything an app sends
   // and this is the one frame it originates — justified by what the alternative is: a human refining an
   // app reloads and sees the old bytes, or worse the new page against a server that has moved on. The

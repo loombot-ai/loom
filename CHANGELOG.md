@@ -21,6 +21,31 @@
   said exactly once and then the process stops), a new test pins that an intentional unmount does not
   death-exit, and the second-outage test keeps the reset property and now ends on the second outage.
 
+- **A ghost registration cannot outlive its server: an ending tells loomd before it exits, and loomd
+  reaps what a killed process leaves** (card `t20261026-194612-b639`). Captured live on 2026-10-26:
+  the viewer MCP was SIGTERM'd mid-life, its unregister never landed, and loomd kept the registration —
+  so every re-registration after it, INCLUDING from a fresh process, was refused with "cannot register
+  app viewer: it is already registered by MCP server ...". The app's name was held by a corpse and the
+  only cure was a loomd restart, which ruling 2 (an app lives exactly as long as its MCP) is supposed to
+  make impossible. TWO HALVES, because either one alone leaves a door open. (1) THE SHUTDOWN ORDER
+  (`loom/library/building-a-loom-app/channel.ts`): `unmount` posts `/app/unregister` itself, bounded at
+  `UNREGISTER_GIVE_UP_MS` (2s), as the last thing it does, and `close` reuses it — it was the other way
+  round, `close` posting and awaiting nothing while every other ending (`app_mcp`'s SIGTERM, its stdin
+  closing, `viewer_mcp`'s both) exited without posting at all. (2) THE REAP (`loomd/routes.ts`,
+  `loomd/registered.ts`): the harness's `serverGone` is somebody else's bookkeeping, so loomd now reads
+  the evidence it has — when an app's last player socket closes it arms `APP_REAP_MS` (10s, unref'd) and
+  drops what is still registered if nothing reconnects, `RegisteredApps.corpse` answering the narrow
+  question (a socket that existed and went, nothing connected now, no re-registration since) — and a
+  fresh server of the same owner does not wait for the bound: `register` takes a corpse over at once AS A
+  REPLACEMENT, so the version, the etag and the player credential carry forward and an open page is not
+  reloaded for nothing. Two guards kept and one added: a live server's registration is never reaped (a
+  redial cancels the timer), two agents may still register one name (the reap is keyed by the served id,
+  which carries the agent), and `unregister` now matches the SERVER as well as the owner — awaiting the
+  POST is what lets it arrive after the successor is mounted, and owner alone would delete a live app.
+  MEASURED: the card's rig (SIGTERM an MCP, mount a fresh one at once) PASSES on main in one process —
+  `Session.#serverExited` calls `serverGone` — so it is kept as a pin and the doors it does not cover
+  carry the new tests (`tests/app_ghost_test.ts`, plus `tests/channel_test.ts`). Six mutants, each
+  compiled and each killed; two of the first attempts were vacuous and the mutants said so.
 - **The machine mints its own VAPID key the first time Notifications turns on, and the paste field
   dies** (card `t20261026-050929-85ce`). Asking a self-hosted user to paste a private JWK was spike
   plumbing, not product: on the first toggle that can subscribe, the page asks `POST /apis/push/key`

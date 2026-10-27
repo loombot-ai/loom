@@ -3940,13 +3940,23 @@ async function withChain(
   const stopViewer = async (): Promise<number> => {
     proc!.kill("SIGTERM");
     const st = await proc!.status;
-    // WHAT THE BRIDGE DOES WHEN LOOM'S CONNECTION TO THE SERVER DIES (loom/worker/bridge.ts): the
-    // token stops working and the app goes with it — `serverGone`, once per server, from the Session
-    // that held it (`loomd/registered.ts` ruling 2). The channel's own unmount does NOT unregister.
+    // **THE APP WENT WITH THE SERVER, AND WHICH DOOR TOOK IT IS NOT THIS TEST'S BUSINESS** (card
+    // t20261026-194612-b639). It used to be one door: the bridge saw the connection die and the Session
+    // dropped the registration (`serverGone`, ruling 2), because the channel's unmount did NOT
+    // unregister. The SIGTERM path does now — `unmount` awaits `POST /app/unregister` before the
+    // process exits, which is the shutdown ORDER that card is about — so by the time the process has
+    // gone the registration usually has too, and the harness's door finds nothing left to drop.
+    //
+    // BOTH are asserted as "the app is gone", because both are the SAME promise to a page: a kill that
+    // says nothing and a stop that says so itself must leave nothing behind. (Which one fired is pinned
+    // where the order is: `tests/channel_test.ts` "waits for loomd's answer", and the reap in
+    // `tests/app_ghost_test.ts`.)
+    const byTheApp = !registered();
     const dropped = registry.registered.serverGone(sess, CHAIN_WHO);
     assert(
-      dropped >= 1,
-      "the bridge took the app away on the connection dying, as it does: got " + dropped,
+      byTheApp || dropped >= 1,
+      "the app went with the server, by one door or the other: byTheApp=" + byTheApp +
+        " dropped=" + dropped,
     );
     await until("the player socket to go", () => !playerUp());
     return st.code;

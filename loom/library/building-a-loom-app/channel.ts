@@ -28,8 +28,11 @@
  *                                     app is a fixture — the page detaches (`detached`), the server stays
  *                                     (RegisterOptions.durable below)
  *     the run-dir log                 one sink, and the only place the layout is spelled
- *     graceful unmount                `player_left`, `close(1000, "player unmounted")`, and the write tail
- *     closing itself (`close`)        notify WHY, unmount, `/app/unregister`, exit — a convenience, not contract
+ *     graceful unmount                `player_left`, `close(1000, "player unmounted")`, `/app/unregister`
+ *                                     and the write tail — the telling is part of the unmount, because
+ *                                     EVERY ending passes through it and a name left behind is a ghost
+ *     closing itself (`close`)        notify WHY, unmount (which unregisters), flush, exit — a convenience,
+ *                                     not contract
  *
  * ## What is OUT, and must stay out: WHETHER THE AGENT IS ASKED, WHEN, AND ABOUT WHAT
  *
@@ -304,6 +307,20 @@ export const MAX_RETRIES = 3;
  * one — the socket simply never opens — so an unbounded wait for `open` hangs for ever on a 401.
  */
 export const HANDSHAKE_MS = 5_000;
+/**
+ * **HOW LONG AN ENDING WAITS FOR ITS UNREGISTER POST** (card t20261026-194612-b639).
+ *
+ * The order of a stop is the whole of this constant: the POST has to LAND before `Deno.exit`, or loomd
+ * keeps a registration whose server is gone and the app's name is held by a corpse until loomd restarts.
+ * It used to be fire-and-forget — `close()` posted and nobody waited, and the SIGTERM path did not post at
+ * all — which is exactly what was captured on 2026-10-26 at 19:39: the viewer's own log said "shutting
+ * down", the registry kept the app, and every re-registration after it was refused.
+ *
+ * Two seconds bounds a race with a teardown that must not hang: loopback answers in single-digit
+ * milliseconds, and it is under the SDK's own 2s first rung between ending stdin and SIGTERM, so this
+ * wait is normally invisible and a broken loomd costs a stop two seconds rather than the app's name.
+ */
+export const UNREGISTER_GIVE_UP_MS = 2_000;
 /** 250ms, 500ms, 1s: long enough for a loomd that is restarting, short enough that nobody waits. */
 export function backoffMs(attempt: number): number {
   return 250 * Math.pow(2, attempt);
@@ -434,6 +451,12 @@ export interface Channel {
    * comes first and the close frame is queued after it. Bounded: a half-dead socket must not hold up a
    * stop. It does NOT exit the process — the caller has its own tail to flush (state, in `app_mcp`'s case)
    * and owns the exit. Two signals arriving together get ONE farewell and the same promise.
+   *
+   * **AND IT UNREGISTERS** (card t20261026-194612-b639), bounded by `UNREGISTER_GIVE_UP_MS`, as the last
+   * thing it does. That is the fix for the ghost registration: `app_mcp`'s SIGTERM path and its
+   * stdin-closed path both end HERE and nowhere else, and they used to exit without telling loomd while
+   * `close` — the one caller a human asks for — did the telling. The registration is loomd's memory of the
+   * app, and the process that would have corrected it is the one going away.
    */
   unmount(why: string): Promise<void>;
   unmounting(): boolean;
@@ -447,9 +470,11 @@ export interface Channel {
    *     2. unmount  `player_left`, then the socket closes 1000 — the page says so honestly. **That frame is
    *        the ANSWER to the request this close is handling**, so it is what the page that pressed the
    *        button gets and nothing more: a page learns of any other ending from a `404 no such app`.
-   *     3. unregister  `POST /app/unregister`: the TAB LEAVES THE STRIP, as when the agent stops a server
-   *     4. flush    the write tail, then the caller's `opts.flush`
-   *     5. exit(0)
+   *     3. flush    the write tail, then the caller's `opts.flush`
+   *     4. exit(0)
+   *
+   * (The unregister is step 2's, inside `unmount`: every ending needs it, so it lives where every ending
+   * passes rather than in the one caller a human pressed — see that doc.)
    *
    * A failed unregister is logged and the exit goes ahead: the process ending takes the app with it anyway,
    * and a close button that leaves the process running because loomd hiccuped is worse. Idempotent: a
@@ -886,9 +911,50 @@ export function channel(init: ChannelInit): Channel {
         sock.close(1000, "player unmounted");
         await gone;
       }
+      // **THE REGISTRY IS TOLD, AND THE POST IS AWAITED** (card t20261026-194612-b639). A stop that only
+      // told the PAGE leaves loomd holding the registration, because the process is about to end and
+      // nothing else will ever say this app is gone: the harness may not have a record of it (it arrived
+      // from a server somebody started), and a name held by a corpse is an app that can never be started
+      // again under it. Bounded by `UNREGISTER_GIVE_UP_MS`, and the LAST thing this function does, so no
+      // caller can exit between the farewell and the telling.
+      await tail();
+      await unregister();
       await tail();
     })();
     return stopped;
+  }
+
+  /**
+   * ONE POST, ONCE PER LIFE: tell loomd this app is gone, bounded, and never throw.
+   *
+   * Why once: a SIGTERM during a stop arrives while `unmount` is still running (`app_mcp` swallows it —
+   * `quiesce` answers false for a teardown already under way), and a second POST would be a second
+   * deletion for a name a new server may by then be serving. `unregister` in `loomd/registered.ts`
+   * refuses to drop a registration that is not this server's, and this is the other half of that: one
+   * server says it once.
+   */
+  let unregistered: Promise<void> | undefined;
+  function unregister(): Promise<void> {
+    if (unregistered) return unregistered;
+    unregistered = (async () => {
+      try {
+        const res = await fetch(bridge.url + "/app/unregister", {
+          method: "POST",
+          headers: { "content-type": "application/json", "X-Loom-Token": bridge.token },
+          body: JSON.stringify({ name: app }),
+          signal: AbortSignal.timeout(UNREGISTER_GIVE_UP_MS),
+        });
+        const body = await res.json().catch(() => ({})) as { ok?: boolean; error?: string };
+        if (!body.ok) log("unregister refused:", body.error ?? "HTTP " + res.status);
+        else log("unregistered app=" + app);
+      } catch (e) {
+        // A FAILED UNREGISTER IS LOGGED AND THE EXIT GOES AHEAD: the process ending takes the app with it,
+        // and loomd reaps what is left within `APP_REAP_MS` of this socket closing. A stop that refused to
+        // end because loomd hiccuped would be worse.
+        log("unregister failed:", e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return unregistered;
   }
 
   let closing: Promise<void> | undefined;
@@ -905,19 +971,10 @@ export function channel(init: ChannelInit): Channel {
       });
       // ON STDOUT BEFORE ANYTHING ELSE HAPPENS: a notice still queued when the process exits is lost.
       await tail();
+      // THE UNREGISTER IS `unmount`'S NOW, not a second POST here: it is one ending, and the callers that
+      // do not come through this function — a SIGTERM, stdin closing (`app_mcp.ts` `shutdown`) — need it
+      // just as much (card t20261026-194612-b639).
       await unmount(reason);
-      try {
-        const res = await fetch(bridge.url + "/app/unregister", {
-          method: "POST",
-          headers: { "content-type": "application/json", "X-Loom-Token": bridge.token },
-          body: JSON.stringify({ name: app }),
-        });
-        const body = await res.json().catch(() => ({})) as { ok?: boolean; error?: string };
-        if (!body.ok) log("unregister refused:", body.error ?? "HTTP " + res.status);
-        else log("unregistered app=" + app);
-      } catch (e) {
-        log("unregister failed:", e instanceof Error ? e.message : String(e));
-      }
       await tail();
       if (opts.flush) await opts.flush();
       exit(0);

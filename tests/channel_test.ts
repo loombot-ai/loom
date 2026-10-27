@@ -83,6 +83,14 @@ interface Fake {
   frame(event: string, data?: Record<string, unknown>, reply?: string): void;
   /** Every `POST /app/unregister`, with what the MCP stream held at that moment (set by `rig`). */
   unregistered: { name: string; notesBefore: number }[];
+  /**
+   * How long this route takes to ANSWER an unregister, in ms — 0 unless a test sets it.
+   *
+   * The record above is written when the answer is written, so a delay is what makes an AWAITED
+   * unregister (card t20261026-194612-b639) distinguishable from a fire-and-forget one: a caller that
+   * did not wait has already moved on when the record lands.
+   */
+  unregisterDelayMs: number;
   notesNow: () => number;
   /**
    * Every frame the channel sent down a player socket — what a browser would have received. `rev` is
@@ -104,6 +112,7 @@ function fakeLoomd(credential: string): Fake {
     up: true,
     closes: [],
     unregistered: [],
+    unregisterDelayMs: 0,
     registerAttempts: 0,
     registerStatus: 200,
     frames: [],
@@ -155,6 +164,8 @@ function fakeLoomd(credential: string): Fake {
       }
       if (u.pathname === "/app/unregister" && req.method === "POST") {
         const body = await req.json() as { name?: string };
+        // RECORDED WHEN THE ANSWER IS, not when the request arrives — see `unregisterDelayMs`.
+        if (f.unregisterDelayMs) await new Promise((r) => setTimeout(r, f.unregisterDelayMs));
         f.unregistered.push({ name: String(body.name), notesBefore: f.notesNow() });
         return Response.json({ ok: true, was: true });
       }
@@ -833,6 +844,41 @@ Deno.test("channel: every frame carries the revision and the named parts, and ne
       () => JSON.stringify(r.fake.frames),
     );
     assertEquals(r.fake.frames.filter((f) => f.action === "ack").at(-1)?.parts, ["shown"]);
+  } finally {
+    await r.stop();
+  }
+});
+
+/**
+ * **THE SHUTDOWN ORDER** (card t20261026-194612-b639): an intentional ending TELLS LOOMD, and does not
+ * resolve until loomd has answered.
+ *
+ * This is the half that needs no reaper: a graceful stop that finishes its own paperwork cannot leave a
+ * registration behind. It used to be `close`'s alone — `close` posted and nobody awaited it, and every
+ * OTHER ending (`app_mcp`'s SIGTERM, its stdin closing, `viewer_mcp`'s both) called `unmount` and exited
+ * without posting at all, which is the ghost the card was written from: loomd kept the app, and the app's
+ * name was refused to every later server until loomd restarted.
+ *
+ * MUTANT: `void fetch(...)` in `unmount` (the shape `close` had) and this fails twice over — the record
+ * is not written when the delay expires, and the elapsed time says the caller did not wait.
+ */
+Deno.test("channel: an intentional ending unregisters, and waits for loomd's answer", async () => {
+  const r = await rig();
+  try {
+    await until("the first player socket", () => r.fake.players.length === 1, () => r.out.raw());
+    // THE ROUTE HOLDS ITS ANSWER, which is the only way to see the ORDER rather than the outcome.
+    r.fake.unregisterDelayMs = 120;
+    const at = Date.now();
+    await r.ch.unmount("the agent unmounted this app");
+    assertEquals(
+      r.fake.unregistered.map((u) => u.name),
+      [APP],
+      "the unmount resolved without telling loomd the app is gone: " + r.out.raw(),
+    );
+    assert(
+      Date.now() - at >= 120,
+      "the unmount returned before its unregister was answered, so an exit here would race the POST",
+    );
   } finally {
     await r.stop();
   }

@@ -435,6 +435,10 @@ no frame at all**: the registration is gone, and the page's next `POST __event` 
 `404 no such app: <name>` (`loomd/routes.ts`). A `503` is the third case and a DIFFERENT fact: the app is
 still registered and nobody answered the event.
 
+**A KILLED PROCESS IS THE ONE ENDING THAT TELLS NOBODY**, and it is why loomd reaps on its own: the app's
+own socket closing is evidence a server died, and a registration that outlives it by `APP_REAP_MS`
+(`loomd/routes.ts`) is dropped. A page sees the same `404` — it just arrives a few seconds later.
+
 So a page has FOUR states and no more, and the difference between the last two is the status code:
 
     answering      a request was answered. Say NOTHING about the channel — that silence is the healthy
@@ -878,8 +882,17 @@ How, in the two kinds of app:
     your own server         await ch.close("the Close button", { data: { file }, text?, by?, flush? })
 
 `ch.close` (`channel.ts`) is a convenience, not contract: notify (and wait for it to be on stdout), then
-`player_left` + socket 1000, then `POST /app/unregister` — the tab leaves the strip — then your `flush`,
-then `exit(0)`. The example's Quit is ONE line of `example-ttt/rules.ts` and no server code.
+`player_left` + socket 1000, then the `POST /app/unregister` that takes the tab out of the strip, then your
+`flush`, then `exit(0)`. The example's Quit is ONE line of `example-ttt/rules.ts` and no server code.
+
+**THE UNREGISTER IS EVERY ENDING'S, NOT THE CLOSE BUTTON'S** (card t20261026-194612-b639). It lives in
+`unmount`, bounded at 2s, so a SIGTERM, a stdin close and a rule's close all tell loomd the app is gone
+BEFORE the process ends — the order is the whole point, because the process that would have corrected the
+registry is the one going away, and a registration left behind refuses the app's own name to every server
+started after it ("it is already registered by MCP server ...") until loomd restarts. If you write an app
+that does NOT come through `channel.ts`, end it the same way: announce, close, `POST /app/unregister`,
+exit. loomd reaps what a killed process leaves (ten seconds after its socket closes), and a fresh server
+of the same owner takes a dead one's registration over at once — but neither is a reason to skip the POST.
 
 ## Writing `rules.ts`
 
