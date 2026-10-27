@@ -519,8 +519,7 @@ function listingFrame(cur: Current, extra: Record<string, unknown> = {}): Record
     display: cur.path,
     version: ch.version(),
     editable: false,
-    noEdit:
-      "a folder is not a file — the rows below open, and a file in the folder is the thing to read or edit",
+    noEdit: "",
     entries,
     ...(more > 0 ? { more, moreNote: moreNote(more) } : {}),
     note: cur.note ?? "",
