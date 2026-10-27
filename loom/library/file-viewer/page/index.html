@@ -360,6 +360,12 @@
        the click handler resolves a press with closest("li.row") so the two can never be confused. */
     #list li.row {
       cursor: pointer;
+      /* A ROW IS A CONTROL, not selectable text: iOS turns a tap on selectable text into a SELECTION
+         gesture and withholds the click (measured on the phone, 2026-10-27). `manipulation` also takes
+         the double-tap-zoom wait off. The pointerup fallback in app.js stays as the belt. */
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
