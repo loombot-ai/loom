@@ -166,6 +166,18 @@ that no test can stand in for. What a change here has to keep:
   press after a refusal REUSES the row this page made (`loom.creating`), which is why three presses in a row
   make one session. `handOver` survives for one case only: a machine that answers WITHOUT `held` is an older
   loomd that already delivered the text, and there the pictures still go to the composer.
+- **THE UPLOAD ANSWERED A 401 BY SIGNING THE BROWSER IN AGAIN, AND IT DID NOT** (2026-10-27, card
+  `t20261027-042210-28cd`). Every other request this page makes leaves through `panel.js` `authedFetch`,
+  whose whole content is "a 401 is a session that has run out: renew and ask once more"; the upload goes out
+  through `platform.machineFetch` and so was the ONE request that failed where the rest recovered. Measured
+  against a loomd started for it: the same `POST /a/<id>/upload` answers `200` with a JSON chip against a
+  live cookie and `401 text/plain` against a stale one, staging nothing — and the composer said "did not get
+  a readable answer from the machine (why=upload-answer)" about bytes the machine never looked at. The state
+  is ordinary: `SESSION_TTL_MS` is FIFTEEN MINUTES and absolute (`loomd/sessions.ts` `verify` never extends
+  it), and the session table is in memory, so every loomd restart puts every open page in it. `uploadFetch`
+  is the fix and its two halves are both the rule: renew once and re-ask, and when there is nothing to renew,
+  say the machine's own words — the NOT-JSON answer is read as text now (`unreadableAnswer`), so a status and
+  the first line of the body are what a person quotes back.
 - **MEASURE IT IN A BROWSER, NOT IN THE RIG IN `tests/`**, for the readings that matter:
   `deno run -A test/browser-test/upload_local.ts --checkout <tree> --rig <dir>` runs a loomd of that tree in its
   own workdir and HOME and drives the real page over CDP — the paste, the draft, a refresh, the send and the two
