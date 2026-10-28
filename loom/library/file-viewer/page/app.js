@@ -1626,7 +1626,9 @@ function offerSaveLink(url, name, bytes) {
         // named copy beside the real one (measured: "text", 15 bytes). One save shape, or a sentence.
         return say("this browser cannot hand a file to iOS — open the app in Safari", "bad");
       }
-      await navigator.share({ files: [file], title: String(name || "") });
+      // NO `title`: iOS turns a title into a SECOND, TEXT item beside the file (measured 2026-10-27: a
+      // 15-byte "text" file whose content was the file's name).
+      await navigator.share({ files: [file] });
     } catch (e) {
       // A cancelled sheet is not a failure, and there is nothing else to say.
       if (!(e && e.name === "AbortError")) say("the share sheet could not open: " + e, "bad");
@@ -1650,7 +1652,9 @@ async function handToBrowser(bytes, name) {
         type: "application/octet-stream",
       });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: String(name || "") });
+        // NO `title`: iOS turns a title into a SECOND, TEXT item beside the file (measured 2026-10-27: a
+        // 15-byte "text" file whose content was the file's name).
+        await navigator.share({ files: [file] });
         return;
       }
     } catch (e) {
