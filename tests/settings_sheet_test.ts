@@ -453,9 +453,13 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // THE CONSENT SECTION IS ON BOTH HOMES (card t20261022-t20261023-042640-be0c): it is a workdir's own
   // switch and a phone has to be able to reach it, so the edge's document carries it too - 1,240 bytes of
   // it, which is what moved this number.
+  // RAISED 4,700 -> 5,100 ON 2026-10-28, and the purchase is named: THE SHEET'S OWN HEADER (card
+  // t20261028-223848-8416) - the inline mark, the title and the close control, +379 B, of which the mark is
+  // most. It is markup nobody can take out of the document, which is what this ceiling is for; it is also the
+  // one screen a phone opens with nothing else on it. Measured after the change: 4,764.
   assert(
-    edge < 4_700,
-    "the edge's sheet is " + edge + " bytes (measured 4,385 with the traces consent)",
+    edge < 5_100,
+    "the edge's sheet is " + edge + " bytes (measured 4,764 with the header, 4,385 before it)",
   );
   // AND THE CODE IS THE SMALLER HALF: the block that opens and closes the sheet, with the door's fragment, the
   // Escape and close paths and the sentences about a machine this page has not read. 1,217 B MINIFIED, measured

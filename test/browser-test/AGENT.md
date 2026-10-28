@@ -170,6 +170,15 @@ that exists only at the edge, and the page the machine serves in its place:
   no `#chips` and no paste handler, and this harness is where that was found — and the two addresses are one
   document now, so the two halves of its report are the same readings of one page (the second is kept because
   "the same paste on a session page" is what makes the first a reading rather than a gap).
+- **`settings_header.ts`** (standalone) — THE SETTINGS SHEET'S OWN HEADER at 390x844, in both schemes: the
+  mark's rendered box and its INK counted from the pixels (the box is captured and decoded back in the page,
+  so a glyph drawing the file's fallback #141414 fails), the header's gap to the sheet's first control, and
+  the top row COVERED AND UNREACHABLE — a hit test at a control's centre, a real press there, and the app
+  strip's own box captured with the sheet open and shut and compared pixel for pixel. Own port, own workdir,
+  own HOME, a pairing code off a pty, a provider in the rig's config so the sheet arrives shut; no agent turn
+  and nothing of production's. **IT FORCES `body[data-apps="some"]`**, the page's own switch, because a real
+  app needs an MCP server and a turn — that is the one thing in its report that is not the page's own state.
+  Evidence and `report.json`: `evidence-settings-header/`.
 - **`panel_patch_cost.ts`** (standalone) — the SIDEBAR's cost, at 390x844 with twenty sessions: one row
   patched against the whole list rebuilt, in ms and in nodes. It is here rather than in the suite because a
   gate cannot own Chrome, and it is a rig rather than a test because the number decides something (whether
