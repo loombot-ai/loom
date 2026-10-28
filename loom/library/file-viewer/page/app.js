@@ -1194,7 +1194,10 @@ async function draw(d, kept = false) {
   }
 
   cur = d;
-  el("path").textContent = whereOf(d.display);
+  // THE SAME RULE AS drawFile (and this line is the one that WINS - it runs last, which is why a fix
+  // at the other site looked like it did nothing, 2026-10-27): with a crumb chain below, the header says
+  // the FILE and the chain says where it is; the folder label is only for a frame with no chain.
+  el("path").textContent = (d.crumbs && d.crumbs.length) ? "" : whereOf(d.display);
   el("path").title = d.path;
   hideBar();
   // WHO PUT IT THERE, and only for a CLICK ON A LINK in the file that was on show (by: link): the human's
