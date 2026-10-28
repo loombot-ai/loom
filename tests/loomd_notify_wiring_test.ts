@@ -16,7 +16,7 @@ import { VIA_RELAY_HEADER } from "../loomd/auth.ts";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { pushPathOf } from "../loomd/push.ts";
-import { type Decision, encodeNotifyFrame } from "../relay/protocol.ts";
+import { encodeNotifyFrame, type NotifyAsk } from "../relay/protocol.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { bytesToB64url } from "../loomd/push_web.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
@@ -35,7 +35,7 @@ async function withLoomd(
    * Durable Object on somebody else's edge. Every existing test leaves it out, and leave it out safely: they mint
    * the machine's own key, so `hosted` is false and nothing asks.
    */
-  relayNotify?: (ask: Decision) => boolean,
+  relayNotify?: (ask: NotifyAsk) => boolean,
 ): Promise<void> {
   const root = await scratchDir("notify_wiring_");
   const home = join(root, "home");
