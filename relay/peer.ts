@@ -107,6 +107,18 @@ export interface PeerStatus {
   readonly retryInMs: number;
   /** Why the last thing that happened happened, in a sentence a person can read. Never a key or a payload. */
   readonly why: string | null;
+  /**
+   * THE CLOSE THE TRANSPORT REPORTED, AS IT REPORTED IT - and the one place the far end's OWN WORDS survive
+   * (card t20261028-195314-6256, finding R11).
+   *
+   * `why` above is a sentence for a LOG: it builds 'socket closed: code=1008 reason="..."' out of the code so
+   * an operator can tell a refused dial from a network drop. That is the wrong string to put in front of a
+   * person, and it is the only copy `why` keeps - so a page that wanted to show the relay's words had to
+   * either parse them back out of `why` or invent its own. These two carry them instead: the code, and the
+   * reason verbatim, both `null` until a close arrives and again once a fresh dial is made.
+   */
+  readonly closeCode: number | null;
+  readonly closeReason: string | null;
 }
 
 export interface PeerClientOptions {
@@ -154,6 +166,9 @@ export class PeerClient implements PeerSocketEvents {
   private streams: RelayStreams | null = null;
   private waitingSince = 0;
   private why: string | null = null;
+  /** The LAST close's own code and words, cleared by the next dial. See `PeerStatus` for why they exist. */
+  private closeCode: number | null = null;
+  private closeReason: string | null = null;
   /** Resolvers waiting for the NEXT handshaken link. Re-armed on every drop, because the next link is new. */
   private readyWaiters: Array<() => void> = [];
   /**
@@ -243,6 +258,8 @@ export class PeerClient implements PeerSocketEvents {
       failures: this.reconnect.failures,
       retryInMs: phase === "waiting" ? this.reconnect.delayMs : 0,
       why: this.why,
+      closeCode: this.closeCode,
+      closeReason: this.closeReason,
     };
   }
 
@@ -256,6 +273,10 @@ export class PeerClient implements PeerSocketEvents {
       return;
     }
     this.why = null;
+    // AND THE WORDS OF THE CLOSE BEFORE IT: a dial is a new question, and a caller reading the status must not
+    // be handed the previous link's sentence as if it were this dial's answer.
+    this.closeCode = null;
+    this.closeReason = null;
     try {
       this.transport.dial(this.url, this.protocols, this);
     } catch (err) {
@@ -374,6 +395,9 @@ export class PeerClient implements PeerSocketEvents {
     this.conn = null;
     this.session = null;
     this.streams = null;
+    // THE FAR END'S OWN WORDS, KEPT BEFORE ANY OF THEM IS TURNED INTO PROSE FOR A LOG (`why` below).
+    this.closeCode = typeof code === "number" ? code : null;
+    this.closeReason = typeof reason === "string" && reason.trim() !== "" ? reason : null;
     // NO MACHINE, AND THAT IS AN ANSWER RATHER THAN A FAILURE TO RETRY (card t20261022-032215-74eb). The relay
     // accepted this page's socket, then said the one thing it knows and this page cannot work out for itself:
     // there is no device here. The difference from `DEVICE_GONE_CLOSE` twenty lines down is the whole point -

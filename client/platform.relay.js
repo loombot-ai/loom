@@ -307,6 +307,8 @@ let resumeSawClose = false;
 // phase says a dial was being made, the clock says whether it still is (2026-10-28, card a642). Written by the
 // status handler and nowhere else - a second writer would be a second opinion about one fact.
 let linkPhase = "";
+/** AND THE LAST SENTENCE THE LINK SAID, kept with the phase for the absent window's timer (`heldStatus`). */
+let linkWhy = "";
 // THE PROBE'S COUNTS, cumulative across the re-entries that rewrite `globalThis.__dial` - the same reason
 // `redialsTried` below lives outside it.
 let resumeRedials = 0;
@@ -420,14 +422,58 @@ export function renewing() {
 }
 
 /**
- * THE SENTENCE A REFUSED DIAL ENDS WITH, WRITTEN ONCE (card t20261024-185833-2804, reopened 2026-10-25).
+ * ============ ONE RULE: A SENTENCE NAMES WHAT THE PAGE KNOWS (card t20261028-195314-6256) ============
  *
- * `renew()`'s "nothing to renew" answer carries it, and the handshake deadline's exhausted window ends at
- * it (`handshakeExpired` below) - one string, one place, so the two paths a person can land on after the
- * relay refused a dial say the same words. `tests/client_redial_test.ts` counts the literal in this file;
- * a second copy here would be two places for the words to drift.
+ * Two findings of `docs/relay-review-2026-10-28.md` meet here, and they are the same mistake twice: a string
+ * written for a path that no longer exists, still being drawn over a path that decides something else.
+ *
+ * R10 - "the relay refused this page; reload to rejoin the session" had exactly two producers: `renew()`'s
+ * "nothing to renew" answer below, and the page's OWN ten-second handshake clock (`handshakeExpired`). When
+ * fc1d22e wrote it, a refused dial and an expired credential were the only two ways to arrive; the deadline
+ * arrived later (2026-10-25) and reused the words rather than earning its own - so the commonest producer of
+ * "the relay refused this page" was a timer, with the relay having refused nothing. The owner hit it twice in
+ * one day and went looking at the relay.
+ *
+ * R11 - and the case where the relay HAD refused could not say anything: the relay's refusal has a sentence
+ * of its own (`NO_CLIENT_LEASE`) that a refused WebSocket handshake never carries to a page, so the page
+ * invented a guess instead. The relay's own words reach a person only on a CLOSE, and a close's words were
+ * being thrown away (`relayWords` below).
+ *
+ * So there are three sentences below and not one, each named for the machine that produces it, and none of
+ * them says "the relay refused" unless the relay's own bytes said it.
  */
-const REFUSED_SENTENCE = "the relay refused this page; reload to rejoin the session";
+/**
+ * THE SENTENCE THE PAGE'S OWN CLOCK ENDS WITH, AND THE FACT IT NAMES (R10).
+ *
+ * `handshakeExpired` below is a deadline THIS PAGE sets, on a dial THIS PAGE made: it fires when
+ * `HANDSHAKE_DEADLINE_MS` runs out and the link still has not reached `ready`, and nothing the relay said is
+ * involved - the relay may have answered nothing at all. So the words name only what this page knows: the
+ * connection it started did not finish, and a reload is the move that starts a fresh one.
+ *
+ * NO PRESS GOES WITH IT, and that is not an omission: the account page is where a DEVICE is repaired, and a
+ * clock running out is not evidence about the device. Offering it here would be the same false accusation in
+ * a different shape.
+ */
+const HANDSHAKE_EXPIRED_SENTENCE = "this page did not finish connecting; reload to try again";
+
+/**
+ * THE SENTENCE A DIAL ENDS WITH WHEN THE RELAY'S ANSWER WAS NOT READABLE AT ALL (R11).
+ *
+ * THE RELAY HAS WORDS FOR EVERY REFUSAL IT MAKES - `NO_CLIENT_LEASE`, "this phone has no client lease for
+ * this device", is the one body every client-path refusal returns (`loom-hq/apps/loom-relay/index.ts`) - and
+ * they are worded so a prober cannot tell which half of a credential was wrong. A BROWSER CANNOT READ THEM:
+ * a handshake refused before the 101 gives the page no status, no body and no reason, so a `1006` here is
+ * every one of "the lease is stale", "the path was outside the class", "the relay was never reached" and "the
+ * network dropped". The page must not claim the relay refused it - it cannot know that - and must not stay
+ * silent either, which is the defect this card exists to end. So it says the one thing it does know: nothing
+ * it can read came back, and a reload is the next move.
+ *
+ * THE RELAY'S OWN WORDS ARE QUOTED WHENEVER THEY REACH THIS PAGE AT ALL - `relayWords` below, off a close
+ * frame, which is the one shape a browser can read without a timer of its own (`relay/protocol.ts`
+ * `NO_DEVICE_CLOSE`). A refused handshake cannot carry them, and this sentence is what is left.
+ */
+const NOT_ADMITTED_SENTENCE =
+  "this page could not open a link to the relay, and no reason it can read came back; reload to try again";
 
 export async function renew() {
   const device = deviceHeld();
@@ -450,10 +496,12 @@ export async function renew() {
     // windows `REDIAL_ATTEMPTS` above describes - and one of the two closes in seconds. `nothingToRenew` is how
     // this answer says WHICH question it answered: nothing was asked of the account, so the caller owes the
     // dial a bounded retry (`boundedRedial`) before the sentence - and the sentence the budget ends with is
-    // this same string, unchanged, in one place (fc1d22e).
+    // this same string, unchanged, in one place. WHAT THE STRING SAYS CHANGED ON 2026-10-28 (card
+    // t20261028-195314-6256, finding R10): it no longer claims the relay refused this page, because a dial
+    // this page could not read is not a refusal this page can name - see `NOT_ADMITTED_SENTENCE` above.
     return {
       ok: false,
-      why: REFUSED_SENTENCE,
+      why: NOT_ADMITTED_SENTENCE,
       nothingToRenew: true,
     };
   }
@@ -759,14 +807,50 @@ export function leavingFor(status) {
  * NO answer at all - a dial that never completes, a status frozen at `dialing`, a client torn down mid-read. Once
  * the sentence is said the page stops reading, and the only thing that opens a window afterwards is a machine the
  * relay has stopped admitting (a socket that stays up is the relay saying a device is attached).
+ *
+ * ============ AND THE NUMBERS ARE THE RELAY'S ROUND TRIPS, NOT A TIMER ADDED TO THEM (2026-10-28) ============
+ *
+ * THESE WERE 2 AND 2500, AND THE WINDOW THEY BOUGHT WAS FIFTEEN SECONDS. They were chosen when a read was assumed
+ * to be instant; a read is a DIAL, and a dial that meets no device is not instant on this stack. MEASURED against
+ * the live relay on 2026-10-28 with the test machine's loomd frozen, in Chrome, from the browser's own
+ * `WebSocket` events: `open` at one moment, `close` 4003 exactly 2.0s later, three times over - the relay
+ * accepts the socket and closes it from its own timer (`apps/loom-relay/object.ts` `clientArrives`), and the
+ * browser reports that close when it does. So two re-reads 2.5s apart was 2x(2.0s + 2.5s) = nine seconds of
+ * reading before the sentence, ~15s from the press that opened the page.
+ *
+ * A PERSON IS OWED THE TRUE SENTENCE IN ABOUT FIVE SECONDS, so the window is ONE re-read and half a second of gap:
+ * the answer, one fresh dial half a second later, and its answer - which the relay takes two seconds to give. That
+ * is two of the relay's own answers about 2.5s apart, and the property the older numbers were protecting (a machine
+ * that is on its way back must produce NOTHING) no longer rests on elapsed time at all: it rests on `hold` above,
+ * which keeps the window open for as long as the relay is holding the page's socket, and on `ready` resetting it.
  */
-export const ABSENT_REREADS = 2;
-export const ABSENT_GAP_MS = 2500;
+export const ABSENT_REREADS = 1;
+export const ABSENT_GAP_MS = 500;
 export const ABSENT_DEADLINE_MS = 8000;
 
 /** A window that has not started: no read made, no clock running, nothing said. */
 export function absentGrace() {
   return { rereads: 0, since: null, said: false };
+}
+
+/**
+ * WHAT THE WINDOW'S TIMER ASKS WITH: THE PAGE'S OWN PHASE, AND NOTHING ELSE (2026-10-28).
+ *
+ * `readAgain` used to hand `absentStep` no status at all, which is why the window could only ever learn that a
+ * machine had come back from a status callback having already reset it - and that reset is the row `hold` above
+ * replaced. A timer knows one thing: what the link is doing right now. So it says exactly that, and the window
+ * decides the same way it decides for a status the relay sent: a held socket holds the window, and a stopped one
+ * means the relay's answer came back and the read is owed.
+ *
+ * `why` IS HANDED ON so the no-machine answer keeps its identity across the gap between the answer and the timer:
+ * without it a stopped phase would read as "some close" and the window would count a read as if it had been an
+ * answer.
+ */
+export function heldStatus(phase, why) {
+  return {
+    phase: typeof phase === "string" ? phase : "",
+    why: typeof why === "string" && why !== "" ? why : null,
+  };
 }
 
 /**
@@ -776,21 +860,42 @@ export function absentGrace() {
  * runs in a browser, so a decision left inside a status callback is a decision nothing can hold still, and
  * `tests/client_redirect_test.ts` drives all four answers with a clock of its own.
  *
- *   `nothing`  say nothing, draw nothing, navigate nowhere: the machine is back, or the window is over and the
- *              sentence already said.
+ *   `nothing`  say nothing, draw nothing, navigate nowhere: the window is over and the sentence already said.
  *   `again`    the relay said "no machine" and the window still owes a read: dial once more.
  *   `wait`     a read is in flight and there is no answer yet: touch nothing (the deadline still ticks).
+ *   `hold`     the relay is HOLDING this page's socket, so a device socket exists behind it: keep the window and
+ *              do nothing at all - no read, no count, no sentence. See the note below; this is the row the absence
+ *              below was being lost to.
  *   `say`      the window is spent: the sentence and the press, ONCE.
  */
 export function absentStep(grace, status, now) {
-  // THE RELAY HAS A SOCKET FOR THIS PAGE, WHICH IS THE RELAY SAYING A DEVICE IS ATTACHED - and that is the one
-  // answer with nothing to say. `handshaking` COUNTS AS MUCH AS `ready`, and it is the case that was measured:
-  // the admission happens BEFORE the handshake, so a page whose machine has just come back sits at `handshaking`
-  // until loomd's hello arrives (dev stack, 2026-10-25: a window that waited only for `ready` went on reading and
-  // then SAID the sentence over a machine that was already back). The window closes too: the reads are given
-  // back, and a machine that goes absent again later is a new absence rather than the tail of this one.
-  if (status && (status.phase === "ready" || status.phase === "handshaking")) {
+  // THE MACHINE IS BACK, AND THAT IS THE ONLY THING THIS WINDOW RESETS ON: a frame crossed it, so the pair
+  // handshook and the absence is over. The reads are given back, and a machine that goes absent again later is a
+  // new absence rather than the tail of this one.
+  if (status && status.phase === "ready") {
     return { grace: absentGrace(), act: "nothing" };
+  }
+  // ============ AND A SOCKET THE RELAY IS STILL HOLDING IS THE WINDOW'S `hold` (2026-10-28) ============
+  //
+  // `handshaking` MEANS TWO DIFFERENT THINGS AND THIS WINDOW WAS COUNTING THEM AS ONE, which is why the relay's
+  // no-machine sentence reached nobody for a day. The relay admits a page's socket BEFORE the device's hello
+  // (`object.ts` `browserArrives`), so `handshaking` is the phase of a machine that is there AND of a machine
+  // that is not: with no live device the object accepts, says `NO_DEVICE_CLOSE` and closes within two seconds,
+  // and the page's peer reports `handshaking` for those two seconds first.
+  //
+  // THIS ROW USED TO RESET THE WINDOW, so every read the window made came back as `handshaking`, threw the count
+  // away, and then started a fresh window on the close - forever. Measured against the live relay on 2026-10-28
+  // with the device frozen: three `NO_DEVICE_CLOSE` closes a second, `#composermsg` empty, no sentence and no
+  // press at 105 seconds, a redial every five ("the relay now speaks, and the page still does not").
+  //
+  // SO AN UNANSWERED HANDSHAKE IS NOT A RECOVERY AND NOT A COUNT: it holds the window where it is. A READ THAT IS
+  // HELD IS NOT MADE EITHER (`readAgain` asks this function about the phase at the moment its timer fires), so
+  // the page does not tear down a socket the relay is holding for a machine that is on its way back - which is
+  // the property this row was added for on 2026-10-25 (dev stack: a window that waited only for `ready` went on
+  // reading and then SAID the sentence over a machine that was already back). What ends a held handshake is not
+  // this window's business: `handshakeStep`'s own clock does it, in the page's own words.
+  if (status && status.phase === "handshaking") {
+    return { grace: grace, act: "hold" };
   }
   const absent = leavingFor(status) === NO_MACHINE;
   if (grace.since === null) {
@@ -1146,6 +1251,110 @@ function relaySentence(status) {
  */
 export function absentSentence(status) {
   return reasonLine(relaySentence(status), NO_MACHINE);
+}
+
+/**
+ * THE RELAY'S OWN WORDS OFF A CLOSE, OR NULL WHEN THE CLOSE CARRIED NONE THIS PAGE MAY QUOTE (R11).
+ *
+ * A CLOSE FRAME IS THE ONE SHAPE A BROWSER CAN READ. The relay's edge states the argument where the constants
+ * are (`relay/protocol.ts` `NO_DEVICE_CLOSE`: "a browser whose WebSocket handshake is refused is told NOTHING
+ * it can read"), so an answer the relay wants a page to act on has to arrive as an accepted socket closed with
+ * a code and a reason. `relay/peer.ts` hands both up on the status untouched (`closeCode`, `closeReason`) and
+ * `why` keeps the line it builds for a LOG - `socket closed: code=1008 reason="…"` - which is not a sentence
+ * to put in front of a person and is never shown as one.
+ *
+ * TWO THINGS HAVE TO BE TRUE BEFORE THESE CARRY A SENTENCE FOR A PERSON:
+ *   - there ARE words (`closeReason`), and
+ *   - the code is the far end's OWN - 1008, or the 4000-4999 private-use range the relay picks its answers
+ *     from. A 1006, a 1005 or a 0 is the absence of a frame: a socket that died without one, or a browser's
+ *     own failed handshake, where nothing was said and nothing exists to quote.
+ * NOT EVERY SUCH CLOSE IS A REFUSAL TO BE SAID, and `closeStep` below is where that is decided. This
+ * function answers only "what did the relay say".
+ */
+export function relayWords(status) {
+  const said =
+    status !== null && typeof status === "object" && typeof status.closeReason === "string"
+      ? status.closeReason.trim()
+      : "";
+  if (said === "") return null;
+  const code = status !== null && typeof status === "object" && typeof status.closeCode === "number"
+    ? status.closeCode
+    : 0;
+  if (code !== 1008 && (code < 4000 || code > 4999)) return null;
+  return said;
+}
+
+/**
+ * WHETHER A CLOSE IS THE RELAY REFUSING THIS PAGE, AS DATA - `absentStep`'s and `handshakeStep`'s shape, for
+ * the same reason: this page only ever runs in a browser, so a decision left inside a status callback is a
+ * decision nothing can hold still.
+ *
+ *   "say"      the far end ended THIS connection on purpose and in words of its own, and dialling again would
+ *              only repeat them. That is a 1008 - policy - which is what the relay sends a browser when the
+ *              MACHINE ended the session ("the device ended this session") or when the device already serves
+ *              as many browsers as it can ("this device already serves as many browsers as it can"). Both are
+ *              things a person does something about, on the account page, and both used to reach the screen
+ *              as nothing at all: the page redialled, was told the same thing again, and sat at `connecting…`.
+ *   "nothing"  everything else. Deliberately:
+ *              - `NO_DEVICE_CLOSE` (4003) is the ABSENT WINDOW's case and is decided before this one, because
+ *                a machine that is coming back must produce no sentence at all (`absentStep`);
+ *              - `DEVICE_GONE_CLOSE` (4002) asks for another dial IN ITS OWN WORDS ("the device went away;
+ *                dial again"), so saying it would be this page arguing with its own next move;
+ *              - REPLACED (1000) is this tab's own older socket being retired, and the newer connection is the
+ *                page still on screen;
+ *              - a rate-limit close is a fact about a flood, not a thing a person can act on;
+ *              - and a close with NO readable words has nothing to say that `NOT_ADMITTED_SENTENCE` does not
+ *                say better elsewhere.
+ */
+export function closeStep(status) {
+  if (status === null || typeof status !== "object") return "nothing";
+  if (status.phase !== "waiting" && status.phase !== "stopped") return "nothing";
+  if (status.closeCode !== 1008) return "nothing";
+  return relayWords(status) === null ? "nothing" : "say";
+}
+
+/**
+ * WHAT THIS PAGE OWES A CLOSE IT CAN NAME: THE RELAY'S SENTENCE, VERBATIM, AND THE ACCOUNT PAGE AS ONE PRESS.
+ *
+ * VERBATIM IS THE WHOLE POINT (R11): the relay worded it, the person is owed it, and this page has nothing to
+ * add - which is also why no reason word is appended here, unlike the absent machine's line (`absentSentence`
+ * carries `why=no-machine` because that token is the account's own branch and a person quotes it back to us).
+ * The press goes to the account page, which is the one surface that can kick a client or pick a session, with
+ * the reason word `refused`: the relay did refuse THIS page, in these words, so the word is true here and is
+ * exactly the word that was false on the clock's path (R10).
+ */
+export function closeAct(status, where) {
+  const said = relayWords(status);
+  return {
+    say: {
+      ok: false,
+      why: said === null ? NOT_ADMITTED_SENTENCE : said,
+      repair: pressDoor(REFUSED, where.device, where.accountOrigin),
+    },
+  };
+}
+
+/**
+ * THE WORD THIS PAGE'S OWN STATUS LINE OWES ONCE IT HAS SAID ITS PIECE (card t20261028-195314-6256).
+ *
+ * MEASURED, AND IT IS THE HALF OF THE COMPLAINT THAT NO SENTENCE FIXED: with the relay saying "there is no
+ * machine here", the sentence was drawn in `#composermsg` and `#status` went on reading `connecting…` - so
+ * anyone watching the one line that says what the page is DOING still read a hang (the gate on
+ * `relay-joins-browsers-to-a-dead-device-socket` has the 28-second measurement). The status line belongs to
+ * `client/conversation.js`, which speaks for the SESSION socket: once this page has said "there is no link"
+ * and stopped the client behind that sentence, "connecting…" is a claim this page knows is false. So the word
+ * comes from here, where the sentence was said, and `""` means "the page has said nothing - say what you
+ * were going to say".
+ */
+const NOT_CONNECTED_WORD = "not connected";
+export function statusWord(said) {
+  return said === true ? NOT_CONNECTED_WORD : "";
+}
+
+/** The same question asked of THIS page's own state (`saidWhy` is set where a sentence is said, cleared on
+ * `ready`), for the one caller outside this file: `client/conversation.js`'s status line. */
+export function linkSaid() {
+  return statusWord(saidWhy);
 }
 
 /**
@@ -1614,10 +1823,15 @@ function cancelHandshake() {
  *
  * The clock is spent FIRST, so whichever of the two paths got here (this timer, or the status handler reading
  * the same fact a second later) leaves nothing pending behind a dial that is no longer the current one. Then
- * the fire decision's two guards, and then THE EXISTING REFUSAL PATH: the hung socket is closed - the same
- * act the redial window's own dial does - and `redialRefused` runs, three fresh dials and then the
- * sentence ONCE, the same words a refused dial ends with. NOTHING HERE SAYS ANYTHING ITSELF: a sentence
- * without the redial having run is the mutant this order exists to refuse.
+ * the fire decision's two guards, and then THE EXISTING RETRY PATH: the hung socket is closed - the same act
+ * the redial window's own dial does - and `redialRefused` runs, three fresh dials and then the sentence ONCE.
+ * NOTHING HERE SAYS ANYTHING ITSELF: a sentence without the redial having run is the mutant this order exists
+ * to refuse.
+ *
+ * THE WORDS ARE ITS OWN (card t20261028-195314-6256, finding R10). This path used to hand `redialRefused` the
+ * refused-dial sentence, "the relay refused this page" - over a dial the RELAY never answered, and over the
+ * commonest way a person ever met that sentence. `HANDSHAKE_EXPIRED_SENTENCE` is what a clock running out has
+ * to say: the page started a connection, the connection did not finish, and a reload starts another.
  */
 function handshakeExpired() {
   cancelHandshake();
@@ -1628,7 +1842,7 @@ function handshakeExpired() {
   handshakesExpiredAt = Date.now();
   probeHandshake();
   dropRefusedClient();
-  redialRefused({ ok: false, why: REFUSED_SENTENCE });
+  redialRefused({ ok: false, why: HANDSHAKE_EXPIRED_SENTENCE });
 }
 
 /**
@@ -1671,13 +1885,16 @@ function readAgain() {
   if (graceTimer !== null) return;
   graceTimer = setTimeout(function () {
     graceTimer = null;
-    const step = absentStep(grace, null, Date.now());
+    // WHAT THE LINK IS DOING NOW, rather than "no status at all": a socket the relay is still holding a gap later
+    // is a device socket on the other side of it, and the read is not made (`heldStatus` and `absentStep`'s
+    // `hold` carry the argument and the measurement).
+    const step = absentStep(grace, heldStatus(linkPhase, linkWhy), Date.now());
     grace = step.grace;
     if (step.act === "say") {
-      sayAbsent(null);
+      sayAbsent(heldStatus(linkPhase, linkWhy));
       return;
     }
-    if (step.act === "nothing") return;
+    if (step.act === "nothing" || step.act === "hold") return;
     // THIS IS THE READ, SO THIS IS WHERE IT IS COUNTED. A status callback cannot count one: the page's own ticker
     // reports the same frozen answer every second, which read as three reads in two seconds on the dev stack and
     // spent the window before its first re-dial.
@@ -1693,6 +1910,14 @@ function readAgain() {
     if (grace.said) return;
     startRemote();
   }, ABSENT_GAP_MS);
+}
+
+/** A CLOSE THIS PAGE CAN NAME: the relay's own sentence and the one press (`closeAct` above). */
+function sayClosed(status) {
+  return carryOutRefusal(
+    closeAct(status, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
+    stayActs(),
+  );
 }
 
 /** THE WINDOW IS SPENT: the relay's own sentence, the reason word, and the one press (`absentAct` above). */
@@ -1796,6 +2021,10 @@ export function startRemote() {
         // person reading the live page; this is the copy the gate reads, and it is written in the same place
         // so the two cannot disagree about what the peer last said.
         linkPhase = status && typeof status.phase === "string" ? status.phase : "";
+        // AND THE SENTENCE WITH IT, for the window's timer (`heldStatus`): the phase says what the link is doing,
+        // this says what the last answer WAS - and a stopped link whose last answer was the relay's no-machine is
+        // the same fact a second later, not a new one.
+        linkWhy = status && typeof status.why === "string" ? status.why : linkWhy;
 
         // A CLOSE DURING AN ABSENCE IS SEEN HERE OR NOWHERE (`resumeStep` above): the page is hidden, so
         // no ticker runs, and the one event a close produces is the status this callback is - the peer's own
@@ -1863,6 +2092,19 @@ export function startRemote() {
           // WHAT 74eb WAS RIGHT ABOUT IS KEPT AND IT IS THE PART THAT MATTERS: nothing is in flight, so this is
           // not a timeout to wait out. It is five seconds of reading, and then the relay's own sentence and a
           // press - no longer a page that replaces itself over a machine that was about to be there.
+        } else if (closeStep(status) === "say") {
+          // ============ THE RELAY REFUSED THIS PAGE, AND PUT IT IN WORDS (R11) ============
+          //
+          // `closeStep` is the whole decision (a 1008 close carrying words of its own), and this is where its
+          // one act is carried out: the relay's sentence VERBATIM, the reason word `refused`, and the account
+          // page as one press. Before this branch the words went nowhere: `why` kept them inside
+          // `socket closed: code=1008 reason="…"` for a log, and the page either said "the link to that machine
+          // dropped" over a refusal it could have quoted, or said nothing at all and redialled into the same
+          // refusal until a person gave up (the ninth browser on a device, the session the machine ended).
+          //
+          // THE ABSENT WINDOW ABOVE IS ASKED FIRST AND KEEPS ITS OWN CASE: a machine that is merely away must
+          // produce no sentence until it is read again (`absentStep`), and `closeStep` excludes that code.
+          if (!saidWhy) sayClosed(status);
         } else if (status && status.phase === "stopped") {
           // AND A RUNNING WINDOW KEEPS THIS BRANCH QUIET TOO: its reads tear a client down and dial again, so
           // `stop()` produces `stopped` statuses of this page's own making - and "the link to that machine

@@ -372,9 +372,19 @@ Deno.test("client: a credential that is FINE asks the account nothing, and its a
   assertEquals(calls.length, 0, "a credential with time left spent an ask on the account");
   assertEquals(client.renewalAnswer(fine), "redial");
   assertEquals(fine.ok, false);
+  // AND THE SENTENCE IS NOT A CLAIM ABOUT THE RELAY (card t20261028-195314-6256, finding R10). It used to be
+  // "the relay refused this page", written when a refused dial was one of the only two ways to arrive here -
+  // and a dial the page could not read is not a refusal this page can name: the credential in its hand was
+  // FINE, which is the whole premise of this branch. What it says now is the one fact it has.
   assert(
-    fine.ok === false && fine.why === "the relay refused this page; reload to rejoin the session",
-    "the sentence a person reads is not the one fc1d22e wrote: " + JSON.stringify(fine),
+    fine.ok === false && fine.why ===
+        "this page could not open a link to the relay, and no reason it can read came back; reload to try again",
+    "the sentence a person reads about an unreadable answer changed: " + JSON.stringify(fine),
+  );
+  assertEquals(
+    typeof fine.why === "string" && /refused/i.test(fine.why),
+    false,
+    "the answer claims a refusal the page cannot know: " + JSON.stringify(fine),
   );
 });
 
@@ -400,15 +410,12 @@ Deno.test("client: the retry window cannot navigate - a dial, a probe, and the s
   );
   const windows = body.match(/boundedRedial\s*\(/g) ?? [];
   assertEquals(windows.length, 1, "the window builds " + windows.length + " chains");
-  // AND THE SENTENCE A PERSON READS IS UNCHANGED (fc1d22e): the budget ends at the words that are already known.
-  assert(
-    source.includes('"the relay refused this page; reload to rejoin the session"'),
-    "the sentence changed: the retry has to end at the words fc1d22e wrote",
-  );
-  // AND IT IS SAID THROUGH THE ONE PLACE THAT SAYS IT, so the words exist once in this file.
+  // AND THE WINDOW DOES NOT WRITE ITS OWN WORDS (card t20261028-195314-6256, finding R10). The one literal it
+  // used to pin - "the relay refused this page" - is gone: the budget ends at whatever answer it was HANDED, so
+  // the sentence is the caller's and this file cannot drift into a second, older claim about the relay.
   assertEquals(
-    source.split('"the relay refused this page; reload to rejoin the session"').length - 1,
-    1,
-    "the sentence is written more than once in client/platform.relay.js",
+    /why\s*:/.test(body),
+    false,
+    "the retry window builds its own sentence instead of handing on the answer it was given",
   );
 });

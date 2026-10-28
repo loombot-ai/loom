@@ -91,6 +91,7 @@ interface Platform {
   whenCarried(fn: (what: { ok: boolean; why?: string }) => void): void;
   onSaid(fn: (what: { ok: boolean; why?: string }) => void): void;
   absentGrace(): Grace;
+  heldStatus(phase: string, why: string | null): Status;
   absentStep(grace: Grace, status: Status | null, now: number): { grace: Grace; act: string };
   absentAct(status: Status | null, where: { device: string; accountOrigin: string }): RefusalPlan;
   absentSentence(status: Status | null): string;
@@ -528,24 +529,24 @@ Deno.test("client: an absent machine is read again before it is believed, and on
   const first = page.absentStep(page.absentGrace(), ABSENT, 1000);
   assertEquals(first.act, "again", "the first answer was believed on the spot");
   assertEquals(first.grace.rereads, 0, "the window started having already read");
-  // READ ONE, a gap later, and still nothing said.
+  // READ ONE: a fresh dial, and its answer is the conviction - the machine did not come back, and the page owes
+  // its sentence. THE COUNT IS ONE (2026-10-28): two were tried, and on this stack a read costs 2.0s on the wire
+  // before the gap is even counted, so two of them was fifteen seconds of a person's patience for a fact the
+  // relay had already given twice (the measurement is on the constants in client/platform.relay.js).
   const second = page.absentStep(read(first.grace), ABSENT, 3500);
-  assertEquals(second.act, "again", "one re-read was treated as the whole window");
-  // READ TWO: the machine did not come back inside the window, and THAT is the conviction.
-  const third = page.absentStep(read(second.grace), ABSENT, 6000);
-  assertEquals(
-    third.act,
-    "say",
-    "two re-reads of an absent machine and the page still said nothing",
-  );
-  // AND THE WINDOW IS FIVE SECONDS OF WALL CLOCK - the card's "2-3 reads, about 5-6 seconds": the answer read
-  // once and twice again. Read off the constants, so a change to either is a red gate rather than a new
-  // behaviour nobody noticed.
-  assertEquals(page.ABSENT_REREADS, 2);
-  const windowMs = page.ABSENT_REREADS * page.ABSENT_GAP_MS;
+  assertEquals(second.act, "say", "the second answer of an absent machine was not believed");
+  const third = second;
+  // AND THE WINDOW IS ABOUT FIVE SECONDS OF WALL CLOCK, WHICH IS NOT THE SAME AS ITS CONSTANTS ADDED UP: a read is
+  // a dial, and a dial that meets no device takes 2.0s to come back (measured 2026-10-28, in Chrome, from the
+  // browser's own close event). So the window is (reads x the relay's round trip) + its gaps, and THAT is what a
+  // person waits. Read off the constants, so a change to either is a red gate rather than a new behaviour.
+  const RELAY_ANSWER_MS = 2000;
+  assertEquals(page.ABSENT_REREADS, 1, "the window reads " + page.ABSENT_REREADS + " times");
+  assertEquals(page.ABSENT_GAP_MS, 500);
+  const windowMs = page.ABSENT_REREADS * (RELAY_ANSWER_MS + page.ABSENT_GAP_MS);
   assert(
-    windowMs >= 4000 && windowMs <= 7000,
-    "the window is " + windowMs + "ms, not 'about 5-6 seconds'",
+    windowMs >= 2000 && windowMs <= 5000,
+    "the window is " + windowMs + "ms of wall clock, not 'about five seconds'",
   );
   // SAID ONCE. A link that keeps reporting `stopped` behind the sentence must not keep reading, and must not say
   // it again - the second half of the shape 2026-10-18 was.
@@ -588,20 +589,40 @@ Deno.test("client: a machine that comes back inside the window produces NOTHING"
   assertEquals(back.grace.rereads, 0);
   assertEquals(back.grace.since, null);
   assertEquals(back.grace.said, false);
-  // AND `handshaking` IS THE SAME FACT, WHICH IS THE CASE A REAL BROWSER FOUND (dev stack, 2026-10-25): the relay
-  // admits this page's socket before loomd's hello arrives, so a machine that has just come back reports
-  // `handshaking` - and a window that waited for `ready` went on reading and then said the sentence over a
-  // machine that was already there.
-  const admitted = page.absentStep(
-    page.absentStep(page.absentGrace(), ABSENT, 1000).grace,
-    { phase: "handshaking", why: null },
-    2000,
-  );
-  assertEquals(admitted.act, "nothing", "an admitted socket was reported as an absent machine");
-  assertEquals(admitted.grace.since, null);
+  // AND `handshaking` IS NOT THE SAME FACT, WHICH IS WHAT THE LIVE RELAY TAUGHT ON 2026-10-28. It used to be treated
+  // as one - "the relay admitted this page's socket, so a device is attached" - and that is true of a machine that
+  // is on its way back. It is ALSO the phase of every dial before its answer: with no device at all the relay
+  // admits, says `NO_DEVICE_CLOSE` and closes two seconds later, and the page reports `handshaking` in between.
+  // Counting those as recoveries reset the window on every read, and the relay's sentence reached nobody.
+  const admitted = page.absentStep(read(first.grace), { phase: "handshaking", why: null }, 2000);
+  assertEquals(admitted.act, "hold", "an unanswered handshake is being treated as an answer");
+  assertEquals(admitted.grace.rereads, 1, "a held handshake threw the window's count away");
+  assertEquals(admitted.grace.since, first.grace.since, "a held handshake restarted the window");
   const again = page.absentStep(back.grace, ABSENT, 60_000);
   assertEquals(again.act, "again", "a second absence inherited the first one's window");
   assertEquals(again.grace.rereads, 0, "a new window started having already read");
+});
+
+Deno.test("client: the window's timer asks the LINK, not the clock - a held socket is not a read", async () => {
+  const page = await platform();
+  // THE ABSENCE THIS WINDOW WAS LOSING (measured on the live relay, 2026-10-28, device frozen: three closes a
+  // second, no sentence at 105 seconds). The timer used to ask `absentStep` with NO STATUS, so the only way it could
+  // hear that a machine had come back was a status callback that had already given the window back - and every
+  // read it made came back as `handshaking`, which gave it back again. It asks about NOW instead, and the two
+  // answers differ by the one fact the page has: is the relay still holding my socket?
+  const open = page.absentStep(page.absentGrace(), ABSENT, 1000).grace;
+  // HELD: a socket the relay admitted and is still holding a gap later has a device socket on the other side of it.
+  const held = page.absentStep(open, page.heldStatus("handshaking", null), 3500);
+  assertEquals(held.act, "hold", "the timer would read again over a socket the relay is holding");
+  assertEquals(held.grace.rereads, 0, "holding a read counted as a read");
+  // AND `ready` IS STILL THE ONE RECOVERY, which is a frame having crossed.
+  const back = page.absentStep(open, page.heldStatus("ready", null), 3500);
+  assertEquals(back.act, "nothing");
+  assertEquals(back.grace.since, null);
+  // NOT HELD: the relay's answer came back as a close, so the read is owed - and the no-machine answer keeps its
+  // identity across the gap, which is what makes the read count as an answer rather than as a dial.
+  const owed = page.absentStep(open, page.heldStatus("stopped", NO_DEVICE_CLOSE.reason), 3500);
+  assertEquals(owed.act, "again", "the window stopped reading because its own timer said nothing");
 });
 
 Deno.test("client: a window that never gets another answer still ends - the grace cannot run forever", async () => {
