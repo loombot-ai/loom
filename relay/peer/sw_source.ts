@@ -52,22 +52,16 @@
 // own socket in the frame. `location` IS kept, REWRITTEN onto this origin: the machine answers a bare app
 // path with a 301 to `path + "/"` (`loomd/routes.ts`), and `/a/...` is not a path this edge routes at all -
 // so the frame would be sent to the edge's 404 by an answer that is correct on the machine.
+//
+// AND WHAT THIS WORKER IS NOT: THERE IS NO NOTIFICATION IN IT (2026-10-28, card t20261028-172947-31f9). Its
+// `push` listener, the press on the banner and the wake-up ask that named a device and a session are DELETED,
+// together with the relay's `/push/key` and `/push/wake` and the frame the machine sent them. A notification
+// needs a service worker on the origin that SIGNS the push, and the relay is not that origin; a pure push
+// worker at loombot.ai is a separate card. What is left below is the app carrier, which is the one job this
+// worker was load-bearing for.
 
 /** WHERE THE EDGE SERVES THIS FILE FROM: the asset layer, at the origin root, so its scope is `/`. */
 export const SERVICE_WORKER_PATH = "/sw.js";
-
-/**
- * THE WORDS A PERSON READS COME FROM THE MACHINE'S OWN DECISION LAYER (card t20261028-040757-2093), IMPORTED
- * RATHER THAN COPIED: `loomd/notify.ts` `SENTENCES` is the one place the three sentences are written, and
- * interpolating them into the worker below is what makes "the three sentences are unchanged" a fact about a single
- * constant instead of a promise two files keep to each other. The alternative - a table here, pinned by a test -
- * catches the drift AFTER it happens; an import cannot drift at all.
- *
- * It is a safe import for a file whose product is a standalone worker: this module runs at BUILD time, in Deno, and
- * what `loomd/notify.ts` costs is two constants and a type (it has no clock, no socket and no config - see its own
- * header). The bytes that reach a browser are the `JSON.stringify` of two string maps.
- */
-import { NOTIFY_TITLE, SENTENCES } from "../../loomd/notify.ts";
 
 /**
  * THE ADDRESS THIS WORKER ANSWERS FOR, and the two captures are the DEVICE (which this worker must keep, to
@@ -390,169 +384,4 @@ function refused(status, reason) {
   });
 }
 
-// ── THE PUSH, AND THE PRESS ON IT ────────────────────────────────────────────────────────────────────────
-//
-// THE HOSTED PUSH CARRIES NOTHING (cards t20261026-050930-1717 and t20261028-040757-2093), so the identity in the
-// banner is FETCHED rather than delivered. The machine sends the relay one frame naming a SESSION and a STATE; the
-// relay stamps the DEVICE from the socket it arrived on, signs an EMPTY push with the service key, and this worker
-// - which never sees that frame - asks the relay what the wake-up was about. The relay answers
-// \`{device, session, state}\` for the account this browser's own subscription belongs to, and the subscription IS
-// the credential: \`x-loom-push-endpoint\` is the endpoint read off \`registration.pushManager\`, the one secret a
-// service worker holds and the push service's own name for this browser. The account service, which owns the rows,
-// is the party that verifies it.
-//
-// TWO IDS AND A WORD CROSS THAT ASK, AND NO WORDS OF ANYBODY'S. No transcript, no title, no session name, no
-// message text. The SENTENCES below are \`loomd/notify.ts\`'s own table, IMPORTED into this file's source so that
-// there is one copy of them and no way for a redeploy to keep an old one; the device is the name the ACCOUNT
-// already holds for that machine; and the session is shown by its ID, because an id is not somebody's words.
-//
-// WITHOUT THESE TWO HANDLERS THERE IS NO NOTIFICATION AT ALL: a notification the browser invents opens the site's
-// root in a NEW TAB, which has no lease - that is the 'no-credential' page Xiaohu hit on 2026-10-27.
-//
-// NOTHING IS SUPPRESSED (step A of the notification work, 2026-10-28). This worker used to ask whether a VISIBLE
-// page of this origin had reported that it was showing this very session, and stay silent when one had. That check
-// is DELETED, not disabled: a notification fires whether or not a page is open, which is both halves of the test
-// Xiaohu asked for - 'lock the phone and let a turn end' and 'do it again with the page open'. The one suppression
-// he still wants (a page that is already showing THIS session) is STEP B, a separate card, and it returns as a
-// comparison in this handler rather than as a page reporting into a worker that ignores it.
-//
-// ONE NOTIFICATION PER SESSION, REPLACED BY THE NEXT (Xiaohu, 2026-10-28). The tag IS the session, so a second
-// turn in one session REPLACES the banner instead of stacking under it, and two sessions are two banners. Nothing
-// counts and nothing is remembered: \`tag\` plus \`renotify\` is the whole mechanism - the alternative, one banner
-// for everything with '3 turns finished' in it, would need somebody to hold that count AND would hide WHICH
-// session, which is the thing this notification is for. A browser without \`tag\` support stacks them instead,
-// which is a degradation of the layout rather than a failure to tell anybody.
-const SENTENCES = ${JSON.stringify(SENTENCES)};
-const TITLE = ${JSON.stringify(NOTIFY_TITLE)};
-// THE ONE ADDRESS THIS WORKER ASKS, on its own origin, and the header it proves the subscription with. The
-// endpoint is a header rather than a query parameter on purpose: a URL ends up in logs, and this one is a
-// capability - whoever holds it can be pushed to.
-const WAKE_PATH = "/push/wake";
-// THE TAG THAT MEANS "a notification with no identity", which is what an older relay's push or a failed fetch
-// produces - and what this worker showed for every push before it could ask.
-const TAG = "loom";
-
-/** The sentence for one state, or the empty string for a state this worker does not know. */
-function sentenceOf(state) {
-  if (state === "finished") return SENTENCES.finished;
-  if (state === "parked") return SENTENCES.parked;
-  if (state === "asked") return SENTENCES.asked;
-  return "";
-}
-
-/** One session's banners are one tag, and the tag is the only place this worker remembers a session. */
-function tagOf(session) {
-  return session === "" ? TAG : TAG + ":" + session;
-}
-
-/** THIS BROWSER'S OWN PUSH ENDPOINT, which is the whole of the credential the wake-up ask carries. */
-function endpointOf() {
-  const manager = self.registration && self.registration.pushManager;
-  if (!manager || !manager.getSubscription) return Promise.resolve("");
-  return manager.getSubscription().then(function (held) {
-    return held && held.endpoint ? String(held.endpoint) : "";
-  }).catch(function () {
-    return "";
-  });
-}
-
-/**
- * WHAT THIS PUSH WAS ABOUT, or null - and NULL IS NOT AN ERROR. A relay that is down, a deployment that predates
- * this route, a browser that will not hand over its subscription and an older machine's identity-free frame all
- * arrive here, and the answer to every one of them is the fixed sentence this worker showed before it could ask.
- * That is the backward-compatible half of this file: a failed fetch is the OLD BEHAVIOUR, not a failure.
- */
-function woke() {
-  return endpointOf().then(function (endpoint) {
-    if (endpoint === "") return null;
-    // \`self.fetch\` rather than the bare name: in a worker \`self\` IS the global, so this is the same function - and
-    // it is the one seam a test's fake scope can stand in for.
-    const ask = self.fetch || fetch;
-    return ask(WAKE_PATH, {
-      cache: "no-store",
-      headers: { "x-loom-push-endpoint": endpoint },
-    }).then(function (answer) {
-      return answer && answer.ok ? answer.json() : null;
-    }).then(function (body) {
-      if (!body || typeof body.session !== "string" || body.session === "") return null;
-      return {
-        device: typeof body.device === "string" ? body.device : "",
-        state: typeof body.state === "string" ? body.state : "",
-        session: body.session,
-      };
-    }).catch(function () {
-      return null;
-    });
-  }).catch(function () {
-    return null;
-  });
-}
-
-self.addEventListener("push", function (event) {
-  event.waitUntil((async function () {
-    // THE IDENTITY IS FETCHED FIRST because the BANNER is built from it - the device the relay stamped, the session
-    // the machine named, and the sentence \`loomd/notify.ts\` owns for the state it reported. NOTHING IS CONSULTED
-    // BEFORE IT IS SHOWN: no page, no client, no visibility (step A - see "NOTHING IS SUPPRESSED" above).
-    const ask = await woke();
-    if (ask === null) {
-      await self.registration.showNotification(TITLE, {
-        body: SENTENCES.finished,
-        tag: TAG,
-        renotify: true,
-        data: { at: Date.now() },
-      });
-      return;
-    }
-    const sentence = sentenceOf(ask.state) || SENTENCES.finished;
-    await self.registration.showNotification(TITLE, {
-      // \`<device> · <session> — <sentence>\`, which is the line the card asks for. A device the account could not
-      // name is left out rather than spelled as an empty word: the session and the sentence still tell the truth.
-      body: ask.device === ""
-        ? ask.session + " — " + sentence
-        : ask.device + " · " + ask.session + " — " + sentence,
-      tag: tagOf(ask.session),
-      renotify: true,
-      data: { at: Date.now(), session: ask.session },
-    });
-  })());
-});
-
-// THE PRESS GOES TO THE PAGE THAT IS ALREADY OPEN, because that page is the one holding the lease - and it goes
-// as a MESSAGE, not an address. Opening a fresh tab is the case with NO credential at all (measured 2026-10-27: a
-// notification's new tab has no lease and answers 'no-credential'). Only when there is no page at all does this
-// open one, and then it is the ROOT, which is the only address that gets itself a credential.
-self.addEventListener("notificationclick", function (event) {
-  const notification = event.notification;
-  const data = (notification && notification.data) || {};
-  const session = typeof data.session === "string" ? data.session : "";
-  if (notification) notification.close();
-  event.waitUntil((async function () {
-    // A LIST YOU HAVE ACTED ON DOES NOT STAY BEHIND (Xiaohu, 2026-10-28): the press closes THAT SESSION's set -
-    // this banner and any of its siblings - so what is left in the notification centre is what nobody has read.
-    if (session !== "") {
-      // A BROWSER THAT DOES NOT KNOW \`getNotifications\` MUST NOT COST THE TAP ITSELF: this runs BEFORE the page is
-      // focused and told which session to open, so an exception here would be a press that does nothing at all -
-      // the one outcome the card forbids. (Older Web Push implementations omit it; iOS has it from 16.4.)
-      try {
-        const held = await self.registration.getNotifications({ tag: tagOf(session) });
-        for (const one of held) one.close();
-      } catch {
-        // The stale banner stays in the notification centre. The session still opens.
-      }
-    }
-    const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    if (pages.length > 0) {
-      const page = pages[0];
-      try {
-        await page.focus();
-      } catch {
-        // A PAGE THAT WILL NOT COME FORWARD IS STILL A PAGE TO TELL: the message below is what opens the session,
-        // and a browser that refuses the focus has still been asked.
-      }
-      if (session !== "") page.postMessage({ loom: "open-session", session: session });
-      return;
-    }
-    await self.clients.openWindow("/");
-  })());
-});
 `;
