@@ -1,6 +1,39 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 — 2026-10-28
+
+**THE POINTER MOVES OFF 0.3.1, WHOSE BUILD RAN THE REPL WITH `--allow-all`.** That experiment — a compiled
+loom that re-execs itself as the repl child — was measured, refused (a runtime `revoke({path})` against a
+global grant is a silent no-op) and reverted on main (`9254fb5`), so this build spawns a real `deno` scoped
+to the workdir again.
+
+**THIS RELEASE CARRIES NO NOTIFICATIONS AT ALL.** Push was removed from the relay tonight (relay `8400886d`
+and later): `/push/key` and `/push/wake` answer 404 on the live relay, the service worker keeps only its
+app-fetch carriage, and the two push spikes were deleted with a migration (v4). Nothing in this release
+stands in for them; the notification moved to loombot.ai and ships in a later release.
+
+- **The machine answers a repeated send id instead of delivering the message twice.** loomd keeps the last
+  eight ids per session, so the page's retry — the same message under the same id — is answered again and
+  delivered once.
+- **One recovery rule for a lost ack.** A frame that left is re-sent under its own id; a frame that never
+  left is the composer's only copy — and the sentence a person reads says which of the two it is.
+- **A sentence names what the page knows.** "The relay refused this page" is gone: the page's own handshake
+  clock says so in its own words, and a relay refusal's own reason reaches the person instead of a guess.
+- **The relay stops introducing a browser to a device that has gone quiet** — 60 s without a word — and the
+  object answers the device's beat itself, so a quiet healthy machine is not mistaken for a dead one.
+- **The client's dial path has one predicate, one clock and one budget.** Four spellings of "ready"
+  collapsed to one, four stop-and-dial paths to one, two idle timeouts to one.
+- **The shell is a grid: the transcript is the only scroller.** The composer cannot move, and nothing can
+  cover it.
+- **A locked phone comes back to a live link** (resume, then redial).
+- **The settings sheet is its own view** — the mark, the title and one way out; the app strip is not
+  reachable under it.
+- **Push and 1,448 deployed lines of experiment are gone from the relay.** The relay's runtime is ~1,700
+  lines doing four jobs.
+- **The relay cannot be rolled back to a config without migration v4.** Cloudflare refuses it: the code can
+  move in either direction, the config only moves forward.
+- **KNOWN AND NOT FIXED IN THIS RELEASE:** notifications (moved to loombot.ai, a later release), and the
+  presence fan-out on a large account.
 
 - **A download works in a RELAYED page: the bytes come over the app's own channel, in chunks** (card
   `t20261028-010039-c7a2`). Xiaohu pressed Download on a file in the viewer from his PHONE and nothing
