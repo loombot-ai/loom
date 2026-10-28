@@ -409,11 +409,6 @@ async function pushed(scope: ReturnType<typeof worker>): Promise<void> {
   await work;
 }
 
-/** One page telling the worker which session it is showing - the page's half of the same card. */
-function showing(scope: ReturnType<typeof worker>, page: FakePage, session: string): void {
-  scope.handler("message")({ data: { loom: "showing", session }, source: page });
-}
-
 /** ONE PRESS, through the handler the worker registered. */
 async function pressed(
   scope: ReturnType<typeof worker>,
@@ -706,11 +701,16 @@ Deno.test("a POST to anything but the app's data path is left to the network", a
 });
 
 /**
- * ── THE PUSH, AND THE PRESS ON IT (cards t20261026-050930-1717, t20261028-040757-2093 and t20261028-041748-2963) ──
+ * ── THE PUSH, AND THE PRESS ON IT (cards t20261026-050930-1717, t20261028-040757-2093 and t20261028-164342-9c9b) ──
  *
  * THE HOSTED PUSH CARRIES NOTHING, so every question about a banner is a question about a worker that ASKED. These
- * tests run the shipped bytes against a fake registration, a fake `self.fetch` and fake pages, and the four
- * suppression cases are the card's own acceptance list: ONE case is silent and every other one shows.
+ * tests run the shipped bytes (a string the build writes) against a fake registration, a fake self.fetch and fake
+ * pages, and what they pin is the notification's IDENTITY and its SENTENCE.
+ *
+ * AND NOT ONE CASE IN HERE IS SILENT ANY MORE (step A, card t20261028-164342-9c9b). This file used to pin exactly one
+ * silence - a visible page that had reported it was showing that very session - and the four cases around it. That
+ * check is DELETED: a page being open cannot stop a banner, which is the property the owner asked to SEE before step B
+ * puts the one suppression back on its own card.
  */
 
 /** The wake-up the relay would answer, as the worker reads it. */
@@ -753,6 +753,16 @@ Deno.test("all three sentences reach the banner, unchanged, and the three states
   assertEquals(Object.keys(SENTENCES).sort(), ["asked", "finished", "parked"]);
 });
 
+Deno.test("a device the relay could not name is LEFT OUT, rather than spelled as an empty word", async () => {
+  // THE RELAY STAMPS THE DEVICE FROM THE SOCKET, so a row the account service cannot resolve arrives as "". The line
+  // still has to tell the truth: the session and the sentence, with no empty word in front of them.
+  const scope = worker({ wake: wakeAnswer({ device: "", session: "s-3", state: "asked" }) });
+  await pushed(scope);
+  assertEquals(scope.shown.length, 1);
+  assertEquals(scope.shown[0].body, "s-3 — " + SENTENCES.asked);
+  assertEquals(scope.shown[0].tag, "loom:s-3");
+});
+
 Deno.test("a wake-up that cannot be read shows the fixed sentence: the OLD behaviour, not an error", async () => {
   // AN OLDER RELAY, A RELAY THAT IS DOWN, AND A DEPLOYMENT THAT PREDATES THE ROUTE all answer nothing here. What a
   // person sees is what this worker showed for every push before it could ask - one sentence, one tag - which is the
@@ -778,40 +788,35 @@ Deno.test("a wake-up that cannot be read shows the fixed sentence: the OLD behav
   }
 });
 
-Deno.test("the ONE suppressed case: a VISIBLE page that reported THIS session", async () => {
+Deno.test("a VISIBLE page holding THIS very session is told anyway: nothing is suppressed", async () => {
   const scope = worker({
     wake: wakeAnswer({ device: "the laptop", session: "s-1", state: "finished" }),
   });
-  const page = new FakePage("page-a", "top-level", () => carriedAnswer(""));
-  scope.pages.push(page);
-  showing(scope, page, "s-1");
+  // THE OWNER'S OWN SECOND TEST (card t20261028-164342-9c9b): the page is open, visible, and on the very session
+  // the push is about - and the banner appears. Step A exists so that this is what happens; step B flips it back.
+  scope.pages.push(new FakePage("page-a", "top-level", () => carriedAnswer("")));
   await pushed(scope);
-  assertEquals(scope.shown, [], "the person is looking at this very session: nothing to say");
+  assertEquals(scope.shown.length, 1, "an open page looking at this session silenced the banner");
+  assertEquals(scope.shown[0].body, "the laptop · s-1 — " + SENTENCES.finished);
 });
 
-Deno.test("every other case notifies: hidden, another session, no report, and a worker that saw no page", async () => {
-  const cases: { what: string; visibility: string; report?: string }[] = [
-    { what: "a HIDDEN page on the same session", visibility: "hidden", report: "s-1" },
-    { what: "a visible page on ANOTHER session", visibility: "visible", report: "s-9" },
-    { what: "a visible page that never reported", visibility: "visible" },
-  ];
-  for (const one of cases) {
+Deno.test("a hidden page, a visible one, and no page at all are one answer: show it", async () => {
+  for (const visibility of ["visible", "hidden"]) {
     const scope = worker({
       wake: wakeAnswer({ device: "the laptop", session: "s-1", state: "asked" }),
     });
     const page = new FakePage("page-a", "top-level", () => carriedAnswer(""));
-    page.visibilityState = one.visibility;
+    page.visibilityState = visibility;
     scope.pages.push(page);
-    if (one.report !== undefined) showing(scope, page, one.report);
     await pushed(scope);
     assertEquals(
       scope.shown.length,
       1,
-      one.what + " must be told - oversuppressing is the failure the card refuses",
+      "a " + visibility + " page must be told - a page's state is not this worker's question",
     );
     assertEquals(scope.shown[0].body, "the laptop · s-1 — " + SENTENCES.asked);
   }
-  // AND A WORKER THAT CANNOT READ A PAGE AT ALL: `matchAll` answering nothing is the state after a browser has
+  // AND A WORKER THAT CANNOT SEE A PAGE AT ALL: matchAll answering nothing is the state after a browser has
   // dropped every tab, and the answer is the same - show it.
   const scope = worker({
     wake: wakeAnswer({ device: "the laptop", session: "s-1", state: "finished" }),
@@ -820,36 +825,20 @@ Deno.test("every other case notifies: hidden, another session, no report, and a 
   assertEquals(scope.shown.length, 1);
 });
 
-Deno.test("the report is a session id and nothing else, and the worker hears it only from a client", async () => {
+Deno.test("the worker registers NO message handler, so nothing a page says can silence a banner", async () => {
   const scope = worker({
     wake: wakeAnswer({ device: "the laptop", session: "s-1", state: "finished" }),
   });
-  const page = new FakePage("page-a", "top-level", () => carriedAnswer(""));
-  scope.pages.push(page);
-  // NEITHER OF THESE IS A REPORT. Another protocol on the same channel (`carry`) is not one, and neither is a
-  // report from NOBODY - the ids the worker compares are the ids `clients.matchAll` answers with, so a message
-  // without a source could never match a page and must not be allowed to silence one.
-  scope.handler("message")({ data: { loom: "carry", path: "/a/x/app/y/" }, source: page });
-  scope.handler("message")({ data: { loom: "showing", session: "s-1" } });
-  await pushed(scope);
+  scope.pages.push(new FakePage("page-a", "top-level", () => carriedAnswer("")));
+  // NOT EVEN A MESSAGE IN THE EXACT SHAPE THIS WORKER USED TO READ. There is no handler to receive it, nothing is
+  // recorded, and the push that follows shows - which is the whole of step A in one assertion.
   assertEquals(
-    scope.shown.length,
-    1,
-    "an unidentifiable or unrelated message silenced a notification",
+    scope.handlers.has("message"),
+    false,
+    "the worker listens for a page's report again: that is the suppression step A deleted",
   );
-  // AND THE REAL REPORT, WHICH IS TWO FIELDS AND NOTHING ELSE: it is honoured, and it silences the NEXT push about
-  // that session - which is the whole point of the card.
-  showing(scope, page, "s-1");
   await pushed(scope);
-  assertEquals(scope.shown.length, 1, "the report did not reach the decision");
-  // A PAGE SHOWING NOTHING SAYS SO WITH THE EMPTY STRING, and that ends the suppression again.
-  showing(scope, page, "");
-  await pushed(scope);
-  assertEquals(
-    scope.shown.length,
-    2,
-    "a page that stopped showing that session keeps silencing it",
-  );
+  assertEquals(scope.shown.length, 1);
 });
 
 Deno.test("the press opens THAT session in the page that is already open - and closes its banners", async () => {
