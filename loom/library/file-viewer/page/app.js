@@ -1177,13 +1177,19 @@ function drawListing(d) {
 /** THE TEXT KINDS, `code` and `markdown`: one branch, because the frame is one shape. What separates them is
     WHICH BOX SHOWS THE TEXT — and that is what decides where the editor may be created (`editor`). */
 async function drawText(d, gen) {
+  // **THE BODY IS PAINTED BEFORE THE MODULE IS LOADED** (Xiaohu, 2026-10-28: refreshing with the app open
+  // showed the boot sentence for under a second, then the file - the header and crumb were already drawn,
+  // and the body was waiting on the CodeMirror import). A markdown's HTML comes from the SERVER and needs
+  // no module, so it goes up first; the import then only colours the fences. A code file has no early
+  // paint: its body IS the editor.
+  if (d.kind === "markdown") {
+    view.className = "md";
+    view.innerHTML = d.html;
+  }
   const c = await ensureCode();
   // A NEWER FRAME TOOK THE SCREEN WHILE THE IMPORT RAN: this paint is history and does not get to finish.
   if (gen !== paintGen) return;
   if (d.kind === "markdown") {
-    // Rendered by the SERVER, where every byte of the file was escaped; fences coloured here.
-    view.className = "md";
-    view.innerHTML = d.html;
     c.highlightFences(view);
   } else {
     const e = await editor();
@@ -2004,7 +2010,7 @@ function fail(what, e) {
  * **A DRAW THAT DIED MUST NOT LEAVE THE BOOT LINE UNDER A DRAWN HEADER** (card t20261028-033140-b374; Xiaohu:
  * "Nothing shown yet — ask loom to show you a file or a folder" appearing WITH the file's title and crumb
  * drawn above it). \`draw\` puts the title, the crumb and \`paint()\` on screen BEFORE its first await, and that
- * await is \`drawText\`'s \`ensureCode()\` = \`import("./code.js")\` — so a module that never arrives leaves
+ * await is \`drawText\`'s \`ensureCode()\` = the dynamic import of \`./code.js\` — so a module that never arrives leaves
  * index.html's boot sentence in \`#view\` while the header names the file. Measured in a real Chrome, a
  * markdown frame with code.js answering 502: title "CHANGELOG.md", crumb "loom", \`#view\` still the boot
  * sentence, and the browser's own "Failed to fetch dynamically imported module … code.js" only in \`#status\`.
