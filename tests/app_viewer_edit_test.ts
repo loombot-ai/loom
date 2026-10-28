@@ -2209,7 +2209,7 @@ Deno.test("viewer page: a change that lands mid-edit is KEPT and announced, and 
   // THE BUFFER IS STILL HERE, in edit mode, and the page is still on the file that was open.
   assertEquals(
     [p.mode(), p.ed.text, p.el("path").textContent],
-    ["edit", "mine\n", "src/a.ts"],
+    ["edit", "mine\n", "src"],
     "a change was drawn over unsaved work",
   );
   assertStringIncludes(p.el("status").textContent, "a change is waiting from the viewer");
@@ -2227,7 +2227,7 @@ Deno.test("viewer page: a change that lands mid-edit is KEPT and announced, and 
   await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
   assertEquals(
     [p.mode(), p.el("path").textContent, p.ed.text],
-    ["view", "src/b.ts", "let b = 2;\n"],
+    ["view", "src", "let b = 2;\n"],
     "the waiting file did not open when the buffer was resolved",
   );
 });
@@ -2251,7 +2251,7 @@ Deno.test("viewer page: Ctrl-S does not open the waiting file — the page says 
   await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
   assertEquals(
     [p.mode(), p.el("path").textContent, p.ed.text],
-    ["edit", "src/a.ts", "mine\n"],
+    ["edit", "src", "mine\n"],
     "a save that stays in edit mode opened the agent's file",
   );
   // AND THE SAVE'S OWN SENTENCE REPEATS WHAT IS WAITING, because it replaced the notice that said it.
@@ -2263,7 +2263,7 @@ Deno.test("viewer page: Ctrl-S does not open the waiting file — the page says 
   await p.click("cancel");
   assertEquals(
     [p.mode(), p.el("path").textContent, p.ed.text],
-    ["view", "src/b.ts", "let b = 2;\n"],
+    ["view", "src", "let b = 2;\n"],
     "leaving edit mode did not open the waiting file",
   );
 });
@@ -2292,7 +2292,7 @@ Deno.test("viewer page: a change that names the SAME file still waits for the bu
   await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
   // NOTHING WAS WAITING TO BE *APPLIED* — the app still has this file — and the page, now clean, shows what
   // the app has: the same file, with the text another page wrote.
-  assertEquals([p.mode(), p.el("path").textContent, p.ed.text], ["view", "src/a.ts", "theirs\n"]);
+  assertEquals([p.mode(), p.el("path").textContent, p.ed.text], ["view", "src", "theirs\n"]);
 });
 
 Deno.test("viewer page: a draft left by a closed panel is OFFERED back, on the base it was made on", async () => {
@@ -2627,7 +2627,7 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
   assertEquals(asked.href, "b.md", "the href travels as it was drawn");
   assertEquals(p.sent.filter((f) => f.event === "open").length, 1);
   assertEquals(p.location.href, where, "a click on a link is not a navigation");
-  assertEquals(p.el("path").textContent, "docs/b.md", "and the linked file is on the page");
+  assertEquals(p.el("path").textContent, "docs", "and the linked file is on the page");
   assertStringIncludes(p.el("status").textContent, "opened from a link");
 
   // A URL IS NOT A FILE: the page still ASKS (it decides nothing about what a url is), and the answer that
@@ -2797,7 +2797,7 @@ function anchorFrom(html: string, text: string): El {
 Deno.test("viewer page: an app that stops answering is RETRIED, so a re-registered app never leaves a gray panel", async () => {
   const p = await runPage();
   await p.up(TS);
-  assertEquals([p.body.classes.has("dead"), p.el("path").textContent], [false, "src/a.ts"]);
+  assertEquals([p.body.classes.has("dead"), p.el("path").textContent], [false, "src"]);
   p.drop("no player is connected to this app");
   await p.changed();
   assertEquals(
@@ -2830,7 +2830,7 @@ Deno.test("viewer page: an app that stops answering is RETRIED, so a re-register
   );
   assertEquals(
     p.el("path").textContent,
-    "src/a.ts",
+    "src",
     "and the file it never threw away is on screen",
   );
   assertEquals(p.pending(), [], "and nothing is waiting to try again");
@@ -2857,7 +2857,7 @@ Deno.test("viewer page: a 503 is NOT ANSWERING — said, retried, and the file i
   assertStringIncludes(p.el("status").textContent, "no player is connected to this app");
   assertEquals(p.body.classes.has("dead"), true, "a channel that is not answering grays the page");
   assertEquals(p.pending(), [1000], "a 503 is a channel to retry, so a retry is waiting");
-  assertEquals(p.el("path").textContent, "src/a.ts", "and the file is not lost with the channel");
+  assertEquals(p.el("path").textContent, "src", "and the file is not lost with the channel");
 });
 
 Deno.test("viewer page: a 404 is the app being OVER — said, not retried, and no longer for ever", async () => {
@@ -2885,7 +2885,7 @@ Deno.test("viewer page: a 404 is the app being OVER — said, not retried, and n
     "ONE re-read is the whole of the revival",
   );
   assertEquals(p.body.classes.has("dead"), false, "the answer un-overs the page");
-  assertEquals(p.el("path").textContent, "src/a.ts", "and what the app has is drawn");
+  assertEquals(p.el("path").textContent, "src", "and what the app has is drawn");
   assertEquals(p.pending(), [], "and no retry is left behind");
 });
 
@@ -2989,7 +2989,7 @@ Deno.test("viewer page: the revival of an app the page is over on WAITS for the 
   await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
   assertEquals(
     [p.mode(), p.el("path").textContent],
-    ["view", "src/b.ts"],
+    ["view", "src"],
     "the waiting change opened",
   );
   assertEquals(p.body.classes.has("dead"), false, "and the page is not over any more");
@@ -3133,7 +3133,7 @@ Deno.test("viewer page: click-through — a file row SHOWS, the crumb goes up, a
   });
   await p.clickOn(rowOf(p, "/w/src/a.ts"));
   assertEquals(p.lastSent("open_path")!.path, "/w/src/a.ts");
-  assertEquals([p.el("path").textContent, p.mode()], ["src/a.ts", "view"], "and the file is drawn");
+  assertEquals([p.el("path").textContent, p.mode()], ["src", "view"], "and the file is drawn");
   // BACK UP BY THE CRUMB, one click: the answer is the listing the folder is.
   await p.answers({ action: "show", data: listingOf("/w/src", "src", LISTING_ENTRIES) });
   await p.click("crumb");
@@ -3372,7 +3372,7 @@ Deno.test("viewer page: a reload paints the last read BEFORE any answer, and say
   assertEquals(again.asked().length, 1, "the page still asks, and no answer has arrived");
   assertEquals(again.ed.text, TS.text, "mutant: a page that paints EMPTY first");
   assertEquals(again.el("title").textContent, "a.ts");
-  assertEquals(again.el("path").textContent, TS.display);
+  assertEquals(again.el("path").textContent, "src", "the FOLDER part only - the title is the name");
   const status = again.el("status").textContent;
   assertStringIncludes(status, "the last read", "a page drawing an old file in silence would be");
   assertStringIncludes(status, "reading the file again", "claiming a freshness it has not got");
@@ -3509,7 +3509,7 @@ Deno.test("viewer page: a read past the ceiling keeps the PATH and the FACTS, an
   const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
   assertEquals(again.ed.loads, 0, "no bytes, no editor");
   assertEquals(again.el("title").textContent, "a.ts");
-  assertEquals(again.el("path").textContent, big.display);
+  assertEquals(again.el("path").textContent, "src", "the folder part only");
   assertStringIncludes(again.el("facts").textContent, "2052");
   assertStringIncludes(again.el("view").textContent, "too big to keep");
   assertStringIncludes(again.el("status").textContent, "the last read");

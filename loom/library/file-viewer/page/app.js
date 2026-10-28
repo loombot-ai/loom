@@ -41,9 +41,12 @@ const el = (id) => document.getElementById(id);
  * is a location, not a repetition), and CSS keeps an empty span from taking a row.
  */
 const whereOf = (display) => {
+  // WHERE IT IS, NEVER ITS NAME: the title is the file's own name, so a path that ENDS in that name
+  // repeats it (Xiaohu, 2026-10-27: '.loom/root-listing.md' beside the title 'root-listing.md'). The
+  // folder is the part the title cannot say: '.loom/root-listing.md' -> '.loom', 'a.ts' -> ''.
   const s = String(display ?? "");
-  const name = s.slice(s.lastIndexOf("/") + 1);
-  return s === name ? "" : s;
+  const at = s.lastIndexOf("/");
+  return at < 0 ? "" : s.slice(0, at);
 };
 const view = el("view"), pdf = el("pdf"), img = el("img"), notice = el("notice"), hint = el("hint");
 const body = document.body;
