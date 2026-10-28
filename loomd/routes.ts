@@ -982,19 +982,11 @@ export function serveRegistry(
    * did not get a push has no way to say so; the log is the only place the attempt exists.
    */
   const notifyTick = (now: number): void => {
-    /**
-     * THE HOSTED PATH, AND THE SELF-HOSTED ONE ARE THE SAME DECISION (card t20261026-050930-1717).
-     *
-     * The decider runs when this machine can SIGN (its own VAPID key, the self-hosted path, untouched) OR when it
-     * is ON A RELAY and cannot sign - the hosted path, where the signing key belongs to the SERVICE and this
-     * machine's whole half is one content-free frame. Both shapes decide identically, because the decision layer
-     * is the same file and this branch is below it.
-     *
-     * A RELAYED MACHINE WITH NO KEY IS NOT A MACHINE THAT CANNOT NOTIFY, which is what this used to answer by
-     * returning here: it is a machine whose notifications are the relay's to sign.
-     */
-    const hosted = !pushStore.enabled && relay.isOn();
-    if (!pushStore.enabled && !hosted) return;
+    // THE HOSTED PATH IS A NO-OP, AND THAT IS THE WHOLE OF IT (2026-10-28, card t20261028-172947-31f9): the
+    // relay no longer takes a notification at all - `/push/key`, `/push/wake` and the frame this machine sent
+    // them are gone - so a machine with no key of its own has nothing to send, and this tick says so by doing
+    // nothing, instead of the console.error line it used to print on EVERY turn end (`relay.notify`).
+    if (!pushStore.enabled) return;
     const due: Decision[] = [];
     for (const [id, sess] of registry.sessions) {
       const agent = sess.agent;
@@ -1012,19 +1004,6 @@ export function serveRegistry(
       if (!registry.sessions.has(id)) notifyDecider.forget(id);
     }
     for (const d of due) {
-      if (hosted) {
-        // *** ONE FRAME, AND NOTHING BESIDE IT (cards t20261026-050930-1717 and t20261028-040757-2093). *** The
-        // frame names the session and the state and stops there: the service worker applies the sentence from this
-        // file's own table (`SENTENCES`), the relay stamps the DEVICE from the socket the frame arrived on, and the
-        // service's key signs. THE SESSION'S NAME AND THE MACHINE'S NAME DO NOT LEAVE - the format this file would
-        // have applied is not applied, because on this path the sender does not format.
-        // `!== true` RATHER THAN `=== false`: a box with no `notify` at all is a server whose notifications cannot
-        // leave, and the log should say so for the same reason it says it for a link that is down.
-        if (relay.notify?.(d) !== true) {
-          console.error("[loomd] notify: the relay link could not be asked for a notification");
-        }
-        continue;
-      }
       // THE SELF-HOSTED PATH, AND IT IS UNTOUCHED: this machine's own key signs, and the payload carries the
       // format below. `enabled` is exactly "there is a key", so the `!` is the branch's own guard.
       const vapid = pushStore.config.vapid!;
