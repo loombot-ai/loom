@@ -396,6 +396,9 @@ function foldApp() {
   // an app that has gone from the strip, and on a phone the log was on screen the whole time.
   var wasShowing = appShowing();
   document.body.dataset.app = "off";
+  // A FOLD IS REMEMBERED AS FOLDED: the app stays selected and mounted, and a reload must not put it back
+  // on screen (Xiaohu, 2026-10-27: a refresh always brought the app back).
+  saveOpenApps(false);
   // THE COMPOSER WAS OFF SCREEN ON A PHONE AND IS BACK: the guards above stop a measurement of nothing from
   // being WRITTEN while the panel is up, and this is what recomputes the two numbers that depend on the bar
   // — before the scroll below, which uses scrollHeight and would otherwise scroll to a height that is about
@@ -640,13 +643,20 @@ function showFrameRefusal(e, rec) {
 // The frame pool is memory -- a refresh cleared it and the app had to be opened again from Apps.
 // The list is the app NAMES still open plus the one on screen; a name that is no longer registered
 // is skipped on restore, so a dead app cannot resurrect a tab.
-function saveOpenApps() {
+function saveOpenApps(shown) {
+  var onScreen = typeof shown === "boolean" ? shown : appShowing();
   try {
     var apps = [];
     framePool.forEach(function (r) {
       if (r.session === HERE) apps.push(r.name);
     });
-    sessionStorage.setItem("loom.apps." + HERE, JSON.stringify({ apps: apps, opened: openedApp }));
+    // **A FOLDED PANEL RESTORES FOLDED** (Xiaohu, 2026-10-27: a refresh always brought the app back on
+    // screen). `openedApp` is which APP is selected, and it survives a fold - the person hid the panel,
+    // they did not close the app - so the saved "on screen" is what appShowing() says, not openedApp.
+    sessionStorage.setItem(
+      "loom.apps." + HERE,
+      JSON.stringify({ apps: apps, opened: onScreen ? openedApp : null }),
+    );
   } catch { /* a full store costs the restore, never the panel */ }
 }
 function savedOpenApps() {
@@ -664,6 +674,7 @@ function restoreOpenApps(apps) {
   for (var j = 0; j < saved.apps.length; j++) {
     if (live[saved.apps[j]]) openApp(saved.apps[j]);
   }
+  // A FOLD STAYS FOLDED: the apps are mounted, and only a saved `opened` is put on screen.
   if (saved.opened && live[saved.opened]) openApp(saved.opened);
 }
 
@@ -716,7 +727,7 @@ function openApp(id) {
   }
   touchFrame(key);
   showFrame(rec);
-  saveOpenApps();
+  saveOpenApps(true);
   // WHERE THE READER IS, TAKEN BEFORE THE LOG GOES BEHIND THE PANEL: on a phone this is the last moment
   // at which the log has a scroll position at all. foldApp is the other end of it.
   logHideRemember();

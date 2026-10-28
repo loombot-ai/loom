@@ -130,8 +130,8 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   // are where the folding and the reloading are measured).
   assertEquals(
     store.get("loom.apps.x"),
-    JSON.stringify({ apps: ["tally"], opened: "tally" }),
-    "a fold keeps the open app on the record, so a reload comes back to it",
+    JSON.stringify({ apps: ["tally"], opened: null }),
+    "a fold is remembered AS FOLDED: the app stays mounted, and a reload does not put it back on screen",
   );
 
   // AFTER X, THE TAB OPENS IT.
