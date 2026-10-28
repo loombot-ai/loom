@@ -547,8 +547,25 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
     // **A FILE THAT CANNOT BE RENDERED IS A FRAME LIKE ANY OTHER** (card t20261028-002834-882a): the
     // sentence, and the URL the same read is served at as an attachment. This is the whole of what the
     // page needs to offer a Download instead of a refusal.
-    ...(cur.download
-      ? { downloadable: true, note: DOWNLOAD_SENTENCE, download: cur.download }
+    // **EVERY FILE OFFERS THE DOWNLOAD** (2026-10-27): a rendered PDF or markdown is still worth saving,
+    // so the action is not a consolation prize for the undisplayable — it is on every file frame. The
+    // sentence stays the download frame's own (a file that cannot be rendered says so).
+    ...(cur.abs && cur.kind !== "listing" && cur.kind !== "empty"
+      ? {
+        downloadable: true,
+        ...(cur.download ? { note: DOWNLOAD_SENTENCE } : {}),
+        download: cur.download ?? download.offer(
+          cur.abs,
+          cur.abs.slice(cur.abs.lastIndexOf("/") + 1),
+          (() => {
+            try {
+              return Deno.statSync(cur.abs).size;
+            } catch {
+              return 0;
+            }
+          })(),
+        ),
+      }
       : {}),
     // THE CRUMB TRAVELS WITH WHAT IS ON SHOW (cards t20261027-025619-fb7e and t20261028-002834-882a):
     // the chain from the root to the folder the file sits in, folder NAMES, root first — never the file's

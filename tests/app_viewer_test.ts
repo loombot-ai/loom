@@ -468,7 +468,8 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
       );
       assertEquals(cur.text, HELLO_MD, "the SOURCE travels too: it is what Edit opens");
       assertEquals([cur.editable, cur.noEdit], [true, ""], "a text file is editable by default");
-      assertEquals(cur.downloadable, undefined, "a 200-byte document is RENDERED, not downloaded");
+      assertEquals(cur.downloadable, true, "a rendered document still offers the download (every file does)");
+      assert(cur.download && typeof cur.download.url === "string", "and the URL is minted for it too");
       const html = cur.html ?? "";
       // THE FILE ACTUALLY APPEARS, as markup and not as a fenced blob of source: a real h1, a real list,
       // a real table — and the fence as ESCAPED TEXT tagged with its language, for the page's CodeMirror
