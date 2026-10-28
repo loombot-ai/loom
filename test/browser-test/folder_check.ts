@@ -17,10 +17,10 @@
 //   6    THE STACK: a kept FILE read repaints while a FOLDER show lands mid-import (a delayed code.js makes
 //        that deterministic) -> EXACTLY ONE kind's chrome. And the reverse direction (kept listing, file
 //        show) too.
-//   7    The other kinds' chrome is gone after a transition: the PDF's hint/pdf, the code file's editor,
-//        and an EMPTY show clearing facts/noEdit/crumb/listing. AND THE DOWNLOAD: a file this viewer cannot
-//        render draws the server's sentence and nothing else, the menu OFFERS Download for it and not for a
-//        file that renders, and a real press ASKS ITS OWN `__event` FOR THE CHUNKS and saves the bytes —
+//   7    The other kinds' chrome is gone after a transition: the PDF's hint/pdf, the code file's editor
+//        (and A MARKDOWN'S IS NOT THERE AT ALL until Edit — card t20261028-022447-aa96),//        and an EMPTY show clearing facts/noEdit/crumb/listing. AND THE DOWNLOAD: a file this viewer cannot
+//        render draws the server's sentence and nothing else, the menu OFFERS Download for that frame, and
+//        a real press ASKS ITS OWN `__event` FOR THE CHUNKS and saves the bytes —
 //        a real Chrome download in the panel's own sandbox (which grants allow-downloads: measured, see
 //        client/conversation.js), and the saved file read back off disk (card t20261028-010039-c7a2).
 //   8    CLOSE WORKS WITH THE CHANNEL DOWN, for BOTH apps, through the one shared verb: the page posts
@@ -112,9 +112,37 @@ const fileFrame = {
   text: "# Changelog\n\n" + tall,
   html: "<h1>Changelog</h1>" + tall,
   hash: "h-md",
+  // **THE SERVER PUTS THIS ON EVERY FILE FRAME** (viewer_mcp `showFrame`), so the rig's frames carry
+  // it too: without it a page that dispatched on this flag instead of on `kind` would look correct
+  // here (mutant M5, card t20261028-022447-aa96).
+  downloadable: true,
   bytes: 8700,
   lines: 126,
   editable: false,
+  noEdit: "",
+  truncated: null,
+  line: null,
+  by: "agent",
+  crumbs: crumbs(),
+};
+/**
+ * AN EDITABLE MARKDOWN FILE, and it exists for ONE rule (card t20261028-022447-aa96): a markdown file's
+ * view mode is the server's RENDERING, so the read-only paint must create NO editor at all — the editor
+ * comes into being on the press that makes its box visible. `fileFrame` above is `editable: false`, so it
+ * has no Edit row to press.
+ */
+const mdFrame = {
+  kind: "markdown",
+  path: ROOT + "/notes.md",
+  display: "notes.md",
+  version: 1,
+  text: "# Notes\n\n- one\n- two\n",
+  html: "<h1>Notes</h1>\n<ul><li>one</li><li>two</li></ul>",
+  hash: "h-md2",
+  downloadable: true,
+  bytes: 24,
+  lines: 5,
+  editable: true,
   noEdit: "",
   truncated: null,
   line: null,
@@ -128,6 +156,7 @@ const codeFrame = {
   version: 1,
   text: "export const x = 1;\n".repeat(20),
   hash: "h-js",
+  downloadable: true,
   bytes: 41000,
   lines: 20,
   editable: true,
@@ -143,6 +172,7 @@ const pdfFrame = {
   display: "a.pdf",
   version: 1,
   asset: "a.pdf",
+  downloadable: true,
   mime: "application/pdf",
   bytes: 12000,
   lines: 0,
@@ -203,6 +233,7 @@ const noEditFrame = {
   version: 1,
   text: "binary-ish",
   hash: "h-bin",
+  downloadable: true,
   bytes: 10,
   lines: 1,
   editable: false,
@@ -234,6 +265,7 @@ const byPath: Record<string, unknown> = {
   [ROOT + "/a.pdf"]: pdfFrame,
   [ROOT + "/b.txt"]: downloadFrame,
   [ROOT + "/c.md"]: noEditFrame,
+  [ROOT + "/notes.md"]: mdFrame,
 };
 const boardFrame = {
   records: [],
@@ -990,6 +1022,49 @@ try {
     (k6.noedit as string).includes("not UTF-8 text"),
     k6.noedit,
   );
+  // ── **THE EDITOR IS CREATED WHERE ITS BOX IS VISIBLE** (card t20261028-022447-aa96). A markdown file's
+  // view mode is the server's rendering, so its read-only paint creates NO editor at all — the page's own
+  // probe says `text: null` — and the press that makes the box visible is where one comes into being, with
+  // the file's text in it. That is the state a phone never reached: CodeMirror measured in the hidden box
+  // left a blank editor, and nothing on the page could tell, so the page must not measure it there.
+  //
+  // A FRESH PAGE with the store cleared first, because "created no editor" is a fact about a page that had
+  // none: a kept read (from the code file two cells up) would paint one before this frame landed, and the
+  // claim would then be about the order two frames arrived in rather than about this paint.
+  current = mdFrame;
+  await evaluate(kinds, "localStorage.clear()");
+  await navigate(kinds, panelUrl("viewer"));
+  await until(kinds, `${D}.querySelectorAll("#view h1").length === 1`, { timeoutMs: 8000 });
+  const m1 = await evaluate<Record<string, unknown>>(kinds, stateOf(D));
+  const m1text = await evaluate<string | null>(
+    kinds,
+    "(() => { try { return " + D +
+      ".defaultView.loomViewer.state().text; } catch (x) { return 'the page has no probe'; } })()",
+  );
+  check("7j. a markdown view is the RENDERING, and the read-only paint made NO editor", {
+    viewShown: m1.viewShown,
+    viewLen: (m1.viewLen as number) > 0,
+    editorShown: m1.editorShown,
+    text: m1text,
+  }, { viewShown: true, viewLen: true, editorShown: false, text: null });
+  await pressMenuRow(kinds, "edit", D);
+  await until(
+    kinds,
+    "(() => { try { const s = " + D +
+      ".defaultView.loomViewer.state(); return s.mode === 'edit' && typeof s.text === 'string'; } catch (x) { return false; } })()",
+    { timeoutMs: 5000 },
+  ).catch(() => {});
+  const m2 = await evaluate<Record<string, unknown>>(kinds, stateOf(D));
+  const m2text = await evaluate<string | null>(
+    kinds,
+    "(() => { try { return " + D +
+      ".defaultView.loomViewer.state().text; } catch (x) { return 'the page has no probe'; } })()",
+  );
+  check("7k. Edit shows the TEXT of a markdown file, in the editor it just created", {
+    text: m2text,
+    editorShown: m2.editorShown,
+    cm: (m2.bodyClass as string).includes("cm"),
+  }, { text: mdFrame.text, editorShown: true, cm: true });
   current = emptyFrame;
   await evaluate(
     kinds,

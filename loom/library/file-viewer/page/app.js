@@ -354,18 +354,14 @@ function paintStale(kept) {
   resetPaint();
   keptNow = kept;
   keptOnScreen = true;
-  const name = kept.display.slice(kept.display.lastIndexOf("/") + 1);
-  el("title").textContent = name;
-  // THE HEADER SAYS WHICH FILE, THE CRUMB SAYS WHERE IT IS (Xiaohu, 2026-10-27): with a chain below,
-  // a folder name up here is the same fact twice - so the label is only what the crumb cannot say, which
-  // is nothing when there is a chain.
-  el("path").textContent = (kept.crumbs && kept.crumbs.length) ? "" : whereOf(kept.display);
-  el("path").title = kept.path;
+  // THE HEADER IS `header`'s — a stale record carries the same two fields a frame does, so this path no
+  // longer writes `#title` and `#path` a second time (card t20261028-022447-aa96).
+  header(kept);
+  skin();
   el("facts").textContent = kept.facts || "";
   el("noedit").textContent = kept.noEdit || "";
   el("refresh").disabled = true;
   el("edit").disabled = true;
-  document.title = APP + " • " + name;
   view.className = "empty";
   view.textContent = kept.display +
     " is what was on show — its bytes were too big to keep across this reload, so it is being read again.";
@@ -379,9 +375,22 @@ function loadCode() {
 }
 let code = null;
 let ed = null;
+/** THE MODULE, for a text file this page DRAWS: a markdown's fences and any file's language name. Loading it
+    is not the same as building the editor, which is the next function's whole point. */
+async function ensureCode() {
+  if (!code) code = await loadCode();
+  return code;
+}
+/**
+ * **THE EDITOR IS CREATED ONLY WHERE ITS BOX IS VISIBLE** (card t20261028-022447-aa96): CodeMirror measures
+ * the element it is given, and a box the page is hiding (`body:not(.cm) #editor`, index.html) measures
+ * nothing — the blank editor a phone showed on iOS. Both callers put the box on screen FIRST: `drawText`
+ * for a code file, whose view mode IS the editor, and `enterEdit` for everything else. A markdown file's
+ * view mode is the server's rendering, so its editor does not exist until somebody presses Edit.
+ */
 async function editor() {
   if (ed) return ed;
-  code = await loadCode();
+  await ensureCode();
   ed = code.createEditor(el("editor"), { changed, save: () => save(false, false) });
   return ed;
 }
@@ -1007,27 +1016,22 @@ function handle(action, data) {
 
 // ── the one clearing place every draw path begins at ────────────────────────────────────────────────
 //
-// **A DRAW ERASES EVERY KIND'S CHROME FIRST, THEN PAINTS ITS OWN** (card t20261027-025619-fb7e). The page
-// draws two kinds — a file and a folder — and each kind's chrome is invisible on the other kind's screen:
-// the facts row, the crumb, the editor, the listing box, the pdf/image, the hint, the notice band, and the
-// download view's sentence.
-// So there is ONE reset, at the top of every draw path (`draw` for all frames, `paintStale` for the
-// too-big-to-keep record), and no path can leave the previous kind's sentence under its own. The phone
-// that proved it: a kept FILE read resumed after a FOLDER show had landed, and the file's facts sat under
-// the listing.
-//
-// THE RESET IS NOT A PAINT: the title/path (every kind's), `#status` (the CHANNEL's sentence, no draw's)
-// and `#view`'s content (hidden by `setMode` whenever a kind does not own it) are left alone.
+// **A DRAW ERASES EVERY KIND'S CHROME FIRST, THEN PAINTS ITS OWN** (card t20261027-025619-fb7e): the phone
+// that proved it stacked a file's facts under a folder's listing. The four branches below then write only
+// their own, so NO ELEMENT HAS TWO WRITERS (card t20261028-022447-aa96). NOT HERE, because none of it is a
+// kind's chrome: `#title`/`#path` (`header`), `#status` (the channel's), the body's classes (`skin`), and
+// `#view`'s display (`setMode`).
 /** The generation of the paint in flight — a draw that awaits must not finish after a newer one. */
 let paintGen = 0;
 
 function resetPaint() {
   el("facts").textContent = "";
   el("noedit").textContent = "";
-  clearCrumb();
+  // NO CRUMB: no segments, and the band takes no pixel.
+  el("crumb").textContent = "";
+  el("crumb").classList.remove("on");
   el("list").classList.remove("on");
   el("list").textContent = "";
-  body.classList.remove("cm", "pdf");
   // about:blank rather than removing the attribute: dropping an <iframe>'s src does not navigate it, so
   // the old PDF would stay loaded behind a display:none element.
   pdf.setAttribute("src", "about:blank");
@@ -1037,13 +1041,6 @@ function resetPaint() {
   notice.textContent = "";
   notice.classList.remove("on");
   hideBar();
-}
-
-/** NO CRUMB: no segments, and the band takes no pixel. Used by the reset and by a frame with no chain. */
-function clearCrumb() {
-  const box = el("crumb");
-  box.textContent = "";
-  box.classList.remove("on");
 }
 
 /**
@@ -1126,10 +1123,33 @@ function listRow(n) {
   return li;
 }
 
-/** THE LISTING VIEW, from a `show` frame whose kind is "listing": the folder named where the file's path
-    would be, the rows, and the server's own sentences — a refused walk's (`note`), a capped one's
-    (`moreNote`) — where the rest of the entries would have been. Rebuilt whole, like the file view is:
-    what is on screen is what the frame carried, nothing older. */
+// ── THE FOUR WAYS A FRAME IS DRAWN: ONE WRITER PER THING ON THE PAGE (card t20261028-022447-aa96) ───
+//
+// `draw` writes the FRAME's chrome — the crumb, the header, the menu — and hands the frame to the ONE
+// branch that owns the rest of the screen:
+//
+//     kind                branch          what it owns
+//     listing             drawListing     #list, #facts
+//     code / markdown     drawText        #view, the editor, #facts
+//     pdf / image         drawUrl         #pdf or #img, #hint
+//     download            drawDownload    #notice, #facts
+//
+// THE TABLE KEYS ON `kind` ALONE. `downloadable` and `download` are DATA on a frame — every file frame
+// carries `downloadable: true`, so it separates no two kinds, and `download` is what `paintMenu` enables a
+// row from — never a dispatch. The branches own DISJOINT elements, so no element has two writers and a fix
+// at one site cannot be quietly undone by a later one, which is what the `#path` with two writers did.
+const BRANCH = {
+  listing: drawListing,
+  code: drawText,
+  markdown: drawText,
+  pdf: drawUrl,
+  image: drawUrl,
+  download: drawDownload,
+};
+
+/** THE LISTING VIEW: the folder where the file's path would be, the rows, and the server's own sentences —
+    a refused walk's (`note`), a capped one's (`moreNote`) — where the rest of the entries would be.
+    Rebuilt whole, like the file view is: what is on screen is what the frame carried, nothing older. */
 function drawListing(d) {
   const box = el("list");
   box.textContent = "";
@@ -1150,148 +1170,91 @@ function drawListing(d) {
     p.textContent = said.join(" ");
     box.appendChild(p);
   }
-  el("facts").textContent = factsOf(
-    (d.entries || []).length === 1 ? "1 entry" : (d.entries || []).length + " entries",
-  );
-  el("noedit").textContent = d.noEdit || "";
-  body.classList.remove("cm");
-  savedText = null;
-  setMode("view");
-  dirty = false;
-  paint();
+  const n = (d.entries || []).length;
+  el("facts").textContent = factsOf(n === 1 ? "1 entry" : n + " entries");
 }
+
+/** THE TEXT KINDS, `code` and `markdown`: one branch, because the frame is one shape. What separates them is
+    WHICH BOX SHOWS THE TEXT — and that is what decides where the editor may be created (`editor`). */
+async function drawText(d, gen) {
+  const c = await ensureCode();
+  // A NEWER FRAME TOOK THE SCREEN WHILE THE IMPORT RAN: this paint is history and does not get to finish.
+  if (gen !== paintGen) return;
+  if (d.kind === "markdown") {
+    // Rendered by the SERVER, where every byte of the file was escaped; fences coloured here.
+    view.className = "md";
+    view.innerHTML = d.html;
+    c.highlightFences(view);
+  } else {
+    const e = await editor();
+    if (gen !== paintGen) return;
+    e.load(d.path, d.text);
+    if (d.line) e.goto(d.line);
+  }
+  el("facts").textContent = factsOf(c.langName(d.path), kib(d.bytes), d.lines + " lines");
+  savedText = d.text;
+  if (d.editable) offerDraft(d);
+}
+
 async function draw(d, kept = false) {
   // EVERY DRAW PATH BEGINS AT THE ONE CLEARING PLACE, under a generation of its own: a newer frame can
   // arrive while this paint has an await in it (the CodeMirror import), and a paint that resumed after a
-  // newer draw would put its own kind's chrome back on top of the other kind's screen.
+  // newer draw would put its own kind's chrome on top of the other kind's screen.
   const gen = ++paintGen;
   resetPaint();
-  // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer (an agent's later show,
-  // a reload this page asked for).
+  // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer.
   waiting = false;
-  // WHAT PUT THIS FRAME THERE: the app speaking (an answer — memory is no longer what is on screen), or
-  // the kept read (memory speaking, before any answer). The connecting line's sentence reads it, and
-  // `drewRev` is the version of THIS frame, captured before the first await — the tail's keep must not
-  // label the frame with a rev an answer that landed mid-draw carried.
+  // WHAT PUT THIS FRAME THERE: the app speaking, or the kept read. `drewRev` is captured before the first
+  // await, so the tail's keep cannot label this frame with a rev an answer that landed mid-draw carried.
   keptOnScreen = kept;
   const drewRev = lastRev;
-  // **THE PATH STACK, AND IT IS PATHS ONLY** (card t20261028-002834-882a): the frame always comes from the
-  // server, so all this page remembers is where it was — and Back is `open_path` with one of those, the
-  // same event a row and a crumb send. A move pushes where it came from; the SAME path drawn again (a
-  // save, a refresh, an agent showing one file twice) is not a move, `kept` is memory repainting a page it
-  // has just reloaded rather than a navigation, and an empty frame is nowhere to go back to. A frame whose
-  // path is the one a Back asked for POPS instead: the pop already happened, and a stack that pushed its
-  // own return would be a history with a forward button nobody asked for.
-  const was = cur ? String(cur.path || "") : "";
-  const here = String(d.path || "");
+  // **THE PATH STACK, AND IT IS PATHS ONLY** (card t20261028-002834-882a): a frame always comes from the
+  // server, so Back is `open_path` with a path this page was at. A move pushes where it came from; the same
+  // path again (a save, a refresh) is not a move; `kept` is memory repainting, not a navigation; and a frame
+  // the Back asked for POPS, because a stack that pushed its own return is a forward button nobody asked for.
+  const was = cur ? String(cur.path || "") : "", here = String(d.path || "");
   if (!kept && was && here && was !== here) {
     if (returningTo === here) returningTo = "";
     else past.push(was);
   }
   if (!d || d.kind === "empty") {
-    // NOTHING IS ON SHOW, and `resetPaint` has already taken every kind's chrome off the screen — the
-    // listing, the crumb, the facts, the editor, the pdf and the hint. AND THE KEPT READ GOES WITH IT:
-    // the app said there is nothing, and memory does not outlive that.
+    // NOTHING IS ON SHOW: the reset took every kind's chrome, `setMode` takes `#view` and `skin` the body's
+    // classes, and the kept read goes with it — the app said there is nothing, and memory does not outlive
+    // that. It SAYS nothing, so a refusal's sentence in `#status` survives the draw of nothing.
     cur = null;
+    setMode("view");
     dropRead();
     return;
   }
-
   cur = d;
-  // THE SAME RULE AS drawFile (and this line is the one that WINS - it runs last, which is why a fix
-  // at the other site looked like it did nothing, 2026-10-27): with a crumb chain below, the header says
-  // the FILE and the chain says where it is; the folder label is only for a frame with no chain.
-  el("path").textContent = (d.crumbs && d.crumbs.length) ? "" : whereOf(d.display);
-  el("path").title = d.path;
-  hideBar();
-  // WHO PUT IT THERE, and only for a CLICK ON A LINK in the file that was on show (by: link): the human's
-  // own navigation, which has just replaced the file under them. An agent `show` says NOTHING -- the file
-  // is the whole message, and the sentence was a row of the header (Xiaohu, 2026-10-15, phone screenshot:
-  // "为什么有个 shown by the agent？删掉"; measured the same day, it took the 390x844 header from
-  // 113.16px to 136.44px). `say("")` leaves the span empty, and `#meta > span:empty { display: none }`
-  // (index.html) is what keeps an empty span from taking a row. A file opened by a CLICK in the page
-  // (by: page) says nothing either: the person clicked it, and what is on the screen is the answer.
-  say(d.by === "link" ? "opened from a link" : "");
-  // **THE CRUMB IS ONE RULE AND THIS IS THE ONE PLACE IT IS DRAWN** (card t20261028-002834-882a): a file,
-  // a folder and a file that cannot be rendered all carry the server's chain, and `drawCrumb` decides which
-  // segment is inert by comparing it with `d.path` — where this frame says the person is.
+  // THE FRAME'S OWN CHROME, HERE AND NOWHERE ELSE. With a chain below, the header says the FILE and the
+  // crumb says where it is (Xiaohu, 2026-10-27). A CLICK ON A LINK is the one thing said: an agent `show`
+  // says NOTHING (the file is the whole message; Xiaohu 2026-10-15, "为什么有个 shown by the agent？删掉"),
+  // and neither does a file opened from a row.
   drawCrumb(d.crumbs, d.path);
-  // about:blank rather than removing the attribute: dropping an <iframe>'s src does not navigate it, so
-  // the old PDF would stay loaded behind a display:none element. BOTH views start from this clean slate.
-  pdf.setAttribute("src", "about:blank");
-  pdf.classList.remove("on");
-  img.classList.remove("on");
-  body.classList.remove("pdf");
-  hint.classList.remove("on");
-  if (d.kind === "listing") {
-    // THE FOLDER VIEW (card t20261026-023551-35ae): the entries where the file would be. The crumb was
-    // drawn above with every other kind's (it used to be skipped here, and that was the two-views-two-rules
-    // this card ends) — the listing's own folder is its LAST segment, and `drawCrumb` makes that one inert.
-    drawListing(d);
-    aimScroll();
-    keepRead(drewRev);
-    return;
-  }
-  if (d.kind === "download") {
-    // **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): this branch is the whole of what
-    // used to be three — a refused PDF, a picture past the cap, a truncated text file. The sentence is the
-    // server's and is printed verbatim, and the menu's Download row is the control it names.
-    drawDownload(d);
-    aimScroll();
-    keepRead(drewRev);
-    return;
-  }
-  // **WHY THE EDIT ITEM IS DISABLED IS THIS LINE, and it is here in EVERY case that has a reason** — too
-  // big, not UTF-8, or shown `readonly`. It used to be dropped for a readonly show ("no Edit button says
-  // that", 2026-10-01), which was true while the button was ON the header: inside a closed menu nothing is
-  // visible, so the absent item cannot be the sentence any more and this line carries it (card
-  // t20261020-181818-5573).
+  say(d.by === "link" ? "opened from a link" : "");
   el("noedit").textContent = d.noEdit || "";
-  body.classList.toggle("can-edit", d.editable === true);
   savedText = null;
-  setMode("view");
   dirty = false;
-  paint();
-  if (d.kind === "pdf" || d.kind === "image") return drawUrl(d);
-  const e = await editor();
-  // A NEWER FRAME TOOK THE SCREEN WHILE THE IMPORT RAN: this paint is history, and finishing it would
-  // paint the old kind over the new one. The reset at the top was this paint's; a paint that did not
-  // begin most recently does not get to finish.
-  if (gen !== paintGen) return;
-  el("facts").textContent = factsOf(code.langName(d.path), kib(d.bytes), d.lines + " lines");
-  savedText = d.text;
-  e.load(d.path, d.text);
-  if (d.kind === "markdown") {
-    // Rendered by the SERVER, where every byte of the file was escaped; fences coloured here.
-    view.className = "md";
-    view.innerHTML = d.html;
-    code.highlightFences(view);
-  }
   setMode("view");
-  if (d.line) e.goto(d.line);
-  if (d.editable) offerDraft(d);
-  // THE READ IS KEPT, and the reader's place is aimed for. The agent's `line` is the one instruction
-  // that outranks memory — it is where the agent just said to look — so it ends any aim this page held;
-  // every other draw of the file the reader was reading puts them back where they were. The kept paint
-  // re-keeps its own frame here, which is what writes the restored screen and scroll into the record.
+  paint();
+  await (BRANCH[d.kind] ?? drawText)(d, gen);
+  if (gen !== paintGen) return;
+  // THE READ IS KEPT, at the place the reader is: the agent's `line` outranks memory and ends any aim this
+  // page held, and THE AIM COMES BEFORE THE KEEP, so the record a reload restores is where the aim just put
+  // them rather than the top the load started them at.
   if (d.line) rescroll = 0;
-  // THE AIM BEFORE THE KEEP: the record a reload restores is written at the place the aim just put the
-  // reader, not at the top the load started them at — no 300 ms window in which a second reload would
-  // forget the restore it just did.
   aimScroll();
   keepRead(drewRev);
 }
 
+/** THE URL KINDS, `pdf` and `image`: the bytes are an ASSET the server serves, so this is a `src` and one of
+    two elements. The reset has already taken the OTHER kind's element off the screen, and `skin` owns
+    `body.pdf`, so each arm writes its own element and nothing else. */
 function drawUrl(d) {
   el("facts").textContent = factsOf(d.kind === "pdf" ? "pdf" : d.mime, kib(d.bytes));
-  body.classList.remove("cm");
-  view.style.display = "none";
   const src = d.asset + "?v=" + d.version;
   if (d.kind === "image") {
-    pdf.setAttribute("src", "about:blank");
-    pdf.classList.remove("on");
-    body.classList.remove("pdf");
-    hint.classList.remove("on");
     img.setAttribute("src", src);
     img.setAttribute("alt", d.display);
     img.classList.add("on");
@@ -1307,10 +1270,8 @@ function drawUrl(d) {
   //
   // So the <iframe> is the only element that renders in the panel in any browser, and it renders in a
   // tab in both. Chrome in the panel cannot be fixed from here, so #hint says so.
-  img.classList.remove("on");
   pdf.setAttribute("src", src);
   pdf.classList.add("on");
-  body.classList.add("pdf");
   if (framed) {
     // Without the query: a URL a human is about to paste into a tab has no business carrying one.
     el("hinturl").textContent = location.href.split(/[?#]/)[0];
@@ -1320,31 +1281,26 @@ function drawUrl(d) {
 
 /**
  * A FILE THAT CANNOT BE DISPLAYED (card t20261028-002834-882a): the server's sentence in `#notice` — the
- * band a frame's own sentence about the file has always gone to, which the truncation banner used — the
- * reason it cannot be rendered in the no-edit line, and NO reading area at all (`setMode` hides `#view`
- * for a kind that is not a text file). The Download control the sentence names is the menu's row, and
- * `paint` is what enables it (`cur.download`).
+ * band a frame's own sentence about the file has always gone to, which the truncation banner used — and NO
+ * reading area at all (`setMode` hides `#view` for a kind that is not a text file). The reason it cannot be
+ * rendered is the no-edit line, and the Download row the sentence names is `paintMenu`'s (`cur.download` —
+ * DATA, never a kind).
  */
 function drawDownload(d) {
   el("facts").textContent = factsOf("not shown", kib(d.bytes));
-  el("noedit").textContent = d.noEdit || "";
   notice.textContent = d.note || "";
   notice.classList.toggle("on", !!d.note);
-  savedText = null;
-  dirty = false;
-  setMode("view");
-  paint();
 }
 
 /**
- * VIEW or EDIT. What is on screen follows from the kind and the mode and nothing else: source is always
- * the editor; markdown is the rendering in view and the editor in edit.
+ * VIEW or EDIT, and it owns exactly two things: `#view`'s display and the editor's editability. What is on
+ * screen follows from the kind and the mode and nothing else — source is always the editor; markdown is the
+ * rendering in view and the editor in edit — while the body's classes are `skin`'s.
  */
 function setMode(m) {
   mode = m;
-  const text = cur && (cur.kind === "code" || cur.kind === "markdown");
-  body.classList.toggle("editing", m === "edit");
-  body.classList.toggle("cm", !!text && (cur.kind === "code" || m === "edit"));
+  skin();
+  const text = !!cur && (cur.kind === "code" || cur.kind === "markdown");
   view.style.display = text && cur.kind === "markdown" && m === "view" ? "" : "none";
   if (ed) ed.setEditable(m === "edit");
 }
@@ -1352,11 +1308,12 @@ function setMode(m) {
 async function enterEdit() {
   if (!cur || !cur.editable) return;
   hideBar();
+  // THE MODE FIRST, AND THE EDITOR AFTER IT: `setMode` is what puts the editor's box on screen, and
+  // CodeMirror measured in a hidden box is the blank editor a phone showed (card t20261028-022447-aa96).
+  // For a MARKDOWN file this call is also where its editor comes into being at all.
   setMode("edit");
-  // THE EDITOR IS CREATED (or measured) WITH ITS BOX VISIBLE: the container is shown by setMode above,
-  // so this first measure is the real one (a box created hidden paints nothing).
   const e = await editor();
-  if (cur.kind === "markdown" || cur.kind === "code") e.load(cur.path, cur.text ?? savedText ?? "");
+  e.load(cur.path, cur.text ?? savedText ?? "");
   if (mode === "edit") e.setEditable(true);
   // NO HINT LINE: the mode is the buttons (only Save and Cancel), and Cmd/Ctrl-S is in Save's title.
   say("");
@@ -1386,27 +1343,58 @@ function setDirty(v) {
   paint();
 }
 
-function paint() {
+/**
+ * **THE HEADER, IN ONE PLACE** (card t20261028-022447-aa96): `#title` is the name, `#path` is where it
+ * sits, and the document's own title repeats the name. It had THREE writers — `draw` set the path from the
+ * frame, `paint` set the title from `cur`, `paintStale` set both again from the kept record — so the last
+ * one to run silently won and a fix at the path site never reached the screen. A frame and a kept record
+ * carry the same two fields, so both hand this one object.
+ */
+function header(d) {
+  const at = d ? String(d.path || "") : "";
+  const name = at.slice(at.lastIndexOf("/") + 1);
+  el("title").textContent = name;
+  // WITH A CHAIN BELOW, THE HEADER SAYS WHICH FILE AND THE CRUMB SAYS WHERE IT IS (Xiaohu, 2026-10-27):
+  // the folder label is only what the crumb cannot say, which is nothing when there is a chain.
+  const display = d ? String(d.display || at) : "";
+  el("path").textContent = (d && d.crumbs && d.crumbs.length) ? "" : whereOf(display);
+  el("path").title = at;
+  document.title = APP + (name ? " • " + name + (dirty ? "*" : "") : "");
+}
+
+/**
+ * **THE BODY'S CLASSES, ALL FIVE, FROM THE STATE** (card t20261028-022447-aa96). index.html's CSS decides
+ * which BOX is on screen from them, and they used to be set by three functions between them: `resetPaint`
+ * cleared `cm` and `pdf`, `setMode` set `editing` and `cm`, and the draw paths added `pdf` and `can-edit` —
+ * so no one of them could say what the page was wearing, and `can-edit` outlived the file that set it.
+ */
+function skin() {
+  const kind = cur ? String(cur.kind || "") : "";
+  const text = kind === "code" || kind === "markdown";
+  body.classList.toggle("editing", text && mode === "edit");
+  body.classList.toggle("cm", text && (kind === "code" || mode === "edit"));
+  body.classList.toggle("pdf", kind === "pdf");
   body.classList.toggle("dirty", dirty);
+  body.classList.toggle("can-edit", !!cur && cur.editable === true);
+}
+
+/**
+ * THE PAGE'S CHROME, FROM THE STATE: the dirty mark, the header, and the menu rows that say whether they can
+ * act. **EVERY ROW IS ALWAYS THERE AND SAYS WHETHER IT CAN ACT** (theme.ts, `.loom-menu-panel`): inside a
+ * closed menu the ABSENCE of an item cannot be the sentence it used to be, so an action that cannot run is
+ * drawn DISABLED — and the reason an edit cannot run is the no-edit line, which `draw` fills for every kind
+ * that has a reason.
+ */
+function paint() {
+  skin();
   el("mark").textContent = dirty ? "●" : "";
   el("mark").title = dirty ? "unsaved changes" : "";
-  const name = cur ? cur.path.slice(cur.path.lastIndexOf("/") + 1) : "";
-  // THE TITLE IS THE NAME and the path line under it is where it sits: two spans, and this only fills the
-  // one it owns (`#path` is set from the frame, by `draw`).
-  el("title").textContent = name;
-  document.title = APP + (name ? " • " + name + (dirty ? "*" : "") : "");
-  // **EVERY ROW OF THE MENU IS ALWAYS THERE AND SAYS WHETHER IT CAN ACT** (theme.ts, `.loom-menu-panel`).
-  // Inside a closed menu the ABSENCE of an item cannot be the sentence it used to be, so an action that
-  // cannot run is drawn DISABLED — and the reason an edit cannot run is the facts group's `#noedit` line,
-  // which is why that line is filled in every case that has a reason (see `draw`).
+  header(cur);
   // REFRESH RE-READS WHAT IS ON SHOW — a folder as much as a file (rule 8 reaches listings because a
-  // listing IS a read). THE CRUMB IS NOT A ROW OF THIS MENU and has nothing to enable: its segments exist
-  // only while a frame that carried a chain is drawn, and each one names a folder the server will open.
+  // listing IS a read). THE CRUMB IS NOT A ROW OF THIS MENU: its segments exist only while a frame that
+  // carried a chain is drawn, and each one names a folder the server will open.
   el("refresh").disabled = !cur || (cur.kind !== "listing" && cur.editable !== true);
   el("edit").disabled = !cur || cur.editable !== true;
-  el("close").disabled = false;
-  // AND THE TWO THE CARD ADDED (t20261028-002834-882a): Back needs a stack to pop and Download needs a
-  // frame that carries the bytes — one function, because a menu's whole state is one thing to say.
   paintMenu();
 }
 
@@ -1925,11 +1913,12 @@ function offerDraft(d) {
       " survived a reload." +
       (stale ? " The file has changed on disk since — saving them will ask." : ""),
     [
-      ["Restore", "put my edits back, in edit mode", () => {
+      ["Restore", "put my edits back, in edit mode", async () => {
         hideBar();
         // Restored as an EDIT, so it is undoable, and on the base it was made against: if the disk moved,
-        // the save is a conflict the human is shown rather than a silent overwrite.
-        setMode("edit");
+        // the save is a conflict the human is shown rather than a silent overwrite. `enterEdit` is also what
+        // CREATES the editor (card t20261028-022447-aa96), so a markdown draft has one to put back.
+        await enterEdit();
         cur.hash = draft.base;
         ed.replace(draft.text);
       }],
