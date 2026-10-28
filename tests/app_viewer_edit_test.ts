@@ -4337,4 +4337,37 @@ Deno.test("viewer chain: a RELAYED page's Download saves the file's own bytes, o
     );
   }, true);
 });
+
+// ── one writer per fact (card t20261028-022447-aa96, and the bug it came from) ─────────────────────────
+/**
+ * **THE HEADER HAS ONE WRITER, AND THIS IS THE BUG THAT PUT IT THERE** (Xiaohu, 2026-10-27): `#title` and
+ * `#path` were written by `draw` AND by the stale paint, and the LATER one won - so a fix at the first
+ * site looked like it did nothing, and the header showed the folder after the file's name twice. The rule
+ * is a test and not a comment because a second writer is invisible in a diff: one line inside another
+ * function.
+ *
+ * WHAT THIS PINS is the header, deliberately and nothing else: `#facts` has several writers by design
+ * (each kind of frame states its own facts). The header is the one element every frame writes the same
+ * thing to.
+ */
+Deno.test("viewer page: the header has exactly one writer, and it is header()", async () => {
+  const app = await Deno.readTextFile("loom/library/file-viewer/page/app.js");
+  const lines = app.split("\n");
+  const at = lines.findIndex((l) => l.startsWith("function header("));
+  assert(at >= 0, "the one writer function is header()");
+  let end = at + 1;
+  while (end < lines.length && lines[end] !== "}") end++;
+  const writes: number[] = [];
+  lines.forEach((l, i) => {
+    if (/el\("(title|path)"\)\.[a-zA-Z]+\s*=/.test(l)) writes.push(i);
+  });
+  assert(writes.length > 0, "the header is written somewhere");
+  for (const i of writes) {
+    assertEquals(
+      i > at && i < end,
+      true,
+      "line " + (i + 1) + " writes the header outside header(): " + lines[i].trim(),
+    );
+  }
+});
 removeScratchAtEnd();
