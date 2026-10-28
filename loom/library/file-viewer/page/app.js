@@ -1600,16 +1600,36 @@ function unbase64(b64) {
   return out;
 }
 
-/** HAND THE BYTES TO THE BROWSER AS A SAVE. The name is the frame's, which is the file's own on disk. */
-function handToBrowser(bytes, name) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+/** THE SAVE A PHONE CAN PRESS: a real anchor carrying the blob, in the notice band, with the name and
+ * the size. It replaces itself on every download, so there is never a link to the PREVIOUS file's bytes. */
+function offerSaveLink(url, name, bytes) {
+  notice.textContent = "";
   const a = document.createElement("a");
   a.href = url;
   a.setAttribute("download", String(name || ""));
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  a.textContent = "Save " + (name || "the file") + " (" + kib(bytes) + ")";
+  a.style.cssText = "color:var(--fg);text-decoration:underline;font-weight:600";
+  notice.appendChild(a);
+  notice.classList.add("on");
+}
+/** HAND THE BYTES TO THE BROWSER AS A SAVE. The name is the frame's, which is the file's own on disk. */
+function handToBrowser(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  // **A SAVE ON A PHONE IS THE PERSON'S OWN PRESS** (2026-10-27): iOS refuses a download started outside a
+  // gesture, and by here the press is several awaits back — so a programmatic click saves nothing there.
+  // The bytes are handed over as a REAL link either way, and on iOS that link is the save.
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (!ios) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.setAttribute("download", String(name || ""));
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  offerSaveLink(url, name, bytes.byteLength);
   // THE REVOKE WAITS: the browser reads the blob after the click returns, and a URL revoked in the same
   // turn is a download that never starts. A minute is longer than a phone needs and shorter than a page's
   // life — and iOS is the reason it is not "never", since a kept URL keeps the whole file in memory.
