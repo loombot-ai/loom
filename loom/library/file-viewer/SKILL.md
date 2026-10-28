@@ -112,12 +112,26 @@ so a fresh page has an empty one and Back is greyed until the person moves.
 **EVERYTHING OPENS: `show` ALWAYS ANSWERS A FRAME, AND THE ANSWER IS RENDERED OR DOWNLOADABLE.** The app
 stops deciding which files are openable. A file it cannot put on the page — binary data, anything past the
 2 MiB cap, a PDF or a picture past what a registration can carry — answers `kind: "download"`,
-`downloadable: true`, the sentence **"file cannot be displayed. Click download to download."**
-(`DOWNLOAD_SENTENCE`, viewer_mcp.ts) and a Download row that is enabled for that frame and disabled for any
-other. Three branches died for it: the PDF refusal, the picture-past-the-budget refusal, and the truncation
-banner with `TextDoc.truncated` behind it. The page's pdf/image/truncated dispatch is ONE `downloadable`
-check now, and the deleted gating is asserted as DELETED (a source scan in `tests/app_viewer_test.ts`, so
-putting it back is red rather than merely unnecessary).
+the sentence **"file cannot be displayed. Click download to download."** (`DOWNLOAD_SENTENCE`,
+viewer_mcp.ts) and a `download` token the menu's row asks the bytes with. Three branches died for it: the
+PDF refusal, the picture-past-the-budget refusal, and the truncation banner with `TextDoc.truncated`
+behind it, and the deleted gating is asserted as DELETED (a source scan in `tests/app_viewer_test.ts`, so
+putting it back is red rather than merely unnecessary). **`kind` IS THE ONLY DISPATCH** — see the next
+paragraph — and `downloadable`/`download` are data on the frame.
+
+**THE PAGE'S DRAW IS A FOUR-WAY DISPATCH, AND ONE WRITER PER ELEMENT** (card t20261028-022447-aa96 —
+Xiaohu asked whether this page was too complex; it was, and the complexity was DUPLICATION).
+`draw(frame)` writes the frame's chrome — the crumb saying where it is, the header saying what it is, the
+menu's state — and then hands the frame to the ONE branch that owns the rest of the screen, by `kind`
+alone: `listing` / `code`+`markdown` / `pdf`+`image` / `download` (`page/app.js`, the `BRANCH` table). The
+branches own DISJOINT elements, so no element has two writers: `#path` and `#title` are `header`'s, the
+body's five classes are `skin`'s, `#view`'s display is `setMode`'s. What that cost is the record: two
+writers for `#path` meant a fix at the first one did nothing (2026-10-27), and the CodeMirror EDITOR was
+created by the read-only paint in a hidden box, which is the blank editor a phone showed on iOS. So THE
+EDITOR IS MADE ONLY WHERE ITS BOX IS VISIBLE — for a markdown file that is `enterEdit` and not a draw,
+because a markdown's view mode is the server's rendering. `test/browser-test/folder_check.ts` 7j/7k is the
+gate: it reads the page's own probe, so a paint that builds an editor it cannot measure fails there
+instead of on a phone.
 
 **THE DOWNLOAD'S BYTES COME OVER THE APP'S OWN CHANNEL, IN CHUNKS** (card t20261028-010039-c7a2). `show`
 mints a token for the path it already decided to show and puts it in the frame — `download {token, name,
