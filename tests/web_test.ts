@@ -926,18 +926,31 @@ Deno.test("the page uses the CLI's turn markers and bands the user's turn", () =
 });
 
 /**
- * The log reserves the bar's real height.
+ * THE COMPOSER IS A ROW OF THE SHELL, AND THE TRANSCRIPT RESERVES NOTHING FOR IT (card
+ * t20261028-043441-1e6c).
  *
- * Reported by Xiaohu: with several lines typed, the input covered the end of the conversation and there was
- * nothing to scroll to — the only way to read it was to delete what you had typed. The cause was a FIXED
- * `padding-bottom:96px` against a textarea that grows to 40vh.
+ * This test used to pin the opposite arrangement, because the opposite arrangement was the fix for a real
+ * report: with a fixed `padding-bottom:96px` against a textarea that grows to 40vh, the input covered the
+ * end of the conversation (Xiaohu), so panel.js `writeBand` reserved the bar's real height under the
+ * transcript instead -- browser-verified at 820x560 with 26 items and 15 typed lines.
  *
- * Browser-verified at 820x560 with 26 items and 15 typed lines: the last item's bottom stayed above the bar's
- * top both before and after the input grew, and the computed padding tracked the bar's height.
+ * A BAND IS THE WORKAROUND FOR A BOX THAT OVERLAPS, and the overlap is what made the composer jump while a
+ * response streamed: measured in headless Chrome at 390x844 (test/browser-test/composer_jump_rig.ts), an
+ * 844 -> 700 toolbar change moved the gap between the transcript's last line and the composer's top from
+ * +24 to -192, and the follow stood down for the duration because 144px is over `keysAreUp()`'s 100.
+ *
+ * So the band is gone, and what replaces it is structural: the transcript is the shell's middle row and the
+ * composer is its last one, so nothing can be covered and nothing has to be reserved.
+ * MUTANTS, each confirmed to fail here: `writeBand` put back (the absence assertion below); a bar left
+ * `position:fixed` (the shell's own test, "the shell is a grid and the document does not scroll");
+ * `min-height:0` taken off #log (the same test).
  */
-Deno.test("the log's bottom padding tracks the bar instead of being a fixed guess", () => {
+Deno.test("the composer is a row of the shell, so the transcript reserves no room for it", () => {
   assertStringIncludes(SESSION_JS, "function syncBarSpace()");
-  assertStringIncludes(SESSION_JS, "log.style.paddingBottom");
+  assert(
+    !SESSION_JS.includes("log.style.paddingBottom"),
+    "the band is gone: a composer that cannot overlap the transcript needs no room reserved under it",
+  );
   // Called from all three things that change the bar's height, or the reservation goes stale.
   const script = SESSION_JS;
   // The CALL SITES, not a count. Counting matched the definition too and expected the wrong total — a
@@ -969,6 +982,68 @@ Deno.test("the log's bottom padding tracks the bar instead of being a fixed gues
 // is the 401-freeze defect in a new costume: a page that keeps polling a door nobody is answering while
 // showing its last good draw. Asserted against the page SOURCE, because there is no DOM here; the server
 // half of the same property is driven through real sockets in `app_route_test.ts`.
+/**
+ * **THE SHELL IS A GRID AND THE DOCUMENT DOES NOT SCROLL** (card t20261028-043441-1e6c).
+ *
+ * Xiaohu's report is the composer moving while a long response streams, and the mechanism is the document:
+ * #top and #bar were the only boxes out of flow, both fixed to the layout viewport, and the page followed
+ * the growing document to its end. iOS Safari collapses and expands its toolbars as a DOCUMENT scrolls, and
+ * a box fixed to the layout viewport's bottom moves with that height -- measured in headless Chrome at
+ * 390x844 (test/browser-test/composer_jump_rig.ts): scrollY 0 -> 1040 as the reply streamed while #log's
+ * own scrollTop stayed 0 at every step, and an 844 -> 700 toolbar change moved the gap between the
+ * transcript's last line and the composer's top from +24 to -192.
+ *
+ * SO: html is exactly the visible viewport (100dvh is the one viewport unit that follows the browser's own
+ * toolbar), body is a grid of three rows, all three in flow, and #log is the one scroll container. Three
+ * properties are load-bearing, and each one is a MUTANT confirmed to fail here:
+ *   1. #bar is NOT position:fixed -- put it back and the composer is a function of the viewport's height
+ *      again, which is the jump itself;
+ *   2. #log has min-height:0 -- a grid item refuses to shrink below its content without it, so the row grows
+ *      past the shell and the composer is pushed off the bottom instead of the transcript scrolling;
+ *   3. the follow moves the TRANSCRIPT -- a follow that scrolls the WINDOW scrolls a document that cannot
+ *      scroll, which is the one thing this change exists to stop.
+ */
+Deno.test("the shell is a grid: the document cannot scroll, and the transcript is the only thing that does", () => {
+  const css = PAGE.slice(0, PAGE.indexOf("</style>"));
+  const rule = (sel: string) =>
+    css.slice(css.indexOf(sel + " {"), css.indexOf("}", css.indexOf(sel + " {")));
+  // THE ROOT IS THE VISIBLE VIEWPORT, and nothing in the document may scroll.
+  assertStringIncludes(
+    css,
+    "html { height:100dvh; overflow:hidden",
+    "the shell is the visible viewport",
+  );
+  assert(
+    /\nbody \{ margin:0[^}]*display:grid;[^}]*grid-template-rows:auto 1fr auto \}/.test(css),
+    "the body is three rows -- the top row, the transcript, the composer -- and not a document that grows",
+  );
+  assert(
+    /\nbody \{ margin:0[^}]*overflow:hidden/.test(css),
+    "and the DOCUMENT does not scroll: a browser's toolbar follows a document, and this shell gives it none",
+  );
+  // (1) THE COMPOSER IS A ROW OF THE SHELL, not a box over the viewport's bottom.
+  const bar = rule("#bar");
+  assert(
+    !bar.includes("position:fixed"),
+    "MUTANT 1: a bar left fixed is a function of the layout viewport's height, which is what moved",
+  );
+  assertStringIncludes(bar, "grid-row:3", "it is the shell's last row");
+  // (2) THE TRANSCRIPT IS THE SCROLL CONTAINER, and min-height:0 is what lets a grid item be one.
+  const log = rule("#log");
+  assertStringIncludes(log, "overflow-y:auto", "the transcript is what scrolls");
+  assertStringIncludes(log, "min-height:0", "MUTANT 2: without it the row grows past the shell");
+  assertStringIncludes(log, "grid-row:2", "and it is the shell's middle row");
+  // (3) AND THE PAGE'S BOTTOM-FOLLOW MOVES THAT BOX. Asserted against the SOURCE, because it is a body.
+  assertStringIncludes(
+    SESSION_SRC,
+    "log.scrollTop = y",
+    "the follow writes the transcript's own box",
+  );
+  assert(
+    !SESSION_SRC.includes("scrollTo(0, y)"),
+    "MUTANT 3: a follow that scrolls the window scrolls a document that cannot scroll",
+  );
+});
 /**
  * THE SPLIT ITSELF is CSS and an attribute, so it is asserted as text — there is no layout in a DOM fake and
  * no browser in this suite, which is stated rather than implied: these assertions prove the rules EXIST, not
@@ -1018,8 +1093,8 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
   );
   assertStringIncludes(
     PAGE,
-    'body[data-app="on"] #bar { right:var(--appw-eff) }',
-    "the send box clears it",
+    'body[data-app="on"] #bar { margin-right:var(--appw-eff) }',
+    "the send box clears it — a MARGIN: the composer is a row of the shell, and a static box has no right",
   );
   assertStringIncludes(
     PAGE,
@@ -1041,8 +1116,8 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
  * THE TOP ROW IS A ROW OF ITS OWN, outside both columns, and NO RULE TIES IT OR A TAB IN IT TO EITHER PANEL
  * (Xiaohu, 2026-09-25: apps open on the right, so the selector floats right; unified-panels, 2026-09-27: every
  * panel control lives in this row). Pinned four ways: in the MARKUP the row is a direct child of body, inside
- * neither the conversation nor the app panel, and holds the strip; in the CSS the row is fixed to the
- * viewport's full width and no rule ties it or the strip to either panel (data-app, --appw, data-side,
+ * neither the conversation nor the app panel, and holds the strip; in the CSS the row is the shell's first
+ * ROW and no rule ties it or the strip to either panel (data-app, --appw, data-side,
  * data-drawer); the app menu's one action is OUT OF THE ROW entirely (display, not visibility) while no app is
  * open -- visibility:hidden kept a 72 px empty bar at the right end, measured in Chrome at 390 px and at
  * 1400 px (2026-09-29) -- and the columns that used to share the top start below it. The measured half: the
@@ -1050,8 +1125,8 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
  * sliding 72 px only when an app opens or closes. Real Chrome, numbers in the commit message.
  *
  * MUTANTS, each confirmed to fail here: a body[data-app="on"] #tabs margin-right rule; the row moved into
- * #log; position:sticky instead of fixed; flex-wrap:wrap; #appclose hidden by visibility:hidden; #app back
- * at top:0.
+ * #log; position:fixed instead of the grid's first row; flex-wrap:wrap; #appclose hidden by visibility:hidden;
+ * #app back at top:0.
  */
 Deno.test("web: the top row spans the page above both columns, and nothing about either panel moves it or a tab", () => {
   const body = PAGE.slice(PAGE.indexOf("<body>"), PAGE.indexOf("<script"));
@@ -1096,10 +1171,14 @@ Deno.test("web: the top row spans the page above both columns, and nothing about
   assert(!row.includes('id="tabs"'), "and the per-app strip is not in the row any more");
   assert(!row.includes('id="appmenu"'), "nor the menu, which has to paint over the app panel");
   const css = PAGE.slice(0, PAGE.indexOf("</style>"));
-  assertStringIncludes(
-    css,
-    "#top { position:fixed; top:0; left:0; right:0;",
-    "fixed to the viewport, the full width of the page",
+  // IN FLOW, THE SHELL'S FIRST ROW (card t20261028-043441-1e6c): it was `position:fixed; top:0` while the
+  // document was the scroll container, because a row in normal flow would have been scrolled away. The
+  // document does not scroll any more, so the row is the room -- and being in flow is what makes it
+  // impossible for anything to paint over it.
+  assert(/#top \{[^}]*grid-row:1/.test(css), "the row is the shell's first row");
+  assert(
+    !/#top \{[^}]*position:fixed/.test(css),
+    "and in flow: nothing can scroll it away, so it does not have to be fixed",
   );
   assertStringIncludes(css, "flex-wrap:nowrap", "one row: a second would move everything under it");
   assertStringIncludes(
@@ -1163,7 +1242,13 @@ Deno.test("web: the top row spans the page above both columns, and nothing about
     "the panel starts below it",
   );
   assertStringIncludes(css, "#panel { top:var(--tabsh, 0px) }", "and so does the workspace column");
-  assertStringIncludes(css, "body { padding-top:var(--tabsh, 0px) }", "and the transcript");
+  // AND THE TRANSCRIPT, which is the shell's SECOND ROW now: the padding-top that used to be here was the
+  // room a FIXED row needed under itself, and the grid gives it instead (card t20261028-043441-1e6c).
+  assert(/#top \{[^}]*grid-row:1/.test(css), "the top row is the shell's first row");
+  assert(
+    /#log \{[^}]*grid-row:2/.test(css),
+    "and the transcript is the second, so nothing is padded down",
+  );
   assertStringIncludes(
     css,
     "body { --tabsh:42px }",
@@ -2314,8 +2399,11 @@ Deno.test("the walk correction stands down without the keys, and never scrolls",
   // The flush desktop shape first: shortfall 0, and the resting height records while the keys are down
   // -- the same reason the phone's first reading is a keyboard-down one.
   p.vv("scroll");
-  assertEquals(p.nodes.bar.style.bottom ?? "", "", "flush: the bar keeps its CSS seat");
-  assertEquals(p.nodes.log.style.paddingBottom, "112px", "and the band is the bar's own 88 + 24");
+  assertEquals(p.nodes.bar.style.marginBottom ?? "", "", "flush: the bar keeps its CSS seat");
+  assert(
+    !("paddingBottom" in p.nodes.log.style),
+    "and the transcript reserves nothing: the composer is a ROW, not a box over it",
+  );
   // A ZOOM-SHAPED SHORTFALL WITH THE KEYS DOWN: the same numbers the walk showed (dcm 679, vvt 289,
   // vvh 342), produced the way a desktop produces them. Nothing moves, and nothing scrolls.
   p.dcm(679);
@@ -2324,41 +2412,44 @@ Deno.test("the walk correction stands down without the keys, and never scrolls",
   p.vv("scroll");
   p.vv("resize");
   assertEquals(
-    p.nodes.bar.style.bottom ?? "",
+    p.nodes.bar.style.marginBottom ?? "",
     "",
     "no keys, no correction: the shortfall is not enough",
   );
-  assertEquals(p.nodes.log.style.paddingBottom, "112px", "the band did not move with it");
-  assertEquals(p.scrolls.length, before, "and no driven path ever scrolled the page");
+  assert(
+    !("paddingBottom" in p.nodes.log.style),
+    "and nothing was reserved that was not reserved a step ago",
+  );
+  assertEquals(p.scrolls.length, before, "and no driven path ever scrolled the transcript");
 });
-Deno.test("a keyboard resize does not un-follow the bottom, and the band is written from the bar that wraps the form", () => {
+Deno.test("a keyboard resize does not un-follow the bottom, and the follow moves the transcript", () => {
   const p = runPage({ here: "gap", barHeight: 88, innerHeight: 844 });
   p.body.scrollHeight = 3000;
   p.scrollY(2156); // the reader at the live edge in an 844px window: shortfall 0
-  p.win("scroll"); // the settled reading that says so
+  p.logScroll(); // the settled reading that says so
   const before = p.scrolls.length;
   // THE KEYBOARD OPENS. iOS scrolls the page itself to keep the caret visible, and the scroll events
   // arrive while innerHeight is still moving: the first reading (the page has not scrolled yet) is
   // taken at a height the last one was not taken at, and it is REFUSED -- under the old code it said
   // "off the edge, by 336px", demoted a reader who never moved, and the follow died there.
   p.innerHeight(508);
-  p.win("scroll");
+  p.logScroll();
   // ...then the caret-keep lands: the reader is short of the edge by 60px, INSIDE the bar's own 88,
   // which is the shortfall the keyboard's own placement leaves. Settled now, it demotes atBottom --
   // the live flag -- and the edge memory holds, because the bar is taller than the shortfall.
   p.scrollY(2432);
-  p.win("scroll");
+  p.logScroll();
   assertEquals(p.scrolls.length, before, "nothing followed during the keyboard's own scrolls");
   // THE RESIZE: the keyboard moved the window, not the reader. The re-follow is the rung.
   p.win("resize");
   assertEquals(p.scrolls.length, before + 1, "the resize re-followed the live edge");
-  assertEquals(p.scrolls[p.scrolls.length - 1], [0, 3000], "onto the document's end");
-  // AND THE BAND WAS WRITTEN FROM THE BAR -- 88 + 24 -- not from the form inside it (44 + 24 would be
-  // 68): the form took the textarea's seat (032b595), and the seat the band reads is still the bar's.
-  assertEquals(
-    p.nodes.log.style.paddingBottom,
-    "112px",
-    "the band is the bar's height + 24, and the bar wraps the form",
+  assertEquals(p.scrolls[p.scrolls.length - 1], [0, 3000], "onto the transcript's end");
+  // AND NOTHING RESERVED ROOM FOR THE COMPOSER while all of that happened, because there is no overlap to
+  // reserve for any more: the composer is the shell's last row and `writeBand` is gone (card
+  // t20261028-043441-1e6c). The old assertion here was the band's `112px` = the bar's 88 + 24.
+  assert(
+    !("paddingBottom" in p.nodes.log.style),
+    "no band: the composer cannot cover a transcript it does not overlap",
   );
 });
 
@@ -2366,15 +2457,15 @@ Deno.test("a reader who left the edge is not re-followed by a resize", () => {
   const p = runPage({ here: "gap2", barHeight: 88, innerHeight: 844 });
   p.body.scrollHeight = 3000;
   p.scrollY(2156);
-  p.win("scroll"); // at the edge
+  p.logScroll(); // at the edge
   p.innerHeight(508);
   // THE READER, NOT THE KEYBOARD: up in their history, past the bar's own height -- 3000 - 1900 - 508
   // = 592, past 40 + 88. The first reading after the resize is refused with everything else (the
   // height changed under it too); the settled one unsets the edge, and the resize that follows must
   // leave them exactly where they are.
   p.scrollY(1900);
-  p.win("scroll");
-  p.win("scroll");
+  p.logScroll();
+  p.logScroll();
   const before = p.scrolls.length;
   p.win("resize");
   assertEquals(

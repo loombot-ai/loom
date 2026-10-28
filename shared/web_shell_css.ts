@@ -118,15 +118,58 @@ ${THEME_CSS}
 .btn:focus-visible { outline:1px solid var(--line-hover); outline-offset:1px }
 .btn:disabled { opacity:.5; cursor:not-allowed }
 
+/* **THE SHELL IS THREE ROWS AND THE DOCUMENT NEVER SCROLLS** (card t20261028-043441-1e6c: the composer
+   jumps while a long response streams).
+
+   THE OLD SHAPE, and it is measured rather than suspected (test/browser-test/composer_jump_rig.ts, the real
+   page bytes in headless Chrome at 390x844, a synthetic stream): the transcript WAS the document. #top and
+   #bar were the only two boxes out of flow, both position:fixed, and the page followed the growing document
+   to its end -- scrollY 0 -> 1040 while the log's own scrollTop stayed 0 through every step. iOS Safari
+   collapses and expands its toolbars as a DOCUMENT scrolls, which changes the layout viewport's height
+   under a box fixed to its bottom: on an 844 -> 700 toolbar change the band between the transcript's last
+   line and the composer's top went +24 -> -192 (216px of the reply slid under the composer and came back),
+   and 144px is over the 100px keysAreUp() reads as a keyboard, so the bottom-follow STOOD DOWN for as long
+   as the toolbar was expanded.
+
+   THE SHAPE NOW: html is exactly the visible viewport (100dvh is the one viewport unit that follows the
+   browser's own toolbar), the body is a grid of three rows -- the top row, the transcript, the composer --
+   and every one of the three is IN FLOW. There is nothing left to scroll but the transcript, so nothing can
+   move the composer: it is the shell's last row, and the shell's height is the visible height.
+
+   WHY THE DOCUMENT MUST NOT SCROLL AT ALL, rather than scroll invisibly: the toolbar transition is
+   TRIGGERED by the document's own scrolling, so a shell that scrolls a document by one pixel buys the
+   toolbar that comes with it. With the body overflow:hidden there is nothing for the browser to collapse
+   against, and the only scroll container in the document is #log.
+
+   AND THIS IS THE ONE DOCUMENT THAT IS A SHELL. The pairing door (loomd/auth.ts) builds its own sheet and
+   is not this page. Every other box is out of flow and takes no row: the fixed #panel, #app and #scrim, and
+   the two popups (#appmenu, .viewscrim). */
+html { height:100dvh; overflow:hidden; overscroll-behavior:none }
 body { margin:0; font-size:var(--fs-body); line-height:1.5; font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-  background:var(--bg); color:var(--fg) }
+  background:var(--bg); color:var(--fg);
+  height:100%; overflow:hidden; overscroll-behavior:none;
+  display:grid; grid-template-rows:auto 1fr auto }
+/* THE ROWS ARE NAMED IN EACH ELEMENT'S OWN RULE AND NOT HERE, one selector each: a rule of this file is
+   found by ID in tests/web_test.ts, and a second rule for the top row would be the one a reader (and a
+   test) saw first. Three rows: the top row, the transcript, the composer -- and #welcome SHARES the transcript's row,
+   because it is the PICKER's greeting and #log is empty whenever it shows, so the two never both ask for
+   room. Both items of that row may SHRINK (min-height:0), which has to be said in this file and not left
+   to the default: a grid item's min-height:auto refuses to go below its content, and the row would
+   then push the composer off the bottom of the shell instead of scrolling inside it. */
 /* FULL-BLEED items, centred content. The log used to BE the 900px column, which meant a background on a
    turn stopped at the column edge; Xiaohu asked for the user's turn to be banded across the window. So the
    log is full width, '.item' is the band, and '.inner' is the column every item shares with the input row
    below it -- and both read the one --lane in theme.ts, so they cannot drift apart. */
-/* sp-keep: the 96px is the room a fixed input bar occupies at the bottom of the log, not a rhythm - it is
-   chrome measured, not a step of the scale. */
-#log { padding:var(--sp-4) 0 96px; margin:0 }
+/* THE 96px OF ROOM UNDER THE LAST LINE IS GONE (card t20261028-043441-1e6c, measured): it was the space a
+   FIXED composer took at the bottom of the document, and the composer is a row of the shell now, so the end
+   of a reply is followed to the log's own bottom edge and there is nothing to reserve for. The padding is
+   the rhythm at both ends, which is what the transcript wants at its top too.
+   THE LOG IS THE SCROLL CONTAINER, and that is what makes every reading in client/panel.js mean what it
+   says (readerY, readerViewport, readerHeight, readerScrollTo): they are #log's scrollTop, clientHeight,
+   scrollHeight and scrollTop again, and the window's are not read at all. overscroll-behavior:contain
+   keeps the transcript's own rubber-band from chaining to the document, which is the shell's one rule. */
+#log { padding:var(--sp-4) 0; margin:0; overflow-y:auto; overscroll-behavior:contain;
+  grid-row:2; grid-column:1; min-width:0; min-height:0 }
 .item { margin:0; padding:var(--sp-2) 0; white-space:pre-wrap; overflow-wrap:anywhere }
 .inner { max-width:var(--lane); margin:0 auto; padding:0 var(--sp-4) }
 /* The CLI's convention exactly ('cli/mod.ts'): '» ' for you, NOTHING for loom — an unprefixed reply is the
@@ -186,7 +229,15 @@ img { max-width:100%; border:1px solid var(--img-line); border-radius:4px; displ
 .machine .meta { font-size:var(--fs-meta); color:color-mix(in srgb, var(--dim) 70%, var(--bg)); font-style:italic }
 .machine img.thumb { max-width:160px; max-height:120px; cursor:zoom-in }
 .machine img.thumb.open { max-width:100%; max-height:none; cursor:zoom-out }
-#bar { position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid var(--line); padding:var(--sp-3) }
+/* IN FLOW, THE SHELL'S THIRD ROW (card t20261028-043441-1e6c). It was position:fixed; bottom:0; left:0;
+   right:0 -- a box pinned to the LAYOUT viewport's bottom, which is why every browser-toolbar transition
+   moved the composer, and why the log had to reserve its height as a band (panel.js writeBand) that the
+   streaming follow rewrote on every frame. A row cannot overlap the transcript and cannot be moved by
+   anything but the shell's own height, so the band is not a number any more.
+   THE COLUMN AND THE APP SPLIT ARE MARGINS NOW: a static box has no left/right to be inset by, so the 248px
+   of workspace column is #bar's margin-left (below) and the app panel's width is its margin-right (beside
+   #app's own rule). */
+#bar { background:var(--panel); border-top:1px solid var(--line); padding:var(--sp-3); grid-row:3 }
 #row { max-width:var(--lane); margin:0 auto; display:flex; gap:var(--sp-2); align-items:flex-end }
 /* THE FORM AROUND THE COMPOSER is the autofill suppression (web_page_html.ts, second rung, 2026-10-24), and it
    took the textarea's seat in the flex row above: a form is a flex item like any other, it shrink-wrapped, and
@@ -365,9 +416,12 @@ button:disabled { opacity:.45; cursor:default }
    first app to register moves nothing. The three things that used to sit at the top -- the workspace
    column, the app panel and the transcript -- start below it through --tabsh.
 
-   FIXED and not sticky (2026-09-23, reported as the tabs not existing on a 135-turn conversation): body is
-   the scroll container and the page scrolls itself to the bottom on every frame, so a row in normal flow
-   was far above the viewport. A fixed row cannot be scrolled away at all.
+   FIXED UNTIL 2026-10-28, AND IN FLOW NOW (card t20261028-043441-1e6c). It was fixed for a reason that has
+   gone: the document was the scroll container and the page scrolled itself to the bottom on every frame, so
+   a row in normal flow was far above the viewport (2026-09-23, reported as the tabs not existing on a
+   135-turn conversation). The document does not scroll at all any more -- the shell is a grid and the
+   transcript scrolls inside its own row -- so the row can be in flow, and being in flow is what stops it
+   from being painted over anything.
 
    NOTHING MOVES A TAB WHILE YOU ARE NOT OPENING ONE. The strip (#tabs) is the growing middle of the row and
    the list control has a fixed box at its left end, so the row is stable. The two APP controls are not in
@@ -383,13 +437,14 @@ button:disabled { opacity:.45; cursor:default }
    scrolls from its left end -- where flex-end would push the first tabs off the left edge, out of reach of
    the scroll. Registration order, left to right.
 
-   No z-index (there is none on this page): nothing positioned sits under it, because everything that is
-   starts at --tabsh, and the transcript scrolling beneath it is in normal flow, which a fixed box paints
-   over. The opaque background is what hides that text. */
+   No z-index (there is none on this page): nothing is painted over the row. The four boxes that start BELOW
+   it -- #panel, #app, #scrim and .viewscrim -- are still rooted at --tabsh, and the row IS --tabsh tall, so
+   the constant and the row cannot disagree.
+   THE PADDING UNDER IT IS GONE (card t20261028-043441-1e6c): body's padding-top:var(--tabsh) was the room a
+   fixed row needed under itself, and the row is the shell's own first row now. */
 body { --tabsh:42px }
-body { padding-top:var(--tabsh, 0px) }
 /* THE ROW'S OWN SIZE, so every control it carries inherits one number: they were 12px beside a 16px name. */
-#top { position:fixed; top:0; left:0; right:0; height:var(--tabsh, 0px); box-sizing:border-box; font-size:var(--fs-ui);
+#top { height:var(--tabsh, 0px); box-sizing:border-box; font-size:var(--fs-ui); grid-row:1;
   display:flex; flex-wrap:nowrap; align-items:center; gap:var(--sp-2); padding:0 var(--sp-2);
   background:var(--bg); border-bottom:1px solid var(--line) }
 /* THE STRIP GIVES UP ITS WIDTH SO THE CONTROLS NEVER HAVE TO -- the other half of the phone report of
@@ -522,7 +577,7 @@ body[data-app="on"] #app { display:flex }
    hit with a mouse and certainly not with a finger. */
 #appgrip { position:absolute; left:-4px; top:0; bottom:0; width:8px; cursor:col-resize }
 body[data-app="on"] #log { padding-right:calc(var(--appw-eff) + 16px) }
-body[data-app="on"] #bar { right:var(--appw-eff) }
+body[data-app="on"] #bar { margin-right:var(--appw-eff) }
 @media (max-width: 720px) {
   /* A PHONE CANNOT SPLIT -- 420px beside a conversation leaves neither side readable -- so the app takes
      the whole width and the conversation FOLDS AWAY behind it. #bar goes too: a send box under a
@@ -559,18 +614,20 @@ body[data-app="on"] #bar { right:var(--appw-eff) }
 .dot.up { background:var(--ok) }
 .dot.down { background:var(--notice) }
 ${PANEL_CSS}
-/* The log and the input bar make room for the panel rather than sitting under it: a fixed column and a
-   fixed bar are both out of flow, so nothing would have pushed them. */
+/* The log and the input bar make room for the panel rather than sitting under it: the panel is a fixed
+   column and out of flow, so nothing in the grid pushes them.
+   THE BAR'S HALF OF THAT IS A MARGIN NOW (card t20261028-043441-1e6c): the shell's third row spans the
+   window, and a static box gives up the same 248px on its left instead of being positioned from it. */
 /* sp-keep: 264px is the column the panel occupies (248 + the 16px gap), not a rhythm. */
 #log { padding-left:264px }
-#bar { left:248px }
+#bar { margin-left:248px }
 /* THE WELCOME'S COLUMN, and it is the transcript's on purpose: #welcome sits above #log and has to line up
    with what #log draws, so it reserves the same 264px (248 for the panel + the 16px gap) and puts its content
    in the same .inner lane every item and the composer's #row use. THE PAGE RULES AROUND IT (main, #home) were
    the deleted home page's and are noted where they are; this one is the greeting's, which came back
    2026-10-22 as part of the picker rather than as a page of its own.
    sp-keep: the 264px is that same panel-plus-gap column, the value #log reserves above, not a rhythm. */
-#welcome { padding:var(--sp-4) 0 0 264px }
+#welcome { padding:var(--sp-4) 0 0 264px; grid-row:2; grid-column:1; min-height:0; overflow-y:auto }
 /* THE HOME PAGE'S COLUMN, and it is the transcript's number on purpose: 264px is 248 (the panel) + 16 (the
    gap), the value #log above reserves for the same column. Below 720px it is the phone's padding, in the
    media query with #log's.
@@ -638,13 +695,13 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
   body[data-side="hidden"] #panel { display:none }
   body[data-side="hidden"] #log { padding-left:var(--sp-4) }
   body[data-side="hidden"] #welcome { padding-left:var(--sp-4) }
-  body[data-side="hidden"] #bar { left:0 }
+  body[data-side="hidden"] #bar { margin-left:0 }
   body[data-side="hidden"] main { padding-left:var(--sp-4) }
 }
 @media (max-width: 720px) {
   #log { padding-left:0 }
   #welcome { padding-left:0 }
-  #bar { left:0 }
+  #bar { margin-left:0 }
   /* NOTHING FOCUSABLE BELOW SIXTEEN PIXELS. This is the invariant the iOS zoom keys on, kept even now that the
      base itself is 16px, so that a later change to the base cannot silently re-arm the zoom on the one control
      a phone always focuses. viewport maximum-scale is still deliberately NOT set: it breaks pinch-zoom for

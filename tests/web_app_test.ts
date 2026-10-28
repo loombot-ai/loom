@@ -444,7 +444,7 @@ Deno.test("web: a fold that hides nothing, and a reader who was up, are both lef
   // THE READER IS UP IN THE HISTORY: 3000px into a 5000px conversation, before the panel ever opens.
   page.scrollY(3000);
   page.body.scrollHeight = 5000;
-  page.win("scroll");
+  page.logScroll();
   const tab = page.nodes.tabs.children[0];
   assert(tab, "the read at load drew the tab");
   tab.onclick!({ preventDefault: () => {} });
@@ -1813,7 +1813,7 @@ Deno.test("web: a page the browser loaded lands on the newest message", async ()
   // AND A READER WHO IS UP IS LEFT WHERE THEY ARE: their own scroll is the reading, and the frames that
   // follow it are not allowed to take them to the live edge.
   first.scrollY(3000);
-  first.win("scroll");
+  first.logScroll();
   first.scrolls.length = 0;
   first.deliver(frame);
   assertEquals(first.scrolls, [], "a reader who is up stays up, frame after frame");
@@ -1830,77 +1830,70 @@ Deno.test("web: a page the browser loaded lands on the newest message", async ()
   );
 });
 /**
- * **THE SAME PAGE INSIDE A SHELL'S FRAME: THE READING BELONGS TO THE WINDOW THAT SCROLLS.** The relay used
- * to carry this page as a same-origin FRAME (the shell, `relay/peer/main.ts`, and the service worker it
- * registered, both retired), and in that structure the window the reader scrolls is the PARENT's. Nothing in
- * the frame ever scrolls, so its own scroll event never comes, its innerHeight is the height of the frame
- * rather than the window the reader is looking through, and a scrollTo taken here moves nobody. Read off the
- * frame, "is the reader at the bottom" is a reading of a document with nothing to scroll: it comes out TRUE
- * wherever the reader is standing, and atBottom then never leaves the true it started as -- so every new
- * message would take a reader who is up to the live edge.
+ * **A PAGE CARRIED AS A FRAME SCROLLS ITS OWN TRANSCRIPT AND NEVER READS THE SHELL** (card
+ * t20261028-043441-1e6c).
  *
- * WHAT THIS PINS is the reading and the window it is taken from: whether the page believes the reader is up,
- * and WHICH window a new message is sent to. The frame's own scrollTo moves nobody, so a fake DOM is where
- * the two halves can be told apart at all. A real browser agrees with the reading (both windows measured in
- * Chrome, and the frame cannot move its reader -- the probe and its numbers are in the same commit's report).
+ * IT WAS THE OTHER WAY ROUND, and the reason is worth keeping, because it is why the reading was hard: the
+ * relay used to serve this page in a same-origin frame AS TALL AS ITS CONTENT (the shell,
+ * `relay/peer/main.ts`, and the service worker it registered, both retired), so nothing inside the frame
+ * ever scrolled -- its own scroll event never came, its innerHeight was the whole frame rather than the
+ * window the reader was looking through, and a scrollTo taken inside it moved nobody. Read off such a
+ * frame, "is the reader at the bottom" came out TRUE wherever they stood, so atBottom never left the true
+ * it started as and every new message took a reader who was up to the live edge. PANEL_JS answered by
+ * reading and writing the PARENT's window (`readerParent`).
  *
- * The sessionStorage note this test used to read ("loom.reader." + the page's own name) is GONE (2026-10-20,
- * board t20261019-100130-7e52) with the shell that made a document be written over a live one: the reading
- * was observed through the note before, and it is observed through the SCROLLS below now.
+ * THE BRANCH WENT WITH THE REASON FOR IT. The document does not scroll at all now: the shell is a grid and
+ * the transcript is its own scroll container, so the reader's place means the same thing inside a frame as
+ * in a tab, and no window outside the transcript can be the one the reader is scrolling. What this pins is
+ * that the page neither READS the parent nor ASKS it to scroll, whichever way the reader moves.
  *
- * TWO THINGS, each red on the source before this change:
- *   - A SCROLL IN THE SHELL IS THE READER'S SCROLL. Mutant: the listener on this window only -- the parent's
- *     scroll is never heard, the frame's own reading (innerHeight == scrollHeight) says "at the bottom", and
- *     a reader who is up gets the shell's window sent to the live edge.
- *   - A MESSAGE GOES TO THE SHELL'S WINDOW, both ways round: nothing at all for a reader who is up (mutant:
- *     atBottom read off the frame's own innerHeight, which is what shipped -- the page scrolls ITSELF,
- *     [0, 5000], and moves a window nobody is looking at), and the live edge once they are back at its
- *     bottom.
+ * MUTANTS, each confirmed to fail here: the parent read back into the reader readings (the follow would
+ * land on the shell and `page.scrolls` would be empty at the live edge); the parent listened to (its
+ * scroll event would be the one that says the reader is up); the transcript's own scrollTop not used (the
+ * reader's place would read 0, and a reader who was up would be followed to the edge).
  */
-Deno.test("web: a page served as the shell's frame reads whether the reader is up off the shell's window", () => {
+Deno.test("a page carried as a frame scrolls its own transcript, and never reads its shell's window", () => {
   const frame = {
     type: "state",
     items: [{ kind: "you", blocks: [{ kind: "text", text: "hello" }] }],
     busy: false,
   };
   const store = new Map<string, string>();
-  // THE SHELL: 5000px of history in a window 800px tall, with this page carried as a frame AS TALL AS ITS
-  // CONTENT -- the geometry the card describes, and the one where the frame's own reading says "at the
-  // bottom" wherever the reader is.
+  // THE SHELL: 5000px of history in a window 800px tall, with this page carried as a frame as tall as its
+  // content -- the geometry that USED to make the frame's own reading say "at the bottom" wherever the
+  // reader stood. It changes nothing now, which is the point of loading this page this way.
   const page = runPage({
     store,
     here: "x",
-    innerHeight: 5000,
+    innerHeight: 800,
     frame: { innerHeight: 800, scrollHeight: 5000 },
   });
   const shell = page.parent;
   assert(shell, "a page served as a frame has a shell window");
   page.body.scrollHeight = 5000;
   page.deliver(frame);
-  // THE READER SCROLLS UP IN THE SHELL, which is the only window there is to scroll: the event is the
-  // parent's, and only that window can say the reader is up -- read off the FRAME, the reading says they
-  // are at the bottom wherever they stand, because there is nothing in it to scroll.
-  shell.scrollY(3000);
-  shell.fire("scroll");
-  // AND A MESSAGE ARRIVES WHILE THEY ARE UP THERE: neither window is moved.
-  shell.scrolls.length = 0;
-  page.scrolls.length = 0;
-  page.deliver(frame);
-  assertEquals(shell.scrolls, [], "a reader who is up in the shell is not sent to the live edge");
   assertEquals(
     page.scrolls,
-    [],
-    "and the frame's own window is not asked to move anybody: it cannot",
+    [[0, 5000]],
+    "the transcript is what the page follows, and it goes to its end",
   );
-  // THE READER COMES BACK TO THE SHELL'S BOTTOM BY HAND, and follows again with no other switch: 4200 is the
-  // end of 5000 in an 800px window.
-  shell.scrollY(4200);
+  // THE READER SCROLLS UP IN THE TRANSCRIPT: its own event is the reading, and it is the same event inside a
+  // frame as in a tab. The shell's window says nothing at all, because nothing listens to it any more.
+  page.scrollY(3000);
+  page.logScroll();
+  shell.scrollY(3000);
   shell.fire("scroll");
-  shell.scrolls.length = 0;
   page.scrolls.length = 0;
   page.deliver(frame);
-  assertEquals(shell.scrolls, [[0, 5000]], "and the shell's window is the one that goes there");
-  assertEquals(page.scrolls, [], "still not the frame's own");
+  assertEquals(page.scrolls, [], "a reader who is up stays up, however the shell's window moves");
+  // AND BACK AT THE TRANSCRIPT'S END, WHEREVER THE SHELL'S WINDOW STANDS: 4200 is the end of 5000 in an
+  // 800px window, and the follow is the transcript's.
+  page.scrollY(4200);
+  page.logScroll();
+  page.scrolls.length = 0;
+  page.deliver(frame);
+  assertEquals(page.scrolls, [[0, 5000]], "the transcript is the window that goes there");
+  assertEquals(shell.scrolls, [], "and the shell's window is never asked to move anybody");
 });
 /**
  * THE APPS MENU IS THE APPS AND ONE ACTION, AND THERE IS NO LINK TO A NEW BROWSER TAB IN IT (card

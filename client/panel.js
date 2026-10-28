@@ -4764,52 +4764,37 @@ export var log = document.getElementById("log") || document.getElementById("home
 // Whether the reader is at the live edge of the page. Set here rather than on the conversation page
 // because the picker box grows into the same room.
 export var atBottom = true;
-// **THE READER'S PLACE IS READ FROM THE WINDOW THAT SCROLLS, AND IT IS NOT ALWAYS THIS ONE.** Served by
-// loomd directly, this page IS the tab's document: the reader scrolls this window, and scrollY, innerHeight
-// and scrollTo mean exactly what they look like. Through the relay the shell serves THE SAME PAGE as a
-// same-origin FRAME (the retired shell, `relay/peer/main.ts`, deleted 2026-10-19), and the scroll is the
-// PARENT's: in a frame nothing inside it ever
-// scrolls, so its own scroll event never comes, its innerHeight is the whole frame rather than the window
-// the reader is looking through, and scrollTo here moves nobody. Ask that frame where the reader is and the
-// answer is a reading of a document with nothing to scroll -- TRUE wherever they are standing -- so atBottom
-// never leaves its initial true and every new message takes a reader who was up to the live edge.
+// **THE READER'S PLACE IS READ FROM THE LOG, BECAUSE THE LOG IS WHAT SCROLLS** (card
+// t20261028-043441-1e6c). The document cannot scroll at all: the shell is a grid whose middle row is the
+// transcript (shared/web_shell_css.ts), and #log is the one scroll container in the page. The four readings
+// below are #log's own numbers and nothing else -- scrollTop, clientHeight, scrollHeight, scrollTop again
+// -- which is what they always meant, now that the thing they are read from is the thing that moves.
 //
-// **THE QUESTION IS WHICH WINDOW SCROLLS, AND THE ANSWER IS NOT SIMPLY "THE PARENT".** The relay puts this
-// page in a frame AS TALL AS THE WINDOW (the retired shell, `relay/peer/main.ts`), and a page in THAT frame
-// scrolls ITSELF: its
-// own scrollY, innerHeight and scrollTo mean exactly what they mean when loomd serves it directly, which is
-// also the no-frame branch below (and the direct path, where frameElement is null).
-//
-// The frame that DOES make the parent the reader's window is one as tall as its CONTENT: nothing inside it
-// ever scrolls, its innerHeight is the height of the frame rather than the window the reader is looking
-// through, and a scrollTo taken here moves nobody. What tells the two apart is the question that decides it
-// anyway - HAS THE PARENT ANYTHING TO SCROLL? - asked of the parent's own document, which the shell's frames
-// allow because they are same-origin. A frame that is not ours to read throws on the access, and is left
-// alone rather than guessed at.
-var readerParent = (function () {
-  try {
-    if (!frameElement) return null;
-    var shell = parent.document.body;
-    return shell && shell.scrollHeight > parent.innerHeight ? parent : null;
-  } catch {
-    return null;
-  }
-})();
-// THE FOUR READINGS BELOW ARE THE READER'S, ONE WINDOW OR THE OTHER, and the no-frame branch of each is the
-// page's own name with nothing between: this is a redirection to the window that scrolls, not a second way
-// of measuring where the reader is.
+// **AND THE WINDOW IS NOT A SECOND POSSIBILITY ANY MORE, WHICH IS WHAT THE SHELL BUYS.** These four used to
+// ask WHICH window scrolls: served by loomd the reader scrolled the document, and a relay shell that put
+// this page in a frame as tall as its CONTENT made the PARENT the window that scrolled -- nothing inside
+// such a frame ever scrolls, its innerHeight is the whole frame rather than the window the reader is
+// looking through, and a scrollTo taken inside it moves nobody, so atBottom could never leave its initial
+// true and every message took a reader who was up to the live edge. With the transcript scrolling itself,
+// both of those shapes answer the same and the same code serves them: #log is inside whatever frame it is
+// in, and scrolling it scrolls the transcript wherever the frame stands. The branch went with the reason
+// for it -- the frame shell it guarded is retired (`relay/peer/main.ts`, deleted 2026-10-19) -- and the one
+// shape that could not survive the deletion, a PARENT that scrolls, is the shape the grid removed.
+// MEASURED both ways (test/browser-test/composer_jump_rig.ts): as the document, the page scrolled to
+// scrollY 1040 while this log's scrollTop stayed 0 at every step; as a shell, scrollY is 0 and these
+// numbers are the transcript's.
 function readerY() {
-  return readerParent ? readerParent.scrollY : scrollY;
+  return log && typeof log.scrollTop === "number" ? log.scrollTop : 0;
 }
 function readerViewport() {
-  return readerParent ? readerParent.innerHeight : innerHeight;
+  return log && typeof log.clientHeight === "number" ? log.clientHeight : 0;
 }
 export function readerHeight() {
-  return (readerParent ? readerParent.document : document).body.scrollHeight;
+  return log && typeof log.scrollHeight === "number" ? log.scrollHeight : 0;
 }
 export function readerScrollTo(y) {
-  if (readerParent) readerParent.scrollTo(0, y);
-  else scrollTo(0, y);
+  if (!log) return;
+  log.scrollTop = y;
 }
 // **NOTHING HAS TO REMEMBER THE READER'S PLACE ACROSS DOCUMENTS, BECAUSE NOTHING MAKES A SECOND ONE**
 // (board t20261019-100130-7e52). No code in the tree writes a document over a live one, so a note about
@@ -4876,12 +4861,13 @@ function readerMoved() {
   if (atBottom) edgeSeen = true;
   else if (shortfall > 40 + barH) edgeSeen = false;
 }
-addEventListener("scroll", readerMoved);
-// **AND WHEN THE READER IS SCROLLING SOMEBODY ELSE'S WINDOW** - a frame as tall as its content, where the
-// PARENT is the window on screen - the parent's events are the only ones that can say where the reader is,
-// and this line is the second place they arrive. It is not needed for the relay's own frame, which scrolls
-// itself and reports its scrolling here like any other document.
-if (readerParent) readerParent.addEventListener("scroll", readerMoved);
+// **THE TRANSCRIPT'S EVENTS ARE THE READER'S, BECAUSE THE TRANSCRIPT IS WHAT SCROLLS** (card
+// t20261028-043441-1e6c; it was the window's listener, and the parent's in a frame that scrolled). One
+// listener, on the one scroll container, wherever this page is served from. A document with no #log --
+// /settings, the chrome alone -- listens to nothing, which is right: it has no transcript to follow. The
+// DOM fake has no layout and fires no scroll events, so this is inert there and the readings above are
+// what its tests call.
+if (log && typeof log.addEventListener === "function") log.addEventListener("scroll", readerMoved);
 // composed -- it is not the person saying send. Measured in headless Chrome over CDP
 // (Input.imeSetComposition, then Enter): the keydown arrives as key "Enter", keyCode 229, isComposing
 // true, and the conversation handler SENT the half-composed text to the agent. keyCode 229 is the older
@@ -4912,9 +4898,8 @@ function barHidden() {
 export function syncBarSpace() {
   if (!bar || !log.style || barHidden()) return;
   // THE WALK CORRECTION RUNS FIRST (card t20261025-165753-864d): it may raise the bar onto the
-  // keyboard's top edge, and the band written under this line reserves the raised seat with it.
+  // keyboard's top edge, and the shell's own row gives up the room for it (setWalk).
   correctWalk();
-  writeBand();
   // AND THE BOTTOM-FOLLOW STANDS DOWN WHILE THE KEYS ARE UP (2026-10-25, card fac6's fifth experiment, and
   // it is Xiaohu's own observation that made it obvious): the gap appears ONLY when he types at the BOTTOM
   // of the transcript, and is GONE after scrolling up - because scrolled up `atBottom` is false and this
@@ -4950,14 +4935,14 @@ export function keysAreUp() {
 // exactly the shortfall, and repeating the delete walks the composer under the keyboard. THE FLUSH
 // CONDITION THE ROWS SHOW: dcm == vvt + vvh (679 == 336 + 343); the walk rows are short by a line
 // each (679 - 289 - 342 = 48, then 679 - 265 - 342 = 72). THE CORRECTION raises the bar by that
-// shortfall -- bar.style.bottom, NEVER a page scroll, which would fight the caret-keep -- recomputed
+// shortfall -- the bar's margin-bottom, NEVER a page scroll, which would fight the caret-keep -- recomputed
 // on every visual-viewport event while the keys are up, because WebKit decides per delete whether to
 // pan and nothing here may assume either way. The gate is the shortfall beside keysAreUp(): atBottom
 // and edgeSeen both read FALSE on the phone with the keys up (round one), so a flag-gated correction
 // never fires there; keysAreUp() is what keeps a desktop pinch-zoom -- which makes vvt + vvh fall
 // short of dcm the same way -- from lifting the bar. 8px, because the signal is a 24px line and the
-// vv jitters by ones. The band follows the raised seat (writeBand), so the log keeps clearing the
-// composer wherever it stands. THE PROBE THAT MEASURED THIS IS GONE in the same change: its parameter
+// vv jitters by ones. The transcript's row gives back the raised room with it (setWalk), so the log keeps
+// ending where the composer begins. THE PROBE THAT MEASURED THIS IS GONE in the same change: its parameter
 // is inert, the bytes carry neither instrument, and the ceiling test carries the story (a62d4f8).
 var walkOffset = 0;
 export function walkShortfall(dcm, vvt, vvh) {
@@ -4968,15 +4953,23 @@ export function walkShortfall(dcm, vvt, vvh) {
 function setWalk(raise) {
   if (raise === walkOffset) return;
   walkOffset = raise;
-  bar.style.bottom = raise ? raise + "px" : "";
-  writeBand();
+  // **THE SHELL GIVES UP THE ROOM; THE BAR IS NOT LIFTED OUT OF IT** (card t20261028-043441-1e6c). This
+  // wrote `bar.style.bottom`, which was the correction while the bar was position:fixed -- a box pinned to
+  // the layout viewport could be lifted off its own bottom edge. The bar is the grid's third row now, and a
+  // static box has no bottom; a margin under it raises it by the same number, and the transcript's row
+  // shrinks by the same, so the visible area of the log ends where the keyboard starts rather than the
+  // composer floating over text the reader can no longer reach. The gate, the sign, the 8px threshold and
+  // the idempotence are unchanged. THE PHONE IS STILL THE ORACLE for the pan this corrects: the rig cannot
+  // reproduce it (a mocked visual viewport changes what the page READS, not where Chrome paints), which is
+  // what the shrink rig recorded on 2026-10-25.
+  bar.style.marginBottom = raise ? raise + "px" : "";
 }
-// THE BAND, from the bar's CORRECTED seat: whatever the correction raised is part of what the log
-// must clear, or the raised composer hides the transcript's last lines.
-function writeBand() {
-  if (!bar || !log.style || barHidden()) return;
-  log.style.paddingBottom = (bar.offsetHeight + 24 + walkOffset) + "px";
-}
+// **THE BAND IS GONE, AND ITS GOING IS THE SHELL'S** (card t20261028-043441-1e6c). writeBand wrote
+// `log.style.paddingBottom = bar.offsetHeight + 24 + walkOffset` on every streamed frame, because a FIXED
+// composer overlapped the document and the transcript had to reserve the room it took. The composer is a
+// row of the shell now: it cannot overlap the transcript, so there is nothing to reserve for, and the log's
+// padding is the stylesheet's own rhythm. MEASURED: the reserved room was 114px of blank under the last
+// line at every step of a stream; it is the 16px the sheet asks for.
 function correctWalk() {
   if (!bar || !bar.style || barHidden()) return;
   var vv = typeof visualViewport !== "undefined" && visualViewport ? visualViewport : null;
@@ -5029,7 +5022,12 @@ export function autoGrow() {
   // scrollHeight of 0, so this used to write "0px" — see the note on barHidden.
   if (barHidden()) return;
   inp.style.height = "auto";
-  inp.style.height = Math.min(inp.scrollHeight, Math.round(readerViewport() * 0.4)) + "px";
+  // THE BOX'S CAP IS THE WINDOW'S, NOT THE TRANSCRIPT'S (card t20261028-043441-1e6c): it is the same 40vh
+  // the stylesheet already caps #in at, and the transcript's height is the wrong number to grow against now
+  // that the composer's own row is what takes the room from it -- a cap read off the log would shrink as the
+  // box grew and the two would chase each other. Before the shell change these were the same number
+  // (readerViewport() was innerHeight); the number is unchanged, its source is now named.
+  inp.style.height = Math.min(inp.scrollHeight, Math.round(innerHeight * 0.4)) + "px";
   // The bar just changed height, so what the log has to reserve changed with it.
   syncBarSpace();
 }
