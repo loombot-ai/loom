@@ -927,31 +927,31 @@ export async function main(argv: string[]): Promise<number> {
       relay: relayBox,
     });
   } catch (e) {
-    // **ONE INSTANCE PER PORT, and the refusal names the other one.** Two scopes cannot share a port, and
-    // this is the first thing a second loomd hits. Auto-picking a free port would be worse than refusing:
-    // the address is printed once and then lives in a bookmark, so a loomd that silently moved would be a
-    // loomd you cannot find. `Deno.serve` throws AddrInUse SYNCHRONOUSLY (measured, Deno 2.9), which is why
-    // this is a try rather than a promise rejection.
+    // **ONE INSTANCE PER PORT, AND THE BIND IS THE LOCK** (Xiaohu, 2026-10-28: "the problem is binding,
+    // right? if one loomd has already bound, is there a way to stop a second one from binding?"). It already
+    // is: the kernel refuses the second listener on a held port, and that refusal is the whole of what stops
+    // it - so nothing here adds a lock file, a pid file or a scan of the workdir. What was wrong was only
+    // WHAT A PERSON SEES, and it is now ONE SENTENCE: the port, the likeliest holder, and the escape hatch.
+    // Auto-picking a free port instead would be worse than refusing: the address is printed once and then
+    // lives in a bookmark, so a loomd that silently moved is a loomd you cannot find.
+    //
+    // `Deno.serve` throws AddrInUse SYNCHRONOUSLY (measured, Deno 2.9), which is why this is a try rather
+    // than a promise rejection - and it throws BEFORE the door exists, which is why a refused second loomd
+    // has not dialled the relay: `startRelayLink` is called below, once a port is held.
     if (!(e instanceof Deno.errors.AddrInUse)) throw e;
-    console.error(`loomd: port ${port} is already in use.`);
+    // WHAT THE PROBE ADDS IS A PARENTHETICAL, never a second sentence: which loomd holds the port, when the
+    // holder answers. `scopeHolding` answers null for every way of not knowing, and the sentence keeps the
+    // shape it has without it.
     const other = await scopeHolding(host, port);
-    if (other === null) {
-      console.error(
-        "loomd: whatever holds it is not a loomd — it did not answer GET /apis/instance.",
-      );
-    } else if (other === scope) {
-      // The commonest version of this: the same folder, twice. Worth its own sentence, because "another
-      // loomd, scoped to the folder you are in" reads as a puzzle until you realise it is already running.
-      console.error(`loomd: another loomd is already serving THIS scope (${scope}) on that port.`);
-    } else {
-      console.error(`loomd: another loomd holds it, scoped to ${other}.`);
-      console.error(`loomd: this one is scoped to ${scope}, and two scopes cannot share one port.`);
-    }
+    const holder = other === null
+      ? " — it did not answer GET /apis/instance with a loomd's own record, so it is not a loomd, or not one that is listening"
+      : other === scope
+      ? ` — a loomd serving this same directory (${scope})`
+      : ` — a loomd scoped to ${other}, while this one is scoped to ${scope}`;
     const free = freePortNear(host, port);
     console.error(
-      free === undefined
-        ? "loomd: try another port with --port N."
-        : `loomd: try: loomd --port ${free}`,
+      `loomd: port ${port} is already in use, so another loomd is probably already running there` +
+        `${holder}; start this one with ${free === undefined ? "--port <n>" : "--port " + free}.`,
     );
     return 2;
   }

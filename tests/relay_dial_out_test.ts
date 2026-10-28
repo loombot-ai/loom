@@ -575,3 +575,39 @@ Deno.test("client: a dial the transport throws on is logged by the error's name,
     assert(!log.includes(secret), "a secret reached the log:\n" + log);
   }
 });
+
+Deno.test("client: a close for a newer connection PARKS the link and says so in one line", () => {
+  // THE ONE FAILURE THE PORT CANNOT PREVENT (card t20261028-232753-abce): two loomds on DIFFERENT ports in
+  // ONE workdir share one device key, a relay holds ONE slot per device, and every dial takes the slot from
+  // the other one. The close IS the notification the newer loomd owes the older one - so the one thing the
+  // older one must not do is dial again.
+  //
+  // WOULD BREAK: redialling on this close (the two processes evict each other for ever, a backoff apart), a
+  // `waiting ...ms` line promising a retry that will not happen, more than one line, or parking on ANY
+  // other close - a relay that restarts or a network that drops still has to come back.
+  const r = live();
+  r.relay.join(11).live.open();
+  r.transport.drop(1000, "replaced by a newer connection");
+  assertEquals(r.client.state, "stopped", "the dial is parked, not waiting: " + r.logs.join("\n"));
+  const said = r.logs.filter((line) => line.includes("identity"));
+  assertEquals(said.length, 1, "ONE line: " + r.logs.join("\n"));
+  assert(
+    said[0].includes("another loomd has taken this machine's identity"),
+    "and it says what happened, in words: " + said[0],
+  );
+  assert(
+    !r.logs.some((line) => line.startsWith("waiting ")),
+    "no backoff line for a dial that is not coming: " + r.logs.join("\n"),
+  );
+  assertEquals(r.handlers.get(11)!.cancelled, 1, "the browsers of the dead socket are let go");
+  // NOTHING DIALS AFTER IT: not on the tick that follows, and not a minute of them.
+  r.tick(60_000);
+  assertEquals(r.transport.dials.length, 1, "it did not redial: " + r.transport.dials.join(", "));
+
+  // AND IT IS THIS CLOSE ALONE. An ordinary close still waits its backoff and dials again.
+  const q = live();
+  q.transport.drop(1006, "");
+  assertEquals(q.client.state, "waiting", "a socket that just went away is still waited out");
+  q.tick(1000);
+  assertEquals(q.transport.dials.length, 2, "and dialled again");
+});
