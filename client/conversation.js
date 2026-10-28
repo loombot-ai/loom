@@ -1829,10 +1829,6 @@ function onOpen() {
   // is present only when the answer is yes, so its absence is what an old machine - and an old page - mean by
   // "no": nothing here has to be read by a server that predates it.
   wsSend(CAN_INFLATE ? { type: "watch", inflate: true } : { type: "watch" });
-  // AND WHAT THE QUIET RULE NEEDS FROM THIS PAGE, on every open: the machine's record of this
-  // socket's visibility died with the socket, so the first thing a reconnecting page says is whether
-  // it is being looked at (card t20261025-042734-8733).
-  if (HERE !== "new") sendNow({ type: "visible", value: document.visibilityState === "visible" });
   while (pending.length) ws.send(pending.shift());
   // **THE FIRST MESSAGE OF THIS SESSION, IF THE PICKER HANDED ONE OVER** (2026-10-22, card
   // t20261022-043219-09eb): the record is read and removed here, everything queued before the link came up has
@@ -1847,39 +1843,40 @@ function onOpen() {
   refreshTabs();
 }
 /* ════════════════════════════════════════════════════════════════════════════
-   THE QUIET RULE'S REPORT (card t20261025-042734-8733): this page says whether it is BEING LOOKED AT,
-   over the session socket it already holds, and the machine keeps the report for a short TTL. The
-   socket alone means "open", not "looking" - the card's words, and the reason the report carries
-   visibility rather than existence: a background tab is open and must not keep its session quiet,
-   because the person who is being pushed to is the person who is NOT looking.
+   WHICH SESSION THIS PAGE IS SHOWING, TOLD TO THE SERVICE WORKER (card t20261028-041748-2963).
 
-   THE BEATS: one report on every open (the machine's record of this socket died with it), one on
-   every visibilitychange (an event, which fires in a hidden tab where timers do not), and one every
-   10s while visible - a timer only runs reliably in a visible tab, which is exactly the state the
-   beat is for; the TTL on the machine is three beats. A report is sent on an OPEN socket or dropped
-   (`sendNow`, the interrupt's rule): a report queued across a reconnect would quiet a session the
-   person may have left, and the next open reports the truth anyway.
+   THE MACHINE IS TOLD NOTHING. The old shape had this page report "I am being looked at" to loomd over the
+   session socket, on three events AND EVERY TEN SECONDS, and loomd kept the report for a TTL and suppressed the
+   notification - a heartbeat, on both sides, for a question the SERVICE WORKER can answer. Xiaohu, 2026-10-28:
+   'suppressing messages is the service worker's job, not a heartbeat's. Delete every heartbeat, front and back.
+   Only the session that is on the open page is suppressed. If that cannot be done, I would rather not suppress
+   the current session's messages at all.'
+
+   So: the worker suppresses exactly one case - a VISIBLE client that told it, out of its own mouth, that it is
+   showing the SAME session this notification is about - and every other case notifies. What the worker cannot
+   read is which session a page has open, so the page says, and it says it on the three moments its answer can
+   CHANGE: LOAD, `visibilitychange` (an event, which fires in a hidden tab where a timer would not), and a SESSION
+   SWITCH. Never on a timer, and the message carries a session id and nothing else.
    ════════════════════════════════════════════════════════════════════════════ */
-var NOTIFY_BEAT_MS = 10000;
-var visibleBeat = null;
-function reportVisibility() {
-  // A PAGE WITH NO SESSION HAS NOTHING TO QUIET: the report is per session, and the socket this page
-  // holds at the picker is the client socket, which takes no messages at all.
-  if (HERE === "new") return;
-  var visible = document.visibilityState === "visible";
-  // THE BEAT RUNS ONLY WHILE VISIBLE, and starts and stops with it: a hidden tab's timers are
-  // throttled to once a minute anyway, and the visibilitychange event already said "not looking".
-  if (visible && visibleBeat === null) visibleBeat = setInterval(reportVisibility, NOTIFY_BEAT_MS);
-  if (!visible && visibleBeat !== null) {
-    clearInterval(visibleBeat);
-    visibleBeat = null;
+function reportShowing() {
+  // A WORKER THAT IS NOT CONTROLLING THIS PAGE CANNOT BE TOLD ANYTHING, and that is a safe state rather than a
+  // bug: with no report the worker suppresses NOTHING, which is the direction this decision asks for.
+  var workers = typeof navigator !== "undefined" ? navigator.serviceWorker : null;
+  var controller = workers && workers.controller;
+  if (!controller) return;
+  // A HIDDEN PAGE IS SHOWING NOTHING, and saying so is the other half of the same fact: the tab that has just
+  // gone to the background must stop suppressing anything, and the worker only honours a report from a client
+  // that is visible anyway - this line is what makes the two agree rather than rely on it.
+  var session = document.visibilityState === "visible" && HERE !== "new" ? HERE : "";
+  try {
+    controller.postMessage({ loom: "showing", session: session });
+  } catch {
+    // A WORKER REPLACED UNDER THIS PAGE TAKES NO MESSAGE (an update, a browser restart). The next load reports
+    // again, and until then the worker suppresses nothing - which notifies rather than staying silent.
   }
-  sendNow({ type: "visible", value: visible });
 }
-document.addEventListener("visibilitychange", reportVisibility);
-if (document.visibilityState === "visible") {
-  visibleBeat = setInterval(reportVisibility, NOTIFY_BEAT_MS);
-}
+document.addEventListener("visibilitychange", reportShowing);
+reportShowing();
 
 /* THE SETTINGS ROW'S WAY TO THE MACHINE (card t20261025-042734-8733): the row lives in PANEL_JS and
    the session socket is THIS page's, so the send is lent at load the way `sessionGo` is - and the
@@ -3268,6 +3265,10 @@ function switchTo(id, push) {
   setHere(id);
   if (welcomeEl) welcomeEl.hidden = HERE !== "new";
   panelCurrent(HERE);
+  // 2a. AND THE WORKER IS TOLD, because the session on screen is the only one whose notification is suppressed
+  // (card t20261028-041748-2963): a switch is one of the three moments a page's answer changes, and it is the one
+  // no event fires for.
+  reportShowing();
   // 2b. AND THE SESSION THIS PRESS ARRIVED AT IS STARTED IF ITS ROW SAYS IT IS CLOSED (card
   // t20261024-035214-0959). Arriving at a session inside the document must be the same act as pressing
   // the row on the machine's own home, and what was missing was the ASK: the arriving row sat under the

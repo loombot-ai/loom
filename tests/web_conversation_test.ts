@@ -607,14 +607,10 @@ Deno.test("web: Interrupt is in the ⋯ menu, live only mid-turn, and an interru
   assertEquals(page.sockets(), 2);
   page.openSocket();
   // THE WATCH ASK IS NOT ONE OF THESE. It rides every open by design (`client/conversation.js` `onOpen`,
-  // card t20261019-213042-a6d0) and it is the page's own business, not the queue's - and so is the
-  // visibility report that rides with it since the notifications card (card t20261025-042734-8733:
-  // the machine's per-socket record of "being looked at" dies with the socket, so a reconnecting page
-  // says again whether it is visible). What the slice below asserts is what a RECONNECT flushes,
-  // which is the typed message and never the interrupt.
-  const flushed = sent.map((s) => JSON.parse(s).type).filter((t) =>
-    t !== "watch" && t !== "visible"
-  )
+  // card t20261019-213042-a6d0) and it is the page's own business, not the queue's. THE VISIBILITY REPORT THAT USED
+  // TO RIDE WITH IT IS GONE (card t20261028-041748-2963) - no heartbeat on either side - so the only frame a
+  // reconnect flushes besides the ask is the typed message, and never the interrupt.
+  const flushed = sent.map((s) => JSON.parse(s).type).filter((t) => t !== "watch")
     .slice(1);
   assertEquals(flushed, ["send"], "the message is delivered and the interrupt is not: " + flushed);
   assertEquals(interrupts(), 1, "no interrupt was replayed into the new session");
@@ -1198,13 +1194,14 @@ Deno.test("web: a press on a CLOSED row asks the machine to start it once, and a
 Deno.test("web: the page asks its own socket to watch, once per open", () => {
   const page = runPage({ here: "api", workspaces: [], apps: [] });
   page.openSocket();
-  // AND, SINCE THE NOTIFICATIONS CARD, WHETHER IT IS BEING LOOKED AT (card t20261025-042734-8733):
-  // the machine's record of this socket's visibility dies with the socket, so the open says it
-  // again - the same socket, the same open, one extra frame no other reader has to know about.
+  // AND NOTHING ELSE. The visibility report that used to ride this open is GONE from the page and from the machine
+  // (card t20261028-041748-2963): which session a page is showing is told to the SERVICE WORKER, on load, on
+  // `visibilitychange` and on a session switch - never to loomd, and never on a timer. A frame here would be a
+  // heartbeat back, so the assertion is exact rather than a subset.
   assertEquals(
     page.sent.map((s) => JSON.parse(s).type),
-    ["watch", "visible"],
-    "the ask and the report, on the socket the page already had",
+    ["watch"],
+    "the ask, on the socket the page already had, and no visibility report",
   );
   assertEquals(page.sockets(), 1, "and no second socket was built to carry them");
 });

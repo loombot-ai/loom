@@ -57,6 +57,19 @@
 export const SERVICE_WORKER_PATH = "/sw.js";
 
 /**
+ * THE WORDS A PERSON READS COME FROM THE MACHINE'S OWN DECISION LAYER (card t20261028-040757-2093), IMPORTED
+ * RATHER THAN COPIED: `loomd/notify.ts` `SENTENCES` is the one place the three sentences are written, and
+ * interpolating them into the worker below is what makes "the three sentences are unchanged" a fact about a single
+ * constant instead of a promise two files keep to each other. The alternative - a table here, pinned by a test -
+ * catches the drift AFTER it happens; an import cannot drift at all.
+ *
+ * It is a safe import for a file whose product is a standalone worker: this module runs at BUILD time, in Deno, and
+ * what `loomd/notify.ts` costs is two constants and a type (it has no clock, no socket and no config - see its own
+ * header). The bytes that reach a browser are the `JSON.stringify` of two string maps.
+ */
+import { NOTIFY_TITLE, SENTENCES } from "../../loomd/notify.ts";
+
+/**
  * THE ADDRESS THIS WORKER ANSWERS FOR, and the two captures are the DEVICE (which this worker must keep, to
  * put a machine path back on this origin) and the MACHINE'S OWN PATH, which is what the page then asks the
  * tunnel for. `/d/<device>` is the relay's routing prefix and everything after it is loomd's spelling. One
@@ -379,40 +392,203 @@ function refused(status, reason) {
 
 // ── THE PUSH, AND THE PRESS ON IT ────────────────────────────────────────────────────────────────────────
 //
-// THE HOSTED PUSH CARRIES NOTHING (card t20261025-042734-8733): the machine sends the relay a content-free
-// frame, the relay signs an EMPTY push with the service key, and this worker decides what a person sees.
-// WITHOUT THESE TWO HANDLERS THERE IS NO NOTIFICATION AT ALL - the last mile was never written, and a
-// notification the browser invents opens the site's root in a NEW TAB, which has no lease: that is the
-// 'no-credential' page Xiaohu hit on 2026-10-27.
+// THE HOSTED PUSH CARRIES NOTHING (cards t20261026-050930-1717 and t20261028-040757-2093), so the identity in the
+// banner is FETCHED rather than delivered. The machine sends the relay one frame naming a SESSION and a STATE; the
+// relay stamps the DEVICE from the socket it arrived on, signs an EMPTY push with the service key, and this worker
+// - which never sees that frame - asks the relay what the wake-up was about. The relay answers
+// \`{device, session, state}\` for the account this browser's own subscription belongs to, and the subscription IS
+// the credential: \`x-loom-push-endpoint\` is the endpoint read off \`registration.pushManager\`, the one secret a
+// service worker holds and the push service's own name for this browser. The account service, which owns the rows,
+// is the party that verifies it.
 //
-// THE QUIET RULE, in its conservative form: a page of this origin that is VISIBLE is the person looking at
-// the app, and the app already shows the turn's end - so the worker stays silent. Everything else (no page,
-// a hidden tab, a home-screen app in the background) gets one notification, tagged so twenty turns are one
-// banner rather than twenty.
+// TWO IDS AND A WORD CROSS THAT ASK, AND NO WORDS OF ANYBODY'S. No transcript, no title, no session name, no
+// message text. The SENTENCES below are \`loomd/notify.ts\`'s own table, IMPORTED into this file's source so that
+// there is one copy of them and no way for a redeploy to keep an old one; the device is the name the ACCOUNT
+// already holds for that machine; and the session is shown by its ID, because an id is not somebody's words.
+//
+// WITHOUT THESE TWO HANDLERS THERE IS NO NOTIFICATION AT ALL: a notification the browser invents opens the site's
+// root in a NEW TAB, which has no lease - that is the 'no-credential' page Xiaohu hit on 2026-10-27.
+//
+// THE QUIET RULE, in its conservative form: a page of this origin that is VISIBLE is the person looking at the
+// app, and the app already shows the turn's end - so the worker stays silent. Everything else (no page, a hidden
+// tab, a home-screen app in the background) gets one notification.
+//
+// ONE NOTIFICATION PER SESSION, REPLACED BY THE NEXT (Xiaohu, 2026-10-28). The tag IS the session, so a second
+// turn in one session REPLACES the banner instead of stacking under it, and two sessions are two banners. Nothing
+// counts and nothing is remembered: \`tag\` plus \`renotify\` is the whole mechanism - the alternative, one banner
+// for everything with '3 turns finished' in it, would need somebody to hold that count AND would hide WHICH
+// session, which is the thing this notification is for. A browser without \`tag\` support stacks them instead,
+// which is a degradation of the layout rather than a failure to tell anybody.
+const SENTENCES = ${JSON.stringify(SENTENCES)};
+const TITLE = ${JSON.stringify(NOTIFY_TITLE)};
+// THE ONE ADDRESS THIS WORKER ASKS, on its own origin, and the header it proves the subscription with. The
+// endpoint is a header rather than a query parameter on purpose: a URL ends up in logs, and this one is a
+// capability - whoever holds it can be pushed to.
+const WAKE_PATH = "/push/wake";
+// THE TAG THAT MEANS "a notification with no identity", which is what an older relay's push or a failed fetch
+// produces - and what this worker showed for every push before it could ask.
+const TAG = "loom";
+
+/** The sentence for one state, or the empty string for a state this worker does not know. */
+function sentenceOf(state) {
+  if (state === "finished") return SENTENCES.finished;
+  if (state === "parked") return SENTENCES.parked;
+  if (state === "asked") return SENTENCES.asked;
+  return "";
+}
+
+/** One session's banners are one tag, and the tag is the only place this worker remembers a session. */
+function tagOf(session) {
+  return session === "" ? TAG : TAG + ":" + session;
+}
+
+/** THIS BROWSER'S OWN PUSH ENDPOINT, which is the whole of the credential the wake-up ask carries. */
+function endpointOf() {
+  const manager = self.registration && self.registration.pushManager;
+  if (!manager || !manager.getSubscription) return Promise.resolve("");
+  return manager.getSubscription().then(function (held) {
+    return held && held.endpoint ? String(held.endpoint) : "";
+  }).catch(function () {
+    return "";
+  });
+}
+
+/**
+ * WHAT THIS PUSH WAS ABOUT, or null - and NULL IS NOT AN ERROR. A relay that is down, a deployment that predates
+ * this route, a browser that will not hand over its subscription and an older machine's identity-free frame all
+ * arrive here, and the answer to every one of them is the fixed sentence this worker showed before it could ask.
+ * That is the backward-compatible half of this file: a failed fetch is the OLD BEHAVIOUR, not a failure.
+ */
+function woke() {
+  return endpointOf().then(function (endpoint) {
+    if (endpoint === "") return null;
+    // \`self.fetch\` rather than the bare name: in a worker \`self\` IS the global, so this is the same function - and
+    // it is the one seam a test's fake scope can stand in for.
+    const ask = self.fetch || fetch;
+    return ask(WAKE_PATH, {
+      cache: "no-store",
+      headers: { "x-loom-push-endpoint": endpoint },
+    }).then(function (answer) {
+      return answer && answer.ok ? answer.json() : null;
+    }).then(function (body) {
+      if (!body || typeof body.session !== "string" || body.session === "") return null;
+      return {
+        device: typeof body.device === "string" ? body.device : "",
+        state: typeof body.state === "string" ? body.state : "",
+        session: body.session,
+      };
+    }).catch(function () {
+      return null;
+    });
+  }).catch(function () {
+    return null;
+  });
+}
+
+/**
+ * WHICH SESSION EACH CLIENT LAST SAID IT IS SHOWING, and the whole of what this worker remembers.
+ *
+ * THE PAGE POSTS IT (card t20261028-041748-2963) on the three moments its answer can change - load,
+ * \`visibilitychange\` and a session switch - and never on a timer: the heartbeat this replaces ran every ten seconds
+ * in the page AND held a TTL in loomd, and both are deleted. It is MEMORY rather than storage on purpose: a worker
+ * that has been asleep holds no reports, and no report means SHOW. That asymmetry is the whole decision - a
+ * notification nobody needed is a nuisance, and a notification that never came because a worker guessed is the
+ * failure Xiaohu refused.
+ */
+const showing = new Map();
+
+self.addEventListener("message", function (event) {
+  const data = event && event.data;
+  if (!data || data.loom !== "showing") return;
+  // THE CLIENT THAT SAID IT, not the tab it thinks it is: \`event.source\` is the sender, and its id is the same id
+  // \`clients.matchAll\` answers with - which is what makes "a VISIBLE client showing THIS session" checkable at all.
+  const id = event.source && typeof event.source.id === "string" ? event.source.id : "";
+  if (id === "") return;
+  const session = typeof data.session === "string" ? data.session : "";
+  // AN EMPTY SESSION IS A PAGE SHOWING NOTHING (the picker, or a tab that has just gone to the background), and
+  // forgetting the entry is what makes it stop suppressing anything.
+  if (session === "") showing.delete(id);
+  else showing.set(id, session);
+});
+
+/**
+ * IS A VISIBLE PAGE SHOWING THIS VERY SESSION? The one question this worker answers yes to, and every uncertainty is
+ * a no: a client with no report, a client that is hidden, a client whose report is about another session, and a
+ * \`matchAll\` that answers nothing at all are all "show it".
+ */
+function showingThis(pages, session) {
+  for (const page of pages) {
+    if (page.visibilityState !== "visible") continue;
+    if (showing.get(page.id) === session) return true;
+  }
+  return false;
+}
+
 self.addEventListener("push", function (event) {
   event.waitUntil((async function () {
-    const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const page of pages) {
-      if (page.visibilityState === "visible") return; // the person is looking at it: nothing to say
+    // THE FLIP OF THE ORDER THIS HANDLER USED TO HAVE: the identity is fetched FIRST, because the one suppression
+    // this worker performs is a COMPARISON, and a comparison needs both sides.
+    const ask = await woke();
+    if (ask !== null) {
+      const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      if (showingThis(pages, ask.session)) return; // the person is looking at THIS session
     }
-    await self.registration.showNotification("loom", {
-      body: "a turn finished",
-      tag: "loom",
+    if (ask === null) {
+      await self.registration.showNotification(TITLE, {
+        body: SENTENCES.finished,
+        tag: TAG,
+        renotify: true,
+        data: { at: Date.now() },
+      });
+      return;
+    }
+    const sentence = sentenceOf(ask.state) || SENTENCES.finished;
+    await self.registration.showNotification(TITLE, {
+      // \`<device> · <session> — <sentence>\`, which is the line the card asks for. A device the account could not
+      // name is left out rather than spelled as an empty word: the session and the sentence still tell the truth.
+      body: ask.device === ""
+        ? ask.session + " — " + sentence
+        : ask.device + " · " + ask.session + " — " + sentence,
+      tag: tagOf(ask.session),
       renotify: true,
-      data: { at: Date.now() },
+      data: { at: Date.now(), session: ask.session },
     });
   })());
 });
 
-// THE PRESS GOES TO THE PAGE THAT IS ALREADY OPEN, because that page is the one holding the lease. Opening a
-// fresh address is the case with no credential at all - and only when there is no page does this open one.
+// THE PRESS GOES TO THE PAGE THAT IS ALREADY OPEN, because that page is the one holding the lease - and it goes
+// as a MESSAGE, not an address. Opening a fresh tab is the case with NO credential at all (measured 2026-10-27: a
+// notification's new tab has no lease and answers 'no-credential'). Only when there is no page at all does this
+// open one, and then it is the ROOT, which is the only address that gets itself a credential.
 self.addEventListener("notificationclick", function (event) {
-  event.notification.close();
+  const notification = event.notification;
+  const data = (notification && notification.data) || {};
+  const session = typeof data.session === "string" ? data.session : "";
+  if (notification) notification.close();
   event.waitUntil((async function () {
+    // A LIST YOU HAVE ACTED ON DOES NOT STAY BEHIND (Xiaohu, 2026-10-28): the press closes THAT SESSION's set -
+    // this banner and any of its siblings - so what is left in the notification centre is what nobody has read.
+    if (session !== "") {
+      // A BROWSER THAT DOES NOT KNOW \`getNotifications\` MUST NOT COST THE TAP ITSELF: this runs BEFORE the page is
+      // focused and told which session to open, so an exception here would be a press that does nothing at all -
+      // the one outcome the card forbids. (Older Web Push implementations omit it; iOS has it from 16.4.)
+      try {
+        const held = await self.registration.getNotifications({ tag: tagOf(session) });
+        for (const one of held) one.close();
+      } catch {
+        // The stale banner stays in the notification centre. The session still opens.
+      }
+    }
     const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     if (pages.length > 0) {
       const page = pages[0];
-      await page.focus();
+      try {
+        await page.focus();
+      } catch {
+        // A PAGE THAT WILL NOT COME FORWARD IS STILL A PAGE TO TELL: the message below is what opens the session,
+        // and a browser that refuses the focus has still been asked.
+      }
+      if (session !== "") page.postMessage({ loom: "open-session", session: session });
       return;
     }
     await self.clients.openWindow("/");

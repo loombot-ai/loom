@@ -12,6 +12,10 @@ import {
   SERVICE_WORKER_PATH,
   SERVICE_WORKER_SOURCE,
 } from "../relay/peer/sw_source.ts";
+// THE WORDS THE BANNER SHOWS ARE THE MACHINE'S OWN (cards t20261026-050930-1717 and t20261028-040757-2093): the
+// worker's source INTERPOLATES these, so importing them here is not a second copy - it is the same constants, and
+// the assertions below failing would mean the interpolation stopped happening.
+import { NOTIFY_TITLE, SENTENCES } from "../loomd/notify.ts";
 
 const DEVICE = "0123456789abcdef0123456789abcdef";
 const SESSION = "20261002T033536";
@@ -249,6 +253,13 @@ function carriedAnswer(text: string, extra: [string, string][] = []): Carried {
 class FakePage {
   readonly id: string;
   readonly frameType: string;
+  /** WHAT A BROWSER CALLS "is this page in front" (card t20261028-041748-2963): a visible client is the only kind
+   * the worker may suppress anything for, so a test has to be able to say which it is. */
+  visibilityState = "visible";
+  /** Every message the worker posted to this page other than a carried request, whole. */
+  readonly sent: Record<string, unknown>[] = [];
+  /** Whether the worker asked this page to come forward - a press on a notification does. */
+  focused = 0;
   readonly asks: string[] = [];
   /** Every message the worker sent, whole: a carried POST's method, type and body live on it. */
   readonly messages: {
@@ -264,25 +275,64 @@ class FakePage {
     this.frameType = frameType;
     this.reply = reply;
   }
+  focus(): Promise<void> {
+    this.focused++;
+    return Promise.resolve();
+  }
   postMessage(
     message: { loom?: string; path?: string; method?: string; type?: string; body?: ArrayBuffer },
-    ports: MessagePort[],
+    ports?: MessagePort[],
   ): void {
-    if (!message || message.loom !== "carry") return;
+    // A MESSAGE THAT IS NOT A CARRIED REQUEST IS RECORDED AND DROPPED: the worker's other direction is
+    // `{loom:'open-session'}` (card t20261028-040757-2093), which a page answers by opening that session.
+    if (message && message.loom !== "carry") {
+      this.sent.push({ ...message });
+      return;
+    }
     const asked = String(message.path);
     this.asks.push(asked);
     this.messages.push({ ...message });
-    const port = ports[0];
+    const port = (ports ?? [])[0];
     if (!port) return;
     const answer = this.reply(asked);
     queueMicrotask(() => port.postMessage(answer));
   }
 }
 
-/** One evaluation of the shipped source, and the fetch handler it registered. */
-function worker() {
+/** The options of one notification, as `showNotification` received them - the title rides beside them in `Shown`. */
+interface ShownOptions {
+  body?: string;
+  tag?: string;
+  renotify?: boolean;
+  data?: { at?: number; session?: string };
+}
+
+/** One notification the worker showed, as `showNotification` received it. */
+interface Shown extends ShownOptions {
+  title: string;
+}
+
+/**
+ * ── ONE EVALUATION OF THE SHIPPED SOURCE, AND THE HANDLERS IT REGISTERED ──────────────────────────────────
+ *
+ * THE STAGE GREW A REGISTRATION AND A FETCH (card t20261028-040757-2093), because the push handler now asks what
+ * it was woken about and the press has to close that session's banners: `self.registration` is a fake that
+ * records what it was shown, `self.fetch` is the wake-up door (so the worker's one network call is a VALUE a test
+ * chooses rather than a real request), and `self.clients.openWindow` records a page that was opened. `self.fetch`
+ * is the same function a worker really reaches - in a WorkerGlobalScope `self` IS the global - which is exactly why
+ * the worker calls it that way.
+ */
+function worker(options: { wake?: () => Promise<Response> } = {}) {
   const handlers = new Map<string, (event: unknown) => unknown>();
   const pages: FakePage[] = [];
+  /** Every notification shown, oldest first. */
+  const shown: Shown[] = [];
+  /** Every notification the fake holds and would answer `getNotifications` with, by tag. */
+  const standing: { tag?: string; close: () => void; closed: boolean }[] = [];
+  /** Every page the worker opened, by address. */
+  const opened: string[] = [];
+  /** Every wake-up ask, as `{path, headers}`. */
+  const asked: { path: string; headers: Record<string, string> }[] = [];
   const scope = {
     location: { origin: ORIGIN },
     addEventListener: (name: string, fn: (event: unknown) => unknown) => {
@@ -293,12 +343,91 @@ function worker() {
       claim: () => Promise.resolve(),
       matchAll: () => Promise.resolve(pages.slice()),
       get: (id: string) => Promise.resolve(pages.find((page) => page.id === id)),
+      openWindow: (address: string) => {
+        opened.push(address);
+        return Promise.resolve(null);
+      },
+    },
+    registration: {
+      pushManager: {
+        getSubscription: () => Promise.resolve({ endpoint: "https://push.example.test/send/one" }),
+      },
+      showNotification: (title: string, options: ShownOptions = {}) => {
+        shown.push({ title, ...options });
+        const entry = {
+          tag: options.tag,
+          closed: false,
+          close() {
+            entry.closed = true;
+          },
+        };
+        standing.push(entry);
+        return Promise.resolve();
+      },
+      getNotifications: (query: { tag?: string } = {}) =>
+        Promise.resolve(
+          standing.filter((one) =>
+            !one.closed && (query.tag === undefined || one.tag === query.tag)
+          ),
+        ),
+    },
+    fetch: (path: string, init: { headers?: Record<string, string> } = {}) => {
+      asked.push({ path, headers: init.headers ?? {} });
+      return (options.wake ?? (() => Promise.resolve(new Response("{}", { status: 404 }))))();
     },
   };
   new Function("self", SERVICE_WORKER_SOURCE)(scope);
-  const fetch = handlers.get("fetch");
-  assert(fetch !== undefined, "the worker registered no fetch handler");
-  return { pages, fetch };
+  const handler = (name: string) => {
+    const found = handlers.get(name);
+    assert(found !== undefined, "the worker registered no " + name + " handler");
+    return found;
+  };
+  // `fetch` STAYS A PLAIN PROPERTY because every test above drives it through `through()`, which was written when
+  // this worker had one handler. The three new ones are reached by name.
+  return {
+    pages,
+    shown,
+    standing,
+    opened,
+    asked,
+    handlers,
+    handler,
+    registration: scope.registration,
+    fetch: handler("fetch"),
+  };
+}
+
+/** ONE PUSH, through the handler the worker registered, and everything it did once `waitUntil` settles. */
+async function pushed(scope: ReturnType<typeof worker>): Promise<void> {
+  let work: Promise<unknown> | null = null;
+  scope.handler("push")({
+    waitUntil: (answer: Promise<unknown>) => {
+      work = answer;
+    },
+  });
+  assert(work !== null, "the push handler said nothing to wait for");
+  await work;
+}
+
+/** One page telling the worker which session it is showing - the page's half of the same card. */
+function showing(scope: ReturnType<typeof worker>, page: FakePage, session: string): void {
+  scope.handler("message")({ data: { loom: "showing", session }, source: page });
+}
+
+/** ONE PRESS, through the handler the worker registered. */
+async function pressed(
+  scope: ReturnType<typeof worker>,
+  notification: { data?: Record<string, unknown>; close(): void },
+): Promise<void> {
+  let work: Promise<unknown> | null = null;
+  scope.handler("notificationclick")({
+    notification,
+    waitUntil: (answer: Promise<unknown>) => {
+      work = answer;
+    },
+  });
+  assert(work !== null, "the press handler said nothing to wait for");
+  await work;
 }
 
 /**
@@ -574,4 +703,188 @@ Deno.test("a POST to anything but the app's data path is left to the network", a
     );
   }
   assertEquals(page.asks, [], "no page was asked for a POST the worker does not carry");
+});
+
+/**
+ * ── THE PUSH, AND THE PRESS ON IT (cards t20261026-050930-1717, t20261028-040757-2093 and t20261028-041748-2963) ──
+ *
+ * THE HOSTED PUSH CARRIES NOTHING, so every question about a banner is a question about a worker that ASKED. These
+ * tests run the shipped bytes against a fake registration, a fake `self.fetch` and fake pages, and the four
+ * suppression cases are the card's own acceptance list: ONE case is silent and every other one shows.
+ */
+
+/** The wake-up the relay would answer, as the worker reads it. */
+function wakeAnswer(body: Record<string, unknown>): () => Promise<Response> {
+  return () => Promise.resolve(Response.json(body));
+}
+
+Deno.test("a push asks what it is about and says which DEVICE and which SESSION", async () => {
+  const scope = worker({
+    wake: wakeAnswer({ device: "the laptop", session: "s-1", state: "parked" }),
+  });
+  await pushed(scope);
+  // THE ONE FETCH, AND THE ONE CREDENTIAL A SERVICE WORKER HAS: its own push endpoint, in a header (a URL lands in
+  // logs and this one is a capability).
+  assertEquals(scope.asked.length, 1);
+  assertEquals(scope.asked[0].path, "/push/wake");
+  assertEquals(
+    scope.asked[0].headers["x-loom-push-endpoint"],
+    "https://push.example.test/send/one",
+  );
+  assertEquals(scope.shown.length, 1);
+  const shown = scope.shown[0];
+  assertEquals(shown.title, NOTIFY_TITLE);
+  // `<device> · <session> — <sentence>`, which is the card's line, and the sentence is `notify.ts`'s own for the
+  // state the machine reported - not a fourth sentence invented here.
+  assertEquals(shown.body, "the laptop · s-1 — " + SENTENCES.parked);
+  // ONE BANNER PER SESSION, REPLACED BY THE NEXT: the tag IS the session, and `renotify` is what makes the second
+  // turn in that session replace the first rather than stack under it.
+  assertEquals(shown.tag, "loom:s-1");
+  assertEquals(shown.renotify, true);
+  assertEquals(shown.data?.session, "s-1");
+});
+
+Deno.test("all three sentences reach the banner, unchanged, and the three states are the ones in notify.ts", async () => {
+  for (const state of ["finished", "parked", "asked"] as const) {
+    const scope = worker({ wake: wakeAnswer({ device: "the laptop", session: "s-2", state }) });
+    await pushed(scope);
+    assertEquals(scope.shown[0].body, "the laptop · s-2 — " + SENTENCES[state], state);
+  }
+  assertEquals(Object.keys(SENTENCES).sort(), ["asked", "finished", "parked"]);
+});
+
+Deno.test("a wake-up that cannot be read shows the fixed sentence: the OLD behaviour, not an error", async () => {
+  // AN OLDER RELAY, A RELAY THAT IS DOWN, AND A DEPLOYMENT THAT PREDATES THE ROUTE all answer nothing here. What a
+  // person sees is what this worker showed for every push before it could ask - one sentence, one tag - which is the
+  // card's backward-compatibility clause.
+  for (
+    const wake of [
+      () => Promise.resolve(new Response("{}", { status: 404 })),
+      () => Promise.resolve(new Response("not json", { status: 502 })),
+      () => Promise.reject(new TypeError("network down")),
+      // AND AN ANSWER WITH NO SESSION IN IT: an account that has a row and has been woken about nothing.
+      wakeAnswer({ device: "the laptop", session: "", state: "finished" }),
+    ]
+  ) {
+    const scope = worker({ wake });
+    await pushed(scope);
+    assertEquals(scope.shown.length, 1);
+    assertEquals(scope.shown[0].body, SENTENCES.finished);
+    assertEquals(
+      scope.shown[0].tag,
+      "loom",
+      "an unidentified push is the old tag, so it still collapses",
+    );
+  }
+});
+
+Deno.test("the ONE suppressed case: a VISIBLE page that reported THIS session", async () => {
+  const scope = worker({
+    wake: wakeAnswer({ device: "the laptop", session: "s-1", state: "finished" }),
+  });
+  const page = new FakePage("page-a", "top-level", () => carriedAnswer(""));
+  scope.pages.push(page);
+  showing(scope, page, "s-1");
+  await pushed(scope);
+  assertEquals(scope.shown, [], "the person is looking at this very session: nothing to say");
+});
+
+Deno.test("every other case notifies: hidden, another session, no report, and a worker that saw no page", async () => {
+  const cases: { what: string; visibility: string; report?: string }[] = [
+    { what: "a HIDDEN page on the same session", visibility: "hidden", report: "s-1" },
+    { what: "a visible page on ANOTHER session", visibility: "visible", report: "s-9" },
+    { what: "a visible page that never reported", visibility: "visible" },
+  ];
+  for (const one of cases) {
+    const scope = worker({
+      wake: wakeAnswer({ device: "the laptop", session: "s-1", state: "asked" }),
+    });
+    const page = new FakePage("page-a", "top-level", () => carriedAnswer(""));
+    page.visibilityState = one.visibility;
+    scope.pages.push(page);
+    if (one.report !== undefined) showing(scope, page, one.report);
+    await pushed(scope);
+    assertEquals(
+      scope.shown.length,
+      1,
+      one.what + " must be told - oversuppressing is the failure the card refuses",
+    );
+    assertEquals(scope.shown[0].body, "the laptop · s-1 — " + SENTENCES.asked);
+  }
+  // AND A WORKER THAT CANNOT READ A PAGE AT ALL: `matchAll` answering nothing is the state after a browser has
+  // dropped every tab, and the answer is the same - show it.
+  const scope = worker({
+    wake: wakeAnswer({ device: "the laptop", session: "s-1", state: "finished" }),
+  });
+  await pushed(scope);
+  assertEquals(scope.shown.length, 1);
+});
+
+Deno.test("the report is a session id and nothing else, and the worker hears it only from a client", async () => {
+  const scope = worker({
+    wake: wakeAnswer({ device: "the laptop", session: "s-1", state: "finished" }),
+  });
+  const page = new FakePage("page-a", "top-level", () => carriedAnswer(""));
+  scope.pages.push(page);
+  // NEITHER OF THESE IS A REPORT. Another protocol on the same channel (`carry`) is not one, and neither is a
+  // report from NOBODY - the ids the worker compares are the ids `clients.matchAll` answers with, so a message
+  // without a source could never match a page and must not be allowed to silence one.
+  scope.handler("message")({ data: { loom: "carry", path: "/a/x/app/y/" }, source: page });
+  scope.handler("message")({ data: { loom: "showing", session: "s-1" } });
+  await pushed(scope);
+  assertEquals(
+    scope.shown.length,
+    1,
+    "an unidentifiable or unrelated message silenced a notification",
+  );
+  // AND THE REAL REPORT, WHICH IS TWO FIELDS AND NOTHING ELSE: it is honoured, and it silences the NEXT push about
+  // that session - which is the whole point of the card.
+  showing(scope, page, "s-1");
+  await pushed(scope);
+  assertEquals(scope.shown.length, 1, "the report did not reach the decision");
+  // A PAGE SHOWING NOTHING SAYS SO WITH THE EMPTY STRING, and that ends the suppression again.
+  showing(scope, page, "");
+  await pushed(scope);
+  assertEquals(
+    scope.shown.length,
+    2,
+    "a page that stopped showing that session keeps silencing it",
+  );
+});
+
+Deno.test("the press opens THAT session in the page that is already open - and closes its banners", async () => {
+  const scope = worker();
+  const page = new FakePage("page-a", "top-level", () => carriedAnswer(""));
+  scope.pages.push(page);
+  // TWO BANNERS FOR THIS SESSION STANDING, AND ONE FOR ANOTHER: the press acts on one session's set.
+  await scope.registration.showNotification(NOTIFY_TITLE, { tag: "loom:s-1" });
+  await scope.registration.showNotification(NOTIFY_TITLE, { tag: "loom:s-1" });
+  await scope.registration.showNotification(NOTIFY_TITLE, { tag: "loom:s-9" });
+  let closed = 0;
+  await pressed(scope, {
+    data: { session: "s-1" },
+    close() {
+      closed++;
+    },
+  });
+  assertEquals(closed, 1, "the pressed banner is closed");
+  const bySession = scope.standing.filter((one) => one.tag === "loom:s-1");
+  assertEquals(bySession.every((one) => one.closed), true, "this session's set is cleared");
+  assertEquals(
+    scope.standing.filter((one) => one.tag === "loom:s-9").every((one) => !one.closed),
+    true,
+    "another session's banner is not the press's business",
+  );
+  // THE MESSAGE, NOT AN ADDRESS: the page that is already open is the one holding the lease.
+  assertEquals(page.focused, 1);
+  assertEquals(page.sent, [{ loom: "open-session", session: "s-1" }]);
+  assertEquals(scope.opened, [], "a page was opened when one was already there");
+});
+
+Deno.test("with no page at all the press opens the ROOT, and never a session's own address", async () => {
+  const scope = worker();
+  await pressed(scope, { data: { session: "s-1" }, close() {} });
+  // THE MEASURED FAILURE THIS AVOIDS (2026-10-27): a new tab has no lease and no ticket on its address, so an address
+  // that names a session out of nothing shows 'no-credential'. The root is the one address that gets itself one.
+  assertEquals(scope.opened, ["/"]);
 });
