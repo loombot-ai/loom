@@ -924,7 +924,7 @@ function handle(action, data) {
       );
       return;
     }
-    return void draw(d).catch((e) => fail("could not draw", e));
+    return void draw(d).catch((e) => deadDraw("could not draw", e));
   }
   if (action === "goto") {
     if (ed && cur && d.path === cur.path && d.line) ed.goto(d.line);
@@ -1999,6 +1999,30 @@ function say(text, kind) {
 }
 function fail(what, e) {
   say(what + ": " + (e && e.message ? e.message : e), "bad");
+}
+/**
+ * **A DRAW THAT DIED MUST NOT LEAVE THE BOOT LINE UNDER A DRAWN HEADER** (card t20261028-033140-b374; Xiaohu:
+ * "Nothing shown yet — ask loom to show you a file or a folder" appearing WITH the file's title and crumb
+ * drawn above it). \`draw\` puts the title, the crumb and \`paint()\` on screen BEFORE its first await, and that
+ * await is \`drawText\`'s \`ensureCode()\` = \`import("./code.js")\` — so a module that never arrives leaves
+ * index.html's boot sentence in \`#view\` while the header names the file. Measured in a real Chrome, a
+ * markdown frame with code.js answering 502: title "CHANGELOG.md", crumb "loom", \`#view\` still the boot
+ * sentence, and the browser's own "Failed to fetch dynamically imported module … code.js" only in \`#status\`.
+ *
+ * The boot sentence is a fact about a page that has been shown NOTHING; here the page was shown a file and
+ * could not draw it, so that sentence goes, and the reason goes in \`#notice\` — the band a file that cannot
+ * be displayed already uses (drawDownload above), so one place says "this file is not on screen, and why".
+ * The status line keeps the browser's exact words either way; this is the sentence where the body is.
+ */
+function deadDraw(what, e) {
+  fail(what, e);
+  // NOTHING WAS SHOWN: with no frame there is no file to blame, so the status line is the whole of it.
+  if (!cur) return;
+  const why = e && e.message ? String(e.message) : String(e || "the draw failed");
+  notice.textContent = "This file could not be drawn: " + why;
+  notice.classList.add("on");
+  view.textContent = "";
+  view.className = "empty";
 }
 function askBar(text, buttons) {
   const bar = el("bar");

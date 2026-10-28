@@ -105,8 +105,16 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // release bytes -- the idempotent raise of the composer back onto the keyboard's top edge on every
   // visual-viewport event while the keys are up. The fix branch measured 106,505 without the
   // notifications row; merged with it the session is 112,465, and the line holds there.
+  // 113,000 -> 115,000 (2026-10-28, card t20261028-033140-b374). THE ARTIFACT WAS STALE, and that is the
+  // whole reason for the move: the map over a reload's open apps landed in 6226057 (the record), then
+  // 619654b/7cf4ce9 (a `v`, a fold that writes folded, a mount at restore), and `loomd/page_assets.json` was
+  // never rebuilt for any of them — the committed bytes were from fa50e49, 08:31, BEFORE the feature. What
+  // the machine served therefore had no `loom.apps` string in it at all, which is how a fold that comes back
+  // on every refresh could be reported against one client and never reproduced against the other: the two
+  // were running different builds. 114,028 release bytes once built. A CEILING and not a budget, as ever:
+  // KaTeX is 273,596 bytes on its own, and this line exists to catch a LIBRARY arriving.
   assert(
-    session.length < 113_000,
+    session.length < 115_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

@@ -682,7 +682,7 @@ function restoreOpenApps(apps) {
   var live = {};
   for (var i2 = 0; i2 < apps.length; i2++) live[apps[i2].id || apps[i2].name] = true;
   for (var j = 0; j < saved.apps.length; j++) {
-    if (live[saved.apps[j]]) openApp(saved.apps[j]);
+    if (live[saved.apps[j]]) mountApp(saved.apps[j]);
   }
   // A FOLD STAYS FOLDED: the apps are mounted, and only a saved `opened` is put on screen.
   if (saved.opened && live[saved.opened]) openApp(saved.opened);
@@ -753,6 +753,22 @@ function openApp(id) {
   // shown rival gone, the one on screen never it.
   lruTrim();
 }
+// **MOUNTING IS NOT SHOWING** (card t20261028-033140-b374). openApp does both, which is right for every
+// other caller and wrong for exactly one: the restore above. A record with `opened: null` is a person who
+// pressed Hide, so a reload must bring back the FRAME and not the screen — and a restore routed through
+// openApp put the panel back on screen on every refresh. Measured in a real Chrome against the real panel
+// page (test/browser-test/panel_fold_reload_repro.ts): with the record {v:2, apps:["viewer"], opened:null},
+// the reload landed with data-app "on", one visible frame drawing the file, and the app's own reveal
+// unchanged at 1 — so nothing about it was the reveal rule. makeFrame already hangs a new frame HIDDEN, so
+// the mount half is the build and the point and nothing else: no showFrame, no `data-app`, and no
+// saveOpenApps(true) to overwrite the record that said folded.
+function mountApp(id) {
+  var key = appKey(HERE, id);
+  if (frameOf(key)) return;
+  var label = appLabels[id];
+  pointFrame(makeFrame(key, id, (label && label.version) || 0, label && label.etag));
+}
+
 // REVEAL -- "put this in front of me". Both go through openApp, and they are kept apart because the one
 // thing a reveal must never do is close the app the human just asked for, and that is worth a name. An app
 // already mounted and showing IS the answer.
