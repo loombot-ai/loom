@@ -29,6 +29,7 @@ import { readRelaySection, type RelayConfig, relayPathOf } from "../loom/provide
 import { b64urlDecode } from "./b64.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
+import type { NotifyAsk } from "../relay/protocol.ts";
 import { DialOut, type RelayConnection, type RelayTransport } from "../relay/dial_out.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
@@ -110,11 +111,12 @@ export interface RelayHandle {
    */
   tick(): void;
   /**
-   * ASK THE RELAY TO NOTIFY (card t20261026-050930-1717): one content-free frame up the device socket, answered
-   * `false` when there is no socket to put it on. It is the dialer's own `notify` and nothing else - the decision
-   * that produced the ask lives in `notify.ts`, and the frame has no parameter to carry anything of it.
+   * ASK THE RELAY TO NOTIFY (cards t20261026-050930-1717 and t20261028-040757-2093): the decision that is due, as
+   * one frame up the device socket, answered `false` when there is no socket to put it on. It is the dialer's own
+   * `notify` and nothing else: `notify.ts` decided, this carries the session id and the state word, and the
+   * sentence a person reads is the worker's to apply.
    */
-  notify(): boolean;
+  notify(ask: NotifyAsk): boolean;
 }
 
 /**
@@ -385,7 +387,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   }
 
   const handle: RelayHandle = {
-    notify: () => client.notify(),
+    notify: (ask) => client.notify(ask),
     client,
     tick() {
       // THE DIALER'S SECOND FIRST, AND UNCONDITIONALLY: this is the heartbeat and the retry, and a renewal

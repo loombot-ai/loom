@@ -39,6 +39,7 @@ import {
   encodePeerControl,
   HEARTBEAT_MS,
   MAX_PEERS_PER_DEVICE,
+  type NotifyAsk,
   Reconnect,
   RelayProtocolError,
   tagMessage,
@@ -420,17 +421,23 @@ export class DialOut implements RelaySocketEvents {
   }
 
   /**
-   * REPORT A DECIDED TRANSITION TO THE RELAY (card t20261026-050930-1717): ONE CONTENT-FREE FRAME, and the whole
-   * of this machine's half of a hosted notification.
+   * REPORT A DECIDED TRANSITION TO THE RELAY (cards t20261026-050930-1717 and t20261028-040757-2093): ONE FRAME,
+   * and the whole of this machine's half of a hosted notification.
+   *
+   * THE ARGUMENT IS THE DECISION AND THE WHOLE OF IT - a session id and one of three state words, which is what
+   * `encodeNotifyFrame` will put on the wire and nothing else. The machine's NAME, the session's NAME and the
+   * sentence stay on this machine: the sentence is applied by the service worker from the table `loomd/notify.ts`
+   * owns, and the DEVICE is stamped by the relay from the socket the frame arrives on, so neither one is this end's
+   * to send. Nothing here decides whether a notification is DUE - `loomd/notify.ts` does, and this carries its
+   * answer.
    *
    * `false` WHEN THERE IS NO LINK, which is a fact the caller logs rather than retries: the person who was not
    * told about a turn that finished six and a half seconds ago is a person looking at the page they were already
-   * looking at. Nothing here decides whether a notification is DUE - `loomd/notify.ts` does, and this is the
-   * sentence it is handed to.
+   * looking at.
    */
-  notify(): boolean {
+  notify(ask: NotifyAsk): boolean {
     if (this.conn === null) return false;
-    this.sendText(encodeNotifyFrame());
+    this.sendText(encodeNotifyFrame(ask));
     return true;
   }
 

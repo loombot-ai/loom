@@ -26,14 +26,13 @@ import {
   SENTENCES,
 } from "../loomd/notify.ts";
 
-/** One tick's observation, with the defaults a quiet, idle, unwatched session has. */
+/** One tick's observation, with the defaults a quiet, idle session has. */
 function obs(over: Partial<Observation> = {}): Observation {
   return {
     status: "idle",
     busy: false,
     stalled: false,
     askWaiting: false,
-    watched: false,
     ...over,
   };
 }
@@ -157,29 +156,30 @@ Deno.test("the dedupe: two identical transitions are one notification", () => {
   );
 });
 
-Deno.test("the quiet rule: a watched session produces nothing, and stays quiet after", () => {
-  const decider = new NotifyDecider();
-  // WATCHED WHEN THE NOTIFICATION COMES DUE: the person is looking at the session the push was for.
-  const beats: [number, Partial<Observation>][] = [
+Deno.test("there is no quiet rule left: a due state is due, whatever any page is doing", () => {
+  // THE RULE THAT WAS HERE IS GONE (card t20261028-041748-2963), and this test is its tombstone: an observation
+  // has no field a page's report could reach it through, so a decider cannot be made silent by one. The
+  // suppression the card kept lives in the service worker, which is the half that can see a client.
+  //
+  // WHAT THAT MEANS FOR THIS FILE, asserted rather than argued: two identical runs of observations - the second of
+  // which is followed by a moment a person was certainly looking at the page - produce the SAME decision, because
+  // nothing about who is looking reaches here at all.
+  const first = drive([
     [0, { status: "thinking", busy: true }],
-    [1000, { status: "idle", busy: false, watched: true }],
-    [due(1000), { status: "idle", busy: false, watched: true }], // due NOW, and watched
-  ];
-  for (const [at, o] of beats) assertEquals(decider.step("s1", obs(o), at), []);
-  // AND IT STAYS QUIET AFTER: the person who was looking saw the moment, so a push that arrived when
-  // they finally walked away would be hours late about a moment they were present for. The episode
-  // is consumed by the quiet, not deferred by it.
-  assertEquals(decider.step("s1", obs({ status: "idle" }), due(1000) + 10_000), []);
-  // A SESSION WATCHED AT ENTRY BUT LEFT BEFORE THE GRACE is a person who looked and walked away:
-  // the state still holds and nobody is looking, so the notification is due after all.
-  assertEquals(
-    drive([
-      [0, { status: "thinking", busy: true }],
-      [1000, { status: "idle", busy: false, watched: true }],
-      [due(1000), { status: "idle", busy: false }],
-    ]),
-    [{ session: "s1", state: "finished" }],
-  );
+    [1000, { status: "idle", busy: false }],
+    [due(1000), { status: "idle", busy: false }],
+  ]);
+  const second = drive([
+    [0, { status: "thinking", busy: true }],
+    [1000, { status: "idle", busy: false }],
+    [due(1000), { status: "idle", busy: false }],
+  ]);
+  assertEquals(first, [{ session: "s1", state: "finished" }]);
+  assertEquals(second, first);
+  // AND THE INTERFACE HAS NO PAGE-FED FIELD: a key called `watched` (or anything like it) can only be added here
+  // together with a test that says the notification was withheld, which is the change this tombstone forbids
+  // silently. The observation this file builds carries exactly the machine's own facts.
+  assertEquals(Object.keys(obs()).sort(), ["askWaiting", "busy", "stalled", "status"]);
 });
 
 Deno.test("a state already in force when first seen is a baseline, not a transition", () => {

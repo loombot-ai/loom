@@ -16,7 +16,7 @@ import { VIA_RELAY_HEADER } from "../loomd/auth.ts";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { pushPathOf } from "../loomd/push.ts";
-import { encodeNotifyFrame, NOTIFY_FRAME } from "../relay/protocol.ts";
+import { type Decision, encodeNotifyFrame } from "../relay/protocol.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { bytesToB64url } from "../loomd/push_web.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
@@ -35,7 +35,7 @@ async function withLoomd(
    * Durable Object on somebody else's edge. Every existing test leaves it out, and leave it out safely: they mint
    * the machine's own key, so `hosted` is false and nothing asks.
    */
-  relayNotify?: () => boolean,
+  relayNotify?: (ask: Decision) => boolean,
 ): Promise<void> {
   const root = await scratchDir("notify_wiring_");
   const home = join(root, "home");
@@ -70,7 +70,10 @@ async function withLoomd(
       isOn: () => true,
       start: () => Promise.resolve(),
       stop: () => {},
-      notify: () => relayNotify?.() ?? true,
+      // THE BOX HANDS THE DECISION ON, so a test can see WHAT was asked for and not only that something was (card
+      // t20261028-040757-2093). It is the same seam the hosted branch calls: a `(ask) => boolean`, absent when the
+      // test mints the machine's own key and the hosted branch is never reached.
+      notify: (ask) => relayNotify?.(ask) ?? true,
       tunnelMark: MARK,
     },
   });
@@ -375,13 +378,23 @@ Deno.test("on a relay with no key of its own, a decided transition is ONE FRAME 
       }
       await new Promise((r) => setTimeout(r, 250));
     }
-    // ONE FRAME PER DECISION, and it is the content-free one: nothing of the session, the machine or the state is
-    // anywhere in what the link was asked to send.
+    // ONE FRAME PER DECISION, and what crosses is the DECISION: the session the turn was in and one of three state
+    // words. The machine's name, the session's NAME and the sentence are not in it - and neither is a byte of what
+    // the turn said. This is the whole of the machine's half of a hosted notification (card t20261028-040757-2093).
     assertEquals(frames.length, 1);
-    assertEquals(frames[0], NOTIFY_FRAME);
+    assertEquals(JSON.parse(frames[0]), {
+      loom: "notify",
+      session: id,
+      state: "finished",
+    });
+    assertEquals(Object.keys(JSON.parse(frames[0])), ["loom", "session", "state"]);
+    // AND NO TRANSCRIPT: the words the turn carried appear nowhere in the frame.
+    assertEquals(frames[0].includes("the second turn"), false);
     socket.close();
-  }, () => {
-    frames.push(encodeNotifyFrame());
+  }, (ask) => {
+    // THE DECISION ITSELF, which is what the box is handed: two fields and no third. The frame above is this, encoded.
+    assertEquals(Object.keys(ask).sort(), ["session", "state"]);
+    frames.push(encodeNotifyFrame(ask));
     return true;
   });
 });

@@ -106,7 +106,7 @@ import { sniffImage } from "../loom/repl/sendable.ts";
 // and the two routes the settings row reads (`push_api.ts`). Mounted HERE because this file has the
 // tick, the session sockets and the guard: the machine decides every 250ms, a page hands over a
 // subscription on the socket it already holds, and the sheet's row reads its state over /apis.
-import { type Decision, formatNotification, NotifyDecider, QUIET_TTL_MS } from "./notify.ts";
+import { type Decision, formatNotification, NotifyDecider } from "./notify.ts";
 import { PushStore, pushTo } from "./push.ts";
 import { PUSH_KEY_PATH, PUSH_PATH, pushApi } from "./push_api.ts";
 // THE SPIKE (card t20261027-035613-3b36): one page and one worker that answer whether a service
@@ -410,15 +410,17 @@ export interface RelayBox {
   /** End the link, if there is one. Idempotent, and it is what Sign out does to the machine's half. */
   stop(): void;
   /**
-   * ASK THE RELAY TO NOTIFY (card t20261026-050930-1717): one content-free frame up the device socket, and
-   * `false` when there is no link to ask through.
+   * ASK THE RELAY TO NOTIFY (cards t20261026-050930-1717 and t20261028-040757-2093): the decision that is due, as
+   * one frame up the device socket, and `false` when there is no link to ask through. The argument is the whole of
+   * what crosses - a session id and one of three state words - because the sentence a person reads is applied by
+   * the service worker from `notify.ts`'s own table and the device is stamped by the relay.
    *
    * OPTIONAL, because a server with no relay is an ordinary server: the tick asks with `?.` and a box that
    * cannot notify is a box whose machine falls back to its own key (`PushStore`) or to nothing. Nothing about a
    * notification is decided here - the decision already happened in `notify.ts`, and this is the last step of
    * carrying it, not a second opinion about whether to.
    */
-  readonly notify?: () => boolean;
+  readonly notify?: (ask: Decision) => boolean;
   /**
    * THE MARK A REQUEST CARRIES WHEN IT CAME DOWN THIS MACHINE'S RELAY LINK (`auth.ts` `viaRelay`), and
    * the one thing the guard below reads besides a session. `serve.ts` mints it once per process and hands
@@ -967,18 +969,12 @@ export function serveRegistry(
    */
   const notifyDecider = new NotifyDecider();
   /**
-   * THE LAST "I AM BEING LOOKED AT" each session socket reported, as a timestamp. The socket alone
-   * means "open", not "looking" (the card's words) - only a page that SAID it is visible within
-   * `QUIET_TTL_MS` keeps its session quiet, and a socket that closes loses its report with it.
+   * NOTHING HERE READS A PAGE, and that is a decision with a card (t20261028-041748-2963): the tick used to keep a
+   * per-socket "I am being looked at" timestamp, reported by the page every ten seconds and honoured for a TTL, and
+   * that heartbeat is GONE from both ends. Whether a notification is redundant because the person is looking at
+   * that very session is a question the SERVICE WORKER answers from a client it can see, and the machine asks
+   * nobody anything: what it decides from is the three states, the grace and the dedupe.
    */
-  const visibleUntil = new Map<WebSocket, number>();
-  /** Whether ANY page socket of this session reported itself visible within the TTL. */
-  const watched = (id: string, now: number): boolean => {
-    for (const [socket, sid] of sockets) {
-      if (sid === id && (visibleUntil.get(socket) ?? 0) > now - QUIET_TTL_MS) return true;
-    }
-    return false;
-  };
   /**
    * THE TICK'S NOTIFICATION HALF: observe every loaded session, let the decider decide, and push
    * what it decided. THE PUSH IS FIRE-AND-FORGET on purpose - a slow push service must not stall the
@@ -1008,7 +1004,6 @@ export function serveRegistry(
         busy: agent?.busy ?? false,
         stalled: registry.stalled(id) !== undefined,
         askWaiting: registry.askWaiting(id),
-        watched: watched(id, now),
       }, now));
     }
     // AND THE EPISODES OF SESSIONS THAT ARE GONE: an id is never reused, so an episode whose session
@@ -1018,12 +1013,14 @@ export function serveRegistry(
     }
     for (const d of due) {
       if (hosted) {
-        // *** ONE FRAME, AND NOTHING BESIDE IT (card t20261026-050930-1717). *** The service worker shows its own
-        // sentence, the relay signs with the service's key, and NOT EVEN THE SESSION NAME LEAVES THIS MACHINE - the
-        // format this file would have applied is simply not applied, because there is nothing to format.
+        // *** ONE FRAME, AND NOTHING BESIDE IT (cards t20261026-050930-1717 and t20261028-040757-2093). *** The
+        // frame names the session and the state and stops there: the service worker applies the sentence from this
+        // file's own table (`SENTENCES`), the relay stamps the DEVICE from the socket the frame arrived on, and the
+        // service's key signs. THE SESSION'S NAME AND THE MACHINE'S NAME DO NOT LEAVE - the format this file would
+        // have applied is not applied, because on this path the sender does not format.
         // `!== true` RATHER THAN `=== false`: a box with no `notify` at all is a server whose notifications cannot
         // leave, and the log should say so for the same reason it says it for a link that is down.
-        if (relay.notify?.() !== true) {
+        if (relay.notify?.(d) !== true) {
           console.error("[loomd] notify: the relay link could not be asked for a notification");
         }
         continue;
@@ -2870,10 +2867,6 @@ export function serveRegistry(
         // AND ITS CAPABILITY, which belongs to this socket the way all three do: a WebSocket is never reused,
         // so a set holding a closed one would only ever grow.
         inflate.delete(socket);
-        // AND ITS VISIBILITY REPORT, which is the quiet rule's input (card t20261025-042734-8733): a
-        // socket that is gone is not a person looking, and a report it left behind would keep the
-        // session quiet for nobody.
-        visibleUntil.delete(socket);
       };
       socket.onmessage = async (ev) => {
         try {
@@ -2975,15 +2968,6 @@ export function serveRegistry(
           } else if (msg.type === "interrupt") {
             session.interrupt();
             push();
-          } else if (msg.type === "visible") {
-            // **THE PAGE SAYS WHETHER IT IS BEING LOOKED AT** (card t20261025-042734-8733, the quiet
-            // rule). A NEW MESSAGE TYPE rather than a field on `watch`, for the reason `inflate` was a
-            // field and this is not: `watch` re-baselines the page's projection, and a visibility
-            // report is sent on every change and every beat - re-baselining under it could suppress a
-            // real change. An old loomd ignores a type it does not read, so a new page rolls out
-            // ahead of its machine; an old page never sends it, and absence means "not watching".
-            if (msg.value === true) visibleUntil.set(socket, Date.now());
-            else visibleUntil.delete(socket);
           } else if (msg.type === "notify-subscribe") {
             // **THE SUBSCRIPTION IS HANDED OVER THE SESSION SOCKET** (the card's step 2), and the
             // machine stores it in its own config and pushes DIRECTLY - no relay, no account service
