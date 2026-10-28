@@ -1102,7 +1102,17 @@ function openSocket() {
   return s;
 }
 let ws = openSocket();
-status.textContent = "connecting…";
+// ============ A PAGE THAT HAS SAID WHY IT HAS NO LINK DOES NOT GO ON CLAIMING IT IS CONNECTING ============
+//
+// `#status` is the one line that says what this page is DOING, and it has always been this socket's to write:
+// it says `connecting…` until the session socket opens and the machine's own word arrives. WHICH MADE IT A LIE
+// ON THE ONE PATH THAT MATTERS (card t20261028-195314-6256): with no machine at the relay, the page can say so
+// in the composer's line - and `#status` went on reading `connecting…` for as long as the reader watched,
+// which is why an observer called a page that had just explained itself a hang (measured: 28 seconds on the
+// gate that accepted the relay's no-device close). So the word is asked for rather than assumed: the platform
+// answers `""` until the page has concluded something, and `not connected` once a sentence is on screen and
+// the link behind it was stopped (`client/platform.relay.js` `linkSaid`).
+status.textContent = platform.linkSaid() || "connecting…";
 // atBottom, and the scroll listener that keeps it current, are in PANEL_JS beside the composer whose height
 // they are about: the picker box grows into the same room, so the question is not the conversation own.
 // THE SCROLL CONTAINER IS #log AND NOT THE DOCUMENT (card t20261028-043441-1e6c): readerScrollTo moves the
@@ -1772,7 +1782,9 @@ function onClose(e) {
     setComposerBusy(false);
   }
   if (e && e.code === 4404) return deleted();
-  status.textContent = "connecting…";
+  // AND THE SAME QUESTION WHERE A CLOSE IS RETRIED: a page whose link is settled says so, and a page that is
+  // merely re-dialling still says `connecting…` (see the note at this file's first status word).
+  status.textContent = platform.linkSaid() || "connecting…";
   platform.send(new URL(ws.url).pathname, { cache: "no-store" }).then(
     (r) => r.status === 404,
     () => false,
@@ -3215,7 +3227,7 @@ function resetConversation() {
   setComposerBusy(false);
   setTurnBusy(false);
   if (ctxEl) ctxEl.textContent = "";
-  status.textContent = "connecting…";
+  status.textContent = platform.linkSaid() || "connecting…";
   status.title = "";
   backoff = 1000;
   syncBarSpace();

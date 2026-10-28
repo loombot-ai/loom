@@ -119,6 +119,20 @@ export function linkIsDead() {
 }
 
 /**
+ * WHAT THE STATUS LINE OWES INSTEAD OF `connecting…`, GIVEN WHAT THIS PAGE HAS CONCLUDED - and here it has
+ * concluded nothing, because there is no relay under this socket to conclude anything about.
+ *
+ * The question exists for the RELAY CLIENT only (`client/platform.relay.js` `linkSaid`, and the note at
+ * `client/conversation.js`'s first status word says why `#status` had to stop claiming it was connecting over
+ * a page that had already said why it was not). On the machine's own page the socket IS the link: it opens
+ * within a millisecond of loopback, and a socket that will not open is the machine the page is already on -
+ * there is no second surface to explain it from, so `""` sends `conversation.js` back to its own word.
+ */
+export function linkSaid() {
+  return "";
+}
+
+/**
  * ASK THE LINK WHETHER IT IS A LINK - AND THE ANSWER HERE IS YES, AT ONCE.
  *
  * This home's socket is the link, so there is nothing to ask: a page that was told "no answer" would send a

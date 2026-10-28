@@ -17,7 +17,7 @@
  *
  *   1  no ticket at all                       -> STAYS: "no session", one press, why=no-credential
  *   2  a garbage ticket                       -> STAYS: the account's own refusal, one press, why=refused
- *   3  a valid ticket, machine stopped        -> STAYS ~5s (three reads), then the relay's sentence and one
+ *   3  a valid ticket, machine stopped        -> STAYS ~5s (the answer, one re-read), then the relay's sentence and one
  *                                                press, why=no-machine - and it left on the FIRST answer until
  *                                                2026-10-25, which is the bug
  *   4  a valid ticket, machine connected      -> STAYS, says nothing, offers nothing (the healthy case)

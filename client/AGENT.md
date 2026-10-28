@@ -56,11 +56,22 @@ it had been told; it was wrong to treat one report as a fact.
   href, so the address is still copyable and still opens in another tab. The four 403s joined this rule on
   2026-10-24 (`99439e3`) and the claim refusal with them. `tests/client_redirect_test.ts` counts the textual
   `leave(` sites (two: the declaration and the press) and presses a door twice to require ONE navigation.
-- **An absent machine is READ AGAIN before it is believed** (`absentStep`): the answer plus two re-dials 2.5 s
-  apart, about five seconds, with nothing said, drawn or navigated while it runs. `ABSENT_DEADLINE_MS` closes a
-  window that no answer ever closes, and `ready` or `handshaking` gives the whole window back — the relay admits
-  the page's socket only when a device is attached, and that admission happens BEFORE loomd's hello, so a window
-  waiting only for `ready` says its sentence over a machine that is already there (measured on the dev stack).
+- **An absent machine is READ AGAIN before it is believed** (`absentStep`): the answer, one fresh dial, and its
+  answer, with nothing said, drawn or navigated while it runs. THE NUMBERS CHANGED ON 2026-10-28 (card
+  t20261028-195314-6256) and the reason is a measurement, not taste: a read is a DIAL, and a dial that meets no
+  device takes 2.0 s to come back (Chrome's own close event, live relay, device frozen), so "two re-reads 2.5 s
+  apart" was fifteen seconds of a person's patience. It is one re-read 0.5 s later - ~5 s of wall clock, which is
+  what a person may be asked to wait for a sentence. `ABSENT_DEADLINE_MS` still closes a window that no answer
+  ever closes.
+- **`ready` IS THE ONLY THING THAT GIVES THE WINDOW BACK, AND A HELD SOCKET `hold`S IT.** Both halves are
+  measurements of the same mistake. `handshaking` used to give the whole window back, on the argument that the
+  relay admits a page's socket only when a device is attached — true, and the admission happens BEFORE loomd's
+  hello. But it is ALSO the phase of every dial before its answer: with no device at all the relay accepts, says
+  `NO_DEVICE_CLOSE` and closes two seconds later, so every read the window made came back as `handshaking`, gave
+  the count away, and started a new window on the close — three closes a second, `#composermsg` empty, no sentence
+  at 105 s on the live gate. So `handshaking` now HOLDS the window (no count, no reset, and no read made over a
+  socket the relay is holding), `ready` resets it, and an unanswered handshake belongs to `handshakeStep`'s own
+  clock, which says the page's own words.
 - **A READ IS A DIAL, NOT A STATUS.** The peer stops on `NO_DEVICE_CLOSE` and the page's own ticker repeats the
   same frozen answer once a second; counting statuses counted three reads in two seconds and said the sentence
   before the first re-dial. The count moves in `readAgain`, where a dial actually happens.
