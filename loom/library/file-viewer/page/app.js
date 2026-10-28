@@ -1219,7 +1219,7 @@ async function draw(d, kept = false) {
     keepRead(drewRev);
     return;
   }
-  if (d.downloadable === true) {
+  if (d.kind === "download") {
     // **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): this branch is the whole of what
     // used to be three — a refused PDF, a picture past the cap, a truncated text file. The sentence is the
     // server's and is printed verbatim, and the menu's Download row is the control it names.
@@ -1545,7 +1545,7 @@ function goBack() {
 /** THE MENU'S STATE, for the two rows that are not about a file being editable at all. */
 function paintMenu() {
   el("back").disabled = past.length === 0;
-  el("download").disabled = !(cur && cur.downloadable === true && cur.download);
+  el("download").disabled = !(cur && cur.download);
 }
 
 /**
