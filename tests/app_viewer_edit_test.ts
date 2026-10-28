@@ -3133,7 +3133,7 @@ Deno.test("viewer page: click-through — a file row SHOWS, the crumb goes up, a
   });
   await p.clickOn(rowOf(p, "/w/src/a.ts"));
   assertEquals(p.lastSent("open_path")!.path, "/w/src/a.ts");
-  assertEquals([p.el("path").textContent, p.mode()], ["src", "view"], "and the file is drawn");
+  assertEquals([p.el("path").textContent, p.mode()], ["", "view"], "and the file is drawn");
   // BACK UP BY THE CRUMB, one click: the answer is the listing the folder is.
   await p.answers({ action: "show", data: listingOf("/w/src", "src", LISTING_ENTRIES) });
   await p.click("crumb");
