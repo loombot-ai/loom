@@ -1524,12 +1524,23 @@ export function carryOutRefusal(plan, acts) {
  */
 let liveRedial = null;
 const redialsTried = [];
+/**
+ * HOW MANY TIMES THIS PAGE HAS LET GO OF A LINK AND DIALED ANOTHER - ONE number, whatever asked for it.
+ *
+ * The five triggers below each kept their own count (`redialsTried`, `grace.rereads`, `handshakesTimed`,
+ * `resumeRedials`) and a person reading the live page had to add them up and know which window was which to
+ * say how hard this page had tried. They still each keep theirs, because each answers a question about ITS OWN
+ * window; this one answers the question a person actually asks ("how many times did it re-dial?") and it is
+ * moved in `redialNow` and nowhere else.
+ */
+let relinks = 0;
 
 /** Every attempt, where a person on the live page can read it: attempt number, how many there are, and when. */
 function probeRedial(field) {
   try {
     globalThis.__dial.redial = field;
     globalThis.__dial.redials = redialsTried.slice();
+    globalThis.__dial.relinks = relinks;
   } catch {
     /* probe only: a page with no `__dial` is a page with no probe, not a page that must fail */
   }
@@ -1549,6 +1560,41 @@ function dropRefusedClient() {
 }
 
 /**
+ * ================= PUT A LINK BACK. THE ONE PLACE THAT DECIDES WHAT THAT MEANS =================
+ *
+ * (2026-10-28, finding R5 of `docs/relay-review-2026-10-28.md`.)
+ *
+ * THE FACT THAT HAD FIVE WRITERS: "this page has no usable link; put one back". Four places performed it -
+ * `redialRefused`'s own dial, `readAgain`'s tail, `repairTheLink`, and the renewal's "again" arm - in three
+ * different spellings of the same two lines, and ONE of them (`readAgain`) did not stop the client the other
+ * three stopped. A reader tracing one close had to hold five counters to know what would happen next, which is
+ * the cost the review named: not size, but one fact with several writers.
+ *
+ * THIS IS THE ACT, and every trigger asks it. What stays with the triggers is the TRIGGER - which question
+ * made the link dead (a machine that is absent, a handshake that hung, a page that came back from a suspension,
+ * a dial the relay refused) - because those are four different questions and collapsing THEM would mean one
+ * clock answering all four, which is a behaviour change and not a unification. The questions are separate; the
+ * ACT is here; the count of the act is `relinks`.
+ */
+function redialNow() {
+  // THE ONE WAY TO LET A CLIENT GO: stop it, then forget it. `client = null` on its own was the renewal arm's
+  // spelling, and it left the old peer's socket open - a link nothing was going to close and nothing would ask
+  // about again.
+  dropRefusedClient();
+  relinks += 1;
+  // AND THE ONE DIAL, which owes the page's one clock: `startRemote` arms the handshake deadline itself.
+  startRemote();
+}
+
+/**
+ * IS A BOUNDED WINDOW ALREADY SPENDING DIALS? One question, asked in three places, spelled identically three
+ * times before this. A second teardown racing a window's attempts would only spend the joins the relay counts.
+ */
+function redialRunning() {
+  return liveRedial !== null && liveRedial.over() === false;
+}
+
+/**
  * SPEND THE BUDGET ON FRESH DIALS, THEN SAY THE SENTENCE ONCE (card t20261024-185833-2804, reopened 2026-10-25).
  *
  * `answered` is the renewal's answer that got here - the one carrying `nothingToRenew` - and it is handed back
@@ -1558,7 +1604,7 @@ function dropRefusedClient() {
  * this path can produce.
  */
 function redialRefused(answered) {
-  if (liveRedial !== null && liveRedial.over() === false) return;
+  if (redialRunning()) return;
   let last = null;
   liveRedial = boundedRedial({
     // ASKED, NOT SPELLED AGAIN (finding R6): this was one of the four copies of the predicate, and the page
@@ -1567,8 +1613,8 @@ function redialRefused(answered) {
       return upNow(client);
     },
     dial: function (attempt) {
-      dropRefusedClient();
-      startRemote();
+      // THE ACT, ASKED FOR - not spelled again. This was the second of the three copies of it.
+      redialNow();
       const at = Date.now();
       last = { attempt: attempt, of: REDIAL_ATTEMPTS, at: at };
       redialsTried.push({ attempt: attempt, at: at });
@@ -1701,9 +1747,10 @@ export function probeLink(then) {
  * PUT A LINK BACK, NOW - the ONE REPAIR, for the resume path and for a send's retry alike
  * (cards t20261028-042133-a642 and t20261028-032448-c1de).
  *
- * The same teardown a refused dial's window uses (`dropRefusedClient` - which stops the socket the relay still
- * holds, so the fresh dial meets no twin of its own) and the same dial (`startRemote`, whose handshake the
- * deadline backs). A WINDOW FOR AN ABSENT MACHINE ENDS HERE TOO: it was opened by answers read before the
+ * THE ACT IS `redialNow` (finding R5) - the one place that stops the socket the relay still holds, so the fresh
+ * dial meets no twin of its own, and makes the dial whose handshake the deadline backs. What is left here is the
+ * one thing only this window owns: its own timer, and the absence it is measuring. A WINDOW FOR AN ABSENT
+ * MACHINE ENDS HERE TOO: it was opened by answers read before the
  * absence, and the fresh dial is the newest word - a read left pending behind it would tear the fresh link
  * down to read again over a machine that is answering. Nothing is said: the page is repairing a link, and a
  * dial that joins announces `ok` the way any join does.
@@ -1714,8 +1761,9 @@ function repairTheLink() {
     graceTimer = null;
   }
   grace = absentGrace();
-  dropRefusedClient();
-  startRemote();
+  // THE ACT, ASKED FOR. The absent window is the fourth copy of these two lines and the only one that also
+  // owns a timer to give back, which is why the clearing stays here and the dialling does not.
+  redialNow();
 }
 
 /**
@@ -1725,7 +1773,7 @@ function repairTheLink() {
  * the joins the relay counts.
  */
 export function relinkNow() {
-  if (liveRedial !== null && liveRedial.over() === false) return false;
+  if (redialRunning()) return false;
   repairTheLink();
   return true;
 }
@@ -1755,7 +1803,7 @@ export function resumeOnVisible(now) {
   resumeHiddenFor = step.hiddenFor;
   // A REDIAL WINDOW STILL OPEN WINS, and that is not an interlock for its own sake: its attempts ARE the
   // fresh dial this would make, under the same tag.
-  if (liveRedial !== null && liveRedial.over() === false) return step;
+  if (redialRunning()) return step;
   if (step.act === "probe") {
     probeLink(function (alive) {
       // THE LINK ANSWERED: it is a link, and the page keeps exactly what it came back to. Nothing is said,
@@ -1867,7 +1915,10 @@ function handshakeExpired() {
   handshakesExpired += 1;
   handshakesExpiredAt = Date.now();
   probeHandshake();
-  dropRefusedClient();
+  // NO PRE-DROP (finding R5). This used to stop the client and then ask for the redial - and `redialRefused`
+  // returns at once while a bounded window is already spending its dials, so the page could close the last link
+  // it had and then decline to replace it. The window's own first act is `redialNow`, which drops and dials
+  // together: there is one place that does both, and it is not here.
   redialRefused({ ok: false, why: HANDSHAKE_EXPIRED_SENTENCE });
 }
 
@@ -1925,16 +1976,10 @@ function readAgain() {
     // reports the same frozen answer every second, which read as three reads in two seconds on the dev stack and
     // spent the window before its first re-dial.
     grace = { rereads: grace.rereads + 1, since: grace.since, said: false };
-    if (client !== null) {
-      try {
-        client.stop();
-      } catch { /* a link that refuses to close must not keep a person here */ }
-      client = null;
-    }
-    // THE STOP ABOVE CAN REACH THE SENTENCE ITSELF (that is how the renewal's refusal is reported - a status
-    // handled inside it), and a window that has said its piece dials nothing more.
-    if (grace.said) return;
-    startRemote();
+    // THE ACT, ASKED FOR - the third of the three copies, and the one that had drifted: it stopped the client
+    // and then asked `grace.said` AFTER the fresh `grace` above had already been set to `said: false`, so the
+    // guard below could never fire and the page stopped a link that it then declined to replace.
+    redialNow();
   }, ABSENT_GAP_MS);
 }
 
@@ -1981,6 +2026,8 @@ export function startRemote() {
       threw: null,
       replaced: client === null ? null : (client.__dialId || "unnumbered"),
       leaseLen: leaseHeld().length,
+      // THE ONE COUNT (finding R5): every re-dial this page has made, whatever asked for it.
+      relinks: relinks,
       resume: {
         hiddenFor: resumeHiddenFor,
         redialed: resumeRedials,
@@ -2172,9 +2219,10 @@ export function startRemote() {
               // the `startRemote()` below will read - and without this line the success cleared the very
               // guard it was answering, which is the one ask a second the finding is about.
               renewal.renewed();
-              client = null;
-
-              startRemote();
+              // THE ACT, ASKED FOR - and the one place that was NOT stopping the client it replaced: it set
+              // `client = null` and left the old peer's socket open. `redialNow` closes it, which is what the
+              // other three copies always did.
+              redialNow();
               return;
             }
             // NOTHING TO RENEW, SO THE REFUSAL WAS ABOUT THE DIAL AND THE WINDOW IS SPENT BEFORE THE SENTENCE

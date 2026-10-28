@@ -1,5 +1,11 @@
-// ONE PREDICATE, AND EVERY CALLER ASKS IT (card t20261028-195314-9682, finding R6 of
+// THE TWO RULES THIS CARD UNIFIED, HELD BY THE SOURCE (card t20261028-195314-9682, findings R5 and R6 of
 // docs/relay-review-2026-10-28.md).
+//
+// WHY THE SOURCE AND NOT A BEHAVIOUR. Both rules are statements about WHERE something is written - one
+// predicate, one act - and a second spelling of either is green in every behavioural test this tree has. These
+// are the only tests that can see the mistake being made again.
+//
+// ---- R6: ONE PREDICATE, AND EVERY CALLER ASKS IT ----
 //
 // The question "is there a handshaken link?" is `upNow(held)`, and it is the only place in
 // client/platform.relay.js that may spell `ready === true`. It used to be FOUR SPELLINGS under two names -
@@ -62,5 +68,40 @@ Deno.test("client: nothing reaches around the predicate, and the deleted name ha
     (text.match(/upNow\(/g) ?? []).length,
     6,
     "upNow is asked from the wrong number of places: " + (text.match(/upNow\(/g) ?? []).join(","),
+  );
+});
+
+Deno.test("client: a re-dial is ONE act, ONE way to let a client go, and ONE counter", async () => {
+  const text = await code();
+  // THE DECLARATION IS NOT A WRITER.
+  const body = text
+    .split("\n")
+    .filter((line) => !/^let client = null/.test(line))
+    .join("\n");
+  // MUTANT: A SECOND WRITER OF `client = null`. There were three - the refusal window, the absent window,
+  // and the renewal's arm - and the third did not stop the peer it dropped. `redialNow` is the only place.
+  assertEquals(
+    (body.match(/client = null/g) ?? []).length,
+    1,
+    "client = null is written somewhere other than the one act: " +
+      (body.match(/client = null/g) ?? []).length,
+  );
+  // MUTANT: A TRIGGER THAT SPELLS THE ACT AGAIN INSTEAD OF ASKING FOR IT. `dropRefusedClient` is called from
+  // `redialNow` and from nowhere else; `startRemote` from `redialNow` and from the page's first boot.
+  assertEquals(
+    (text.match(/dropRefusedClient\(\);/g) ?? []).length,
+    1,
+    "dropRefusedClient is called from more than the one act",
+  );
+  assertEquals(
+    (text.match(/startRemote\(\);/g) ?? []).length,
+    1,
+    "a second place dials a fresh link: the act is redialNow",
+  );
+  // MUTANT: A SECOND COUNTER. `relinks` is the number a person reads, and it moves in one place.
+  assertEquals(
+    (text.match(/relinks \+= 1/g) ?? []).length,
+    1,
+    "relinks is moved outside redialNow",
   );
 });
