@@ -1,7 +1,7 @@
 ---
 name: client
 description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loomd serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the five facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loomd's boot line, the settings view is ONE SHEET on both homes (it was a page locally until 2026-10-23), katex travels as a hashed file the edge serves, and a relay STATUS is a moment rather than a fact (only a press may navigate) - and what to run before calling a change here done.
-as_of: 2026-10-25
+as_of: 2026-10-28
 ---
 
 # `client/` - what a change here has to know
@@ -77,10 +77,41 @@ it had been told; it was wrong to treat one report as a fact.
   before the first re-dial. The count moves in `readAgain`, where a dial actually happens.
 - **The one navigation that is not a LEAVE** is `claim`'s `location.replace(location.pathname)` after a ticket is
   spent: it reloads the same page to take a single-use ticket out of the address bar, goes nowhere, and must stay.
+- **ONE PREDICATE ANSWERS "IS THERE A LINK?" AND NOTHING ELSE SPELLS IT** (2026-10-28, finding R6 of
+  `docs/relay-review-2026-10-28.md`). `upNow(held)` - `held !== null && held !== undefined && held.ready ===
+  true` - is the only place in `platform.relay.js` that may read `ready`; `send`, `redialRefused`,
+  `handshakeExpired`, `linkIsDead` and `resumeOnVisible` all ask it. It used to be four spellings under two
+  names (`tunnelUp`, `upNow`, and an inline copy in each of two functions), and `tunnelUp`'s
+  `held !== undefined` was a case the other three did not answer. **NO UNIT TEST IN THIS TREE SEES A FIFTH
+  SPELLING** - it is behaviourally identical until the day it is not - which is why
+  `tests/client_one_rule_test.ts` reads the source instead of running it. Add a caller, ask the predicate.
+- **ONE ACT PUTS A LINK BACK, AND ONE COUNTER COUNTS IT** (2026-10-28, finding R5). `redialNow()` is the only
+  place that stops a client and dials a new one; `dropRefusedClient()` is the only place that writes
+  `client = null`; `redialRunning()` is the only spelling of "a bounded window is already spending dials"; and
+  `relinks` (on `globalThis.__dial`) is the one number for how many times this page has re-dialled. FOUR places
+  used to do it in three spellings, and two had each drifted a different way: `readAgain` stopped the client
+  and then re-asked a guard it had just cleared, and the renewal's arm dropped the reference **without**
+  stopping the peer, leaving a socket nothing would close. WHAT STAYS SEPARATE IS THE TRIGGER, because
+  `absentStep`, `handshakeStep`, `resumeStep` and `boundedRedial` answer four genuinely different questions -
+  merging THEM would change when a link is given up on, which is a behaviour change and not a unification.
+- **THE REDIAL BUDGET HAS ONE HOME** (`REDIAL_ATTEMPTS`, `REDIAL_FIRST_GAP_MS`). `REDIAL_WINDOW_MS` is FOLDED
+  from `redialStep`, so the six seconds is derived and a second constant cannot drift beside it
+  (`REDIAL_PATIENCE_MS` did, at 1500 next to a 1500). `boundedRedial` has exactly one caller now -
+  `handshakeExpired`, for a dial that neither completed nor failed. A dial the page makes for any other reason
+  owes that clock (`startRemote` arms `HANDSHAKE_DEADLINE_MS`) and not a private window of its own; that is what
+  removed `renew()`'s `nothingToRenew` route to it.
 
-Proof: `test/browser-test/relay_redirect.ts` in Chrome against `deno task devstack --local` — 7 of 7, including the
-reproduction (the machine's socket killed and restored inside the window says nothing, offers nothing and does not
-move) and its control (killed and left dead: the sentence and the press arrive, and the page still has not moved).
+Proof: `test/browser-test/relay_redirect.ts` in Chrome against the dev stack — including the reproduction (the
+machine's socket killed and restored inside the window says nothing, offers nothing and does not move) and its
+control (killed and left dead: the sentence and the press arrive, and the page still has not moved).
+**IT MEASURES 5 OF 7 AT COMMIT a84d04a AND ITS ROWS 3 AND 6 ARE THE TWO THAT ARE RED** (measured 2026-10-28,
+twice, on that commit and on the branch after it, with the same sentences both times - so the rows are stale, not
+the page). Row 3 requires the sentence to be LATE (`early.said === ""`) and its own header says "STAYS ~5s", but
+`absentStep`'s window is now ONE re-read 0.5 s later (`ABSENT_REREADS`/`ABSENT_GAP_MS`), so the sentence lands
+inside the rig's first sample. Row 6 demands `#composermsg` start with "no machine is connected to the relay",
+and `absentSentence` now quotes the RELAY'S OWN close words (`relayWords`/`relaySentence`) - so a
+`DEVICE_GONE_CLOSE` correctly reads "the device went away". Both rows want the pre-2026-10-28 behaviour; fix the
+rows, not the page.
 **Read `~/.loom/library/devstack-builds-the-page-from-the-loom-mapping/` before running that rig from a worktree**:
 the stack builds the edge's client through loom-hq's `loom/` mapping, so an unadjusted run measures the MAIN
 checkout's client — every row passes, and none of them is about your change.

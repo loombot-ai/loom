@@ -20,7 +20,7 @@ import { chipRecord, loadable, looksOf, takenChips } from "../client/draft.js";
 
 /** The page's own module, loaded the way a build delivers it: the defines are properties, then import. */
 async function platform(): Promise<{
-  tunnelUp: (held: unknown) => boolean;
+  upNow: (held: unknown) => boolean;
   assetSrc: (came: string | null) => string;
   MISSING_ASSET: string;
 }> {
@@ -30,23 +30,23 @@ async function platform(): Promise<{
   g.LOOM_CAPS_DEVICES = false;
   g.LOOM_CAPS_PAIRING = false;
   return await import("../client/platform.relay.js") as unknown as {
-    tunnelUp: (held: unknown) => boolean;
+    upNow: (held: unknown) => boolean;
     assetSrc: (came: string | null) => string;
     MISSING_ASSET: string;
   };
 }
 
 Deno.test("a client object with no link yet is NOT a tunnel: the request must queue", async () => {
-  const { tunnelUp } = await platform();
+  const { upNow } = await platform();
   // THE RED CASE OF CARD t20261022-030939-c6a3. `startRemote` assigns `client` and only then dials, so this
   // is the state the page is in for the first second of every load. Read as "there is a client, send it" it
   // puts the request on a link that does not exist, `PeerHttp.request` throws `linkGone`, and the caller sees
   // a failure where the truth was "not yet".
-  assertEquals(tunnelUp({ ready: false }), false);
+  assertEquals(upNow({ ready: false }), false);
   // The states on either side of it, so the fix cannot be satisfied by answering false to everything.
-  assertEquals(tunnelUp(null), false);
-  assertEquals(tunnelUp(undefined), false);
-  assertEquals(tunnelUp({ ready: true }), true);
+  assertEquals(upNow(null), false);
+  assertEquals(upNow(undefined), false);
+  assertEquals(upNow({ ready: true }), true);
 });
 
 Deno.test("a picture whose bytes did not come down the tunnel is NEVER named on this edge", async () => {

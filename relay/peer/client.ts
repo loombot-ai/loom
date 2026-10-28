@@ -33,7 +33,7 @@ import {
 } from "../peer.ts";
 import { PeerHttp, toResponse, type TunnelRequest, type TunnelResponse } from "../peer_http.ts";
 import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
-import { CLIENT_SOCKET_PATH, PEER_TAG_PREFIX } from "../protocol.ts";
+import { CLIENT_SOCKET_PATH, HEARTBEAT_MS, PEER_TAG_PREFIX } from "../protocol.ts";
 
 /**
  * THE DIAL'S SUBPROTOCOL LIST, with the tab's tag on the end when it has one. The lease stays where
@@ -153,16 +153,23 @@ export class LoomClient {
       // WHAT THE SHORTER TIMEOUT DOES NOT MEAN: anything about the machine. The edge answers a `ping` with
       // `pong` in its own runtime (`object.ts` property 2), and any message counts as inbound, so this
       // timeout is concluded from THE RELAY's silence - the same fact the machine's dial-out concludes from.
-      // The heartbeat stays the wire's 30_000: no end pings faster to make itself look alive.
+      // The heartbeat stays the wire's `HEARTBEAT_MS`: no end pings faster to make itself look alive.
       //
-      // WHY 75_000, AND WHY THAT EXACT NUMBER IS NOT A DECISION ANYTHING RECORDS: the value arrived with this
-      // file on 2026-10-17 and no comment, test or commit message said why. It is 2.5 heartbeat intervals, so
-      // it stops waiting after two missed heartbeats and 15 seconds before the wire's own three-interval
-      // point - and it is on NO grid: the grid points are `HEARTBEAT_MS * 2` (60_000) and the wire's 90_000.
-      // What the paragraph above settles is which END should be the impatient one; moving the figure to a grid
-      // point is a decision of its own, and the test named above is where it becomes visible.
-      heartbeatMs: opts.heartbeatMs ?? 30_000,
-      idleTimeoutMs: opts.idleTimeoutMs ?? 75_000,
+      // TWO HEARTBEATS, AND NOT 75_000 (2026-10-28, finding R7 of `docs/relay-review-2026-10-28.md`). There is
+      // ONE idle timeout for this wire and it is `IDLE_TIMEOUT_MS` - three missed heartbeats, the machine's
+      // patience, because a machine's link carries every browser on the device. What this end has instead of a
+      // SECOND idle timeout is a POINT ON THE SAME GRID, one beat less patient: `HEARTBEAT_MS * 2`. So the wire
+      // has three numbers, each a whole number of its own heartbeat - ping at one (`keepalive` below), a page
+      // that stops waiting at two, a machine at three - and none of them is on no grid at all.
+      //
+      // WHAT CHANGED AND WHY IT IS A CHANGE. The figure was 75_000 and no comment, test or commit message
+      // recorded a decision for it: 2.5 intervals, 15 seconds short of the wire's own point, arrived with this
+      // file on 2026-10-17. The paragraph above settles WHICH END is impatient (this one), so the move to a grid
+      // point could only be DOWN to two beats - and it is a behaviour change with a number: a page now stops
+      // waiting after 60_000 ms of the relay's silence rather than 75_000, i.e. 15 seconds sooner.
+      // `tests/relay_peer_client_test.ts` pins both numbers and the order between them.
+      heartbeatMs: opts.heartbeatMs ?? HEARTBEAT_MS,
+      idleTimeoutMs: opts.idleTimeoutMs ?? HEARTBEAT_MS * 2,
     });
   }
 

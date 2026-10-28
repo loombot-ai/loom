@@ -22,7 +22,7 @@
 //
 // WHY THIS IS A TEST OF FUNCTIONS AND NOT OF THE PAGE. `client/platform.relay.js` is only ever run by a
 // browser, so nothing in it is reachable from `deno test` unless a decision is a function of its own - the
-// conclusion the two-bug hunt of 2026-10-18 reached about this file, and the reason `renewalGuard`, `tunnelUp`
+// conclusion the two-bug hunt of 2026-10-18 reached about this file, and the reason `renewalGuard`, `upNow`
 // and `openingMove` are shaped the way they are. The module is imported DYNAMICALLY, after the names a build
 // replaces are put on `globalThis`: a static import is hoisted above them, and the page reads them as it loads.
 
@@ -55,15 +55,15 @@ interface RedialWindow {
 
 type Renewal =
   | { ok: true }
-  | { ok: false; why: string; status?: number; nothingToRenew?: boolean };
+  | { ok: false; why: string; status?: number };
 
 interface Page {
   REDIAL_ATTEMPTS: number;
   REDIAL_FIRST_GAP_MS: number;
-  REDIAL_PATIENCE_MS: number;
+  REDIAL_WINDOW_MS: number;
   redialStep(made: number): RedialStep;
   boundedRedial(acts: RedialActs): RedialWindow;
-  renewalAnswer(answer: unknown): "again" | "redial" | "refusal";
+  renewalAnswer(answer: unknown): "again" | "refusal";
   renew(): Promise<Renewal>;
 }
 
@@ -185,14 +185,17 @@ Deno.test("client: the redial bound is a count rather than a clock - three attem
   );
   assertEquals(
     client.redialStep(3),
-    { dial: false, waitMs: client.REDIAL_PATIENCE_MS },
+    { dial: false, waitMs: client.REDIAL_FIRST_GAP_MS },
     "a fourth dial is not on offer; the wait is what the third is given before the sentence",
   );
   assertEquals(client.REDIAL_ATTEMPTS, 3);
+  // MUTANT: A SECOND NUMBER FOR ONE QUESTION. REDIAL_PATIENCE_MS was 1500 beside a 1500 six lines above, and
+  // the "six seconds" was prose a reviewer had to re-add. The window below is FOLDED FROM redialStep, so the
+  // two numbers the budget is made of are the only two it can be made of, and the third wait IS the first gap.
   assertEquals(
-    client.REDIAL_FIRST_GAP_MS + client.REDIAL_FIRST_GAP_MS * 2 + client.REDIAL_PATIENCE_MS,
+    client.REDIAL_WINDOW_MS,
     6000,
-    "the window is about six seconds, and this is the arithmetic rather than a promise",
+    "the window is six seconds, derived from the gap rather than asserted beside it",
   );
   // MUTANT: A RETRY THAT NEVER ENDS. There is no input that asks for another dial - not a large count, not a
   // negative one, not a value that is not a count at all, and not infinity.
@@ -311,22 +314,27 @@ Deno.test("client: the window is started once, so the sentence cannot be said tw
   assertEquals(clock.left(), 0);
 });
 
-Deno.test("client: only an answer that renewed NOTHING is worth a redial", async () => {
+Deno.test("client: a renewal's answer has TWO meanings, and nothing else is a dialect", async () => {
   const client = await page();
   assertEquals(client.renewalAnswer({ ok: true }), "again");
   assertEquals(
-    client.renewalAnswer({
-      ok: false,
-      why: "the relay refused this page; reload to rejoin the session",
-      nothingToRenew: true,
-    }),
-    "redial",
-    "the answer that declined to renew is the one the retry belongs to",
-  );
-  assertEquals(
-    client.renewalAnswer({ ok: true, nothingToRenew: true }),
+    client.renewalAnswer({ ok: true, why: "a sentence a caller must ignore" }),
     "again",
     "an ok answer is dialed again with, whatever else is on it",
+  );
+  // MUTANT: THE THIRD ANSWER THAT CAME BACK (finding R12). `nothingToRenew` used to route an answer that said
+  // nothing was renewed to a bounded retry, and a flag on a failure object was the only way to tell it from a
+  // refusal. The branch is gone: an answer that says the credential is good IS the dial-again answer, so a flag
+  // left on such an object changes nothing and a flag on a REFUSAL cannot smuggle one past this function.
+  assertEquals(
+    client.renewalAnswer({
+      ok: false,
+      why: "the account does not know this browser",
+      status: 401,
+      nothingToRenew: true,
+    } as unknown),
+    "refusal",
+    "a refusal carrying the deleted flag was read as a reason to redial",
   );
   // MUTANT: A RETRY ON THE RENEWAL'S PATH. Every answer the account can give is a refusal rather than a
   // retry - the 403s, the 401, the browser that holds nothing, and a network that never answered.
@@ -370,20 +378,27 @@ Deno.test("client: a credential that is FINE asks the account nothing, and its a
   const calls = account({ status: 200, body: {} });
   const fine = await client.renew();
   assertEquals(calls.length, 0, "a credential with time left spent an ask on the account");
-  assertEquals(client.renewalAnswer(fine), "redial");
-  assertEquals(fine.ok, false);
-  // AND THE SENTENCE IS NOT A CLAIM ABOUT THE RELAY (card t20261028-195314-6256, finding R10). It used to be
-  // "the relay refused this page", written when a refused dial was one of the only two ways to arrive here -
-  // and a dial the page could not read is not a refusal this page can name: the credential in its hand was
-  // FINE, which is the whole premise of this branch. What it says now is the one fact it has.
-  assert(
-    fine.ok === false && fine.why ===
-        "this page could not open a link to the relay, and no reason it can read came back; reload to try again",
-    "the sentence a person reads about an unreadable answer changed: " + JSON.stringify(fine),
-  );
+  // THE ANSWER IS "DIAL AGAIN", NOT A FAILURE WITH A FLAG ON IT (finding R12). It used to be
+  // `{ ok: false, why: <a sentence>, nothingToRenew: true }` and `renewalAnswer` read the flag to route it to a
+  // private six-second window.
+  assertEquals(client.renewalAnswer(fine), "again");
   assertEquals(
-    typeof fine.why === "string" && /refused/i.test(fine.why),
+    fine.ok,
+    true,
+    "a credential that needed nothing is not a failure: " + JSON.stringify(fine),
+  );
+  // AND THERE IS NO SENTENCE ON THIS PATH AT ALL, WHICH IS THE R10 GUARANTEE MADE STRONGER (card
+  // t20261028-195314-6256). The old answer carried "this page could not open a link to the relay..." on an
+  // object meaning refused, and only the flag stopped a caller saying it. The page cannot know the RELAY refused
+  // anything here - the credential in its hand is FINE, and a refused handshake carries no reason - so nothing
+  // is claimed, and no caller can claim it on this path's behalf.
+  assertEquals(
+    "why" in fine,
     false,
+    "the dial-again answer carries a sentence: " + JSON.stringify(fine),
+  );
+  assert(
+    !/refused/i.test(JSON.stringify(fine)),
     "the answer claims a refusal the page cannot know: " + JSON.stringify(fine),
   );
 });

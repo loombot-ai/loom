@@ -413,9 +413,14 @@ Deno.test(
     fn: async () => {
       const rig = await joinedPage("resume-redial-long");
       try {
-        const at = Date.now();
         rig.doc.visibilityState = "hidden";
         rig.doc.fire();
+        // THE CLOCK IS READ AFTER THE PAGE RECORDED ITS OWN (2026-10-28). It used to be read BEFORE the fire, and
+        // the page's `onVisibility` reads `Date.now()` again inside it, so `hiddenFor` was
+        // `11_000 - (hiddenAt - at)` and the `>= 11_000` below held only when the two calls landed in the same
+        // millisecond. Measured on this machine while another lane was running: 2 red runs in 3, at 10_999. The
+        // number being pinned here is the absence, not the scheduler.
+        const at = Date.now();
         // THE SERVER-DROPPED SOCKET: the device half is gone and NO close reaches the page - the zombie, held.
         rig.first.serverDrop();
         assertEquals(phase(), "ready", "the page still believes the link it came back to");

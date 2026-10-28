@@ -18,7 +18,7 @@
 //
 // THE DECISIONS THAT CAN BE HELD BY A TEST ARE HERE, away from the page: what a chip's record is, whether a
 // record is one this page can show, which chips a `sent` answer is about, and what a pasted file looks like.
-// (The same move `client/platform.relay.js` made with `tunnelUp` and `assetSrc` - `tests/no_orphan_upload_test.ts`
+// (The same move `client/platform.relay.js` made with `upNow` and `assetSrc` - `tests/no_orphan_upload_test.ts`
 // holds these, and the browser rig holds what only a browser can show.)
 // deno-lint-ignore-file no-var
 // (client/README.md: why `no-var` is off for the page scripts, and why every other rule is on.)
