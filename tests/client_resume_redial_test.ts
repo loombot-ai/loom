@@ -47,11 +47,19 @@ const LEASE_KEY = "loom.client.lease";
 /** The page's own module, loaded the way a build delivers it - one FRESH instance per rig (see below). */
 interface ResumePage {
   RESUME_REDIAL_MS: number;
+  /** How long the link has to answer one ping (card a642). The probe's deadline, owned by the page. */
+  LINK_PING_MS: number;
+  /**
+   * THE GATE, AND THE FIFTH ARGUMENT IS CARD a642's: `dialing` is true only while a dial is really in
+   * flight NOW. Without it the gate cannot tell a dial that is being made from one that died while the page
+   * was suspended, which is the hole the card is about.
+   */
   resumeStep(
     hiddenAt: number | null,
     sawClose: boolean,
     up: boolean,
     now: number,
+    dialing?: boolean,
   ): { act: string; hiddenFor: number | null };
   resumeOnVisible(now: number): { act: string; hiddenFor: number | null };
   startRemote(): void;
@@ -59,7 +67,8 @@ interface ResumePage {
 }
 
 interface Dial {
-  resume?: { hiddenFor: number | null; redialed: number };
+  resume?: { hiddenFor: number | null; redialed: number; probed?: number; missed?: number };
+  probe?: { asked: number; alive: boolean; at: number } | null;
 }
 
 function probe(): Dial {
@@ -176,9 +185,26 @@ class FakeWebSocket {
       this.onopen?.();
     });
   }
+  /**
+   * EVERY TEXT MESSAGE THIS SOCKET WAS HANDED, in order. The wire's only text is the relay's own channel - a
+   * `ping` out and a `pong` back (`relay/peer.ts`, `loom-hq` `object.ts` property 2) - so this list is the
+   * liveness conversation, and a claim about it ("one ping, and only when asked") needs to read it.
+   */
+  texts: string[] = [];
   send(data: Uint8Array | string): void {
-    if (typeof data === "string") return; // the wire's only text is the heartbeat, and this rig's minutes are short
+    if (typeof data === "string") {
+      this.texts.push(data);
+      return;
+    }
     if (this.intoDevice !== null) this.intoDevice(new Uint8Array(data));
+  }
+  /**
+   * THE RELAY SAYING SOMETHING, which is what its edge does the instant it sees a `ping`: it answers `pong`
+   * in its own runtime, without asking the machine anything. Delivered here as the browser would deliver it -
+   * a message event whose data is a string.
+   */
+  relaySays(text: string): void {
+    this.onmessage?.({ data: text });
   }
   close(code?: number, _reason?: string): void {
     if (this.readyState >= FakeWebSocket.CLOSING) return;
@@ -296,29 +322,92 @@ Deno.test("client: the resume gate is a wall, not a hair-trigger - and every oth
   assertEquals(page.resumeStep(T0, false, true, T0 + 2_000), { act: "hold", hiddenFor: 2_000 });
   // THE WALL IS THE WALL ITSELF: an absence exactly as long as trust allows is still trust.
   assertEquals(page.resumeStep(T0, false, true, T0 + wall), { act: "hold", hiddenFor: wall });
-  // THE ZOMBIE, EXACTLY: gone longer than trust allows, no close seen, and a link that says ready.
+  // THE ZOMBIE, EXACTLY: gone longer than trust allows, no close seen, and a link that says ready. IT IS NOT
+  // DIALLED AT ANY MORE (2026-10-28, card t20261028-042133-a642): a link that claims `ready` is ASKED, because
+  // a blind teardown spends a handshake on a socket that may well be alive and a ping spends one message on a
+  // socket that is not. `probeStep` below is what the answer means, and `resumeOnVisible` is where the act is
+  // carried out - including the redial a silence ends in.
   assertEquals(page.resumeStep(T0, false, true, T0 + wall + 1), {
+    act: "probe",
+    hiddenFor: wall + 1,
+  });
+  // A CLOSE THE PAGE SAW, AND NOTHING DIALLING: THE PAGE DIALS (card a642, case (a), and the line this test
+  // used to pin the other way). The old reason was "the peer's own reconnect is already handling it" - and
+  // that is FALSE for a suspended page, which runs no ticker: the peer's reconnect ran and gave up inside the
+  // suspension, which is the report both cards come from.
+  assertEquals(page.resumeStep(T0, true, true, T0 + wall + 1), {
     act: "redial",
     hiddenFor: wall + 1,
   });
-  // A CLOSE THE PAGE SAW: the peer's own reconnect - or an answer the absent window owns - is already
-  // handling it, and a second teardown racing that would only spend the joins the relay counts.
-  assertEquals(page.resumeStep(T0, true, true, T0 + wall + 1), {
+  // NOTHING HELD AND NOTHING DIALLING IS A DEAD LINK (card a642, case (b)) - the state a page that gave up
+  // is in, and the one the old gate answered "hold" to because it read `up !== true` as a dial in flight.
+  assertEquals(page.resumeStep(T0, false, false, T0 + wall + 1), {
+    act: "redial",
+    hiddenFor: wall + 1,
+  });
+  // AND THE ONE STATE THAT IS STILL A HOLD: A DIAL IN FLIGHT NOW. Its own deadline judges it
+  // (`handshakeStep`), and tearing it down would spend the joins the relay counts.
+  assertEquals(page.resumeStep(T0, false, false, T0 + wall + 1, true), {
     act: "hold",
     hiddenFor: wall + 1,
   });
-  // NO HELD LINK TO DISTRUST: a dial in flight is the handshake deadline's case, a stopped link is the
-  // absent window's, and no client at all is nothing.
-  assertEquals(page.resumeStep(T0, false, false, T0 + wall + 1), {
+});
+
+/**
+ * THE FOUR CASES OF CARD t20261028-042133-a642, WRITTEN AS FOUR CLAIMS BEFORE THE CODE WAS TOUCHED.
+ *
+ * THE REPORT THEY COME FROM (Xiaohu, 2026-10-28): lock the phone, come back to the open relay client, and
+ * nothing arrives and nothing sends until the page is refreshed. The hole was here - `if (sawClose) return
+ * hold` and `if (up !== true) return hold` - where BOTH inputs described a life that was already over. A
+ * suspended page does not tick, so the peer's own reconnect can run and give up INSIDE the suspension: a
+ * dial that died while the page was gone is not a dial in flight.
+ *
+ * (a) AND (b) ARE RED AGAINST THE CODE BEFORE THE FIX (both answered `hold`, where a page that must end up
+ * with a working link has to dial). (c) and (d) pin what must NOT change: a dial that IS in flight is not
+ * torn down, and a tab switch costs nothing.
+ *
+ * `dialing` IS THE FIFTH INPUT AND IT IS THE WHOLE DISTINCTION: true only while a dial is really being made
+ * now (`dialingNow` in the page - a dial whose deadline ran out while the page was suspended is a dial that
+ * DIED). The old signature had no way to say it, which is why `up !== true` was read as "a dial is in
+ * flight" and every dead one looked like a live one.
+ */
+Deno.test("client: the four resume cases of card a642 - a close and a dead dial both dial, an in-flight one does not", async () => {
+  const caps = globalThis as unknown as Record<string, unknown>;
+  caps.LOOM_ACCOUNT_ORIGIN = "https://account.test";
+  caps.LOOM_CAPS_ACCOUNT = false;
+  caps.LOOM_CAPS_DEVICES = false;
+  caps.LOOM_CAPS_PAIRING = false;
+  const page = await import(
+    "../client/platform.relay.js?page=resume-a642"
+  ) as unknown as ResumePage;
+  const T0 = 1_800_000_000_000;
+  const gone = 11_000;
+  // (a) GONE LONGER THAN TRUST ALLOWS, A CLOSE SEEN, NOTHING DIALLING NOW: the page dials.
+  assertEquals(page.resumeStep(T0, true, true, T0 + gone, false), {
+    act: "redial",
+    hiddenFor: gone,
+  });
+  // (b) NOTHING HELD AND NOTHING DIALLING: the link is dead by the predicate, and the page dials.
+  assertEquals(page.resumeStep(T0, false, false, T0 + gone, false), {
+    act: "redial",
+    hiddenFor: gone,
+  });
+  // (c) A DIAL IN FLIGHT NOW: the existing reason to hold, and it stays - nothing is torn down.
+  assertEquals(page.resumeStep(T0, true, false, T0 + gone, true), {
     act: "hold",
-    hiddenFor: wall + 1,
+    hiddenFor: gone,
+  });
+  // (d) A GLANCE: a tab switch is not a suspension.
+  assertEquals(page.resumeStep(T0, false, true, T0 + 2_000, false), {
+    act: "hold",
+    hiddenFor: 2_000,
   });
 });
 
 Deno.test(
   {
     name:
-      "client: gone eleven seconds with a silent socket - the page closes it, dials again, and joins",
+      "client: gone eleven seconds with a silent socket - the page asks, gets nothing, and joins on a fresh dial",
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
@@ -331,15 +420,27 @@ Deno.test(
         rig.first.serverDrop();
         assertEquals(phase(), "ready", "the page still believes the link it came back to");
         assertEquals(FakeWebSocket.made.length, 1);
-        // COMING BACK, eleven seconds later by the clock the test hands it.
+        // COMING BACK, eleven seconds later by the clock the test hands it. THE PAGE ASKS FIRST (2026-10-28,
+        // card a642): a link that claims `ready` is neither trusted nor torn down - it is asked, with ONE
+        // ping, and the answer decides.
         const step = rig.page.resumeOnVisible(at + 11_000);
-        assertEquals(step.act, "redial");
-        // THE TEARDOWN, ON THE OLD SOCKET: the page's own close, before anything else dials.
         assertEquals(
-          rig.first.closeCalled,
-          true,
-          "the socket the page left behind was never closed",
+          step.act,
+          "probe",
+          "a link that says ready is asked, not dialled at on a guess",
         );
+        assertEquals(FakeWebSocket.made.length, 1, "and nothing is dialled while it asks");
+        assertEquals(rig.first.texts, ["ping"], "one ping, on the socket the page came back to");
+        assertEquals(rig.first.closeCalled, false, "and the socket is still kept while it asks");
+        // NOBODY ANSWERS - which is what a suspended phone's socket does, and the whole report: the page was
+        // holding a transport that said `ready` and carried nothing. `LINK_PING_MS` is the fact arriving.
+        await until(() => rig.first.closeCalled === true, rig.page.LINK_PING_MS + 2_000);
+        assertEquals(
+          probe().probe?.alive,
+          false,
+          "the probe records the question and the answer, or a person on the live page cannot read it",
+        );
+        // THE TEARDOWN, ON THE OLD SOCKET: the page's own close, before anything else dials.
         // THE REDIAL: a second dial, same path, same tag - the twin the relay's object retires.
         assertEquals(FakeWebSocket.made.length, 2, "the resume redial dialled once, not twice");
         assertEquals(FakeWebSocket.made[1].url, rig.first.url);
@@ -401,7 +502,8 @@ Deno.test(
 
 Deno.test(
   {
-    name: "client: a close the page SAW during the absence stands the resume redial down",
+    name:
+      "client: a close the page saw, with nothing dialling, gets a dial - a suspended page's reconnect gave up",
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
@@ -412,25 +514,78 @@ Deno.test(
         rig.doc.fire();
         // THE RELAY SAID THE DEVICE WENT AWAY, AND THE PAGE SAW IT: the close lands as a status the moment the
         // socket's close event does, with the page still hidden - which is exactly what the saw-close mark
-        // exists to catch.
+        // catches.
         rig.first.serverClose(DEVICE_GONE_CLOSE.code, DEVICE_GONE_CLOSE.reason);
         await until(() => phase() === "waiting", 2000);
+        // THE PEER IS WAITING - a redial in its backoff - AND WITH THE PAGE SUSPENDED NOTHING RUNS THAT
+        // BACKOFF. "Waiting" is therefore NOT a dial in flight (`dialingNow` is false for it), the ONE
+        // predicate says the link is dead, and the page dials.
+        //
+        // THIS ASSERTION USED TO READ "hold" (card t20261028-042133-a642, case (a), and the line this test
+        // pinned the other way). The old reason was "the peer's own reconnect is already handling it" - and
+        // that is FALSE for a suspended page, which is the report both cards come from: the reconnect ran and
+        // gave up inside the suspension, and the page sat with nothing dialling.
         const step = rig.page.resumeOnVisible(at + 11_000);
         assertEquals(
           step.act,
-          "hold",
-          "a close the page saw is the peer's own reconnect to finish",
+          "redial",
+          "a link with nothing dialling is dead, whatever a close said",
         );
         assertEquals(
           probe().resume?.redialed,
-          0,
-          "the resume path must not double-dial a recovering peer",
+          1,
+          "the resume path dialled once - the probe counts what the page did",
         );
-        // AND THE PEER'S OWN RECONNECT DOES THE WORK: a second dial, inside its backoff, and the join.
+        // AND THE FRESH DIAL JOINS: the proof that the page ends up with a working link, which is the whole
+        // promise of the card.
         await until(() => FakeWebSocket.made.length >= 2);
-        await until(() => FakeWebSocket.made[1].readyState === FakeWebSocket.OPEN);
-        attachDevice(FakeWebSocket.made[1]);
+        const fresh = FakeWebSocket.made[FakeWebSocket.made.length - 1];
+        await until(() => fresh.readyState === FakeWebSocket.OPEN);
+        attachDevice(fresh);
         await onceOk(rig.page);
+      } finally {
+        rig.putBack();
+      }
+    },
+  },
+);
+
+Deno.test(
+  {
+    name:
+      "client: a link that ANSWERS the resume ping is kept - nothing is dialled and nothing is torn down",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      // THE OTHER HALF OF THE QUESTION (card a642's second lever, 2026-10-28). A page that comes back from a
+      // suspension cannot tell a live socket from a zombie - but the RELAY can, and it answers a ping in its
+      // own runtime. So the page asks, and an answer means the socket it left behind is a socket: it keeps it,
+      // which costs one message, where the old blind redial cost a handshake.
+      //
+      // MUTANT THAT MUST FAIL HERE: a probe whose answer is ignored - i.e. one that dials whatever comes back.
+      const rig = await joinedPage("resume-probe-pong");
+      try {
+        const at = Date.now();
+        rig.doc.visibilityState = "hidden";
+        rig.doc.fire();
+        rig.first.serverDrop();
+        const step = rig.page.resumeOnVisible(at + 11_000);
+        assertEquals(step.act, "probe");
+        assertEquals(rig.first.texts, ["ping"], "the page asked, once, with one ping");
+        // THE RELAY ANSWERS, the way its edge does: `pong`, in its own runtime, saying nothing about the
+        // machine and everything about the link.
+        rig.first.relaySays("pong");
+        await until(() => probe().probe?.alive === true, 2000);
+        assertEquals(probe().resume?.probed, 1, "one question was asked");
+        assertEquals(probe().resume?.missed, 0, "and it was answered");
+        // NOTHING IS DIALLED AND NOTHING IS TORN DOWN.
+        assertEquals(
+          FakeWebSocket.made.length,
+          1,
+          "the link that answered is the link the page keeps",
+        );
+        assertEquals(rig.first.closeCalled, false, "and its socket was never closed");
+        assertEquals(probe().resume?.redialed, 0, "and the page never dialled");
       } finally {
         rig.putBack();
       }
@@ -478,8 +633,11 @@ Deno.test(
         doc.visibilityState = "hidden";
         doc.fire();
         const step = page.resumeOnVisible(Date.now() + 11_000);
-        assertEquals(step.act, "hold", "there is no held link to distrust");
-        assertEquals(FakeWebSocket.made.length, 0, "and nothing dialled");
+        // AND IT DIALS (card t20261028-042133-a642, case (b); this assertion used to read "hold"). A page that
+        // holds a lease, no link and nothing dialling is the state a page that GAVE UP is in - and the whole
+        // promise of the card is that such a page ends up with a working link instead of a person's refresh.
+        assertEquals(step.act, "redial", "nothing held and nothing dialling is a dead link");
+        assertEquals(FakeWebSocket.made.length, 1, "so the page asks for one");
       } finally {
         // THE SAME DESCRIPTOR RULE AS `putBack`: a plain assignment to this accessor is a no-op, so the
         // original goes back the way it was found or the hijack outlives the test.

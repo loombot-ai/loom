@@ -26,13 +26,22 @@ paths). Nothing in `panel.js` asks which build it got, and that is the design (`
 `platform.relay.js` IS THE ONLY FILE IN THE TREE THAT MAY REACH `relay/` (`tools/page_build.ts:212`), and
 `client/platform.js` must reach none of it: the seam is an entry substitution rather than a `define`
 because MEASURED 2026-10-14, with the branch cut by a define, the transport and `@noble` still landed in
-the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **14** names
+the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **17** names
 (`account`, `assetUrl`, `capabilities`, `doorUrl`, `machineFetch`, `machineName`, `onSaid`,
-`openConversationSocket`, `renew`, `renewing`, `send`, `sessionAddress`, `startRemote`, `whenCarried`) -
-counted 2026-10-24; the "two things plus four" in the older prose is a 2026-10-17 count and it has grown
-three times since. **WHY `onSaid` IS IN THE SHARED SET**: a refusal must be drawn on a page that has been
-working for hours, `whenCarried` is a one-shot spent on the first answer, and a name only ONE build has is a
-name the panel cannot import.
+`openConversationSocket`, `renew`, `renewing`, `send`, `sessionAddress`, `startRemote`, `whenCarried`,
+`linkIsDead`, `probeLink`, `relinkNow`) - counted 2026-10-28; the "two things plus four" in the older prose
+is a 2026-10-17 count and it has grown four times since. **WHY `onSaid` IS IN THE SHARED SET**: a refusal must
+be drawn on a page that has been working for hours, `whenCarried` is a one-shot spent on the first answer, and
+a name only ONE build has is a name the panel cannot import.
+
+**A NAME THE PAGE ASKS THE PLATFORM FOR MUST BE EXPORTED BY BOTH HOMES, AND NOTHING IN THE UNIT SUITE SEES
+IT GO MISSING.** Measured while writing cards t20261028-042133-a642 / t20261028-032448-c1de: `probeLink` was
+written as a PRIVATE function in `platform.relay.js` while `client/conversation.js` called
+`platform.probeLink` - so the relay's page would have thrown at a send's first timeout, in the one moment a
+person is waiting for a message. Neither `deno lint` nor the fake-DOM rig can see it (the rig's page runs
+against a stub that HAS the name). Two things catch it, and both are cheap: `deno run -A tools/client_build.ts`
+warns `Import "x" will always be undefined` for the RELAY build, and `tests/client_send_retry_test.ts` asserts
+the three names above exist as exports in both files. Run the build after touching either platform file.
 
 ## A relay status is a MOMENT; only a press may navigate (2026-10-25, card t20261025-022128-934f)
 

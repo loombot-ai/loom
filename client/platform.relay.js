@@ -303,10 +303,22 @@ let graceTimer = null;
 // not a hoisted undefined.
 let hiddenAt = null;
 let resumeSawClose = false;
+// THE PHASE THE PEER LAST REPORTED, kept because `dialingNow` below needs it BESIDE the handshake clock: the
+// phase says a dial was being made, the clock says whether it still is (2026-10-28, card a642). Written by the
+// status handler and nowhere else - a second writer would be a second opinion about one fact.
+let linkPhase = "";
 // THE PROBE'S COUNTS, cumulative across the re-entries that rewrite `globalThis.__dial` - the same reason
 // `redialsTried` below lives outside it.
 let resumeRedials = 0;
 let resumeHiddenFor = null;
+// HOW MANY TIMES THE PAGE ASKED THE LINK WHETHER IT IS A LINK, and what the answer was (card a642). Cumulative
+// for the same reason: a person reading the live page must be able to count the questions and the misses,
+// whatever `globalThis.__dial` was rewritten to since.
+let resumeProbes = 0;
+let resumeProbeSaid = 0;
+// THE LAST PING, for the probe on the live page: when it went out, whether it came back, and when that was
+// decided. One slot, because the page asks one question at a time and a queue of answered questions is a log.
+let linkProbe = null;
 const waiting = [];
 // AND THE ONES THAT HEAR EVERY ANSWER, which is a different job from the ones above: see `onSaid` below.
 const hearing = [];
@@ -880,6 +892,12 @@ export function handshakeFireAct(ready, said) {
  * the new dial. The cost when the socket was in fact alive is one fresh handshake; the cost of trusting a
  * zombie is a page that hangs on "connecting" until a person reloads it.
  *
+ * WHAT CHANGED ON 2026-10-28 (cards t20261028-042133-a642 / c1de): the wall still decides WHEN the page
+ * stops trusting what it holds, and it no longer decides WHAT IT DOES ABOUT IT. Past it, the page asks the
+ * ONE question (`linkDead` below) and, if the link claims `ready` with nothing seen, it asks the LINK
+ * (`probeStep`, one ping, `LINK_PING_MS`) instead of tearing a working socket down on a guess. The wall
+ * itself is unchanged, and so is the reason for the number.
+ *
  * TEN SECONDS, AND WHY THAT NUMBER: shorter is a tab switch, and a tab switch must not cost a dial. It is
  * also the wall the handshake deadline itself draws (`HANDSHAKE_DEADLINE_MS` above) - a dial that was in
  * flight when the page hid is THAT clock's to judge, not this one's.
@@ -887,23 +905,123 @@ export function handshakeFireAct(ready, said) {
 export const RESUME_REDIAL_MS = 10000;
 
 /**
- * WHAT COMING BACK VISIBLE MEANS, AS DATA - the shape `absentStep` and `handshakeStep` answer in, so the
- * gate is drivable without a browser (`tests/client_resume_redial_test.ts`).
+ * HOW LONG THE LINK HAS TO ANSWER ONE PING, ON RESUME AND AT A SEND'S FIRST TIMEOUT
+ * (cards t20261028-042133-a642 and t20261028-032448-c1de).
  *
- *   hold    keep what the page came back to. The absence was too short to matter, or the page SAW the link
- *           leave (a close during the absence is the peer's own reconnect to finish, or an answer the absent
- *           window owns), or there is no held link to distrust - `up` false is a dial in flight, which is
- *           the deadline's case, or a stopped link, which is the absent window's.
- *   redial  the page was gone longer than it may trust a socket, saw no close in that time, and holds a link
- *           that says `ready`: exactly the shape of the zombie. `hiddenFor` rides along for the probe.
+ * FOUR SECONDS, AND WHERE THE NUMBER COMES FROM. The question is put to the RELAY, whose edge answers a
+ * `ping` with a `pong` in its own runtime (`loom-hq/apps/loom-relay` `object.ts` property 2) - one round
+ * trip, measured in tens of milliseconds on a desktop connection and a few hundred from a phone. A resumed
+ * page may also have to re-dial before it can ask, so the deadline has to cover a dial; and the whole point
+ * is that it is SHORTER than the patience it replaces. The patience it replaces, in numbers:
+ * `relay/protocol.ts` `HEARTBEAT_MS` is 30_000 and a link is declared dead after three missed ones
+ * (`IDLE_TIMEOUT_MS` 90_000), and `RESUME_REDIAL_MS` above is how long a resumed page waited before it
+ * distrusted a socket. Four seconds turns "unknown" into a fact well inside either. Asked by Xiaohu,
+ * 2026-10-28: "15 秒超时？有没有更快的方法知道连接断了？" - and the answer is a question, not a timer.
+ *
+ * IT IS A DEADLINE AND NOT A HEARTBEAT. Nothing here runs on a schedule: a ping goes out when a question is
+ * asked - a page that has just come back, a send nobody answered - and never otherwise, so a phone's radio
+ * stays asleep. `PROBE_TICK_MS` below is how often a probe LOOKS for the answer, and it is bounded by this.
  */
-export function resumeStep(hiddenAt, sawClose, up, now) {
+export const LINK_PING_MS = 4000;
+
+/**
+ * HOW OFTEN A PING IN FLIGHT LOOKS FOR ITS ANSWER, in milliseconds.
+ *
+ * The answer arrives as a message the peer counts (`relay/peer.ts` `relaySaid`) rather than as a promise, so
+ * "has it come back" is a comparison that has to be re-read. A tenth of a second is a person's threshold of
+ * noticing and forty looks at most: it costs one interval per probe, spent entirely inside `LINK_PING_MS`.
+ */
+export const PROBE_TICK_MS = 100;
+
+/**
+ * IS THE LINK DEAD - THE ONE ANSWER, ASKED BY THE RESUME PATH AND THE SEND PATH ALIKE
+ * (cards t20261028-042133-a642 and t20261028-032448-c1de).
+ *
+ * THE TWO CARDS ARGUED FROM ONE REPORT AND ARE ONE BUG. Xiaohu, 2026-10-28: lock the phone, come back to the
+ * open relay client, and nothing arrives and nothing sends until the page is refreshed - and separately,
+ * twice in one night, "no answer from the machine" while the client was already re-dialling. Both are the
+ * page asking "is the link dead" and being answered by a rule that could not tell two different worlds apart.
+ * So the rule is written ONCE, here, and both paths ask it.
+ *
+ * THE THREE FACTS A CALLER CAN KNOW:
+ *
+ *   up       a handshaken link exists: `client !== null && client.ready === true`. "There is a client" is NOT
+ *            this question (`tunnelUp` above argues the same point at length): `startRemote` assigns a client
+ *            before the handshake that makes it usable.
+ *   dialing  a dial is IN FLIGHT NOW - and "now" is the whole of it. The rule this replaces read
+ *            `up !== true` as "a dial is in flight", which was FALSE for every dial that died while the page
+ *            was suspended: a suspended page runs no ticker and no deadline, so a dial begun before the
+ *            phone locked still looked like a dial in flight hours later. `dialingNow` below is what makes
+ *            this input mean what it says - a dial whose own deadline ran out is a dial that DIED.
+ *   gone     the link died and somebody saw it: a close during the page's absence, a `ping` unanswered past
+ *            `LINK_PING_MS`, or - the send path's own evidence - a message nobody answered.
+ *
+ * THE RULE, in this order, and each line is a different world:
+ *
+ *   dialing            NOT dead. Something is being repaired right now, and a caller that tore it down would
+ *                      spend the joins the relay counts. THIS IS THE LINE THE OLD GATE DID NOT HAVE, and the
+ *                      four cases of card a642 are written around it.
+ *   else up !== true   DEAD. Nothing handshaken and nothing dialling: no repair is under way.
+ *   else gone          DEAD. It says `ready` and nothing crosses it - the zombie socket, the silent link.
+ *   else               ALIVE as far as anything can tell, and the caller's next move is to ASK rather than
+ *                      guess (`probeStep` below, and `resumeStep`'s `probe`).
+ */
+export function linkDead(link) {
+  if (link.dialing === true) return false;
+  if (link.up !== true) return true;
+  return link.gone === true;
+}
+
+/**
+ * WHAT AN ANSWER TO THE ONE QUESTION MEANS, AS DATA - the ping's own rule, so the deadline is a number a test
+ * can hold still instead of a sleep (`tests/client_resume_redial_test.ts`).
+ *
+ *   alive  the link answered: it is a link, and whatever the caller was worried about is not the link.
+ *   wait   nothing yet, and the deadline has not run out.
+ *   dead   `LINK_PING_MS` with no answer: the same fact a close frame would have delivered, arrived at by
+ *          asking. The caller then asks `linkDead` with `gone: true`, which is where the act is decided.
+ */
+export function probeStep(answered, askedAt, now) {
+  if (answered === true) return { act: "alive" };
+  if (now - askedAt >= LINK_PING_MS) return { act: "dead" };
+  return { act: "wait" };
+}
+
+/**
+ * WHAT COMING BACK VISIBLE MEANS, AS DATA - the shape `absentStep` and `handshakeStep` answer in, so the gate
+ * is drivable without a browser (`tests/client_resume_redial_test.ts`).
+ *
+ *   hold    keep what the page came back to: the absence was too short to matter (a tab switch is not a
+ *           suspension), or a dial is IN FLIGHT NOW and its own deadline judges it.
+ *   redial  the ONE predicate says the link is dead - nothing handshaken and nothing dialling, or a `ready`
+ *           the page watched die. Dial now.
+ *   probe   a link that CLAIMS `ready` after a long absence with nothing seen. The page may not trust it and
+ *           must not guess, so it asks: one ping, `LINK_PING_MS`, and `probeStep` is the answer. This is the
+ *           second lever Xiaohu asked for (2026-10-28): a blind teardown costs a handshake even when the
+ *           socket was alive, and a ping costs one message when it was not.
+ *
+ * THE CARD'S FOUR CASES ARE THIS FUNCTION'S FIRST FOUR TESTS, and `dialing` is the fifth argument that makes
+ * them sayable - the distinction the old gate was missing:
+ *   (a) hidden > 10s, a close seen, nothing dialling  -> redial
+ *   (b) hidden > 10s, `up` false, nothing dialling    -> redial
+ *   (c) hidden > 10s, a dial IS in flight             -> hold
+ *   (d) hidden < 10s                                  -> hold
+ */
+export function resumeStep(hiddenAt, sawClose, up, now, dialing) {
   if (hiddenAt === null) return { act: "hold", hiddenFor: null };
   const hiddenFor = now - hiddenAt;
   if (hiddenFor <= RESUME_REDIAL_MS) return { act: "hold", hiddenFor };
-  if (sawClose) return { act: "hold", hiddenFor };
-  if (up !== true) return { act: "hold", hiddenFor };
-  return { act: "redial", hiddenFor };
+  // A DIAL IN FLIGHT NOW IS NOT A DEAD LINK - case (c), and the line the old gate did not have. Asked here
+  // as well as inside `linkDead` because it decides the ACT and not only the verdict: a dial under way is
+  // neither a reason to dial nor a reason to ask. It is a reason to wait, and its own deadline is what ends
+  // the wait (`handshakeStep`, which refuses a dial that never completes).
+  if (dialing === true) return { act: "hold", hiddenFor };
+  // THE ONE ANSWER, from the page's facts and the one piece of evidence the absence gave it.
+  if (linkDead({ up: up, dialing: false, gone: sawClose === true })) {
+    return { act: "redial", hiddenFor };
+  }
+  // IT SAYS `ready` AND THE PAGE MAY NOT TRUST IT. What is left is a QUESTION, not a guess.
+  return { act: "probe", hiddenFor };
 }
 
 /**
@@ -1230,35 +1348,130 @@ function redialRefused(answered) {
 }
 
 /**
- * THE PAGE CAME BACK VISIBLE, AND THIS IS WHAT IT DOES ABOUT THE SOCKET IT LEFT BEHIND
- * (card t20261026-052016-e2b7).
- *
- * `resumeStep` above is the whole decision; this is where its one act is carried out, and it is carried out
- * with the page's own hands: the same teardown a refused dial's window uses (`dropRefusedClient` - which is
- * also what stops the socket the relay still holds, so the fresh dial this makes meets no twin of its own but
- * the zombie the relay is about to retire) and the same dial (`startRemote`, whose handshake the deadline
- * now backs). NOTHING HERE SAYS ANYTHING: the page came back to a link it believed was up, so no sentence is
- * owed, and a dial that joins announces `ok` the way any join does.
- *
- * `now` IS A PARAMETER AND NOT `Date.now()` for the reason `absentStep` and `handshakeStep` are
- * functions: the gate must be drivable with a clock the test moves. The listener below is the only caller
- * that hands it a real one.
- *
- * A REDIAL WINDOW STILL OPEN WINS, and that is not an interlock for its own sake: its attempts ARE the fresh
- * dial this would make, under the same tag, and a second teardown racing the window's would only spend the
- * joins the relay counts.
+ * IS A HANDSHAKEN LINK THERE? The same question `tunnelUp` and `startRemote` ask, named once because the
+ * predicate below is where the answer is now used (2026-10-28).
  */
-export function resumeOnVisible(now) {
-  const at = hiddenAt;
-  hiddenAt = null;
-  const step = resumeStep(at, resumeSawClose, client !== null && client.ready === true, now);
-  if (step.act !== "redial") return step;
-  if (liveRedial !== null && liveRedial.over() === false) return step;
-  resumeRedials += 1;
-  resumeHiddenFor = step.hiddenFor;
-  // AND A WINDOW FOR AN ABSENT MACHINE ENDS HERE: it was opened by answers read before the absence, and the
-  // fresh dial this is, is the newest word - a read left pending behind it would tear the fresh link down to
-  // read again over a machine that is answering.
+function upNow() {
+  return client !== null && client.ready === true;
+}
+
+/**
+ * IS A DIAL IN FLIGHT *NOW* - the distinction the old resume gate did not draw (card t20261028-042133-a642).
+ *
+ * THE LAST PHASE THE PAGE HEARD IS A FACT ABOUT THE PAST. The peer reports `dialing` when it starts one, and a
+ * page that is SUSPENDED hears nothing for as long as the phone is locked - so a dial begun before the lock
+ * was still "in flight" hours later, and the gate believed it. What makes a dial in flight NOW is that its own
+ * clock is still running: `armHandshake` starts one at every dial this page makes, `handshakeStep` at every
+ * dial the peer makes, and `HANDSHAKE_DEADLINE_MS` is when that dial stops being a dial (it is refused and
+ * re-dialled - `handshakeExpired`). A deadline that ran out while the page was suspended is a dial that DIED
+ * while the page was gone, which is the whole of Xiaohu's report.
+ *
+ * A PHASE WITH NO CLOCK AT ALL is still a dial being made - a client built before this clock existed, or one
+ * whose arm was already given back. Treating it as dead would tear down a dial that may still join, and the
+ * worst the other way costs is one wait.
+ */
+function dialingNow(now) {
+  if (linkPhase !== "dialing" && linkPhase !== "handshaking") return false;
+  if (handshakeSince === null) return true;
+  return now - handshakeSince < HANDSHAKE_DEADLINE_MS;
+}
+
+/**
+ * THE ONE PREDICATE, ASKED FROM THE PAGE'S OWN FACTS - and the seam the send path reaches
+ * (card t20261028-032448-c1de, `client/conversation.js` `armSendTimeout`).
+ *
+ * `gone` IS THE CALLER'S EVIDENCE THAT THE LINK DIED, and it is the only thing the caller knows that this
+ * file does not: `conversation.js` passes true when a send went unanswered, and `wsSend` passes false because
+ * a frame it is about to hand over has no evidence of its own. Everything else - whether a link is
+ * handshaken, whether a dial is in flight NOW - is this page's to know, so it is read here and nowhere else.
+ */
+export function linkIsDead(gone) {
+  return linkDead({ up: upNow(), dialing: dialingNow(Date.now()), gone: gone === true });
+}
+
+/**
+ * THE PROBE'S COUNTS, WHERE A PERSON ON THE LIVE PAGE CAN READ THEM - refreshed at the moment a question is
+ * answered, because the object they live on (`globalThis.__dial`) is REWRITTEN by every `startRemote` and a
+ * count that only moved when a dial happened would read as if the page had never asked anything.
+ */
+function probeProbe() {
+  try {
+    const held = globalThis.__dial;
+    if (held === undefined || held === null) return;
+    held.resume = {
+      hiddenFor: resumeHiddenFor,
+      redialed: resumeRedials,
+      probed: resumeProbes,
+      missed: resumeProbeSaid,
+    };
+    held.probe = linkProbe;
+  } catch {
+    /* probe only: a page with no `__dial` is a page with no probe, not a page that must fail */
+  }
+}
+
+/**
+ * ASK THE LINK WHETHER IT IS A LINK: ONE ping, `LINK_PING_MS` to answer, and `then(alive)` EXACTLY ONCE
+ * (card t20261028-042133-a642).
+ *
+ * WHY A COUNT AND NOT A PROMISE ON THE WIRE. `relay/peer.ts` counts the text messages the relay sends
+ * (`relaySaid`); a `pong` is one of them and nothing else on this wire is text, so "did it answer" is whether
+ * that count moved past the value read BEFORE the ping went out - taken here, once, so a pong from a moment
+ * ago cannot be mistaken for this one's answer.
+ *
+ * THE THREE WAYS IT ENDS, and each calls `then` once:
+ *   - the relay answered: `then(true)`, and the caller keeps what it holds;
+ *   - the deadline passed in silence: `then(false)` - `probeStep`'s `dead`, which is a close frame's fact
+ *     arrived at by asking instead of by waiting for `IDLE_TIMEOUT_MS`'s ninety seconds;
+ *   - the ping could not even be sent (`ping` is false: no connection at all): `then(false)` AT ONCE, because
+ *     there is nothing to wait for and the caller's own predicate has already said what that means.
+ *
+ * NOTHING HERE DIALS AND NOTHING HERE SAYS ANYTHING: it is one question, and the caller owns both acts.
+ *
+ * EXPORTED BECAUSE IT IS THE PLATFORM SEAM: `client/conversation.js` asks it at a send's first timeout
+ * (`platform.probeLink`), and `client/platform.js` answers the same name for the machine's own page. A
+ * function here that the page calls through the seam MUST be exported, or the relay's build resolves it to
+ * undefined and warns - which is how this one was caught (`deno run -A tools/client_build.ts`).
+ */
+export function probeLink(then) {
+  let done = false;
+  const heard = client !== null && typeof client.relaySaid === "number" ? client.relaySaid : 0;
+  const asked = Date.now();
+  let timer = null;
+  const answer = function (alive) {
+    if (done) return;
+    done = true;
+    if (timer !== null) clearInterval(timer);
+    resumeProbes += 1;
+    if (alive !== true) resumeProbeSaid += 1;
+    linkProbe = { asked: asked, alive: alive === true, at: Date.now() };
+    probeProbe();
+    then(alive === true);
+  };
+  if (client === null || typeof client.ping !== "function" || client.ping() !== true) {
+    answer(false);
+    return;
+  }
+  timer = setInterval(function () {
+    const said = client !== null && typeof client.relaySaid === "number" ? client.relaySaid : 0;
+    const step = probeStep(said > heard, asked, Date.now());
+    if (step.act === "alive") answer(true);
+    else if (step.act === "dead") answer(false);
+  }, PROBE_TICK_MS);
+}
+
+/**
+ * PUT A LINK BACK, NOW - the ONE REPAIR, for the resume path and for a send's retry alike
+ * (cards t20261028-042133-a642 and t20261028-032448-c1de).
+ *
+ * The same teardown a refused dial's window uses (`dropRefusedClient` - which stops the socket the relay still
+ * holds, so the fresh dial meets no twin of its own) and the same dial (`startRemote`, whose handshake the
+ * deadline backs). A WINDOW FOR AN ABSENT MACHINE ENDS HERE TOO: it was opened by answers read before the
+ * absence, and the fresh dial is the newest word - a read left pending behind it would tear the fresh link
+ * down to read again over a machine that is answering. Nothing is said: the page is repairing a link, and a
+ * dial that joins announces `ok` the way any join does.
+ */
+function repairTheLink() {
   if (graceTimer !== null) {
     clearTimeout(graceTimer);
     graceTimer = null;
@@ -1266,6 +1479,58 @@ export function resumeOnVisible(now) {
   grace = absentGrace();
   dropRefusedClient();
   startRemote();
+}
+
+/**
+ * THE REPAIR, AS THE PLATFORM SEAM (`client/conversation.js` calls this and nothing else about the link).
+ * False when there is nothing for it to do because a bounded redial window is already spending its dials -
+ * those attempts ARE the fresh dial, under the same tag, and a second teardown racing them would only spend
+ * the joins the relay counts.
+ */
+export function relinkNow() {
+  if (liveRedial !== null && liveRedial.over() === false) return false;
+  repairTheLink();
+  return true;
+}
+
+/**
+ * THE PAGE CAME BACK VISIBLE, AND THIS IS WHAT IT DOES ABOUT THE LINK IT LEFT BEHIND
+ * (cards t20261026-052016-e2b7, t20261028-042133-a642).
+ *
+ * `resumeStep` above is the whole decision; this is where its three acts are carried out, and all three are
+ * the page's own hands:
+ *
+ *   hold    nothing at all. A glance, or a dial that is in flight NOW.
+ *   redial  the repair above, at once: the link is dead by the ONE predicate.
+ *   probe   ONE ping, and then the repair above only if nothing answers within `LINK_PING_MS`. This is the
+ *           form card a642's second half asks for: the page does not guess about a link that claims `ready`,
+ *           it asks - and a link that WAS alive is kept, at the cost of one message instead of a handshake.
+ *
+ * `now` IS A PARAMETER AND NOT `Date.now()` for the reason `absentStep` and `handshakeStep` are functions: the
+ * gate must be drivable with a clock the test moves. The listener below is the only caller that hands it a
+ * real one.
+ */
+export function resumeOnVisible(now) {
+  const at = hiddenAt;
+  hiddenAt = null;
+  const step = resumeStep(at, resumeSawClose, upNow(), now, dialingNow(now));
+  if (step.act === "hold") return step;
+  resumeHiddenFor = step.hiddenFor;
+  // A REDIAL WINDOW STILL OPEN WINS, and that is not an interlock for its own sake: its attempts ARE the
+  // fresh dial this would make, under the same tag.
+  if (liveRedial !== null && liveRedial.over() === false) return step;
+  if (step.act === "probe") {
+    probeLink(function (alive) {
+      // THE LINK ANSWERED: it is a link, and the page keeps exactly what it came back to. Nothing is said,
+      // nothing is dialled, and the next frame that crosses proves it again.
+      if (alive) return;
+      resumeRedials += 1;
+      repairTheLink();
+    });
+    return step;
+  }
+  resumeRedials += 1;
+  repairTheLink();
   return step;
 }
 
@@ -1465,7 +1730,15 @@ export function startRemote() {
       threw: null,
       replaced: client === null ? null : (client.__dialId || "unnumbered"),
       leaseLen: leaseHeld().length,
-      resume: { hiddenFor: resumeHiddenFor, redialed: resumeRedials },
+      resume: {
+        hiddenFor: resumeHiddenFor,
+        redialed: resumeRedials,
+        probed: resumeProbes,
+        missed: resumeProbeSaid,
+      },
+      // THE LAST PING, RIDING THE SAME OBJECT: a redial rewrites this whole record, and a probe that answered
+      // a moment before it is exactly what a person looking at the page wants to see beside the dial.
+      probe: linkProbe,
     };
   } catch { /* probe only */ }
   if (client !== null) return;
@@ -1519,6 +1792,10 @@ export function startRemote() {
         try {
           globalThis.__peer = { phase: status && status.phase, why: status && status.why };
         } catch { /* a page that cannot write a global is not a page that must fail */ }
+        // THE PHASE, KEPT FOR `dialingNow` ABOVE (card t20261028-042133-a642). The global is a probe for a
+        // person reading the live page; this is the copy the gate reads, and it is written in the same place
+        // so the two cannot disagree about what the peer last said.
+        linkPhase = status && typeof status.phase === "string" ? status.phase : "";
 
         // A CLOSE DURING AN ABSENCE IS SEEN HERE OR NOWHERE (`resumeStep` above): the page is hidden, so
         // no ticker runs, and the one event a close produces is the status this callback is - the peer's own

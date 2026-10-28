@@ -556,6 +556,13 @@ export function runPage(
      * a page that carries the library cannot be asked what it does without it.
      */
     noKatex?: boolean;
+    /**
+     * THE SCRIPT THIS PAGE RUNS, when it is not the served session page's. One test needs it and names why
+     * where it builds it: `tests/page_script.ts` `SESSION_LINK_STUB_JS`, the same page with its link
+     * question replaced by a stub (cards a642 / c1de). Everything else in the rig is unchanged - the fake
+     * document, the fake socket, the store - because the page under the stub IS the served page.
+     */
+    script?: string;
   } = {},
 ): {
   log: El;
@@ -703,7 +710,7 @@ export function runPage(
   // math path's reference to it throws, and the source is drawn instead. WHAT THAT PROVES IS ASSERTED, not
   // assumed: a file that did not declare the name would leave this test passing for the wrong reason.
   const pageBody = () => {
-    const src = withoutImports(SESSION_JS) + READS;
+    const src = withoutImports(opts.script ?? SESSION_JS) + READS;
     if (opts.noKatex) return src;
     assert(
       KATEX_JS.includes("var katex = self.katex"),

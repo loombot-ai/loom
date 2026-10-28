@@ -1,0 +1,314 @@
+// THE SEND THAT TIMES OUT WHILE THE LINK IS DOWN DIALS AGAIN AND LANDS, ONCE (card t20261028-032448-c1de),
+// AND THE ONE PREDICATE IT ASKS IS THE RESUME PATH'S OWN (card t20261028-042133-a642).
+//
+// XIAOHU'S REPORT, twice in one night (2026-10-27): "no answer from the machine -- your message is still in
+// the box, and Enter sends it again". It was not a product bug in the ordinary sense - it was the edge being
+// redeployed, every open WebSocket dropping, and the client already re-dialling - so the person was told to
+// press Enter again in exactly the window the page was repairing. Two timers that should not meet: a
+// re-dial takes RESUME_REDIAL_MS (10s) and a send gave up at SEND_TIMEOUT_MS (15s).
+//
+// WHAT IS ASSERTED HERE, and it is the whole of the card:
+//   1. a send whose link is dead is not handed to that link, re-dials, and lands on its own - no second press;
+//   2. it happens ONCE, and the message is never sent twice: the retry carries the SAME id, so the answer to
+//      the first attempt is still the one this page is waiting for;
+//   3. a genuinely dead machine still says the sentence, after the one retry;
+//   4. a link that IS alive while the machine is slow is never re-sent - the ping answered, and a second copy
+//      of a message that is about to be taken is a duplicate a person reads twice;
+//   5. and the words never leave the box, whichever way it ends.
+//
+// THE MUTANTS THIS FILE EXISTS TO FAIL (see `client/conversation.js` `armSendTimeout`):
+//   - drop the `again` flag -> the retry re-arms an unbounded chain of retries (case 2's "exactly one" reds);
+//   - re-send with a NEW id -> case 1's same-id assertion reds, and the machine takes two messages;
+//   - build the retried frame without `text` -> case 1 and case 5 both red;
+//   - treat "the ping answered" as "dead" -> case 4 reds (a duplicate is sent to a slow machine);
+//   - queue a second copy of a frame that never left (`pending`) -> case 1's "once" reds.
+//
+// WHY THE PAGE IS BUILT WITH A STUB PLATFORM: the one fact the page cannot make itself is "is the relay link
+// dead", and it is the fact the whole retry turns on. `tests/page_script.ts` `SESSION_LINK_STUB_JS` builds
+// the SERVED page with `./platform.js` replaced - the same substitution `tools/client_build.ts` makes for the
+// relay's own build - and the stub's answer is one global the test moves (`tests/fixtures/platform_link_stub.js`,
+// `globalThis.__link`). Everything else the page touches is the real thing.
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import { press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
+import { SESSION_LINK_STUB_JS } from "./page_script.ts";
+
+interface Link {
+  dead: boolean;
+  alive: boolean;
+  redials: number;
+  asked: number;
+  probes: number;
+}
+
+/** The stub's one switch, made on first use (the page may ask for it before a test sets it). */
+function link(): Link {
+  const g = globalThis as unknown as { __link?: Link };
+  if (g.__link === undefined) {
+    g.__link = { dead: false, alive: true, redials: 0, asked: 0, probes: 0 };
+  }
+  return g.__link;
+}
+
+/** Every `send` frame the page put on the wire, in order. */
+function sends(p: { sent: string[] }): { id?: string; text?: string; uploads?: string[] }[] {
+  return p.sent.map((s) => JSON.parse(s)).filter((f) => f.type === "send");
+}
+
+/** A page with a session open and its socket up: what a person is looking at when they press Enter. */
+function openPage() {
+  const timers: (() => void)[] = [];
+  const p = runPage({ here: "w", timers, script: SESSION_LINK_STUB_JS });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  return { p, timers };
+}
+
+/** The clock the page armed last, which is the one the newest send is waiting on. */
+function fire(timers: (() => void)[]): void {
+  const at = timers.length - 1;
+  if (at < 0) throw new Error("the page armed no clock for this send");
+  timers[at]();
+}
+
+Deno.test(
+  {
+    name:
+      "web: a send whose link is dead is not handed to it, re-dials, and lands on its own - once",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      const { p, timers } = openPage();
+      const l = link();
+      l.dead = false;
+      l.alive = true;
+      l.redials = 0;
+
+      // THE LINK GOES BEFORE THE PRESS: this is the page a phone comes back to, and the frame must not be
+      // handed to a socket that carries nothing.
+      l.dead = true;
+      p.nodes.in.value = "the words";
+      press(p.nodes, "Enter");
+      assertEquals(
+        sends(p).length,
+        0,
+        "a dead link is handed nothing: the frame waits in `pending`",
+      );
+      assertEquals(p.nodes.in.disabled, true, "and the composer waits with it");
+
+      // THE FIRST WAIT RUNS OUT with nothing said back, and the page asks its question about the link.
+      await settled();
+      fire(timers);
+      await settled();
+      assertEquals(l.redials, 1, "the page asked for a fresh dial, once");
+
+      // THE LINK COMES BACK AND THE SOCKET IS OPENED AGAIN - `onOpen` is what flushes the queue.
+      l.dead = false;
+      p.openSocket();
+      await settled();
+      const out = sends(p);
+      assertEquals(out.length, 1, "the message went out exactly once");
+      assertEquals(out[0].text, "the words", "with the words the person typed");
+
+      // AND THE ANSWER THAT WAS OWED IS OWED ONCE: the composer empties on `sent`, and nothing else moves.
+      p.deliver({ type: "sent", id: out[0].id, text: "the words", uploads: [] });
+      await settled();
+      assertEquals(p.nodes.in.value, "", "the composer empties on the answer");
+      assertEquals(p.nodes.in.disabled, false, "and comes back");
+      assertEquals(sends(p).length, 1, "and the clock that was still armed sends nothing more");
+      fire(timers);
+      await settled();
+      assertEquals(sends(p).length, 1, "a stale clock cannot send a message a second time");
+    },
+  },
+);
+
+Deno.test(
+  {
+    name: "web: the page answers with a link that is alive, dials nothing, and re-sends nothing",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      // THE MUTANT THIS KILLS: a retry that treats "nothing came back" as "the link is dead". A machine that
+      // is slow (an agent being spawned is the one slow part of an ack) would then be handed a SECOND copy of
+      // a message it is about to take - a duplicate in the transcript, for a link that was working.
+      const { p, timers } = openPage();
+      const l = link();
+      l.dead = false;
+      l.alive = true;
+      l.redials = 0;
+      p.nodes.in.value = "slow machine";
+      press(p.nodes, "Enter");
+      const out = sends(p);
+      assertEquals(out.length, 1, "the frame left on the open socket");
+      await settled();
+      fire(timers);
+      await settled();
+      assertEquals(l.redials, 0, "the link answered, so nothing is dialled");
+      assertEquals(sends(p).length, 1, "and nothing is re-sent");
+      // AND THE MESSAGE IS STILL WAITING FOR ITS OWN ANSWER, so a late one is taken normally.
+      p.deliver({ type: "sent", id: out[0].id, text: "slow machine", uploads: [] });
+      await settled();
+      assertEquals(
+        p.nodes.in.value,
+        "",
+        "the answer the machine eventually gave is the one that counts",
+      );
+      assertEquals(p.nodes.in.disabled, false, "and the composer is back");
+    },
+  },
+);
+
+Deno.test(
+  {
+    name: "web: a link that never comes back says the sentence once, keeps the words, and stops",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      const { p, timers } = openPage();
+      const l = link();
+      l.dead = true;
+      l.alive = false;
+      l.redials = 0;
+      p.nodes.in.value = "into the void";
+      press(p.nodes, "Enter");
+      await settled();
+      fire(timers);
+      await settled();
+      assertEquals(l.redials, 1, "it dialled once");
+      assertEquals(p.nodes.in.disabled, true, "and it is still waiting, so no sentence yet");
+      assertEquals(
+        textOf(p.nodes.composermsg),
+        "",
+        "nothing is said while the retry may still land",
+      );
+
+      // THE RETRY'S OWN WAIT RUNS OUT: the sentence, once, with the words where they were.
+      fire(timers);
+      await settled();
+      assertStringIncludes(
+        textOf(p.nodes.composermsg),
+        "no answer from the machine",
+        "a genuinely dead machine says so after the one retry",
+      );
+      assertEquals(p.nodes.in.value, "into the void", "and the words never left the box");
+      assertEquals(p.store.get("loom.draft.w"), "into the void", "nor the draft");
+      assertEquals(p.nodes.in.disabled, false, "the composer is handed back");
+      assertEquals(l.redials, 1, "and it does not dial again");
+      assertEquals(
+        (textOf(p.nodes.composermsg).match(/no answer from the machine/g) ?? []).length,
+        1,
+        "one sentence, not one per attempt",
+      );
+      // AND EVERY CLOCK THE PAGE STILL HOLDS IS SPENT: nothing dials, nothing is sent, nothing is said twice.
+      const armed = timers.length;
+      for (let i = 0; i < armed; i++) timers[i]();
+      await settled();
+      assertEquals(l.redials, 1, "and it never dials again");
+      assertEquals(
+        sends(p).length,
+        0,
+        "and nothing was ever handed to a link that carries nothing",
+      );
+      assertEquals(timers.length, armed, "and no spent clock arms a new chain");
+      assertEquals(
+        (textOf(p.nodes.composermsg).match(/no answer from the machine/g) ?? []).length,
+        1,
+        "still one sentence",
+      );
+    },
+  },
+);
+
+Deno.test(
+  {
+    name:
+      "web: a frame that had already gone out is re-sent ONCE, under the same id, and answered once",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      // THE SHAPE XIAOHU ACTUALLY HIT (2026-10-27): the message left the page on a socket that was a link at
+      // the time, the edge was redeployed under it, and the answer could never come. Everything about this
+      // path is the duplicate's preamble - the message may well have arrived - so what is asserted is that the
+      // page sends it once more, under the SAME id, and that one answer settles it however many arrive.
+      const { p, timers } = openPage();
+      const l = link();
+      l.dead = false;
+      l.alive = true;
+      l.redials = 0;
+      p.nodes.in.value = "the first copy";
+      press(p.nodes, "Enter");
+      const first = sends(p);
+      assertEquals(first.length, 1, "the frame left on the link that was a link");
+
+      // THE LINK GOES, AND NOTHING COMES BACK: the ping has nothing to answer it either.
+      l.dead = true;
+      l.alive = false;
+      await settled();
+      fire(timers);
+      await settled();
+      assertEquals(l.redials, 1, "the page repaired the link");
+      assertEquals(sends(p).length, 1, "and the retry waits for a socket that can carry it");
+
+      // THE LINK COMES BACK: the page's own socket opens and the queued retry goes out.
+      l.dead = false;
+      p.openSocket();
+      await settled();
+      const out = sends(p);
+      assertEquals(out.length, 2, "the message went out a second time");
+      assertEquals(
+        out[1].id,
+        out[0].id,
+        "under the id the first attempt used - one ack, one message",
+      );
+      assertEquals(out[1].text, "the first copy", "with the words the person typed");
+      assertEquals(p.nodes.in.value, "the first copy", "which never left the box");
+
+      // ONE ANSWER SETTLES IT, AND A LATE SECOND ONE CHANGES NOTHING: the id is the same, so `answersOurSend`
+      // has one question - and the composer is emptied once, not twice.
+      p.deliver({ type: "sent", id: out[0].id, text: "the first copy", uploads: [] });
+      await settled();
+      assertEquals(p.nodes.in.value, "", "the answer empties the composer");
+      assertEquals(p.nodes.in.disabled, false, "and hands it back");
+      p.deliver({ type: "sent", id: out[0].id, text: "the first copy", uploads: [] });
+      await settled();
+      assertEquals(p.nodes.in.value, "", "a second answer to the same id says nothing new");
+      // AND NO CLOCK THE PAGE STILL HOLDS CAN SEND IT AGAIN.
+      const armed = timers.length;
+      for (let i = 0; i < armed; i++) timers[i]();
+      await settled();
+      assertEquals(sends(p).length, 2, "nothing else is sent");
+      assertEquals(l.redials, 1, "and nothing else is dialled");
+    },
+  },
+);
+
+/**
+ * THE SEAM HAS TWO SIDES AND BOTH MUST ANSWER EVERY NAME THE PAGE ASKS FOR (cards a642 / c1de).
+ *
+ * `client/conversation.js` imports `./platform.js`, and WHICH FILE THAT IS is decided by a build
+ * (`tools/client_build.ts` `PLATFORM_SEAM`): loomd gets `platform.js`, the relay gets `platform.relay.js`.
+ * So a name the page calls through `platform` has to exist in BOTH, and a missing one is not a compile error
+ * anywhere - the relay's build warns (`import-is-undefined`) and, if nobody reads the warning, the page calls
+ * `undefined` at the moment a person is waiting for a message to go out.
+ *
+ * THAT IS NOT HYPOTHETICAL: `probeLink` was written as a private function in `platform.relay.js` and the page
+ * called `platform.probeLink`, which the relay's own build showed as `Import "probeLink" will always be
+ * undefined`. The fake-DOM tests below could not have caught it - they run against a stub that HAS the name.
+ *
+ * THIS IS A SOURCE-LEVEL CLAIM and says so: `platform.js` cannot be imported in this rig without the build's
+ * own defines (`LOOM_DEVICE_PREFIX` and its neighbours). What it pins is exactly the mistake - a name exported
+ * by one home and not the other - and nothing about what the two do with it, which is what the tests above and
+ * in `tests/client_resume_redial_test.ts` are for.
+ */
+Deno.test("client: every name the page asks the platform for is exported by BOTH homes", async () => {
+  const SEAM = ["linkIsDead", "probeLink", "relinkNow"];
+  for (const home of ["../client/platform.js", "../client/platform.relay.js"]) {
+    const source = await Deno.readTextFile(new URL(home, import.meta.url));
+    for (const name of SEAM) {
+      assertEquals(
+        new RegExp(`^export function ${name}\\(`, "m").test(source),
+        true,
+        home + " does not export `" + name + "`, and `client/conversation.js` calls it",
+      );
+    }
+  }
+});

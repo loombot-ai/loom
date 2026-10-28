@@ -170,6 +170,22 @@ export class LoomClient {
     this.peer.connect();
   }
 
+  /**
+   * ONE LIVENESS PING DOWN THE RELAY'S OWN CHANNEL, and the count that reads its answer (card
+   * t20261028-042133-a642). Both are the peer's (`relay/peer.ts` `ping` / `relaySaid`), passed through
+   * here because this class is the whole surface the page is allowed to hold: the page needs to ASK the link
+   * whether it is a link, in seconds, and the alternative it has had until now is a blind teardown or a
+   * ninety-second silence.
+   */
+  ping(): boolean {
+    return this.peer.ping();
+  }
+
+  /** How many text messages the relay has sent this end: a `pong` is one, and nothing else is text. */
+  get relaySaid(): number {
+    return this.peer.relaySaid;
+  }
+
   /** The caller owns the clock, exactly as the phone's page owns it: one tick per second is the contract. */
   tick(): void {
     this.peer.tick();
