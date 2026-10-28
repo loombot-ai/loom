@@ -670,6 +670,49 @@ Deno.test("web visit: a load lands on the CONVERSATION with every frame folded, 
   }
 });
 
+/**
+ * **A RELOAD IS THE SAME VISIT, AND A FOLD STAYS FOLDED** (card t20261028-033140-b374). The record a page
+ * writes down has two halves: which apps were OPEN (`apps`), and which one was ON SCREEN (`opened`). A
+ * person who pressed Hide leaves `opened: null` with the app still open — so the load must bring the FRAME
+ * back and not the screen.
+ *
+ * MUTANT, and it is the bug this test exists for: a restore routed through `openApp` (which mounts AND
+ * shows) landed with the app on screen on every refresh. Measured in a real Chrome against the real panel
+ * page before the fix (test/browser-test/panel_fold_reload_repro.ts, claims 4 and 5): `data-app` "on" at the
+ * FIRST strip of the new document, before any announcement arrived, with the record still saying folded.
+ *
+ * THE FRAME IS THE HALF WORTH KEEPING: its document is what holds the app's own read, so pressing the tab is
+ * a display swap rather than a cold load — that is why the restore mounts at all.
+ */
+Deno.test("web visit: a record that says FOLDED lands folded — the frame is mounted and the panel is not", async () => {
+  for (const path of ["/a/x", "/d/dev1/s/x"]) {
+    const record = JSON.stringify({ v: 2, apps: ["viewer"], opened: null });
+    const store = new Map([["loom.apps.x", record]]);
+    const page = runPage({ apps: [appOf("viewer")], path, store });
+    await settled();
+    assertEquals(page.body.dataset.app, undefined, path + ": the panel is not on screen");
+    const frame = frameOf(page, "viewer");
+    assert(frame, path + ": and the app is still open — its frame was built from the record");
+    assertEquals(frame!.hidden, true, path + ": the frame is there, and off screen");
+    assertEquals(
+      store.get("loom.apps.x"),
+      record,
+      path + ": and the load did not rewrite the record as though it had shown something",
+    );
+  }
+});
+
+Deno.test("web visit: a record that says ON SCREEN lands on screen", async () => {
+  const store = new Map([[
+    "loom.apps.x",
+    JSON.stringify({ v: 2, apps: ["viewer"], opened: "viewer" }),
+  ]]);
+  const page = runPage({ apps: [appOf("viewer")], store });
+  await settled();
+  assertEquals(page.body.dataset.app, "on", "the app was on screen when the page went away");
+  assertEquals(frameOf(page, "viewer")!.hidden, false, "and the frame it came back in is shown");
+});
+
 Deno.test("web visit: a switch is not a put-away — the frame this visit opened comes back open, one it never opened lands folded", async () => {
   const apps = [appOf("viewer", { reveal: 1 })];
   // Y ANSWERS WITH NO APPS, which is what makes the away-leg a real test of the pool: the strip the page
