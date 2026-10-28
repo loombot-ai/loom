@@ -2152,7 +2152,11 @@ Deno.test("panel: the list is a pushed column on a desktop and a drawer with a s
     "var(--sp-4)",
     "the transcript takes the width",
   );
-  assertEquals(prop(desk, hidden + "#bar", "left"), "0", "and so does the composer");
+  assertEquals(
+    prop(desk, hidden + "#bar", "margin-left"),
+    "0",
+    "and so does the composer — a margin, because the shell's third row spans the window and a static box has no left",
+  );
   assertEquals(prop(desk, "#panel", "display"), null, "shown by default");
   assertEquals(prop(desk, open + "#panel", "display"), null, "a desktop has no drawer");
   assertEquals(prop(desk, "#scrim", "display"), "none", "and no scrim");

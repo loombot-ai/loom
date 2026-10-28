@@ -203,6 +203,16 @@ that no test can stand in for. What a change here has to keep:
 
 ## Before you call a change here done
 
+- **THE DOCUMENT CANNOT SCROLL; THE TRANSCRIPT IS THE PAGE'S ONLY SCROLL CONTAINER** (2026-10-28, card
+  t20261028-043441-1e6c). The shell is a grid — `html` 100dvh with `overflow:hidden`, `body {
+  display:grid; grid-template-rows:auto 1fr auto }`, `#log` in row 2 with `min-height:0; overflow-y:auto`,
+  `#bar` a STATIC row 3 — because a composer fixed to the layout viewport's bottom moves with every browser
+  toolbar transition, and iOS only transitions a toolbar for a DOCUMENT that scrolls. Every reader reading in
+  `panel.js` is therefore `#log`'s: `readerY`, `readerViewport`, `readerHeight`, `readerScrollTo` and the
+  scroll listener. `tests/web_test.ts` (`the shell is a grid:`) pins the four CSS properties with three
+  mutants, and `test/browser-test/composer_jump_rig.ts` measures the real page's bytes in headless Chrome —
+  both tables, before and after, are in `test/browser-test/evidence-composer-jump/`. Run it before changing
+  the layout, and read the library's `loomd/composer-cannot-move-in-a-grid-shell` for the traps.
 - **`deno task pages:build` after ANY edit under `client/`.** `tests/loomd_page_assets_test.ts` compares
   the committed `loomd/page_assets.json` byte for byte against a fresh build, so an edit that is not
   followed by a build fails the suite. Never hand-edit that JSON, or the relay's document.

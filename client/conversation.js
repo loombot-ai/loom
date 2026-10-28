@@ -1103,8 +1103,10 @@ function openSocket() {
 }
 let ws = openSocket();
 status.textContent = "connecting…";
-// atBottom, and the scroll listener that keeps it current, are in PANEL_JS beside the bar whose height they
-// are about: the picker box grows into the same room, so the question is not the conversation own.
+// atBottom, and the scroll listener that keeps it current, are in PANEL_JS beside the composer whose height
+// they are about: the picker box grows into the same room, so the question is not the conversation own.
+// THE SCROLL CONTAINER IS #log AND NOT THE DOCUMENT (card t20261028-043441-1e6c): readerScrollTo moves the
+// transcript, in whatever document or frame this page is served from, and nothing here scrolls a window.
 
 /**
  * A PICTURE THAT IS NOT THERE, said in words.

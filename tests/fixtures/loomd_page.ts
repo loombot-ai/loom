@@ -540,11 +540,10 @@ export function runPage(
      * Absent -- the default -- #bar is missing from the rig exactly as before, which is what keeps
      * barHidden() inert and every fake-driven path unchanged. */
     barHeight?: number;
-    /** THE SHELL'S WINDOW, when this load is served as a same-origin FRAME -- the relay's own structure,
-     * and the only one in which the window that scrolls is SOMEBODY ELSE'S. The page then reads and writes
-     * the parent's place and listens to the parent's events (PANEL_JS, readerParent): `scrollHeight` is how
-     * far down the shell can be scrolled and `innerHeight` the window the reader is looking through.
-     * Absent -- the default -- the page is a top document, which is what loomd serves directly. */
+    /** THE SHELL'S WINDOW, when this load is served as a same-origin FRAME. IT CHANGES NOTHING THE PAGE
+     * READS (card t20261028-043441-1e6c): the transcript scrolls itself inside whatever frame it is in, so
+     * the parent can never be the reader's window -- these are the numbers a test sets to prove the page
+     * ignored them. Absent -- the default -- the page is a top document, which is what loomd serves. */
     frame?: { scrollY?: number; innerHeight?: number; scrollHeight?: number };
     /**
      * THE PAGE A BROWSER IS IN WHEN ITS KATEX NEVER ARRIVED: the library's own bytes are cut out of the
@@ -614,12 +613,17 @@ export function runPage(
   /** The URLs the page fetched to ask why its socket closed. */
   probes: string[];
   /**
-   * Every scrollTo the page asked for, oldest first, as [y, x]. foldApp's phone-only jump to the bottom is
-   * one of these -- and so is every render that happened while the page was already at the bottom.
+   * Every scroll the page asked for, oldest first, as [0, y] -- the bottom-follow, and foldApp's phone-only
+   * jump to it. IT IS #log's scrollTop NOW (card t20261028-043441-1e6c) and not a window's scrollTo: the
+   * transcript is the only thing in the page that moves, so every one of these is a write to it.
    */
   scrolls: [number, number][];
-  /** Put the reader where they are, in px from the top: the page reads it as scrollY (see runPage). */
+  /** Put the reader where they are, in px from the top of the transcript: `#log.scrollTop`, unsettled (no
+   * scroll event is fired). Fire `logScroll()` for the reading that follows it, as a browser would. */
   scrollY: (y: number) => void;
+  /** FIRE #LOG'S OWN SCROLL EVENT, which is the reader moving: the page answers with atBottom and the edge
+   * memory (PANEL_JS readerMoved). The window's events are `win` and are no longer the reader's. */
+  logScroll: (e?: unknown) => void;
   /** THE VIEWPORT CHANGING SIZE UNDER THE READER: 844 -> 508 is a soft keyboard opening. The page
    * reads innerHeight as a bare name, so the rig hands it a valueOf object (see viewportH above). */
   innerHeight: (h: number) => void;
@@ -893,10 +897,32 @@ export function runPage(
       return true;
     },
   };
-  // THE SHELL'S WINDOW, when this page is a FRAME in one (opts.frame). It is a window only in the parts
-  // the page touches: where it is scrolled to, how tall the window is, how far down its document goes, the
-  // scrolls it is asked for, and its scroll events. Absent, the page is a top document and reads its own
-  // (PANEL_JS, readerParent).
+  // **THE LOG'S SCROLL BOX, AND IT IS THE PAGE'S ONLY SCROLL CONTAINER** (card t20261028-043441-1e6c). The
+  // document does not scroll at all any more -- the shell is a grid and the transcript fills its own row --
+  // so the three numbers the page reads are #log's own: where the reader is (scrollTop), the room they see
+  // the transcript through (clientHeight), and how tall it is (scrollHeight). They are wired to the SAME
+  // controls a test already drives, so a test's geometry means what it always meant, read off the box that
+  // moves: `scrollY(y)` puts the reader at y, `innerHeight(h)` is the room (the page read the window's
+  // height for exactly that before), and `body.scrollHeight` is the transcript's height. A WRITE to
+  // scrollTop is the page's own bottom-follow, so it is recorded in `scrolls` as [0, y] -- the shape the
+  // old scrollTo(0, y) left behind -- which is what every fold and render assertion is about.
+  Object.defineProperties(nodes.log, {
+    scrollTop: {
+      get: () => pageScrollY,
+      set: (y: number) => {
+        pageScrollY = y;
+        scrolls.push([0, y]);
+      },
+    },
+    clientHeight: { get: () => viewportH },
+    scrollHeight: { get: () => doc.body.scrollHeight },
+  });
+  // THE SHELL'S WINDOW, when this page is a FRAME in one (opts.frame): a window in the parts the page USED
+  // to touch -- where it is scrolled to, how tall it is, how far down its document goes, and the scrolls it
+  // was asked for. THE PAGE READS NONE OF IT ANY MORE (card t20261028-043441-1e6c): the transcript scrolls
+  // itself inside whatever frame it is in, so the shell's window can never be the reader's, and the one
+  // thing a test can say about it is that the page neither read it nor asked it to scroll. It stays here so
+  // that a load served as a frame is still served as a frame.
   const parentScrolls: [number, number][] = [];
   const parentListeners: [string, (e: unknown) => void][] = [];
   const parentWin = {
@@ -1315,6 +1341,9 @@ export function runPage(
     sent,
     scrolls,
     scrollY: (y: number) => void (pageScrollY = y),
+    logScroll: (e: unknown = {}) => {
+      for (const [t, fn] of nodes.log.elListeners) if (t === "scroll") fn(e);
+    },
     innerHeight: (h: number) => void (viewportH = h),
     dcm: (n: number) => void (documentElementH = n),
     vvTop: (n: number) => void (fakeVV.offsetTop = n),
