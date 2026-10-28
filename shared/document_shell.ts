@@ -42,13 +42,6 @@ export const head = (title: string): string =>
   `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${title}</title>
 ${ICON_LINKS}
-<!-- THE MANIFEST IS WHAT MAKES AN INSTALLED ICON OPEN A FIXED ADDRESS (card t20261028-100500-install).
-     Without a start_url, iOS stores the address a person happened to be on when they pressed "Add to Home
-     Screen" -- and the panel is reached with a single-use ?ticket= on it, so the icon reopened to
-     "that ticket has already been used". The relay serves this file; an origin that does not (loomd itself)
-     answers 404 and the browser ignores the link, which is why one head can carry it. -->
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icons/loom-180.png">
 <!-- Without this a phone lays the page out at ~980 CSS pixels and then zooms out: the fixed input bar and
      the panel become unreadable. interactive-widget keeps the log visible when the keyboard comes up
      instead of the bar being pushed under it. -->
