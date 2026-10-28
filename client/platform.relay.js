@@ -526,20 +526,26 @@ export async function renew() {
     // rejoined it. The only word this page may trust for "ended" is the relay's own close - a 1008 with the
     // session's reason on it - and a refused handshake is not that word. So say what is known and what to do:
     //
-    // AND IT IS NOT SAID YET (card t20261024-185833-2804, reopened 2026-10-25): a credential that is fine is
-    // exactly what makes this refusal a WINDOW rather than a verdict. Xiaohu hit this sentence again on
-    // 2026-10-25 and a reload rejoined the session, so what the relay refused was a dial inside one of the two
-    // windows `REDIAL_ATTEMPTS` above describes - and one of the two closes in seconds. `nothingToRenew` is how
-    // this answer says WHICH question it answered: nothing was asked of the account, so the caller owes the
-    // dial a bounded retry (`boundedRedial`) before the sentence - and the sentence the budget ends with is
-    // this same string, unchanged, in one place. WHAT THE STRING SAYS CHANGED ON 2026-10-28 (card
-    // t20261028-195314-6256, finding R10): it no longer claims the relay refused this page, because a dial
-    // this page could not read is not a refusal this page can name - see `NOT_ADMITTED_SENTENCE` above.
-    return {
-      ok: false,
-      why: NOT_ADMITTED_SENTENCE,
-      nothingToRenew: true,
-    };
+    // AND `ok` HERE MEANS THE CREDENTIAL IN THE STORE IS GOOD - NOT THAT A NEW ONE WAS WRITTEN (2026-10-28,
+    // finding R12 of `docs/relay-review-2026-10-28.md`).
+    //
+    // THIS USED TO BE A FAILURE WITH A FLAG ON IT: `{ ok: false, why: NOT_ADMITTED_SENTENCE, nothingToRenew:
+    // true }`. The flag existed so `renewalAnswer` could route the answer to a bounded retry instead of the
+    // sentence (`REDIAL_ATTEMPTS`, above) - a sentence that had to travel on an object meaning "refused" so the
+    // one caller that read the flag could tell the two apart. Nothing else could. R12's premise is what makes
+    // that unreachable: the only caller reaches here from `renewal.due`, which REQUIRES `needsRenewal`, so this
+    // branch fires only when the store moved under the page between the two tests - a race, not a state.
+    //
+    // SO THE ANSWER IS WHAT THE FACT IS: nothing needed renewing, the dial with what the store now holds is the
+    // next move, and it is ONE dial. Its conclusion belongs to the ONE clock every dial this page makes already
+    // owes (`startRemote` arms `HANDSHAKE_DEADLINE_MS`, which fires `handshakeExpired` and its budget) - which
+    // is what makes the page's redial budget ONE budget rather than two places that may spend it.
+    //
+    // WHAT THIS COSTS, SAID AS A NUMBER: on the race above, the page now makes one fresh dial at once instead of
+    // three over six seconds, and if that dial never completes the sentence arrives at about 16 s (the 10 s
+    // clock plus the 6 s window) rather than at about 6 s. Three dials become one. See the report for the four
+    // callers this reaches - all of them "try once more, then the same answer".
+    return { ok: true };
   }
   try {
     const next = await renewCredential({
@@ -578,28 +584,28 @@ export async function renew() {
 }
 
 /**
- * WHICH OF THE THREE THINGS A RENEWAL'S ANSWER MEANS (card t20261024-185833-2804, reopened 2026-10-25).
+ * WHICH OF THE TWO THINGS A RENEWAL'S ANSWER MEANS (card t20261024-185833-2804, reopened 2026-10-25; back to
+ * two answers on 2026-10-28, finding R12 of `docs/relay-review-2026-10-28.md`).
  *
- *   "again"    THE ACCOUNT ISSUED ONE: the store holds the credential the renewal wrote, and the page dials
- *              again with it (finding 2 of card t20261020-0844 - `renewal.renewed()` reads the store, never the
- *              dead string the ask was made for).
- *   "redial"   NOTHING WAS ASKED, BECAUSE THERE WAS NOTHING TO RENEW: `renew()` found the credential fine and
- *              declined to spend an ask on it, so what the relay refused is the DIAL. That is a window, and the
- *              only thing that tells the two windows apart is time - so the bounded retry, before the sentence.
+ *   "again"    THE STORE'S CREDENTIAL IS THE ONE TO DIAL WITH - either the account has just issued a new one
+ *              (finding 2 of card t20261020-0844: `renewal.renewed()` reads the store, never the dead string the
+ *              ask was made for), or nothing needed renewing at all and what the store holds is already right.
+ *              The page dials again, once.
  *   "refusal"  THE ACCOUNT ANSWERED NO, or this browser holds no credential at all: a settled failure, and the
  *              page owes it the sentence and (for a 403 of the account's four) one press to the account page.
  *
+ * THERE USED TO BE A THIRD, "redial", FOR "NOTHING WAS ASKED BECAUSE THERE WAS NOTHING TO RENEW". It is gone
+ * with `nothingToRenew` itself (R12): the answer is "dial again with what you hold", which is `renew()`'s
+ * `ok: true`, and the conclusion belongs to the clock every dial already owes rather than to a private six
+ * seconds on this path. A PAGE'S REDIAL BUDGET IS ONE BUDGET.
+ *
  * A FUNCTION OF ITS OWN for the reason `renewalGuard`, `refusalAct` and `openingMove` are: this page only ever
  * runs in a browser, so which answer leads where has to be readable by a test without one. IT DECIDES NOTHING
- * ABOUT THE CREDENTIAL - in particular it never asks whether one needed renewing, because `renew()` has already
- * asked that with the credential in its hand and `nothingToRenew` IS its answer. That is what keeps the retry
- * off the path that belongs to the renewal: an expired lease is never a retry, it is one ask.
+ * ABOUT THE CREDENTIAL, and it never asks whether one needed renewing: `renew()` has already asked that with
+ * the credential in its hand, and an answer that says the credential is fine IS the dial-again answer.
  */
 export function renewalAnswer(answer) {
   if (answer !== null && typeof answer === "object" && answer.ok === true) return "again";
-  if (answer !== null && typeof answer === "object" && answer.nothingToRenew === true) {
-    return "redial";
-  }
   return "refusal";
 }
 
@@ -1597,11 +1603,15 @@ function redialRunning() {
 /**
  * SPEND THE BUDGET ON FRESH DIALS, THEN SAY THE SENTENCE ONCE (card t20261024-185833-2804, reopened 2026-10-25).
  *
- * `answered` is the renewal's answer that got here - the one carrying `nothingToRenew` - and it is handed back
- * to `answerRefusal` when the attempts run out, so the words a person reads are the ones fc1d22e wrote,
- * unchanged, produced in one place. NOTHING HERE NAVIGATES: the acts are a dial, a probe, and the sentence
- * `answerRefusal` already stands for (`say` then `stop`, no `leave`), so a second navigation is not something
- * this path can produce.
+ * ONE CALLER, AND THAT IS THE POINT (2026-10-28, finding R12): this window belongs to `handshakeExpired` - a
+ * dial this page made that neither completed nor failed - and to nothing else. The renewal's "nothing to renew"
+ * answer used to be the second caller, spending six seconds on a race whose conclusion this page's one clock
+ * already owns; it now dials once and owes the same clock as every other dial.
+ *
+ * `answered` is handed back to `answerRefusal` when the attempts run out, so the words a person reads are the
+ * ones fc1d22e wrote, unchanged, produced in one place. NOTHING HERE NAVIGATES: the acts are a dial, a probe,
+ * and the sentence `answerRefusal` already stands for (`say` then `stop`, no `leave`), so a second navigation
+ * is not something this path can produce.
  */
 function redialRefused(answered) {
   if (redialRunning()) return;
@@ -2207,9 +2217,9 @@ export function startRemote() {
           //
           // AND THE RE-READ MAY FIND THE CREDENTIAL FINE, which is not the same state and is not this branch's
           // "renew": the authority is what `renew()` reads with the credential in its hand, never this
-          // callback's operand. Then nothing is owed to the account, the refusal was about the DIAL, and the
-          // answer is TIME - the bounded retry `renewalAnswer`'s "redial" below spends (card
-          // t20261024-185833-2804, reopened 2026-10-25).
+          // callback's operand. Then nothing is owed to the account and the refusal was about the DIAL - which
+          // `renew()` answers as the dial-again it is (finding R12), so this callback needs no second branch
+          // for it: one fresh dial here, and the page's ONE clock concludes a dial that does not complete.
           renewal.asked(lease);
           void renew().then(function (r) {
             const move = renewalAnswer(r);
@@ -2223,17 +2233,6 @@ export function startRemote() {
               // `client = null` and left the old peer's socket open. `redialNow` closes it, which is what the
               // other three copies always did.
               redialNow();
-              return;
-            }
-            // NOTHING TO RENEW, SO THE REFUSAL WAS ABOUT THE DIAL AND THE WINDOW IS SPENT BEFORE THE SENTENCE
-            // (card t20261024-185833-2804, reopened 2026-10-25). Both states the relay can refuse are answered
-            // with the same bytes on purpose - a machine between connections, whose window closes in seconds,
-            // and a twin holding the place under another tag, whose window never closes - so the page spends
-            // three fresh dials over about six seconds instead of asserting which one it is. An attempt that
-            // is admitted is the end of it, and a page that joined says nothing; a budget that runs out ends in
-            // the sentence, ONCE, unchanged.
-            if (move === "redial") {
-              redialRefused(r);
               return;
             }
             // THE ACCOUNT ANSWERED THIS RENEWAL WITH A NO, AND THE PAGE OWES IT THE SENTENCE BEFORE ANYTHING
