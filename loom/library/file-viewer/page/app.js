@@ -1604,12 +1604,37 @@ function unbase64(b64) {
  * the size. It replaces itself on every download, so there is never a link to the PREVIOUS file's bytes. */
 function offerSaveLink(url, name, bytes) {
   notice.textContent = "";
-  const a = document.createElement("a");
-  a.href = url;
-  a.setAttribute("download", String(name || ""));
-  a.textContent = "Save " + (name || "the file") + " (" + kib(bytes) + ")";
-  a.style.cssText = "color:var(--fg);text-decoration:underline;font-weight:600";
-  notice.appendChild(a);
+  // **iOS SAVES THROUGH ITS OWN SHEET** (2026-10-27): a blob: URL is not navigable inside the panel's
+  // sandboxed frame on iOS - the link appeared and pressing it, or long-pressing it, did nothing - and a
+  // programmatic click outside a gesture is refused too. `navigator.share` with a File is the one path
+  // that hands the bytes to iOS itself, and it runs INSIDE the press.
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "Save " + (name || "the file") + " (" + kib(bytes) + ")";
+  b.style.cssText =
+    "color:var(--fg);background:none;border:1px solid var(--line);border-radius:6px;" +
+    "padding:0.3rem 0.6rem;font:inherit;font-weight:600";
+  b.addEventListener("click", async () => {
+    const bytesOf = lastSave && lastSave.bytes;
+    if (!bytesOf) return say("the bytes are gone - press Download again", "bad");
+    const file = new File([bytesOf], String(name || "download"), {
+      type: "application/octet-stream",
+    });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: String(name || "") });
+      } else {
+        const a = document.createElement("a");
+        a.href = url;
+        a.setAttribute("download", String(name || ""));
+        a.click();
+      }
+    } catch (e) {
+      // A cancelled sheet is not a failure, and there is nothing else to say.
+      if (!(e && e.name === "AbortError")) say("the share sheet could not open: " + e, "bad");
+    }
+  });
+  notice.appendChild(b);
   notice.classList.add("on");
 }
 /** HAND THE BYTES TO THE BROWSER AS A SAVE. The name is the frame's, which is the file's own on disk. */
