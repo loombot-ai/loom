@@ -20,8 +20,9 @@
 //   7    The other kinds' chrome is gone after a transition: the PDF's hint/pdf, the code file's editor,
 //        and an EMPTY show clearing facts/noEdit/crumb/listing. AND THE DOWNLOAD: a file this viewer cannot
 //        render draws the server's sentence and nothing else, the menu OFFERS Download for it and not for a
-//        file that renders, and a real press is a real Chrome download (the panel's sandbox grants
-//        allow-downloads — measured, see client/conversation.js).
+//        file that renders, and a real press ASKS ITS OWN `__event` FOR THE CHUNKS and saves the bytes —
+//        a real Chrome download in the panel's own sandbox (which grants allow-downloads: measured, see
+//        client/conversation.js), and the saved file read back off disk (card t20261028-010039-c7a2).
 //   8    CLOSE WORKS WITH THE CHANNEL DOWN, for BOTH apps, through the one shared verb: the page posts
 //        {type:"loom/app-close"}, the panel deregisters the frame and folds, and the sentence says what the
 //        page CANNOT do. The app may answer `detached` (durable) or refuse the ask at all.
@@ -152,6 +153,27 @@ const pdfFrame = {
   by: "agent",
   crumbs: crumbs(),
 };
+/**
+ * THE BYTES OF THE FILE THE DOWNLOAD CELL SAVES, and they are a TABLE rather than a string: nine million
+ * bytes is a "several MB" file (the card's own bar), and any byte can be named from its offset, so a probe
+ * of the SAVED file can check a handful of positions instead of holding two copies of it.
+ */
+const DOWNLOAD_BYTES = 9000000;
+/** The real viewer's own chunk (`download.ts` `CHUNK_BYTES`), so this rig answers in the real sizes. */
+const DOWNLOAD_CHUNK = 524288;
+const rigByte = (i: number): number => (i * 37 + 11) % 256;
+/**
+ * BASE64 OF BYTES, and NOT `String.fromCharCode(...bytes)`: 512 KiB of arguments is a stack overflow, which
+ * is exactly the detail that makes a rig's answer differ from the app's.
+ */
+const b64Of = (bytes: Uint8Array): string => {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 8192) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(s);
+};
+
 // **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): the frame that replaced both the
 // old refusal and the truncation banner — a sentence where the file would be, the reason in the no-edit
 // line, and the URL the bytes come from. `downloadable: true` is the flag the page dispatches on; there is
@@ -169,7 +191,7 @@ const downloadFrame = {
   noEdit: "too big to render: 8.58 MiB, and this viewer renders at most 2.00 MiB of one file",
   downloadable: true,
   note: DOWNLOAD_SENTENCE,
-  download: { url: "/dl/b.txt", name: "b.txt", bytes: 9000000 },
+  download: { token: "t0", name: "b.txt", bytes: DOWNLOAD_BYTES, chunk: DOWNLOAD_CHUNK },
   line: null,
   by: "agent",
   crumbs: crumbs(),
@@ -284,6 +306,26 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       }
       return json(200, { action: "board", data: boardFrame });
     }
+    // **THE BYTES, ONE CHUNK PER REQUEST** (card t20261028-010039-c7a2): the app hands a page a token and a
+    // chunk size, and the page asks its own `__event` for each piece — the ONE address a relayed page can
+    // reach, and the shape the real viewer answers with. The bytes are GENERATED per chunk so the rig never
+    // holds nine megabytes, and they are a table a byte-at-a-time comparison can name.
+    if (body.event === "download") {
+      const offset = Number((body.data && body.data.offset) || 0);
+      const length = Math.max(0, Math.min(DOWNLOAD_CHUNK, DOWNLOAD_BYTES - offset));
+      const bytes = new Uint8Array(length);
+      for (let i = 0; i < length; i++) bytes[i] = rigByte(offset + i);
+      return json(200, {
+        action: "bytes",
+        data: {
+          token: body.data && body.data.token,
+          offset,
+          length,
+          b64: b64Of(bytes),
+          done: offset + length >= DOWNLOAD_BYTES,
+        },
+      });
+    }
     if (body.event === "open_path") {
       current = byPath[String(path)] ?? rootListing;
       return json(200, { action: "show", data: current });
@@ -301,20 +343,6 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   if (req.method === "GET" && url.pathname === "/panel") {
     const app = url.searchParams.get("app") === "board" ? "board" : "viewer";
     return new Response(HARNESS(app), { headers: { "content-type": "text/html; charset=utf-8" } });
-  }
-  // THE BYTES A DOWNLOAD FRAME POINTS AT (card t20261028-002834-882a): the real app serves these from its
-  // own loopback route with `content-disposition: attachment`; the rig serves the same SHAPE from its single
-  // origin, because what a browser needs in order to SAVE a URL instead of drawing it is that header.
-  if (url.pathname.startsWith("/dl/")) {
-    const name = decodeURIComponent(url.pathname.slice(4));
-    const bytes = new TextEncoder().encode("the bytes of " + name + "\n");
-    return new Response(bytes, {
-      headers: {
-        "content-type": "application/octet-stream",
-        "content-disposition": 'attachment; filename="' + name + '"',
-        "content-length": String(bytes.byteLength),
-      },
-    });
   }
   if (url.pathname === "/theme.css") {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
@@ -392,6 +420,15 @@ const stateOf = (D: string) =>
     hintOn: $("hint").classList.contains("on"),
     bodyClass: ${D}.body.className,
     status: ($("status") || {}).textContent || "",
+    // **WHAT THE LAST DOWNLOAD HANDED THE BROWSER** (card t20261028-010039-c7a2): a save leaves nothing on
+    // the page to look at, so the page's own probe surface is where a rig asks. The window is the frame's
+    // (contentDocument.defaultView), read the same way for the top document and for the panel's iframe.
+    saveName: (() => {
+      try { const s = ${D}.defaultView.loomViewer.lastSave(); return s ? s.name : ""; } catch (x) { return ""; }
+    })(),
+    saveLen: (() => {
+      try { const s = ${D}.defaultView.loomViewer.lastSave(); return s ? s.bytes.length : -1; } catch (x) { return -1; }
+    })(),
   };
 })()`;
 const centreOf = (sel: string, D = "document") =>
@@ -886,17 +923,48 @@ try {
     (k5.noedit as string).includes("too big to render") && k5.downloadOff === false,
     { noedit: k5.noedit, downloadOff: k5.downloadOff },
   );
-  // **AND THE BYTES REALLY COME**: a real press on the row, and Chrome's own download event for the file
-  // the frame named. This is the half a frame cannot state — `content-disposition: attachment` is what
-  // makes it a SAVE, and the panel's sandbox had to grant allow-downloads for it to happen at all.
+  // **AND THE BYTES REALLY COME** (card t20261028-010039-c7a2): a real press on the row, the page asking its
+  // own `__event` for the chunks, Chrome's own download event for the file the frame named, and the file on
+  // disk read back. This is the part a frame cannot state — the panel's sandbox had to grant allow-downloads
+  // for a save to happen at all, and the save has to be the BYTES rather than a plausible filename.
   downloads.length = 0;
   await pressMenuRow(kinds, "download", D);
-  await until(kinds, "true", { timeoutMs: 4000 }).catch(() => {});
-  await sleep(900);
+  // THE CHUNKS ARE 18 REQUESTS ON A REAL SOCKET, so this waits for the page's own record of the save rather
+  // than a stopwatch. Bounded: a page that never saves must fail the claim below and not hang the rig.
+  await until(
+    kinds,
+    "(() => { try { return " + D +
+      ".defaultView.loomViewer.lastSave() !== null; } catch (x) { return false; } })()",
+    { timeoutMs: 20000 },
+  ).catch(() => {});
+  await sleep(600);
+  const k7d = await evaluate<Record<string, unknown>>(kinds, stateOf(D));
+  check("7h. the press SAVED the file the frame named, under its own name and size", {
+    name: k7d.saveName,
+    bytes: k7d.saveLen,
+    chrome: downloads.some((n) => n.includes("b.txt")),
+  }, { name: "b.txt", bytes: DOWNLOAD_BYTES, chrome: true });
+  // AND THE FILE IN CHROME'S DOWNLOAD FOLDER IS THOSE BYTES: the table is deterministic, so a handful of
+  // offsets — one per side of a chunk boundary and the last byte — names the whole nine megabytes.
+  const savedFile = OUT + "downloads/b.txt";
+  let savedBytes: Uint8Array | null = null;
+  for (let i = 0; i < 40 && savedBytes === null; i++) {
+    try {
+      const bytes = await Deno.readFile(savedFile);
+      if (bytes.byteLength === DOWNLOAD_BYTES) savedBytes = bytes;
+    } catch {
+      /* Chrome writes a .crdownload first, so a missing file is "not yet" and not a failure */
+    }
+    if (savedBytes === null) await sleep(250);
+  }
   holds(
-    "7h. pressing Download downloads the file: " + JSON.stringify(downloads),
-    downloads.some((n) => n.includes("b.txt")),
-    downloads,
+    "7h2. and the saved file IS the bytes the app sent: " +
+      (savedBytes === null ? "nothing saved" : savedBytes.byteLength + " bytes"),
+    savedBytes !== null &&
+      [0, 1, DOWNLOAD_CHUNK - 1, DOWNLOAD_CHUNK, DOWNLOAD_BYTES - 1].every((i) =>
+        savedBytes![i] === rigByte(i)
+      ),
+    savedBytes === null ? "no file" : savedBytes.byteLength,
   );
   // AND A FILE THAT RENDERS DOES NOT OFFER IT: the row is there and disabled, which is this page's rule
   // for every control it cannot act on (theme.ts, `.loom-menu-panel`).

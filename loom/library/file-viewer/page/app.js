@@ -395,6 +395,10 @@ globalThis.loomViewer = {
     codeLoaded: code !== null,
     text: ed ? ed.text() : null,
   }),
+  // **THE BYTES THE LAST DOWNLOAD HANDED THE BROWSER** (card t20261028-010039-c7a2): a save is the one
+  // thing a press does that leaves nothing on the page to look at, so a probe that has to know WHAT was
+  // saved reads it here rather than trusting a filename in a download folder.
+  lastSave: () => (lastSave ? { name: lastSave.name, bytes: lastSave.bytes } : null),
 };
 
 // ── the app: one request, one answer, and no socket ─────────────────────────────────────────────────
@@ -1563,22 +1567,112 @@ function paintMenu() {
 }
 
 /**
- * DOWNLOAD: the frame's URL, which is the app's OWN route serving that file's bytes with
- * `content-disposition: attachment` (`viewer_mcp.ts`). It is a NAVIGATION and not a fetch — the answer is
- * what makes the browser save the file rather than draw it, and it names it — so the page stays where it
- * is and the person gets a download. An <a>, not `location.assign`: the anchor is the one form a sandboxed
- * frame is allowed to download from, and it is what the probe measured.
+ * DOWNLOAD: the frame's TOKEN, and the bytes brought over the app's OWN channel (card t20261028-010039-c7a2).
+ *
+ * IT USED TO BE A NAVIGATION to an absolute `http://127.0.0.1:<port>/d/<token>` URL, and that URL is
+ * resolved by THE BROWSER'S machine: on a phone reached through the relay, 127.0.0.1 is the PHONE, so the
+ * press did nothing and said nothing at all (Xiaohu's phone, 2026-10-28). `__event` is the one address this
+ * page has that IS carried to the machine from wherever it is open, so the bytes come the way everything
+ * else this page knows comes.
+ *
+ * A BLOB AND AN `<a download>`: the answer is `{action: "bytes", data: {offset, length, b64, done}}` and
+ * the page turns the bytes it collected into a Blob and hands the browser a blob: URL — iOS Safari has taken
+ * a blob this way since 13, though NO iOS was available to this repo's rigs, so what is MEASURED here is
+ * Chrome inside the panel's exact sandbox saving nine megabytes (`test/browser-test/folder_check.ts` 7h,
+ * 7h2). The panel's sandbox must grant `allow-downloads` for ANY save at all (measured,
+ * client/conversation.js), and the anchor is the one form a sandboxed frame downloads from.
+ *
+ * ONE CHUNK AT A TIME, IN ORDER, AND THE OFFSET IS CHECKED against what was asked for. A page that counted
+ * its own answers would save a file with a hole in it after one lost chunk; this one stops and says so. The
+ * server decides the sizes (`chunk` on the frame) and says which answer was the last, so a file of any size
+ * and a file of no size at all are the same loop.
  */
-function downloadNow() {
-  const d = cur && cur.download;
-  if (!d || !d.url) return;
+/** The last bytes this page handed to the browser: what a probe reads to prove they are the file's own. */
+let lastSave = null;
+/** The token being downloaded, so a second press does not interleave two files into two blobs. */
+let saving = "";
+
+/** BASE64 → BYTES. `atob` gives a string of char codes, ONE PER BYTE, which is why this is not a decoder. */
+function unbase64(b64) {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+/** HAND THE BYTES TO THE BROWSER AS A SAVE. The name is the frame's, which is the file's own on disk. */
+function handToBrowser(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
   const a = document.createElement("a");
-  a.href = d.url;
-  a.setAttribute("download", String(d.name || ""));
+  a.href = url;
+  a.setAttribute("download", String(name || ""));
   a.rel = "noopener";
   document.body.appendChild(a);
   a.click();
   a.remove();
+  // THE REVOKE WAITS: the browser reads the blob after the click returns, and a URL revoked in the same
+  // turn is a download that never starts. A minute is longer than a phone needs and shorter than a page's
+  // life — and iOS is the reason it is not "never", since a kept URL keeps the whole file in memory.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+async function downloadNow() {
+  const d = cur && cur.download;
+  if (!d || !d.token || saving) return;
+  const token = d.token;
+  saving = token;
+  say("downloading " + d.name + "…");
+  const parts = [];
+  let at = 0;
+  try {
+    for (;;) {
+      // NOT `send`: this is not a frame to draw and it must not go through the channel's own bookkeeping
+      // (a chunk is a byte transfer, and several are one press). The answer comes back on THIS request.
+      const frame = await ask("download", { token, offset: at });
+      const got = (frame && frame.data) || {};
+      if (!frame || frame.action !== "bytes") {
+        throw new Error(got.reason || "the viewer did not answer the download");
+      }
+      if (got.token !== token) {
+        throw new Error("the viewer is offering another file now — press Download again");
+      }
+      if (got.offset !== at) {
+        throw new Error("the viewer answered the bytes at " + got.offset + ", asked for " + at);
+      }
+      const bytes = unbase64(String(got.b64 || ""));
+      if (bytes.byteLength !== got.length) {
+        throw new Error(
+          "the viewer's chunk decoded to " + bytes.byteLength + " bytes, not the " + got.length +
+            " it stated",
+        );
+      }
+      parts.push(bytes);
+      at += bytes.byteLength;
+      if (got.done) break;
+      if (bytes.byteLength === 0) {
+        throw new Error("the viewer answered an empty chunk before the end of the file");
+      }
+      say(
+        "downloading " + d.name + "… " +
+          Math.min(99, Math.floor((at / Math.max(1, d.bytes)) * 100)) + "%",
+      );
+    }
+    const all = new Uint8Array(at);
+    let at2 = 0;
+    for (const part of parts) {
+      all.set(part, at2);
+      at2 += part.byteLength;
+    }
+    handToBrowser(all, d.name);
+    lastSave = { name: d.name, bytes: all };
+    if (channel === "open") say("");
+  } catch (e) {
+    // THE HUMAN PRESSED A ROW, so the reason is said where they are reading it — and when the app is gone
+    // this is also how they find out, since a request with no answer is the only way a page like this can.
+    fail("download", e);
+  } finally {
+    saving = "";
+  }
 }
 
 // EVERY ITEM CLOSES THE MENU FIRST: the panel is over the page, and an action chosen from it must not

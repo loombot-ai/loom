@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **A download works in a RELAYED page: the bytes come over the app's own channel, in chunks** (card
+  `t20261028-010039-c7a2`). Xiaohu pressed Download on a file in the viewer from his PHONE and nothing
+  happened. The route was `http://127.0.0.1:<port>/d/<token>` (`download.ts`, `Deno.serve` on an ephemeral
+  loopback port) — and that URL is resolved by THE BROWSER'S machine, where 127.0.0.1 is the phone. The
+  app channel is the one carriage a relayed page has (`relay/peer/sw_source.ts` `CARRIED_FRAME` carries
+  `/d/<device>/a/<session>/app/<name>/...`), so the frame now carries `download {token, name, bytes,
+  chunk}` and the page POSTs `__event {event: "download", data: {token, offset}}` until the answer says
+  `done`, collects the base64 into ONE Blob, and presses an `<a download>` on a `blob:` URL. THE LOOPBACK
+  LISTENER IS DELETED, not kept beside it: it served exactly the case the channel also serves, and one path
+  is one thing to keep true. `CHUNK_BYTES` is 512 KiB because that is 699,052 base64 bytes — ONE
+  device-tunnel frame (`MAX_PAYLOAD_BYTES` 1 MiB) and ~4% of the relay's message cap (`MAX_MESSAGE_BYTES`
+  16 MiB), with the app's own socket measured at 32 MiB carried. Tests: `tests/app_viewer_edit_test.ts`
+  drives the chunk protocol against the real server (2*CHUNK+7 non-UTF-8 bytes, a boundary past a chunk, an
+  empty file, undeclared and withdrawn tokens) and drives a RELAYED page — the edge's real `CARRIED_FRAME`,
+  everything else a network refusal, as 127.0.0.1 is on a phone — through a real loomd to the file's own
+  bytes on disk (5 MiB + 123, eleven answers); the page's own unit test presses the row and compares the
+  Blob to the file, and refuses an answer whose base64 does not decode to the length it states;
+  `test/browser-test/folder_check.ts` saves NINE MEGABYTES in real Chrome inside the panel's own sandbox and
+  reads the file back off disk. Mutants run and red: a frame carrying a loopback URL, a chunk encoded as
+  UTF-8 text, and a boundary that seeks one byte past the offset it reports.
+
 - **The upload answered the guard's 401 instead of renewing, so a stale session was a picture that never
   landed** (card `t20261027-042210-28cd`). Xiaohu's screenshots failed with "did not get a readable answer
   from the machine -- press send again (why=upload-answer)" and `<run>/uploads/` stayed empty. MEASURED on a

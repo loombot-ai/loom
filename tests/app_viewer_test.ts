@@ -229,11 +229,11 @@ interface Current {
   /**
    * **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): `show` always answers a frame, and
    * this is the one that replaces the old refusals and the truncation banner. `note` is the sentence the
-   * page prints verbatim; `download.url` is the route its bytes are served at, as an attachment.
+   * page prints verbatim; `download` is the TOKEN, name, size and chunk size its bytes are asked for with.
    */
   downloadable?: boolean;
   note?: string;
-  download?: { url: string; name: string; bytes: number };
+  download?: { token: string; name: string; bytes: number; chunk: number };
 }
 
 interface Rig {
@@ -468,8 +468,15 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
       );
       assertEquals(cur.text, HELLO_MD, "the SOURCE travels too: it is what Edit opens");
       assertEquals([cur.editable, cur.noEdit], [true, ""], "a text file is editable by default");
-      assertEquals(cur.downloadable, true, "a rendered document still offers the download (every file does)");
-      assert(cur.download && typeof cur.download.url === "string", "and the URL is minted for it too");
+      assertEquals(
+        cur.downloadable,
+        true,
+        "a rendered document still offers the download (every file does)",
+      );
+      assert(
+        cur.download && typeof cur.download.token === "string",
+        "and a TOKEN is minted for it too — the bytes are asked for, not linked to",
+      );
       const html = cur.html ?? "";
       // THE FILE ACTUALLY APPEARS, as markup and not as a fenced blob of source: a real h1, a real list,
       // a real table — and the fence as ESCAPED TEXT tagged with its language, for the page's CodeMirror
@@ -711,9 +718,17 @@ Deno.test("app viewer: a PDF is carried byte-identical, and loomd's header now s
         "what LOOMD says, from the extension — the two agree, so no blob: URL is needed",
       );
       // AND THE WORKAROUND IS GONE, asserted so it cannot creep back: the page points its <embed> at the
-      // asset URL like everything else, with no fetch, no Blob and no object URL to revoke.
+      // asset URL like everything else, with no fetch and no object URL to revoke.
+      // **THE ONE `createObjectURL` IN THIS PAGE IS THE DOWNLOAD'S** (card t20261028-010039-c7a2): a save
+      // really does turn bytes into a blob, and that is not the PDF workaround coming back — so the count is
+      // pinned rather than the name, and the save is the function that owns it.
       const pageJs = await (await r.asset("app.js")).text();
-      assert(!pageJs.includes("createObjectURL"), "no blob: URL — loomd's header is correct now");
+      assertEquals(
+        pageJs.split("URL.createObjectURL").length - 1,
+        1,
+        "exactly one object URL in the page, and it is the download's",
+      );
+      assertStringIncludes(pageJs, "function handToBrowser(", "the download's one save");
       assertStringIncludes(
         pageJs,
         'const src = d.asset + "?v=" + d.version;',
@@ -798,23 +813,18 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
  * **THE CARD'S SIMPLIFICATION, FROM BOTH ENDS** (card t20261028-002834-882a): `show` ALWAYS answers a frame,
  * so the three things that used to be decided here — a PDF past the app's registration budget, a text file
  * past the 2 MiB cap (and its truncation banner with it), a picture past it — are ONE answer, and what a
- * person gets is the BYTES. So this claim reads the FRAME (what the page draws) and then FETCHES the route
- * the frame names (what the person gets), because the only proof a download is a download is
- * `content-disposition: attachment` and the file's own bytes coming back.
+ * person gets is the BYTES. So this claim reads the FRAME — and the frame says where they are — because a
+ * frame is JSON and a file's bytes are not, which is why the bytes are ASKED FOR rather than named in a URL.
  *
  * AND IT PINS THE DELETION, because the card asks for the gating to be DELETED rather than bypassed: a test
  * that only read the new answer would pass just as happily with the old branches still in place.
- *
- * MUTANTS, both RUN and red at ./: `readCurrent` throwing the `Undisplayable` on instead of answering the
- * download frame (the binary file then answers an `error` and this reads an empty frame), and the download
- * route answering `text/plain` with no `content-disposition` (the header assertion fails, and a browser
- * would draw the file instead of saving it).
+ * MUTANTS RUN AND RED AT ./: `readCurrent` throwing the `Undisplayable` on instead of answering the download
+ * frame (the binary file then answers an `error` and this reads an empty frame) — and the one THIS card is
+ * about, a frame carrying a loopback URL again, which fails the RELAYED chain test in
+ * `app_viewer_edit_test.ts` with nothing saved: on a phone that address is the phone.
+ * the assertions below name rather than describe.
  */
-Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame, and the route hands over its bytes", async () => {
-  /** SHA-256 in hex, so the served bytes are compared to the file on disk without a second copy. */
-  const hex = async (bytes: Uint8Array): Promise<string> =>
-    [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>))]
-      .map((n) => n.toString(16).padStart(2, "0")).join("");
+Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame — a token, no URL", async () => {
   await withRig(
     (c) => [
       js(mount(c.dir)),
@@ -856,37 +866,29 @@ Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame, and th
       assertEquals(big.bytes, bigSize, "the frame states the file's real size");
       assertStringIncludes(big.noEdit, "too big to render");
       assertStringIncludes(big.noEdit, "2.00 MiB");
-      const url = big.download?.url ?? "";
+      const dl = (big.download ?? {}) as Record<string, unknown>;
       assert(
-        /^http:\/\/127\.0\.0\.1:\d+\/d\/[0-9a-f]{32}$/.test(url),
-        "a TOKEN, never a path: " + url,
+        /^[0-9a-f]{32}$/.test(String(dl.token ?? "")),
+        "a TOKEN, never a path: " + JSON.stringify(dl),
+      );
+      assertEquals(dl.name, "big.txt", "and the file's own name, which is what it is saved as");
+      assertEquals(
+        dl.chunk,
+        512 * 1024,
+        "and the size one answer may carry, so the page never has to guess one",
+      );
+      // **NOTHING ON THIS FRAME IS AN ADDRESS THE BROWSER RESOLVES ITSELF** (card t20261028-010039-c7a2):
+      // the old shape was an absolute loopback URL, and on a phone "127.0.0.1" is the PHONE — which is the
+      // defect this test now pins. The bytes are asked for at `__event` instead; the two tests that prove
+      // they ARRIVE are in `app_viewer_edit_test.ts` (the chunk protocol against the real server, and the
+      // chain one through a relay).
+      assert(!("url" in dl), "no URL on the frame: " + JSON.stringify(dl));
+      assert(
+        !JSON.stringify(big).includes("127.0.0.1"),
+        "and no loopback address anywhere on it: " + JSON.stringify(big).slice(0, 240),
       );
       // THE AGENT IS TOLD THE SAME SENTENCE in its own answer — otherwise it reports the file as shown.
       assertStringIncludes(r.results(), sentence);
-
-      // ── 2. THE ROUTE: the bytes, as an ATTACHMENT ──
-      const got = await fetch(url);
-      assertEquals(got.status, 200);
-      assertEquals(
-        got.headers.get("content-disposition"),
-        "attachment; filename=\"big.txt\"; filename*=UTF-8''big.txt",
-        "a SAVE and not a render, and the file's own name",
-      );
-      assertEquals(got.headers.get("content-type"), "application/octet-stream");
-      assertEquals(got.headers.get("content-length"), String(bigSize));
-      const served = new Uint8Array(await got.arrayBuffer());
-      assertEquals(served.byteLength, bigSize);
-      assertEquals(
-        await hex(served),
-        await hex(await Deno.readFile(bigPath)),
-        "byte for byte the file on disk",
-      );
-      // A TOKEN THIS APP NEVER MINTED IS NOT A PATH IT WILL READ.
-      const stray = await fetch(
-        url.replace(/\/d\/[0-9a-f]+$/, "/d/0123456789abcdef0123456789abcdef"),
-      );
-      assertEquals(stray.status, 404);
-      await stray.body?.cancel();
 
       // ── 3. THE OLD PDF REFUSAL IS A FRAME TOO: past the registration budget, so past what can be drawn ──
       r.session.send("now huge.pdf");
@@ -896,13 +898,11 @@ Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame, and th
       assertEquals([pdf.kind, pdf.downloadable, pdf.note], ["download", true, sentence]);
       assertEquals(pdf.bytes, 3 * 1024 * 1024);
       assertStringIncludes(pdf.noEdit, "too big to render");
-      const pdfGot = await fetch(pdf.download?.url ?? "");
-      assertEquals(pdfGot.status, 200);
-      assertEquals(
-        pdfGot.headers.get("content-disposition"),
-        "attachment; filename=\"huge.pdf\"; filename*=UTF-8''huge.pdf",
+      assertEquals(pdf.download?.name, "huge.pdf", "the PDF is offered the same way, by token");
+      assert(
+        !("url" in (pdf.download ?? {})),
+        "and with no URL for the reader's machine to resolve",
       );
-      await pdfGot.body?.cancel();
 
       // ── 4. AN UNKNOWN KIND: not text (a NUL in the first 8 KiB), and neither a PDF nor a picture ──
       r.session.send("now the zip, then the markdown");

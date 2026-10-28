@@ -30,6 +30,10 @@ import {
   assertThrows,
 } from "@std/assert";
 import { AUTH, authedFetch, opened } from "./authed.ts";
+// THE EDGE'S OWN PATTERN, imported rather than copied: a relayed page may reach what the relay's worker
+// CARRIES and nothing else, and a rig with its own copy of the regex would go on passing after the edge
+// changed (card t20261028-010039-c7a2).
+import { CARRIED_FRAME } from "../relay/peer/sw_source.ts";
 import { fromFileUrl, join } from "@std/path";
 import {
   Conflict,
@@ -861,7 +865,7 @@ Deno.test("viewer server: a save goes ONLY to a path show() served editable — 
 /**
  * **NOTHING IS REFUSED FOR WHAT IT CANNOT DISPLAY** (card t20261028-002834-882a). This test used to pin a
  * binary file REFUSED and a file over the cap shown truncated; both are one answer now — the DOWNLOAD frame,
- * whose `download.url` is the route this app serves the bytes at. The one refusal left on this path is a
+ * whose `download` is the token the page asks the bytes with. The one refusal left on this path is a
  * SAVE to a path the app did not serve for editing, which is about a write and not about rendering.
  */
 Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and is never refused", async () => {
@@ -880,9 +884,10 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
     );
     assertStringIncludes(String(b.noEdit), "not text");
     assert(
-      /^http:\/\/127\.0\.0\.1:\d+\/d\/[0-9a-f]{32}$/.test(String(b.download.url)),
+      /^[0-9a-f]{32}$/.test(String(b.download.token ?? "")),
       "the frame carries a TOKEN and never a path: " + JSON.stringify(b.download),
     );
+    assert(!("url" in b.download), "and NO URL: on a phone that address is the phone");
     // AND A FILE OVER THE CAP IS THE SAME FRAME, with its size in the reason instead of a truncation banner.
     await Deno.writeTextFile(r.ws + "/big.log", "0123456789abcdef\n".repeat(140_000)); // 2.27 MiB
     // FROM HERE, or `next` finds the binary file's frame again: it is the frame the PAGE already has.
@@ -900,6 +905,127 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
       "and it saves only what the agent showed for editing",
     );
     assertEquals((await Deno.stat(r.ws + "/big.log")).size, 17 * 140_000);
+  });
+});
+
+/**
+ * **THE BYTES, ASKED FOR — one chunk at a time, over the app's own channel** (card t20261028-010039-c7a2).
+ *
+ * This is the shape a RELAYED page can use and the loopback route could not: `__event` is CARRIED from a
+ * phone to this machine (`relay/peer/sw_source.ts` `CARRIED_FRAME`), while `http://127.0.0.1:<port>/d/<token>`
+ * names the READER's computer — which on a phone is the phone, and is why pressing Download there did
+ * nothing at all. So what a page gets is a token and a chunk size, and this drives that loop against the
+ * REAL server: ask at 0, ask again where the last answer said it ended, stop on `done`, and compare.
+ *
+ * THE CHUNK BOUNDARIES ARE THE POINT, so the sizes are chosen to break a careless one: a file of
+ * 2*CHUNK+7 bytes (three answers, the last one short), bytes that are NOT valid UTF-8 (0x80, 0xFF — a
+ * decoder would inflate them), a length that is not a multiple of 3 (base64 padding), and an EMPTY file
+ * (`done` on the first answer, with nothing in it). The offsets are asserted as a LIST, because a boundary
+ * that drops or duplicates a byte is exactly what a total length alone cannot see.
+ *
+ * MUTANTS RUN AT ./ AND RED, each reverted after: (1) the chunk encoded as UTF-8 text instead of base64 —
+ * "the base64 decodes to exactly the length the answer states", on the first answer; (2) the read seeking
+ * one byte past the offset it reports — "byte for byte the file on disk: 1048582 vs 1048583"; (3) the
+ * frame's token replaced by a loopback URL for the page to navigate to — the RELAYED chain test's "a relayed
+ * page saved the file" fails with nothing saved, which is exactly what a phone did.
+ */
+Deno.test("viewer server: a download's bytes come in chunks over the channel, and equal the file on disk", async () => {
+  await withViewer(async (r) => {
+    const page = await r.page();
+    /** Ask from 0 until the server says `done`: the bytes, and the offset of every answer, in order. */
+    const pull = async (token: string) => {
+      const parts: Uint8Array[] = [];
+      const offsets: number[] = [];
+      let offset = 0;
+      for (let guard = 0; guard < 200; guard++) {
+        const from = page.got.length;
+        page.send("download", { token, offset });
+        const answer = await page.next("bytes", (d) => d.offset === offset, from);
+        assertEquals(answer.token, token, "every answer names the download it belongs to");
+        const bytes = Uint8Array.from(atob(String(answer.b64)), (c) => c.charCodeAt(0));
+        assertEquals(
+          bytes.byteLength,
+          answer.length,
+          "the base64 decodes to exactly the length the answer states, at offset " + offset,
+        );
+        offsets.push(offset);
+        parts.push(bytes);
+        offset += bytes.byteLength;
+        if (answer.done === true) return { bytes: join(parts, offset), offsets };
+        assert(bytes.byteLength > 0, "only the LAST answer may be empty: offset " + offset);
+      }
+      throw new Error("the download never said done: " + JSON.stringify(offsets));
+    };
+    const join = (parts: Uint8Array[], size: number) => {
+      const all = new Uint8Array(size);
+      let at = 0;
+      for (const p of parts) {
+        all.set(p, at);
+        at += p.byteLength;
+      }
+      return all;
+    };
+    const same = (a: Uint8Array, b: Uint8Array) =>
+      a.byteLength === b.byteLength && a.every((v, i) => v === b[i]);
+
+    // ── 1. A FILE OF 2 CHUNKS + 7 BYTES, INCLUDING BYTES NO DECODER SURVIVES ──
+    const CHUNK = 512 * 1024;
+    const size = 2 * CHUNK + 7;
+    const disk = new Uint8Array(size);
+    for (let i = 0; i < size; i++) disk[i] = (i * 37 + 11) % 256;
+    assert(disk.some((v) => v >= 0x80), "the file really holds non-ASCII bytes");
+    await Deno.writeFile(r.ws + "/big.bin", disk);
+    // FROM HERE, captured BEFORE the show: the frame next() wants is the one that call produces.
+    const at = page.got.length;
+    const big = await r.call({ path: "big.bin" });
+    assert(!big.isError, big.text);
+    const shown = await page.next("show", (g) => g.bytes === size, at);
+    const dl = shown.download as Frame;
+    assertEquals(dl.bytes, size, "the frame states the file's real size");
+    assertEquals(dl.name, "big.bin");
+    assert(!("url" in dl), "a token and a chunk size, and NO URL: " + JSON.stringify(dl));
+    const got = await pull(String(dl.token));
+    assertEquals(got.offsets, [0, CHUNK, 2 * CHUNK], "the boundaries, in order, contiguous");
+    assertEquals(
+      same(got.bytes, disk),
+      true,
+      "byte for byte the file on disk: " + got.bytes.byteLength + " vs " + size,
+    );
+    // AN OFFSET PAST THE END is refused in the file's own numbers rather than read off the disk.
+    const past = page.got.length;
+    page.send("download", { token: String(dl.token), offset: size + 1 });
+    assertStringIncludes(
+      (await page.next("error", (g) => g.from === "download", past)).reason,
+      "is " + size + " bytes, so there is nothing at offset " + (size + 1),
+    );
+
+    // ── 2. AN EMPTY FILE: one answer, nothing in it, and `done` on it ──
+    await Deno.writeFile(r.ws + "/nothing.bin", new Uint8Array(0));
+    const zat = page.got.length;
+    const zero = await r.call({ path: "nothing.bin" });
+    assert(!zero.isError, zero.text);
+    const zshown = await page.next("show", (g) => g.bytes === 0, zat);
+    const zd = zshown.download as Frame;
+    assertEquals(zd.bytes, 0);
+    const zgot = await pull(String(zd.token));
+    assertEquals(zgot.offsets, [0], "one answer and it is the last");
+    assertEquals(zgot.bytes.byteLength, 0);
+
+    // ── 3. THE TOKEN IS THE WHOLE OF THE AUTHORISATION, AND IT IS NOT A PATH ──
+    const stray = page.got.length;
+    page.send("download", { token: "0123456789abcdef0123456789abcdef", offset: 0 });
+    assertStringIncludes(
+      (await page.next("error", (g) => g.from === "download", stray)).reason,
+      "is not offering that download any more",
+    );
+    // AND A LATER SHOW WITHDRAWS THE OLD ONE: what a page may ask for is what is in front of the person.
+    await r.call({ path: "nothing.bin" });
+    const gone = page.got.length;
+    page.send("download", { token: String(dl.token), offset: 0 });
+    assertStringIncludes(
+      (await page.next("error", (g) => g.from === "download", gone)).reason,
+      "press Download again",
+    );
   });
 });
 
@@ -1440,6 +1566,14 @@ function fakeEl(id: string): El {
     },
     listeners: {},
     addEventListener: (name: string, fn: (e?: Frame) => void) => void (el.listeners[name] = fn),
+    // A DOWNLOAD'S ANCHOR IS PRESSED AND THEN DROPPED (`page/app.js` `handToBrowser`): a fake element that
+    // threw here would make a correct page look broken. WHAT the press saved is the Blob, not the click.
+    click: () => {},
+    remove: () => {
+      const was = el.parent;
+      if (was) was.children = was.children.filter((c) => c !== el);
+      el.parent = null;
+    },
   } as El;
   return el;
 }
@@ -1723,6 +1857,26 @@ async function runPage(
   const imp = 'return import("./code.js");';
   assert(src.includes(imp), "app.js no longer imports code.js the way this rig rewrites");
   src = src.replace(imp, "counts.imports++; return Promise.resolve(fakeCode);");
+  // THE PAGE'S OWN GLOBAL OBJECT, kept: the page hangs its probe surface on it (`globalThis.loomViewer`),
+  // and that is how a test reads what a press HANDED THE BROWSER — a save leaves nothing on the page.
+  const globals: Frame = {
+    self: {},
+    top: {},
+    addEventListener: (name: string, fn: (e: Frame) => void) => void (listeners[name] = fn),
+  };
+  /**
+   * `URL.createObjectURL` AND NOTHING ELSE, because that is all this page asks of it and a real one would
+   * leave the bytes unreachable: a Download press ends with a Blob in the browser's hands and nothing on
+   * the page to look at, so the rig keeps the Blob it was handed (`p.saved()`).
+   */
+  let lastBlob: Blob | null = null;
+  const urlShim = {
+    createObjectURL: (b: Blob) => {
+      lastBlob = b;
+      return "blob:rig/" + Date.now().toString(36);
+    },
+    revokeObjectURL: () => {},
+  };
   new Function(
     "document",
     "location",
@@ -1734,22 +1888,22 @@ async function runPage(
     "clearTimeout",
     "counts",
     "fakeCode",
+    "URL",
+    "Blob",
     src,
   )(
     document,
     loc,
     wire,
-    {
-      self: {},
-      top: {},
-      addEventListener: (name: string, fn: (e: Frame) => void) => void (listeners[name] = fn),
-    },
+    globals,
     localStorage,
     (name: string, fn: (e: Frame) => void) => void (listeners[name] = fn),
     clock.setTimeout,
     clock.clearTimeout,
     counts,
     fakeCode,
+    urlShim,
+    Blob,
   );
   // THE LOAD IS ALREADY IN FLIGHT, unanswered — which is the "connecting" state, and it is what the page is
   // in when it opens against an app that has not answered yet.
@@ -1782,6 +1936,18 @@ async function runPage(
     lastSent: (event: string) => [...sent].reverse().find((s) => s.event === event)?.data,
     /** The name this page put on its first request (`ready`), and on every one after it. */
     pageId: () => sent[0]?.data?.page,
+    /**
+     * WHAT A DOWNLOAD PRESS HANDED THE BROWSER: the Blob's bytes, and the name the page put on the save.
+     * A press is the one action whose result is not ON the page — the anchor is removed in the same turn —
+     * so this is the only way to ask a page what it saved.
+     */
+    async saved(): Promise<{ name: string; bytes: Uint8Array } | null> {
+      if (lastBlob === null) return null;
+      const probe = (globals.loomViewer as {
+        lastSave?: () => { name: string } | null;
+      })?.lastSave?.();
+      return { name: probe?.name ?? "", bytes: new Uint8Array(await lastBlob.arrayBuffer()) };
+    },
     /**
      * THE APP ANSWERS, and `show` is what it has ON SHOW — the frame the page draws.
      *
@@ -3558,6 +3724,14 @@ async function withChain(
     untilStatus: (part: string) => Promise<void>;
     beat: () => Promise<void>;
   }) => Promise<void>,
+  /**
+   * WHICH CARRIAGE THE PAGE COMES THROUGH. `false` is the laptop: the page is served by loomd and asks
+   * loomd. `true` is Xiaohu's phone: the page's address is a RELAYED one (`/d/<device>/a/<sess>/app/<name>/`)
+   * and the ONLY thing it can reach is what the relay's worker carries — `CARRIED_FRAME`, the real pattern
+   * out of `relay/peer/sw_source.ts`. Everything it resolves itself REFUSES, exactly as 127.0.0.1 does on
+   * a phone; that refusal is the whole point of the mode (card t20261028-010039-c7a2).
+   */
+  relay = false,
 ): Promise<void> {
   const root = await Deno.realPath(await scratchDir("app-viewer-chain-"));
   const home = join(root, "home");
@@ -3719,6 +3893,30 @@ async function withChain(
   const sent: { event: string; data: Frame }[] = [];
   const answers: { event: string; status: number; body: unknown }[] = [];
   const PAGE = "http://127.0.0.1:" + port + "/a/" + sess + "/app/" + APP + "/";
+  /**
+   * THE PHONE'S ADDRESS: a relayed page is served at the EDGE, not by loomd (`/d/<device>/a/<session>/…`,
+   * the shape the relay's worker carries). Nothing else about this rig changes with it — which is the
+   * point: an app page's address is relative precisely so that both places are the same page.
+   */
+  const RELAYED = "http://relay.test/d/dev9" + new URL(PAGE).pathname;
+  const href = relay ? RELAYED : PAGE;
+  /**
+   * WHERE ONE REQUEST REALLY GOES. On the laptop it is loomd itself, at whatever address the page used.
+   *
+   * ON THE PHONE IT IS ONE ADDRESS AND NO OTHER: the page can reach what the relay's worker CARRIES
+   * (`CARRIED_FRAME`, imported from `relay/peer/sw_source.ts` so this rig cannot drift from the edge), and
+   * a request for anything else is a NETWORK REFUSAL — which is exactly what `http://127.0.0.1:<port>/…` is
+   * on a phone, since the phone runs no loomd. That refusal is what makes this rig evidence: a page that
+   * went back to naming a loopback URL would fail here and pass on the laptop (card t20261028-010039-c7a2).
+   */
+  const carried = (url: string): string => {
+    const target = new URL(url, href);
+    if (!relay) return target.href;
+    if (target.origin !== new URL(RELAYED).origin) throw new TypeError("Failed to fetch");
+    const m = CARRIED_FRAME.exec(target.pathname);
+    if (m === null) throw new TypeError("Failed to fetch");
+    return "http://127.0.0.1:" + port + m[2];
+  };
   const wire = async (url: string, init?: { body?: string }): Promise<Response> => {
     let asked: Frame = {};
     try {
@@ -3727,7 +3925,7 @@ async function withChain(
       /* the page builds the body; a malformed one fails at the route, which is the honest place */
     }
     sent.push({ event: String(asked.event ?? ""), data: (asked.data ?? {}) as Frame });
-    const res = await authedFetch(new URL(url, PAGE).href, CHAIN_SCOPE, {
+    const res = await authedFetch(carried(url), CHAIN_SCOPE, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: init?.body ?? "",
@@ -3742,7 +3940,7 @@ async function withChain(
     return res;
   };
   await startViewer();
-  const p = await runPage(PAGE, null, wire);
+  const p = await runPage(href, null, wire);
   const dump = () =>
     JSON.stringify({
       sent: sent.map((s) => s.event + " " + JSON.stringify(s.data.path ?? s.data.href ?? "")),
@@ -3973,4 +4171,170 @@ Deno.test("viewer page: the SCROLL comes back — the view is kept with the read
   assertEquals(mdAgain.el("main").scrollTop, 250, "the place the reader was in the file");
 });
 
+// ── the page's half of a download: the bytes come in CHUNKS and become ONE save ──────────────────────
+
+/**
+ * **THE PAGE ASKS, AND IT IS THE ONLY THING A RELAYED PAGE CAN DO** (card t20261028-010039-c7a2). A frame
+ * cannot carry a file, and a loopback URL names the READER's machine — so the frame carries a token and the
+ * page fetches the bytes over `__event`, one chunk at a time, into one Blob.
+ *
+ * WHAT THIS PINS, in the order it can go wrong: the press ASKS at offset 0 with the frame's token; every
+ * next request starts where the ANSWER said it ended (not `at + chunk`, which drops or duplicates at the
+ * last, short answer); the base64's decoded length is checked against the length the answer states, so bytes
+ * that inflate are refused instead of saved; and the Blob handed to the browser is the file itself.
+ *
+ * MUTANTS RUN AT ./ AND RED: (a) the page taking the next offset as `at + d.chunk` — the last request then
+ * asks at 9 for a 7-byte file and gets nothing, so the save never happens; (b) an answer whose `length` is
+ * not what its base64 decodes to — the page says so and saves nothing (the second half, deliberately broken).
+ */
+Deno.test("viewer page: Download asks for the bytes in chunks and hands the browser ONE blob", async () => {
+  const file = new Uint8Array([0x00, 0xff, 0x80, 0x7f, 0x01, 0x02, 0x03]);
+  const CHUNK = 3;
+  const frame: Frame = {
+    kind: "download",
+    path: "/w/mystery.bin",
+    display: "mystery.bin",
+    version: 1,
+    text: "",
+    hash: "",
+    bytes: file.byteLength,
+    lines: 0,
+    editable: false,
+    noEdit: "not text",
+    downloadable: true,
+    note: "file cannot be displayed. Click download to download.",
+    download: { token: "tok-1", name: "mystery.bin", bytes: file.byteLength, chunk: CHUNK },
+    line: null,
+    crumbs: [],
+  };
+  const reply = (body: Frame) =>
+    Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(body),
+    } as unknown as Response);
+  const asked: { event: string; data: Frame }[] = [];
+  const wire = async (_url: string, init?: { body?: string }) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { event: string; data: Frame };
+    asked.push(body);
+    if (body.event !== "download") return await reply({ action: "show", data: frame });
+    const at = Number(body.data.offset ?? 0);
+    const piece = file.slice(at, at + CHUNK);
+    return await reply({
+      action: "bytes",
+      data: {
+        token: body.data.token,
+        offset: at,
+        length: piece.byteLength,
+        b64: btoa(String.fromCharCode(...piece)),
+        done: at + piece.byteLength >= file.byteLength,
+      },
+    });
+  };
+  const p = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", null, wire);
+  // THE PRESS IS ASYNCHRONOUS NOW (it is several requests), so the page is given its ticks and the save is
+  // what the test waits for — a bounded loop, because a page that never saves must fail here and not hang.
+  p.el("download").disabled = false;
+  p.el("download").onclick!();
+  let saved = null;
+  for (let i = 0; i < 40 && saved === null; i++) {
+    await p.settle();
+    saved = await p.saved();
+  }
+  assertEquals(
+    asked.filter((a) => a.event === "download").map((a) => Number(a.data.offset)),
+    [0, 3, 6],
+    "one request per chunk, each starting where the LAST ANSWER ended",
+  );
+  assertEquals(asked[1].data.token, "tok-1", "and every one of them names the frame's own token");
+  assert(saved, "the press saved something: " + p.el("status").textContent);
+  assertEquals(saved.name, "mystery.bin", "saved under the file's own name");
+  assertEquals(
+    [...saved.bytes],
+    [...file],
+    "ONE blob holding the file's bytes, including the ones no decoder survives",
+  );
+
+  // ── AND A CHUNK THAT LIES ABOUT ITS LENGTH IS REFUSED, NOT SAVED ──
+  const liar = async (_url: string, init?: { body?: string }) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { event: string; data: Frame };
+    if (body.event !== "download") return await reply({ action: "show", data: frame });
+    // THREE BYTES OF BASE64, AND A `length` OF TWO: 4/3 inflation and a mis-sliced buffer look like this.
+    return await reply({
+      action: "bytes",
+      data: {
+        token: "tok-1",
+        offset: 0,
+        length: 2,
+        b64: btoa(String.fromCharCode(...file)),
+        done: true,
+      },
+    });
+  };
+  const q = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", null, liar);
+  q.el("download").disabled = false;
+  q.el("download").onclick!();
+  for (let i = 0; i < 20; i++) await q.settle();
+  assertStringIncludes(
+    q.el("status").textContent,
+    "decoded to 7 bytes, not the 2 it stated",
+    "the page says what is wrong instead of saving a file that is not the one on disk",
+  );
+  assertEquals(await q.saved(), null, "and nothing was handed to the browser");
+});
+
+/**
+ * **THE CARD'S OWN ACCEPTANCE, END TO END, ON A PHONE'S CARRIAGE** (card t20261028-010039-c7a2): a viewer
+ * page reached through the RELAY presses Download and the file is saved.
+ *
+ * THE PAGE HERE IS THE REAL ONE and the server is the REAL one; what is faithful rather than real is the
+ * edge — and it is faithful in the one thing that matters. The page's address is relayed
+ * (`/d/<device>/a/<sess>/app/<name>/`), the ONLY request that leaves it is one the relay's worker CARRIES
+ * (`CARRIED_FRAME`, imported from `relay/peer/sw_source.ts`), and anything else is a NETWORK REFUSAL —
+ * exactly what `http://127.0.0.1:<port>/d/<token>` is on a phone, which runs no loomd. So a page that went
+ * back to naming a loopback URL cannot pass this test, and the bytes are compared to the file on disk.
+ *
+ * SEVERAL MB AND A SHORT LAST CHUNK, on purpose: 5 MiB + 123 bytes is eleven answers, ten full and one of
+ * 123, and a boundary that dropped or duplicated a byte would show up in the comparison rather than in a
+ * plausible-looking length.
+ */
+Deno.test("viewer chain: a RELAYED page's Download saves the file's own bytes, on a carriage with no loopback", async () => {
+  await withChain(async (c) => {
+    const size = 5 * 1024 * 1024 + 123;
+    const disk = new Uint8Array(size);
+    for (let i = 0; i < size; i++) disk[i] = (i * 91 + 7) % 256;
+    assert(disk.some((v) => v >= 0x80), "the file really holds bytes no UTF-8 decoder survives");
+    await Deno.writeFile(c.ws + "/blob.bin", disk);
+    await c.show("blob.bin");
+    await c.untilTitle("blob.bin");
+
+    // THE PRESS, as a person makes it. It is asynchronous now (several requests), so the test waits for the
+    // SAVE — bounded, and the failure names what the page said instead of hanging.
+    c.p.el("download").onclick!();
+    let saved: { name: string; bytes: Uint8Array } | null = null;
+    for (let i = 0; i < 400 && saved === null; i++) {
+      saved = await c.p.saved();
+      if (saved === null) await sleep(20);
+    }
+    assert(
+      saved !== null,
+      "a relayed page saved the file; it said: " + JSON.stringify(c.p.el("status").textContent),
+    );
+    assertEquals(saved.name, "blob.bin", "saved under the file's own name");
+    assertEquals(saved.bytes.byteLength, size, "the whole file, not a prefix of it");
+    assertEquals(
+      saved.bytes.every((v, i) => v === disk[i]),
+      true,
+      "byte for byte the file on disk",
+    );
+    // AND EVERY BYTE CAME THROUGH THE APP'S OWN CHANNEL: one request per chunk, all of them `__event`.
+    const chunks = c.sent.filter((s) => s.event === "download");
+    const CHUNK = 512 * 1024;
+    assertEquals(
+      chunks.map((s) => Number(s.data.offset)),
+      Array.from({ length: Math.ceil(size / CHUNK) }, (_, i) => i * CHUNK),
+      "contiguous offsets, each one where the last answer ended",
+    );
+  }, true);
+});
 removeScratchAtEnd();
