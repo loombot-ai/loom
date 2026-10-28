@@ -85,7 +85,7 @@ Deno.test("no page reports its visibility on a timer, over any channel", async (
   }
 });
 
-Deno.test("the report that replaced it is event-driven, and it carries one id", async () => {
+Deno.test("the page's report is event-driven, and NO worker reads it any more", async () => {
   const page = code(await read("client/conversation.js"));
   // THE THREE MOMENTS THE ANSWER CAN CHANGE (the card's own list), and the function that says so.
   assert(page.includes("function reportShowing()"), "the page has no report to give");
@@ -104,14 +104,16 @@ Deno.test("the report that replaced it is event-driven, and it carries one id", 
     page.includes('controller.postMessage({ loom: "showing", session: session })'),
     "the page's report is not the one shape the worker reads",
   );
-  // AND THE WORKER'S SIDE OF IT IS THE ONLY PLACE THE DECISION LIVES.
+  // AND NOTHING IN THE WORKER READS IT ANY MORE (step A, card t20261028-164342-9c9b). The check that consumed this
+  // report - a visible client that had said it was showing this session - and the map it was read out of are DELETED,
+  // so a notification fires whether a page is open or not. The page keeps reporting because step B puts that one
+  // suppression back and the report is its input; what must stay gone is the worker's half, and these are its names.
   const worker = await read("relay/peer/sw_source.ts"); // the SW SOURCE IS A STRING, so it is not stripped
-  assert(
-    worker.includes('self.addEventListener("message"'),
-    "the worker reads no report, so a visible page could never suppress anything",
-  );
-  assert(
-    worker.includes('if (page.visibilityState !== "visible") continue;'),
-    "the worker suppresses for a page it cannot see, which is the failure Xiaohu refused",
-  );
+  for (const gone of ["showingThis", "visibilityState", '"showing"', "data.loom"]) {
+    assert(
+      !worker.includes(gone),
+      "relay/peer/sw_source.ts still carries " + gone +
+        ": the worker suppresses again, which step A deleted",
+    );
+  }
 });

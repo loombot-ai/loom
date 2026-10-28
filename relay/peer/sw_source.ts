@@ -409,9 +409,12 @@ function refused(status, reason) {
 // WITHOUT THESE TWO HANDLERS THERE IS NO NOTIFICATION AT ALL: a notification the browser invents opens the site's
 // root in a NEW TAB, which has no lease - that is the 'no-credential' page Xiaohu hit on 2026-10-27.
 //
-// THE QUIET RULE, in its conservative form: a page of this origin that is VISIBLE is the person looking at the
-// app, and the app already shows the turn's end - so the worker stays silent. Everything else (no page, a hidden
-// tab, a home-screen app in the background) gets one notification.
+// NOTHING IS SUPPRESSED (step A of the notification work, 2026-10-28). This worker used to ask whether a VISIBLE
+// page of this origin had reported that it was showing this very session, and stay silent when one had. That check
+// is DELETED, not disabled: a notification fires whether or not a page is open, which is both halves of the test
+// Xiaohu asked for - 'lock the phone and let a turn end' and 'do it again with the page open'. The one suppression
+// he still wants (a page that is already showing THIS session) is STEP B, a separate card, and it returns as a
+// comparison in this handler rather than as a page reporting into a worker that ignores it.
 //
 // ONE NOTIFICATION PER SESSION, REPLACED BY THE NEXT (Xiaohu, 2026-10-28). The tag IS the session, so a second
 // turn in one session REPLACES the banner instead of stacking under it, and two sessions are two banners. Nothing
@@ -485,54 +488,12 @@ function woke() {
   });
 }
 
-/**
- * WHICH SESSION EACH CLIENT LAST SAID IT IS SHOWING, and the whole of what this worker remembers.
- *
- * THE PAGE POSTS IT (card t20261028-041748-2963) on the three moments its answer can change - load,
- * \`visibilitychange\` and a session switch - and never on a timer: the heartbeat this replaces ran every ten seconds
- * in the page AND held a TTL in loomd, and both are deleted. It is MEMORY rather than storage on purpose: a worker
- * that has been asleep holds no reports, and no report means SHOW. That asymmetry is the whole decision - a
- * notification nobody needed is a nuisance, and a notification that never came because a worker guessed is the
- * failure Xiaohu refused.
- */
-const showing = new Map();
-
-self.addEventListener("message", function (event) {
-  const data = event && event.data;
-  if (!data || data.loom !== "showing") return;
-  // THE CLIENT THAT SAID IT, not the tab it thinks it is: \`event.source\` is the sender, and its id is the same id
-  // \`clients.matchAll\` answers with - which is what makes "a VISIBLE client showing THIS session" checkable at all.
-  const id = event.source && typeof event.source.id === "string" ? event.source.id : "";
-  if (id === "") return;
-  const session = typeof data.session === "string" ? data.session : "";
-  // AN EMPTY SESSION IS A PAGE SHOWING NOTHING (the picker, or a tab that has just gone to the background), and
-  // forgetting the entry is what makes it stop suppressing anything.
-  if (session === "") showing.delete(id);
-  else showing.set(id, session);
-});
-
-/**
- * IS A VISIBLE PAGE SHOWING THIS VERY SESSION? The one question this worker answers yes to, and every uncertainty is
- * a no: a client with no report, a client that is hidden, a client whose report is about another session, and a
- * \`matchAll\` that answers nothing at all are all "show it".
- */
-function showingThis(pages, session) {
-  for (const page of pages) {
-    if (page.visibilityState !== "visible") continue;
-    if (showing.get(page.id) === session) return true;
-  }
-  return false;
-}
-
 self.addEventListener("push", function (event) {
   event.waitUntil((async function () {
-    // THE FLIP OF THE ORDER THIS HANDLER USED TO HAVE: the identity is fetched FIRST, because the one suppression
-    // this worker performs is a COMPARISON, and a comparison needs both sides.
+    // THE IDENTITY IS FETCHED FIRST because the BANNER is built from it - the device the relay stamped, the session
+    // the machine named, and the sentence \`loomd/notify.ts\` owns for the state it reported. NOTHING IS CONSULTED
+    // BEFORE IT IS SHOWN: no page, no client, no visibility (step A - see "NOTHING IS SUPPRESSED" above).
     const ask = await woke();
-    if (ask !== null) {
-      const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      if (showingThis(pages, ask.session)) return; // the person is looking at THIS session
-    }
     if (ask === null) {
       await self.registration.showNotification(TITLE, {
         body: SENTENCES.finished,
