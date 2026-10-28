@@ -356,7 +356,10 @@ function paintStale(kept) {
   keptOnScreen = true;
   const name = kept.display.slice(kept.display.lastIndexOf("/") + 1);
   el("title").textContent = name;
-  el("path").textContent = whereOf(kept.display);
+  // THE HEADER SAYS WHICH FILE, THE CRUMB SAYS WHERE IT IS (Xiaohu, 2026-10-27): with a chain below,
+  // a folder name up here is the same fact twice - so the label is only what the crumb cannot say, which
+  // is nothing when there is a chain.
+  el("path").textContent = (kept.crumbs && kept.crumbs.length) ? "" : whereOf(kept.display);
   el("path").title = kept.path;
   el("facts").textContent = kept.facts || "";
   el("noedit").textContent = kept.noEdit || "";
