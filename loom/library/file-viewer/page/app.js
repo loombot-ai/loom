@@ -1342,10 +1342,15 @@ function setMode(m) {
   if (ed) ed.setEditable(m === "edit");
 }
 
-function enterEdit() {
-  if (!cur || !cur.editable || !ed) return;
+async function enterEdit() {
+  if (!cur || !cur.editable) return;
   hideBar();
   setMode("edit");
+  // THE EDITOR IS CREATED (or measured) WITH ITS BOX VISIBLE: the container is shown by setMode above,
+  // so this first measure is the real one (a box created hidden paints nothing).
+  const e = await editor();
+  if (cur.kind === "markdown" || cur.kind === "code") e.load(cur.path, cur.text ?? savedText ?? "");
+  if (mode === "edit") e.setEditable(true);
   // NO HINT LINE: the mode is the buttons (only Save and Cancel), and Cmd/Ctrl-S is in Save's title.
   say("");
 }
