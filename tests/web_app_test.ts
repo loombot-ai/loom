@@ -95,7 +95,10 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
     ["loom.apps.x"],
     "the open app is written down, so a refresh comes back to it (Xiaohu, 2026-10-27: a reload is the SAME visit)",
   );
-  assertEquals(store.get("loom.apps.x"), JSON.stringify({ apps: ["tally"], opened: "tally" }));
+  assertEquals(
+    store.get("loom.apps.x"),
+    JSON.stringify({ v: 2, apps: ["tally"], opened: "tally" }),
+  );
 
   // THE SELECTED TAB DOES NOTHING: still claimed (no navigation), still open, still remembered -- and NOT
   // loaded again, which is the half a browser makes expensive (the assignment IS the load: El.srcWrites).
@@ -103,7 +106,7 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   assertEquals(body.dataset.app, "on", "clicking the selected tab does not close it");
   assertEquals(
     store.get("loom.apps.x"),
-    JSON.stringify({ apps: ["tally"], opened: "tally" }),
+    JSON.stringify({ v: 2, apps: ["tally"], opened: "tally" }),
     "a second press changes nothing",
   );
   // SETTLED TOO: "it wrote nothing" only means that once the second click has had its turn to write.
@@ -130,7 +133,7 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   // are where the folding and the reloading are measured).
   assertEquals(
     store.get("loom.apps.x"),
-    JSON.stringify({ apps: ["tally"], opened: null }),
+    JSON.stringify({ v: 2, apps: ["tally"], opened: null }),
     "a fold is remembered AS FOLDED: the app stays mounted, and a reload does not put it back on screen",
   );
 
@@ -508,7 +511,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   );
   assertEquals(
     store.get("loom.apps.x"),
-    JSON.stringify({ apps: ["viewer"], opened: "viewer" }),
+    JSON.stringify({ v: 2, apps: ["viewer"], opened: "viewer" }),
     "a revealed app is held by this visit like a clicked one, and written down for the next one",
   );
   // THE CARET STAYS IN THE COMPOSER. A panel that mounts itself mid-sentence must not take the keyboard —
@@ -557,7 +560,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   assertEquals(tally()!.src, "/a/x/app/tally/?v=2", "showing what the push actually carried");
   assertEquals(
     store.get("loom.apps.x"),
-    JSON.stringify({ apps: ["viewer", "tally"], opened: "tally" }),
+    JSON.stringify({ v: 2, apps: ["viewer", "tally"], opened: "tally" }),
     "and the open apps are on the record, so the next load comes back to them",
   );
   assertEquals(focused, [], "no part of this ever asked for the caret");

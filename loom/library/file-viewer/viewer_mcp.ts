@@ -150,7 +150,8 @@ const logLine = openLog(LOG_FILE);
  * of the last successful show is written beside the log; startup reads it back, so a restarted app
  * shows what it was showing instead of asking the human to start again. It is a HINT, never a fact: a
  * read that refuses at startup is dropped and the app starts empty, exactly as before. */
-const LAST_FILE = LOG_FILE.slice(0, LOG_FILE.lastIndexOf("/")) + "/last-shown.txt";
+const LAST_FILE = LOG_FILE.slice(0, LOG_FILE.lastIndexOf("/")) + "/last-shown-" +
+  ROOT.replace(/[^A-Za-z0-9]+/g, "_").slice(-60) + ".txt";
 async function rememberShown(path: string): Promise<void> {
   try {
     await Deno.writeTextFile(LAST_FILE, path + "\n");

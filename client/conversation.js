@@ -588,7 +588,15 @@ function frameIsHome(rec) {
     // (rec.home), never appUrl() live: appUrl spells THIS page's mount, and the frame being asked about
     // may belong to the session just left -- a switch must not read a kept frame as a walked-off one
     // because the mount it is judged from has moved.
-    if (!w.location || w.location.pathname !== rec.home) return false;
+    // **THE MOUNT'S SPELLING IS NOT THE FRAME'S BUSINESS** (Xiaohu, 2026-10-27): the same app is at
+    // `/a/<id>/app/<name>/` on the machine and at `/d/<device>/a/<id>/app/<name>/` at the edge, so an
+    // exact string compare against the address this record was BORN at says "walked off" for every
+    // re-show over the relay - a reload and a flash, which is exactly what he saw there and not here.
+    // What "still at its entry" means is the app's own tail: /app/<name>, with or without a slash.
+    if (!w.location || !w.location.pathname) return false;
+    var here = String(w.location.pathname).replace(/\/+$/, "");
+    var tail = "/app/" + encodeURIComponent(rec.name);
+    if (!(here === rec.home.replace(/\/+$/, "") || here.slice(-tail.length) === tail)) return false;
     // **AND IT HAS TO BE THE APP'S PAGE, NOT A BODY loomd SENT IN ITS PLACE** (card t20261027-145404-6a9e).
     // With the app gone, a request for its address is answered "no such app" AT THAT ADDRESS — same
     // pathname, a text body, no page — so the check above cannot tell the two apart, and THIS is the frame
@@ -655,7 +663,7 @@ function saveOpenApps(shown) {
     // they did not close the app - so the saved "on screen" is what appShowing() says, not openedApp.
     sessionStorage.setItem(
       "loom.apps." + HERE,
-      JSON.stringify({ apps: apps, opened: onScreen ? openedApp : null }),
+      JSON.stringify({ v: 2, apps: apps, opened: onScreen ? openedApp : null }),
     );
   } catch { /* a full store costs the restore, never the panel */ }
 }
@@ -668,7 +676,9 @@ function savedOpenApps() {
 }
 function restoreOpenApps(apps) {
   var saved = savedOpenApps();
-  if (!saved || !saved.apps) return;
+  // AN OLDER CLIENT'S RECORD IS NOT THIS ONE'S (`v`): before 2026-10-27 the value could not say folded from
+  // shown, so honouring it brought an app back that the person had folded away.
+  if (!saved || !saved.apps || saved.v !== 2) return;
   var live = {};
   for (var i2 = 0; i2 < apps.length; i2++) live[apps[i2].id || apps[i2].name] = true;
   for (var j = 0; j < saved.apps.length; j++) {
