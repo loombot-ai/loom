@@ -1638,27 +1638,38 @@ function offerSaveLink(url, name, bytes) {
   notice.classList.add("on");
 }
 /** HAND THE BYTES TO THE BROWSER AS A SAVE. The name is the frame's, which is the file's own on disk. */
-function handToBrowser(bytes, name) {
+async function handToBrowser(bytes, name) {
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-  // **A SAVE ON A PHONE IS THE PERSON'S OWN PRESS** (2026-10-27): iOS refuses a download started outside a
-  // gesture, and by here the press is several awaits back — so a programmatic click saves nothing there.
-  // The bytes are handed over as a REAL link either way, and on iOS that link is the save.
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (!ios) {
-    const a = document.createElement("a");
-    a.href = url;
-    a.setAttribute("download", String(name || ""));
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+  if (ios) {
+    // **ONE PRESS, IF iOS ALLOWS IT** (Xiaohu, 2026-10-27: '我们可以点按钮直接出分享面板吗'): the share
+    // sheet straight from the Download press, when Safari still counts the press as the gesture that
+    // started it. It does not always - the fetch is several awaits long - and a share that was refused
+    // falls back to the button, which is a press of its own.
+    try {
+      const file = new File([bytes], String(name || "download"), {
+        type: "application/octet-stream",
+      });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: String(name || "") });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") return; // cancelled: not a failure, and no second control
+    }
+    offerSaveLink(url, name, bytes.byteLength);
+    return;
   }
+  // A BROWSER ON A MACHINE SAVES THE OLD WAY: a click on an anchor, now, while the answer is fresh.
+  const a = document.createElement("a");
+  a.href = url;
+  a.setAttribute("download", String(name || ""));
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
   offerSaveLink(url, name, bytes.byteLength);
-  // THE REVOKE WAITS: the browser reads the blob after the click returns, and a URL revoked in the same
-  // turn is a download that never starts. A minute is longer than a phone needs and shorter than a page's
-  // life — and iOS is the reason it is not "never", since a kept URL keeps the whole file in memory.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 async function downloadNow() {
@@ -1708,7 +1719,7 @@ async function downloadNow() {
       all.set(part, at2);
       at2 += part.byteLength;
     }
-    handToBrowser(all, d.name);
+    await handToBrowser(all, d.name);
     lastSave = { name: d.name, bytes: all };
     if (channel === "open") say("");
   } catch (e) {
