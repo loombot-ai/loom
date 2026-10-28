@@ -603,11 +603,12 @@ function frameIsHome(rec) {
     // reports the tag it was built from (`loomApp.built`, spliced by loomd), so the question is asked of
     // the DOCUMENT. Absent on either side is an older loomd, or a page served before this existed, and then
     // the marker above is the whole answer -- the panel does not invent a mismatch it cannot prove.
-    if (
-      typeof w.loomApp.built === "string" && w.loomApp.built !== "" && typeof rec.etag === "string"
-    ) {
-      return w.loomApp.built === rec.etag;
-    }
+    // **THE TAG IS NOT THIS FUNCTION'S TO JUDGE** (card t20261028-?, Xiaohu 2026-10-27: hiding the panel
+    // and opening it again FLASHED, while switching between apps did not). Market: the strip owns "the app's
+    // bytes moved" (drawTabs re-points on a moved etag); this path runs on every RE-SHOW of an app that is
+    // already selected, and asking the document for a byte identity made every re-show a reload whenever
+    // the two spellings disagreed - two owners of one repair. What is asked here is only what a re-show
+    // needs: is there an app page in this frame, and is it still at its entry address.
     return true;
   } catch {
     // CROSS-ORIGIN, WHICH IS ITSELF THE ANSWER.

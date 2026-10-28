@@ -316,7 +316,12 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
  * the tag it was built from (`loomApp.built`, spliced by loomd, `appPageSnippet(tag)`), and the panel asks
  * the DOCUMENT.
  */
-Deno.test("web: a frame whose document was built from OTHER bytes is re-pointed, tag or no tag (6a9e)", async () => {
+Deno.test("web: a re-show does NOT ask a frame to prove its bytes - the strip owns the reload (2026-10-27)", async () => {
+  // XIAOHU'S FLASH: hiding the panel and opening it again reloaded the frame (a blank page, then the app),
+  // while switching between apps did not. The cause was a second owner of one repair: this path asked the
+  // document for its byte tag on every RE-SHOW, so any disagreement between the two spellings reloaded a
+  // frame that was already right. The strip's own rule (a moved etag re-points the frame) is the owner;
+  // what a re-show needs to know is only that the frame still holds an app page at its entry address.
   const page = runPage({
     apps: [{ name: "tally", player: true, viewers: 1, version: 3, etag: '"tag-b"' }],
   });
@@ -325,7 +330,8 @@ Deno.test("web: a frame whose document was built from OTHER bytes is re-pointed,
   page.nodes.tabs.children[0].onclick!({ preventDefault: () => {} });
   await new Promise((r) => setTimeout(r, 0));
   const wrote = frame().srcWrites.length;
-  // THE BABEL FISH: the strip says `tag-b`, the record says `tag-b`, and the DOCUMENT says it is `tag-a`.
+  // THE BABEL FISH: the document reports a DIFFERENT tag from the strip's - and nothing reloads, because
+  // the strip did not move and the page contract is present.
   frame().contentWindow = {
     location: { pathname: "/a/x/app/tally/" },
     loomApp: { built: '"tag-a"' },
@@ -333,24 +339,7 @@ Deno.test("web: a frame whose document was built from OTHER bytes is re-pointed,
   } as unknown;
   page.deliver({ event: "app", app: "tally", rev: 4 });
   await new Promise((r) => setTimeout(r, 0));
-  assertEquals(
-    frame().srcWrites.length,
-    wrote + 1,
-    "the frame is re-pointed at the tag the strip names, because its document is not those bytes",
-  );
-  // AND A DOCUMENT THAT IS THOSE BYTES COSTS NOTHING: no reload for a frame that is already right.
-  frame().contentWindow = {
-    location: { pathname: "/a/x/app/tally/" },
-    loomApp: { built: '"tag-b"' },
-    postMessage: () => {},
-  } as unknown;
-  page.deliver({ event: "app", app: "tally", rev: 5 });
-  await new Promise((r) => setTimeout(r, 0));
-  assertEquals(
-    frame().srcWrites.length,
-    wrote + 1,
-    "a frame that IS the app's bytes is left alone",
-  );
+  assertEquals(frame().srcWrites.length, wrote, "a re-show does not reload the frame");
 });
 Deno.test("web: a frame holding something that is not the app's page is re-pointed by the next announcement", async () => {
   const page = runPage({ apps: [{ name: "tally", player: true, viewers: 1 }] });
