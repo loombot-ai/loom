@@ -1621,14 +1621,12 @@ function offerSaveLink(url, name, bytes) {
       type: "application/octet-stream",
     });
     try {
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: String(name || "") });
-      } else {
-        const a = document.createElement("a");
-        a.href = url;
-        a.setAttribute("download", String(name || ""));
-        a.click();
+      if (!(navigator.canShare && navigator.canShare({ files: [file] }))) {
+        // NO ANCHOR FALLBACK HERE ON PURPOSE: on iOS it either saves nothing or saves a second, badly
+        // named copy beside the real one (measured: "text", 15 bytes). One save shape, or a sentence.
+        return say("this browser cannot hand a file to iOS — open the app in Safari", "bad");
       }
+      await navigator.share({ files: [file], title: String(name || "") });
     } catch (e) {
       // A cancelled sheet is not a failure, and there is nothing else to say.
       if (!(e && e.name === "AbortError")) say("the share sheet could not open: " + e, "bad");
@@ -1661,7 +1659,9 @@ async function handToBrowser(bytes, name) {
     offerSaveLink(url, name, bytes.byteLength);
     return;
   }
-  // A BROWSER ON A MACHINE SAVES THE OLD WAY: a click on an anchor, now, while the answer is fresh.
+  // A BROWSER ON A MACHINE SAVES THE OLD WAY, AND ONLY THAT WAY: an anchor click, now, while the answer
+  // is fresh. It does not ALSO offer the button — two save shapes on one press is how a phone saved two
+  // files (2026-10-27).
   const a = document.createElement("a");
   a.href = url;
   a.setAttribute("download", String(name || ""));
@@ -1669,7 +1669,7 @@ async function handToBrowser(bytes, name) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  offerSaveLink(url, name, bytes.byteLength);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 async function downloadNow() {
