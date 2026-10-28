@@ -989,7 +989,7 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
   // the page's own SOURCE, and the negative half runs against the source and the served page both.
   assertStringIncludes(
     SESSION_SRC,
-    '"sandbox", "allow-scripts allow-forms allow-same-origin"',
+    '"sandbox", "allow-scripts allow-forms allow-same-origin allow-downloads"',
     "every frame the panel builds is sandboxed, and says which capabilities it grants",
   );
   assert(

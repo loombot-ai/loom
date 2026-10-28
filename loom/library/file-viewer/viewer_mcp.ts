@@ -39,7 +39,11 @@
  *               refused ("changed on disk since you opened it") and the page offers reload or overwrite.
  *               A base this server never served is refused too, so a page cannot claim one.
  *   ATOMIC      temp file in the same directory, the original's mode, then rename (`files.ts` saveAtomic).
- *   BINARY      refused. PAST 2 MiB or NOT UTF-8: shown, and NOT editable, saying why.
+ *   NOT RENDERED  BINARY, or past the 2 MiB cap: NOT a refusal, and not a truncation either — `show`
+ *               ALWAYS answers a frame, and a file this viewer cannot put on the page answers the
+ *               DOWNLOAD frame (`downloadable: true`, the sentence, and a route that serves its BYTES as
+ *               an attachment — card t20261028-002834-882a). NOT UTF-8 is still shown, decoded lossily,
+ *               and NOT editable, saying why.
  *   UNSAVED     THE PAGE'S OWN (2026-10-27, card t20261027-025619-fb7e / card 1325): the page keeps the
  *               human's text, its own `dirty` flag and its own localStorage draft, says a change is
  *               waiting, and applies it at the human's pace (`building-a-loom-app/SKILL.md`, the page
@@ -92,6 +96,7 @@
  */
 
 import { renderDoc } from "./render.ts";
+import { DOWNLOAD_SENTENCE, downloadRoute } from "./download.ts";
 import {
   Conflict,
   inlineImages,
@@ -107,8 +112,8 @@ import {
   renderedNode,
   resolveInWorkspace,
   saveAtomic,
-  type TextDoc,
   toBase64,
+  Undisplayable,
 } from "./files.ts";
 
 import {
@@ -225,7 +230,7 @@ const BY_URL: Record<string, { kind: "pdf" | "image"; mime: string }> = {
 
 /** The descriptor the page draws from, pushed as the `show` frame. */
 interface Current {
-  kind: "empty" | "markdown" | "code" | "pdf" | "image" | "listing";
+  kind: "empty" | "markdown" | "code" | "pdf" | "image" | "listing" | "download";
   /** The realpath — the only path a save may name. */
   abs: string;
   /** Workspace-relative, which is what a human recognises. */
@@ -242,7 +247,12 @@ interface Current {
   noEdit: string;
   /** The agent's `readonly: true`, kept so a reload of the page re-reads the file the same way. */
   readonly: boolean;
-  truncated: TextDoc["truncated"];
+  /**
+   * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER (card t20261028-002834-882a): the ONE thing on the
+   * frame that the old gating branches were — a `downloadable: true` frame carries this and nothing to
+   * draw, so the page offers the URL instead of pretending to render. Absent on every other kind.
+   */
+  download?: { url: string; name: string; bytes: number };
   /** Where the agent asked for the caret; kept so a reload of the frame lands there too. */
   line: number | null;
   /**
@@ -273,13 +283,18 @@ const EMPTY: Current = {
   hash: "",
   noEdit: "",
   readonly: false,
-  truncated: null,
   line: null,
   rendered: null,
 };
 let current: Current = EMPTY;
 /** The bytes of a PDF or an image on show: one entry, replaced on every show. */
 let urlAsset: Record<string, Asset> = {};
+/**
+ * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER, on loopback — `download.ts` for the whole of it: the
+ * token, the headers, and the one-at-a-time rule. Started here because the app IS the server that owns
+ * them, and stopped in `shutdown`.
+ */
+const download = downloadRoute({ log: (line) => logLine(line) });
 /**
  * Every file `show` served EDITABLE, with every hash this server SERVED or WROTE for it. Its KEYS are the
  * only paths a save may name, and its values the only bases a save may claim. A file shown `readonly` (or
@@ -319,6 +334,11 @@ function renderRendered(): void {
     const parent = parentInside(current.abs);
     if (parent) rendered.set(parent, { dir: true });
     for (const e of current.entries ?? []) rendered.set(e.path, { dir: e.dir });
+    // AND THE CRUMB'S ANCESTORS, which a listing draws now: every one of them but the last is a click to
+    // that folder. The last is where the person already is and the page makes it inert — it is in the map
+    // all the same, because a frame that is not clickable and a path that is not rendered are two facts,
+    // and this map answers the second.
+    for (const c of crumbChain(current.abs, true)) rendered.set(c.path, { dir: true });
   } else if (current.kind !== "empty") {
     rendered.set(current.abs, { dir: false });
     for (const c of crumbChain(current.abs)) rendered.set(c.path, { dir: true });
@@ -382,14 +402,18 @@ const dirOf = (abs: string): string => abs.slice(0, abs.lastIndexOf("/"));
 const shownPath = (abs: string): string => (abs === ROOT ? baseName(ROOT) : rel(abs));
 
 /**
- * THE CRUMB CHAIN: from the app's `--root` to the folder `abs` sits in, ROOT FIRST and named by its
- * basename, one segment per folder — what the page draws, each segment a click to that folder's listing
- * (card t20261027-025619-fb7e). The FILE is never a segment: the header's title is the file, and a crumb
- * carrying its name was the doubled title Xiaohu photographed. A file AT the root gets the one-segment
- * chain ("loom").
+ * THE CRUMB CHAIN: from the app's `--root` down, ROOT FIRST and named by its basename, one segment per
+ * folder (card t20261027-025619-fb7e). For a FILE it stops at the folder the file sits in — the FILE is
+ * never a segment: the header's title is the file, and a crumb carrying its name was the doubled title
+ * Xiaohu photographed. For a LISTING (`self`) it ends at the folder itself, because that is what is on
+ * show (card t20261028-002834-882a). A file AT the root gets the one-segment chain ("loom").
+ *
+ * WHAT IS INERT IS NOT DECIDED HERE. The frame carries the chain; the PAGE draws every segment and makes
+ * inert the one whose path is the thing on show — so "where you already are" is one rule for both views
+ * rather than two callers agreeing about which segment is last.
  */
-function crumbChain(abs: string): { name: string; path: string }[] {
-  const dir = dirOf(abs);
+function crumbChain(abs: string, self = false): { name: string; path: string }[] {
+  const dir = self ? abs : dirOf(abs);
   const chain = [{ name: baseName(ROOT), path: ROOT }];
   const rest = dir === ROOT ? "" : dir.startsWith(ROOT + "/") ? dir.slice(ROOT.length + 1) : "";
   let at = ROOT;
@@ -437,30 +461,27 @@ async function textCurrent(abs: string, readonly: boolean, line: number | null):
     hash: d.hash,
     noEdit,
     readonly,
-    truncated: d.truncated,
     line,
     // MARKDOWN IS RENDERED ONCE, HERE. A code file is never rendered — it has no html and no anchors.
     rendered: markdown ? await markdownOf(abs, d.text) : null,
   };
 }
 
-/** A PDF or an image: its bytes as the one asset, refused if they cannot fit a registration. */
+/** A PDF or an image: its bytes as the one asset — or, past what a registration can carry, `Undisplayable`. */
 async function urlCurrent(
   abs: string,
   t: { kind: "pdf" | "image"; mime: string },
 ): Promise<{ cur: Current; asset: Record<string, Asset> }> {
   const size = (await Deno.stat(abs)).size;
   const path = rel(abs);
+  // **A PICTURE OR A PDF PAST THIS APP'S BUDGET IS NOT A REFUSAL ANY MORE** (card t20261028-002834-882a).
+  // Its bytes cannot be cut short and a registration cannot carry them, so the page is offered the
+  // download — which is the one true answer for both kinds this branch used to turn away.
   if (size > BUDGET) {
-    throw new Refused(
-      "refused: " + path + " is " + size + " bytes (" + kib(size) +
-        ") and this app can carry at most " +
-        BUDGET + " bytes (" + kib(BUDGET) +
-        ") of file — loomd holds an app's whole registration in " +
-        "memory, and THIS APP'S OWN CEILING is " + VIEWER_MAX_APP_BYTES + " bytes (" +
-        kib(VIEWER_MAX_APP_BYTES) + "), of which the page itself is " +
-        LITE_BYTES + ". A " + (t.kind === "pdf" ? "PDF" : "picture") +
-        " cannot be truncated, so there is nothing to show: open it outside loom, or make it smaller.",
+    throw new Undisplayable(
+      "too big to render: " + kib(size) + ", and this app can carry at most " + kib(BUDGET) +
+        " of one file in a registration — download it to open it",
+      size,
     );
   }
   served.delete(abs);
@@ -471,6 +492,38 @@ async function urlCurrent(
     asset: { [name]: { base64: toBase64(await Deno.readFile(abs)) } },
     cur: { ...EMPTY, kind: t.kind, abs, path, asset: name, mime: t.mime, bytes: size },
   };
+}
+
+/**
+ * A FILE THIS VIEWER CANNOT PUT ON THE PAGE, as the frame that says so. It replaces three branches — a
+ * refused PDF, a picture past the cap, a truncated text file — with ONE answer: what it is, how big, why
+ * it cannot be rendered (where a no-edit reason goes), and the URL its BYTES are served at.
+ */
+function downloadCurrent(abs: string, e: Undisplayable): Current {
+  // NOT EDITABLE, SO NOT IN `served`: the set of paths a save may name holds nothing that cannot be edited.
+  served.delete(abs);
+  return { ...EMPTY, abs, path: rel(abs), ...download.view(abs, e.reason, e.bytes) };
+}
+
+/**
+ * WHAT A PATH IS, AS A FRAME — the ONE place the kind is decided, and `show` and a page's `reload` both ask
+ * it. A PDF or a picture travels as an asset, text as text, and a file this viewer cannot render as the
+ * DOWNLOAD frame: `Undisplayable` is caught HERE, so no caller can turn it back into a refusal.
+ */
+async function readCurrent(
+  abs: string,
+  opts: { readonly: boolean; line: number | null },
+): Promise<{ cur: Current; asset: Record<string, Asset> }> {
+  const ext = baseName(abs).split(".").pop()?.toLowerCase() ?? "";
+  const byUrl = BY_URL[ext];
+  try {
+    return byUrl
+      ? await urlCurrent(abs, byUrl)
+      : { cur: await textCurrent(abs, opts.readonly, opts.line), asset: {} };
+  } catch (e) {
+    if (!(e instanceof Undisplayable)) throw e;
+    return { cur: downloadCurrent(abs, e), asset: {} };
+  }
 }
 
 /** The frame the page draws from. Markdown carries its RENDERING too: view mode is the rendered page. */
@@ -491,9 +544,15 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
     // The html was rendered when the file was READ, not here: a frame is drawn many times (a page
     // arriving, a reload, a retitle) and rendering is not what a frame does.
     ...(rendered ? { html: rendered.html } : {}),
-    // THE CRUMB TRAVELS WITH THE FILE (card t20261027-025619-fb7e): the chain from the root to the folder
-    // it sits in, folder NAMES, root first — one clickable segment each, and never the file's own name.
-    // The page works out no path of its own: these are the whole of what its crumb may send.
+    // **A FILE THAT CANNOT BE RENDERED IS A FRAME LIKE ANY OTHER** (card t20261028-002834-882a): the
+    // sentence, and the URL the same read is served at as an attachment. This is the whole of what the
+    // page needs to offer a Download instead of a refusal.
+    ...(cur.download
+      ? { downloadable: true, note: DOWNLOAD_SENTENCE, download: cur.download }
+      : {}),
+    // THE CRUMB TRAVELS WITH WHAT IS ON SHOW (cards t20261027-025619-fb7e and t20261028-002834-882a):
+    // the chain from the root to the folder the file sits in, folder NAMES, root first — never the file's
+    // own name. The page works out no path of its own: these are the whole of what its crumb may send.
     ...(cur.abs ? { crumbs: crumbChain(cur.abs) } : {}),
     ...extra,
   };
@@ -523,6 +582,11 @@ function listingFrame(cur: Current, extra: Record<string, unknown> = {}): Record
     entries,
     ...(more > 0 ? { more, moreNote: moreNote(more) } : {}),
     note: cur.note ?? "",
+    // **THE CRUMB IS ONE RULE, IN BOTH VIEWS** (card t20261028-002834-882a): a listing carries the chain
+    // too, and it ends at ITSELF. The page draws every segment and makes inert the one that names where
+    // the person already is — which is why nothing here says "last": the page compares, and one rule
+    // decides both views.
+    crumbs: crumbChain(cur.abs, true),
     ...extra,
   };
 }
@@ -805,9 +869,16 @@ async function onFrame(text: string): Promise<void> {
       try {
         current = await textCurrent(current.abs, current.readonly, current.line);
       } catch (e) {
-        // A page asked, so a human is looking at the answer: the human sentence (files.ts `Refused`).
-        ch.toBrowsers("error", { id, reason: refusalText(e, "human") });
-        return;
+        // **A FILE THAT CANNOT BE RENDERED IS A FRAME, NOT AN ERROR** (card t20261028-002834-882a): it may
+        // have become binary, or grown past the cap, since it was read — and the page that asked to re-read
+        // it gets the answer a `show` would give it, not a sentence about a failure.
+        if (e instanceof Undisplayable) {
+          current = downloadCurrent(current.abs, e);
+        } else {
+          // A page asked, so a human is looking at the answer: the human sentence (files.ts `Refused`).
+          ch.toBrowsers("error", { id, reason: refusalText(e, "human") });
+          return;
+        }
       }
     }
     ch.toBrowsers("show", showFrame(current, { id, by: name }));
@@ -979,10 +1050,13 @@ const TOOLS = [
       "human presses Edit, changes it, and Save writes it (atomic, refused if the file changed on disk",
       "since it was shown) and you get notifications/app/saved with a +/- line count, so re-read before",
       "you edit it. Pass readonly: true to show it without Edit (a folder ignores it). Not editable, and",
-      "said so: files over " + kib(MAX_FILE_BYTES) +
-      " (shown truncated) and non-UTF-8 text. Refused: binary",
-      "files, and nothing else. A page's unsaved work never refuses this: the show lands, and a page",
-      "holding a buffer keeps it, says a change is waiting, and shows it when the human is done.",
+      "said so: non-UTF-8 text, and anything this viewer cannot render at all — binary data, or a file",
+      "past " + kib(MAX_FILE_BYTES) +
+      " — which is answered with the DOWNLOAD view instead of a refusal: the",
+      "human is told it cannot be displayed and gets a Download that serves its bytes. Nothing is",
+      "refused but a path outside the workspace. A page's unsaved work never refuses this: the show",
+      "lands, and a page holding a buffer keeps it, says a change is waiting, and shows it when the",
+      "human is done.",
     ].join(" "),
     inputSchema: {
       type: "object",
@@ -1045,11 +1119,9 @@ async function showAbs(
   // file when the human is done (`page/app.js`). The text also survives as that page's own localStorage
   // draft, offered on its next show — so nothing is lost by letting the show through, and THE SERVER HOLDS
   // NO DIRTY STATE to sentence anybody about.
-  const ext = baseName(abs).split(".").pop()?.toLowerCase() ?? "";
-  const byUrl = BY_URL[ext];
-  const next = byUrl
-    ? await urlCurrent(abs, byUrl)
-    : { cur: await textCurrent(abs, readonly, line), asset: {} };
+  // **THE KIND IS DECIDED IN ONE PLACE** (`readCurrent`), and a file this viewer cannot render comes back
+  // as the DOWNLOAD frame rather than as a throw (card t20261028-002834-882a): `show` always answers.
+  const next = await readCurrent(abs, { readonly, line });
   const was = current, wasAsset = urlAsset;
   current = next.cur;
   urlAsset = next.asset;
@@ -1085,15 +1157,17 @@ async function showAbs(
 
   const facts = [current.kind, kib(current.bytes)];
   if (current.kind === "code" || current.kind === "markdown") facts.push(current.lines + " lines");
-  const edit = current.kind === "pdf" || current.kind === "image"
+  const edit = current.download
+    // A FILE THIS VIEWER CANNOT RENDER: the agent is told the same sentence the page shows, and why —
+    // the bytes ARE on their way, and that is the thing worth knowing (`downloadCurrent`).
+    ? ". " + DOWNLOAD_SENTENCE + " (" + current.noEdit + ")"
+    : current.kind === "pdf" || current.kind === "image"
     ? ""
     : current.noEdit
     ? ". " + current.noEdit.replace(/^./, (c) => c.toUpperCase())
     : ". The human can Edit it; you are told when they save";
   return "showing " + path + " (" + facts.join(", ") + (line ? ", at line " + line : "") + ") at " +
-    ch.page() + " — version " + ch.version() + edit +
-    (current.truncated ? ". TRUNCATED: " + current.truncated.note : "") +
-    pageNote(ch.watching());
+    ch.page() + " — version " + ch.version() + edit + pageNote(ch.watching());
 }
 
 /** A URL AS THE BROWSER READS IT: a scheme, or protocol-relative. The first C0 control is not a defence. */
@@ -1223,6 +1297,9 @@ async function shutdown(reason: string): Promise<void> {
   if (ch.unmounting()) return;
   // A PENDING SAVE NOTICE is sent now rather than lost: the save happened whether or not we linger.
   for (const abs of [...bursts.keys()]) sendNotice(abs);
+  // THE DOWNLOAD ROUTE GOES WITH THE APP, like its registration: a listener nobody's agent is behind is
+  // a port held open by a process that is ending (the `Deno.exit` below would take it anyway).
+  await download.shutdown();
   await ch.unmount(reason);
   Deno.exit(0);
 }

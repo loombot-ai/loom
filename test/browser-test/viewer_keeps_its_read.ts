@@ -59,7 +59,6 @@ const mdFrame = (hash: string) => ({
   lines: MD_TEXT.split("\n").length,
   editable: true,
   noEdit: "",
-  truncated: null,
   line: null,
   by: "agent",
 });
@@ -76,7 +75,6 @@ const bigFrame = () => ({
   lines: 1,
   editable: true,
   noEdit: "",
-  truncated: null,
   line: null,
   by: "agent",
 });

@@ -56,8 +56,10 @@ is **123.9px, three rows**, because the reason sentence ("read-only: the agent s
 readonly, so it is not for editing here.") is now ON the page and wraps inside `#meta`.
 
 PDFs and images have no edit mode. Text that cannot be edited safely is still SHOWN, with the reason in the
-facts group's `#noedit` line — over 2 MiB (shown truncated — saving the start would delete the rest), or not
-valid UTF-8 (saving would rewrite every byte that did not decode). **AND A FILE SHOWN `readonly` SAYS SO
+facts group's `#noedit` line — not valid UTF-8 (saving would rewrite every byte that did not decode), or
+**A FILE THAT CANNOT BE RENDERED AT ALL**, which is not shown: binary data, or anything past the 2 MiB cap,
+answers the DOWNLOAD view instead — see "Back, and the download" below. (It used to be shown TRUNCATED, with
+a banner saying how much was missing; that whole branch is gone.) **AND A FILE SHOWN `readonly` SAYS SO
 TOO**, which reverses the 2026-10-01 rule ("no Edit button is enough"): the Edit item is inside a CLOSED
 menu now, so its absence cannot be read off the header, and the `#noedit` line is what carries the reason in
 every case that has one.
@@ -68,9 +70,9 @@ every case that has one.
 frame's own `kind`, with no screen stack and no tree screen (the tree, the `expand`/`children` protocol
 and the screen machinery went with this card, and the redesign DELETED more than it added):
 
-    show a FILE              the file view as always, plus a BREADCRUMB: the folder it sits in, one click
-                             to that folder's listing (the "where am I" the tree screen used to say,
-                             said from where the reader already is)
+    show a FILE              the file view as always, plus a BREADCRUMB: the chain from the app's root
+                             down, one click per folder on the way (the "where am I" the tree screen used
+                             to say, said from where the reader already is)
     show a FOLDER            the LISTING view: every entry with name, kind, size and date, FOLDERS FIRST
                              and sorted, capped at `LIST_ENTRIES` (200) with a sentence that states the
                              cap and the count left out — a huge directory degrades, it does not refuse
@@ -79,6 +81,8 @@ and the screen machinery went with this card, and the redesign DELETED more than
     the `..` row            drawn by the server whenever the listing has a parent inside the workspace,
                              and NEVER at the root: the root is the wall
     Refresh / Edit / Close   act on what is on show; a folder re-lists on Refresh and offers no Edit
+    Back / Download          Back pops the path stack (disabled when it is empty); Download is offered only
+                             by a frame that is `downloadable` — see the next section but one
 
 **A FILE OPENED FROM THE PAGE REPLACES THE ONE THE AGENT SHOWED**, and it is not a turn: nobody is told, and
 the save notice for a file opened this way is the ordinary one — it went through the same `showAbs`, so it
@@ -90,6 +94,52 @@ it rendered for the view in front of the person (`files.ts` `renderedNode`, rebu
 `renderRendered`) — no string a page sends is ever resolved into a path, exactly as with a save. So a page
 can name only what the app already put in front of it, and a path outside `--root` is never rendered at
 all: the root is the security boundary at draw time and again at lookup time.
+
+## Back, the download, and the crumb: one rule each (card t20261028-002834-882a)
+
+Three changes that simplify each other, and the ways they are ONE thing rather than three:
+
+**BACK IS A PATH STACK, AND PATHS ARE ALL IT HOLDS.** A frame always comes from the server, so the page
+remembers only WHERE IT WAS: every move (an agent `show`, a row, a crumb segment, a link, a Back itself)
+pushes the path it came from, and Back pops one and sends `open_path` — the same event a row sends and the
+same lookup on the server, so a path this viewer no longer remembers is refused exactly like any other stale
+click. The item is DISABLED when the stack is empty (inside a closed menu the absence of a row cannot be the
+sentence — theme.ts, `.loom-menu-panel`), the SAME path drawn again is not a move (a save, a refresh, an
+agent showing one file twice), and THE LANDING DOES NOT PUSH: a stack that pushed its own return would be a
+history with a forward button nobody asked for. THE STACK LIVES WITH THE DOCUMENT — a reload is a new visit,
+so a fresh page has an empty one and Back is greyed until the person moves.
+
+**EVERYTHING OPENS: `show` ALWAYS ANSWERS A FRAME, AND THE ANSWER IS RENDERED OR DOWNLOADABLE.** The app
+stops deciding which files are openable. A file it cannot put on the page — binary data, anything past the
+2 MiB cap, a PDF or a picture past what a registration can carry — answers `kind: "download"`,
+`downloadable: true`, the sentence **"file cannot be displayed. Click download to download."**
+(`DOWNLOAD_SENTENCE`, viewer_mcp.ts) and a Download row that is enabled for that frame and disabled for any
+other. Three branches died for it: the PDF refusal, the picture-past-the-budget refusal, and the truncation
+banner with `TextDoc.truncated` behind it. The page's pdf/image/truncated dispatch is ONE `downloadable`
+check now, and the deleted gating is asserted as DELETED (a source scan in `tests/app_viewer_test.ts`, so
+putting it back is red rather than merely unnecessary).
+
+**THE DOWNLOAD ROUTE IS THE APP'S OWN, ON LOOPBACK, WITH A TOKEN.** `show` mints a token for the path it
+already decided to show and puts the URL in the frame; `GET http://127.0.0.1:<port>/d/<token>` opens THAT
+file (the same read the knowability check used to do) and answers it with
+`content-disposition: attachment`, `application/octet-stream` and its real length. The page never names a
+path here, exactly as with a save and a click: it names a token the server minted. ONE DOWNLOAD ON SHOW AT A
+TIME (`mintDownload` clears the map, `rendered`'s twin) — a page holding an older frame's URL gets a 404
+rather than a file from a view nobody is looking at.
+
+**AND THE PANEL HAD TO BE ALLOWED TO SAVE ANYTHING.** MEASURED 2026-10-28 in headless Chrome against this
+rig: under `sandbox="allow-scripts allow-forms allow-same-origin"` a real `<a download>` press fired NO
+download event, for a same-origin and for a cross-origin attachment URL alike; with
+**`allow-downloads`** added, both fired. So `client/conversation.js` grants it (and says why), and the rig's
+harness carries the same string — a download cell in a looser sandbox would be evidence of nothing.
+
+**THE CRUMB IS ONE RULE, AND "WHERE YOU ARE" IS DECIDED BY COMPARISON.** The chain is drawn for a FILE and
+for a LISTING now (the listing used to draw none, on the reasoning that its head already said where it was —
+a bad call: the same control should behave the same way in both views). The segment whose `path` is the
+frame's own `path` is INERT — a `<span class="here">`, not a button — and every other segment opens its
+folder: for a listing that is its last segment (its own folder); for a file NONE of them is where the file
+is (the file's name is the title above and never a segment), so the whole chain stays clickable, including
+the folder the file sits in.
 
 ## What you are told, and what to do about it
 
@@ -105,15 +155,15 @@ stale; re-read it before you write it**, or your write undoes theirs.
 
 ## What it refuses — for the page and for you alike
 
-| the case                                         | what happens                                                                                        |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `show` of a path outside `--root`                | refused (realpath on both sides, so `..` and a symlink out are the same answer)                     |
-| binary (a NUL in the first 8 KiB), a directory   | refused, named                                                                                      |
-| a PDF or image too big for one registration      | refused naming the limit, the file's size and what the page costs                                   |
-| a save to any path `show` did not serve EDITABLE | refused — another path, one shown `readonly`, one not editable. The app never picks a path          |
-| the file changed on disk since it was shown      | the SAVE is refused; the page offers **Reload from disk** or **Overwrite**, inline, and never picks |
-| a save claiming a base this server never served  | refused                                                                                             |
-| a `#fragment` naming no heading in the file      | refused — the ids of its markdown headings are the anchors, and nothing else is                     |
+| the case                                                                 | what happens                                                                                        |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `show` of a path outside `--root`                                        | refused (realpath on both sides, so `..` and a symlink out are the same answer)                     |
+| binary, or past the 2 MiB cap, or a PDF/image too big for a registration | **NOT refused**: the DOWNLOAD frame, which states the reason and serves the bytes                   |
+| a directory named to `show`                                              | shown, as its LISTING — a folder is a showable object                                               |
+| a save to any path `show` did not serve EDITABLE                         | refused — another path, one shown `readonly`, one not editable. The app never picks a path          |
+| the file changed on disk since it was shown                              | the SAVE is refused; the page offers **Reload from disk** or **Overwrite**, inline, and never picks |
+| a save claiming a base this server never served                          | refused                                                                                             |
+| a `#fragment` naming no heading in the file                              | refused — the ids of its markdown headings are the anchors, and nothing else is                     |
 
 **AND NOTHING ABOUT A PAGE'S OWN STATE IS IN THAT TABLE** (2026-10-20). Your `show` is never refused because
 a page holds unsaved edits, and a Close is never refused on another page's behalf: what is open or typed in
@@ -243,7 +293,10 @@ human answered "app 上的内容没有更新". `show` is idempotent and cheap; a
 
 ## The files here
 
-    viewer_mcp.ts          the server: registration, the `show` tool, the page's events, the save notice
+    viewer_mcp.ts          the server: registration, the `show` tool, the page's events, the save notice,
+                           and the ONE place a frame's kind is decided (`readCurrent`)
+    download.ts            the download route: a loopback listener, the token map, the ATTACHMENT headers,
+                           and the frame fields a file that cannot be rendered carries (`view`)
     files.ts               the workspace check, read-for-show (and whether it may be edited), the conflict
                            check, the atomic write, the +/- count, and the pictures a document names
                            (`inlineImages`). Pure of MCP and of sockets — it reads files, nothing else
@@ -276,11 +329,16 @@ loomd's origin (and its cookie), and a CDN does not work offline. **To bump it:*
                                                      by the page — looked up in what the server rendered, never
                                                      resolved from a string it sent
                      (every frame also carries `page`, the page's own id, minted once per load)
-    server -> page   show {kind, path, display, text, hash, html?, editable, noEdit, truncated, line, version}
+    server -> page   show {kind, path, display, text, hash, html?, editable, noEdit, line, version, crumbs}
                                                      `kind: "listing"` is a FOLDER on show: entries (name, path,
-                                                     dir, bytes, mtime), `more`/`moreNote` past the cap, and a
-                                                     file's frame carries `crumbs` — the chain from the app's root to the folder it sits in (`{name, path}`,
-                                                      root first, the file's own name never one of them)
+                                                     dir, bytes, mtime) and `more`/`moreNote` past the cap.
+                                                     `kind: "download"` with `downloadable: true` is a file this
+                                                     viewer CANNOT RENDER: `note` is the sentence the page prints,
+                                                     `noEdit` the reason, `download {url, name, bytes}` the route
+                                                     its bytes are served at (see below).
+                                                     EVERY kind carries `crumbs` — the chain from the app's root,
+                                                     `{name, path}`, root first. A file's ends at the folder it
+                                                     sits in; a LISTING's ends at ITSELF.
                      saved {hash, bytes, lines, html?} | save_refused {conflict, reason} | goto {line} | error
                      goto_anchor {anchor, path}      scroll the rendering to that heading id — the ONE frame that goes
                                                      to the page that asked, not to every page (`openLink`)
@@ -483,7 +541,9 @@ take.
 ## Proof
 
 `tests/app_viewer_test.ts` (the app mounted on a real loomd: rendering, escaping, the rename, the PDF with
-no bundle, refusals, truncation, the palette), `tests/app_viewer_edit_test.ts` (files.ts as functions —
+no bundle, the refusals that ARE refusals, the DOWNLOAD frame AND its route fetched byte for byte, the
+palette, and — against a fake DOM — the crumb in both views and Back's stack),
+`tests/app_viewer_edit_test.ts` (files.ts as functions —
 including the pictures a document names and the two voices of a refusal; the server against a fake bridge —
 saves, conflicts, readonly, the notice, a `#fragment` click; the page's modes against a fake DOM — including
 the scroll a `goto_anchor` makes, and that only the page that asked moves),
@@ -508,3 +568,10 @@ the file view, crumb on → click the crumb → **the listing, 420px, headed `do
 → click `deepest.md` → **`docs/deep/sub/deepest.md` on screen, by the page, with no turn** → click the
 crumb → the listing again → click `../` → **the listing of `docs/deep`**. Every step's JSON and PNG
 written beside the rig; the numbers above are from the 2026-10-21 run, one object per step.
+
+**IT IS `test/browser-test/folder_check.ts` NOW, AND IT CARRIES THE CARD'S TWO NEW CELLS** (2026-10-28):
+4b-4f press Back in a real browser (a listing → the file that was on show → the listings it came from, and
+a DISABLED Back at the end because the landing never pushes its own return), and 7e-7i press a download
+frame's Download row for real — `Browser.setDownloadBehavior` plus `Browser.downloadWillBegin`, which is
+the only evidence that a press SAVED rather than drew. Its harness carries LOOMD'S sandbox string
+including `allow-downloads`, for the reason the section "Back, the download, and the crumb" states.
