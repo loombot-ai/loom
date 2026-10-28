@@ -21,7 +21,7 @@
  * `idle`, a refused dial appends a harness notice (which un-asks the conversation and parks it - the
  * `parked` sentence, not a fourth one), and a reconnect changes no state this layer reads.
  *
- * THE FOUR RULES, in the order the card gives them:
+ * THE THREE RULES THIS FILE OWNS, in the order the card gives them, and THE ONE THAT LEFT (t20261028-041748-2963):
  *
  *   GRACE          a state must still hold when the grace is out. A state that heals inside it produces
  *                  NOTHING - there was no event to report. GRACE_MS is 6.5s and the number is not
@@ -33,16 +33,28 @@
  *                  of the same state are one episode and one notification; a state that is left and
  *                  re-entered is a new episode and may notify again, because two turns that finish are
  *                  two things worth being told about.
- *   QUIET          a session a page is WATCHING pushes nothing - and "watched" is the page's own
- *                  report, not the socket's existence: the socket alone means "open", not "looking"
- *                  (the card's words). A report is a timestamp; QUIET_TTL_MS outlives it. A session
- *                  watched when its notification comes due produces nothing, and the episode is
- *                  consumed: the person who was looking saw it, and a push hours later would be noise.
+ *   NO QUIET HERE  THERE IS NO QUIET RULE IN THIS FILE, and its absence is the rule (card t20261028-041748-2963,
+ *                  Xiaohu's own decision: 'suppressing messages is the service worker's job, not a heartbeat's').
+ *                  It used to be here - QUIET_TTL_MS, an `Observation.watched` fed by the page's ten-second "I am
+ *                  being looked at" report, and a due episode that was CONSUMED when a page was watching. The
+ *                  page no longer reports anything to this machine, and this machine no longer asks: the service
+ *                  worker suppresses a notification for exactly one case - a VISIBLE client that told it, out of
+ *                  its own mouth, that it is showing THIS session - and it shows every other one. That is why
+ *                  an observation has no `watched` field: a decider that cannot be told cannot be silent by
+ *                  accident, and the fallback belongs where the answer is knowable.
  *   THE FORMAT     title fixed "loom", subtitle the MACHINE name, body `<session name> - <sentence>`,
  *                  and the session name doubles as the thread/collapse id. NO TRANSCRIPT CONTENT EVER
  *                  LEAVES THE MACHINE: `formatNotification` takes a machine name, a session name and a
  *                  state, and nothing else - there is no parameter a transcript could reach it through,
  *                  which is why the shape can be pinned by a test that fails on any content.
+ *
+ * WHICH OF THESE THE HOSTED PATH USES, because it reads as if all of it left the machine (card
+ * t20261028-040757-2093). It does not. A `Decision` - a session ID and one of three state words - goes up the
+ * device socket as one frame (`relay/protocol.ts` `encodeNotifyFrame`), the relay stamps the DEVICE and signs an
+ * EMPTY push with the service's key, and the browser's service worker writes the words: the title from
+ * `NOTIFY_TITLE`, the sentence from `SENTENCES` (imported, so there is one copy), the device the relay stamped,
+ * and the session's ID rather than its NAME. `formatNotification` below is the SELF-HOSTED payload's format, where
+ * this machine signs and can therefore say anything it likes without a courier seeing it.
  *
  * THIS FILE IS PURE: no clock, no socket, no fetch, no config. The caller (`routes.ts`'s tick) reads
  * the machine and hands in an `Observation` with `now`; everything this file returns is a decision.
@@ -52,12 +64,6 @@ import type { WorkerStatus } from "../loom/worker/types.ts";
 
 /** How long a state must hold before it is believed. See the header for the number. */
 export const GRACE_MS = 6500;
-
-/** How long a page's "I am being looked at" report lasts. The page re-reports every 10s while it is
- * visible (and once on every visibility change, which is event-driven and reliable in a hidden tab),
- * so the TTL is three missed beats: a throttled timer must not end a person's quiet, and a tab that
- * has genuinely gone away has its socket closed under it, which ends it at once. */
-export const QUIET_TTL_MS = 30_000;
 
 /** The three states that notify, and nothing else. */
 export type NotifyState = "finished" | "parked" | "asked";
@@ -75,8 +81,8 @@ export const NOTIFY_TITLE = "loom";
 /**
  * WHAT THE TICK SAW ABOUT ONE SESSION, at one instant. Every field is a fact the machine already
  * keeps - `status` and `busy` are the worker's own, `stalled` is `Registry.stalled`, `askWaiting` is
- * the newest transcript item, `watched` is whether any page socket for this session reported itself
- * visible within the TTL. Nothing here is derived twice: the caller reads, this file decides.
+ * the newest transcript item. Nothing here is derived twice: the caller reads, this file decides. NOTHING HERE IS A
+ * PAGE'S WORD, which is what this interface stopped having a field for (card t20261028-041748-2963).
  */
 export interface Observation {
   /** The root worker's own status word, or `closed` for a session that is not loaded. */
@@ -87,8 +93,6 @@ export interface Observation {
   stalled: boolean;
   /** The newest thing in the conversation is an app's ask, unanswered. */
   askWaiting: boolean;
-  /** A page socket for this session reported itself visible within `QUIET_TTL_MS`. */
-  watched: boolean;
 }
 
 /** Which of the three states this observation is in, or none. The order IS the precedence: an ask is
@@ -103,7 +107,8 @@ export function classify(o: Observation): NotifyState | undefined {
 }
 
 /** A decided notification: the session it is about and the state that held. The FORMAT is applied by
- * `formatNotification`, so a decision never carries text of its own. */
+ * `formatNotification` on the self-hosted path and by the service worker on the hosted one, so a decision never
+ * carries text of its own - and it is exactly what crosses the wire (`relay/protocol.ts` `NotifyAsk`). */
 export interface Decision {
   session: string;
   state: NotifyState;
@@ -191,11 +196,10 @@ export class NotifyDecider {
       // has the grace been survived, has it already spoken, and is anybody looking.
       if (held.notified || now - held.enteredAt < GRACE_MS) return [];
       held.notified = true;
-      // QUIET WHEN WATCHED, and consumed rather than deferred: the person who was looking at the
-      // session when its notification came due is the person the notification was for. Keeping the
-      // episode alive to push later would wake somebody hours late about a moment they were present
-      // for - the one outcome worse than silence.
-      if (o.watched) return [];
+      // AND IT IS DUE. WHETHER THE PERSON IS LOOKING AT THIS SESSION IS NOT THIS FILE'S QUESTION (card
+      // t20261028-041748-2963): the service worker decides that, from a client it can see that has told it which
+      // session it is showing, and every case it cannot decide notifies. A machine that asked would need a
+      // heartbeat, and a heartbeat is exactly what the card deleted.
       return [{ session: id, state }];
     }
     // A NEW EPISODE: the session entered a notify-state it was not in (or its state changed kind -

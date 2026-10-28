@@ -1313,6 +1313,40 @@ var notifySend = null;
 export function setNotifySend(fn) {
   notifySend = fn;
 }
+/* ════════════════════════════════════════════════════════════════════════════
+   THE TAP ON A NOTIFICATION (cards t20261028-040757-2093 and t20261028-041748-2963): the service worker posts
+   `{loom:'open-session', session}` into a page it already controls, and this is that page's half - the last step
+   of "a tap lands on THAT session".
+
+   WHY A MESSAGE AND NOT AN ADDRESS. A notification's own `openWindow` makes a NEW TAB, and a new tab holds no
+   lease: it has no ticket on its address and none in its sessionStorage, so it answers 'no lease in this tab and no
+   ticket on its address' (measured 2026-10-27, card t20261025-042734-8733). The tab that is ALREADY OPEN is the
+   one holding the lease, and a message is the only way into it.
+
+   TWO WAYS IN, because there are two kinds of page here. A SESSION page has the conversation module loaded and
+   `sessionGo` lent to it, so the tap is the same in-document move a press on a row makes - address, socket and
+   log, no load. The PICKER (`/`) has no conversation module behind it, so there is no switch to ask for and the
+   address is what opens the session; it is a real load, in the tab that holds the lease, at the address
+   `platform.sessionAddress` spells for whichever home this is.
+   ════════════════════════════════════════════════════════════════════════════ */
+function takeOpenSession(event) {
+  var data = event && event.data;
+  if (!data || data.loom !== "open-session") return;
+  var id = typeof data.session === "string" ? data.session : "";
+  if (id === "") return;
+  if (sessionGo) {
+    sessionGo(id);
+    return;
+  }
+  var address = platform.sessionAddress(id);
+  if (address === "") return;
+  location.assign(address);
+}
+// A BROWSER WITH NO SERVICE WORKER NEVER POSTS ONE, and a page of this origin that is not controlled is not
+// reached by the worker at all - so the listener is registered only where there is something to listen to.
+if (typeof navigator !== "undefined" && navigator.serviceWorker) {
+  navigator.serviceWorker.addEventListener("message", takeOpenSession);
+}
 /**
  * THE MENUS, AND THERE IS ONE OPEN AT A TIME -- ONE PLACE THAT SAYS SO (card t20261021-063446-f637).
  *

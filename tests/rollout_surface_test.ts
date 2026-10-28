@@ -1076,7 +1076,13 @@ Deno.test("prompt: parallel work and the one-value rule are both taught", async 
     "still running",
     "and that a run which outruns its wait keeps going rather than being killed",
   );
-  assert(!p.includes("notify"), "the verb is gone, so the prompt must not mention it");
+  // AND THE VERB IS GONE FROM WHAT THE PROMPT TEACHES - asserted over the prompt with its ABSOLUTE PATHS REMOVED,
+  // because a path is not a sentence. MEASURED 2026-10-28: a worktree checked out at
+  // `.../loom-worktrees/notify-identity` made this line red on an untouched tree, because the library listing the
+  // prompt carries names every entry by absolute path and the worktree's own name was in all of them. The word is
+  // what is forbidden, so what the check reads is the prose.
+  const prose = p.replace(/\/[^\s`"')]+/g, "");
+  assert(!prose.includes("notify"), "the verb is gone, so the prompt must not mention it");
 
   // The LANGUAGE and the value contract are the schema's job — a per-tool fact belongs on the tool,
   // where it travels with every call and cannot be trimmed out of a skill by accident.
