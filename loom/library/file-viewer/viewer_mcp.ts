@@ -145,6 +145,26 @@ const ROOT = await Deno.realPath(flag("root") ?? Deno.cwd());
 const LOG_FILE = flag("log") ?? logFile("viewer", APP);
 const logLine = openLog(LOG_FILE);
 
+/** WHERE A RESTART COMES BACK TO (Xiaohu, 2026-10-27: folding the panel and reopening it showed the boot
+ * page, because a fresh viewer had nothing on show and answered `ready` with an empty frame). The path
+ * of the last successful show is written beside the log; startup reads it back, so a restarted app
+ * shows what it was showing instead of asking the human to start again. It is a HINT, never a fact: a
+ * read that refuses at startup is dropped and the app starts empty, exactly as before. */
+const LAST_FILE = LOG_FILE.slice(0, LOG_FILE.lastIndexOf("/")) + "/last-shown.txt";
+async function rememberShown(path: string): Promise<void> {
+  try {
+    await Deno.writeTextFile(LAST_FILE, path + "\n");
+  } catch { /* a log directory that will not take it costs one restore, never a show */ }
+}
+async function lastShown(): Promise<string | null> {
+  try {
+    const text = (await Deno.readTextFile(LAST_FILE)).trim();
+    return text.length > 0 ? text : null;
+  } catch {
+    return null;
+  }
+}
+
 // STDOUT IS THE PROTOCOL: a stray console.log corrupts the JSON-RPC stream, so every console verb writes
 // to the log file instead. Done before anything that could print.
 captureConsole(logLine);
@@ -1164,6 +1184,7 @@ async function showAbs(
   const was = current, wasAsset = urlAsset;
   current = next.cur;
   urlAsset = next.asset;
+  await rememberShown(rel(abs));
   try {
     await register(true);
   } catch (e) {
@@ -1376,6 +1397,20 @@ if (import.meta.main) {
       "B without the bundle) budget=" + BUDGET + " pid=" + Deno.pid + " saveNotice=" +
       (SAVE_NOTICE ? SAVE_NOTICE_MS + "ms" : "off"),
   );
+
+  // **A RESTART COMES BACK TO WHAT IT WAS SHOWING** (Xiaohu, 2026-10-27: folding the panel and reopening it
+  // showed the boot page - a fresh process had nothing on show and answered `ready` with an empty frame).
+  // The path is the last successful show, and it is re-read from disk here; a path that refuses now is
+  // dropped in silence, because an app that starts empty is the old behaviour and never a worse one.
+  const remembered = await lastShown();
+  if (remembered) {
+    try {
+      await showTool({ path: remembered });
+      logLine("restored on start: " + remembered);
+    } catch (e) {
+      logLine("nothing restored (" + remembered + "): " + why(e));
+    }
+  }
 
   const dec = new TextDecoder();
   let buf = "";
