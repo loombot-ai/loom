@@ -37,8 +37,12 @@ const ORIGIN = "https://relay.test";
  * THE CLIENT'S PATIENCE, AS `relay/peer/client.ts` CHOOSES IT, written here as a number rather than imported:
  * the point of these tests is which number the FILE carries, and an import would follow a change to it instead
  * of refusing one.
+ *
+ * IT MOVED 75_000 -> 60_000 ON 2026-10-28 (finding R7 of `docs/relay-review-2026-10-28.md`) because 75_000 was
+ * 2.5 heartbeats and on no grid. The file now DERIVES it - `HEARTBEAT_MS * 2` - and this literal is what
+ * refuses a derivation that no longer comes out at two beats. 60_000 is the 15 seconds a page gives up sooner.
  */
-const CLIENT_IDLE_MS = 75_000;
+const CLIENT_IDLE_MS = 60_000;
 
 /**
  * ONE CLIENT, ITS PIPE, AND A CLOCK THE TEST MOVES. The device is the fixture's real far end, so the hello -
@@ -122,7 +126,7 @@ Deno.test("client: the dial carries the tab's tag beside the lease, and no tag d
   );
 });
 
-Deno.test("client: the phone's link gives up on the relay at ITS OWN 75s, not at the wire's 90s", async () => {
+Deno.test("client: the phone's link gives up on the relay at ITS OWN 60s, not at the wire's 90s", async () => {
   const r = await clientRig();
   r.client.connect();
   r.pipe.open();
@@ -133,18 +137,19 @@ Deno.test("client: the phone's link gives up on the relay at ITS OWN 75s, not at
   assertEquals(
     r.client.ready,
     true,
-    "74 seconds of silence is still a link: " + r.logs.join(" | "),
+    "59 seconds of silence is still a link: " + r.logs.join(" | "),
   );
   r.quiet(1000);
-  assertEquals(r.client.ready, false, "the 75th is not: " + r.logs.join(" | "));
+  assertEquals(r.client.ready, false, "the 60th is not: " + r.logs.join(" | "));
   assert(
     r.logs.some((line) => line.includes("no traffic for " + CLIENT_IDLE_MS + "ms")),
     "the line names the number it used: " + r.logs.join(" | "),
   );
   assertStringIncludes(r.client.status().why ?? "", "quiet", "and the page is told, in words");
   assert(r.phases.includes("waiting"), "the status stream moved off ready: " + r.phases.join(", "));
-  // AND IT IS NOT THE WIRE'S NUMBER. `IDLE_TIMEOUT_MS` is what the machine's own dial-out runs on, and this is
-  // the assertion that fails when someone aligns the two - which is a decision, and now a visible one.
+  // AND IT IS NOT THE WIRE'S NUMBER, IT IS THE WIRE'S GRID ONE BEAT EARLIER. `IDLE_TIMEOUT_MS` is what the
+  // machine's own dial-out runs on (three beats); this end is one page, so it stops at two. Both are now whole
+  // numbers of `HEARTBEAT_MS`, which is the whole of finding R7: it was 2.5 and nothing recorded why.
   assertEquals(IDLE_TIMEOUT_MS, 90_000, "the wire's own idle timeout");
   assertEquals(
     HEARTBEAT_MS,
@@ -157,7 +162,7 @@ Deno.test("client: the phone's link gives up on the relay at ITS OWN 75s, not at
   );
 });
 
-Deno.test("client: the number belongs to the END, so the wire's own 90s survives the 75th second", async () => {
+Deno.test("client: the number belongs to the END, so the wire's own 90s survives the 60th second", async () => {
   // THE SAME LINK WITH THE MACHINE'S NUMBER HANDED TO IT. Nothing else changes, which is what makes the two
   // numbers a choice at the seam rather than a property of the protocol: this page is more patient when it is
   // told to be, and the test above is the only thing that says which of the two the page actually gets.
@@ -166,7 +171,7 @@ Deno.test("client: the number belongs to the END, so the wire's own 90s survives
   r.pipe.open();
   r.device.attach();
   r.quiet(CLIENT_IDLE_MS);
-  assertEquals(r.client.ready, true, "75 seconds is nothing at 90: " + r.logs.join(" | "));
+  assertEquals(r.client.ready, true, "60 seconds is nothing at 90: " + r.logs.join(" | "));
   r.quiet(IDLE_TIMEOUT_MS - CLIENT_IDLE_MS);
   assertEquals(r.client.ready, false, "and the 90th second is the one it gives up on");
   assert(
