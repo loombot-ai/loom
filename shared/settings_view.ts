@@ -18,6 +18,13 @@
 // THE COMMENTS BELOW ARE SERVED TO NOBODY: `withoutComments` strips HTML comments from markup as it is
 // built (`tools/page_build.ts`), on both paths - loomd's skeleton, and the relay view this build inserts.
 
+// THE MARK IS THE SHARED DRAWING AND NOT A COPY OF IT (2026-10-28): the sheet's header paints the one glyph
+// this repository owns, from `shared/brand_icon.ts` - the same module the head's `ICON_LINKS`, the top row's
+// control mark and the welcome heading come from. `navMark()` is the form the TOP ROW paints (`menuMark()` is
+// that same string inside the list control's `aria-hidden` wrapper), and it keeps `currentColor`, so the mark
+// is the colour of the element it sits in - which is what makes it legible in both schemes.
+import { navMark } from "./brand_icon.ts";
+
 export const MODEL_SECTION = `<section id="settingsmodels">
 <h2>model</h2>
 <!-- THE EMPTY STATE, FIRST AND PLAIN: the one thing a person with nothing configured needs to read. The
@@ -342,6 +349,42 @@ export function viewState(open: boolean): string {
 }
 
 /**
+ * THE SHEET'S OWN HEADER: the mark, the name, and the one way out (card t20261028-223848-8416).
+ *
+ * WHY IT EXISTS. The sheet is a `viewscrim` - `position:fixed; inset:0` - so it covers `#top`, and on a phone
+ * the page became ANONYMOUS while it was open: no mark, and the only exit a `close` in a row that named
+ * nothing. Xiaohu, 2026-10-28: "when I press settings, should the navigation bar and the loom icon not be
+ * covered? but if they are not, the apps are still there - should the settings window rebuild a navigation
+ * bar with the icon?" THE TWO HALVES OF THAT ANSWER DIFFER, and this element is the first:
+ *
+ *   IDENTITY STAYS. Which app this is, and how to leave it, is the whole of what a full-screen view owes a
+ *   person. So the sheet carries its OWN header - the mark, the name, and the close - rather than borrowing
+ *   the page's top row, which is behind the scrim and stays there. ONE WRITER PER ELEMENT, the rule the file
+ *   viewer's header follows: this header owns the mark, the title and `#viewclose`, and nothing else in the
+ *   document paints any of the three.
+ *
+ *   THE APP STRIP DOES NOT COME BACK. Apps are the SESSION surface's: a strip floating over a modal could
+ *   swap the frame underneath it, and it scrolls on the same axis the sheet does. So no strip here, ever;
+ *   `#appmenu` and `#tabs` stay in `#top`, where the scrim correctly covers them.
+ *
+ * THE MARK IS `navMark()`, THE ONE DRAWING (`shared/brand_icon.ts`) - the same call the top row's list
+ * control makes through `menuMark()`, and the welcome heading makes directly - so there is no second copy of
+ * the glyph to keep in step. IT IS INLINE MARKUP AND NOT AN `<img>`: an SVG fetched as an IMAGE resolves
+ * `currentColor` against nothing and draws the file's own fallback, which is the measured bug `brand_icon.ts`
+ * records at its head (the mark drawn #141414 on a dark strip, zero light pixels). Inlined, the stroke
+ * resolves against this header's `color`, so ONE drawing is the dark ink and the light ink it has to be -
+ * `tests/settings_header_test.ts` holds it to being inline, to `currentColor`, and to both schemes.
+ *
+ * `aria-hidden`, because a label already says what it is: the title beside it reads "settings", and the SVG
+ * would otherwise announce the draft's own name (the same reason `menuMark()` wraps it).
+ */
+export const VIEW_HEADER = `<header id="viewhead" class="viewhead">
+<span class="viewmark" aria-hidden="true">${navMark()}</span>
+<span class="viewname">settings</span>
+<button id="viewclose" class="btn" type="button">close</button>
+</header>`;
+
+/**
  * THE CARD, with the sections a HOME can act on. `machine` is the machine's own document - the one loomd
  * serves - and it carries the daemon's pair and the device list as well as the model. The edge's document
  * asks for the model alone, because revoking a device is the machine's act and this client holds no
@@ -356,12 +399,12 @@ export function viewState(open: boolean): string {
  * .shut IS THE CLOSED STATE and not the `hidden` attribute, for the reason .modelscrim states: these rules
  * are `display:flex`, which outranks the user agent's own `[hidden]` one.
  *
- * THE CLOSE CONTROL IS IN THE TITLE ROW, AND THAT IS A MEASUREMENT RATHER THAN A STYLE (2026-10-23): it used to
+ * THE CLOSE CONTROL IS IN THE HEADER, AND THAT IS A MEASUREMENT RATHER THAN A STYLE (2026-10-23): it used to
  * be the last thing in the card, which was right while the card held one section - and on the machine, where it
  * holds the model, the daemon pair and the devices, it was a full screen of scrolling away from a phone with no
- * Escape key. The title row is where a person looks for the way out of a screen, and `.viewtitle` is a flex row
- * with the button at its end (`web_panel_css.ts`). It is HERE and not only in the script because a phone has no
- * Escape, which is the same argument the rename dialog and the provider form make in their own words.
+ * Escape key. The top of a screen is where a person looks for the way out, so `VIEW_HEADER` is the card's first
+ * row and the button is at its end (`web_panel_css.ts`). It is HERE and not only in the script because a phone
+ * has no Escape, which is the same argument the rename dialog and the provider form make in their own words.
  *
  * IT IS THE LAST THING BEFORE THE SCRIPT ON BOTH PATHS, so document order paints it over the panel and the
  * scrim - neither page sets a z-index anywhere and `tests/web_test.ts` pins that zero.
@@ -369,7 +412,7 @@ export function viewState(open: boolean): string {
 export function settingsView(o: { machine?: boolean } = {}): string {
   return `<div id="settingsview" class="viewscrim${VIEW_STATE_SLOT}">
 <div class="viewcard" role="dialog" aria-modal="true" aria-label="settings">
-<div class="viewtitle">settings<button id="viewclose" class="btn" type="button">close</button></div>
+${VIEW_HEADER}
 ${MODEL_SECTION}
 ${CONSENT_SECTION}
 ${o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION + "\n" + NOTIFICATIONS_SECTION : ""}</div>

@@ -232,12 +232,25 @@ export const PANEL_CSS = `
   width:min(92vw,34rem); max-height:min(88vh,44rem); overflow:auto; padding:var(--sp-3); border-radius:8px;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
   box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:var(--fs-ui) }
-/* THE TITLE ROW CARRIES THE WAY OUT (shared/settings_view.ts, settingsView): a flex row, so the sheet's close
-   control sits at the far end of the same line as its name instead of at the bottom of three sections.
+/* THE SHEET'S OWN HEADER (shared/settings_view.ts, VIEW_HEADER; card t20261028-223848-8416): the mark, the
+   name, and the one way out, in ONE element, because the sheet covers the page's top row and a phone would
+   otherwise be looking at an anonymous screen. It is the card's FIRST ROW and it is IN THE FLOW - not
+   pinned, not overlaying - so it cannot sit on top of the first control below it, and the card stays the one
+   thing that scrolls. Nothing here sets a z-index: neither page sets one anywhere (tests/web_test.ts pins
+   the zero), and an in-flow first row needs none.
+   THE MARK IS SIZED HERE, not in the drawing: the SVG carries width/height 128 as its authored size, and the
+   sizes this page spends are RULES' work - 16px in the top row (web_shell_css.ts #menu svg), 1.15em in the
+   welcome heading. 20px is the icon button's own glyph size, which is the family this header belongs to.
+   AND ITS COLOUR IS THE HEADER'S: the glyph keeps stroke=currentColor (brand_icon.ts), so var(--fg) here is
+   what makes one drawing legible in both schemes - the measured alternative, an SVG loaded as an image,
+   resolves currentColor to its own fallback and is invisible on a dark page.
    NO BACKTICKS ABOVE OR BELOW: this comment is inside the sheet's own template literal, where one would end
    the string and make everything after it unparseable. */
-.viewtitle { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--dim);
-  display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2) }
+.viewhead { display:flex; align-items:center; gap:var(--sp-2); flex:none; color:var(--fg);
+  font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase }
+.viewhead .viewmark { display:flex; flex:none; color:var(--fg) }
+.viewhead .viewmark svg { display:block; width:20px; height:20px }
+.viewhead .viewname { flex:1; min-width:0; color:var(--dim) }
 .modelcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
   min-width:18rem; max-width:min(90vw,30rem); padding:var(--sp-3); border-radius:8px;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
