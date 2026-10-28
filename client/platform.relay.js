@@ -183,17 +183,19 @@ export function renewalGuard(readLease) {
  *
  * MEASURED 2026-10-18, ON THIS CARD, AND THE BOUND IS THAT MEASUREMENT: an earlier page retried a refused dial
  * every 30s FOREVER, said nothing, and left a person looking at a page that would never load. So the retry is
- * bounded in three numbers, every attempt is counted where a person can read it (`globalThis.__dial`), and the
+ * bounded in TWO numbers, every attempt is counted where a person can read it (`globalThis.__dial`), and the
  * end of the budget is the sentence rather than silence.
  *
- * HOW THE THREE NUMBERS SPEND ABOUT SIX SECONDS: a fresh dial at once (0s), then one 1.5s later, then one 3.0s
- * after that (4.5s) - and the last is given the same 1.5s to be admitted before the page concludes (6.0s).
+ * TWO NUMBERS AND NOT THREE (2026-10-28, finding R8 of `docs/relay-review-2026-10-28.md`). There used to be a
+ * third, `REDIAL_PATIENCE_MS`, spelled 1500 six lines below `REDIAL_FIRST_GAP_MS` and documented as "the same
+ * 1.5s, hence six seconds" - so the code asserted a relationship it also duplicated, and the "six seconds" was
+ * prose a reviewer had to re-add. It was separated when the last dial's patience was thought to be a different
+ * question from the gap between dials; that paragraph is now the record that it is not. ONE NUMBER, and the
+ * window it buys is DERIVED (`REDIAL_WINDOW_MS` below) rather than asserted.
  */
 export const REDIAL_ATTEMPTS = 3;
-/** The wait before the second attempt. Each attempt after it doubles the wait before the next. */
+/** The gap before the second attempt, doubling for each attempt after it - AND the last dial's patience. */
 export const REDIAL_FIRST_GAP_MS = 1500;
-/** How long the LAST dial is given to be admitted before the sentence: the same 1.5s, hence six seconds. */
-export const REDIAL_PATIENCE_MS = 1500;
 
 /**
  * THE NEXT STEP AFTER `made` REDIALS, AS DATA - so the bound lives in one place rather than in a counter three
@@ -207,13 +209,31 @@ export const REDIAL_PATIENCE_MS = 1500;
 export function redialStep(made) {
   const attempt = Number(made) + 1;
   if (!(attempt >= 1 && attempt <= REDIAL_ATTEMPTS)) {
-    return { dial: false, waitMs: REDIAL_PATIENCE_MS };
+    return { dial: false, waitMs: REDIAL_FIRST_GAP_MS };
   }
   return {
     dial: true,
     waitMs: attempt === 1 ? 0 : REDIAL_FIRST_GAP_MS * Math.pow(2, attempt - 2),
   };
 }
+
+/**
+ * WHAT ONE WHOLE WINDOW COSTS A PERSON, DERIVED FROM `redialStep` AND NOT WRITTEN DOWN BESIDE IT (finding R8).
+ *
+ * It is the fold the window itself performs: every step's wait until the budget says `dial: false`, plus that
+ * last wait, which is the time the final dial is given to be admitted. So the "six seconds" the doc block above
+ * argues and `tests/client_redial_test.ts` pins are ONE number computed from the two the budget is made of,
+ * and moving either moves this with it - the drift R8 was about is not available.
+ */
+export const REDIAL_WINDOW_MS = (function () {
+  let spent = 0;
+  for (let made = 0; made <= REDIAL_ATTEMPTS; made += 1) {
+    const step = redialStep(made);
+    spent += step.waitMs;
+    if (!step.dial) return spent;
+  }
+  return spent;
+})();
 
 /**
  * THE BOUNDED REDIAL, AS A THING A TEST CAN DRIVE: the page's own acts are handed in, so what "three attempts,

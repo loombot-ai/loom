@@ -92,7 +92,7 @@ Deno.test("the fire decision never refuses a dial that made it, and never re-say
 Deno.test("the deadline outlasts the redial window, so the two clocks never fight over a dial", async () => {
   const p = await PAGE_PROMISE;
   assertEquals(
-    p.HANDSHAKE_DEADLINE_MS > p.REDIAL_PATIENCE_MS,
+    p.HANDSHAKE_DEADLINE_MS > p.REDIAL_WINDOW_MS,
     true,
     "a dial inside a redial window is concluded by the window, not by this deadline",
   );

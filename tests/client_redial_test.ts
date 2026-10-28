@@ -60,7 +60,7 @@ type Renewal =
 interface Page {
   REDIAL_ATTEMPTS: number;
   REDIAL_FIRST_GAP_MS: number;
-  REDIAL_PATIENCE_MS: number;
+  REDIAL_WINDOW_MS: number;
   redialStep(made: number): RedialStep;
   boundedRedial(acts: RedialActs): RedialWindow;
   renewalAnswer(answer: unknown): "again" | "redial" | "refusal";
@@ -185,14 +185,17 @@ Deno.test("client: the redial bound is a count rather than a clock - three attem
   );
   assertEquals(
     client.redialStep(3),
-    { dial: false, waitMs: client.REDIAL_PATIENCE_MS },
+    { dial: false, waitMs: client.REDIAL_FIRST_GAP_MS },
     "a fourth dial is not on offer; the wait is what the third is given before the sentence",
   );
   assertEquals(client.REDIAL_ATTEMPTS, 3);
+  // MUTANT: A SECOND NUMBER FOR ONE QUESTION. REDIAL_PATIENCE_MS was 1500 beside a 1500 six lines above, and
+  // the "six seconds" was prose a reviewer had to re-add. The window below is FOLDED FROM redialStep, so the
+  // two numbers the budget is made of are the only two it can be made of, and the third wait IS the first gap.
   assertEquals(
-    client.REDIAL_FIRST_GAP_MS + client.REDIAL_FIRST_GAP_MS * 2 + client.REDIAL_PATIENCE_MS,
+    client.REDIAL_WINDOW_MS,
     6000,
-    "the window is about six seconds, and this is the arithmetic rather than a promise",
+    "the window is six seconds, derived from the gap rather than asserted beside it",
   );
   // MUTANT: A RETRY THAT NEVER ENDS. There is no input that asks for another dial - not a large count, not a
   // negative one, not a value that is not a count at all, and not infinity.
