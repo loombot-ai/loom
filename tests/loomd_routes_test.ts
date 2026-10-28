@@ -13,6 +13,7 @@ import { join } from "@std/path";
 import { existsSync } from "@std/fs";
 import { readIndex, Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
+import { SEND_IDS_REMEMBERED } from "../loomd/routes.ts";
 import { appendSession, loadSession } from "../loom/sessions.ts";
 import { snapshotReply } from "../loom/shown.ts";
 import { AUTH, authedSocket, opened, sessionCookie } from "./authed.ts";
@@ -2030,6 +2031,246 @@ Deno.test("a send to a session that cannot be opened comes BACK to the tab, neve
     await gone;
   } finally {
     release();
+    sock?.close();
+    await s.stop();
+    await fx.cleanup();
+  }
+});
+
+// **A REPEATED SEND ID IS A REPEAT: ANSWERED AGAIN, DELIVERED ONCE** (2026-10-28, card t20261028-195314-b561;
+// finding R1 in `docs/relay-review-2026-10-28.md`).
+//
+// XIAOHU'S REPORT, 2026-10-28: “no answer from the machine -- your message is still in the box, and Enter
+// sends it again, 然后消息会重复”. The page re-sends a message under the SAME id after its 4 s timeout
+// (`retryTheSend`, client/conversation.js:2207) and loomd read that id only to echo it back, so the retry was
+// a SECOND message: two turns, two transcript entries, two bills. The page's half is correct and stays (card
+// t20261028-195314-f5bf revisits it); the machine's half is what this block pins.
+//
+// WHAT IS ASSERTED, one test each: an id delivered twice is ANSWERED twice and reaches the agent ONCE; a
+// different id is a different message; the record ENDS WITH THE SESSION, so an id handled by a stopped agent
+// is delivered again by the next one; a frame with NO id is delivered every time, exactly as before; and the
+// record is BOUNDED -- past `SEND_IDS_REMEMBERED` distinct ids the oldest is forgotten, not remembered for
+// ever, which is the bug a dedupe map introduces if nobody trims it.
+//
+// HOW “delivered once” IS MEASURED, and there is no sleep in it: a send reaches the agent when its line is
+// appended to `conversation.jsonl`, which `Session.send` does SYNCHRONOUSLY -- and the `sent` frame is only
+// written after that call returns. So by the time a second answer for an id has been READ by this test, a
+// delivery of that id would already be on disk, and the words are simply counted there (`loadSession`). One
+// test also sends a later, differently-id'd message, so the pipeline is visibly still moving when a repeat
+// is asserted to have delivered nothing.
+//
+// MUTANTS, each measured failing here (the counts are in the card's own report):
+//   - the dedupe branch deleted -> case 1: the second `sent` never arrives, and ONCE-ONLY is asked twice;
+//   - the repeat answered with nothing (no `sent`) -> case 1's second answer reds, and a page would wait
+//     out its 4 s timeout for an answer already given;
+//   - the repeat falling through to delivery -> case 1 and case 4's “still remembered” both red;
+//   - the ring's `shift()` removed (an unbounded map) -> case 4: the replayed id is still remembered, so it
+//     is deduped and never delivered;
+//   - the `rid &&` guard dropped (an empty id treated as an id) -> case 3 reds: every id-less frame carries
+//     the same empty string, so the second one would be swallowed;
+//   - the record keyed on a process-wide set of ids instead of the session -> case 2 reds: a re-opened
+//     session answers already-sent for an id it never saw.
+
+/** The `sent` frames this socket got for ONE request id -- the page's own correlation, read back. */
+function sentFor(frames: Record<string, unknown>[], id: string): Record<string, unknown>[] {
+  return frames.filter((f) => f.type === "sent" && f.id === id);
+}
+
+/** THE AGENT'S OWN RECORD of what was asked: how many user messages in this session say `text`. */
+function asked(dir: string, id: string, text: string): number {
+  return loadSession(convo(dir, id))
+    .filter((m) => m.role === "user" && String(m.content).includes(text)).length;
+}
+
+/**
+ * One send frame as the page writes it: the id the page made, and the words. `undefined` is the OLDER page
+ * that names no request at all -- case 3, and it has to keep working.
+ */
+function sendFrame(sock: WebSocket, id: string | undefined, text: string): void {
+  sock.send(JSON.stringify(id === undefined ? { type: "send", text } : { type: "send", id, text }));
+}
+
+Deno.test("send: one id sent twice is ANSWERED TWICE and reaches the agent ONCE", async () => {
+  const fx = await idFixture();
+  const reg = fx.fresh();
+  const s = await serverOver(reg, fx.home);
+  let sock: WebSocket | undefined;
+  try {
+    const id = String((await s.post("/apis/sessions", { text: "twice" })).json.id);
+    const t = await framedSocket(s.base, id, fx.home);
+    sock = t.sock;
+
+    // THE FIRST ATTEMPT: one Enter, one message.
+    sendFrame(t.sock, "retry-1", "ONCE-ONLY");
+    await until(
+      "the first answer",
+      () => sentFor(t.frames, "retry-1").length === 1,
+      () => JSON.stringify(t.frames),
+    );
+
+    // THE RETRY THE PAGE MAKES: the same words under the SAME id, because the first one timed out on a dead
+    // link. This is the frame that used to become a second message.
+    sendFrame(t.sock, "retry-1", "ONCE-ONLY");
+    await until(
+      "a SECOND answer for the same id -- the page is waiting on that id and on nothing else",
+      () => sentFor(t.frames, "retry-1").length === 2,
+      () => JSON.stringify(t.frames),
+    );
+    assertEquals(
+      sentFor(t.frames, "retry-1")[1],
+      { type: "sent", id: "retry-1", text: "ONCE-ONLY", uploads: [] },
+      "the repeat is answered as the first was: its id, and the words the page clears",
+    );
+
+    // A DIFFERENT ID AFTER THE REPEAT, so the queue is the witness: if the repeat had been delivered it would
+    // have been queued BEFORE this one, and would already be on disk by the time this turn is answered.
+    sendFrame(t.sock, "retry-2", "A-NEW-ID");
+    await until(
+      "the later message to be on disk",
+      () => asked(fx.home, id, "A-NEW-ID") === 1,
+      () => JSON.stringify(loadSession(convo(fx.home, id))),
+    );
+
+    assertEquals(
+      asked(fx.home, id, "ONCE-ONLY"),
+      1,
+      "one Enter, one message: the repeat delivered nothing, wrote nothing, and billed nothing",
+    );
+    assertEquals(
+      asked(fx.home, id, "A-NEW-ID"),
+      1,
+      "and a different id was delivered, as it always was",
+    );
+    assertEquals(
+      t.frames.filter((f) => f.type === "refused"),
+      [],
+      "nothing on this path was refused",
+    );
+  } finally {
+    sock?.close();
+    await s.stop();
+    await fx.cleanup();
+  }
+});
+
+Deno.test("send: an id is FORGOTTEN when its session is stopped and opened again", async () => {
+  const fx = await idFixture();
+  const reg = fx.fresh();
+  const s = await serverOver(reg, fx.home);
+  let sock: WebSocket | undefined;
+  try {
+    const id = String((await s.post("/apis/sessions", { text: "restart" })).json.id);
+    const t = await framedSocket(s.base, id, fx.home);
+    sock = t.sock;
+    sendFrame(t.sock, "across-a-stop", "BEFORE-THE-STOP");
+    await until(
+      "the first message to be answered",
+      () => asked(fx.home, id, "BEFORE-THE-STOP") === 1,
+      () => JSON.stringify(loadSession(convo(fx.home, id))),
+    );
+
+    // THE SESSION ENDS, and the next send opens a NEW agent over the same conversation. The record is keyed
+    // by that agent, so it ends with it: an id handled by an agent that is gone says NOTHING about this one,
+    // and answering already-sent here would be a message answered into the void -- a person's words lost.
+    await reg.close(id);
+    sendFrame(t.sock, "across-a-stop", "BEFORE-THE-STOP");
+    await until(
+      "the SAME id to be delivered by the agent that replaced it",
+      () => asked(fx.home, id, "BEFORE-THE-STOP") === 2,
+      () => JSON.stringify(loadSession(convo(fx.home, id))),
+    );
+  } finally {
+    sock?.close();
+    await s.stop();
+    await fx.cleanup();
+  }
+});
+
+Deno.test("send: a frame with NO id is delivered every time, exactly as before", async () => {
+  const fx = await idFixture();
+  const reg = fx.fresh();
+  const s = await serverOver(reg, fx.home);
+  let sock: WebSocket | undefined;
+  try {
+    const id = String((await s.post("/apis/sessions", { text: "no id" })).json.id);
+    const t = await framedSocket(s.base, id, fx.home);
+    sock = t.sock;
+    // AN OLDER PAGE: no request id at all. There is nothing to correlate and nothing to repeat, so these are
+    // two messages and both must be delivered -- a dedupe that read the empty string as an id would swallow
+    // the second one.
+    sendFrame(t.sock, undefined, "NO-ID-AT-ALL");
+    await until(
+      "the id-less message to be answered",
+      () => asked(fx.home, id, "NO-ID-AT-ALL") === 1,
+      () => JSON.stringify(loadSession(convo(fx.home, id))),
+    );
+    sendFrame(t.sock, undefined, "NO-ID-AT-ALL");
+    await until(
+      "the same words again to be ASKED again",
+      () => asked(fx.home, id, "NO-ID-AT-ALL") === 2,
+      () => JSON.stringify(loadSession(convo(fx.home, id))),
+    );
+    const answers = t.frames.filter((f) => f.type === "sent");
+    assertEquals(answers.length, 2, "both sends answered");
+    assert(
+      answers.every((f) => !("id" in f)),
+      "and neither answer carries an id: there was none to echo, and the page has none to match",
+    );
+  } finally {
+    sock?.close();
+    await s.stop();
+    await fx.cleanup();
+  }
+});
+
+Deno.test("send: the record keeps SEND_IDS_REMEMBERED ids and no more", async () => {
+  // ONE MESSAGE IS IN FLIGHT AT A TIME, so a ring of a handful is generous -- and a map that is never
+  // trimmed is the bug this card would otherwise introduce. Past the ring, an id is a NEW message again.
+  const fx = await idFixture();
+  const reg = fx.fresh();
+  const s = await serverOver(reg, fx.home);
+  let sock: WebSocket | undefined;
+  try {
+    const id = String((await s.post("/apis/sessions", { text: "ring" })).json.id);
+    const t = await framedSocket(s.base, id, fx.home);
+    sock = t.sock;
+    const ring = Array.from({ length: SEND_IDS_REMEMBERED }, (_, i) => "RING-" + i);
+    for (let i = 0; i < SEND_IDS_REMEMBERED; i++) sendFrame(t.sock, "ring-" + i, ring[i]);
+    await until(
+      "every message of the ring to reach the agent",
+      () => ring.every((text) => asked(fx.home, id, text) === 1),
+      () => JSON.stringify(loadSession(convo(fx.home, id))),
+    );
+    // ONE ID MORE THAN THE RING HOLDS, so the oldest falls off the back.
+    const newestId = "ring-" + SEND_IDS_REMEMBERED;
+    const newestText = "RING-" + SEND_IDS_REMEMBERED;
+    sendFrame(t.sock, newestId, newestText);
+    await until(
+      "the newest to be delivered",
+      () => asked(fx.home, id, newestText) === 1,
+      () => JSON.stringify(loadSession(convo(fx.home, id))),
+    );
+    // THE NEWEST IS STILL REMEMBERED: a full ring did not stop the dedupe.
+    sendFrame(t.sock, newestId, newestText);
+    await until(
+      "its repeat to be ANSWERED a second time",
+      () => sentFor(t.frames, newestId).length === 2,
+      () => JSON.stringify(t.frames),
+    );
+    assertEquals(
+      asked(fx.home, id, newestText),
+      1,
+      "the id still in the ring delivered nothing",
+    );
+    // AND THE OLDEST IS NOT: past the ring an id is a NEW message, delivered rather than answered into the
+    // void. This is the bound working -- an unbounded map would dedupe this one too, for ever.
+    sendFrame(t.sock, "ring-0", ring[0]);
+    await until(
+      "the oldest id to be delivered AGAIN, because it has been forgotten",
+      () => asked(fx.home, id, ring[0]) === 2,
+      () => JSON.stringify(loadSession(convo(fx.home, id))),
+    );
+  } finally {
     sock?.close();
     await s.stop();
     await fx.cleanup();

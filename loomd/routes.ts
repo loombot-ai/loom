@@ -560,6 +560,62 @@ export const CLIENT_EVENT_APP = "app";
  * merely slow to dial, which is the very thing this bound exists to make impossible.
  */
 export const APP_REAP_MS = 10_000;
+
+/**
+ * **A REPEATED SEND ID IS A REPEAT, NOT A SECOND MESSAGE** (2026-10-28, card t20261028-195314-b561; finding
+ * R1 in `docs/relay-review-2026-10-28.md`).
+ *
+ * THE ID HAS TWO JOBS IN ONE PROTOCOL, and this is the paragraph that stops the next reader deleting one
+ * half:
+ *
+ *   1. **THE PAGE'S CORRELATION** (2026-10-22, card t20261022-030129-84c5). `newSendId` makes it, both
+ *      answers carry it back, and `answersOurSend` refuses an answer whose id is not the one it made -- the
+ *      page holds its composer until that answer lands, so an echo that differs by a character leaves the
+ *      page waiting for ever. That is why it is echoed, and why it is read from the wire only to be bounded
+ *      (a client's own string, at most 64 characters) and sent back.
+ *   2. **THE MACHINE'S DEDUPE** (this card). Since the 4 s send timeout the page deliberately RE-SENDS the
+ *      same message under the SAME id when the link was dead (`client/conversation.js`, `retryTheSend`,
+ *      `armSendTimeout`): the same string on purpose, because a new id would be a new message to the
+ *      machine and a duplicate a person reads twice. Until this, `rid` was echoed and forgotten, so the
+ *      agent got the message twice -- two turns in the transcript, two bills for the same words.
+ *
+ * Both halves are the same string by necessity, so BOTH must survive: delete the echo and the page never
+ * clears its composer; delete the record below and a retried message arrives twice.
+ *
+ * BOUNDED, and per SESSION rather than per process:
+ *
+ *   - ONE message is in flight at a time (the page disables the composer between Enter and the answer), so
+ *     the distinct ids a retry can name is one. A handful is generous, and a map that is never trimmed is
+ *     the bug this would otherwise introduce.
+ *   - Keyed by the AGENT the id was delivered by, in a `WeakMap`, so the record ENDS WITH THE SESSION: a
+ *     session that is stopped and opened again is a new agent with an empty record, and it must never
+ *     answer already-sent for an id it never saw. `registry.open` hands back the SAME agent while the
+ *     session is running, which is what makes the case the report came from dedupe at all: the page
+ *     redialled, reconnected, and re-sent under the id it still held.
+ *
+ * A send with NO id is untouched by all of this -- no id, nothing to repeat, delivered exactly as before.
+ */
+export const SEND_IDS_REMEMBERED = 8;
+
+/** The ids already DELIVERED, per session object. Small, so the trim below is a `shift`, not a clock. */
+const sentIds = new WeakMap<object, string[]>();
+
+/** Has this session already had this id delivered? Read-only -- `rememberSend` is the only writer. */
+function alreadySent(session: object, rid: string): boolean {
+  return sentIds.get(session)?.includes(rid) === true;
+}
+
+/**
+ * Remember a delivery, AFTER it happened and never before: a send that was REFUSED (the image cap, a bad
+ * paste) did not reach the agent, so that id may still be tried again -- and must be.
+ */
+function rememberSend(session: object, rid: string): void {
+  const ids = sentIds.get(session) ?? [];
+  ids.push(rid);
+  if (ids.length > SEND_IDS_REMEMBERED) ids.shift();
+  sentIds.set(session, ids);
+}
+
 export function serveRegistry(
   registry: Registry,
   port: number,
@@ -2916,6 +2972,30 @@ export function serveRegistry(
             return;
           }
           if (isSend) {
+            // **A REPEATED ID IS THE SAME MESSAGE SENT AGAIN: ANSWER IT, DELIVER NOTHING** (2026-10-28, card
+            // t20261028-195314-b561; finding R1 in `docs/relay-review-2026-10-28.md`). The page re-sends under
+            // the id it already used when its send timed out on a link that was down (`retryTheSend`), and
+            // until now that id was echoed and forgotten -- so the person who pressed Enter ONCE got two
+            // turns, two transcript entries and two bills. Every `sent` below is what frees the composer, so a
+            // repeat answered with silence would be the page waiting out its 4 s timeout for nothing.
+            //
+            // ABOVE `pastedInput`, deliberately: a repeat must not re-decode images or touch the session's
+            // run directory, and NOTHING is pushed -- nothing changed, so no watching tab has anything to be
+            // told. `rid` is empty for a page that sends no id, and an empty id is never a repeat: no id, no
+            // dedupe, delivered exactly as it always was.
+            if (rid && alreadySent(session, rid)) {
+              socket.send(
+                JSON.stringify({
+                  type: "sent",
+                  id: rid,
+                  // The page re-sends the SAME text under the same id, so these are the fields the first
+                  // answer carried: what it clears from the composer and what it drops from the paste strip.
+                  text: msg.text,
+                  uploads: ids,
+                }),
+              );
+              return;
+            }
             // ONE path, pasted files or none: PASTED FILES ride the SAME message as the text, as blocks built
             // through `imageBlock`, and a send with no uploads is that path with no blocks. A refusal sends
             // NOTHING and goes back to this socket with the message, so the page can put it back in the
@@ -2929,6 +3009,10 @@ export function serveRegistry(
               refuse(e);
               return;
             }
+            // AND NOW THE ID IS REMEMBERED -- after the delivery, never before it: a send refused above (the
+            // image cap, a bad paste) did not reach the agent, so that id is not spent and may be tried again.
+            // Where it lives, and why it is per session rather than per process, is `SEND_IDS_REMEMBERED`.
+            if (rid) rememberSend(session, rid);
             // **THE MESSAGE REACHED THE AGENT, AND THIS IS THE ONLY FRAME THAT SAYS SO** (2026-10-21). The
             // page used to empty its composer when `wsSend` returned, which means only that the bytes reached
             // the socket -- and every `refuse` above happens AFTER that, so the words of a refused message
