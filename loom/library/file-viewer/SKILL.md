@@ -119,19 +119,38 @@ banner with `TextDoc.truncated` behind it. The page's pdf/image/truncated dispat
 check now, and the deleted gating is asserted as DELETED (a source scan in `tests/app_viewer_test.ts`, so
 putting it back is red rather than merely unnecessary).
 
-**THE DOWNLOAD ROUTE IS THE APP'S OWN, ON LOOPBACK, WITH A TOKEN.** `show` mints a token for the path it
-already decided to show and puts the URL in the frame; `GET http://127.0.0.1:<port>/d/<token>` opens THAT
-file (the same read the knowability check used to do) and answers it with
-`content-disposition: attachment`, `application/octet-stream` and its real length. The page never names a
-path here, exactly as with a save and a click: it names a token the server minted. ONE DOWNLOAD ON SHOW AT A
-TIME (`mintDownload` clears the map, `rendered`'s twin) — a page holding an older frame's URL gets a 404
-rather than a file from a view nobody is looking at.
+**THE DOWNLOAD'S BYTES COME OVER THE APP'S OWN CHANNEL, IN CHUNKS** (card t20261028-010039-c7a2). `show`
+mints a token for the path it already decided to show and puts it in the frame — `download {token, name,
+bytes, chunk}` — and the page asks its own `POST __event` with `{event: "download", data: {token, offset}}`,
+over and over, until the answer says `done`. It collects the base64 chunks into ONE Blob, makes a `blob:`
+URL and presses an `<a download>`. The page never names a path here, exactly as with a save and a click.
+ONE DOWNLOAD ON SHOW AT A TIME (`offer` replaces the one slot, `rendered`'s twin) — a page holding an older
+frame's token is refused with "press Download again" rather than handed a file from a view nobody is
+looking at.
+
+**AND IT IS `__event` BECAUSE THAT IS THE ONE ADDRESS A PHONE CAN REACH.** The route used to be a listener
+on `127.0.0.1:0` serving `GET /d/<token>`, and that URL is resolved by THE BROWSER'S machine: Xiaohu pressed
+Download on his phone through the relay on 2026-10-28 and NOTHING happened, because 127.0.0.1 there is the
+phone. The relay's worker carries `/d/<device>/a/<session>/app/<name>/...` (`relay/peer/sw_source.ts`
+`CARRIED_FRAME`), so the app's own data path is the carriage that works from anywhere — and the loopback
+listener is DELETED rather than kept beside it, because it served only the case the channel also serves.
+`CHUNK_BYTES` is 512 KiB for a measured reason: 699,052 base64 bytes is ONE device-tunnel frame
+(`MAX_PAYLOAD_BYTES` = 1 MiB) and ~4% of the relay's message cap (`MAX_MESSAGE_BYTES` = 16 MiB), while the
+app's own socket carried 32 MiB without complaint — so nothing in the chain is near its limit, and a
+several-MB file is a handful of answers instead of one frame nobody can watch fail.
+ONE PRESS IS SEVERAL AWAITS, and that is the one thing not measured here: the `<a download>` is pressed in an
+async continuation, not inside the gesture. Chrome does not care (measured, nine megabytes, panel sandbox);
+NO iOS was available to this repo's rigs, and Safari is the one that could. If Xiaohu's phone refuses it, the
+fallback is not another route — it is an anchor whose href is filled when the blob lands ("press again to
+save"), which keeps the carriage and changes only the moment of the press.
 
 **AND THE PANEL HAD TO BE ALLOWED TO SAVE ANYTHING.** MEASURED 2026-10-28 in headless Chrome against this
 rig: under `sandbox="allow-scripts allow-forms allow-same-origin"` a real `<a download>` press fired NO
 download event, for a same-origin and for a cross-origin attachment URL alike; with
 **`allow-downloads`** added, both fired. So `client/conversation.js` grants it (and says why), and the rig's
-harness carries the same string — a download cell in a looser sandbox would be evidence of nothing.
+harness carries the same string — a download cell in a looser sandbox would be evidence of nothing. The
+rig's cell saves NINE MEGABYTES through the real chunks and reads the file back off disk (`folder_check.ts`
+7h, 7h2): same sandbox flag, and what it gates is a blob save now.
 
 **THE CRUMB IS ONE RULE, AND "WHERE YOU ARE" IS DECIDED BY COMPARISON.** The chain is drawn for a FILE and
 for a LISTING now (the listing used to draw none, on the reasoning that its head already said where it was —
@@ -295,8 +314,9 @@ human answered "app 上的内容没有更新". `show` is idempotent and cheap; a
 
     viewer_mcp.ts          the server: registration, the `show` tool, the page's events, the save notice,
                            and the ONE place a frame's kind is decided (`readCurrent`)
-    download.ts            the download route: a loopback listener, the token map, the ATTACHMENT headers,
-                           and the frame fields a file that cannot be rendered carries (`view`)
+    download.ts            the download's BYTES: the token, the chunking (`CHUNK_BYTES`, `chunk()`), the one
+                           slot an offer replaces, and the frame fields a file that cannot be rendered
+                           carries (`view`). It listens on NOTHING — the page asks `__event`.
     files.ts               the workspace check, read-for-show (and whether it may be edited), the conflict
                            check, the atomic write, the +/- count, and the pictures a document names
                            (`inlineImages`). Pure of MCP and of sockets — it reads files, nothing else
@@ -334,8 +354,8 @@ loomd's origin (and its cookie), and a CDN does not work offline. **To bump it:*
                                                      dir, bytes, mtime) and `more`/`moreNote` past the cap.
                                                      `kind: "download"` with `downloadable: true` is a file this
                                                      viewer CANNOT RENDER: `note` is the sentence the page prints,
-                                                     `noEdit` the reason, `download {url, name, bytes}` the route
-                                                     its bytes are served at (see below).
+                                                     `noEdit` the reason, `download {token, name, bytes,
+                                                     chunk}` what the page asks the bytes with (see below).
                                                      EVERY kind carries `crumbs` — the chain from the app's root,
                                                      `{name, path}`, root first. A file's ends at the folder it
                                                      sits in; a LISTING's ends at ITSELF.
@@ -573,5 +593,6 @@ written beside the rig; the numbers above are from the 2026-10-21 run, one objec
 4b-4f press Back in a real browser (a listing → the file that was on show → the listings it came from, and
 a DISABLED Back at the end because the landing never pushes its own return), and 7e-7i press a download
 frame's Download row for real — `Browser.setDownloadBehavior` plus `Browser.downloadWillBegin`, which is
-the only evidence that a press SAVED rather than drew. Its harness carries LOOMD'S sandbox string
-including `allow-downloads`, for the reason the section "Back, the download, and the crumb" states.
+the only evidence that a press SAVED rather than drew, and then the nine megabytes in Chrome's download
+folder are read back and compared (7h2). Its harness carries LOOMD'S sandbox string including
+`allow-downloads`, for the reason the section "Back, the download, and the crumb" states.

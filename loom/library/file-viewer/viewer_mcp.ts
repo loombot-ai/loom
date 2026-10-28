@@ -41,8 +41,9 @@
  *   ATOMIC      temp file in the same directory, the original's mode, then rename (`files.ts` saveAtomic).
  *   NOT RENDERED  BINARY, or past the 2 MiB cap: NOT a refusal, and not a truncation either — `show`
  *               ALWAYS answers a frame, and a file this viewer cannot put on the page answers the
- *               DOWNLOAD frame (`downloadable: true`, the sentence, and a route that serves its BYTES as
- *               an attachment — card t20261028-002834-882a). NOT UTF-8 is still shown, decoded lossily,
+ *               DOWNLOAD frame (`downloadable: true`, the sentence, and a token the page asks for the
+ *               BYTES with, in chunks, over this same channel — cards t20261028-002834-882a and
+ *               t20261028-010039-c7a2). NOT UTF-8 is still shown, decoded lossily,
  *               and NOT editable, saying why.
  *   UNSAVED     THE PAGE'S OWN (2026-10-27, card t20261027-025619-fb7e / card 1325): the page keeps the
  *               human's text, its own `dirty` flag and its own localStorage draft, says a change is
@@ -96,7 +97,7 @@
  */
 
 import { renderDoc } from "./render.ts";
-import { DOWNLOAD_SENTENCE, downloadRoute } from "./download.ts";
+import { type Download, DOWNLOAD_SENTENCE, downloadRoute } from "./download.ts";
 import {
   Conflict,
   inlineImages,
@@ -250,9 +251,10 @@ interface Current {
   /**
    * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER (card t20261028-002834-882a): the ONE thing on the
    * frame that the old gating branches were — a `downloadable: true` frame carries this and nothing to
-   * draw, so the page offers the URL instead of pretending to render. Absent on every other kind.
+   * draw, so the page ASKS FOR THE BYTES instead of pretending to render. Absent on every other kind.
+   * A TOKEN and a size, never a URL and never a path (`download.ts`).
    */
-  download?: { url: string; name: string; bytes: number };
+  download?: Download;
   /** Where the agent asked for the caret; kept so a reload of the frame lands there too. */
   line: number | null;
   /**
@@ -290,9 +292,10 @@ let current: Current = EMPTY;
 /** The bytes of a PDF or an image on show: one entry, replaced on every show. */
 let urlAsset: Record<string, Asset> = {};
 /**
- * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER, on loopback — `download.ts` for the whole of it: the
- * token, the headers, and the one-at-a-time rule. Started here because the app IS the server that owns
- * them, and stopped in `shutdown`.
+ * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER — `download.ts` for the whole of it: the token, the chunks,
+ * and the one-at-a-time rule. It listens on NOTHING (card t20261028-010039-c7a2): the page asks for the
+ * bytes over this app's own channel, which is the one carriage a relayed page can reach, so there is no
+ * port held open and nothing to stop in `shutdown`.
  */
 const download = downloadRoute({ log: (line) => logLine(line) });
 /**
@@ -545,8 +548,8 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
     // arriving, a reload, a retitle) and rendering is not what a frame does.
     ...(rendered ? { html: rendered.html } : {}),
     // **A FILE THAT CANNOT BE RENDERED IS A FRAME LIKE ANY OTHER** (card t20261028-002834-882a): the
-    // sentence, and the URL the same read is served at as an attachment. This is the whole of what the
-    // page needs to offer a Download instead of a refusal.
+    // sentence, and the TOKEN the same read can be asked for the bytes of (`download.ts`). This is the
+    // whole of what the page needs to offer a Download instead of a refusal.
     // **EVERY FILE OFFERS THE DOWNLOAD** (2026-10-27): a rendered PDF or markdown is still worth saving,
     // so the action is not a consolation prize for the undisplayable — it is on every file frame. The
     // sentence stays the download frame's own (a file that cannot be rendered says so).
@@ -1041,11 +1044,30 @@ async function onFrame(text: string): Promise<void> {
     });
     return;
   }
+  if (name === "download") {
+    // **THE PAGE ASKS FOR THE BYTES, AND THIS IS THE ONLY WAY IT CAN GET THEM** (card
+    // t20261028-010039-c7a2). A frame cannot carry a file, and a URL on 127.0.0.1 is the BROWSER's machine
+    // — on a phone reached through the relay that is the phone, which is why pressing Download there did
+    // nothing at all. So the page asks HERE, one chunk at a time, and the answer rides back on the request
+    // that asked it: the same carriage as every other event this app answers, nothing for loomd to learn,
+    // and no listener to keep alive (`download.ts`).
+    const token = typeof data.token === "string" ? data.token : "";
+    const offset = typeof data.offset === "number" ? data.offset : Number(data.offset ?? 0);
+    try {
+      ch.toBrowsers("bytes", { ...(await download.chunk(token, offset)) });
+    } catch (e) {
+      // THE HUMAN PRESSED DOWNLOAD, so the refusal is the one written for them (`files.ts`
+      // `Refused.human`): "press Download again" is a sentence somebody can act on, and "the app did not
+      // answer" is not.
+      ch.toBrowsers("error", { id, reason: refusalText(e, "human"), from: "download" });
+    }
+    return;
+  }
   logLine("unknown event:", name);
   ch.toBrowsers("error", {
     id,
     reason: 'unknown event "' + name +
-      '"; this app answers ready, reload, save, open, open_path and close',
+      '"; this app answers ready, reload, save, open, open_path, download and close',
   });
 }
 
@@ -1070,7 +1092,7 @@ const TOOLS = [
       "said so: non-UTF-8 text, and anything this viewer cannot render at all — binary data, or a file",
       "past " + kib(MAX_FILE_BYTES) +
       " — which is answered with the DOWNLOAD view instead of a refusal: the",
-      "human is told it cannot be displayed and gets a Download that serves its bytes. Nothing is",
+      "human is told it cannot be displayed and gets a Download that saves the file's bytes. Nothing is",
       "refused but a path outside the workspace. A page's unsaved work never refuses this: the show",
       "lands, and a page holding a buffer keeps it, says a change is waiting, and shows it when the",
       "human is done.",
@@ -1314,9 +1336,6 @@ async function shutdown(reason: string): Promise<void> {
   if (ch.unmounting()) return;
   // A PENDING SAVE NOTICE is sent now rather than lost: the save happened whether or not we linger.
   for (const abs of [...bursts.keys()]) sendNotice(abs);
-  // THE DOWNLOAD ROUTE GOES WITH THE APP, like its registration: a listener nobody's agent is behind is
-  // a port held open by a process that is ending (the `Deno.exit` below would take it anyway).
-  await download.shutdown();
   await ch.unmount(reason);
   Deno.exit(0);
 }
