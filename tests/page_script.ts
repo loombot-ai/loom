@@ -44,6 +44,27 @@ export const PANEL_JS = withoutExports(
 );
 
 /**
+ * THE SESSION PAGE WITH ITS LINK QUESTION UNDER A TEST'S CONTROL (`tests/fixtures/platform_link_stub.js`).
+ *
+ * THE SAME SUBSTITUTION THE RELAY'S BUILD MAKES, and the same mechanic: esbuild's `onResolve` decides what
+ * `./platform.js` means before a byte is emitted (`tools/client_build.ts` `PLATFORM_SEAM`). What differs
+ * between the two homes and cannot be faked from outside the page is ONE question - "is the link dead" - so a
+ * test of the send retry (cards a642 / c1de) hands the page a platform whose answer it can move, and the page
+ * under it is the real `client/conversation.js`. The stub lives in `tests/fixtures/` and re-exports the real
+ * local platform for everything else, so nothing else about the page changes.
+ *
+ * A BUILD OF ITS OWN rather than an option on `runPage`: the substitution happens at bundle time, so the
+ * page that reaches a browser and the page this test runs differ in exactly the one module, and neither can
+ * silently pick up the other's bytes.
+ */
+export const SESSION_LINK_STUB_JS = await clientBundle({
+  entry: entry(ENTRIES.session),
+  devOnly: true,
+  minify: false,
+  alias: { "./platform.js": new URL("./fixtures/platform_link_stub.js", import.meta.url).pathname },
+});
+
+/**
  * THE SESSION PAGE'S MODULE SOURCES, concatenated, dependencies first: what the page's code IS, before a
  * bundler has printed it.
  *

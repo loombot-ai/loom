@@ -156,6 +156,17 @@ export class PeerClient implements PeerSocketEvents {
   private why: string | null = null;
   /** Resolvers waiting for the NEXT handshaken link. Re-armed on every drop, because the next link is new. */
   private readyWaiters: Array<() => void> = [];
+  /**
+   * HOW MANY TIMES THE RELAY HAS TALKED TO THIS END - the count a caller watches to see its own `ping`
+   * answered (card t20261028-042133-a642).
+   *
+   * THE RELAY'S CHANNEL CARRIES EXACTLY ONE KIND OF TEXT, and it is this conversation: the page's `ping` and
+   * the edge's `pong` (`loom-hq/apps/loom-relay` `object.ts` property 2 - the edge answers in its own
+   * runtime, so a pong says the RELAY is there, never anything about the machine). Nothing else is text, so a
+   * count of text messages IS a count of "the relay answered", and a caller compares it before and after its
+   * ping rather than racing a promise against its own timer.
+   */
+  private relaySaidCount = 0;
 
   constructor(opts: PeerClientOptions) {
     this.url = opts.url;
@@ -195,6 +206,29 @@ export class PeerClient implements PeerSocketEvents {
 
   get failures(): number {
     return this.reconnect.failures;
+  }
+
+  /** How many text messages the relay has sent this end. A `pong` is one; see `ping` below. */
+  get relaySaid(): number {
+    return this.relaySaidCount;
+  }
+
+  /**
+   * ONE LIVENESS PING, ASKED BY A PAGE THAT NEEDS THE ANSWER NOW (card t20261028-042133-a642).
+   *
+   * The wire already pings on a timer (`relay/protocol.ts` `HEARTBEAT_MS` 30s) and concludes death from
+   * silence (`IDLE_TIMEOUT_MS` 90s, three heartbeats) - which is right for an idle link nobody is waiting on
+   * and far too slow for a page that has just come back from a suspension. This sends the SAME text the
+   * heartbeat sends, at the moment a caller cannot wait for the timer: one message, and the caller's own
+   * deadline decides what no answer means (`client/platform.relay.js` `probeLink`).
+   *
+   * FALSE WHEN THERE IS NOTHING TO PING: no connection is an answer in itself, and a caller that pinged into
+   * one would wait out a deadline to be told what it already knew.
+   */
+  ping(): boolean {
+    if (this.conn === null) return false;
+    this.sendText("ping");
+    return true;
   }
 
   get delayMs(): number {
@@ -315,6 +349,10 @@ export class PeerClient implements PeerSocketEvents {
   message(data: Uint8Array | string): void {
     this.reconnect.received();
     if (typeof data === "string") {
+      // THE ONE THING THE RELAY SAYS IN TEXT, COUNTED BEFORE IT IS READ: `notice` parses and refuses
+      // notices it does not like, and a `pong` is not JSON at all - it is the edge's answer to a `ping`,
+      // and the count is what a page asks about (`relaySaid` above).
+      this.relaySaidCount += 1;
       this.notice(data);
       return;
     }

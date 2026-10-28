@@ -103,6 +103,40 @@ export function whenCarried() {}
 export function onSaid() {}
 
 /**
+ * IS THE LINK DEAD? THERE IS NO SECOND LINK ON THIS HOME, SO THE ANSWER IS NO (cards t20261028-042133-a642 /
+ * t20261028-032448-c1de).
+ *
+ * The question exists because the RELAY CLIENT has a relay socket UNDER its conversation socket, and that
+ * socket can be dead while the conversation socket says OPEN - which is the whole of both cards. On the
+ * machine's own page the conversation socket IS the link: a browser socket that dies fires its close, and
+ * `client/conversation.js` `onClose` already handles it (a frame still in `pending` is flushed by the next
+ * open, one that had left hands the composer back with the words in it). So the honest answer is "there is
+ * nothing under it to be dead", and a page that answered anything else here would re-send a message for a
+ * failure the socket has already reported.
+ */
+export function linkIsDead() {
+  return false;
+}
+
+/**
+ * ASK THE LINK WHETHER IT IS A LINK - AND THE ANSWER HERE IS YES, AT ONCE.
+ *
+ * This home's socket is the link, so there is nothing to ask: a page that was told "no answer" would send a
+ * second copy of a message the machine is about to take. The one caller (`conversation.js` `armSendTimeout`)
+ * only asks after `linkIsDead` said the link was not obviously gone, and "the link is a link" is the answer
+ * that leaves the message alone and gives it the rest of its wait.
+ */
+export function probeLink(then) {
+  then(true);
+}
+
+/**
+ * AND THERE IS NOTHING TO RE-DIAL HERE, for the reason `linkIsDead` gives: the socket is the link, and the
+ * socket's own reconnect is `onClose`'s. The name exists because the page is one file built twice.
+ */
+export function relinkNow() {}
+
+/**
  * NO ACCOUNT, AND THAT IS NOT A STUB: this is loomd's own page, served by the machine to itself, and the
  * account this line names belongs to the OTHER build (see `platform.relay.js`). The edge's document is the
  * one a stranger reads, and it is the one that has to say whose machine it is.

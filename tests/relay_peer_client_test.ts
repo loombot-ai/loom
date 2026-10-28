@@ -195,3 +195,35 @@ Deno.test("client: it is the RELAY's pong that keeps the phone alive, not anythi
     "and not one redial in it: " + r.logs.join(" | "),
   );
 });
+
+Deno.test("client: a page can ASK whether its link is a link, and count the relay's answer", async () => {
+  // THE PLUMBING CARD t20261028-042133-a642 NEEDS, at the layer that owns the wire. `LoomClient.ping` is the
+  // SAME text the heartbeat sends (`relay/peer.ts` `sendText("ping")`), asked on demand instead of on a
+  // timer, and `relaySaid` is how a caller sees the edge's answer. The relay answers in its own runtime
+  // (`loom-hq/apps/loom-relay/object.ts` property 2), so this count moves without the machine being involved
+  // at all - which is what makes a pong a statement about the LINK and about nothing else.
+  const r = await clientRig();
+  assertEquals(
+    r.client.ping(),
+    false,
+    "no link, nothing to ask: the answer is the caller's at once",
+  );
+  assertEquals(r.client.relaySaid, 0, "and nothing has been said");
+  r.client.connect();
+  r.pipe.open();
+  r.device.attach();
+  assertEquals(r.client.ping(), true, "a handshaken link can be asked");
+  assert(
+    r.pipe.fromPeer.includes("ping"),
+    "the ping is the wire's own text and it went out: " + JSON.stringify(r.pipe.fromPeer),
+  );
+  r.pipe.deliver("pong");
+  assertEquals(r.client.relaySaid, 1, "the relay's answer is counted, once");
+  assertEquals(r.client.ready, true, "and the link is not disturbed by being asked about");
+  // AND A SECOND QUESTION MOVES IT AGAIN: the count is cumulative, which is what lets a caller compare the
+  // value from before its ping with the value after - a pong from a moment ago cannot be mistaken for this
+  // one's answer.
+  assertEquals(r.client.ping(), true);
+  r.pipe.deliver("pong");
+  assertEquals(r.client.relaySaid, 2, "each answer counts once");
+});

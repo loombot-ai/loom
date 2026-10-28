@@ -1792,7 +1792,14 @@ function retry() {
 const pending = [];
 function wsSend(obj) {
   const frame = JSON.stringify(obj);
-  if (ws.readyState === WebSocket.OPEN) ws.send(frame);
+  // **A LINK THAT IS NOT A LINK IS HANDED NOTHING** (cards t20261028-042133-a642 / c1de). The socket can say
+  // OPEN while the relay link under it carries nothing -- the zombie of a suspended phone -- and a frame given
+  // to it is simply gone. So the ONE predicate is asked first (`platform.linkIsDead(false)`: the page's own
+  // facts, with no evidence of its own to add), and a frame that meets a dead link waits in `pending` for the
+  // next open, which is exactly what a frame written before the socket was up has always done. On the
+  // machine's own page the answer is always false (`client/platform.js` `linkIsDead`), because there the
+  // socket IS the link and its death arrives as a close.
+  if (!platform.linkIsDead(false) && ws.readyState === WebSocket.OPEN) ws.send(frame);
   else pending.push(frame);
   // THE STRING COMES BACK, for the one caller that then waits for an answer (send). Whether the frame had
   // left this page or was still in `pending` is the whole difference between "it goes out on the next open,
@@ -1986,6 +1993,10 @@ var lastSent = null;
  * `wire` is the exact string `wsSend` produced, because a socket that dies has to tell a frame it never
  * handed over -- still queued, it goes out on the next open and is still worth waiting for -- from one it
  * had, whose answer can never come (onClose).
+ *
+ * `retried` SAYS THE ONE RETRY HAS BEEN SPENT (card t20261028-032448-c1de). It rides on the send rather than
+ * in a module flag so that it cannot outlive the message it belongs to: the next send starts with it unset,
+ * and a clock that fires for an older id does nothing at all.
  */
 var sending = null;
 /**
@@ -1996,20 +2007,48 @@ var sending = null;
 var goingUp = false;
 
 /**
- * HOW LONG A SEND MAY GO UNACKNOWLEDGED BEFORE IT IS DECLARED FAILED, and it must never be absent again.
+ * HOW LONG A SEND WAITS FOR ITS ANSWER BEFORE THE PAGE ASKS WHAT IS WRONG (card t20261028-032448-c1de).
  *
  * The ack is a LOCAL act with no model time in it: loomd opens the session's agent if it is not running
  * (the one slow part -- a process spawn), hands it the message and answers on the same socket. Measured on
  * loopback, `send` out to `sent` back, in 10-30 ms; a page on the relay adds a round trip, a few hundred.
- * 15 s is far above the worst of that and still a wait a person will sit through before being told.
  *
- * WHAT IT EXISTS FOR, measured in the rig on 2026-10-22: a link that goes silent -- a suspended phone, a
- * tunnel peer that left without a close frame, a NAT that dropped the flow -- leaves the socket OPEN from
- * this page's side. `send()` succeeds, nothing ever comes back, and no close arrives to end the wait. With
- * no timeout, that composer was stuck for good: the next Enter said "still on its way" and every Enter
+ * IT USED TO BE 15000, AND THE NUMBER CAME DOWN BECAUSE THE WAIT IS NO LONGER THE ONLY THING THE PAGE CAN DO.
+ * Xiaohu asked the question on 2026-10-28 -- "15 秒超时？有没有更快的方法知道连接断了？" -- and the answer is
+ * that fifteen seconds is a ceiling for a BUSY MACHINE, not for a DEAD LINK: a dead link can be concluded from
+ * one question (the ping below, `LINK_PING_MS`), so what the first wait has to cover is a busy machine, and
+ * four seconds is a hundred times the measured round trip. When it runs out the page does not give up -- it
+ * asks (`armSendTimeout` below), and the retry that follows carries the rest.
+ *
+ * WHAT THE TIMEOUT STILL EXISTS FOR, measured in the rig on 2026-10-22: a link that goes silent -- a suspended
+ * phone, a tunnel peer that left without a close frame, a NAT that dropped the flow -- leaves the socket OPEN
+ * from this page's side. `send()` succeeds, nothing ever comes back, and no close arrives to end the wait.
+ * With no timeout, that composer was stuck for good: the next Enter said "still on its way" and every Enter
  * after it said the same thing, for as long as the page was open.
  */
-var SEND_TIMEOUT_MS = 15000;
+var SEND_TIMEOUT_MS = 4000;
+
+/**
+ * THE REST OF THE WAIT, GIVEN TO THE ANSWER THAT CAME BACK OR TO THE RETRY THAT WENT OUT (card c1de).
+ *
+ * 4000 + 11000 IS THE OLD CEILING, kept as a ceiling and spent differently: a link that is a link and a
+ * machine that is slow get the whole fifteen seconds they always had (nothing is re-sent to them, because a
+ * second copy of a message that is about to be taken is a duplicate a person reads twice), and a link that is
+ * DEAD gets four seconds and one repair instead of fifteen and a sentence telling the person to press Enter
+ * again in the window the page was already repairing.
+ */
+var SEND_RETRY_MS = 11000;
+
+/**
+ * THE UPLOAD PHASE'S OWN CEILING, and it keeps the number the send used to carry.
+ *
+ * The bytes are not the ack: a paste can legitimately take seconds to go up (an image over a phone
+ * connection), and nothing here can be concluded from a slow upload the way a dead link is concluded from a
+ * send nobody answered. So this one stays at 15000 and is deliberately NOT tied to `SEND_TIMEOUT_MS` - if it
+ * were, shortening the send's wait would have shortened the paste's, which is the one wait the card did not
+ * ask about.
+ */
+var UPLOAD_TIMEOUT_MS = 15000;
 
 /** A request id: unique to one send, made here rather than asked of anybody. */
 function newSendId() {
@@ -2079,21 +2118,110 @@ function setComposerBusy(b) {
 }
 
 /**
- * THE WAIT ENDS WHATEVER THE NETWORK DOES. A send not acknowledged within `SEND_TIMEOUT_MS` FAILS: the words
- * are still in the box, the composer is handed back, and the reason is said beside them.
+ * THE WAIT ENDS WHATEVER THE NETWORK DOES, AND IT ENDS DIFFERENTLY NOW (cards t20261028-032448-c1de and
+ * t20261028-042133-a642).
  *
- * It carries the send's OWN id and does nothing unless that id is still the one in flight, so a timer from
- * an earlier send cannot disturb a later message -- and that is why there is no `clearTimeout` to forget:
- * the guard IS the cancellation, and a callback that fires late is a no-op rather than a bug.
+ * WHAT IT DID BEFORE: at `SEND_TIMEOUT_MS` the page declared the send failed, said "no answer from the
+ * machine ... Enter sends it again", and handed the composer back. That was right about a socket that could
+ * never answer and WRONG about a link the client was already re-dialling - which is what Xiaohu hit twice in
+ * one night: every deploy replaces the Worker, every open WebSocket drops, and a message sent inside the
+ * re-dial window was answered with a sentence telling him to press Enter in the very window the page was
+ * repairing.
+ *
+ * WHAT IT DOES NOW, in the order the card asks for:
+ *
+ *   1. ASK THE ONE PREDICATE (`platform.linkIsDead` -> `client/platform.relay.js` `linkDead`), the same one
+ *      `resumeStep` asks. No link at all and nothing dialling: it is dead, and there is nothing to ask.
+ *   2. OTHERWISE ASK THE LINK ITSELF (`platform.probeLink`: one ping, four seconds). Two answers, two acts:
+ *        alive -> the machine is the slow one. NOTHING IS RE-SENT; the message keeps its place and is given
+ *          `SEND_RETRY_MS`, which is the rest of the ceiling it always had.
+ *        nothing -> the link is dead by the same predicate, with the evidence the page could not make itself.
+ *   3. A DEAD LINK IS REPAIRED AND THE SAME MESSAGE IS RE-SENT, ONCE (`retryTheSend` below).
+ *   4. THE SECOND WAIT RUNS OUT and only then is the person told, in the words that were already there.
+ *
+ * THE ID IS THE GUARD AND IT DOES NOT CHANGE. The retry goes out under the id the FIRST attempt used, so
+ * `answersOurSend` still has one question to answer: a late `sent` from the first attempt - the same message,
+ * taken after all - clears this page's state exactly once instead of twice, and a second Enter is still
+ * refused while it is in flight. That is also why a retry can never be mistaken for a new message: the
+ * composer, the draft and `lastSent` are untouched by it.
+ *
+ * IT CARRIES THE SEND'S OWN id AND NOTHING ELSE CANCELS IT: a callback that fires late does nothing unless its
+ * id is still the one in flight, so a stale clock cannot disturb a later message - which is why there is no
+ * `clearTimeout` to forget.
  */
-function armSendTimeout(id) {
+function armSendTimeout(id, second) {
   setTimeout(function () {
     if (!sending || sending.id !== id) return;
-    sending = null;
-    setComposerBusy(false);
-    saveDraft();
-    say("no answer from the machine -- your message is still in the box, and Enter sends it again");
-  }, SEND_TIMEOUT_MS);
+    if (second !== true) return sendTimedOut(id);
+    // THE SECOND WAIT IS THE LAST ONE. Whatever the retry did or did not manage, this is where a person is
+    // told - once - and where the composer comes back with the words still in it.
+    giveUpOnSend();
+  }, second === true ? SEND_RETRY_MS : SEND_TIMEOUT_MS);
+}
+
+/** The send is over, unsuccessfully, in the one sentence the page has always used. */
+function giveUpOnSend() {
+  sending = null;
+  setComposerBusy(false);
+  saveDraft();
+  say("no answer from the machine -- your message is still in the box, and Enter sends it again");
+}
+
+/**
+ * THE FIRST WAIT RAN OUT, SO THE PAGE ASKS WHAT IS WRONG - and the question is the ONE predicate plus, when
+ * the answer is not obvious, the one ping (`client/platform.relay.js` `probeLink`).
+ */
+function sendTimedOut(id) {
+  if (platform.linkIsDead(false)) return retryTheSend();
+  platform.probeLink(function (alive) {
+    // THE ANSWER MAY ARRIVE AFTER THE MESSAGE HAS BEEN TAKEN, or after a later Enter: the id is the guard,
+    // and it is the same one the timers use.
+    if (!sending || sending.id !== id) return;
+    if (alive === true) return waitAgain(id);
+    // THE SAME PREDICATE, now with the evidence the page could not make itself. A dial that started while
+    // the ping was out is "not dead" and its own deadline owns what happens next.
+    if (platform.linkIsDead(true)) return retryTheSend();
+    waitAgain(id);
+  });
+}
+
+/** The rest of the ceiling, given to a message that is still the one in flight. */
+function waitAgain(id) {
+  if (!sending || sending.id !== id) return;
+  armSendTimeout(id, true);
+}
+
+/**
+ * THE LINK IS DEAD: PUT IT BACK, AND HAND THE SAME MESSAGE TO THE SOCKET THAT COMES BACK - ONCE.
+ *
+ * THE FRAME'S OWN `wire` DECIDES WHETHER IT IS RE-SENT, and that is the same distinction `onClose` has always
+ * drawn: a frame still in `pending` never left this page, so `onOpen` will flush it and re-sending it would
+ * be the duplicate this whole path exists to avoid. A frame that HAD left cannot be answered by the socket it
+ * left, so it goes out again - under the SAME id, with the SAME words and the SAME chips, because the ack
+ * this page is waiting for is one ack.
+ *
+ * `platform.relinkNow()` IS THE RESUME PATH'S OWN REPAIR (`client/platform.relay.js` `repairTheLink`): it
+ * tears down the socket the dead link still holds and dials. The socket this page is on dies with it, which is
+ * `onClose`'s cue to re-open - and `onClose` keeps waiting for exactly this frame, because its `wire` is in
+ * `pending` by then. Nothing is said to the person at any point on this path.
+ */
+function retryTheSend() {
+  const held = sending;
+  // ONCE, AND THE SEND ITSELF REMEMBERS IT: `retried` rides on the message, so a second clock for the same id
+  // cannot repair twice. If it is already spent the rest of the ceiling is still owed - a page that returned
+  // from here without arming anything would wait for ever, which is the one thing this file never does.
+  if (!held) return;
+  if (held.retried === true) return waitAgain(held.id);
+  held.retried = true;
+  platform.relinkNow();
+  if (pending.indexOf(held.wire) < 0) {
+    // IT LEFT AND NOTHING CAME BACK: re-send it, in full, under the id it already has. `wsSend` queues it
+    // when the socket is not open yet (`pending`), which is where a frame goes while the link is repaired.
+    const frame = { type: "send", id: held.id, text: held.text };
+    if (held.uploads.length) frame.uploads = held.uploads;
+    held.wire = wsSend(frame);
+  }
+  armSendTimeout(held.id, true);
 }
 function uploadUrl(id) {
   // **A CHIP'S OWN BYTES ARE UNDER THE ROW THAT OWNS THEM, and on a picker that row is not this page**
@@ -2257,8 +2385,9 @@ async function uploadChips(list, to) {
 }
 
 /**
- * THE WAIT FOR THE UPLOADS, BOUNDED BY THE SAME CONSTANT AS THE WAIT FOR THE ANSWER, and for the reason
- * `SEND_TIMEOUT_MS` states at length: a link that goes silent has to hand the composer back. It bounds the
+ * THE WAIT FOR THE UPLOADS, BOUNDED BY `UPLOAD_TIMEOUT_MS` AND NOT BY THE SEND'S CONSTANT, for the reason
+ * that constant gives at length: a link that goes silent has to hand the composer back, but an upload that is
+ * merely SLOW has not gone silent, and shortening the send's wait must not shorten the paste's. It bounds the
  * WAIT and not the bytes -- the request that was given up on may still land, which is why an id already minted
  * is kept on its chip and the next press reuses it rather than staging the file a second time.
  */
@@ -2266,7 +2395,7 @@ function withDeadline(promise) {
   return new Promise(function (resolve, reject) {
     var timer = setTimeout(function () {
       reject(new Error("no answer from the machine while the files went up"));
-    }, SEND_TIMEOUT_MS);
+    }, UPLOAD_TIMEOUT_MS);
     promise.then(function (v) {
       clearTimeout(timer);
       resolve(v);

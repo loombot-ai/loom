@@ -1247,7 +1247,14 @@ Deno.test("web: a socket that dies frees a message whose frame had gone, not one
  * for as long as the page was open, saying "still on its way" each time.
  *
  * So a send not acknowledged in `SEND_TIMEOUT_MS` FAILS: visibly, with its words still in the box, and with
- * the composer handed back so the next Enter can send them again.
+ * the composer handed back so the next send can be pressed again.
+ *
+ * **IT IS TWO WAITS SINCE 2026-10-28** (card t20261028-032448-c1de), and this test says so: the first
+ * (`SEND_TIMEOUT_MS`, 4000) does not give up - it ASKS the link (`linkIsDead`, then `probeLink`) - and the
+ * second (`SEND_RETRY_MS`, 11000) is the one that ends in the sentence. On this home the answer to the
+ * question is always "the link is a link" (`client/platform.js`), so nothing is re-sent and nothing is
+ * re-dialled here; what this test pins is the SHAPE - one timer, then a second, then the sentence once, and
+ * never a second copy of the message.
  *
  * AND A TIMER FROM AN EARLIER SEND CANNOT DISTURB A LATER MESSAGE: the callback carries the id it was armed
  * for and does nothing unless that id is still the one in flight. That is why there is no `clearTimeout` —
@@ -1284,12 +1291,32 @@ Deno.test("web: a send the machine never answers fails visibly and gives the com
   );
   assertEquals(p.nodes.in.value, "no answer", "nor touch the words");
 
-  // THIS MESSAGE'S CLOCK FIRES: the wait ends, visibly.
+  // THIS MESSAGE'S FIRST CLOCK FIRES: the page ASKS about the link and says nothing yet (card c1de). The
+  // machine's silence has not been called a failure - that is what the second wait is for.
   timers[1]();
+  assertEquals(
+    p.nodes.in.disabled,
+    true,
+    "the composer stays with the message while the link is asked",
+  );
+  assertEquals(p.nodes.in.value, "no answer", "and the words stay where they are");
+  assertEquals(
+    p.nodes.composermsg.textContent,
+    "",
+    "nothing is said until the whole ceiling has been spent",
+  );
+  // AND ITS SECOND CLOCK, WHICH IS THE END OF THE CEILING, FIRES: the wait ends, visibly.
+  assertEquals(timers.length, 3, "the first wait armed the rest of it");
+  timers[2]();
   assertEquals(p.nodes.in.disabled, false, "the composer comes back");
   assertEquals(p.nodes.in.value, "no answer", "with the words still in it");
   assertStringIncludes(p.nodes.composermsg.textContent, "no answer from the machine");
   assertEquals(p.store.get("loom.draft.w"), "no answer", "and the draft is untouched");
+  assertEquals(
+    sends().length,
+    2,
+    "and nothing was sent twice: the link answered, the machine is slow",
+  );
 
   // AND THE NEXT ENTER SENDS THEM AGAIN.
   press(p.nodes, "Enter");
