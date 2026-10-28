@@ -376,4 +376,46 @@ function refused(status, reason) {
     },
   });
 }
+
+// ── THE PUSH, AND THE PRESS ON IT ────────────────────────────────────────────────────────────────────────
+//
+// THE HOSTED PUSH CARRIES NOTHING (card t20261025-042734-8733): the machine sends the relay a content-free
+// frame, the relay signs an EMPTY push with the service key, and this worker decides what a person sees.
+// WITHOUT THESE TWO HANDLERS THERE IS NO NOTIFICATION AT ALL - the last mile was never written, and a
+// notification the browser invents opens the site's root in a NEW TAB, which has no lease: that is the
+// 'no-credential' page Xiaohu hit on 2026-10-27.
+//
+// THE QUIET RULE, in its conservative form: a page of this origin that is VISIBLE is the person looking at
+// the app, and the app already shows the turn's end - so the worker stays silent. Everything else (no page,
+// a hidden tab, a home-screen app in the background) gets one notification, tagged so twenty turns are one
+// banner rather than twenty.
+self.addEventListener("push", function (event) {
+  event.waitUntil((async function () {
+    const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const page of pages) {
+      if (page.visibilityState === "visible") return; // the person is looking at it: nothing to say
+    }
+    await self.registration.showNotification("loom", {
+      body: "a turn finished",
+      tag: "loom",
+      renotify: true,
+      data: { at: Date.now() },
+    });
+  })());
+});
+
+// THE PRESS GOES TO THE PAGE THAT IS ALREADY OPEN, because that page is the one holding the lease. Opening a
+// fresh address is the case with no credential at all - and only when there is no page does this open one.
+self.addEventListener("notificationclick", function (event) {
+  event.notification.close();
+  event.waitUntil((async function () {
+    const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (pages.length > 0) {
+      const page = pages[0];
+      await page.focus();
+      return;
+    }
+    await self.clients.openWindow("/");
+  })());
+});
 `;
