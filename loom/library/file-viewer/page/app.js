@@ -955,6 +955,9 @@ function handle(action, data) {
     // it is a refresh trigger, not silence: ONE read (card t20261026-024522-fd4a). A link's refusal is
     // not staleness, and says only.
     say(d.reason || "error", "bad");
+    // A BACK THAT WAS REFUSED DID NOT LAND: the path it asked for is still what the next draw of that path
+    // would pop, so the flag goes with the refusal (`goBack`, `draw`).
+    returningTo = "";
     if (d.from === "open_path") return read();
     return;
   }
@@ -996,7 +999,8 @@ function handle(action, data) {
 //
 // **A DRAW ERASES EVERY KIND'S CHROME FIRST, THEN PAINTS ITS OWN** (card t20261027-025619-fb7e). The page
 // draws two kinds — a file and a folder — and each kind's chrome is invisible on the other kind's screen:
-// the facts row, the crumb, the editor, the listing box, the pdf/image, the hint, the truncation notice.
+// the facts row, the crumb, the editor, the listing box, the pdf/image, the hint, the notice band, and the
+// download view's sentence.
 // So there is ONE reset, at the top of every draw path (`draw` for all frames, `paintStale` for the
 // too-big-to-keep record), and no path can leave the previous kind's sentence under its own. The phone
 // that proved it: a kept FILE read resumed after a FOLDER show had landed, and the file's facts sat under
@@ -1033,35 +1037,52 @@ function clearCrumb() {
 }
 
 /**
- * THE CRUMB: the chain from the app's `--root` to the folder this file sits in, ROOT FIRST and named by
- * its basename, one clickable segment per folder — the frame's `crumbs`, which the server built. The page
- * splits no path and names no segment of its own; the FILE is never a segment (the title above is the
- * file, and a crumb repeating it was the doubled title Xiaohu photographed). A LISTING has no crumb: its
- * own head says where it is, and the ".." row is the way up.
+ * THE CRUMB, IN BOTH VIEWS, BY ONE RULE (cards t20261027-025619-fb7e and t20261028-002834-882a): the
+ * frame's `crumbs` — the chain the SERVER built, root first, folder names — is drawn; every segment that
+ * names somewhere else is a button; and THE SEGMENT WHOSE PATH IS THE THING ON SHOW IS INERT, because a
+ * control that navigates to where you already are is a dead control.
+ *
+ * That is one rule and not two because it is decided by COMPARISON rather than by "the last one": a
+ * listing's own folder is the last segment and it is what is on show, so it is inert; a file's chain ends
+ * at the folder it sits in, which is NOT where the person is (the file is, and the file's name is the
+ * title above, never a segment — the doubled title Xiaohu photographed), so every segment there opens its
+ * folder. The page splits no path and names no segment of its own; a click sends the path it was DRAWN
+ * with.
  */
-function drawCrumb(crumbs) {
+function drawCrumb(crumbs, here) {
   const box = el("crumb");
   box.textContent = "";
   if (!Array.isArray(crumbs) || crumbs.length === 0) {
     box.classList.remove("on");
     return;
   }
-  let first = true;
-  for (const c of crumbs) {
-    if (!first) {
+  crumbs.forEach((c, i) => {
+    if (i > 0) {
       const sep = document.createElement("span");
       sep.className = "sep";
       sep.textContent = "/";
       box.appendChild(sep);
     }
+    const name = String(c.name || "");
+    const path = String(c.path || "");
+    if (path && path === here) {
+      // WHERE YOU ARE: drawn like the rest of the chain and NOT a control — a <span> with the same colour
+      // and no pointer, so the chain still reads as one line and nothing invites a click that does nothing.
+      const now = document.createElement("span");
+      now.className = "here";
+      now.setAttribute("aria-current", "page");
+      now.textContent = name;
+      now.title = path;
+      box.appendChild(now);
+      return;
+    }
     const seg = document.createElement("button");
     seg.type = "button";
-    seg.textContent = String(c.name || "");
-    seg.setAttribute("data-path", String(c.path || ""));
-    seg.title = c.path ? "open " + c.path : String(c.name || "");
+    seg.textContent = name;
+    seg.setAttribute("data-path", path);
+    seg.title = path ? "open " + path : name;
     box.appendChild(seg);
-    first = false;
-  }
+  });
   box.classList.add("on");
 }
 
@@ -1144,6 +1165,19 @@ async function draw(d, kept = false) {
   // label the frame with a rev an answer that landed mid-draw carried.
   keptOnScreen = kept;
   const drewRev = lastRev;
+  // **THE PATH STACK, AND IT IS PATHS ONLY** (card t20261028-002834-882a): the frame always comes from the
+  // server, so all this page remembers is where it was — and Back is `open_path` with one of those, the
+  // same event a row and a crumb send. A move pushes where it came from; the SAME path drawn again (a
+  // save, a refresh, an agent showing one file twice) is not a move, `kept` is memory repainting a page it
+  // has just reloaded rather than a navigation, and an empty frame is nowhere to go back to. A frame whose
+  // path is the one a Back asked for POPS instead: the pop already happened, and a stack that pushed its
+  // own return would be a history with a forward button nobody asked for.
+  const was = cur ? String(cur.path || "") : "";
+  const here = String(d.path || "");
+  if (!kept && was && here && was !== here) {
+    if (returningTo === here) returningTo = "";
+    else past.push(was);
+  }
   if (!d || d.kind === "empty") {
     // NOTHING IS ON SHOW, and `resetPaint` has already taken every kind's chrome off the screen — the
     // listing, the crumb, the facts, the editor, the pdf and the hint. AND THE KEPT READ GOES WITH IT:
@@ -1165,9 +1199,10 @@ async function draw(d, kept = false) {
   // (index.html) is what keeps an empty span from taking a row. A file opened by a CLICK in the page
   // (by: page) says nothing either: the person clicked it, and what is on the screen is the answer.
   say(d.by === "link" ? "opened from a link" : "");
-  // TRUNCATION IS SAID OUT LOUD: the server wrote the sentence, and the page prints it verbatim.
-  notice.textContent = d.truncated ? "truncated: " + d.truncated.note : "";
-  notice.classList[d.truncated ? "add" : "remove"]("on");
+  // **THE CRUMB IS ONE RULE AND THIS IS THE ONE PLACE IT IS DRAWN** (card t20261028-002834-882a): a file,
+  // a folder and a file that cannot be rendered all carry the server's chain, and `drawCrumb` decides which
+  // segment is inert by comparing it with `d.path` — where this frame says the person is.
+  drawCrumb(d.crumbs, d.path);
   // about:blank rather than removing the attribute: dropping an <iframe>'s src does not navigate it, so
   // the old PDF would stay loaded behind a display:none element. BOTH views start from this clean slate.
   pdf.setAttribute("src", "about:blank");
@@ -1176,9 +1211,19 @@ async function draw(d, kept = false) {
   body.classList.remove("pdf");
   hint.classList.remove("on");
   if (d.kind === "listing") {
-    // THE FOLDER VIEW (card t20261026-023551-35ae): the entries where the file would be, and no breadcrumb
-    // — the listing IS the folder, and its ".." row is the way out.
+    // THE FOLDER VIEW (card t20261026-023551-35ae): the entries where the file would be. The crumb was
+    // drawn above with every other kind's (it used to be skipped here, and that was the two-views-two-rules
+    // this card ends) — the listing's own folder is its LAST segment, and `drawCrumb` makes that one inert.
     drawListing(d);
+    aimScroll();
+    keepRead(drewRev);
+    return;
+  }
+  if (d.downloadable === true) {
+    // **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): this branch is the whole of what
+    // used to be three — a refused PDF, a picture past the cap, a truncated text file. The sentence is the
+    // server's and is printed verbatim, and the menu's Download row is the control it names.
+    drawDownload(d);
     aimScroll();
     keepRead(drewRev);
     return;
@@ -1190,9 +1235,6 @@ async function draw(d, kept = false) {
   // t20261020-181818-5573).
   el("noedit").textContent = d.noEdit || "";
   body.classList.toggle("can-edit", d.editable === true);
-  // THE CRUMB: the chain from the app's root to the folder this file sits in, each segment a click to
-  // that folder's listing — the server's `crumbs`, and never a path this page worked out.
-  drawCrumb(d.crumbs);
   savedText = null;
   setMode("view");
   dirty = false;
@@ -1264,6 +1306,24 @@ function drawUrl(d) {
 }
 
 /**
+ * A FILE THAT CANNOT BE DISPLAYED (card t20261028-002834-882a): the server's sentence in `#notice` — the
+ * band a frame's own sentence about the file has always gone to, which the truncation banner used — the
+ * reason it cannot be rendered in the no-edit line, and NO reading area at all (`setMode` hides `#view`
+ * for a kind that is not a text file). The Download control the sentence names is the menu's row, and
+ * `paint` is what enables it (`cur.download`).
+ */
+function drawDownload(d) {
+  el("facts").textContent = factsOf("not shown", kib(d.bytes));
+  el("noedit").textContent = d.noEdit || "";
+  notice.textContent = d.note || "";
+  notice.classList.toggle("on", !!d.note);
+  savedText = null;
+  dirty = false;
+  setMode("view");
+  paint();
+}
+
+/**
  * VIEW or EDIT. What is on screen follows from the kind and the mode and nothing else: source is always
  * the editor; markdown is the rendering in view and the editor in edit.
  */
@@ -1327,6 +1387,9 @@ function paint() {
   el("refresh").disabled = !cur || (cur.kind !== "listing" && cur.editable !== true);
   el("edit").disabled = !cur || cur.editable !== true;
   el("close").disabled = false;
+  // AND THE TWO THE CARD ADDED (t20261028-002834-882a): Back needs a stack to pop and Download needs a
+  // frame that carries the bytes — one function, because a menu's whole state is one thing to say.
+  paintMenu();
 }
 
 /** `leave` is the Save BUTTON: when the write lands, go back to view mode. Cmd/Ctrl-S stays. */
@@ -1457,6 +1520,53 @@ function refreshFromDisk() {
   reloadFromDisk();
 }
 
+// ── BACK AND DOWNLOAD: the two rows this card added (card t20261028-002834-882a) ────────────────────
+//
+// BACK IS A PATH STACK AND NOTHING ELSE. A frame always comes from the server, so the only thing worth
+// remembering is where this page was: `past` holds paths, Back pops one and sends `open_path` — the same
+// event a listing row and a crumb segment send, and the same lookup on the other side, so a path this
+// viewer no longer remembers is refused there exactly like any other stale click. The stack LIVES WITH
+// THE DOCUMENT: a reload is a new visit (a new page, a new stack), and a frame a fresh page draws is not
+// somewhere it went. Empty stack, disabled row.
+// `past` is MUTATED (push/pop) and never reassigned, so it is a const BINDING holding a mutable array.
+const past = [];
+/** The path a Back asked for: the draw that lands there POPS instead of pushing (see `draw`). */
+let returningTo = "";
+
+function goBack() {
+  const was = past.pop();
+  if (!was) return;
+  returningTo = was;
+  send("open_path", { path: was });
+  say("going back…");
+  paintMenu();
+}
+
+/** THE MENU'S STATE, for the two rows that are not about a file being editable at all. */
+function paintMenu() {
+  el("back").disabled = past.length === 0;
+  el("download").disabled = !(cur && cur.downloadable === true && cur.download);
+}
+
+/**
+ * DOWNLOAD: the frame's URL, which is the app's OWN route serving that file's bytes with
+ * `content-disposition: attachment` (`viewer_mcp.ts`). It is a NAVIGATION and not a fetch — the answer is
+ * what makes the browser save the file rather than draw it, and it names it — so the page stays where it
+ * is and the person gets a download. An <a>, not `location.assign`: the anchor is the one form a sandboxed
+ * frame is allowed to download from, and it is what the probe measured.
+ */
+function downloadNow() {
+  const d = cur && cur.download;
+  if (!d || !d.url) return;
+  const a = document.createElement("a");
+  a.href = d.url;
+  a.setAttribute("download", String(d.name || ""));
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 // EVERY ITEM CLOSES THE MENU FIRST: the panel is over the page, and an action chosen from it must not
 // leave it hanging open behind the change it made. The `<details>` is the state, so this is the only line
 // of menu logic in the page.
@@ -1473,6 +1583,8 @@ el("crumb").addEventListener("click", (e) => {
   send("open_path", { path: seg.getAttribute("data-path") });
   say("opening " + seg.textContent + "…");
 });
+el("back").onclick = pick(() => goBack());
+el("download").onclick = pick(() => downloadNow());
 el("refresh").onclick = pick(() => refreshFromDisk());
 el("edit").onclick = pick(() => enterEdit());
 el("save").onclick = () => save(false, true);
@@ -1595,24 +1707,24 @@ function jumpTo(id) {
  * too: a press that moved less than a finger's width is a TAP (a scroll is not), and a tap handled here
  * marks itself so the synthesized click that follows does not run the action a second time.
  */
-var lastTapAt = 0;
+let lastTapAt = 0;
 function actOnRow(row) {
-  var path = row.getAttribute("data-path");
+  const path = row.getAttribute("data-path");
   if (!path) return false;
   send("open_path", { path });
   say("opening " + (row.getAttribute("data-name") || "") + "…");
   return true;
 }
-var downAt = null;
+let downAt = null;
 addEventListener("pointerdown", (e) => {
   downAt = { x: e.clientX, y: e.clientY, t: Date.now() };
 }, true);
 addEventListener("pointerup", (e) => {
-  var d = downAt;
+  const d = downAt;
   downAt = null;
   if (!d || !e.target || !e.target.closest) return;
   if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12) return; // a scroll, not a tap
-  var row = e.target.closest("li.row");
+  const row = e.target.closest("li.row");
   if (!row) return;
   if (actOnRow(row)) lastTapAt = Date.now();
 }, true);

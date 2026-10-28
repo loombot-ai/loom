@@ -46,6 +46,7 @@ import {
   saveAtomic,
   sha256,
   toBase64,
+  Undisplayable,
 } from "../loom/library/file-viewer/files.ts";
 import { markdownHtml } from "../loom/library/file-viewer/render.ts";
 import { VIEWER_MAX_APP_BYTES as MAX_APP_BYTES } from "../loom/library/file-viewer/viewer_mcp.ts";
@@ -76,7 +77,7 @@ Deno.test("viewer files: a text file reads as text, and the hash is SHA-256 of t
     await Deno.writeTextFile(d + "/a.ts", "const a = 1;\nconst b = 2;\n");
     const doc = await readForShow(d + "/a.ts");
     assertEquals(doc.text, "const a = 1;\nconst b = 2;\n");
-    assertEquals([doc.lines, doc.noEdit, doc.truncated], [2, "", null]);
+    assertEquals([doc.lines, doc.noEdit], [2, ""]);
     assertEquals(doc.hash, await sha256(await Deno.readFile(d + "/a.ts")));
     assertEquals(doc.hash.length, 64);
   } finally {
@@ -208,33 +209,29 @@ async function refusal(fn: () => Promise<unknown>): Promise<Refused> {
   throw new Error("no refusal was made");
 }
 
-Deno.test("viewer files: binary is refused; oversize and non-UTF-8 are shown but NOT editable", async () => {
+Deno.test("viewer files: binary and oversize are not renderable; non-UTF-8 is not editable", async () => {
   const d = await tmp();
   try {
+    // **`Undisplayable` IS NOT A `Refused`** (card t20261028-002834-882a): both of these are answered with
+    // the download frame by `show`, so what a refusal used to carry — a sentence for the agent and one for
+    // the person — is now one reason clause and a size, which is what that frame states.
     await Deno.writeFile(d + "/bin", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]));
-    await assertRejects(() => readForShow(d + "/bin"), Refused, "binary data (a NUL byte");
-    // Past the cap: the first lines, SAID, and no edit — saving a prefix would delete the rest.
+    const bin = await assertRejects(() => readForShow(d + "/bin"), Undisplayable);
+    assertStringIncludes(bin.reason, "not text: a NUL byte in the first 8.0 KiB");
+    assertEquals(bin.bytes, 7);
+    // PAST THE CAP IT IS NOT READ AT ALL, let alone truncated: the size, and the sentence the frame shows.
     await Deno.writeTextFile(d + "/big.txt", "123456789\n".repeat(11));
-    const big = await readForShow(d + "/big.txt", 100);
-    assertEquals([big.lines, big.text, big.hash], [10, "123456789\n".repeat(10), ""]);
-    assertStringIncludes(big.noEdit, "not editable: the file is 110 B and the cap is 100 B");
-    assertEquals([big.truncated?.lines, big.truncated?.bytes, big.truncated?.ofBytes], [
-      10,
-      100,
-      110,
-    ]);
-    assertStringIncludes(big.truncated!.note, "showing the first 10 lines");
-    // One line with no newline is cut INSIDE the line, and says so.
-    await Deno.writeTextFile(d + "/one.txt", "y".repeat(150));
-    const one = await readForShow(d + "/one.txt", 100);
-    assertEquals(one.text.length, 100);
-    assertStringIncludes(one.truncated!.note, "line 1 cut short");
+    const big = await assertRejects(() => readForShow(d + "/big.txt", 100), Undisplayable);
+    assertStringIncludes(big.reason, "too big to render: 110 B");
+    assertEquals(big.bytes, 110);
     await Deno.writeTextFile(d + "/exact.txt", "y".repeat(100));
     assertEquals((await readForShow(d + "/exact.txt", 100)).noEdit, ""); // the cap is inclusive
+    // NOT UTF-8 IS STILL SHOWN — there IS text to read — and it is the one kind that stays uneditable
+    // without being a download: saving it back would rewrite every byte that did not decode.
     await Deno.writeFile(d + "/latin1.txt", new Uint8Array([0x63, 0x61, 0x66, 0xe9]));
     const latin = await readForShow(d + "/latin1.txt");
     assertStringIncludes(latin.noEdit, "not valid UTF-8");
-    assertEquals([latin.hash, latin.truncated], ["", null]);
+    assertEquals(latin.hash, "");
     await Deno.writeTextFile(d + "/f.txt", "ok\n");
     const base = (await readForShow(d + "/f.txt")).hash;
     await assertRejects(
@@ -475,12 +472,19 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   // the rule, the one-key-per-session key, the measured size policy and its stale degradation, and the
   // comments that say why a failed read never empties the screen. The same prose-heavy-on-purpose file.
   //
-  // WHAT IT GUARDS IS UNCHANGED and is nowhere near: the bundle is 752,393 bytes, some 640 KiB above this
+  // 160 KiB, raised from 144 on 2026-10-28 by the Back/Download card (t20261028-002834-882a). MEASURED,
+  // without the bundle, against the tree it was branched from: 146,181 bytes (142.8 KiB: app.js 91,358 +
+  // index.html 28,761 + code.js 13,353 + the licence 12,709) against 153,019 (149.4 KiB: app.js 96,978 +
+  // index.html 29,979 + the rest) — the 6,838 bytes are the path stack and the prose that says why Back is
+  // one, the two menu rows, the download view, and the crumb's one rule. Note the HEAD it was measured
+  // against was 0.2 KiB UNDER the 144 line, so this cap was already spent.
+  //
+  // WHAT IT GUARDS IS UNCHANGED and is nowhere near: the bundle is 752,393 bytes, some 590 KiB above this
   // line, and a VENDORED BLOB inside the page a PDF is registered in is what it would catch. The raises are
-  // recorded because the number has now moved four times (64 KiB from 2026-10-09, 88 -> 100 on 2026-10-21,
-  // 100 -> 128 here, 128 -> 144 on 2026-10-25) and a cap nobody can move would only teach the next pass to
-  // delete its own comments.
-  assert(bundle > 500_000 && total - bundle < 144 * 1024, "page " + total + ", bundle " + bundle);
+  // recorded because the number has now moved five times (64 KiB from 2026-10-09, 88 -> 100 on 2026-10-21,
+  // 100 -> 128 here, 128 -> 144 on 2026-10-25, 144 -> 160 on 2026-10-28) and a cap nobody can move would
+  // only teach the next pass to delete its own comments.
+  assert(bundle > 500_000 && total - bundle < 160 * 1024, "page " + total + ", bundle " + bundle);
 
   const src = await Deno.readTextFile(LIB + "page/codemirror.js");
   assertStringIncludes(src.slice(0, 300), "sh loom/library/file-viewer/vendor/build.sh");
@@ -854,25 +858,46 @@ Deno.test("viewer server: a save goes ONLY to a path show() served editable — 
   });
 });
 
-Deno.test("viewer server: binary is refused to the agent; a file over the cap is shown NOT editable", async () => {
+/**
+ * **NOTHING IS REFUSED FOR WHAT IT CANNOT DISPLAY** (card t20261028-002834-882a). This test used to pin a
+ * binary file REFUSED and a file over the cap shown truncated; both are one answer now — the DOWNLOAD frame,
+ * whose `download.url` is the route this app serves the bytes at. The one refusal left on this path is a
+ * SAVE to a path the app did not serve for editing, which is about a write and not about rendering.
+ */
+Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and is never refused", async () => {
   await withViewer(async (r) => {
+    const page = await r.page();
     await Deno.writeFile(r.ws + "/lib.so", new Uint8Array([0x7f, 0x45, 0, 0]));
     const bin = await r.call({ path: "lib.so" });
-    assert(bin.isError);
-    assertStringIncludes(bin.text, "binary");
+    assert(!bin.isError, "a binary file is not a refusal any more: " + bin.text);
+    assertStringIncludes(bin.text, "file cannot be displayed. Click download to download.");
+    const b = await page.next("show");
+    assertEquals([b.kind, b.downloadable, b.editable], ["download", true, false]);
+    assertEquals(
+      [b.text, b.hash],
+      ["", ""],
+      "and no text at all: the bytes are the answer, not the page",
+    );
+    assertStringIncludes(String(b.noEdit), "not text");
+    assert(
+      /^http:\/\/127\.0\.0\.1:\d+\/d\/[0-9a-f]{32}$/.test(String(b.download.url)),
+      "the frame carries a TOKEN and never a path: " + JSON.stringify(b.download),
+    );
+    // AND A FILE OVER THE CAP IS THE SAME FRAME, with its size in the reason instead of a truncation banner.
     await Deno.writeTextFile(r.ws + "/big.log", "0123456789abcdef\n".repeat(140_000)); // 2.27 MiB
-    const page = await r.page();
+    // FROM HERE, or `next` finds the binary file's frame again: it is the frame the PAGE already has.
+    const at = page.got.length;
     const big = await r.call({ path: "big.log" });
     assert(!big.isError, big.text);
-    assertStringIncludes(big.text, "Not editable: the file is 2.27 MiB and the cap is 2.00 MiB");
-    assertStringIncludes(big.text, "TRUNCATED: showing the first");
-    const d = await page.next("show");
-    assertEquals([d.editable, d.hash], [false, ""]);
-    assert(d.text.length <= 2 * 1024 * 1024 && d.text.endsWith("\n"), String(d.text.length));
-    page.send("save", { id: "b", path: d.path, text: d.text, base: "" });
+    assertStringIncludes(big.text, "too big to render: 2.27 MiB");
+    const d = await page.next("show", (g) => g.bytes === 17 * 140_000, at);
+    assertEquals([d.kind, d.downloadable, d.bytes], ["download", true, 17 * 140_000]);
+    assertStringIncludes(String(d.noEdit), "too big to render");
+    // A DOWNLOAD FRAME IS NOT EDITABLE, so a save to it is the one refusal here — about a WRITE.
+    page.send("save", { id: "b", path: d.path, text: "x", base: "" });
     assertStringIncludes(
       (await page.next("save_refused", (g) => g.id === "b")).reason,
-      "is shown but not editable",
+      "and it saves only what the agent showed for editing",
     );
     assertEquals((await Deno.stat(r.ws + "/big.log")).size, 17 * 140_000);
   });
@@ -1873,7 +1898,6 @@ const TS = {
   lines: 1,
   editable: true,
   noEdit: "",
-  truncated: null,
   line: null,
   by: "agent",
 };

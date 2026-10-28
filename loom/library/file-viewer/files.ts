@@ -61,11 +61,29 @@ export class Conflict extends Refused {
 }
 
 /**
+ * A FILE THIS VIEWER CANNOT PUT ON THE PAGE — the one reason `show` still answers a FRAME (card
+ * t20261028-002834-882a). It is NOT a `Refused`: a refusal leaves the page showing whatever it showed
+ * before, and the whole point of the card is that a person who asked for a file gets a file — the bytes,
+ * by download — rather than a sentence about one. So the thrower says what it cannot render and the
+ * caller turns that into the download frame; nothing above it may turn it back into a refusal.
+ *
+ * `reason` reads as a clause and lands where the page's no-edit line is ("not text: ...", "too big to
+ * render: ..."), and `bytes` is the file's size on disk — the number the download frame states.
+ */
+export class Undisplayable extends Error {
+  constructor(readonly reason: string, readonly bytes: number) {
+    super(reason);
+  }
+}
+
+/**
  * THE SIZE CAP, on what is carried to the page and on what is saved. A text file travels over the app
  * socket, not in the registration, so it does not compete with the bundle for loomd's 16 MiB — the cap is
  * about editing: CodeMirror is comfortable well past this, a human editing a 2 MB file by hand is rare, and
- * a log or a minified bundle that size is not something to edit here. Past it the page shows the start of
- * the file, SAYS so, and offers no Edit.
+ * a log or a minified bundle that size is not something to edit here. Past it the file is NOT rendered at
+ * all: `Undisplayable`, which the page answers with the DOWNLOAD frame (card t20261028-002834-882a).
+ * Showing the start of it was a third thing to explain — rendered, downloadable, and "rendered but not
+ * really" — for a file nobody edits.
  */
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 /** How far into a file the NUL test looks — the same 8 KiB the file viewer and git use. */
@@ -164,7 +182,7 @@ const kib = (n: number): string =>
 /** A text file as the page gets it, and whether the human may edit it (and if not, why not). */
 export interface TextDoc {
   abs: string;
-  /** What the page shows: the whole file, or — for a file past the cap — its first lines. */
+  /** The whole file's text. Past the cap there is no TextDoc at all (`Undisplayable`). */
   text: string;
   /** SHA-256 of the BYTES on disk — the base a save must match. "" when the file is not editable. */
   hash: string;
@@ -174,32 +192,34 @@ export interface TextDoc {
   lines: number;
   /** "" when the human may edit it; otherwise the sentence the page and the agent are given. */
   noEdit: string;
-  truncated: null | {
-    lines: number;
-    ofLines: number | null;
-    bytes: number;
-    ofBytes: number;
-    note: string;
-  };
 }
 
 /**
  * READ A TEXT FILE FOR THE PAGE. One reader for view and edit, because the page shows the text it would
  * edit — so the rules that protect an edit decide here, once, whether there may BE one:
  *
- *   BINARY      a NUL in the first 8 KiB is REFUSED outright: not text, not shown, not edited.
- *   TOO BIG     past `max` the page shows the first lines that fit and SAYS so, and the file is NOT
- *               editable: saving a truncated buffer would delete the rest of the file.
+ *   TOO BIG     past `max` it is not read at all: `Undisplayable`, and the page offers its bytes instead.
+ *   BINARY      a NUL in the first 8 KiB is `Undisplayable` too: there is no text to render and no edit
+ *               to offer, and the bytes are what a person wants.
  *   NOT UTF-8   shown decoded lossily and NOT editable: saving it back would rewrite every byte that did
  *               not decode.
  */
 export async function readForShow(abs: string, max = MAX_FILE_BYTES): Promise<TextDoc> {
   const size = (await Deno.stat(abs)).size;
+  /** The file's size, as the one sentence the download frame carries — named for the cap it broke. */
+  const tooBig = (bytes: number): Undisplayable =>
+    new Undisplayable(
+      "too big to render: " + kib(bytes) + ", and this viewer renders at most " + kib(max) +
+        " of one file — download it to open it",
+      bytes,
+    );
+  // THE CAP RUNS BEFORE THE READ, so a 900 MiB log costs a stat and nothing else.
+  if (size > max) throw tooBig(size);
   const file = await Deno.open(abs, { read: true });
   let raw: Uint8Array;
   try {
-    // One byte past the cap tells a file of exactly `max` bytes from a bigger one without trusting stat.
-    const buf = new Uint8Array(Math.min(size, max) + 1);
+    // One byte past the file's SIZE catches one that grew between the stat and the read.
+    const buf = new Uint8Array(size + 1);
     let n = 0;
     while (n < buf.length) {
       const got = await file.read(buf.subarray(n));
@@ -210,71 +230,40 @@ export async function readForShow(abs: string, max = MAX_FILE_BYTES): Promise<Te
   } finally {
     file.close();
   }
+  // A FILE THAT GREW PAST THE CAP BETWEEN THE STAT AND THIS READ: the same answer, and no text at all.
+  if (raw.byteLength > max) throw tooBig(raw.byteLength);
   if (raw.subarray(0, BINARY_PROBE).includes(0)) {
-    throw new Refused(
-      "refused: " + abs +
-        " looks like binary data (a NUL byte in the first 8 KiB), and this viewer " +
-        "shows text, markdown, PDFs and images. If it really is text, copy it to a .txt name.",
-      "refused: " + abs +
-        " looks like binary data (a NUL byte in the first 8 KiB), and this viewer shows text, markdown, " +
-        "PDFs and pictures. Nothing was shown.",
+    throw new Undisplayable(
+      "not text: a NUL byte in the first " + kib(BINARY_PROBE) +
+        ", so there is nothing to render — download it to open it",
+      size,
     );
   }
-  const whole = raw.byteLength <= max;
-  if (whole) {
-    try {
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
-      return {
-        abs,
-        text,
-        hash: await sha256(raw),
-        bytes: raw.byteLength,
-        lines: lineCount(text),
-        noEdit: "",
-        truncated: null,
-      };
-    } catch {
-      const text = new TextDecoder().decode(raw);
-      return {
-        abs,
-        text,
-        hash: "",
-        bytes: raw.byteLength,
-        lines: lineCount(text),
-        noEdit:
-          "not editable: the file is not valid UTF-8, so saving it through a text buffer would " +
-          "rewrite every byte that did not decode.",
-        truncated: null,
-      };
-    }
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+    return {
+      abs,
+      text,
+      hash: await sha256(raw),
+      bytes: raw.byteLength,
+      lines: lineCount(text),
+      noEdit: "",
+    };
+  } catch {
+    // NOT UTF-8, AND STILL SHOWN: decoded lossily, and no Edit — saving it back would rewrite every byte
+    // that did not decode. NOT `Undisplayable`: there is text here to read.
+    const text = new TextDecoder().decode(raw);
+    return {
+      abs,
+      text,
+      hash: "",
+      bytes: raw.byteLength,
+      lines: lineCount(text),
+      noEdit:
+        "not editable: the file is not valid UTF-8, so saving it through a text buffer would " +
+        "rewrite every byte that did not decode.",
+    };
   }
-  // PAST THE CAP: a prefix, cut at its last newline — or inside the line, for a file that has none.
-  let text = new TextDecoder().decode(raw.subarray(0, max), { stream: true });
-  const nl = text.lastIndexOf("\n");
-  const lineCut = nl < 0;
-  if (!lineCut) text = text.slice(0, nl + 1);
-  const lines = lineCount(text) || 1;
-  const shown = new TextEncoder().encode(text).byteLength;
-  return {
-    abs,
-    text,
-    hash: "",
-    bytes: size,
-    lines,
-    noEdit: "not editable: the file is " + kib(size) + " and the cap is " + kib(max) +
-      ", so the page holds only its start — and saving that would delete the rest.",
-    truncated: {
-      lines,
-      ofLines: null,
-      bytes: shown,
-      ofBytes: size,
-      note: "showing the first " + lines + " lines" +
-        (lineCut ? ", line " + lines + " cut short" : "") +
-        " (" + kib(shown) + " of " + kib(size) +
-        ") — the rest of the file was never read. The rest is " +
-        "not in this page.",
-    },
-  };
 }
 
 export interface Saved {

@@ -26,8 +26,8 @@
  *   3. a SECOND show redraws the open page on the same socket — a RENAME, so the version stays — and
  *      nobody is woken
  *   4. a PDF arrives byte-identical, typed application/pdf, in a registration WITHOUT the bundle
- *   5. the refusals REFUSE, and the page still gets exactly what it got before
- *   6. a huge text file is TRUNCATED (and not editable), and the page is told by how much
+ *   5. what IS still a refusal refuses completely, and the page keeps exactly what it had
+ *   6. a file it cannot display answers a DOWNLOAD frame, and the route hands over its bytes
  *   7. the page's COLOURS are loomd's, linked from /theme.css, with no palette of its own
  *   8. the PDF element is an <iframe>, the panel says when it cannot render, and no CodeMirror loads
  *
@@ -131,8 +131,8 @@ const TINY_LINES = 6;
 
 /** Lines of `logs/big.txt`. 50k x ~55 B is ~2.7 MiB, past the 2 MiB a text file is carried (and edited) up to. */
 const BIG_LINES = 50_000;
-/** `<x>` times this is 3 MiB of one line: past the cap, with no newline to cut at. */
-const ONE_LINE_REPEAT = 1024 * 1024;
+/** 12 bytes with a NUL in them: a zip's magic, then nothing any text reader may decode. */
+const BLOB_ZIP = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00, 1, 2, 3, 4, 5, 6]);
 
 /**
  * ~290 bytes that start `%PDF-`, ending in three bytes no text pipeline carries by accident: a NUL, a
@@ -177,11 +177,9 @@ async function fixtures(dir: string, above: string): Promise<void> {
     big.push("line " + i + ": the quick brown fox jumps over the lazy dog");
   }
   await Deno.writeTextFile(join(dir, "logs", "big.txt"), big.join("\n") + "\n");
-  // ONE LINE of 3 MiB — a minified bundle, a one-line JSON dump. Truncating by LINES cannot shrink it.
-  await Deno.writeTextFile(
-    join(dir, "logs", "oneline.json"),
-    '{"k":"' + "<x>".repeat(ONE_LINE_REPEAT) + '"}',
-  );
+  // AN UNKNOWN KIND (claim 6): a name nothing renders, and bytes no text reader may decode — a NUL in the
+  // first 8 KiB is what `readForShow` refuses to call text, and the card's answer is the download frame.
+  await Deno.writeFile(join(dir, "logs", "blob.zip"), BLOB_ZIP);
   await Deno.writeTextFile(join(dir, "docs", LONG_NAME), "# a long name\n");
   // ABOVE the workspace: the one fixture that must NOT be showable, and the page never learns it exists.
   await Deno.writeTextFile(join(above, "outside.md"), "# not in the workspace\n");
@@ -228,13 +226,14 @@ interface Current {
   html?: string;
   editable: boolean;
   noEdit: string;
-  truncated: null | {
-    lines: number;
-    ofLines: number | null;
-    bytes: number;
-    ofBytes: number;
-    note: string;
-  };
+  /**
+   * **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): `show` always answers a frame, and
+   * this is the one that replaces the old refusals and the truncation banner. `note` is the sentence the
+   * page prints verbatim; `download.url` is the route its bytes are served at, as an attachment.
+   */
+  downloadable?: boolean;
+  note?: string;
+  download?: { url: string; name: string; bytes: number };
 }
 
 interface Rig {
@@ -469,7 +468,7 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
       );
       assertEquals(cur.text, HELLO_MD, "the SOURCE travels too: it is what Edit opens");
       assertEquals([cur.editable, cur.noEdit], [true, ""], "a text file is editable by default");
-      assertEquals(cur.truncated, null, "a 200-byte document is not truncated");
+      assertEquals(cur.downloadable, undefined, "a 200-byte document is RENDERED, not downloaded");
       const html = cur.html ?? "";
       // THE FILE ACTUALLY APPEARS, as markup and not as a fenced blob of source: a real h1, a real list,
       // a real table — and the fence as ESCAPED TEXT tagged with its language, for the page's CodeMirror
@@ -732,8 +731,9 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
       { final: "MOUNTED" },
       js(show("docs/hello.md")),
       { final: "SHOWN" },
-      // Both spellings of "outside", then the one file that cannot fit in a registration at all.
-      js(show(join(c.above, "outside.md"), "../outside.md", "huge.pdf")),
+      // Both spellings of "outside": the ONE thing `show` still refuses (card t20261028-002834-882a — a
+      // file it cannot render is a download frame now, not a refusal, and `huge.pdf` is claimed there).
+      js(show(join(c.above, "outside.md"), "../outside.md")),
       { final: "REFUSED" },
     ],
     async (r) => {
@@ -748,7 +748,7 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
       };
       assertEquals(before.version, 1, "the boot registration, renamed by one show of a text file");
 
-      r.session.send("now show the file just above the workspace, and then huge.pdf");
+      r.session.send("now show the file just above the workspace, and then above it again");
       await r.said("REFUSED");
       const said = r.results();
       // ── the WORDS, because a refusal an agent cannot act on is a dead end ──
@@ -761,14 +761,10 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
           r.tail(),
       );
       assertStringIncludes(said, "may only show files from the workspace");
-      // OVER BUDGET: the refusal names the file's size and the limit, which is what makes it actionable.
-      assertStringIncludes(said, "huge.pdf is " + 3 * 1024 * 1024 + " bytes");
-      assertStringIncludes(said, "this app can carry at most");
-      assertStringIncludes(said, "A PDF cannot be truncated");
       assertEquals(
         said.split("refused:").length - 1,
-        3,
-        "three attempts, three refusals: " + r.tail(),
+        2,
+        "two attempts, two refusals — and that is now the ONLY refusal `show` has: " + r.tail(),
       );
 
       // ── and NOTHING HALF-HAPPENED, which is the bug worth catching ──
@@ -795,84 +791,134 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
   );
 });
 
-// ── 6. TRUNCATION ─────────────────────────────────────────────────────────────────────────────────────
+// ── 6. A FILE THAT CANNOT BE DISPLAYED IS A DOWNLOAD ──────────────────────────────────────────────────
 
-Deno.test("app viewer: a text file too big to carry is TRUNCATED, and the page is told by how much", async () => {
+/**
+ * **THE CARD'S SIMPLIFICATION, FROM BOTH ENDS** (card t20261028-002834-882a): `show` ALWAYS answers a frame,
+ * so the three things that used to be decided here — a PDF past the app's registration budget, a text file
+ * past the 2 MiB cap (and its truncation banner with it), a picture past it — are ONE answer, and what a
+ * person gets is the BYTES. So this claim reads the FRAME (what the page draws) and then FETCHES the route
+ * the frame names (what the person gets), because the only proof a download is a download is
+ * `content-disposition: attachment` and the file's own bytes coming back.
+ *
+ * AND IT PINS THE DELETION, because the card asks for the gating to be DELETED rather than bypassed: a test
+ * that only read the new answer would pass just as happily with the old branches still in place.
+ *
+ * MUTANTS, both RUN and red at ./: `readCurrent` throwing the `Undisplayable` on instead of answering the
+ * download frame (the binary file then answers an `error` and this reads an empty frame), and the download
+ * route answering `text/plain` with no `content-disposition` (the header assertion fails, and a browser
+ * would draw the file instead of saving it).
+ */
+Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame, and the route hands over its bytes", async () => {
+  /** SHA-256 in hex, so the served bytes are compared to the file on disk without a second copy. */
+  const hex = async (bytes: Uint8Array): Promise<string> =>
+    [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>))]
+      .map((n) => n.toString(16).padStart(2, "0")).join("");
   await withRig(
     (c) => [
       js(mount(c.dir)),
       { final: "MOUNTED" },
       js(show("logs/big.txt")),
-      { final: "SHOWN" },
+      { final: "ONE" },
+      js(show("huge.pdf")),
+      { final: "TWO" },
+      js(show("logs/blob.zip", "docs/hello.md")),
+      { final: "THREE" },
     ],
     async (r) => {
       await r.said("MOUNTED");
-      r.session.send("show me logs/big.txt");
-      await r.said("SHOWN");
-      const cur = await r.current();
-      assertEquals(
-        cur.kind,
-        "code",
-        "plain text is still shown, numbered, as its own kind of source",
-      );
-      const t = cur.truncated;
-      assert(
-        t,
-        "a 2.7 MiB log is past the 2 MiB a text file is carried up to, so it MUST be truncated",
-      );
-      const size = (await Deno.stat(join(r.dir, "logs", "big.txt"))).size;
-      assertEquals(t.ofBytes, size, "of how many bytes: the file's real size");
-      assertEquals(
-        t.ofLines,
-        null,
-        "the rest was never read, so the page does not pretend to count it",
-      );
-      assert(
-        t.lines < BIG_LINES && t.lines > 1000,
-        "a truncation, not a refusal: " + JSON.stringify(t),
-      );
-      assert(
-        t.bytes <= 2 * 1024 * 1024 && t.bytes < t.ofBytes,
-        "and fewer bytes: " + JSON.stringify(t),
-      );
-      assertEquals(cur.lines, t.lines, "the descriptor counts what it shows");
-      // AND IT IS NOT EDITABLE: saving the first 2 MiB back would delete the rest of the file.
-      assertEquals(cur.editable, false);
-      assertStringIncludes(cur.noEdit, "not editable: the file is");
+      const sentence = "file cannot be displayed. Click download to download.";
 
-      // THE PAGE SAYS SO. The sentence is written by the SERVER, because only the server knows whether it
-      // read the whole file or a bounded prefix of it.
-      assertStringIncludes(t.note, "showing the first " + t.lines + " lines");
-      assertStringIncludes(t.note, "The rest is not in this page.");
-      // The AGENT is told too, in the result of its own call — otherwise it would report a file as shown.
-      assertStringIncludes(r.results(), "TRUNCATED: showing the first " + t.lines);
-
-      // The TEXT stops where the descriptor says it stops: whole lines, from the first.
-      assert(
-        cur.text.startsWith("line 1: the quick brown fox jumps over the lazy dog\n"),
-        cur.text.slice(0, 80),
+      // ── 1. A TEXT FILE PAST THE CAP: a frame with a sentence and a URL, and no text at all ──
+      r.session.send("show me the big log");
+      await r.said("ONE");
+      const big = await r.current();
+      assertEquals(
+        big.kind,
+        "download",
+        "the kind says what the page may draw: " + JSON.stringify(big).slice(0, 300),
+      );
+      assertEquals(big.downloadable, true);
+      assertEquals(
+        big.note,
+        sentence,
+        "the sentence is the server's, and the page prints it verbatim",
       );
       assertEquals(
-        cur.text.split("\n").length - 1,
-        t.lines,
-        "whole lines, each ending in its newline",
+        big.text,
+        "",
+        "and NO text: nothing of a 2.7 MiB file travels in a frame now",
       );
+      assertEquals(big.editable, false);
+      const bigPath = join(r.dir, "logs", "big.txt");
+      const bigSize = (await Deno.stat(bigPath)).size;
+      assertEquals(big.bytes, bigSize, "the frame states the file's real size");
+      assertStringIncludes(big.noEdit, "too big to render");
+      assertStringIncludes(big.noEdit, "2.00 MiB");
+      const url = big.download?.url ?? "";
       assert(
-        !cur.text.includes("line " + BIG_LINES + ":"),
-        "the last line of the file is NOT in the page, which is the thing being said out loud",
+        /^http:\/\/127\.0\.0\.1:\d+\/d\/[0-9a-f]{32}$/.test(url),
+        "a TOKEN, never a path: " + url,
       );
+      // THE AGENT IS TOLD THE SAME SENTENCE in its own answer — otherwise it reports the file as shown.
+      assertStringIncludes(r.results(), sentence);
 
-      // ── THE BANNER, with no browser to look at ──
-      // This is the one claim a socket cannot see, so it is asserted as the two halves that put the
-      // sentence on screen: the descriptor the page draws from carries it (above), and the SERVED page
-      // holds the element and the one line that prints it verbatim. If `app.js` ever stops printing it,
-      // this fails — which is the property worth pinning, since silence here would be a lie about the
-      // file's contents.
-      assertStringIncludes(
-        await (await r.asset("app.js")).text(),
-        'notice.textContent = d.truncated ? "truncated: " + d.truncated.note : "";',
+      // ── 2. THE ROUTE: the bytes, as an ATTACHMENT ──
+      const got = await fetch(url);
+      assertEquals(got.status, 200);
+      assertEquals(
+        got.headers.get("content-disposition"),
+        "attachment; filename=\"big.txt\"; filename*=UTF-8''big.txt",
+        "a SAVE and not a render, and the file's own name",
       );
-      assertStringIncludes(await (await r.asset("")).text(), 'id="notice"');
+      assertEquals(got.headers.get("content-type"), "application/octet-stream");
+      assertEquals(got.headers.get("content-length"), String(bigSize));
+      const served = new Uint8Array(await got.arrayBuffer());
+      assertEquals(served.byteLength, bigSize);
+      assertEquals(
+        await hex(served),
+        await hex(await Deno.readFile(bigPath)),
+        "byte for byte the file on disk",
+      );
+      // A TOKEN THIS APP NEVER MINTED IS NOT A PATH IT WILL READ.
+      const stray = await fetch(
+        url.replace(/\/d\/[0-9a-f]+$/, "/d/0123456789abcdef0123456789abcdef"),
+      );
+      assertEquals(stray.status, 404);
+      await stray.body?.cancel();
+
+      // ── 3. THE OLD PDF REFUSAL IS A FRAME TOO: past the registration budget, so past what can be drawn ──
+      r.session.send("now huge.pdf");
+      await r.said("TWO");
+      const pdf = await r.current();
+      assertEquals(pdf.display, "huge.pdf");
+      assertEquals([pdf.kind, pdf.downloadable, pdf.note], ["download", true, sentence]);
+      assertEquals(pdf.bytes, 3 * 1024 * 1024);
+      assertStringIncludes(pdf.noEdit, "too big to render");
+      const pdfGot = await fetch(pdf.download?.url ?? "");
+      assertEquals(pdfGot.status, 200);
+      assertEquals(
+        pdfGot.headers.get("content-disposition"),
+        "attachment; filename=\"huge.pdf\"; filename*=UTF-8''huge.pdf",
+      );
+      await pdfGot.body?.cancel();
+
+      // ── 4. AN UNKNOWN KIND: not text (a NUL in the first 8 KiB), and neither a PDF nor a picture ──
+      r.session.send("now the zip, then the markdown");
+      await r.said("THREE");
+      assert(!r.results().includes("SHOW-NO"), "the zip was NOT refused: " + r.results());
+      // THE MARKDOWN WAS SHOWN AFTER IT, so the zip is read out of the ANSWER it produced: every kind of
+      // file opens, and the one with no renderer says so and offers its bytes.
+      assertEquals((await r.current()).display, "docs/hello.md");
+      assertStringIncludes(r.results(), "download, 12 B");
+
+      // ── 5. THE DELETION, read out of the two files that carried the gating ──
+      const server = await Deno.readTextFile(join(LIB, "viewer_mcp.ts"));
+      assert(!server.includes("cannot be truncated"), "the PDF refusal is GONE, not bypassed");
+      assert(!server.includes("ofLines"), "and so is the truncation descriptor");
+      const page = await (await r.asset("app.js")).text();
+      assert(!page.includes("d.truncated"), "and the page no longer prints a truncation banner");
+      assertStringIncludes(page, 'notice.textContent = d.note || "";');
     },
   );
 });
@@ -900,44 +946,6 @@ Deno.test("app viewer: a text file too big to carry is TRUNCATED, and the page i
  * route sits above the cookie guard, so the same one line works for a page loomd frames and a page a human
  * opens from the URL show() returned. Both are asserted below — no cookie, and with one.
  */
-/**
- * A FILE THAT IS ONE HUGE LINE IS TRUNCATED TOO — the SKILL says a huge TEXT file is truncated, never
- * refused. The fit loop only dropped LINES and stopped at one, so a 3 MiB one-line JSON rendered to ~9 MiB
- * of HTML, went to loomd anyway, and came back as loomd's own size refusal: "could not show".
- */
-Deno.test("app viewer: a text file that is ONE huge line is truncated inside the line, not refused", async () => {
-  await withRig(
-    (
-      c,
-    ) => [js(mount(c.dir)), { final: "MOUNTED" }, js(show("logs/oneline.json")), {
-      final: "SHOWN",
-    }],
-    async (r) => {
-      await r.said("MOUNTED");
-      r.session.send("show me logs/oneline.json");
-      await r.said("SHOWN");
-      const said = r.results();
-      assert(
-        !said.includes("could not show"),
-        "refused instead of truncated: " +
-          said.slice(said.indexOf("could not show"), said.indexOf("could not show") + 300),
-      );
-      const cur = await r.current();
-      assertEquals(cur.display, "logs/oneline.json", "the file is on show: " + r.tail());
-      const t = cur.truncated;
-      assert(t, "3 MiB is past the 2 MiB a text file is carried up to, so it MUST be truncated");
-      assertEquals([t.lines, cur.editable], [1, false]);
-      assert(
-        t.bytes > 100_000 && t.bytes < t.ofBytes,
-        "a real prefix of the line: " + JSON.stringify(t),
-      );
-      assertStringIncludes(t.note, "cut");
-      assertStringIncludes(said, "TRUNCATED");
-      // The line's head, as TEXT: CodeMirror draws it as characters, so nothing of it is markup.
-      assert(cur.text.startsWith('{"k":"<x><x>'), cur.text.slice(0, 40));
-    },
-  );
-});
 Deno.test("app viewer: the page wears loomd's palette, published once and linked, never guessed", async () => {
   await withRig(
     (c) => [
@@ -1074,6 +1082,10 @@ interface FakeEl {
   /** The crumb's segments, and the headings a document's rendering carries. */
   children: FakeEl[];
   appendChild: (c: FakeEl) => void;
+  /** THE MENU'S OWN STATE: the page disables a row it cannot act on, and a test reads that (`#back`). */
+  disabled?: boolean;
+  /** What the page wired to a press (`#back`'s row): assigned, never added as a listener. */
+  onclick?: () => void;
   /** The listeners the page registered on this element (the crumb's delegated click). */
   listeners: Record<string, (e?: unknown) => void>;
   addEventListener: (name: string, fn: (e?: unknown) => void) => void;
@@ -1103,6 +1115,16 @@ function fakeEl(): FakeEl {
     listeners: {},
     addEventListener: (name: string, fn: (e?: unknown) => void) => void (el.listeners[name] = fn),
   };
+  // `textContent = ""` IS HOW THE CRUMB AND THE LISTING ARE CLEARED before they are rebuilt, and in a DOM
+  // that takes their children with it — so the fake does the same, or a redraw stacks two chains.
+  let text = "";
+  Object.defineProperty(el, "textContent", {
+    get: () => text,
+    set: (v: unknown) => {
+      text = String(v);
+      if (text === "") el.children.length = 0;
+    },
+  });
   return el;
 }
 
@@ -1116,7 +1138,23 @@ function fakeEl(): FakeEl {
  */
 async function runPage(
   src: string,
-  opts: { framed: boolean; href: string; cur: unknown },
+  opts: {
+    framed: boolean;
+    href: string;
+    cur: unknown;
+    /**
+     * WHAT THE NEXT `open_path` IS ANSWERED WITH — a frame, exactly as the app answers a click. Without it
+     * a click is answered `ack`, which is what the claims that only read the CHROME want; with it a test
+     * can walk the page (a crumb, then Back) and see what it draws.
+     */
+    answer?: (data: Record<string, unknown>) => unknown;
+    /**
+     * THE BROWSER STORAGE, for a test that needs TWO pages of the SAME browser: a reload is a new document
+     * with the same storage (`localStorage`), and that is the difference the kept read lives on and the
+     * Back stack must not (card t20261028-002834-882a). Omitted, the page gets a store that holds nothing.
+     */
+    store?: Map<string, string>;
+  },
 ): Promise<{
   el: (id: string) => FakeEl;
   body: FakeEl;
@@ -1143,6 +1181,9 @@ async function runPage(
     // a retry would land on the next line rather than after a second — and this rig's app always answers.
     hidden: false,
     addEventListener: () => {},
+    // THE CRUMB AND THE LISTING BUILD THEIR SEGMENTS AND ROWS with `createElement` — the fake has to make
+    // elements or a draw that carries a chain cannot run at all (card t20261028-002834-882a).
+    createElement: () => fakeEl(),
   };
   const asked: string[] = [];
   /**
@@ -1157,9 +1198,13 @@ async function runPage(
       event = String(JSON.parse(String(init && init.body)).event);
     } catch { /* the page builds the body; a malformed one is its own bug */ }
     asked.push(event);
+    const data = (JSON.parse(String(init && init.body)).data ?? {}) as Record<string, unknown>;
+    const answer = event === "open_path" && opts.answer ? opts.answer(data) : undefined;
     const frame = event === "ready"
       ? { action: "show", data: JSON.parse(JSON.stringify(opts.cur)) as unknown }
-      : { action: "ack", data: {} };
+      : answer === undefined
+      ? { action: "ack", data: {} }
+      : { action: "show", data: JSON.parse(JSON.stringify(answer)) as unknown };
     return Promise.resolve({
       ok: true,
       status: 200,
@@ -1209,10 +1254,25 @@ async function runPage(
     // THE PAGE KEEPS ITS LAST READ in `localStorage` now (card t20261025-061113-3784), and Deno HAS a
     // real one — a rig without a stub would read a record a previous test left in it and paint that
     // instead of the frame this test is about, and write this test's frame into the machine's store.
-    { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    opts.store
+      ? {
+        getItem: (k: string) => opts.store?.get(k) ?? null,
+        setItem: (k: string, v: string) => void opts.store?.set(k, v),
+        removeItem: (k: string) => void opts.store?.delete(k),
+      }
+      : { getItem: () => null, setItem: () => {}, removeItem: () => {} },
   );
   for (let i = 0; i < 20; i++) await Promise.resolve();
   return { el, body, imports: () => imports, asked };
+}
+
+/**
+ * LET THE PAGE FINISH WHAT A CLICK STARTED: `send` is fire-and-forget, and an answer runs `draw`, which
+ * awaits the CodeMirror stub. Promise turns, not milliseconds — nothing here is on a timer (the page's
+ * own retry ladder is stubbed immediate, and this rig's app always answers).
+ */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 60; i++) await Promise.resolve();
 }
 
 /** The descriptor the MCP registers for a PDF — claim 4 above asserts these exact fields off the wire. */
@@ -1379,7 +1439,7 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
       // t20261025-165029-f0bb), so the pin is on the page's SOURCE rather than on the served markup.
       assertStringIncludes(
         SESSION_SRC,
-        '"sandbox", "allow-scripts allow-forms allow-same-origin"',
+        '"sandbox", "allow-scripts allow-forms allow-same-origin allow-downloads"',
         "the app frame is sandboxed, which is WHY a plugin cannot load in it",
       );
       assert(
@@ -1526,6 +1586,152 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
     "justify-content: flex-start",
     "and the facts start under it, not at the right",
   );
+});
+
+// ── 9. THE CRUMB IS ONE RULE, AND BACK IS A PATH STACK ────────────────────────────────────────────────
+
+/**
+ * **THE CRUMB, IN BOTH VIEWS** (card t20261028-002834-882a): the chain the frame carries is DRAWN, for a
+ * file and for a listing, and the segment naming where the person already is is NOT a control. Where that
+ * is, is decided by COMPARISON — the segment whose path is the frame's own `path` — which is why one rule
+ * covers both views: a listing's own folder is its last segment, while a file's chain ends at the folder it
+ * sits in and none of it is where the file is (the file's name is the title above, never a segment).
+ *
+ * MUTANTS, all RUN and red at ./: every segment a button (the listing's last one then navigates), the draw
+ * that lands on a Back PUSHING the path it left (Back never empties), and the stack PERSISTED to
+ * localStorage so a reload comes back with one — which is what the page sharing one store with its reload
+ * is for. There is no comment-only mutant here: each of those is a behaviour, and each fails an assertion.
+ *
+ * **AND BACK**, which is a PATH STACK on this page and nothing else: a move pushes where it came from, Back
+ * pops it and sends `open_path`, and the draw that lands there must not push the path it left — a stack
+ * that pushed its own return would be a history with a forward button nobody asked for. The card's mutant
+ * for the reload half is a fact about where the stack LIVES: this page, not the visit.
+ */
+Deno.test("viewer page: the crumb is one rule in both views, and Back is a path stack", async () => {
+  const pageJs = await Deno.readTextFile(join(LIB, "page", "app.js"));
+  const ROOT = "/w";
+  const chain = (...names: string[]) => {
+    const out = [{ name: "loom", path: ROOT }];
+    let at = ROOT;
+    for (const n of names) {
+      at = at + "/" + n;
+      out.push({ name: n, path: at });
+    }
+    return out;
+  };
+  /** A SEGMENT AS DRAWN: its path when it is a control, `here:` when it is where the person is. */
+  const drawn = (box: FakeEl) =>
+    box.children.map((c) =>
+      // A SEPARATOR AND THE PLACE YOU ARE carry a className; a CONTROL carries the path it was drawn with
+      // — which is the whole of what this test needs to tell apart.
+      c.className === "sep"
+        ? "/"
+        : c.className === "here"
+        ? "here:" + c.textContent
+        : c.attrs["data-path"]
+    );
+  const file = {
+    kind: "code",
+    path: ROOT + "/docs/deep/a.ts",
+    display: "docs/deep/a.ts",
+    version: 1,
+    text: "let a = 1;\n",
+    hash: "h",
+    bytes: 11,
+    lines: 1,
+    editable: true,
+    noEdit: "",
+    line: null,
+    by: "agent",
+    crumbs: chain("docs", "deep"),
+  };
+  const listing = {
+    kind: "listing",
+    path: ROOT + "/docs",
+    display: "docs",
+    version: 1,
+    editable: false,
+    noEdit: "",
+    entries: [],
+    note: "",
+    crumbs: chain("docs"),
+  };
+  const HREF = "http://127.0.0.1:9/a/w1/app/viewer/";
+
+  // ── the FILE view: every folder in the chain is a click, because none of them is where the file is ──
+  const one = await runPage(pageJs, { framed: false, href: HREF, cur: file });
+  assertEquals(
+    drawn(one.el("crumb")),
+    [ROOT, "/", ROOT + "/docs", "/", ROOT + "/docs/deep"],
+    "three folders, three controls — a file's chain is all ancestors",
+  );
+  assert(one.el("crumb").classes.has("on"), "and it is on screen at all");
+  assertEquals(
+    one.el("back").disabled,
+    true,
+    "a page that has not moved has nothing to go back to",
+  );
+
+  // ── the LISTING view: the same chain, and its LAST segment is where the person is ──
+  const two = await runPage(pageJs, { framed: false, href: HREF, cur: listing });
+  assertEquals(
+    drawn(two.el("crumb")),
+    [ROOT, "/", "here:docs"],
+    "a listing draws the chain too, and its own folder is inert",
+  );
+  assert(two.el("crumb").classes.has("on"), "shown for a listing, which is the unification");
+  // AND A CLICK ON AN ANCESTOR IS THE ONE EVENT there is: `open_path` with the path the SEGMENT was drawn
+  // with, never a path the page worked out.
+  two.el("crumb").listeners.click({ target: { closest: () => two.el("crumb").children[0] } });
+  await settle();
+  assertEquals(two.asked, ["ready", "open_path"], "a crumb click asks for the folder it names");
+
+  // ── BACK: one move, one pop, and the landing does not push what it left ──
+  const three = await runPage(pageJs, {
+    framed: false,
+    href: HREF,
+    cur: file,
+    answer: (data) => (String(data.path) === listing.path ? listing : file),
+  });
+  // THE SECOND SEGMENT (`/w/docs`): the folder this file sits in, which is the listing answered below.
+  three.el("crumb").listeners.click({ target: { closest: () => three.el("crumb").children[2] } });
+  await settle();
+  assertEquals(
+    drawn(three.el("crumb")),
+    [ROOT, "/", "here:docs"],
+    "the folder the crumb named is on show, and the crumb says where that is",
+  );
+  assertEquals(three.el("back").disabled, false, "one move: there is somewhere to go back to");
+  // BACK PRESSED: the stack pops the file's path and sends it, and NOTHING else happens on this side.
+  three.el("back").onclick?.();
+  await settle();
+  assertEquals(three.asked, ["ready", "open_path", "open_path"]);
+  assertEquals(
+    three.el("crumb").children.length,
+    5,
+    "and the file is back on screen, with its whole chain",
+  );
+  assertEquals(
+    three.el("back").disabled,
+    true,
+    "AND THE STACK IS EMPTY: the draw that landed on the file did not push the listing it left",
+  );
+  // **A RELOAD IS A NEW VISIT, AND THE SAME BROWSER**: the SAME storage (`localStorage`, where the kept
+  // read lives) and a NEW document. The kept read may come back — that is rule 8 — and Back must not: the
+  // stack lives with the PAGE (the card's mutant, and the reason nothing here is persisted).
+  const store = new Map<string, string>();
+  const first = await runPage(pageJs, {
+    framed: false,
+    href: HREF,
+    cur: file,
+    store,
+    answer: (data) => (String(data.path) === listing.path ? listing : file),
+  });
+  first.el("crumb").listeners.click({ target: { closest: () => first.el("crumb").children[2] } });
+  await settle();
+  assertEquals(first.el("back").disabled, false, "positive control: this page HAS a stack to lose");
+  const again = await runPage(pageJs, { framed: false, href: HREF, cur: listing, store });
+  assertEquals(again.el("back").disabled, true, "a reload is a new visit, with an empty stack");
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

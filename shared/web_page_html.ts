@@ -238,7 +238,14 @@ export const PAGE = documentShell({
        page served from ANOTHER ORIGIN is a configuration change rather than a rewrite of every app.
 
        WHAT REMAINS, stated rather than implied. Retained: no top-level navigation (an app cannot move this
-       page), no popups, no plugins, no modals. STILL GIVEN UP: with allow-same-origin the frame can reach
+       page), no popups, no plugins, no modals -- and ONE capability ADDED on 2026-10-28: ALLOW-DOWNLOADS,
+       without which a sandboxed frame cannot save a file at all. MEASURED in headless Chrome: a real press
+       on an anchor carrying a download attribute fired no download event under this sandbox, for a
+       same-origin and for a cross-origin attachment URL, and one for each once the token was added (card
+       t20261028-002834-882a, the viewer's Download row). It saves bytes the page was already given; it
+       navigates nothing and downloads nothing by itself.
+
+       STILL GIVEN UP: with allow-same-origin the frame can reach
        parent.document, so an app COULD read the transcript or call the page's send() -- the token is a
        credential for the app's own socket and says nothing about this document. That is acceptable only
        because an app is FIRST PARTY -- its bytes were handed to loomd by an MCP server this session's own

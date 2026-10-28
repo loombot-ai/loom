@@ -253,8 +253,10 @@
     #bar span {
       flex: 1 1 20rem;
     }
-    /* The banner for a truncated file. loomd's own word for this colour is --notice, and it is themed
-       there, which is why there is no second rule for dark here any more. */
+    /* THE BAND A FRAME'S OWN SENTENCE ABOUT THE FILE GOES TO — a file this viewer cannot render says so
+       here, in the server's words (it was the truncation banner until 2026-10-28; the band is the same and
+       it is now the ONLY thing that uses it). loomd's own word for this colour is --notice, and it is
+       themed there, which is why there is no second rule for dark here any more. */
     #notice {
       display: none;
       padding: 0.4rem 0.75rem;
@@ -266,7 +268,7 @@
       display: block;
     }
     /* The panel's PDF caveat. Dim and one line: it is a fact about the BROWSER, not about the file, so it
-       must not read as loudly as the truncation notice above it. */
+       must not read as loudly as the notice band above it. */
     #hint {
       display: none;
       padding: 0.4rem 0.75rem;
@@ -285,10 +287,12 @@
       -webkit-user-select: all;
       overflow-wrap: anywhere;
     }
-    /* THE CRUMB (card t20261027-025619-fb7e): the chain from the app's --root to the folder the file on
-       show sits in — folder NAMES, root first, one clickable segment each. It names no file and appears
-       for no listing (the listing's own head says where it is). OFF until a frame carries a chain, and
-       gone in edit mode with the rest of the navigation (the menu is edit mode's whole header).
+    /* THE CRUMB, IN BOTH VIEWS (cards t20261027-025619-fb7e and t20261028-002834-882a): the chain from
+       the app's --root down — folder NAMES, root first — for a file AND for a listing, whose own head no
+       longer has to say where it is because this does. Every segment is a control but the one naming
+       where the person already is (app.js `drawCrumb`), which is `.here` and is not a button. OFF until
+       a frame carries a chain, and gone in edit mode with the rest of the navigation (the menu is edit
+       mode's whole header).
 
        FLEX: NONE IS THE BOX RULE, and it is a measurement, not a taste. The page is a height:100% FLEX
        COLUMN and `main` scrolls, so the bands above it are flex items with a content basis. THIS band is
@@ -330,6 +334,11 @@
     }
     #crumb .sep {
       color: var(--dim2);
+    }
+    /* WHERE YOU ARE: the segment that names what is on show. It is drawn like the chain and is NOT a
+       control — a disabled <button> would read as "unavailable", which is the opposite of what it says. */
+    #crumb .here {
+      color: var(--fg);
     }
     body.editing #crumb {
       display: none;
@@ -586,10 +595,19 @@
                  them is here ALWAYS and is DISABLED when it cannot act, because inside a closed menu the
                  absence of an item cannot be the sentence it used to be. -->
             <div class="loom-menu-panel" role="menu">
+              <!-- BACK AND DOWNLOAD ARE THE CARD'S TWO ROWS (card t20261028-002834-882a) and they follow
+                   this panel's one rule: PRESENT ALWAYS, DISABLED when they cannot act. Download is what
+                   "offered when the current frame is downloadable" means here — the absence of a row
+                   inside a closed menu cannot be the sentence, so the row is there and dim, and the
+                   sentence in the reading area says what it is for. -->
+              <button type="button" id="back" role="menuitem" disabled
+                title="Back to where you were before this view">Back</button>
               <button type="button" id="refresh" role="menuitem"
                 title="Read what is on show from disk again">Refresh</button>
               <button type="button" id="edit" role="menuitem"
                 title="Edit this file here">Edit</button>
+              <button type="button" id="download" role="menuitem" disabled
+                title="Download this file">Download</button>
               <button type="button" id="close" role="menuitem"
                 title="Close the viewer: its tab goes and its agent is told">Close</button>
             </div>
@@ -631,11 +649,12 @@
       built-in PDF viewer (Firefox renders it anyway). To read it, open this page in its own tab:
       <code id="hinturl"></code>
     </div>
-    <!-- THE CRUMB (card t20261027-025619-fb7e): the chain from the app's --root to the folder the file on
-         show sits in, one clickable segment per folder, root first. The page fills it from the frame's
-         `crumbs` and never names a segment itself; a LISTING draws no crumb. It is page chrome, OUTSIDE
-         main, so a long file cannot scroll it away; gone in edit mode with the rest of the navigation. -->
-    <nav id="crumb" aria-label="the folders this file sits in"></nav>
+    <!-- THE CRUMB (cards t20261027-025619-fb7e and t20261028-002834-882a): the chain from the app's
+         --root down, one segment per folder, root first, for a file AND for a listing. The page fills it
+         from the frame's `crumbs` and never names a segment itself; the segment naming what is on show is
+         inert. It is page chrome, OUTSIDE main, so a long file cannot scroll it away; gone in edit mode
+         with the rest of the navigation. -->
+    <nav id="crumb" aria-label="the folders this view sits in"></nav>
     <main>
       <div id="view" class="empty">
         Nothing shown yet — ask loom to show you a file or a folder (it calls <code>show({path})</code>).

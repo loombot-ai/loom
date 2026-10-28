@@ -8,14 +8,20 @@
 //
 //   1-4  show(folder) lists; rows keep name + size·mtime (dirs marked /); the head names the folder
 //        ROOT-relative ("loom" for the root); a file view's crumb is the chain of FOLDER names, never the
-//        file; the ".." row and a crumb segment both go up.
+//        file; the ".." row and a crumb segment both go up. AND A LISTING HAS A CRUMB TOO, with its own
+//        folder inert (card t20261028-002834-882a — the two views, one rule).
+//   4b-f BACK, in a real browser: the stack pops to the previous VIEW (a file from a listing, a listing
+//        from a file), the landing does not push its own return, and an empty stack is a disabled row.
 //   5    THE PHONE (390x844, Input.dispatchTouchEvent — a real touch, not element.click()): taps go
 //        through on a fresh listing AND after the stacked state, and the crumb band is not a sliver.
 //   6    THE STACK: a kept FILE read repaints while a FOLDER show lands mid-import (a delayed code.js makes
 //        that deterministic) -> EXACTLY ONE kind's chrome. And the reverse direction (kept listing, file
 //        show) too.
 //   7    The other kinds' chrome is gone after a transition: the PDF's hint/pdf, the code file's editor,
-//        the truncation notice, and an EMPTY show clearing facts/noEdit/crumb/listing.
+//        and an EMPTY show clearing facts/noEdit/crumb/listing. AND THE DOWNLOAD: a file this viewer cannot
+//        render draws the server's sentence and nothing else, the menu OFFERS Download for it and not for a
+//        file that renders, and a real press is a real Chrome download (the panel's sandbox grants
+//        allow-downloads — measured, see client/conversation.js).
 //   8    CLOSE WORKS WITH THE CHANNEL DOWN, for BOTH apps, through the one shared verb: the page posts
 //        {type:"loom/app-close"}, the panel deregisters the frame and folds, and the sentence says what the
 //        page CANNOT do. The app may answer `detached` (durable) or refuse the ask at all.
@@ -28,6 +34,14 @@ import { appPageSnippet } from "../../loomd/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
 const VIEWER = new URL("../../loom/library/file-viewer/page/", import.meta.url).pathname;
+// THE SENTENCE IS THE SERVER'S (viewer_mcp.ts `DOWNLOAD_SENTENCE`), READ OUT OF ITS SOURCE rather than
+// retyped: a rig that spelt its own copy would go on passing after the real one changed. Reading the file
+// is the only way — IMPORTING it would start the app (it serves a socket at module load).
+const SERVER_SRC = await Deno.readTextFile(
+  new URL("../../loom/library/file-viewer/download.ts", import.meta.url),
+);
+const DOWNLOAD_SENTENCE = SERVER_SRC.match(/DOWNLOAD_SENTENCE = "([^"]+)"/)?.[1] ?? "";
+if (!DOWNLOAD_SENTENCE) throw new Error("download.ts no longer defines DOWNLOAD_SENTENCE");
 const BOARD = new URL("../../loom/library/task-board/page/", import.meta.url).pathname;
 const OUT = "/tmp/loom-folder-check/";
 await Deno.mkdir(OUT, { recursive: true });
@@ -75,6 +89,9 @@ const rootListing = {
     entry("c.md", ROOT + "/c.md", false, 10),
   ],
   note: "",
+  // A LISTING CARRIES THE CHAIN TOO (card t20261028-002834-882a), ending at ITSELF: the page makes the
+  // segment that names what is on show inert, which here is the only one there is.
+  crumbs: crumbs(),
 };
 const clientListing = {
   ...rootListing,
@@ -84,6 +101,7 @@ const clientListing = {
     { ...entry("..", ROOT, true), up: true },
     entry("panel.js", ROOT + "/client/panel.js", false, 41000),
   ],
+  crumbs: crumbs("client"),
 };
 const fileFrame = {
   kind: "markdown",
@@ -134,19 +152,24 @@ const pdfFrame = {
   by: "agent",
   crumbs: crumbs(),
 };
-const truncFrame = {
-  kind: "markdown",
+// **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): the frame that replaced both the
+// old refusal and the truncation banner — a sentence where the file would be, the reason in the no-edit
+// line, and the URL the bytes come from. `downloadable: true` is the flag the page dispatches on; there is
+// NO text, html, or asset on it, because there is nothing to draw.
+const downloadFrame = {
+  kind: "download",
   path: ROOT + "/b.txt",
   display: "b.txt",
   version: 1,
-  text: "# big\n",
-  html: "<h1>big</h1>",
-  hash: "h-big",
+  text: "",
+  hash: "",
   bytes: 9000000,
-  lines: 9,
+  lines: 0,
   editable: false,
-  noEdit: "",
-  truncated: { note: "showing the first 2 MiB — the file is 9 MiB" },
+  noEdit: "too big to render: 8.58 MiB, and this viewer renders at most 2.00 MiB of one file",
+  downloadable: true,
+  note: DOWNLOAD_SENTENCE,
+  download: { url: "/dl/b.txt", name: "b.txt", bytes: 9000000 },
   line: null,
   by: "agent",
   crumbs: crumbs(),
@@ -162,7 +185,6 @@ const noEditFrame = {
   lines: 1,
   editable: false,
   noEdit: "this file is not UTF-8 text, so it cannot be saved from here",
-  truncated: null,
   line: null,
   by: "agent",
   crumbs: crumbs(),
@@ -178,7 +200,6 @@ const emptyFrame = {
   lines: 0,
   text: "",
   hash: "",
-  truncated: null,
   line: null,
   by: "agent",
 };
@@ -189,7 +210,7 @@ const byPath: Record<string, unknown> = {
   [ROOT + "/CHANGELOG.md"]: fileFrame,
   [ROOT + "/panel.js"]: codeFrame,
   [ROOT + "/a.pdf"]: pdfFrame,
-  [ROOT + "/b.txt"]: truncFrame,
+  [ROOT + "/b.txt"]: downloadFrame,
   [ROOT + "/c.md"]: noEditFrame,
 };
 const boardFrame = {
@@ -220,7 +241,10 @@ const HARNESS = (app: string) =>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style>
 </head><body data-panel="open">
-<iframe id="app" src="/a/w1/app/${app}/?v=panel1" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
+<!-- THE SANDBOX IS LOOMD'S (client/conversation.js makeFrame), and it is here rather than a looser rig copy:
+     a download cell in this harness is only evidence of what the panel can do if the panel is what it stands
+     in for. allow-downloads is the one the viewer's Download row needs (card t20261028-002834-882a). -->
+<iframe id="app" src="/a/w1/app/${app}/?v=panel1" sandbox="allow-scripts allow-forms allow-same-origin allow-downloads"></iframe>
 <script>
 window.__posts = [];
 window.__sentences = [];
@@ -277,6 +301,20 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   if (req.method === "GET" && url.pathname === "/panel") {
     const app = url.searchParams.get("app") === "board" ? "board" : "viewer";
     return new Response(HARNESS(app), { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+  // THE BYTES A DOWNLOAD FRAME POINTS AT (card t20261028-002834-882a): the real app serves these from its
+  // own loopback route with `content-disposition: attachment`; the rig serves the same SHAPE from its single
+  // origin, because what a browser needs in order to SAVE a URL instead of drawing it is that header.
+  if (url.pathname.startsWith("/dl/")) {
+    const name = decodeURIComponent(url.pathname.slice(4));
+    const bytes = new TextEncoder().encode("the bytes of " + name + "\n");
+    return new Response(bytes, {
+      headers: {
+        "content-type": "application/octet-stream",
+        "content-disposition": 'attachment; filename="' + name + '"',
+        "content-length": String(bytes.byteLength),
+      },
+    });
   }
   if (url.pathname === "/theme.css") {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
@@ -338,6 +376,12 @@ const stateOf = (D: string) =>
     crumbOn: crumb.classList.contains("on"),
     crumbText: crumb.textContent,
     crumbSegs: crumb.querySelectorAll("button[data-path]").length,
+    // WHERE YOU ARE: the inert segment (#crumb .here), which is a span and not a button — the crumb's
+    // one rule, in both views (card t20261028-002834-882a). NO BACKTICKS: this function IS a template
+    // literal, which is how one careless quote turns the whole rig into a syntax error.
+    crumbHere: (crumb.querySelector(".here") || {}).textContent || "",
+    backOff: ($("back") || {}).disabled,
+    downloadOff: ($("download") || {}).disabled,
     crumbH: Math.round(r.height),
     crumbDisplay: getComputedStyle(crumb).display,
     viewShown: getComputedStyle($("view")).display !== "none",
@@ -368,6 +412,21 @@ async function touch(chrome: C, x: number, y: number): Promise<void> {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * PRESS A ROW OF THE MENU FOR REAL. The panel is a native `<details>`, so the OPEN is the browser's own
+ * state (`open = true`, which is exactly what a press on the summary does) and the ROW is then a real
+ * press at its centre — `el.click()` fires a click no browser would, which is the trap this rig was built
+ * through. `pick` closes the menu on the press, so the next row needs its own open.
+ */
+async function pressMenuRow(chrome: C, id: string, D = "document"): Promise<void> {
+  await evaluate(chrome, `${D}.getElementById("menu").open = true`);
+  await sleep(120);
+  const c = await evaluate<{ x: number; y: number }>(chrome, centreOf("#" + id, D));
+  if (!c) throw new Error("no row in the menu: #" + id);
+  await press(chrome, c.x, c.y);
+  await sleep(300);
+}
+
 // ═══ 1-4. THE VIEWER AT DESKTOP WIDTH: the listing, the crumb, the way back ═════════════════════════
 console.log("== viewer: listing, crumb, rows ==");
 const desk = await launchChrome({ width: 760, height: 620 });
@@ -384,16 +443,24 @@ try {
     first: s1.first,
     head: s1.head,
     crumbOn: s1.crumbOn,
+    crumbSegs: s1.crumbSegs,
+    crumbHere: s1.crumbHere,
     listOn: s1.listOn,
     viewShown: s1.viewShown,
+    backOff: s1.backOff,
   }, {
     rows: 8,
     dirs: 3,
     first: "client/Oct 26, 2024",
     head: "loom",
-    crumbOn: false,
+    // **A LISTING HAS A CRUMB NOW** (card t20261028-002834-882a): it used to be hidden here, and the one
+    // segment it draws is the folder on show — so it is `here`, and it is NOT a control.
+    crumbOn: true,
+    crumbSegs: 0,
+    crumbHere: "loom",
     listOn: true,
     viewShown: false,
+    backOff: true,
   });
   holds(
     "1b. a file row keeps its size and its date",
@@ -482,6 +549,66 @@ try {
     (await evaluate<Record<string, unknown>>(desk, stateOf("document"))).head,
     "loom",
   );
+
+  // ═══ 4b-4f. BACK: a path stack, and the listing's crumb with its last segment inert ══════════════════
+  // The moves so far, in order: the root listing (the page's first draw — no push), `client` (+ROOT), `..`
+  // (+ROOT/client), CHANGELOG.md (+ROOT), the crumb's `loom` segment (+ROOT/CHANGELOG.md). So the stack is
+  // [ROOT, ROOT/client, ROOT, ROOT/CHANGELOG.md] and the page is on the ROOT LISTING.
+  holds(
+    "4b. Back is OFFERED after moves, and Disabled is the only sentence for an empty one",
+    (await evaluate(desk, "document.getElementById('back').disabled")) === false,
+    await evaluate(desk, "document.getElementById('back').disabled"),
+  );
+  await pressMenuRow(desk, "back");
+  await until(desk, "document.getElementById('view').innerHTML.length > 500", { timeoutMs: 5000 });
+  const b1 = await evaluate<Record<string, unknown>>(desk, stateOf("document"));
+  check("4c. Back from a FOLDER LISTING goes to the previous view — the file that was on show", {
+    listOn: b1.listOn,
+    viewShown: b1.viewShown,
+    crumbText: b1.crumbText,
+    crumbSegs: b1.crumbSegs,
+    crumbHere: b1.crumbHere,
+  }, { listOn: false, viewShown: true, crumbText: "loom", crumbSegs: 1, crumbHere: "" });
+  await pressMenuRow(desk, "back");
+  await until(desk, "document.querySelectorAll('#listrows li.row').length >= 8", {
+    timeoutMs: 5000,
+  });
+  check(
+    "4d. and Back again lands on the folder listing it came from",
+    (await evaluate<Record<string, unknown>>(desk, stateOf("document"))).head,
+    "loom",
+  );
+  await pressMenuRow(desk, "back");
+  await until(
+    desk,
+    "document.getElementById('listdir') && document.getElementById('listdir').textContent === 'client'",
+    { timeoutMs: 5000 },
+  );
+  const b3 = await evaluate<Record<string, unknown>>(desk, stateOf("document"));
+  check("4e. a LISTING's crumb: the chain up is buttons, its own folder is inert", {
+    crumbOn: b3.crumbOn,
+    crumbSegs: b3.crumbSegs,
+    crumbText: b3.crumbText,
+    crumbHere: b3.crumbHere,
+    head: b3.head,
+  }, {
+    crumbOn: true,
+    crumbSegs: 1,
+    crumbText: "loom/client",
+    crumbHere: "client",
+    head: "client",
+  });
+  await screenshot(desk, OUT + "4e-back-listing-crumb.png");
+  await pressMenuRow(desk, "back");
+  await until(desk, "document.querySelectorAll('#listrows li.row').length >= 8", {
+    timeoutMs: 5000,
+  });
+  const b4 = await evaluate<Record<string, unknown>>(desk, stateOf("document"));
+  check("4f. the stack is EMPTY at the end, and Back says so — it does not push its own return", {
+    head: b4.head,
+    backOff: b4.backOff,
+    crumbHere: b4.crumbHere,
+  }, { head: "loom", backOff: true, crumbHere: "loom" });
 } finally {
   await desk.stop();
   await desk.removeProfile();
@@ -581,6 +708,7 @@ try {
     facts: st.facts,
     noedit: (st.noedit as string).slice(0, 22),
     crumbOn: st.crumbOn,
+    crumbHere: st.crumbHere,
     viewShown: st.viewShown,
     editorShown: st.editorShown,
     status: st.status,
@@ -589,7 +717,10 @@ try {
     listOn: true,
     facts: "8\u00a0entries",
     noedit: "a folder is not a file",
-    crumbOn: false,
+    // A LISTING DRAWS ITS OWN CRUMB NOW (card t20261028-002834-882a): the band is on, and the one segment
+    // is the folder on show — so the OLD file's crumb cannot be what is standing there.
+    crumbOn: true,
+    crumbHere: "loom",
     viewShown: false,
     editorShown: false,
     status: "",
@@ -646,6 +777,16 @@ try {
 // ═══ 7. THE OTHER KINDS' CHROME, and the EMPTY show that must clear everything ══════════════════════
 console.log("== the other kinds' chrome ==");
 const kinds = await launchChrome({ width: 900, height: 700 });
+/** Chrome's own download events — the only evidence that a press SAVED rather than drew. */
+const downloads: string[] = [];
+kinds.on("Browser.downloadWillBegin", (p) => {
+  downloads.push(String((p as { suggestedFilename?: string }).suggestedFilename ?? ""));
+});
+await kinds.cdp.send("Browser.setDownloadBehavior", {
+  behavior: "allow",
+  downloadPath: OUT + "downloads/",
+  eventsEnabled: true,
+});
 try {
   // WHAT THE APP IS SHOWING IS THE RIG'S ONE GLOBAL (`current`), and section 6 left it on a FILE: a panel
   // is a page arriving at whatever is on show, so this section says which that is before it navigates.
@@ -724,21 +865,50 @@ try {
     cm: (k4.bodyClass as string).includes("cm"),
   }, { editorShown: false, cm: false });
 
+  // ── **A FILE IT CANNOT DISPLAY** (card t20261028-002834-882a): the sentence, and the Download row ──
   await pressRow(ROOT + "/b.txt", D);
   await until(kinds, `${D}.getElementById("notice").classList.contains("on")`, { timeoutMs: 5000 });
   const k5 = await evaluate<Record<string, unknown>>(kinds, stateOf(D));
   holds(
-    "7e. a truncated file says so in #notice",
-    (k5.notice as string).includes("first 2 MiB"),
+    "7e. a file it cannot display says so, in the SERVER's sentence",
+    k5.notice === DOWNLOAD_SENTENCE,
     k5.notice,
   );
+  check("7f. and NOTHING of it is drawn: no editor, no pdf, no listing, no text", {
+    editorShown: k5.editorShown,
+    pdfOn: k5.pdfOn,
+    imgOn: k5.imgOn,
+    listOn: k5.listOn,
+    rows: k5.rows,
+  }, { editorShown: false, pdfOn: false, imgOn: false, listOn: false, rows: 0 });
+  holds(
+    "7g. the reason is in the no-edit line, and the menu OFFERS Download for this frame",
+    (k5.noedit as string).includes("too big to render") && k5.downloadOff === false,
+    { noedit: k5.noedit, downloadOff: k5.downloadOff },
+  );
+  // **AND THE BYTES REALLY COME**: a real press on the row, and Chrome's own download event for the file
+  // the frame named. This is the half a frame cannot state — `content-disposition: attachment` is what
+  // makes it a SAVE, and the panel's sandbox had to grant allow-downloads for it to happen at all.
+  downloads.length = 0;
+  await pressMenuRow(kinds, "download", D);
+  await until(kinds, "true", { timeoutMs: 4000 }).catch(() => {});
+  await sleep(900);
+  holds(
+    "7h. pressing Download downloads the file: " + JSON.stringify(downloads),
+    downloads.some((n) => n.includes("b.txt")),
+    downloads,
+  );
+  // AND A FILE THAT RENDERS DOES NOT OFFER IT: the row is there and disabled, which is this page's rule
+  // for every control it cannot act on (theme.ts, `.loom-menu-panel`).
   await pressCrumb(D);
   await until(kinds, `${D}.querySelectorAll("#listrows li.row").length >= 8`, { timeoutMs: 5000 });
-  check(
-    "7f. after a folder show, the truncation notice is gone",
-    (await evaluate<Record<string, unknown>>(kinds, stateOf(D))).notice,
-    "",
-  );
+  const kk6 = await evaluate<Record<string, unknown>>(kinds, stateOf(D));
+  check("7i. after a folder show, the sentence is gone and Download is off again", {
+    notice: kk6.notice,
+    downloadOff: kk6.downloadOff,
+    crumbSegs: kk6.crumbSegs,
+    crumbHere: kk6.crumbHere,
+  }, { notice: "", downloadOff: true, crumbSegs: 0, crumbHere: "loom" });
 
   await pressRow(ROOT + "/c.md", D);
   // THE FILE'S OWN REASON, not the listing's: a folder already puts a sentence in `#noedit`, so waiting

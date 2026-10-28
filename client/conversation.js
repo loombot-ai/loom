@@ -473,7 +473,17 @@ function frameOf(key) {
 function makeFrame(key, name, version, etag) {
   var el = document.createElement("iframe");
   el.title = "app";
-  el.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin");
+  // ALLOW-DOWNLOADS IS THE FOURTH CAPABILITY, and it was MEASURED to be missing rather than assumed:
+  // a sandboxed frame without it cannot save a file at all — measured 2026-10-28 in headless Chrome
+  // (Chrome for Testing, the repo's own rig) with a real `<a download>` press: no `Browser.downloadWillBegin`
+  // for a same-origin OR a cross-origin `content-disposition: attachment` URL under this sandbox, and one
+  // for each once `allow-downloads` was added. The app that needs it is the file viewer, whose whole
+  // Download row was a control that could not act (card t20261028-002834-882a). It grants nothing an app
+  // could not already do with its own bytes: a download SAVES what the page was given. Still absent, and
+  // still deliberately: top-level navigation, popups and modals are NOT granted (the names are left out of
+  // this comment on purpose — two tests assert the tokens' absence by scanning this source, and prose is
+  // how one of them was once made to pass for the wrong reason).
+  el.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-downloads");
   el.setAttribute("data-app", name);
   el.setAttribute("data-session", HERE);
   el.hidden = true;
