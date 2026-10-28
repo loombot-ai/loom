@@ -1602,7 +1602,7 @@ function unbase64(b64) {
 
 /** THE SAVE A PHONE CAN PRESS: a real anchor carrying the blob, in the notice band, with the name and
  * the size. It replaces itself on every download, so there is never a link to the PREVIOUS file's bytes. */
-function offerSaveLink(url, name, bytes) {
+function offerSaveLink(name, bytes) {
   notice.textContent = "";
   // **iOS SAVES THROUGH ITS OWN SHEET** (2026-10-27): a blob: URL is not navigable inside the panel's
   // sandboxed frame on iOS - the link appeared and pressing it, or long-pressing it, did nothing - and a
@@ -1660,7 +1660,7 @@ async function handToBrowser(bytes, name) {
     } catch (e) {
       if (e && e.name === "AbortError") return; // cancelled: not a failure, and no second control
     }
-    offerSaveLink(url, name, bytes.byteLength);
+    offerSaveLink(name, bytes.byteLength);
     return;
   }
   // A BROWSER ON A MACHINE SAVES THE OLD WAY, AND ONLY THAT WAY: an anchor click, now, while the answer
