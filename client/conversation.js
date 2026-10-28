@@ -1768,20 +1768,27 @@ function onClose(e) {
   // STOP TOO. It is enabled by the last frame's busy, and a dead socket leaves that frame standing: the
   // menu offered to stop a turn in a session that may no longer exist. Re-enabled by the next frame.
   setTurnBusy(false);
-  // **A SOCKET THAT DIES TAKES THE ANSWER WITH IT, AND ONLY ONE WAY OF DYING IS RECOVERABLE.** A message
-  // still in `pending` was never handed to any socket: `onOpen` flushes the queue, so it goes out on the next
-  // connection and its `sent` comes back then -- the page keeps waiting for it. One that HAD left this page
-  // can never be answered on the socket that died, so the page stops waiting, and the words stay in the
-  // composer (which is why they are kept) for the next Enter to send again. A message that did arrive may
-  // then be both in the transcript and sent a second time: a duplicate a person can see is the better half
-  // of that pair, because the other half is a message nobody can get back.
-  if (sending && pending.indexOf(sending.wire) < 0) {
+  // A DELETED SESSION IS NOT A LOST LINK: nothing on the other side can answer and there is nothing to dial,
+  // so the words are handed back and the page says the one thing it knows (`deleted`). There is no frame to
+  // put back into a socket that will never open.
+  if (e && e.code === 4404) {
     sending = null;
-    // AND THE COMPOSER COMES BACK WITH IT. It was disabled for a message nothing can now answer; the
-    // words never left the box, which is what makes handing it back safe rather than a loss.
     setComposerBusy(false);
+    return deleted();
   }
-  if (e && e.code === 4404) return deleted();
+  // **A SOCKET THAT DIES TAKES NEITHER THE MESSAGE NOR THE ID** (card t20261028-195314-f5bf, finding R3).
+  //
+  // This was a SECOND recovery rule: the words were handed back, the id was thrown away, and the next Enter
+  // minted a NEW one -- a second message for a press the machine may already have taken, which is the
+  // duplicate the report is about. Meanwhile `retryTheSend` answered the same event by re-sending under the
+  // id it still held, so which of the two a person got depended on whether the close arrived before or after
+  // the four-second clock. There is one rule now, and it is the retry's: a frame that HAS left this page goes
+  // back on the wire under the id it already has (`putTheFrameBack`, and R1 makes that harmless however many
+  // times it happens); a frame that has NOT left is simply kept, because `onOpen` is about to carry it.
+  //
+  // Either way the page keeps waiting and keeps the composer, so the clock already armed owns what happens
+  // next: the ack, or `giveUpOnSend`'s one sentence, or another close. Nothing is said here.
+  putTheFrameBack(sending);
   // AND THE SAME QUESTION WHERE A CLOSE IS RETRIED: a page whose link is settled says so, and a page that is
   // merely re-dialling still says `connecting…` (see the note at this file's first status word).
   status.textContent = platform.linkSaid() || "connecting…";
@@ -1815,9 +1822,9 @@ function wsSend(obj) {
   // socket IS the link and its death arrives as a close.
   if (!platform.linkIsDead(false) && ws.readyState === WebSocket.OPEN) ws.send(frame);
   else pending.push(frame);
-  // THE STRING COMES BACK, for the one caller that then waits for an answer (send). Whether the frame had
-  // left this page or was still in `pending` is the whole difference between "it goes out on the next open,
-  // keep waiting" and "nothing will ever come back for it" (onClose).
+  // THE STRING COMES BACK, and it is THE RECORD of whether this frame left this page: `wire` is compared
+  // against `pending` by the one predicate every recovery path asks (`frameLeftThisPage`), and this function
+  // is the only place that decides which of the two a frame goes to.
   return frame;
 }
 // **An INTERRUPT is never queued.** It means "stop the turn I am looking at", which exists only on the
@@ -1827,6 +1834,60 @@ function wsSend(obj) {
 function sendNow(obj) {
   if (ws.readyState !== WebSocket.OPEN) return false;
   ws.send(JSON.stringify(obj));
+  return true;
+}
+/**
+ * ═══ ONE MESSAGE, ONE FRAME, ONE ANSWER TO ITS LOSS (card t20261028-195314-f5bf, findings R2 and R3) ═══
+ *
+ * THE REPORT: "no answer from the machine -- your message is still in the box, and Enter sends it again",
+ * and then the message arrives twice. R1 (`5de0cd5`, `loomd/routes.ts` `alreadySent`) made a REPEAT UNDER THE
+ * SAME ID harmless -- the machine answers it again and delivers nothing -- so the duplicate that is left is
+ * the page minting a SECOND id for one press. That had two routes, and both were a second writer for one fact:
+ *
+ *   the timeout   `giveUpOnSend` said "still in the box" while the frame was ALSO still in `pending`, so the
+ *                 next `onOpen` flushed it behind the person's back (R2);
+ *   the close     `onClose` handed the words back and dropped the id while `retryTheSend` re-sent under the
+ *                 same id -- two answers to "the socket died with a frame on it" (R3).
+ *
+ * THE RULE, and each function below is one half of it:
+ *
+ *   - `wire` IS THE ONE RECORD of whether this message has left this page, because `wsSend` is the one place
+ *     that decides between `ws.send` and `pending`. No second flag, and no reading of `sending` itself.
+ *   - A frame that has LEFT and not been answered goes back on the wire UNDER ITS OWN ID
+ *     (`putTheFrameBack`, called by the close and by the retry alike - that is what makes them one rule).
+ *   - A frame that has NOT left is left alone: `onOpen` flushes it and its ack comes then. A second copy of
+ *     it would be exactly the duplicate this section removes.
+ *   - THE END OF THE WAIT MAKES THE COMPOSER THE ONLY COPY: `giveUpOnSend` takes the frame out of `pending`
+ *     BEFORE it says the words are in the box, so the sentence and the state are one fact.
+ *
+ * WHAT A PERSON SEES, in all three shapes -- the link died before Enter, during the send, or after it: one
+ * message, exactly once.
+ */
+/** Has this message left this page? The one question, asked of the one record (`wsSend`'s return). */
+function frameLeftThisPage(held) {
+  return held !== null && held.wire !== "" && pending.indexOf(held.wire) < 0;
+}
+/**
+ * THE FRAME ONE SEND IS: the id it minted, the words, the chips, and nothing else. Spelled ONCE, for the same
+ * reason `wire` is the one record: every attempt at one message has to be the same frame, or the machine
+ * reads two messages out of one press.
+ */
+function frameFor(held) {
+  const frame = { type: "send", id: held.id, text: held.text };
+  if (held.uploads && held.uploads.length) frame.uploads = held.uploads;
+  return frame;
+}
+/**
+ * THE ONE ACT FOR A FRAME THAT HAS LEFT THIS PAGE AND NOT BEEN ANSWERED: put it back on the wire, under the
+ * id it already has. `wsSend` queues it when the socket is not open yet, which is where a frame goes while
+ * the link is being repaired, and `onOpen` carries it from there.
+ *
+ * A FRAME THAT HAS NOT LEFT IS NOT TOUCHED. It is in `pending`; `onOpen` flushes it and its ack comes then.
+ * Queueing a second copy here would be the duplicate this section exists to remove.
+ */
+function putTheFrameBack(held) {
+  if (!frameLeftThisPage(held)) return false;
+  held.wire = wsSend(frameFor(held));
   return true;
 }
 function onOpen() {
@@ -2170,8 +2231,22 @@ function armSendTimeout(id, second) {
   }, second === true ? SEND_RETRY_MS : SEND_TIMEOUT_MS);
 }
 
-/** The send is over, unsuccessfully, in the one sentence the page has always used. */
+/**
+ * THE SEND IS OVER, UNSUCCESSFULLY, IN THE ONE SENTENCE THE PAGE HAS ALWAYS USED -- and the sentence is true
+ * of the state, which it was not (card t20261028-195314-f5bf, finding R2).
+ *
+ * "Your message is still in the box" was said over a frame that was ALSO still in `pending`, waiting for the
+ * next open. The link came back, the machine got the message the page had just said it had not sent, and the
+ * person's next Enter was a second message with a new id -- two routes to the duplicate in one sentence.
+ *
+ * SO THE FRAME IS TAKEN OUT OF THE QUEUE FIRST: after this the composer and the draft are the whole of what
+ * is left of the message, and `pending` holds nothing of ours. A person who presses Enter now sends it once.
+ */
 function giveUpOnSend() {
+  if (sending) {
+    const at = pending.indexOf(sending.wire);
+    if (at >= 0) pending.splice(at, 1);
+  }
   sending = null;
   setComposerBusy(false);
   saveDraft();
@@ -2203,18 +2278,16 @@ function waitAgain(id) {
 }
 
 /**
- * THE LINK IS DEAD: PUT IT BACK, AND HAND THE SAME MESSAGE TO THE SOCKET THAT COMES BACK - ONCE.
+ * THE LINK IS DEAD: PUT IT BACK, AND HAND THE SAME MESSAGE TO THE SOCKET THAT COMES BACK.
  *
- * THE FRAME'S OWN `wire` DECIDES WHETHER IT IS RE-SENT, and that is the same distinction `onClose` has always
- * drawn: a frame still in `pending` never left this page, so `onOpen` will flush it and re-sending it would
- * be the duplicate this whole path exists to avoid. A frame that HAD left cannot be answered by the socket it
- * left, so it goes out again - under the SAME id, with the SAME words and the SAME chips, because the ack
- * this page is waiting for is one ack.
+ * THE SAME ACT AS A CLOSE (`putTheFrameBack`), which is the point: the close and the timeout are two events
+ * and ONE recovery rule. A frame that had LEFT cannot be answered by the socket it left, so it goes out again
+ * under the SAME id, with the SAME words and the SAME chips, because the ack this page is waiting for is one
+ * ack. A frame still in `pending` never left, so `onOpen` is already carrying it and this does nothing.
  *
  * `platform.relinkNow()` IS THE RESUME PATH'S OWN REPAIR (`client/platform.relay.js` `repairTheLink`): it
- * tears down the socket the dead link still holds and dials. The socket this page is on dies with it, which is
- * `onClose`'s cue to re-open - and `onClose` keeps waiting for exactly this frame, because its `wire` is in
- * `pending` by then. Nothing is said to the person at any point on this path.
+ * tears down the socket the dead link still holds and dials. Nothing is said to the person at any point on
+ * this path; what they see is their message arriving, once.
  */
 function retryTheSend() {
   const held = sending;
@@ -2225,13 +2298,7 @@ function retryTheSend() {
   if (held.retried === true) return waitAgain(held.id);
   held.retried = true;
   platform.relinkNow();
-  if (pending.indexOf(held.wire) < 0) {
-    // IT LEFT AND NOTHING CAME BACK: re-send it, in full, under the id it already has. `wsSend` queues it
-    // when the socket is not open yet (`pending`), which is where a frame goes while the link is repaired.
-    const frame = { type: "send", id: held.id, text: held.text };
-    if (held.uploads.length) frame.uploads = held.uploads;
-    held.wire = wsSend(frame);
-  }
+  putTheFrameBack(held);
   armSendTimeout(held.id, true);
 }
 function uploadUrl(id) {
@@ -3012,18 +3079,19 @@ async function uploadThenSend(text, mine, to) {
  * inline before the upload phase existed, lifted out whole so both ways into it share one body.
  */
 function sendFrame(text, mine, ids) {
-  const id = newSendId();
-  const frame = { type: "send", id: id, text: text };
-  if (ids.length) frame.uploads = ids;
+  // THE SEND IS BUILT FIRST AND SENT SECOND, so that the frame is made by the one function that spells one
+  // (`frameFor`) and `wire` is set on the object the recovery paths will read.
+  const held = { id: newSendId(), text: text, uploads: ids, wire: "" };
   // EVERY send, chips or none: a refusal restores THIS message's chips, and one set only by a send with
   // chips handed a refused words-only send the pictures of an earlier message that had already gone.
   lastSent = { text: text, chips: mine };
-  sending = { id: id, text: text, uploads: ids, wire: wsSend(frame) };
+  held.wire = wsSend(frameFor(held));
+  sending = held;
   // THE COMPOSER GOES UNAVAILABLE FOR THE ROUND TRIP AND KEEPS WHAT IT HOLDS: nothing is cleared, saved or
   // redrawn from here -- the box empties on `sent` -- and the wait ends three ways, each of which hands it
   // back: `sent`, `refused`, and the timeout (`armSendTimeout`).
   setComposerBusy(true);
-  armSendTimeout(id);
+  armSendTimeout(held.id);
   // Nothing is DRAWN here either: a message the agent has not read yet comes back in the server's own frame
   // as msg.queued (the state handler), never as a local copy.
   say("");

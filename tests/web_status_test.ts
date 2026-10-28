@@ -1204,12 +1204,18 @@ Deno.test("web: the composer is disabled in flight and keeps its words; the mach
 
 /**
  * THE WAIT HAS TO END SOMEWHERE, and a socket's death is the only thing that can end it with no answer
- * (client/conversation.js `onClose`). A frame that HAD left this page can never be answered, so the composer
- * takes the next message again — the words are still in the box, which is what makes keeping them safe. A
- * frame still in the page's QUEUE is a different thing: `onOpen` flushes it, its `sent` comes back then, so
- * the page keeps waiting and a second Enter is still refused here.
+ * (client/conversation.js `onClose`). ONE RULE ANSWERS IT NOW (card t20261028-195314-f5bf, finding R3): a
+ * frame that HAD left this page is put back on the wire under the id it already has, and the page keeps
+ * waiting, because a close does not say whether the machine got it - only that the socket that could have
+ * answered is gone. R1 (`loomd/routes.ts` `alreadySent`) is what makes the repeat harmless.
+ *
+ * WHAT THIS REPLACED, and it is the duplicate the report is about: the words were handed back and the id
+ * thrown away, so the next Enter minted a NEW one for a message the machine may already have taken.
+ *
+ * A frame still in the page's QUEUE is the other half of the same rule and the opposite act: `onOpen` is
+ * already carrying it, so nothing is put back and a second copy would be the duplicate this rule removes.
  */
-Deno.test("web: a socket that dies frees a message whose frame had gone, not one still queued", async () => {
+Deno.test("web: a socket that dies puts the frame that had gone back under its own id, and leaves the queued one alone", async () => {
   const timers: (() => void)[] = [];
   const p = runPage({ here: "w", timers });
   p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
@@ -1220,22 +1226,41 @@ Deno.test("web: a socket that dies frees a message whose frame had gone, not one
   assertEquals(p.nodes.in.disabled, true, "and the composer waits with it");
   p.closeSocket();
   await settled();
-  assertEquals(p.nodes.in.disabled, false, "a dead socket hands the composer back");
+  // THE MESSAGE IS STILL THE PAGE'S: the id it minted is the ack `answersOurSend` is waiting for, and the
+  // one the machine dedupes by, so neither the id nor the box is given up here.
+  assertEquals(p.nodes.in.disabled, true, "a dead socket does NOT hand the composer back");
   press(p.nodes, "Enter");
-  assertEquals(p.nodes.in.disabled, true, "the queued one is waiting again");
-  assertEquals(
-    sends().length,
-    1,
-    "the next press is QUEUED: the page stopped waiting for the first",
-  );
+  assertEquals(sends().length, 1, "so the next press sends nothing and mints no second id");
   assertEquals(p.nodes.in.value, "gone with the socket", "and the words never left the box");
-  // The queue flushes on the next open, and the message it carries is waiting for its answer again — so a
-  // further press is refused here rather than piling a third copy into the queue.
+  // THE SOCKET COMES BACK: the frame that had gone goes out again, under the id it already had.
   p.openSocket();
-  assertEquals(sends().length, 2, "the queue flushed on the open");
-  assertEquals(p.nodes.in.disabled, true, "and its answer is still owed");
+  assertEquals(sends().length, 2, "the frame that had gone was put back on the open");
+  assertEquals(sends()[1].id, sends()[0].id, "with the SAME id - one press, one message");
+  assertEquals(p.nodes.in.disabled, true, "and its one answer is still owed");
   press(p.nodes, "Enter");
   assertEquals(sends().length, 2, "still one message in flight, so nothing else goes out");
+  p.deliver({ type: "sent", id: sends()[0].id, text: "gone with the socket", uploads: [] });
+  await settled();
+  assertEquals(p.nodes.in.value, "", "the one answer empties the composer");
+  assertEquals(p.nodes.in.disabled, false, "and hands it back");
+
+  // THE OTHER HALF: a frame that never left is never put back. It is in `pending`; the open carries it.
+  p.closeSocket();
+  await settled();
+  p.nodes.in.value = "still queued";
+  press(p.nodes, "Enter");
+  assertEquals(
+    sends().length,
+    2,
+    "a closed socket is handed nothing: the frame waits in the queue",
+  );
+  p.openSocket();
+  assertEquals(sends().length, 3, "the open flushes it - ONCE");
+  assertEquals(
+    sends()[2].text,
+    "still queued",
+    "and the frame it carries is the one that was waiting",
+  );
 });
 
 /**
