@@ -361,11 +361,22 @@ export class DialOut implements RelaySocketEvents {
     session.end();
   }
 
-  /** The connection is gone, and with it every session on it. */
+  /**
+   * The connection is gone, and with it every session on it.
+   *
+   * IT SAYS HOW MANY (2026-10-28, card t20261028-192549-c4a9). This used to be silent, and that silence is
+   * why a browser that arrived in the last seconds of a dying link read, from the log alone, exactly like a
+   * browser the relay had never introduced: the sessions disappeared with no line at all, so 'joined' with
+   * no 'left' was indistinguishable from 'the join never arrived'. The number is the one fact the card
+   * needed and the code already had.
+   */
   private endSessions(): void {
     const all = [...this.sessions.values()];
     this.sessions.clear();
     for (const session of all) session.end();
+    if (all.length > 0) {
+      this.log("the link died with " + all.length + " browser session(s) on it");
+    }
   }
 
   // --- the relay's own channel ----------------------------------------------------------------------
