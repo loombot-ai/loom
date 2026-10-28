@@ -1588,9 +1588,68 @@ function unbase64(b64) {
   return out;
 }
 
+/** THE SAVE A PHONE CAN PRESS: a real anchor carrying the blob, in the notice band, with the name and
+ * the size. It replaces itself on every download, so there is never a link to the PREVIOUS file's bytes. */
+function offerSaveLink(url, name, bytes) {
+  notice.textContent = "";
+  // **iOS SAVES THROUGH ITS OWN SHEET** (2026-10-27): a blob: URL is not navigable inside the panel's
+  // sandboxed frame on iOS - the link appeared and pressing it, or long-pressing it, did nothing - and a
+  // programmatic click outside a gesture is refused too. `navigator.share` with a File is the one path
+  // that hands the bytes to iOS itself, and it runs INSIDE the press.
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "Save " + (name || "the file") + " (" + kib(bytes) + ")";
+  b.style.cssText =
+    "color:var(--fg);background:none;border:1px solid var(--line);border-radius:6px;" +
+    "padding:0.3rem 0.6rem;font:inherit;font-weight:600";
+  b.addEventListener("click", async () => {
+    const bytesOf = lastSave && lastSave.bytes;
+    if (!bytesOf) return say("the bytes are gone - press Download again", "bad");
+    const file = new File([bytesOf], String(name || "download"), {
+      type: "application/octet-stream",
+    });
+    try {
+      if (!(navigator.canShare && navigator.canShare({ files: [file] }))) {
+        // NO ANCHOR FALLBACK HERE ON PURPOSE: on iOS it either saves nothing or saves a second, badly
+        // named copy beside the real one (measured: "text", 15 bytes). One save shape, or a sentence.
+        return say("this browser cannot hand a file to iOS — open the app in Safari", "bad");
+      }
+      await navigator.share({ files: [file], title: String(name || "") });
+    } catch (e) {
+      // A cancelled sheet is not a failure, and there is nothing else to say.
+      if (!(e && e.name === "AbortError")) say("the share sheet could not open: " + e, "bad");
+    }
+  });
+  notice.appendChild(b);
+  notice.classList.add("on");
+}
 /** HAND THE BYTES TO THE BROWSER AS A SAVE. The name is the frame's, which is the file's own on disk. */
-function handToBrowser(bytes, name) {
+async function handToBrowser(bytes, name) {
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) {
+    // **ONE PRESS, IF iOS ALLOWS IT** (Xiaohu, 2026-10-27: '我们可以点按钮直接出分享面板吗'): the share
+    // sheet straight from the Download press, when Safari still counts the press as the gesture that
+    // started it. It does not always - the fetch is several awaits long - and a share that was refused
+    // falls back to the button, which is a press of its own.
+    try {
+      const file = new File([bytes], String(name || "download"), {
+        type: "application/octet-stream",
+      });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: String(name || "") });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") return; // cancelled: not a failure, and no second control
+    }
+    offerSaveLink(url, name, bytes.byteLength);
+    return;
+  }
+  // A BROWSER ON A MACHINE SAVES THE OLD WAY, AND ONLY THAT WAY: an anchor click, now, while the answer
+  // is fresh. It does not ALSO offer the button — two save shapes on one press is how a phone saved two
+  // files (2026-10-27).
   const a = document.createElement("a");
   a.href = url;
   a.setAttribute("download", String(name || ""));
@@ -1598,9 +1657,6 @@ function handToBrowser(bytes, name) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // THE REVOKE WAITS: the browser reads the blob after the click returns, and a URL revoked in the same
-  // turn is a download that never starts. A minute is longer than a phone needs and shorter than a page's
-  // life — and iOS is the reason it is not "never", since a kept URL keeps the whole file in memory.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
@@ -1651,7 +1707,7 @@ async function downloadNow() {
       all.set(part, at2);
       at2 += part.byteLength;
     }
-    handToBrowser(all, d.name);
+    await handToBrowser(all, d.name);
     lastSave = { name: d.name, bytes: all };
     if (channel === "open") say("");
   } catch (e) {
