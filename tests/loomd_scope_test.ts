@@ -306,13 +306,19 @@ Deno.test("scope: --scope is REFUSED — the scope IS the directory loomd was st
   await Deno.remove(f.root, { recursive: true }).catch(() => {});
 });
 
-Deno.test("scope: two loomds cannot share a port, and the refusal NAMES the scope that holds it", async () => {
+Deno.test("scope: two loomds cannot share a port, and the refusal is ONE sentence", async () => {
   // THE FIRST THING a second scope hits. Deterministic and explanatory beats auto-picking silently: the
   // address is printed once and then lives in a bookmark, so a loomd that quietly moved to another port is a
-  // loomd you cannot find -- and "port in use" on its own does not say which of your folders is holding it.
+  // loomd you cannot find.
   //
-  // WOULD BREAK: picking a free port instead of refusing, exiting 0, a message that names neither scope, or
-  // dropping GET /apis/instance (the only way the second process can learn the first scope).
+  // **ONE LINE, BECAUSE THE BIND IS THE LOCK** (card t20261028-232753-abce): the kernel refuses the second
+  // listener, so nothing here needs a lock file, a pid file or a scan of the workdir - what a person is owed
+  // is the sentence and nothing else. The port, that another loomd is the likeliest holder, and `--port`.
+  // The parenthetical is what the probe can add, and it goes INSIDE that sentence rather than after it.
+  //
+  // WOULD BREAK: picking a free port instead of refusing, exiting 0, a second line of any kind, a stack
+  // trace, dialling the relay before a port is held (`relay:` in this log IS that dial), or disturbing the
+  // loomd that already had the port.
   const a = await fixture("loomd_scope_port_a_");
   const b = await fixture("loomd_scope_port_b_");
   const realA = await Deno.realPath(a.scope);
@@ -340,10 +346,23 @@ Deno.test("scope: two loomds cannot share a port, and the refusal NAMES the scop
     const said = new TextDecoder().decode(await new Response(second.stderr).arrayBuffer());
     await second.stdout.cancel();
     assertEquals(exited.code, 2, "the second loomd REFUSES rather than moving: " + said);
+    assertEquals(
+      said.trimEnd().split("\n").length,
+      1,
+      "ONE sentence, and nothing else on stderr: " + said,
+    );
     assertStringIncludes(said, "port " + port + " is already in use");
+    assertStringIncludes(said, "another loomd is probably already running there");
     assertStringIncludes(said, realA, "and names the scope that holds it: " + said);
     assertStringIncludes(said, realB, "and its own, so the two are distinguishable");
     assertStringIncludes(said, "--port", "and says what to do about it");
+    assert(
+      !said.includes("relay:"),
+      "and it never dialled the relay, because it never held a port: " + said,
+    );
+    // THE FIRST ONE IS UNTOUCHED: still the first scope, still answering.
+    const still = await (await fetch("http://127.0.0.1:" + port + "/apis/instance")).json();
+    assertEquals(still.scope, realA, "the loomd that had the port is still serving it");
   } finally {
     await stop(first);
     await Deno.remove(a.root, { recursive: true }).catch(() => {});
@@ -565,10 +584,12 @@ Deno.test("scope: the INSTALLED loomd scopes itself to the CALLER cwd, not the r
   }
 });
 
-Deno.test("scope: a port held by something that is NOT a loomd says so, and still suggests a port", async () => {
+Deno.test("scope: a port held by something that is NOT a loomd is the same ONE sentence", async () => {
   // The other half of the conflict message. `scopeHolding` returns null for every way of not knowing -- a
-  // plain HTTP server, something that is not HTTP at all, a hang -- and the message has to stay useful
-  // without a scope to name, because "port in use" plus silence is where a person starts guessing.
+  // plain HTTP server, something that is not HTTP at all, a hang -- and the sentence has to hold without a
+  // scope to name: what the probe could not learn is said in the parenthetical, and the rest of it (the
+  // port, that a loomd is the likeliest holder, `--port`) is true either way. An unidentified holder is not
+  // worth a second line.
   const f = await fixture("loomd_scope_notloomd_");
   const port = freePort();
   const squatter = Deno.serve(
@@ -588,13 +609,16 @@ Deno.test("scope: a port held by something that is NOT a loomd says so, and stil
     const said = new TextDecoder().decode(await new Response(child.stderr).arrayBuffer());
     await child.stdout.cancel();
     assertEquals(exited.code, 2, said);
-    assertStringIncludes(said, "is already in use");
+    assertEquals(said.trimEnd().split("\n").length, 1, "ONE sentence here too: " + said);
+    assertStringIncludes(said, "port " + port + " is already in use");
+    assertStringIncludes(said, "another loomd is probably already running there");
     assertStringIncludes(
       said,
       "not a loomd",
       "and says the holder could not be identified: " + said,
     );
     assertStringIncludes(said, "--port");
+    assert(!said.includes("relay:"), "and it did not dial: " + said);
   } finally {
     await squatter.shutdown();
     await Deno.remove(f.root, { recursive: true }).catch(() => {});

@@ -1014,10 +1014,6 @@ export function serveRegistry(
    * able to stop the daemon it is mounted in.
    */
   const spikeStore = SpikeStore.load(opts.scope);
-  // ONE LINE AT BOOT, AND IT NAMES THE FILE RATHER THAN THE TOKEN: loomd's log does not carry
-  // credentials (`relay.ts` makes the same rule for a device key), and the person holding the phone is
-  // the one who reads the file.
-  console.error("[loomd] push spike: " + SPIKE_PAGE_PATH + " (token in " + spikeStore.path + ")");
   /**
    * THE EPISODES OF THE DECISION LAYER, one for the process: the tick feeds it observations, it
    * answers with the notifications that are due. All of the rules live in `notify.ts`; this closure
@@ -3215,6 +3211,15 @@ export function serveRegistry(
     }
     return new Response("not found", { status: 404 });
   });
+  // ONE LINE AT BOOT, AND IT NAMES THE FILE RATHER THAN THE TOKEN: loomd's log does not carry
+  // credentials (`relay.ts` makes the same rule for a device key), and the person holding the phone is
+  // the one who reads the file.
+  //
+  // **SAID HERE, ONCE THE PORT IS HELD, RATHER THAN WHERE THE STORE IS LOADED** (card
+  // t20261028-232753-abce): a second loomd that cannot bind says ONE sentence about the port and nothing
+  // else (`serve.ts`), and a boot line about a spike's page - printed 500 lines above the `Deno.serve` that
+  // would have refused it - was the stray that broke that promise.
+  console.error("[loomd] push spike: " + SPIKE_PAGE_PATH + " (token in " + spikeStore.path + ")");
   // WHERE THIS LOOMD ANSWERS, told to the app store the moment it is real.
   //
   // A registering app is handed its page URL and its socket URL (`RegisteredApps.register`), and it is the

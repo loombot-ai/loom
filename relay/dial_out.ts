@@ -48,6 +48,18 @@ import {
 import type { DeviceSession } from "./device.ts";
 import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
 
+/**
+ * THE RELAY'S OWN WORDS, AND ITS CODE, FOR "A NEWER CONNECTION TOOK THIS DEVICE'S SLOT".
+ *
+ * A relay holds ONE slot per device, and a device id is derived from the KEY (`deviceIdOfKey`), so two
+ * loomds sharing one device key take each other's place: whoever dials last owns the slot, and the one that
+ * was there is closed with exactly this code and reason. That is the one failure the port cannot prevent -
+ * two loomds on DIFFERENT ports in ONE workdir still share the key - and the close is the whole of the
+ * notification (`closed` below acts on it).
+ */
+const REPLACED_CODE = 1000;
+const REPLACED_REASON = "replaced by a newer connection";
+
 /** One open connection, as this end uses it. The caller owns the socket underneath. */
 export interface RelayConnection {
   /** One message: bytes are a frame, text is the relay's own channel. */
@@ -277,6 +289,25 @@ export class DialOut implements RelaySocketEvents {
     if (this.reconnect.state !== "live" && this.reconnect.state !== "dialing") return;
     this.conn = null;
     this.endSessions();
+    // **THE ONE CLOSE THAT IS NOT A FAILURE TO WAIT OUT** (Xiaohu, 2026-10-28: "notify the first device to
+    // stop before the replace, and the new loomd takes over the old one - nothing else has to happen"). The
+    // relay ALREADY notifies the first device: this close IS the notification. What was wrong is that this
+    // end treated it like any other close and REDIALLED, so two loomds sharing one device key took the slot
+    // back from each other for ever, a backoff apart, while the log said "replaced by a newer connection"
+    // until somebody read it.
+    //
+    // SO IT IS PARKED RATHER THAN RETRIED, and parked with `stop()` rather than by holding a flag: a stopped
+    // link is one nothing dials from (`tick` does nothing, `connect` refuses), which is exactly what the
+    // newer loomd needs - it owns the identity from here and nothing else has to happen. THE LOCAL SERVER
+    // AND ITS SESSIONS ARE NOT TOUCHED: they are not what was replaced, and a browser on this machine is
+    // still being served. This link comes back the way any link does - the panel's Sign in, or a restart -
+    // and there is ONE line, because there is one thing to know.
+    if (code === REPLACED_CODE && reason === REPLACED_REASON) {
+      this.log("another loomd has taken this machine's identity; this one is no longer relaying");
+      this.stop();
+      return;
+    }
+
     const { failures, delayMs } = this.reconnect.disconnected();
     this.waitingSince = this.clock.read();
     this.log(
