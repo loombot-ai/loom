@@ -239,7 +239,7 @@ export const REDIAL_WINDOW_MS = (function () {
  * THE BOUNDED REDIAL, AS A THING A TEST CAN DRIVE: the page's own acts are handed in, so what "three attempts,
  * then the sentence, once" MEANS is pinned by `tests/client_redial_test.ts` rather than by a browser - the
  * conclusion the two-bug hunt of 2026-10-18 reached about this page, and the reason `renewalGuard` and
- * `tunnelUp` are shaped the way they are.
+ * `upNow` are shaped the way they are.
  *
  * FOUR ACTS AND NO FIFTH, each one a thing the page already does:
  *   up()        is the link up NOW - asked before every attempt and again before the sentence, so a page that
@@ -364,8 +364,24 @@ const hearing = [];
  *
  * A FUNCTION OF ITS OWN because this is a decision, and this page is otherwise only reachable from a browser:
  * `tests/upload_across_refresh_test.ts` drives it, the way `renewalGuard` is driven by its own.
+ *
+ * =========== AND IT IS THE ONLY ONE (2026-10-28, finding R6 of `docs/relay-review-2026-10-28.md`) ===========
+ *
+ * This expression was written five times under four names - `tunnelUp` here, `upNow` below, and twice inline
+ * (inside `redialRefused`'s `up` act and inside `handshakeExpired`), with a fifth copy in `linkDead`'s own
+ * prose. `upNow`'s comment claimed it had been "named once"; three other copies stayed, so the page had four
+ * opinions about one question, and `tunnelUp`'s `held !== undefined` was an opinion the other three did not
+ * have - exactly the drift a merge removes. THE PREDICATE IS THIS FUNCTION, it is `upNow`, it takes the link as
+ * its argument so a test can hold it, and every caller in this file asks it: `send`, `redialRefused`,
+ * `handshakeExpired`, `linkIsDead` and `resumeOnVisible`. Nothing else in this file may spell
+ * `ready === true` again.
+ *
+ * ONE SPELLING IS NOT THIS PREDICATE AND IS NOT A DUPLICATE OF IT: `renewalGuard.due` and `absentStep` read the
+ * PHASE off a STATUS (`phase !== "ready"`), which is a report about the peer rather than a link in hand. Those
+ * are the sixth and seventh readers of the same word, they are pushed by `relay/peer.ts`, and they are listed
+ * and left alone in the report this card ends with.
  */
-export function tunnelUp(held) {
+export function upNow(held) {
   return held !== null && held !== undefined && held.ready === true;
 }
 
@@ -384,10 +400,10 @@ export function send(url, init) {
         (e) => reject(new Error(String((e && e.message) || e))),
       );
     };
-    if (!tunnelUp(client)) {
+    if (!upNow(client)) {
       // NOT CONNECTED YET is not a failure: the page asks as it loads, and the link takes a moment. Queue it.
-      // `tunnelUp` rather than `client === null`, because the client object exists before its link does and a
-      // request in that gap is REFUSED, not queued (the note on `tunnelUp` is the measurement).
+      // `upNow` rather than `client === null`, because the client object exists before its link does and a
+      // request in that gap is REFUSED, not queued (the note on `upNow` is the measurement).
       waiting.push(up);
       return;
     }
@@ -678,7 +694,7 @@ export const capabilities = {
  *                  true for a second and false the next, and it is read again before it is believed.
  *
  * AND THE ONE WAIT THAT STAYS IS NONE OF THE THREE: `startRemote` assigns `client` before the link is ready,
- * and `tunnelUp` above exists for exactly that window. It is the handshake of a working pair in flight - the
+ * and `upNow` above exists for exactly that window. It is the handshake of a working pair in flight - the
  * credential is fine and the machine is answering - so it is a second, not a state, and nothing leaves during
  * it.
  *
@@ -774,7 +790,7 @@ function leave(to) {
 /**
  * ================ THE THREE DECISIONS, WHICH ARE FUNCTIONS ON PURPOSE ================
  *
- * A FUNCTION OF ITS OWN FOR THE SAME REASON `tunnelUp` AND `renewalGuard` ARE: this page is only ever run by a
+ * A FUNCTION OF ITS OWN FOR THE SAME REASON `upNow` AND `renewalGuard` ARE: this page is only ever run by a
  * browser, so a decision left inside `startRemote` or a status callback is a decision nothing can hold still.
  * These three ARE the page's answers to the three states, and `tests/client_redirect_test.ts` drives each one
  * with the operands the page hands it.
@@ -1071,7 +1087,7 @@ export const PROBE_TICK_MS = 100;
  * THE THREE FACTS A CALLER CAN KNOW:
  *
  *   up       a handshaken link exists: `client !== null && client.ready === true`. "There is a client" is NOT
- *            this question (`tunnelUp` above argues the same point at length): `startRemote` assigns a client
+ *            this question (`upNow` above argues the same point at length): `startRemote` assigns a client
  *            before the handshake that makes it usable.
  *   dialing  a dial is IN FLIGHT NOW - and "now" is the whole of it. The rule this replaces read
  *            `up !== true` as "a dial is in flight", which was FALSE for every dial that died while the page
@@ -1545,10 +1561,10 @@ function redialRefused(answered) {
   if (liveRedial !== null && liveRedial.over() === false) return;
   let last = null;
   liveRedial = boundedRedial({
+    // ASKED, NOT SPELLED AGAIN (finding R6): this was one of the four copies of the predicate, and the page
+    // that joined on an earlier attempt still is not dialled at again.
     up: function () {
-      // THE SAME QUESTION `startRemote` AND `tunnelUp` ASK: a client object is not a link, and `ready` is what
-      // says the hello has crossed. A page that joined on an earlier attempt is not dialled at again.
-      return client !== null && client.ready === true;
+      return upNow(client);
     },
     dial: function (attempt) {
       dropRefusedClient();
@@ -1574,14 +1590,6 @@ function redialRefused(answered) {
     },
   });
   liveRedial.start();
-}
-
-/**
- * IS A HANDSHAKEN LINK THERE? The same question `tunnelUp` and `startRemote` ask, named once because the
- * predicate below is where the answer is now used (2026-10-28).
- */
-function upNow() {
-  return client !== null && client.ready === true;
 }
 
 /**
@@ -1615,7 +1623,7 @@ function dialingNow(now) {
  * handshaken, whether a dial is in flight NOW - is this page's to know, so it is read here and nowhere else.
  */
 export function linkIsDead(gone) {
-  return linkDead({ up: upNow(), dialing: dialingNow(Date.now()), gone: gone === true });
+  return linkDead({ up: upNow(client), dialing: dialingNow(Date.now()), gone: gone === true });
 }
 
 /**
@@ -1742,7 +1750,7 @@ export function relinkNow() {
 export function resumeOnVisible(now) {
   const at = hiddenAt;
   hiddenAt = null;
-  const step = resumeStep(at, resumeSawClose, upNow(), now, dialingNow(now));
+  const step = resumeStep(at, resumeSawClose, upNow(client), now, dialingNow(now));
   if (step.act === "hold") return step;
   resumeHiddenFor = step.hiddenFor;
   // A REDIAL WINDOW STILL OPEN WINS, and that is not an interlock for its own sake: its attempts ARE the
@@ -1855,9 +1863,7 @@ function cancelHandshake() {
  */
 function handshakeExpired() {
   cancelHandshake();
-  if (
-    handshakeFireAct(client !== null && client.ready === true, saidWhy) === "none"
-  ) return;
+  if (handshakeFireAct(upNow(client), saidWhy) === "none") return;
   handshakesExpired += 1;
   handshakesExpiredAt = Date.now();
   probeHandshake();
@@ -2490,7 +2496,7 @@ export const MISSING_ASSET = "data:,";
  * dropped (`.chip.gone img { display:none }`) and the name struck through, which is what "the image is gone"
  * looks like on this page. A `blob:` URL of a transparent pixel would draw an empty square and say nothing.
  *
- * A FUNCTION OF ITS OWN for the same reason `tunnelUp` is: this is the decision, and a test can hold it.
+ * A FUNCTION OF ITS OWN for the same reason `upNow` is: this is the decision, and a test can hold it.
  */
 export function assetSrc(came) {
   return came === null ? MISSING_ASSET : came;

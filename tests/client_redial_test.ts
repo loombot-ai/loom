@@ -22,7 +22,7 @@
 //
 // WHY THIS IS A TEST OF FUNCTIONS AND NOT OF THE PAGE. `client/platform.relay.js` is only ever run by a
 // browser, so nothing in it is reachable from `deno test` unless a decision is a function of its own - the
-// conclusion the two-bug hunt of 2026-10-18 reached about this file, and the reason `renewalGuard`, `tunnelUp`
+// conclusion the two-bug hunt of 2026-10-18 reached about this file, and the reason `renewalGuard`, `upNow`
 // and `openingMove` are shaped the way they are. The module is imported DYNAMICALLY, after the names a build
 // replaces are put on `globalThis`: a static import is hoisted above them, and the page reads them as it loads.
 

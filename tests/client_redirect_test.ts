@@ -36,12 +36,12 @@
  *                                                  `refusedByCredential` are two questions: one is the four the
  *                                                  account page fixes, the other is a sign-in that is missing.
  *   THE HANDSHAKE OF A WORKING PAIR IN FLIGHT    -> nothing at all, and the page waits (it is a second, not a
- *                                                   state - `tunnelUp` exists for that window)
+ *                                                   state - `upNow` exists for that window)
  *
  * WHY THIS IS A TEST OF FUNCTIONS AND NOT OF THE PAGE. `client/platform.relay.js` is only ever run by a
  * browser, so nothing in it is reachable from `deno test` unless a decision is a function of its own - the
  * conclusion the two-bug hunt of 2026-10-18 reached about this file, and the reason `renewalGuard` and
- * `tunnelUp` are spelled the way they are. The module is imported DYNAMICALLY, after the names a build replaces
+ * `upNow` are spelled the way they are. The module is imported DYNAMICALLY, after the names a build replaces
  * are put on `globalThis`, because a static import is hoisted above them and the page reads them as it loads.
  */
 import { assert, assertEquals } from "@std/assert";
