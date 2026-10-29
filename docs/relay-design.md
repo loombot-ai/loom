@@ -140,6 +140,23 @@ is the page's business, not the relay's.
 | `4003` "no machine is connected…"       | the account's own sentence: no live device for this credential                                                                                              |
 | `1008`                                  | the session ended                                                                                                                                           |
 
+**ONE CLOCK, AND IT IS THE RELAY'S (decided 2026-10-29).** The page held a 10-second `HANDSHAKE_DEADLINE_MS`
+of its own beside the relay's answers. Two clocks made two terminal states: a tab whose timers the browser
+throttled while it was hidden came back with the deadline already expired and no socket, and nothing exited
+that state - the reported bug, "a tab that was already open does not reconnect until I refresh". Each fact
+that decides whether a page is connected now has ONE owner, and it is never the page guessing:
+
+| the fact                                         | who knows it           | how it is said                                             |
+| ------------------------------------------------ | ---------------------- | ---------------------------------------------------------- |
+| there is no machine                              | the relay              | `NO_DEVICE_CLOSE` (4003)                                   |
+| the machine WAS there and went away              | the relay              | `DEVICE_GONE_CLOSE`                                        |
+| the machine is there but did not answer the join | the relay, and only it | the join went out and nothing came back                    |
+| THIS socket died                                 | the browser            | the socket's own `close`, and `visibilitychange` on return |
+
+So the page has two jobs and no deadline: redial when its socket closes, look again when it becomes
+visible. A page told the device is GONE waits (the relay holds it); a page with no device at all says so
+and offers a retry; neither is a state it can get stuck in.
+
 ## 4. Who decides "alive", and from what evidence
 
 This is where every fault of 2026-10-28 lived, so it is written as a list of EVIDENCE, strongest first.
