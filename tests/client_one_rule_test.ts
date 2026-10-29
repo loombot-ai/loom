@@ -62,12 +62,14 @@ Deno.test("client: nothing reaches around the predicate, and the deleted name ha
     0,
     "tunnelUp is back, so one question has two names",
   );
-  // THE DECLARATION PLUS THE THREE CALLERS: send, linkIsDead, resumeOnVisible. A FOURTH CALLER IS A RED, and so
-  // is a caller that stopped asking. (It was six until card t20261029-022715-5649 deleted the two that asked it
-  // about a dial the page had decided had failed - the refused-dial budget and the expired handshake clock.)
+  // THE DECLARATION PLUS THE FOUR CALLERS: send, linkIsDead, the status line's `linkDead`, and
+  // resumeOnVisible. A FIFTH CALLER IS A RED, and so is a caller that stopped asking. (It was six until card
+  // t20261029-022715-5649 deleted the two that asked it about a dial the page had decided had failed - the
+  // refused-dial budget and the expired handshake clock; `linkDead` was added the same night, when the page
+  // stopped owning a clock and started reporting the link it can see.)
   assertEquals(
     (text.match(/upNow\(/g) ?? []).length,
-    4,
+    5,
     "upNow is asked from the wrong number of places: " + (text.match(/upNow\(/g) ?? []).join(","),
   );
 });
