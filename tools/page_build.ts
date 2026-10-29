@@ -170,11 +170,11 @@ function defines(devOnly: boolean): Record<string, string> {
     LOOM_DEV_ONLY: devOnly ? "true" : "false",
     LOOM_DEVICE_PREFIX: JSON.stringify(DEVICE_SIG_PREFIX),
     LOOM_DOOR: JSON.stringify(PAIRING_PREFIX),
-    // THE LOCAL BUILD'S CAPABILITIES, and they are what the page gates code on. A machine may bind itself
-    // and may revoke a device, so the account line and the device list are here; it has no pairing panel.
-    LOOM_CAPS_ACCOUNT: "true",
+    // THE LOCAL BUILD'S ONE CAPABILITY, and it is what the page gates code on: a machine may revoke a
+    // device, so the device list is here, and it is the only such name this build declares. The two that
+    // were declared beside it had no reader and no consumer - `client/AGENT.md` says what they were and
+    // why they are gone (census docs/dev-vs-release-2026-10-29.md, F4).
     LOOM_CAPS_DEVICES: "true",
-    LOOM_CAPS_PAIRING: "false",
     // **NO SETTINGS-VIEW DEFINE ANY MORE** (card t20261022-t20261023-024629-d583): the sheet is both homes'
     // settings view now, so `client/panel.js` has no branch left for `define` to cut. What still differs
     // between the two clients is CAPABILITY - `LOOM_CAPS_DEVICES` above, which folds the device list out of

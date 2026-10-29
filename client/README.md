@@ -41,8 +41,8 @@ browser end of the relay wire.
 
 | file                | what it is                                                                                                                                                                  |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `platform.js`       | the LOCAL CLIENT's half: `send`, `renew`, `doorUrl`, `capabilities`, `startRemote`, `whenCarried`. loomd serves this build.                                                 |
-| `platform.relay.js` | the RELAY CLIENT's half of the same six, over the relay's wire (`relay/peer/client.ts`, `relay/peer_ws.ts`). The relay serves this build.                                   |
+| `platform.js`       | the LOCAL CLIENT's half: `send`, `renew`, `doorUrl`, `startRemote`, `whenCarried`. loomd serves this build.                                                                 |
+| `platform.relay.js` | the RELAY CLIENT's half of the same five, over the relay's wire (`relay/peer/client.ts`, `relay/peer_ws.ts`). The relay serves this build.                                  |
 | `device.js`         | the door's own half: the keypair, the signed message, the signed request. The panel imports it; `/pairing` carries the same bytes INLINE (see below).                       |
 | `panel.js`          | the chrome every page has — the session rows, the drawer, the scrim, the Esc stack, the redraw, the model section — and the first paint.                                    |
 | `conversation.js`   | the conversation page: the composer, the transcript renderer, the socket.                                                                                                   |
