@@ -15,6 +15,7 @@ import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
 import { Registry } from "../loomd/registry.ts";
 import { serveRegistry } from "../loomd/serve.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
+import { resolveProd } from "../loom/flags.ts";
 import { servedScript } from "./page_script.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -137,6 +138,30 @@ Deno.test("page assets: the build keeps what the page calls by name, drops the b
     assert(!release.text.includes("Terminate loomd"), "the release file does not");
   }
   assert(committed.css.text.length < 30_000, "the sheet is minified");
+});
+
+Deno.test("page assets: a BUNDLE's document links the release file, and a checkout's the dev one", () => {
+  // **THE CHOICE, WHICH IS WHAT WAS WRONG** (card t20261029-013212-1c76). The artifact was fine: it carries
+  // both halves, and the release one has no control in it — the test above says so, and it passed all along.
+  // What an installed 0.3.2 did was LINK THE OTHER ONE, because a release that exported nothing was read as
+  // "no decision". So this asks the question the daemon asks — `resolveProd` -> `closeable`
+  // (`loomd/serve.ts`, `loomd/routes.ts`) -> `servedPage` — in the two shapes it runs in, and reads the
+  // answer off the document each one would hand a browser.
+  const closeableIn = (bundled: boolean) => resolveProd(undefined, bundled) !== true;
+  assertEquals(closeableIn(true), false, "an installed bundle is a release: no dev-only close");
+  assertEquals(closeableIn(false), true, "a checkout keeps the control — that is the feature");
+  const releaseDoc = servedPage({ rows: [], provider: null, closeable: closeableIn(true) });
+  const devDoc = servedPage({ rows: [], provider: null, closeable: closeableIn(false) });
+  const devFile = committed.scripts.session.dev;
+  const releaseFile = committed.scripts.session.release;
+  // TWO FILES, or one hash would satisfy both assertions below.
+  assert(devFile.hash !== releaseFile.hash, "the halves are two files");
+  assertStringIncludes(releaseDoc, ASSET_PREFIX + DOC + "." + releaseFile.hash + ".js");
+  assertStringIncludes(devDoc, ASSET_PREFIX + DOC + "." + devFile.hash + ".js");
+  // AND THE BYTES EACH ONE LINKS, in both directions: "a release has no control" is also satisfied by a build
+  // that LOST the feature, so the dev file is asserted to carry it.
+  assertStringIncludes(devFile.text, "Terminate loomd", "a dev build's bytes carry the control");
+  assert(!releaseFile.text.includes("Terminate loomd"), "a release build's bytes do not");
 });
 
 Deno.test("page assets: a direct request links the files and the document stays small and uncached-as-immutable", () => {

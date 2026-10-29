@@ -748,13 +748,20 @@ export function serveRegistry(
    *
    * **PROD IS THE GATE, and it is not re-derived here.** `opts.prod` is what `loomd/serve.ts` got from
    * `resolveProd` through the shared flag mapping (`loom/flags.ts`) — the same value every session option
-   * is built from — so a checkout is off and a compiled artifact is on with one rule and one reading.
+   * is built from — so a checkout is off and a BUNDLE is on, with one rule and one reading.
+   *
+   * THAT CLAUSE USED TO BE FALSE FOR THE PAGE (card t20261029-013212-1c76, measured on the published 0.3.2):
+   * `resolveProd` read `LOOM_PROD` and nothing else, and nothing sets that on an installed machine, so a
+   * release read as a checkout here and served the dev page — the control drawn, the route registered and
+   * live. The rule now asks the artifact its own shape (`BUNDLED`, `loom/root.ts`) when the environment is
+   * silent; `resolveProd` says why at length.
    *
    * **NOT MERELY DISABLED: NOT REGISTERED.** In prod the route falls through to the 404 at the bottom of
-   * this handler, and the control is CUT out of the page before it is served (`stripDevOnly`). A release's
-   * lifecycle belongs to whatever supervises it, and a remote shutdown over the token is otherwise a fine
-   * denial-of-service primitive with no upside: the machine a release runs on has an operator with a
-   * service manager.
+   * this handler, and the page is the RELEASE half of the build — a separate file, with the control and the
+   * functions only it reaches cut out before minification (`tools/page_build.ts`, chosen by `page_assets.ts`
+   * `servedPage` from THIS boolean). A release's lifecycle belongs to whatever supervises it, and a remote
+   * shutdown over the token is otherwise a fine denial-of-service primitive with no upside: the machine a
+   * release runs on has an operator with a service manager.
    *
    * A SERVER WITH NO CLOSER HAS NO CLOSE either: `close` matters because a route that could not shut
    * anything down is worse than an absent one, and it is what keeps the in-process `serveRegistry` callers
