@@ -14,6 +14,7 @@
 // purpose: `loom` takes them from the invocation, and loomd from the workspace that was clicked.
 import { parseArgs } from "@std/cli/parse-args";
 import { resolve } from "@std/path";
+import { BUNDLED } from "./root.ts";
 import type { SessionOptions } from "./session.ts";
 import { UsageError } from "./usage_error.ts";
 /** Re-exported: `flags.ts` is where a caller of the parser reaches for it. */
@@ -117,25 +118,49 @@ export type LoomArgs = ReturnType<typeof parseFlags>;
 const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
 
 /**
- * PROD MODE: the environment, and nothing else.
+ * PROD MODE: what the environment says, and — when it says nothing — WHICH SHAPE THIS PROGRAM IS.
  *
  * Its own function because the EXTRACTION is the part worth testing and it was a ternary inside an options
- * literal, where nothing could reach it. Two rules, and the second is the one that gets written backwards:
+ * literal, where nothing could reach it. The rules, and the last one is the one this function went without
+ * for as long as an installed artifact has existed:
  *
  *   - **Only the exact string `"1"` enables it.** `LOOM_PROD=0`, `LOOM_PROD=false` and `LOOM_PROD=` all mean
  *     off, which is what someone writing `LOOM_PROD=0` to disable it expects — and a truthiness test would
  *     have turned all three ON. A value that is PRESENT and not `"1"` returns `false` rather than
  *     `undefined`: `LOOM_PROD=0` is a decision someone made, while only silence is "nothing happened".
- *   - **Absent returns `undefined`, not `false`.** `Caps.prod` is optional, and returning `false` would
- *     still be a change to every default run's options — the prompt is byte-identical either way, but "off
- *     means nothing happened" is easier to keep true when nothing is set.
+ *   - **The environment wins in BOTH directions**, so a release can be debugged (`LOOM_PROD=0` on an
+ *     installed loomd hands the dev-only control back) and a checkout can be made to behave like a release.
+ *   - **SILENCE MEANS THE BUNDLE, and a bundle IS a release.** `BUNDLED` (`loom/root.ts`) is the one test
+ *     that tells the two layouts apart, and it is already load-bearing: every runtime file a program reads
+ *     is found through it. An installed program is `<root>/loomd.js` run by `bin/loomd` (`tools/package.ts`
+ *     `stageBundles`), so `BUNDLED` is true there and false in a checkout — which is the whole of the
+ *     dev/release answer, decided by the SHAPE of the thing that is running rather than by a variable
+ *     somebody has to remember to export.
  *
- * AND NO THIRD RULE. A `deno compile`d artifact used to default to PROD (`Deno.build.standalone`), so a
- * release needed no variable set. No artifact of that shape ships (`docs/release.md`), the bit is false on
- * every path this repo runs, and a default nothing can reach is a rule only a test could exercise.
+ *     **THE BUG THIS RULE REPLACES** (card t20261029-013212-1c76, measured 2026-10-29 on the PUBLISHED
+ *     0.3.2 installed from `downloads.loombot.dev`): with no third rule, an installed loomd read as "no
+ *     decision" and served the DEV page — TERMINATE LOOMD, its `/apis/close` route and all. The session
+ *     script it served was 116,480 bytes carrying the control, while the 114,862-byte release half sat
+ *     unused in the same artifact. The dev/release CUT was never wrong (`tools/page_build.ts` builds both
+ *     halves and the release one is clean); the answer to "is this a release?" was, and it was given by
+ *     silence.
+ *
+ *     A `deno compile`d artifact used to default to prod (`Deno.build.standalone`), and that rule was
+ *     deleted because no artifact of that shape ships — true, and it is why the default is keyed on the
+ *     shape that DOES: a `deno bundle`, whose own `import.meta.url` says it is one.
+ *
+ * `bundled` is a parameter rather than a direct read of `BUNDLED` so that both answers are reachable from a
+ * test that is itself running out of the checkout: `resolveProd(undefined, true)` is what an installed loomd
+ * asks, and it must answer `true`.
  */
-export function resolveProd(env: string | undefined): boolean | undefined {
-  return env === undefined ? undefined : env === "1";
+export function resolveProd(
+  env: string | undefined,
+  bundled: boolean = BUNDLED,
+): boolean | undefined {
+  if (env !== undefined) return env === "1";
+  // NOTHING SET: a bundle is a release. A CHECKOUT IS UNCHANGED — `undefined`, so a run that sets nothing
+  // keeps exactly the options it always had, and the dev-only control stays a checkout's to show.
+  return bundled ? true : undefined;
 }
 
 /**

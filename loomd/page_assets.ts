@@ -271,7 +271,11 @@ export interface ServeOptions {
    * cannot be given different answers; the rest of the object travels to `providerBootLine` untouched.
    */
   provider: unknown;
-  /** True when this loomd has the dev-only `/apis/close`, so the dev-only script stays. */
+  /**
+   * True when this loomd has the dev-only `/apis/close`, so the dev page's script — the one file, of the
+   * two the build makes, that carries the control — is the half served. A release answers false, and how
+   * this loomd knows it is a release is `resolveProd`'s rule (`loom/flags.ts`): a bundle is one.
+   */
   closeable: boolean;
   /**
    * WHAT THIS MACHINE'S ACCOUNT IS, for the one line the panel states it in (`accountBlock`). Omitted is
@@ -354,6 +358,12 @@ export function pageSlots(o: { account?: AccountView; onRelay?: boolean }): { ac
 
 export function servedPage(o: ServeOptions): string {
   const skeleton = ASSETS.pages[DOCUMENT];
+  // WHICH HALF OF THE BUILD THIS DOCUMENT LINKS — one boolean, from `routes.ts`'s `closeable`, so the control
+  // and the route it calls cannot disagree. The halves are two FILES built by `tools/page_build.ts` (the
+  // release's `LOOM_DEV_ONLY` is false, so the control and the functions only it reaches are gone from its
+  // bytes); this is a choice between two artifacts and never a cut made in these bytes. A published 0.3.2
+  // made this choice wrong — it served the dev half, 116,480 bytes with the control in it, and the release
+  // half sat unused in the same artifact (card t20261029-013212-1c76).
   const script = ASSETS.scripts[DOCUMENT][o.closeable ? "dev" : "release"];
   const boot = panelBootLine(o.rows) + "\n" + providerBootLine(o.provider) + "\n";
   // THE SKETCH'S ONE HOLE: the account line (`ACCOUNT_SLOT`, `account_line.ts`), filled per request because

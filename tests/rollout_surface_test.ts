@@ -4336,24 +4336,42 @@ Deno.test("prod mode reaches a SUB-AGENT and the compactor, not just the root", 
 });
 
 /**
- * PROD MODE: the environment decides, and silence means nothing happened.
+ * PROD MODE: the environment, and — when it says nothing — the SHAPE of the program.
  *
- * Xiaohu 2026-10-02 (Xiaohu, 2026-10-02, board): the `--prod` FLAG is deleted, so there
- * is no precedence between a flag and the environment to pin any more. The two rules left are the
- * EXTRACTION (only the exact string `"1"`) and the DEFAULT (a run that sets nothing changes nothing).
- * `--no-prod` used to be how a host exporting `LOOM_PROD=1` was debugged; `LOOM_PROD=0` is now.
+ * Xiaohu 2026-10-02: the `--prod` FLAG is deleted, so there is no precedence between a flag and the
+ * environment to pin any more. `--no-prod` used to be how a host exporting `LOOM_PROD=1` was debugged;
+ * `LOOM_PROD=0` is now. Three rules, and the third was added 2026-10-29 (card t20261029-013212-1c76):
+ * the EXTRACTION (only the exact string `"1"`), the ENVIRONMENT WINNING IN BOTH DIRECTIONS, and the
+ * DEFAULT — silence in a BUNDLE is a release (`BUNDLED`, `loom/root.ts`), silence in a checkout is the
+ * unchanged run it always was.
  */
-Deno.test('prod mode: only "1" enables it, and silence means nothing happened', async () => {
+Deno.test('prod mode: only "1" enables it, silence is a checkout and a bundle is a release', async () => {
   const { resolveProd } = await import("../loom/main.ts");
   assertEquals(resolveProd("1"), true);
-  // NOTHING set: undefined, not false - a default run's options are unchanged. There is no third answer:
-  // a `deno compile`d artifact used to default to prod (`Deno.build.standalone`), and no artifact of that
-  // shape ships, so the bit is false on every path this repo runs (`docs/release.md`).
+  // NOTHING set, A CHECKOUT: `undefined`, not false - a default run's options are unchanged, which is the
+  // rule that keeps every dev run byte-identical.
   assertEquals(
-    resolveProd(undefined),
+    resolveProd(undefined, false),
     undefined,
-    "a run that sets nothing must change nothing",
+    "a checkout that sets nothing must change nothing",
   );
+  // NOTHING set, A BUNDLE: A RELEASE (card t20261029-013212-1c76). This is the rule the published 0.3.2 went
+  // without: silence read as "no decision" and nothing on an installed machine sets `LOOM_PROD`, so it served
+  // the dev page, TERMINATE LOOMD and all. `bundled` is passed explicitly because THIS process runs out of
+  // the checkout, where `BUNDLED` (`loom/root.ts`) is false; `true` is what `<root>/loomd.js` under
+  // `bin/loomd` answers, and `tests/bundle_release_test.ts` asserts it again on the staged artifact.
+  assertEquals(
+    resolveProd(undefined, true),
+    true,
+    "an installed bundle that exports nothing is a release",
+  );
+  // AND THE ENVIRONMENT STILL WINS OVER THE SHAPE, both ways: that is how a release gets debugged.
+  assertEquals(
+    resolveProd("0", true),
+    false,
+    "LOOM_PROD=0 gives an installed loomd its dev control back",
+  );
+  assertEquals(resolveProd("1", false), true);
   // Anything PRESENT that is not "1" is OFF. A truthiness test would turn all of these ON, which is the
   // opposite of what someone writing LOOM_PROD=0 means.
   for (const off of ["0", "no", "false", "", "yes", "true"]) {

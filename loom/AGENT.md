@@ -299,11 +299,13 @@ afterwards. No test file calls `Deno.chdir` any more.
   requires every hit to be in it - an unlisted key is one a repl child inherits. The scrub of `LOOM_*` from
   every child an agent runs lives in `repl/proc.ts`; it does NOT break `LOOM_PROD`, because loomd resolves
   that in its own process and hands it on as a session option.
-- `--prod` / `--no-prod` were DELETED (2026-10-02). `resolveProd(env)`: `"1"` -> true,
-  present-but-not-`"1"` -> false, absent -> `undefined` (not false, which keeps the default prompt
-  byte-identical). There is NO compiled-artifact default any more: `Deno.build.standalone` is false on
-  every path this repo runs, so a rule keyed on it could only ever be reached by a test. `docs/runner.md`
-  still documents the flag.
+- `--prod` / `--no-prod` were DELETED (2026-10-02). `resolveProd(env, bundled = BUNDLED)`: `"1"` -> true,
+  present-but-not-`"1"` -> false, absent -> `BUNDLED` (true in an installed bundle, `undefined` in a
+  checkout, which is what keeps a dev run's prompt byte-identical). An artifact default keyed on
+  `Deno.build.standalone` was deleted because no artifact of that shape ships — and restored on the shape
+  that does, because the silence it left was read as "checkout": a published 0.3.2 with no `LOOM_PROD`
+  served the DEV page, TERMINATE LOOMD and all (card t20261029-013212-1c76). `docs/runner.md` still
+  documents the flag.
 - **A message a person sees has a shape** (Xiaohu's rule): name the ACCEPTED form in one line, two or three
   real examples, STOP - no "used to be", no re-education, and a retired spelling only as the sentence's
   SUBJECT. `notATypeMessage`/`unknownNameMessage`/`noProviderMessage` live in `providers/config.ts`, the
