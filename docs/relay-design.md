@@ -161,6 +161,14 @@ updates when its owner restarts it, so for a while the two versions meet:
   `4004` being closed with it — is a pair the relay can only make by ignoring the capability, and there is no
   other way to be sent `4004`.
 
+**AND A DEPLOY IS NOT THE DISCONNECT IT IS SOMETIMES SAID TO BE (measured 2026-10-29).** Deploying this
+Worker did NOT close a running machine's socket: `lsof` on that loomd showed the same local port to
+`2606:4700:…:443` before and after, `npx wrangler deploy` reported one new version id, and `wrangler tail`
+showed that object's message events — the machine's own beat — arriving on the NEW `scriptVersion.id` seconds
+later. So the two versions do not meet for a moment at a deploy and part: an old object can be answering while
+the script that replaced it is already the one handling its next event, which is the other reason the choice
+above is made per handshake and stored on the socket rather than at deploy time.
+
 The legacy pair is a **deletion waiting for a date**: it goes when no machine built before 2026-10-29 is
 installed, and it is the only place in the relay where a sentence is still compared.
 
