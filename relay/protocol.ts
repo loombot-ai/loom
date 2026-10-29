@@ -1206,7 +1206,18 @@ export const CLIENT_SOCKET_PATH = "/client/ws";
 export const RELAY_SUBPROTOCOL = "loom-relay.2";
 
 /** The most browsers one device serves at once. The relay refuses the next one rather than queueing it. */
-export const MAX_PEERS_PER_DEVICE = 8;
+/**
+ * FOUR, BECAUSE THE ACCOUNT ALREADY REFUSES A FIFTH (2026-10-28). The account mints at most four live
+ * clients for the whole account, so a transport ceiling of eight was a guard nobody could reach - a number
+ * in two repositories that had to be kept in step for no gain. Both now say four: the account is the rule,
+ * this is the wall behind it.
+ *
+ * AND IT IS SAFE BECAUSE OF THE TAG BELOW, not because of a big number. The place that used to be lost to a
+ * vanished socket is retired by the redial's own tag (a page's socket dies with no close frame, the page
+ * comes back with the same tag, the object hangs the twin up before it counts places) - so four places are
+ * four LIVE browsers, not four minus however many corpses.
+ */
+export const MAX_PEERS_PER_DEVICE = 4;
 
 /**
  * WHAT PRECEDES A REDIAL'S OWN IDENTITY in the subprotocol list, and why a redial carries one at all.
