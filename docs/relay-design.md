@@ -1,0 +1,120 @@
+# The relay, as it is: four questions and the answers this code gives
+
+Written 2026-10-28, after a night in which the relay was suspected of three faults and had one
+(a Durable Object advertising a device socket whose far end had gone). It describes WHAT IS, not what
+should be. Where this document and the code disagree, the code is right and this file is a bug.
+
+## 0. The pieces
+
+| piece | where | what it is |
+|---|---|---|
+| the account service | `loombot.ai` (`apps/loom-account`) | identity, devices, pairing, subscriptions. Owns the D1. Signs leases. |
+| the relay | `relay.loombot.ai` (`apps/loom-relay`) | one Worker for routing + one Durable Object per device for sockets. Holds no database. |
+| the machine | `loomd` on the person's computer | serves the local page, runs agents, dials OUT to the relay |
+| the client page | `relay.loombot.ai/client/` today | the panel, in a browser or an installed web app |
+
+Nothing in the relay can be reached by a person as a page except `/client/` (the panel) and its assets.
+The two sockets are the whole data plane.
+
+## 1. What the relay is responsible for, and what it refuses to be
+
+**It does exactly four things.**
+
+1. **Accept a machine's socket** at `/d/<device>/device`, after the Worker has verified a lease.
+2. **Accept a browser's socket** at `/client/ws`, up to `MAX_PEERS_PER_DEVICE` (8) per device.
+3. **Carry bytes between them**, tagging every message with the peer it belongs to and untagging it on
+   the way out (`relay/protocol.ts` `tagMessage`/`untagMessage`). The relay never parses a payload.
+4. **Say who is present**: `join`/`leave` control frames to the machine, `presence` to the account.
+
+**It refuses, on purpose:**
+
+- to store a routing table (the sockets ARE the state — that is what keeps it hibernating and cheap)
+- to hold a copy of the wire format (the client's protocol module is compiled into it, one source)
+- to decide anything about a person (it has no user, only a device id and a lease)
+- to be needed for the local page: `127.0.0.1:7777` works with the relay switched off
+
+## 2. Identity and credentials: who knows what, and for how long
+
+```
+person ──signs in──> account (cookie: loom_acct, host-only on loombot.ai)
+machine ──device code──> account (pairs) ──> device id + a long-lived device key in <workdir>/.loom/relay.json
+account ──signs a LEASE (Ed25519)──> the machine presents it when it dials the relay
+relay ──verifies the lease with the account's public key──> admits the socket, learns the ACCOUNT id
+```
+
+- **The relay never sees the person's session.** It gets an account id and a device id, both from the
+  lease and the URL, and nothing else. That is why the cookie is never widened to subdomains: the
+  relay has no business reading it.
+- **A browser's credential is per device and per client id**, minted by the account (`/client/ticket`
+  exchange, `/client/refresh` to renew) and stored in the page's sessionStorage. A credential is what
+  a dial carries; the relay refuses a dial whose lease does not match the device in the path.
+- **The ticket is single-use and lives in a URL for a few minutes.** It exists only because the page
+  and the login are on different origins today. Moving the panel to `loombot.ai` deletes the ticket,
+  the exchange and the renewal redirect — see `docs/` and card `t20261028-234824-2a90`.
+- **Limits are the account's**, not the relay's: 4 devices per account, and the relay's own
+  `MAX_PEERS_PER_DEVICE` 8 is the transport's ceiling, never the human one.
+
+## 3. The protocol between the two sockets
+
+One tape per device object, frames tagged by peer.
+
+| direction | what crosses |
+|---|---|
+| machine → browser | the machine's own wire (hello, patches, session frames), tagged |
+| browser → machine | the page's frames (send, asks), tagged |
+| relay → machine (text) | `join <peer>`, `leave <peer>`, `bye` |
+| machine → relay (text) | `ping` (a beat), and the peer control answers |
+| browser → relay (text) | `ping`, so the page can ask "are you a link?" |
+
+**The machine speaks first.** A browser's socket is accepted and then waits: the relay introduces it
+to the machine, the machine sends a hello for that peer, and only then does the page have a session.
+That is why a browser that receives nothing is not necessarily broken — it is waiting. The page's own
+clock (`HANDSHAKE_DEADLINE_MS`, 10 s) is what decides the wait has failed, and what it says about that
+is the page's business, not the relay's.
+
+**Close codes are the relay's vocabulary, and they mean things:**
+
+| code | meaning |
+|---|---|
+| `1000` "replaced by a newer connection" | another connection claimed this device's identity (a second loomd, or a re-dial that won a race). THE MACHINE MUST NOT REDIAL when it sees this — it parks. |
+| `1000`/`DEVICE_GONE_CLOSE` | the machine went away; its browsers are retired |
+| `4003` "no machine is connected…" | the account's own sentence: no live device for this credential |
+| `1008` | the session ended |
+
+## 4. Who decides "alive", and from what evidence
+
+This is where every fault of 2026-10-28 lived, so it is written as a list of EVIDENCE, strongest first.
+
+1. **A frame from the far end, recently.** The only proof that survives a dead socket with no close
+   frame. The device object stamps `lastWord` on the socket's attachment on accept and on every
+   message, and `liveDevices()` treats a device silent for `SILENT_DEVICE_MS` (60 s) as gone.
+2. **A close frame with a code.** The far end saying it left. Distinguishable from a drop.
+3. **`readyState === OPEN`.** An answer about THIS end only. It can be true for ever while the socket
+   is a corpse. It is not evidence of life, and the bug of 2026-10-28 was to treat it as such.
+4. **`ping`/`pong` answered by the runtime** (`setWebSocketAutoResponse`). The DO does NOT wake for it,
+   so it proves the relay is alive and says nothing about the machine. **The object answers the beat
+   itself now for exactly this reason**: a runtime-answered ping is not a word the object hears, and a
+   healthy quiet machine was therefore aged out and every browser refused with 4003 (measured).
+5. **The account's `online`/`reach`.** It is the relay's presence answer, restated. A socket that
+   stopped talking still holds one, so the green dot can lie until the silence filter catches up.
+
+The page's liveness rules are the client's own, and after 2026-10-28 there is ONE predicate, ONE clock
+and ONE budget for a dial (`client/platform.relay.js`, `docs/relay-one-predicate-2026-10-28.md`).
+
+## 5. The one thing the relay does that is not a socket
+
+The service worker at the relay's origin carries an **app's** fetches over the page's tunnel: `GET
+/d/<device>/a/<session>/app/<name>/…` and `POST …/__event` become frames on the browser's socket and
+are answered by the machine. An app is fetch-first and has no socket of its own; this is its only
+transport. That is why the SW stays on the relay's origin after push leaves.
+
+## 6. Open questions this document does not settle
+
+- **Where the panel lives.** Today `relay.loombot.ai/client/`; the decision is `loombot.ai` (card
+  `t20261028-234824-2a90`) so the ticket and the cross-origin renewal disappear. App pages must NOT
+  follow it: third-party content on the login origin could fetch with the account cookie.
+- **Two machines, one identity.** A second `loomd` in one workdir shares the device key; the relay's
+  replacement rule is correct and the machine now parks (card `t20261028-232753-abce`), but nothing
+  stops the second from starting on another port.
+- **The presence fan-out.** The account asks the relay once per device on a list read; on a 90-device
+  account that was 84 calls a read. The account now asks only where the answer could be yes (1 call).
