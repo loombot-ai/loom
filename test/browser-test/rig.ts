@@ -1192,16 +1192,19 @@ async function main(): Promise<void> {
         const served = await serveClientFromTree(view, REPO);
         substituted = served.served;
       }
-      // `name:awaySeconds:restartAfterSeconds:dial` — seconds of ZERO is the no-lock control, the restart is
-      // where inside the lock the machine is signalled, and `dial` adds one forced dial at the end.
+      // `name:awaySeconds:restartAfterSeconds:dial[:open]` — `open` is the case this card is about: the tab is
+      // left VISIBLE AND CONNECTED for the whole idle, with no lock at all, so nothing but the page's own clock
+      // can renew the credential. The restart is where inside the idle the machine is signalled, and `dial`
+      // adds one forced dial at the end.
       const lockCases = (flag("--lock-cases") ??
-        "short:120,nolock:960::dial,long:1200,restart:1200:300")
+        "short:120,open:960::dial,long:1200,restart:1200:300")
         .split(",")
         .map((spec) => {
-          const [name, lock, restart, dial] = spec.split(":");
+          const [name, lock, restart, dial, how] = spec.split(":");
           return {
             name,
             freezeMs: Math.round(Number(lock) * 1000),
+            open: how === "open",
             restartAtMs: restart === undefined || restart === ""
               ? null
               : Math.round(Number(restart) * 1000),
@@ -1214,7 +1217,17 @@ async function main(): Promise<void> {
         session: sessionId,
         evidence,
         port,
-        loomdCookie: () => loomdCookieValue,
+        // READ LIVE, FROM THE BROWSER, AT THE MOMENT THE MUTATION NEEDS IT: loomd's door session is minutes
+        // long and the value captured at pairing was answering 401 twenty minutes later, which silently turned
+        // a staleness measurement into no measurement at all (measured 2026-10-29, cases long + restart).
+        loomdCookie: async () => {
+          const r = await view.cdp.send("Network.getCookies", {
+            urls: [`http://127.0.0.1:${port}/`],
+          });
+          const jar = (r.result as { cookies?: Array<{ name: string; value: string }> })?.cookies ??
+            [];
+          return jar.map((c) => c.name + "=" + c.value).join("; ");
+        },
         // THE MACHINE IS ENDED WITH A SIGNAL AND ITS PID IS RECORDED. ^C through the pty is what a person's
         // restart is and it is the only form that takes the `script` child with it (a SIGTERM to the wrapper
         // can leave deno dialled in, and two loomds on one device key replace each other at the relay).

@@ -753,23 +753,12 @@ function row(rec) {
     }
   });
   return node;
-  // ONE DOCUMENT-LEVEL FALLBACK FOR EVERY MARKED ROW (data-tap): a tap that moved less than a finger's
-  // width acts on the row at pointerup, and the click that may follow is ignored for 500ms.
-  var lastTapAt = 0;
-  var tapStart = null;
-  document.addEventListener("pointerdown", (e) => {
-    tapStart = { x: e.clientX, y: e.clientY };
-  }, true);
-  document.addEventListener("pointerup", (e) => {
-    var d = tapStart;
-    tapStart = null;
-    if (!d || !e.target || !e.target.closest) return;
-    if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12) return;
-    var row = e.target.closest("[data-tap]");
-    if (!row) return;
-    lastTapAt = Date.now();
-    row.click();
-  }, true);
+  // THE DOCUMENT-LEVEL TAP FALLBACK (data-tap, the iOS withheld click of 2026-10-27) IS NOT HERE. It arrived
+  // BELOW THIS return in ea60aa3, so it never ran from here - and it could not have run correctly anyway: these
+  // are DOCUMENT-level listeners, and a pair per row drawn leaks a pair per row. That dead block is what
+  // `deno lint` reported as unreachable (with `lastTapAt` unused) from ea60aa3 until it was removed on
+  // 2026-10-29, keeping `deno task check` red on main for every lane. It belongs beside the page's other
+  // document-level listeners; the code is in that commit until it is installed there.
 }
 
 /** A chip per tag, drawn wherever a record is — a row on the list and the detail alike. */

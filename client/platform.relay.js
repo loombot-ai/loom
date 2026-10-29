@@ -30,6 +30,7 @@ import {
   clearCredential,
   needsRenewal,
   readCredential,
+  RENEW_BEFORE_MS,
   renewCredential,
   ticketFromSearch,
   UNREADABLE_REFUSAL,
@@ -124,9 +125,9 @@ function peerTag() {
  * THE GUARD THAT KEEPS THIS PAGE'S RENEWAL TO ONE ASK PER CREDENTIAL, and the record of the one it was asked
  * for (2026-10-20, finding 2 of card t20261020-0844).
  *
- * A RENEWAL IS A REQUEST TO THE ACCOUNT, made when this page's own credential is past its time and the link is
- * not up - read off a status callback, which arrives once a second. What must not happen is one request a
- * second, and the two ends of this one link answered that question two ways: `loomd/relay.ts` floors the
+ * A RENEWAL IS A REQUEST TO THE ACCOUNT, made when this page's own credential is past its time - read off a
+ * status callback, which arrives once a second, and off the one timer below. What must not happen is one request
+ * a second, and the two ends of this one link answered that question two ways: `loomd/relay.ts` floors the
  * machine's asking at `LEASE_ASK_RETRY_MS`, while this page had NO FLOOR AT ALL and a guard of
  * `renewedFor !== lease` that its own SUCCESS cleared. `renewedFor` was set to the DEAD lease being replaced,
  * and a successful renewal re-enters `startRemote`, which reads a DIFFERENT lease string out of the same store
@@ -148,9 +149,21 @@ function peerTag() {
 export function renewalGuard(readLease) {
   let renewedFor = "";
   return {
-    /** Is this status one the page has to ask the account for a new lease on? */
+    /**
+     * IS THIS STATUS ONE THE PAGE HAS TO ASK THE ACCOUNT FOR A NEW LEASE ON?
+     *
+     * THE CREDENTIAL'S DEADLINE IS THE ACCOUNT'S AND NOT THE LINK'S: `exp` inside the lease is the one clock
+     * that decides when this page asks for a new one, and it does not care whether the link is up.
+     *
+     * THAT SENTENCE IS THE WHOLE FIX OF CARD t20261029-044226-1af0. This read `seen.phase !== "ready" && ...`
+     * - a clause standing in for "the link is not up", which is not this question and is not even the same
+     * subject: a page that stayed CONNECTED never asked, so after `CLIENT_LEASE_MS` (15 min) it held an expired
+     * credential and nothing in it noticed, and a refresh was the only cure (a fresh page starts not-ready, so
+     * the clause let the guard fire). A credential's expiry has nothing to do with whether the link is up;
+     * `needsRenewal` already asks the only question there is.
+     */
     due(seen) {
-      return seen.phase !== "ready" && seen.lease !== "" && seen.held !== null &&
+      return seen.lease !== "" && seen.held !== null &&
         needsRenewal(seen.held, seen.now) && renewedFor !== seen.lease;
     },
     /** The ask has gone out for THIS credential, and it is not asked for again while it is the one held. */
@@ -166,6 +179,20 @@ export function renewalGuard(readLease) {
       return renewedFor;
     },
   };
+}
+
+/**
+ * HOW LONG UNTIL THIS CREDENTIAL MUST BE RENEWED - `exp - RENEW_BEFORE_MS - now`, all three read off the lease's
+ * own clock. THIS IS THE RENEWAL TIMER'S WHOLE ARMING RULE, in a function so that the rule can be held still
+ * without a browser (the page only ever runs in one, which is why every decision in this file is a function).
+ *
+ * `null` means there is no credential to arm anything from. ZERO means the moment has already passed: the page
+ * asks now, rather than scheduling a wait that is already over - which is what a tab whose timers the browser
+ * throttled while it was hidden comes back to.
+ */
+export function renewalDelay(held, now) {
+  if (held === null || held === undefined || typeof held.exp !== "number") return null;
+  return Math.max(0, held.exp - RENEW_BEFORE_MS - now);
 }
 
 let client = null;
@@ -190,6 +217,14 @@ let saidWhy = false;
 // TDZ throw rather than a hoisted undefined.
 let grace = absentGrace();
 let graceTimer = null;
+// THE ONE RENEWAL TIMER PER CONNECTION (`armRenewal` below): armed from the credential's own `exp`, cancelled
+// when the connection goes and re-armed when a renewal writes a new credential. Declared with the other
+// page-wide `let`s, above every reader, for the TDZ reason given twice above.
+let renewalTimer = null;
+// AND THE LEASE AN ASK IS IN FLIGHT FOR, or "" - the floor under a re-mint. NOT the guard's `renewedFor`: that
+// one answers "has this credential had its ask?" and the answer outlives the ask, which is right for a stream
+// of statuses (ask once) and wrong for a dial (a refused dial is new evidence that the credential is dead).
+let askingFor = "";
 // THE PHASE THE PEER LAST REPORTED - and it is only for the PROBES now, never for a decision: what a decision
 // asks is `client.status()`, which is the peer's own live answer (see `dialingNow` below). Written by the
 // status handler and nowhere else.
@@ -472,6 +507,169 @@ export async function renew() {
 export function renewalAnswer(answer) {
   if (answer !== null && typeof answer === "object" && answer.ok === true) return "again";
   return "refusal";
+}
+
+/**
+ * THE ONE ASK FOR A NEW CREDENTIAL, and the one place a renewal's success is acted on.
+ *
+ * IT IS CALLED FROM THREE PLACES AND IT IS THE SAME ACT IN ALL THREE: `due()` in the status handler (a status
+ * that says this page's credential is past its time), `armRenewal`'s timer (the only clock that fires on a page
+ * whose link is up, which is the case this card is about), and `mintBeforeDial` (a dial that would otherwise go
+ * out with a stale credential). `because` names which, for the live probe and for nothing else.
+ *
+ * THE GUARD'S RULE IS KEPT AND IT IS KEPT HERE, in one line rather than in each caller: one ask per credential,
+ * because a credential only changes when the account issues one (`renewal.asked`).
+ */
+function askForLease(because) {
+  const lease = leaseHeld();
+  // ONE ASK AT A TIME, whatever asked for it: the timer and a status can land in the same second (the timer is
+  // armed for the moment the credential enters the window, and the next status is the guard's backstop for
+  // exactly that moment), and two renewals for one credential is the request the account's own limit refuses.
+  if (lease !== "" && askingFor === lease) return;
+  askingFor = lease;
+  renewal.asked(lease);
+  try {
+    globalThis.__renewAsk = { at: Date.now(), because: because, leaseLen: lease.length };
+  } catch { /* probe only */ }
+  void renew().then(function (r) {
+    if (askingFor === lease) askingFor = "";
+    const move = renewalAnswer(r);
+    if (move === "again") {
+      // **THE CREDENTIAL THE RENEWAL WROTE, AND THE GUARD MOVES TO IT** (finding 2 of card t20261020-0844):
+      // `renew()` set `LEASE_KEY` before it answered ok, so this is the same string `startRemote()` will read -
+      // and without this line the success cleared the very guard it was answering, which is the one ask a
+      // second the finding is about.
+      renewal.renewed();
+      // ============ AND THE LIVE SOCKET IS NOT TOUCHED ============
+      //
+      // A RENEWAL IS NOT A RECONNECT, and this is the line that decides it. `relay/object.ts` does not re-verify
+      // a credential on an ESTABLISHED socket - it verified it at the 101 - so a page whose link is up keeps
+      // that link, its rows, its conversation socket and every request in flight, and THE NEW LEASE TAKES
+      // EFFECT ON THE NEXT DIAL. (There is no next dial until the link drops, and by then the credential the
+      // page holds is the new one.) Tearing the socket down here - which is what this arm did while it was only
+      // ever reached from a refused dial, where there was no socket worth keeping - would turn every renewal
+      // into a reconnect on a link the relay has just confirmed is fine.
+      armRenewal();
+      if (!upNow(client)) redialNow();
+      return;
+    }
+    // THE ACCOUNT ANSWERED THIS RENEWAL WITH A NO, AND THE PAGE OWES IT THE SENTENCE BEFORE ANYTHING ELSE
+    // HAPPENS (card t20261024-050844-59c9). A 403 does NOT leave any more - it stays, says which of the
+    // account's four it was in the account's own words, and offers the account page as one press - and a 401
+    // keeps the answer it has had since `03ed`. That whole decision, and why the sentence has to be drawn
+    // before the link is stopped, is `refusalAct` and `carryOutRefusal` above.
+    answerRefusal(r);
+  });
+}
+
+/**
+ * ARM THE ONE RENEWAL TIMER FOR THIS CONNECTION - AND IT IS ARMED FROM THE CREDENTIAL'S OWN `exp`, minus
+ * `RENEW_BEFORE_MS`: the same two numbers `needsRenewal` compares, read off the lease this page is holding.
+ *
+ * NOT A POLL AND NOT A FIXED INTERVAL, on purpose. A poll would be a cadence of the page's own invention with
+ * nothing to do with when the credential dies, and this page's rule (`docs/relay-design.md` §3, one clock) is
+ * that every period it waits is read off the thing that will change it. The timer fires once, at the instant a
+ * refresh becomes possible-and-necessary, and is re-armed from the credential the answer writes.
+ *
+ * WHY A TIMER AT ALL WHEN `due()` ALREADY ASKS: `due()` is only READ on a status, and a page whose link is up
+ * and working has no status that says anything new - so a tab left alone on a healthy machine held an EXPIRED
+ * credential for as long as it was left, and a reload was the only cure. The timer is what asks while
+ * everything looks fine; the guard stays as the backstop for the one case a timer cannot cover, a tab whose
+ * timers the browser throttled while it was hidden (it wakes with the moment already passed, and the first
+ * status after it asks - which is why `due()` had to stop excluding `ready` as well as this being armed).
+ *
+ * ONE PER CONNECTION, and the three facts that keep it that way: it is armed at a dial (`startRemote`), it is
+ * DISARMED wherever the connection goes (`dropRefusedClient`, and the stop act that ends the asking), and a
+ * renewal re-arms it from what the account just wrote. So there is never a second timer waiting to ask for a
+ * credential this page has already replaced.
+ */
+export function armRenewal() {
+  disarmRenewal();
+  const device = deviceHeld();
+  const held = device === "" ? null : readCredential(safeStore(), device);
+  if (held === null || leaseHeld() === "") return;
+  const inMs = renewalDelay(held, Date.now());
+  if (inMs === null) return;
+  renewalTimer = setTimeout(function () {
+    renewalTimer = null;
+    askForLease("timer");
+  }, inMs);
+  // AND IN A HARNESS THIS TIMER MUST NOT HOLD THE PROCESS OPEN. A browser's `setTimeout` answers a number; the
+  // one `deno test` supplies answers a Timeout object with an `unref`, and a page loaded by a test then keeps
+  // that test's process alive for the whole fifteen minutes the credential has left (measured 2026-10-29:
+  // `tests/client_resume_redial_test.ts` hung for eight minutes and was killed). `unref` does not stop it
+  // firing - it stops it being a reason to wait. A browser has neither, and this is inert there.
+  try {
+    renewalTimer?.unref?.();
+  } catch { /* a number has no unref, and needs none */ }
+  try {
+    globalThis.__renewTimer = {
+      armedAt: Date.now(),
+      inMs: inMs,
+      exp: held.exp,
+      beforeMs: RENEW_BEFORE_MS,
+    };
+  } catch { /* probe only */ }
+}
+
+/**
+ * NO CONNECTION, NO RENEWAL: the one place the timer is let go.
+ *
+ * EXPORTED WITH `armRenewal` for the reason `renewalGuard` is: this page only ever runs in a browser, so the
+ * two halves of "one timer per connection" are only testable if a test can call them.
+ */
+export function disarmRenewal() {
+  if (renewalTimer !== null) {
+    clearTimeout(renewalTimer);
+    renewalTimer = null;
+  }
+  try {
+    globalThis.__renewTimer = null;
+  } catch { /* probe only */ }
+}
+
+/**
+ * A DIAL REFUSED FOR A STALE CREDENTIAL IS NOT A LINK FAILURE, AND THIS IS WHERE THE TWO ARE TOLD APART
+ * (card t20261029-044226-1af0) - the branch this page never made.
+ *
+ * THE REFUSAL ITSELF CANNOT BE CLASSIFIED, which is exactly why the page has to classify its own credential: a
+ * handshake refused before the 101 gives the page no code, no body and no reason, so a `1006` is every one of
+ * "the credential is stale", "the path was outside the class", "the relay was never reached" (the long note on
+ * `NOT_ADMITTED_SENTENCE`). What CAN be read is the credential this page is holding, and `needsRenewal` is the
+ * same test the relay makes when it verifies a lease - so the page asks it BEFORE it dials.
+ *
+ * WITHOUT THIS, the retry budget, `failed to connect` and its Retry button all spend themselves re-dialling a
+ * dead credential: every attempt is refused, nothing in the page changes, and the only exit is a reload.
+ */
+function mintBeforeDial() {
+  const device = deviceHeld();
+  const held = device === "" ? null : readCredential(safeStore(), device);
+  const lease = leaseHeld();
+  const act = dialDecision(held, lease, askingFor === lease && askingFor !== "", Date.now());
+  if (act === "mint") askForLease("stale-dial");
+  return act !== "dial";
+}
+
+/**
+ * WHETHER A DIAL MAY GO OUT WITH WHAT THIS PAGE IS HOLDING - the classification above as one function, for the
+ * reason `renewalGuard` and `renewalAnswer` are functions: this page only ever runs in a browser, so a rule
+ * nothing can hold still is a rule nothing can test.
+ *
+ *   "dial"  the credential is good (or there is none): what is wrong, if anything, is the LINK, and a dial is
+ *           what the page does about a link.
+ *   "mint"  the credential is stale: this dial would be refused with the same bytes the last one was, so the
+ *           account is asked for a new one and the dial waits for its answer.
+ *   "wait"  the same, with that ask already in flight - the answer dials.
+ *
+ * THE FLOOR IS THE ASK IN FLIGHT AND NOT "WE ASKED ONCE": `renewalGuard`'s one-ask-per-credential rule is
+ * about a STREAM (a status a second) and its answer outlives the ask; a refused dial is not a stream, it is new
+ * evidence that the credential is dead, and letting the old ask veto it is the dead end this card removes - one
+ * failed renewal (a blip) closed the guard for that credential for ever, and every later attempt was refused.
+ */
+export function dialDecision(held, lease, asking, now) {
+  if (held === null || held === undefined || lease === "") return "dial";
+  if (!needsRenewal(held, now)) return "dial";
+  return asking === true ? "wait" : "mint";
 }
 
 function safeStore() {
@@ -1555,6 +1753,9 @@ function dropRefusedClient() {
     if (client !== null && typeof client.stop === "function") client.stop();
   } catch { /* a link that refuses to close must not keep the retry from going out */ }
   client = null;
+  // NO CONNECTION, NO RENEWAL TIMER: one per connection means the timer dies with the connection it was armed
+  // for, and the next dial arms its own (`armRenewal`, from `startRemote`).
+  disarmRenewal();
 }
 
 /**
@@ -1580,6 +1781,12 @@ function redialNow() {
   // about again.
   dropRefusedClient();
   relinks += 1;
+  // AND A DIAL WITH A STALE CREDENTIAL IS NOT MADE AT ALL (card t20261029-044226-1af0). Every trigger that
+  // reaches this line - a send's retry, a returning tab, the absent window's cadence, and `failed to connect`'s
+  // Retry press - would otherwise put the same expired lease on the wire, be refused for it, and come back here
+  // to do it again; that is the dead end whose only exit was a reload. The re-mint answers by dialling with the
+  // credential the account writes, so the dial is not lost, it is replaced.
+  if (mintBeforeDial()) return;
   // AND THE ONE DIAL, which owes the page's one clock: `startRemote` arms the handshake deadline itself.
   startRemote();
 }
@@ -1817,6 +2024,10 @@ function stayActs() {
       try {
         if (client !== null && typeof client.stop === "function") client.stop();
       } catch { /* a link that refuses to close must not keep a person here */ }
+      // AND THE RENEWAL TIMER GOES WITH THE LINK: a stopped page has no connection to keep a credential for, and
+      // a timer left running would ask the account for a lease and then insist on dialling the machine this page
+      // has just told a person is gone.
+      disarmRenewal();
     },
   };
 }
@@ -2046,8 +2257,8 @@ export function startRemote() {
     // THE PARSED CREDENTIAL, NOT THE RAW TOKEN: `needsRenewal` reads `credential.exp`, and a string has no
     // `exp` - so `needsRenewal(<token>, now)` is `NaN <= RENEW_BEFORE_MS`, FALSE for a lease that expired an
     // hour ago. That is the bug a probe on the live page found (2026-10-18: refusals with the lease past its
-    // time, and this gate false on every tick).
-    const held = deviceHeld() === "" ? null : readCredential(safeStore(), deviceHeld());
+    // time, and this gate false on every tick). The read lives in the status callback now - `heldNow` - because
+    // the guard has to ask it of the credential the page holds AT THAT MOMENT, not the one this dial carried.
     try {
       globalThis.__sr = {
         search: String(location.search),
@@ -2099,6 +2310,17 @@ export function startRemote() {
         // the same fact a second later, not a new one.
         linkWhy = status && typeof status.why === "string" ? status.why : linkWhy;
 
+        // ============ THE CREDENTIAL AS IT IS *NOW*, NOT AS IT WAS WHEN THIS CLIENT WAS MADE ============
+        //
+        // (`lease` and `held` above are this `startRemote`'s own copy, read once at the dial.) A RENEWAL MADE
+        // WHILE THE LINK IS UP WRITES THE STORE AND LEAVES THIS CLIENT - and this callback - IN PLACE, so from
+        // that moment the captured lease is the credential the page no longer holds. A guard reading it would
+        // find it past its time for ever and ask once a second: the very loop `one ask per credential` exists
+        // to prevent (`renewalGuard` above, finding 2 of card t20261020-0844). So every operand below is read
+        // from the store, which is the one place the answer lives - and it is cheap: one `sessionStorage.getItem`
+        // and a parse of the record already in memory.
+        const heldNow = deviceHeld() === "" ? null : readCredential(safeStore(), deviceHeld());
+        const leaseNow = leaseHeld();
         // KEPT FOR A NAMED CRITERION (2026-10-18): "a handshake the relay refuses because the lease is past
         // its time makes the page renew itself once and come back". It is the operands of the gate below,
         // written where a person can read them from the live page (the tree does this with __peer and __sr).
@@ -2108,10 +2330,10 @@ export function startRemote() {
         try {
           globalThis.__renewProbe = {
             phase: status && status.phase,
-            leaseHeld: lease !== "",
-            heldParsed: held !== null,
-            needs: held !== null && needsRenewal(held, Date.now()),
-            already: renewal.askedFor() === lease,
+            leaseHeld: leaseNow !== "",
+            heldParsed: heldNow !== null,
+            needs: heldNow !== null && needsRenewal(heldNow, Date.now()),
+            already: renewal.askedFor() === leaseNow,
           };
         } catch { /* probe only */ }
         // ============ AN ABSENT MACHINE IS READ AGAIN BEFORE IT IS BELIEVED ============
@@ -2200,10 +2422,15 @@ export function startRemote() {
           // `why: null` between attempts - measured 2026-10-18, 5 refusals with the lease 104s past its time
           // and not one renewal), so the failure this page must act on is not in the status stream at all.
           // What IS readable is local and stable, and it is the guard's own question (`renewalGuard` above):
-          // the credential this page holds is past its time, the link is not up, and this credential has not
-          // already been asked for. The first tick is a second after connect(), so the doomed handshake still
-          // goes out and is still refused - and then this asks for a new lease, once, and dials again with it.
-          status && renewal.due({ phase: status.phase, lease, held, now: Date.now() })
+          // the credential this page holds is past its time, and this credential has not already been asked for.
+          //
+          // AND IT IS ASKED ON EVERY STATUS INCLUDING `ready` ONES (card t20261029-044226-1af0): this branch
+          // used to be reached only by a page whose link was NOT up, which is why the one page that most needed a
+          // renewal - a connected one, whose credential simply grew old - was the one page that never asked. That
+          // is also why this is no longer the ONLY ask: `armRenewal`'s timer is the precise instrument, and this
+          // is the backstop for a tab whose timers were throttled while it was hidden.
+          status &&
+          renewal.due({ phase: status.phase, lease: leaseNow, held: heldNow, now: Date.now() })
         ) {
           // A HANDSHAKE THE RELAY REFUSED. The relay answers NOT_ENTITLED before the 101
           // (loom-hq/apps/loom-relay/index.ts), and a browser reports only a failed handshake - never the
@@ -2219,29 +2446,10 @@ export function startRemote() {
           // callback's operand. Then nothing is owed to the account and the refusal was about the DIAL - which
           // `renew()` answers as the dial-again it is (finding R12), so this callback needs no second branch
           // for it: one fresh dial here, and the page's ONE clock concludes a dial that does not complete.
-          renewal.asked(lease);
-          void renew().then(function (r) {
-            const move = renewalAnswer(r);
-            if (move === "again") {
-              // **THE CREDENTIAL THE RENEWAL WROTE, AND THE GUARD MOVES TO IT** (finding 2 of card
-              // t20261020-0844): `renew()` set `LEASE_KEY` before it answered ok, so this is the same string
-              // the `startRemote()` below will read - and without this line the success cleared the very
-              // guard it was answering, which is the one ask a second the finding is about.
-              renewal.renewed();
-              // THE ACT, ASKED FOR - and the one place that was NOT stopping the client it replaced: it set
-              // `client = null` and left the old peer's socket open. `redialNow` closes it, which is what the
-              // other three copies always did.
-              redialNow();
-              return;
-            }
-            // THE ACCOUNT ANSWERED THIS RENEWAL WITH A NO, AND THE PAGE OWES IT THE SENTENCE BEFORE ANYTHING
-            // ELSE HAPPENS (card t20261024-050844-59c9). A 403 does NOT leave any more - it stays, says which
-            // of the account's four it was in the account's own words, and offers the account page as one
-            // press - and a 401 keeps the answer it has had since `03ed`. That whole decision, and why the
-            // sentence has to be drawn before the link is stopped, is `refusalAct` and `carryOutRefusal`
-            // above.
-            answerRefusal(r);
-          });
+          //
+          // ONE ASK, IN ONE PLACE (`askForLease` above): the timer and a stale dial's re-mint come here too,
+          // so what a renewal writes and what it does with a live socket cannot differ between three callers.
+          askForLease("status");
         }
       },
     });
@@ -2250,6 +2458,10 @@ export function startRemote() {
       globalThis.__dial.connected = true;
     } catch { /* probe only */ }
     client.connect();
+    // AND THE ONE RENEWAL TIMER FOR THIS CONNECTION, armed from the credential this dial is carrying
+    // (`armRenewal` above says what from, and why it is a timer rather than a poll). It is armed HERE because a
+    // dial is the one event that makes a connection, so "one per connection" is one arming per dial.
+    armRenewal();
     if (!tickerOn) {
       tickerOn = true;
       setTimeout(tick, TICK_MS);
