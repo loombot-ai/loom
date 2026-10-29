@@ -12,7 +12,7 @@ import {
   deviceIdOfToken,
   tokenOffered,
 } from "../relay/admission.ts";
-import { RELAY_SUBPROTOCOL } from "../relay/protocol.ts";
+import { RELAY_SUBPROTOCOL, REPLACED_CODE_CAPABILITY } from "../relay/protocol.ts";
 
 const KEY = new Uint8Array(32).fill(7);
 const TOKEN = "9O5Hf4EH6DC955pppyGDSROmy5Ij8An1Xi1Apos3dF4";
@@ -41,15 +41,22 @@ Deno.test("admission: what is not a token is null, not an exception - the relay 
   }
 });
 
-Deno.test("admission: the offer is the wire protocol and then the token, and the token is found in a real header", () => {
+Deno.test("admission: the offer is the wire protocol, the token and the machine's one capability, and the token is found in a real header", () => {
   const offered = admissionProtocols(TOKEN);
-  assertEquals(offered, [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + TOKEN]);
+  // THE CAPABILITY IS PART OF THE OFFER SINCE 2026-10-29, and it is asserted HERE rather than left to the
+  // relay's tests: it is the machine's statement that it parks on a close CODE and never on a sentence, and a
+  // machine that stopped offering it would be sent the `1000` + sentence a relay before that change sends -
+  // which works, and is not this build's behaviour. See `REPLACED_CODE_CAPABILITY`.
+  assertEquals(offered, [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + TOKEN, REPLACED_CODE_CAPABILITY]);
+  // THE LEASE, WHEN THERE IS ONE, KEEPS ITS PLACE: the capability goes LAST, so the index every test and every
+  // log that reads the lease out of this list still means the lease.
   // THE LEASE RIDES IN THE SAME LIST, and a device with none offers nothing extra - which is what makes a
   // machine with no subscription indistinguishable, at this layer, from one that never had a lease.
   assertEquals(admissionProtocols(TOKEN, "loom-lease.v1.a.b"), [
     RELAY_SUBPROTOCOL,
     ADMISSION_PREFIX + TOKEN,
     "loom-lease.v1.a.b",
+    REPLACED_CODE_CAPABILITY,
   ]);
   assertEquals(admissionProtocols(TOKEN, null), offered);
   assertEquals(admissionProtocols(TOKEN, ""), offered);
