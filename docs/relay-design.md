@@ -290,11 +290,32 @@ The service worker at the relay's origin carries an **app's** fetches over the p
 are answered by the machine. An app is fetch-first and has no socket of its own; this is its only
 transport. That is why the SW stays on the relay's origin after push leaves.
 
-## 6. Open questions this document does not settle
+## 6. Not settled
 
-- **Where the panel lives.** Today `relay.loombot.ai/client/`; the decision is `loombot.ai` (card
-  `t20261028-234824-2a90`) so the ticket and the cross-origin renewal disappear. App pages must NOT
-  follow it: third-party content on the login origin could fetch with the account cookie.
+The three questions that used to be here are DECIDED, and each moved to the section that carries it:
+
+- **Where the panel lives** - `loombot.ai`, and app pages do NOT follow it (card `t20261028-234824-2a90`);
+  the reasoning is in section 1 under the origin rule, and the ticket's disappearance is in section 2.
+- **Two machines, one identity** - the relay's replacement rule is right and the machine parks on it; the
+  bind IS the lock, and nothing else stops a second process on another port (section 2, and
+  `~/.loom/library/two-machines-one-device-key-replace-each-other/`).
+- **The presence fan-out** - solved by asking only where the answer could be yes: one call, not 84
+  (section 5).
+
+What is actually open now, all of it in section 5's one non-socket answer:
+
+1. **Does a presence question wake the device's object?** If it does, polling presence costs a Workers
+   call per device per poll and hibernation - the reason the relay is cheap - stops mattering. This is
+   measurable and has not been measured.
+2. **What does it answer when it does not know?** With silence as the only evidence, "not connected" is
+   what a quiet-but-live device gets, which is section 4's problem in a different place: the answer needs
+   a third value (unknown, or "transport there, application not answering" - the same distinction as the
+   new close code).
+3. **Who is allowed to ask?** If a browser can, it learns about the other devices on the account, which
+   section 1 forbids ("a cross-device question is only ever for display"). The rule should name the
+   credential, not just the intention.`; the decision is`loombot.ai`(card`t20261028-234824-2a90`) so the ticket and the cross-origin renewal disappear. App pages must NOT
+   follow it: third-party content on the login origin could fetch with the account cookie.
+
 - **Two machines, one identity.** A second `loomd` in one workdir shares the device key; the relay's
   replacement rule is correct and the machine now parks (card `t20261028-232753-abce`), but nothing
   stops the second from starting on another port.
