@@ -163,7 +163,7 @@ export interface PeerRig {
 }
 
 export function peerRig(
-  opts: { handler?: StreamHandler; onLinkLost?: (why: string) => void } = {},
+  opts: { handler?: StreamHandler; onLinkLost?: (why: string) => void; onJoined?: () => void } = {},
 ): PeerRig {
   const pipe = new Pipe();
   const logs: string[] = [];
@@ -183,6 +183,7 @@ export function peerRig(
     }),
     handler: opts.handler ?? SILENT,
     onLinkLost: opts.onLinkLost,
+    onJoined: opts.onJoined,
     log: (line) => logs.push(line),
     now: () => now.at,
     random: () => 0.5,

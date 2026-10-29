@@ -25,6 +25,7 @@ import { GuardedClock } from "./clock.ts";
 import {
   type Aead,
   type ConnectionState,
+  decodePeerAck,
   DEVICE_GONE_CLOSE,
   HEARTBEAT_MS,
   NO_DEVICE_CLOSE,
@@ -96,8 +97,28 @@ export function peerSessions(opts: PeerSessionOptions): () => Session {
     });
 }
 
-/** The phase the caller draws, which is `Reconnect`'s state plus the one thing it cannot know: the hello. */
-export type PeerPhase = "offline" | "dialing" | "waiting" | "handshaking" | "ready" | "stopped";
+/**
+ * The phase the caller draws: `Reconnect`'s state, plus the two things it cannot know about the machine -
+ * whether its join was answered, and whether its hello has been accepted.
+ *
+ * `joined` IS THE POSITIVE HALF OF A FACT THE RELAY STARTED REPORTING ON 2026-10-29, and it is a phase of its
+ * own for the same reason `handshaking` is: `handshaking` is a socket the relay is HOLDING, which is what a page
+ * sees for a machine that is not there at all AND for a machine that has just been introduced to it. The relay
+ * now says which of those it is (`relay/protocol.ts` `encodePeerAck`), so the page does not have to guess, and
+ * `joined` is that answer with the hello still in flight.
+ *
+ * IT IS NOT `ready` AND IT MUST NOT BE. Nothing may be sealed on a link whose key is not made, so `ready` stays
+ * `session.established && live` and `joined` is the state a caller may DRAW as connected and must not SEND on.
+ * The machine's hello is still the only thing that opens a stream (`whenReady`).
+ */
+export type PeerPhase =
+  | "offline"
+  | "dialing"
+  | "waiting"
+  | "handshaking"
+  | "joined"
+  | "ready"
+  | "stopped";
 
 export interface PeerStatus {
   readonly phase: PeerPhase;
@@ -141,6 +162,15 @@ export interface PeerClientOptions {
    * page ends up spinning with nothing to say about a phone that slept.
    */
   onLinkLost?: (why: string) => void;
+  /**
+   * THE JOIN WAS ANSWERED - once per link, whichever arrived first: the relay's `{"peer":"joined"}` or the
+   * machine's first frame (which IS the answer, and is what an old relay sends instead - `markAnswered`).
+   *
+   * IT IS NOT `whenReady` AND IT DOES NOT REPLACE IT: this fires while nothing may yet be sent, and a caller
+   * that opened a stream here would be sealing on a key that does not exist. Its job is the one the page cannot
+   * do for itself - stop saying "connecting" about a machine the relay has just introduced it to.
+   */
+  onJoined?: () => void;
   log?: (line: string) => void;
   now?: () => number;
   random?: () => number;
@@ -158,6 +188,7 @@ export class PeerClient implements PeerSocketEvents {
   private readonly makeSession: () => Session;
   private readonly handler: StreamHandler;
   private readonly onLinkLost: (why: string) => void;
+  private readonly onJoined: () => void;
   private readonly log: (line: string) => void;
   private readonly reconnect: Reconnect;
   private readonly clock: GuardedClock;
@@ -175,13 +206,24 @@ export class PeerClient implements PeerSocketEvents {
    * HOW MANY TIMES THE RELAY HAS TALKED TO THIS END - the count a caller watches to see its own `ping`
    * answered (card t20261028-042133-a642).
    *
-   * THE RELAY'S CHANNEL CARRIES EXACTLY ONE KIND OF TEXT, and it is this conversation: the page's `ping` and
-   * the edge's `pong` (`loom-hq/apps/loom-relay` `object.ts` property 2 - the edge answers in its own
-   * runtime, so a pong says the RELAY is there, never anything about the machine). Nothing else is text, so a
-   * count of text messages IS a count of "the relay answered", and a caller compares it before and after its
-   * ping rather than racing a promise against its own timer.
+   * THE RELAY'S CHANNEL CARRIES TWO KINDS OF TEXT AND BOTH ARE IT TALKING: the page's `ping` and the edge's
+   * `pong` (`loom-hq/apps/loom-relay` `object.ts` property 2 - the edge answers in its own runtime, so a pong
+   * says the RELAY is there, never anything about the machine), and `{"peer":"joined"}` (2026-10-29), the
+   * relay saying a machine answered this link's join. Neither is a frame from the machine, so a count of text
+   * messages is still a count of "the relay answered", and a caller compares it before and after its ping
+   * rather than racing a promise against its own timer.
    */
   private relaySaidCount = 0;
+  /**
+   * WHETHER THIS LINK'S JOIN HAS BEEN ANSWERED, and it is ONE flag for two pieces of evidence on purpose:
+   * the relay's `{"peer":"joined"}` and the machine's first frame are the same fact stated by the two parties
+   * that know it, they may arrive in either order, and neither may fire the caller's state change twice
+   * (`markAnswered`).
+   *
+   * PER LINK, NOT PER CLIENT: it is cleared where a dial begins (`open`), so a redial starts at
+   * `handshaking` again rather than inheriting the answer the previous socket was given.
+   */
+  private answered = false;
 
   constructor(opts: PeerClientOptions) {
     this.url = opts.url;
@@ -190,6 +232,7 @@ export class PeerClient implements PeerSocketEvents {
     this.makeSession = opts.session;
     this.handler = opts.handler;
     this.onLinkLost = opts.onLinkLost ?? (() => {});
+    this.onJoined = opts.onJoined ?? (() => {});
     this.log = opts.log ?? (() => {});
     const heartbeatMs = opts.heartbeatMs ?? undefined;
     this.clock = new GuardedClock(opts.now ?? Date.now, heartbeatMs ?? HEARTBEAT_MS);
@@ -206,7 +249,10 @@ export class PeerClient implements PeerSocketEvents {
 
   /** What `Reconnect` thinks, plus whether the device has actually said hello. */
   get phase(): PeerPhase {
-    if (this.reconnect.state === "live") return this.session?.established ? "ready" : "handshaking";
+    if (this.reconnect.state === "live") {
+      if (this.session?.established === true) return "ready";
+      return this.answered ? "joined" : "handshaking";
+    }
     return this.reconnect.state === "idle" ? "offline" : this.reconnect.state;
   }
 
@@ -223,7 +269,8 @@ export class PeerClient implements PeerSocketEvents {
     return this.reconnect.failures;
   }
 
-  /** How many text messages the relay has sent this end. A `pong` is one; see `ping` below. */
+  /** How many text messages the relay has sent this end. A `pong` is one and a `{"peer":"joined"}` is another;
+   * see `ping` below. */
   get relaySaid(): number {
     return this.relaySaidCount;
   }
@@ -346,6 +393,8 @@ export class PeerClient implements PeerSocketEvents {
     }
     this.conn = conn;
     this.reconnect.connected();
+    // A NEW LINK HAS NOT BEEN ANSWERED YET, whatever the last one was told.
+    this.answered = false;
     let session: Session;
     try {
       session = this.makeSession();
@@ -370,15 +419,29 @@ export class PeerClient implements PeerSocketEvents {
   message(data: Uint8Array | string): void {
     this.reconnect.received();
     if (typeof data === "string") {
-      // THE ONE THING THE RELAY SAYS IN TEXT, COUNTED BEFORE IT IS READ: `notice` parses and refuses
-      // notices it does not like, and a `pong` is not JSON at all - it is the edge's answer to a `ping`,
-      // and the count is what a page asks about (`relaySaid` above).
+      // WHAT THE RELAY SAYS IN TEXT, COUNTED BEFORE IT IS READ: `notice` parses and refuses notices it does
+      // not like, a `pong` is not JSON at all - it is the edge's answer to a `ping` - and the third word is
+      // `{"peer":"joined"}` (2026-10-29), the relay saying this link's join was answered. The count is what
+      // a page asks about (`relaySaid` above), and it counts all three.
       this.relaySaidCount += 1;
+      if (decodePeerAck(data) !== null) {
+        // EVIDENCE ABOUT THE MACHINE, NOT ABOUT THIS SOCKET'S KEY: the link is not ready on it - `whenReady`
+        // still waits for the hello, because nothing may be sealed before the key is made - and what it
+        // moves is the phase, off `handshaking`, which is the one state a page cannot read for itself.
+        this.markAnswered();
+        return;
+      }
       this.notice(data);
       return;
     }
     const session = this.session;
     if (session === null) return;
+    // A MACHINE'S FRAME FOR THIS PEER IS THE ANSWER TOO, and this sentence is the compatibility path: a relay
+    // built before 2026-10-29 never sends `{"peer":"joined"}`, and a frame from the machine is exactly what
+    // its join was waiting for - the same fact, taken from the party that actually answered it. It is taken in
+    // whichever order the two arrive, and only once (`markAnswered`), so an old relay and a new one produce
+    // the same state and neither can move it twice.
+    this.markAnswered();
     if (!session.established) {
       // THE FIRST BINARY MESSAGE IS THE HELLO, and this is the whole of the peer's handshake: there is no
       // message this end sends, and no path by which it could make the nonce instead.
@@ -457,11 +520,29 @@ export class PeerClient implements PeerSocketEvents {
     for (const ok of waiters) ok();
   }
 
+  /**
+   * THE JOIN WAS ANSWERED, ONCE, BY WHICHEVER OF THE TWO SAID IT FIRST.
+   *
+   * TWO PARTIES STATE THIS ONE FACT AND THEY ARE NOT THE SAME MESSAGE. The relay's `{"peer":"joined"}` is the
+   * relay's own bookkeeping read out loud (it stops waiting for the answer the moment it forwards one); the
+   * machine's first frame IS the answer. A page may not depend on their order - a relay that states the fact a
+   * moment later is still a correct relay - and a page may not be told the same thing twice, so the first one
+   * wins and the second is a no-op. That is the whole of "neither may double-fire a state change", and it is
+   * why this is one flag and not two.
+   */
+  private markAnswered(): void {
+    if (this.answered) return;
+    this.answered = true;
+    this.log("join answered");
+    this.onJoined();
+  }
+
   // --- the relay's own channel ------------------------------------------------------------------------
 
   /**
-   * A TEXT MESSAGE IS THE RELAY TALKING, not a frame. The only text this end should ever
-   * see is the answer to its own liveness probe.
+   * A TEXT MESSAGE IS THE RELAY TALKING, not a frame - and everything it says has already been read by the
+   * time it reaches here: the answer to this end's own liveness probe (`pong`, handled by the runtime), the
+   * joined ack (`decodePeerAck`, taken in `message`), and whatever is left, which is a notice.
    *
    * A NOTICE THAT CARRIES A NONCE IS REFUSED WHOLE, exactly as `client.ts` refuses it: the handshake nonce
    * is the device's, and a relay that offered one would be choosing a value this end then reuses.

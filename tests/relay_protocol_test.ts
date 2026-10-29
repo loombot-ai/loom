@@ -31,10 +31,12 @@ import {
   debugFrame,
   decodeFrame,
   decodeNotifyFrame,
+  decodePeerAck,
   decodePeerControl,
   encodeFrame,
   encodeHello,
   encodeNotifyFrame,
+  encodePeerAck,
   encodePeerControl,
   type Frame,
   frameAad,
@@ -45,6 +47,7 @@ import {
   IDLE_TIMEOUT_MS,
   LEGACY_NOTIFY_FRAME,
   Link,
+  LINK_PING,
   MAX_NOTIFY_SESSION,
   MAX_PAYLOAD_BYTES,
   MAX_PEER_ID,
@@ -57,6 +60,8 @@ import {
   RelayProtocolError,
   Session,
   tagMessage,
+  TEXT_NOT_CONTROL,
+  textIsControl,
   untagMessage,
 } from "../relay/protocol.ts";
 
@@ -1045,4 +1050,66 @@ Deno.test("peer control: join, leave and drop round-trip, and text that is not a
   ) {
     assertEquals(decodePeerControl(bad), null, bad);
   }
+});
+
+/**
+ * ============ THE ONE FRAME THE RELAY SENDS A BROWSER (2026-10-29) ============
+ *
+ * It is in this file rather than only in the relay's because it is a WIRE format, and because the property that
+ * matters most about it is NEGATIVE: it must not be readable as a peer control. `decodePeerControl` is what a
+ * device reads its own text channel with, so a `joined` that decoded as a `join` would be a relay frame a
+ * machine could act on as an instruction.
+ */
+Deno.test("peer: the joined ack is one spelling, and it is not a control the device would act on", () => {
+  assertEquals(encodePeerAck(), '{"peer":"joined"}');
+  assertEquals(decodePeerAck(encodePeerAck()), { peer: "joined" });
+  // TWO DIRECTIONS, TWO WORDS: the device's channel is read by `decodePeerControl`, and it does not know this
+  // one. That is the whole reason the ack is in the PAST tense rather than `{"peer":"join"}`.
+  assertEquals(decodePeerControl(encodePeerAck()), null);
+  // BYTE-COMPARED AND NOT FIELD-READ: no other spelling is the frame, so nothing can ride along inside it.
+  for (
+    const other of [
+      '{"peer":"joined","body":"a payload"}',
+      '{"peer":"joined"} ',
+      '{"peer":"joined","id":7}',
+      '{"peer":"join"}',
+      "ping",
+      "pong",
+      "{}",
+      "",
+    ]
+  ) {
+    assertEquals(decodePeerAck(other), null, other);
+  }
+});
+
+/**
+ * ============ TEXT IS CONTROL, AND BINARY IS A TAGGED FRAME ============
+ *
+ * The invariant, as one function, because two call sites ask it (`object.ts` on each socket). What is asserted
+ * here is which frames each socket may send: the vocabulary is the relay's and the device's, and a PAGE has
+ * exactly one word of its own - the liveness ping - so a page can never say `drop`.
+ */
+Deno.test("peer: which text is a control frame, per socket - and a page has only the ping", () => {
+  // THE PING IS CONTROL ON EITHER SOCKET, and it is the wire's own constant rather than a spelling.
+  assertEquals(LINK_PING, "ping");
+  assertEquals(textIsControl(LINK_PING, "device"), true);
+  assertEquals(textIsControl(LINK_PING, "client"), true);
+  // A DEVICE MAY SEND THE THREE WORDS. `drop` is the only one the relay acts on; `join` and `leave` are
+  // well-formed and meaningless from a device, which is a different thing from unknown.
+  for (const peer of ["join", "leave", "drop"]) {
+    const text = encodePeerControl({ peer: peer as "drop", id: 7 });
+    assertEquals(textIsControl(text, "device"), true, text);
+    // AND THE PAGE MAY NOT: a browser that could write one could write `drop` and end another browser's
+    // session, which is the sentence `object.ts` used to keep as a comment in the middle of a function.
+    assertEquals(textIsControl(text, "client"), false, text);
+  }
+  // EVERYTHING ELSE IS A PAYLOAD WRITTEN AS TEXT, on both sockets - including the relay's own ack, which no
+  // socket may send and the relay generates.
+  for (const text of [encodePeerAck(), "pong", "not a peer control", "{}", "", "["]) {
+    assertEquals(textIsControl(text, "device"), false, text);
+    assertEquals(textIsControl(text, "client"), false, text);
+  }
+  // THE NAME THE LOG LINE USES IS A FIXED TOKEN, not a sentence and not a byte of what arrived.
+  assertEquals(TEXT_NOT_CONTROL, "TEXT_NOT_CONTROL");
 });

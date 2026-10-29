@@ -194,6 +194,10 @@ let graceTimer = null;
 // asks is `client.status()`, which is the peer's own live answer (see `dialingNow` below). Written by the
 // status handler and nowhere else.
 let linkPhase = "";
+// WHETHER THE LINK WAS UP ON THE LAST STATUS (`linkUpStep` above): the ack for an answered join and the
+// machine's hello are two statuses about ONE connection, and only the first of them is a state change. Declared
+// with `linkPhase` for the reason given there - the status handler is below every one of these.
+let linkUp = false;
 /** AND THE LAST SENTENCE THE LINK SAID, kept with the phase for the absent window's timer (`heldStatus`). */
 let linkWhy = "";
 // THE PROBE'S COUNTS, cumulative across the re-entries that rewrite `globalThis.__dial`: a person reading the
@@ -254,6 +258,14 @@ export function upNow(held) {
 export function send(url, init) {
   return new Promise((resolve, reject) => {
     const up = () => {
+      // A QUEUED SEND FLUSHED TOO EARLY GOES BACK IN THE QUEUE (2026-10-29). The link is announced on
+      // `joined`, which drains this queue ONE MESSAGE BEFORE the tunnel's key is made - and `client.call` on a
+      // link that is not handshaken is REFUSED rather than queued (see `upNow`), so a flush at `joined` would
+      // lose the request. The queue is the same queue: the `ready` status drains it, a message later.
+      if (!upNow(client)) {
+        waiting.push(up);
+        return;
+      }
       // THE BODY IS TURNED INTO BYTES HERE (`outgoing`), because this is the last place that still knows
       // what the caller MEANT - a File, a string, a plain object - and the tunnel carries bytes
       // (`client.call`). A File or a Blob is why this is async: its bytes come from `arrayBuffer()`.
@@ -654,6 +666,10 @@ export function openingMove(ticket) {
 /**
  * WHAT A STATUS MEANS FOR THIS PAGE, when it is not `ready`: one of the reason words, or null to stay.
  *
+ * `joined` IS NOT "NO MACHINE" (2026-10-29): it is the relay saying a machine answered this page's join, so the
+ * one sentence this function can return would be false at exactly the moment the page knows it is. It is left
+ * for `why` to name a fact, and a link that has been answered has no such fact to name.
+ *
  * IT READS `why` AND NOT `phase` ALONE. The relay's "there is no machine here" arrives as a STOPPED phase with
  * that sentence on it (`relay/peer.ts`), and `stopped` is also what `client.stop()` produces - the first is an
  * answer to act on and the second is this page cleaning up after itself. Matching the sentence is matching WHAT
@@ -661,7 +677,7 @@ export function openingMove(ticket) {
  */
 export function leavingFor(status) {
   if (!status) return null;
-  if (status.phase === "ready") return null;
+  if (status.phase === "ready" || status.phase === "joined") return null;
   if (status.why === NO_DEVICE_CLOSE.reason) return NO_MACHINE;
   return null;
 }
@@ -760,6 +776,29 @@ export function heldStatus(phase, why) {
 }
 
 /**
+ * ============ THE LINK IS UP, AND IT MAY SAY SO TWICE BEFORE IT IS READY (2026-10-29) ============
+ *
+ * `joined` IS A NEW PHASE AND THIS IS THE ONE PLACE THAT HAS TO KNOW ABOUT IT. The relay now tells a page that
+ * its join was answered (`relay/protocol.ts` `encodePeerAck`), and that message arrives while the machine's
+ * hello is still in flight - so the first status saying "there is a machine and it answered" is `joined`, and
+ * `ready` follows one message later.
+ *
+ * WHAT IS ANNOUNCED IS THE TRANSITION, NOT THE PHASE. The announcement below drains the queue of callers that
+ * arrived before the link did, and it is the OK a person sees drawn; firing it on both phases is one connection
+ * announcing itself twice, and a listener that acts on the OK acts twice. So `changed` is true on the tick the
+ * link becomes up by EITHER phase, and false on every later one - whichever of the ack and the machine's first
+ * frame arrived first, and whatever order they arrive in.
+ *
+ * AND IT IS STILL NOT A LICENCE TO SEND. `upNow` (the tunnel is handshaken) is what a request needs, so a send
+ * queued while the link is only `joined` goes back in the queue rather than failing - the guard in `send`.
+ */
+export function linkUpStep(wasUp, status) {
+  const phase = status && typeof status.phase === "string" ? status.phase : "";
+  const up = phase === "joined" || phase === "ready";
+  return { up: up, changed: up && wasUp !== true };
+}
+
+/**
  * ONE STATUS, AND WHAT THIS PAGE DOES WITH IT: the plan, and the window it leaves behind.
  *
  * A FUNCTION OF ITS OWN for the reason `openingMove`, `leavingFor` and `renewalGuard` are - this page only ever
@@ -805,7 +844,13 @@ export function absentStep(grace, status, now) {
   // reading and then SAID the sentence over a machine that was already back). What ends a held handshake is not
   // this window's business: what ends a held handshake is the relay (a close with a code, or the device's hello)
   // and the page's next look at it when it becomes visible - there is no page clock on it any more.
-  if (status && status.phase === "handshaking") {
+  //
+  // AND `joined` IS THE SAME ROW FOR A BETTER REASON (2026-10-29): the relay has ANSWERED, it has told this page
+  // that a machine answered its join, and the hello is one message behind. Nothing has crossed yet, so nothing
+  // is reset (that is `ready`'s row and it stays there); the machine is known to be there, so no read is spent
+  // and no sentence is owed. What ends this is the machine's hello or the relay's close - both of them facts
+  // from the party that owns them, neither of them this window's to invent.
+  if (status && (status.phase === "handshaking" || status.phase === "joined")) {
     return { grace: grace, act: "hold" };
   }
   const absent = leavingFor(status) === NO_MACHINE;
@@ -1490,7 +1535,11 @@ function dialingNow() {
   if (client === null || typeof client.status !== "function") return false;
   const said = client.status();
   const phase = said !== null && typeof said === "object" ? said.phase : "";
-  return phase === "dialing" || phase === "handshaking";
+  // AND `joined` IS THE THIRD SPELLING OF A DIAL IN FLIGHT (2026-10-29): the socket is open and the machine's
+  // hello has not come yet, so nothing a caller is waiting on has failed. That moment used to be reported as
+  // `handshaking`; the relay now says which of its two meanings it is, and the answer to THIS question is the
+  // same either way.
+  return phase === "dialing" || phase === "handshaking" || phase === "joined";
 }
 
 /**
@@ -1799,7 +1848,12 @@ export function startRemote() {
         // know whether a dial failed - the relay knows, and it says so by closing the socket with a code, or by
         // not answering the join at all, which is its fact to report. So the page's job is the two it has left:
         // dial when the socket closes, and look again when it becomes visible.
-        if (status && status.phase === "ready") {
+        // THE LINK IS UP ON EITHER PHASE AND IT IS ANNOUNCED ONCE (`linkUpStep` above): `joined` is the relay
+        // saying a machine answered this page's join, and it is the first status that says so - `ready` follows
+        // one message later and is the same connection, not a second one.
+        const linkStep = linkUpStep(linkUp, status);
+        linkUp = linkStep.up;
+        if (linkStep.up) {
           // AND A PAGE THAT IS CONNECTED AGAIN IS NOT STILL SAYING WHY IT WAS NOT (card t20261029-022715-5649).
           // `clear` is the one thing the panel needs to know that the OK is not merely "a join": this page HAD
           // said a sentence, and a sentence about the relay's answer is a statement about NOW. Without it, the
@@ -1807,7 +1861,12 @@ export function startRemote() {
           // no machine while the rows are drawn and the tunnel is answering.
           const wasSaid = saidWhy;
           saidWhy = false;
-          announce(wasSaid ? { ok: true, clear: true } : { ok: true });
+          // `wasSaid` KEEPS ITS OWN ANNOUNCEMENT: a sentence said while the link was up (a refusal that arrived
+          // hours into a working page) is cleared by the next status, exactly as it was before, and that is a
+          // `clear` and not a second OK.
+          if (linkStep.changed || wasSaid) {
+            announce(wasSaid ? { ok: true, clear: true } : { ok: true });
+          }
         } else if (leavingFor(status) === NO_MACHINE) {
           // ================= THE CREDENTIAL WAS ACCEPTED AND THERE IS NO MACHINE (Xiaohu's third case) =================
           //
