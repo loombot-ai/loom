@@ -341,8 +341,15 @@ transport. That is why the SW stays on the relay's origin after push leaves.
 
 The three questions that used to be here are DECIDED, and each moved to the section that carries it:
 
-- **Where the panel lives** - `loombot.ai`, and app pages do NOT follow it (card `t20261028-234824-2a90`);
-  the reasoning is in section 1 under the origin rule, and the ticket's disappearance is in section 2.
+- **Where the panel lives - DECIDED, AND THEN UNDECIDED (2026-10-29).** It stays at `relay.loombot.ai/client/`.
+  The move to `loombot.ai` was going to happen for three reasons, and the strongest one dissolved: a service
+  worker needs a root origin, but it needs IT and not the panel - `loombot.ai/sw.js` can be registered by the
+  ACCOUNT page (which is already there), subscribe the person to push, and open a panel URL from the
+  notification. So the migration, its cost (the panel joining the highest-privilege origin, where a bug in it
+  could read the account cookie), and its ticket work all buy nothing. App pages stay on the relay, as
+  before, and the third-party rule is unchanged. What is left behind is the ticket and the cross-origin
+  renewal - both kept, and neither needing a migration to live with (card `t20261029-044226-1af0` fixes the
+  renewal without moving anything). Card `t20261028-234824-2a90` is closed by this.
 - **Two machines, one identity** - the relay's replacement rule is right and the machine parks on it; the
   bind IS the lock, and nothing else stops a second process on another port (section 2, and
   `~/.loom/library/two-machines-one-device-key-replace-each-other/`).
