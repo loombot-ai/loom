@@ -27,6 +27,7 @@ import {
   type ConnectionState,
   decodePeerAck,
   DEVICE_GONE_CLOSE,
+  DEVICE_UNANSWERED_CLOSE,
   HEARTBEAT_MS,
   NO_DEVICE_CLOSE,
   NonceWindow,
@@ -472,6 +473,20 @@ export class PeerClient implements PeerSocketEvents {
       this.reconnect.stop();
       this.waitingSince = this.clock.read();
       this.why = NO_DEVICE_CLOSE.reason;
+      this.onLinkLost(this.why);
+      return;
+    }
+    // THE MACHINE IS THERE AND IS NOT ANSWERING (2026-10-29, `DEVICE_UNANSWERED_CLOSE` 4005). The relay holds a
+    // LIVE socket for this device and the machine said nothing about this page's join inside `JOIN_ANSWER_MS`
+    // (10 s), so neither of the sentence above is true: there IS a machine (its socket took a beat a second ago),
+    // and this is not "the link dropped" either (nothing dropped - the relay hung this browser up on purpose).
+    // IT STOPS LIKE THE BRANCH ABOVE, for the same mechanical reason: a dial made now would be answered with this
+    // same close, so the asking belongs to the page's own window (`client/platform.relay.js` `absentStep`), which
+    // redials on a cadence and ends with a press rather than silence. What differs is the fact and the words.
+    if (code === DEVICE_UNANSWERED_CLOSE.code) {
+      this.reconnect.stop();
+      this.waitingSince = this.clock.read();
+      this.why = DEVICE_UNANSWERED_CLOSE.reason;
       this.onLinkLost(this.why);
       return;
     }

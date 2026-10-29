@@ -18,7 +18,12 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
-import { DEVICE_GONE_CLOSE, encodePeerAck, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
+import {
+  DEVICE_GONE_CLOSE,
+  DEVICE_UNANSWERED_CLOSE,
+  encodePeerAck,
+  NO_DEVICE_CLOSE,
+} from "../relay/protocol.ts";
 import { deviceSessions } from "../relay/device.ts";
 import { countingBytes, hex } from "./fixtures/relay_fakes.ts";
 import { PeerClient, peerSessions, webSocketTransport } from "../relay/peer.ts";
@@ -156,6 +161,46 @@ Deno.test("peer: NO DEVICE is a settled answer - the link STOPS instead of redia
     1,
     "the peer dialled again after being told there is no device",
   );
+  assertEquals(r.client.phase, "stopped");
+});
+
+Deno.test("peer: a machine that is CONNECTED and did not answer is a settled answer too, in the relay's words", () => {
+  // THE SECOND CLOSE A PAGE MUST NOT ARGUE WITH (2026-10-29, `DEVICE_UNANSWERED_CLOSE` 4005). The relay holds a
+  // LIVE device socket and the machine said nothing about this page's join inside `JOIN_ANSWER_MS`, so the dial
+  // that follows would be answered with this same close - the asking belongs to the page's own window
+  // (`client/platform.relay.js` `absentStep`), exactly as for `NO_DEVICE_CLOSE`. The DIFFERENCE IS THE SENTENCE:
+  // "the machine is connected but did not answer", never "no machine is connected", which a person can check
+  // against the account page and find false. MUTANT: this branch deleted, so 4005 falls through to the generic
+  // close below - `socket closed: code=4005 reason="…"` on `why`, a log line shown as a sentence, and a backoff
+  // counting a failure for a fact the relay stated on purpose.
+  const r = peerRig();
+  r.client.connect();
+  r.pipe.open();
+  r.pipe.drop(DEVICE_UNANSWERED_CLOSE.code, DEVICE_UNANSWERED_CLOSE.reason);
+
+  assertEquals(r.client.phase, "stopped", "the phase a page draws as finished");
+  assertEquals(r.client.state, "stopped");
+  const status = r.client.status();
+  assertEquals(
+    status.why,
+    DEVICE_UNANSWERED_CLOSE.reason,
+    "the relay's own sentence reaches the page",
+  );
+  assertEquals(
+    status.closeCode,
+    DEVICE_UNANSWERED_CLOSE.code,
+    "the code is kept for anything that matches on it",
+  );
+  assertEquals(
+    r.client.failures,
+    0,
+    "a fact the relay stated on purpose was counted as a failed dial",
+  );
+
+  // AND IT DOES NOT DIAL AGAIN: the page's window asks, this peer does not race it.
+  r.tick(1_000);
+  r.tick(3_600_000);
+  assertEquals(r.pipe.dials.length, 1, "the peer dialled into a close it would only be told again");
   assertEquals(r.client.phase, "stopped");
 });
 

@@ -148,7 +148,8 @@ the RELAY's to end (see "one clock" below): the page has no clock of its own on 
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `4004` `DEVICE_REPLACED_CLOSE`          | another connection claimed this device's identity (a second loomd sharing the key, or a re-dial that won a race). THE MACHINE MUST NOT REDIAL — it parks. **The code is the whole message** and the sentence beside it is for a person reading a log: nothing compares it (2026-10-29). |
 | `4002` `DEVICE_GONE_CLOSE`              | the machine went away; its browsers are retired, and each is told to dial again at once                                                                                                                                                                                                 |
-| `4003` `NO_DEVICE_CLOSE`                | no live machine for this credential — a page that arrives with no device is told this, AND SO IS ONE WHOSE MACHINE NEVER ANSWERED ITS JOIN (below)                                                                                                                                      |
+| `4003` `NO_DEVICE_CLOSE`                | no live machine for this credential — a page that arrives with NO DEVICE AT ALL is told this, and since 2026-10-29 nothing else is (see `4005`) below                                                                                                                                   |
+| `4005` `DEVICE_UNANSWERED_CLOSE`        | the machine is CONNECTED and did not answer this page's join — a live socket, an application that said nothing inside `JOIN_ANSWER_MS`. Not terminal: the machine may answer the NEXT join                                                                                              |
 | `1000` "replaced by a newer connection" | a BROWSER's own older socket, retired by its own redial under the same tag. Not a machine's close, and unchanged                                                                                                                                                                        |
 | `1008`                                  | the session ended, or this connection sent faster than the relay carries                                                                                                                                                                                                                |
 
@@ -194,7 +195,7 @@ that decides whether a page is connected now has ONE owner, and it is never the 
 | ------------------------------------------------ | ---------------------- | ---------------------------------------------------------------- |
 | there is no machine                              | the relay              | `NO_DEVICE_CLOSE` (4003)                                         |
 | the machine WAS there and went away              | the relay              | `DEVICE_GONE_CLOSE`                                              |
-| the machine is there but did not answer the join | the relay, and only it | `NO_DEVICE_CLOSE` (4003), `JOIN_ANSWER_MS` (10 s) after the join |
+| the machine is there but did not answer the join | the relay, and only it | `DEVICE_UNANSWERED_CLOSE` (4005), 10 s after the join            |
 | the machine ANSWERED the join                    | the relay, and only it | `{"peer":"joined"}`, at once, one message before its first frame |
 | THIS socket died                                 | the browser            | the socket's own `close`, and `visibilitychange` on return       |
 
@@ -221,14 +222,33 @@ responsible and wrong about whether anything happens.
 WHAT THE RELAY DOES NOW, and it is the whole of the mechanism: the join is recorded (`awaited`, browser id →
 when), a timer is spent on it (`JOIN_ANSWER_MS`, 10 s, inside the machine's 30 s heartbeat and its 60 s
 silence), and a machine that has said nothing about that browser by then costs that browser a
-`NO_DEVICE_CLOSE`. WHAT THE PAGE SEES is the sentence it already has for a machine that is not serving it —
-"no machine is connected", with the account page as the repair — and then its own asking, one dial every
-`ABSENT_RETRY_MS`, so the tab picks the machine up the moment it starts answering, for ten asks
-(`ABSENT_GIVE_UP_ASKS`) and then no more until a person presses `retry` or the tab comes back visible. NOT A NEW CODE: the page's
-vocabulary is the relay's codes, and one it has never heard of is a close it cannot word (`closeStep` says a
-sentence only for `1008`) — a silent close dressed as a sentence. WHAT IS NOT DONE TO THE MACHINE: nothing. A
-machine that missed one join may answer the next, its own silence is `SILENT_DEVICE_MS`' business, and
-`presence()` does not start reporting a network fact as an account one.
+`DEVICE_UNANSWERED_CLOSE` (4005). WHAT THE PAGE SEES is a DIFFERENT SENTENCE FROM AN ABSENT MACHINE'S — "the
+machine is connected but did not answer", with its own reason word (`why=not-answering`) on the account page's
+address — and then its own asking, one dial every `ABSENT_RETRY_MS`, so the tab picks the machine up the moment
+it starts answering, for ten asks (`ABSENT_GIVE_UP_ASKS`) and then no more until a person presses `retry` or the
+tab comes back visible. THE WINDOW AND THE ASKING ARE THE ABSENT MACHINE'S, UNCHANGED (`absentStep`, `readAgain`,
+the budget, the press): a page with no machine and a page whose machine is not answering are asked about on the
+same cadence and given up on at the same budget, because everything except the sentence is the same fact. It is
+the WORD and the SENTENCE that are new, and no mechanism is.
+
+WHY IT COULD NOT KEEP REUSING `NO_DEVICE_CLOSE`, WHICH IT DID UNTIL 2026-10-29: the page's sentence for 4003 is
+"no machine is connected", and that is a claim a person can check — the account page's row for that machine says
+ONLINE, because its socket is held — so a page that says it over a machine that is right there is the same class
+of lie as the frozen `connecting…` this section is about. AND THE PAGE'S VOCABULARY IS THE RELAY'S CODES: one it
+has never heard of is a close it cannot word (`closeStep` says a sentence only for `1008`, and `leavingFor` knows
+two answers), so a new FACT needs a new CODE rather than new prose under an old one — the lesson of the machine's
+park below, arrived at from the other side.
+
+AND WHAT AN OLD PAGE DOES WITH 4005, WHICH IS THE DEPLOY WINDOW AND CANNOT BE AVOIDED: nothing terminal, and that
+is measured rather than hoped (2026-10-29, main's own bytes driven through `tests/fixtures/relay_peer_fakes.ts`: a
+4005 close leaves the OLD peer at `phase=waiting` with `failures=1` and its log line on `why`, and the OLD page
+answers `leavingFor` null, `closeStep` "nothing" and `absentStep` "nothing"). So an old tab opens no window, says
+no sentence, and its own reconnect redials on the backoff ladder — it keeps asking, which is the property that
+matters, and it ends in neither a dead end nor a false sentence. A tab reloaded after the deploy has the new
+bundle and the new sentence; nothing is negotiated, because this code only ever travels relay → page.
+
+WHAT IS NOT DONE TO THE MACHINE: nothing. A machine that missed one join may answer the next, its own silence is
+`SILENT_DEVICE_MS`' business, and `presence()` does not start reporting a network fact as an account one.
 
 THE LIMIT, stated so that nobody reads that as a guarantee: the record is the object's memory, and what keeps
 it alive for its ten seconds is the deadline's own timer. A hibernation inside the window loses the record,
@@ -269,7 +289,34 @@ This is where every fault of 2026-10-28 lived, so it is written as a list of EVI
 
 1. **A frame from the far end, recently.** The only proof that survives a dead socket with no close
    frame. The device object stamps `lastWord` on the socket's attachment on accept and on every
-   message, and `liveDevices()` treats a device silent for `SILENT_DEVICE_MS` (60 s) as gone.
+   message, and `liveDevices()` treats a device silent for `SILENT_DEVICE_MS` as gone. That constant is
+   ONE NUMBER DERIVED FROM ANOTHER (`apps/loom-relay` `object.ts`): `HEARTBEAT_MS * 2`, where the heartbeat
+   is the wire's own constant (`relay/protocol.ts` 30 s) and loomd beats on it (`relay/dial_out.ts`). TWO,
+   because a machine that loses ONE beat is a machine, not a corpse — the network dropped a frame, or the
+   edge was a second late — and a machine that has missed two in a row is not answering. The derivation is
+   load-bearing rather than tidy: `tests/relay_zombie_device_test.ts` pins both the declaration (a literal
+   is a red gate, even a literal that equals 60 000 today) and the grid it produces, so raising the
+   heartbeat cannot silently leave the silence filter behind, and the value the pair yields NOW is 60 s —
+   the number this line used to state as prose beside a second constant.
+
+   **AND THE MEASUREMENT IS PULLED, NOT PUSHED — which is a fact about the code with a consequence a
+   reader must know.** `liveDevices()` is a FILTER, evaluated at the instant it is called, and nothing in
+   the object calls it on a timer. The callers are three, and all three are an arrival:
+
+   - `clientArrives` — a browser's dial, which is where "is there a machine for this page" is answered;
+   - `browserArrives` — the same dial one step later, to pick the device the new browser is introduced to;
+   - `webSocketMessage` — a browser's BINARY frame, routed to `liveDevices()[0]`.
+
+   So "alive" is never continuously measured: a device that died is noticed AT THE NEXT ARRIVAL — the next
+   browser dial or the next browser frame — and never at the instant its last beat failed to come. A
+   machine's own silence cannot wake the object either, because silence is not an event: the beat is what
+   would wake it, and that is the one thing a dead machine stops sending. With no browser arriving, a dead
+   socket stays listed as a machine for as long as nobody asks, which is exactly what 2026-10-28 measured
+   (a page introduced to a corpse); what that day's fix added is the JOIN's own deadline
+   (`JOIN_ANSWER_MS`), which IS pushed — a timer armed per join — so a page that has been introduced to a
+   dead machine is told rather than left waiting for the next arrival. Nothing here reports a death that
+   happens while nobody is asking: that is `presence()`'s question, and it is a question about a socket
+   rather than about a machine, which is why the green dot can be stale until a browser asks.
 2. **A close frame with a code.** The far end saying it left. Distinguishable from a drop.
 3. **`readyState === OPEN`.** An answer about THIS end only. It can be true for ever while the socket
    is a corpse. It is not evidence of life, and the bug of 2026-10-28 was to treat it as such.

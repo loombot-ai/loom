@@ -45,7 +45,7 @@
  * are put on `globalThis`, because a static import is hoisted above them and the page reads them as it loads.
  */
 import { assert, assertEquals } from "@std/assert";
-import { NO_DEVICE_CLOSE } from "../relay/protocol.ts";
+import { DEVICE_UNANSWERED_CLOSE, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
 
 type Status = { phase: string; why: string | null };
 
@@ -956,4 +956,50 @@ Deno.test("client: the absent sentence is the relay's, and it says so even with 
     page.absentSentence({ phase: "dialing", why: null }),
     NO_DEVICE_CLOSE.reason + " (why=no-machine)",
   );
+});
+
+Deno.test("a machine that is CONNECTED and not answering is ASKED ABOUT AGAIN, in its own words", async () => {
+  const p = await platform();
+  // THE SECOND FACT THE RELAY CAN SAY ABOUT A LINK IT TURNED AWAY (2026-10-29, `DEVICE_UNANSWERED_CLOSE` 4005): the
+  // machine's socket is alive and its application said nothing about this page's join inside `JOIN_ANSWER_MS`.
+  // It must cost the page the same WINDOW as an absent machine - read again before it is believed, ask on a
+  // cadence, give up with a press - and a DIFFERENT sentence, because the machine is there and may answer the next
+  // join. MUTANT: `absentStep`'s `absent` left as `leavingFor(status) === NO_MACHINE`, which starts nothing; the
+  // act loop then falls through to its generic branch and the person is told "the link to that machine dropped"
+  // about a socket that is right there.
+  const unanswered: Status = { phase: "stopped", why: DEVICE_UNANSWERED_CLOSE.reason };
+  const first = p.absentStep(p.absentGrace(), unanswered, 1000);
+  assertEquals(first.act, "again", "the relay's answer did not start the window: nothing will ask");
+  // ONE RE-READ, THEN THE SENTENCE - the same rule as an absent machine, and the same reason.
+  const said = p.absentStep(read(first.grace), unanswered, 3500);
+  assertEquals(said.act, "say", "the window never reaches its sentence");
+  // AND THE ASKING GOES ON AT THE SLOW CADENCE, WHICH IS THE WHOLE POINT: connected, and may answer the next join.
+  // MUTANT: a `stop` before `ABSENT_GIVE_UP_ASKS`, which would make a recoverable machine a dead end.
+  assertEquals(p.absentStep(said.grace, unanswered, 4000).act, "wait");
+  assertEquals(
+    p.absentStep(said.grace, unanswered, 4000 + p.ABSENT_RETRY_MS).act,
+    "wait",
+    "the page stopped asking at the first slow beat",
+  );
+  // THE SENTENCE AND THE DOOR CARRY THE CONNECTED MACHINE'S FACT, and the sentence carries no stop on it.
+  const plan = p.absentAct(unanswered, WHERE);
+  assertEquals(plan.say.why, DEVICE_UNANSWERED_CLOSE.reason + " (why=not-answering)");
+  assertEquals(plan.say.retry ?? null, null, "the page stopped asking at the sentence");
+  assert(
+    (plan.say.repair?.href ?? "").includes("why=not-answering"),
+    "the press does not name the fact: " + (plan.say.repair?.href ?? ""),
+  );
+  // AND A CODE THIS TREE HAS NEVER HEARD OF IS NO DEAD END EITHER - the deploy window in the direction that
+  // matters, an OLD page meeting a NEW relay's close. Nothing here is terminal: no window, no sentence, and the
+  // own reconnect keeps dialling, which is what an old page's "the link dropped" path already does.
+  const unknown: Status = {
+    phase: "waiting",
+    why: 'socket closed: code=4099 reason="something newer"',
+  };
+  assertEquals(
+    p.leavingFor(unknown),
+    null,
+    "an unknown code is being read as one of the two known answers",
+  );
+  assertEquals(p.absentStep(p.absentGrace(), unknown, 1000).act, "nothing");
 });
