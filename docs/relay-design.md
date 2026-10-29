@@ -69,6 +69,17 @@ holding the person's session - and the session cannot reach the relay at all: `l
 `loombot.ai`, so a WebSocket handshake to `relay.loombot.ai` does not carry it, and widening it to
 `.loombot.ai` would hand the cookie to every subdomain and let the relay act as the person.
 
+THE THREE TTLs, AS THEY ARE (`apps/loom-account/src/lease.ts`), and they are NOT to be shortened to look
+tidy: `CLIENT_LEASE_MS` **15 minutes**, `DEVICE_LEASE_MS` **24 hours**, `TICKET_TTL_MS` 5 minutes. The
+browser's is already short enough that stealing one is not worth it; the machine's is long ON PURPOSE - a
+machine offline for a day must still be able to dial when it comes back, and its renewal needs the account,
+so a short device lease would turn "the account was down" into "this machine cannot reach the relay".
+The price is that a revoked machine keeps relaying for up to 24 hours, and that is the accepted trade.
+
+THE DEVICE KEY IS A FILE WITH MODE 0600 (measured 2026-10-28 on both a real workdir and a test one): it is
+the machine, so a copy of that file is a copy of the machine, and the permission is what makes a shared
+account on one computer not immediately fatal.
+
 So a bearer proof scoped to one device must cross the origin boundary; that is the lease, and no same-origin
 change removes it. WHAT SAME-ORIGIN DOES CHANGE is how cheap a lease is to mint: today renewal is a
 cross-origin call that has to be careful about SameSite; afterwards the page can ask its own origin with the
@@ -76,7 +87,7 @@ cookie for a lease on demand. THE LEASE TTL SHOULD THEREFORE SHRINK to minutes r
 the window in which a stolen client lease is worth stealing is exactly its TTL (see the Origin rule below,
 and the revocation question above).
 
-WHAT IS NOT BOUND, YET (measured 2026-10-28): the relay does not look at the handshake's `Origin` header.
+BOUND TO AN ORIGIN SINCE 2026-10-28 (relay `d2d6efef`): the relay requires the handshake's `Origin` header on CLIENT dials and refuses a foreign one with the same bytes as every other client refusal (`origin.ts`, `CLIENT_ORIGINS`). This paragraph used to begin "what is not bound, yet".
 A CLIENT LEASE STOLEN BY A PAGE CAN BE USED FROM THAT PAGE. "Bound to an origin" cannot mean "it lives in
 sessionStorage" - storage isolation only says another origin cannot READ it, not that it cannot be USED.
 The binding has to be a server rule: the browser always sends `Origin` on a WebSocket handshake and page
