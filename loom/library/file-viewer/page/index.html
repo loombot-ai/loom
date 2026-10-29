@@ -120,6 +120,11 @@
       flex: 1 1 0;
     }
     #facts {
+    /* GONE: the type, the size and the line count (Xiaohu, 2026-10-29 — they answer nothing a reader
+       asked and cost a header row on a phone). Hidden at ONE place: several paths write this element (a
+       listing, a pdf, a download), and hiding it per writer is the many-writers mistake this page exists
+       to avoid. The element stays, so no layout rule has to move. */
+    display: none;
     /* GONE: type, size and line count (Xiaohu, 2026-10-29 — they answered nothing and cost a header row).
        Hidden here, at one place, because several paths write it (a listing, a pdf, a download) and hiding it
        per writer is the many-writers mistake this page exists to avoid. */
