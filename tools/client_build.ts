@@ -46,10 +46,9 @@ const CONFIG = join(dirname(fromFileUrl(import.meta.url)), "..", "deno.json");
 
 /** What the RELAY CLIENT cannot do, as BUILD-TIME constants so esbuild folds the branches out. */
 const REMOTE_CAPS: Record<string, string> = {
-  // NOTHING TO BIND AND NOTHING TO REVOKE: those are a machine's acts, and this page is not on that machine.
-  LOOM_CAPS_ACCOUNT: "false",
+  // NOTHING TO REVOKE: that is a machine's act, and this page is not on that machine. ONE FLAG, because
+  // this is the only capability a page still gates code on (`client/AGENT.md`).
   LOOM_CAPS_DEVICES: "false",
-  LOOM_CAPS_PAIRING: "false",
   // THE DEV-ONLY CONTROL BELONGS TO A MACHINE WITH DEV ROUTES, and the RELAY CLIENT is not one.
   LOOM_DEV_ONLY: "false",
   // AND WHERE THE ACCOUNT SERVICE IS IS NOT A DEFINE ANY MORE (2026-10-19, card t20261019-050119-d344).
@@ -84,8 +83,8 @@ const BUILT_ACCOUNT_ORIGIN = (Deno.env.get("LOOM_ACCOUNT_ORIGIN") ?? DEFAULT_ACC
  *
  * `client/panel.js` is the whole client - every control, every row, the composer, the menus - and it is
  * ONE source for BOTH homes: `loomd` serves the LOCAL CLIENT to a browser at the machine, and the relay in `loom-hq`
- * builds the RELAY CLIENT into the document it serves to a person's phone. What differs between the two is six facts
- * about the world (`send`, `account`, `machineName`, `startRemote`, `doorUrl`, `capabilities`) and they
+ * builds the RELAY CLIENT into the document it serves to a person's phone. What differs between the two is five facts
+ * about the world (`send`, `account`, `machineName`, `startRemote`, `doorUrl`) and they
  * live in `client/platform.js` and `client/platform.relay.js`.
  *
  * SO THIS MAP IS THE SEAM, and it is the whole of it: a build says which of the two implementations it

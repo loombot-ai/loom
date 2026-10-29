@@ -68,13 +68,6 @@ export function doorUrl() {
 }
 
 /**
- * WHICH PARTS OF THE PAGE THIS HOME CAN USE - by NAME, not by a version: a name does not drift, and the
- * design says so. This home shows the account line and the device list because it HAS them; it has no
- * pairing panel, so a relay-only control is off here.
- */
-export const capabilities = { account: true, devices: true, pairing: false };
-
-/**
  * NOTHING TO START HERE. The RELAY CLIENT's half used to connect a tunnel and hold a worker; a page loomd serves is
  * already at its server. `panel.js` calls this once, at the bottom of the file - one line, and the line that
  * tells the two builds apart.

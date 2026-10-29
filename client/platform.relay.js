@@ -644,19 +644,6 @@ export function doorUrl() {
 }
 
 /**
- * WHICH PARTS OF THE PAGE THIS HOME CAN USE, AND IT IS A BUILD-TIME CONSTANT.
- *
- * `LOOM_CAPS_*` is a `define` (`tools/client_build.ts`), not an object: esbuild folds the branch out, so the
- * account and device code is not in these bytes at all. An object would only stop it being DRAWN - the
- * design says "更小更快", and bytes are the point.
- */
-export const capabilities = {
-  account: LOOM_CAPS_ACCOUNT,
-  devices: false,
-  pairing: false,
-};
-
-/**
  * ============ THE STATES THAT LEAVE, AND THE ONE THAT STOPPED LEAVING ============
  *
  * There is nothing this page can say about a machine it cannot reach. It holds a credential and a link and

@@ -26,11 +26,16 @@ paths). Nothing in `panel.js` asks which build it got, and that is the design (`
 `platform.relay.js` IS THE ONLY FILE IN THE TREE THAT MAY REACH `relay/` (`tools/page_build.ts:212`), and
 `client/platform.js` must reach none of it: the seam is an entry substitution rather than a `define`
 because MEASURED 2026-10-14, with the branch cut by a define, the transport and `@noble` still landed in
-the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **17** names
-(`account`, `assetUrl`, `capabilities`, `doorUrl`, `machineFetch`, `machineName`, `onSaid`,
+the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **16** names
+(`account`, `assetUrl`, `doorUrl`, `machineFetch`, `machineName`, `onSaid`,
 `openConversationSocket`, `renew`, `renewing`, `send`, `sessionAddress`, `startRemote`, `whenCarried`,
-`linkIsDead`, `probeLink`, `relinkNow`) - counted 2026-10-28; the "two things plus four" in the older prose
-is a 2026-10-17 count and it has grown four times since. **WHY `onSaid` IS IN THE SHARED SET**: a refusal must
+`linkIsDead`, `probeLink`, `relinkNow`) - counted 2026-10-29; the "two things plus four" in the older prose
+is a 2026-10-17 count and it has grown four times since. **THE SEVENTEENTH WAS `capabilities`, AND IT IS
+DELETED** (2026-10-29, census `docs/dev-vs-release-2026-10-29.md` F4): both platform files exported it, no
+file in `client/` imported it, and all it carried was the `LOOM_CAPS_ACCOUNT` / `LOOM_CAPS_PAIRING` pair -
+one flag whose only reader was that export, one read nowhere at all - so the flags went with it.
+`LOOM_CAPS_DEVICES` stays, because `client/panel.js:3678` gates the device list on it. **WHY `onSaid` IS IN
+THE SHARED SET**: a refusal must
 be drawn on a page that has been working for hours, `whenCarried` is a one-shot spent on the first answer, and
 a name only ONE build has is a name the panel cannot import.
 
