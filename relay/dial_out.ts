@@ -35,9 +35,11 @@ import { GuardedClock } from "./clock.ts";
 import {
   type ConnectionState,
   decodePeerControl,
+  DEVICE_REPLACED_CLOSE,
   encodeNotifyFrame,
   encodePeerControl,
   HEARTBEAT_MS,
+  LEGACY_DEVICE_REPLACED_CLOSE,
   MAX_PEERS_PER_DEVICE,
   type NotifyAsk,
   Reconnect,
@@ -49,16 +51,29 @@ import type { DeviceSession } from "./device.ts";
 import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
 
 /**
- * THE RELAY'S OWN WORDS, AND ITS CODE, FOR "A NEWER CONNECTION TOOK THIS DEVICE'S SLOT".
+ * THE RELAY'S OWN CODE FOR "A NEWER CONNECTION TOOK THIS DEVICE'S SLOT", AND THE ONE CLOSE THIS END PARKS ON.
  *
  * A relay holds ONE slot per device, and a device id is derived from the KEY (`deviceIdOfKey`), so two
  * loomds sharing one device key take each other's place: whoever dials last owns the slot, and the one that
- * was there is closed with exactly this code and reason. That is the one failure the port cannot prevent -
- * two loomds on DIFFERENT ports in ONE workdir still share the key - and the close is the whole of the
+ * was there is closed with `DEVICE_REPLACED_CLOSE`. That is the one failure the port cannot prevent - two
+ * loomds on DIFFERENT ports in ONE workdir still share the key - and the close is the whole of the
  * notification (`closed` below acts on it).
- */
-const REPLACED_CODE = 1000;
-const REPLACED_REASON = "replaced by a newer connection";
+ *
+ * IT IS THE CODE AND NOT THE SENTENCE (2026-10-29). This used to be `1000` plus an English sentence, compared
+ * character for character by `closed`, so one edited word in a sentence nobody had thought of as an interface
+ * turned the park into an infinite mutual eviction: measured, two dials on one key and seven dials each in
+ * sixty seconds once the sentence ended in a full stop. `1000` also means "normal closure", which says
+ * nothing. The reason still travels - a person reads a log - and nothing in this file compares it except the
+ * one legacy pair below.
+ *
+ * THE DEPLOY WINDOW, IN ONE PLACE. There are two versions of the relay in the world for as long as a deploy
+ * takes, so BOTH closes park: the new code alone, and the old `1000` + sentence (`LEGACY_DEVICE_REPLACED_CLOSE`)
+ * which a relay deployed before this change still sends. A machine built after the change therefore parks
+ * against either relay, and the relay sends `1000` + the sentence to any machine that did not offer
+ * `REPLACED_CODE_CAPABILITY`, so a machine built BEFORE the change parks against either too. The one pair that
+ * does not is a machine built before 2026-10-29 talking to a relay deployed with this change without its
+ * capability - which cannot happen, because the capability is how the relay knows. Delete the legacy arm (and
+ * the constant) when no machine built before that date is installed.
 
 /** One open connection, as this end uses it. The caller owns the socket underneath. */
 export interface RelayConnection {
@@ -302,7 +317,14 @@ export class DialOut implements RelaySocketEvents {
     // AND ITS SESSIONS ARE NOT TOUCHED: they are not what was replaced, and a browser on this machine is
     // still being served. This link comes back the way any link does - the panel's Sign in, or a restart -
     // and there is ONE line, because there is one thing to know.
-    if (code === REPLACED_CODE && reason === REPLACED_REASON) {
+    // THE CODE, AND NOT THE SENTENCE (2026-10-29). `reason` is what a person reads in a log; what this end
+    // decides on is the number, because a sentence is prose and prose gets edited. The one exception is the
+    // legacy pair: `1000` is ALSO "normal closure", so it cannot be parked on by itself, and a relay deployed
+    // before this change still sends it with the old words. See `LEGACY_DEVICE_REPLACED_CLOSE`.
+    if (
+      code === DEVICE_REPLACED_CLOSE.code ||
+      (code === LEGACY_DEVICE_REPLACED_CLOSE.code && reason === LEGACY_DEVICE_REPLACED_CLOSE.reason)
+    ) {
       this.log("another loomd has taken this machine's identity; this one is no longer relaying");
       this.stop();
       return;

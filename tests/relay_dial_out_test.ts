@@ -19,6 +19,8 @@ import { admissionProtocols } from "../relay/admission.ts";
 import { DialOut } from "../relay/dial_out.ts";
 import {
   decodeFrame,
+  DEVICE_REPLACED_CLOSE,
+  LEGACY_DEVICE_REPLACED_CLOSE,
   MAX_PEERS_PER_DEVICE,
   RELAY_SUBPROTOCOL,
   untagMessage,
@@ -587,7 +589,7 @@ Deno.test("client: a close for a newer connection PARKS the link and says so in 
   // other close - a relay that restarts or a network that drops still has to come back.
   const r = live();
   r.relay.join(11).live.open();
-  r.transport.drop(1000, "replaced by a newer connection");
+  r.transport.drop(DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
   assertEquals(r.client.state, "stopped", "the dial is parked, not waiting: " + r.logs.join("\n"));
   const said = r.logs.filter((line) => line.includes("identity"));
   assertEquals(said.length, 1, "ONE line: " + r.logs.join("\n"));
@@ -610,4 +612,66 @@ Deno.test("client: a close for a newer connection PARKS the link and says so in 
   assertEquals(q.client.state, "waiting", "a socket that just went away is still waited out");
   q.tick(1000);
   assertEquals(q.transport.dials.length, 2, "and dialled again");
+});
+
+Deno.test("client: the park is the CODE and no sentence can move it (2026-10-29)", () => {
+  // THE TRAP THIS CLOSES. The park used to be decided by comparing the relay's English sentence character for
+  // character, so one edited word in prose nobody had thought of as an interface was an infinite mutual
+  // eviction between two machines on one key. MEASURED through this rig before the change, two dials on one
+  // key: with the sentence exactly as the relay sends it, one dial each and the older one parked; with the
+  // sentence ending in a full stop instead of nothing, SEVEN DIALS EACH IN SIXTY SECONDS and neither parked.
+  //
+  // SO THE REASON IS FOR PEOPLE AND THIS END DOES NOT READ IT. Every reason below parks, including none at all
+  // and one that is not English: what is matched is the number.
+  for (
+    const reason of [
+      "",
+      "replaced by a newer connection",
+      "replaced by a newer connection.",
+      "REPLACED BY A NEWER CONNECTION",
+      "别处接管了这台机器",
+    ]
+  ) {
+    const r = live();
+    r.transport.drop(DEVICE_REPLACED_CLOSE.code, reason);
+    assertEquals(
+      r.client.state,
+      "stopped",
+      "code " + DEVICE_REPLACED_CLOSE.code + " with reason " + JSON.stringify(reason) +
+        " did not park: " + r.logs.join("\n"),
+    );
+    r.tick(60_000);
+    assertEquals(
+      r.transport.dials.length,
+      1,
+      "and it did not redial: " + r.transport.dials.join(", "),
+    );
+  }
+});
+
+Deno.test("client: a relay deployed before the code existed still parks this machine, and 1000 alone does not", () => {
+  // THE DEPLOY WINDOW HAS TWO HALVES AND THIS IS THE OTHER ONE. A machine built now may meet a relay deployed
+  // before the code existed - for as long as a deploy takes, and for anyone running a relay of their own - so
+  // the legacy pair parks too. `1000` on its own is the standard "normal closure": a link that ends that way
+  // is waited out and dialled again, exactly like any other ordinary end, because a relay that restarts still
+  // has to come back.
+  const older = live();
+  older.transport.drop(LEGACY_DEVICE_REPLACED_CLOSE.code, LEGACY_DEVICE_REPLACED_CLOSE.reason);
+  assertEquals(
+    older.client.state,
+    "stopped",
+    "a relay from before this change still parks it: " + older.logs.join("\n"),
+  );
+  older.tick(60_000);
+  assertEquals(older.transport.dials.length, 1);
+
+  const ordinary = live();
+  ordinary.transport.drop(1000, "");
+  assertEquals(
+    ordinary.client.state,
+    "waiting",
+    "1000 with no replacement in its words is a normal closure, not an eviction",
+  );
+  ordinary.tick(1000);
+  assertEquals(ordinary.transport.dials.length, 2, "and it dialled again");
 });

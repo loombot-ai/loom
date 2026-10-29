@@ -132,12 +132,37 @@ the RELAY's to end (see "one clock" below): the page has no clock of its own on 
 
 **Close codes are the relay's vocabulary, and they mean things:**
 
-| code                                    | meaning                                                                                                                                                     |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `1000` "replaced by a newer connection" | another connection claimed this device's identity (a second loomd, or a re-dial that won a race). THE MACHINE MUST NOT REDIAL when it sees this — it parks. |
-| `1000`/`DEVICE_GONE_CLOSE`              | the machine went away; its browsers are retired                                                                                                             |
-| `4003` "no machine is connected…"       | the account's own sentence: no live device for this credential                                                                                              |
-| `1008`                                  | the session ended                                                                                                                                           |
+| code                                    | meaning                                                                                                                                                                                                                                                                                 |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `4004` `DEVICE_REPLACED_CLOSE`          | another connection claimed this device's identity (a second loomd sharing the key, or a re-dial that won a race). THE MACHINE MUST NOT REDIAL — it parks. **The code is the whole message** and the sentence beside it is for a person reading a log: nothing compares it (2026-10-29). |
+| `4002` `DEVICE_GONE_CLOSE`              | the machine went away; its browsers are retired, and each is told to dial again at once                                                                                                                                                                                                 |
+| `4003` `NO_DEVICE_CLOSE`                | no live machine for this credential — a page that arrives with no device is told this, AND SO IS ONE WHOSE MACHINE NEVER ANSWERED ITS JOIN (below)                                                                                                                                      |
+| `1000` "replaced by a newer connection" | a BROWSER's own older socket, retired by its own redial under the same tag. Not a machine's close, and unchanged                                                                                                                                                                        |
+| `1008`                                  | the session ended, or this connection sent faster than the relay carries                                                                                                                                                                                                                |
+
+**AND THE MACHINE'S PARK WAS A SENTENCE UNTIL 2026-10-29, which is the whole of the change above.** The close
+was `1000` with the sentence in this table, and `relay/dial_out.ts` decided to park by comparing that sentence
+character for character — so one edited word in prose nobody had thought of as an interface was an infinite
+mutual eviction between two machines on one key, and `1000` also means "normal closure", which says nothing.
+Measured on the two-dial rig before the change: with the sentence exactly as the relay sends it, one dial each
+and the older machine parked; with the sentence ending in a full stop instead of nothing, **seven dials each in
+sixty seconds** and neither parked. The park now matches `4004` alone, and the reason is never read.
+
+**THE DEPLOY WINDOW, both directions, and why neither one loops.** A relay deploys in seconds and a machine
+updates when its owner restarts it, so for a while the two versions meet:
+
+- **a machine built after 2026-10-29 against a relay deployed before it** — the relay sends `1000` + the old
+  sentence, and the machine parks on that pair as well (`LEGACY_DEVICE_REPLACED_CLOSE`). It parks on the new
+  code alone, and on the old pair, and on neither anything else.
+- **a machine built BEFORE it against a relay deployed with it** — the machine offers nothing new, so the relay
+  sends it the old pair too: `admissionProtocols` carries `REPLACED_CODE_CAPABILITY` ("this machine parks on a
+  code, never on a sentence"), and `object.ts` `deviceArrives` picks the close from that offer.
+- **what is left is nothing**, which is the point: the pair that would loop — a machine that does not know
+  `4004` being closed with it — is a pair the relay can only make by ignoring the capability, and there is no
+  other way to be sent `4004`.
+
+The legacy pair is a **deletion waiting for a date**: it goes when no machine built before 2026-10-29 is
+installed, and it is the only place in the relay where a sentence is still compared.
 
 **ONE CLOCK, AND IT IS THE RELAY'S (decided 2026-10-29).** The page held a 10-second `HANDSHAKE_DEADLINE_MS`
 of its own beside the relay's answers. Two clocks made two terminal states: a tab whose timers the browser
@@ -145,12 +170,12 @@ throttled while it was hidden came back with the deadline already expired and no
 that state - the reported bug, "a tab that was already open does not reconnect until I refresh". Each fact
 that decides whether a page is connected now has ONE owner, and it is never the page guessing:
 
-| the fact                                         | who knows it           | how it is said                                             |
-| ------------------------------------------------ | ---------------------- | ---------------------------------------------------------- |
-| there is no machine                              | the relay              | `NO_DEVICE_CLOSE` (4003)                                   |
-| the machine WAS there and went away              | the relay              | `DEVICE_GONE_CLOSE`                                        |
-| the machine is there but did not answer the join | the relay, and only it | the join went out and nothing came back                    |
-| THIS socket died                                 | the browser            | the socket's own `close`, and `visibilitychange` on return |
+| the fact                                         | who knows it           | how it is said                                                   |
+| ------------------------------------------------ | ---------------------- | ---------------------------------------------------------------- |
+| there is no machine                              | the relay              | `NO_DEVICE_CLOSE` (4003)                                         |
+| the machine WAS there and went away              | the relay              | `DEVICE_GONE_CLOSE`                                              |
+| the machine is there but did not answer the join | the relay, and only it | `NO_DEVICE_CLOSE` (4003), `JOIN_ANSWER_MS` (10 s) after the join |
+| THIS socket died                                 | the browser            | the socket's own `close`, and `visibilitychange` on return       |
 
 So the page has two jobs and no deadline: redial when its socket closes, look again when it becomes
 visible. A page told the device is GONE waits (the relay holds it); a page with no device at all says so
@@ -160,6 +185,29 @@ attaching its socket again, which nobody can tell a page with no socket. The ask
 page can get stuck in. Measured 2026-10-29 on this stack: with the sentence as the end of the asking, a
 machine restarted six seconds after a hidden tab came back was never found — forty seconds of "not
 connected" and not one dial, which is the reported bug and why a refresh was the only cure.
+
+**THE THIRD ROW WAS A CLAIM WITH NO CODE UNDER IT UNTIL 2026-10-29.** This table said the relay owned "the
+machine is there but did not answer the join" and that it was said by "the join went out and nothing came
+back" — and nothing did that. `object.ts` `tell(device, "join", peer)` wrote one control frame and forgot it,
+so a page whose machine never answered sat at `connecting…` until the machine's socket had been silent for
+`SILENT_DEVICE_MS` (60 s) _and_ some other browser's arrival happened to ask `liveDevices()` again. That is
+exactly the state this section says a page cannot be in, and it is how a table can be right about who is
+responsible and wrong about whether anything happens.
+
+WHAT THE RELAY DOES NOW, and it is the whole of the mechanism: the join is recorded (`awaited`, browser id →
+when), a timer is spent on it (`JOIN_ANSWER_MS`, 10 s, inside the machine's 30 s heartbeat and its 60 s
+silence), and a machine that has said nothing about that browser by then costs that browser a
+`NO_DEVICE_CLOSE`. WHAT THE PAGE SEES is the sentence it already has for a machine that is not serving it —
+"no machine is connected", with the account page as the repair — and then its own asking, one dial every
+`ABSENT_RETRY_MS`, so the tab picks the machine up the moment it starts answering. NOT A NEW CODE: the page's
+vocabulary is the relay's codes, and one it has never heard of is a close it cannot word (`closeStep` says a
+sentence only for `1008`) — a silent close dressed as a sentence. WHAT IS NOT DONE TO THE MACHINE: nothing. A
+machine that missed one join may answer the next, its own silence is `SILENT_DEVICE_MS`' business, and
+`presence()` does not start reporting a network fact as an account one.
+
+THE LIMIT, stated so that nobody reads that as a guarantee: the record is the object's memory, and what keeps
+it alive for its ten seconds is the deadline's own timer. A hibernation inside the window loses the record,
+and the page then keeps the behaviour it had before the check existed — no sentence, and no false one.
 
 ## 4. Who decides "alive", and from what evidence
 
