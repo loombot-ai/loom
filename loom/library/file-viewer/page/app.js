@@ -1197,7 +1197,11 @@ async function drawText(d, gen) {
     e.load(d.path, d.text);
     if (d.line) e.goto(d.line);
   }
-  el("facts").textContent = factsOf(c.langName(d.path), kib(d.bytes), d.lines + " lines");
+  el("facts").textContent = "";  // the facts row is gone: Xiaohu, 2026-10-29 — type, size and line count were a third header row.
+  // size and the line count were a third row of header on a phone and answered a question nobody asked
+  // before reading the file. The element stays in the document (its row is the layout's, pinned by
+  // tests) and is written empty, so nothing has to be re-laid-out.
+  el("facts").textContent = "";
   savedText = d.text;
   if (d.editable) offerDraft(d);
 }
@@ -1440,7 +1444,7 @@ function saved(d) {
   dirty = ed.text() !== savedText;
   paint();
   if (!dirty) dropDraft();
-  el("facts").textContent = factsOf(code.langName(cur.path), kib(d.bytes), d.lines + " lines");
+    el("facts").textContent = "";
   // THE SAVE IS A READ TOO: the file on screen is now the file that was written, and the record a
   // reload restores is this one — not the one the show served, whose hash would offer a stale draft.
   keepRead(lastRev);
