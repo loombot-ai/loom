@@ -45,7 +45,17 @@ function withPeerTag(protocols: string[], peerTag?: string): string[] {
   return [...protocols, PEER_TAG_PREFIX + peerTag];
 }
 
-/** Where the client dials, given the origin it was served from: its OWN name, so the handshake is same-origin. */
+/**
+ * Where the client dials, given the origin it was served from: its OWN name, so the handshake is same-origin.
+ *
+ * SAME-ORIGIN IS NOW A FACT THE EDGE USES AND NOT ONLY A DESCRIPTION (card `t20261029-011050-96df`). A page's
+ * WebSocket handshake carries `Origin`, the browser picks it from the document that opened the socket, and the
+ * relay refuses a CLIENT dial whose origin is not one of its own pages (`loom-hq/apps/loom-relay/origin.ts`,
+ * `CLIENT_ORIGINS`). So this line's promise is what makes the dial admissible: a panel served from somewhere
+ * else would dial with THAT origin and be refused - which is why the list names both `relay.loombot.ai` and
+ * `loombot.ai` ahead of the move (card `t20261028-234824-2a90`), and why a caller must never pass an origin
+ * the page was not served from.
+ */
 export function clientSocketUrl(origin: string): string {
   return origin.replace(/\/$/, "") + CLIENT_SOCKET_PATH;
 }

@@ -80,6 +80,16 @@ function flagNumber(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+/**
+ * THE PAGE THE RELAY SERVES IS AT `https://relay.loombot.ai`, AND THIS RIG STANDS IN FOR IT. Since card
+ * `t20261029-011050-96df` the edge requires a CLIENT dial to name a browser origin - `loom-hq/apps/loom-relay/
+ * origin.ts` holds the list, and the reason a page can be held to it and a script cannot - and Deno's WebSocket
+ * client sends no `Origin` of its own. So every client dial below says which page it is, in the same way the rig
+ * already says which device it is by minting that device's lease: it is a stand-in, and it declares what it
+ * stands in for. A dial that wants the refusal passes another origin explicitly.
+ */
+const PANEL_ORIGIN = "https://relay.loombot.ai";
+
 const RELAY_PORT = flagNumber("port", 8789);
 const LOOMD_PORT = flagNumber("loomd-port", 7911);
 const KEEP = Deno.args.includes("--keep");
@@ -154,23 +164,67 @@ function line(text: string): void {
  * relay's own answer to a credential, which is what the expiry half of the design is about. A 101 is a socket
  * this script lets the runtime reap at exit; anything else is a number to assert on.
  */
-async function dial(path: string, protocols: readonly string[]): Promise<number> {
+async function dial(
+  path: string,
+  protocols: readonly string[],
+  origin: string | null = PANEL_ORIGIN,
+): Promise<number> {
   try {
-    const answer = await fetch("http://127.0.0.1:" + RELAY_PORT + path, {
-      headers: {
-        upgrade: "websocket",
-        connection: "upgrade",
-        "sec-websocket-version": "13",
-        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
-        "sec-websocket-protocol": protocols.join(", "),
-      },
-    });
+    const headers: Record<string, string> = {
+      upgrade: "websocket",
+      connection: "upgrade",
+      "sec-websocket-version": "13",
+      "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+      "sec-websocket-protocol": protocols.join(", "),
+    };
+    // THE PAGE'S OWN ORIGIN, WHICH IS WHAT A BROWSER SENDS AND WHAT THE EDGE NOW REQUIRES OF A CLIENT DIAL
+    // (`PANEL_ORIGIN` above) - OR NONE AT ALL, which is what `loomd` sends and what one arm below needs: a
+    // header that is ABSENT and a header that is empty are the same answer at the edge, so only the absent one
+    // is worth dialling.
+    if (origin !== null) headers["origin"] = origin;
+    const answer = await fetch("http://127.0.0.1:" + RELAY_PORT + path, { headers });
     await answer.body?.cancel();
     return answer.status;
   } catch (err) {
     line("  dial failed: " + (err instanceof Error ? err.message : String(err)));
     return -1;
   }
+}
+
+/**
+ * THE PAGE'S SOCKET, AS DENO CAN MAKE IT. A browser's WebSocket sends `Origin` and cannot be told not to; Deno's
+ * sends none, so a rig standing in for the panel hands one in - and the OPTIONS BAG is the SECOND argument: the
+ * third-argument form (`new WebSocket(url, protocols, { headers })`) is accepted and SILENTLY dropped, which is
+ * a handshake with no origin and a 403 that reads like a lease problem (`deno` 2.9.7, measured).
+ *
+ * `webSocketTransport` calls this class the way it calls the global - `new Socket(url, [...protocols])` - so the
+ * constructor takes the same two shapes and normalises them back into a bag.
+ */
+function pageSocket(): typeof WebSocket {
+  return class extends WebSocket {
+    constructor(
+      url: string | URL,
+      protocolsOrOptions?: string | string[] | WebSocketOptions,
+    ) {
+      super(url, withOrigin(protocolsOrOptions));
+    }
+  } as unknown as typeof WebSocket;
+}
+
+function withOrigin(
+  protocolsOrOptions: string | string[] | WebSocketOptions | undefined,
+): WebSocketOptions {
+  const bag: WebSocketOptions = typeof protocolsOrOptions === "string" ||
+      Array.isArray(protocolsOrOptions)
+    ? { protocols: protocolsOrOptions }
+    : (protocolsOrOptions ?? {});
+  return {
+    ...bag,
+    headers: {
+      ...(bag.headers as Record<string, string> | undefined),
+      origin: PANEL_ORIGIN,
+    },
+  };
 }
 
 /** Every pid this run started, so nothing is killed that this run did not start. */
@@ -354,7 +408,10 @@ try {
   });
   const client: PeerClient = new PeerClient({
     url: RELAY_URL + "/panel",
-    transport: webSocketTransport(),
+    // THE PAGE'S SOCKET, AS DENO CAN MAKE IT: a browser's handshake carries `Origin` and cannot be told not to,
+    // and Deno's carries none, so the class below hands one in - the OPTIONS BAG is the SECOND argument, and the
+    // third-argument form is accepted and silently dropped (`deno` 2.9.7, measured).
+    transport: webSocketTransport(pageSocket()),
     protocols: clientLeaseProtocols(staleLease),
     session: peerSessions({
       aead: browserAead(),
@@ -469,9 +526,42 @@ try {
       stopped === 403,
       "status=" + stopped,
     );
+    // ---- THE PAGE THAT IS NOT OURS ---------------------------------------------------------------
+    //
+    // THE HOSTILE-WEB-PAGE CASE, TAKEN BY REAL WORKERD AND NOT BY A FAKE: a page holding a LIVE client lease
+    // dials from an origin the relay does not serve, and is refused at the handshake - before any object is
+    // woken - while the same credential from the panel's own origin is the 101 a few lines above.
+    // `loom-hq/apps/loom-relay/origin.ts` is the rule, and its second sentence is the one no dial here can
+    // prove: `Origin` is a header, so this closes the PAGE case and nothing else.
+    const stolen = await dial(
+      "/d/" + ID + "/panel",
+      clientLeaseProtocols(await phoneLease(60_000)),
+      "https://evil.example",
+    );
+    check(
+      "a LIVE client lease dialled from ANOTHER ORIGIN is REFUSED at the handshake - the stolen-lease case",
+      stolen === 403,
+      "status=" + stolen,
+    );
+    // AND NO ORIGIN AT ALL IS REFUSED TOO, on the other member of the class: a client dial is a BROWSER's dial,
+    // and a page cannot leave the header out. `loomd` is the end that legitimately sends none, and its door is
+    // the one below.
+    const anonymous = await dial(
+      "/d/" + ID + "/a/session1/ws",
+      clientLeaseProtocols(await phoneLease(60_000)),
+      null,
+    );
+    check(
+      "and a live client lease with NO ORIGIN is REFUSED - a client dial is a page's dial",
+      anonymous === 403,
+      "status=" + anonymous,
+    );
+    // AND IT SENDS NO `Origin` AT ALL, WHICH IS THE POINT: Deno's WebSocket client sends none, so a check on
+    // this door would refuse every machine that exists. The `null` is deliberate and this arm is the proof.
     const machine = await dial(
       "/d/" + ID + "/device",
       admissionProtocols(await admissionToken(KEY_BYTES), MACHINE_LEASE),
+      null,
     );
     check(
       "THE MACHINE'S OWN DOOR IS UNTOUCHED while the phone's is shut",
