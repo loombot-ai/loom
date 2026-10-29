@@ -2281,7 +2281,7 @@ Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and Save show
 /**
  * **WHY AN EDIT CANNOT HAPPEN IS ON THE PAGE, IN EVERY CASE THAT HAS A REASON** — including read-only, which
  * used to say NOTHING ("no Edit button is enough", Xiaohu 2026-10-01). THAT RULE DIED WITH THE BUTTON: the
- * Edit item is inside a CLOSED menu now, so its absence cannot be read off the header and the facts group's
+ * Edit item is inside a CLOSED menu now, so its absence cannot be read off the header and the meta group's
  * `noedit` line is what carries the meaning (card t20261020-181818-5573: "check it is there in every
  * read-only case, not just the two today's button covered"). The item itself is drawn DISABLED instead of
  * being taken away: `paint` sets `disabled` on all four rows of the menu.
@@ -2535,7 +2535,7 @@ Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, C
  * 90, the path on one line cut at the LEFT (its first character 102px to the left of the box, its last one
  * inside it) against 43px of wrapped path, and the meta beside the buttons instead of above them.
  */
-Deno.test("viewer page: the path is one line cut at the left, and the meta group drops below it, never a thin column", async () => {
+Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's row drops below it, never a thin column", async () => {
   const page = await Deno.readTextFile(LIB + "page/index.html");
 
   // ONE LINE, CUT AT THE START. direction:rtl is the whole trick -- the line is laid out from the right, so
@@ -2550,8 +2550,8 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
     return page.slice(at, page.indexOf("}", at));
   };
   /** THE FIRST ROW IS ONE GROUP — title, path, the one menu button — and it takes the whole line, so the
-   * facts are the row UNDER it. `flex: 1 0 100%` and `max-width: 100%` are what that row is made of, and
-   * they moved here from `#path` when the title joined it (card t20261020-181818-5573). */
+   * CRUMB's row is the one UNDER it. `flex: 1 0 100%` and `max-width: 100%` are what that row is made of,
+   * and they moved here from `#path` when the title joined it (card t20261020-181818-5573). */
   const headCss = ruleBody("#head1");
   for (const decl of ["display: flex;", "flex: 1 0 100%;", "max-width: 100%;", "min-width: 0;"]) {
     assertStringIncludes(headCss, decl, "#head1 needs " + decl);
@@ -2575,7 +2575,7 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
   assertStringIncludes(ruleBody("#title"), "text-overflow: ellipsis;");
 
   // **THE FIRST ROW, AS MARKUP ORDER**: mark, title, path, and the menu group — then the META GROUP under
-  // it, holding the facts, the status and the no-edit reason. "Left of" is markup order in a flex row, so
+  // it, holding THE CRUMB, the status and the no-edit reason. "Left of" is markup order in a flex row, so
   // this is how the header's two rows are asserted without a browser.
   const order = [
     "head1",
@@ -2585,7 +2585,7 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
     "actions",
     "menu",
     "meta",
-    "facts",
+    "crumb",
     "status",
     "noedit",
   ]
@@ -2600,38 +2600,51 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
   );
   assert(
     page.indexOf('id="meta"') < page.indexOf("</header>"),
-    "the facts group is the last thing in the header",
+    "the crumb's row is the last thing in the header",
   );
   assert(
     page.indexOf('id="menu"') < page.indexOf('id="meta"'),
-    "the one menu button is on the title row, not beside the facts",
+    "the one menu button is on the title row, not beside the crumb",
   );
 
-  // NEVER A THIN COLUMN (Xiaohu, 2026-10-01: a long path in a wide panel squeezed the facts to two words a
-  // line). The group's floor is its MIN-CONTENT width — min-width left at auto, no "min-width: 0" — and with
-  // the facts nowrap that floor is the whole facts line, so a row that cannot hold it pushes the group under
-  // the path. flex-basis 0 keeps the status (which wraps inside the group) out of that decision.
-  // Measured in real Chrome (viewerhdr2_probe.js): 1-line facts in every wide state, header 45-97px where
-  // the old rule reached 411px for a long read-only path in the 420px panel.
+  // NEVER A THIN COLUMN (Xiaohu, 2026-10-01: a long path in a wide panel squeezed the meta line to two words
+  // a line). The group's floor is its MIN-CONTENT width — min-width left at auto, no "min-width: 0" — so a
+  // row that cannot hold it pushes the group under the path. flex-basis 0 keeps the status (which wraps
+  // inside the group) out of that decision, and the crumb's own min-width: 0 is what keeps that floor from
+  // being the whole chain.
+  // Measured in real Chrome (viewerhdr2_probe.js): 1-line meta in every wide state, header 45-97px where the
+  // old rule reached 411px for a long read-only path in the 420px panel.
   const metaCss = ruleBody("#meta");
   for (const decl of ["display: flex;", "flex-wrap: wrap;", "flex: 1 1 0;"]) {
     assertStringIncludes(metaCss, decl, "#meta needs " + decl);
   }
   assert(!metaCss.includes("min-width: 0"), "#meta must not drop its floor: " + metaCss);
-  assertStringIncludes(ruleBody("#facts"), "white-space: nowrap;");
+  // THE CRUMB'S RULE, the same shape the facts line's rule had (2026-10-29): ONE LINE, and it gives way to
+  // the row rather than wrapping into a thin column — nowrap, scrolled sideways, and `min-width: 0` with a
+  // non-visible overflow so its automatic minimum is zero and it can never push the status out.
+  const crumbCss = ruleBody("#crumb");
+  for (
+    const decl of ["white-space: nowrap;", "overflow-x: auto;", "flex: 1 1 auto;", "min-width: 0;"]
+  ) {
+    assertStringIncludes(crumbCss, decl, "#crumb needs " + decl);
+  }
+  assert(!crumbCss.includes("white-space: normal"), "#crumb must never wrap: " + crumbCss);
   assertStringIncludes(ruleBody("#meta > span:empty"), "display: none;");
 
-  // ONLY A NARROW HEADER breaks the facts, so a phone keeps facts and buttons on one row under the path --
-  // AND THAT ROW CARRIES NO FLOOR (measured 2026-10-15, real Chrome, 390x844, content box 366px). The 26ch
-  // floor it used to carry is 219.146px, and the flex line-breaker charges the whole row for floor +
-  // buttons + the 12px gap: 219.146 + 144 + 12 = 375.15 in view, 219.146 + 190.67 + 12 = 421.82 in edit,
-  // both over the 366px row, so #actions was pushed onto a row of its OWN (113.16px of header against
-  // 85.08px). A container query, because the panel is a slice of the window: the header is the container.
+  // A NARROW HEADER GIVES THE ROW NO FLOOR, so the crumb and the buttons keep the row under the path
+  // (measured 2026-10-15, real Chrome, 390x844, content box 366px). The 26ch floor it used to carry is
+  // 219.146px, and the flex line-breaker charges the whole row for floor + buttons + the 12px gap:
+  // 219.146 + 144 + 12 = 375.15 in view, 219.146 + 190.67 + 12 = 421.82 in edit, both over the 366px row, so
+  // #actions was pushed onto a row of its OWN (113.16px of header against 85.08px). A container query,
+  // because the panel is a slice of the window: the header is the container.
   const narrowAt = page.indexOf("@container (max-width: 32rem) {");
   assertStringIncludes(ruleBody("header"), "container-type: inline-size;");
   assert(narrowAt > 0, "no narrow-header container rule");
   const narrow = page.slice(narrowAt, page.indexOf("\n    }\n", narrowAt));
-  assertStringIncludes(narrow, "white-space: normal;");
+  assert(
+    !narrow.includes("#crumb"),
+    "nothing at a narrow width rewrites the crumb's one line: " + narrow,
+  );
   assertStringIncludes(narrow, "min-width: 0;");
   assert(
     !narrow.includes("min(100%, 26ch)"),
@@ -2645,16 +2658,18 @@ Deno.test("viewer page: the path is one line cut at the left, and the meta group
 
   assertStringIncludes(ruleBody("#mark"), "flex: 0 0 1ch;");
 
-  // WHEN IT DOES BREAK, ONLY AFTER A SEPARATOR: every space inside a fact AND the one before each "·" is
-  // non-breaking, so each ordinary space follows a "·". Xiaohu's screenshot broke before the dot
-  // ("Markdown · 256 KiB" / "· 1101 lines"). Mutant: factsOf joining with " · " again fails here.
+  // ONE LINE, AND SEPARATED ONLY BY ITS OWN SEPARATORS (2026-10-29: this replaces the facts line's
+  // non-breaking-separator rule, which went with the row). The chain is the folder names in the SERVER's
+  // order with a single "/" between them, so the only place a narrow row may break is between segments --
+  // and the rule above is what stops even that, by scrolling the one line instead.
   const p = await runPage();
-  await p.up(TS);
-  const facts = p.el("facts").textContent;
-  const breaks = [...facts].flatMap((c, i) => c === " " ? [facts[i - 1]] : []);
-  assert(breaks.length >= 2, "the separators are where it may break: " + JSON.stringify(facts));
-  assert(breaks.every((c) => c === "·"), "a break only after a '·': " + JSON.stringify(facts));
-  assertStringIncludes(facts, "\u00a0· ", "no break before the dot: " + JSON.stringify(facts));
+  await p.up({ ...TS, crumbs: [{ name: "loom", path: "/w" }, { name: "src", path: "/w/src" }] });
+  assertEquals(p.el("crumb").classes.has("on"), true, "the chain is the row under the path");
+  assertEquals(
+    p.el("crumb").children.map((c) => c.textContent),
+    ["loom", "/", "src"],
+    "the folder names, root first, with the one separator between them",
+  );
 });
 
 /**
@@ -3505,7 +3520,7 @@ Deno.test("viewer page: with no revision at all, every change is a read, as befo
 // when that fetch failed the channel's sentence was reported over nothing, which is what a viewer with
 // nothing on show looks like. The board's page had the same hole first (card t20261025-051703-9964);
 // the shape is its rule 8, and what differs here is the SIZE: the read is BYTES, so a record past the
-// ceiling degrades to the path, the facts and a `stale` note, and the page says so.
+// ceiling degrades to the path, the crumb and a `stale` note, and the page says so.
 //
 // THE THREE MUTANTS, each named where it is killed: a page that paints EMPTY first, a failure that
 // CLEARS the screen, and a storage key SHARED between two sessions.
@@ -3654,9 +3669,11 @@ Deno.test("viewer page: a corrupt kept read is no read, and an OLDER read never 
   app.rev = null;
 });
 
-Deno.test("viewer page: a read past the ceiling keeps the PATH and the FACTS, and says the bytes were dropped", async () => {
+Deno.test("viewer page: a read past the ceiling keeps the PATH and the CRUMB, and says the bytes were dropped", async () => {
+  const CHAIN = [{ name: "loom", path: "/w" }, { name: "src", path: "/w/src" }];
   const big = {
     ...TS,
+    crumbs: CHAIN,
     text: "x".repeat(2 * 1024 * 1024 + 4096),
     bytes: 2 * 1024 * 1024 + 4096,
     lines: 1,
@@ -3667,16 +3684,30 @@ Deno.test("viewer page: a read past the ceiling keeps the PATH and the FACTS, an
   assertEquals(kept.stale, true, "a record past KEPT_MAX is not kept whole");
   assertEquals(kept.display, big.display);
   assertEquals(kept.path, big.path);
-  const facts = String(kept.facts);
-  assertStringIncludes(facts, "2052", "the facts line the reload paints is the one that was shown");
-  assertStringIncludes(facts, "KiB");
+  // THE CHAIN IS THE NAVIGATION, AND A FAILED READ MUST NOT EMPTY IT (2026-10-29): the record keeps it where
+  // it used to keep the facts line, so the reload has somewhere to send the reader back to even though not
+  // one byte of the file was kept.
+  assertEquals(kept.crumbs, CHAIN, "the chain, kept beside the path");
   assertEquals(kept.text, undefined, "nothing of the bytes is kept");
   // THE RELOAD: the header is the file's, the bytes are not there, and the page says why.
   const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
   assertEquals(again.ed.loads, 0, "no bytes, no editor");
   assertEquals(again.el("title").textContent, "a.ts");
-  assertEquals(again.el("path").textContent, "src", "the folder part only");
-  assertStringIncludes(again.el("facts").textContent, "2052");
+  assertEquals(
+    again.el("crumb").classes.has("on"),
+    true,
+    "the crumb is drawn from the record alone",
+  );
+  assertEquals(
+    again.el("crumb").children.filter((c) => c.getAttribute("data-path") !== null).map((c) =>
+      c.getAttribute("data-path")
+    ),
+    ["/w", "/w/src"],
+    "every folder is one click back, on a screen that kept no bytes",
+  );
+  // THE PATH SPAN IS EMPTY ON PURPOSE: the crumb says where this is, and `header` writes the folder label
+  // only when there is no chain — the rule a frame's own header has followed since 2026-10-27.
+  assertEquals(again.el("path").textContent, "");
   assertStringIncludes(again.el("view").textContent, "too big to keep");
   assertStringIncludes(again.el("status").textContent, "the last read");
   assert(again.el("edit").disabled && again.el("refresh").disabled, "what cannot act is disabled");
@@ -4346,9 +4377,9 @@ Deno.test("viewer chain: a RELAYED page's Download saves the file's own bytes, o
  * is a test and not a comment because a second writer is invisible in a diff: one line inside another
  * function.
  *
- * WHAT THIS PINS is the header, deliberately and nothing else: `#facts` has several writers by design
- * (each kind of frame states its own facts). The header is the one element every frame writes the same
- * thing to.
+ * WHAT THIS PINS is the header, deliberately and nothing else: the rest of the chrome is each kind's own
+ * (`#list`, `#notice`, `#pdf`), while the header — the title, the path and now the crumb its row leads —
+ * is the one element every frame writes the same thing to.
  */
 Deno.test("viewer page: the header has exactly one writer, and it is header()", async () => {
   const app = await Deno.readTextFile("loom/library/file-viewer/page/app.js");

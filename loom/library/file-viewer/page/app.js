@@ -56,12 +56,6 @@ const body = document.body;
 const framed = globalThis.self !== globalThis.top;
 
 const kib = (n) => n < 1024 ? n + " B" : (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KiB";
-/**
- * TYPE · SIZE · LINES, one unit on a wide header (index.html #facts). A narrow one may break it, only AFTER
- * a "·": every other space is non-breaking (it broke before the dot, 2026-10-01).
- */
-const factsOf = (...parts) => parts.map((p) => String(p).replace(/ /g, "\u00a0")).join("\u00a0· ");
-
 // ── state ───────────────────────────────────────────────────────────────────────────────────────────
 
 /** The last `show` frame: what is on the page. */
@@ -119,7 +113,7 @@ let inflight = null;
 // file at the server's own ceiling keeps to a record of 2,098,213 characters, a 457 KB markdown
 // document to 1,532,672 with its rendering, one level of a directory tree to 2,772. So the ceiling is
 // `KEPT_MAX`, 2 MiB of characters — a record no bigger than the biggest file the server shows whole,
-// ~40% of the origin — and a read past it is not dropped: it degrades to the PATH, the facts and a
+// ~40% of the origin — and a read past it is not dropped: it degrades to the PATH, the crumb and a
 // `stale` note, and the page paints the header and says the bytes were too big to keep while it reads
 // again (measured: markdown past ~600 KB of source, and a source file within ~3 KB of the ceiling).
 const KEPT_VERSION = 1;
@@ -186,7 +180,7 @@ function remembered() {
 }
 
 /** PUT ONE RECORD IN THE STORE — the one place a read is written. A record past the ceiling is not
-    thrown away: it degrades to the PATH, the facts and a `stale` note — unless this is a view change,
+    thrown away: it degrades to the PATH, the crumb and a `stale` note — unless this is a view change,
     which never demotes a read a previous write kept whole. */
 function storeRead(record, allowStale = true) {
   const s = storage();
@@ -219,7 +213,10 @@ function storeStale(frame) {
     bytes: typeof frame.bytes === "number" ? frame.bytes : 0,
     lines: typeof frame.lines === "number" ? frame.lines : 0,
     noEdit: String(frame.noEdit || ""),
-    facts: el("facts").textContent,
+    // THE CHAIN, so a read too big to keep does not empty the way OUT of the file (2026-10-29). It stands
+    // where the facts line's text stood: that was kept only to repaint a row that is gone, and `crumbs` is
+    // what the row it became is drawn from.
+    crumbs: Array.isArray(frame.crumbs) ? frame.crumbs : [],
   };
   try {
     s.setItem(KEEP, JSON.stringify({ v: KEPT_VERSION, ...record }));
@@ -346,19 +343,22 @@ function paintLastRead() {
   }).catch(() => renderChannel());
 }
 
-/** THE STALE RECORD: the header of the file that was on show, and the sentence that says why the bytes
-    are not under it. Nothing here needs the app — it is painted before the ask, and the ask, or its
-    failure said beside it in `#status`, is what replaces it. */
+/** THE STALE RECORD: the header of the file that was on show, the chain it sat in, and the sentence that
+    says why the bytes are not under it. Nothing here needs the app — it is painted before the ask, and
+    the ask, or its failure said beside it in `#status`, is what replaces it. */
 function paintStale(kept) {
   // A DRAW PATH OF ITS OWN — it never goes through `draw` — so it begins where every draw path begins.
   resetPaint();
   keptNow = kept;
   keptOnScreen = true;
-  // THE HEADER IS `header`'s — a stale record carries the same two fields a frame does, so this path no
-  // longer writes `#title` and `#path` a second time (card t20261028-022447-aa96).
+  // THE HEADER IS `header`'s — a stale record carries the same fields a frame does, so this path no longer
+  // writes `#title` and `#path` a second time (card t20261028-022447-aa96).
   header(kept);
   skin();
-  el("facts").textContent = kept.facts || "";
+  // AND THE CHAIN COMES BACK WITH IT, from the record's own `crumbs`: on a screen whose bytes could not be
+  // kept at all, the folders the file sits in are still one click away. The path span is empty because the
+  // crumb says where this is — `header`'s rule, unchanged.
+  drawCrumb(kept.crumbs, kept.path);
   el("noedit").textContent = kept.noEdit || "";
   el("refresh").disabled = true;
   el("edit").disabled = true;
@@ -1017,7 +1017,7 @@ function handle(action, data) {
 // ── the one clearing place every draw path begins at ────────────────────────────────────────────────
 //
 // **A DRAW ERASES EVERY KIND'S CHROME FIRST, THEN PAINTS ITS OWN** (card t20261027-025619-fb7e): the phone
-// that proved it stacked a file's facts under a folder's listing. The four branches below then write only
+// that proved it stacked a file's chrome under a folder's listing. The four branches below then write only
 // their own, so NO ELEMENT HAS TWO WRITERS (card t20261028-022447-aa96). NOT HERE, because none of it is a
 // kind's chrome: `#title`/`#path` (`header`), `#status` (the channel's), the body's classes (`skin`), and
 // `#view`'s display (`setMode`).
@@ -1025,9 +1025,8 @@ function handle(action, data) {
 let paintGen = 0;
 
 function resetPaint() {
-  el("facts").textContent = "";
   el("noedit").textContent = "";
-  // NO CRUMB: no segments, and the band takes no pixel.
+  // NO CRUMB: no segments, and the row it sits in takes no pixel.
   el("crumb").textContent = "";
   el("crumb").classList.remove("on");
   el("list").classList.remove("on");
@@ -1129,10 +1128,10 @@ function listRow(n) {
 // branch that owns the rest of the screen:
 //
 //     kind                branch          what it owns
-//     listing             drawListing     #list, #facts
-//     code / markdown     drawText        #view, the editor, #facts
+//     listing             drawListing     #list
+//     code / markdown     drawText        #view, the editor
 //     pdf / image         drawUrl         #pdf or #img, #hint
-//     download            drawDownload    #notice, #facts
+//     download            drawDownload    #notice
 //
 // THE TABLE KEYS ON `kind` ALONE. `downloadable` and `download` are DATA on a frame — every file frame
 // carries `downloadable: true`, so it separates no two kinds, and `download` is what `paintMenu` enables a
@@ -1170,8 +1169,6 @@ function drawListing(d) {
     p.textContent = said.join(" ");
     box.appendChild(p);
   }
-  const n = (d.entries || []).length;
-  el("facts").textContent = factsOf(n === 1 ? "1 entry" : n + " entries");
 }
 
 /** THE TEXT KINDS, `code` and `markdown`: one branch, because the frame is one shape. What separates them is
@@ -1197,7 +1194,6 @@ async function drawText(d, gen) {
     e.load(d.path, d.text);
     if (d.line) e.goto(d.line);
   }
-  el("facts").textContent = factsOf(c.langName(d.path), kib(d.bytes), d.lines + " lines");
   savedText = d.text;
   if (d.editable) offerDraft(d);
 }
@@ -1258,7 +1254,6 @@ async function draw(d, kept = false) {
     two elements. The reset has already taken the OTHER kind's element off the screen, and `skin` owns
     `body.pdf`, so each arm writes its own element and nothing else. */
 function drawUrl(d) {
-  el("facts").textContent = factsOf(d.kind === "pdf" ? "pdf" : d.mime, kib(d.bytes));
   const src = d.asset + "?v=" + d.version;
   if (d.kind === "image") {
     img.setAttribute("src", src);
@@ -1293,7 +1288,6 @@ function drawUrl(d) {
  * DATA, never a kind).
  */
 function drawDownload(d) {
-  el("facts").textContent = factsOf("not shown", kib(d.bytes));
   notice.textContent = d.note || "";
   notice.classList.toggle("on", !!d.note);
 }
@@ -1440,7 +1434,6 @@ function saved(d) {
   dirty = ed.text() !== savedText;
   paint();
   if (!dirty) dropDraft();
-  el("facts").textContent = factsOf(code.langName(cur.path), kib(d.bytes), d.lines + " lines");
   // THE SAVE IS A READ TOO: the file on screen is now the file that was written, and the record a
   // reload restores is this one — not the one the show served, whose hash would offer a stale draft.
   keepRead(lastRev);

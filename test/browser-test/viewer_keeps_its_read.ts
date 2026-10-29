@@ -21,7 +21,7 @@
  *   3. the SCROLL comes back — how far down the reader was in the file;
  *   4. a FAILED read never empties the screen: the file stays and the failure is said beside it;
  *   5. the key is per session: the same browser at another session's address paints NOTHING;
- *   6. a read PAST THE CEILING degrades to the path, the facts and a `stale` note, and says so — and the
+ *   6. a read PAST THE CEILING degrades to the path, the CRUMB and a `stale` note, and says so — and the
  *      read that follows fills the screen.
  *
  *     deno run -A test/browser-test/viewer_keeps_its_read.ts [--evidence <dir>]
@@ -69,6 +69,9 @@ const bigFrame = () => ({
   kind: "code",
   path: "/w/src/big.ts",
   display: "src/big.ts",
+  // THE CHAIN, because a screen with no bytes still has to say where it is (2026-10-29): the record keeps
+  // it where it used to keep the type/size/lines text.
+  crumbs: [{ name: "src", path: "/w/src" }],
   text: BIG_TEXT,
   hash: "hb",
   bytes: BIG_TEXT.length,
@@ -162,7 +165,8 @@ function lookJs(key: string) {
     return {
       title: document.getElementById("title").textContent,
       path: document.getElementById("path").textContent,
-      facts: document.getElementById("facts").textContent,
+      crumbOn: document.getElementById("crumb").classList.contains("on"),
+      crumb: [...document.getElementById("crumb").children].map((c) => c.textContent).join(""),
       status: document.getElementById("status").textContent,
       rendered: document.getElementById("view").innerHTML.length,
       editor: document.getElementById("editor").textContent,
@@ -338,10 +342,15 @@ try {
   const stale = await evaluate<Record<string, unknown>>(chrome, lookJs("app:w3:viewer:read"));
   check(
     "6. a reload paints the header of the file that was on show",
+    // THE PATH SPAN IS EMPTY because the chain says where this is (`header`'s rule since 2026-10-27).
     [stale.title, stale.path],
-    ["big.ts", "src/big.ts"],
+    ["big.ts", ""],
   );
-  check("6. and the facts line with it", String(stale.facts).includes("KiB"), true);
+  // THE WAY OUT IS NOT EMPTIED BY A READ THAT KEPT NO BYTES (2026-10-29): the crumb came out of the record.
+  check("6. and the CRUMB is drawn with it, from the record alone", [stale.crumbOn, stale.crumb], [
+    true,
+    "src",
+  ]);
   check("6. no editor, because there are no bytes", stale.editor, "");
   check(
     "6. and the page says why",

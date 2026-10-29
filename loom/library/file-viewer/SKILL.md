@@ -50,13 +50,17 @@ focus as the affordance. `tests/app_icon_test.ts` pins it, exactly as it pins `.
 Measured in real headless Chrome on 2026-10-21 (`loom.tmpdir/tree_rig.ts`, the loomd stand-in this file's
 own recipe describes: the real `viewer_mcp.ts`, the real page bytes, the real `sandbox` attribute, a real
 mouse click per step): the header is **85.1px — two rows — at the 420px panel, at 1000px and top-level at
-390x844**, where the same facts line took THREE rows at 390 before the menu (144px of buttons is what left
-`#meta` too narrow). ONE EXCEPTION, and it is the trade this card chose: a READ-ONLY file in the 420px panel
+390x844**, where the same header took THREE rows at 390 before the menu (144px of buttons is what left
+`#meta` too narrow). **IT IS TWO ROWS FOR A SECOND REASON SINCE 2026-10-29**: the type/size/lines row went
+— it answered nothing a reader asked — and the CRUMB moved up out of its own band into that slot, so the
+header is the title row and the crumb's row and the page is 34px taller of content at 390x844 (measured in
+real Chrome, both colour schemes, old page and new side by side: `test/browser-test/viewer_crumb_row.ts`,
+which also pins that the title and the path did not move by a pixel). ONE EXCEPTION, and it is the trade this card chose: a READ-ONLY file in the 420px panel
 is **123.9px, three rows**, because the reason sentence ("read-only: the agent showed this file with
 readonly, so it is not for editing here.") is now ON the page and wraps inside `#meta`.
 
 PDFs and images have no edit mode. Text that cannot be edited safely is still SHOWN, with the reason in the
-facts group's `#noedit` line — not valid UTF-8 (saving would rewrite every byte that did not decode), or
+meta group's `#noedit` line — not valid UTF-8 (saving would rewrite every byte that did not decode), or
 **A FILE THAT CANNOT BE RENDERED AT ALL**, which is not shown: binary data, or anything past the 2 MiB cap,
 answers the DOWNLOAD view instead — see "Back, and the download" below. (It used to be shown TRUNCATED, with
 a banner saying how much was missing; that whole branch is gone.) **AND A FILE SHOWN `readonly` SAYS SO
@@ -259,8 +263,9 @@ is about 5 MB of characters for the whole origin, and the drafts live in it too.
 JSON characters, measured with the real `files.ts`/`render.ts` against the records themselves: a source
 file at the server's own 2 MiB ceiling keeps to a 2,098,213-character record, a 457 KB markdown document to
 1,532,672 with its rendering, one level of a directory tree to 2,772. A read past the ceiling is not
-dropped: the record degrades to the path, the facts line and a `stale` note, and the page paints the header
-and says the bytes were too big to keep while it re-reads — which costs, measured, markdown past ~600 KB of
+dropped: the record degrades to the path, the CRUMB and a `stale` note, and the page paints the header and
+says the bytes were too big to keep while it re-reads — the chain is kept with it, because a screen that
+kept no bytes must still be one click from where it is — which costs, measured, markdown past ~600 KB of
 source and a source file within ~3 KB of the ceiling. The reload the keep exists for re-reads the whole
 frame (10.5 ms of server work for the 2 MiB file, 238 ms for the markdown document — the rendering is the
 cost — plus the frame on the wire); without the keep the screen was blank for all of it.

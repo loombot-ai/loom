@@ -66,12 +66,11 @@
       background: var(--bg, Canvas);
       border-bottom: 1px solid var(--line);
     }
-    /* THE FIRST ROW IS THE TITLE + THE PATH + THE ONE MENU BUTTON, and it takes the whole first line: the
-       facts are the SECOND row, never a neighbour (asked for 2026-10-09, and `flex: 1 0 100%` is what puts
-       them there at EVERY width -- the narrow-container rule below only ever described a header too small
-       for both, and the layout in between, a panel a little wider than 32rem, put the facts beside the name
-       instead). The name and the path are two spans rather than one string: THE TITLE is what the file is
-       called and THE PATH is where it sits, and a deep path cut at the left still leaves the title
+    /* THE FIRST ROW IS THE TITLE + THE PATH + THE ONE MENU BUTTON, and it takes the whole first line:
+       `flex: 1 0 100%` is what puts the meta group UNDER it at EVERY width (asked for 2026-10-09, when the
+       narrow-container rule alone was not enough and a panel a little wider than 32rem put it beside the
+       name instead). The name and the path are two spans rather than one string: THE TITLE is what the file
+       is called and THE PATH is where it sits, and a deep path cut at the left still leaves the title
        readable -- which is the same reason the path is cut at the start. */
     #head1 {
       display: flex;
@@ -107,9 +106,12 @@
       text-align: left;
     }
 
-    /* THE META GROUP is never narrower than its facts line: its floor is its min-content (min-width left
-       at auto) and #facts is nowrap, so a row too narrow for it puts it UNDER the path, not in a thin
-       column (2026-10-01). Basis 0 keeps the wrapping status out of that; then it grows. */
+    /* THE META GROUP IS THE CRUMB'S ROW (2026-10-29): the chain from the app's root to the folder on show
+       leads it, and the status and the no-edit reason follow. It took the slot the type/size/lines row held,
+       which is why the header is two rows and not three. Its floor is its min-content (min-width left at
+       auto), so a row too narrow for it puts it UNDER the path, not in a thin column (2026-10-01); the
+       crumb's own zero floor (below) is what keeps that floor small. Basis 0 keeps the wrapping status out
+       of that; then it grows. */
     #meta {
       display: flex;
       flex-wrap: wrap;
@@ -119,25 +121,17 @@
       gap: 0.1rem 0.75rem;
       flex: 1 1 0;
     }
-    #facts {
-      color: var(--dim);
-      white-space: nowrap;
-    }
-    /* A NARROW header may break the facts, after a separator only (app.js factsOf), so they share a row
-       with the buttons -- and NO MIN-WIDTH FLOOR, because a floor is what leaves that row unable to fit
-       them. Measured 2026-10-15 in real Chrome at 390x844 (the header's content box is 366px): a 26ch
-       floor is 219.146px at this page's 14px Menlo, and the flex line-breaker charges the WHOLE ROW for
-       it -- floor + buttons + the 12px gap. That is 219.146 + 144 + 12 = 375.15 in view (over 366) and
-       219.146 + 190.67 + 12 = 421.82 in edit (over 366), so #actions was pushed onto a row of ITS OWN:
-       three header rows, 113.16px against 85.08px, and the status line under the facts made it four at
-       136.44px. readonly (buttons 92px, 323.15) still fitted, which is why calibrating the floor on Edit
-       + Close alone made it look right. #meta is flex: 1 1 0, so with no floor it takes what the row has
-       left (366 - 12 - 190.67 = 163.33px in the edit cell) and the facts wrap inside it. The floor on a
-       WIDE header is the rule above, min-width left at auto, and it is untouched. */
+    /* A NARROW header gives #meta NO MIN-WIDTH FLOOR, because a floor is what leaves that row unable to fit
+       it. Measured 2026-10-15 in real Chrome at 390x844 (the header's content box is 366px): a 26ch floor is
+       219.146px at this page's 14px Menlo, and the flex line-breaker charges the WHOLE ROW for it -- floor +
+       buttons + the 12px gap. That is 219.146 + 144 + 12 = 375.15 in view (over 366) and 219.146 + 190.67 +
+       12 = 421.82 in edit (over 366), so #actions was pushed onto a row of ITS OWN: three header rows,
+       113.16px against 85.08px, and the status line under the meta group made it four at 136.44px.
+       readonly (buttons 92px, 323.15) still fitted, which is why calibrating the floor on Edit + Close
+       alone made it look right. #meta is flex: 1 1 0, so with no floor it takes what the row has left
+       (366 - 12 - 190.67 = 163.33px in the edit cell). The floor on a WIDE header is the rule above,
+       min-width left at auto, and it is untouched. */
     @container (max-width: 32rem) {
-      #facts {
-        white-space: normal;
-      }
       #meta {
         min-width: 0;
       }
@@ -287,27 +281,26 @@
       -webkit-user-select: all;
       overflow-wrap: anywhere;
     }
-    /* THE CRUMB, IN BOTH VIEWS (cards t20261027-025619-fb7e and t20261028-002834-882a): the chain from
-       the app's --root down — folder NAMES, root first — for a file AND for a listing, whose own head no
-       longer has to say where it is because this does. Every segment is a control but the one naming
-       where the person already is (app.js `drawCrumb`), which is `.here` and is not a button. OFF until
-       a frame carries a chain, and gone in edit mode with the rest of the navigation (the menu is edit
-       mode's whole header).
+    /* THE CRUMB IS THE HEADER'S SECOND ROW (cards t20261027-025619-fb7e and t20261028-002834-882a, and
+       2026-10-29): the chain from the app's --root down — folder NAMES, root first — for a file AND for a
+       listing, whose own head no longer has to say where it is because this does. It MOVED UP into the slot
+       the type/size/lines row held, so the header is two rows — the title, then this — where it was three.
+       Every segment is a control but the one naming where the person already is (app.js `drawCrumb`), which
+       is `.here` and is not a button. OFF until a frame carries a chain, and gone in edit mode with the rest
+       of the navigation (the menu is edit mode's whole header).
 
-       FLEX: NONE IS THE BOX RULE, and it is a measurement, not a taste. The page is a height:100% FLEX
-       COLUMN and `main` scrolls, so the bands above it are flex items with a content basis. THIS band is
-       the only one that hides its overflow, and a flex item that is overflow:hidden has an automatic
-       MINIMUM size of ZERO — so a tall file shrank it: measured in real Chrome at 390x844, a 21.7px line
-       box in a 33px band collapsed to 16px and clipped the glyphs (Xiaohu's "10px sliver"). A band that
-       cannot shrink renders its text; a chain too long for the phone scrolls sideways inside it. */
+       ONE LINE THAT SCROLLS, NEVER A THIN COLUMN: nowrap plus overflow-x, so a chain too long for the phone
+       scrolls sideways inside the row instead of wrapping to two words a line. That overflow is also the
+       box rule, and it is a measurement: a box that hides its overflow has an automatic MINIMUM size of
+       ZERO, so it GIVES WAY inside #meta's row rather than pushing the status out of it — the same fact
+       that used to be the band's bug (measured in real Chrome at 390x844, a 21.7px line box in a 33px band
+       collapsed to 16px and clipped the glyphs, Xiaohu's "10px sliver"), used here on purpose. */
     #crumb {
       display: none;
       align-items: center;
       gap: 0.15rem;
-      flex: none;
-      padding: 0.35rem 0.9rem;
-      border-bottom: 1px solid var(--line);
-      background: var(--bg, Canvas);
+      flex: 1 1 auto;
+      min-width: 0;
       color: var(--dim);
       font: inherit;
       font-size: var(--fs-ui);
@@ -572,7 +565,7 @@
   <body>
     <header>
       <!--
-        THE HEADER IS THE TITLE + THE PATH + ONE MENU BUTTON, and the facts are the row under it (card
+        THE HEADER IS THE TITLE + THE PATH + ONE MENU BUTTON, and the status sits on the row under it (card
         t20261020-181818-5573). FOUR BUTTONS WERE TOO MANY: they are one menu now, and the look of its panel
         is shared/theme.ts's `.loom-menu` rather than a fifth copy of a button face — the same discipline
         `.loom-icons` already has. The disclosure is NATIVE (`<details>`/`<summary>`): this page writes no
@@ -618,14 +611,16 @@
         </span>
       </span>
       <!--
-        THE META GROUP, the row under the title: type, size, lines, the status and the no-edit reason. ONE
-        container (2026-10-01): as loose spans each took a row of its own on a phone.
+        THE META GROUP, the row under the title: THE CRUMB first, then the status and the no-edit reason. ONE
+        container (2026-10-01): as loose spans each took a row of its own on a phone. The type/size/lines row
+        that used to lead it went on 2026-10-29 and the crumb took the slot, so the header is two rows. It is
+        a div because it now holds a <nav>, which a <span> may not.
       -->
-      <span id="meta">
-        <span id="facts"></span>
+      <div id="meta">
+        <nav id="crumb" aria-label="the folders this view sits in"></nav>
         <span id="status"></span>
         <span id="noedit"></span>
-      </span>
+      </div>
     </header>
 
     <div id="bar" role="alert"></div>
@@ -649,12 +644,6 @@
       built-in PDF viewer (Firefox renders it anyway). To read it, open this page in its own tab:
       <code id="hinturl"></code>
     </div>
-    <!-- THE CRUMB (cards t20261027-025619-fb7e and t20261028-002834-882a): the chain from the app's
-         --root down, one segment per folder, root first, for a file AND for a listing. The page fills it
-         from the frame's `crumbs` and never names a segment itself; the segment naming what is on show is
-         inert. It is page chrome, OUTSIDE main, so a long file cannot scroll it away; gone in edit mode
-         with the rest of the navigation. -->
-    <nav id="crumb" aria-label="the folders this view sits in"></nav>
     <main>
       <div id="view" class="empty">
         Nothing shown yet — ask loom to show you a file or a folder (it calls <code>show({path})</code>).
