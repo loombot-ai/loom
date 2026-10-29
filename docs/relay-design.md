@@ -202,8 +202,11 @@ So the page has two jobs and no deadline: redial when its socket closes, look ag
 visible. A page told the device is GONE waits (the relay holds it); a page with no device at all says so
 AND KEEPS ASKING — the relay's answer is a fact about now, and the only way it can change is the machine
 attaching its socket again, which nobody can tell a page with no socket. The asking is a cadence
-(`ABSENT_RETRY_MS`, 10 s: one dial, refused in about two) and never a give-up; neither state is one a
-page can get stuck in. Measured 2026-10-29 on this stack: with the sentence as the end of the asking, a
+(`ABSENT_RETRY_MS`, 10 s: one dial, refused in about two) WITH A BUDGET (`ABSENT_GIVE_UP_ASKS`, ten asks, so
+about a minute and fifty seconds from opening the page), and the state it ends in is stated rather than
+inherited: `#status` reads `failed to connect`, the sentence stays, and it carries ONE PRESS - `retry`, which
+is the same act a returning tab takes. A failure whose only exit is a reload is the bug this section is
+about, so the budget's end is a press and a `visibilitychange`, never a dead end (Xiaohu, 2026-10-29). Measured 2026-10-29 on this stack: with the sentence as the end of the asking, a
 machine restarted six seconds after a hidden tab came back was never found — forty seconds of "not
 connected" and not one dial, which is the reported bug and why a refresh was the only cure.
 
@@ -220,7 +223,8 @@ when), a timer is spent on it (`JOIN_ANSWER_MS`, 10 s, inside the machine's 30 s
 silence), and a machine that has said nothing about that browser by then costs that browser a
 `NO_DEVICE_CLOSE`. WHAT THE PAGE SEES is the sentence it already has for a machine that is not serving it —
 "no machine is connected", with the account page as the repair — and then its own asking, one dial every
-`ABSENT_RETRY_MS`, so the tab picks the machine up the moment it starts answering. NOT A NEW CODE: the page's
+`ABSENT_RETRY_MS`, so the tab picks the machine up the moment it starts answering, for ten asks
+(`ABSENT_GIVE_UP_ASKS`) and then no more until a person presses `retry` or the tab comes back visible. NOT A NEW CODE: the page's
 vocabulary is the relay's codes, and one it has never heard of is a close it cannot word (`closeStep` says a
 sentence only for `1008`) — a silent close dressed as a sentence. WHAT IS NOT DONE TO THE MACHINE: nothing. A
 machine that missed one join may answer the next, its own silence is `SILENT_DEVICE_MS`' business, and

@@ -46,8 +46,8 @@ function panelMsg(text, bad) {
  * drawn. The origin itself is not re-checked here because this file cannot see it: that line is the platform's,
  * and a second copy of the rule in the panel is the kind of duplicate that drifts.
  */
-function panelMsgDoor(text, door) {
-  drawDoor(document.getElementById("panelmsg"), text, door, "err");
+function panelMsgDoor(text, door, press) {
+  drawDoor(document.getElementById("panelmsg"), text, door, "err", press);
   // **AND WHERE A PHONE ACTUALLY LOOKS.** `#panelmsg` is inside the drawer, which is SHUT on a phone - measured
   // on this page at 390x844 with the fix already in it: the sentence was in the panel and the screenshot showed
   // only the welcome card. So the same words go into the composer's own line, which is the slot this page
@@ -55,18 +55,51 @@ function panelMsgDoor(text, door) {
   // COMPOSER, not a console line"), and which is `role="status"` so a screen reader hears it too. TWO SLOTS AND
   // NOT ONE, because they are two jobs: the composer's line is the notice, the panel's is the record that
   // survives whatever the conversation does with its own.
-  drawDoor(document.getElementById("composermsg"), text, door, "");
+  drawDoor(document.getElementById("composermsg"), text, door, "", press);
 }
 
 /**
- * One sentence and at most one door, in one slot. `panelMsg` writes text only, so a link needs its own writer:
- * setting `textContent` after appending an anchor would delete the anchor.
+ * One sentence, at most one door and at most one press, in one slot. `panelMsg` writes text only, so a control
+ * needs its own writer: setting `textContent` after appending an anchor would delete the anchor.
+ *
+ * TWO KINDS OF CONTROL AND THEY ARE NOT INTERCHANGEABLE (Xiaohu, 2026-10-29). A DOOR is an address the page sends
+ * a person to, drawn as an `<a>` with an href he can also copy or open in another tab (`drawAnchor` below). A
+ * PRESS is an act on the page he is already on - "retry", which dials the relay again - and it has nowhere to go,
+ * so it is a `<button>` with no href (`drawPress` below). The failure this page must never have again is the one
+ * where the only way out of it is a reload of the document.
  */
-function drawDoor(slot, text, door, bad) {
+function drawDoor(slot, text, door, bad, press) {
   if (!slot) return;
   slot.textContent = text || "";
   if (bad) slot.className = bad;
   slot.hidden = false;
+  drawAnchor(slot, door);
+  drawPress(slot, press);
+}
+
+/**
+ * THE ONE PRESS THAT STARTS THE ASKING AGAIN, AS A BUTTON AND NOT A LINK.
+ *
+ * It is the platform's own (`client/platform.relay.js` `absentAct` puts `askAgain` on the plan) and nothing here
+ * knows what it does: a panel that knew would be a second owner of "who dials next". `type="button"`, so a page
+ * that ever puts this slot inside a form is not handed a submit; the same `open` class the doors use, because it
+ * is the same place on the page and the same job.
+ */
+function drawPress(slot, press) {
+  if (!press || typeof press.label !== "string" || typeof press.press !== "function") return;
+  var b = document.createElement("button");
+  b.type = "button";
+  b.className = "open";
+  b.textContent = press.label;
+  b.addEventListener("click", function () {
+    press.press();
+  });
+  slot.appendChild(document.createTextNode(" "));
+  slot.appendChild(b);
+}
+
+/** A DOOR, in the slot it was given: the address checked before it is used, and the press bound if it has one. */
+function drawAnchor(slot, door) {
   if (!door || typeof door.href !== "string" || typeof door.label !== "string") return;
   if (!/^https?:\/\//.test(door.href)) return;
   var a = document.createElement("a");
@@ -3628,7 +3661,7 @@ if (!provState) {
  */
 onSaid(function (what) {
   if (what && what.ok === false && typeof what.why === "string") {
-    panelMsgDoor(what.why, what.repair);
+    panelMsgDoor(what.why, what.repair, what.retry);
   } else if (what && what.ok === true && what.clear === true) {
     // THE ANSWER THAT ENDS THE ASKING TAKES THE SENTENCE DOWN (card t20261029-022715-5649). A page that says
     // "there is no machine" while it keeps asking must stop saying it when the machine is back, or the one line

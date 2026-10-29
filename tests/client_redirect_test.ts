@@ -55,12 +55,32 @@ type Refusal = { why?: string; status?: number };
 /** A door the page may draw: an address, the words on it, and - for the two that stay - the press that leaves. */
 type Door = { href: string; label: string; press?: () => void };
 
-/** The window an absent machine is given, as `client/platform.relay.js` `absentStep` reads and writes it. */
-type Grace = { rereads: number; since: number | null; said: boolean };
+/**
+ * The window an absent machine is given, as `client/platform.relay.js` `absentStep` reads and writes it.
+ * `asks` is the budget's count (dials made at the slow cadence since the sentence) and `stopped` is whether the
+ * page has given up - both optional, because a caller with no budget to spend hands the other three fields and
+ * must read as a page that has spent nothing.
+ */
+type Grace = {
+  rereads: number;
+  since: number | null;
+  said: boolean;
+  asks?: number;
+  stopped?: boolean;
+};
 
-/** The sentence, and at most one press, that the page is owed for a refusal (`client/platform.relay.js`). */
+/**
+ * The sentence, at most one door, and at most one press, that the page is owed for a refusal
+ * (`client/platform.relay.js`). `retry` is the press that is not a door: it has nowhere to go, and it asks the
+ * relay again - the only way out of `failed to connect` (Xiaohu, 2026-10-29).
+ */
 type RefusalPlan = {
-  say: { ok: boolean; why: string; repair: Door | null };
+  say: {
+    ok: boolean;
+    why: string;
+    repair: Door | null;
+    retry?: Door | { label: string; press: () => void } | null;
+  };
 };
 
 /**
@@ -98,7 +118,12 @@ interface Platform {
     status: Status | null,
     now: number,
   ): { grace: Grace; act: string; gap?: number };
-  absentAct(status: Status | null, where: { device: string; accountOrigin: string }): RefusalPlan;
+  absentAct(
+    status: Status | null,
+    where: { device: string; accountOrigin: string; failed?: boolean },
+  ): RefusalPlan;
+  /** May this sentence say the page has stopped asking? Only the one that carries its way out (`saidStop`). */
+  saidStop(what: RefusalPlan["say"] | null): boolean;
   absentSentence(status: Status | null): string;
   noCredentialAct(where: { device: string; accountOrigin: string }): RefusalPlan;
   pressDoor(reason: string, device: string, accountOrigin: string): Door;
@@ -106,6 +131,7 @@ interface Platform {
   ABSENT_GAP_MS: number;
   ABSENT_RETRY_MS: number;
   ABSENT_DEADLINE_MS: number;
+  ABSENT_GIVE_UP_ASKS: number;
 }
 
 /**
@@ -525,7 +551,27 @@ const DIALING: Status = { phase: "dialing", why: null };
  * status callback can never make one - which is the second thing the dev stack taught this window (2026-10-25).
  */
 function read(grace: Grace): Grace {
-  return { rereads: grace.rereads + 1, since: grace.since, said: grace.said };
+  return {
+    rereads: grace.rereads + 1,
+    since: grace.since,
+    said: grace.said,
+    asks: grace.asks || 0,
+    stopped: false,
+  };
+}
+
+/**
+ * AND THE ASK, AS THE SAME FUNCTION MOVES IT: a dial at the slow cadence, counted where the dial happens
+ * (`readAgain`'s `if (grace.said)`), which is the only place a status cannot reach.
+ */
+function asked(grace: Grace): Grace {
+  return {
+    rereads: grace.rereads,
+    since: grace.since,
+    said: grace.said,
+    asks: (grace.asks || 0) + 1,
+    stopped: false,
+  };
 }
 
 Deno.test("client: an absent machine is read again before it is believed, and only then believed", async () => {
@@ -567,6 +613,89 @@ Deno.test("client: an absent machine is read again before it is believed, and on
   // window needs: 10 000 against the 500 that precedes it.
   assertEquals(third.gap, page.ABSENT_RETRY_MS);
   assertEquals(page.ABSENT_RETRY_MS, 10_000);
+});
+
+/**
+ * THE BUDGET, AND THE ONE THING IT MUST NEVER BECOME (Xiaohu, 2026-10-29).
+ *
+ * "不过机器不在我还是希望设一个上限，加错误显示（connecting -> failed to connect），用户不会觉得客户端应该无限
+ * 重试" - the asking gets a count, and the count is a fact about the PAGE's own questions. It is not a deadline
+ * over a dial, and that difference is the whole of card t20261029-022715-5649: the page concludes nothing from
+ * silence, and the only thing it may stop on is an answer it has already been given ten times. So this test
+ * drives the count the way `readAgain` moves it, requires a status of the page's own making never to stop the
+ * page, and reads the wall clock off the constants rather than off patience.
+ */
+Deno.test("client: ten asks, then the page stops asking and says it failed", async () => {
+  const page = await platform("budget");
+  // THE NUMBER IS THE REPORT'S OWN: a budget changed without the sentence in the report changing is a red gate.
+  assertEquals(page.ABSENT_GIVE_UP_ASKS, 10, "the budget is not the ten asks the report measured");
+  // THE SENTENCE, WITH THE FIRST ASK ALREADY MADE - `sayAbsent` arms the slow cadence and `readAgain`'s tail dials
+  // once on its way out, so a window that has just been told has spent one ask of the page's patience.
+  const first = page.absentStep(page.absentGrace(), ABSENT, 1000);
+  const said = page.absentStep(read(first.grace), ABSENT, 3500);
+  assertEquals(said.act, "say");
+  assertEquals(said.grace.asks, 0, "the row that says the sentence spent an ask of its own");
+  let grace = asked(said.grace);
+  // EVERY ASK BEFORE THE LAST IS AN ASK AND NOT AN END: the page says nothing more and stops nothing.
+  for (let ask = 1; ask < page.ABSENT_GIVE_UP_ASKS; ask++) {
+    const step = page.absentStep(grace, ABSENT, 4000 + ask * page.ABSENT_RETRY_MS);
+    assertEquals(step.act, "wait", "the page stopped after " + ask + " asks, not at its budget");
+    grace = asked(step.grace);
+    assertEquals(grace.asks, ask + 1, "an ask was counted twice, or a dial was not counted");
+  }
+  // THE NEXT DECISION IS THE STOP, and it is the first one after the tenth ask. MUTANT: a `>=` on the wrong side
+  // (a page that stops after nine), and a budget that is `wait` forever (the state the owner reported).
+  const stop = page.absentStep(
+    grace,
+    ABSENT,
+    4000 + page.ABSENT_GIVE_UP_ASKS * page.ABSENT_RETRY_MS,
+  );
+  assertEquals(stop.act, "stop", 'ten answers of "there is no machine" did not end the asking');
+  assertEquals(stop.grace.stopped, true);
+  assertEquals(stop.grace.asks, page.ABSENT_GIVE_UP_ASKS, "the page counted a dial it never made");
+  // SAID ONCE AND THEN HELD: every answer after the stop is `nothing`, so the sentence, the word on the status line
+  // and the press are drawn once and stay put. MUTANT: the row above returning `stop` again (a failure re-said at
+  // every answer) or `wait` (a page that goes on asking after it has said it will not).
+  for (let t = 0; t < 90_000; t += 10_000) {
+    assertEquals(
+      page.absentStep(stop.grace, ABSENT, 200_000 + t).act,
+      "nothing",
+      "the stopped page spoke again at " + t + "ms",
+    );
+  }
+  // ============ AND NO STATUS OF THE PAGE'S OWN MAKING MAY STOP IT ============
+  //
+  // `dialing` is this page's dial in flight, and a page that stopped on it would be a page concluding that a dial
+  // failed - the deadline card t20261029-022715-5649 deleted, arriving through the back door. At the budget it is
+  // the tenth ask's own phase, so this is the row that decides whether the stop waits for the answer or guesses
+  // at it: it WAITS, and the answer is what stops the page.
+  assertEquals(
+    page.absentStep(grace, DIALING, 300_000).act,
+    "wait",
+    "a dial in flight was read as an answer: the page has a handshake deadline again",
+  );
+  assertEquals(
+    page.absentStep(stop.grace, DIALING, 300_000).act,
+    "nothing",
+    "a stopped window was re-opened by a dial in flight",
+  );
+  // A MACHINE THAT COMES BACK CLEARS BOTH HALVES - the count and the stop - because a machine that goes absent
+  // again later is a new absence rather than the tail of this one.
+  const back = page.absentStep(stop.grace, { phase: "ready", why: null }, 400_000);
+  assertEquals(back.act, "nothing");
+  assertEquals(back.grace.stopped, false, "the stop outlived the machine that came back");
+  assertEquals(back.grace.asks, 0, "the budget outlived the machine that came back");
+  // AND THE WALL CLOCK IS THE OWNER'S TWO MINUTES: the sentence at about six seconds, ten asks at
+  // `ABSENT_RETRY_MS`, the last answer inside two. Read off the constants, so a budget raised past the window a
+  // person was promised is a red gate rather than a new patience nobody chose.
+  const RELAY_ANSWER_MS = 2000;
+  const sentenceMs = page.ABSENT_REREADS * (RELAY_ANSWER_MS + page.ABSENT_GAP_MS);
+  const wallMs = sentenceMs + page.ABSENT_GIVE_UP_ASKS * page.ABSENT_RETRY_MS + RELAY_ANSWER_MS;
+  assert(
+    wallMs <= 120_000,
+    "the page takes " + wallMs +
+      "ms to reach `failed to connect`, outside the two minutes a person was promised",
+  );
 });
 
 Deno.test("client: a status that repeats is not a second read - a frozen answer costs nothing", async () => {
@@ -748,6 +877,28 @@ Deno.test("client: an absent machine earns ONE sentence, its reason word and a p
     plan.say.why.indexOf("why=no-machine") > 0,
     "the reason word is not on the line: " + plan.say.why,
   );
+  // AND NO RETRY WHILE THE PAGE IS STILL ASKING: the asking IS the retry, and a button beside a timer that is
+  // already running teaches a person to press it for nothing. It arrives with `stop`, and the press itself is
+  // driven in `tests/client_resume_redial_test.ts` ("the budget is spent").
+  assertEquals(plan.say.retry, null, "a page that is still asking offered a person a retry");
+  // AND THE STOP BELONGS TO THE SENTENCE THAT CARRIES ITS WAY OUT (Xiaohu, 2026-10-29): `failed to connect` is a
+  // claim about the page's own asking, so only the plan with the press on it may make it - a refusal from the
+  // ACCOUNT after a stop takes the word back, which is this file's one rule (a sentence names what the page knows
+  // NOW). MUTANT: `saidStop` reading `ok === false` instead, which hands the word to every refusal there is.
+  assertEquals(
+    page.saidStop(page.absentAct(ABSENT, { ...WHERE, failed: true }).say),
+    true,
+    "the sentence that carries the press does not say the page stopped",
+  );
+  assertEquals(page.saidStop(plan.say), false, "a page that is still asking says it has stopped");
+  assertEquals(
+    page.saidStop(
+      page.refusalAct({ why: "the account does not know this browser", status: 401 }, WHERE).say,
+    ),
+    false,
+    "a refused credential was read as the page's own failure to connect",
+  );
+  assertEquals(page.saidStop(null), false);
   // ONE CONTROL, at the address today's code would have navigated to.
   const door = plan.say.repair;
   assert(door !== null, "an absent machine was given no way to the account page");
