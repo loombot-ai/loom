@@ -51,8 +51,14 @@ relay ──verifies the lease with the account's public key──> admits the s
 - **The ticket is single-use and lives in a URL for a few minutes.** It exists only because the page
   and the login are on different origins today. Moving the panel to `loombot.ai` deletes the ticket,
   the exchange and the renewal redirect — see `docs/` and card `t20261028-234824-2a90`.
-- **Limits are the account's**, not the relay's: 4 devices per account, and the relay's own
-  `MAX_PEERS_PER_DEVICE` 8 is the transport's ceiling, never the human one.
+- **Limits are the account's.** Four devices per account, four live clients for the WHOLE account (a
+  fifth is refused wherever it is made); `MAX_PEERS_PER_DEVICE` is the transport's wall behind that rule
+  and now says four too, so one number does not have to be kept in step across two repositories.
+- **A cross-device question is only ever for DISPLAY.** One object per device means "is this machine
+  there" is one call, and "which of my machines are there" is one call PER DEVICE - there is no global
+  place to ask. So the account asks only where the answer could be yes, and NEVER keeps a mirror of who
+  is connected: a mirror is a second source of truth, it drifts, and every join and leave would write to
+  storage. The four-device cap is what keeps the fan-out bounded (worst case four calls for a list read).
 
 ## 3. The protocol between the two sockets
 
