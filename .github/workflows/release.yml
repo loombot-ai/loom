@@ -7,6 +7,25 @@
 # measured byte for byte identical across stagings and across target names - so a second runner would build
 # a second copy of the same file. Which platform a USER is on decides only which Deno `install.sh`
 # downloads, and that is not this file's business.
+#
+# ONE JOB, NOT TWO (2026-10-28), AND NO ARTIFACT HOP. `publish` used to be a second job, `needs: build`, and
+# it reached the bundle through `actions/upload-artifact` / `actions/download-artifact`. That hop has a
+# STORAGE QUOTA and it was hit TWICE: v0.3.1 (run 39651892995) and v0.3.2 (run 40790850422) both built the
+# tarball and then died with `Artifact storage quota has been hit`; `needs: build` turned that into a
+# SKIPPED publish, so there was no release and no assets, and both releases had to be finished by hand. An
+# artifact is a zip with a quota, an expiry and its own upload step. `dist/` is already in this job's
+# workspace the moment the build succeeds, so the hop bought nothing at all: the upload and the download are
+# gone and publishing happens HERE, in the job that made the bundle. DO NOT PUT THEM BACK, and do not split
+# the publish into a `needs:` job carried by anything else: a quota, an outage or an expiry must not be able
+# to stand between a tag and a release.
+#
+# THE ORDER IS THE RELEASE, AND IT DOES NOT MOVE: the GitHub release and its assets come FIRST, and
+# `deno task release:r2` LAST - it is the only writer of the version-independent `current` pointer that every
+# `install.sh` reads, and it runs that upload last on purpose, so a pointer can never move ahead of the bytes
+# it points at (a pointer ahead of the bytes is a 404 for every installer). `release:r2` is a HAND step that
+# follows this workflow - it needs the Cloudflare credentials and a wrangler, neither of which belongs in
+# here - which makes it all the more important that nothing below is reordered around it: if it is ever wired
+# into this file, it goes UNDER the upload step, never above it.
 name: release
 
 on:
@@ -21,6 +40,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # ONE CEILING, WHERE THERE WERE TWO (45 minutes of build + 15 of publish). The second job took its
+    # ceiling with it; 45 still holds both halves several times over, measured, and is left as it was.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -51,33 +72,24 @@ jobs:
       # gets. It needs no service, no network and no model - the provider in that turn is scripted.
       - name: build, verify and checksum
         run: deno task package --out dist
-      # The build's own SHA256SUMS is NOT uploaded: the publish job writes one over everything in the
-      # release, so two files with one name would silently keep the last.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: loom-bundle
-          path: dist/loom-bundle-*.tar.gz
-          if-no-files-found: error
-
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          path: release
-          merge-multiple: true
+      # STAGED FROM `dist/` ON THE RUNNER THAT PRODUCED IT. Only `loom-bundle-*.tar.gz` is copied out of
+      # dist/, exactly what `upload-artifact` used to carry: the build's own `dist/SHA256SUMS` and the
+      # `dist/bundle/` stage stay behind, because two files called SHA256SUMS in one directory silently keep
+      # the last one, and a stage directory is not a release asset. The result is the same four files the
+      # release has always had - tarball, LICENSE, NOTICE, SHA256SUMS - with no zip in between.
+      - name: the bundle and the licence travel together
+        run: |
+          mkdir -p release
+          cp dist/loom-bundle-*.tar.gz LICENSE NOTICE release/
+          ls -l release
       # The LICENCE travels WITH the artifact, not only with the repository: a file downloaded from a release
-      # page and nothing else should still say what it may be used for. Copied before the sums, so it is
+      # page and nothing else should still say what it may be used for. Copied BEFORE the sums, so it is
       # covered by them.
-      - name: the licence travels with the artifact
-        run: cp LICENSE NOTICE release/
       - name: one SHA256SUMS over every artifact
         run: cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS
       # --notes-file rather than --generate-notes: the changelog is hand-written on purpose, because 0.1.0 is
-      # the first public description of what loom is and a commit list is not that.
+      # the first public description of what loom is and a commit list is not that. The checkout is the one
+      # this job already made, at the tag: nothing here needs a second one.
       - name: create the release if the tag has none, then upload
         env:
           GH_TOKEN: ${{ github.token }}
