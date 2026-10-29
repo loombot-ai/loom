@@ -26,6 +26,7 @@
  *     the half of the complaint a sentence alone does not fix, measured at 28 seconds on the live gate.
  */
 import { assert, assertEquals } from "@std/assert";
+import { DEVICE_UNANSWERED_CLOSE, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
 
 type Status = {
   phase: string;
@@ -54,6 +55,8 @@ interface Platform {
   ): Plan;
   refusalSentence(failure: { why?: string } | null): string;
   leavingFor(status: Status | null): string | null;
+  absentSentence(status: Status | null): string;
+  NOT_ANSWERING_SENTENCE: string;
 }
 
 /**
@@ -308,4 +311,54 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
     /export function linkSaid\(\)\s*\{\s*return "";/.test(local),
     "client/platform.js does not answer linkSaid, so one of the two builds would not type-check",
   );
+});
+
+Deno.test("a machine that is CONNECTED and did not answer is said in its own words - not 'no machine'", async () => {
+  const p = await page();
+  // THE STATE THE RELAY COULD NOT TELL APART UNTIL `JOIN_ANSWER_MS` (2026-10-29): the socket is alive - its beat
+  // stamped the attachment a second ago, which is exactly what `liveDevices()` counts - the browser has been
+  // introduced to it, and nothing comes back. The relay says so with its own close (`DEVICE_UNANSWERED_CLOSE`,
+  // 4005), and the page must not answer it with the sentence it uses for a machine that is NOT THERE, because that
+  // is a claim a person can check against the account page and find false.
+  const unanswered: Status = {
+    phase: "stopped",
+    why: DEVICE_UNANSWERED_CLOSE.reason,
+    closeCode: DEVICE_UNANSWERED_CLOSE.code,
+    closeReason: DEVICE_UNANSWERED_CLOSE.reason,
+  };
+  // THE WORD IS THE DECISION - the window and the door both read it - and it is NOT `no-machine`. MUTANT: the
+  // branch deleted from `leavingFor`, which is the state this change exists to end.
+  assertEquals(
+    p.leavingFor(unanswered),
+    "not-answering",
+    "a connected machine that did not answer is being read as an absent one",
+  );
+  // AND THE SENTENCE IS THE RELAY'S OWN, VERBATIM, WITH ITS OWN REASON WORD FOR THE ADDRESS.
+  assertEquals(
+    p.absentSentence(unanswered),
+    "the machine is connected but did not answer (why=not-answering)",
+    "the sentence a person is shown for a connected machine is not the honest one",
+  );
+  // THE WORDS ARE PINNED, because this sentence is the whole of the change and a reworded one is a different
+  // claim: MUTANT "there is no machine on the other end", which is what 4003 said about exactly this state.
+  assertEquals(
+    p.NOT_ANSWERING_SENTENCE,
+    "the machine is connected but did not answer",
+    "the not-answering sentence was reworded",
+  );
+  assertEquals(
+    p.NOT_ANSWERING_SENTENCE,
+    DEVICE_UNANSWERED_CLOSE.reason,
+    "the page's sentence and the words on the close frame have drifted apart",
+  );
+  // AND THE TWO FACTS KEEP TWO LINES: the same shape with the absent machine's words is still `no-machine`.
+  const absent: Status = { phase: "stopped", why: NO_DEVICE_CLOSE.reason };
+  assertEquals(p.leavingFor(absent), "no-machine");
+  assertEquals(p.absentSentence(absent), NO_DEVICE_CLOSE.reason + " (why=no-machine)");
+  assert(
+    p.absentSentence(absent) !== p.absentSentence(unanswered),
+    "the two facts are being said to a person in the same words",
+  );
+  // AND IT IS NOT SAID TWICE: `closeStep` is the REFUSAL branch (1008 only), and the window above owns this one.
+  assertEquals(p.closeStep(unanswered), "nothing", "a connected machine was reported as a refusal");
 });

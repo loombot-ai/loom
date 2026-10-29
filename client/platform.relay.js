@@ -36,7 +36,7 @@ import {
   writeCredential,
 } from "../relay/peer/credential.ts";
 import { tunnelWebSocket } from "../relay/peer_ws.ts";
-import { NO_DEVICE_CLOSE } from "../relay/protocol.ts";
+import { DEVICE_UNANSWERED_CLOSE, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
 
 // WHERE THIS PAGE'S ACCOUNT IS, READ FROM THE DOCUMENT. See the note above the imports for why it is
 // not a constant of the build any more; `relay/peer/account_origin.ts` carries the whole argument, and
@@ -584,6 +584,24 @@ export function doorUrl() {
 const NO_CREDENTIAL = "no-credential";
 const REFUSED = "refused";
 const NO_MACHINE = "no-machine";
+/**
+ * THE OTHER REASON WORD, AND WHY THE PAGE NEEDS A SECOND ONE (2026-10-29).
+ *
+ * `NO_MACHINE` IS A CLAIM ABOUT THE MACHINE, and it stopped being true of every page the relay turned away: a
+ * machine whose socket is alive and whose application is stuck is CONNECTED, and the relay says so with its own
+ * close (`relay/protocol.ts` `DEVICE_UNANSWERED_CLOSE`, 4005) ten seconds after a join it never answered. The two
+ * facts need two words because they need two SENTENCES; what they do NOT need is two mechanisms - the window,
+ * the asking, the budget and the press are the same for both (`absentStep`, `readAgain`), so the word is the whole
+ * of what is new.
+ *
+ * A FIXED WORD LIKE THE OTHER TWO, because it travels in a URL and this page never puts prose in an address. The
+ * account page owns its own words for the words it knows (`loom-hq` `apps/loom-account` `src/page.ts`
+ * `ARRIVAL_REASONS`), and it does not know this one yet - deliberately: teaching it is a change to that page and
+ * its own deploy, and an unknown word there is "not an arrival at all", so the person lands on the machine list
+ * with no arrival card rather than with a false one ("there is no machine on the other end" would be a lie here:
+ * the machine is online and its row will say so).
+ */
+const NOT_ANSWERING = "not-answering";
 
 /** The words on the one press a page that is staying owes, wherever it is owed (`pressDoor` below). */
 const OPEN_ACCOUNT_LABEL = "open the account page";
@@ -674,11 +692,18 @@ export function openingMove(ticket) {
  * that sentence on it (`relay/peer.ts`), and `stopped` is also what `client.stop()` produces - the first is an
  * answer to act on and the second is this page cleaning up after itself. Matching the sentence is matching WHAT
  * THE RELAY SAID, and the constant is imported rather than spelled again.
+ *
+ * TWO ANSWERS NOW, AND THE SECOND ONE IS NOT A SUBTRACTION (2026-10-29): a machine that is CONNECTED and did not
+ * answer its join is not an absent machine and not a dropped link, and it must reach the SAME window as an
+ * absent one (`absentStep`), because the asking is identical and only the sentence differs. So it is answered
+ * here, beside the other one, rather than in a branch of its own further down - one place decides "the relay
+ * turned this page away for a reason the window owns", and the WINDOW decides what that costs.
  */
 export function leavingFor(status) {
   if (!status) return null;
   if (status.phase === "ready" || status.phase === "joined") return null;
   if (status.why === NO_DEVICE_CLOSE.reason) return NO_MACHINE;
+  if (status.why === DEVICE_UNANSWERED_CLOSE.reason) return NOT_ANSWERING;
   return null;
 }
 
@@ -902,7 +927,10 @@ export function absentStep(grace, status, now) {
   if (status && (status.phase === "handshaking" || status.phase === "joined")) {
     return { grace: grace, act: "hold" };
   }
-  const absent = leavingFor(status) === NO_MACHINE;
+  // BOTH OF THE RELAY'S ANSWERS THAT THE WINDOW OWNS, and not the absent machine alone (2026-10-29): a machine
+  // that is CONNECTED and not answering is read again on the same cadence, believed on the same rule and given up
+  // on at the same budget, because everything about the two facts except the sentence is the same fact.
+  const absent = leavingFor(status) !== null;
   if (grace.since === null) {
     // NOTHING IS RUNNING: only the relay's own answer starts a window. Every other status is this page dialling,
     // which is none of this decision's business.
@@ -1224,8 +1252,46 @@ function relaySentence(status) {
  * address bar, so what he pastes to us names the branch it came from. It is a CODE, and it is the one part of this
  * line that is not prose.
  */
+/**
+ * THE SENTENCE FOR A MACHINE THAT IS CONNECTED AND DID NOT ANSWER, AND WHY IT IS NOT INVENTED HERE (2026-10-29).
+ *
+ * THE RELAY WORDED IT AND THIS PAGE QUOTES IT, which is the rule already written above the absent machine
+ * (`NO_DEVICE_CLOSE`'s words are the relay's, verbatim, and this page has nothing to add). The words ride on the
+ * close frame itself, so a person reading `wrangler tail`, a browser's console and this page reads ONE sentence
+ * rather than three copies of one; the name exists so the sentence has a name where every other sentence on this
+ * page has one, and so a test can pin what a person is shown without spelling it a second time here.
+ *
+ * AND WHAT NO SENTENCE HERE MAY SAY IS "no machine": the socket is right there - `liveDevices()` counts it because
+ * its beat stamped the attachment inside `HEARTBEAT_MS * 2` - and that check being false is the whole reason this
+ * fact stopped sharing the absent machine's words.
+ */
+export const NOT_ANSWERING_SENTENCE = DEVICE_UNANSWERED_CLOSE.reason;
+
+/**
+ * THE SENTENCE A MACHINE THAT STAYED ABSENT EARNS, AND THE REASON WORD BESIDE IT (card t20261025-022128-934f).
+ *
+ * THE RELAY'S OWN WORDS, VERBATIM: `NO_DEVICE_CLOSE.reason` is what `relay/peer.ts` puts on the status this page
+ * read, and it is the only sentence anyone has about the fact - this page has nothing to add to it. The reason
+ * word is the one the account page's address carries (`?why=no-machine`), the same token Xiaohu read off his own
+ * address bar, so what he pastes to us names the branch it came from. It is a CODE, and it is the one part of this
+ * line that is not prose.
+ *
+ * AND SINCE 2026-10-29 IT IS ONE SENTENCE FOR TWO FACTS, chosen by the word `leavingFor` gives: the absent machine
+ * above, and the connected machine that did not answer (`NOT_ANSWERING_SENTENCE`). The fallback matters as much as
+ * the sentence - a status with no words of its own must be given the words of the fact it is, never the other
+ * one's - and both lines carry their own reason word, because the two are different branches of the account's
+ * address (and, for the second, a branch it does not draw a card for yet: see `NOT_ANSWERING`).
+ */
 export function absentSentence(status) {
-  return reasonLine(relaySentence(status), NO_MACHINE);
+  const word = leavingFor(status) === NOT_ANSWERING ? NOT_ANSWERING : NO_MACHINE;
+  // THE NOT-ANSWERING SENTENCE IS THE NAMED CONSTANT AND NOT THE STATUS'S `why`, which is the one place this file
+  // departs from "quote what arrived" - and it departs for a reason the two-fact fallback would otherwise force:
+  // `why` may be empty (the window's own timer, a link torn down mid-read), and a shared fallback would have to
+  // guess between "no machine is connected" and this. The constants are the same bytes on purpose
+  // (`NOT_ANSWERING_SENTENCE` IS `DEVICE_UNANSWERED_CLOSE.reason`, which is what `relay/peer.ts` puts on `why`), so
+  // there is nothing to quote that this is not.
+  const said = word === NOT_ANSWERING ? NOT_ANSWERING_SENTENCE : relaySentence(status);
+  return reasonLine(said, word);
 }
 
 /**
@@ -1362,7 +1428,9 @@ export function absentAct(status, where) {
     say: {
       ok: false,
       why: absentSentence(status),
-      repair: pressDoor(NO_MACHINE, where.device, where.accountOrigin),
+      // THE PRESS CARRIES THE SAME WORD THE SENTENCE DOES (`leavingFor`), and it has to: the reason word is the
+      // one part of this line that travels, and a connected machine that did not answer is not the absent one.
+      repair: pressDoor(leavingFor(status) || NO_MACHINE, where.device, where.accountOrigin),
       // AND, ONCE THE PAGE HAS STOPPED, THE ONE PRESS THAT STARTS IT AGAIN (Xiaohu, 2026-10-29). The press is the
       // platform's own `askAgain` and not a caller's: a press handed in could be one that navigates, and this one
       // must dial. `null` while the asking is still going - the page is already asking, and a button that
@@ -2084,14 +2152,18 @@ export function startRemote() {
           if (linkStep.changed || wasSaid) {
             announce(wasSaid ? { ok: true, clear: true } : { ok: true });
           }
-        } else if (leavingFor(status) === NO_MACHINE) {
-          // ================= THE CREDENTIAL WAS ACCEPTED AND THERE IS NO MACHINE (Xiaohu's third case) =================
+        } else if (leavingFor(status) !== null) {
+          // ============ THE CREDENTIAL WAS ACCEPTED AND THERE IS NO ANSWER BEHIND IT (Xiaohu's third case) ============
           //
           // The relay took this page's lease, and the object behind the device id answered in the one way a
-          // browser can read: it accepted the socket and closed it with `NO_DEVICE_CLOSE` (`relay/peer.ts`
-          // stops the reconnect on that code). `phase` is `stopped` for it, which is why this branch has to be
-          // read BEFORE the general one below - that one would say "the link to that machine dropped" about a
-          // machine that was never there.
+          // browser can read: it accepted the socket and closed it with `NO_DEVICE_CLOSE` (no machine at all), or
+          // - since 2026-10-29 - `DEVICE_UNANSWERED_CLOSE` (a live machine that did not answer this page's join).
+          // `relay/peer.ts` stops the reconnect on BOTH codes and puts the relay's own sentence on `why`, and
+          // `phase` is `stopped` for them, which is why this branch has to be read BEFORE the general one below:
+          // that one would say "the link to that machine dropped" about a machine that was never there, or about
+          // one whose socket is right there and whose application is stuck. The WINDOW owns the difference - it
+          // decided the sentence already (`absentSentence`, two words, two sentences) - and this branch owns
+          // neither, which is why it is written once for both.
           //
           // AND THIS BRANCH SAYS NOTHING AND GOES NOWHERE. It is a READ, not a conclusion: `absentStep` above has
           // just decided whether the window owes its one re-read yet, and the sentence belongs to the read that

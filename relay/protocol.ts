@@ -1593,6 +1593,31 @@ export const NO_DEVICE_CLOSE = {
 } as const;
 
 /**
+ * THE CLOSE THE RELAY SENDS A BROWSER WHEN THE MACHINE IS CONNECTED AND DID NOT ANSWER ITS JOIN (2026-10-29).
+ *
+ * `NO_DEVICE_CLOSE` ABOVE SAYS "there is no machine here", AND THAT WAS A LIE FOR THIS STATE. A machine whose
+ * transport is alive while its application is stuck - a process stopped, a work loop wedged, a socket the edge
+ * accepts frames on and nothing behind it reading them - is a machine that IS there: measured on this relay's own
+ * object, its beat had been stamped onto the socket a second before the browser was told there was no machine,
+ * and the person reading "no machine is connected" was reading something he could check and find false.
+ *
+ * THE RELAY CAN TELL THE TWO APART NOW, WHICH IS WHY THIS CODE EXISTS. It asks the machine a question with a
+ * deadline on it (`apps/loom-relay` `object.ts` `JOIN_ANSWER_MS`, ten seconds), so "no live socket" and "a live
+ * socket that said nothing about this browser" are two separate answers instead of one. This is the second.
+ *
+ * AND IT IS NOT TERMINAL, WHICH IS THE PART A SENTENCE CANNOT CARRY: the machine is connected, so the next join
+ * may be answered, and a page told this must keep asking rather than stop and wait for a person. What it must do
+ * differently is the WORDS (there is a machine, and it is not answering) - never the asking.
+ *
+ * A private-use code (4000-4999) in the band this relay numbers its own answers in, and the next free number
+ * after 4002 `DEVICE_GONE_CLOSE`, 4003 `NO_DEVICE_CLOSE` and 4004 `DEVICE_REPLACED_CLOSE`.
+ */
+export const DEVICE_UNANSWERED_CLOSE = {
+  code: 4005,
+  reason: "the machine is connected but did not answer",
+} as const;
+
+/**
  * THE CLOSE THE RELAY SENDS A DEVICE'S SOCKET WHEN A NEWER CONNECTION HAS TAKEN ITS SLOT, and the one close in
  * this protocol a machine must NOT answer by dialling again.
  *
