@@ -6,12 +6,12 @@ should be. Where this document and the code disagree, the code is right and this
 
 ## 0. The pieces
 
-| piece | where | what it is |
-|---|---|---|
-| the account service | `loombot.ai` (`apps/loom-account`) | identity, devices, pairing, subscriptions. Owns the D1. Signs leases. |
-| the relay | `relay.loombot.ai` (`apps/loom-relay`) | one Worker for routing + one Durable Object per device for sockets. Holds no database. |
-| the machine | `loomd` on the person's computer | serves the local page, runs agents, dials OUT to the relay |
-| the client page | `relay.loombot.ai/client/` today | the panel, in a browser or an installed web app |
+| piece               | where                                  | what it is                                                                             |
+| ------------------- | -------------------------------------- | -------------------------------------------------------------------------------------- |
+| the account service | `loombot.ai` (`apps/loom-account`)     | identity, devices, pairing, subscriptions. Owns the D1. Signs leases.                  |
+| the relay           | `relay.loombot.ai` (`apps/loom-relay`) | one Worker for routing + one Durable Object per device for sockets. Holds no database. |
+| the machine         | `loomd` on the person's computer       | serves the local page, runs agents, dials OUT to the relay                             |
+| the client page     | `relay.loombot.ai/client/` today       | the panel, in a browser or an installed web app                                        |
 
 Nothing in the relay can be reached by a person as a page except `/client/` (the panel) and its assets.
 The two sockets are the whole data plane.
@@ -48,11 +48,11 @@ relay ──verifies the lease with the account's public key──> admits the s
 
 Three subjects, THREE SECRETS OF TWO KINDS - and the distinction is the whole of this section:
 
-| subject | the long-lived secret that proves "this is me" | what it presents on a connection |
-|---|---|---|
-| the person | the `loom_acct` cookie | nothing: it does not dial, it signs |
-| the machine | the device key in `<workdir>/.loom/relay.json` | a DEVICE lease, signed by the account, time-limited |
-| the browser | none at all | a CLIENT lease, signed by the account, for one device and one client id |
+| subject     | the long-lived secret that proves "this is me" | what it presents on a connection                                        |
+| ----------- | ---------------------------------------------- | ----------------------------------------------------------------------- |
+| the person  | the `loom_acct` cookie                         | nothing: it does not dial, it signs                                     |
+| the machine | the device key in `<workdir>/.loom/relay.json` | a DEVICE lease, signed by the account, time-limited                     |
+| the browser | none at all                                    | a CLIENT lease, signed by the account, for one device and one client id |
 
 **A device id is not a credential** - it is in the URL (`/d/<device>/device`) and anybody can read it. What
 proves "this machine" is the key; what the relay verifies is the lease the account signed for it.
@@ -117,13 +117,13 @@ binding. Card `t20261029-origin`.
 
 One tape per device object, frames tagged by peer.
 
-| direction | what crosses |
-|---|---|
-| machine → browser | the machine's own wire (hello, patches, session frames), tagged |
-| browser → machine | the page's frames (send, asks), tagged |
-| relay → machine (text) | `join <peer>`, `leave <peer>`, `bye` |
-| machine → relay (text) | `ping` (a beat), and the peer control answers |
-| browser → relay (text) | `ping`, so the page can ask "are you a link?" |
+| direction              | what crosses                                                    |
+| ---------------------- | --------------------------------------------------------------- |
+| machine → browser      | the machine's own wire (hello, patches, session frames), tagged |
+| browser → machine      | the page's frames (send, asks), tagged                          |
+| relay → machine (text) | `join <peer>`, `leave <peer>`, `bye`                            |
+| machine → relay (text) | `ping` (a beat), and the peer control answers                   |
+| browser → relay (text) | `ping`, so the page can ask "are you a link?"                   |
 
 **The machine speaks first.** A browser's socket is accepted and then waits: the relay introduces it
 to the machine, the machine sends a hello for that peer, and only then does the page have a session.
@@ -133,12 +133,12 @@ is the page's business, not the relay's.
 
 **Close codes are the relay's vocabulary, and they mean things:**
 
-| code | meaning |
-|---|---|
+| code                                    | meaning                                                                                                                                                     |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `1000` "replaced by a newer connection" | another connection claimed this device's identity (a second loomd, or a re-dial that won a race). THE MACHINE MUST NOT REDIAL when it sees this — it parks. |
-| `1000`/`DEVICE_GONE_CLOSE` | the machine went away; its browsers are retired |
-| `4003` "no machine is connected…" | the account's own sentence: no live device for this credential |
-| `1008` | the session ended |
+| `1000`/`DEVICE_GONE_CLOSE`              | the machine went away; its browsers are retired                                                                                                             |
+| `4003` "no machine is connected…"       | the account's own sentence: no live device for this credential                                                                                              |
+| `1008`                                  | the session ended                                                                                                                                           |
 
 ## 4. Who decides "alive", and from what evidence
 
