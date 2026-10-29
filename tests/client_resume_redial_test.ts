@@ -1,25 +1,30 @@
-// THE RESUME REDIAL: A PAGE THAT COMES BACK FROM A LONG ABSENCE DISTRUSTS THE SOCKET IT LEFT BEHIND
-// (card t20261026-052016-e2b7).
+// THE PAGE THAT COMES BACK TO A PERSON'S SCREEN, AND EVERY EVENT THAT DECIDES ITS LINK
+// (cards t20261026-052016-e2b7, t20261028-042133-a642, and t20261029-022715-5649).
 //
-// THE MECHANISM THE CARD NAMES, AND WHY THE FIX IS THE CLIENT'S: iOS suspends the page, its socket dies
-// without a close event, and the resumed page holds a transport that says `ready` and carries nothing - while
-// a page that RELOADS joins at once, which is the proof the server path is fine. So the gate is the page's
-// (`resumeStep`), the act is the page's own teardown-and-dial (`resumeOnVisible`), and the server half - a new
-// dial replacing the twin the relay still holds - is ALREADY the object's law (`loom-hq/apps/loom-relay`
-// `object.ts` `browserArrives`, "THE REDIAL'S OWN TWIN, RETIRED BEFORE ANYTHING IS COUNTED"); the test that
-// bites it is `relay_worker_test.ts` "a redial under its own tag retires the vanished twin and takes the
-// place", and this card's server work was to read that admit path and not break it.
+// THE MECHANISM, AND WHY THE FIX IS THE CLIENT'S: iOS suspends the page, its socket dies without a close event,
+// and the resumed page holds a transport that says `ready` and carries nothing - while a page that RELOADS joins
+// at once, which is the proof the server path is fine. So the gate is the page's (`resumeStep`), the acts are
+// the page's own (`resumeOnVisible`, `readAgain`), and the server half - a new dial replacing the twin the relay
+// still holds - is ALREADY the object's law (`loom-hq/apps/loom-relay` `object.ts` `browserArrives`); the test
+// that bites it is `relay_worker_test.ts` "a redial under its own tag retires the vanished twin and takes the
+// place".
+//
+// NO CLOCK IS ASKED ANYTHING (card t20261029-022715-5649). The gate used to take the absence, measure it against
+// a ten-second wall, and do NOTHING when it was shorter - and a page that never hid had no absence to measure at
+// all. Both were measured red on the real page against the production relay on 2026-10-29. What the gate takes
+// now is the link's state, read at the instant the browser reports the return.
 //
 // THE MUTANTS THIS FILE EXISTS TO FAIL, named so a reviewer can check them one at a time:
 //
-//   a gate that fires too early   -> a 2s absence holds, and so does the wall itself (an absence exactly
-//                                   RESUME_REDIAL_MS long is still trust).
-//   a gate that never fires       -> an 11s absence with a silent socket closes the old socket, dials again,
-//                                   and joins - and the probe says so.
-//   a close the page saw          -> the resume path stands down; the peer's own reconnect dials and joins.
-//   a teardown that never was     -> the page closed the old socket BEFORE the new dial went out, on the
-//                                   same path, under the same tag.
-//   a link it never held          -> nothing to distrust, nothing dialled.
+//   a third input on the gate      -> "the gate asks the link two questions" (length 2), and a wall or a clock
+//                                     put back is "the absence wall and the handshake clock are gone, by name".
+//   a gate that always holds       -> the 11s silent-socket case never dials, and the 400ms one never does either.
+//   a blind teardown               -> the pong case: a link that ANSWERS the ping is kept, untouched.
+//   a 4003 that ends the page      -> "the relay says there is no machine": the sentence is said ONCE and the
+//                                     window keeps asking, so a machine that comes back is found with no reload.
+//   a teardown that never was      -> the page closed the old socket BEFORE the new dial went out, on the same
+//                                     path, under the same tag.
+//   a link it never held           -> nothing to distrust, nothing dialled.
 //
 // WHY THE RIG IS NOT THE DECISION-ONLY SHAPE THE OTHER CLIENT FILES USE: the card's test is a SEQUENCE -
 // hide, drop the socket under the page, come back - and a sequence needs something on the far end of the
@@ -35,7 +40,7 @@ import { assert, assertEquals } from "@std/assert";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
 import { newLeaseKey, signClientLease } from "../relay/lease_issue.ts";
-import { DEVICE_GONE_CLOSE } from "../relay/protocol.ts";
+import { DEVICE_GONE_CLOSE, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
 import { browserDeviceIdOfKey } from "../relay/peer_crypto.ts";
 import { RelayStreams, type StreamHandler } from "../relay/stream.ts";
 import { countingBytes } from "./fixtures/relay_fakes.ts";
@@ -46,28 +51,35 @@ const LEASE_KEY = "loom.client.lease";
 
 /** The page's own module, loaded the way a build delivers it - one FRESH instance per rig (see below). */
 interface ResumePage {
-  RESUME_REDIAL_MS: number;
   /** How long the link has to answer one ping (card a642). The probe's deadline, owned by the page. */
   LINK_PING_MS: number;
+  /** How often the page asks again once it has said "there is no machine" (this card). */
+  ABSENT_RETRY_MS: number;
+  /** How many reads the absent window makes before its sentence - one. */
+  ABSENT_REREADS: number;
+  /** The gap before that read. */
+  ABSENT_GAP_MS: number;
   /**
-   * THE GATE, AND THE FIFTH ARGUMENT IS CARD a642's: `dialing` is true only while a dial is really in
-   * flight NOW. Without it the gate cannot tell a dial that is being made from one that died while the page
-   * was suspended, which is the hole the card is about.
+   * THE GATE: TWO QUESTIONS AND NO CLOCK. `up` is a handshaken link, `dialing` is one in flight NOW - and
+   * `dialing` is asked of the CLIENT (`dialingNow`), so a phase that outlived its dial cannot be remembered
+   * into this call.
    */
-  resumeStep(
-    hiddenAt: number | null,
-    sawClose: boolean,
-    up: boolean,
+  resumeStep(up: boolean, dialing: boolean): { act: string };
+  resumeOnVisible(): { act: string };
+  /** The absent window, driven by hand here so the 4003 sequence costs no wall clock. */
+  absentStep(
+    grace: { rereads: number; since: number | null; said: boolean },
+    status: { phase: string; why: string | null },
     now: number,
-    dialing?: boolean,
-  ): { act: string; hiddenFor: number | null };
-  resumeOnVisible(now: number): { act: string; hiddenFor: number | null };
+  ): { act: string; gap?: number; grace: { rereads: number; since: number | null; said: boolean } };
+  absentGrace(): { rereads: number; since: number | null; said: boolean };
+  heldStatus(phase: string, why: string | null): { phase: string; why: string | null };
   startRemote(): void;
   onSaid(fn: (what: { ok: boolean }) => void): void;
 }
 
 interface Dial {
-  resume?: { hiddenFor: number | null; redialed: number; probed?: number; missed?: number };
+  resume?: { redialed: number; probed?: number; missed?: number };
   probe?: { asked: number; alive: boolean; at: number } | null;
 }
 
@@ -302,7 +314,7 @@ async function joinedPage(fresh: string) {
   return { page, doc, first, putBack };
 }
 
-Deno.test("client: the resume gate is a wall, not a hair-trigger - and every other state holds", async () => {
+Deno.test("client: the resume gate asks the link two questions, and neither of them is a clock", async () => {
   // THE DOCUMENT'S OWN LINE, AND THE CAPS A BUILD FOLDS OUT - set before the import, exactly as every
   // reader of this page does; the page reads them as bare globals, so they must EXIST as globals.
   const caps = globalThis as unknown as Record<string, unknown>;
@@ -313,95 +325,51 @@ Deno.test("client: the resume gate is a wall, not a hair-trigger - and every oth
   const page = await import(
     "../client/platform.relay.js?page=resume-decisions"
   ) as unknown as ResumePage;
-  const T0 = 1_800_000_000_000;
-  const wall = page.RESUME_REDIAL_MS;
-  assertEquals(typeof wall, "number");
-  // A PAGE THAT WAS NEVER HIDDEN HAS NOTHING TO JUDGE.
-  assertEquals(page.resumeStep(null, false, true, T0), { act: "hold", hiddenFor: null });
-  // THE SHORT ABSENCE: a tab switch must not cost a dial.
-  assertEquals(page.resumeStep(T0, false, true, T0 + 2_000), { act: "hold", hiddenFor: 2_000 });
-  // THE WALL IS THE WALL ITSELF: an absence exactly as long as trust allows is still trust.
-  assertEquals(page.resumeStep(T0, false, true, T0 + wall), { act: "hold", hiddenFor: wall });
-  // THE ZOMBIE, EXACTLY: gone longer than trust allows, no close seen, and a link that says ready. IT IS NOT
-  // DIALLED AT ANY MORE (2026-10-28, card t20261028-042133-a642): a link that claims `ready` is ASKED, because
-  // a blind teardown spends a handshake on a socket that may well be alive and a ping spends one message on a
-  // socket that is not. `probeStep` below is what the answer means, and `resumeOnVisible` is where the act is
-  // carried out - including the redial a silence ends in.
-  assertEquals(page.resumeStep(T0, false, true, T0 + wall + 1), {
-    act: "probe",
-    hiddenFor: wall + 1,
-  });
-  // A CLOSE THE PAGE SAW, AND NOTHING DIALLING: THE PAGE DIALS (card a642, case (a), and the line this test
-  // used to pin the other way). The old reason was "the peer's own reconnect is already handling it" - and
-  // that is FALSE for a suspended page, which runs no ticker: the peer's reconnect ran and gave up inside the
-  // suspension, which is the report both cards come from.
-  assertEquals(page.resumeStep(T0, true, true, T0 + wall + 1), {
-    act: "redial",
-    hiddenFor: wall + 1,
-  });
-  // NOTHING HELD AND NOTHING DIALLING IS A DEAD LINK (card a642, case (b)) - the state a page that gave up
-  // is in, and the one the old gate answered "hold" to because it read `up !== true` as a dial in flight.
-  assertEquals(page.resumeStep(T0, false, false, T0 + wall + 1), {
-    act: "redial",
-    hiddenFor: wall + 1,
-  });
-  // AND THE ONE STATE THAT IS STILL A HOLD: A DIAL IN FLIGHT NOW. Its own deadline judges it
-  // (`handshakeStep`), and tearing it down would spend the joins the relay counts.
-  assertEquals(page.resumeStep(T0, false, false, T0 + wall + 1, true), {
-    act: "hold",
-    hiddenFor: wall + 1,
-  });
+  // TWO INPUTS: is a link handshaken, and is a dial in flight NOW. There is no third, and the absence the page
+  // came back from is NOT one of them (card t20261029-022715-5649 deleted the wall that measured it).
+  //
+  // MUTANT: a THIRD PARAMETER - an absence, a moment, a deadline - put back on this signature. A gate that can
+  // be asked "how long were you away" has a clock in it again, which is the thing this card is about.
+  assertEquals(page.resumeStep.length, 2, "the gate is not two questions about the link");
+  // A DIAL IN FLIGHT NOW IS THE ONE HOLD, and it is asked of the client (`dialingNow`), never remembered.
+  assertEquals(page.resumeStep(false, true), { act: "hold" });
+  // NOTHING HELD AND NOTHING DIALLING IS A DEAD LINK (`linkDead`), and the page dials.
+  assertEquals(page.resumeStep(false, false), { act: "redial" });
+  // A LINK THAT CLAIMS `ready` IS ASKED, because a page may not trust a socket it cannot see through: one
+  // ping, and `LINK_PING_MS` of patience (card a642, and the relay's own runtime is what answers it).
+  assertEquals(page.resumeStep(true, false), { act: "probe" });
 });
 
-/**
- * THE FOUR CASES OF CARD t20261028-042133-a642, WRITTEN AS FOUR CLAIMS BEFORE THE CODE WAS TOUCHED.
- *
- * THE REPORT THEY COME FROM (Xiaohu, 2026-10-28): lock the phone, come back to the open relay client, and
- * nothing arrives and nothing sends until the page is refreshed. The hole was here - `if (sawClose) return
- * hold` and `if (up !== true) return hold` - where BOTH inputs described a life that was already over. A
- * suspended page does not tick, so the peer's own reconnect can run and give up INSIDE the suspension: a
- * dial that died while the page was gone is not a dial in flight.
- *
- * (a) AND (b) ARE RED AGAINST THE CODE BEFORE THE FIX (both answered `hold`, where a page that must end up
- * with a working link has to dial). (c) and (d) pin what must NOT change: a dial that IS in flight is not
- * torn down, and a tab switch costs nothing.
- *
- * `dialing` IS THE FIFTH INPUT AND IT IS THE WHOLE DISTINCTION: true only while a dial is really being made
- * now (`dialingNow` in the page - a dial whose deadline ran out while the page was suspended is a dial that
- * DIED). The old signature had no way to say it, which is why `up !== true` was read as "a dial is in
- * flight" and every dead one looked like a live one.
- */
-Deno.test("client: the four resume cases of card a642 - a close and a dead dial both dial, an in-flight one does not", async () => {
-  const caps = globalThis as unknown as Record<string, unknown>;
-  caps.LOOM_ACCOUNT_ORIGIN = "https://account.test";
-  caps.LOOM_CAPS_ACCOUNT = false;
-  caps.LOOM_CAPS_DEVICES = false;
-  caps.LOOM_CAPS_PAIRING = false;
+Deno.test("client: the absence wall and the handshake clock are gone, by name", async () => {
   const page = await import(
-    "../client/platform.relay.js?page=resume-a642"
-  ) as unknown as ResumePage;
-  const T0 = 1_800_000_000_000;
-  const gone = 11_000;
-  // (a) GONE LONGER THAN TRUST ALLOWS, A CLOSE SEEN, NOTHING DIALLING NOW: the page dials.
-  assertEquals(page.resumeStep(T0, true, true, T0 + gone, false), {
-    act: "redial",
-    hiddenFor: gone,
-  });
-  // (b) NOTHING HELD AND NOTHING DIALLING: the link is dead by the predicate, and the page dials.
-  assertEquals(page.resumeStep(T0, false, false, T0 + gone, false), {
-    act: "redial",
-    hiddenFor: gone,
-  });
-  // (c) A DIAL IN FLIGHT NOW: the existing reason to hold, and it stays - nothing is torn down.
-  assertEquals(page.resumeStep(T0, true, false, T0 + gone, true), {
-    act: "hold",
-    hiddenFor: gone,
-  });
-  // (d) A GLANCE: a tab switch is not a suspension.
-  assertEquals(page.resumeStep(T0, false, true, T0 + 2_000, false), {
-    act: "hold",
-    hiddenFor: 2_000,
-  });
+    "../client/platform.relay.js?page=resume-decisions-gone"
+  ) as unknown as Record<string, unknown>;
+  // THE FOUR NAMES THIS CARD DELETED, PINNED AS ABSENT. The first two are the two clocks (how long an absence
+  // had to be before the page believed it, how long a dial had to take before the page gave up on it); the
+  // second two are what the clock spent and what it ended in.
+  assertEquals(page.RESUME_REDIAL_MS, undefined, "the absence wall is back");
+  assertEquals(page.HANDSHAKE_DEADLINE_MS, undefined, "the page's handshake clock is back");
+  assertEquals(page.REDIAL_ATTEMPTS, undefined, "the refused-dial budget is back");
+  const source = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
+  for (const name of ["handshakeStep", "handshakeExpired", "boundedRedial", "redialRefused"]) {
+    assertEquals(
+      code.includes(name),
+      false,
+      name + " is back: the page is concluding that a dial failed again",
+    );
+  }
+  assertEquals(
+    code.includes("this page did not finish connecting"),
+    false,
+    "the reload sentence is back: a page is telling a person to refresh again",
+  );
+  // AND THE FOUR FACTS HAVE ONE OWNER EACH, written where a reader of this page meets them: the card's own
+  // sentence, beside the doc it comes from (`docs/relay-design.md` section 3).
+  assert(
+    source.includes("ONE CLOCK, AND IT IS THE RELAY'S"),
+    "the page no longer says whose clock decides whether a link is dead",
+  );
 });
 
 Deno.test(
@@ -415,20 +383,14 @@ Deno.test(
       try {
         rig.doc.visibilityState = "hidden";
         rig.doc.fire();
-        // THE CLOCK IS READ AFTER THE PAGE RECORDED ITS OWN (2026-10-28). It used to be read BEFORE the fire, and
-        // the page's `onVisibility` reads `Date.now()` again inside it, so `hiddenFor` was
-        // `11_000 - (hiddenAt - at)` and the `>= 11_000` below held only when the two calls landed in the same
-        // millisecond. Measured on this machine while another lane was running: 2 red runs in 3, at 10_999. The
-        // number being pinned here is the absence, not the scheduler.
-        const at = Date.now();
         // THE SERVER-DROPPED SOCKET: the device half is gone and NO close reaches the page - the zombie, held.
         rig.first.serverDrop();
         assertEquals(phase(), "ready", "the page still believes the link it came back to");
         assertEquals(FakeWebSocket.made.length, 1);
-        // COMING BACK, eleven seconds later by the clock the test hands it. THE PAGE ASKS FIRST (2026-10-28,
-        // card a642): a link that claims `ready` is neither trusted nor torn down - it is asked, with ONE
-        // ping, and the answer decides.
-        const step = rig.page.resumeOnVisible(at + 11_000);
+        // COMING BACK. THE PAGE ASKS FIRST (2026-10-28, card a642): a link that claims `ready` is neither
+        // trusted nor torn down - it is asked, with ONE ping, and the answer decides. There is no duration to
+        // hand it any more: the return itself is the whole of what the page knows (this card).
+        const step = rig.page.resumeOnVisible();
         assertEquals(
           step.act,
           "probe",
@@ -466,9 +428,10 @@ Deno.test(
           1,
           "the probe counts what the page did, or a person on the live page cannot read it",
         );
-        assert(
-          (probe().resume?.hiddenFor ?? 0) >= 11_000,
-          "the probe names the absence it answered",
+        assertEquals(
+          (probe().resume as Record<string, unknown> | undefined)?.hiddenFor,
+          undefined,
+          "the probe still measures an absence: the page has no business knowing how long it was away",
         );
       } finally {
         rig.putBack();
@@ -479,25 +442,36 @@ Deno.test(
 
 Deno.test(
   {
-    name: "client: a 2s absence does not redial - a tab switch costs nothing",
+    name: "client: a SHORT absence is a return too - a switch with a dead socket still dials",
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
+      // THE CARD'S OWN CASE, AND THIS FILE'S SHARPEST REVERSAL. This test used to pin the opposite ("a 2s
+      // absence does not redial - a tab switch costs nothing"). That wall was measured red on the real page
+      // against the production relay on 2026-10-29: the relay reported the machine's departure (the close it
+      // sent was `4002 "the device went away; dial again"`) INSIDE a short switch, and the page held because
+      // the absence was under ten seconds. A tab switch is not a different kind of return - it is a return.
       const rig = await joinedPage("resume-redial-short");
       try {
-        const at = Date.now();
         rig.doc.visibilityState = "hidden";
         rig.doc.fire();
-        rig.first.serverDrop();
-        const step = rig.page.resumeOnVisible(at + 2_000);
-        assertEquals(step.act, "hold");
+        // THE CLOSE THE RELAY SENDS WHEN THE MACHINE LEAVES, delivered while the page is hidden - which is what
+        // a person's short switch actually contains.
+        rig.first.serverClose(DEVICE_GONE_CLOSE.code, DEVICE_GONE_CLOSE.reason);
+        await until(() => phase() === "waiting", 2000);
+        const step = rig.page.resumeOnVisible();
         assertEquals(
-          rig.first.closeCalled,
-          false,
-          "a short absence must not close a working socket",
+          step.act,
+          "redial",
+          "a short absence held a link the relay had already closed",
         );
-        assertEquals(FakeWebSocket.made.length, 1, "a short absence must not dial");
-        assertEquals(probe().resume?.redialed, 0);
+        assertEquals(probe().resume?.redialed, 1, "and the page dialled, once");
+        // THE FRESH DIAL JOINS: the proof that the page ends up with a working link.
+        await until(() => FakeWebSocket.made.length >= 2);
+        const fresh = FakeWebSocket.made[FakeWebSocket.made.length - 1];
+        await until(() => fresh.readyState === FakeWebSocket.OPEN);
+        attachDevice(fresh);
+        await onceOk(rig.page);
       } finally {
         rig.putBack();
       }
@@ -514,7 +488,6 @@ Deno.test(
     fn: async () => {
       const rig = await joinedPage("resume-redial-close");
       try {
-        const at = Date.now();
         rig.doc.visibilityState = "hidden";
         rig.doc.fire();
         // THE RELAY SAID THE DEVICE WENT AWAY, AND THE PAGE SAW IT: the close lands as a status the moment the
@@ -530,7 +503,7 @@ Deno.test(
         // pinned the other way). The old reason was "the peer's own reconnect is already handling it" - and
         // that is FALSE for a suspended page, which is the report both cards come from: the reconnect ran and
         // gave up inside the suspension, and the page sat with nothing dialling.
-        const step = rig.page.resumeOnVisible(at + 11_000);
+        const step = rig.page.resumeOnVisible();
         assertEquals(
           step.act,
           "redial",
@@ -570,11 +543,10 @@ Deno.test(
       // MUTANT THAT MUST FAIL HERE: a probe whose answer is ignored - i.e. one that dials whatever comes back.
       const rig = await joinedPage("resume-probe-pong");
       try {
-        const at = Date.now();
         rig.doc.visibilityState = "hidden";
         rig.doc.fire();
         rig.first.serverDrop();
-        const step = rig.page.resumeOnVisible(at + 11_000);
+        const step = rig.page.resumeOnVisible();
         assertEquals(step.act, "probe");
         assertEquals(rig.first.texts, ["ping"], "the page asked, once, with one ping");
         // THE RELAY ANSWERS, the way its edge does: `pong`, in its own runtime, saying nothing about the
@@ -637,7 +609,7 @@ Deno.test(
         FakeWebSocket.made = [];
         doc.visibilityState = "hidden";
         doc.fire();
-        const step = page.resumeOnVisible(Date.now() + 11_000);
+        const step = page.resumeOnVisible();
         // AND IT DIALS (card t20261028-042133-a642, case (b); this assertion used to read "hold"). A page that
         // holds a lease, no link and nothing dialling is the state a page that GAVE UP is in - and the whole
         // promise of the card is that such a page ends up with a working link instead of a person's refresh.
@@ -652,6 +624,69 @@ Deno.test(
         g.document = saved.document;
         g.location = saved.location;
         g.WebSocket = saved.WebSocket;
+      }
+    },
+  },
+);
+
+Deno.test(
+  {
+    name: "client: the relay says there is no machine - the sentence once, and the asking goes on",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      // THE THIRD EVENT OF THE CARD, AND THE ONE THE OWNER'S TAB WAS STUCK ON. `NO_DEVICE_CLOSE` (4003) is the
+      // relay saying "there is no machine behind this credential". `relay/peer.ts` STOPS the peer there on
+      // purpose (a page dialling a machine nobody runs was card 74eb's complaint), so every later question has to
+      // come from the page. It used to come from nowhere: the absent window spent its one read and then answered
+      // `nothing` forever. Measured on the real page on 2026-10-29: machine back six seconds after the tab's
+      // return, page still "not connected" forty seconds later, no dial - only a reload asked again.
+      const rig = await joinedPage("resume-no-device");
+      const heard: Array<{ ok: boolean; why?: string }> = [];
+      rig.page.onSaid((what) => heard.push(what as { ok: boolean; why?: string }));
+      try {
+        rig.first.serverClose(NO_DEVICE_CLOSE.code, NO_DEVICE_CLOSE.reason);
+        await until(() => phase() === "stopped", 3000);
+        // ONE FRESH DIAL, MADE BY THE WINDOW'S OWN TIMER AND NOTHING ELSE - `readAgain` at `ABSENT_GAP_MS`.
+        await until(
+          () => FakeWebSocket.made.length >= 2,
+          rig.page.ABSENT_GAP_MS + 3000,
+        );
+        // THE SAME ANSWER AGAIN, on the socket that dial made: the window is now spent, so the sentence is owed.
+        const second = FakeWebSocket.made[FakeWebSocket.made.length - 1];
+        await until(() => second.readyState === FakeWebSocket.OPEN);
+        second.serverClose(NO_DEVICE_CLOSE.code, NO_DEVICE_CLOSE.reason);
+        await until(() => heard.some((w) => w.ok === false), 5000);
+        const sentences = heard.filter((w) => w.ok === false);
+        assertEquals(
+          sentences.length,
+          1,
+          "the page said its sentence " + sentences.length + " times",
+        );
+        assert(
+          String(sentences[0].why ?? "").startsWith(NO_DEVICE_CLOSE.reason),
+          "the sentence was not the relay's own: " + String(sentences[0].why ?? ""),
+        );
+        // AND THE WINDOW IS NOT CLOSED BY IT: the page's own rule answers every later answer with `wait`, which
+        // is what leaves the asking running. (`client_redirect_test.ts` drives the whole sequence; here it is the
+        // consequence that matters - there is no `nothing` for the page to sit in.)
+        const waiting = rig.page.absentStep(
+          { rereads: rig.page.ABSENT_REREADS, since: Date.now() - 20_000, said: true },
+          rig.page.heldStatus("stopped", NO_DEVICE_CLOSE.reason),
+          Date.now(),
+        );
+        assertEquals(waiting.act, "wait", "the sentence closed the window again");
+        // AND THE NEXT ASK IS ARMED AT THE SLOW CADENCE, in the one place that says the sentence - so a person
+        // does not wait ten seconds of a unit test to prove it, and a mutant that drops the line is caught here.
+        const source = await Deno.readTextFile(
+          new URL("../client/platform.relay.js", import.meta.url),
+        );
+        assert(
+          /function sayAbsent\([\s\S]*?readAgain\(ABSENT_RETRY_MS\);[\s\S]*?\n}/.test(source),
+          "sayAbsent no longer arms the next ask: the sentence is the end of the page's asking again",
+        );
+      } finally {
+        rig.putBack();
       }
     },
   },

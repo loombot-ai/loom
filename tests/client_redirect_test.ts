@@ -92,13 +92,18 @@ interface Platform {
   onSaid(fn: (what: { ok: boolean; why?: string }) => void): void;
   absentGrace(): Grace;
   heldStatus(phase: string, why: string | null): Status;
-  absentStep(grace: Grace, status: Status | null, now: number): { grace: Grace; act: string };
+  absentStep(
+    grace: Grace,
+    status: Status | null,
+    now: number,
+  ): { grace: Grace; act: string; gap?: number };
   absentAct(status: Status | null, where: { device: string; accountOrigin: string }): RefusalPlan;
   absentSentence(status: Status | null): string;
   noCredentialAct(where: { device: string; accountOrigin: string }): RefusalPlan;
   pressDoor(reason: string, device: string, accountOrigin: string): Door;
   ABSENT_REREADS: number;
   ABSENT_GAP_MS: number;
+  ABSENT_RETRY_MS: number;
   ABSENT_DEADLINE_MS: number;
 }
 
@@ -548,11 +553,19 @@ Deno.test("client: an absent machine is read again before it is believed, and on
     windowMs >= 2000 && windowMs <= 5000,
     "the window is " + windowMs + "ms of wall clock, not 'about five seconds'",
   );
-  // SAID ONCE. A link that keeps reporting `stopped` behind the sentence must not keep reading, and must not say
-  // it again - the second half of the shape 2026-10-18 was.
+  // SAID ONCE - AND THE ASKING DOES NOT STOP THERE (card t20261029-022715-5649). This row used to read
+  // `nothing`, and `nothing` was the terminal state a person met as "it does not connect until I refresh": the
+  // window had spent its one read before the machine was back, and every later answer said nothing at all.
+  // What a status says after the sentence is `wait` - the sentence is on the screen and the next ask is already
+  // armed (`sayAbsent` arms `readAgain(ABSENT_RETRY_MS)`) - and it stays `wait` on every answer after it,
+  // because "there is no machine now" is not a promise about a minute's time.
   const fourth = page.absentStep(third.grace, ABSENT, 6500);
-  assertEquals(fourth.act, "nothing", "a fourth read of an absent machine said the sentence again");
-  assertEquals(page.absentStep(fourth.grace, ABSENT, 60_000).act, "nothing");
+  assertEquals(fourth.act, "wait", "the sentence became the end of the asking again");
+  assertEquals(page.absentStep(fourth.grace, ABSENT, 60_000).act, "wait");
+  // AND THE SENTENCE NAMES THE SLOWER CADENCE THE PAGE GOES ON ASKING AT, which is the number a reader of this
+  // window needs: 10 000 against the 500 that precedes it.
+  assertEquals(third.gap, page.ABSENT_RETRY_MS);
+  assertEquals(page.ABSENT_RETRY_MS, 10_000);
 });
 
 Deno.test("client: a status that repeats is not a second read - a frozen answer costs nothing", async () => {
@@ -649,11 +662,14 @@ Deno.test("client: a window that never gets another answer still ends - the grac
     saidAt >= page.ABSENT_DEADLINE_MS && saidAt <= page.ABSENT_DEADLINE_MS + 1000,
     "the window closed at " + saidAt + "ms, not on the " + page.ABSENT_DEADLINE_MS + "ms deadline",
   );
-  // AND IT STAYS CLOSED: the page keeps its sentence and does not start asking again.
+  // AND IT SAYS IT ONCE: every answer after the sentence is `wait` - never a second sentence, and never the
+  // terminal `nothing` that made a machine's return invisible (card t20261029-022715-5649). The asking that goes
+  // with it is `sayAbsent`'s: it arms `readAgain(ABSENT_RETRY_MS)` on the way out, which is pinned by
+  // `tests/client_resume_redial_test.ts` ("the relay says there is no machine ... the page keeps asking").
   for (let t = saidAt; t <= saidAt + 20_000; t += 1000) {
     const step = page.absentStep(grace, DIALING, t);
     grace = step.grace;
-    assertEquals(step.act, "nothing", "the page said it again at " + t + "ms");
+    assertEquals(step.act, "wait", "the page said it again at " + t + "ms");
   }
 });
 

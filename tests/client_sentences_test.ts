@@ -54,7 +54,6 @@ interface Platform {
   ): Plan;
   refusalSentence(failure: { why?: string } | null): string;
   leavingFor(status: Status | null): string | null;
-  HANDSHAKE_DEADLINE_MS: number;
 }
 
 /**
@@ -80,60 +79,22 @@ function commentsRemoved(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 }
 
-/** The body of one function, comments removed, so "it says X" is about CODE and not about the prose around it. */
-function bodyOf(text: string, from: string, to: string): string {
-  const at = text.indexOf(from);
-  assert(at > 0, from + " is not in the file any more");
-  const end = text.indexOf(to, at);
-  assert(end > at, "the body of " + from + " could not be read");
-  return text.slice(at, end).replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-}
+// THE TEST THAT STOOD HERE - "the page's own clock says it did not finish connecting - it does not blame the
+// relay (R10)" - IS GONE WITH ITS SUBJECT (card t20261029-022715-5649). It pinned the sentence a page clock ended
+// with (`HANDSHAKE_EXPIRED_SENTENCE`, "this page did not finish connecting; reload to try again") and the fact
+// that the sentence was said through `refusalAct` with no press. Both went when the clock did: a page that
+// concludes a dial failed is deciding something only the relay knows, and a terminal sentence with no control is
+// the owner's report ("只有刷新能救"). R10's OTHER HALF OUTLIVES IT and is its own test below: no sentence in
+// this page may claim the relay refused it.
 
-Deno.test("the page's own clock says it did not finish connecting - it does not blame the relay (R10)", async () => {
+Deno.test("no sentence in this page claims a refusal - the half of R10 that outlived its clock", async () => {
   const text = await source("platform.relay.js");
-  // NO SENTENCE IN THIS FILE CLAIMS A REFUSAL ANY MORE - CODE, NOT PROSE: the comments around the three
-  // sentences quote the old one on purpose, because the next reader has to know which words were wrong and why.
-  // This is R10's whole finding in one assertion: the literal existed once, was true-ish for a refused dial, and
-  // became false when the handshake deadline - a timer with no relay in it - was given the same words.
+  // CODE, NOT PROSE: the comments around the sentences quote the old words on purpose, because the next reader
+  // has to know which words were wrong and why.
   assertEquals(
     commentsRemoved(text).includes("the relay refused this page"),
     false,
-    "the refused sentence is back in client/platform.relay.js: something in this page is claiming a refusal again",
-  );
-  // THE CLOCK'S OWN WORDS, and they name the one fact it has: this page started a connection and the
-  // connection did not finish. Mutant: any sentence mentioning the relay, or blaming the account.
-  const sent = /const HANDSHAKE_EXPIRED_SENTENCE =\s*\n?\s*"([^"]+)"/.exec(text);
-  assert(sent !== null, "the clock's sentence is not in client/platform.relay.js");
-  const words = sent![1];
-  assert(
-    words.startsWith("this page did not finish connecting"),
-    "the clock's sentence is not its own: " + words,
-  );
-  assertEquals(
-    /relay|refused|account/i.test(words),
-    false,
-    "the clock's sentence names something it cannot know: " + words,
-  );
-  // AND IT IS THE SENTENCE THE CLOCK ACTUALLY HANDS OVER - not a string that exists and is unused.
-  const expired = bodyOf(text, "function handshakeExpired(", "\nfunction stayActs(");
-  assert(
-    expired.includes("HANDSHAKE_EXPIRED_SENTENCE"),
-    "handshakeExpired no longer ends at the clock's own sentence",
-  );
-  assertEquals(
-    expired.includes("NOT_ADMITTED_SENTENCE"),
-    false,
-    "handshakeExpired still says a dial's words",
-  );
-  // AND IT IS SAID THROUGH THE ONE PATH EVERY REFUSAL USES, so it lands in the composer's line unchanged - and
-  // with no press: a clock running out is not evidence about the machine, and the account page repairs machines.
-  const p = await page();
-  const plan = p.refusalAct({ why: words }, WHERE);
-  assertEquals(plan.say.why, words, "the clock's sentence is not the one a person is shown");
-  assertEquals(
-    plan.say.repair,
-    null,
-    "the clock's sentence offers a press, and it has nothing to say about the account",
+    "the refused sentence is back in client/platform.relay.js: something in this page is claiming a refusal",
   );
 });
 

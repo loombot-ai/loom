@@ -1,24 +1,22 @@
-// THE BOUNDED REDIAL AFTER A REFUSED DIAL, DRIVEN BY HAND (card t20261024-185833-2804, reopened 2026-10-25).
+// WHAT A REFUSED DIAL OWES THE ACCOUNT, AND WHAT IT NO LONGER OWES THE PAGE (cards t20261024-185833-2804,
+// t20261024-050844-59c9, and t20261029-022715-5649).
 //
-// WHAT IS BEING PINNED, AND WHY IT IS A NUMBER RATHER THAN A CLASSIFICATION. The relay refuses a dial with the
-// same bytes whatever the reason, on purpose - no prober may ask which half was wrong - so this page cannot
-// tell "the machine is between connections" (its places are still counted, so a dial meets a full count until
-// it returns) from "a twin under another tag holds the place" (a page from before the tag, or another tab: the
-// window never closes). The difference between them is TIME, so the page spends a bounded amount of it and
-// joins if an
-// attempt is admitted. Measured 2026-10-18, on this card: an earlier page retried a refused dial every 30s
-// FOREVER, said nothing, and left a person on a page that would never load.
+// THE WINDOW THIS FILE WAS NAMED AFTER IS GONE. It drove `redialStep`/`boundedRedial`: three fresh dials over
+// six seconds, then "this page did not finish connecting; reload to try again". Card t20261029-022715-5649
+// deleted all of it, and its subject with it: a page that decides a dial failed has decided something only the
+// relay knows, and the sentence the decision ended in is the owner's report word for word ("只有刷新能救" - only
+// a refresh helps). So six of the seven tests that stood here are gone WITH their subject, named in that card's
+// report, and what remains is the half of this file that was never about a clock:
 //
-// SO THE FOUR MUTANTS THIS FILE EXISTS TO FAIL, named so a reviewer can check them one at a time:
-//
-//   a retry that never ends         -> `redialStep` says `dial: false` at the count, from any input, and a
-//                                      driven window stops at three dials with no timer left behind.
-//   a retry on the renewal's path   -> `renewalAnswer` is "redial" ONLY for an answer that says nothing was
+//   a retry on the renewal's path   -> `renewalAnswer` is "again" ONLY for an answer that says nothing was
 //                                      renewed; a credential past its time answers "refusal", and the real
 //                                      `renew()` is asked below with both credentials in the store.
-//   a sentence that never appears   -> an exhausted window says it ONCE, in the fc1d22e words, unchanged.
-//   a second navigation             -> the window's acts are a dial, a probe and the sentence; `leave` is not
-//                                      in it, and the sentence is `answerRefusal`'s (say, then stop).
+//   ONE ask per credential          -> a credential past its time is asked for once, and a credential that is
+//                                      fine asks the account nothing at all.
+//
+// WHERE THE DELETED SUBJECT'S COVERAGE WENT: `tests/client_resume_redial_test.ts` now drives the page's state
+// machine for the three events that decide a link (a close while hidden, a visibilitychange, a 4003) and
+// `test/browser-test/tab_comes_back.ts` records the real page's sockets around a real absence.
 //
 // WHY THIS IS A TEST OF FUNCTIONS AND NOT OF THE PAGE. `client/platform.relay.js` is only ever run by a
 // browser, so nothing in it is reachable from `deno test` unless a decision is a function of its own - the
@@ -34,35 +32,11 @@ const DEVICE = "0ff668d0c0946256c4282fc6ca7af3cd";
 const LEASE_KEY = "loom.client.lease";
 const DEVICE_KEY = "loom.client.device";
 
-interface RedialStep {
-  dial: boolean;
-  waitMs: number;
-}
-
-interface RedialActs {
-  up(): boolean;
-  dial(attempt: number): void;
-  say(): void;
-  after(ms: number, fn: () => void): void;
-}
-
-interface RedialWindow {
-  attempts: number;
-  made(): number;
-  over(): boolean;
-  start(): void;
-}
-
 type Renewal =
   | { ok: true }
   | { ok: false; why: string; status?: number };
 
 interface Page {
-  REDIAL_ATTEMPTS: number;
-  REDIAL_FIRST_GAP_MS: number;
-  REDIAL_WINDOW_MS: number;
-  redialStep(made: number): RedialStep;
-  boundedRedial(acts: RedialActs): RedialWindow;
   renewalAnswer(answer: unknown): "again" | "refusal";
   renew(): Promise<Renewal>;
 }
@@ -75,38 +49,6 @@ async function page(): Promise<Page> {
   g.LOOM_CAPS_DEVICES = false;
   g.LOOM_CAPS_PAIRING = false;
   return await import("../client/platform.relay.js") as unknown as Page;
-}
-
-/**
- * A TIMER THE TEST OWNS, because the page's real one would spend six seconds of wall clock per case and the
- * bound is what is being measured: every act is recorded at the instant the window would have reached it.
- */
-function fakeClock() {
-  let now = 0;
-  const pending: { at: number; fn: () => void }[] = [];
-  return {
-    now: () => now,
-    after(ms: number, fn: () => void) {
-      pending.push({ at: now + ms, fn });
-    },
-    /** Run every timer in the order it comes due. Returns how many there were. */
-    run(limit = 32): number {
-      let fired = 0;
-      while (pending.length > 0) {
-        if (fired >= limit) {
-          throw new Error("the window scheduled more than " + limit + " steps: it does not end");
-        }
-        pending.sort((one, two) => one.at - two.at);
-        const next = pending.shift();
-        if (next === undefined) break;
-        now = next.at;
-        fired += 1;
-        next.fn();
-      }
-      return fired;
-    },
-    left: () => pending.length,
-  };
 }
 
 /** A `sessionStorage` the test owns: the page's credential store, and the only place it ever reads one. */
@@ -163,156 +105,6 @@ function storeHolding(credential: Credential) {
   shim.setItem(LEASE_KEY, credential.lease);
   return shim;
 }
-
-Deno.test("client: the redial bound is a count rather than a clock - three attempts, then the sentence", async () => {
-  const client = await page();
-  // THE WHOLE BOUND, READ OFF ONE FUNCTION. 0s, then 1.5s, then 3.0s after that - and the last dial is given
-  // the same 1.5s to be admitted, which is the six seconds the comment beside the constants spends.
-  assertEquals(
-    client.redialStep(0),
-    { dial: true, waitMs: 0 },
-    "the first attempt goes out at once",
-  );
-  assertEquals(
-    client.redialStep(1),
-    { dial: true, waitMs: client.REDIAL_FIRST_GAP_MS },
-    "the second waits one gap",
-  );
-  assertEquals(
-    client.redialStep(2),
-    { dial: true, waitMs: client.REDIAL_FIRST_GAP_MS * 2 },
-    "the third waits twice the gap",
-  );
-  assertEquals(
-    client.redialStep(3),
-    { dial: false, waitMs: client.REDIAL_FIRST_GAP_MS },
-    "a fourth dial is not on offer; the wait is what the third is given before the sentence",
-  );
-  assertEquals(client.REDIAL_ATTEMPTS, 3);
-  // MUTANT: A SECOND NUMBER FOR ONE QUESTION. REDIAL_PATIENCE_MS was 1500 beside a 1500 six lines above, and
-  // the "six seconds" was prose a reviewer had to re-add. The window below is FOLDED FROM redialStep, so the
-  // two numbers the budget is made of are the only two it can be made of, and the third wait IS the first gap.
-  assertEquals(
-    client.REDIAL_WINDOW_MS,
-    6000,
-    "the window is six seconds, derived from the gap rather than asserted beside it",
-  );
-  // MUTANT: A RETRY THAT NEVER ENDS. There is no input that asks for another dial - not a large count, not a
-  // negative one, not a value that is not a count at all, and not infinity.
-  for (const made of [4, 99, 1_000_000, -1, -0.5, NaN, Infinity, -Infinity]) {
-    assertEquals(
-      client.redialStep(made).dial,
-      false,
-      "made=" + String(made) + " was told to dial again, so the bound is not a bound",
-    );
-  }
-});
-
-Deno.test("client: a refusal that never closes is three dials, and then the sentence once", async () => {
-  const client = await page();
-  const clock = fakeClock();
-  const dialled: number[] = [];
-  const said: number[] = [];
-  const window = client.boundedRedial({
-    up: () => false,
-    dial: () => {
-      dialled.push(clock.now());
-    },
-    say: () => {
-      said.push(clock.now());
-    },
-    after: clock.after,
-  });
-  window.start();
-  const steps = clock.run();
-  assertEquals(steps, 4, "the window scheduled " + steps + " steps rather than four");
-  assertEquals(
-    dialled,
-    [0, 1500, 4500],
-    "the attempts were not the three the bound allows: " + dialled,
-  );
-  assertEquals(said, [6000], "the sentence was not said once, at the end of the budget: " + said);
-  assertEquals(window.made(), 3);
-  assertEquals(window.over(), true);
-  assertEquals(clock.left(), 0, "a timer was left behind, which is a window that ends in nothing");
-});
-
-Deno.test("client: a window that CLOSES is joined without the sentence", async () => {
-  const client = await page();
-  const clock = fakeClock();
-  const dialled: number[] = [];
-  const said: string[] = [];
-  // THE TWO WINDOWS THIS CARD IS ABOUT, AND THIS IS THE ONE THAT CLOSES: the machine comes back after two
-  // refusals, so the third attempt is admitted and the page is up. The budget stops there and says nothing.
-  const window = client.boundedRedial({
-    up: () => dialled.length >= 2,
-    dial: () => {
-      dialled.push(clock.now());
-    },
-    say: () => {
-      said.push("said");
-    },
-    after: clock.after,
-  });
-  window.start();
-  clock.run();
-  assertEquals(dialled, [0, 1500], "the page dialled after it was already up: " + dialled);
-  assertEquals(said, [], "a page that joined inside the window was told it had been refused");
-  assertEquals(window.over(), true);
-  assertEquals(clock.left(), 0);
-});
-
-Deno.test("client: a link that is already up is neither dialled at nor sentenced", async () => {
-  const client = await page();
-  const clock = fakeClock();
-  const dialled: string[] = [];
-  const said: string[] = [];
-  const window = client.boundedRedial({
-    up: () => true,
-    dial: () => {
-      dialled.push("dial");
-    },
-    say: () => {
-      said.push("say");
-    },
-    after: clock.after,
-  });
-  window.start();
-  clock.run();
-  assertEquals(dialled, [], "a link that was up was dialled at");
-  assertEquals(said, [], "a link that was up was told it had been refused");
-  assertEquals(window.made(), 0, "a window that began on a live link spent an attempt");
-});
-
-Deno.test("client: the window is started once, so the sentence cannot be said twice", async () => {
-  const client = await page();
-  const clock = fakeClock();
-  const dialled: number[] = [];
-  const said: string[] = [];
-  const window = client.boundedRedial({
-    up: () => false,
-    dial: () => {
-      dialled.push(clock.now());
-    },
-    say: () => {
-      said.push("say");
-    },
-    after: clock.after,
-  });
-  // MUTANT: A SECOND NAVIGATION. A window prodded again - by a second status callback, say - must not run a
-  // second chain: that is two dials at the SAME instant (two sockets from one tab, which is the thing the tag
-  // and the budget both exist to avoid) and, at the end of it, a second sentence.
-  window.start();
-  window.start();
-  clock.run();
-  assertEquals(
-    dialled,
-    [0, 1500, 4500],
-    "a second start began a second window: " + dialled + " rather than the one window's three",
-  );
-  assertEquals(said.length, 1, "the sentence was said " + said.length + " times");
-  assertEquals(clock.left(), 0);
-});
 
 Deno.test("client: a renewal's answer has TWO meanings, and nothing else is a dialect", async () => {
   const client = await page();
@@ -400,37 +192,5 @@ Deno.test("client: a credential that is FINE asks the account nothing, and its a
   assert(
     !/refused/i.test(JSON.stringify(fine)),
     "the answer claims a refusal the page cannot know: " + JSON.stringify(fine),
-  );
-});
-
-Deno.test("client: the retry window cannot navigate - a dial, a probe, and the sentence", async () => {
-  const source = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
-  const at = source.indexOf("function redialRefused(");
-  assert(at > 0, "the retry window is not in client/platform.relay.js any more");
-  const end = source.indexOf("\nfunction answerRefusal(", at);
-  assert(end > at, "the retry window's body could not be read");
-  const body = source.slice(at, end).replace(/\/\/.*$/gm, "");
-  // MUTANT: A SECOND NAVIGATION. `leave` is the one move that replaces the document, and the window does not
-  // have it: what it ends with is `answerRefusal`, which says and stops (`carryOutRefusal`) and never leaves.
-  assertEquals(
-    /leave\s*\(/.test(body),
-    false,
-    "the retry window navigates: `leave(` is back inside redialRefused",
-  );
-  const sentences = body.match(/answerRefusal\s*\(/g) ?? [];
-  assertEquals(
-    sentences.length,
-    1,
-    "the window reaches the sentence from " + sentences.length + " places",
-  );
-  const windows = body.match(/boundedRedial\s*\(/g) ?? [];
-  assertEquals(windows.length, 1, "the window builds " + windows.length + " chains");
-  // AND THE WINDOW DOES NOT WRITE ITS OWN WORDS (card t20261028-195314-6256, finding R10). The one literal it
-  // used to pin - "the relay refused this page" - is gone: the budget ends at whatever answer it was HANDED, so
-  // the sentence is the caller's and this file cannot drift into a second, older claim about the relay.
-  assertEquals(
-    /why\s*:/.test(body),
-    false,
-    "the retry window builds its own sentence instead of handing on the answer it was given",
   );
 });

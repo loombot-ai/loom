@@ -50,6 +50,9 @@ import { settingsCloseOnRelay } from "./settings_relay.ts";
 // A VISIT BEGINS ON THE CONVERSATION (card t20261025-022128-31f0): every door a person opens a session by,
 // on BOTH homes, plus the app's own durable memory and its own document. `--frame-visit` runs it.
 import { frameVisitOnBothHomes } from "./frame_visit.ts";
+// THE TAB THAT WAS ALREADY OPEN (card t20261029-022715-5649): hidden, its machine killed inside the absence,
+// brought back without a reload. `--tab-comes-back` runs it.
+import { tabComesBack } from "./tab_comes_back.ts";
 // THE REAL MODULE CACHE, so the rig's loomd does not build a second copy of it (see `DENO_CACHE` below).
 import { denoCacheDir } from "../../tests/spawned.ts";
 
@@ -111,6 +114,26 @@ class Transcript {
     if (text.trim() === "") return;
     this.raw.push(text);
     this.clean.push(text.replace(/(code )\d{6}/g, "$1······"));
+  }
+  /**
+   * WAIT FOR A LINE THE TRANSCRIPT DOES NOT ALREADY HOLD: everything after index `mark`.
+   *
+   * `wait` above scans from the first line, which is right for a machine that has said each thing once and
+   * wrong for one that has been RESTARTED inside the run: a second loomd says `relay: connected` again, and a
+   * search from the top matches the FIRST one and returns before the second has even started.
+   */
+  async waitFrom(mark: number, re: RegExp, why: string, ms = 60_000): Promise<string> {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      for (const line of this.raw.slice(mark)) if (re.test(line)) return line;
+      if (Date.now() > deadline) {
+        throw new Error(
+          `waited ${Math.round(ms / 1000)}s for ${why}, and loomd never said it. Last lines:\n  ` +
+            this.clean.slice(-12).join("\n  "),
+        );
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
   /** Wait for a line matching `re`, answering the RAW line: the caller decides what is safe to keep. */
   async wait(re: RegExp, why: string, ms = 60_000): Promise<string> {
@@ -457,6 +480,74 @@ async function main(): Promise<void> {
   const transcript = new Transcript();
 
   /**
+   * THE MACHINE, STARTED AND STOPPED BY ONE PAIR OF HANDS.
+   *
+   * Step 1 started it inline and the teardown stopped it inline, which was enough while a run had one machine
+   * and one life. A case about a tab that OUTLIVES its machine needs it back INSIDE the run — on the same
+   * workdir, so the same device key and the same row on the account, because a second loomd would be a second
+   * device and would measure nothing about this one.
+   *
+   * **`script` IS THE PTY.** A pipe is not a terminal, and a loomd whose stdout is not a terminal mints no
+   * code at all (`loomd/pair_code.ts` `PAIR_CODE_NEEDS_TTY`), so the pairing step needs it; and its lines are
+   * where `relay: connected` is read from.
+   */
+  const spawnLoomd = (): void => {
+    loomd = new Deno.Command("script", {
+      args: [
+        "-q",
+        "/dev/null",
+        DENO,
+        "run",
+        "-A",
+        "--config",
+        REPO + "deno.json",
+        REPO + "loomd/main.ts",
+        "--port",
+        String(port),
+        // NOT OPTIONAL: without it loomd refuses every request that arrives through the tunnel.
+        "--public-host",
+        `127.0.0.1:${port}`,
+      ],
+      cwd: work,
+      env: {
+        ...Deno.env.toObject(),
+        HOME: home,
+        DENO_DIR: DENO_CACHE,
+        NO_COLOR: "1",
+        RIG_MODEL_KEY: "rig-canned",
+        ACCOUNT_ORIGIN: ORIGIN,
+      },
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "piped",
+    }).spawn();
+    loomdIn = loomd.stdin.getWriter();
+    pump(loomd.stdout, transcript);
+    pump(loomd.stderr, transcript);
+  };
+
+  /** THE ^C A PERSON GIVES IT, then the patience the teardown has always had, and nothing else changes. */
+  const stopLoomd = async (): Promise<void> => {
+    const held = loomd;
+    if (!held) return;
+    try {
+      await loomdIn?.write(new TextEncoder().encode("\u0003"));
+    } catch { /* its stdin is already gone */ }
+    const gone = await Promise.race([
+      held.status.then(() => true),
+      new Promise<boolean>((r) => setTimeout(() => r(false), 15_000)),
+    ]);
+    if (!gone) {
+      try {
+        held.kill("SIGTERM");
+      } catch { /* already gone */ }
+    }
+    await held.status.catch(() => {});
+    loomd = undefined;
+    loomdIn = undefined;
+  };
+
+  /**
    * THE ACCOUNT'S LIVE MACHINES, read with the test user's own cookie. `GET /devices` answers EVERY row the
    * account has ever held, each with its `revoked` flag, and the page draws only the live ones (`account`
    * `src/flow.ts` `listDevices`) - so "live" is filtered here rather than assumed to be the whole answer.
@@ -545,21 +636,7 @@ async function main(): Promise<void> {
         console.log("[rig teardown] could not read the account's machine list: " + message(e));
       }
     }
-    if (loomd) {
-      try {
-        await loomdIn?.write(new TextEncoder().encode("\u0003"));
-      } catch { /* its stdin is already gone */ }
-      const gone = await Promise.race([
-        loomd.status.then(() => true),
-        new Promise<boolean>((r) => setTimeout(() => r(false), 15_000)),
-      ]);
-      if (!gone) {
-        try {
-          loomd.kill("SIGTERM");
-        } catch { /* already gone */ }
-      }
-      await loomd.status.catch(() => {});
-    }
+    await stopLoomd();
     cloud?.stop();
     await chrome?.stop();
     return measured;
@@ -591,42 +668,9 @@ async function main(): Promise<void> {
     cfg.default = "rig";
     await Deno.writeTextFile(home + "/.loom/config.json", JSON.stringify(cfg, null, 1) + "\n");
 
-    // **`script` IS THE PTY.** A pipe is not a terminal, and a loomd whose stdout is not a terminal MINTS NO
-    // CODE AT ALL (`loomd/pair_code.ts` `PAIR_CODE_NEEDS_TTY`, pinned by `tests/loomd_pair_code_test.ts`).
-    // `script -q /dev/null <cmd>` puts the child on a real pty and throws the transcript away; the mirror on
-    // this process's stdout is where the code is read from, so no file holds it.
-    loomd = new Deno.Command("script", {
-      args: [
-        "-q",
-        "/dev/null",
-        DENO,
-        "run",
-        "-A",
-        "--config",
-        REPO + "deno.json",
-        REPO + "loomd/main.ts",
-        "--port",
-        String(port),
-        // NOT OPTIONAL: without it loomd refuses every request that arrives through the tunnel.
-        "--public-host",
-        `127.0.0.1:${port}`,
-      ],
-      cwd: work,
-      env: {
-        ...Deno.env.toObject(),
-        HOME: home,
-        DENO_DIR: DENO_CACHE,
-        NO_COLOR: "1",
-        RIG_MODEL_KEY: "rig-canned",
-        ACCOUNT_ORIGIN: ORIGIN,
-      },
-      stdin: "piped",
-      stdout: "piped",
-      stderr: "piped",
-    }).spawn();
-    loomdIn = loomd.stdin.getWriter();
-    pump(loomd.stdout, transcript);
-    pump(loomd.stderr, transcript);
+    // THE PTY, THE WORKDIR AND THE ISOLATED HOME ARE ALL IN `spawnLoomd` ABOVE, because the machine has to be
+    // startable a second time in the same run (see the tab-comes-back case below).
+    spawnLoomd();
 
     await transcript.wait(/Listening on/, "the listening line", 120_000);
     const workdirLine = await transcript.wait(
@@ -940,10 +984,10 @@ async function main(): Promise<void> {
       );
     }
 
+    const relayOrigin = new URL(ticketUrl).origin;
     // ── 7. OPEN THE APP IN THE PANEL, and take the picture.
     // THE TICKET'S TAB CLAIMS THE LEASE AND KEEPS IT IN sessionStorage, which is per ORIGIN — so the session
     // page is the relay's own `/s/<id>` on the same origin, in the same tab, not `/client/s/<id>`.
-    const relayOrigin = new URL(ticketUrl).origin;
     await navigate(view, relayOrigin + "/s/" + encodeURIComponent(sessionId), {
       timeoutMs: 60_000,
     });
@@ -1024,6 +1068,109 @@ async function main(): Promise<void> {
       `the token loomd spliced: ${frameInfo.token}`,
       `screenshot ${shot} (${bytes} bytes)`,
     ]);
+
+    // ── 7a. THE TAB THAT WAS ALREADY OPEN (card t20261029-022715-5649). Opt-in, because it kills the machine
+    // twice and waits for it twice — a minute of measurement rather than a step of the app panel's run. It runs
+    // AFTER step 7 because it RESTARTS loomd, and a restarted loomd has no apps registered (the agent that
+    // registered them is gone): the app panel's step has to be measured on the machine that has them.
+    //
+    // THE QUESTION IT ASKS IS THE OWNER'S: "现在我经常会去一个已经打开的tab会连不上，需要我刷新". The tab is
+    // real, the socket is the relay's, the machine is this rig's own loomd — and the only thing faked is the
+    // hiding (see `tab_comes_back.ts`, which says exactly what it emulates and what it does not).
+    let tabComesBackReadings: Record<string, unknown> | null = null;
+    if (has("--tab-comes-back")) {
+      // **THE DEPLOYED CLIENT IS NOT THIS TREE'S** (`--first-message-tree`'s note, the same mechanism): the edge
+      // serves the bundle it was released with, so a change under `client/` is invisible to a run that does not
+      // substitute it. The DOCUMENT stays the deployed one — only the script is replaced — so `location.origin`
+      // is still the relay's and the socket still goes to the real thing.
+      let substituted: (() => number) | null = null;
+      if (has("--tab-tree")) {
+        const served = await serveClientFromTree(view, REPO);
+        substituted = served.served;
+      }
+      const repro = await tabComesBack({
+        chrome: view,
+        relay: relayOrigin,
+        session: sessionId,
+        device,
+        evidence,
+        stopMachine: stopLoomd,
+        repairPairing: async () => {
+          // THE BROWSER'S SESSION IN THE MACHINE IS IN MEMORY, so the one this run paired with died with the
+          // first loomd. One navigate to the pairing page is the door a person uses; the machine already holds a
+          // device key, so it usually signs the browser in without a code.
+          const cookies = async (): Promise<string> => {
+            const r = await view.cdp.send("Network.getCookies", {
+              urls: [`http://127.0.0.1:${port}/`],
+            });
+            const jar =
+              (r.result as { cookies?: Array<{ name: string; value: string }> })?.cookies ?? [];
+            return jar.map((c) => c.name + "=" + c.value).join("; ");
+          };
+          const landed = async (): Promise<boolean> => {
+            try {
+              await until(
+                view,
+                `location.pathname === "/" && !!document.getElementById("in")`,
+                { what: "the panel after pairing", timeoutMs: 15_000 },
+              );
+              return true;
+            } catch {
+              return false;
+            }
+          };
+          // THE OLD COOKIE GOES FIRST: a stale session is what the machine answers 401 to.
+          await view.cdp.send("Network.clearBrowserCookies", {});
+          await navigate(view, `http://127.0.0.1:${port}/pairing`, { timeoutMs: 30_000 });
+          if (await landed()) {
+            loomdCookieValue = await cookies();
+            return "the restarted machine signed the browser in with the device key it already held";
+          }
+          const mark = transcript.raw.length;
+          const line = await transcript.waitFrom(
+            mark,
+            /phone login: code \d{6}/,
+            "the restarted loomd's pairing code",
+            30_000,
+          );
+          const code = line.match(/code (\d{6})/)?.[1] ?? "";
+          if (code === "") {
+            throw new Error("the restarted loomd printed no six-digit code: " + line);
+          }
+          await fill(view, "#digits", code);
+          await pressSelector(view, "#go");
+          if (!await landed()) {
+            throw new Error("the pairing page refused the restarted machine's code");
+          }
+          loomdCookieValue = await cookies();
+          return "re-paired with the restarted machine, code ······, and its cookie is the one the teardown uses";
+        },
+        startMachine: async () => {
+          // THE LINE MUST BE A NEW ONE: a restarted loomd says `relay: connected` again, and a search from the
+          // top of the transcript would match the first machine's line and return before this one started.
+          const mark = transcript.raw.length;
+          spawnLoomd();
+          return await transcript.waitFrom(
+            mark,
+            /relay: connected/,
+            "a restarted loomd's relay: connected",
+            120_000,
+          );
+        },
+      });
+      tabComesBackReadings = repro.readings;
+      if (substituted) tabComesBackReadings.substituted = substituted();
+      steps.push({
+        n: 61,
+        name: "a tab that was already open comes back by itself, with no reload",
+        ok: repro.ok,
+        evidence: repro.evidence,
+      });
+      say(
+        "7a/8 the tab that was already open",
+        (repro.ok ? "ok — " : "FAILED — ") + repro.evidence.slice(0, 2).join("; "),
+      );
+    }
 
     // ── 7b. AN IMAGE PASTED, THEN THE CLIENT REFRESHED (card t20261022-030939-c6a3). Opt-in, because it is a
     // different question from the app panel's and it waits a minute to ask half of it.
@@ -1161,6 +1308,7 @@ async function main(): Promise<void> {
           firstMessage,
           settingsClose,
           frameVisit,
+          tabComesBack: tabComesBackReadings,
           servedClient,
           frame: {
             src: frameInfo.src,

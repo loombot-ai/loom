@@ -1,0 +1,190 @@
+{
+  "cases": [
+    {
+      "name": "A-long-hide",
+      "hideMs": 12000,
+      "verdict": "NO RECONNECTION in 40s: phase \"stopped\", rows 1, status \"not connected\", sentence \"no machine is connected to the relay for this credential (why=no-machine) open the account page\", though it dialled 2 time(s)",
+      "ok": false,
+      "startFailure": null,
+      "connectedBefore": {
+        "phase": "ready",
+        "rows": 1,
+        "sock": 1
+      },
+      "instants": {
+        "hiddenAt": 1793241301902,
+        "machineKilledAt": 1793241302264,
+        "returnedAt": 1793241314265,
+        "machineRestartedAt": 1793241320443,
+        "recoveredAt": null,
+        "msToRecover": null
+      },
+      "dialedAfterReturn": true,
+      "firstDialAfterReturn": 1793241314485,
+      "sockets": [
+        {
+          "n": 1,
+          "url": "https://relay.loombot.ai/client/ws",
+          "openedAt": 1793241300755,
+          "closedAt": 1793241302289,
+          "code": 4002,
+          "reason": "the device went away; dial again",
+          "erroredAt": null
+        },
+        {
+          "n": 2,
+          "url": "https://relay.loombot.ai/client/ws",
+          "openedAt": 1793241303781,
+          "closedAt": 1793241305782,
+          "code": 4003,
+          "reason": "no machine is connected to the relay for this credential",
+          "erroredAt": null
+        },
+        {
+          "n": 3,
+          "url": "https://relay.loombot.ai/client/ws",
+          "openedAt": 1793241306451,
+          "closedAt": 1793241308457,
+          "code": 4003,
+          "reason": "no machine is connected to the relay for this credential",
+          "erroredAt": null
+        },
+        {
+          "n": 4,
+          "url": "https://relay.loombot.ai/client/ws",
+          "openedAt": 1793241314485,
+          "closedAt": 1793241316494,
+          "code": 4003,
+          "reason": "no machine is connected to the relay for this credential",
+          "erroredAt": null
+        },
+        {
+          "n": 5,
+          "url": "https://relay.loombot.ai/client/ws",
+          "openedAt": 1793241317232,
+          "closedAt": 1793241319237,
+          "code": 4003,
+          "reason": "no machine is connected to the relay for this credential",
+          "erroredAt": null
+        }
+      ],
+      "visibility": [
+        {
+          "at": 1793241301903,
+          "state": "hidden"
+        },
+        {
+          "at": 1793241314265,
+          "state": "visible"
+        }
+      ],
+      "after": {
+        "phase": "stopped",
+        "why": "stopped",
+        "status": "not connected",
+        "msg": "no machine is connected to the relay for this credential (why=no-machine) open the account page",
+        "rows": 1,
+        "relinks": 3,
+        "deadline": {
+          "started": 5,
+          "expired": 0,
+          "expiredAt": 0,
+          "since": null
+        },
+        "resume": {
+          "hiddenFor": 12362,
+          "redialed": 1,
+          "probed": 0,
+          "missed": 0
+        },
+        "probe": null
+      },
+      "samples": 153,
+      "machineLine": "[loomd] relay: connected"
+    },
+    {
+      "name": "B-short-hide",
+      "hideMs": 4000,
+      "verdict": "NO RECONNECTION in 40s: phase \"stopped\", rows 1, status \"not connected\", sentence \"no machine is connected to the relay for this credential (why=no-machine) open the account page\", though it dialled 1 time(s)",
+      "ok": false,
+      "startFailure": null,
+      "connectedBefore": {
+        "phase": "ready",
+        "rows": 1,
+        "sock": 1
+      },
+      "instants": {
+        "hiddenAt": 1793241356325,
+        "machineKilledAt": 1793241356613,
+        "returnedAt": 1793241360615,
+        "machineRestartedAt": 1793241365807,
+        "recoveredAt": null,
+        "msToRecover": null
+      },
+      "dialedAfterReturn": true,
+      "firstDialAfterReturn": 1793241360648,
+      "sockets": [
+        {
+          "n": 1,
+          "url": "https://relay.loombot.ai/client/ws",
+          "openedAt": 1793241354988,
+          "closedAt": 1793241356677,
+          "code": 4002,
+          "reason": "the device went away; dial again",
+          "erroredAt": null
+        },
+        {
+          "n": 2,
+          "url": "https://relay.loombot.ai/client/ws",
+          "openedAt": 1793241357968,
+          "closedAt": 1793241359976,
+          "code": 4003,
+          "reason": "no machine is connected to the relay for this credential",
+          "erroredAt": null
+        },
+        {
+          "n": 3,
+          "url": "https://relay.loombot.ai/client/ws",
+          "openedAt": 1793241360648,
+          "closedAt": 1793241362655,
+          "code": 4003,
+          "reason": "no machine is connected to the relay for this credential",
+          "erroredAt": null
+        }
+      ],
+      "visibility": [
+        {
+          "at": 1793241356325,
+          "state": "hidden"
+        },
+        {
+          "at": 1793241360618,
+          "state": "visible"
+        }
+      ],
+      "after": {
+        "phase": "stopped",
+        "why": "stopped",
+        "status": "not connected",
+        "msg": "no machine is connected to the relay for this credential (why=no-machine) open the account page",
+        "rows": 1,
+        "relinks": 1,
+        "deadline": {
+          "started": 3,
+          "expired": 0,
+          "expiredAt": 0,
+          "since": null
+        },
+        "resume": {
+          "hiddenFor": null,
+          "redialed": 0,
+          "probed": 0,
+          "missed": 0
+        },
+        "probe": null
+      },
+      "samples": 151,
+      "machineLine": "[loomd] relay: connected"
+    }
+  ]
+}

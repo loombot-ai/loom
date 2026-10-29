@@ -114,8 +114,15 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // on every refresh could be reported against one client and never reproduced against the other: the two
   // were running different builds. 114,028 release bytes once built. A CEILING and not a budget, as ever:
   // KaTeX is 273,596 bytes on its own, and this line exists to catch a LIBRARY arriving.
+  // 115,000 -> 116,000 (2026-10-29, card t20261029-022715-5649). What it bought: a page that connected again
+  // stops claiming it did not. The relay client keeps asking after the relay says there is no machine, and when
+  // the machine comes back the page answers itself - so the sentence that said so has to come DOWN, and
+  // `onSaid`'s hearer in panel.js learned the one case that does it (`{ok: true, clear: true}` -`clearSaid`,
+  // ~700 release bytes). The card's rig measured the difference: the sentence was still on screen 13 s after the
+  // page had reconnected and drawn its rows. A CEILING and not a budget, as ever: KaTeX is 273,596 bytes on its
+  // own, and this line exists to catch a LIBRARY arriving.
   assert(
-    session.length < 115_000,
+    session.length < 116_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

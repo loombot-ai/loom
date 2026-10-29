@@ -168,130 +168,6 @@ export function renewalGuard(readLease) {
   };
 }
 
-/**
- * HOW MANY FRESH DIALS A REFUSED ONE IS WORTH, AND HOW FAR APART (card t20261024-185833-2804, reopened
- * 2026-10-25).
- *
- * THE TWO WINDOWS A REFUSAL CAN MEAN ARE NOT DISTINGUISHABLE, AND ONLY ONE OF THEM NEEDS A SENTENCE. The relay
- * refuses a dial with the same bytes on purpose - no prober may ask which half was wrong - so this page cannot
- * tell "the machine is between connections" (its socket has gone and its places have not, so a dial meets a
- * full count until it returns: that window closes on its own) from "a twin under another tag is holding the
- * place" (a page from before the tag, or another tab: that window never closes). IT DOES NOT HAVE TO TELL THEM
- * APART. The difference is TIME, and six
- * seconds of it settles the question empirically: an attempt admitted inside the window is the whole answer,
- * and a budget that runs out leaves the page exactly where it already was - at the honest sentence, said once.
- *
- * MEASURED 2026-10-18, ON THIS CARD, AND THE BOUND IS THAT MEASUREMENT: an earlier page retried a refused dial
- * every 30s FOREVER, said nothing, and left a person looking at a page that would never load. So the retry is
- * bounded in TWO numbers, every attempt is counted where a person can read it (`globalThis.__dial`), and the
- * end of the budget is the sentence rather than silence.
- *
- * TWO NUMBERS AND NOT THREE (2026-10-28, finding R8 of `docs/relay-review-2026-10-28.md`). There used to be a
- * third, `REDIAL_PATIENCE_MS`, spelled 1500 six lines below `REDIAL_FIRST_GAP_MS` and documented as "the same
- * 1.5s, hence six seconds" - so the code asserted a relationship it also duplicated, and the "six seconds" was
- * prose a reviewer had to re-add. It was separated when the last dial's patience was thought to be a different
- * question from the gap between dials; that paragraph is now the record that it is not. ONE NUMBER, and the
- * window it buys is DERIVED (`REDIAL_WINDOW_MS` below) rather than asserted.
- */
-export const REDIAL_ATTEMPTS = 3;
-/** The gap before the second attempt, doubling for each attempt after it - AND the last dial's patience. */
-export const REDIAL_FIRST_GAP_MS = 1500;
-
-/**
- * THE NEXT STEP AFTER `made` REDIALS, AS DATA - so the bound lives in one place rather than in a counter three
- * functions away, and so a test can ask it the question the page asks it.
- *
- * `waitMs` MEANS BOTH THINGS IT HAS TO MEAN: how long until the next decision, and - in the `dial: false` case -
- * how long the dial that has just gone out is given before the sentence. The end of the budget is reached by
- * COUNT and never by a clock, so no clock that jumps can make the retry endless, and `made` being anything but
- * a small integer (`NaN` included) is the end of it rather than a dial with a `NaN` wait.
- */
-export function redialStep(made) {
-  const attempt = Number(made) + 1;
-  if (!(attempt >= 1 && attempt <= REDIAL_ATTEMPTS)) {
-    return { dial: false, waitMs: REDIAL_FIRST_GAP_MS };
-  }
-  return {
-    dial: true,
-    waitMs: attempt === 1 ? 0 : REDIAL_FIRST_GAP_MS * Math.pow(2, attempt - 2),
-  };
-}
-
-/**
- * WHAT ONE WHOLE WINDOW COSTS A PERSON, DERIVED FROM `redialStep` AND NOT WRITTEN DOWN BESIDE IT (finding R8).
- *
- * It is the fold the window itself performs: every step's wait until the budget says `dial: false`, plus that
- * last wait, which is the time the final dial is given to be admitted. So the "six seconds" the doc block above
- * argues and `tests/client_redial_test.ts` pins are ONE number computed from the two the budget is made of,
- * and moving either moves this with it - the drift R8 was about is not available.
- */
-export const REDIAL_WINDOW_MS = (function () {
-  let spent = 0;
-  for (let made = 0; made <= REDIAL_ATTEMPTS; made += 1) {
-    const step = redialStep(made);
-    spent += step.waitMs;
-    if (!step.dial) return spent;
-  }
-  return spent;
-})();
-
-/**
- * THE BOUNDED REDIAL, AS A THING A TEST CAN DRIVE: the page's own acts are handed in, so what "three attempts,
- * then the sentence, once" MEANS is pinned by `tests/client_redial_test.ts` rather than by a browser - the
- * conclusion the two-bug hunt of 2026-10-18 reached about this page, and the reason `renewalGuard` and
- * `upNow` are shaped the way they are.
- *
- * FOUR ACTS AND NO FIFTH, each one a thing the page already does:
- *   up()        is the link up NOW - asked before every attempt and again before the sentence, so a page that
- *               joined while the budget ran is neither dialled at again nor told it was refused.
- *   dial(n)     one FRESH dial, `n` counted from 1: the caller drops the refused client and starts a new one.
- *   say()       THE SENTENCE. It is the last thing that happens here and nothing follows it.
- *   after(ms, f) a timer, injected because a test must not spend six seconds of wall clock on this.
- *
- * start() IS SAFE TO CALL TWICE and the second call does nothing: two chains would be two dials at once and,
- * worse, a second sentence.
- */
-export function boundedRedial(acts) {
-  let made = 0;
-  let over = false;
-  let began = false;
-
-  function step() {
-    if (over) return;
-    if (acts.up() === true) {
-      over = true;
-      return;
-    }
-    const next = redialStep(made);
-    if (!next.dial) {
-      over = true;
-      acts.say();
-      return;
-    }
-    made += 1;
-    acts.dial(made);
-    const then = redialStep(made);
-    acts.after(then.waitMs, step);
-  }
-
-  return {
-    attempts: REDIAL_ATTEMPTS,
-    /** How many fresh dials this window has spent. */
-    made: function () {
-      return made;
-    },
-    /** Whether this window is finished - by a join, or by the sentence. */
-    over: function () {
-      return over;
-    },
-    start: function () {
-      if (began) return;
-      began = true;
-      acts.after(0, step);
-    },
-  };
-}
-
 let client = null;
 
 // THE CREDENTIAL A RENEWAL HAS BEEN ASKED FOR IS THE GUARD'S (`renewalGuard` above), and this is the one
@@ -314,25 +190,15 @@ let saidWhy = false;
 // TDZ throw rather than a hoisted undefined.
 let grace = absentGrace();
 let graceTimer = null;
-// THE ABSENCE THE RESUME REDIAL ANSWERS (`resumeStep` below), and what the page saw while it ran. `hiddenAt`
-// is the moment the page was last seen hiding - null while it is not away - and `resumeSawClose` says whether
-// ANY status inside that window told the page the link had left `ready`. A close reaches this page only as a
-// STATUS (the peer's own `onLinkLost` the moment a close lands, or the ticker's read a second into being
-// visible), so that is where it is observed - never from a socket event this page does not have. Declared
-// here with the other module state the status handler writes: a `let` below its first use is a TDZ throw,
-// not a hoisted undefined.
-let hiddenAt = null;
-let resumeSawClose = false;
-// THE PHASE THE PEER LAST REPORTED, kept because `dialingNow` below needs it BESIDE the handshake clock: the
-// phase says a dial was being made, the clock says whether it still is (2026-10-28, card a642). Written by the
-// status handler and nowhere else - a second writer would be a second opinion about one fact.
+// THE PHASE THE PEER LAST REPORTED - and it is only for the PROBES now, never for a decision: what a decision
+// asks is `client.status()`, which is the peer's own live answer (see `dialingNow` below). Written by the
+// status handler and nowhere else.
 let linkPhase = "";
 /** AND THE LAST SENTENCE THE LINK SAID, kept with the phase for the absent window's timer (`heldStatus`). */
 let linkWhy = "";
-// THE PROBE'S COUNTS, cumulative across the re-entries that rewrite `globalThis.__dial` - the same reason
-// `redialsTried` below lives outside it.
+// THE PROBE'S COUNTS, cumulative across the re-entries that rewrite `globalThis.__dial`: a person reading the
+// live page must be able to count the questions and the misses whatever that object was rewritten to since.
 let resumeRedials = 0;
-let resumeHiddenFor = null;
 // HOW MANY TIMES THE PAGE ASKED THE LINK WHETHER IT IS A LINK, and what the answer was (card a642). Cumulative
 // for the same reason: a person reading the live page must be able to count the questions and the misses,
 // whatever `globalThis.__dial` was rewritten to since.
@@ -368,12 +234,12 @@ const hearing = [];
  * =========== AND IT IS THE ONLY ONE (2026-10-28, finding R6 of `docs/relay-review-2026-10-28.md`) ===========
  *
  * This expression was written five times under four names - `tunnelUp` here, `upNow` below, and twice inline
- * (inside `redialRefused`'s `up` act and inside `handshakeExpired`), with a fifth copy in `linkDead`'s own
- * prose. `upNow`'s comment claimed it had been "named once"; three other copies stayed, so the page had four
- * opinions about one question, and `tunnelUp`'s `held !== undefined` was an opinion the other three did not
- * have - exactly the drift a merge removes. THE PREDICATE IS THIS FUNCTION, it is `upNow`, it takes the link as
- * its argument so a test can hold it, and every caller in this file asks it: `send`, `redialRefused`,
- * `handshakeExpired`, `linkIsDead` and `resumeOnVisible`. Nothing else in this file may spell
+ * (inside a refused dial's budget and inside an expired handshake clock, both of which this card deletes), with a
+ * fifth copy in `linkDead`'s own prose. `upNow`'s comment claimed it had been "named once"; three other copies
+ * stayed, so the page had four opinions about one question, and `tunnelUp`'s `held !== undefined` was an opinion
+ * the other three did not have - exactly the drift a merge removes. THE PREDICATE IS THIS FUNCTION, it is
+ * `upNow`, it takes the link as its argument so a test can hold it, and every caller in this file asks it:
+ * `send`, `relinkNow`, `linkIsDead` and `resumeOnVisible`. Nothing else in this file may spell
  * `ready === true` again.
  *
  * ONE SPELLING IS NOT THIS PREDICATE AND IS NOT A DUPLICATE OF IT: `renewalGuard.due` and `absentStep` read the
@@ -464,7 +330,8 @@ export function renewing() {
  * written for a path that no longer exists, still being drawn over a path that decides something else.
  *
  * R10 - "the relay refused this page; reload to rejoin the session" had exactly two producers: `renew()`'s
- * "nothing to renew" answer below, and the page's OWN ten-second handshake clock (`handshakeExpired`). When
+ * "nothing to renew" answer below - which is ONE dial, and its conclusion is the relay's to give (this card
+ * deleted the page's own ten-second handshake clock; `docs/relay-design.md` §3). When
  * fc1d22e wrote it, a refused dial and an expired credential were the only two ways to arrive; the deadline
  * arrived later (2026-10-25) and reused the words rather than earning its own - so the commonest producer of
  * "the relay refused this page" was a timer, with the relay having refused nothing. The owner hit it twice in
@@ -478,20 +345,6 @@ export function renewing() {
  * So there are three sentences below and not one, each named for the machine that produces it, and none of
  * them says "the relay refused" unless the relay's own bytes said it.
  */
-/**
- * THE SENTENCE THE PAGE'S OWN CLOCK ENDS WITH, AND THE FACT IT NAMES (R10).
- *
- * `handshakeExpired` below is a deadline THIS PAGE sets, on a dial THIS PAGE made: it fires when
- * `HANDSHAKE_DEADLINE_MS` runs out and the link still has not reached `ready`, and nothing the relay said is
- * involved - the relay may have answered nothing at all. So the words name only what this page knows: the
- * connection it started did not finish, and a reload is the move that starts a fresh one.
- *
- * NO PRESS GOES WITH IT, and that is not an omission: the account page is where a DEVICE is repaired, and a
- * clock running out is not evidence about the device. Offering it here would be the same false accusation in
- * a different shape.
- */
-const HANDSHAKE_EXPIRED_SENTENCE = "this page did not finish connecting; reload to try again";
-
 /**
  * THE SENTENCE A DIAL ENDS WITH WHEN THE RELAY'S ANSWER WAS NOT READABLE AT ALL (R11).
  *
@@ -531,14 +384,14 @@ export async function renew() {
     //
     // THIS USED TO BE A FAILURE WITH A FLAG ON IT: `{ ok: false, why: NOT_ADMITTED_SENTENCE, nothingToRenew:
     // true }`. The flag existed so `renewalAnswer` could route the answer to a bounded retry instead of the
-    // sentence (`REDIAL_ATTEMPTS`, above) - a sentence that had to travel on an object meaning "refused" so the
+    // sentence it used to buy three dials for - a sentence that had to travel on an object meaning "refused" so
     // one caller that read the flag could tell the two apart. Nothing else could. R12's premise is what makes
     // that unreachable: the only caller reaches here from `renewal.due`, which REQUIRES `needsRenewal`, so this
     // branch fires only when the store moved under the page between the two tests - a race, not a state.
     //
     // SO THE ANSWER IS WHAT THE FACT IS: nothing needed renewing, the dial with what the store now holds is the
     // next move, and it is ONE dial. Its conclusion belongs to the ONE clock every dial this page makes already
-    // owes (`startRemote` arms `HANDSHAKE_DEADLINE_MS`, which fires `handshakeExpired` and its budget) - which
+    // owes (one dial, whose conclusion is the relay's word or the page's next look, never a clock) - which
     // is what makes the page's redial budget ONE budget rather than two places that may spend it.
     //
     // WHAT THIS COSTS, SAID AS A NUMBER: on the race above, the page now makes one fresh dial at once instead of
@@ -857,6 +710,30 @@ export const ABSENT_REREADS = 1;
 export const ABSENT_GAP_MS = 500;
 export const ABSENT_DEADLINE_MS = 8000;
 
+/**
+ * HOW OFTEN THE PAGE ASKS AGAIN ONCE IT HAS SAID "THERE IS NO MACHINE" — AND WHY IT ASKS AT ALL
+ * (card t20261029-022715-5649).
+ *
+ * "THE RELAY SAYS WHAT IT KNOWS, AND 4003 IS THE TRUTH ABOUT NOW" is not the same statement as "nothing will
+ * change". The fact it reports can only change ONE way: the machine attaches its socket again. Nothing tells a
+ * page that, because the page has no socket - the relay closed it with `NO_DEVICE_CLOSE` and
+ * `relay/peer.ts` stops the peer there on purpose (a page that dialled a machine nobody runs was the complaint
+ * that code answers). So the page is the only party that can find out, and the only way to find out is to ask.
+ *
+ * THIS WAS THE TERMINAL STATE THE OWNER HIT, and it is worth the sentence: measured on the real page against
+ * the production relay on 2026-10-29, the machine restarted six seconds after the tab came back, and forty
+ * seconds later the page still read "not connected" with the no-machine sentence and had not dialled once. The
+ * window had "spent" its one re-read before the machine was back, and `said` meant never again. Only a reload
+ * could ask again - which is the report, word for word.
+ *
+ * TEN SECONDS: the relay answers a dial in about two (`NO_DEVICE_CLOSE` is sent within two seconds of the
+ * accept), so this is five answers a minute against the relay's own `MAX_JOINS_PER_MINUTE` of 120, and it is
+ * slow enough that a phone whose machine is off is not holding its radio awake. Nothing is said on this
+ * cadence: the sentence went out once, and what a person sees is a page that is going to be there when the
+ * machine is.
+ */
+export const ABSENT_RETRY_MS = 10000;
+
 /** A window that has not started: no read made, no clock running, nothing said. */
 export function absentGrace() {
   return { rereads: 0, since: null, said: false };
@@ -889,13 +766,17 @@ export function heldStatus(phase, why) {
  * runs in a browser, so a decision left inside a status callback is a decision nothing can hold still, and
  * `tests/client_redirect_test.ts` drives all four answers with a clock of its own.
  *
- *   `nothing`  say nothing, draw nothing, navigate nowhere: the window is over and the sentence already said.
- *   `again`    the relay said "no machine" and the window still owes a read: dial once more.
- *   `wait`     a read is in flight and there is no answer yet: touch nothing (the deadline still ticks).
+ *   `nothing`  say nothing, draw nothing, navigate nowhere: the window is not open and there is nothing to ask.
+ *   `again`    the relay said "no machine" and the window owes a read: dial once more, after `gap`.
+ *   `wait`     a read is in flight, or the sentence is already said and the read after it is armed: touch nothing.
  *   `hold`     the relay is HOLDING this page's socket, so a device socket exists behind it: keep the window and
  *              do nothing at all - no read, no count, no sentence. See the note below; this is the row the absence
  *              below was being lost to.
- *   `say`      the window is spent: the sentence and the press, ONCE.
+ *   `say`      the sentence and the press, ONCE - and the window keeps asking after it, at `gap`.
+ *
+ * `gap` IS THE NEXT ASK'S OWN INTERVAL, handed to the caller with the act rather than looked up by it: the
+ * window is the thing that knows whether the sentence has been said, and the two cadences are different numbers
+ * (`ABSENT_GAP_MS` before the sentence, `ABSENT_RETRY_MS` after it).
  */
 export function absentStep(grace, status, now) {
   // THE MACHINE IS BACK, AND THAT IS THE ONLY THING THIS WINDOW RESETS ON: a frame crossed it, so the pair
@@ -922,7 +803,8 @@ export function absentStep(grace, status, now) {
   // the page does not tear down a socket the relay is holding for a machine that is on its way back - which is
   // the property this row was added for on 2026-10-25 (dev stack: a window that waited only for `ready` went on
   // reading and then SAID the sentence over a machine that was already back). What ends a held handshake is not
-  // this window's business: `handshakeStep`'s own clock does it, in the page's own words.
+  // this window's business: what ends a held handshake is the relay (a close with a code, or the device's hello)
+  // and the page's next look at it when it becomes visible - there is no page clock on it any more.
   if (status && status.phase === "handshaking") {
     return { grace: grace, act: "hold" };
   }
@@ -931,112 +813,26 @@ export function absentStep(grace, status, now) {
     // NOTHING IS RUNNING: only the relay's own answer starts a window. Every other status is this page dialling,
     // which is none of this decision's business.
     if (!absent) return { grace: grace, act: "nothing" };
-    return { grace: { rereads: 0, since: now, said: false }, act: "again" };
+    return { grace: { rereads: 0, since: now, said: false }, act: "again", gap: ABSENT_GAP_MS };
   }
-  // SAID ONCE, AND NEVER AGAIN: the page is staying with its sentence and its press, and a link that keeps
-  // reporting `stopped` behind it must not keep spending reads the window no longer has.
-  if (grace.said) return { grace: grace, act: "nothing" };
+  // SAID ONCE, AND THE ASKING GOES ON (card t20261029-022715-5649). This row used to be `nothing` - "the page
+  // is staying with its sentence, so a link that keeps reporting `stopped` must not keep spending reads" - and
+  // that `nothing` was THE TERMINAL STATE: a machine that came back was never found, because the one read the
+  // window owned had been spent before it did. What the sentence means is "there is no machine NOW"; it is not
+  // a promise about a minute's time, and `readAgain` keeps asking at `ABSENT_RETRY_MS` either way.
+  if (grace.said) return { grace: grace, act: "wait" };
   // THE COUNT IS THE PAGE'S OWN DIALS, so this only ASKS: `again` is answered by `readAgain`, which coalesces a
   // timer that is already pending and counts the read when it makes one - so a status that repeats asks again
   // and costs nothing, and a frozen answer can never be read as three.
   if (grace.rereads >= ABSENT_REREADS || now - grace.since >= ABSENT_DEADLINE_MS) {
-    return { grace: { rereads: grace.rereads, since: grace.since, said: true }, act: "say" };
+    return {
+      grace: { rereads: grace.rereads, since: grace.since, said: true },
+      act: "say",
+      gap: ABSENT_RETRY_MS,
+    };
   }
-  return { grace: grace, act: absent ? "again" : "wait" };
+  return { grace: grace, act: absent ? "again" : "wait", gap: ABSENT_GAP_MS };
 }
-
-/**
- * HOW LONG A DIAL IS GIVEN TO REACH `ready` BEFORE IT IS TREATED AS REFUSED (card t20261025-052106-b591).
- *
- * EVERY OTHER FAILURE HAS A PATH: a refused dial gets the bounded redial and then the sentence (2804), a
- * no-machine answer gets the grace window, the sentence and a press (934f). But a handshake that NEITHER
- * COMPLETES NOR FAILS had no clock at all - and it is a real state on this stack, not a theory: the relay
- * admits the page's socket BEFORE loomd's hello (the `handshaking` phase the no-machine lane measured),
- * and the relay is a Durable Object that can be evicted, restarted by a deploy, or slow to wake, any of
- * which leaves a handshake hanging rather than refused. The page waited for a `ready` that never came, the
- * row sat at `connecting…`, and only a reload recovered it (Xiaohu, 2026-10-25, from the phone).
- *
- * TEN SECONDS, AND WHY THAT NUMBER: longer than the six seconds the redial window spends (REDIAL_* above),
- * so a dial inside a window is concluded by the window's own patience long before this fires, and shorter
- * than a person's patience - about how long a row may say `connecting…` before the page owes either a
- * link or a sentence.
- *
- * THE CLOCK IS CANCELLED ON READY, ON CLOSE AND ON STOP - the three ways a dial ends that are not this
- * failure - and each arrives as a phase on a status: `ready` is the arrival, `waiting` is a close (the
- * peer's own backoff owns the retry, and the page arms again for the dial it makes next), `stopped` is a
- * stop. WHAT THE EXPIRY MEANS is `handshakeFireAct` below; the status cannot say, because it cannot see
- * `ready` any better than the clock could.
- */
-export const HANDSHAKE_DEADLINE_MS = 10000;
-
-/**
- * WHAT ONE STATUS TELLS THE HANDSHAKE DEADLINE, AS DATA - the shape `absentStep` above answers in, for the
- * same reason: this page only ever runs in a browser, so a decision left in a status callback is a decision
- * nothing can hold still.
- *
- *   "arm"     a dial is in flight (`dialing` or `handshaking`) and no clock is running: start one. THE
- *             STATUS ARMS, and not only `startRemote`, because a dial the page did not make is still a
- *             dial: the peer redials on its own after a close, and each of its dials is owed the same clock.
- *   "wait"    a clock is running and the dial has not run it out - or there is nothing in flight to time.
- *   "cancel"  the dial ended one of the three ways that are not this failure: give the clock back.
- *   "fire"    the clock ran out on a dial still in flight: the deadline has expired.
- */
-export function handshakeStep(since, status, now) {
-  const phase = status && typeof status.phase === "string" ? status.phase : "";
-  if (
-    phase === "ready" || phase === "waiting" || phase === "stopped" ||
-    phase === "offline"
-  ) {
-    return { since: null, act: since === null ? "wait" : "cancel" };
-  }
-  if (phase !== "dialing" && phase !== "handshaking") {
-    return { since: since, act: "wait" };
-  }
-  if (since === null) return { since: now, act: "arm" };
-  if (now - since >= HANDSHAKE_DEADLINE_MS) return { since: null, act: "fire" };
-  return { since: since, act: "wait" };
-}
-
-/**
- * WHAT AN EXPIRED DEADLINE MEANS, AS DATA - the two guards that keep a clock from refusing a dial that does
- * not deserve it, decided where a test can drive them.
- *
- *   ready  THE DIAL MADE IT while the clock ran out. A clock that refused one would close a working link and
- *          redial over a page that was up - the mutant `tests/client_handshake_deadline_test.ts` breaks
- *          this file with, and the reason the fire asks `ready` again instead of trusting the timer.
- *   said   THE PAGE HAS ALREADY SAID ITS PIECE: a sentence is on the screen and the client behind it was
- *          stopped when it was drawn (`stayActs`). A deadline that opened a second window behind a
- *          sentence would end in a second one.
- */
-export function handshakeFireAct(ready, said) {
-  if (ready) return "none";
-  if (said) return "none";
-  return "refused";
-}
-
-/**
- * HOW LONG A PAGE MAY TRUST THE SOCKET IT LEFT BEHIND WHEN IT COMES BACK (card t20261026-052016-e2b7).
- *
- * iOS SUSPENDS THE PAGE, and a suspended page's socket can die without a close event - no close frame, no
- * FIN - while the peer's own idle timeout needs the ticks a suspended page does not run. So the page that
- * comes back holds a transport that says `ready` and carries nothing, and it hangs on that belief; a page
- * that RELOADS joins at once, which is the proof the path beyond the socket is fine and the socket is the
- * thing that died. THE FIX IS DISTRUST: after a long absence the page closes the socket it left behind and
- * dials fresh - the same teardown and dial a refused dial's window uses, with the handshake deadline backing
- * the new dial. The cost when the socket was in fact alive is one fresh handshake; the cost of trusting a
- * zombie is a page that hangs on "connecting" until a person reloads it.
- *
- * WHAT CHANGED ON 2026-10-28 (cards t20261028-042133-a642 / c1de): the wall still decides WHEN the page
- * stops trusting what it holds, and it no longer decides WHAT IT DOES ABOUT IT. Past it, the page asks the
- * ONE question (`linkDead` below) and, if the link claims `ready` with nothing seen, it asks the LINK
- * (`probeStep`, one ping, `LINK_PING_MS`) instead of tearing a working socket down on a guess. The wall
- * itself is unchanged, and so is the reason for the number.
- *
- * TEN SECONDS, AND WHY THAT NUMBER: shorter is a tab switch, and a tab switch must not cost a dial. It is
- * also the wall the handshake deadline itself draws (`HANDSHAKE_DEADLINE_MS` above) - a dial that was in
- * flight when the page hid is THAT clock's to judge, not this one's.
- */
-export const RESUME_REDIAL_MS = 10000;
 
 /**
  * HOW LONG THE LINK HAS TO ANSWER ONE PING, ON RESUME AND AT A SEND'S FIRST TIMEOUT
@@ -1048,8 +844,8 @@ export const RESUME_REDIAL_MS = 10000;
  * page may also have to re-dial before it can ask, so the deadline has to cover a dial; and the whole point
  * is that it is SHORTER than the patience it replaces. The patience it replaces, in numbers:
  * `relay/protocol.ts` `HEARTBEAT_MS` is 30_000 and a link is declared dead after three missed ones
- * (`IDLE_TIMEOUT_MS` 90_000), and `RESUME_REDIAL_MS` above is how long a resumed page waited before it
- * distrusted a socket. Four seconds turns "unknown" into a fact well inside either. Asked by Xiaohu,
+ * (`IDLE_TIMEOUT_MS` 90_000), and a resumed page used to wait ten seconds before it distrusted a socket (that
+ * wait is gone: it distrusted nothing — it ASKS). Four seconds turns "unknown" into a fact well inside either. Asked by Xiaohu,
  * 2026-10-28: "15 秒超时？有没有更快的方法知道连接断了？" - and the answer is a question, not a timer.
  *
  * IT IS A DEADLINE AND NOT A HEARTBEAT. Nothing here runs on a schedule: a ping goes out when a question is
@@ -1122,40 +918,56 @@ export function probeStep(answered, askedAt, now) {
 }
 
 /**
- * WHAT COMING BACK VISIBLE MEANS, AS DATA - the shape `absentStep` and `handshakeStep` answer in, so the gate
- * is drivable without a browser (`tests/client_resume_redial_test.ts`).
+ * ================= WHO KNOWS WHAT ABOUT A LINK THAT IS NOT UP =================
  *
- *   hold    keep what the page came back to: the absence was too short to matter (a tab switch is not a
- *           suspension), or a dial is IN FLIGHT NOW and its own deadline judges it.
- *   redial  the ONE predicate says the link is dead - nothing handshaken and nothing dialling, or a `ready`
- *           the page watched die. Dial now.
- *   probe   a link that CLAIMS `ready` after a long absence with nothing seen. The page may not trust it and
- *           must not guess, so it asks: one ping, `LINK_PING_MS`, and `probeStep` is the answer. This is the
- *           second lever Xiaohu asked for (2026-10-28): a blind teardown costs a handshake even when the
- *           socket was alive, and a ping costs one message when it was not.
+ * (card t20261029-022715-5649; the table is `docs/relay-design.md` §3 and this is the same four lines in the
+ * code that obeys them.)
  *
- * THE CARD'S FOUR CASES ARE THIS FUNCTION'S FIRST FOUR TESTS, and `dialing` is the fifth argument that makes
- * them sayable - the distinction the old gate was missing:
- *   (a) hidden > 10s, a close seen, nothing dialling  -> redial
- *   (b) hidden > 10s, `up` false, nothing dialling    -> redial
- *   (c) hidden > 10s, a dial IS in flight             -> hold
- *   (d) hidden < 10s                                  -> hold
+ *   THERE IS NO MACHINE.                  The RELAY owns it: it closes the peer with `NO_DEVICE_CLOSE` (4003).
+ *                                         This page says those words ONCE and asks again (`ABSENT_RETRY_MS`).
+ *   THE MACHINE WAS THERE AND WENT AWAY.  The RELAY owns it: `DEVICE_GONE_CLOSE`, whose whole meaning is "the
+ *                                         device will be back" - and the peer redials at once on it.
+ *   THE MACHINE IS THERE AND THE JOIN
+ *   WAS NOT ANSWERED.                     The RELAY owns it, and only it: the join went out and nothing came
+ *                                         back. There is nothing here for a page to time out - it WAITS.
+ *   THIS SOCKET DIED.                     The BROWSER owns it: the socket's own `close` (with its code and
+ *                                         reason), and `visibilitychange` on the way back.
+ *
+ * WHAT FOLLOWS, AND IT IS THE WHOLE CARD: the page is never the party that decides a connection FAILED. It has
+ * two jobs, and both are acts rather than conclusions - dial when its socket closes, and look again when it
+ * becomes visible. Every clock that said otherwise (`HANDSHAKE_DEADLINE_MS` and the budget under it, and the
+ * `RESUME_REDIAL_MS` wall) is gone.
  */
-export function resumeStep(hiddenAt, sawClose, up, now, dialing) {
-  if (hiddenAt === null) return { act: "hold", hiddenFor: null };
-  const hiddenFor = now - hiddenAt;
-  if (hiddenFor <= RESUME_REDIAL_MS) return { act: "hold", hiddenFor };
-  // A DIAL IN FLIGHT NOW IS NOT A DEAD LINK - case (c), and the line the old gate did not have. Asked here
-  // as well as inside `linkDead` because it decides the ACT and not only the verdict: a dial under way is
-  // neither a reason to dial nor a reason to ask. It is a reason to wait, and its own deadline is what ends
-  // the wait (`handshakeStep`, which refuses a dial that never completes).
-  if (dialing === true) return { act: "hold", hiddenFor };
-  // THE ONE ANSWER, from the page's facts and the one piece of evidence the absence gave it.
-  if (linkDead({ up: up, dialing: false, gone: sawClose === true })) {
-    return { act: "redial", hiddenFor };
-  }
-  // IT SAYS `ready` AND THE PAGE MAY NOT TRUST IT. What is left is a QUESTION, not a guess.
-  return { act: "probe", hiddenFor };
+
+/**
+ * WHAT COMING BACK VISIBLE MEANS, AS DATA — AND THERE IS NO CLOCK IN IT
+ * (card t20261029-022715-5649; `docs/relay-design.md` §3, "ONE CLOCK, AND IT IS THE RELAY'S").
+ *
+ * THE PAGE USED TO MEASURE THE ABSENCE (`RESUME_REDIAL_MS`, ten seconds) and do nothing at all when it came
+ * back inside that. Two kinds of return fell through the hole it made, and both were measured on the real page
+ * against the production relay on 2026-10-29:
+ *
+ *   - a tab switch of a few seconds with the socket dying inside it. The relay says so - the close it sent was
+ *     `4002 "the device went away; dial again"` - and the page held, because the absence was short.
+ *   - a page that was NEVER SEEN VISIBLE (a tab loaded in the background): there is no hiding moment, so the
+ *     absence could not be measured at all and every return was a no-op.
+ *
+ * SO THERE IS NOTHING TO MEASURE, AND THE TWO FACTS ARE THE LINK'S, READ NOW: is a link handshaken
+ * (`upNow`), and is a dial in flight NOW (`dialingNow`, which asks the client rather than remembering a
+ * report). The three answers are the page's two jobs and one question:
+ *
+ *   hold    a dial is in flight NOW. Nothing is torn down; the dial is already the answer on its way.
+ *   redial  nothing handshaken and nothing dialling: the link is dead by the ONE predicate (`linkDead`).
+ *   probe   a link that CLAIMS `ready`. The page may not trust it and must not guess, so it ASKS: one ping,
+ *           `LINK_PING_MS` of patience, and the relay's own runtime is what answers it (card a642). An
+ *           unanswered ping is the socket's death established by asking instead of by a clock.
+ *
+ * THE CARD'S THREE CASES ARE THIS FUNCTION'S FIRST THREE TESTS in `tests/client_resume_redial_test.ts`.
+ */
+export function resumeStep(up, dialing) {
+  if (dialing === true) return { act: "hold" };
+  if (linkDead({ up: up, dialing: false, gone: false })) return { act: "redial" };
+  return { act: "probe" };
 }
 
 /**
@@ -1314,7 +1126,7 @@ export function relayWords(status) {
 }
 
 /**
- * WHETHER A CLOSE IS THE RELAY REFUSING THIS PAGE, AS DATA - `absentStep`'s and `handshakeStep`'s shape, for
+ * WHETHER A CLOSE IS THE RELAY REFUSING THIS PAGE, AS DATA - `absentStep`'s shape, for
  * the same reason: this page only ever runs in a browser, so a decision left inside a status callback is a
  * decision nothing can hold still.
  *
@@ -1507,37 +1319,15 @@ export function carryOutRefusal(plan, acts) {
  * one this page has already explained.
  */
 /**
- * THE ONE REDIAL WINDOW THIS PAGE MAY HAVE OPEN (card t20261024-185833-2804, reopened 2026-10-25).
- *
- * `liveRedial` is the window itself: at most one is open, a second `redialRefused` during one is ignored (`a
- * window is not restarted by the callbacks already inside it`), and a finished one is replaced by the next
- * refusal's. `redialsTried` is the PROBE'S history and it is here rather than only on `globalThis.__dial`
- * because that object is REWRITTEN by every `startRemote()` - the one place the history cannot live is inside
- * the thing each attempt replaces.
- */
-let liveRedial = null;
-const redialsTried = [];
-/**
  * HOW MANY TIMES THIS PAGE HAS LET GO OF A LINK AND DIALED ANOTHER - ONE number, whatever asked for it.
  *
- * The five triggers below each kept their own count (`redialsTried`, `grace.rereads`, `handshakesTimed`,
- * `resumeRedials`) and a person reading the live page had to add them up and know which window was which to
+ * The five triggers below each kept their own count (`grace.rereads`, `resumeRedials`, `resumeProbes`, the
+ * peer's own `failures`, the absent window's) and a person reading the live page had to add them up to
  * say how hard this page had tried. They still each keep theirs, because each answers a question about ITS OWN
  * window; this one answers the question a person actually asks ("how many times did it re-dial?") and it is
  * moved in `redialNow` and nowhere else.
  */
 let relinks = 0;
-
-/** Every attempt, where a person on the live page can read it: attempt number, how many there are, and when. */
-function probeRedial(field) {
-  try {
-    globalThis.__dial.redial = field;
-    globalThis.__dial.redials = redialsTried.slice();
-    globalThis.__dial.relinks = relinks;
-  } catch {
-    /* probe only: a page with no `__dial` is a page with no probe, not a page that must fail */
-  }
-}
 
 /**
  * THE REFUSED CLIENT IS LET GO BEFORE ANOTHER DIALS, and it is not tidiness: where it still has a socket, that
@@ -1558,7 +1348,7 @@ function dropRefusedClient() {
  * (2026-10-28, finding R5 of `docs/relay-review-2026-10-28.md`.)
  *
  * THE FACT THAT HAD FIVE WRITERS: "this page has no usable link; put one back". Four places performed it -
- * `redialRefused`'s own dial, `readAgain`'s tail, `repairTheLink`, and the renewal's "again" arm - in three
+ * a refused dial's own budget, `readAgain`'s tail, `repairTheLink`, and the renewal's "again" arm - in three
  * different spellings of the same two lines, and ONE of them (`readAgain`) did not stop the client the other
  * three stopped. A reader tracing one close had to hold five counters to know what would happen next, which is
  * the cost the review named: not size, but one fact with several writers.
@@ -1580,83 +1370,6 @@ function redialNow() {
 }
 
 /**
- * IS A BOUNDED WINDOW ALREADY SPENDING DIALS? One question, asked in three places, spelled identically three
- * times before this. A second teardown racing a window's attempts would only spend the joins the relay counts.
- */
-function redialRunning() {
-  return liveRedial !== null && liveRedial.over() === false;
-}
-
-/**
- * SPEND THE BUDGET ON FRESH DIALS, THEN SAY THE SENTENCE ONCE (card t20261024-185833-2804, reopened 2026-10-25).
- *
- * ONE CALLER, AND THAT IS THE POINT (2026-10-28, finding R12): this window belongs to `handshakeExpired` - a
- * dial this page made that neither completed nor failed - and to nothing else. The renewal's "nothing to renew"
- * answer used to be the second caller, spending six seconds on a race whose conclusion this page's one clock
- * already owns; it now dials once and owes the same clock as every other dial.
- *
- * `answered` is handed back to `answerRefusal` when the attempts run out, so the words a person reads are the
- * ones fc1d22e wrote, unchanged, produced in one place. NOTHING HERE NAVIGATES: the acts are a dial, a probe,
- * and the sentence `answerRefusal` already stands for (`say` then `stop`, no `leave`), so a second navigation
- * is not something this path can produce.
- */
-function redialRefused(answered) {
-  if (redialRunning()) return;
-  let last = null;
-  liveRedial = boundedRedial({
-    // ASKED, NOT SPELLED AGAIN (finding R6): this was one of the four copies of the predicate, and the page
-    // that joined on an earlier attempt still is not dialled at again.
-    up: function () {
-      return upNow(client);
-    },
-    dial: function (attempt) {
-      // THE ACT, ASKED FOR - not spelled again. This was the second of the three copies of it.
-      redialNow();
-      const at = Date.now();
-      last = { attempt: attempt, of: REDIAL_ATTEMPTS, at: at };
-      redialsTried.push({ attempt: attempt, at: at });
-      probeRedial(last);
-    },
-    say: function () {
-      const lastAt = last === null ? Date.now() : last.at;
-      probeRedial({
-        attempt: last === null ? REDIAL_ATTEMPTS : last.attempt,
-        of: REDIAL_ATTEMPTS,
-        at: lastAt,
-        gaveUp: true,
-        gaveUpAt: Date.now(),
-      });
-      answerRefusal(answered);
-    },
-    after: function (ms, fn) {
-      setTimeout(fn, ms);
-    },
-  });
-  liveRedial.start();
-}
-
-/**
- * IS A DIAL IN FLIGHT *NOW* - the distinction the old resume gate did not draw (card t20261028-042133-a642).
- *
- * THE LAST PHASE THE PAGE HEARD IS A FACT ABOUT THE PAST. The peer reports `dialing` when it starts one, and a
- * page that is SUSPENDED hears nothing for as long as the phone is locked - so a dial begun before the lock
- * was still "in flight" hours later, and the gate believed it. What makes a dial in flight NOW is that its own
- * clock is still running: `armHandshake` starts one at every dial this page makes, `handshakeStep` at every
- * dial the peer makes, and `HANDSHAKE_DEADLINE_MS` is when that dial stops being a dial (it is refused and
- * re-dialled - `handshakeExpired`). A deadline that ran out while the page was suspended is a dial that DIED
- * while the page was gone, which is the whole of Xiaohu's report.
- *
- * A PHASE WITH NO CLOCK AT ALL is still a dial being made - a client built before this clock existed, or one
- * whose arm was already given back. Treating it as dead would tear down a dial that may still join, and the
- * worst the other way costs is one wait.
- */
-function dialingNow(now) {
-  if (linkPhase !== "dialing" && linkPhase !== "handshaking") return false;
-  if (handshakeSince === null) return true;
-  return now - handshakeSince < HANDSHAKE_DEADLINE_MS;
-}
-
-/**
  * THE ONE PREDICATE, ASKED FROM THE PAGE'S OWN FACTS - and the seam the send path reaches
  * (card t20261028-032448-c1de, `client/conversation.js` `armSendTimeout`).
  *
@@ -1666,7 +1379,7 @@ function dialingNow(now) {
  * handshaken, whether a dial is in flight NOW - is this page's to know, so it is read here and nowhere else.
  */
 export function linkIsDead(gone) {
-  return linkDead({ up: upNow(client), dialing: dialingNow(Date.now()), gone: gone === true });
+  return linkDead({ up: upNow(client), dialing: dialingNow(), gone: gone === true });
 }
 
 /**
@@ -1679,7 +1392,6 @@ function probeProbe() {
     const held = globalThis.__dial;
     if (held === undefined || held === null) return;
     held.resume = {
-      hiddenFor: resumeHiddenFor,
       redialed: resumeRedials,
       probed: resumeProbes,
       missed: resumeProbeSaid,
@@ -1764,13 +1476,32 @@ function repairTheLink() {
 }
 
 /**
+ * IS A DIAL IN FLIGHT *NOW* - ASKED OF THE CLIENT, BECAUSE THE CLIENT IS THE ONLY THING THAT KNOWS
+ * (card t20261029-022715-5649).
+ *
+ * The page used to keep a copy of the peer's last reported phase and date it with a clock of its own
+ * (a `since` field against a ten-second deadline), because a suspended page hears nothing while the phone
+ * is locked - so a dial begun before the lock still looked like a dial in flight hours later. Both halves are
+ * gone: `client.status()` is the peer's own answer, computed from its LIVE reconnect state, so a `dialing`
+ * phase that has outlived its dial cannot exist. No client is no dial. `linkPhase` is the probes' record and
+ * decides nothing.
+ */
+function dialingNow() {
+  if (client === null || typeof client.status !== "function") return false;
+  const said = client.status();
+  const phase = said !== null && typeof said === "object" ? said.phase : "";
+  return phase === "dialing" || phase === "handshaking";
+}
+
+/**
  * THE REPAIR, AS THE PLATFORM SEAM (`client/conversation.js` calls this and nothing else about the link).
- * False when there is nothing for it to do because a bounded redial window is already spending its dials -
- * those attempts ARE the fresh dial, under the same tag, and a second teardown racing them would only spend
- * the joins the relay counts.
+ *
+ * IT ANSWERS TRUE ALWAYS NOW. It used to return false while a bounded redial window was spending its dials,
+ * because a second teardown racing those attempts would only spend the joins the relay counts - and that window
+ * went with the page's deadline (card t20261029-022715-5649). What is left is ONE act, `repairTheLink`, and no
+ * second owner of "who dials next".
  */
 export function relinkNow() {
-  if (redialRunning()) return false;
   repairTheLink();
   return true;
 }
@@ -1782,25 +1513,18 @@ export function relinkNow() {
  * `resumeStep` above is the whole decision; this is where its three acts are carried out, and all three are
  * the page's own hands:
  *
- *   hold    nothing at all. A glance, or a dial that is in flight NOW.
+ *   hold    nothing at all. A dial is in flight NOW.
  *   redial  the repair above, at once: the link is dead by the ONE predicate.
  *   probe   ONE ping, and then the repair above only if nothing answers within `LINK_PING_MS`. This is the
  *           form card a642's second half asks for: the page does not guess about a link that claims `ready`,
  *           it asks - and a link that WAS alive is kept, at the cost of one message instead of a handshake.
  *
- * `now` IS A PARAMETER AND NOT `Date.now()` for the reason `absentStep` and `handshakeStep` are functions: the
- * gate must be drivable with a clock the test moves. The listener below is the only caller that hands it a
- * real one.
+ * IT TAKES NO CLOCK, and that is the card (t20261029-022715-5649): every instant this decision needs is the
+ * one the browser just reported, and every fact it reads is the link's state NOW.
  */
-export function resumeOnVisible(now) {
-  const at = hiddenAt;
-  hiddenAt = null;
-  const step = resumeStep(at, resumeSawClose, upNow(client), now, dialingNow(now));
+export function resumeOnVisible() {
+  const step = resumeStep(upNow(client), dialingNow());
   if (step.act === "hold") return step;
-  resumeHiddenFor = step.hiddenFor;
-  // A REDIAL WINDOW STILL OPEN WINS, and that is not an interlock for its own sake: its attempts ARE the
-  // fresh dial this would make, under the same tag.
-  if (redialRunning()) return step;
   if (step.act === "probe") {
     probeLink(function (alive) {
       // THE LINK ANSWERED: it is a link, and the page keeps exactly what it came back to. Nothing is said,
@@ -1817,18 +1541,18 @@ export function resumeOnVisible(now) {
 }
 
 /**
- * THE LISTENER, AND WHY IT IS WIRING RATHER THAN A DECISION: `visibilitychange` fires twice that matter
- * here. The page hid - the absence begins, and whatever the page saw inside it is evidence for the gate, so
- * the saw-close mark is cleared here where the window opens. The page is visible again - the absence ends,
- * and what is left of it is `resumeOnVisible`'s to judge.
+ * THE LISTENER, AND WHY IT IS WIRING RATHER THAN A DECISION: `visibilitychange` is the one EVENT that says a
+ * person has this page on his screen again, and it is delivered to a tab whose timers were throttled or not
+ * running at all - which is exactly the tab this card is about.
+ *
+ * WHAT IT READS IS NOTHING. Not how long the page was away, not what happened inside the absence: the hiding
+ * half is nothing but "this is not a return", and the return is `resumeOnVisible`'s to answer from the link as
+ * it is NOW. A CLOCK IS NOT USED INSTEAD, and could not be: a timer can only say that time passed, which is
+ * not evidence about a socket, and the event is the platform telling us the one thing that changed.
  */
 function onVisibility() {
-  if (document.visibilityState === "hidden") {
-    hiddenAt = Date.now();
-    resumeSawClose = false;
-    return;
-  }
-  resumeOnVisible(Date.now());
+  if (document.visibilityState === "hidden") return;
+  resumeOnVisible();
 }
 
 // THE RELAY CLIENT'S BUILD ONLY: the local client (`platform.js`) never imports this file, and a test
@@ -1842,81 +1566,6 @@ function answerRefusal(failure) {
     refusalAct(failure, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
     stayActs(),
   );
-}
-
-// THE HANDSHAKE DEADLINE'S OWN STATE, and the probe's counters beside it. `handshakeSince` is the clock
-// the status handler reads and writes through `handshakeStep`; the counters are CUMULATIVE and live here
-// rather than only on `globalThis.__dial` because that object is REWRITTEN by every `startRemote()` -
-// the same reason `redialsTried` above lives outside it.
-let handshakeTimer = null;
-let handshakeSince = null;
-let handshakesTimed = 0;
-let handshakesExpired = 0;
-let handshakesExpiredAt = 0;
-
-/** The deadline, where a person on the live page can read it: how many clocks started, how many ran out. */
-function probeHandshake() {
-  try {
-    globalThis.__dial.deadline = {
-      started: handshakesTimed,
-      expired: handshakesExpired,
-      expiredAt: handshakesExpiredAt,
-      since: handshakeSince,
-    };
-  } catch {
-    /* probe only: a page with no `__dial` is a page with no probe, not a page that must fail */
-  }
-}
-
-/**
- * ONE CLOCK, FOR THE DIAL NOW IN FLIGHT. A second arm replaces the first - the redial window's dials chain
- * arms, and a timer left pending behind a newer one would fire on a dial that is no longer the current one.
- */
-function armHandshake() {
-  if (handshakeTimer !== null) clearTimeout(handshakeTimer);
-  handshakeSince = Date.now();
-  handshakesTimed += 1;
-  // A REAL TIMER, and not a field the status poll reads late: the ticker that delivers statuses dies with
-  // the client it ticks (`tick` below), and a deadline that depended on it could hang with the handshake
-  // it was timing.
-  handshakeTimer = setTimeout(handshakeExpired, HANDSHAKE_DEADLINE_MS);
-  probeHandshake();
-}
-
-/** THE CLOCK IS GIVEN BACK - on ready, on close, on stop - and the timer with it, so nothing fires later. */
-function cancelHandshake() {
-  if (handshakeTimer !== null) clearTimeout(handshakeTimer);
-  handshakeTimer = null;
-  handshakeSince = null;
-  probeHandshake();
-}
-
-/**
- * THE DEADLINE RAN OUT ON A DIAL THAT NEVER REACHED `ready`: treat it as refused (card t20261025-052106-b591).
- *
- * The clock is spent FIRST, so whichever of the two paths got here (this timer, or the status handler reading
- * the same fact a second later) leaves nothing pending behind a dial that is no longer the current one. Then
- * the fire decision's two guards, and then THE EXISTING RETRY PATH: the hung socket is closed - the same act
- * the redial window's own dial does - and `redialRefused` runs, three fresh dials and then the sentence ONCE.
- * NOTHING HERE SAYS ANYTHING ITSELF: a sentence without the redial having run is the mutant this order exists
- * to refuse.
- *
- * THE WORDS ARE ITS OWN (card t20261028-195314-6256, finding R10). This path used to hand `redialRefused` the
- * refused-dial sentence, "the relay refused this page" - over a dial the RELAY never answered, and over the
- * commonest way a person ever met that sentence. `HANDSHAKE_EXPIRED_SENTENCE` is what a clock running out has
- * to say: the page started a connection, the connection did not finish, and a reload starts another.
- */
-function handshakeExpired() {
-  cancelHandshake();
-  if (handshakeFireAct(upNow(client), saidWhy) === "none") return;
-  handshakesExpired += 1;
-  handshakesExpiredAt = Date.now();
-  probeHandshake();
-  // NO PRE-DROP (finding R5). This used to stop the client and then ask for the redial - and `redialRefused`
-  // returns at once while a bounded window is already spending its dials, so the page could close the last link
-  // it had and then decline to replace it. The window's own first act is `redialNow`, which drops and dials
-  // together: there is one place that does both, and it is not here.
-  redialRefused({ ok: false, why: HANDSHAKE_EXPIRED_SENTENCE });
 }
 
 /**
@@ -1951,12 +1600,18 @@ function stayActs() {
  * `PEER_TAG_PREFIX`, 2026-10-24): a window cannot fill the device with its own twins.
  *
  * THE TIMER ASKS THE WINDOW FIRST, WITH NO STATUS AT ALL, and that is what keeps the whole thing bounded: a client
- * torn down mid-read, or a dial that could not be made at all, leaves no status to be read, and the deadline is
- * then the only thing left to close the window on. A read also never outlives its question - a window that closed
- * while this timer slept (the machine came back, or the sentence is already said) dials nothing.
+ * torn down mid-read, or a dial that could not be made at all, leaves no status to be read, and the timer is then
+ * the only thing left to close the window on. A read also never outlives its question - a window that closed
+ * while this timer slept (the machine came back) dials nothing.
+ *
+ * AND IT ARMS THE NEXT ASK ITSELF (card t20261029-022715-5649). The window is allowed to be OPEN and the page told
+ * "no machine" for as long as the machine is away, so the cadence cannot depend on a status arriving: a read that
+ * could not be made at all leaves no status either. `gap` is which cadence decided this read - `ABSENT_GAP_MS`
+ * before the sentence, `ABSENT_RETRY_MS` after it - and the one it arms is the one the window says now.
  */
-function readAgain() {
+function readAgain(gap) {
   if (graceTimer !== null) return;
+  const after = typeof gap === "number" && gap > 0 ? gap : ABSENT_GAP_MS;
   graceTimer = setTimeout(function () {
     graceTimer = null;
     // WHAT THE LINK IS DOING NOW, rather than "no status at all": a socket the relay is still holding a gap later
@@ -1964,20 +1619,26 @@ function readAgain() {
     // `hold` carry the argument and the measurement).
     const step = absentStep(grace, heldStatus(linkPhase, linkWhy), Date.now());
     grace = step.grace;
-    if (step.act === "say") {
-      sayAbsent(heldStatus(linkPhase, linkWhy));
+    if (step.act === "nothing") return;
+    if (step.act === "hold") {
+      readAgain(ABSENT_GAP_MS);
       return;
     }
-    if (step.act === "nothing" || step.act === "hold") return;
-    // THIS IS THE READ, SO THIS IS WHERE IT IS COUNTED. A status callback cannot count one: the page's own ticker
-    // reports the same frozen answer every second, which read as three reads in two seconds on the dev stack and
-    // spent the window before its first re-dial.
-    grace = { rereads: grace.rereads + 1, since: grace.since, said: false };
+    if (step.act === "say") {
+      // THE SENTENCE, ONCE - and it arms the slower cadence below on its way out.
+      sayAbsent(heldStatus(linkPhase, linkWhy));
+    } else {
+      // THIS IS THE READ, SO THIS IS WHERE IT IS COUNTED. A status callback cannot count one: the page's own
+      // ticker reports the same frozen answer every second, which read as three reads in two seconds on the dev
+      // stack and spent the window before its first re-dial.
+      grace = { rereads: grace.rereads + 1, since: grace.since, said: grace.said };
+    }
     // THE ACT, ASKED FOR - the third of the three copies, and the one that had drifted: it stopped the client
     // and then asked `grace.said` AFTER the fresh `grace` above had already been set to `said: false`, so the
     // guard below could never fire and the page stopped a link that it then declined to replace.
     redialNow();
-  }, ABSENT_GAP_MS);
+    readAgain(grace.said ? ABSENT_RETRY_MS : ABSENT_GAP_MS);
+  }, after);
 }
 
 /** A CLOSE THIS PAGE CAN NAME: the relay's own sentence and the one press (`closeAct` above). */
@@ -1988,12 +1649,21 @@ function sayClosed(status) {
   );
 }
 
-/** THE WINDOW IS SPENT: the relay's own sentence, the reason word, and the one press (`absentAct` above). */
+/**
+ * THE SENTENCE THE RELAY'S OWN ANSWER EARNS: its words, the reason word, and the one press (`absentAct` above).
+ *
+ * IT IS NOT THE END OF THE ASKING (card t20261029-022715-5649): saying it once is what a person is owed, and
+ * `readAgain` is armed from here at `ABSENT_RETRY_MS` so the page is still asking when the machine comes back.
+ * The two are one act with one sentence between them, which is why they are written here and not by the two
+ * callers.
+ */
 function sayAbsent(status) {
-  return carryOutRefusal(
+  const plan = carryOutRefusal(
     absentAct(status, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
     stayActs(),
   );
+  readAgain(ABSENT_RETRY_MS);
+  return plan;
 }
 
 /** NO LEASE AND NO TICKET: the sentence, the reason word and the press, and the page stays (`noCredentialAct`). */
@@ -2026,7 +1696,6 @@ export function startRemote() {
       // THE ONE COUNT (finding R5): every re-dial this page has made, whatever asked for it.
       relinks: relinks,
       resume: {
-        hiddenFor: resumeHiddenFor,
         redialed: resumeRedials,
         probed: resumeProbes,
         missed: resumeProbeSaid,
@@ -2096,16 +1765,6 @@ export function startRemote() {
         // the same fact a second later, not a new one.
         linkWhy = status && typeof status.why === "string" ? status.why : linkWhy;
 
-        // A CLOSE DURING AN ABSENCE IS SEEN HERE OR NOWHERE (`resumeStep` above): the page is hidden, so
-        // no ticker runs, and the one event a close produces is the status this callback is - the peer's own
-        // `onLinkLost` the moment the close lands, or the ticker's read a second into being visible. Any
-        // phase that is not `ready` is evidence the link left the page's hands, and the resume redial
-        // stands down for whichever machinery already owns it (the peer's reconnect, the absent window, or
-        // the handshake deadline).
-        if (hiddenAt !== null && status !== null && status.phase !== "ready") {
-          resumeSawClose = true;
-        }
-
         // KEPT FOR A NAMED CRITERION (2026-10-18): "a handshake the relay refuses because the lease is past
         // its time makes the page renew itself once and come back". It is the operands of the gate below,
         // written where a person can read them from the live page (the tree does this with __peer and __sr).
@@ -2129,22 +1788,26 @@ export function startRemote() {
         // and NONE of them navigates.
         const step = absentStep(grace, status, Date.now());
         grace = step.grace;
-        if (step.act === "again") readAgain();
+        if (step.act === "again") readAgain(step.gap);
         else if (step.act === "say") sayAbsent(status);
-        // ============ A HANDSHAKE THAT NEITHER COMPLETES NOR FAILS GETS A CLOCK ============
+        // ============ AND NO SECOND CLOCK WATCHES THIS STREAM (card t20261029-022715-5649) ============
         //
-        // Asked on EVERY status, beside `absentStep`, because two clocks watch one stream for two
-        // failures: the grace window believes an ANSWER (there is no machine), this one believes the ABSENCE
-        // of one - a dial in flight that never arrives and never refuses. `handshakeStep` is the whole
-        // decision; this is where its four acts are carried out, and none of them navigates.
-        const clock = handshakeStep(handshakeSince, status, Date.now());
-        handshakeSince = clock.since;
-        if (clock.act === "arm") armHandshake();
-        else if (clock.act === "cancel") cancelHandshake();
-        else if (clock.act === "fire") handshakeExpired();
+        // There used to be one here beside `absentStep`: a ten-second deadline that concluded a dial in
+        // flight had failed and spent a three-dial budget on it, ending in a sentence that told the person to
+        // reload ("this page did not finish connecting; reload to try again"). Two clocks watched one stream,
+        // and the four facts of `docs/relay-design.md` §3 say only ONE of them was ever right: a page cannot
+        // know whether a dial failed - the relay knows, and it says so by closing the socket with a code, or by
+        // not answering the join at all, which is its fact to report. So the page's job is the two it has left:
+        // dial when the socket closes, and look again when it becomes visible.
         if (status && status.phase === "ready") {
+          // AND A PAGE THAT IS CONNECTED AGAIN IS NOT STILL SAYING WHY IT WAS NOT (card t20261029-022715-5649).
+          // `clear` is the one thing the panel needs to know that the OK is not merely "a join": this page HAD
+          // said a sentence, and a sentence about the relay's answer is a statement about NOW. Without it, the
+          // page that recovered by itself - which is what this card is for - goes on telling a person there is
+          // no machine while the rows are drawn and the tunnel is answering.
+          const wasSaid = saidWhy;
           saidWhy = false;
-          announce({ ok: true });
+          announce(wasSaid ? { ok: true, clear: true } : { ok: true });
         } else if (leavingFor(status) === NO_MACHINE) {
           // ================= THE CREDENTIAL WAS ACCEPTED AND THERE IS NO MACHINE (Xiaohu's third case) =================
           //
@@ -2155,7 +1818,8 @@ export function startRemote() {
           // machine that was never there.
           //
           // AND THIS BRANCH SAYS NOTHING AND GOES NOWHERE. It is a READ, not a conclusion: `absentStep` above has
-          // just decided whether it spends one of the window's three, and the sentence belongs to the LAST one.
+          // just decided whether the window owes its one re-read yet, and the sentence belongs to the read that
+          // comes back with the same answer.
           // A machine that comes back inside the window produces no sentence, no control and no navigation,
           // because there was no event to report - which is Xiaohu's 2:25, and the whole of this card.
           //
@@ -2238,10 +1902,6 @@ export function startRemote() {
       globalThis.__dial.connected = true;
     } catch { /* probe only */ }
     client.connect();
-    // THE DIAL'S OWN CLOCK, ARMED AT THE DIAL rather than at the first status a second later: every
-    // dial this page makes is owed the deadline, and this is where a dial begins. (`handshakeStep`
-    // arms the peer's own dials, which never pass through here.)
-    armHandshake();
     if (!tickerOn) {
       tickerOn = true;
       setTimeout(tick, TICK_MS);

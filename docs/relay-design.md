@@ -127,9 +127,8 @@ One tape per device object, frames tagged by peer.
 
 **The machine speaks first.** A browser's socket is accepted and then waits: the relay introduces it
 to the machine, the machine sends a hello for that peer, and only then does the page have a session.
-That is why a browser that receives nothing is not necessarily broken — it is waiting. The page's own
-clock (`HANDSHAKE_DEADLINE_MS`, 10 s) is what decides the wait has failed, and what it says about that
-is the page's business, not the relay's.
+That is why a browser that receives nothing is not necessarily broken — it is waiting, and the wait is
+the RELAY's to end (see "one clock" below): the page has no clock of its own on it any more.
 
 **Close codes are the relay's vocabulary, and they mean things:**
 
@@ -155,7 +154,12 @@ that decides whether a page is connected now has ONE owner, and it is never the 
 
 So the page has two jobs and no deadline: redial when its socket closes, look again when it becomes
 visible. A page told the device is GONE waits (the relay holds it); a page with no device at all says so
-and offers a retry; neither is a state it can get stuck in.
+AND KEEPS ASKING — the relay's answer is a fact about now, and the only way it can change is the machine
+attaching its socket again, which nobody can tell a page with no socket. The asking is a cadence
+(`ABSENT_RETRY_MS`, 10 s: one dial, refused in about two) and never a give-up; neither state is one a
+page can get stuck in. Measured 2026-10-29 on this stack: with the sentence as the end of the asking, a
+machine restarted six seconds after a hidden tab came back was never found — forty seconds of "not
+connected" and not one dial, which is the reported bug and why a refresh was the only cure.
 
 ## 4. Who decides "alive", and from what evidence
 

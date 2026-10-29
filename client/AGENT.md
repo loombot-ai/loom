@@ -84,27 +84,34 @@ it had been told; it was wrong to treat one report as a fact.
   spent: it reloads the same page to take a single-use ticket out of the address bar, goes nowhere, and must stay.
 - **ONE PREDICATE ANSWERS "IS THERE A LINK?" AND NOTHING ELSE SPELLS IT** (2026-10-28, finding R6 of
   `docs/relay-review-2026-10-28.md`). `upNow(held)` - `held !== null && held !== undefined && held.ready ===
-  true` - is the only place in `platform.relay.js` that may read `ready`; `send`, `redialRefused`,
-  `handshakeExpired`, `linkIsDead` and `resumeOnVisible` all ask it. It used to be four spellings under two
+  true` - is the only place in `platform.relay.js` that may read `ready`; `send`, `linkIsDead` and
+  `resumeOnVisible` all ask it (five callers until 2026-10-29, when the two that asked it about a dial the
+  page had already given up on went with that clock). It used to be four spellings under two
   names (`tunnelUp`, `upNow`, and an inline copy in each of two functions), and `tunnelUp`'s
   `held !== undefined` was a case the other three did not answer. **NO UNIT TEST IN THIS TREE SEES A FIFTH
   SPELLING** - it is behaviourally identical until the day it is not - which is why
   `tests/client_one_rule_test.ts` reads the source instead of running it. Add a caller, ask the predicate.
 - **ONE ACT PUTS A LINK BACK, AND ONE COUNTER COUNTS IT** (2026-10-28, finding R5). `redialNow()` is the only
   place that stops a client and dials a new one; `dropRefusedClient()` is the only place that writes
-  `client = null`; `redialRunning()` is the only spelling of "a bounded window is already spending dials"; and
-  `relinks` (on `globalThis.__dial`) is the one number for how many times this page has re-dialled. FOUR places
-  used to do it in three spellings, and two had each drifted a different way: `readAgain` stopped the client
-  and then re-asked a guard it had just cleared, and the renewal's arm dropped the reference **without**
-  stopping the peer, leaving a socket nothing would close. WHAT STAYS SEPARATE IS THE TRIGGER, because
-  `absentStep`, `handshakeStep`, `resumeStep` and `boundedRedial` answer four genuinely different questions -
-  merging THEM would change when a link is given up on, which is a behaviour change and not a unification.
-- **THE REDIAL BUDGET HAS ONE HOME** (`REDIAL_ATTEMPTS`, `REDIAL_FIRST_GAP_MS`). `REDIAL_WINDOW_MS` is FOLDED
-  from `redialStep`, so the six seconds is derived and a second constant cannot drift beside it
-  (`REDIAL_PATIENCE_MS` did, at 1500 next to a 1500). `boundedRedial` has exactly one caller now -
-  `handshakeExpired`, for a dial that neither completed nor failed. A dial the page makes for any other reason
-  owes that clock (`startRemote` arms `HANDSHAKE_DEADLINE_MS`) and not a private window of its own; that is what
-  removed `renew()`'s `nothingToRenew` route to it.
+  `client = null`; and `relinks` (on `globalThis.__dial`) is the one number for how many times this page has
+  re-dialled. FOUR places used to do it in three spellings, and two had each drifted a different way: `readAgain`
+  stopped the client and then re-asked a guard it had just cleared, and the renewal's arm dropped the reference
+  **without** stopping the peer, leaving a socket nothing would close. WHAT STAYS SEPARATE IS THE TRIGGER, because
+  `absentStep` and `resumeStep` answer genuinely different questions - one is "what did the relay answer", the
+  other "what does the link look like now" - and merging THEM would change when a page says something.
+- **ONE CLOCK, AND IT IS THE RELAY'S** (2026-10-29, card t20261029-022715-5649). The page had a ten-second
+  handshake deadline of its own (`HANDSHAKE_DEADLINE_MS`), a three-dial budget under it and a sentence that ended
+  in "reload to try again", and a resume gate that measured the absence (`RESUME_REDIAL_MS`) and did nothing at
+  all when it was shorter than ten seconds. BOTH ARE GONE, with `handshakeStep`, `handshakeExpired`,
+  `handshakeFireAct`, `boundedRedial`, `redialStep`, `redialRefused` and `redialRunning`. What is left is the
+  two jobs `docs/relay-design.md` section 3 gives the page: dial when the socket closes, and look again when it
+  becomes visible (`resumeStep(up, dialing)` - two facts, no clock, and `dialing` asked of the CLIENT by
+  `dialingNow` so a stale phase cannot be remembered into it). The four facts about WHY a link is not up belong to
+  the relay: no device is `NO_DEVICE_CLOSE` (4003), a machine that left is `DEVICE_GONE_CLOSE`, an unanswered join
+  is the relay's to report, and a socket of this page's own dying is the browser's close event - so a page that
+  hears 4003 says the relay's words ONCE and keeps asking (`ABSENT_RETRY_MS`, 10 000) instead of stopping dead.
+  MEASURED, and it is why the card exists: on the production relay a machine restarted six seconds after a hidden
+  tab came back, and forty seconds later the page still read "not connected" and had not dialled once.
 
 Proof: `test/browser-test/relay_redirect.ts` in Chrome against the dev stack — including the reproduction (the
 machine's socket killed and restored inside the window says nothing, offers nothing and does not move) and its

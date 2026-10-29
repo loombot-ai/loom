@@ -62,11 +62,12 @@ Deno.test("client: nothing reaches around the predicate, and the deleted name ha
     0,
     "tunnelUp is back, so one question has two names",
   );
-  // THE DECLARATION PLUS THE FIVE CALLERS: send, redialRefused, handshakeExpired, linkIsDead, resumeOnVisible.
-  // A SIXTH CALLER IS A RED, and so is a caller that stopped asking.
+  // THE DECLARATION PLUS THE THREE CALLERS: send, linkIsDead, resumeOnVisible. A FOURTH CALLER IS A RED, and so
+  // is a caller that stopped asking. (It was six until card t20261029-022715-5649 deleted the two that asked it
+  // about a dial the page had decided had failed - the refused-dial budget and the expired handshake clock.)
   assertEquals(
     (text.match(/upNow\(/g) ?? []).length,
-    6,
+    4,
     "upNow is asked from the wrong number of places: " + (text.match(/upNow\(/g) ?? []).join(","),
   );
 });

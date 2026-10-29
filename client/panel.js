@@ -3629,8 +3629,24 @@ if (!provState) {
 onSaid(function (what) {
   if (what && what.ok === false && typeof what.why === "string") {
     panelMsgDoor(what.why, what.repair);
+  } else if (what && what.ok === true && what.clear === true) {
+    // THE ANSWER THAT ENDS THE ASKING TAKES THE SENTENCE DOWN (card t20261029-022715-5649). A page that says
+    // "there is no machine" while it keeps asking must stop saying it when the machine is back, or the one line
+    // a person reads on his phone is a lie about a page that has just recovered by itself.
+    clearSaid();
   }
 });
+
+/** The two slots `panelMsgDoor` draws a sentence in, emptied and hidden again. */
+function clearSaid() {
+  for (var id of ["panelmsg", "composermsg"]) {
+    var slot = document.getElementById(id);
+    if (!slot) continue;
+    slot.textContent = "";
+    slot.hidden = true;
+    slot.className = "";
+  }
+}
 whenCarried(function (what) {
   // THE ANSWER WINS, ALWAYS: it is drawn by `drawProvider`, and a redraw of these words over it would be
   // this block arguing with the machine.
