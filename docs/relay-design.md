@@ -46,6 +46,30 @@ account ──signs a LEASE (Ed25519)──> the machine presents it when it dia
 relay ──verifies the lease with the account's public key──> admits the socket, learns the ACCOUNT id
 ```
 
+Three subjects, THREE SECRETS OF TWO KINDS - and the distinction is the whole of this section:
+
+| subject | the long-lived secret that proves "this is me" | what it presents on a connection |
+|---|---|---|
+| the person | the `loom_acct` cookie | nothing: it does not dial, it signs |
+| the machine | the devise key in `<workdir>/.loom/relay.json` | a DEVICE lease, signed by the account, time-limited |
+| the browser | none at all | a CLIENT lease, signed by the account, for one device and one client id |
+
+**A device id is not a credential** - it is in the URL (`/d/<device>/device`) and anybody can read it. What
+proves "this machine" is the key; what the relay verifies is the lease the account signed for it.
+
+AND BOTH THE MACHINE AND THE BROWSER PRESENT A LEASE - one signing key, two kinds of lease ("account A
+owns device B" and "account A, device B, client C"). That is why the relay's verification is ONE piece of
+code and why the relay can be small: it never asks WHO is calling, only whether the account vouched for the
+claim, and for which ids.
+
+WHAT IS NOT BOUND, YET (measured 2026-10-28): the relay does not look at the handshake's `Origin` header.
+A CLIENT LEASE STOLEN BY A PAGE CAN BE USED FROM THAT PAGE. "Bound to an origin" cannot mean "it lives in
+sessionStorage" - storage isolation only says another origin cannot READ it, not that it cannot be USED.
+The binding has to be a server rule: the browser always sends `Origin` on a WebSocket handshake and page
+JavaScript cannot forge it, so requiring `https://relay.loombot.ai` (and later `https://loombot.ai`) stops
+a hostile page - it does not stop curl, and the complete answer stays short TTL + revocation + the device
+binding. Card `t20261029-origin`.
+
 - **The relay never sees the person's session.** It gets an account id and a device id, both from the
   lease and the URL, and nothing else. That is why the cookie is never widened to subdomains: the
   relay has no business reading it.
