@@ -411,6 +411,29 @@ const READS =
 /** The object URL sequence, module-wide: see `createObjectURL` in runPage. */
 let urlCount = 0;
 
+/**
+ * ONE CLOCK THE PAGE ARMED: the callback, with the delay it asked for on `ms`.
+ *
+ * THE DELAY IS ON THE FUNCTION because the page's two send clocks are told apart by their NUMBERS and not by
+ * their order -- "fire the last one" was how a test said "the first wait ran out" while there was one chain of
+ * them, and with a deadline and a ceiling armed together it would fire the ceiling and prove nothing
+ * (`tests/client_two_clocks_test.ts`). A test fires the clock it means, by the number it asked for.
+ */
+export type Armed = (() => void) & { ms?: number };
+
+/** Fires the newest armed clock that asked for `ms`, and says so when the page armed none. */
+export function fireArmed(timers: Armed[], ms: number): void {
+  for (let i = timers.length - 1; i >= 0; i--) {
+    if (timers[i].ms === ms) {
+      timers[i]();
+      return;
+    }
+  }
+  throw new Error(
+    "the page armed no clock for " + ms + "ms; it armed: " + timers.map((t) => t.ms).join(", "),
+  );
+}
+
 export function runPage(
   opts: {
     execCommand?: true | false | "throw";
@@ -498,8 +521,20 @@ export function runPage(
      * page asks before retrying. A status, or `"unreachable"` for a server that is not there (a restart). */
     probe?: number | "unreachable";
     /** When given, the page's setTimeout callbacks are COLLECTED here instead of run, so a test can see
-     * whether a retry was scheduled and fire it by hand. Absent, setTimeout is the real one. */
-    timers?: (() => void)[];
+     * whether a retry was scheduled and fire it by hand (`fireArmed`). Absent, setTimeout is the real one. */
+    timers?: Armed[];
+    /**
+     * THE PAGE'S CLOCK, WHEN A TEST WANTS TO MOVE IT. `Date.now()` is the one clock the send path reads (the
+     * ceiling is counted from the Enter), so a test that could not move it would have to wait fifteen real
+     * seconds for a sentence. Absent, the page gets the real `Date`.
+     */
+    clock?: { at: number };
+    /**
+     * THE BYTES TAKE AS LONG AS THE TEST SAYS: a `POST /upload` does not answer until this settles. The
+     * upload phase spends part of the press's ceiling, and that is only observable if a test can hold the
+     * bytes in the air while it moves the clock.
+     */
+    uploadGate?: Promise<void>;
     /** What GET /workspaces answers (the panel poll), as registry.list() rows. Absent, the old non-array
      * answer, which the panel ignores. */
     workspaces?: Record<string, unknown>[];
@@ -1059,6 +1094,9 @@ export function runPage(
     if (url.endsWith("/upload") && init?.method === "POST") {
       const name = decodeURIComponent(init.headers?.["x-loom-name"] ?? "");
       uploads.push(name);
+      // THE BYTES STAY IN THE AIR UNTIL THE TEST SAYS SO (`uploadGate`): the press's ceiling covers the upload
+      // phase too, and holding the bytes is the only way to see it spend that part of the number.
+      if (opts.uploadGate) await opts.uploadGate;
       const n = uploads.length;
       // THE LINK FAILING (card t20261025-064420-a7dd): no answer at all, which the page must say with its
       // own reason word rather than leave to the browser's "Failed to fetch".
@@ -1242,6 +1280,13 @@ export function runPage(
   // window-level behaviour on this page untestable — the app menu's Escape and its click-anywhere-else
   // dismiss are two, and both are real exits a menu has to have.
   const winListeners: [string, (e: unknown) => void][] = [];
+  // THE PAGE'S CLOCK WHEN A TEST MOVES IT: `now()` is the test's number, everything else about the object is
+  // the real `Date` (the panel formats timestamps with `new Date(at)`). Without `opts.clock` this IS `Date`.
+  const RigDate = opts.clock === undefined ? Date : class RiggedDate extends Date {
+    static override now(): number {
+      return opts.clock!.at;
+    }
+  };
   const page = new Function(
     "document",
     "location",
@@ -1273,6 +1318,10 @@ export function runPage(
     // THE MATH PATH PARSES KATEX'S OWN OUTPUT WITH ONE: the page really calls it, so a rig without it
     // would fail at the first formula for a reason that is not the page's fault.
     "DOMParser",
+    // AND THE CLOCK, SO A TEST CAN MOVE IT (`opts.clock` above). A send's ceiling is counted from the Enter
+    // with `Date.now()`, and the alternative to injecting the clock is a test that waits fifteen real seconds
+    // for a sentence. Absent `clock` the page gets the global `Date` itself, so nothing else changes.
+    "Date",
     // THIS PAGE'S OWN WINDOW, one per run, and it is NOT a courtesy: the katex file runs in this same
     // function above the page (see pageBody), it is a UMD bundle that hands its library back through the
     // global it was given (`self.katex`), and its wrapper reads it from there. Left to resolve, `self` in a
@@ -1305,8 +1354,9 @@ export function runPage(
       tick = null;
     },
     opts.timers
-      ? (fn: () => void) => {
-        opts.timers!.push(fn);
+      ? (fn: () => void, ms?: number) => {
+        (fn as Armed).ms = ms;
+        opts.timers!.push(fn as Armed);
         return 0;
       }
       : setTimeout,
@@ -1314,6 +1364,7 @@ export function runPage(
     parentWin,
     fakeVV,
     FakeDOMParser,
+    RigDate,
     {},
   ) as PageReads;
   return {

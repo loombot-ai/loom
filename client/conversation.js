@@ -2060,15 +2060,15 @@ var lastSent = null;
  *
  * Measured in the rig (`test/browser-test`): on a clean link the old echo was byte-identical to what was
  * sent, so this was never a mismatch on the happy path -- what hangs the composer is an answer that never
- * comes at all, which is why `SEND_TIMEOUT_MS` below is the other half of this fix.
+ * comes at all, which is why `SEND_DEADLINE_MS` below is the other half of this fix.
  *
  * `wire` is the exact string `wsSend` produced, because a socket that dies has to tell a frame it never
  * handed over -- still queued, it goes out on the next open and is still worth waiting for -- from one it
  * had, whose answer can never come (onClose).
  *
- * `retried` SAYS THE ONE RETRY HAS BEEN SPENT (card t20261028-032448-c1de). It rides on the send rather than
- * in a module flag so that it cannot outlive the message it belongs to: the next send starts with it unset,
- * and a clock that fires for an older id does nothing at all.
+ * AND THE WAIT IT BELONGS TO HAS TWO CLOCKS, NOT A CHAIN (`SEND_DEADLINE_MS` and `SEND_CEILING_MS` below):
+ * neither arms the other, so what a person waits is a number rather than the sum of whatever the page happened
+ * to do in between.
  */
 var sending = null;
 /**
@@ -2079,48 +2079,61 @@ var sending = null;
 var goingUp = false;
 
 /**
- * HOW LONG A SEND WAITS FOR ITS ANSWER BEFORE THE PAGE ASKS WHAT IS WRONG (card t20261028-032448-c1de).
+ * THE TWO NUMBERS BETWEEN AN ENTER AND A SENTENCE (card t20261028-235452-8112, finding R4 of
+ * `docs/relay-review-2026-10-28.md`). Eight deadlines sat between a press and an ack; three were this file's,
+ * and two remain, each answering one question a person can ask about their own message.
  *
- * The ack is a LOCAL act with no model time in it: loomd opens the session's agent if it is not running
- * (the one slow part -- a process spawn), hands it the message and answers on the same socket. Measured on
- * loopback, `send` out to `sent` back, in 10-30 ms; a page on the relay adds a round trip, a few hundred.
+ * `SEND_DEADLINE_MS` IS "HAS IT GONE QUIET?" -- the send's own wait on the wire. The ack is a LOCAL act with
+ * no model time in it: loomd opens the session's agent if it is not running (the one slow part -- a process
+ * spawn), hands it the message and answers on the same socket. Measured on loopback, `send` out to `sent`
+ * back, in 10-30 ms; a page on the relay adds a round trip, a few hundred. Four seconds is a hundred times
+ * that. When it runs out the page does not give up: it ASKS the link (`sendTimedOut`), which is the one thing
+ * the old fifteen-second wait could not do.
  *
- * IT USED TO BE 15000, AND THE NUMBER CAME DOWN BECAUSE THE WAIT IS NO LONGER THE ONLY THING THE PAGE CAN DO.
- * Xiaohu asked the question on 2026-10-28 -- "15 秒超时？有没有更快的方法知道连接断了？" -- and the answer is
- * that fifteen seconds is a ceiling for a BUSY MACHINE, not for a DEAD LINK: a dead link can be concluded from
- * one question (the ping below, `LINK_PING_MS`), so what the first wait has to cover is a busy machine, and
- * four seconds is a hundred times the measured round trip. When it runs out the page does not give up -- it
- * asks (`armSendTimeout` below), and the retry that follows carries the rest.
+ * WHAT THE DEADLINE STILL EXISTS FOR, measured in the rig on 2026-10-22: a link that goes silent -- a
+ * suspended phone, a tunnel peer that left without a close frame, a NAT that dropped the flow -- leaves the
+ * socket OPEN from this page's side. `send()` succeeds, nothing ever comes back, and no close arrives to end
+ * the wait. With no deadline, that composer was stuck for good: the next Enter said "still on its way" and
+ * every Enter after it said the same thing, for as long as the page was open.
  *
- * WHAT THE TIMEOUT STILL EXISTS FOR, measured in the rig on 2026-10-22: a link that goes silent -- a suspended
- * phone, a tunnel peer that left without a close frame, a NAT that dropped the flow -- leaves the socket OPEN
- * from this page's side. `send()` succeeds, nothing ever comes back, and no close arrives to end the wait.
- * With no timeout, that composer was stuck for good: the next Enter said "still on its way" and every Enter
- * after it said the same thing, for as long as the page was open.
+ * `SEND_CEILING_MS` IS "AM I STILL WAITING?" -- the whole of what one press may cost, counted from the ENTER,
+ * and it is NOT a sum of the things that happen in between. The deadline above, the ping the deadline asks,
+ * the repair behind it and the bytes of a pasted file going up all spend THIS number (`whatIsLeft`), and when
+ * it is gone the person is told -- once, in the words that were already there (`giveUpOnSend`).
+ *
+ * IT USED TO BE THREE NUMBERS AND ONE OF THEM WAS A REMAINDER. `SEND_RETRY_MS` (11 000) was "4 000 + 11 000 is
+ * the old ceiling, kept as a ceiling and spent differently" -- an assertion that the rest of the wait was 11 s,
+ * which stopped being true the moment the ping (4 s) was inserted between the two waits. The worst case
+ * Enter -> sentence was 19 000 ms while this file said 15 000. A number that is the remainder of another number
+ * is not a decision, and the ceiling is now a CLOCK rather than an addition: nothing the link does can move it,
+ * because it is not armed by the link.
  */
-var SEND_TIMEOUT_MS = 4000;
+var SEND_DEADLINE_MS = 4000;
+var SEND_CEILING_MS = 15000;
 
 /**
- * THE REST OF THE WAIT, GIVEN TO THE ANSWER THAT CAME BACK OR TO THE RETRY THAT WENT OUT (card c1de).
- *
- * 4000 + 11000 IS THE OLD CEILING, kept as a ceiling and spent differently: a link that is a link and a
- * machine that is slow get the whole fifteen seconds they always had (nothing is re-sent to them, because a
- * second copy of a message that is about to be taken is a duplicate a person reads twice), and a link that is
- * DEAD gets four seconds and one repair instead of fifteen and a sentence telling the person to press Enter
- * again in the window the page was already repairing.
+ * WHEN THIS PRESS WAS MADE, so the ceiling above can be counted from it rather than from the frame: a message
+ * carrying a pasted file spends part of the ceiling going up, and its answer is still owed inside the one
+ * number. `thePressBegins` is the only writer, and the two ways a press reaches this page say it -- `send` for
+ * an Enter here, `sendHeld` for a first message the page before this one handed over.
  */
-var SEND_RETRY_MS = 11000;
-
+var pressedAt = 0;
+/** The press starts here: the ceiling runs from the person's Enter, not from the frame that follows it. */
+function thePressBegins() {
+  pressedAt = Date.now();
+}
 /**
- * THE UPLOAD PHASE'S OWN CEILING, and it keeps the number the send used to carry.
+ * HOW MUCH OF THE CEILING IS LEFT -- the ONE number a wait on this press is armed with, and the only
+ * arithmetic anywhere in the send path.
  *
- * The bytes are not the ack: a paste can legitimately take seconds to go up (an image over a phone
- * connection), and nothing here can be concluded from a slow upload the way a dead link is concluded from a
- * send nobody answered. So this one stays at 15000 and is deliberately NOT tied to `SEND_TIMEOUT_MS` - if it
- * were, shortening the send's wait would have shortened the paste's, which is the one wait the card did not
- * ask about.
+ * It is never negative: a press whose ceiling is already spent arms its next wait at 0, which fires at once
+ * and finds nothing left to say (`sending` is the guard every clock here carries). The clamp is not a
+ * courtesy -- a browser turns a negative delay into 0 anyway, and a reader told one number while the page
+ * armed another would be reading a fiction.
  */
-var UPLOAD_TIMEOUT_MS = 15000;
+function whatIsLeft() {
+  return Math.max(0, SEND_CEILING_MS - (Date.now() - pressedAt));
+}
 
 /** A request id: unique to one send, made here rather than asked of anybody. */
 function newSendId() {
@@ -2190,45 +2203,46 @@ function setComposerBusy(b) {
 }
 
 /**
- * THE WAIT ENDS WHATEVER THE NETWORK DOES, AND IT ENDS DIFFERENTLY NOW (cards t20261028-032448-c1de and
- * t20261028-042133-a642).
+ * THE TWO CLOCKS OF ONE PRESS, AND NEITHER ARMS THE OTHER (cards t20261028-032448-c1de and
+ * t20261028-235452-8112).
  *
- * WHAT IT DID BEFORE: at `SEND_TIMEOUT_MS` the page declared the send failed, said "no answer from the
- * machine ... Enter sends it again", and handed the composer back. That was right about a socket that could
- * never answer and WRONG about a link the client was already re-dialling - which is what Xiaohu hit twice in
- * one night: every deploy replaces the Worker, every open WebSocket drops, and a message sent inside the
- * re-dial window was answered with a sentence telling him to press Enter in the very window the page was
- * repairing.
+ * `armTheDeadline` IS THE SEND'S OWN WAIT ON THE WIRE: `SEND_DEADLINE_MS` of silence, and then the page asks
+ * what is wrong. It is spent ONCE -- the repair it may lead to is its act, not a second deadline -- and it is
+ * armed when the frame reaches the socket, because until then there is nothing on the wire to wait for.
  *
- * WHAT IT DOES NOW, in the order the card asks for:
+ * `armTheCeiling` IS THE PERSON'S: `whatIsLeft()`, and the press is over. IT IS ARMED HERE, BESIDE THE
+ * DEADLINE, and by nothing else -- not by the deadline's callback, not by the probe's, not by the repair.
+ * That is the whole of the finding: while the second wait was armed INSIDE `probeLink`'s callback the ceiling
+ * was a sum of everything in front of it (4 000 + 4 000 + 11 000 = 19 000, against a comment that said
+ * 15 000), and a probe that never called back armed nothing at all -- a composer that waited for ever, which
+ * is the one thing this file never does.
+ *
+ * WHAT THE DEADLINE DOES WITH THE REST OF IT, in the order the card asks for:
  *
  *   1. ASK THE ONE PREDICATE (`platform.linkIsDead` -> `client/platform.relay.js` `linkDead`), the same one
  *      `resumeStep` asks. No link at all and nothing dialling: it is dead, and there is nothing to ask.
- *   2. OTHERWISE ASK THE LINK ITSELF (`platform.probeLink`: one ping, four seconds). Two answers, two acts:
- *        alive -> the machine is the slow one. NOTHING IS RE-SENT; the message keeps its place and is given
- *          `SEND_RETRY_MS`, which is the rest of the ceiling it always had.
- *        nothing -> the link is dead by the same predicate, with the evidence the page could not make itself.
+ *   2. OTHERWISE ASK THE LINK ITSELF (`platform.probeLink`: one ping, four seconds, spent out of the same
+ *      ceiling). Two answers, two acts: alive -> the machine is the slow one, NOTHING is re-sent and the
+ *      ceiling is what is left; nothing -> the link is dead by the same predicate, with the evidence the page
+ *      could not make itself.
  *   3. A DEAD LINK IS REPAIRED AND THE SAME MESSAGE IS RE-SENT, ONCE (`retryTheSend` below).
- *   4. THE SECOND WAIT RUNS OUT and only then is the person told, in the words that were already there.
+ *   4. THE CEILING RUNS OUT and only then is the person told, in the words that were already there.
  *
- * THE ID IS THE GUARD AND IT DOES NOT CHANGE. The retry goes out under the id the FIRST attempt used, so
- * `answersOurSend` still has one question to answer: a late `sent` from the first attempt - the same message,
- * taken after all - clears this page's state exactly once instead of twice, and a second Enter is still
- * refused while it is in flight. That is also why a retry can never be mistaken for a new message: the
- * composer, the draft and `lastSent` are untouched by it.
- *
- * IT CARRIES THE SEND'S OWN id AND NOTHING ELSE CANCELS IT: a callback that fires late does nothing unless its
- * id is still the one in flight, so a stale clock cannot disturb a later message - which is why there is no
- * `clearTimeout` to forget.
+ * THE ID IS THE GUARD AND IT DOES NOT CHANGE. Every attempt at one message carries the id the first attempt
+ * used, so `answersOurSend` still has one question to answer, and a callback that fires late does nothing
+ * unless its id is still the one in flight -- which is why there is no `clearTimeout` to forget.
  */
-function armSendTimeout(id, second) {
+function armTheDeadline(id) {
   setTimeout(function () {
     if (!sending || sending.id !== id) return;
-    if (second !== true) return sendTimedOut(id);
-    // THE SECOND WAIT IS THE LAST ONE. Whatever the retry did or did not manage, this is where a person is
-    // told - once - and where the composer comes back with the words still in it.
+    sendTimedOut(id);
+  }, SEND_DEADLINE_MS);
+}
+function armTheCeiling(id) {
+  setTimeout(function () {
+    if (!sending || sending.id !== id) return;
     giveUpOnSend();
-  }, second === true ? SEND_RETRY_MS : SEND_TIMEOUT_MS);
+  }, whatIsLeft());
 }
 
 /**
@@ -2254,36 +2268,39 @@ function giveUpOnSend() {
 }
 
 /**
- * THE FIRST WAIT RAN OUT, SO THE PAGE ASKS WHAT IS WRONG - and the question is the ONE predicate plus, when
- * the answer is not obvious, the one ping (`client/platform.relay.js` `probeLink`).
+ * THE DEADLINE RAN OUT, SO THE PAGE ASKS WHAT IS WRONG -- the ONE predicate plus, when the answer is not
+ * obvious, the one ping (`client/platform.relay.js` `probeLink`).
+ *
+ * NOTHING HERE ARMS ANYTHING, and that is the difference the ceiling made: whatever the link answers, the
+ * press's ceiling is already running and it is what ends the press. What this function decides is what the
+ * page DOES with the rest of the ceiling -- repair a dead link and hand it this message, or (a link that
+ * answered) leave a busy machine alone, because the machine that is about to take the message does not need a
+ * second copy of it.
  */
 function sendTimedOut(id) {
   if (platform.linkIsDead(false)) return retryTheSend();
   platform.probeLink(function (alive) {
-    // THE ANSWER MAY ARRIVE AFTER THE MESSAGE HAS BEEN TAKEN, or after a later Enter: the id is the guard,
-    // and it is the same one the timers use.
+    // THE ANSWER MAY ARRIVE AFTER THE MESSAGE HAS BEEN TAKEN, OR AFTER THE CEILING HAS SPOKEN: the id is the
+    // guard, and it is the same one the clocks use.
     if (!sending || sending.id !== id) return;
-    if (alive === true) return waitAgain(id);
+    if (alive === true) return;
     // THE SAME PREDICATE, now with the evidence the page could not make itself. A dial that started while
     // the ping was out is "not dead" and its own deadline owns what happens next.
     if (platform.linkIsDead(true)) return retryTheSend();
-    waitAgain(id);
   });
-}
-
-/** The rest of the ceiling, given to a message that is still the one in flight. */
-function waitAgain(id) {
-  if (!sending || sending.id !== id) return;
-  armSendTimeout(id, true);
 }
 
 /**
  * THE LINK IS DEAD: PUT IT BACK, AND HAND THE SAME MESSAGE TO THE SOCKET THAT COMES BACK.
  *
- * THE SAME ACT AS A CLOSE (`putTheFrameBack`), which is the point: the close and the timeout are two events
+ * THE SAME ACT AS A CLOSE (`putTheFrameBack`), which is the point: the close and the deadline are two events
  * and ONE recovery rule. A frame that had LEFT cannot be answered by the socket it left, so it goes out again
  * under the SAME id, with the SAME words and the SAME chips, because the ack this page is waiting for is one
  * ack. A frame still in `pending` never left, so `onOpen` is already carrying it and this does nothing.
+ *
+ * ONCE, GUARDED BY THE CLOCK AND NOT BY A FLAG: one press arms one deadline, one deadline asks once, and this
+ * is that ask's act -- so there is no `retried` field for a second clock to have to remember, and nothing can
+ * arm a second repair.
  *
  * `platform.relinkNow()` IS THE RESUME PATH'S OWN REPAIR (`client/platform.relay.js` `repairTheLink`): it
  * tears down the socket the dead link still holds and dials. Nothing is said to the person at any point on
@@ -2291,15 +2308,9 @@ function waitAgain(id) {
  */
 function retryTheSend() {
   const held = sending;
-  // ONCE, AND THE SEND ITSELF REMEMBERS IT: `retried` rides on the message, so a second clock for the same id
-  // cannot repair twice. If it is already spent the rest of the ceiling is still owed - a page that returned
-  // from here without arming anything would wait for ever, which is the one thing this file never does.
   if (!held) return;
-  if (held.retried === true) return waitAgain(held.id);
-  held.retried = true;
   platform.relinkNow();
   putTheFrameBack(held);
-  armSendTimeout(held.id, true);
 }
 function uploadUrl(id) {
   // **A CHIP'S OWN BYTES ARE UNDER THE ROW THAT OWNS THEM, and on a picker that row is not this page**
@@ -2463,17 +2474,24 @@ async function uploadChips(list, to) {
 }
 
 /**
- * THE WAIT FOR THE UPLOADS, BOUNDED BY `UPLOAD_TIMEOUT_MS` AND NOT BY THE SEND'S CONSTANT, for the reason
- * that constant gives at length: a link that goes silent has to hand the composer back, but an upload that is
- * merely SLOW has not gone silent, and shortening the send's wait must not shorten the paste's. It bounds the
- * WAIT and not the bytes -- the request that was given up on may still land, which is why an id already minted
- * is kept on its chip and the next press reuses it rather than staging the file a second time.
+ * THE WAIT FOR THE UPLOADS, BOUNDED BY THE PRESS'S CEILING AND NOT BY A CONSTANT OF ITS OWN.
+ *
+ * The bytes are not the ack: a paste can legitimately take seconds to go up (an image over a phone
+ * connection), and nothing can be concluded from a slow upload the way a dead link is concluded from a send
+ * nobody answered. What it has is the press's own ceiling -- `whatIsLeft()` of it, because the upload is the
+ * phase that spends the first part -- and, when that is gone, its own sentence ("no answer from the machine
+ * while the files went up"), which is what a slow upload actually is. A message whose bytes arrive with a
+ * quarter of a second of ceiling left is a message whose answer gets a quarter of a second: that is the cost
+ * of one number instead of two, and it is stated where the ceiling is (`SEND_CEILING_MS`).
+ *
+ * It bounds the WAIT and not the bytes -- the request that was given up on may still land, which is why an id
+ * already minted is kept on its chip and the next press reuses it rather than staging the file a second time.
  */
 function withDeadline(promise) {
   return new Promise(function (resolve, reject) {
     var timer = setTimeout(function () {
       reject(new Error("no answer from the machine while the files went up"));
-    }, UPLOAD_TIMEOUT_MS);
+    }, whatIsLeft());
     promise.then(function (v) {
       clearTimeout(timer);
       resolve(v);
@@ -3009,6 +3027,9 @@ function sendHeld() {
   if (held === null) return;
   dropStored(key);
   if (typeof held.text !== "string" || !held.text) return;
+  // THE PRESS IS THIS LINE ON THIS PAGE: the message was pressed on the page before this one, and what this
+  // page can honestly count from is the moment it becomes the page that sends it.
+  thePressBegins();
   var ids = Array.isArray(held.uploads) ? held.uploads : [];
   sendFrame(held.text, [], ids);
 }
@@ -3037,6 +3058,9 @@ function send() {
   // path is reachable from more than a key (a chip's own press, a caller in a test) and two frames in
   // flight would each be waiting for an answer that only one of them can be about.
   if (sending || goingUp) return;
+  // THE PRESS BEGINS HERE: the ceiling is counted from this line to the sentence, whatever happens in
+  // between (`SEND_CEILING_MS`), so the bytes of a pasted file spend the same number the wait does.
+  thePressBegins();
   // THE CHIPS THIS MESSAGE CARRIES, TAKEN NOW: one pasted while it is going up is not part of it, and the
   // answer that empties the composer must not take a picture it never saw.
   const mine = chips.slice();
@@ -3089,9 +3113,13 @@ function sendFrame(text, mine, ids) {
   sending = held;
   // THE COMPOSER GOES UNAVAILABLE FOR THE ROUND TRIP AND KEEPS WHAT IT HOLDS: nothing is cleared, saved or
   // redrawn from here -- the box empties on `sent` -- and the wait ends three ways, each of which hands it
-  // back: `sent`, `refused`, and the timeout (`armSendTimeout`).
+  // back: `sent`, `refused`, and the press's ceiling (`armTheCeiling`).
   setComposerBusy(true);
-  armSendTimeout(held.id);
+  // THE TWO CLOCKS, ARMED TOGETHER AND RE-ARMED BY NOTHING: the deadline is this send's wait on the wire, the
+  // ceiling is the person's, and the ceiling is `whatIsLeft()` because a pasted file's bytes have already
+  // spent part of it (`withDeadline`).
+  armTheDeadline(held.id);
+  armTheCeiling(held.id);
   // Nothing is DRAWN here either: a message the agent has not read yet comes back in the server's own frame
   // as msg.queued (the state handler), never as a local copy.
   say("");
