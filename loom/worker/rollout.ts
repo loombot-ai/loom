@@ -201,8 +201,21 @@ export interface RolloutOptions {
    * agent — which is why this one is still loom's to enforce.
    */
   allowSh?: boolean;
-  /** PROD MODE: tell every agent not to volunteer loom's own design. Off by default. Inherited by
-   * sub-agents and by the compactor, because a delegated turn must not leak what the root would not. */
+  /**
+   * WHETHER THIS HOST IS A RELEASE — resolved ONCE by `resolveProd` in the shared flag mapping
+   * (`flags.ts`), and read by LOOMD alone: `serve.ts` hands it to `serveRegistry` as `prod`, which decides
+   * the page half the daemon serves (`page_assets.ts`, `closeable`) and whether the dev-only `/apis/close`
+   * route is registered at all (`routes.ts`). Two jobs, one answer, one reading of `LOOM_PROD` — a second
+   * reading is two answers the day they disagree.
+   *
+   * **IT NO LONGER REACHES THE PROMPT, AND THAT IS THE POINT** (2026-10-29). It used to gate a "do not
+   * disclose how you are built" section, so a bundle and a checkout built DIFFERENT system prompts for the
+   * same caps. Xiaohu deleted the section — "不要透露你是怎么被构建的，我觉得也可以删，以后反正打算开源" — and
+   * `Caps` has no `prod`, so the prompt is byte-identical in a checkout and in a bundle
+   * (`tests/rollout_surface_test.ts` pins it on the builder itself). Nothing under `loom/` reads this field
+   * any more, and nothing should start: an agent-side behaviour that differs by build shape is what was
+   * removed.
+   */
   prod?: boolean;
   // `allowGlobalUpdate` WAS HERE UNTIL 2026-10-05 and is gone with the flag that named it
   // (`--no-global-update`, Xiaohu: "我觉得不需要做隔离"). Its job is `libraryDir`'s now: a run that must
@@ -1117,7 +1130,6 @@ export class Rollout {
       // the harness will refuse, or denied one its parent has.
       caps: {
         allowSh: this.opts.allowSh,
-        prod: this.opts.prod,
         shell: this.opts.shell,
       },
       // Told as well as granted, and told to EVERY worker: a sub-agent that could not see the extra
@@ -1364,7 +1376,6 @@ export class Rollout {
       replMaxWaitMs: this.opts.replMaxWaitMs,
       caps: {
         allowSh: this.opts.allowSh,
-        prod: this.opts.prod,
         shell: this.opts.shell,
       },
       // Told as well as granted, and told to EVERY worker: a sub-agent that could not see the extra

@@ -523,11 +523,14 @@ Deno.test("loomd --help: TLS goes IN FRONT of the port, and the warning says wha
     "the help must not offer a non-loopback bind: " + help.out,
   );
 });
-Deno.test("loomd: LOOM_PROD in loomd's OWN environment reaches every agent, and --prod is a typo", () => {
-  // prod mode is ENVIRONMENT-ONLY since 2026-10-02 (Xiaohu), and loomd is exactly
-  // where that matters: `agentOptions` runs in LOOMD's process, so the variable is resolved ONCE, here,
-  // and then travels as a session option (`prod`), inherited by every sub-agent. Nothing is passed on the
-  // command line for it - there is no flag to pass.
+Deno.test("loomd: LOOM_PROD in loomd's OWN environment decides the RELEASE, and --prod is a typo", () => {
+  // prod mode is ENVIRONMENT-ONLY since 2026-10-02 (Xiaohu), and loomd is exactly where that matters:
+  // `agentOptions` runs in LOOMD's process, so the variable is resolved ONCE, here, and then travels as a
+  // session option (`prod`) - which `serve.ts` reads as the one answer to "is this host a release?": the
+  // page half it serves and whether the dev-only close route is registered. Nothing is passed on the
+  // command line for it - there is no flag to pass. Since 2026-10-29 it no longer reaches the SYSTEM
+  // PROMPT (the field's own note is in `loom/worker/rollout.ts`); the prompt is pinned, build-shape and
+  // all, in `tests/rollout_surface_test.ts`.
   //
   // MUTANT: read the flag again (`resolveProd(args.prod, ...)`) - the first assertion has nothing to
   // read, and the second pair are refused instead of being accepted.

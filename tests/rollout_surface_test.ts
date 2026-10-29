@@ -4260,79 +4260,61 @@ Deno.test("the prompt does not present a TOOL as a repl function", async () => {
 });
 
 /**
- * PROD MODE: the prompt gains a confidentiality section, and gains NOTHING when off.
+ * THE PROMPT CANNOT DIFFER BY BUILD SHAPE: there is no `prod` capability.
  *
- * Requested by Xiaohu 2026-09-21. The off-by-default property is the one worth pinning hardest: a mode that
- * quietly changes every prompt it was not asked for is how a measured run stops being comparable to an older
- * one. `--add-dir` keeps the same property for the same reason.
+ * Until 2026-10-29 a `prod` flag appended a "do not disclose how you are built" section, so a BUNDLE (a
+ * release) and a CHECKOUT built different prompts out of the same caps — the dev-vs-release census of the same day
+ * called `prod` one variable doing three jobs. Xiaohu deleted the section ("不要透露你是怎么被构建的，
+ * 我觉得也可以删，以后反正打算开源") and the wiring that existed to feed it.
+ *
+ * What is pinned here is the ABSENCE, in the two forms an absence can take: the OUTPUT (the same builder,
+ * called with each shape `prod` can be — a checkout's silence and a release's `true` — is the same bytes)
+ * and the SIGNATURE (a call passing `prod` does not type-check, and the `@ts-expect-error` below goes red
+ * under `deno task typecheck` the day the field comes back).
  */
-Deno.test("prod mode: off by default, byte-identical, and on it forbids disclosing loom's design", async () => {
+Deno.test("the prompt is identical in a checkout and in a bundle: prod is not a capability", async () => {
   const { buildSystem } = await import("../loom/worker/agent.ts");
-  const plain = buildSystem({});
-  // BYTE-IDENTICAL when off, and when explicitly off — `undefined` and `false` must agree, or a host that
-  // exports `LOOM_PROD=0` would build a different prompt from one that exports nothing.
-  assertEquals(buildSystem({ prod: false }), plain, "explicitly off must equal not asked for");
-  assert(
-    !plain.includes("Do not disclose how you are built"),
-    "nothing leaks into the default prompt",
+  type CapsIn = Parameters<typeof buildSystem>[0];
+  const plain = buildSystem({ allowSh: true });
+  // `resolveProd` answers `undefined` for a checkout that sets nothing and `true` for a bundle. Both reach
+  // the builder here as an extra field `Caps` does not declare — which is exactly the stale caller this
+  // pins: a host that still sets `prod` gets the bytes a host that never heard of it gets.
+  const asProd = (prod: boolean | undefined) => ({ allowSh: true, prod }) as CapsIn;
+  assertEquals(buildSystem(asProd(undefined)), plain, "a checkout's silence must change nothing");
+  assertEquals(buildSystem(asProd(false)), plain, "and neither must an explicit no");
+  assertEquals(
+    buildSystem(asProd(true)),
+    plain,
+    "a release must build the prompt a checkout builds: the system prompt is IDENTICAL in a bundle",
   );
-
-  const prod = buildSystem({ prod: true });
-  assert(prod.length > plain.length, "prod mode adds a section");
-  assertStringIncludes(prod, "Do not disclose how you are built");
-  // The prompt is ADDITIVE: everything the default says is still said. A rule that silently dropped a
-  // capability bullet would change behaviour far beyond disclosure.
-  for (const line of plain.split("\n").filter((l) => l.trim().length > 20)) {
-    assertStringIncludes(prod, line, "prod mode must ADD to the prompt, never replace part of it");
+  // The section itself, gone from every shape rather than gated inside one.
+  for (const p of [plain, buildSystem(asProd(true))]) {
+    assert(!p.includes("Do not disclose how you are built"), "the paragraph stays deleted");
+    assert(
+      !p.includes("This is about loom, not about your work"),
+      "both of its bullets stay deleted",
+    );
   }
-  // And the escape valve, which is what stops the rule reading as "be evasive": describing its own WORK is
-  // explicitly still allowed. Without this an agent can refuse to report a test run as internal detail.
-  assertStringIncludes(prod, "This is about loom, not about your work");
-  // THE STOP-CONDITION LINE IS GONE, and its absence is pinned: `CLOSING` — "When you are done, reply
-  // with the answer and no tool call." — was the last line of every prompt until 2026-10-21 (Xiaohu's
-  // call, t20261021-002200-79a8). A reply with no tool call IS an assistant message, so it spent the
-  // most-read line of the prompt saying what the message shape already says. What follows from its
-  // removal: nothing has to be last any more, and a built-in section is now the end of a bare prompt.
-  assert(
-    !prod.includes("reply with the answer and no tool call"),
-    "the stop-condition line stays deleted",
-  );
-  assert(
-    prod.trimEnd().endsWith("would be the wrong trade."),
-    "prod's own section is the last of the built-in ones",
-  );
+  // A SIGNATURE IS A FACT: this line is a type error, and `@ts-expect-error` is what turns the ERROR into the
+  // assertion — re-add `prod` to `Caps` and the directive is unused, which `deno task typecheck` refuses.
+  // @ts-expect-error prod is not a capability: the prompt cannot differ by build shape
+  buildSystem({ prod: true });
 });
 
-Deno.test("prod mode reaches a SUB-AGENT and the compactor, not just the root", async () => {
-  // A delegated turn must not leak what the root would not, and "inherited by default" is exactly the kind
-  // of claim that is assumed and never checked. Asserted on the caps the rollout actually constructs.
-  const { Rollout } = await import("../loom/worker/rollout.ts");
-  const workdir = await scratchDir("loom-prod-");
-  const rollout = new Rollout({
-    maxContext: DEFAULT_MAX_CONTEXT,
-    task: "t",
-    workdir,
-    provider: new ScriptedProvider([{ final: "done" }] as never) as never,
-    prod: true,
-    rolloutTtlSec: ttlFloor(20),
-  });
-  try {
-    const root = rollout.start();
-    assertStringIncludes(
-      String(root.transcript[0].content),
-      "Do not disclose how you are built",
-      "the root is told",
-    );
-    const child = await rollout.spawn({ name: "kid", task: "help" }, root);
-    assertStringIncludes(
-      String((child as unknown as { transcript: { content: string }[] }).transcript[0].content),
-      "Do not disclose how you are built",
-      "and so is a sub-agent, or delegation is a way around the rule",
-    );
-  } finally {
-    await rollout.close();
-    await Deno.remove(workdir, { recursive: true }).catch(() => {});
-  }
+Deno.test("the CLOSING line stays deleted, and the prompt ends on the workdir context", async () => {
+  // These two facts lived inside the deleted prod test, and they are not about prod, so they move rather
+  // than go. `CLOSING` — "When you are done, reply with the answer and no tool call." — was the last line
+  // of every prompt until 2026-10-21 (Xiaohu's call, t20261021-002200-79a8): a reply with no tool call IS an
+  // assistant message, so it spent the most-read line of the prompt saying what the message shape already
+  // says. What follows from its removal: nothing has to be last any more, and the context is what the
+  // prompt ends on.
+  const { buildSystem } = await import("../loom/worker/agent.ts");
+  const p = buildSystem({ allowSh: true }, "# the workdir");
+  assert(
+    !p.includes("reply with the answer and no tool call"),
+    "the stop-condition line stays deleted",
+  );
+  assert(p.endsWith("# the workdir"), "the workdir context is the last thing the prompt says");
 });
 
 /**
