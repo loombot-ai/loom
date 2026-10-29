@@ -21,7 +21,8 @@ The two sockets are the whole data plane.
 **It does exactly four things.**
 
 1. **Accept a machine's socket** at `/d/<device>/device`, after the Worker has verified a lease.
-2. **Accept a browser's socket** at `/client/ws`, up to `MAX_PEERS_PER_DEVICE` (8) per device.
+2. **Accept a browser's socket** at `/client/ws`, up to `MAX_PEERS_PER_DEVICE` (4) per device — the
+   same number the account refuses a fifth at, so one rule is not written twice.
 3. **Carry bytes between them**, tagging every message with the peer it belongs to and untagging it on
    the way out (`relay/protocol.ts` `tagMessage`/`untagMessage`). The relay never parses a payload.
 4. **Say who is present**: `join`/`leave` control frames to the machine, `presence` to the account.
@@ -29,6 +30,9 @@ The two sockets are the whole data plane.
 **It refuses, on purpose:**
 
 - to store a routing table (the sockets ARE the state — that is what keeps it hibernating and cheap)
+- to answer a cross-device question in one call: one object per device means "which of my machines are
+  there" is one call PER DEVICE, so the only global place (the account) asks only where the answer could be
+  yes, and never mirrors who is connected
 - to hold a copy of the wire format (the client's protocol module is compiled into it, one source)
 - to decide anything about a person (it has no user, only a device id and a lease)
 - to be needed for the local page: `127.0.0.1:7777` works with the relay switched off
