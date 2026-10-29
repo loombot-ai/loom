@@ -734,9 +734,55 @@ export const ABSENT_DEADLINE_MS = 8000;
  */
 export const ABSENT_RETRY_MS = 10000;
 
-/** A window that has not started: no read made, no clock running, nothing said. */
+/**
+ * HOW MANY ASKS A PAGE MAKES BEFORE IT STOPS AND SAYS SO (Xiaohu, 2026-10-29).
+ *
+ * THE OWNER'S DECISION, IN HIS WORDS: "不过机器不在我还是希望设一个上限，加错误显示（connecting -> failed to
+ * connect），用户不会觉得客户端应该无限重试" - a page that asks forever reads as a client with no limit, and the
+ * sentence it said once at +6s never told anyone whether the asking would ever end. So the cadence above gets a
+ * budget, and the state it ends in has a WORD on the glass, the same sentence, and a way out.
+ *
+ * TEN, AND THE ARGUMENT IS A PERSON'S PATIENCE MEASURED FROM THE PRESS THAT OPENED THE PAGE. Ten asks at
+ * `ABSENT_RETRY_MS` are a hundred seconds, and the sentence before them is about five (`ABSENT_REREADS` x (the
+ * relay's two-second answer + `ABSENT_GAP_MS`)). MEASURED ON THE PRODUCTION RELAY, 2026-10-29, machine off, real
+ * Chrome and this tree's bundle: the sentence at 4.3 s from the Connect press, twelve dials in total (the page's
+ * own, the window's one read, and the ten asks at 10.1 s apart), and `failed to connect` at 97.2 s - then 81.3 s
+ * with not one dial, the last 8 of them with the machine back up. A person watching for two minutes sees one of
+ * two things: a link, or a failure with a retry on it, which is the window the owner named. The number is pinned
+ * against that window in `tests/client_redirect_test.ts`, so raising it past two minutes is a red gate rather than
+ * a new patience nobody chose.
+ *
+ * A COUNT AND NOT A WALL, because an ask IS A DIAL and the difference is a machine that is ON ITS WAY BACK: a
+ * socket the relay is HOLDING - its device is attaching - spends nothing here (`absentStep`'s `hold`, and
+ * `readAgain` counts where a dial happens and nowhere else). A wall clock would spend the budget on a hold and
+ * then declare a failure about a machine that was answering. It is also the same budget on a phone whose timers
+ * the browser throttles in a background tab: ten questions, however long the tab was allowed to take - and a tab
+ * that comes back asks again itself (`askAgain`, from `visibilitychange`).
+ *
+ * THIS IS NOT A HANDSHAKE DEADLINE, and the difference is the whole of card t20261029-022715-5649. The page
+ * concludes nothing from SILENCE: "no machine", "the device went away" and "the join was not answered" are the
+ * relay's three facts and it says them by closing the socket. What is counted here is the page's own QUESTIONS -
+ * this is the page saying "I asked ten times and will ask no more until someone acts", which is a fact about the
+ * page and not a claim about the relay.
+ */
+export const ABSENT_GIVE_UP_ASKS = 10;
+
+/** THE WORD A STOPPED PAGE USES, and the owner's own two: `connecting -> failed to connect`. */
+const FAILED_WORD = "failed to connect";
+
+/** THE WORDS ON THE ONE PRESS THAT STARTS THE ASKING AGAIN. */
+const RETRY_LABEL = "retry";
+
+/**
+ * A window that has not started: no read made, no clock running, nothing said, no ask spent, nothing stopped.
+ *
+ * `asks` and `stopped` are the budget's two halves (`ABSENT_GIVE_UP_ASKS`): the dials this page has made at the
+ * slow cadence since its sentence, and whether it has given up. A caller that hands `absentStep` the other three
+ * fields reads as a page with a budget it has not touched, which is what every caller that has no budget to spend
+ * means.
+ */
 export function absentGrace() {
-  return { rereads: 0, since: null, said: false };
+  return { rereads: 0, since: null, said: false, asks: 0, stopped: false };
 }
 
 /**
@@ -773,6 +819,9 @@ export function heldStatus(phase, why) {
  *              do nothing at all - no read, no count, no sentence. See the note below; this is the row the absence
  *              below was being lost to.
  *   `say`      the sentence and the press, ONCE - and the window keeps asking after it, at `gap`.
+ *   `stop`     the budget is spent (`ABSENT_GIVE_UP_ASKS` dials in): the same sentence, the press that
+ *              starts the asking again, and NOTHING armed behind it. Said once; every answer after it is
+ *              `nothing`.
  *
  * `gap` IS THE NEXT ASK'S OWN INTERVAL, handed to the caller with the act rather than looked up by it: the
  * window is the thing that knows whether the sentence has been said, and the two cadences are different numbers
@@ -820,13 +869,53 @@ export function absentStep(grace, status, now) {
   // that `nothing` was THE TERMINAL STATE: a machine that came back was never found, because the one read the
   // window owned had been spent before it did. What the sentence means is "there is no machine NOW"; it is not
   // a promise about a minute's time, and `readAgain` keeps asking at `ABSENT_RETRY_MS` either way.
-  if (grace.said) return { grace: grace, act: "wait" };
+  if (grace.said) {
+    // ============ THE BUDGET: THE PAGE ASKS, AND THEN IT STOPS AND SAYS SO (Xiaohu, 2026-10-29) ============
+    //
+    // This row was `nothing` and is `stop` now, and what separates them is what a person is TOLD. A window that
+    // went quiet said `not connected` over a sentence with no press on it - the state whose only exit is a
+    // reload, which is the bug card t20261029-022715-5649 fixed by asking, and this card must not put back as
+    // the state it stops in. `stop` is said ONCE: the row above answers every later answer with `nothing`, so
+    // the words and the press are drawn once and the page then holds still.
+    //
+    // `asks` IS THE PAGE'S OWN DIALS, moved in `readAgain` where a dial happens and never by a status (the peer
+    // reports the same stopped answer every second - see the note below). A grace handed in without the field
+    // reads as zero, so a missing number can never stop a page early.
+    if (grace.stopped === true) return { grace: grace, act: "nothing" };
+    if ((grace.asks || 0) >= ABSENT_GIVE_UP_ASKS) {
+      // ============ AND THE STOP WAITS FOR AN ANSWER (the whole of card t20261029-022715-5649) ============
+      //
+      // A `dialing` status here is THIS PAGE'S dial in flight - the tenth ask's own phase, arriving a millisecond
+      // after the dial and before the relay has said anything. Stopping on it would be the page concluding that a
+      // dial failed, which is the deadline that card deleted, and it would also stop the tenth ask before its
+      // answer was read. So a status of the page's own making keeps the window where it is, and the answer that
+      // follows it - the relay's, a second or two later - is what stops the page.
+      if (status && status.phase === "dialing") return { grace: grace, act: "wait" };
+      return {
+        grace: {
+          rereads: grace.rereads,
+          since: grace.since,
+          said: true,
+          asks: grace.asks || 0,
+          stopped: true,
+        },
+        act: "stop",
+      };
+    }
+    return { grace: grace, act: "wait" };
+  }
   // THE COUNT IS THE PAGE'S OWN DIALS, so this only ASKS: `again` is answered by `readAgain`, which coalesces a
   // timer that is already pending and counts the read when it makes one - so a status that repeats asks again
   // and costs nothing, and a frozen answer can never be read as three.
   if (grace.rereads >= ABSENT_REREADS || now - grace.since >= ABSENT_DEADLINE_MS) {
     return {
-      grace: { rereads: grace.rereads, since: grace.since, said: true },
+      grace: {
+        rereads: grace.rereads,
+        since: grace.since,
+        said: true,
+        asks: grace.asks || 0,
+        stopped: false,
+      },
       act: "say",
       gap: ABSENT_RETRY_MS,
     };
@@ -1188,14 +1277,22 @@ export function closeAct(status, where) {
  * were going to say".
  */
 const NOT_CONNECTED_WORD = "not connected";
-export function statusWord(said) {
+export function statusWord(said, failed) {
+  // THREE ANSWERS NOW, AND THE THIRD IS THE OWNER'S: `connecting…` while the page has concluded nothing,
+  // `not connected` once it has said why it has no link AND IS STILL ASKING, and `failed to connect` once the
+  // budget is spent - the words Xiaohu asked for, and the only one of the three that is a full stop. The
+  // difference between the last two is not decoration: one page is going to find the machine by itself and the
+  // other will not, and a person looking at the line has to be able to tell which he is looking at.
+  if (failed === true) return FAILED_WORD;
   return said === true ? NOT_CONNECTED_WORD : "";
 }
 
 /** The same question asked of THIS page's own state (`saidWhy` is set where a sentence is said, cleared on
  * `ready`), for the one caller outside this file: `client/conversation.js`'s status line. */
 export function linkSaid() {
-  return statusWord(saidWhy);
+  // AND THE WINDOW IS ASKED TOO, because a stopped page has said its sentence AND stopped: `statusWord` above is
+  // the one place that knows the difference, and `grace.stopped` is the one field that holds it.
+  return statusWord(saidWhy, grace.stopped === true);
 }
 
 /**
@@ -1221,6 +1318,11 @@ export function absentAct(status, where) {
       ok: false,
       why: absentSentence(status),
       repair: pressDoor(NO_MACHINE, where.device, where.accountOrigin),
+      // AND, ONCE THE PAGE HAS STOPPED, THE ONE PRESS THAT STARTS IT AGAIN (Xiaohu, 2026-10-29). The press is the
+      // platform's own `askAgain` and not a caller's: a press handed in could be one that navigates, and this one
+      // must dial. `null` while the asking is still going - the page is already asking, and a button that
+      // duplicates a timer teaches a person to press it for nothing.
+      retry: where.failed === true ? { label: RETRY_LABEL, press: askAgain } : null,
     },
   };
 }
@@ -1552,6 +1654,16 @@ export function resumeOnVisible() {
  */
 function onVisibility() {
   if (document.visibilityState === "hidden") return;
+  // ============ A TAB THAT COMES BACK IS A PERSON ASKING AGAIN (Xiaohu, 2026-10-29) ============
+  //
+  // After the budget this is the ONLY thing that would ask. `resumeOnVisible` below reads the LINK, and a stopped
+  // page has none: it would find nothing up and nothing dialling, and `resumeStep` would redial - the act without
+  // the budget, so a page left in a background tab would climb back to asking forever one tab-switch at a time,
+  // and `failed to connect` would be a word that flickers. So a stopped window goes through the press's own act.
+  if (grace.stopped === true) {
+    askAgain();
+    return;
+  }
   resumeOnVisible();
 }
 
@@ -1579,6 +1691,9 @@ function stayActs() {
   return {
     say: function (what) {
       saidWhy = true;
+      // AND THE STOP IS SET AND CLEARED WITH THE SENTENCE (`saidStop` above, which says why): one rule, beside the
+      // one place the word is read (`linkSaid`).
+      grace.stopped = saidStop(what);
       announce(what);
     },
     stop: function () {
@@ -1624,6 +1739,13 @@ function readAgain(gap) {
       readAgain(ABSENT_GAP_MS);
       return;
     }
+    if (step.act === "stop") {
+      // THE BUDGET IS SPENT, AND NOTHING IS ARMED BEHIND THE SENTENCE: `sayAbsent` is the one place that knows
+      // which of the two moments this is (the window says so), so the words, the press and the silence after them
+      // are decided there and not here.
+      sayAbsent(heldStatus(linkPhase, linkWhy));
+      return;
+    }
     if (step.act === "say") {
       // THE SENTENCE, ONCE - and it arms the slower cadence below on its way out.
       sayAbsent(heldStatus(linkPhase, linkWhy));
@@ -1631,12 +1753,35 @@ function readAgain(gap) {
       // THIS IS THE READ, SO THIS IS WHERE IT IS COUNTED. A status callback cannot count one: the page's own
       // ticker reports the same frozen answer every second, which read as three reads in two seconds on the dev
       // stack and spent the window before its first re-dial.
-      grace = { rereads: grace.rereads + 1, since: grace.since, said: grace.said };
+      grace = {
+        rereads: grace.rereads + 1,
+        since: grace.since,
+        said: grace.said,
+        asks: grace.asks || 0,
+        stopped: false,
+      };
     }
     // THE ACT, ASKED FOR - the third of the three copies, and the one that had drifted: it stopped the client
     // and then asked `grace.said` AFTER the fresh `grace` above had already been set to `said: false`, so the
     // guard below could never fire and the page stopped a link that it then declined to replace.
     redialNow();
+    // THE DIAL'S OWN ANSWER CAN HAVE SPENT THE BUDGET ALREADY, on a peer that reports synchronously: a stopped
+    // window has cleared the timer from `sayAbsent` and must not be handed a new one below - and it has nothing
+    // left to count.
+    if (grace.stopped === true) return;
+    // AND AN ASK IS A DIAL, WHICH IS WHAT THE BUDGET COUNTS (`ABSENT_GIVE_UP_ASKS`). Counted HERE, where the dial
+    // was made, for the reason the read above is counted here: the peer reports a frozen answer every second, so
+    // a status callback counting this would spend ten asks of a person's patience in ten seconds. Only after the
+    // sentence: the reads before it are the window's own one (`ABSENT_REREADS`) and have their own bound.
+    if (grace.said) {
+      grace = {
+        rereads: grace.rereads,
+        since: grace.since,
+        said: true,
+        asks: (grace.asks || 0) + 1,
+        stopped: false,
+      };
+    }
     readAgain(grace.said ? ABSENT_RETRY_MS : ABSENT_GAP_MS);
   }, after);
 }
@@ -1657,13 +1802,85 @@ function sayClosed(status) {
  * The two are one act with one sentence between them, which is why they are written here and not by the two
  * callers.
  */
+/**
+ * THE STOP BELONGS TO THE SENTENCE THAT CARRIES ITS WAY OUT, and nothing else may claim it (Xiaohu, 2026-10-29).
+ *
+ * `absentAct` is the one producer that puts a `retry` on a sentence - the press that starts the asking again - so
+ * "the page has stopped asking" is read off the plan that has one. A page that was stopped and is then refused by
+ * the ACCOUNT stops saying `failed to connect` at the same moment its words change, which is the whole rule of
+ * this file: a sentence names what the page knows NOW.
+ *
+ * A FUNCTION OF ITS OWN for the reason every decision in this file is: `stayActs().say` runs inside an
+ * announcement, and a rule left inside a callback is a rule nothing can hold still.
+ */
+export function saidStop(what) {
+  return what !== null && typeof what === "object" && what.retry ? true : false;
+}
+
+/**
+ * WHICH OF ITS TWO MOMENTS THIS IS, IT READS OFF THE WINDOW (`grace.stopped`) rather than taking a flag from its
+ * callers: the window is the thing that knows, `absentStep` has already stored the answer by the time this runs,
+ * and two call sites handing it a boolean is two places for the difference to drift.
+ *
+ * WHILE THE WINDOW IS OPEN this says the sentence once and arms `ABSENT_RETRY_MS`. WHEN IT HAS STOPPED
+ * (`absentStep`'s `stop`, after `ABSENT_GIVE_UP_ASKS` dials) the SAME function draws the same sentence with the
+ * one press that starts the asking again, and leaves nothing armed behind it. The sentence and its way out are
+ * ONE place because a page whose failure has no press on it is a page whose only exit is a reload - the bug card
+ * t20261029-022715-5649 fixed, and not a state this card is allowed to put back.
+ */
 function sayAbsent(status) {
+  const stopped = grace.stopped === true;
   const plan = carryOutRefusal(
-    absentAct(status, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
+    absentAct(status, {
+      device: deviceHeld(),
+      accountOrigin: ACCOUNT_ORIGIN,
+      failed: stopped,
+    }),
     stayActs(),
   );
-  readAgain(ABSENT_RETRY_MS);
+  if (stopped) stopAsking();
+  else readAgain(ABSENT_RETRY_MS);
   return plan;
+}
+
+/**
+ * THE PAGE STOPS ASKING, AND THE HALF THIS FUNCTION OWNS IS THE TIMER.
+ *
+ * The LINK is already stopped by the time this runs: `carryOutRefusal` performs the page's two acts in order
+ * (`say` then `stop`), which is where the peer's own reconnect is taken away. What is left is the timer that
+ * would ask again in ten seconds, and WITHOUT IT the budget would be a sentence drawn over a page that never
+ * stopped - the words said once and a dial every ten seconds underneath, which is worse than either end of it.
+ */
+function stopAsking() {
+  if (graceTimer !== null) {
+    clearTimeout(graceTimer);
+    graceTimer = null;
+  }
+}
+
+/**
+ * A PERSON ASKED AGAIN, OR THE TAB CAME BACK: the window starts over and the page dials now (Xiaohu, 2026-10-29).
+ *
+ * IT IS THE ONLY WAY OUT OF `failed to connect`, AND IT IS EXPORTED BECAUSE IT **IS** THE BUTTON: `absentAct`
+ * puts this function on the plan as the press (`retry`), so the press a person makes and the press a returning
+ * tab makes (`onVisibility`) are one act - not two that have to be kept in step.
+ *
+ * WHY THE WINDOW STARTS OVER rather than gaining one dial: the budget is the page's own patience, and patience a
+ * person has just supplied is not the patience that ran out. Ten more asks from here, or a link.
+ *
+ * THE TWO WRITES BEFORE THE DIAL ARE THE STATE A PERSON IS SHOWN, and both go the same way `ready`'s do: the
+ * sentence comes down (`ok` + `clear`, which is the panel's own rule for it) and `linkSaid` goes back to the
+ * empty word - so `#status` reads `connecting…` again, because the page IS connecting again, which is the one
+ * thing that "" has always meant.
+ */
+export function askAgain() {
+  saidWhy = false;
+  // THE ONE ACT THAT CLEARS THE TIMER, RESETS THE WINDOW AND DIALS (see its note): the budget, the stop and the
+  // cadence are all the window's, so a second dialect of "start over" written here is the drift this page spends
+  // its comments on.
+  repairTheLink();
+  announce({ ok: true, clear: true });
+  return true;
 }
 
 /** NO LEASE AND NO TICKET: the sentence, the reason word and the press, and the page stays (`noCredentialAct`). */
@@ -1789,7 +2006,7 @@ export function startRemote() {
         const step = absentStep(grace, status, Date.now());
         grace = step.grace;
         if (step.act === "again") readAgain(step.gap);
-        else if (step.act === "say") sayAbsent(status);
+        else if (step.act === "say" || step.act === "stop") sayAbsent(status);
         // ============ AND NO SECOND CLOCK WATCHES THIS STREAM (card t20261029-022715-5649) ============
         //
         // There used to be one here beside `absentStep`: a ten-second deadline that concluded a dial in

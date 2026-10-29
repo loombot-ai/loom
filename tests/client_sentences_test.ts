@@ -46,7 +46,7 @@ interface Platform {
   relayWords(status: Status | null): string | null;
   closeStep(status: Status | null): string;
   closeAct(status: Status | null, where: { device: string; accountOrigin: string }): Plan;
-  statusWord(said: boolean): string;
+  statusWord(said: boolean, failed?: boolean): string;
   linkSaid(): string;
   refusalAct(
     failure: { why?: string; status?: number },
@@ -271,9 +271,32 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
   const conversation = await source("conversation.js");
   assertEquals(
     conversation.split('platform.linkSaid() || "connecting…"').length - 1,
-    3,
-    "the status line does not ask what the page has concluded at all three places it starts over",
+    4,
+    "the status line does not ask what the page has concluded at all four places it starts over",
   );
+  // AND THE FOURTH IS THE SUBSCRIPTION THAT MAKES THE WORD CHANGE WITH NO SOCKET EVENT (Xiaohu, 2026-10-29): the
+  // one moment `failed to connect` appears is a page that stopped asking a minute and fifty seconds in, and a
+  // page in that state has no socket left to report anything. MUTANT: the subscription removed, and the word
+  // goes on reading `connecting…` over a page that has given up - the lie this line exists to stop telling.
+  assert(
+    /platform\.onSaid\(function \(\) \{\s*status\.textContent = platform\.linkSaid\(\) \|\| "connecting…";\s*\}\)/
+      .test(conversation),
+    "nothing repaints the status line when the page's own answer changes",
+  );
+  // AND THE THIRD ANSWER IS THE OWNER'S TWO WORDS, spelled out here because this is where the word is pinned:
+  // `connecting…` while the page has concluded nothing, `not connected` while it is still asking, and
+  // `failed to connect` once it has stopped. MUTANT: `statusWord` ignoring `failed`, which leaves a stopped page
+  // reading the same word as a page that is still trying - the difference the whole state exists to show.
+  assertEquals(
+    p.statusWord(true, true),
+    "failed to connect",
+    "a page that stopped asking does not say it failed",
+  );
+  assert(
+    p.statusWord(true, true) !== p.statusWord(true, false),
+    "a stopped page and an asking page read the same word",
+  );
+  assertEquals(p.statusWord(false, true), "failed to connect", "the stop is a fact on its own");
   assertEquals(
     conversation.includes('status.textContent = "connecting…"'),
     false,

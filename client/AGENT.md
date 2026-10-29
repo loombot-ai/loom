@@ -110,6 +110,15 @@ it had been told; it was wrong to treat one report as a fact.
   the relay: no device is `NO_DEVICE_CLOSE` (4003), a machine that left is `DEVICE_GONE_CLOSE`, an unanswered join
   is the relay's to report, and a socket of this page's own dying is the browser's close event - so a page that
   hears 4003 says the relay's words ONCE and keeps asking (`ABSENT_RETRY_MS`, 10 000) instead of stopping dead.
+  **THE ASKING HAS A BUDGET NOW (2026-10-29, Xiaohu): `ABSENT_GIVE_UP_ASKS` = 10 asks, so about 1 m 48 s from the
+  page opening, and then the page STOPS.** The state it stops in is the one thing that must not be a dead end:
+  `#status` says `failed to connect` (the owner's own two words, `connecting -> failed to connect`), the relay's
+  sentence stays on the glass, and it carries a `retry` BUTTON (`absentAct`'s `retry`, drawn by
+  `panel.js` `drawPress` as a `<button>` because it is an act and not an address). One press, one
+  `visibilitychange` on a returning tab, and the window starts over (`askAgain`). The three words are
+  `statusWord`'s: "" -> `connecting…`, `not connected` while the page is still asking, `failed to connect` once
+  it has stopped. The sentence and the button are built in ONE place (`sayAbsent` -> `absentAct`) because a
+  failure state with no way out of it is the bug this card's predecessor fixed.
   MEASURED, and it is why the card exists: on the production relay a machine restarted six seconds after a hidden
   tab came back, and forty seconds later the page still read "not connected" and had not dialled once.
 

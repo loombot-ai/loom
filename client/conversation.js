@@ -1113,6 +1113,25 @@ let ws = openSocket();
 // answers `""` until the page has concluded something, and `not connected` once a sentence is on screen and
 // the link behind it was stopped (`client/platform.relay.js` `linkSaid`).
 status.textContent = platform.linkSaid() || "connecting…";
+/**
+ * AND IT ASKS AGAIN WHENEVER THE PAGE'S OWN ANSWER CHANGES (Xiaohu, 2026-10-29).
+ *
+ * Three of the four facts that decide this word are not events on THIS socket: the page saying its sentence, the
+ * page GIVING UP after its budget of asks (`client/platform.relay.js` `ABSENT_GIVE_UP_ASKS`), and a person
+ * pressing retry. The moment that matters is the third - a page that stopped asking at about a minute and fifty
+ * seconds has no socket of its own left to report anything, so without this subscription the word would sit on
+ * `connecting…` over a page that had already stopped: exactly the lie this status line was changed to stop
+ * telling, arriving from the other side.
+ *
+ * IT ASKS THE SAME QUESTION AND WRITES THE SAME STRING as the three sites around it, on purpose: one word, from
+ * one place (`platform.linkSaid`), so a failure and a recovery cannot spell it differently. `onSaid` is the
+ * PERMANENT channel (a page that has been working for hours must hear the fourth answer), and the local client
+ * answers `linkSaid` with `""` and `onSaid` with nothing at all, which is the right answer for a page that
+ * never has this state.
+ */
+platform.onSaid(function () {
+  status.textContent = platform.linkSaid() || "connecting…";
+});
 // atBottom, and the scroll listener that keeps it current, are in PANEL_JS beside the composer whose height
 // they are about: the picker box grows into the same room, so the question is not the conversation own.
 // THE SCROLL CONTAINER IS #log AND NOT THE DOCUMENT (card t20261028-043441-1e6c): readerScrollTo moves the

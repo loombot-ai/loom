@@ -55,6 +55,8 @@ interface ResumePage {
   LINK_PING_MS: number;
   /** How often the page asks again once it has said "there is no machine" (this card). */
   ABSENT_RETRY_MS: number;
+  /** How many asks the page makes at that cadence before it stops and says it failed (this card). */
+  ABSENT_GIVE_UP_ASKS: number;
   /** How many reads the absent window makes before its sentence - one. */
   ABSENT_REREADS: number;
   /** The gap before that read. */
@@ -67,12 +69,22 @@ interface ResumePage {
   resumeStep(up: boolean, dialing: boolean): { act: string };
   resumeOnVisible(): { act: string };
   /** The absent window, driven by hand here so the 4003 sequence costs no wall clock. */
+  /** The window's own ledger: the count of asks, and whether the page has stopped asking (this card). */
   absentStep(
-    grace: { rereads: number; since: number | null; said: boolean },
-    status: { phase: string; why: string | null },
+    grace: Grace,
+    status: { phase: string; why: string | null } | null,
     now: number,
-  ): { act: string; gap?: number; grace: { rereads: number; since: number | null; said: boolean } };
-  absentGrace(): { rereads: number; since: number | null; said: boolean };
+  ): { act: string; gap?: number; grace: Grace };
+  absentGrace(): Grace;
+  /** The sentence, the door, and - once the budget is spent - the one press that asks again. */
+  absentAct(
+    status: { phase: string; why: string | null } | null,
+    where: { device: string; accountOrigin: string; failed?: boolean },
+  ): { say: { ok: boolean; why: string; repair: Door | null; retry: Press | null } };
+  /** A person's press, or a returning tab: the window starts over and the page dials (this card). */
+  askAgain(): boolean;
+  /** The word `#status` is owed - `""`, `not connected`, or `failed to connect` once the page has stopped. */
+  linkSaid(): string;
   heldStatus(phase: string, why: string | null): { phase: string; why: string | null };
   startRemote(): void;
   onSaid(fn: (what: { ok: boolean }) => void): void;
@@ -82,6 +94,21 @@ interface Dial {
   resume?: { redialed: number; probed?: number; missed?: number };
   probe?: { asked: number; alive: boolean; at: number } | null;
 }
+
+/** A control the page draws: an address it sends a person to, or a press that acts here (`retry`). */
+type Door = { href: string; label: string };
+
+/** The press that is NOT a door: nowhere to go, and it asks the relay again (this card). */
+type Press = { label: string; press: () => void };
+
+/** The window's ledger, as `client/platform.relay.js` keeps it. */
+type Grace = {
+  rereads: number;
+  since: number | null;
+  said: boolean;
+  asks?: number;
+  stopped?: boolean;
+};
 
 function probe(): Dial {
   return (globalThis as unknown as { __dial?: Dial }).__dial ?? {};
@@ -684,6 +711,137 @@ Deno.test(
         assert(
           /function sayAbsent\([\s\S]*?readAgain\(ABSENT_RETRY_MS\);[\s\S]*?\n}/.test(source),
           "sayAbsent no longer arms the next ask: the sentence is the end of the page's asking again",
+        );
+        // AND THE END OF THE ASKING IS THE SAME PLACE (Xiaohu, 2026-10-29). `sayAbsent` is the ONLY caller of
+        // `absentAct`, so the sentence a person reads and the press that ends it cannot be built twice and drift;
+        // and it reads the window rather than taking a flag from its two callers, so "which of my two moments is
+        // this" is answered where the window is written. MUTANT: a second producer of the absent sentence (the
+        // count goes to 3), or a `sayAbsent` that says the sentence without stopping the asking behind it - a page
+        // that tells a person it has failed and goes on dialling.
+        assertEquals(
+          (source.match(/absentAct\(/g) || []).length,
+          2,
+          "a second producer of the absent sentence is in client/platform.relay.js",
+        );
+        // THE TWO BRANCHES AS ONE BLOCK, and bounded on purpose: a loose pattern here reaches the NEXT function in
+        // the file and passes over a mutation that deleted the very line it was looking for (measured - the
+        // mutant "sayAbsent never stops the asking" was green until this became the pair).
+        assert(
+          /if \(stopped\) stopAsking\(\);\s*else readAgain\(ABSENT_RETRY_MS\);\s*return plan;\s*\n}/
+            .test(source),
+          "the place that says the sentence no longer stops the asking: `failed to connect` has no end to it",
+        );
+        // AND A TAB THAT COMES BACK AFTER THE STOP IS A PERSON ASKING AGAIN - the card's whole promise, in the one
+        // branch a stopped page has left. MUTANT: `onVisibility` falling through to `resumeOnVisible` for a
+        // stopped window, which dials WITHOUT the budget and so climbs back to asking forever one tab-switch at a
+        // time.
+        // BOUNDED TO ITS OWN BODY for the same reason: `repairTheLink` clears the same timer, so an unbounded
+        // pattern passes over a `stopAsking` whose body was emptied.
+        assert(
+          /function stopAsking\(\) \{\s*if \(graceTimer !== null\) \{\s*clearTimeout\(graceTimer\);\s*graceTimer = null;/
+            .test(
+              source,
+            ),
+          "the stop leaves the window's timer armed: the page would go on dialling behind its own failure",
+        );
+        assert(
+          /if \(grace\.stopped === true\) \{\s*askAgain\(\);\s*return;\s*\}/.test(source),
+          "a stopped page is not asked again by a returning tab: its only exit is the button",
+        );
+        // AND THE COUNT IS MOVED WHERE THE DIAL HAPPENS, ONCE - the one line this file cannot drive at unit speed,
+        // because ten real answers are a hundred seconds of wall clock. The DECISION above is driven; this is its
+        // operand: a dial that does not count leaves the page asking forever, and a status that counts spends ten
+        // of a person's asks in ten seconds (the defect the dev stack found on 2026-10-25).
+        assert(
+          /if \(grace\.said\) \{\s*grace = \{\s*rereads: grace\.rereads,\s*since: grace\.since,\s*said: true,\s*asks: \(grace\.asks \|\| 0\) \+ 1,/
+            .test(source),
+          "the budget's count is not moved where the dial happens: the page asks forever, or a status spends it",
+        );
+      } finally {
+        rig.putBack();
+      }
+    },
+  },
+);
+
+Deno.test(
+  {
+    name: "client: the budget is spent - the same sentence, one press, and the press asks again",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      // THE OWNER'S SECOND HALF (Xiaohu, 2026-10-29): "加错误显示（connecting -> failed to connect）" - and a
+      // failure whose only exit is a reload is the bug this page has already fixed once. So a stopped page is owed
+      // the SAME sentence it was owed before (the relay's own, plus the page's word for what it knows) and ONE
+      // press, and that press has to reach the code a returning tab reaches - one act, two occasions.
+      const rig = await joinedPage("budget-retry");
+      const heard: Array<{ ok: boolean; clear?: boolean }> = [];
+      rig.page.onSaid((what) => heard.push(what as { ok: boolean; clear?: boolean }));
+      try {
+        // THE STATE THE PRESS MUST END, MADE BY THE PAGE'S OWN PATH RATHER THAN BY A FIXTURE: the relay's no-machine
+        // answer, the one read the window owes, and the same answer again.
+        //
+        // WHY EVERY SOCKET AND NOT "THE ONE THE PAGE JUST MADE": `FakeWebSocket.made` is a static shared by every
+        // page instance in this file, and the tests above leave instances with a `readAgain` timer still armed - so
+        // the last socket made is not necessarily THIS page's, and answering another instance's socket is how this
+        // test was red for ten minutes with `made=3` and an empty `heard`. So every socket that opens from here is
+        // answered with the relay's own no-machine close until this page says its sentence: each answer either
+        // advances this page or belongs to an instance that does not matter, and both are progress.
+        rig.first.serverClose(NO_DEVICE_CLOSE.code, NO_DEVICE_CLOSE.reason);
+        let next = FakeWebSocket.made.length;
+        const end = Date.now() + 6000;
+        while (!heard.some((w) => w.ok === false) && Date.now() < end) {
+          const sock = FakeWebSocket.made[next];
+          if (sock !== undefined && sock.readyState === FakeWebSocket.OPEN) {
+            sock.serverClose(NO_DEVICE_CLOSE.code, NO_DEVICE_CLOSE.reason);
+            next += 1;
+          }
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        assert(
+          heard.some((w) => w.ok === false),
+          "the page never said its sentence: heard " + JSON.stringify(heard),
+        );
+        // WHILE THE WINDOW IS STILL ASKING the word is `not connected` - the page has said why it has no link and
+        // has not stopped trying (pinned by `tests/client_sentences_test.ts`, and read here because the press is
+        // about to change it).
+        assertEquals(
+          rig.page.linkSaid(),
+          "not connected",
+          "a page that said its sentence still lets the status line claim it is connecting",
+        );
+        // AND THE BUDGET'S OWN PLAN: the relay's sentence, the account door, and - because the window has STOPPED in
+        // this plan - the press. It is the same `absentAct` `sayAbsent` calls; `failed` is the one difference, and
+        // it is set from the window by the one caller.
+        const plan = rig.page.absentAct(
+          { phase: "stopped", why: NO_DEVICE_CLOSE.reason },
+          {
+            device: browserDeviceIdOfKey(RIG_DEVICE_KEY) ?? "",
+            accountOrigin: "https://account.test",
+            failed: true,
+          },
+        );
+        assertEquals(plan.say.ok, false);
+        assert(
+          plan.say.why.startsWith(NO_DEVICE_CLOSE.reason),
+          "the stopped page's sentence is not the relay's own: " + plan.say.why,
+        );
+        assert(plan.say.retry !== null, "a stopped page was given no way to ask again");
+        // A PRESS AND NOT A DOOR: nowhere to go, one act on this page, and the label a person is told to look for.
+        assertEquals(plan.say.retry!.label, "retry");
+        assertEquals(typeof plan.say.retry!.press, "function");
+        // AND PRESSING IT DIALS - the page's own module, the rig's real socket at the far end, and nothing but the
+        // press asking for it. MUTANT: a press that only re-draws the button, or one that lands a person on the
+        // account page instead of asking the relay again.
+        const made = FakeWebSocket.made.length;
+        plan.say.retry!.press();
+        await until(() => FakeWebSocket.made.length > made, 3000);
+        // AND THE STATE GOES BACK TO NOT-KNOWING: the sentence is taken down (`ok`+`clear`, the panel's own rule)
+        // and the word is the empty one again, which is what `connecting…` means.
+        assertEquals(rig.page.linkSaid(), "", "the pressed page is still saying it failed");
+        assert(
+          heard.some((w) => w.ok === true && w.clear === true),
+          "the press left the sentence on the screen: " + JSON.stringify(heard),
         );
       } finally {
         rig.putBack();
