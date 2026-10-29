@@ -51,7 +51,7 @@ Three subjects, THREE SECRETS OF TWO KINDS - and the distinction is the whole of
 | subject | the long-lived secret that proves "this is me" | what it presents on a connection |
 |---|---|---|
 | the person | the `loom_acct` cookie | nothing: it does not dial, it signs |
-| the machine | the devise key in `<workdir>/.loom/relay.json` | a DEVICE lease, signed by the account, time-limited |
+| the machine | the device key in `<workdir>/.loom/relay.json` | a DEVICE lease, signed by the account, time-limited |
 | the browser | none at all | a CLIENT lease, signed by the account, for one device and one client id |
 
 **A device id is not a credential** - it is in the URL (`/d/<device>/device`) and anybody can read it. What
