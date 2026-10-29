@@ -218,6 +218,27 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     '<div id="settingsview" class="viewscrim shut">',
     "the relay client's document carries no settings view",
   );
+
+  // **AND THE DOOR TO THE ACCOUNT PAGE, IN THE DOCUMENT A HOME-SCREEN APP RUNS** (owner, 2026-10-29): this is
+  // the page the phone keeps, where there is no address bar and no back gesture, so the way out to the
+  // account has to be in the bytes this build writes. The row's machine is the ONE thing this build cannot
+  // know (one document serves every machine) - an EMPTY span the page fills from `/apis/instance` - and the
+  // href is absolute, because `relay.loombot.ai` has no `/account`: its root routes by device id.
+  assertStringIncludes(
+    doc,
+    '<a class="acctlink" href="' + DEFAULT_ACCOUNT_ORIGIN + '/account"',
+    "the relay client's document carries no door to the account page",
+  );
+  assertStringIncludes(
+    doc,
+    '<span class="accthost"></span>',
+    "the relay client's row is not a hole for the machine's name",
+  );
+  assertStringIncludes(
+    doc,
+    'class="dot idle" role="img" aria-label="remote access is on"',
+    "the relay client's row does not state that the link is up",
+  );
   // AND IT SHIPS CLOSED: `shut` is the class the client toggles, and a `hidden` attribute would lose to
   // the CSS rule (`.viewscrim` is display:flex - the same argument `.modelscrim` makes), which is why the
   // assertion above names the whole opening tag rather than the id alone.

@@ -352,8 +352,16 @@ function sheetOpen(provider: unknown): boolean {
  * (`WORKDIR_SLOT`), and it went with the page, because the session document that replaced it is the same
  * document the relay client serves and that one has no directory to name.
  */
-export function pageSlots(o: { account?: AccountView; onRelay?: boolean }): { account: string } {
-  return { account: accountBlock(o.account ?? SIGNED_OUT, o.onRelay === true) };
+export function pageSlots(
+  o: { account?: AccountView; onRelay?: boolean; accountOrigin?: string },
+): { account: string } {
+  // THE ACCOUNT PAGE'S ADDRESS TRAVELS WITH THE ROW (2026-10-29): the panel's account line is now the
+  // door to the account page, and `o.accountOrigin` is the same value this file already hands the
+  // settings sheet's traces link (`accountsAt` in `routes.ts`, read once at boot) - one answer, two
+  // readers, and a staging stack's door does not point at production.
+  return {
+    account: accountBlock(o.account ?? SIGNED_OUT, o.onRelay === true, o.accountOrigin ?? ""),
+  };
 }
 
 export function servedPage(o: ServeOptions): string {

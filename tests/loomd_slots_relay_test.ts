@@ -157,10 +157,10 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
     assertEquals(local.status, 200, "and so is the one at the machine");
     assertStringIncludes(
       phone.body,
-      // THE SENTENCE IS 'bound to <account>' NOW (2026-10-17, account_line.ts boundLine): the account follows
-      // the words directly, so this half asserts the LINE IS THERE and the next assertion is which account it
-      // named. Spelling loom in between was the older form.
-      "bound to ",
+      // THE ROW IS THE MACHINE, A DOT AND THE DOOR (2026-10-29, `account_line.ts` `accountLine`): the old
+      // sentence survives as the row's `title`, so this half asserts the LINE IS THERE and the next assertion
+      // is which account it named.
+      'class="acctrow" id="acctline" title="bound to loom: ',
       "a phone is told this machine is bound to an account",
     );
     assertStringIncludes(phone.body, BOUND_TO, "and which account it is bound to");
@@ -181,8 +181,8 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
     );
     assertStringIncludes(
       local.body,
-      "bound to ",
-      "and it is the same bound line it always was",
+      'class="acctrow" id="acctline" title="bound to loom: ',
+      "and it is the same bound row it always was",
     );
   } finally {
     await server.shutdown();

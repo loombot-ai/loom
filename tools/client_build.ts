@@ -265,11 +265,20 @@ export async function remoteClient(
   //
   // WHAT IT SAYS IS XIAOHU'S CALL, MADE 2026-10-17: "the remote reader is already bound - show the bind
   // information." And it is TRUE rather than a choice of words: this document is only ever served to a
-  // RELAY CLIENT, and nothing reaches the tunnel unless the machine is bound. So the line
-  // is the BOUND one (`signedIn: true`) - `bound to loom · remote access is on` - and `onRelay` keeps the
-  // Unbind form out of it, because the machine unbinds and a client closes the page.
+  // RELAY CLIENT, and nothing reaches the tunnel unless the machine is bound. So the row states a live
+  // link (`signedIn: true`, `relayOn: true` - the filled dot) and `onRelay` keeps the Unbind form out of
+  // it, because the machine unbinds and a client closes the page.
+  //
+  // THE MACHINE'S NAME IS THE ONE THING THIS BUILD CANNOT WRITE (2026-10-29): one document serves every
+  // machine, so the row's host is an empty span here and `client/panel.js` fills it from `/apis/instance`
+  // through the tunnel - `shortHost` is the same function the server draws with, imported by that page, so
+  // the two homes cannot spell a machine's name differently. THE DOOR IS BUILT IN, at the one origin this
+  // deployment stands beside: `BUILT_ACCOUNT_ORIGIN`, the same value the document's own account line names.
   const edgeView = { signedIn: true, relayOn: true, account: "loom" } as const;
-  const filled = PAGE.replace(ACCOUNT_SLOT, () => accountBlock(edgeView, true));
+  const filled = PAGE.replace(
+    ACCOUNT_SLOT,
+    () => accountBlock(edgeView, true, BUILT_ACCOUNT_ORIGIN),
+  );
   // ONE DOCUMENT, AND IT IS THE ONLY PAGE THIS BUILD MAKES (card t20261019-055724-c662).
   //
   // IT BUILT THREE AND THE EDGE SERVED ONE. `session`, `home: homePage("/w")` and `settings:
