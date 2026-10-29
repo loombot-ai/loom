@@ -304,9 +304,12 @@ The three questions that used to be here are DECIDED, and each moved to the sect
 
 What is actually open now, all of it in section 5's one non-socket answer:
 
-1. **Does a presence question wake the device's object?** If it does, polling presence costs a Workers
-   call per device per poll and hibernation - the reason the relay is cheap - stops mattering. This is
-   measurable and has not been measured.
+1. **Does a presence question wake the device's object, and how many does one page load cost?**
+   NOTHING POLLS (measured 2026-10-29 in `apps/loom-account/src/flow.ts`: the call is made on every account
+   page LOAD, and only where the answer could be yes). So the risk is not a poll loop but a page load: each
+   question that reaches a device can wake its object, and the four-machine cap exists partly because "a
+   device is not a row here - it is a Durable Object namespace and a presence call on every page load".
+   What is still unmeasured is how many object wakes one page load causes at the cap.
 2. **What does it answer when it does not know?** With silence as the only evidence, "not connected" is
    what a quiet-but-live device gets, which is section 4's problem in a different place: the answer needs
    a third value (unknown, or "transport there, application not answering" - the same distinction as the
