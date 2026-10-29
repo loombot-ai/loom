@@ -62,6 +62,20 @@ owns device B" and "account A, device B, client C"). That is why the relay's ver
 code and why the relay can be small: it never asks WHO is calling, only whether the account vouched for the
 claim, and for which ids.
 
+WHY THE LEASE SURVIVES THE ORIGIN MOVE, AND WHY IT THEN GETS SHORTER. The ticket and the lease look like
+one mechanism and are two: the TICKET is how a page on ANOTHER origin gets its first lease (a one-time
+secret in a URL, exchanged at the account). The LEASE is what the relay can verify on every dial WITHOUT
+holding the person's session - and the session cannot reach the relay at all: `loom_acct` is host-only on
+`loombot.ai`, so a WebSocket handshake to `relay.loombot.ai` does not carry it, and widening it to
+`.loombot.ai` would hand the cookie to every subdomain and let the relay act as the person.
+
+So a bearer proof scoped to one device must cross the origin boundary; that is the lease, and no same-origin
+change removes it. WHAT SAME-ORIGIN DOES CHANGE is how cheap a lease is to mint: today renewal is a
+cross-origin call that has to be careful about SameSite; afterwards the page can ask its own origin with the
+cookie for a lease on demand. THE LEASE TTL SHOULD THEREFORE SHRINK to minutes rather than stay at a day -
+the window in which a stolen client lease is worth stealing is exactly its TTL (see the Origin rule below,
+and the revocation question above).
+
 WHAT IS NOT BOUND, YET (measured 2026-10-28): the relay does not look at the handshake's `Origin` header.
 A CLIENT LEASE STOLEN BY A PAGE CAN BE USED FROM THAT PAGE. "Bound to an origin" cannot mean "it lives in
 sessionStorage" - storage isolation only says another origin cannot READ it, not that it cannot be USED.
