@@ -674,6 +674,21 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
    button stack instead of fighting for one line. Same block, the width decides the shape. */
 #panel #account { display:grid; justify-items:start; gap:var(--sp-1); padding:var(--sp-2) 0 }
 #panel #account .provnote { margin:0 }
+/* **THE ACCOUNT ROW: THE MACHINE, ITS STATE, AND THE DOOR** (owner, 2026-10-29: 'Xiaohus-MacBook-Air,
+   a dot, account'). ONE line that cannot wrap. min-width:0 is what lets a flex item shrink at all, so the
+   host ellipsizes instead of pushing the link off the drawer's 366px column; the dot and the link never
+   shrink, because they are the reason the row exists. The gap is the page's own spacing and the dot's own
+   margin-right is cancelled, so the three items sit at one distance rather than two.
+   justify-self:stretch is the COLUMN's: #panel #account is a grid with justify-items:start, and an item that
+   shrank to its content would overflow the drawer rather than ellipsize inside it.
+   :empty is the edge's document, whose host span the page fills in (client/panel.js): an empty span would
+   still take a gap and read as a leading space before the dot. */
+#panel #account .acctrow { display:flex; align-items:center; gap:var(--sp-2); margin:0;
+  font-size:var(--fs-meta); color:var(--dim); white-space:nowrap; min-width:0; justify-self:stretch }
+#panel #account .acctrow .accthost { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis }
+#panel #account .acctrow .accthost:empty { display:none }
+#panel #account .acctrow .dot { flex:none; margin:0 }
+#panel #account .acctrow .acctlink { flex:none; text-decoration:underline }
 /* The workspace column starts under the tab row, as the app panel does (see #tabs), and it does so at every
    width: on a phone it is the drawer (the media query below), and a fixed box has to be told where the row
    ends, since nothing in flow can push it. */

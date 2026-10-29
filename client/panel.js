@@ -21,6 +21,10 @@
 import * as platform from "./platform.js";
 import { onSaid, startRemote, whenCarried } from "./platform.js";
 import { panelBoot, providerBoot } from "./boot.js";
+// THE SAME SHORT NAME THE SERVER DRAWS (2026-10-29): the edge's row is built once for every machine and
+// this page fills the host in, so the rule that turns `Xiaohus-MacBook-Air.local` into a name a person
+// reads has ONE spelling - `shared/account_line.ts` - and both halves call it.
+import { shortHost } from "../shared/account_line.ts";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -5148,25 +5152,32 @@ startRemote();
  * nothing because loomd's own page has no account to name, and the RELAY CLIENT resolves the lease it is carrying.
  */
 /**
- * THE MACHINE'S NAME, ADDED WHERE THE ACCOUNT ALREADY IS. The server wrote that line (`account_line.ts`)
- * and knows the account; the MACHINE is the half only the machine can answer, and `/apis/instance` is the
- * route both of this page's homes can reach - directly in the LOCAL CLIENT, through the tunnel in the RELAY CLIENT.
+ * THE ACCOUNT ROW'S MACHINE NAME, FILLED WHERE ONLY A REQUEST CAN ANSWER IT (2026-10-29).
  *
- * AS PLAIN TEXT, AND IN ITS OWN ELEMENT: a hostname is a value out of a machine and this page never lets
- * a value become markup. `textContent` is why there is no escaping question here at all.
+ * The server draws the row it can (`shared/account_line.ts` `accountLine`): this machine's own page knows
+ * its hostname, so loomd writes `<span class="accthost">Xiaohus-MacBook-Air</span>` into the bytes. The
+ * EDGE's document is built ONCE for every machine, so its host span is EMPTY, and this is what fills it -
+ * `/apis/instance`, the one route both homes reach (directly here, through the tunnel there).
  *
- * BESIDE THE ACCOUNT AND NOT AT THE END, so the sentence keeps its shape: `bound to <account> on
- * <machine> · remote access is on`. A page with no account (or a machine that does not answer) is
- * unchanged, which is what `null` means.
+ * AS PLAIN TEXT, INTO THE ELEMENT THE SERVER LEFT: `textContent`, so a value out of a machine can never
+ * become markup - the same rule the old " on <machine>" append kept, with the append gone because the
+ * machine now has a place of its own at the row's start.
+ *
+ * AND IT IS THE SHORT NAME (`shortHost`), the server's own function rather than a second spelling of the
+ * rule: a phone reading `.local` is reading DNS.
+ *
+ * A page whose platform answers `null` - the LOCAL CLIENT - does nothing here, which is right: its row
+ * arrived with the machine already in it (`client/platform.js` says why it answers null).
  */
 platform.machineName().then(function (name) {
   if (name === null || name === "") return;
   var line = document.getElementById("acctline");
   if (line === null) return;
-  var who = line.querySelector("code");
-  if (who === null) return; // no account in the sentence: nothing to attach the machine to
-  var host = document.createElement("span");
-  host.className = "inline";
-  host.textContent = " on " + name;
-  who.after(host);
+  var host = line.querySelector(".accthost");
+  if (host === null) return; // a row with no host element: not a row this page knows how to fill
+  var short = shortHost(name);
+  host.textContent = short;
+  // AND THE TOOLTIP GETS IT TOO, by inserting the machine where the sentence already separates its clauses -
+  // the sentence is the SERVER's (`account_line.ts` writes it) and this file does not respell a word of it.
+  line.title = String(line.title || "").replace(" \u00b7 ", " on " + short + " \u00b7 ");
 });

@@ -295,10 +295,16 @@ async function withPanel(
   }
 }
 
-Deno.test("panel: unbound, the page says bind to enable remote access and offers that one form", async () => {
+Deno.test("panel: unbound, the row is the machine and a dead link, and it offers that one form", async () => {
   await withPanel({}, async (p, svc) => {
     const page = await p.get("/");
-    assertStringIncludes(page, "bind to enable remote access");
+    // THE ROW, ON A MACHINE WITH NO ACCOUNT (2026-10-29): the machine, a HOLLOW dot - "remote access is off"
+    // is exactly true of an unbound machine - and the door to the account page, which is where a machine is
+    // bound. The words "bind to enable remote access" are gone: the form under the row names the act, and the
+    // owner struck the sentence as verbosity.
+    assertStringIncludes(page, 'class="acctrow" id="acctline" title="not bound to loom on ');
+    assertStringIncludes(page, 'class="dot closed" role="img" aria-label="remote access is off"');
+    assertStringIncludes(page, '<a class="acctlink" href="' + svc.base + '/account"');
     assertStringIncludes(page, 'action="/apis/account/bind"');
     assertStringIncludes(page, ">Bind to loom<");
     assert(
@@ -311,7 +317,7 @@ Deno.test("panel: unbound, the page says bind to enable remote access and offers
         "them - that act lives on the account's own page",
     );
     assert(
-      !page.includes('id="acctline">bound to loom'),
+      !page.includes('title="bound to loom'),
       "and it does not claim a binding it does not have",
     );
     assertEquals(p.box.started, 0, "nothing has dialled");
@@ -372,12 +378,14 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
       { timeoutMs: 15_000 },
     );
     const page = await p.get("/");
-    // **THE ACCOUNT IS IN A `code` ELEMENT, AND THE DEVICE ID IS NOT ON THIS LINE ANY MORE** (2026-10-15):
-    // what this line is about is which ACCOUNT this machine is bound to, not which id the relay derived from
-    // a key. That id is still on the account's own machine list, which is where it belongs.
-    assertStringIncludes(page, "bound to loom: ");
-    assertStringIncludes(page, '<code class="inline">' + ACCOUNT + "</code>");
+    // **THE ACCOUNT IS THE ROW'S TOOLTIP, AND THE DEVICE ID IS ON NEITHER** (2026-10-15; moved to the title
+    // 2026-10-29): the row on the screen is `Xiaohus-MacBook-Air ● account`, and the old sentence - with
+    // the ACCOUNT in it - is its `title`, word for word. The device id the relay derived from a key is on the
+    // account's own machine list, which is where it belongs.
+    assertStringIncludes(page, 'title="bound to loom: ' + ACCOUNT + " on ");
     assertStringIncludes(page, "remote access is on");
+    assertStringIncludes(page, 'class="dot idle" role="img" aria-label="remote access is on"');
+    assertStringIncludes(page, '<a class="acctlink" href="' + svc.base + '/account"');
     assertStringIncludes(page, 'action="/apis/account/unbind"');
     assert(
       !page.includes('action="/apis/account/bind"'),
@@ -475,9 +483,9 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     assertEquals(p.box.stopped, 1);
     assertEquals(p.box.on, false);
     const page = await p.get("/");
-    assertStringIncludes(page, "bind to enable remote access");
+    assertStringIncludes(page, 'class="dot closed" role="img" aria-label="remote access is off"');
     assert(
-      !page.includes("bound to loom"),
+      !page.includes('title="bound to loom'),
       "the panel does not claim the binding it just dropped",
     );
   });
@@ -518,7 +526,7 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
     assertEquals(p.box.stopped, 0, "the link keeps running: this machine is still bound");
     assertEquals(p.box.on, true);
     const page = await p.get("/");
-    assertStringIncludes(page, "bound to loom: ");
+    assertStringIncludes(page, 'title="bound to loom: ');
     assertStringIncludes(page, ACCOUNT);
   });
 });
@@ -590,7 +598,7 @@ Deno.test("panel: a credential from before the account was kept names it from th
       { scope: p.home, home: p.home, origin: svc.base },
     );
     const page = await p.get("/");
-    assertStringIncludes(page, "bound to loom: ");
+    assertStringIncludes(page, 'title="bound to loom: ');
     assertStringIncludes(page, ACCOUNT);
     assertStringIncludes(page, 'action="/apis/account/unbind"');
   });
@@ -605,11 +613,15 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
       { scope: p.home, home: p.home, origin: svc.base },
     );
     const page = await p.get("/");
-    assertStringIncludes(page, "bound to loom \u00b7 remote access is off");
+    // BOUND WITH A LINK THAT IS DOWN: the row says so with the hollow dot, and the tooltip is the old
+    // sentence with no account in it - "bound to loom on <machine> · remote access is off".
+    assertStringIncludes(page, 'title="bound to loom on ');
+    assertStringIncludes(page, "remote access is off");
+    assertStringIncludes(page, 'class="dot closed"');
     const at = page.indexOf('id="acctline"');
     const line = page.slice(at, page.indexOf("</p>", at));
     assert(
-      at > 0 && !line.includes("<code"),
+      at > 0 && !line.includes(ACCOUNT),
       "no name is rendered, because none is known: " + line,
     );
     assertStringIncludes(page, 'action="/apis/account/unbind"');
@@ -702,11 +714,11 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     );
     await writeLease("loom-lease.v1.prod.x", { scope: p.home, home: p.home, origin: PROD });
     const page = await p.get("/");
-    assertStringIncludes(page, "bind to enable remote access");
+    assertStringIncludes(page, 'class="dot closed" role="img" aria-label="remote access is off"');
     assertStringIncludes(page, 'action="/apis/account/bind"');
     assert(
-      !page.includes("bound to loom"),
-      "a prod credential is not a binding on the dev stack: the page says bind",
+      !page.includes('title="bound to loom'),
+      "a prod credential is not a binding on the dev stack: the page says not bound",
     );
     // AND THE PROD STACK IS EXACTLY WHAT IT WAS.
     assertEquals(

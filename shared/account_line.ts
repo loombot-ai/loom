@@ -81,55 +81,140 @@ export const ACCOUNT_SLOT = "\u0000account\u0000";
  * signed-in request without asking who was reading. The machine unbinds; a phone closes the page.
  */
 /**
- * THE BOUND SENTENCE, AS ONE SOURCE. The build writes it into the edge's document (where no account is
- * known yet - the reader has one, the BUILD does not) and the client rewrites the same line with the
- * account it is holding (2026-10-17). One function, so the two spellings cannot drift.
+ * **THE ROW: THE MACHINE, ITS LINK STATE, AND THE DOOR TO THE ACCOUNT** (owner, 2026-10-29).
  *
- * `account` IS A VALUE OUT OF A SIGNED LEASE AND IS FILTERED, not escaped - see `asAccount`. An account
- * that is not one renders as nothing rather than as markup.
+ * WHAT IT REPLACED, in the owner's own words from the home-screen app:
+ *
+ *     "这句话很啰嗦：bound to loom on Xiaohus-MacBook-Air.local · account"
+ *
+ * so the shape is `Xiaohus-MacBook-Air  ●  account` - the machine, the state, the door - and here is what
+ * became of every part of the old sentence:
+ *
+ *   "bound to loom"          GOES. It is a fact about an implementation, and the reader is standing in loom
+ *                            on this machine: they pressed Connect a second ago.
+ *   "on <machine>"           the machine alone, FIRST, because it is the one fact worth the space - WHICH
+ *                            machine this is. `shortHost` keeps the first label: `.local` is DNS a person
+ *                            never types. There is no second spelling of a host's human name to follow -
+ *                            `/apis/instance`, the device list and the account service's own machine row all
+ *                            carry `Deno.hostname()` - so that rule is made here, once, and `client/panel.js`
+ *                            imports THIS function for the edge's half.
+ *   "· remote access is on"  the DOT, which is this page's idiom for a live thing (`#wheredot` in the top
+ *                            row, every session row's `.dot`). A dot says nothing to a screen reader, so it
+ *                            carries the words itself: `role="img"` and `aria-label="remote access is on"`,
+ *                            with the same words in `title` for a mouse. A hollow dot is OFF, which is the
+ *                            same closed/on distinction the session rows already draw.
+ *   ": u_2effbade…"          NOT on the row: an opaque id is not a human fact, and the door beside it goes
+ *                            to the page where that identity is managed. It is not LOST - the whole old
+ *                            sentence, filtered, is the row's `title`.
+ *   "· account"              the door: ONE plain `<a href>`, same tab. A navigation out of the panel and not
+ *                            a fetch, which is exactly what a home-screen app owes a person: it has no
+ *                            address bar and no back gesture, so the page has to offer the way out itself.
+ *
+ * ONE ROW AT 390, and that is a measurement rather than a hope: the old sentence wrapped to 36px at 390x844
+ * and this is 18px, on the same page, taken by `test/browser-test/account_link.ts`. The CSS makes it true
+ * (`web_shell_css.ts` `#panel #account .acctrow`): flex, `white-space:nowrap`, and the host ellipsizing, so
+ * a long machine name can neither wrap the row nor push the door off the column.
+ *
+ * `account` AND `machine` COME FROM OUTSIDE (a signed lease, a hostname) AND ARE FILTERED, not escaped, so
+ * neither can put a character into the markup the filter does not allow - and that is also why the title
+ * attribute needs no escaping rule of its own.
  */
-export function boundLine(
-  account: string | null,
-  machine: string | null = null,
-  relayOn = true,
-): string {
-  const who = account === null || account === "" ? "loom" : asAccount(account);
-  // THE MACHINE IS IN THE SENTENCE ONLY WHEN IT IS KNOWN. A client asks its machine for this (the
-  // `/apis/instance` route) and a page that has not asked yet, or is talking to a loomd that does not
-  // answer, still gets the account - the sentence is about the binding and the machine is a detail of it.
-  const on = machine === null || machine === "" ? "" : " on " + asMachine(machine);
-  return '\u003cp class="provnote" id="acctline">bound to ' + who + on +
-    " \u00b7 remote access is " + (relayOn ? "on" : "off") + "\u003c/p>";
-}
-
-export function accountBlock(view: AccountView | string, onRelay = false): string {
-  if (typeof view === "string") return view;
-  if (!view.signedIn) {
-    // A PHONE IS NOT OFFERED A BIND EITHER: the same reason as the unbind below - a phone holds no
-    // credential that could authorise it, and the account page is where a person binds a machine.
-    if (onRelay) return '<p class="provnote" id="acctline">bind to enable remote access</p>';
-    return [
-      '<p class="provnote" id="acctline">bind to enable remote access</p>',
-      '<form method="post" action="/apis/account/bind"><button class="btn" type="submit">Bind to loom</button></form>',
-    ].join("\n");
-  }
-  // BOUND, AND THE RELAY SAID OUT LOUD AS WELL: a machine can hold a binding and have no link (no usable
-  // lease, or a relay that refused the dial), and a panel that said only "bound" would be a promise about
-  // remote access that nothing keeps.
-  // A PHONE GETS THE FACT AND NOT THE CONTROL. The sentence stays - it is how a person sees that remote
-  // access is on - and the form does not, because nothing a phone can send would authorise it.
-  if (onRelay) return boundLine(view.account ?? null, view.machine ?? null, view.relayOn);
-  return [
-    '<p class="provnote" id="acctline">bound to loom' +
-    (view.account === undefined || view.account === "" ? "" : ": " + asAccount(view.account)) +
-    " \u00b7 remote access is " + (view.relayOn ? "on" : "off") +
-    "</p>",
-    '<form method="post" action="/apis/account/unbind"><button class="btn" type="submit">Unbind</button></form>',
-  ].join("\n");
+export function accountLine(o: {
+  /** The account this machine is bound to, out of the lease. Absent means none is known. */
+  account?: string | null;
+  /** This machine, as the server or `/apis/instance` names it. Absent means not known yet. */
+  machine?: string | null;
+  /** Whether this machine holds a binding at all. A row on a machine with none says so rather than "bound". */
+  signedIn: boolean;
+  /** Whether the relay is up: the dot's state, and the one thing a phone came to read. */
+  relayOn: boolean;
+  /** Where the account service is (`accountPageHref` fills the path). */
+  accountOrigin: string;
+}): string {
+  const machine = o.machine === null || o.machine === undefined ? "" : asMachine(o.machine);
+  const account = o.account === null || o.account === undefined ? "" : asAccount(o.account);
+  const state = o.relayOn ? "remote access is on" : "remote access is off";
+  // THE OLD SENTENCE, WORD FOR WORD, IN THE TOOLTIP: nothing a person could read before is gone, it is off
+  // the row. On the edge's document it is written without the machine, which the page fills in later.
+  // "BOUND" IS THE MACHINE'S FACT, NOT A FILLER WORD: a machine with no binding says "not bound", because the
+  // tooltip is the one place the old sentence still lives and it must not lie there either.
+  const title =
+    (o.signedIn ? "bound to loom" + (account === "" ? "" : ": " + account) : "not bound to loom") +
+    (machine === "" ? "" : " on " + machine) + " \u00b7 " + state;
+  return '\u003cp class="acctrow" id="acctline" title="' + title + '">' +
+    // THE HOST IS A SPAN THE SERVER MAY LEAVE EMPTY: loomd draws it (it knows its own hostname) and the
+    // edge's document is built once for every machine, so `client/panel.js` fills it from `/apis/instance`.
+    '<span class="accthost">' + shortHost(machine) + "</span>" +
+    '<span class="dot ' + (o.relayOn ? "idle" : "closed") + '" role="img" aria-label="' + state +
+    '"></span>' +
+    '<a class="acctlink" href="' + accountPageHref(o.accountOrigin) +
+    '" title="your account page: devices, notifications, sign out">account</a>' +
+    "\u003c/p>";
 }
 
 /**
- * AN ACCOUNT AS MARKUP. It is a value out of a FILE, and out of a statement the account service signed -- so it
+ * THE ACCOUNT PAGE'S ADDRESS, from the origin and nothing else: the one place either home knows where the
+ * account service is (`loomd/account.ts` `accountOrigin` on the machine, the document's `LOOM_ACCOUNT_ORIGIN`
+ * line on the edge), with its trailing slashes counted once rather than twice. An origin nobody supplied
+ * leaves the href root-relative - `/account`, which is precise for a page served FROM the account's own
+ * origin and is the same answer the settings sheet's traces link gives (`settings_view.ts`).
+ */
+export function accountPageHref(origin: string | undefined): string {
+  return (origin ?? "").trim().replace(/\/+$/, "") + "/account";
+}
+
+/**
+ * A HOST AS A PERSON READS IT: the first label, because the rest is DNS. `Xiaohus-MacBook-Air.local` is a
+ * name nobody types, and `.local` is not a fact about the machine - it is a fact about the resolver.
+ *
+ * AN ADDRESS IS NOT A NAME and is left whole: `10.0.0.4` has no domain to drop and its first label is `10`.
+ */
+export function shortHost(name: string): string {
+  const whole = name.trim();
+  if (/^\d+(?:\.\d+){3}$/.test(whole)) return whole;
+  const dot = whole.indexOf(".");
+  return dot <= 0 ? whole : whole.slice(0, dot);
+}
+
+/**
+ * THE BLOCK: the row, and the one control that changes this machine's binding where the reader may press it.
+ *
+ * `onRelay` IS TRUE WHEN THIS REQUEST CAME DOWN THIS MACHINE'S RELAY LINK, which makes the reader a PHONE -
+ * and a phone must not be shown Bind or Unbind. `loom-hq/apps/loom-relay/remote.ts` argues why in the words
+ * it was written in: a phone holds neither credential that could authorise one (the account session, or this
+ * machine's own key), so the button would be "an action offered on a premise this Worker cannot check".
+ * Measured 2026-10-16: the owner's phone showed Unbind, because this line drew it for every signed-in
+ * request without asking who was reading. The machine unbinds; a phone closes the page.
+ *
+ * AND THE ROW IS THE SAME ROW IN EVERY STATE (2026-10-29): signed out it is the machine, a hollow dot and the
+ * door, with the Bind form under it on the machine. The sentence that used to stand there - "bind to enable
+ * remote access" - was the same verbosity the owner struck from the bound one, and the form's own label
+ * ("Bind to loom") already names the act.
+ */
+export function accountBlock(
+  view: AccountView | string,
+  onRelay = false,
+  accountOrigin = "",
+): string {
+  if (typeof view === "string") return view;
+  const row = accountLine({
+    account: view.account ?? null,
+    machine: view.machine ?? null,
+    signedIn: view.signedIn === true,
+    // A SIGNED-OUT MACHINE HAS NO LINK, so the dot is hollow and says so: "remote access is off" is true of
+    // a machine with no binding, and it is the question a person reading this row is asking.
+    relayOn: view.signedIn === true && view.relayOn === true,
+    accountOrigin,
+  });
+  if (onRelay) return row;
+  const form = view.signedIn
+    ? '<form method="post" action="/apis/account/unbind"><button class="btn" type="submit">Unbind</button></form>'
+    : '<form method="post" action="/apis/account/bind"><button class="btn" type="submit">Bind to loom</button></form>';
+  return row + "\n" + form;
+}
+
+/**
+ * AN ACCOUNT AS TEXT. It is a value out of a FILE, and out of a statement the account service signed -- so it
  * is FILTERED to the alphabet an account has rather than escaped: a value that is not an account is not
  * rendered as one. (The device id this line used to print was filtered the same way, by the `asDeviceId` this
  * replaces.) THE ALPHABET COVERS BOTH SHAPES THIS VALUE CAN TAKE: the
@@ -138,7 +223,7 @@ export function accountBlock(view: AccountView | string, onRelay = false): strin
  * a statement somebody else signs and nothing promises how long its fields are.
  */
 /**
- * A MACHINE NAME AS MARKUP, and it needs its OWN alphabet rather than the account's: a hostname may carry
+ * A MACHINE NAME AS TEXT, and it needs its OWN alphabet rather than the account's: a hostname may carry
  * `-`, `_` and `.` (the account's filter drops `_`), and it may be a name with spaces in it, which this
  * collapses rather than drops. THE CAP IS THE SAME 64 THE ACCOUNT SERVICE STORES IT AT (`flow.ts`
  * truncates `name=` there), so the two ends cannot disagree about how long a name is.
@@ -147,11 +232,9 @@ export function accountBlock(view: AccountView | string, onRelay = false): strin
  * value out of a statement somebody else signed and nothing here trusts it as markup.
  */
 function asMachine(machine: string): string {
-  return '\u003ccode class="inline">' + machine.replace(/[^A-Za-z0-9._@+ -]/g, "").slice(0, 64) +
-    "\u003c/code>";
+  return machine.replace(/[^A-Za-z0-9._@+ -]/g, "").slice(0, 64);
 }
 
 function asAccount(account: string): string {
-  return '<code class="inline">' + account.replace(/[^A-Za-z0-9._@+-]/g, "").slice(0, 64) +
-    "</code>";
+  return account.replace(/[^A-Za-z0-9._@+-]/g, "").slice(0, 64);
 }
