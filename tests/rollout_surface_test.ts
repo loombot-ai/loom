@@ -4267,10 +4267,10 @@ Deno.test("the prompt does not present a TOOL as a repl function", async () => {
  * called `prod` one variable doing three jobs. Xiaohu deleted the section ("不要透露你是怎么被构建的，
  * 我觉得也可以删，以后反正打算开源") and the wiring that existed to feed it.
  *
- * What is pinned here is the ABSENCE, in the two forms an absence can take: the OUTPUT (the same builder,
- * called with each shape `prod` can be — a checkout's silence and a release's `true` — is the same bytes)
- * and the SIGNATURE (a call passing `prod` does not type-check, and the `@ts-expect-error` below goes red
- * under `deno task typecheck` the day the field comes back).
+ * What is pinned here is the ABSENCE, in the form it can be measured: the OUTPUT - the same builder,
+ * called with each shape `prod` can be (a checkout's silence and a release's `true`), is the same bytes.
+ * Xiaohu, 2026-10-29, cut the signature half (`@ts-expect-error` on `buildSystem({ prod: true })`):
+ * guarding against a field somebody might put back is not worth a test.
  */
 Deno.test("the prompt is identical in a checkout and in a bundle: prod is not a capability", async () => {
   const { buildSystem } = await import("../loom/worker/agent.ts");
@@ -4295,10 +4295,6 @@ Deno.test("the prompt is identical in a checkout and in a bundle: prod is not a 
       "both of its bullets stay deleted",
     );
   }
-  // A SIGNATURE IS A FACT: this line is a type error, and `@ts-expect-error` is what turns the ERROR into the
-  // assertion — re-add `prod` to `Caps` and the directive is unused, which `deno task typecheck` refuses.
-  // @ts-expect-error prod is not a capability: the prompt cannot differ by build shape
-  buildSystem({ prod: true });
 });
 
 Deno.test("the CLOSING line stays deleted, and the prompt ends on the workdir context", async () => {
