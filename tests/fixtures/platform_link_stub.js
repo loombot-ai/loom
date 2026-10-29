@@ -13,6 +13,9 @@
 // THE CONTROL IS ONE GLOBAL, `globalThis.__link`, written by the test:
 //   dead     what `linkIsDead` answers (and therefore what `probeLink` cannot rescue)
 //   alive    what the ping answers; `true` is a link that carries nothing YET but is reachable
+//   silent   the ping is NEVER answered -- the one case the real platform promises cannot happen, and the
+//            one the page must survive anyway: a composer waiting on a callback that never comes is the one
+//            thing `client/conversation.js` never does (card t20261028-235452-8112)
 //   redials  how many times the page asked for a fresh dial, counted here because that is the act under test
 //
 // IT IS A STUB AND SAYS SO: `linkIsDead(gone)` answers from ONE switch and deliberately ignores the caller's
@@ -44,6 +47,7 @@ export function linkIsDead(_gone) {
 export function probeLink(then) {
   const link = held();
   link.probes = (link.probes || 0) + 1;
+  if (link.silent === true) return;
   queueMicrotask(() => then(link.alive === true));
 }
 

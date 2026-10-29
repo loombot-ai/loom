@@ -5,7 +5,9 @@
 // the box, and Enter sends it again". It was not a product bug in the ordinary sense - it was the edge being
 // redeployed, every open WebSocket dropping, and the client already re-dialling - so the person was told to
 // press Enter again in exactly the window the page was repairing. Two timers that should not meet: a
-// re-dial takes RESUME_REDIAL_MS (10s) and a send gave up at SEND_TIMEOUT_MS (15s).
+// re-dial takes RESUME_REDIAL_MS (10s) and a send gave up at 15s. SINCE card t20261028-235452-8112 THAT
+// FIFTEEN IS ONE NUMBER: `SEND_CEILING_MS`, armed at the press and never re-armed -- `SEND_DEADLINE_MS`
+// only says when the page stops waiting quietly and asks.
 //
 // WHAT IS ASSERTED HERE, and it is the whole of the card:
 //   1. a send whose link is dead is not handed to that link, re-dials, and lands on its own - no second press;
@@ -16,8 +18,11 @@
 //      of a message that is about to be taken is a duplicate a person reads twice;
 //   5. and the words never leave the box, whichever way it ends.
 //
-// THE MUTANTS THIS FILE EXISTS TO FAIL (see `client/conversation.js` `armSendTimeout`):
-//   - drop the `again` flag -> the retry re-arms an unbounded chain of retries (case 2's "exactly one" reds);
+// THE MUTANTS THIS FILE EXISTS TO FAIL (see `client/conversation.js` `armTheDeadline`/`armTheCeiling`):
+//   - arm a second deadline anywhere (in the retry, or in the probe's answer) -> `tests/client_two_clocks_test.ts`
+//     reds on "one press, two clocks and no third", which is the whole of the card;
+//   - arm the ceiling from the probe's callback instead of at the press -> case 3 reds (a probe that never
+//     answers then leaves the composer waiting for ever, and the sentence never comes);
 //   - re-send with a NEW id -> case 1's same-id assertion reds, and the machine takes two messages;
 //   - build the retried frame without `text` -> case 1 and case 5 both red;
 //   - treat "the ping answered" as "dead" -> case 4 reds (a duplicate is sent to a slow machine);
@@ -29,7 +34,7 @@
 // relay's own build - and the stub's answer is one global the test moves (`tests/fixtures/platform_link_stub.js`,
 // `globalThis.__link`). Everything else the page touches is the real thing.
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
+import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
 
 interface Link {
@@ -56,18 +61,20 @@ function sends(p: { sent: string[] }): { id?: string; text?: string; uploads?: s
 
 /** A page with a session open and its socket up: what a person is looking at when they press Enter. */
 function openPage() {
-  const timers: (() => void)[] = [];
-  const p = runPage({ here: "w", timers, script: SESSION_LINK_STUB_JS });
+  const timers: Armed[] = [];
+  // THE CLOCK IS THE TEST'S (card t20261028-235452-8112): the ceiling is counted from the press with
+  // `Date.now()`, so a test that fired by wall time would be firing 14 998 ms, not 15 000.
+  const clock = { at: 0 };
+  const p = runPage({ here: "w", timers, clock, script: SESSION_LINK_STUB_JS });
   p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
-  return { p, timers };
+  return { p, timers, clock };
 }
 
-/** The clock the page armed last, which is the one the newest send is waiting on. */
-function fire(timers: (() => void)[]): void {
-  const at = timers.length - 1;
-  if (at < 0) throw new Error("the page armed no clock for this send");
-  timers[at]();
-}
+/**
+ * FIRED BY THE NUMBER, NOT BY THE POSITION: one press arms TWO clocks (4000 and 15000), so "the last one
+ * armed" is the ceiling -- firing that where a test meant the deadline would prove the opposite of what it
+ * says. `fireArmed` fires the newest clock that asked for the number given.
+ */
 
 Deno.test(
   {
@@ -96,7 +103,7 @@ Deno.test(
 
       // THE FIRST WAIT RUNS OUT with nothing said back, and the page asks its question about the link.
       await settled();
-      fire(timers);
+      fireArmed(timers, 4000);
       await settled();
       assertEquals(l.redials, 1, "the page asked for a fresh dial, once");
 
@@ -114,7 +121,7 @@ Deno.test(
       assertEquals(p.nodes.in.value, "", "the composer empties on the answer");
       assertEquals(p.nodes.in.disabled, false, "and comes back");
       assertEquals(sends(p).length, 1, "and the clock that was still armed sends nothing more");
-      fire(timers);
+      fireArmed(timers, 15000);
       await settled();
       assertEquals(sends(p).length, 1, "a stale clock cannot send a message a second time");
     },
@@ -140,7 +147,7 @@ Deno.test(
       const out = sends(p);
       assertEquals(out.length, 1, "the frame left on the open socket");
       await settled();
-      fire(timers);
+      fireArmed(timers, 4000);
       await settled();
       assertEquals(l.redials, 0, "the link answered, so nothing is dialled");
       assertEquals(sends(p).length, 1, "and nothing is re-sent");
@@ -171,7 +178,7 @@ Deno.test(
       p.nodes.in.value = "into the void";
       press(p.nodes, "Enter");
       await settled();
-      fire(timers);
+      fireArmed(timers, 4000);
       await settled();
       assertEquals(l.redials, 1, "it dialled once");
       assertEquals(p.nodes.in.disabled, true, "and it is still waiting, so no sentence yet");
@@ -182,7 +189,7 @@ Deno.test(
       );
 
       // THE RETRY'S OWN WAIT RUNS OUT: the sentence, once, with the words where they were.
-      fire(timers);
+      fireArmed(timers, 15000);
       await settled();
       assertStringIncludes(
         textOf(p.nodes.composermsg),
@@ -243,7 +250,7 @@ Deno.test(
       l.dead = true;
       l.alive = false;
       await settled();
-      fire(timers);
+      fireArmed(timers, 4000);
       await settled();
       assertEquals(l.redials, 1, "the page repaired the link");
       assertEquals(sends(p).length, 1, "and the retry waits for a socket that can carry it");

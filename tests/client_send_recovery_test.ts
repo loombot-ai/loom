@@ -25,7 +25,7 @@
 //   - put the frame back on EVERY close without asking whether it left -> case 3's "no frame" and case 2's
 //     "one frame" red (a copy that never left would be queued twice).
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
+import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
 
 interface Link {
@@ -52,17 +52,13 @@ function sends(p: { sent: string[] }): { id?: string; text?: string; uploads?: s
 
 /** A page with a session open and its socket up: what a person is looking at when they press Enter. */
 function openPage() {
-  const timers: (() => void)[] = [];
-  const p = runPage({ here: "w", timers, script: SESSION_LINK_STUB_JS });
+  const timers: Armed[] = [];
+  // THE CLOCK IS THE TEST'S: the ceiling is counted from the press (`Date.now()`), so a test that fired by
+  // wall time would be asserting a number the page never armed.
+  const clock = { at: 0 };
+  const p = runPage({ here: "w", timers, clock, script: SESSION_LINK_STUB_JS });
   p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
-  return { p, timers };
-}
-
-/** The clock the page armed last, which is the one the newest send is waiting on. */
-function fire(timers: (() => void)[]): void {
-  const at = timers.length - 1;
-  if (at < 0) throw new Error("the page armed no clock for this send");
-  timers[at]();
+  return { p, timers, clock };
 }
 
 Deno.test(
@@ -194,11 +190,11 @@ Deno.test(
       );
 
       // THE FIRST WAIT ENDS: the page repairs the link and keeps waiting for the same message.
-      fire(timers);
+      fireArmed(timers, 4000);
       await settled();
       assertEquals(l.redials, 1, "it dialled once");
       // THE SECOND WAIT ENDS: this is the sentence, and it is the last word on this message.
-      fire(timers);
+      fireArmed(timers, 15000);
       await settled();
       assertStringIncludes(
         textOf(p.nodes.composermsg),

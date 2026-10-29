@@ -12,7 +12,9 @@ import { shownDir } from "../loom/shown.ts";
 import { PAGE } from "../loomd/web.ts";
 import { projectRich, type WebItem } from "../loomd/web_items.ts";
 import {
+  type Armed,
   byTag,
+  fireArmed,
   pasteFiles,
   press,
   renderMd,
@@ -1271,54 +1273,66 @@ Deno.test("web: a socket that dies puts the frame that had gone back under its o
  * (`test/browser-test`, 2026-10-22) against the code before this: the composer refused every later message
  * for as long as the page was open, saying "still on its way" each time.
  *
- * So a send not acknowledged in `SEND_TIMEOUT_MS` FAILS: visibly, with its words still in the box, and with
- * the composer handed back so the next send can be pressed again.
+ * So a send not acknowledged FAILS: visibly, with its words still in the box, and with the composer handed
+ * back so the next send can be pressed again.
  *
- * **IT IS TWO WAITS SINCE 2026-10-28** (card t20261028-032448-c1de), and this test says so: the first
- * (`SEND_TIMEOUT_MS`, 4000) does not give up - it ASKS the link (`linkIsDead`, then `probeLink`) - and the
- * second (`SEND_RETRY_MS`, 11000) is the one that ends in the sentence. On this home the answer to the
- * question is always "the link is a link" (`client/platform.js`), so nothing is re-sent and nothing is
- * re-dialled here; what this test pins is the SHAPE - one timer, then a second, then the sentence once, and
- * never a second copy of the message.
+ * **IT IS TWO CLOCKS SINCE 2026-10-28, AND BOTH ARE ARMED AT THE PRESS** (cards t20261028-032448-c1de and
+ * t20261028-235452-8112). `SEND_DEADLINE_MS` (4 000) does not give up — it ASKS the link (`linkIsDead`, then
+ * `probeLink`) — and `SEND_CEILING_MS` (15 000, counted from the Enter) is the one that ends in the sentence.
+ * On this home the answer to the question is always "the link is a link" (`client/platform.js`), so nothing is
+ * re-sent and nothing is re-dialled here; what this test pins is the SHAPE — the two numbers, armed together,
+ * NOTHING armed by asking, and then the sentence once, and never a second copy of the message.
  *
- * AND A TIMER FROM AN EARLIER SEND CANNOT DISTURB A LATER MESSAGE: the callback carries the id it was armed
- * for and does nothing unless that id is still the one in flight. That is why there is no `clearTimeout` —
- * the guard is the cancellation. MUTANT: drop the id check and firing the first send's clock below clears
- * the second message's wait.
+ * AND A CLOCK FROM AN EARLIER SEND CANNOT DISTURB A LATER MESSAGE: each callback carries the id it was armed
+ * for and does nothing unless that id is still the one in flight. That is why there is no `clearTimeout` — the
+ * guard is the cancellation. It matters more now than it did: the ceiling of an ANSWERED press is still armed
+ * for another 11 seconds, and firing it over a later message must not tell that person their message failed.
+ * MUTANT: drop the id check and the stale pair fired below speaks for the second message.
  */
 Deno.test("web: a send the machine never answers fails visibly and gives the composer back", () => {
-  const timers: (() => void)[] = [];
-  const p = runPage({ here: "w", timers });
+  const timers: Armed[] = [];
+  const clock = { at: 0 };
+  const p = runPage({ here: "w", timers, clock });
   p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
   const sends = () => p.sent.map((s) => JSON.parse(s)).filter((f) => f.type === "send");
 
-  // THE FIRST SEND IS ANSWERED NORMALLY, and leaves a clock behind it that has not fired.
+  // THE FIRST SEND IS ANSWERED NORMALLY, and leaves its two clocks behind it, unfired.
   p.nodes.in.value = "answered";
   press(p.nodes, "Enter");
   p.deliver({ type: "sent", id: sends().at(-1)!.id, text: "answered", uploads: [] });
   assertEquals(sends().length, 1);
-  const firstClock = timers.length;
-  assertEquals(firstClock, 1, "the send armed exactly one clock");
+  assertEquals(
+    timers.map((t) => t.ms),
+    [4000, 15000],
+    "the press armed the deadline, then the ceiling",
+  );
 
   // THE SECOND SEND'S LINK GOES SILENT: nothing is delivered, and nothing closes.
   p.nodes.in.value = "no answer";
   p.nodes.in.focus();
   press(p.nodes, "Enter");
   assertEquals(p.nodes.in.disabled, true, "waiting");
-  assertEquals(timers.length, 2, "and its own clock armed");
+  assertEquals(timers.length, 4, "and its own two clocks armed");
 
-  // THE FIRST SEND'S CLOCK FIRES LATE: it is not this message's, and it must do nothing.
+  // THE FIRST SEND'S CLOCKS FIRE LATE — its deadline AND its ceiling: neither is this message's, and both
+  // must do nothing. The ceiling is the one that matters, because it is the one that speaks.
   timers[0]();
+  timers[1]();
   assertEquals(
     p.nodes.in.disabled,
     true,
     "a stale clock cannot hand back a composer that is still waiting",
   );
   assertEquals(p.nodes.in.value, "no answer", "nor touch the words");
+  assertEquals(
+    p.nodes.composermsg.textContent,
+    "",
+    "and an answered press's ceiling does not speak for the next one",
+  );
 
-  // THIS MESSAGE'S FIRST CLOCK FIRES: the page ASKS about the link and says nothing yet (card c1de). The
-  // machine's silence has not been called a failure - that is what the second wait is for.
-  timers[1]();
+  // THIS MESSAGE'S DEADLINE FIRES: the page ASKS about the link and says nothing yet (card c1de). The
+  // machine's silence has not been called a failure - that is what the ceiling is for.
+  fireArmed(timers, 4000);
   assertEquals(
     p.nodes.in.disabled,
     true,
@@ -1330,9 +1344,9 @@ Deno.test("web: a send the machine never answers fails visibly and gives the com
     "",
     "nothing is said until the whole ceiling has been spent",
   );
-  // AND ITS SECOND CLOCK, WHICH IS THE END OF THE CEILING, FIRES: the wait ends, visibly.
-  assertEquals(timers.length, 3, "the first wait armed the rest of it");
-  timers[2]();
+  // AND ASKING ARMS NOTHING: the ceiling was armed at the press, which is what makes it a ceiling.
+  assertEquals(timers.length, 4, "the deadline armed no second wait");
+  fireArmed(timers, 15000);
   assertEquals(p.nodes.in.disabled, false, "the composer comes back");
   assertEquals(p.nodes.in.value, "no answer", "with the words still in it");
   assertStringIncludes(p.nodes.composermsg.textContent, "no answer from the machine");
