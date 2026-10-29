@@ -53,6 +53,9 @@ import { frameVisitOnBothHomes } from "./frame_visit.ts";
 // THE TAB THAT WAS ALREADY OPEN (card t20261029-022715-5649): hidden, its machine killed inside the absence,
 // brought back without a reload. `--tab-comes-back` runs it.
 import { tabComesBack } from "./tab_comes_back.ts";
+// THE TAB THAT WAS LOCKED AWAY (the owner, 2026-10-29): a lock longer than the client lease, with both sockets
+// and the panel's staleness measured. `--lock-comes-back` runs it.
+import { lockComesBack } from "./lock_comes_back.ts";
 // THE REAL MODULE CACHE, so the rig's loomd does not build a second copy of it (see `DENO_CACHE` below).
 import { denoCacheDir } from "../../tests/spawned.ts";
 
@@ -1169,6 +1172,126 @@ async function main(): Promise<void> {
       say(
         "7a/8 the tab that was already open",
         (repro.ok ? "ok — " : "FAILED — ") + repro.evidence.slice(0, 2).join("; "),
+      );
+    }
+
+    // ── 7a-bis. THE TAB THAT WAS LOCKED AWAY (the owner, 2026-10-29). Opt-in, because it waits REAL minutes:
+    // a lock longer than `CLIENT_LEASE_MS` (15 min) is the step no run tonight crossed, and the tab is frozen
+    // rather than merely hidden so its timers stop — which is what a locked phone or a shut lid is.
+    //
+    // "现在我离开relay页面，锁屏一段时间再回来，还会出现连不上的情况吗？" and, after a screenshot, "不只是消息发不出去，
+    // 页面内容也是过时的". So each case records BOTH sockets, a send typed the instant the tab is back, a second
+    // one 20 s later, and when the panel's rows become fresh again (the machine's list is changed behind the
+    // frozen tab's back, so staleness is measured rather than assumed).
+    let lockReadings: Record<string, unknown> | null = null;
+    if (has("--lock-comes-back")) {
+      // THIS TREE'S BUNDLE, the same mechanism and for the same reason as `--tab-tree`: the edge serves the
+      // release it was deployed with, so a change under `client/` is invisible without this.
+      let substituted: (() => number) | null = null;
+      if (has("--lock-tree")) {
+        const served = await serveClientFromTree(view, REPO);
+        substituted = served.served;
+      }
+      // `name:awaySeconds:restartAfterSeconds:dial` — seconds of ZERO is the no-lock control, the restart is
+      // where inside the lock the machine is signalled, and `dial` adds one forced dial at the end.
+      const lockCases = (flag("--lock-cases") ??
+        "short:120,nolock:960::dial,long:1200,restart:1200:300")
+        .split(",")
+        .map((spec) => {
+          const [name, lock, restart, dial] = spec.split(":");
+          return {
+            name,
+            freezeMs: Math.round(Number(lock) * 1000),
+            restartAtMs: restart === undefined || restart === ""
+              ? null
+              : Math.round(Number(restart) * 1000),
+            forcedDial: dial === "dial",
+          };
+        });
+      const repro = await lockComesBack({
+        chrome: view,
+        relay: relayOrigin,
+        session: sessionId,
+        evidence,
+        port,
+        loomdCookie: () => loomdCookieValue,
+        // THE MACHINE IS ENDED WITH A SIGNAL AND ITS PID IS RECORDED. ^C through the pty is what a person's
+        // restart is and it is the only form that takes the `script` child with it (a SIGTERM to the wrapper
+        // can leave deno dialled in, and two loomds on one device key replace each other at the relay).
+        killMachine: async () => {
+          const pid = loomd?.pid ?? -1;
+          await stopLoomd();
+          return "pid " + String(pid) + " ended with ^C (SIGINT through the pty)";
+        },
+        startMachine: async () => {
+          const mark = transcript.raw.length;
+          spawnLoomd();
+          return await transcript.waitFrom(
+            mark,
+            /relay: connected/,
+            "a restarted loomd's relay: connected",
+            120_000,
+          );
+        },
+        repairPairing: async () => {
+          const cookies = async (): Promise<string> => {
+            const r = await view.cdp.send("Network.getCookies", {
+              urls: ["http://127.0.0.1:" + port + "/"],
+            });
+            const jar =
+              (r.result as { cookies?: Array<{ name: string; value: string }> })?.cookies ?? [];
+            return jar.map((c) => c.name + "=" + c.value).join("; ");
+          };
+          const landed = async (): Promise<boolean> => {
+            try {
+              await until(
+                view,
+                `location.pathname === "/" && !!document.getElementById("in")`,
+                { what: "the panel after pairing", timeoutMs: 15_000 },
+              );
+              return true;
+            } catch {
+              return false;
+            }
+          };
+          await view.cdp.send("Network.clearBrowserCookies", {});
+          await navigate(view, `http://127.0.0.1:${port}/pairing`, { timeoutMs: 30_000 });
+          if (await landed()) {
+            loomdCookieValue = await cookies();
+            return "the restarted machine signed the browser in with the device key it already held";
+          }
+          const mark = transcript.raw.length;
+          const line = await transcript.waitFrom(
+            mark,
+            /phone login: code \d{6}/,
+            "the restarted loomd's pairing code",
+            30_000,
+          );
+          const code = line.match(/code (\d{6})/)?.[1] ?? "";
+          if (code === "") {
+            throw new Error("the restarted loomd printed no six-digit code: " + line);
+          }
+          await fill(view, "#digits", code);
+          await pressSelector(view, "#go");
+          if (!await landed()) {
+            throw new Error("the pairing page refused the restarted machine's code");
+          }
+          loomdCookieValue = await cookies();
+          return "re-paired with the restarted machine (code ······)";
+        },
+        cases: lockCases,
+      });
+      lockReadings = repro.readings;
+      if (substituted) lockReadings.substituted = substituted();
+      steps.push({
+        n: 62,
+        name: "a tab locked away for longer than the client lease comes back by itself",
+        ok: repro.ok,
+        evidence: repro.evidence,
+      });
+      say(
+        "7a-bis/8 the tab that was locked away",
+        (repro.ok ? "ok — " : "FAILED — ") + repro.evidence.join("; "),
       );
     }
 
