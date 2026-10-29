@@ -122,8 +122,20 @@ One tape per device object, frames tagged by peer.
 | machine → browser      | the machine's own wire (hello, patches, session frames), tagged |
 | browser → machine      | the page's frames (send, asks), tagged                          |
 | relay → machine (text) | `join <peer>`, `leave <peer>`, `bye`                            |
-| machine → relay (text) | `ping` (a beat), and the peer control answers                   |
+| machine → relay (text) | `ping` (a beat), and `drop <peer>` (a session it refused)       |
 | browser → relay (text) | `ping`, so the page can ask "are you a link?"                   |
+| relay → browser (text) | `{"peer":"joined"}`: the machine answered this page's join      |
+
+**AND THE TWO TRANSPORT TYPES ARE TWO CHANNELS, on both sockets (an invariant, 2026-10-29).** TEXT is the
+relay's own channel — `ping`/`pong`, the peer controls, and the one frame the relay sends a browser — and
+BINARY is a tagged payload (`tagMessage`: four bytes of browser id, then bytes the relay does not read). It is
+not a convention to be polite about: it is the whole reason the relay can forward a message without parsing
+one. A text frame is a frame the relay is allowed to READ, so a payload that arrives as text can only be
+parsed (a promise broken) or forwarded as this channel's vocabulary (a page able to write `{"peer":"drop"}`
+and end another page's session). That rule was a `return` in the middle of a function until 2026-10-29; it is
+checked now on both sockets, and a frame that breaks it is refused with ONE log line naming the refusal by
+code and the socket it came from — never a byte of what arrived (`refused TEXT_NOT_CONTROL from the client
+socket: not a known control frame`), the same shape the `PEER_TAG_*` refusals already use.
 
 **The machine speaks first.** A browser's socket is accepted and then waits: the relay introduces it
 to the machine, the machine sends a hello for that peer, and only then does the page have a session.
@@ -183,6 +195,7 @@ that decides whether a page is connected now has ONE owner, and it is never the 
 | there is no machine                              | the relay              | `NO_DEVICE_CLOSE` (4003)                                         |
 | the machine WAS there and went away              | the relay              | `DEVICE_GONE_CLOSE`                                              |
 | the machine is there but did not answer the join | the relay, and only it | `NO_DEVICE_CLOSE` (4003), `JOIN_ANSWER_MS` (10 s) after the join |
+| the machine ANSWERED the join                    | the relay, and only it | `{"peer":"joined"}`, at once, one message before its first frame |
 | THIS socket died                                 | the browser            | the socket's own `close`, and `visibilitychange` on return       |
 
 So the page has two jobs and no deadline: redial when its socket closes, look again when it becomes
@@ -216,6 +229,35 @@ machine that missed one join may answer the next, its own silence is `SILENT_DEV
 THE LIMIT, stated so that nobody reads that as a guarantee: the record is the object's memory, and what keeps
 it alive for its ten seconds is the deadline's own timer. A hibernation inside the window loses the record,
 and the page then keeps the behaviour it had before the check existed — no sentence, and no false one.
+
+**AND THE POSITIVE HALF, which is the same bookkeeping read out loud (2026-10-29).** The deadline above answers
+"the machine never answered"; nothing answered "the machine answered" until the machine's PAYLOAD arrived, and
+a payload is the wrong evidence for a state: the page has to hand it to a session that may refuse it (a machine
+that re-paired, a nonce this page has already seen), so a page whose machine had answered and whose hello it
+could not use concluded that the LINK was bad. Until then `connecting…` was the phase of a live machine and of
+no machine at once — the same ambiguity `absentStep` was already carrying for `handshaking`. So when the object
+stops waiting for a join — the machine's first frame for that peer, whatever it says, or the machine refusing
+that peer — the browser is sent `{"peer":"joined"}` (`relay/protocol.ts` `encodePeerAck`).
+
+WHAT IT IS AND IS NOT. It is the relay's OWN frame, generated from its own record and forwarded to nobody, so
+the tape stays opaque: the relay still reads a tag and nothing after it. It is named in the vocabulary the two
+sockets already share and in the PAST tense on purpose — `decodePeerControl` returns `null` for `joined`, so a
+`joined` that ever arrived on a DEVICE socket would be refused as an unknown control frame rather than acted on
+as a `join`. ON THE PAGE it moves the phase to `joined` (`relay/peer.ts`): connected, because a machine answered,
+and NOT `ready`, because nothing may be sealed on a link whose key is not made — `whenReady` still waits for the
+hello, and a send queued in that window goes back in the queue rather than failing.
+
+THE ORDER IS NOT PART OF IT, and the page is written that way. The ack and the machine's first frame are two
+messages to the same browser and this relay writes the ack first, but a page that required that order would
+break the day the relay stated the fact a moment later — so EITHER is taken as the answer, ONCE, and the second
+one cannot fire the same state change again (`markAnswered`, and `linkUpStep` on the page: one announcement per
+connection, `joined` and `ready` are not two).
+
+AND AN OLD RELAY SENDS NOTHING, WHICH IS WHY NOTHING IS NEGOTIATED FOR IT AND NO CAPABILITY WAS ADDED. A
+machine's first frame already IS the answer — that is what `JOIN_ANSWER_MS` stops waiting for — so the ack is an
+ACCELERATOR of a fact the old path delivers rather than a second path, and every combination of the two ends
+produces one state, once. What it costs is ONE outbound message per JOIN (not per frame, and bounded by
+`MAX_JOINS_PER_MINUTE`), which is the one exception to `object.ts` property 4 and is written there.
 
 ## 4. Who decides "alive", and from what evidence
 

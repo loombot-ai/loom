@@ -91,6 +91,7 @@ interface Platform {
   whenCarried(fn: (what: { ok: boolean; why?: string }) => void): void;
   onSaid(fn: (what: { ok: boolean; why?: string }) => void): void;
   absentGrace(): Grace;
+  linkUpStep(wasUp: boolean, status: Status | null): { up: boolean; changed: boolean };
   heldStatus(phase: string, why: string | null): Status;
   absentStep(
     grace: Grace,
@@ -148,7 +149,7 @@ Deno.test("client: the relay's 'there is no machine' is acted on, and the handsh
   // AND THE ONE WAIT THAT STAYS. A dial in flight, a handshake half done, a link waiting out its backoff: all
   // three are states a working link passes through, and leaving on any of them would be a page that redirects
   // away from a machine that is answering.
-  for (const phase of ["dialing", "handshaking", "waiting", "offline"]) {
+  for (const phase of ["dialing", "handshaking", "joined", "waiting", "offline"]) {
     assertEquals(
       page.leavingFor({ phase: phase, why: null }),
       null,
@@ -614,6 +615,60 @@ Deno.test("client: a machine that comes back inside the window produces NOTHING"
   const again = page.absentStep(back.grace, ABSENT, 60_000);
   assertEquals(again.act, "again", "a second absence inherited the first one's window");
   assertEquals(again.grace.rereads, 0, "a new window started having already read");
+});
+
+/**
+ * ============ THE LINK SAYS IT IS UP TWICE AND THE PAGE ANNOUNCES IT ONCE (2026-10-29) ============
+ *
+ * `joined` is the relay saying a machine answered this page's join (`relay/protocol.ts` `encodePeerAck`), and
+ * `ready` is that machine's hello one message later. Both are the same connection, so the announcement - which
+ * is what drains the queue of callers that arrived before the link did, and what a person sees as the OK -
+ * fires on the TRANSITION and not on the phase. This is that decision, held still, because the failure it
+ * prevents is invisible: a second OK re-runs every listener, and `announce` is not idempotent.
+ */
+Deno.test("client: an answered join is UP once, and the hello behind it is not a second state change", async () => {
+  const page = await platform();
+  // NOTHING IS UP BEFORE THE RELAY ANSWERS.
+  assertEquals(page.linkUpStep(false, { phase: "handshaking", why: null }), {
+    up: false,
+    changed: false,
+  });
+  assertEquals(page.linkUpStep(false, { phase: "dialing", why: null }), {
+    up: false,
+    changed: false,
+  });
+  assertEquals(page.linkUpStep(false, null), { up: false, changed: false });
+  // THE ANSWER IS A STATE CHANGE, and it is the first one - this is the message that did not exist before, so
+  // `handshaking` was the phase of a live machine and of no machine at once.
+  assertEquals(page.linkUpStep(false, { phase: "joined", why: null }), { up: true, changed: true });
+  // AND THE HELLO BEHIND IT IS NOT A SECOND ONE.
+  assertEquals(
+    page.linkUpStep(true, { phase: "ready", why: null }),
+    { up: true, changed: false },
+    "one connection announced itself twice",
+  );
+  // THE OLD RELAY, WHICH SENDS NO ACK AT ALL: `handshaking` straight to `ready` is still exactly one change.
+  assertEquals(page.linkUpStep(false, { phase: "ready", why: null }), { up: true, changed: true });
+  // AND A LINK THAT DROPS IS DOWN, so the next one is a new change rather than a continuation.
+  assertEquals(page.linkUpStep(true, { phase: "waiting", why: null }), {
+    up: false,
+    changed: false,
+  });
+  assertEquals(page.linkUpStep(false, { phase: "ready", why: null }), { up: true, changed: true });
+});
+
+Deno.test("client: an ANSWERED join is not an absent machine, so nothing is read, said or counted", async () => {
+  const page = await platform();
+  const open = page.absentStep(page.absentGrace(), ABSENT, 1000).grace;
+  // `joined` IS THE SAME ROW AS `handshaking` AND FOR A BETTER REASON: the relay has said a machine answered,
+  // so the sentence this window owes ("there is no machine") would be false at the moment the page knows it.
+  const answered = page.absentStep(open, page.heldStatus("joined", null), 3500);
+  assertEquals(answered.act, "hold", "an answered join was treated as an absent machine");
+  assertEquals(answered.grace.rereads, open.rereads, "a held join threw the window's count away");
+  assertEquals(answered.grace.since, open.since, "a held join restarted the window");
+  // AND IT IS NOT A RECOVERY EITHER: nothing has crossed yet, so the window is kept rather than given back -
+  // `ready` is still the one row that resets it.
+  assert(answered.grace.since !== null, "an answered join gave the absence window back");
 });
 
 Deno.test("client: the window's timer asks the LINK, not the clock - a held socket is not a read", async () => {

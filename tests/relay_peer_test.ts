@@ -18,7 +18,7 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
-import { DEVICE_GONE_CLOSE, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
+import { DEVICE_GONE_CLOSE, encodePeerAck, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
 import { deviceSessions } from "../relay/device.ts";
 import { countingBytes, hex } from "./fixtures/relay_fakes.ts";
 import { PeerClient, peerSessions, webSocketTransport } from "../relay/peer.ts";
@@ -355,4 +355,80 @@ Deno.test("peer: the WebSocket transport hands the protocols to the socket's con
     { open() {}, message() {}, closed() {} },
   );
   assertEquals(made, [{ url: URL, protocols: ADMISSION.protocols }]);
+});
+
+/**
+ * ============ THE JOIN WAS ANSWERED, AND THE PAGE IS TOLD WHICH OF TWO WAYS IT HEARD (2026-10-29) ============
+ *
+ * Two parties state this one fact and they may arrive in either order: the relay's `{"peer":"joined"}`
+ * (`relay/protocol.ts` `encodePeerAck`) and the machine's first frame, which IS the answer. These tests hold
+ * all three combinations - ack first, frame first, and a relay old enough to send no ack at all - because the
+ * property is that the page ends in ONE state having been told ONCE, and any of the three could break it.
+ */
+Deno.test("peer: the relay's word that the join was answered moves the phase, and does NOT make a link", () => {
+  let joined = 0;
+  const r = peerRig({ onJoined: () => joined += 1 });
+  r.client.connect();
+  r.pipe.open();
+  assertEquals(r.client.phase, "handshaking", "nothing has answered yet");
+  r.pipe.deliver(encodePeerAck());
+  // THE PHASE MOVES, which is the whole point: a page could not tell `connected and quiet` from `not
+  // connected` before this frame existed, and `joined` is the difference.
+  assertEquals(r.client.phase, "joined");
+  assertEquals(joined, 1);
+  // AND NOTHING MAY BE SEALED ON IT: the key is not made until the machine's hello is accepted, so `ready`
+  // is false, no stream exists, and a caller waiting for the link is still waiting.
+  assertEquals(r.client.ready, false, "an answered join is not a handshaken link");
+  assertEquals(r.client.openStream(), null);
+  // AN OLD RELAY SENDS NO ACK AND THIS IS THE COMPATIBILITY PATH: the machine's frame is the same fact.
+  r.device().attach();
+  assertEquals(r.client.phase, "ready");
+});
+
+Deno.test("peer: the ack and the machine's hello are ONE state change, in either order", () => {
+  // THE ACK FIRST, which is the order this relay writes: ack, then the frame.
+  let ackFirst = 0;
+  const a = peerRig({ onJoined: () => ackFirst += 1 });
+  a.client.connect();
+  a.pipe.open();
+  a.pipe.deliver(encodePeerAck());
+  assertEquals(a.client.phase, "joined");
+  a.device().attach();
+  assertEquals(a.client.phase, "ready");
+  assertEquals(ackFirst, 1, "the hello is not a second answer");
+
+  // THE FRAME FIRST, which a relay that states the fact a moment later would produce: the hello is the
+  // answer, and the ack that follows it says something the page already knows.
+  let frameFirst = 0;
+  const b = peerRig({ onJoined: () => frameFirst += 1 });
+  b.client.connect();
+  b.pipe.open();
+  b.device().attach();
+  assertEquals(b.client.phase, "ready");
+  assertEquals(frameFirst, 1);
+  b.pipe.deliver(encodePeerAck());
+  assertEquals(b.client.phase, "ready", "a late ack is not a new state");
+  assertEquals(frameFirst, 1, "and not a second announcement: " + b.logs.join(" | "));
+});
+
+Deno.test("peer: an old relay that never sends the ack still moves the page, off the frame itself", () => {
+  let joined = 0;
+  const r = peerRig({ onJoined: () => joined += 1 });
+  r.client.connect();
+  r.pipe.open();
+  assertEquals(r.client.phase, "handshaking");
+  // NO ACK EVER ARRIVES. The machine's hello is the evidence - the same evidence the page has had since
+  // before the frame existed - so the state change happens once, and the page is the page it always was.
+  r.device().attach();
+  assertEquals(r.client.phase, "ready");
+  assertEquals(joined, 1);
+  // AND A REDIAL IS A NEW LINK: the answer the last socket was given is not inherited by this one.
+  r.pipe.drop();
+  assertEquals(r.client.phase, "waiting");
+  r.tick(1000);
+  r.pipe.open();
+  assertEquals(r.client.phase, "handshaking", "a new link has not been answered");
+  r.device().attach();
+  assertEquals(r.client.phase, "ready");
+  assertEquals(joined, 2, "once per link, not once per client");
 });
