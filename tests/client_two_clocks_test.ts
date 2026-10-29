@@ -10,18 +10,28 @@
 // THE TWO THAT REMAIN answer two questions, and each is armed once:
 //   SEND_DEADLINE_MS  4 000  "has it gone quiet?"  -- the page stops waiting quietly and ASKS the link.
 //   SEND_CEILING_MS  15 000  "am I still waiting?" -- from the ENTER to the sentence, spending the deadline,
-//                            the ping and the repair.
+//                            the ping, the repair and (this is the new part) the upload phase.
 //
 // THE MUTANTS THIS FILE EXISTS TO FAIL:
 //   - arm the ceiling from the deadline's callback (or the probe's) -> test 1's "two clocks, and no third" and
 //     test 2 red: a ping that never answers keeps the composer for ever, and the ceiling is a sum again;
-//   - drop `SEND_CEILING_MS` back to `SEND_RETRY_MS`'s job (re-arm 11 000 on top of the deadline) -> test 1 red,
-//     and the 19 000 comes back;
+//   - make the ceiling a fresh 15 000 counted from the FRAME rather than from the press -> test 4 red: a press
+//     whose bytes took 12 s would then be allowed 27 s;
+//   - drop `SEND_CEILING_MS` back to `SEND_RETRY_MS`'s job (re-arm 11 000 on top of the deadline) -> test 1 and
+//     test 4 red, and the 19 000 comes back;
 //   - drop the id guard on either clock -> test 3 red: an answered press's ceiling tells the next person their
 //     message failed.
 
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
+import {
+  type Armed,
+  fireArmed,
+  pasteFiles,
+  press,
+  runPage,
+  settled,
+  textOf,
+} from "./fixtures/loomd_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
 
 interface Link {
@@ -206,6 +216,69 @@ Deno.test(
 
 Deno.test(
   {
+    name:
+      "web: the ceiling is counted from the press, so a slow upload spends it and does not restart it",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      // THE PHASE THAT USED TO HAVE ITS OWN 15 000. A message carrying a pasted file went up under
+      // `UPLOAD_TIMEOUT_MS` (15 000) and THEN got the send's wait on top: 30 000 ms between the Enter and the
+      // sentence on this home, and 34 000 on the relay's. The ceiling is one number from the press, so what is
+      // left after twelve seconds of bytes is three seconds -- and the test says so as a number.
+      const timers: Armed[] = [];
+      const clock = { at: 0 };
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      const p = runPage({
+        here: "w",
+        timers,
+        clock,
+        uploadGate: gate,
+        script: SESSION_LINK_STUB_JS,
+      });
+      p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+      const l = link();
+      l.dead = false;
+      l.alive = true;
+      l.silent = false;
+      pasteFiles(p.nodes, ["shot.png"]);
+      await settled();
+      assertEquals(p.nodes.chips.children.length, 1, "the chip is on the composer");
+      p.nodes.in.value = "look at this";
+      (p.nodes.in as unknown as { oninput: () => void }).oninput();
+      press(p.nodes, "Enter");
+      await settled();
+      assertEquals(sends(p).length, 0, "the frame waits for the bytes");
+      assertEquals(p.nodes.in.disabled, true, "and the composer waits with it");
+      // TWELVE OF THE FIFTEEN SECONDS GO BY WHILE THE BYTES ARE IN THE AIR.
+      clock.at = 12000;
+      release();
+      await settled();
+      const out = sends(p);
+      assertEquals(out.length, 1, "the frame goes once the bytes are up");
+      assertEquals(out[0].uploads, ["up1.png"], "carrying the uploaded id");
+      assertEquals(
+        armedMs(timers).slice(-2),
+        [4000, 3000],
+        "the deadline, and then THREE seconds of ceiling -- not a fresh fifteen",
+      );
+      // AND THE PERSON IS TOLD INSIDE THE ONE CEILING: 12 000 + 3 000 = 15 000 from the Enter, not 27 000.
+      fireArmed(timers, 3000);
+      await settled();
+      assertStringIncludes(
+        textOf(p.nodes.composermsg),
+        "no answer from the machine",
+        "the send's own sentence",
+      );
+      assertEquals(p.nodes.in.value, "look at this", "and the words are still in the box");
+    },
+  },
+);
+
+Deno.test(
+  {
     name: "web: a dead link gets one dial and one frame, and the repair arms no clock",
     sanitizeOps: false,
     sanitizeResources: false,
@@ -264,7 +337,7 @@ Deno.test("client: two send clocks, no third name, and the comment carries the c
     ["SEND_CEILING_MS", "SEND_DEADLINE_MS"],
     "the send path has exactly two numbers, and they are the deadline and the ceiling",
   );
-  for (const name of ["SEND_RETRY_MS"]) {
+  for (const name of ["SEND_RETRY_MS", "UPLOAD_TIMEOUT_MS"]) {
     assertEquals(
       (code.match(new RegExp("\\b" + name + "\\b", "g")) ?? []).length,
       0,
@@ -282,6 +355,12 @@ Deno.test("client: two send clocks, no third name, and the comment carries the c
     (code.match(/armTheDeadline\(/g) ?? []).length,
     2,
     "the deadline is armed in one place, beside it",
+  );
+  // MUTANT: A THIRD WAIT. `whatIsLeft()` is the only arithmetic between a press and its sentence.
+  assertEquals(
+    (code.match(/whatIsLeft\(/g) ?? []).length,
+    3,
+    "one declaration and two waits, and both of them are the ceiling",
   );
   // AND THE COMMENT HOLDS THE CONSTANT'S NUMBER. `15 000` in the prose beside `var SEND_CEILING_MS = 15000;`
   // is what makes the comment the same fact as the code -- the thing R4 found missing.

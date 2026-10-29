@@ -2097,9 +2097,9 @@ var goingUp = false;
  * every Enter after it said the same thing, for as long as the page was open.
  *
  * `SEND_CEILING_MS` IS "AM I STILL WAITING?" -- the whole of what one press may cost, counted from the ENTER,
- * and it is NOT a sum of the things that happen in between. The deadline above, the ping the deadline asks
- * and the repair behind it all spend THIS number, and when it is gone the person is told -- once, in the words
- * that were already there (`giveUpOnSend`).
+ * and it is NOT a sum of the things that happen in between. The deadline above, the ping the deadline asks,
+ * the repair behind it and the bytes of a pasted file going up all spend THIS number (`whatIsLeft`), and when
+ * it is gone the person is told -- once, in the words that were already there (`giveUpOnSend`).
  *
  * IT USED TO BE THREE NUMBERS AND ONE OF THEM WAS A REMAINDER. `SEND_RETRY_MS` (11 000) was "4 000 + 11 000 is
  * the old ceiling, kept as a ceiling and spent differently" -- an assertion that the rest of the wait was 11 s,
@@ -2112,15 +2112,28 @@ var SEND_DEADLINE_MS = 4000;
 var SEND_CEILING_MS = 15000;
 
 /**
- * THE UPLOAD PHASE'S OWN CEILING, and it keeps the number the send used to carry.
- *
- * The bytes are not the ack: a paste can legitimately take seconds to go up (an image over a phone
- * connection), and nothing here can be concluded from a slow upload the way a dead link is concluded from a
- * send nobody answered. So this one stays at 15000 and is deliberately NOT tied to `SEND_DEADLINE_MS` - if it
- * were, shortening the send's wait would have shortened the paste's, which is the one wait the card did not
- * ask about.
+ * WHEN THIS PRESS WAS MADE, so the ceiling above can be counted from it rather than from the frame: a message
+ * carrying a pasted file spends part of the ceiling going up, and its answer is still owed inside the one
+ * number. `thePressBegins` is the only writer, and the two ways a press reaches this page say it -- `send` for
+ * an Enter here, `sendHeld` for a first message the page before this one handed over.
  */
-var UPLOAD_TIMEOUT_MS = 15000;
+var pressedAt = 0;
+/** The press starts here: the ceiling runs from the person's Enter, not from the frame that follows it. */
+function thePressBegins() {
+  pressedAt = Date.now();
+}
+/**
+ * HOW MUCH OF THE CEILING IS LEFT -- the ONE number a wait on this press is armed with, and the only
+ * arithmetic anywhere in the send path.
+ *
+ * It is never negative: a press whose ceiling is already spent arms its next wait at 0, which fires at once
+ * and finds nothing left to say (`sending` is the guard every clock here carries). The clamp is not a
+ * courtesy -- a browser turns a negative delay into 0 anyway, and a reader told one number while the page
+ * armed another would be reading a fiction.
+ */
+function whatIsLeft() {
+  return Math.max(0, SEND_CEILING_MS - (Date.now() - pressedAt));
+}
 
 /** A request id: unique to one send, made here rather than asked of anybody. */
 function newSendId() {
@@ -2229,7 +2242,7 @@ function armTheCeiling(id) {
   setTimeout(function () {
     if (!sending || sending.id !== id) return;
     giveUpOnSend();
-  }, SEND_CEILING_MS);
+  }, whatIsLeft());
 }
 
 /**
@@ -2461,17 +2474,24 @@ async function uploadChips(list, to) {
 }
 
 /**
- * THE WAIT FOR THE UPLOADS, BOUNDED BY `UPLOAD_TIMEOUT_MS` AND NOT BY THE SEND'S CONSTANT, for the reason
- * that constant gives at length: a link that goes silent has to hand the composer back, but an upload that is
- * merely SLOW has not gone silent, and shortening the send's wait must not shorten the paste's. It bounds the
- * WAIT and not the bytes -- the request that was given up on may still land, which is why an id already minted
- * is kept on its chip and the next press reuses it rather than staging the file a second time.
+ * THE WAIT FOR THE UPLOADS, BOUNDED BY THE PRESS'S CEILING AND NOT BY A CONSTANT OF ITS OWN.
+ *
+ * The bytes are not the ack: a paste can legitimately take seconds to go up (an image over a phone
+ * connection), and nothing can be concluded from a slow upload the way a dead link is concluded from a send
+ * nobody answered. What it has is the press's own ceiling -- `whatIsLeft()` of it, because the upload is the
+ * phase that spends the first part -- and, when that is gone, its own sentence ("no answer from the machine
+ * while the files went up"), which is what a slow upload actually is. A message whose bytes arrive with a
+ * quarter of a second of ceiling left is a message whose answer gets a quarter of a second: that is the cost
+ * of one number instead of two, and it is stated where the ceiling is (`SEND_CEILING_MS`).
+ *
+ * It bounds the WAIT and not the bytes -- the request that was given up on may still land, which is why an id
+ * already minted is kept on its chip and the next press reuses it rather than staging the file a second time.
  */
 function withDeadline(promise) {
   return new Promise(function (resolve, reject) {
     var timer = setTimeout(function () {
       reject(new Error("no answer from the machine while the files went up"));
-    }, UPLOAD_TIMEOUT_MS);
+    }, whatIsLeft());
     promise.then(function (v) {
       clearTimeout(timer);
       resolve(v);
@@ -3007,6 +3027,9 @@ function sendHeld() {
   if (held === null) return;
   dropStored(key);
   if (typeof held.text !== "string" || !held.text) return;
+  // THE PRESS IS THIS LINE ON THIS PAGE: the message was pressed on the page before this one, and what this
+  // page can honestly count from is the moment it becomes the page that sends it.
+  thePressBegins();
   var ids = Array.isArray(held.uploads) ? held.uploads : [];
   sendFrame(held.text, [], ids);
 }
@@ -3035,6 +3058,9 @@ function send() {
   // path is reachable from more than a key (a chip's own press, a caller in a test) and two frames in
   // flight would each be waiting for an answer that only one of them can be about.
   if (sending || goingUp) return;
+  // THE PRESS BEGINS HERE: the ceiling is counted from this line to the sentence, whatever happens in
+  // between (`SEND_CEILING_MS`), so the bytes of a pasted file spend the same number the wait does.
+  thePressBegins();
   // THE CHIPS THIS MESSAGE CARRIES, TAKEN NOW: one pasted while it is going up is not part of it, and the
   // answer that empties the composer must not take a picture it never saw.
   const mine = chips.slice();
