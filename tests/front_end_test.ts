@@ -49,7 +49,7 @@ Deno.test("front end: ABSENT is byte-identical to the prompt without the option,
   const shapes: [Parameters<typeof buildSystem>[0], string, string[]][] = [
     [{}, "", []],
     [{ allowSh: true, shell: "bash" }, "# ctx\nlibrary", ["/elsewhere"]],
-    [{ allowSh: false, prod: true }, "ctx", []],
+    [{ allowSh: false, shell: "bash" }, "ctx", []],
   ];
   for (const [caps, ctx, dirs] of shapes) {
     const absent = buildSystem(caps, ctx, dirs);

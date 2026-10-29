@@ -43,7 +43,7 @@ import { NATIVE_TOOL_NAMES, splitSchema } from "../toolschema.ts";
 // mode the whole card is about.
 import { SH_CMD } from "../repl/verbspecs.ts";
 
-// THE SYSTEM PROMPT — `buildSystem`, the capability-gated sections, `PROD` — lives in
+// THE SYSTEM PROMPT — `buildSystem` and the capability-gated sections — lives in
 // `system_prompt.ts`; see its header for why that is a seam. Re-exported here because this module's
 // surface is unchanged by the move: everything that imported `buildSystem` or `Caps` from `agent.ts`
 // still does.

@@ -554,6 +554,9 @@ What a release CARRIES changed, and so did the way prod mode is set.
   off, and with the variable ABSENT a compiled artifact is ON while a checkout is off — the release still
   defaults to prod, which was the flag's whole purpose. A host that passed the flag exports the variable;
   `LOOM_PROD=0` in front of the command is how to see loom's own design on a host that ships it.
+  (**That last clause is history as of 2026-10-29**: the "do not disclose how you are built" section the
+  variable turned on was deleted, so `LOOM_PROD` now decides only the page half and `/apis/close` --
+  what the agent is told is the same in a checkout and in a bundle.)
 - **The six design READMEs under `loom/` no longer travel with a release** — `loom/README.md`, `cli/`,
   `providers/`, `worker/`, `repl/` and `worker/compactor.md`: 109,903 bytes of prose no code path reads.
   They stay in the repository, which is where they are read.

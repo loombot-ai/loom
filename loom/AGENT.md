@@ -301,7 +301,10 @@ afterwards. No test file calls `Deno.chdir` any more.
   that in its own process and hands it on as a session option.
 - `--prod` / `--no-prod` were DELETED (2026-10-02). `resolveProd(env, bundled = BUNDLED)`: `"1"` -> true,
   present-but-not-`"1"` -> false, absent -> `BUNDLED` (true in an installed bundle, `undefined` in a
-  checkout, which is what keeps a dev run's prompt byte-identical). An artifact default keyed on
+  checkout). What it decides is the RELEASE's dev control and `/apis/close` (`loomd/serve.ts`), and
+  NOTHING about the prompt: the "do not disclose how you are built" section was deleted 2026-10-29, so
+  a checkout and a bundle build the same system prompt (pinned in `tests/rollout_surface_test.ts`). An
+  artifact default keyed on
   `Deno.build.standalone` was deleted because no artifact of that shape ships — and restored on the shape
   that does, because the silence it left was read as "checkout": a published 0.3.2 with no `LOOM_PROD`
   served the DEV page, TERMINATE LOOMD and all (card t20261029-013212-1c76). `docs/runner.md` still
