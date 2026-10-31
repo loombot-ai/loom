@@ -17,10 +17,12 @@
 // is never used again is worth minutes, not a week.
 //
 // WHICH STORE IS THE CALLER'S, AND IT IS NOT THIS FILE'S ANSWER (`CredentialStore` below). This paragraph and
-// the interface both said `localStorage` until 2026-10-20, and the phone's page passes `sessionStorage`
-// (`client/platform.relay.js` `safeStore`): a lease is a session, and it must not outlive the tab it was
-// granted in. The two-bug hunt of 2026-10-17 found the writer and the reader disagreeing about exactly this,
-// which is why the store is a parameter at all.
+// the interface both said `localStorage` until 2026-10-20, and the phone's page passed `sessionStorage` from
+// then until 2026-10-31. A LEASE IS NOW AN AUTHORISATION FOR THE BROWSER AND NOT FOR A TAB (card
+// t20261031-194335-9947): it is in `localStorage`, shared by every tab, and bounded by its own `exp` - because
+// the owner's overnight tab lost its `sessionStorage` and could not even ask for a new lease, since the device
+// id lived in that store beside it. The two-bug hunt of 2026-10-17 found the writer and the reader disagreeing
+// about exactly this, which is why the store is a parameter at all.
 //
 // EVERYTHING HERE TAKES WHAT IT NEEDS AS AN ARGUMENT - the storage, the fetch, the clock, the account's origin
 // - because a page is the one place in this repository that cannot be tested by running it: `relay/peer/`'s
@@ -53,9 +55,10 @@
  * IT USED TO BE ONE KEY FOR EVERYTHING, and the comment here said so: "One phone, one relay, one credential
  * at a time." That is true of one PHONE and false of one BROWSER: two tabs on the same origin share
  * `localStorage`, so the second machine a person opened OVERWROTE the first one - and the first tab, on its
- * next reload, silently became the second machine. The device is now part of the key (`:<deviceId>`), the
- * plain key is only ever READ (so a phone that already holds one keeps working), and which device a TAB is
- * looking at belongs in `sessionStorage`, because that is the storage a tab owns by itself.
+ * next reload, silently became the second machine. THE DEVICE IS PART OF THE KEY (`:<deviceId>`), the plain
+ * key is only ever READ (so a phone that already holds one keeps working), and which device a tab is looking
+ * at is NOT STORED AT ALL: it is in the address (`deviceFromPanelPath` below), so two tabs on two machines
+ * never consult one answer, and a tab the browser discarded can always rebuild it.
  */
 export const CREDENTIAL_KEY = "loom-relay-credential";
 
@@ -64,11 +67,10 @@ export function credentialKeyFor(deviceId: string): string {
   return CREDENTIAL_KEY + ":" + deviceId;
 }
 
-/** The device the last claim was for - the pointer a page with no device in its address follows. */
-export const LAST_KEY = CREDENTIAL_KEY + ":last";
-
-/** Which device THIS TAB is looking at, in the one storage a tab owns alone. */
-export const TAB_KEY = CREDENTIAL_KEY + ":tab";
+// AND THERE IS NO KEY FOR WHICH DEVICE A TAB IS LOOKING AT. There were two (`LAST_KEY`, a pointer written by
+// every claim, and `TAB_KEY`, the session-scoped twin), and both are gone: THE ADDRESS NAMES THE DEVICE (card
+// t20261031-194335-9947), so a stored answer can only ever disagree with it. It is the one fact this design
+// keeps in no store at all.
 
 /**
  * HOW LONG BEFORE ITS EXPIRY A CREDENTIAL IS RENEWED. The lease is minutes long, so this is a fraction of it:
@@ -85,7 +87,7 @@ export interface Credential {
   readonly exp: number;
 }
 
-/** The storage the CALLER passes: `sessionStorage` on the phone's page, a Map in a test. This module touches no storage of its own. */
+/** The storage the CALLER passes: `localStorage` on the phone's page, a Map in a test. This module touches no storage of its own. */
 export interface CredentialStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -97,12 +99,13 @@ export interface CredentialStore {
   removeItem?(key: string): void;
 }
 
-/** What the account answers an exchange or a renewal with, and what it refuses with. */
+/** What the account answers an exchange, a renewal or a mint with, and what it refuses with. */
 interface Answer {
   readonly lease?: unknown;
   readonly deviceId?: unknown;
   readonly clientId?: unknown;
   readonly exp?: unknown;
+  readonly ticket?: unknown;
   readonly message?: unknown;
 }
 
@@ -115,12 +118,11 @@ interface Answer {
  * page move to the ROOT of its own host, where there is no segment to read at all
  * (`https://relay.loombot.ai/?ticket=...`).
  *
- * THE LIVE CLIENT DOES NOT USE THIS. The RELAY CLIENT holds its device in the credential the account signed
- * (`credentialFrom` above), never in its address, and the one reader of the `/d/<device>/...` form is
- * `relay/device_url.ts` `deviceInPath`. This one answers the SUPERSEDED shell's old
- * landing form (`/<device>`, whose one caller was `relay/peer/main.ts`, deleted 2026-10-19) and is kept so the
- * parser and its test go on saying what that address meant; reading a shape nothing is served at is not worth
- * teaching a second rule.
+ * THE ONE ADDRESS THE LIVE CLIENT DOES NOT READ ITS DEVICE OUT OF - and that is now the whole difference
+ * between this function and `deviceFromPanelPath` below. This answers the SUPERSEDED shell's landing form
+ * (`/<device>`, whose one caller was `relay/peer/main.ts`, deleted 2026-10-19) and is kept so the parser and
+ * its test go on saying what that address meant; reading a shape nothing is served at is not worth teaching a
+ * second rule.
  */
 export function deviceIdInPath(pathname: string): string | null {
   const parts = pathname.split("/").filter((part) => part !== "");
@@ -128,9 +130,43 @@ export function deviceIdInPath(pathname: string): string | null {
   return /^[a-z0-9-]{1,63}$/.test(parts[0]) ? parts[0] : null;
 }
 
-/** The ticket a page was opened with, or null. `?ticket=` and nothing else: a page never guesses. */
+/**
+ * THE MACHINE A PANEL'S ADDRESS NAMES, or null when the address names none. `relay.loombot.ai/d/<device>/`
+ * IS THE PANEL (card t20261031-194335-9947), and this is the ONLY way the page learns which machine it is for:
+ * the device id is in no store at all, so a tab the browser discarded overnight can always rebuild it.
+ *
+ * WHY THAT IS THE WHOLE FIX. The device used to live in `sessionStorage` beside the lease, so a discarded tab
+ * lost both - and the page could not even ask for a new lease, because it no longer knew which machine it was
+ * for. It said "no lease in this tab" over an address that had been working for hours (the owner's morning,
+ * 2026-10-30). AN ADDRESS CANNOT BE DISCARDED.
+ *
+ * THE ALPHABET IS CHECKED, and it is the relay's own (`loom-hq` `apps/loom-relay/routing.ts` `isRoutingKey`):
+ * a device id is a DNS label, so anything else - a traversal, an encoded slash, a junk segment - is an address
+ * that names no machine rather than an id to key a store with and send to the account.
+ */
+export function deviceFromPanelPath(pathname: string): string | null {
+  const parts = pathname.split("/").filter((part) => part !== "");
+  if (parts.length < 2 || parts[0] !== "d") return null;
+  return /^[a-z0-9][a-z0-9-]{0,62}$/.test(parts[1]) ? parts[1] : null;
+}
+
+/**
+ * THE TICKET A PAGE WAS OPENED WITH, or null. `?t=` and NOTHING ELSE: a page never guesses, and it does not
+ * accept a second spelling of the one secret it is handed.
+ *
+ * IT WAS `?ticket=` UNTIL 2026-10-31 (card t20261031-194335-9947). Two spellings of one secret is two ways to
+ * deliver it and one more string to keep honest, so the old one is not read at all - the account mints the
+ * short one (`loom-hq` `apps/loom-account/src/clients.ts` `phoneLink`), and a page opened with `?ticket=`
+ * holds no ticket and says so with the sentence every credential-less page uses.
+ *
+ * THE TRADE, SAID WHERE IT IS TAKEN: `?t=` is a secret in an address bar - and in a history entry, and in
+ * whatever the browser syncs - for as long as it is there. It is one-time, five minutes, and spent by the first
+ * exchange, and THE PAGE STRIPS IT AT ONCE (`client/platform.relay.js` `stripTicket`, before the exchange is
+ * even awaited). A POST-only landing would keep the secret out of the address entirely and cost a form
+ * submission inside an installed home-screen app, which is the worse trade (card t20261031-194335-9947).
+ */
 export function ticketFromSearch(search: string): string | null {
-  const value = new URLSearchParams(search).get("ticket");
+  const value = new URLSearchParams(search).get("t");
   return value === null || value.trim() === "" ? null : value.trim();
 }
 
@@ -139,9 +175,9 @@ export function ticketFromSearch(search: string): string | null {
  * an older page, or something another script on this origin wrote is not a reason to throw at boot. A lease that
  * is already past its expiry is still returned - `isExpired` is the question, and the caller knows the clock.
  *
- * IT IS A CREDENTIAL FOR ONE DEVICE, or the last one claimed when no device is named: `deviceId` is what a tab
- * gets out of its own address (`/<deviceId>`) or out of `sessionStorage`, and passing it is what keeps two tabs
- * on two machines from reading each other's.
+ * IT IS A CREDENTIAL FOR ONE DEVICE, and the device is what the tab got out of its own ADDRESS
+ * (`deviceFromPanelPath` above): passing it is what keeps two tabs on two machines from reading each other's,
+ * and it is now the only way to ask, because there is no stored answer left to fall back to.
  *
  * (Two doc comments stood here for this one function, and two more below for `writeCredential` - an interrupted
  * edit, found by the review of card t20261020-0844 and folded together 2026-10-20. Both sentences are kept,
@@ -166,26 +202,13 @@ export function readCredential(store: CredentialStore, deviceId?: string): Crede
     const legacy = readOne(store, CREDENTIAL_KEY);
     return legacy !== null && legacy.deviceId === asked ? legacy : null;
   }
-  // THE POINTER NAMES A DEVICE; IT IS NOT A CREDENTIAL. (It was tried as one first, and a bare id is not
-  // JSON - which is how `relay_peer_credential_test.ts` caught this: `readCredential` came back null with a
-  // credential sitting in the store.)
-  const pointed = readPointer(store);
-  if (pointed !== null && pointed !== asked) {
-    const theirs = readOne(store, credentialKeyFor(pointed));
-    if (theirs !== null) return theirs;
-  }
+  // AND NOTHING ELSE. This used to follow a POINTER - a stored device id, written by every claim, for a page
+  // that had no device in its address. NO PAGE HAS SUCH AN ADDRESS ANY MORE (card t20261031-194335-9947: the
+  // panel NAMES its machine in the path), so the pointer was only a second store of the device id, which is the
+  // one thing this design keeps out of every store. (Its other lesson stands, and is why this is not coming
+  // back in a new shape: it was tried as a CREDENTIAL first, and a bare id is not JSON -
+  // `relay_peer_credential_test.ts` caught `readCredential` answering null with a credential in the store.)
   return readOne(store, CREDENTIAL_KEY);
-}
-
-/** The device the last claim was for, or null. A bare id, never a credential. */
-export function readPointer(store: CredentialStore): string | null {
-  let text: string | null = null;
-  try {
-    text = store.getItem(LAST_KEY);
-  } catch {
-    return null;
-  }
-  return text === null || text.trim() === "" ? null : text;
 }
 
 function readOne(store: CredentialStore, key: string): Credential | null {
@@ -212,18 +235,18 @@ function readOne(store: CredentialStore, key: string): Credential | null {
 }
 
 /**
- * Keep it, or say why not. Written under ITS DEVICE, and made the pointer target, so one browser can hold
- * several machines at once and still have an answer for an address that names none. A browser that refuses to
- * store (a private window has its own rules) is a refusal the page can show rather than a crash: the phone
- * still works for as long as this tab lives - which is also why the store is the CALLER's (`CredentialStore`),
- * and the page's is `sessionStorage`.
+ * Keep it, or say why not. Written under ITS DEVICE, which is what lets one browser hold several machines at
+ * once - and NOTHING BESIDE IT: there is no "which device was last" to write, because the address is the only
+ * thing that says which machine a tab is for (card t20261031-194335-9947). A browser that refuses to store (a
+ * private window has its own rules) is a refusal the page can show rather than a crash: the phone still works
+ * for as long as the record it just wrote is readable - which is also why the store is the CALLER's
+ * (`CredentialStore`), and the page's is `localStorage`.
  *
  * (The second doc comment here was the same interrupted edit as the pair above - card t20261020-0844.)
  */
 export function writeCredential(store: CredentialStore, credential: Credential): boolean {
   try {
     store.setItem(credentialKeyFor(credential.deviceId), JSON.stringify(credential));
-    store.setItem(LAST_KEY, credential.deviceId);
     return true;
   } catch {
     return false;
@@ -231,7 +254,7 @@ export function writeCredential(store: CredentialStore, credential: Credential):
 }
 
 /** Forget it: what a page does when the account says the phone was kicked. */
-/** Forget ONE device's credential, or (with no argument) the pointer as well. Never the other devices'. */
+/** Forget ONE device's credential (or, with no argument, the legacy plain key too). Never the other devices'. */
 export function clearCredential(store: CredentialStore, deviceId?: string): void {
   const drop = (key: string): void => {
     try {
@@ -243,8 +266,6 @@ export function clearCredential(store: CredentialStore, deviceId?: string): void
   };
   try {
     drop(deviceId !== undefined && deviceId !== "" ? credentialKeyFor(deviceId) : CREDENTIAL_KEY);
-    if (deviceId !== undefined && deviceId !== "") return;
-    drop(LAST_KEY);
   } catch {
     // a storage that cannot be written cannot hold anything to forget
   }
@@ -417,6 +438,58 @@ export async function renewCredential(opts: {
     };
   }
   return { ok: true, credential };
+}
+
+/**
+ * THE MINT WITH NOTHING PRESSED: a ticket for THIS machine, asked of the ACCOUNT with the cookie the browser
+ * already has. It is the third call in this family and the only one that needs no credential at all.
+ *
+ * WHY IT HAS TO EXIST (card t20261031-194335-9947). A page knows which machine it is for from its ADDRESS, so
+ * a browser whose store was cleared - a new profile, a cleared history, a browser that dropped a sleeping tab's
+ * storage - can still come back: no Connect press, no account page, no ticket in a link. What it cannot do is
+ * RENEW, because a renewal names a credential it no longer holds; the account's own session is the entitlement
+ * that is left, and this is the route that turns it into a ticket (`loom-hq` `apps/loom-account/src/clients.ts`
+ * `useDevice`, the same handler the account page's Connect button posts to).
+ *
+ * CREDENTIALED ON PURPOSE, AND THIS IS THE ONE CALL THAT IS: `credentials: "include"` is what sends the
+ * account's `SameSite=Lax` session cookie, and same-site is enough because the panel and the account share a
+ * registrable domain. A browser with no session gets the account's 401 and the sentence that says to sign in
+ * there once - which is the one thing this cannot do for a person.
+ *
+ * IT MINTS A TICKET AND NOT A LEASE, and that is not a hop for its own sake: the EXCHANGE is where the account
+ * counts slots and replaces the row this browser used to hold (`exchangeTicket`, Xiaohu's option 2), so a mint
+ * that answered with a lease would be a second place that issues one.
+ */
+export async function mintTicket(opts: {
+  readonly deviceId: string;
+  readonly accountOrigin: string;
+  readonly fetch: typeof fetch;
+}): Promise<
+  { readonly ok: true; readonly ticket: string } | { readonly ok: false; readonly failure: Failure }
+> {
+  const origin = opts.accountOrigin;
+  let answer: Response;
+  try {
+    answer = await opts.fetch(
+      origin + "/devices/" + encodeURIComponent(opts.deviceId) + "/use",
+      { method: "POST", credentials: "include" },
+    );
+  } catch (err) {
+    return {
+      ok: false,
+      failure: { why: "the account could not be reached: " + describe(err), revoked: false },
+    };
+  }
+  const body = await readAnswer(answer);
+  if (!answer.ok) return { ok: false, failure: failureFrom(answer.status, body) };
+  const ticket = typeof body.ticket === "string" ? body.ticket.trim() : "";
+  if (ticket === "") {
+    return {
+      ok: false,
+      failure: { why: "the account answered without a ticket", revoked: false },
+    };
+  }
+  return { ok: true, ticket };
 }
 
 /** A JSON body, or an empty one: a refusal from a proxy is not JSON and must not throw here. */

@@ -48,6 +48,8 @@ import { DEVICE_KEY as RIG_DEVICE_KEY } from "./fixtures/relay_peer_fakes.ts";
 
 const ORIGIN = "https://relay.test";
 const LEASE_KEY = "loom.client.lease";
+/** Where one machine's lease lives: `localStorage`, one key per device (card t20261031-194335-9947). */
+const leaseKeyFor = (device: string) => LEASE_KEY + ":" + device;
 
 /** The page's own module, loaded the way a build delivers it - one FRESH instance per rig (see below). */
 interface ResumePage {
@@ -292,6 +294,7 @@ async function joinedPage(fresh: string) {
   // run: the page went on reading Deno's own, empty, and took the no-lease branch) - so the hijack is a
   // descriptor replacement, and `putBack` puts the original descriptor back.
   const storeDescriptor = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  const localDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   const saved = {
     document: g.document,
     location: g.location,
@@ -300,6 +303,9 @@ async function joinedPage(fresh: string) {
   const putBack = () => {
     if (storeDescriptor !== undefined) {
       Object.defineProperty(globalThis, "sessionStorage", storeDescriptor);
+    }
+    if (localDescriptor !== undefined) {
+      Object.defineProperty(globalThis, "localStorage", localDescriptor);
     }
     for (const key of Object.keys(saved)) {
       if (saved[key as keyof typeof saved] === undefined) delete g[key];
@@ -311,26 +317,28 @@ async function joinedPage(fresh: string) {
   g.LOOM_CAPS_DEVICES = false;
   g.LOOM_CAPS_PAIRING = false;
   g.document = doc;
-  Object.defineProperty(globalThis, "sessionStorage", {
+  // THE STORE IS THE BROWSER'S NOW, and it is `localStorage` (card t20261031-194335-9947): a lease is an
+  // authorisation for the browser, shared by every tab, and the device it is for is in the ADDRESS.
+  Object.defineProperty(globalThis, "localStorage", {
     value: store,
     writable: true,
     configurable: true,
   });
-  g.location = { origin: ORIGIN, search: "", pathname: "/" };
   g.WebSocket = FakeWebSocket;
   FakeWebSocket.made = [];
   // THE LEASE THE PAGE HOLDS, signed here and naming the key the rig's device presents - the two must
   // agree, which is what makes the handshake's pinning a fact the rig exercises rather than skips.
   const { jwk } = await newLeaseKey();
   const deviceId = browserDeviceIdOfKey(RIG_DEVICE_KEY) ?? "";
-  store.setItem(
-    LEASE_KEY,
-    await signClientLease(jwk, {
-      account: "rig",
-      deviceId,
-      exp: Date.now() + 3_600_000,
-    }),
-  );
+  const lease = await signClientLease(jwk, {
+    account: "rig",
+    deviceId,
+    exp: Date.now() + 3_600_000,
+  });
+  // THE MACHINE IN THE ADDRESS, AND THE LEASE UNDER ITS OWN KEY. A rig that wrote the device into a store
+  // would drive a page that no longer exists: the device is in NO store at all now.
+  g.location = { origin: ORIGIN, search: "", pathname: "/d/" + deviceId + "/" };
+  store.setItem(leaseKeyFor(deviceId), lease);
   const page = await import("../client/platform.relay.js?page=" + fresh) as unknown as ResumePage;
   page.startRemote();
   await until(() => FakeWebSocket.made.length >= 1);
@@ -605,6 +613,7 @@ Deno.test(
     fn: async () => {
       const g = globalThis as unknown as Record<string, unknown>;
       const storeDescriptor = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+      const localDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
       const saved = {
         document: g.document,
         location: g.location,
@@ -617,17 +626,26 @@ Deno.test(
         const store = new FakeStore();
         const doc = new FakeDocument();
         g.document = doc;
-        Object.defineProperty(globalThis, "sessionStorage", {
+        // THE BROWSER'S STORE, AND THE MACHINE IN THE ADDRESS (card t20261031-194335-9947): the lease is in
+        // `localStorage` under the device's own key, and the page reads the device off `location.pathname`.
+        // `sessionStorage` is installed as a SEPARATE, EMPTY store so a page that still looked there would find
+        // nothing and take the no-lease branch - which is what this rig would then be testing.
+        Object.defineProperty(globalThis, "localStorage", {
           value: store,
           writable: true,
           configurable: true,
         });
-        g.location = { origin: ORIGIN, search: "", pathname: "/" };
+        Object.defineProperty(globalThis, "sessionStorage", {
+          value: new FakeStore(),
+          writable: true,
+          configurable: true,
+        });
         g.WebSocket = FakeWebSocket;
         const { jwk } = await newLeaseKey();
         const deviceId = browserDeviceIdOfKey(RIG_DEVICE_KEY) ?? "";
+        g.location = { origin: ORIGIN, search: "", pathname: "/d/" + deviceId + "/" };
         store.setItem(
-          LEASE_KEY,
+          leaseKeyFor(deviceId),
           await signClientLease(jwk, { account: "rig", deviceId, exp: Date.now() + 3_600_000 }),
         );
         const page = await import(
@@ -647,6 +665,9 @@ Deno.test(
         // original goes back the way it was found or the hijack outlives the test.
         if (storeDescriptor !== undefined) {
           Object.defineProperty(globalThis, "sessionStorage", storeDescriptor);
+        }
+        if (localDescriptor !== undefined) {
+          Object.defineProperty(globalThis, "localStorage", localDescriptor);
         }
         g.document = saved.document;
         g.location = saved.location;

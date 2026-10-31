@@ -32,7 +32,6 @@ const NOW = 1_800_000_000_000;
 const REAL_SET = { r: globalThis.setTimeout };
 const DEVICE = "0ff668d0c0946256c4282fc6ca7af3cd";
 const LEASE_KEY = "loom.client.lease";
-const DEVICE_KEY = "loom.client.device";
 /** Fifteen minutes, the lease the account issues (`CLIENT_LEASE_MS`), and two minutes, the window it renews in. */
 const LEASE_MS = 15 * 60 * 1000;
 
@@ -55,12 +54,13 @@ interface Page {
 /**
  * THE PAGE, LOADED THE WAY A BUILD DELIVERS IT, over a store this test owns.
  *
- * IT IS THE PLATFORM'S OWN `sessionStorage`, NOT A SHIM (measured 2026-10-29: `deno test` runs with Deno's real
+ * IT IS THE PLATFORM'S OWN `localStorage`, NOT A SHIM (measured 2026-10-29: `deno test` runs with Deno's real
  * `sessionStorage`, so an object installed on `globalThis` is ignored by the page - which reads the global, and
  * got Deno's empty one: `armRenewal` returned at its first guard and the timer test asserted nothing at all).
- * Every key this test writes starts with `loom` and is removed again, so one test cannot lend its credential to
- * the next. The timer globals are WRAPPED rather than replaced, so a test can count what the page armed and what
- * it let go without changing what a timer is.
+ * The store moved from `sessionStorage` to `localStorage` on 2026-10-31 (card t20261031-194335-9947) and the
+ * measurement is the reason it is Deno's real one rather than a shim. Every key this test writes starts with
+ * `loom` and is removed again, so one test cannot lend its credential to the next. The timer globals are
+ * WRAPPED rather than replaced, so a test can count what the page armed and what it let go.
  */
 async function pageWith(credential: Credential, exp: number) {
   const g = globalThis as unknown as Record<string, unknown>;
@@ -68,11 +68,22 @@ async function pageWith(credential: Credential, exp: number) {
   g.LOOM_CAPS_ACCOUNT = false;
   g.LOOM_CAPS_DEVICES = false;
   g.LOOM_CAPS_PAIRING = false;
-  const store = g.sessionStorage as Storage;
+  const store = g.localStorage as Storage;
   clearLooms(store);
   writeCredential(store as unknown as CredentialStore, { ...credential, exp });
-  store.setItem(LEASE_KEY, credential.lease);
-  store.setItem(DEVICE_KEY, DEVICE);
+  store.setItem(LEASE_KEY + ":" + credential.deviceId, credential.lease);
+  // AND THE MACHINE IS IN THE ADDRESS, which is the only place it is (card t20261031-194335-9947): a page at
+  // `/d/<device>/` finds its device in `location.pathname`, and a test that stubbed a store instead would be
+  // testing a page that no longer exists.
+  Object.defineProperty(globalThis, "location", {
+    value: {
+      pathname: "/d/" + credential.deviceId + "/",
+      search: "",
+      origin: "https://relay.test",
+      host: "relay.test",
+    },
+    configurable: true,
+  });
 
   const armed: Array<{ handle: number; ms: number; fire: () => void }> = [];
   const cleared: number[] = [];
@@ -273,6 +284,10 @@ Deno.test("client: the repair a send's retry and the Retry press take does not p
     // pending but the event loop has already resolved", 2026-10-29).
     await new Promise((r) => REAL_SET.r(() => r(null), 50));
     assertEquals(asked.length, 1, "the stale credential is re-minted, not dialled");
+    // AND IT IS THE RENEWAL, which is the better of the two ways to replace a stale credential: `renew()`
+    // names the `clientId` this browser already has, so the account revokes that row as it issues the next
+    // lease and one browser keeps one slot. (The press-free MINT is the other way, and it is for a browser
+    // that holds no credential at all - `tests/client_panel_address_test.ts` drives that one.)
     assert(asked[0].endsWith("/client/lease"), "and the ask is the account's renewal: " + asked[0]);
     assertEquals(
       typeof g.__started === "number" ? g.__started : 0,

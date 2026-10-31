@@ -13,12 +13,14 @@ import {
   clearCredential,
   type Credential,
   CREDENTIAL_KEY,
+  credentialKeyFor,
   type CredentialStore,
+  deviceFromPanelPath,
   deviceIdInPath,
   isExpired,
+  mintTicket,
   needsRenewal,
   readCredential,
-  readPointer,
   renewCredential,
   ticketFromSearch,
   writeCredential,
@@ -80,10 +82,26 @@ function fetcher(answers: readonly { readonly status: number; readonly body: unk
 }
 
 Deno.test("credential: the ticket is read from the link and NEVER kept", async () => {
-  assertEquals(ticketFromSearch("?ticket=abc123"), "abc123");
-  assertEquals(ticketFromSearch("?ticket="), null);
+  // ONE SPELLING AND IT IS THE SHORT ONE (card t20261031-194335-9947): `?t=` is what the account mints, and
+  // `?ticket=` - the shape the panel used to be opened with - is not a ticket any more.
+  assertEquals(ticketFromSearch("?t=abc123"), "abc123");
+  assertEquals(ticketFromSearch("?t="), null);
+  assertEquals(ticketFromSearch("?ticket=abc123"), null, "the old spelling is not read");
   assertEquals(ticketFromSearch(""), null);
   assertEquals(ticketFromSearch("?other=1"), null);
+  // AND THE SHAPE THE PANEL IS SERVED AT IS A DIFFERENT ONE (card t20261031-194335-9947): `/d/<device>/`,
+  // which is where the page takes its machine from - and from nowhere else.
+  assertEquals(deviceFromPanelPath("/d/" + DEVICE + "/"), DEVICE);
+  assertEquals(deviceFromPanelPath("/d/" + DEVICE), DEVICE);
+  assertEquals(deviceFromPanelPath("/d/" + DEVICE + "/s/sess-1"), DEVICE);
+  assertEquals(deviceFromPanelPath("/client/"), null, "the old address names no machine");
+  assertEquals(deviceFromPanelPath("/"), null);
+  assertEquals(deviceFromPanelPath("/d/"), null);
+  assertEquals(
+    deviceFromPanelPath("/d/..%2f..%2fetc/"),
+    null,
+    "a path segment that is not a device id is an address that names no machine",
+  );
   assertEquals(deviceIdInPath("/" + DEVICE), DEVICE);
   assertEquals(deviceIdInPath("/" + DEVICE + "/panel"), null, "the page's own path, and only that");
   assertEquals(deviceIdInPath("/"), null);
@@ -113,9 +131,10 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   writeCredential(kept, claimed.credential);
   // WHAT IS IN THE STORE IS THE CREDENTIAL AND NOT THE TICKET: the ticket is a live secret for a few minutes
   // and it is spent, so keeping it would be keeping something with no use and one risk.
-  const text = kept.map.get(CREDENTIAL_KEY) ?? "";
+  const text = (kept.map.get(credentialKeyFor(claimed.credential.deviceId)) ?? "") +
+    (kept.map.get(CREDENTIAL_KEY) ?? "");
   assert(!text.includes("SECRET-TICKET"), "the ticket was kept: " + text);
-  assertEquals(readCredential(kept), claimed.credential);
+  assertEquals(readCredential(kept, claimed.credential.deviceId), claimed.credential);
 });
 
 /**
@@ -231,8 +250,8 @@ Deno.test("credential: a kicked phone is TOLD so, and the refusal is not somethi
   // AND THE CREDENTIAL IS DROPPED, so the next boot does not dial with a statement the relay will refuse.
   const kept = store();
   writeCredential(kept, CREDENTIAL);
-  clearCredential(kept);
-  assertEquals(readCredential(kept), null);
+  clearCredential(kept, CREDENTIAL.deviceId);
+  assertEquals(readCredential(kept, CREDENTIAL.deviceId), null);
   // A SPENT TICKET IS REFUSED THE SAME WAY, and a network that never answered is not a revocation: the page
   // retries one and not the other.
   const spent = fetcher([{ status: 403, body: { message: "that ticket has already been used" } }]);
@@ -256,9 +275,9 @@ Deno.test("credential: TWO MACHINES IN ONE BROWSER, and neither one overwrites t
   // THE DEFECT THIS PINS (measured 2026-10-16, on the owner's own laptop): the credential lived under ONE
   // key. Two tabs on two machines shared it, so the second machine a person opened REPLACED the first one's
   // credential - and the first tab, on its next reload, silently became the second machine. The owner's words:
-  // "device 有几个 ID … relay tab 怎么不串台". A device is part of the KEY now; the pointer is an id, not a
-  // credential; and which device a TAB is about is `sessionStorage`, whose whole point is that no other tab
-  // shares it.
+  // "device 有几个 ID … relay tab 怎么不串台". A DEVICE IS PART OF THE KEY, and since 2026-10-31 it is the
+  // ONLY place the answer to "which machine is this tab about" exists: the address (`deviceFromPanelPath`),
+  // with no pointer and no session-scoped twin to disagree with it.
   const kept = store();
   const one = { ...CREDENTIAL, deviceId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" };
   const two = { ...CREDENTIAL, deviceId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
@@ -271,16 +290,20 @@ Deno.test("credential: TWO MACHINES IN ONE BROWSER, and neither one overwrites t
     "the first machine's credential survived the second",
   );
   assertEquals(readCredential(kept, two.deviceId), two);
-  // AND THE POINTER IS AN ID, NOT A CREDENTIAL: reading with no device names the last one claimed.
-  assertEquals(readPointer(kept), two.deviceId);
-  assertEquals(readCredential(kept), two, "no device named means the last one claimed");
-  // FORGETTING ONE LEAVES THE OTHER, and does not move the pointer onto a device it never named.
+  // AND A READ THAT NAMES NO DEVICE IS NOT A READ OF SOMEBODY ELSE'S CREDENTIAL: the pointer this used to
+  // follow was a STORED DEVICE ID, and card t20261031-194335-9947 deleted it - the address is what names the
+  // machine now, so the only thing a nameless read may find is the pre-2026-10 legacy key.
+  assertEquals(
+    readCredential(kept),
+    null,
+    "no device named means no answer, not the last one claimed",
+  );
+  // FORGETTING ONE LEAVES THE OTHER, and forgets only what it was asked to.
   clearCredential(kept, one.deviceId);
   assertEquals(readCredential(kept, one.deviceId), null);
   assertEquals(readCredential(kept, two.deviceId), two, "forgetting one machine forgot the other");
-  clearCredential(kept);
-  assertEquals(readCredential(kept), null);
-  assertEquals(readPointer(kept), null);
+  clearCredential(kept, two.deviceId);
+  assertEquals(readCredential(kept, two.deviceId), null);
 });
 
 Deno.test("credential: a phone that held one under the OLD key keeps working", () => {
@@ -295,4 +318,43 @@ Deno.test("credential: a phone that held one under the OLD key keeps working", (
     "an already-paired phone was logged out by the change",
   );
   assertEquals(readCredential(kept, CREDENTIAL.deviceId), CREDENTIAL);
+});
+
+/**
+ * THE MINT WITH NOTHING PRESSED (card t20261031-194335-9947). A browser whose store was cleared asks the
+ * account for a ticket for the machine in its ADDRESS - its session cookie is the entitlement - and the
+ * exchange turns it into a lease. It is the ONE call in this file that is credentialed, and it answers a
+ * TICKET rather than a lease because the EXCHANGE is where the account counts slots and replaces the row this
+ * browser used to hold.
+ */
+Deno.test("credential: the mint asks the account with the cookie, and answers a ticket and not a lease", async () => {
+  const scripted = fetcher([{ status: 200, body: { ticket: "TICKET-MINTED", deviceId: DEVICE } }]);
+  const got = await mintTicket({ deviceId: DEVICE, accountOrigin: ACCOUNT, fetch: scripted.call });
+  assert(got.ok, "the mint was refused");
+  assertEquals(got.ticket, "TICKET-MINTED");
+  // THE PATH IS THE ACCOUNT PAGE'S OWN CONNECT BUTTON'S (`useDevice`), not a second way to mint a client.
+  assertEquals(scripted.seen[0].url, ACCOUNT + "/devices/" + DEVICE + "/use");
+  assertEquals(
+    scripted.seen[0].credentials,
+    "include",
+    "a mint with no cookie can only ever be refused",
+  );
+  // AN ANSWER WITH NO TICKET IS A FAILURE, and not an empty string a caller would spend.
+  const empty = fetcher([{ status: 200, body: { deviceId: DEVICE } }]);
+  const none = await mintTicket({ deviceId: DEVICE, accountOrigin: ACCOUNT, fetch: empty.call });
+  assert(!none.ok);
+  assert(none.failure.why.includes("without a ticket"), none.failure.why);
+  // AND A BROWSER WITH NO SESSION GETS THE ACCOUNT'S OWN SENTENCE: signing in there is the one thing this
+  // cannot do for a person.
+  const signedOut = fetcher([
+    { status: 401, body: { error: "no_session", message: "sign in at the account first" } },
+  ]);
+  const refused = await mintTicket({
+    deviceId: DEVICE,
+    accountOrigin: ACCOUNT,
+    fetch: signedOut.call,
+  });
+  assert(!refused.ok);
+  assertEquals(refused.failure.status, 401);
+  assertEquals(refused.failure.why, "sign in at the account first");
 });
