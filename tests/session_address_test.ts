@@ -62,9 +62,26 @@ Deno.test("relay: sessionAddress refuses an id that is not one, and spells a rea
       "the old spelling is gone for " + JSON.stringify(id),
     );
   }
-  // THE VALID CASE IS UNTOUCHED: a real id is its session's address, and the id is still ENCODED.
+  // THE VALID CASE KEEPS ITS SHAPE AND GAINS THE MACHINE (card t20261031-194335-9947): the page is served at
+  // `/d/<device>/...`, so the address one of its sessions has ON THIS HOME is under the same device - the
+  // device is what the page learns from its address and from nowhere else, so an address that dropped it
+  // would be an address to a page with no machine to dial. The id is still ENCODED.
+  assertEquals(
+    sessionAddress("20261002T033536"),
+    "/d/0123456789abcdef0123456789abcdef/s/20261002T033536",
+  );
+  assertEquals(
+    sessionAddress("a b/c"),
+    "/d/0123456789abcdef0123456789abcdef/s/a%20b%2Fc",
+    "the id is encoded, not interpolated raw",
+  );
+  // AND A PAGE THAT NAMES NO MACHINE - `/s/<id>` in somebody's history, `/client/` before the move - spells the
+  // address it always did: there is no device to carry, and the page it lands on says it names none.
+  Object.defineProperty(globalThis, "location", {
+    value: { pathname: "/s/20261002T033536", origin: "https://relay.test", host: "relay.test" },
+    configurable: true,
+  });
   assertEquals(sessionAddress("20261002T033536"), "/s/20261002T033536");
-  assertEquals(sessionAddress("a b/c"), "/s/a%20b%2Fc", "the id is encoded, not interpolated raw");
 });
 
 /** A row as the machine's `/workspaces` answer carries one - id and all, or without one at all. */

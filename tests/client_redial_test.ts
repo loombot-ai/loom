@@ -28,9 +28,8 @@ import { assert, assertEquals } from "@std/assert";
 import { type Credential, writeCredential } from "../relay/peer/credential.ts";
 
 const DEVICE = "0ff668d0c0946256c4282fc6ca7af3cd";
-/** The two keys the page keeps its credential under - the store's, not this test's invention. */
+/** The key the page keeps a lease under, PER DEVICE - the store's, not this test's invention. */
 const LEASE_KEY = "loom.client.lease";
-const DEVICE_KEY = "loom.client.device";
 
 type Renewal =
   | { ok: true }
@@ -51,7 +50,7 @@ async function page(): Promise<Page> {
   return await import("../client/platform.relay.js") as unknown as Page;
 }
 
-/** A `sessionStorage` the test owns: the page's credential store, and the only place it ever reads one. */
+/** A `localStorage` the test owns: the page's credential store since 2026-10-31, and where it reads one. */
 function store() {
   const held = new Map<string, string>();
   const shim = {
@@ -64,9 +63,9 @@ function store() {
     },
     clear: () => held.clear(),
   };
-  // A PLAIN ASSIGNMENT DOES NOT TAKE on this Deno's `sessionStorage` (measured: the page then read the real,
+  // A PLAIN ASSIGNMENT DOES NOT TAKE on this Deno's storage globals (measured: the page then read the real,
   // empty one and answered "this browser is not bound to that machine any more"), so the shim is DEFINED.
-  Object.defineProperty(globalThis, "sessionStorage", {
+  Object.defineProperty(globalThis, "localStorage", {
     value: shim,
     configurable: true,
     writable: true,
@@ -97,12 +96,24 @@ const CREDENTIAL: Credential = {
   exp: Date.now() + 10 * 60 * 1000,
 };
 
-/** The store as a page that has just loaded holds it: one device, one credential, one lease under the key. */
+/**
+ * The browser as a page that has just loaded finds it: THE MACHINE IN THE ADDRESS, and one lease for it in the
+ * store every tab shares. Both halves are card t20261031-194335-9947: the device used to be `sessionStorage`
+ * beside the lease, so a tab the browser discarded lost the pair and could not ask for a new lease at all.
+ */
 function storeHolding(credential: Credential) {
   const shim = store();
-  shim.setItem(DEVICE_KEY, credential.deviceId);
+  Object.defineProperty(globalThis, "location", {
+    value: {
+      pathname: "/d/" + credential.deviceId + "/",
+      search: "",
+      origin: "https://relay.test",
+      host: "relay.test",
+    },
+    configurable: true,
+  });
   writeCredential(shim, credential);
-  shim.setItem(LEASE_KEY, credential.lease);
+  shim.setItem(LEASE_KEY + ":" + credential.deviceId, credential.lease);
   return shim;
 }
 

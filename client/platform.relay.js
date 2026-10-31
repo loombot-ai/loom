@@ -28,6 +28,8 @@ import { parseClientLease } from "../relay/lease.ts";
 import {
   claimTicket,
   clearCredential,
+  deviceFromPanelPath,
+  mintTicket,
   needsRenewal,
   readCredential,
   RENEW_BEFORE_MS,
@@ -65,32 +67,93 @@ export function account() {
 }
 
 const LEASE_KEY = "loom.client.lease";
-const DEVICE_KEY = "loom.client.device";
 const PEER_TAG_KEY = "loom.client.peer";
 const TICK_MS = 1000;
 
 /**
- * THE LEASE THIS TAB HOLDS, or the empty string. `sessionStorage` and not `localStorage`, and the reason is
- * in the relay's own design: a lease is a session, and a session that outlives the tab it was granted in is a
- * credential lying around on a shared machine.
+ * WHERE ONE MACHINE'S LEASE LIVES, IN THE STORE EVERY TAB SHARES. THE DEVICE IS PART OF THE KEY, and it is the
+ * only thing that is: this browser holds one lease per machine, two tabs on ONE machine hold the SAME lease
+ * (which is what "an authorisation for the browser" means), and two tabs on two machines never read each
+ * other's.
  */
-function leaseHeld() {
+function leaseKeyFor(device) {
+  return LEASE_KEY + ":" + device;
+}
+
+/**
+ * THE LEASE THIS BROWSER HOLDS FOR THE MACHINE IN THE ADDRESS, or the empty string.
+ *
+ * `localStorage` AND NOT `sessionStorage` (card t20261031-194335-9947, the owner's overnight tab): a browser
+ * discards a sleeping tab's `sessionStorage`, and what that discarded was the lease AND - in the design this
+ * replaced - the device id beside it, so the page could not even ASK for a new one. A LEASE IS AN
+ * AUTHORISATION FOR THE BROWSER, bounded by its own `exp` (`CLIENT_LEASE_MS`, fifteen minutes): every tab of
+ * this browser shares it, and its SHORT LIFE is what makes sharing it safe.
+ *
+ * AN ENTRY PAST ITS `exp` IS ABSENT, and that is asked HERE rather than by each caller: the relay refuses an
+ * expired lease with bytes that name neither the lease nor the path, so a page that dialled with one spent a
+ * dial to learn what it already knew. `parseClientLease` is the relay's own reader (`relay/lease.ts`), so
+ * "expired" means here exactly what it means at the edge.
+ */
+export function leaseHeld() {
+  const device = deviceHeld();
+  if (device === "") return "";
+  let held = "";
   try {
-    const held = sessionStorage.getItem(LEASE_KEY) || "";
-    return held.indexOf("loom-client.") === 0 ? held : "";
+    held = localStorage.getItem(leaseKeyFor(device)) || "";
   } catch {
     // A browser that refuses storage (a private window) holds no lease, and saying so is the honest answer.
     return "";
   }
+  if (held.indexOf("loom-client.") !== 0) return "";
+  // WHAT THIS PAGE MAY CONCLUDE FROM A TOKEN IT CANNOT READ IS NOTHING. Verifying a signature is the RELAY's
+  // (`relay/lease.ts` `verifyClientLease`), and a page that threw away a token it could not parse would be
+  // inventing a second, weaker verification rule and a wrong answer to "may I dial". What it CAN read is its
+  // own deadline, and that is the fact the page needs: a lease whose `exp` has passed is ABSENT, and one with
+  // no readable deadline is dialled with and judged by the only end that can judge it.
+  const parsed = parseClientLease(held);
+  if (parsed !== null && !(parsed.fields.exp > Date.now())) return "";
+  return held;
 }
 
-/** The device this page is addressed to, from the path or from what a previous visit recorded. */
-function deviceHeld() {
+/**
+ * THE MACHINE THIS PAGE IS FOR, FROM ITS OWN ADDRESS AND FROM NOWHERE ELSE: `/d/<device>/...`
+ * (`relay/peer/credential.ts` `deviceFromPanelPath`).
+ *
+ * IT IS IN NO STORE AT ALL, and that is the whole correction of card t20261031-194335-9947. An address cannot
+ * be discarded by a browser that sleeps a tab, so a page opened tomorrow on the same bookmark still knows
+ * which machine it is for - and can mint a lease for it with no Connect press (`mint` below). What the page
+ * must never do is GUESS, so a path that names no machine answers "" and the visit is told it names none
+ * (`noCredentialAct`).
+ */
+export function deviceHeld() {
   try {
-    return sessionStorage.getItem(DEVICE_KEY) || "";
+    const path = (typeof location !== "undefined" && location && location.pathname) || "";
+    return deviceFromPanelPath(path) || "";
   } catch {
     return "";
   }
+}
+
+/**
+ * TAKE THE TICKET OUT OF THE ADDRESS BAR, NOW, and keep the value the caller already read.
+ *
+ * THE TRADE THIS KEEPS SMALL (card t20261031-194335-9947): `?t=` is a one-time secret in an address bar, which
+ * is a place secrets leak from - a history entry, a screenshot, anything the browser syncs. It is stripped
+ * with `history.replaceState` in the SAME TURN it is read, BEFORE the exchange is awaited, so the window is
+ * one frame rather than one round trip to the account. A POST-only landing would keep it out of the address
+ * entirely and cost a form submission inside an installed home-screen app, which the card judged worse.
+ *
+ * A BROWSER THAT REFUSES `history` IS NOT AN ERROR: the address keeps a ticket that was spent a moment later,
+ * and everything else on this page still works.
+ */
+function stripTicket() {
+  try {
+    const here = new URL(location.href);
+    if (!here.searchParams.has("t")) return;
+    here.searchParams.delete("t");
+    const search = here.searchParams.toString();
+    history.replaceState(null, "", here.pathname + (search === "" ? "" : "?" + search) + here.hash);
+  } catch { /* a browser that refuses history keeps the address it has */ }
 }
 
 /**
@@ -102,9 +165,11 @@ function deviceHeld() {
  * 2026-10-24: eight vanished sockets held all eight places and every redial was refused, the refusal
  * outliving a six-minute probe, and one tab's repeated sleep-wake filled the device by its eighth cycle.
  * The relay's answer is on the dial, not on a clock: this tag rides every dial this tab makes, and the
- * object retires the socket holding the same tag on the same path before it counts places. One tag per tab
- * (`sessionStorage`, like the lease) and one socket per path is what makes that safe - the twin a redial
- * names is this tab's own, and a tab never holds two live sockets on one path.
+ * object retires the socket holding the same tag on the same path before it counts places. One tag per TAB,
+ * and this is the ONE thing on the page that is still `sessionStorage` (`leaseHeld` above moved to
+ * `localStorage` on 2026-10-31, and the difference is what each one is about: a lease is the BROWSER's, a
+ * redial tag is THIS TAB's). One socket per path is what makes that safe - the twin a redial names is this
+ * tab's own, and a tab never holds two live sockets on one path.
  *
  * THE CATCH IS A BROWSER THAT REFUSES STORAGE: it dials without a tag, exactly as it already dials without
  * a lease, and is admitted or refused as before - nothing on the relay waits for a tag.
@@ -146,8 +211,21 @@ function peerTag() {
  * test to hand it a store and a clock. That is what the two-bug hunt on 2026-10-18 learned - the live page is
  * where this family is FOUND, and a unit is what keeps it fixed.
  */
-export function renewalGuard(readLease) {
+export function renewalGuard(readLease, readDevice) {
+  // WHICH MACHINE THE ASK WENT OUT FOR, BESIDE WHICH LEASE IT WAS ABOUT (card t20261031-194335-9947). The
+  // record was the lease string alone, and the store is now shared by every tab of this browser - so a lease
+  // another tab wrote for another machine is readable from here, and a guard that compared leases only could
+  // conclude that a credential this tab never asked about had already been asked for, leaving that machine on
+  // a dead lease for ever. The pair is what "this tab has asked for this" means.
   let renewedFor = "";
+  let renewedForDevice = "";
+  const deviceNow = () => {
+    try {
+      return typeof readDevice === "function" ? String(readDevice()) : deviceHeld();
+    } catch {
+      return "";
+    }
+  };
   return {
     /**
      * IS THIS STATUS ONE THE PAGE HAS TO ASK THE ACCOUNT FOR A NEW LEASE ON?
@@ -163,20 +241,23 @@ export function renewalGuard(readLease) {
      * `needsRenewal` already asks the only question there is.
      */
     due(seen) {
-      return seen.lease !== "" && seen.held !== null &&
-        needsRenewal(seen.held, seen.now) && renewedFor !== seen.lease;
+      if (seen.lease === "" || seen.held === null) return false;
+      if (renewedFor === seen.lease && renewedForDevice === deviceNow()) return false;
+      return needsRenewal(seen.held, seen.now);
     },
-    /** The ask has gone out for THIS credential, and it is not asked for again while it is the one held. */
+    /** The ask has gone out for THIS credential OF THIS MACHINE, and is not asked for again while it is. */
     asked(lease) {
       renewedFor = lease;
+      renewedForDevice = deviceNow();
     },
     /** It SUCCEEDED: the store holds the credential the renewal wrote, and that is the one now spent. */
     renewed() {
       renewedFor = readLease();
+      renewedForDevice = deviceNow();
     },
     /** The lease this page has already asked for - the `already` operand of the probe in `startRemote`. */
     askedFor() {
-      return renewedFor;
+      return renewedForDevice === deviceNow() ? renewedFor : "";
     },
   };
 }
@@ -468,11 +549,12 @@ export async function renew() {
     // stored a record with no lease while reporting success (measured 2026-10-18 - the second half of
     // the same mistake the envelope caused in `claim`).
     writeCredential(safeStore(), next.credential);
-    // AND THE KEY THE NEXT DIAL READS. `writeCredential` writes the credential record and the device
-    // pointer; `leaseHeld` - what `startRemote` hands the client - reads THIS key, and only the exchange
-    // that spends a ticket wrote it. A renewal that left it alone would dial again with the dead token and
-    // be refused all over again (found 2026-10-18 by asking the live page what it held).
-    safeStore().setItem(LEASE_KEY, next.credential.lease);
+    // AND THE KEY THE NEXT DIAL READS, WHICH IS THE ONE NAMED FOR THIS MACHINE. `writeCredential` writes the
+    // credential record; `leaseHeld` - what `startRemote` hands the client - reads the lease token under
+    // `leaseKeyFor(<device>)`, and only the exchange that spends a ticket wrote it. A renewal that left it
+    // alone would dial again with the dead token and be refused all over again (found 2026-10-18 by asking
+    // the live page what it held).
+    safeStore().setItem(leaseKeyFor(next.credential.deviceId), next.credential.lease);
     return { ok: true };
   } catch (e) {
     clearCredential(safeStore(), device);
@@ -536,7 +618,8 @@ function askForLease(because) {
     const move = renewalAnswer(r);
     if (move === "again") {
       // **THE CREDENTIAL THE RENEWAL WROTE, AND THE GUARD MOVES TO IT** (finding 2 of card t20261020-0844):
-      // `renew()` set `LEASE_KEY` before it answered ok, so this is the same string `startRemote()` will read -
+      // `renew()` wrote `leaseKeyFor(<device>)` before it answered ok, so this is the same string
+      // `startRemote()` will read -
       // and without this line the success cleared the very guard it was answering, which is the one ask a
       // second the finding is about.
       renewal.renewed();
@@ -677,15 +760,16 @@ function safeStore() {
   // refuses it - the first `getItem` does. A `try { return localStorage }` is therefore dead code with a
   // `catch` nothing reaches (deno lint caught it as two unreachable statements, 2026-10-17), and the honest
   // test is the one the credential functions will make anyway.
-  // `sessionStorage`, AND THE SAME ONE `leaseHeld` READS. It used to be `localStorage`, and that is the
-  // bug this rig found (measured 2026-10-17): `writeCredential` put the lease where `leaseHeld` never
-  // looked, so a tab that had just handed over its ticket held nothing, dialled nothing, and drew nothing
-  // - while the account's own log said it had spent the ticket for a lease. A store is only a store if
-  // the reader and the writer agree on WHICH one, and this page's own words (`leaseHeld` above) say a
-  // lease is a session: it must not outlive the tab it was granted in.
+  // `localStorage`, AND THE SAME ONE `leaseHeld` READS. This pair has been on both sides of the question, so
+  // the rule is written once and is not a matter of taste: A STORE IS ONLY A STORE IF THE READER AND THE
+  // WRITER AGREE WHICH ONE. The bug that taught it (measured 2026-10-17) was `writeCredential` putting the
+  // lease where `leaseHeld` never looked, so a tab that had just handed over its ticket held nothing, dialled
+  // nothing and drew nothing, while the account's own log said it had spent the ticket for a lease. Since
+  // 2026-10-31 both are `localStorage` and both are keyed by device (`leaseHeld` above): a lease is the
+  // BROWSER's, and its fifteen-minute `exp` is the bound that makes a shared store safe.
   try {
-    sessionStorage.getItem("loom.store.probe");
-    return sessionStorage;
+    localStorage.getItem("loom.store.probe");
+    return localStorage;
   } catch {
     // A store that throws is a store that holds nothing, and the credential functions take a store-shaped
     // object: an object with the four methods and no bytes is exactly what a private window is.
@@ -871,12 +955,23 @@ function leave(to) {
  */
 
 /**
- * WHAT THIS PAGE DOES WITH NO LEASE: claim a ticket, or go. There is no third answer, because a page holding no
- * credential and no ticket has nothing in flight and nothing to wait for - and waiting for a session that
- * nothing is going to mint is exactly the state this card is about.
+ * WHAT THIS PAGE DOES WITH NO LEASE, and there are THREE answers now rather than two (card
+ * t20261031-194335-9947).
+ *
+ *   "claim"        it arrived holding a ticket: exchange it at the account, which is what a first Connect is.
+ *   "mint"         it arrived holding NOTHING and knowing its machine, because the machine is in the ADDRESS.
+ *                  Whether this browser may have a lease is the ACCOUNT's question - it answers with the
+ *                  session cookie - so the page asks for a ticket (`mint` below) rather than showing a dead
+ *                  end. That is the owner's overnight tab, and it is why it needs no Connect press.
+ *   NO_CREDENTIAL  it names no machine either - `/s/<id>`, `/settings`, a stale bookmark of another address of
+ *                  this document. There is nothing to mint FOR, so the page says so and offers the account.
+ *
+ * `device` IS AN OPERAND AND NOT A MODULE READ, for the reason every decision here is a function: the rule is
+ * a fact about the two things a visit arrived with, and a test has to be able to hand it both.
  */
-export function openingMove(ticket) {
-  return ticket === null ? NO_CREDENTIAL : "claim";
+export function openingMove(ticket, device) {
+  if (ticket !== null) return "claim";
+  return device === undefined || device === null || device === "" ? NO_CREDENTIAL : "mint";
 }
 
 /**
@@ -2252,7 +2347,11 @@ export function startRemote() {
   } catch { /* probe only */ }
   if (client !== null) return;
   try {
+    // THE TICKET COMES OFF THE ADDRESS IN THIS TURN, before anything is awaited (`stripTicket` above), and the
+    // value is this call's own from here on: what `?t=` must never be is a secret left in a bar for a round
+    // trip - or, worse, a refresh, which would spend a ticket that is already gone.
     const ticket = ticketFromSearch(location.search);
+    if (ticket !== null) stripTicket();
     const lease = leaseHeld();
     // THE PARSED CREDENTIAL, NOT THE RAW TOKEN: `needsRenewal` reads `credential.exp`, and a string has no
     // `exp` - so `needsRenewal(<token>, now)` is `NaN <= RENEW_BEFORE_MS`, FALSE for a lease that expired an
@@ -2280,12 +2379,20 @@ export function startRemote() {
       //
       // A TICKET IS THE ONE THING THAT STILL GOES OUT FIRST: a first visit arrives holding one, and the claim
       // is what turns it into a credential. Its refusal is the next state, and it says-and-stays too.
-      const move = openingMove(ticket);
+      const move = openingMove(ticket, deviceHeld());
       if (move === "claim") {
         try {
           globalThis.__dial.claimed = true;
         } catch { /* probe only */ }
         void claim(ticket);
+      } else if (move === "mint") {
+        // NO LEASE, NO TICKET, AND THE ADDRESS NAMES A MACHINE (card t20261031-194335-9947): the account is
+        // asked for a ticket with the cookie the browser already has, and the exchange below turns it into a
+        // lease. This is the whole point of putting the device in the path.
+        try {
+          globalThis.__dial.minted = true;
+        } catch { /* probe only */ }
+        void mint("no-lease");
       } else noCredential();
       return;
     }
@@ -2317,8 +2424,8 @@ export function startRemote() {
         // that moment the captured lease is the credential the page no longer holds. A guard reading it would
         // find it past its time for ever and ask once a second: the very loop `one ask per credential` exists
         // to prevent (`renewalGuard` above, finding 2 of card t20261020-0844). So every operand below is read
-        // from the store, which is the one place the answer lives - and it is cheap: one `sessionStorage.getItem`
-        // and a parse of the record already in memory.
+        // from the store, which is the one place the answer lives - and it is cheap: one `localStorage.getItem`
+        // of the lease and a parse of the record already in memory.
         const heldNow = deviceHeld() === "" ? null : readCredential(safeStore(), deviceHeld());
         const leaseNow = leaseHeld();
         // KEPT FOR A NAMED CRITERION (2026-10-18): "a handshake the relay refuses because the lease is past
@@ -2487,6 +2594,47 @@ function tick() {
   setTimeout(tick, TICK_MS);
 }
 
+/**
+ * A TICKET ASKED FOR WITH THE ACCOUNT'S COOKIE, WITH NOTHING PRESSED (card t20261031-194335-9947).
+ *
+ * WHAT IT IS FOR. The page knows its machine from the ADDRESS, so a browser that holds nothing at all - a new
+ * profile, a cleared store, the morning after - can still come back: it asks the account for a ticket
+ * (`credential.ts` `mintTicket`, the same POST the account page's Connect button makes) and exchanges it
+ * exactly as a first visit does. NO CONNECT PRESS AND NO ACCOUNT-PAGE VISIT. The cookie decides: a signed-in
+ * browser is one call from a lease, and a signed-out one gets the account's own sentence with the account page
+ * as one press (`answerRefusal`).
+ *
+ * IT GOES THROUGH `claim` AND DOES NOT ASK FOR A LEASE, because the EXCHANGE is where the account counts this
+ * account's slots and replaces the row this browser held before it forgot everything (`exchangeTicket`), so
+ * the sequence is: mint a ticket, spend it, hold the lease. A mint that answered with a lease would be a
+ * second place that issues one.
+ *
+ * A FAILURE HERE IS THE PAGE'S ORDINARY REFUSAL and not a new state: the sentence, and the door.
+ */
+async function mint(reason) {
+  const device = deviceHeld();
+  if (device === "") return;
+  try {
+    globalThis.__sr.mint = "entered:" + String(reason);
+  } catch { /* probe only */ }
+  const got = await mintTicket({
+    deviceId: device,
+    accountOrigin: ACCOUNT_ORIGIN,
+    fetch: globalThis.fetch.bind(globalThis),
+  });
+  if (!got.ok) {
+    try {
+      globalThis.__sr.mint = "refused: " + String(got.failure && got.failure.why);
+    } catch { /* probe only */ }
+    answerRefusal(got.failure);
+    return;
+  }
+  try {
+    globalThis.__sr.mint = "ok";
+  } catch { /* probe only */ }
+  await claim(got.ticket);
+}
+
 async function claim(ticket) {
   try {
     try {
@@ -2535,8 +2683,7 @@ async function claim(ticket) {
     // same order for the same reason: a credential is not this tab's until these two agree. This comment
     // said "written here and only here" until 2026-10-20, which `renew()` had been contradicting since it
     // learned to store a renewal.
-    safeStore().setItem(LEASE_KEY, credential.lease);
-    if (credential.deviceId) sessionStorage.setItem(DEVICE_KEY, credential.deviceId);
+    safeStore().setItem(leaseKeyFor(credential.deviceId), credential.lease);
     // THE TICKET IS SPENT AND THE PAGE RELOADS WITHOUT IT: the address a person can copy from the bar must
     // not be a single-use one, or a refresh is a lockout.
     location.replace(location.pathname);
@@ -2957,7 +3104,10 @@ function blobUrl(path) {
  * the machine gives (`platform.js` `appAddress` returns `/` flat, where there is no prefix to keep).
  */
 export function appAddress(mount) {
-  return String(mount || "") + "/client/";
+  // `/d/<device>/`, AND NOT `/d/<device>/client/` (card t20261031-194335-9947, decision 1): the panel IS the
+  // machine's own address now, so a second level under it would name one thing twice. With no device in the
+  // path this is `/`, which is what the machine's own home answers too.
+  return String(mount || "") + "/";
 }
 
 /**
@@ -2981,7 +3131,17 @@ export function sessionAddress(id) {
   // The machine's own home refuses in exactly this shape (`client/platform.js`), so a row behaves alike on
   // both.
   if (typeof id !== "string" || id === "") return "";
-  return "/s/" + encodeURIComponent(id);
+  // AND IT CARRIES THE MACHINE, because the machine is what a page learns from its address and from nowhere
+  // else (`deviceFromPanelPath`): `/d/<device>/s/<id>` is the same document, the edge answers it, and
+  // `pagePath`/`machinePath` take the device pair off again for the two questions that are about the MACHINE's
+  // own paths. A page opened on `/s/<id>` with no device in it names no machine at all, which is why nothing
+  // mints this spelling any more - it is kept only for an address that is already in somebody's history.
+  const device = deviceFromPanelPath(
+    (typeof location !== "undefined" && location && location.pathname) || "",
+  );
+  return device === null
+    ? "/s/" + encodeURIComponent(id)
+    : "/d/" + device + "/s/" + encodeURIComponent(id);
 }
 
 /**

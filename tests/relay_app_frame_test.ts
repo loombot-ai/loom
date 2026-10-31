@@ -30,19 +30,22 @@ async function platform(): Promise<{
   g.LOOM_CAPS_ACCOUNT = false;
   g.LOOM_CAPS_DEVICES = false;
   g.LOOM_CAPS_PAIRING = false;
-  // THE TWO THE ADDRESS IS BUILT FROM: the mount this page is at (`/s/<session>`, `machinePath`), and the
-  // device the lease named (`deviceHeld`, `sessionStorage`). Both are stubbed rather than emulated: what is
-  // under test is the ADDRESS, not a browser's storage.
+  // THE ONE FACT THE ADDRESS IS BUILT FROM IS THE PATH: this page standing at `/d/<device>/s/<session>`, which
+  // is the shape the edge serves the document at (card t20261031-194335-9947) and the shape `contentBase` reads
+  // (`location.pathname`). Stubbed rather than emulated: what is under test is the ADDRESS, not a browser.
+  //
+  // AND THE STORE IS DELIBERATELY EMPTY. The device used to come out of `sessionStorage` (`loom.client.device`),
+  // so a stub that still answered it would let a page that read the store pass this file.
   Object.defineProperty(globalThis, "location", {
-    value: { pathname: "/s/" + SESSION, origin: "https://relay.test", host: "relay.test" },
+    value: {
+      pathname: "/d/" + DEVICE + "/s/" + SESSION,
+      origin: "https://relay.test",
+      host: "relay.test",
+    },
     configurable: true,
   });
   Object.defineProperty(globalThis, "sessionStorage", {
-    value: {
-      getItem: (key: string) => key === "loom.client.device" ? DEVICE : null,
-      setItem: () => {},
-      removeItem: () => {},
-    },
+    value: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     configurable: true,
   });
   return await import("../client/platform.relay.js") as unknown as {
