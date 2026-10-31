@@ -264,6 +264,24 @@ that no test can stand in for. What a change here has to keep:
 - **`ef88`** the mathematics and **`c662`** the model button are both LANDED and verified on production
   (above). **`d344`** hashed assets and the origin out of the bundle is the one left.
 
+## One page, one link: whoever lets a link go closes the announce ledger (2026-10-31, card t20261031-202512-08e8)
+
+`platform.relay.js` announces a link ONCE (`linkUp`, `linkUpStep`), because `announce` is not idempotent and
+every listener would re-run on a second `ok`. `linkUp` is written from STATUSES - so it only comes back down
+when some status says the link is not up. **An act can outrun the statuses**: a resume redial drops the old
+client and dials again inside one call, and a fresh join that arrives within one `TICK_MS` (1000) leaves no
+status in between. The next status is then the fresh link's own `ready`, `linkUpStep` says
+`{up: true, changed: false}`, and the page NEVER announces the link it just made - the panel keeps its "not
+connected" sentence over a working tunnel (the `clear` arm exists for exactly the opposite), and the rig
+that waits for the announcement waits forever. MEASURED 2026-10-31: it hung `tests/client_resume_redial_test.ts`
+past 60 s, alone, on main - `deno task check` could not finish and the repository was pushed with
+`--no-verify` twice.
+
+THE RULE: a page-side one-shot ledger must be closed BY THE ACT THAT CONSUMES IT, not inferred from a status
+the act may have outrun. `dropRefusedClient` (`client/platform.relay.js`) is the one place a link is let go,
+and it closes `linkUp` there. On the live page the same bug costs a sentence, not a hang: a redial that joins
+inside a second - the ordinary case - is never announced.
+
 ## Before you call a change here done
 
 - **THE DOCUMENT CANNOT SCROLL; THE TRANSCRIPT IS THE PAGE'S ONLY SCROLL CONTAINER** (2026-10-28, card

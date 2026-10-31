@@ -1848,6 +1848,21 @@ function dropRefusedClient() {
     if (client !== null && typeof client.stop === "function") client.stop();
   } catch { /* a link that refuses to close must not keep the retry from going out */ }
   client = null;
+  // ============ AND THE LEDGER THAT STOPS A LINK BEING ANNOUNCED TWICE IS CLOSED HERE ============
+  //
+  // `linkUp` is what makes one connection say `ok` once (`linkUpStep` above). It is written from the
+  // STATUSES, so it only comes back down when some status says the link is not up - and a resume redial can
+  // produce no such status at all (card t20261031-202512-08e8). MEASURED 2026-10-31: `redialNow` tears the old
+  // client down and dials again INSIDE ONE CALL, and a fresh join that arrives within one `TICK_MS` - the
+  // ordinary case, a relay round trip being a fraction of a second - leaves no status between the two. The
+  // next status the page saw was the fresh link's own `ready`, so `linkUpStep` answered
+  // `{up: true, changed: false}` about a connection nobody had ever been told about: the page NEVER announced
+  // the join it had just made, the panel went on showing a sentence about a link that was no longer down, and
+  // `tests/client_resume_redial_test.ts`'s `onceOk` never settled - which is the test that could not finish.
+  //
+  // THE PAGE KNOWS, because it is the one letting the link go. The ledger is closed at the act, not inferred
+  // from a status the act may have outrun.
+  linkUp = false;
   // NO CONNECTION, NO RENEWAL TIMER: one per connection means the timer dies with the connection it was armed
   // for, and the next dial arms its own (`armRenewal`, from `startRemote`).
   disarmRenewal();

@@ -130,11 +130,32 @@ async function until(what: () => boolean, ms = 4000): Promise<void> {
   }
 }
 
-/** THE PAGE'S OWN JOIN SIGNAL, for the one instance that registers the hearer. */
-function onceOk(page: ResumePage): Promise<void> {
-  return new Promise((ok) => {
+/**
+ * THE PAGE'S OWN JOIN SIGNAL, for the one instance that registers the hearer.
+ *
+ * BOUNDED, AND NOT AS THE FIX FOR ANYTHING (card t20261031-202512-08e8). This promise used to have no patience
+ * at all, so on the day the page stopped announcing the join it had just made, the test did not fail - it
+ * waited, and `deno task check` never returned, which is how the repository came to be pushed with
+ * `--no-verify`. THE BUG IS FIXED IN THE PAGE (`client/platform.relay.js` `dropRefusedClient`), and this is
+ * only what makes a regression of it one red line in a log instead of a gate nobody can run.
+ *
+ * AND THE NUMBER IS THE PAGE'S OWN, not this rig's guess - the library's `a-wait-must-answer-for-its-budget`
+ * asks every ceiling to answer for itself: `LINK_PING_MS` is the patience the page already declares for a link
+ * to answer, and `+2_000` is the margin its neighbours in this file give the same class of event. The join it
+ * waits for needs one handshake and at most one tick (`TICK_MS`, 1000), so a working page answers well inside
+ * it, and a page that never announces cannot settle inside it at any load.
+ */
+function onceOk(page: ResumePage, ms = page.LINK_PING_MS + 2_000): Promise<void> {
+  return new Promise((ok, fail) => {
+    const backstop = setTimeout(
+      () => fail(new Error("the page never said its join was ok, in " + ms + "ms")),
+      ms,
+    );
     page.onSaid((what) => {
-      if (what && what.ok === true) ok();
+      if (what && what.ok === true) {
+        clearTimeout(backstop);
+        ok();
+      }
     });
   });
 }
