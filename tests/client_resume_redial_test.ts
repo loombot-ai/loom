@@ -334,9 +334,7 @@ async function joinedPage(fresh: string) {
     }
   };
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
-  g.LOOM_CAPS_ACCOUNT = false;
   g.LOOM_CAPS_DEVICES = false;
-  g.LOOM_CAPS_PAIRING = false;
   g.document = doc;
   // THE STORE IS THE BROWSER'S NOW, and it is `localStorage` (card t20261031-194335-9947): a lease is an
   // authorisation for the browser, shared by every tab, and the device it is for is in the ADDRESS.
@@ -371,13 +369,11 @@ async function joinedPage(fresh: string) {
 }
 
 Deno.test("client: the resume gate asks the link two questions, and neither of them is a clock", async () => {
-  // THE DOCUMENT'S OWN LINE, AND THE CAPS A BUILD FOLDS OUT - set before the import, exactly as every
-  // reader of this page does; the page reads them as bare globals, so they must EXIST as globals.
+  // THE DOCUMENT'S OWN LINE - set before the import, exactly as every reader of this page does; the page reads
+  // it as a bare global, so it must EXIST as a global.
   const caps = globalThis as unknown as Record<string, unknown>;
   caps.LOOM_ACCOUNT_ORIGIN = "https://account.test";
-  caps.LOOM_CAPS_ACCOUNT = false;
   caps.LOOM_CAPS_DEVICES = false;
-  caps.LOOM_CAPS_PAIRING = false;
   const page = await import(
     "../client/platform.relay.js?page=resume-decisions"
   ) as unknown as ResumePage;

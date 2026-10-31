@@ -65,9 +65,7 @@ interface Page {
 async function pageWith(credential: Credential, exp: number) {
   const g = globalThis as unknown as Record<string, unknown>;
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
-  g.LOOM_CAPS_ACCOUNT = false;
   g.LOOM_CAPS_DEVICES = false;
-  g.LOOM_CAPS_PAIRING = false;
   const store = g.localStorage as Storage;
   clearLooms(store);
   writeCredential(store as unknown as CredentialStore, { ...credential, exp });

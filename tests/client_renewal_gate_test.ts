@@ -9,9 +9,8 @@
 // WHY THIS IS A TEST OF A FUNCTION AND NOT OF THE PAGE. `client/platform.relay.js` is only ever run by a
 // browser, so nothing in it is reachable from `deno test` unless the decision is a function of its own - which
 // is what `renewalGuard` is, and what the two-bug hunt on 2026-10-18 concluded about this page. The module is
-// imported DYNAMICALLY, after the names a build replaces are put on `globalThis`: a static import is hoisted
-// above them, and the page reads them as it loads (`LOOM_CAPS_ACCOUNT` in the caps object, and the document's
-// account line at the top of the file).
+// imported DYNAMICALLY, after the name a build replaces is put on `globalThis`: a static import is hoisted above
+// it, and the page reads it as it loads (the document's account line at the top of the file).
 
 import { assert, assertEquals } from "@std/assert";
 import { type Credential, needsRenewal } from "../relay/peer/credential.ts";
@@ -34,9 +33,7 @@ interface Guard {
 async function guardFor(read: () => string): Promise<Guard> {
   const g = globalThis as unknown as Record<string, unknown>;
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
-  g.LOOM_CAPS_ACCOUNT = false;
   g.LOOM_CAPS_DEVICES = false;
-  g.LOOM_CAPS_PAIRING = false;
   const { renewalGuard } = await import("../client/platform.relay.js") as unknown as {
     renewalGuard: (read: () => string) => Guard;
   };

@@ -23,6 +23,8 @@ const WIDTH = Number(args.get("w") ?? "1400");
 const HEIGHT = Number(args.get("h") ?? "900");
 if (!TREE || !OUT) throw new Error("need tree= and out=");
 
+import * as esbuild from "esbuild";
+
 const mod = await import("file://" + TREE + "/shared/web_page_html.ts");
 const PAGE: string = mod.PAGE;
 
@@ -60,8 +62,11 @@ const stub = [
   "window.PANEL_BOOT = null; window.PROVIDER_BOOT = null;",
   // THE BUILD'S DEFINES (tools/page_build.ts `defines`), which esbuild substitutes as constants. Declared as
   // globals here because native ESM has no define -- the same values the dev build passes.
+  // ONE CAPABILITY FLAG AND NOT FOUR: `LOOM_CAPS_ACCOUNT` and `LOOM_CAPS_PAIRING` were deleted on 2026-10-29
+  // (neither had a reader) and `LOOM_SETTINGS_VIEW` before them, so `LOOM_CAPS_DEVICES` is the only one left
+  // and the only one a page gates code on (`client/panel.js`, the device list).
   'var LOOM_DEV_ONLY = true, LOOM_DEVICE_PREFIX = "loomd-device-v1", LOOM_DOOR = "/pairing";',
-  "var LOOM_CAPS_ACCOUNT = true, LOOM_CAPS_DEVICES = true, LOOM_CAPS_PAIRING = false, LOOM_SETTINGS_VIEW = false;",
+  "var LOOM_CAPS_DEVICES = true;",
   "window.__errors = []; window.__fetch = [];",
   'window.addEventListener("error", function (e) { window.__errors.push("error: " + (e.message || e.type)); });',
   'window.addEventListener("unhandledrejection", function (e) {',
@@ -105,8 +110,16 @@ const srv = Deno.serve({ hostname: "127.0.0.1", port: 0 }, async (req) => {
   }
   const p = TREE + decodeURIComponent(u.pathname);
   try {
-    const b = await Deno.readFile(p);
     const ext = (p.split(".").pop() ?? "").toLowerCase();
+    // A BROWSER CANNOT PARSE THE TREE'S ONE `.ts` MODULE (2026-10-30): `client/panel.js` imports
+    // `shared/account_line.ts` as of 2026-10-28 (4f12aff), and native ESM has no types -- served raw it is a SyntaxError and
+    // the whole graph never runs. Types are stripped with the same esbuild the build uses, which is the only edit
+    // made to a file the tree serves.
+    if (ext === "ts") {
+      const stripped = await esbuild.transform(await Deno.readTextFile(p), { loader: "ts" });
+      return new Response(stripped.code, { headers: { "content-type": "text/javascript" } });
+    }
+    const b = await Deno.readFile(p);
     return new Response(b, {
       headers: { "content-type": TYPES[ext] ?? "application/octet-stream" },
     });

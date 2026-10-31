@@ -27,9 +27,7 @@ import { runPage, settled, textOf } from "./fixtures/loomd_page.ts";
 async function relayPlatform(): Promise<{ sessionAddress: (id: unknown) => string }> {
   const g = globalThis as unknown as Record<string, unknown>;
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
-  g.LOOM_CAPS_ACCOUNT = false;
   g.LOOM_CAPS_DEVICES = false;
-  g.LOOM_CAPS_PAIRING = false;
   Object.defineProperty(globalThis, "location", {
     value: {
       pathname: "/d/0123456789abcdef0123456789abcdef/s/20261002T033536",

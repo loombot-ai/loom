@@ -44,9 +44,7 @@ interface Page {
 async function page(): Promise<Page> {
   const g = globalThis as unknown as Record<string, unknown>;
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
-  g.LOOM_CAPS_ACCOUNT = false;
   g.LOOM_CAPS_DEVICES = false;
-  g.LOOM_CAPS_PAIRING = false;
   return await import("../client/platform.relay.js") as unknown as Page;
 }
 

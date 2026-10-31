@@ -27,9 +27,7 @@ async function platform(): Promise<{
 }> {
   const g = globalThis as unknown as Record<string, unknown>;
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
-  g.LOOM_CAPS_ACCOUNT = false;
   g.LOOM_CAPS_DEVICES = false;
-  g.LOOM_CAPS_PAIRING = false;
   // THE ONE FACT THE ADDRESS IS BUILT FROM IS THE PATH: this page standing at `/d/<device>/s/<session>`, which
   // is the shape the edge serves the document at (card t20261031-194335-9947) and the shape `contentBase` reads
   // (`location.pathname`). Stubbed rather than emulated: what is under test is the ADDRESS, not a browser.

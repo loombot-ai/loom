@@ -144,11 +144,9 @@ interface Platform {
  */
 async function platform(fresh = ""): Promise<Platform> {
   const g = globalThis as unknown as Record<string, unknown>;
-  // THE DOCUMENT'S OWN LINE, and the caps a build folds out: set before the import, read as the module loads.
+  // THE DOCUMENT'S OWN LINE: set before the import, read as the module loads.
   g.LOOM_ACCOUNT_ORIGIN = "https://loombot.test";
-  g.LOOM_CAPS_ACCOUNT = true;
   g.LOOM_CAPS_DEVICES = false;
-  g.LOOM_CAPS_PAIRING = false;
   const spec = "../client/platform.relay.js" + (fresh === "" ? "" : "?page=" + fresh);
   return await import(spec) as unknown as Platform;
 }
