@@ -1951,13 +1951,16 @@ export function serveRegistry(
     // have it. That is the end of the list, and it is also the whole content of the refusal.
     //
     // WHAT IT SAYS, AND THE ONE RULE THE WORDS ARE CHOSEN BY (`CLIENT_EVENT_SESSIONS` carries the argument):
-    // two events, each one a nudge whose consequence is readable from the snapshot beside it.
+    // two events, and the consequence of each is readable from the frame itself or from the snapshot beside it.
     //
     //   {"event":"sessions"}   the list moved — one opened, closed, was renamed, or a row's status changed.
-    //                          The snapshot is `GET /apis/sessions`.
+    //                          THE FRAME CARRIES THE ROWS THAT MOVED AND THE IDS THAT ARE GONE (`pushClients`
+    //                          below, 2026-10-22), so a status flip costs no read; a bare name is NOT one of
+    //                          the shapes this server sends, and since 2026-10-30 the page re-reads nothing
+    //                          for one (`client/conversation.js`). The whole list is `GET /apis/sessions`.
     //   {"event":"provider"}   the model configuration changed. The snapshot is `GET /apis/provider`.
     //
-    // AND NOTHING ELSE, IN EITHER DIRECTION. Down: no event carries state, for the reason above. Up: this
+    // AND NOTHING ELSE, IN EITHER DIRECTION. Down: no OTHER event carries state, for the reason above. Up: this
     // socket takes no message at all — a client's ACTIONS are requests with an answer, carried as streams
     // (`relay/http.ts`), so a frame arriving here is ignored rather than parsed, and the day one is not
     // ignored is the day this socket became a second router.
