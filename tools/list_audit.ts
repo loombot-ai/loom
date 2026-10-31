@@ -515,6 +515,27 @@ export const LEDGER: Record<string, Judgment> = {
       'own way to say "one value or many", declared per property because that is what each property ' +
       "offers the model; there is no loom-side list under it to derive from.",
   },
+  "duplicate: sign, verify": {
+    verdict: "distinct",
+    why: "TWO KEYS IN TWO LAYERS, AND THE PAIR IS WEBCRYPTO'S VOCABULARY RATHER THAN LOOM'S. " +
+      "loomd/push.ts:241 generates the daemon's Web Push (VAPID) key - ECDSA P-256, the half a browser's " +
+      "push service checks - and relay/lease_issue.ts:47 `newLeaseKey` generates the lease's Ed25519 pair " +
+      'for the account. `["sign", "verify"]` is the KeyUsage `crypto.subtle.generateKey` takes for ' +
+      "either, and neither place may import the other: the daemon has no business holding the account's " +
+      "key, and the account's module is deployed as a Worker that never sees loomd. A shared constant " +
+      "would be a THIRD definition of the word two platform calls already name.",
+  },
+  "shadow-union: asked | finished | parked": {
+    verdict: "distinct",
+    why: "THE WIRE'S THREE WORDS, SPELLED ONCE ON EACH SIDE OF A LAYER NOBODY MAY CROSS. " +
+      "relay/protocol.ts:1340 `NOTIFY_STATES` is what a FRAME may carry; loomd/notify.ts:69 `NotifyState` " +
+      "is what a DECISION may be. The relay layer does not import the daemon (protocol.ts:1342 says so " +
+      "where the type is declared, and the daemon's own Reason to exist there is that this file is the " +
+      "wire). What holds the two together is a test on each side that names the other: " +
+      "tests/relay_protocol_test.ts:963 pins the list and its ORDER against loomd's `SENTENCES`, and " +
+      "tests/loomd_notify_test.ts:235 asserts one sentence per key of that table. A state added on one " +
+      "side and not the other is a refusal at the decoder, which is the point of a closed vocabulary.",
+  },
 };
 
 export interface Audited {

@@ -212,13 +212,19 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       !settings.body.includes("provpastemode") && !settings.body.includes('id="provkey"'),
       "the settings page has a field for a key VALUE in it again",
     );
-    // AND THE SHEET'S ONE SECRET FIELD IS THE NOTIFICATIONS KEY'S (card t20261025-042734-8733, a
-    // private JWK pasted once, write-only): the provider half of this page holds none - the key is a
-    // NAME, and the value lives in the environment of this process.
+    // **AND THERE IS NO SECRET FIELD ON THE SHEET AT ALL: the count is 0, and it is the count + 1 because
+    // `split` answers one more than the occurrences.** The notifications key was the last one - a private JWK
+    // pasted once, write-only (card t20261025-042734-8733) - and card t20261026-050929-85ce took that box
+    // away when the machine started minting the keypair itself on the first toggle
+    // (`shared/settings_view.ts` NOTIFICATIONS_SECTION: "nothing to paste, nothing to configure"). The
+    // provider half's reason is unchanged: the key is a NAME, and the value lives in the environment of this
+    // process. ZERO IS THE ASSERTION, so a write-only box cannot come back without this line and the
+    // sentence that says what it writes.
     assertEquals(
       settings.body.split('type="password"').length - 1,
-      1,
-      "the sheet's only password field is the notifications key's - a provider key VALUE has no field",
+      0,
+      "the sheet has a password field again: " +
+        (settings.body.split('type="password"').length - 1),
     );
     // **AND THE FORM IS A COLUMN OF FIELD ROWS, WHICH IS THE SCREENSHOT'S BUG** (Xiaohu, 2026-10-05: maxTokens
     // sat flush against the save/verify strip). #provform was a plain block inside a flex column, so the
@@ -452,12 +458,13 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
       assert(!page.body.includes(SECRET), "the served page carries the key");
       assertStringIncludes(page.body, '"set":true', "and it does say the key is set");
       assert(!page.body.includes('id="provkey"'), "the page has a key-VALUE box again");
-      // AND THE ONLY PASSWORD FIELD ON THE SHEET is the notifications key's (card t20261025-042734-8733),
-      // which is a different secret with its own write-only rule - not a provider key VALUE come back.
+      // AND NO PASSWORD FIELD ON THE SHEET, which is the whole of the rule now (the other test in this file
+      // carries the two cards): not the provider's key VALUE, and not the notifications key's either - that
+      // box died with t20261026-050929-85ce, the machine mints the pair itself.
       assertEquals(
         page.body.split('type="password"').length - 1,
-        1,
-        "the sheet's one password field is not the notifications key's",
+        0,
+        "the sheet has a password field again: " + (page.body.split('type="password"').length - 1),
       );
 
       // AND THE FILE KEEPS A NAME AND NOTHING ELSE, at 0600: the mode is a rule about this FILE rather than

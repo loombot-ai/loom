@@ -359,8 +359,15 @@ const hearing = [];
  * stayed, so the page had four opinions about one question, and `tunnelUp`'s `held !== undefined` was an opinion
  * the other three did not have - exactly the drift a merge removes. THE PREDICATE IS THIS FUNCTION, it is
  * `upNow`, it takes the link as its argument so a test can hold it, and every caller in this file asks it:
- * `send`, `relinkNow`, `linkIsDead` and `resumeOnVisible`. Nothing else in this file may spell
- * `ready === true` again.
+ * `send` TWICE (a request's door, and the flush `joined` wakes into a queue again), `askForLease` (the
+ * renewal's own re-dial: the arm keeps the socket and asks for a dial only when there is no link left to
+ * keep), `linkIsDead`, and `resumeOnVisible`. Nothing else in this file may spell `ready === true` again,
+ * and `tests/client_one_rule_test.ts` holds the count at declaration-plus-five, so a sixth caller has to
+ * argue itself there.
+ *
+ * `relinkNow` WAS NAMED HERE AND IT IS NOT ONE OF THEM: it asks the one act (`redialNow`) for a link, and
+ * the act is what asks this predicate. A name in this list that does not call it is the same drift the
+ * count above exists to catch, one comment up.
  *
  * ONE SPELLING IS NOT THIS PREDICATE AND IS NOT A DUPLICATE OF IT: `renewalGuard.due` and `absentStep` read the
  * PHASE off a STATUS (`phase !== "ready"`), which is a report about the peer rather than a link in hand. Those

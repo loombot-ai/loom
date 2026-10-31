@@ -166,10 +166,13 @@ export function pageModules(entry: string): string[] {
     for (const spec of specifiers(text)) {
       // A BARE SPECIFIER IS NOT A MODULE OF OURS: everything the client imports is a relative path.
       if (!spec.startsWith(".")) continue;
-      // EVERY MODULE THIS WALK REACHES IS A `client/` `.js` FILE: no module under `client/` imports a `.ts`
-      // one (measured 2026-10-17: not one specifier in `client/` ends in `.ts`). A `.ts` specifier here would
-      // be a module this gate cannot read as JavaScript, and it would be a change worth noticing rather than
-      // skipping quietly.
+      // A `.ts` SPECIFIER IS WALKED TOO, AND ITS TEMP FILE IS WRITTEN AS A `.ts` (2026-10-31). The rule used
+      // to be that no module under `client/` imports one (measured 2026-10-17: not one specifier in `client/`
+      // ended in `.ts`), and `client/panel.js` broke it: `shared/account_line.ts` `shortHost` is the ONE
+      // spelling of that rule and the client reads it (4f12aff, the panel's account row). The WALK never
+      // needed the proviso - it reads source text, and esbuild compiles a `.ts` into the bundle exactly as it
+      // compiles a `.js`. What did need it is the temp file the two readers below are pointed at: see
+      // `chunkPath`, where a `.js` name and TypeScript text was a syntax error for both of them.
       visit(join(path, spec));
     }
     out.push(path);
@@ -566,9 +569,15 @@ export async function checkPageScripts(opts: Options = {}): Promise<Report> {
   const dir = await Deno.makeTempDir({ prefix: "loom-page-scripts-" });
   try {
     const stem = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "_");
+    // A CHUNK KEEPS ITS OWN EXTENSION (2026-10-31). Every chunk was written as `.js` until `client/panel.js`
+    // began importing `shared/account_line.ts` for `shortHost`. A `.js` temp file holding `export interface`
+    // is a SYNTAX ERROR to both readers below - `deno check` reported it as a finding on a page that is
+    // fine, and `deno doc` answered with a warning instead of JSON, which threw out of this function and
+    // failed all three tests in `tests/page_script_names_test.ts`. The EXTENSION of the module is what
+    // decides how its text is read, so the write follows it.
     const chunkPath = new Map<string, string>();
     for (const [key, c] of chunkOf) {
-      const path = dir + "/" + stem(key) + ".js";
+      const path = dir + "/" + stem(key) + (key.endsWith(".ts") ? ".ts" : ".js");
       await Deno.writeTextFile(path, (c.vendored ? PRELUDE_VENDORED : PRELUDE) + c.text);
       chunkPath.set(key, path);
     }

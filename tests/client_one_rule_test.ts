@@ -62,14 +62,25 @@ Deno.test("client: nothing reaches around the predicate, and the deleted name ha
     0,
     "tunnelUp is back, so one question has two names",
   );
-  // THE DECLARATION PLUS THE FOUR CALLERS: send, linkIsDead, the status line's `linkDead`, and
-  // resumeOnVisible. A FIFTH CALLER IS A RED, and so is a caller that stopped asking. (It was six until card
-  // t20261029-022715-5649 deleted the two that asked it about a dial the page had decided had failed - the
-  // refused-dial budget and the expired handshake clock; `linkDead` was added the same night, when the page
-  // stopped owning a clock and started reporting the link it can see.)
+  // THE DECLARATION PLUS THE FIVE CALLERS (2026-10-31, card t20261031-205359-a5bd). Each one is a
+  // different question about the link IN HAND, and the count is here so a SIXTH has to argue itself:
+  //   send, at the door     a request made before the handshake QUEUES rather than being refused: the
+  //                         client object exists before its link does (`upNow`'s own measurement, 2026-10-21)
+  //   send, on the flush    a queued send woken by `joined` goes BACK in the queue, because the tunnel's key
+  //                         is made a message later and `client.call` in that gap is refused (2026-10-29)
+  //   askForLease           THE RENEWAL'S OWN RE-DIAL (3730e53, 2026-10-30): a renewal is NOT a reconnect, so
+  //                         the arm keeps the socket and asks for a dial only when there is no link left to
+  //                         keep. Without the question it would redial a page whose link is up - the
+  //                         reconnect the paragraph above `armRenewal` exists not to be.
+  //   linkIsDead            the status line's answer: `linkDead({up: upNow(client), dialing: ...})`
+  //   resumeOnVisible       a page back from a hidden tab, before it probes: `resumeStep(upNow(client))`
+  // A CALLER THAT STOPS ASKING IS A RED TOO, and the number has moved for a reason every time: it was six
+  // until card t20261029-022715-5649 deleted the two that asked it about a dial the page had decided had
+  // failed (the refused-dial budget and the expired handshake clock), four after 7e7aba8's one clock, five
+  // when the `joined` flush had to re-check (3616551). No move was a number nudged to make a run green.
   assertEquals(
     (text.match(/upNow\(/g) ?? []).length,
-    5,
+    6,
     "upNow is asked from the wrong number of places: " + (text.match(/upNow\(/g) ?? []).join(","),
   );
 });

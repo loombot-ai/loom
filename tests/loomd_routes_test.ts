@@ -696,12 +696,18 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     const homeLinks = [
       ...new Set([...home.body.matchAll(/<a\b[^>]*?\shref="([^"#]+)"/g)].map((m) => m[1])),
     ];
+    // THE ACCOUNT ROW'S DOOR IS THE FOURTH (2026-10-29, 4f12aff): the sidebar row is the machine, a dot and
+    // a pressable `account` (`shared/account_line.ts` `accountLine`), because a standalone home-screen app has
+    // no address bar and no back gesture - "I pressed Connect and now I cannot get back to my account page".
+    // It is absolute for the traces link's reason (the door is the ACCOUNT's, not this machine's) and it is
+    // drawn BEFORE the content because the row is in the sidebar.
     assertEquals(
       homeLinks,
-      ["/settings", "/", "https://loombot.ai/account/traces"],
-      "the model door, the disabled new-session door, and the account's traces link - which the settings " +
-        "sheet's consent section carries, and it is an absolute URL because that door is the ACCOUNT's, not " +
-        "this machine's - and nothing else: " + JSON.stringify(homeLinks),
+      ["/settings", "https://loombot.ai/account", "/", "https://loombot.ai/account/traces"],
+      "the model door, the account row's own door, the disabled new-session door, and the account's traces " +
+        "link - which the settings sheet's consent section carries, and both are absolute URLs because " +
+        "those doors are the ACCOUNT's, not this machine's - and nothing else: " +
+        JSON.stringify(homeLinks),
     );
     // AND THE NEW-SESSION DOOR IS THE LIVE ONE HERE, not a greyed copy: `/` is the same document every page
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
