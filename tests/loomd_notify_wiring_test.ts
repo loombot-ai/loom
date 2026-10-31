@@ -19,7 +19,7 @@ import { pushPathOf } from "../loomd/push.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { bytesToB64url } from "../loomd/push_web.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
-import { aBrowser, decrypt } from "./fixtures/push_decrypt.ts";
+import { aBrowser } from "./fixtures/push_decrypt.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const MARK = "boot-secret";
@@ -238,24 +238,30 @@ Deno.test("a subscription handed over a socket lands in the machine's config, an
   }
 });
 
-Deno.test("a finished turn is pushed to the subscription, and a 410 prunes it", async () => {
+Deno.test("a finished turn is pushed to NOBODY, and the subscription is kept", async () => {
+  // **THE PRODUCT'S ONE TRIGGER, WIRED** (card t20261031-213512-50fb): `notify.ts` `NOTIFY_ON` is `asked`
+  // alone, so a turn that merely ENDS must not reach a subscription - and this is the end-to-end half of the
+  // pure test in `tests/loomd_notify_test.ts`, through a real loomd, a real config file, a real push service
+  // and a subscription handed over a real session socket.
+  //
+  // WHAT THIS FILE STOPPED BEING, said plainly: it used to drive a FINISHED turn through the self-hosted push
+  // and assert the sealed payload, the VAPID header, the format and the 410 prune. Those four are still
+  // covered - the crypto byte-for-byte in `tests/loomd_push_test.ts`, the format in `tests/loomd_notify_test.ts`,
+  // the prune in `tests/loomd_push_test.ts`'s table - and what is NOT covered by any test tonight is the
+  // SELF-HOSTED send driven by an ASK, because producing an app's ask needs an app in a rig and the account
+  // path is the one with a live end-to-end proof. Said here rather than left to be discovered.
   const push = await aPushService();
-  // THE SERVICE'S ANSWER, from the first push on: the phone is gone. The test still records the
-  // request (so the format is judged), and the machine is told what a real dead subscription gets.
+  // THE SERVICE WOULD SAY THE PHONE IS GONE IF ANYTHING WERE SENT: so a push that arrives is a push this
+  // machine should never have made, and the 410 also proves that nothing was pruned behind the assertion.
   push.setStatus(410);
   try {
     await withLoomd(async (base, _reg, home) => {
-      // THE MACHINE MINTS ITS OWN KEY - the toggle's ask - and the subscription below is made with
-      // the half the answer serves, exactly as the page subscribes with it.
       const mint = await call(base, home, "/apis/push/key", { method: "POST" });
       const answered = await mint.json() as { publicKey: string };
       assertEquals(mint.status, 200, JSON.stringify(answered));
       const { publicKey } = answered;
       const browser = await aBrowser();
 
-      // THE SESSION FIRST: its turn runs for three seconds, so the subscription below is in place
-      // while the machine is mid-turn, and the transition the tick decides is the one it WATCHED -
-      // running, then idle, then the grace, then the push.
       const made = await call(base, home, "/apis/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -263,11 +269,6 @@ Deno.test("a finished turn is pushed to the subscription, and a 410 prunes it", 
       });
       assertEquals(made.status, 200, await made.clone().text());
       const { id } = await made.json() as { id: string };
-      // THE NAME THE NOTIFICATION CARRIES is the row's - the session is named by its first request,
-      // the same derivation the panel reads - so the row, not the POST answer, is what the test
-      // holds the body up against.
-      const rows = await (await call(base, home, "/apis/sessions")).json();
-      const title = (rows as { id: string; title: string }[]).find((r) => r.id === id)?.title;
 
       const socket = await openConversation(base, id);
       socket.send(JSON.stringify({
@@ -286,49 +287,22 @@ Deno.test("a finished turn is pushed to the subscription, and a 410 prunes it", 
         "the subscription was refused: " + JSON.stringify(answer),
       );
 
-      // THE SECOND TURN, sent the way the page sends one, ends idle - a transition - and the grace
-      // (6.5s) runs out on a later tick. THE PUSH IS THE ASSERTION: the machine pushed DIRECTLY to
-      // this endpoint - no relay, no account service - encrypted, signed, and carrying the decided
-      // format and nothing else. The second message queues behind the turn still running; the
-      // transition the tick decides belongs to whichever turn the tick watched end.
-      socket.send(JSON.stringify({ type: "send", text: "the second turn, which notifies" }));
-      const deadline = Date.now() + 30_000;
-      while (push.requests.length === 0) {
-        if (Date.now() > deadline) {
-          throw new Error(
-            "no push arrived within 30s - the transition was never decided, or the push failed",
-          );
-        }
-        await new Promise((r) => setTimeout(r, 250));
-      }
-      const req = push.requests[0];
-      assertEquals(req.headers.get("content-encoding"), "aes128gcm");
-      assertEquals(req.headers.get("content-type"), "application/octet-stream");
-      assertEquals(req.headers.get("ttl"), "86400");
-      assertStringIncludes(req.headers.get("authorization") ?? "", "vapid t=");
-      const opened = JSON.parse(new TextDecoder().decode(await decrypt(req.body, browser)));
-      assertEquals(opened.title, "loom");
-      assertEquals(opened.subtitle, Deno.hostname());
-      assertEquals(opened.body, title + " - a turn finished");
-      assertEquals(opened.tag, title);
-
-      // THE SERVICE SAYS THE PHONE IS GONE: this endpoint has answered every push 410, so the push
-      // above was both delivered to the test AND refused by the service - and the config stops
-      // holding a subscription the service has said is dead.
-      const prunedDeadline = Date.now() + 30_000;
-      for (;;) {
-        const file = JSON.parse(await Deno.readTextFile(pushPathOf(home)));
-        if (file.subscriptions.length === 0) break;
-        if (Date.now() > prunedDeadline) {
-          throw new Error(
-            "the subscription was never pruned: the config still holds " +
-              JSON.stringify(file.subscriptions),
-          );
-        }
-        await new Promise((r) => setTimeout(r, 250));
-      }
+      // THE TURN ENDS - the exact transition that used to push - and the grace (6.5s) runs out on a later
+      // tick. The window below is 9s: long enough for the grace plus two ticks, and the assertion is the
+      // ABSENCE of a request.
+      socket.send(JSON.stringify({ type: "send", text: "the second turn, which must not notify" }));
+      await new Promise((r) => setTimeout(r, 9_000));
+      assertEquals(
+        push.requests.length,
+        0,
+        "a finished turn pushed " + push.requests.length + " time(s), and it must push none",
+      );
+      // AND NOTHING WAS PRUNED: a subscription is only removed when a push service answers 404/410 to a push
+      // this machine actually sent, and it sent none.
+      const file = JSON.parse(await Deno.readTextFile(pushPathOf(home)));
+      assertEquals(file.subscriptions.length, 1);
       const off = await (await call(base, home, "/apis/push")).json();
-      assertEquals(off, { on: false, publicKey });
+      assertEquals(off, { on: true, publicKey });
       socket.close();
     });
   } finally {
