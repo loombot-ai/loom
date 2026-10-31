@@ -107,6 +107,7 @@ import { sniffImage } from "../loom/repl/sendable.ts";
 // tick, the session sockets and the guard: the machine decides every 250ms, a page hands over a
 // subscription on the socket it already holds, and the sheet's row reads its state over /apis.
 import { type Decision, formatNotification, NotifyDecider } from "./notify.ts";
+import { sendHostedNotice } from "./notify_account.ts";
 import { PushStore, pushTo } from "./push.ts";
 import { PUSH_KEY_PATH, PUSH_PATH, pushApi } from "./push_api.ts";
 // THE SPIKE (card t20261027-035613-3b36): one page and one worker that answer whether a service
@@ -1040,12 +1041,45 @@ export function serveRegistry(
    * tick that drives every socket's frame - and its failures are one line each, because a phone that
    * did not get a push has no way to say so; the log is the only place the attempt exists.
    */
+  /**
+   * **THE HOSTED PATH** (card t20261031-213512-50fb): this machine tells the ACCOUNT, and the account tells the
+   * person's browsers. It is READ AND SENT IN THE BACKGROUND, like the self-hosted push below it and for the
+   * same reason - a slow account service must not stall the tick that drives every socket - and every failure
+   * is ONE LINE, because a notification nobody received has no way to say so.
+   *
+   * A MACHINE WITH NO ACCOUNT SENDS NOTHING: `readAccount` answers null for a workdir that never signed in,
+   * which is an ordinary state and not an error (`account.ts`'s own rule). The session NAME travels because
+   * the account cannot know it and the person's banner has to name the session they are being woken about;
+   * nothing else about the conversation does.
+   */
+  const notifyHosted = (d: Decision): void => {
+    const said = (verdict: string) => {
+      if (verdict !== "") console.error("[loomd] notify: " + verdict);
+    };
+    readAccount({ scope: opts.scope, origin: accountsAt }).then((account) => {
+      if (account === null) return;
+      return sendHostedNotice(
+        { origin: account.origin, deviceId: account.deviceId, session: account.session },
+        {
+          session: d.session,
+          state: d.state,
+          name: registry.row(d.session)?.title ?? "",
+        },
+      ).then(said);
+    }).catch((e) =>
+      console.error(
+        "[loomd] notify: the account could not be asked: " +
+          (e instanceof Error ? e.message : String(e)),
+      )
+    );
+  };
+
   const notifyTick = (now: number): void => {
-    // THE HOSTED PATH IS A NO-OP, AND THAT IS THE WHOLE OF IT (2026-10-28, card t20261028-172947-31f9): the
-    // relay no longer takes a notification at all - `/push/key`, `/push/wake` and the frame this machine sent
-    // them are gone - so a machine with no key of its own has nothing to send, and this tick says so by doing
-    // nothing, instead of the console.error line it used to print on EVERY turn end (`relay.notify`).
-    if (!pushStore.enabled) return;
+    // THE HOSTED PATH IS NO LONGER A NO-OP, AND THE ROAD BACK IS THE ONE THIS TICK ALWAYS HAD RATHER THAN A
+    // REVIVAL OF THE RELAY'S (2026-10-28, card t20261028-172947-31f9 deleted `/push/key`, `/push/wake` and the
+    // frame this machine sent them; 2026-10-31, card t20261031-213512-50fb). The relay is still not in the
+    // notification's path: this machine POSTs the decision to the ACCOUNT, as the device that session proves,
+    // and the account signs and sends. See `notifyHosted` below.
     const due: Decision[] = [];
     for (const [id, sess] of registry.sessions) {
       const agent = sess.agent;
@@ -1063,8 +1097,14 @@ export function serveRegistry(
       if (!registry.sessions.has(id)) notifyDecider.forget(id);
     }
     for (const d of due) {
-      // THE SELF-HOSTED PATH, AND IT IS UNTOUCHED: this machine's own key signs, and the payload carries the
-      // format below. `enabled` is exactly "there is a key", so the `!` is the branch's own guard.
+      // THE HOSTED PATH, ALWAYS ON WHEN THERE IS AN ACCOUNT: the person's browsers belong to their account
+      // (one install, every machine), so this is the half that reaches them at all.
+      notifyHosted(d);
+      // AND THE SELF-HOSTED PATH IS UNTOUCHED, for the machine that holds its own key and the subscription a
+      // page handed it over a session's socket. `enabled` is exactly "there is a key", so the `!` is the
+      // branch's own guard - and a machine with neither key nor account simply sends nothing, which is what
+      // the old early return said in one line and this `continue` says per decision.
+      if (!pushStore.enabled) continue;
       const vapid = pushStore.config.vapid!;
       // THE FORMAT IS THE PRIVACY LINE, applied where the text is built: a machine name, a session
       // name and a state. Nothing read out of a transcript reaches the payload, ever.

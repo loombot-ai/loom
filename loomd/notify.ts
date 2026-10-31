@@ -3,8 +3,10 @@
  * whether a state change wakes the person, and the one place that can be tested without a machine,
  * a socket or a push service.
  *
- * THE TAXONOMY IS THE WHOLE OF THE RISK, and it is deliberately tiny. Exactly THREE states notify,
- * because they are the three that NEED A PERSON:
+ * THE TAXONOMY IS THE WHOLE OF THE RISK, and it is deliberately tiny. Exactly THREE states are
+ * CLASSIFIED - and since 2026-10-30 exactly ONE of them notifies (`NOTIFY_ON`, the owner's one trigger):
+ * the other two are still named here because the panel and the tick read them, and because a later decision
+ * to alert on one has to be able to say WHICH. The three that NEED A PERSON:
  *
  *   `finished`  a turn ENDED - the session is `idle` with nothing in flight: nothing will move until
  *               somebody says something. This is "the task is done".
@@ -74,6 +76,30 @@ export const SENTENCES: Record<NotifyState, string> = {
   parked: "the turn failed and needs you",
   asked: "a decision is waiting",
 };
+
+/** The notification's title, fixed: the machine and the session are the other two lines. */
+/**
+ * **THE ONE TRIGGER** (owner's decision, 2026-10-30; card t20261031-213512-50fb).
+ *
+ * `classify` below still answers which of the three states a session is in, because all three are REAL - the
+ * panel draws them, the tick reads them, and a machine that could not name them would be a machine that could
+ * not say what is happening. This constant is the separate question of which of them WAKES SOMEBODY, and the
+ * owner's answer is exactly one:
+ *
+ *     "an agent has parked and is waiting for you. Nothing else - not a finished turn, not an error, not a
+ *      restart. It is the only event that is wasted if nobody looks, and anything else becomes noise, and
+ *      noise gets switched off."
+ *
+ * MAPPED ONTO THE THREE: a finished turn is `finished`, an error is `parked` (`Registry.stalled` - the turn
+ * failed and will not retry), and a restart is the BASELINE below (a state already in force when the decider
+ * first looks is not news). The one that is left is `asked`: an agent that has STOPPED and cannot proceed
+ * until a person answers - the decision an app's own rules could not make, sitting as the newest thing in the
+ * conversation. That is the park this feature exists for: nothing will move the session until somebody looks.
+ *
+ * CHANGING THE PRODUCT IS CHANGING THIS LINE, and `tests/loomd_notify_test.ts` pins both the value and the
+ * events it excludes, so a later edit is a deliberate act with a red test rather than a drift.
+ */
+export const NOTIFY_ON: readonly NotifyState[] = ["asked"];
 
 /** The notification's title, fixed: the machine and the session are the other two lines. */
 export const NOTIFY_TITLE = "loom";
@@ -169,7 +195,14 @@ export class NotifyDecider {
 
   /** Observe one session at `now`; answer with the notifications that are DUE (usually none). */
   step(id: string, o: Observation, now: number): Decision[] {
-    const state = classify(o);
+    // WHICH STATES ARE ALERTED ON IS `NOTIFY_ON`'S QUESTION, AND A STATE THAT IS NOT ONE IS TREATED AS NO
+    // STATE AT ALL: no episode is opened, nothing is believed through a grace, and a session holding it can
+    // never speak. It is still CLASSIFIED (the panel's row reads the same `classify`), so the two questions
+    // stay separate and one of them is a constant.
+    const classified = classify(o);
+    const state = classified !== undefined && NOTIFY_ON.includes(classified)
+      ? classified
+      : undefined;
     const held = this.#episodes.get(id);
     if (!this.#seen.has(id)) {
       // THE BASELINE: the first time a session is observed, the state it is ALREADY in is not news.

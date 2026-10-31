@@ -3,8 +3,11 @@
  * socket, no fetch - so every rule the card names is driven here with a clock of the test's own, and
  * the file needs no server, no subscription and no push service:
  *
- *   the transitions   exactly three states notify; everything transient (streaming, busy, a closed
- *                     session, a reconnect's worth of nothing) classifies to none;
+ *   the trigger       ONE state notifies (card t20261031-213512-50fb, the owner's decision): an agent
+ *                     that has stopped and is waiting for a person - an unanswered app ask. A finished
+ *                     turn, an error and a restart are asserted, by name, to produce NOTHING; everything
+ *                     transient (streaming, busy, a closed session, a reconnect's worth of nothing)
+ *                     classifies to none;
  *   the grace         a state that heals inside it produces NOTHING - the card's own example, the
  *                     parked that heals in six seconds;
  *   the dedupe        two observations of one state are ONE notification; leaving and re-entering is
@@ -20,6 +23,7 @@ import {
   formatNotification,
   GRACE_MS,
   type NotificationBody,
+  NOTIFY_ON,
   NOTIFY_TITLE,
   NotifyDecider,
   type Observation,
@@ -53,25 +57,14 @@ function drive(
   return fired;
 }
 
-Deno.test("each of the three transitions notifies, once the grace is out", () => {
-  // A TURN FINISHED: busy, then idle with nothing in flight, held past the grace.
-  assertEquals(
-    drive([
-      [0, { status: "thinking", busy: true }],
-      [1000, { status: "idle", busy: false }],
-      [due(1000), { status: "idle", busy: false }],
-    ]),
-    [{ session: "s1", state: "finished" }],
-  );
-  // PARKED: the turn failed and will not retry itself (`stalled`), held past the grace.
-  assertEquals(
-    drive([
-      [0, { status: "idle", busy: true }],
-      [1000, { status: "idle", busy: false, stalled: true }],
-      [due(1000), { status: "idle", busy: false, stalled: true }],
-    ]),
-    [{ session: "s1", state: "parked" }],
-  );
+/**
+ * THE ONE TRIGGER (owner's decision, 2026-10-30; card t20261031-213512-50fb): the ONLY event that wakes a
+ * person is an agent that has STOPPED AND IS WAITING FOR ONE - `asked`, a decision sitting unanswered as the
+ * newest thing in the conversation. The card names the two that are not it ("not a finished turn, not an
+ * error") and the baseline below is the third ("not a restart"), so all three exclusions are asserted here
+ * rather than described here.
+ */
+Deno.test("the one trigger notifies, once the grace is out", () => {
   // A DECISION ASKED: an app's ask is the newest thing in the conversation, unanswered.
   assertEquals(
     drive([
@@ -81,6 +74,44 @@ Deno.test("each of the three transitions notifies, once the grace is out", () =>
     ]),
     [{ session: "s1", state: "asked" }],
   );
+});
+
+Deno.test("a finished turn produces NO notification, however long it holds", () => {
+  // THE TURN ENDED AND THE AGENT SITS IDLE. `classify` still calls this `finished` - the panel draws it and
+  // the state is real - so this test is the proof that "classified" and "wakes somebody" are two answers,
+  // and that the second one lives in `NOTIFY_ON`.
+  assertEquals(classify(obs({ status: "idle", busy: false })), "finished");
+  assertEquals(
+    drive([
+      [0, { status: "thinking", busy: true }],
+      [1000, { status: "idle", busy: false }],
+      [due(1000), { status: "idle", busy: false }],
+      [due(1000) + GRACE_MS * 3, { status: "idle", busy: false }],
+    ]),
+    [],
+  );
+});
+
+Deno.test("a turn that FAILED produces NO notification - an error is not a park", () => {
+  // `stalled` IS THE MACHINE'S ONE WAY OF SAYING "the turn failed and will not retry". It is classified
+  // (the row says so) and it changes nobody's phone, because the owner's word for the one event was "the
+  // agent has parked and is waiting for you", and an error is what he excluded in the same sentence.
+  assertEquals(classify(obs({ status: "idle", stalled: true })), "parked");
+  assertEquals(
+    drive([
+      [0, { status: "idle", busy: true }],
+      [1000, { status: "idle", busy: false, stalled: true }],
+      [due(1000), { status: "idle", busy: false, stalled: true }],
+      [due(1000) + GRACE_MS * 3, { status: "idle", busy: false, stalled: true }],
+    ]),
+    [],
+  );
+});
+
+Deno.test("NOTIFY_ON is one word, and this is the line that would change the product", () => {
+  // ONE CONSTANT, ONE ASSERTION: if the owner means a finished turn after all, that constant is the only
+  // edit - and this test is what makes it a deliberate act with a red line, not a drift.
+  assertEquals([...NOTIFY_ON], ["asked"]);
 });
 
 Deno.test("nothing transient notifies - streaming, busy, a closed session, a reconnect", () => {
@@ -99,59 +130,60 @@ Deno.test("nothing transient notifies - streaming, busy, a closed session, a rec
 });
 
 Deno.test("the grace: a state that heals inside it produces nothing", () => {
-  // THE CARD'S OWN EXAMPLE: a parked that heals in six seconds. The grace is 6.5s, so at every tick
+  // THE CARD'S OWN EXAMPLE: a state that heals in six seconds. The grace is 6.5s, so at every tick
   // before the heal the episode is too young, and at the heal it is gone - nothing, ever.
   assertEquals(
     drive([
-      [0, { stalled: true }],
-      [1000, { stalled: true }],
-      [3000, { stalled: true }],
-      [5000, { stalled: true }],
+      [0, { askWaiting: true }],
+      [1000, { askWaiting: true }],
+      [3000, { askWaiting: true }],
+      [5000, { askWaiting: true }],
       [6000, {}], // healed inside the grace
       [GRACE_MS + 5000, {}],
     ]),
     [],
   );
   // AND THE STATE THAT HOLDS is believed exactly when the grace is out - not before. (The session is
-  // seen busy first, so the parked state is ENTERED rather than born into: the baseline test below
-  // covers the one that was already true when the decider first looked.)
+  // seen busy first, so the ask is ENTERED rather than born into: the baseline test below covers the one
+  // that was already true when the decider first looked.)
   assertEquals(
     drive([
       [0, { busy: true }],
-      [1000, { stalled: true }],
-      [1000 + GRACE_MS - 250, { stalled: true }],
-      [1000 + GRACE_MS, { stalled: true }],
+      [1000, { askWaiting: true }],
+      [1000 + GRACE_MS - 250, { askWaiting: true }],
+      [1000 + GRACE_MS, { askWaiting: true }],
     ]),
-    [{ session: "s1", state: "parked" }],
+    [{ session: "s1", state: "asked" }],
   );
 });
 
-Deno.test("the dedupe: two identical transitions are one notification", () => {
+Deno.test("the dedupe: one park is ONE notification, and a second park is another", () => {
   // THE SAME STATE, OBSERVED AGAIN AND AGAIN - one state frame, then another, then another: one
-  // episode, one notification, however long the state holds.
+  // episode, one notification, however long the state holds. This is the card's "the same park does not
+  // notify twice", and it is the whole of the promise a person needs to be able to keep the feature on.
   const decider = new NotifyDecider();
   const fired: unknown[] = [];
-  // SEEN BUSY FIRST, so the parked state is entered (not the baseline the next test drives): every
-  // beat from the entry to long past the grace is the same episode.
+  // SEEN BUSY FIRST, so the ask is entered (not the baseline the next test drives): every beat from the
+  // entry to long past the grace is the same episode.
   fired.push(...decider.step("s1", obs({ busy: true }), 0));
   for (let at = 1000; at <= 1000 + GRACE_MS * 3; at += 250) {
-    fired.push(...decider.step("s1", obs({ stalled: true }), at));
+    fired.push(...decider.step("s1", obs({ askWaiting: true }), at));
   }
   assertEquals(fired.length, 1, "one episode spoke " + fired.length + " times");
-  // AND A STATE THAT IS LEFT AND RE-ENTERED IS A NEW EPISODE: two turns that finish are two things
-  // worth being told about, which is what "one notification per transition" means.
+  // AND A WAIT THAT IS ANSWERED AND ASKED AGAIN IS A NEW EPISODE: two decisions waiting are two things worth
+  // being told about, which is what "a second park notifies again" means - the agent parked twice.
   assertEquals(
     drive([
       [0, { status: "thinking", busy: true }],
-      [1000, { status: "idle", busy: false }],
-      [due(1000), { status: "idle", busy: false }], // first turn finished: spoken
-      [due(1000) + 500, { status: "thinking", busy: true }], // a second turn begins
-      [due(1000) + 1000, { status: "idle", busy: false }], // and ends: a new episode, entered here
-      [due(1000) + 1000 + GRACE_MS + 500, { status: "idle", busy: false }],
+      [1000, { askWaiting: true }],
+      [due(1000), { askWaiting: true }], // the first ask: spoken
+      [due(1000) + 500, {}], // answered, and the state is left
+      [due(1000) + 1000, { askWaiting: true }], // a second wait begins: a new episode
+      [due(1000) + 1000 + GRACE_MS + 500, { askWaiting: true }],
     ]),
     [
-      { session: "s1", state: "finished" },
-      { session: "s1", state: "finished" },
+      { session: "s1", state: "asked" },
+      { session: "s1", state: "asked" },
     ],
   );
 });
@@ -166,15 +198,15 @@ Deno.test("there is no quiet rule left: a due state is due, whatever any page is
   // nothing about who is looking reaches here at all.
   const first = drive([
     [0, { status: "thinking", busy: true }],
-    [1000, { status: "idle", busy: false }],
-    [due(1000), { status: "idle", busy: false }],
+    [1000, { askWaiting: true }],
+    [due(1000), { askWaiting: true }],
   ]);
   const second = drive([
     [0, { status: "thinking", busy: true }],
-    [1000, { status: "idle", busy: false }],
-    [due(1000), { status: "idle", busy: false }],
+    [1000, { askWaiting: true }],
+    [due(1000), { askWaiting: true }],
   ]);
-  assertEquals(first, [{ session: "s1", state: "finished" }]);
+  assertEquals(first, [{ session: "s1", state: "asked" }]);
   assertEquals(second, first);
   // AND THE INTERFACE HAS NO PAGE-FED FIELD: a key called `watched` (or anything like it) can only be added here
   // together with a test that says the notification was withheld, which is the change this tombstone forbids
@@ -183,16 +215,17 @@ Deno.test("there is no quiet rule left: a due state is due, whatever any page is
 });
 
 Deno.test("a state already in force when first seen is a baseline, not a transition", () => {
-  // A LOOMD THAT HAS JUST RESTARTED: the sessions it loads are idle and parked from before the
-  // restart, and waking the person about every one of them would teach them to turn this off.
+  // A LOOMD THAT HAS JUST RESTARTED: the sessions it loads may already hold an unanswered ask, and waking the
+  // person about every one of them would teach them to turn this off. This is the card's third exclusion, "not
+  // a restart", asserted rather than promised.
   const decider = new NotifyDecider();
-  assertEquals(decider.step("s1", obs({ stalled: true }), 0), []);
-  assertEquals(decider.step("s1", obs({ stalled: true }), GRACE_MS * 2), []);
+  assertEquals(decider.step("s1", obs({ askWaiting: true }), 0), []);
+  assertEquals(decider.step("s1", obs({ askWaiting: true }), GRACE_MS * 2), []);
   // LEAVING AND RE-ENTERING IS STILL A TRANSITION the person can be told about.
   assertEquals(decider.step("s1", obs(), GRACE_MS * 2 + 250), []);
-  assertEquals(decider.step("s1", obs({ stalled: true }), GRACE_MS * 2 + 500), []);
-  assertEquals(decider.step("s1", obs({ stalled: true }), GRACE_MS * 3 + 500), [
-    { session: "s1", state: "parked" },
+  assertEquals(decider.step("s1", obs({ askWaiting: true }), GRACE_MS * 2 + 500), []);
+  assertEquals(decider.step("s1", obs({ askWaiting: true }), GRACE_MS * 3 + 500), [
+    { session: "s1", state: "asked" },
   ]);
 });
 

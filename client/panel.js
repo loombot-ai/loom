@@ -4769,6 +4769,42 @@ export function deviceMount() {
   var parts = path.split("/");
   return parts[1] === "d" && parts[2] ? "/d/" + parts[2] : "";
 }
+/**
+ * **THE ADDRESS A NOTIFICATION OPENS** (card t20261031-213512-50fb): `/d/<device>/?session=<id>`.
+ *
+ * WHY THE QUERY AND NOT THE SESSION'S OWN ADDRESS. The push is sealed and sent by the ACCOUNT, which knows a
+ * device and a session ID and nothing else - it has never seen a path this page invented. So the one spelling
+ * the far end can build is the device's own panel address plus the id, and THIS is where that spelling is
+ * turned into the session's address: `/d/<device>/s/<id>`, the shape the page has always opened a session at,
+ * with every per-session thing (`HERE`, the socket, the content URLs) keyed off it exactly as if the person
+ * had clicked the row.
+ *
+ * A REDIRECT AND NOT A CONSTANT. `HERE` could be read out of the query directly, and then every content URL
+ * built from `contentBase()` - a picture, an upload, an app frame - would carry a mount the page is not
+ * actually at. One navigation, to the address the rest of the client already agrees on, costs a page load and
+ * buys the absence of a second spelling of "which session is this".
+ *
+ * THE ID IS CHARSET-CHECKED HERE as well as at the account (`[A-Za-z0-9_-]{1,64}`): a notification that named
+ * something else is not an address this page will navigate to, and a stranger's URL in a push must never
+ * become one. Everything is guarded - the chrome alone is driven by tests with a fake DOM that has no
+ * `location` at all, and this must not be the line that stops those pages loading.
+ */
+(function adoptSessionQuery() {
+  if (typeof location === "undefined" || !location || !location.search) return;
+  var id = "";
+  try {
+    id = new URL(location.href).searchParams.get("session") || "";
+  } catch (error) {
+    return;
+  }
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
+  try {
+    location.replace(deviceMount() + "/s/" + encodeURIComponent(id));
+  } catch (error) {
+    // A BROWSER THAT REFUSES THE NAVIGATION IS NOT AN ERROR: the page still loads at the device's picker, and
+    // the notification's press has already done the only thing it promised - brought the person here.
+  }
+})();
 export var HERE = (function () {
   var path = pagePath(p);
   // TWO SPELLINGS OF A SESSION ADDRESS, AND THE PAGE READS BOTH. /a/<id> is the machine own (the machine
