@@ -4794,13 +4794,13 @@ export function deviceMount() {
   var id = "";
   try {
     id = new URL(location.href).searchParams.get("session") || "";
-  } catch (error) {
+  } catch {
     return;
   }
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
   try {
     location.replace(deviceMount() + "/s/" + encodeURIComponent(id));
-  } catch (error) {
+  } catch {
     // A BROWSER THAT REFUSES THE NAVIGATION IS NOT AN ERROR: the page still loads at the device's picker, and
     // the notification's press has already done the only thing it promised - brought the person here.
   }
