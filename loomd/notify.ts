@@ -12,9 +12,14 @@
  *               somebody says something. This is "the task is done".
  *   `parked`    the last turn FAILED and will not retry itself - `Registry.stalled`, the same predicate
  *               the panel's dot reads. This is "the turn failed and needs you".
- *   `asked`     an app's ask is waiting - the newest thing in the session's conversation is an app
- *               channel's `notifications/app/event` (the decision the app's own rules could not make),
- *               and nothing has answered it. This is "a decision is waiting".
+ *   `asked`     an app's ask is waiting - the newest thing in the session's conversation is a report
+ *               from an app channel (`notifications/app/<method>`, the decision the app's own rules
+ *               could not make), and nothing has answered it. This is "a decision is waiting".
+ *               WHICH METHODS COUNT IS `Registry.askWaiting`'S QUESTION, and it is PROVISIONAL: it is
+ *               every app report today (`.../saved` included, so the pipe can be proved end to end
+ *               after a save went unanswered and nobody was woken), and the final rule - an app report
+ *               ASKING THE PERSON SOMETHING, not every save - is written down there beside it. This
+ *               STATE keeps its one meaning when that narrows: "a decision is waiting".
  *
  * NEVER notified, and this is what the list is FOR: streaming, busy, a refused dial, the machine
  * absent, a reconnect - every one of those is a moment that has already proved transient (cards 2804
