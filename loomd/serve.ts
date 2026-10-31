@@ -819,7 +819,7 @@ export async function main(argv: string[]): Promise<number> {
       relay = await startRelay({
         config: relayConfig,
         port,
-        lease: await readLease({ scope, home, origin: accountAt }),
+        lease: await readLease({ scope, origin: accountAt }),
         // **THE RENEWAL, AND THE WHOLE OF IT IS THIS CLOSURE.** What it writes is THIS WORKDIR'S OWN LEASE
         // (`<scope>/.loom/lease.json`, `loomd/account.ts` `leasePathOf` - the stack is a field in the file, not
         // a directory), never the config: a renewal on the dev stack must not touch the prod lease. It is asked
@@ -832,11 +832,11 @@ export async function main(argv: string[]): Promise<number> {
           // not news. This is read as a STATE rather than compared against `renewLeaseOnFile`'s own words,
           // which is what went wrong here before: that comparison quoted two exact sentences, one of them went
           // stale in the 2026-10-18 move, and a machine that had not bound got a line about it on every boot.
-          if (await readAccount({ scope, home, origin: accountAt }) === null) {
+          if (await readAccount({ scope, origin: accountAt }) === null) {
             return { lease: null };
           }
-          const said = await renewLeaseOnFile({ scope, home, origin: accountAt });
-          return { lease: await readLease({ scope, home, origin: accountAt }), said };
+          const said = await renewLeaseOnFile({ scope, origin: accountAt });
+          return { lease: await readLease({ scope, origin: accountAt }), said };
         },
         // THE FACTS A RELAYED REQUEST IS IDENTIFIED BY, handed to the ONE writer of them.
         stamp: { name: VIA_RELAY_HEADER, value: tunnelMark },

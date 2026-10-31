@@ -14,7 +14,7 @@ import { relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
-import { RELAY_SUBPROTOCOL, REPLACED_CODE_CAPABILITY, untagMessage } from "../relay/protocol.ts";
+import { RELAY_SUBPROTOCOL, untagMessage } from "../relay/protocol.ts";
 import { decodeResponseHead, encodeRequestHead } from "../relay/http.ts";
 import { admissionFor, FakeRelay, FakeTransport, hex } from "./fixtures/relay_fakes.ts";
 import { childEnv } from "./spawned.ts";
@@ -52,14 +52,15 @@ Deno.test("loomd: a registered machine starts dialing, and stop() ends the link"
   }))!;
   try {
     assertEquals(transport.dials, [CONFIG.url]);
-    // AND THE CAPABILITY IS THE LAST THING OFFERED (`REPLACED_CODE_CAPABILITY`, 2026-10-29): what this machine
-    // says about itself, after the three that admit it. It is spelled out here rather than spread from
-    // `admissionProtocols` because this line is what a handshake really looks like on the wire.
+    // AND THAT IS THE WHOLE OFFER: the wire, the token that admits it, and the lease that entitles it. A fourth
+    // token used to ride at the end (`loom-close-code.1`, 2026-10-29 to 2026-10-30) - the machine's statement
+    // that it parks on a close CODE and not on a sentence - and it is gone with the version skew it served. It
+    // is spelled out here rather than spread from `admissionProtocols` because this line is what a handshake
+    // really looks like on the wire.
     assertEquals(transport.protocols, [[
       RELAY_SUBPROTOCOL,
       "loom-admit." + ADMISSION.token,
       CONFIG.lease,
-      REPLACED_CODE_CAPABILITY,
     ]]);
     // (the assertion above IS this expectation, and it names the lease too: one fact, one line)
     assertEquals(handle.client.state, "dialing");
@@ -906,13 +907,19 @@ Deno.test("loomd: a lease on file is offered beside the token, and one that ran 
 
     assert(handle !== null, what + ": the link started (this URL names this device)");
     const offered = transport.protocols[0] ?? [];
-    // THREE WITHOUT A LEASE AND FOUR WITH ONE, the last of them always the machine's capability
-    // (`REPLACED_CODE_CAPABILITY`).
+    // TWO WITHOUT A LEASE AND THREE WITH ONE, AND NOTHING AFTER THE LEASE (2026-10-30): the capability token
+    // that used to be last is deleted, so the count says so - and a capability re-added quietly would still
+    // work and still be dead code.
     assertEquals(
       offered.length,
-      wanted === null ? 3 : 4,
+      wanted === null ? 2 : 3,
       what + ": the offer is the wire and the token" + (wanted === null ? "" : " and the lease") +
-        ", and the capability",
+        ", and nothing else",
+    );
+    assertEquals(
+      offered.some((protocol) => protocol.startsWith("loom-close-code")),
+      false,
+      what + ": and no close-code capability is offered",
     );
     assert(
       offered.includes(

@@ -20,7 +20,6 @@ import { DialOut } from "../relay/dial_out.ts";
 import {
   decodeFrame,
   DEVICE_REPLACED_CLOSE,
-  LEGACY_DEVICE_REPLACED_CLOSE,
   MAX_PEERS_PER_DEVICE,
   RELAY_SUBPROTOCOL,
   untagMessage,
@@ -649,29 +648,50 @@ Deno.test("client: the park is the CODE and no sentence can move it (2026-10-29)
   }
 });
 
-Deno.test("client: a relay deployed before the code existed still parks this machine, and 1000 alone does not", () => {
-  // THE DEPLOY WINDOW HAS TWO HALVES AND THIS IS THE OTHER ONE. A machine built now may meet a relay deployed
-  // before the code existed - for as long as a deploy takes, and for anyone running a relay of their own - so
-  // the legacy pair parks too. `1000` on its own is the standard "normal closure": a link that ends that way
-  // is waited out and dialled again, exactly like any other ordinary end, because a relay that restarts still
-  // has to come back.
+Deno.test("client: the legacy pair NO LONGER parks, and no close reason is compared anywhere on this end (2026-10-30)", async () => {
+  // THE ABSENT THING, ASSERTED. Until 2026-10-30 a replacement could be said two ways and this end parked on
+  // both, so that a relay deployed before the code existed could still tell a machine it had been replaced
+  // (`1000` + "replaced by a newer connection"). With ONE machine, restarted whenever its owner is asked, no
+  // dial can come from a build that predates the code - so the arm is deleted, and this test says so by
+  // closing the link with exactly the bytes that used to park it and watching it DIAL AGAIN.
   const older = live();
-  older.transport.drop(LEGACY_DEVICE_REPLACED_CLOSE.code, LEGACY_DEVICE_REPLACED_CLOSE.reason);
+  older.transport.drop(1000, "replaced by a newer connection");
   assertEquals(
     older.client.state,
-    "stopped",
-    "a relay from before this change still parks it: " + older.logs.join("\n"),
+    "waiting",
+    "the legacy pair is an ordinary close now: " + older.logs.join("\n"),
   );
-  older.tick(60_000);
-  assertEquals(older.transport.dials.length, 1);
+  older.tick(1000);
+  assertEquals(
+    older.transport.dials.length,
+    2,
+    "and it dialled again: " + older.transport.dials.join(", "),
+  );
 
+  // AND NO REASON IS COMPARED BY ANY OTHER ARM EITHER: `1000` needs no words at all to be ordinary, and the
+  // one close that parks does it on the number (the test above walks five different reasons through 4004).
   const ordinary = live();
   ordinary.transport.drop(1000, "");
   assertEquals(
     ordinary.client.state,
     "waiting",
-    "1000 with no replacement in its words is a normal closure, not an eviction",
+    "1000 with no words is a normal closure, not an eviction",
   );
-  ordinary.tick(1000);
-  assertEquals(ordinary.transport.dials.length, 2, "and it dialled again");
+
+  // THE MECHANISM, NOT THE EXAMPLE: a `reason` that is ever COMPARED is the defect this deletion closes, so
+  // the source is read and the only `reason` this file may have is the one it PRINTS. A mutant that adds
+  // `&& reason === ...` back - with any wording - turns this red.
+  const source = await Deno.readTextFile(
+    new globalThis.URL("../relay/dial_out.ts", import.meta.url),
+  );
+  assertEquals(
+    /reason\s*===|===\s*reason/.test(source),
+    false,
+    "relay/dial_out.ts compares a close reason again",
+  );
+  assertEquals(
+    source.includes("LEGACY_DEVICE_REPLACED_CLOSE"),
+    false,
+    "the legacy close is referenced from relay/dial_out.ts again",
+  );
 });

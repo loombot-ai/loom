@@ -39,7 +39,6 @@ import {
   encodeNotifyFrame,
   encodePeerControl,
   HEARTBEAT_MS,
-  LEGACY_DEVICE_REPLACED_CLOSE,
   MAX_PEERS_PER_DEVICE,
   type NotifyAsk,
   Reconnect,
@@ -59,21 +58,18 @@ import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
  * loomds on DIFFERENT ports in ONE workdir still share the key - and the close is the whole of the
  * notification (`closed` below acts on it).
  *
- * IT IS THE CODE AND NOT THE SENTENCE (2026-10-29). This used to be `1000` plus an English sentence, compared
- * character for character by `closed`, so one edited word in a sentence nobody had thought of as an interface
- * turned the park into an infinite mutual eviction: measured, two dials on one key and seven dials each in
- * sixty seconds once the sentence ended in a full stop. `1000` also means "normal closure", which says
- * nothing. The reason still travels - a person reads a log - and nothing in this file compares it except the
- * one legacy pair below.
+ * IT IS THE CODE AND NOT THE SENTENCE (2026-10-29), AND SINCE 2026-10-30 IT IS THE CODE ALONE. This used to be
+ * `1000` plus an English sentence, compared character for character by `closed`, so one edited word in a
+ * sentence nobody had thought of as an interface turned the park into an infinite mutual eviction: measured,
+ * two dials on one key and seven dials each in sixty seconds once the sentence ended in a full stop. `1000`
+ * also means "normal closure", which says nothing. The reason still travels - a person reads a log - and
+ * NOTHING ON THIS END COMPARES IT: `1000` carrying the old sentence, or any other, is waited out and dialled
+ * again exactly like any other ordinary end.
  *
- * THE DEPLOY WINDOW, IN ONE PLACE. There are two versions of the relay in the world for as long as a deploy
- * takes, so BOTH closes park: the new code alone, and the old `1000` + sentence (`LEGACY_DEVICE_REPLACED_CLOSE`)
- * which a relay deployed before this change still sends. A machine built after the change therefore parks
- * against either relay, and the relay sends `1000` + the sentence to any machine that did not offer
- * `REPLACED_CODE_CAPABILITY`, so a machine built BEFORE the change parks against either too. The one pair that
- * does not is a machine built before 2026-10-29 talking to a relay deployed with this change without its
- * capability - which cannot happen, because the capability is how the relay knows. Delete the legacy arm (and
- * the constant) when no machine built before that date is installed.
+ * THE DEPLOY WINDOW IS GONE (Xiaohu, 2026-10-30: one machine, restarted whenever it is asked). There used to
+ * be a second arm here for the `1000` + sentence a relay deployed before 2026-10-29 still sends - a relay and
+ * a machine cannot be updated at the same instant - and with no installed machine older than the code, the
+ * arm protects nothing and is deleted.
 
 /** One open connection, as this end uses it. The caller owns the socket underneath. */
 export interface RelayConnection {
@@ -317,14 +313,11 @@ export class DialOut implements RelaySocketEvents {
     // AND ITS SESSIONS ARE NOT TOUCHED: they are not what was replaced, and a browser on this machine is
     // still being served. This link comes back the way any link does - the panel's Sign in, or a restart -
     // and there is ONE line, because there is one thing to know.
-    // THE CODE, AND NOT THE SENTENCE (2026-10-29). `reason` is what a person reads in a log; what this end
-    // decides on is the number, because a sentence is prose and prose gets edited. The one exception is the
-    // legacy pair: `1000` is ALSO "normal closure", so it cannot be parked on by itself, and a relay deployed
-    // before this change still sends it with the old words. See `LEGACY_DEVICE_REPLACED_CLOSE`.
-    if (
-      code === DEVICE_REPLACED_CLOSE.code ||
-      (code === LEGACY_DEVICE_REPLACED_CLOSE.code && reason === LEGACY_DEVICE_REPLACED_CLOSE.reason)
-    ) {
+    // THE CODE, AND NOTHING ELSE (2026-10-29, and the only arm left since 2026-10-30). `reason` is what a
+    // person reads in a log; what this end decides on is the number, because a sentence is prose and prose
+    // gets edited. There is no second pair: a `1000` - whatever words accompany it - is "normal closure",
+    // waited out and dialled again, because a relay that restarts still has to come back.
+    if (code === DEVICE_REPLACED_CLOSE.code) {
       this.log("another loomd has taken this machine's identity; this one is no longer relaying");
       this.stop();
       return;

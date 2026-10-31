@@ -912,8 +912,8 @@ Deno.test("web input: a kill still happens when the editor command is refused or
  *   2. A NUDGE IS A NUDGE, and `{"event":"apps"}` redraws the strip from a fresh SERVER answer.
  *      **`sessions` IS THE EXCEPTION SINCE 2026-10-22** (card t20261022-t20261023-031657-add6): it carries
  *      the rows that moved and the ids that are gone, so a status flip costs NO read at all. The bare name
- *      is still answered here and still redraws the list — that is the shape an older machine sends, and the
- *      next test is the one that measures the rows half.
+ *      used to be answered with a full read and is not any more (2026-10-30, the test below): nothing sends
+ *      it, and the two tests after this one are what measure the half that stayed.
  *   3. AN UNKNOWN EVENT IS IGNORED, which is what makes a tab left open across this deploy keep working.
  */
 Deno.test("web: the conversation page has no poll clock, and the nudges are what redraw it", async () => {
@@ -938,9 +938,8 @@ Deno.test("web: the conversation page has no poll clock, and the nudges are what
     last: "",
     turns: 1,
   });
-  page.deliver({ event: "sessions" });
-  await settle();
-  assertEquals(page.nodes.wslist.children.length, 2, "a sessions nudge redraws the list, whole");
+  await page.nudge("sessions", { rows: [rows[1]] });
+  assertEquals(page.nodes.wslist.children.length, 2, "a sessions nudge draws the row it carries");
 
   // AND THIS SESSION'S STRIP: an app appearing is not a session-list change at all, which is why it has a
   // word of its own.
@@ -956,6 +955,50 @@ Deno.test("web: the conversation page has no poll clock, and the nudges are what
   await settle();
   assertEquals(page.nodes.wslist.children.length, 2, "an unknown event changes no list");
   assertEquals(page.nodes.tabs.children.length, 1, "in either of them");
+});
+
+/**
+ * **THE BARE NAME IS NOT ANSWERED ANY MORE, BECAUSE NOTHING SENDS IT** (2026-10-30).
+ *
+ * A `sessions` frame with neither `rows` nor `gone` used to be answered by re-reading the whole list: the page
+ * was written to talk to a machine OLDER THAN ITSELF, and the machine was written to nudge a page older than
+ * it. THAT PAIR CANNOT EXIST - the page is served BY the machine, so meeting one older than it took not
+ * restarting either - and with one machine, restarted whenever its owner is asked, the branch went.
+ *
+ * SO THIS TEST ASSERTS THE ABSENCE, which is the only way the deletion is visible: the frame that used to cost
+ * a read now costs nothing and draws nothing. The test above is the other half (a frame WITH its rows still
+ * draws), so a page that had simply stopped applying frames would fail there rather than pass here.
+ */
+Deno.test("web: a `sessions` frame with no rows is not a read any more - nothing sends the bare name", async () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const page = runPage({
+    here: "api",
+    workspaces: [{
+      id: "api",
+      label: "work/api",
+      status: "idle",
+      open: true,
+      running: true,
+      last: "",
+      turns: 1,
+    }],
+  });
+  await settle();
+  const atLoad = page.reads.length;
+  assertEquals(page.nodes.wslist.children.length, 1, "the read at load drew the one row");
+
+  page.deliver({ event: "sessions" });
+  await settle();
+  assertEquals(
+    page.reads.length,
+    atLoad,
+    "the bare name no longer sends GET /apis/sessions: " + page.reads.join(", "),
+  );
+  assertEquals(
+    page.nodes.wslist.children.length,
+    1,
+    "and it draws nothing, because it carries nothing",
+  );
 });
 
 /**

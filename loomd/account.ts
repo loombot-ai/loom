@@ -159,7 +159,10 @@ export interface AccountFile {
 }
 
 export interface AccountDeps {
-  readonly home?: string | undefined;
+  // THERE IS NO `home` HERE ANY MORE (2026-10-30). It carried one thing: where the MACHINE-LEVEL credential
+  // slot lived (`~/.loom/accounts/<stack>.json`), which the workdir's own file replaced and which nothing has
+  // read since 2026-10-20. A field that selects nothing is a claim that it selects something, so it is deleted
+  // rather than left ignored - a caller that passes one now gets a type error, not a silently wrong credential.
   /**
    * THE WORKDIR THIS LOOMD SERVES (card t20261018-201256-0912). The lease is PER WORKDIR because it carries
    * the device id it was issued to (`usableLease` checks it) and two workdirs hold two device keys, so one
@@ -256,8 +259,9 @@ async function readAccountFile(path: string | null): Promise<AccountFile | null>
  *
  * A file that exists and is not this stack's - or is not a credential at all - reads back as null rather than
  * falling through to something older: a torn or garbled file is PRESENT, and "present but wrong" is a
- * different answer from "absent". The legacy slot is the one fallback, and it is taken only when its own
- * origin is the active one.
+ * different answer from "absent". THERE IS NO FALLBACK AT ALL, AND NO OTHER SLOT TO FALL BACK TO: the
+ * machine-level one (`~/.loom/accounts/<stack>.json`) went with the move to one file per workdir, and since
+ * 2026-10-30 nothing here reads, moves or mentions it.
  */
 export async function readAccount(deps: AccountDeps): Promise<AccountFile | null> {
   // ONE FILE, AND IT IS THE WORKDIR'S. The machine-level slot (`~/.loom/accounts/<stack>.json`) is not read,
@@ -803,7 +807,6 @@ if (import.meta.main) {
     const i = rest.indexOf("--" + name);
     return i < 0 ? undefined : rest[i + 1];
   };
-  const home = Deno.env.get("HOME") ?? undefined;
   // THE ONE READING, for every verb below: `login` writes this stack's credential and `renew` renews this
   // stack's lease, and neither takes an origin from anywhere else.
   const origin = accountOrigin();
@@ -851,13 +854,13 @@ if (import.meta.main) {
       deviceId: got.deviceId,
       account: got.account,
       session: got.session,
-    }, { scope, home, origin });
+    }, { scope, origin });
     console.log("  this machine is now known as " + got.deviceId + " to " + origin);
     // THE WORKDIR'S LEASE, because the lease carries the device id it was issued to and this command ran in
     // one workdir: without the scope here the renewal has nowhere to write it (found by running it, 2026-10-18).
-    console.log("  " + (await renewLeaseOnFile({ scope, home, origin })));
+    console.log("  " + (await renewLeaseOnFile({ scope, origin })));
   } else if (sub === "renew") {
-    console.log(await renewLeaseOnFile({ scope: Deno.cwd(), home, origin }));
+    console.log(await renewLeaseOnFile({ scope: Deno.cwd(), origin }));
   } else if (sub === undefined) {
     // NOTHING TO READ: the one word this command needs was not given.
     refuse("no verb: argument 0 IS the verb (`login` or `renew`), and this run had no arguments");

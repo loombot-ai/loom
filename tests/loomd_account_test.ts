@@ -52,6 +52,12 @@ const RELAY_URL = "wss://relay.loombot.dev/device";
 const PROD = "https://loombot.ai";
 const DEV = "http://127.0.0.1:8123";
 
+/**
+ * A SCRATCH HOME FOR ONE TEST. It used to be passed to every account call, because the machine-level credential
+ * slot lived under it (`~/.loom/accounts/<stack>.json`); that slot and the `home` field it was read through are
+ * deleted (2026-10-30), so the tests that only wanted a credential now take no argument at all. It stays for the
+ * two that really read a home: the machine config (`readConfig({ home })`) and the HOME a spawned CLI is given.
+ */
 async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
   const home = await scratchDir("loom-account-");
   try {
@@ -172,14 +178,14 @@ Deno.test("account: a NON-JSON answer is a sentence about the service, and never
 });
 
 Deno.test("account: the session is kept 0600 in the WORKDIR'S own file, and a missing or garbled file is a state and not a crash", async () => {
-  await withHome(async (home) => {
+  await withHome(async () => {
     const scope = await scratchDir("loom-account-credential-");
-    assertEquals(await readAccount({ scope, home, origin: PROD }), null, "no file: not logged in");
+    assertEquals(await readAccount({ scope, origin: PROD }), null, "no file: not logged in");
     await writeAccount(
       { origin: PROD + "/", deviceId: "a".repeat(32), session: "s" },
-      { scope, home, origin: PROD },
+      { scope, origin: PROD },
     );
-    const back = await readAccount({ scope, home, origin: PROD });
+    const back = await readAccount({ scope, origin: PROD });
     assertEquals(back?.origin, PROD, "a trailing slash is trimmed, so a path can be appended");
     assertEquals(back?.session, "s");
     // THE FILENAME NAMES THE STACK, which is what makes the directory readable by a person.
@@ -194,13 +200,13 @@ Deno.test("account: the session is kept 0600 in the WORKDIR'S own file, and a mi
     );
     await Deno.writeTextFile(file, "not json at all");
     assertEquals(
-      await readAccount({ scope, home, origin: PROD }),
+      await readAccount({ scope, origin: PROD }),
       null,
       "garbage is not a session",
     );
     await Deno.writeTextFile(file, JSON.stringify({ origin: PROD }));
     assertEquals(
-      await readAccount({ scope, home, origin: PROD }),
+      await readAccount({ scope, origin: PROD }),
       null,
       "a half-written file is not a session",
     );
@@ -379,7 +385,7 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
     const scope = await scratchDir("loom-account-lease-scope-");
     const id = await machineId(KEY);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
-    await writeAccount({ origin: PROD, deviceId: id, session: "s" }, { scope, home, origin: PROD });
+    await writeAccount({ origin: PROD, deviceId: id, session: "s" }, { scope, origin: PROD });
     const key = await newLeaseKey();
     const lease = await signLease(key.jwk, {
       account: "acct-A",
@@ -391,10 +397,10 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
       calls++;
       return Promise.resolve(new Response(JSON.stringify({ lease }), { status: 200 }));
     };
-    assertEquals(await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake }), "renewed");
+    assertEquals(await renewLeaseOnFile({ scope, origin: PROD, fetch: fake }), "renewed");
     assertEquals(calls, 1);
     assertEquals(
-      await readLease({ scope, home, origin: PROD }),
+      await readLease({ scope, origin: PROD }),
       lease,
       "this workdir's own lease file holds it",
     );
@@ -412,7 +418,7 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
     );
     assertEquals(readRelaySection(relayPathOf(scope))?.deviceKey, KEY);
     assertEquals(
-      await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake }),
+      await renewLeaseOnFile({ scope, origin: PROD, fetch: fake }),
       "the lease on file is still usable",
     );
     assertEquals(
@@ -423,13 +429,12 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
   });
 });
 Deno.test("account: a renewal REPLACES the credential on file when the service sends a new one", async () => {
-  await withHome(async (home) => {
+  await withHome(async () => {
     const scope = await scratchDir("loom-account-slide-scope-");
     const id = await machineId(KEY);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
     await writeAccount({ origin: PROD, deviceId: id, session: "s-old" }, {
       scope,
-      home,
       origin: PROD,
     });
     const key = await newLeaseKey();
@@ -449,30 +454,29 @@ Deno.test("account: a renewal REPLACES the credential on file when the service s
         }),
       );
     };
-    assertEquals(await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake }), "renewed");
+    assertEquals(await renewLeaseOnFile({ scope, origin: PROD, fetch: fake }), "renewed");
     // THE CREDENTIAL ON DISK IS THE ONE THE ANSWER CARRIED, and the call that fetched it went out with the old
     // one - a renewal is the moment a machine's credential is replaced (`account` `src/flow.ts`).
     assertEquals(
-      (await readAccount({ scope, home, origin: PROD }))?.session,
+      (await readAccount({ scope, origin: PROD }))?.session,
       "s-new",
       "the renewal's new session never reached the file",
     );
     assertEquals(sent, ["Bearer s-old"]);
     // AND THE NEXT RENEWAL USES THE NEW ONE, which is the whole point of writing it back.
     await Deno.remove(leasePathOf(scope));
-    assertEquals(await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake }), "renewed");
+    assertEquals(await renewLeaseOnFile({ scope, origin: PROD, fetch: fake }), "renewed");
     assertEquals(sent, ["Bearer s-old", "Bearer s-new"]);
   });
 });
 
 Deno.test("account: a write that FAILS does not lose the old credential - the machine still renews with it", async () => {
-  await withHome(async (home) => {
+  await withHome(async () => {
     const scope = await scratchDir("loom-account-failedwrite-scope-");
     const id = await machineId(KEY);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
     await writeAccount({ origin: PROD, deviceId: id, session: "s-old" }, {
       scope,
-      home,
       origin: PROD,
     });
     const key = await newLeaseKey();
@@ -496,7 +500,7 @@ Deno.test("account: a write that FAILS does not lose the old credential - the ma
     await Deno.chmod(dir, 0o500);
     let said = "";
     try {
-      said = await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake });
+      said = await renewLeaseOnFile({ scope, origin: PROD, fetch: fake });
     } finally {
       await Deno.chmod(dir, 0o700);
     }
@@ -511,15 +515,15 @@ Deno.test("account: a write that FAILS does not lose the old credential - the ma
     // THE OLD CREDENTIAL IS STILL THERE, AND IT IS STILL WHAT THE MACHINE RENEWS WITH - the service has not
     // recalled the token it holds, so a failed WRITE is not a machine that lost its access.
     assertEquals(
-      (await readAccount({ scope, home, origin: PROD }))?.session,
+      (await readAccount({ scope, origin: PROD }))?.session,
       "s-old",
       "a failed write lost the credential it was replacing",
     );
     assertEquals(sent, ["Bearer s-old"]);
     // AND IT IS TRANSIENT RATHER THAN TERMINAL: with the directory writable again, the same renewal lands and
     // the credential is replaced.
-    assertEquals(await renewLeaseOnFile({ scope, home, origin: PROD, fetch: fake }), "renewed");
-    assertEquals((await readAccount({ scope, home, origin: PROD }))?.session, "s-new");
+    assertEquals(await renewLeaseOnFile({ scope, origin: PROD, fetch: fake }), "renewed");
+    assertEquals((await readAccount({ scope, origin: PROD }))?.session, "s-new");
     assertEquals(sent, ["Bearer s-old", "Bearer s-old"]);
   });
 });
@@ -551,19 +555,19 @@ Deno.test("account: the config's lease slot is NOT a source any more, hand-paste
       // A BY-HAND MACHINE, AS IT USED TO BE: somebody issued a lease and pasted it into the config. NOTHING
       // READS IT NOW (2026-10-18, the hard cut) - the lease is the workdir's own file, or it does not exist.
       assertEquals(
-        await readLease({ scope, home, origin: PROD }),
+        await readLease({ scope, origin: PROD }),
         null,
         "the config's lease slot is not a source any more",
       );
       // AND THE WORKDIR'S OWN FILE IS WHAT ANSWERS, with its own origin as the guard.
-      await writeLease("loom-lease.v1.own.x", { scope, home, origin: PROD });
-      assertEquals(await readLease({ scope, home, origin: PROD }), "loom-lease.v1.own.x");
+      await writeLease("loom-lease.v1.own.x", { scope, origin: PROD });
+      assertEquals(await readLease({ scope, origin: PROD }), "loom-lease.v1.own.x");
       await writeAccount(
         { origin: DEV, deviceId: "b".repeat(32), session: "dev-session" },
-        { scope, home, origin: DEV },
+        { scope, origin: DEV },
       );
       assertEquals(
-        await readLease({ scope, home, origin: DEV }),
+        await readLease({ scope, origin: DEV }),
         null,
         "prod's lease on file is not the dev stack's to dial on",
       );
@@ -666,25 +670,25 @@ Deno.test("account: the CLI's verb is argument 0, and every refusal names the ar
  * now on the shape that actually exists: ONE credential slot per workdir, guarded by the origin inside it.
  */
 Deno.test("account: one credential slot per workdir, and a sign-out takes it only when the file is this stack's", async () => {
-  await withHome(async (home) => {
+  await withHome(async () => {
     const scope = await scratchDir("loom-account-signout-guard-");
     const prod = { origin: PROD, deviceId: "a".repeat(32), session: "prod-session" };
     const dev = { origin: DEV, deviceId: "b".repeat(32), session: "dev-session" };
     // PROD GOT TO THE WORKDIR'S ONE SLOT FIRST.
-    await writeAccount(prod, { scope, home, origin: PROD });
+    await writeAccount(prod, { scope, origin: PROD });
     // A WRITE FOR A STACK THE CALLER IS NOT ON IS REFUSED, so a sign-in cannot land in another's slot.
     await assertRejects(
-      () => writeAccount(dev, { scope, home, origin: PROD }),
+      () => writeAccount(dev, { scope, origin: PROD }),
       Error,
       "not this stack's",
     );
     // A DEV SIGN-OUT MUST NOT TAKE PROD'S CREDENTIAL: the origin recorded INSIDE the file is the guard, exactly
     // as it is for the lease in the same workdir.
-    await forgetAccount({ scope, home, origin: DEV });
-    assertEquals((await readAccount({ scope, home, origin: PROD }))?.session, "prod-session");
+    await forgetAccount({ scope, origin: DEV });
+    assertEquals((await readAccount({ scope, origin: PROD }))?.session, "prod-session");
     // AND THIS STACK'S OWN SIGN-OUT DOES TAKE IT.
-    await forgetAccount({ scope, home, origin: PROD });
-    assertEquals(await readAccount({ scope, home, origin: PROD }), null);
+    await forgetAccount({ scope, origin: PROD });
+    assertEquals(await readAccount({ scope, origin: PROD }), null);
   });
 });
 

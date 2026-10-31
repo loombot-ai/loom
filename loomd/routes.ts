@@ -818,14 +818,14 @@ export function serveRegistry(
   const accountView = async (): Promise<AccountView> => {
     // THE ACTIVE STACK'S CREDENTIAL AND NOBODY ELSE'S: a prod credential on a machine running the dev
     // stack reads back as null here, so the panel says "bind" - which is true, for this stack.
-    const account = await readAccount({ scope: opts.scope, home: found, origin: accountsAt });
+    const account = await readAccount({ scope: opts.scope, origin: accountsAt });
     // **WHO THIS MACHINE IS BOUND TO** (2026-10-15). The credential names its account only when a loomd that
     // knew to keep one wrote it, so a file from before that borrows the name from the LEASE this machine
     // renews - the statement the account service signed, which carries the account it was issued to
     // (`accountOnLease`). Both are the same id out of the same service, and the fallback is there so that a
     // machine bound yesterday does not have to be bound again today to say who it belongs to.
     const bound = account === null ? null : account.account ??
-      await accountOnLease({ scope: opts.scope, home: found, origin: accountsAt });
+      await accountOnLease({ scope: opts.scope, origin: accountsAt });
     return {
       signedIn: account !== null,
       ...(bound === null ? {} : { account: bound }),
@@ -872,7 +872,7 @@ export function serveRegistry(
         // this file, with no call and no browser.
         account: got.account,
         session: got.session,
-      }, { scope: opts.scope, home: found, origin: o.origin });
+      }, { scope: opts.scope, origin: o.origin });
       console.error(
         "[loomd] account: bound device " + got.deviceId +
           (got.account === undefined ? "" : " to " + got.account),
@@ -2170,7 +2170,7 @@ export function serveRegistry(
     if (path === "/apis/account/bind" && req.method === "POST") {
       // ALREADY SIGNED IN IS A 303 AND NOTHING ELSE. Asking for a second code would redeem it into a SECOND
       // device row for one machine, and the list a phone reads would then say this machine is attached twice.
-      if (await readAccount({ scope: opts.scope, home: found, origin: accountsAt }) !== null) {
+      if (await readAccount({ scope: opts.scope, origin: accountsAt }) !== null) {
         return seeOther("/");
       }
       // **THE DEVICE IDENTITY IS MINTED HERE IF THIS WORKDIR HAS NONE** (2026-10-19). What used to stand
@@ -2237,7 +2237,7 @@ export function serveRegistry(
       // would be the one thing this panel must not do - a control that quietly does less than it says. So a
       // refusal is REPORTED, in the account's own words, and not one thing here changes: the credential stays,
       // the link keeps running, and the line goes on saying "bound to loom: <account>", which is still true.
-      const account = await readAccount({ scope: opts.scope, home: found, origin: accountsAt });
+      const account = await readAccount({ scope: opts.scope, origin: accountsAt });
       if (account !== null) {
         const told = await revokeSelf({ account, relayPath: relayPathOf(opts.scope) });
         if ("reason" in told) {
@@ -2275,7 +2275,7 @@ export function serveRegistry(
       // dev unbind leaves a prod credential and a prod lease exactly as it found them. The legacy single
       // slot goes too, but only when
       // its own file names THIS origin (`account.ts` `retireLegacySlot`).
-      await forgetAccount({ scope: opts.scope, home: found, origin: accountsAt });
+      await forgetAccount({ scope: opts.scope, origin: accountsAt });
       console.error("[loomd] account: this machine is unbound, and its credential is gone");
       // ④ THE LINK STOPS - OUTSIDE the `if`, because a link with no session behind it is exactly what an
       // unbind must not leave running - and ⑤ the person lands where the answer is: `/`, which now renders

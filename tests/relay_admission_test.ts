@@ -12,7 +12,7 @@ import {
   deviceIdOfToken,
   tokenOffered,
 } from "../relay/admission.ts";
-import { RELAY_SUBPROTOCOL, REPLACED_CODE_CAPABILITY } from "../relay/protocol.ts";
+import { RELAY_SUBPROTOCOL } from "../relay/protocol.ts";
 
 const KEY = new Uint8Array(32).fill(7);
 const TOKEN = "9O5Hf4EH6DC955pppyGDSROmy5Ij8An1Xi1Apos3dF4";
@@ -41,23 +41,31 @@ Deno.test("admission: what is not a token is null, not an exception - the relay 
   }
 });
 
-Deno.test("admission: the offer is the wire protocol, the token and the machine's one capability, and the token is found in a real header", () => {
+Deno.test("admission: the offer is the wire, the token and at most the lease - and no capability token at all (2026-10-30)", () => {
   const offered = admissionProtocols(TOKEN);
-  // THE CAPABILITY IS PART OF THE OFFER SINCE 2026-10-29, and it is asserted HERE rather than left to the
-  // relay's tests: it is the machine's statement that it parks on a close CODE and never on a sentence, and a
-  // machine that stopped offering it would be sent the `1000` + sentence a relay before that change sends -
-  // which works, and is not this build's behaviour. See `REPLACED_CODE_CAPABILITY`.
-  assertEquals(offered, [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + TOKEN, REPLACED_CODE_CAPABILITY]);
-  // THE LEASE, WHEN THERE IS ONE, KEEPS ITS PLACE: the capability goes LAST, so the index every test and every
-  // log that reads the lease out of this list still means the lease.
+  // TWO, THREE WITH A LEASE, AND NOTHING ELSE. A fourth token rode here from 2026-10-29 to 2026-10-30
+  // (`loom-close-code.1`): the machine's statement that it parks on a close CODE and never on a sentence, which
+  // the relay read to decide WHICH close a replaced device got. With one machine, restarted on request, the relay
+  // always sends 4004 and no dial can predate it, so there is nothing to state and nothing to negotiate - and the
+  // count is asserted on the wire because a capability re-added quietly would still work and still be dead code.
+  assertEquals(offered, [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + TOKEN]);
+  assertEquals(
+    offered.some((protocol) => protocol.startsWith("loom-close-code")),
+    false,
+    "the close-code capability is offered again: " + offered.join(", "),
+  );
   // THE LEASE RIDES IN THE SAME LIST, and a device with none offers nothing extra - which is what makes a
   // machine with no subscription indistinguishable, at this layer, from one that never had a lease.
   assertEquals(admissionProtocols(TOKEN, "loom-lease.v1.a.b"), [
     RELAY_SUBPROTOCOL,
     ADMISSION_PREFIX + TOKEN,
     "loom-lease.v1.a.b",
-    REPLACED_CODE_CAPABILITY,
   ]);
+  assertEquals(
+    admissionProtocols(TOKEN, "loom-lease.v1.a.b").length,
+    offered.length + 1,
+    "a lease adds exactly one token and nothing comes after it",
+  );
   assertEquals(admissionProtocols(TOKEN, null), offered);
   assertEquals(admissionProtocols(TOKEN, ""), offered);
   const header = offered.join(", ");

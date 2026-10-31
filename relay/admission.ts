@@ -27,7 +27,7 @@
 // already open a session to the device at will, and what keeps it out is loomd's own login inside the tunnel,
 // not this. What the token buys is that a connection which has not got it costs the relay one cheap hash and
 // wakes no Durable Object.
-import { PEER_TAG_PREFIX, RELAY_SUBPROTOCOL, REPLACED_CODE_CAPABILITY } from "./protocol.ts";
+import { PEER_TAG_PREFIX, RELAY_SUBPROTOCOL } from "./protocol.ts";
 
 // WEBCRYPTO AND NOTHING ELSE, which is why every function here is async. This file runs in loomd, in a phone,
 // and in the relay's Worker, and the Worker is bundled by wrangler from a directory with no node_modules: an
@@ -102,14 +102,13 @@ export async function deviceIdOfKey(deviceKey: Uint8Array): Promise<string> {
  * device key. It offers `clientLeaseProtocols` below instead, and the device key never reaches it.
  */
 export function admissionProtocols(token: string, lease?: string | null): string[] {
-  // AND THE ONE CAPABILITY A MACHINE STATES ABOUT ITSELF (`REPLACED_CODE_CAPABILITY`, 2026-10-29): it parks on
-  // a close CODE and never on a sentence, so the relay may replace it with `DEVICE_REPLACED_CLOSE` rather than
-  // the `1000` + sentence a machine older than that change still matches. It rides here because this list IS
-  // what a machine offers - one wire, one token, one lease, one capability - and a mechanism with no line here
-  // would be a claim about a machine the relay has no way to hear.
+  // ONE WIRE, ONE TOKEN, AND - WHEN THERE IS ONE - ONE LEASE, and nothing else. A fourth token used to ride here
+  // (`loom-close-code.1`, 2026-10-29 to 2026-10-30): a machine's statement that it parks on a close CODE and
+  // not on a sentence, which the relay read to decide which of two closes to send a replaced device. With one
+  // machine in the world there is no older one to tell anything, so the relay always sends `DEVICE_REPLACED_CLOSE`
+  // and the offer says nothing about closes at all.
   const offered = [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + token];
   if (lease) offered.push(lease);
-  offered.push(REPLACED_CODE_CAPABILITY);
   return offered;
 }
 

@@ -358,11 +358,11 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
     // written, the relay is started, and the NEXT document says so.
     await until(
       "the machine to be signed in",
-      async () => (await readAccount({ scope: p.home, home: p.home, origin: svc.base })) !== null,
+      async () => (await readAccount({ scope: p.home, origin: svc.base })) !== null,
       () => "the panel still says: " + JSON.stringify(svc.calls),
       { timeoutMs: 15_000 },
     );
-    const account = await readAccount({ scope: p.home, home: p.home, origin: svc.base });
+    const account = await readAccount({ scope: p.home, origin: svc.base });
     assertEquals(account?.session, "sealed-session");
     assertEquals(account?.origin, svc.base, "the origin the panel is what a renewal is aimed at");
     assertEquals(account?.deviceId, deviceId);
@@ -429,7 +429,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     await p.post("/apis/account/bind");
     await until(
       "the machine to be bound",
-      async () => (await readAccount({ scope: p.home, home: p.home, origin: svc.base })) !== null,
+      async () => (await readAccount({ scope: p.home, origin: svc.base })) !== null,
       null,
       { timeoutMs: 15_000 },
     );
@@ -443,9 +443,9 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
       deviceId,
       exp: Date.now() + 3_600_000,
     });
-    await writeLease(lease, { scope: p.home, home: p.home, origin: svc.base });
+    await writeLease(lease, { scope: p.home, origin: svc.base });
     assertEquals(
-      await readLease({ scope: p.home, home: p.home, origin: svc.base }),
+      await readLease({ scope: p.home, origin: svc.base }),
       lease,
       "the lease is on file to begin with",
     );
@@ -463,13 +463,13 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     assertEquals(svc.auth[at], "Bearer sealed-session");
 
     // 2 THE CREDENTIAL IS GONE.
-    assertEquals(await readAccount({ scope: p.home, home: p.home, origin: svc.base }), null);
+    assertEquals(await readAccount({ scope: p.home, origin: svc.base }), null);
 
     // 3 AND THE LEASE WITH IT. A lease outlives the session it came from, so a machine that unbound would
     // otherwise be reachable on it for up to a day. What goes is THIS STACK'S pair: the relay section's url
     // and deviceKey stay, because they are this machine's and not the account's, and the prod stack planted
     // above is still exactly what it was.
-    assertEquals(await readLease({ scope: p.home, home: p.home, origin: svc.base }), null);
+    assertEquals(await readLease({ scope: p.home, origin: svc.base }), null);
     // THE WORKDIR'S FILE (2026-10-18): the machine config has no relay section any more.
     const section = readRelaySection(relayPathOf(p.home));
     assertEquals(
@@ -496,7 +496,7 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
     await p.post("/apis/account/bind");
     await until(
       "the machine to be bound",
-      async () => (await readAccount({ scope: p.home, home: p.home, origin: svc.base })) !== null,
+      async () => (await readAccount({ scope: p.home, origin: svc.base })) !== null,
       null,
       { timeoutMs: 15_000 },
     );
@@ -507,7 +507,7 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
       deviceId,
       exp: Date.now() + 3_600_000,
     });
-    await writeLease(lease, { scope: p.home, home: p.home, origin: svc.base });
+    await writeLease(lease, { scope: p.home, origin: svc.base });
 
     const res = await p.post("/apis/account/unbind");
     // **A 409 AND NOT A 303**, which is the whole decision: the account refused, so this machine is still
@@ -519,10 +519,10 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
 
     // NOT ONE THING HERE CHANGED.
     assertEquals(
-      (await readAccount({ scope: p.home, home: p.home, origin: svc.base }))?.account,
+      (await readAccount({ scope: p.home, origin: svc.base }))?.account,
       ACCOUNT,
     );
-    assertEquals(await readLease({ scope: p.home, home: p.home, origin: svc.base }), lease);
+    assertEquals(await readLease({ scope: p.home, origin: svc.base }), lease);
     assertEquals(p.box.stopped, 0, "the link keeps running: this machine is still bound");
     assertEquals(p.box.on, true);
     const page = await p.get("/");
@@ -536,7 +536,7 @@ Deno.test("panel: Unbind of a machine the account no longer has names the local 
     await p.post("/apis/account/bind");
     await until(
       "the machine to be bound",
-      async () => (await readAccount({ scope: p.home, home: p.home, origin: svc.base })) !== null,
+      async () => (await readAccount({ scope: p.home, origin: svc.base })) !== null,
       null,
       { timeoutMs: 15_000 },
     );
@@ -547,7 +547,7 @@ Deno.test("panel: Unbind of a machine the account no longer has names the local 
       deviceId,
       exp: Date.now() + 3_600_000,
     });
-    await writeLease(lease, { scope: p.home, home: p.home, origin: svc.base });
+    await writeLease(lease, { scope: p.home, origin: svc.base });
 
     const res = await p.post("/apis/account/unbind");
     // **THE ACCOUNT HAS NO LIVE MACHINE OF THIS ID, AND THE SENTENCE SAYS SO** (2026-10-21). The account did
@@ -575,9 +575,9 @@ Deno.test("panel: Unbind of a machine the account no longer has names the local 
     // credential is still on disk.
     assertStringIncludes(res.body, "the link keeps running");
     assertEquals(p.box.stopped, 0);
-    assertEquals(await readLease({ scope: p.home, home: p.home, origin: svc.base }), lease);
+    assertEquals(await readLease({ scope: p.home, origin: svc.base }), lease);
     assertEquals(
-      (await readAccount({ scope: p.home, home: p.home, origin: svc.base }))?.account,
+      (await readAccount({ scope: p.home, origin: svc.base }))?.account,
       ACCOUNT,
     );
   });
@@ -590,12 +590,12 @@ Deno.test("panel: a credential from before the account was kept names it from th
     // with, which the account itself signed.
     await writeAccount(
       { origin: svc.base, deviceId, session: "sealed-session" },
-      { scope: p.home, home: p.home, origin: svc.base },
+      { scope: p.home, origin: svc.base },
     );
     const leaseKey = await newLeaseKey();
     await writeLease(
       await signLease(leaseKey.jwk, { account: ACCOUNT, deviceId, exp: Date.now() + 3_600_000 }),
-      { scope: p.home, home: p.home, origin: svc.base },
+      { scope: p.home, origin: svc.base },
     );
     const page = await p.get("/");
     assertStringIncludes(page, 'title="bound to loom: ');
@@ -610,7 +610,7 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
     // account to read anywhere on this machine, and the honest line says exactly that.
     await writeAccount(
       { origin: svc.base, deviceId, session: "sealed-session" },
-      { scope: p.home, home: p.home, origin: svc.base },
+      { scope: p.home, origin: svc.base },
     );
     const page = await p.get("/");
     // BOUND WITH A LINK THAT IS DOWN: the row says so with the hollow dot, and the tooltip is the old
@@ -710,9 +710,9 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     // ACCOUNT_ORIGIN is the stand-in account service.
     await writeAccount(
       { origin: PROD, deviceId: "a".repeat(32), session: "prod-session" },
-      { scope: p.home, home: p.home, origin: PROD },
+      { scope: p.home, origin: PROD },
     );
-    await writeLease("loom-lease.v1.prod.x", { scope: p.home, home: p.home, origin: PROD });
+    await writeLease("loom-lease.v1.prod.x", { scope: p.home, origin: PROD });
     const page = await p.get("/");
     assertStringIncludes(page, 'class="dot closed" role="img" aria-label="remote access is off"');
     assertStringIncludes(page, 'action="/apis/account/bind"');
@@ -722,11 +722,11 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     );
     // AND THE PROD STACK IS EXACTLY WHAT IT WAS.
     assertEquals(
-      (await readAccount({ scope: p.home, home: p.home, origin: PROD }))?.session,
+      (await readAccount({ scope: p.home, origin: PROD }))?.session,
       "prod-session",
     );
     assertEquals(
-      await readLease({ scope: p.home, home: p.home, origin: PROD }),
+      await readLease({ scope: p.home, origin: PROD }),
       "loom-lease.v1.prod.x",
     );
   });

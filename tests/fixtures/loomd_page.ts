@@ -1410,7 +1410,9 @@ export function runPage(
     /** Every object URL the page made and has not revoked, with the blob behind it. */
     urls: objectUrls,
     // A FRAME, with whatever else the server put in it: `sessions` carries its rows and the ids that are gone
-    // (loomd/routes.ts pushClients), and a frame with neither is the bare name an older machine sends.
+    // (loomd/routes.ts pushClients). A frame with NEITHER is a shape this machine no longer sends - the bare
+    // name was for a page older than it, and the page is served by the machine (`web_conversation_test.ts`
+    // asserts the page does nothing with one).
     nudge: async (
       event: "sessions" | "apps" = "apps",
       frame: Record<string, unknown> = {},

@@ -1634,38 +1634,16 @@ export const DEVICE_UNANSWERED_CLOSE = {
  * full stop instead of nothing). `1000` also means "normal closure", which says nothing. 4004 is the next free
  * code in the private-use band this relay numbers its own answers in - 4002 `DEVICE_GONE_CLOSE`, 4003
  * `NO_DEVICE_CLOSE`, and now this one - and a code is data a machine can match without parsing prose.
+ *
+ * AND IT IS THE ONLY WAY A REPLACED MACHINE IS TOLD (2026-10-30). For one day this close had two spellings and
+ * a capability to choose between them, because a relay and a machine cannot be updated at the same instant;
+ * with ONE machine, restarted whenever its owner is asked, there is nothing left to be compatible with, so
+ * the relay always sends this and every machine that dials knows it.
  */
 export const DEVICE_REPLACED_CLOSE = {
   code: 4004,
   reason: "replaced by a newer connection",
 } as const;
-
-/**
- * THE SAME CLOSE AS IT WAS SAID BEFORE 2026-10-29: `1000` and a sentence. It exists for ONE reason - the
- * version skew of the day it changed - and two places read it, one on each side of a deploy:
- *
- *   - a MACHINE accepts it as well as `DEVICE_REPLACED_CLOSE`, so a loomd built after this change still parks
- *     against a relay deployed before it (`relay/dial_out.ts` `closed`);
- *   - a RELAY still sends it to a machine that did not offer `REPLACED_CODE_CAPABILITY`, so a loomd built
- *     before this change still parks against a relay deployed after it (`apps/loom-relay/object.ts`).
- *
- * DELETE WHEN NO MACHINE BUILT BEFORE 2026-10-29 IS INSTALLED: the day the capability branch and this constant
- * both go. Until then this is the only place in the relay a sentence is still compared, and it is compared
- * only where nothing else can work.
- */
-export const LEGACY_DEVICE_REPLACED_CLOSE = {
-  code: 1000,
-  reason: "replaced by a newer connection",
-} as const;
-
-/**
- * WHAT A MACHINE OFFERS WHEN IT PARKS ON A CLOSE CODE AND NEVER ON A SENTENCE (2026-10-29).
- *
- * A capability, offered with the wire and the admission token (`relay/admission.ts` `admissionProtocols`). The
- * relay's ONLY use for it is which of the two closes above to send a device whose slot it is taking - it is
- * not a version, nothing else may read it, and it dies with `LEGACY_DEVICE_REPLACED_CLOSE`.
- */
-export const REPLACED_CODE_CAPABILITY = "loom-close-code.1";
 
 /**
  * How long a connection must STAY up before the backoff forgets the failures before it.

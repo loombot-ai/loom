@@ -1380,15 +1380,14 @@ function frameText(data) {
   // `rev` that says which account is newer) and the ids that are gone, and `panelApplyFrame` applies them
   // through the same `applyRow` a snapshot goes through.
   //
-  // A FRAME WITH NO ROWS IS STILL ANSWERED, and deliberately: a machine older than this page, and a page
-  // older than this machine, both send or expect the bare name, and the read is what makes the two talk.
-  // So the shape of the frame decides, not a version number.
+  // AND IT ALWAYS CARRIES THEM (2026-10-30). This used to answer a frame with NO rows by re-reading the whole
+  // list, because a machine older than the page sent the bare name - and the page is served by the machine, so
+  // the only way to meet one older than it was to have not restarted either. `loomd/routes.ts` `pushClients`
+  // is the only sender and its frame always has `rows` (and `gone` when something left), so a frame with
+  // neither is not a state this page can be in. `panelApplyFrame` treats a missing list as empty, which is
+  // what an older machine's bare name now is: nothing to apply, and no read.
   if (msg.event === "sessions") {
-    if (msg.rows || msg.gone) {
-      panelApplyFrame(msg.rows, msg.gone);
-      return;
-    }
-    refreshPanel(HERE);
+    panelApplyFrame(msg.rows, msg.gone);
     return;
   }
   if (msg.event === "apps") {

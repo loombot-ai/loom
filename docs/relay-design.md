@@ -161,18 +161,15 @@ Measured on the two-dial rig before the change: with the sentence exactly as the
 and the older machine parked; with the sentence ending in a full stop instead of nothing, **seven dials each in
 sixty seconds** and neither parked. The park now matches `4004` alone, and the reason is never read.
 
-**THE DEPLOY WINDOW, both directions, and why neither one loops.** A relay deploys in seconds and a machine
-updates when its owner restarts it, so for a while the two versions meet:
-
-- **a machine built after 2026-10-29 against a relay deployed before it** — the relay sends `1000` + the old
-  sentence, and the machine parks on that pair as well (`LEGACY_DEVICE_REPLACED_CLOSE`). It parks on the new
-  code alone, and on the old pair, and on neither anything else.
-- **a machine built BEFORE it against a relay deployed with it** — the machine offers nothing new, so the relay
-  sends it the old pair too: `admissionProtocols` carries `REPLACED_CODE_CAPABILITY` ("this machine parks on a
-  code, never on a sentence"), and `object.ts` `deviceArrives` picks the close from that offer.
-- **what is left is nothing**, which is the point: the pair that would loop — a machine that does not know
-  `4004` being closed with it — is a pair the relay can only make by ignoring the capability, and there is no
-  other way to be sent `4004`.
+**THE DEPLOY WINDOW IS CLOSED, AND IT WAS ONE DAY LONG (2026-10-29 → 2026-10-30).** For that day a replacement
+could be said two ways, because a relay deploys in seconds and a machine updates when its owner restarts it: the
+machine accepted `1000` + the old sentence as well as `4004` (`LEGACY_DEVICE_REPLACED_CLOSE`), and it stated
+`REPLACED_CODE_CAPABILITY` ("this machine parks on a code, never on a sentence") so `object.ts` `deviceArrives`
+could pick which close to send it. **Both are deleted.** There is ONE machine, its owner restarts it whenever it
+is asked, and nothing is launched — so no dial can come from a build that predates the code, and the relay sends
+`4004` to every device socket it replaces. THE ORDER OF A DEPLOY IS THE WHOLE RISK: a machine still running
+pre-2026-10-30 code does not know `4004` and would redial into the machine that took its slot for ever, so the
+machine is restarted IMMEDIATELY AFTER the relay is deployed — never left running across it.
 
 **AND A DEPLOY IS NOT THE DISCONNECT IT IS SOMETIMES SAID TO BE (measured 2026-10-29).** Deploying this
 Worker did NOT close a running machine's socket: `lsof` on that loomd showed the same local port to
