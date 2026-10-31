@@ -1079,7 +1079,7 @@ export class Registry {
 
   /**
    * AN APP'S ASK IS WAITING (card t20261025-042734-8733, the third transition): the NEWEST thing in
-   * this session's conversation is an app channel's `notifications/app/event` - the decision the
+   * this session's conversation is a report from an app channel (`notifications/app/<method>`) - the
    * app's own rules could not make - and nothing has answered it. The moment anything newer is said
    * (the agent's answer, a further message, the failure notice a failed turn appends) the ask is no
    * longer waiting, and this reads false without anybody tracking it.
@@ -1087,7 +1087,30 @@ export class Registry {
    * THE SHAPE IT MATCHES is what `session.ts` pushes when an MCP server's notification arrives: an
    * output whose blocks open with the method name, stored with `from: "loom"` and `about.kind:
    * "mcp"`. A log record (`notifications/message`) is the same shape with a different method and is
-   * NOT an ask - only the app channel's event is a question somebody is waiting on.
+   * NOT an ask. WHICH app methods are asks is the open question the provisional paragraph below
+   * leaves open, and answering it is a change to one comparison.
+   *
+   * **THE PREFIX IS PROVISIONAL, AND DELIBERATELY WIDE (2026-10-31).** It matches
+   * `notifications/app/` - every report an app channel makes - and not `notifications/app/event`,
+   * which is what it said until the end-to-end run failed: a viewer SAVE
+   * (`notifications/app/saved`, measured when the owner pressed Save while away) is not an `event`,
+   * so this predicate answered false, the chain stopped HERE, and nobody was told. Suppression was
+   * never reached, because nothing got that far; nothing else was wrong.
+   *
+   * PROVISIONAL because the pipe has to be PROVED before anybody optimises what is worth saying:
+   * with the prefix this wide, "it did not arrive" can only mean a break somewhere further down
+   * the chain, and a report that is right to stay quiet and a chain that is broken can no longer
+   * look identical from the outside. Narrowing before the chain has been proved once is the
+   * raised-timeout mistake in another costume: the failing case leaves the view rather than the
+   * system.
+   *
+   * **THE FINAL RULE, once narrowing is worth doing, is "an app report that is ASKING THE PERSON
+   * SOMETHING" - a decision a person has to make - and NOT every save.** A `saved` is a RECEIPT:
+   * it wants nothing from anybody, and a notification per save is the noise that gets the whole
+   * feature switched off (`NOTIFY_ON` is one state, for exactly that reason). The way back is THIS
+   * COMPARISON and nothing else - name the methods an app asks a person WITH (today the channel's
+   * `event`, the decision the app's own rules could not make) and let the receipts (`saved`,
+   * `closed`, `idle`) fall through. Nothing else in the chain needs to change.
    *
    * DERIVED, like `stalled` above it, and for the same reason: there is no second account of "what
    * is the newest thing here" to drift from.
@@ -1099,7 +1122,9 @@ export class Registry {
     const blocks = Array.isArray(last.content) ? last.content : [];
     return blocks.some((b) =>
       b.type === "text" && typeof b.text === "string" &&
-      b.text.startsWith("notifications/app/event")
+      // `notifications/app/` - PROVISIONAL AND WIDE ON PURPOSE. See the paragraph above for why,
+      // and for the final rule (an app report ASKING THE PERSON SOMETHING) that narrows it again.
+      b.text.startsWith("notifications/app/")
     );
   }
 
