@@ -40,7 +40,8 @@ import { pruneLine, pruneRuns } from "../loom/prune_runs.ts";
 import { shownDir, writeSnapshot } from "../loom/shown.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { lastRequest, requestCount, UnconvertedConversationError } from "../loom/provenance.ts";
-import type { WorkerStatus } from "../loom/worker/types.ts";
+import type { AppLayer, MessageArrival, WorkerStatus } from "../loom/worker/types.ts";
+import type { Arrival } from "./notify.ts";
 import { type ImageSnapshots, projectRich, type WebItem, welcomeItem } from "./web_items.ts";
 import {
   appendNotices,
@@ -590,6 +591,16 @@ export class Registry {
    */
   private readonly pictureSinks = new Map<string, ImageSnapshots>();
 
+  /**
+   * THE ARRIVALS, per session: every message that has landed on the session's own queue, counted HERE at the
+   * moment it landed (`arrived`, which `AppLayer.arrived` calls from `loom/session.ts`). See `arrival`, which is
+   * the one reader.
+   *
+   * THE TALLY IS THIS PROCESS'S, taken at each arrival, which is what makes a notification decidable from an
+   * EVENT rather than from a conversation somebody reads afterwards (card t20261101-022930-f840).
+   */
+  readonly #arrivals = new Map<string, Arrival>();
+
   /** `notices` memo, on the file's own identity exactly as `diskProjection` is. See `notices`. */
   private readonly noticeCache = new Map<
     string,
@@ -815,6 +826,8 @@ export class Registry {
       // ever sweep it.
       clearNotices(noticesFile(this.conversationFile(sess)), archived);
       this.noticeCache.delete(id);
+      // AND THE ARRIVALS: the id is retired and never reused, so its tally can never be asked about again.
+      this.#arrivals.delete(id);
     } finally {
       this.detached.delete(closing);
     }
@@ -1078,54 +1091,51 @@ export class Registry {
   }
 
   /**
-   * AN APP'S ASK IS WAITING (card t20261025-042734-8733, the third transition): the NEWEST thing in
-   * this session's conversation is a report from an app channel (`notifications/app/<method>`) - the
-   * app's own rules could not make - and nothing has answered it. The moment anything newer is said
-   * (the agent's answer, a further message, the failure notice a failed turn appends) the ask is no
-   * longer waiting, and this reads false without anybody tracking it.
+   * THE NEWEST ARRIVAL THIS SESSION HAS HAD, AS THE ARRIVAL IT WAS: how many messages have landed on its own
+   * queue, what the last one was, and whether anything was running when it landed.
    *
-   * THE SHAPE IT MATCHES is what `session.ts` pushes when an MCP server's notification arrives: an
-   * output whose blocks open with the method name, stored with `from: "loom"` and `about.kind:
-   * "mcp"`. A log record (`notifications/message`) is the same shape with a different method and is
-   * NOT an ask. WHICH app methods are asks is the open question the provisional paragraph below
-   * leaves open, and answering it is a change to one comparison.
+   * **WHAT "ASKED" MEANS NOW, IN ONE SENTENCE: a message arrived for this session while nothing was running,
+   * so a person may be needed** - decided from the EVENT (`loomd/notify.ts` `#arrived`, which owns the two
+   * gates: the person's own message is not news, and a busy session is left alone).
    *
-   * **THE PREFIX IS PROVISIONAL, AND DELIBERATELY WIDE (2026-10-31).** It matches
-   * `notifications/app/` - every report an app channel makes - and not `notifications/app/event`,
-   * which is what it said until the end-to-end run failed: a viewer SAVE
-   * (`notifications/app/saved`, measured when the owner pressed Save while away) is not an `event`,
-   * so this predicate answered false, the chain stopped HERE, and nobody was told. Suppression was
-   * never reached, because nothing got that far; nothing else was wrong.
-   *
-   * PROVISIONAL because the pipe has to be PROVED before anybody optimises what is worth saying:
-   * with the prefix this wide, "it did not arrive" can only mean a break somewhere further down
-   * the chain, and a report that is right to stay quiet and a chain that is broken can no longer
-   * look identical from the outside. Narrowing before the chain has been proved once is the
-   * raised-timeout mistake in another costume: the failing case leaves the view rather than the
-   * system.
-   *
-   * **THE FINAL RULE, once narrowing is worth doing, is "an app report that is ASKING THE PERSON
-   * SOMETHING" - a decision a person has to make - and NOT every save.** A `saved` is a RECEIPT:
-   * it wants nothing from anybody, and a notification per save is the noise that gets the whole
-   * feature switched off (`NOTIFY_ON` is one state, for exactly that reason). The way back is THIS
-   * COMPARISON and nothing else - name the methods an app asks a person WITH (today the channel's
-   * `event`, the decision the app's own rules could not make) and let the receipts (`saved`,
-   * `closed`, `idle`) fall through. Nothing else in the chain needs to change.
-   *
-   * DERIVED, like `stalled` above it, and for the same reason: there is no second account of "what
-   * is the newest thing here" to drift from.
+   * **THE DEAD END THIS REPLACES, MEASURED TWICE ON THE OWNER'S MACHINE (card t20261101-022930-f840).**
+   * `askWaiting` asked whether `transcript.at(-1)` was an app report. A report ARRIVES AS A MESSAGE THAT
+   * STARTS A TURN, so the agent's own entry is appended after it and the newest entry is never the report: the
+   * predicate was false ALWAYS, two viewer Saves produced no notification, and nothing further down the chain
+   * was ever reached. Widening the prefix to `notifications/app/` (so a `saved` counted, not only an `event`)
+   * was correct and could not help - a predicate that is false by ORDER is not made true by matching more
+   * methods. Both facts are kept here because either one alone still looks like the bug.
    */
-  askWaiting(id: string): boolean {
-    const root = this.sessions.get(id)?.agent?.rollout.root;
-    const last = root?.transcript.at(-1);
-    if (!last || last.from !== "loom" || last.about?.kind !== "mcp") return false;
-    const blocks = Array.isArray(last.content) ? last.content : [];
-    return blocks.some((b) =>
-      b.type === "text" && typeof b.text === "string" &&
-      // `notifications/app/` - PROVISIONAL AND WIDE ON PURPOSE. See the paragraph above for why,
-      // and for the final rule (an app report ASKING THE PERSON SOMETHING) that narrows it again.
-      b.text.startsWith("notifications/app/")
-    );
+  arrival(id: string): Arrival | undefined {
+    return this.#arrivals.get(id);
+  }
+
+  /**
+   * ONE MESSAGE, THE MOMENT IT LANDED - the callee of `AppLayer.arrived`, installed on the session's own queue
+   * when it starts.
+   *
+   * NOTHING IS FILTERED HERE. This file records what happened; whether anybody is woken for it is
+   * `loomd/notify.ts`'s question, and it is asked there because that is the file a test can drive without a
+   * machine (two gates: the person's own message, and a turn already in flight). Counting every arrival is also
+   * what makes the COUNT the dedupe: one arrival is one delivery, and no later reply, compaction or transcript
+   * can make it arrive twice.
+   */
+  arrived(sessionId: string, m: MessageArrival): void {
+    const had = this.#arrivals.get(sessionId);
+    this.#arrivals.set(sessionId, { count: (had?.count ?? 0) + 1, ...m });
+  }
+
+  /**
+   * THE APP LAYER ONE SESSION IS OPENED WITH: `registered.layerFor` (register, unregister, a server that
+   * died) plus the ONE hook this feature needs - an arrival, which the session reports the moment a message
+   * lands on its own queue (`loom/session.ts`, through `AppLayer.arrived`).
+   *
+   * A WRAPPER RATHER THAN A FIELD ON `RegisteredApps`, because an arrival is not a registration: it is a fact
+   * about the SESSION, and it belongs beside `stalled` and `notices`, which are this file's. The three
+   * registration methods are passed straight through, so each has one implementation still.
+   */
+  #appsFor(id: string): AppLayer {
+    return { ...this.registered.layerFor(id), arrived: (m) => this.arrived(id, m) };
   }
 
   /** The notices file's identity — mtime and size, or "" when there is none. Keys both memos. */
@@ -1354,7 +1364,7 @@ export class Registry {
       // fact loomd holds about the session its caller belongs to (ruling 3). A `loom` run in a terminal
       // gets no layer at all and `/app/register` refuses, which is the answer to how a terminal session
       // publishes a UI: it does not.
-      apps: this.registered.layerFor(sess.id),
+      apps: this.#appsFor(sess.id),
       frontEnd: "web",
       // THE ROOT'S HARNESS NOTICES, to the file beside its conversation (`loomd/notices.ts`). This hook is
       // the whole mechanism: `Handoff.notices` is a FIELD the harness already fills for every notice the

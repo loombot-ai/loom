@@ -1064,6 +1064,10 @@ export function serveRegistry(
     // frame this machine sent them; 2026-10-31, card t20261031-213512-50fb). The relay is still not in the
     // notification's path: this machine POSTs the decision to the ACCOUNT, as the device that session proves,
     // and the account signs and sends. See `notifyHosted` below.
+    // AND THE ARRIVALS, which is the half that made a viewer Save wake a phone (card t20261101-022930-f840):
+    // `registry.arrival` is the session's count of messages that landed on its own queue, taken AT THE ARRIVAL
+    // (`loom/session.ts`), so one that landed since the previous tick is a decision HERE - and the decision
+    // reads that arrival's own `busy`, not this tick's, because the message is what started the turn.
     const due: Decision[] = [];
     for (const [id, sess] of registry.sessions) {
       const agent = sess.agent;
@@ -1072,11 +1076,11 @@ export function serveRegistry(
         status: agent ? root?.status ?? "idle" : "closed",
         busy: agent?.busy ?? false,
         stalled: registry.stalled(id) !== undefined,
-        askWaiting: registry.askWaiting(id),
+        arrival: registry.arrival(id),
       }, now));
     }
-    // AND THE EPISODES OF SESSIONS THAT ARE GONE: an id is never reused, so an episode whose session
-    // was deleted can never fire or close by itself - dropped, or the map grows one entry forever.
+    // AND THE EPISODES AND ARRIVAL WATERMARKS OF SESSIONS THAT ARE GONE: an id is never reused, so one whose
+    // session was deleted can never fire or close by itself - dropped, or the maps grow one entry forever.
     for (const id of notifyDecider.ids) {
       if (!registry.sessions.has(id)) notifyDecider.forget(id);
     }

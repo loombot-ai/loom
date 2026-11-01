@@ -8,10 +8,30 @@ export class InputQueue {
   #seq = 0;
   #waiters: (() => void)[] = [];
 
-  /** Stamp with the next seq, enqueue, wake every waiter. Generic so a caller that
+  /**
+   * CALLED FOR EVERY MESSAGE THAT ARRIVES, AS IT ARRIVES - the one place all of them pass through, whichever
+   * sender put them there (a person's instruction, a repl's value, a shell worker's line, an MCP server's
+   * push, a child's handoff).
+   *
+   * ONE READER, AND IT IS A FRONT END'S: loomd installs it on the session's own queue to decide whether the
+   * person should be woken (card t20261101-022930-f840). IT RUNS BEFORE THE WAKE, on purpose - the wake is what
+   * starts the turn, and after that the object being observed IS the turn.
+   *
+   * IT MUST NOT THROW: a throwing observer would lose the message it was called about, so whoever installs one
+   * catches inside it. `session.ts` is the only installer and says so there.
+   */
+  onArrive?: (m: Message) => void;
+
+  /** Stamp with the next seq, tell the observer, enqueue, wake every waiter. Generic so a caller that
    * pushed a handoff gets a handoff back, not the whole union. */
   push<T extends Unstamped>(e: T): T & { seq: number } {
     const m = { ...e, seq: ++this.#seq };
+    // **THE OBSERVER RUNS BEFORE THE QUEUE CAN SEE THE MESSAGE** (measured, 2026-10-31). `Worker.status` reads
+    // `inputQueue.length > 0` as "a queued message, so I am running" - so a hook that ran AFTER the enqueue was
+    // told the session was BUSY by the very message it was deciding about, and every notification this feature
+    // exists to send was suppressed. Before the enqueue, the question `Session.busy` asks is about the session
+    // as it was when the message arrived, which is the only moment it can be asked.
+    this.onArrive?.(m as Message);
     this.#q.push(m as Message);
     const waiters = this.#waiters;
     this.#waiters = [];

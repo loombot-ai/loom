@@ -60,6 +60,24 @@ Deno.test("InputQueue: a push after the await wakes the waiter", async () => {
   assertEquals(q.length, 1);
 });
 
+/**
+ * THE ARRIVAL HOOK RUNS BEFORE THE QUEUE CAN SEE THE MESSAGE, and that order is not a preference (measured
+ * 2026-10-31, card t20261101-022930-f840): `Worker.status` reads `inputQueue.length > 0` as "a queued message,
+ * so I am running". A hook placed after the enqueue was told the session was BUSY by the very message it was
+ * deciding about, so loomd's notification was suppressed on an idle session - the whole feature, silently off.
+ */
+Deno.test("InputQueue: the arrival hook sees the message before the queue does", () => {
+  const q = new InputQueue();
+  const seen: { length: number; text: string }[] = [];
+  q.onArrive = (m) => {
+    seen.push({ length: q.length, text: m.kind === "input" ? m.text : "" });
+  };
+  q.push(input("first"));
+  q.push(input("second"));
+  assertEquals(seen, [{ length: 0, text: "first" }, { length: 1, text: "second" }]);
+  assertEquals(q.length, 2, "both messages are on the queue afterwards");
+});
+
 Deno.test("InputQueue: whenReady does not consume; drain does", async () => {
   const q = new InputQueue();
   q.push(input("keep me"));

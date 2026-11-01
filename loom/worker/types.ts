@@ -164,6 +164,30 @@ export interface AppCaller {
 }
 
 /**
+ * ONE MESSAGE ARRIVING, as the session's own queue saw it - the whole of what a notification is decided from.
+ *
+ * `busy` IS THE TREE'S OWN "is anything running", READ AT THE ARRIVAL AND NOT LATER: `Session.busy` - the same
+ * predicate `Observation.busy` carries - is a turn in flight (`running` or `thinking`), and false is a session
+ * with nothing in flight: `finished` when its status is `idle`, `parked` when the last turn failed. IT HAS TO
+ * BE READ HERE because the message is what starts the turn: 250ms later the agent is `thinking` and the answer
+ * would be about the turn the message caused.
+ *
+ * `from`/`kind` ARE THE SENDER, and they are what makes the owner's one exclusion decidable: a message the
+ * person typed in the panel arrives as `kind: "input"` from `user`, and nobody needs to be told about their
+ * own sentence.
+ */
+export interface MessageArrival {
+  readonly at: number;
+  /** `user`, or the id of the worker that spoke. */
+  readonly from: string;
+  readonly kind: "input" | "output" | "handoff";
+  /** For an `output`: which of the agent's own things spoke - a repl, a shell worker, an MCP server. */
+  readonly source?: "repl" | "shell" | "mcp";
+  /** A turn in flight at the instant it landed (`Session.busy`). */
+  readonly busy: boolean;
+}
+
+/**
  * What a run that can PUBLISH a UI installs on the bridge. Exactly the shape `McpLayer` has and for the
  * same reason: the bridge routes and authenticates, and something else owns the state.
  *
@@ -176,6 +200,20 @@ export interface AppLayer {
   unregister(name: string, who: AppCaller): Promise<boolean>;
   /** Everything ONE MCP server registered, dropped because that server is gone (ruling 2). */
   serverGone(who: AppCaller): Promise<number>;
+  /**
+   * A MESSAGE LANDED ON THE SESSION'S OWN QUEUE, AS IT LANDED - the arrival itself, not a reading of the
+   * conversation afterwards (card t20261101-022930-f840: loomd's `askWaiting` asked "is the NEWEST
+   * transcript entry a report", and a report ARRIVES AS A MESSAGE THAT STARTS A TURN, so the agent's own
+   * entry always followed it and the answer was false every time).
+   *
+   * IT CARRIES NO OPINION, ONLY THE ARRIVAL: who sent it, what kind of message it was, and whether anything
+   * was running at that instant. Waking somebody for it - and for which of them - is the layer's question,
+   * and a terminal run has no layer and asks nobody.
+   *
+   * SYNCHRONOUS, AND IT MUST NOT DELAY OR BREAK THE MESSAGE: the message is already on the queue by the time
+   * this returns, and the queue's own push is what wakes the agent.
+   */
+  arrived?(m: MessageArrival): void;
 }
 
 /**
