@@ -49,19 +49,20 @@
  *                  its own mouth, that it is showing THIS session - and it shows every other one. That is why
  *                  an observation has no `watched` field: a decider that cannot be told cannot be silent by
  *                  accident, and the fallback belongs where the answer is knowable.
- *   THE FORMAT     title fixed "loom", subtitle the MACHINE name, body `<session name> - <sentence>`,
- *                  and the session name doubles as the thread/collapse id. NO TRANSCRIPT CONTENT EVER
- *                  LEAVES THE MACHINE: `formatNotification` takes a machine name, a session name and a
- *                  state, and nothing else - there is no parameter a transcript could reach it through,
- *                  which is why the shape can be pinned by a test that fails on any content.
+ *   THE FORMAT     title "loom", the MACHINE name, body `<session name> - <sentence>`, and the session name as the
+ *                  thread/collapse id. NO TRANSCRIPT CONTENT EVER LEAVES THE MACHINE, and since 2026-10-31 that is
+ *                  a property of the DECISION rather than of a formatter: a `Decision` is a session ID and one of
+ *                  three state words, so there is no parameter a transcript could travel in.
  *
  * WHICH OF THESE THE HOSTED PATH USES, because it reads as if all of it left the machine (card
- * t20261028-040757-2093). It does not. A `Decision` - a session ID and one of three state words - goes up the
- * device socket as one frame (`relay/protocol.ts` `encodeNotifyFrame`), the relay stamps the DEVICE and signs an
- * EMPTY push with the service's key, and the browser's service worker writes the words: the title from
- * `NOTIFY_TITLE`, the sentence from `SENTENCES` (imported, so there is one copy), the device the relay stamped,
- * and the session's ID rather than its NAME. `formatNotification` below is the SELF-HOSTED payload's format, where
- * this machine signs and can therefore say anything it likes without a courier seeing it.
+ * t20261028-040757-2093). It does not. A `Decision` - a session ID and one of three state words - is the whole of
+ * what this machine says, and SINCE 2026-10-31 IT GOES TO THE ACCOUNT (card t20261031-213512-50fb, commit
+ * `5c90666`): `notify_account.ts` POSTs it to `/devices/<id>/notify`, the account resolves the person from that
+ * device row and sends to every subscription that person has, and the words a person reads are applied there. NO
+ * PAYLOAD IS FORMATTED ON THIS MACHINE: the self-hosted key, its send and the formatter that shaped its body are
+ * deleted (commit `4b932fc` - push is a loombot account feature), and a machine with no account sends nothing.
+ * The relay's notify frame is still in the tree (`relay/protocol.ts` `encodeNotifyFrame`, `relay/dial_out.ts`
+ * `notify`) and the tick does NOT take that road: `routes.ts` `notifyHosted` is the one sender.
  *
  * THIS FILE IS PURE: no clock, no socket, no fetch, no config. The caller (`routes.ts`'s tick) reads
  * the machine and hands in an `Observation` with `now`; everything this file returns is a decision.
@@ -137,38 +138,20 @@ export function classify(o: Observation): NotifyState | undefined {
   return undefined;
 }
 
-/** A decided notification: the session it is about and the state that held. The FORMAT is applied by
- * `formatNotification` on the self-hosted path and by the service worker on the hosted one, so a decision never
- * carries text of its own - and it is exactly what crosses the wire (`relay/protocol.ts` `NotifyAsk`). */
+/** A decided notification: the session it is about and the state that held. THE FORMAT IS APPLIED WHERE THE WORDS
+ * ARE WRITTEN (the account's side, on the hosted road), so a decision never carries text of its own - and it is
+ * exactly what crosses the wire (`relay/protocol.ts` `NotifyAsk`). */
 export interface Decision {
   session: string;
   state: NotifyState;
 }
 
-/** The notification as the payload carries it - the whole of what leaves the machine. */
-export interface NotificationBody {
-  title: string;
-  subtitle: string;
-  body: string;
-  /** The thread/collapse id: the session name, so seven sessions are seven stacks. */
-  tag: string;
-}
-
-/** THE FORMAT, and the whole of the privacy line in one function: it takes a machine name, a session
- * name and a state. A transcript cannot reach it, so a body that is not `<session> - <sentence>` is a
- * bug this signature makes unwriteable - and the test pins the output anyway. */
-export function formatNotification(
-  machine: string,
-  session: string,
-  state: NotifyState,
-): NotificationBody {
-  return {
-    title: NOTIFY_TITLE,
-    subtitle: machine,
-    body: session + " - " + SENTENCES[state],
-    tag: session,
-  };
-}
+// THE SELF-HOSTED PAYLOAD'S FORMAT STOOD HERE - `formatNotification`, and `NotificationBody` with it - AND IS
+// DELETED (2026-10-31, commit `4b932fc`: push is a loombot account feature). It had exactly one caller, the send
+// this machine no longer makes, and that whole path went with it. THE PRIVACY LINE IT GUARDED IS STILL GUARDED,
+// one layer out and by construction: a `Decision` above is a session ID and one state word, and
+// `tests/loomd_notify_account_test.ts` pins the account's body as exactly three fields, none of which a
+// transcript could reach.
 
 /**
  * THE EPISODES OF EVERY SESSION, stepped once per tick.

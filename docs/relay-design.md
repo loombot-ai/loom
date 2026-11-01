@@ -21,8 +21,10 @@ The two sockets are the whole data plane.
 **It does exactly four things.**
 
 1. **Accept a machine's socket** at `/d/<device>/device`, after the Worker has verified a lease.
-2. **Accept a browser's socket** at `/client/ws`, up to `MAX_PEERS_PER_DEVICE` (4) per device — the
-   same number the account refuses a fifth at, so one rule is not written twice.
+2. **Accept a browser's socket** at `/client/ws`, up to `MAX_CLIENT_SOCKETS_PER_DEVICE` (**2**) per device
+   (commit `940b4a3`, 2026-10-31) — one number, read both by the refusal (close `4006`, section 3) and by the
+   account page's own count, so the ceiling is not written twice. What it counts is a client SOCKET, one per
+   tab, and not a person or a device.
 3. **Carry bytes between them**, tagging every message with the peer it belongs to and untagging it on
    the way out (`relay/protocol.ts` `tagMessage`/`untagMessage`). The relay never parses a payload.
 4. **Say who is present**: `join`/`leave` control frames to the machine, `presence` to the account.
@@ -62,12 +64,19 @@ owns device B" and "account A, device B, client C"). That is why the relay's ver
 code and why the relay can be small: it never asks WHO is calling, only whether the account vouched for the
 claim, and for which ids.
 
-WHY THE LEASE SURVIVES THE ORIGIN MOVE, AND WHY IT THEN GETS SHORTER. The ticket and the lease look like
-one mechanism and are two: the TICKET is how a page on ANOTHER origin gets its first lease (a one-time
-secret in a URL, exchanged at the account). The LEASE is what the relay can verify on every dial WITHOUT
-holding the person's session - and the session cannot reach the relay at all: `loom_acct` is host-only on
-`loombot.ai`, so a WebSocket handshake to `relay.loombot.ai` does not carry it, and widening it to
-`.loombot.ai` would hand the cookie to every subdomain and let the relay act as the person.
+THE CREDENTIAL MODEL AS IT IS NOW (2026-10-31, commit `0da00bc`, card `t20261031-194335-9947`): **the lease is
+the BROWSER's**, held in `localStorage` under one key per device (`loom.client.lease:<device>` in
+`client/platform.relay.js`, and `relay/peer/credential.ts` `credentialKeyFor` keeps that shape for the client
+that predates it), bounded by its own `exp`. Two tabs on ONE machine share one lease - which is what "an
+authorisation for the browser" means - and two tabs on two machines never read each other's. **The device id is
+in the PATH and in NO STORE**: `/d/<device>/` (and `/d/<device>/s/<id>`) is how a tab knows which machine it is
+for (`relay/peer/credential.ts` `deviceFromPanelPath`, read by `platform.relay.js` `deviceHeld`), and the two
+keys that used to answer that question are deleted. The measurement behind it is the owner's own morning: a
+browser discarded a sleeping tab's `sessionStorage` and, with it, the lease AND the device id beside it, so the
+page could not even ask for a new one and said "no lease in this tab and no ticket on its address" over an
+address that had been working for hours. What this does not change is WHY THE LEASE EXISTS AT ALL: `loom_acct` is
+host-only on `loombot.ai`, so a WebSocket handshake to `relay.loombot.ai` does not carry the person's session,
+and widening it to `.loombot.ai` would hand the cookie to every subdomain and let the relay act as the person.
 
 THE THREE TTLs, AS THEY ARE (`apps/loom-account/src/lease.ts`), and they are NOT to be shortened to look
 tidy: `CLIENT_LEASE_MS` **15 minutes**, `DEVICE_LEASE_MS` **24 hours**, `TICKET_TTL_MS` 5 minutes. The
@@ -81,15 +90,16 @@ the machine, so a copy of that file is a copy of the machine, and the permission
 account on one computer not immediately fatal.
 
 So a bearer proof scoped to one device must cross the origin boundary; that is the lease, and no same-origin
-change removes it. WHAT SAME-ORIGIN DOES CHANGE is how cheap a lease is to mint: today renewal is a
-cross-origin call that has to be careful about SameSite; afterwards the page can ask its own origin with the
-cookie for a lease on demand. THE LEASE TTL SHOULD THEREFORE SHRINK to minutes rather than stay at a day -
-the window in which a stolen client lease is worth stealing is exactly its TTL (see the Origin rule below,
-and the revocation question above).
+change removes it — and the panel stays on the relay's origin (section 6), so a renewal is still a cross-origin
+call to the account (`relay/peer/credential.ts` `renewCredential` -> `POST /client/lease`, sent with the
+browser's cookie, which is the one thing a kicked client cannot do). THE LEASE IS THEREFORE MINUTES AND NOT A
+DAY: `CLIENT_LEASE_MS` is 15 minutes, and the window in which a stolen client lease is worth stealing is exactly
+its TTL (see the Origin rule below, and the revocation question above). That number is the account's; what the
+page adds is an `exp` check, so a lease past its own deadline reads as no lease at all.
 
 BOUND TO AN ORIGIN SINCE 2026-10-28 (relay `d2d6efef`): the relay requires the handshake's `Origin` header on CLIENT dials and refuses a foreign one with the same bytes as every other client refusal (`origin.ts`, `CLIENT_ORIGINS`). This paragraph used to begin "what is not bound, yet".
 A CLIENT LEASE STOLEN BY A PAGE CAN BE USED FROM THAT PAGE. "Bound to an origin" cannot mean "it lives in
-sessionStorage" - storage isolation only says another origin cannot READ it, not that it cannot be USED.
+`localStorage`" - storage isolation only says another origin cannot READ it, not that it cannot be USED.
 The binding has to be a server rule: the browser always sends `Origin` on a WebSocket handshake and page
 JavaScript cannot forge it, so requiring `https://relay.loombot.ai` (and later `https://loombot.ai`) stops
 a hostile page - it does not stop curl, and the complete answer stays short TTL + revocation + the device
@@ -98,15 +108,22 @@ binding. Card `t20261029-origin`.
 - **The relay never sees the person's session.** It gets an account id and a device id, both from the
   lease and the URL, and nothing else. That is why the cookie is never widened to subdomains: the
   relay has no business reading it.
-- **A browser's credential is per device and per client id**, minted by the account (`/client/ticket`
-  exchange, `/client/refresh` to renew) and stored in the page's sessionStorage. A credential is what
-  a dial carries; the relay refuses a dial whose lease does not match the device in the path.
-- **The ticket is single-use and lives in a URL for a few minutes.** It exists only because the page
-  and the login are on different origins today. Moving the panel to `loombot.ai` deletes the ticket,
-  the exchange and the renewal redirect — see `docs/` and card `t20261028-234824-2a90`.
-- **Limits are the account's.** Four devices per account, four live clients for the WHOLE account (a
-  fifth is refused wherever it is made); `MAX_PEERS_PER_DEVICE` is the transport's wall behind that rule
-  and now says four too, so one number does not have to be kept in step across two repositories.
+- **A browser's credential is per device and per client id**, minted by the account (`POST /client/ticket` for
+  an exchange, `POST /client/lease` to renew) and held in the browser's `localStorage` under the device's key
+  (commit `0da00bc`). A credential is what a dial carries; the relay refuses a dial whose lease does not match
+  the device in the path.
+- **The ticket is `?t=`, one-time, five minutes, and stripped in the same turn it is read**
+  (`client/platform.relay.js` `stripTicket`, before the exchange is even awaited). What it is for NOW is
+  narrow: a page that holds nothing but its address — a bookmark, or a link the account page minted
+  (`/d/<device>/?t=`) — spends it for its first lease. A page already holding a lease never needs one, and a
+  page holding nothing but a device in its path MINTS instead (`relay/peer/credential.ts` `mintTicket` ->
+  `POST /devices/<id>/use`, the same handler the account page's Connect button posts to), which is what makes a
+  browser whose storage was cleared need no Connect press at all.
+- **The limits are TWO FACTS, and neither is a lease count.** Four MACHINES per account (the owner's model,
+  2026-10-31) and TWO client sockets per device (`MAX_CLIENT_SOCKETS_PER_DEVICE`, refused with `4006`); the
+  lease is not the thing anybody wants to stop — a TAB is — so the account page's action is DISCONNECT a socket
+  (`4007`) rather than revoke a credential. That is why the old "one rule kept in step across two
+  repositories" sentence is gone: the number that matters is the socket's, and it lives in the transport.
 - **A cross-device question is only ever for DISPLAY.** One object per device means "is this machine
   there" is one call, and "which of my machines are there" is one call PER DEVICE - there is no global
   place to ask. So the account asks only where the answer could be yes, and NEVER keeps a mirror of who
@@ -152,6 +169,27 @@ the RELAY's to end (see "one clock" below): the page has no clock of its own on 
 | `4005` `DEVICE_UNANSWERED_CLOSE`        | the machine is CONNECTED and did not answer this page's join — a live socket, an application that said nothing inside `JOIN_ANSWER_MS`. Not terminal: the machine may answer the NEXT join                                                                                              |
 | `1000` "replaced by a newer connection" | a BROWSER's own older socket, retired by its own redial under the same tag. Not a machine's close, and unchanged                                                                                                                                                                        |
 | `1008`                                  | the session ended, or this connection sent faster than the relay carries                                                                                                                                                                                                                |
+
+**AND THE TWO CLOSES THAT ARE ABOUT TABS (2026-10-31, commit `940b4a3`, card `t20261031-233723-823b`).**
+`MAX_CLIENT_SOCKETS_PER_DEVICE` is **2**, and the reason it is two is the owner's rather than a measurement: a
+person watches one conversation and opens a second tab to look at something else, and a third tab is a tab
+somebody forgot rather than a third conversation. The third one is TOLD instead of silently evicting one of the
+two that were working: `TOO_MANY_SOCKETS_CLOSE` is **4006**, "this machine already has 2 client sockets open;
+close one on your account page" — the number in that sentence IS the constant, and the two things it names are
+the two a person can act on. It is a CLOSE and not a refused handshake for the reason `4003` is one: a refused
+handshake reaches a browser as a socket that failed, with no status, no body and no reason, so a page cannot word
+it — and what the sentence must not say is anything about the MACHINE, which is fine and may be talking through
+its other two tabs.
+`DISCONNECTED_CLOSE` is **4007**, "your account page disconnected this tab", and it is the act that replaced
+revoking a lease: a lease is not the thing anybody wants to stop, what is open NOW is a tab.
+**4006 IS REFUSED-BUT-NOT-TERMINAL AND 4007 IS TERMINAL, and the difference is who decided.** A third tab's
+socket is stopped like a `4005`: `relay/peer.ts` stops this socket's own redial on the code and hands the fact to
+the page's absent window (`client/platform.relay.js` `absentStep`, which reads the reason as `NO_ROOM`), so the
+tab KEEPS ASKING on that window's slow cadence (`ABSENT_RETRY_MS`, 10 s) with the same give-up budget and the
+same press — and a slot that frees brings it back WITHOUT A RELOAD, which is what a person who closes a tab on
+the account page then sees. `4007` is the opposite act: somebody pressed DISCONNECT, and a page that redialled
+by itself would undo that press one round trip later, so `relay/peer.ts` stops the reconnect on this code and
+the page says the relay's own sentence and offers the one press that dials again.
 
 **AND THE MACHINE'S PARK WAS A SENTENCE UNTIL 2026-10-29, which is the whole of the change above.** The close
 was `1000` with the sentence in this table, and `relay/dial_out.ts` decided to park by comparing that sentence
@@ -327,12 +365,30 @@ This is where every fault of 2026-10-28 lived, so it is written as a list of EVI
 The page's liveness rules are the client's own, and after 2026-10-28 there is ONE predicate, ONE clock
 and ONE budget for a dial (`client/platform.relay.js`, `docs/relay-one-predicate-2026-10-28.md`).
 
-## 5. The one thing the relay does that is not a socket
+## 5. What the relay does that is not a socket — and the notification gate it is meant to be
 
 The service worker at the relay's origin carries an **app's** fetches over the page's tunnel: `GET
 /d/<device>/a/<session>/app/<name>/…` and `POST …/__event` become frames on the browser's socket and
 are answered by the machine. An app is fetch-first and has no socket of its own; this is its only
 transport. That is why the SW stays on the relay's origin after push leaves.
+
+**AND THE GATE FOR A NOTIFICATION IS THE DEVICE'S OWN OBJECT — DESIGNED, NOT BUILT (2026-10-31).** The chain the
+design wants is `loomd -> DO -> account -> web push`, and the object is in the middle because it is THE ONLY
+PARTY THAT KNOWS WHETHER ANY BROWSER SOCKET IS ATTACHED to that device at that moment: the account does not know
+(it holds subscriptions, not sockets) and the machine cannot know (it has no list of who is watching). So the
+decided park would go up the machine's own socket as one `notify` frame (`relay/protocol.ts`
+`encodeNotifyFrame`, `relay/dial_out.ts` `notify`), the object would answer "is anybody attached" from the
+sockets it is holding, forward to the account only when the answer changes what anybody should be told, and the
+account would sign and send the web push to that person's subscriptions.
+
+WHAT IS BUILT IS ONE LINK SHORTER, AND SAYING SO IS PART OF THE FACT: `loomd` posts the decision STRAIGHT to the
+account (`loomd/notify_account.ts`, `POST /devices/<id>/notify`, called by `routes.ts` `notifyHosted`, commit
+`5c90666`) and **the object is not in the notification's path at all** — `routes.ts`'s tick says exactly that in
+the line above its post. The frame and the machine's sender both exist in this tree and the tick takes neither,
+so the gate is a design with a wire under it and no caller. Nothing on the sending side therefore knows whether
+a browser is attached: the only suppression there is, is the service worker's own, from a VISIBLE client that
+told it which session it is showing (`loomd/notify.ts`'s rule) — and it happens after the push has already been
+sent.
 
 ## 6. Not settled
 
@@ -365,13 +421,13 @@ What is actually open now, all of it in section 5's one non-socket answer:
    what a quiet-but-live device gets, which is section 4's problem in a different place: the answer needs
    a third value (unknown, or "transport there, application not answering" - the same distinction as the
    new close code).
-3. **Who is allowed to ask?** If a browser can, it learns about the other devices on the account, which
-   section 1 forbids ("a cross-device question is only ever for display"). The rule should name the
-   credential, not just the intention.`; the decision is`loombot.ai`(card`t20261028-234824-2a90`) so the ticket and the cross-origin renewal disappear. App pages must NOT
-   follow it: third-party content on the login origin could fetch with the account cookie.
 
-- **Two machines, one identity.** A second `loomd` in one workdir shares the device key; the relay's
-  replacement rule is correct and the machine now parks (card `t20261028-232753-abce`), but nothing
-  stops the second from starting on another port.
-- **The presence fan-out.** The account asks the relay once per device on a list read; on a 90-device
-  account that was 84 calls a read. The account now asks only where the answer could be yes (1 call).
+**AND THE THIRD QUESTION IS DELETED RATHER THAN ANSWERED, because the socket list answers the question under it
+(2026-10-31, commit `940b4a3`).** It asked "who is allowed to ask?" about a presence INFERENCE, and presence is
+no longer inferred: the device's object holds the list of client sockets it is serving NOW, that list answers
+`MAX_CLIENT_SOCKETS_PER_DEVICE` as its own `limit`, and the account page prints "1 of 2" from the relay's number
+with a DISCONNECT per socket — and the tab that is disconnected is told so, by the relay, with `4007`. So the
+answer to "who may ask" is that nobody has to: the only party that knows is the party that says, and what it
+says is a list a person can act on. That is the presence question answered properly, at the socket, instead of
+guessed at from silence. The two questions above stand on their own — they are about the MACHINE's socket, which
+its object still infers from silence (section 4).

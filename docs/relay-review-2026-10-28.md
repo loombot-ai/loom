@@ -329,6 +329,9 @@ by `admission.ts`, and the object comparing bare tags.
 
 - `relay/protocol.ts:1208-1209` — `MAX_PEERS_PER_DEVICE = 8`: per **device**, enforced by the relay object
   (`object.ts:319-326`, close 1008 "this device already serves as many browsers as it can").
+  **[Renamed and re-numbered 2026-10-31, commit `940b4a3`: `MAX_CLIENT_SOCKETS_PER_DEVICE = 2`, refused with
+  close `4006`. What the number counts is a client SOCKET — one per tab — which is the fact the old name made
+  sound like other people at the other end.]**
 - `loom-hq/apps/loom-account/src/clients.ts:115` — `CLIENT_LIMIT = 8`: per **user**, enforced twice on the
   way in (`:311` exchange, `:404` renewal, both via `countLiveClients`), with the account's own sentence
   telling the person to kick one of eight phones.

@@ -13,22 +13,17 @@
  *   the dedupe        two observations of one state are ONE notification; leaving and re-entering is
  *                     a new episode and may speak again;
  *   the quiet rule    a session a page is watching produces nothing, and stays quiet after;
- *   the format        the body is EXACTLY `<session name> - <one of the three sentences>` - a body
- *                     that carried transcript content would fail this file, and the formatter takes
- *                     no parameter a transcript could reach it through.
+ *
+ * THE FORMAT'S TWO TESTS ARE DELETED (2026-10-31, commit `4b932fc`), with the formatter they drove:
+ * "the format: title loom, subtitle the machine, body session and sentence, tag the session" and "the
+ * format carries no transcript content, by construction and by test". Both asserted `formatNotification`,
+ * the SELF-HOSTED payload's shape, and that whole path - the machine's own key, its send and its
+ * subscription - went with card "push is a loombot account feature". What still has to hold is asserted
+ * above (a `Decision` is an id and one state word) and in `tests/loomd_notify_account_test.ts` (the
+ * account's body is exactly three fields, none of them transcript).
  */
-import { assert, assertEquals } from "@std/assert";
-import {
-  classify,
-  formatNotification,
-  GRACE_MS,
-  type NotificationBody,
-  NOTIFY_ON,
-  NOTIFY_TITLE,
-  NotifyDecider,
-  type Observation,
-  SENTENCES,
-} from "../loomd/notify.ts";
+import { assertEquals } from "@std/assert";
+import { classify, GRACE_MS, NOTIFY_ON, NotifyDecider, type Observation } from "../loomd/notify.ts";
 
 /** One tick's observation, with the defaults a quiet, idle session has. */
 function obs(over: Partial<Observation> = {}): Observation {
@@ -237,44 +232,8 @@ Deno.test("the precedence: a stalled conversation is parked, not finished, even 
   assertEquals(classify(obs({ askWaiting: true, stalled: true })), "asked");
 });
 
-/** THE PRIVACY LINE, AS A VALUE: the whole of what the payload carries, spelled out so the test
- * below can fail on anything else. */
-const shapes: Record<string, NotificationBody> = {
-  finished: formatNotification("MacBook Air", "my-session", "finished"),
-  parked: formatNotification("MacBook Air", "my-session", "parked"),
-  asked: formatNotification("MacBook Air", "my-session", "asked"),
-};
-
-Deno.test("the format: title loom, subtitle the machine, body session and sentence, tag the session", () => {
-  assertEquals(shapes.finished, {
-    title: NOTIFY_TITLE,
-    subtitle: "MacBook Air",
-    body: "my-session - a turn finished",
-    tag: "my-session",
-  });
-  assertEquals(shapes.parked.body, "my-session - the turn failed and needs you");
-  assertEquals(shapes.asked.body, "my-session - a decision is waiting");
-  assertEquals(shapes.parked.title, "loom");
-  assertEquals(shapes.parked.subtitle, "MacBook Air");
-  assertEquals(shapes.parked.tag, "my-session");
-});
-
-Deno.test("the format carries no transcript content, by construction and by test", () => {
-  // THE TEST THE CARD ASKS FOR: a body with content in it FAILS. The formatter takes a machine
-  // name, a session name and a state - there is no parameter a transcript could reach it through -
-  // and this asserts the output is EXACTLY the decided shape, so a field added to the payload
-  // without a decision is a red test here.
-  const transcript = "SECRET-TRANSCRIPT-CONTENT: the deploy keys are in ~/.loom/secrets";
-  for (const state of Object.keys(SENTENCES) as (keyof typeof SENTENCES)[]) {
-    const body = formatNotification("MacBook Air", "my-session", state);
-    assertEquals(body.body, "my-session - " + SENTENCES[state]);
-    assert(
-      !JSON.stringify(body).includes("SECRET"),
-      "the payload carries text that is not the decided shape",
-    );
-    assert(!JSON.stringify(body).includes(transcript));
-    // THE SESSION NAME IS THE ONLY METADATA the card lets travel besides the machine's, and it is
-    // the thread id: the same string in `tag`, so seven sessions are seven stacks.
-    assertEquals(body.tag, "my-session");
-  }
-});
+// THE TWO FORMAT TESTS AND THE `shapes` MAP STOOD HERE AND ARE DELETED (2026-10-31, commit `4b932fc`): they drove
+// `formatNotification` and `NotificationBody`, the SELF-HOSTED payload's formatter and shape, and that path - the
+// machine's own key, its send and its subscription - is deleted with card "push is a loombot account feature".
+// Nothing above loses its subject: the decision's shape is asserted by `classify`'s tests, and the account's body
+// by `tests/loomd_notify_account_test.ts`.
