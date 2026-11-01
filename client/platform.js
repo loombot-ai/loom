@@ -189,6 +189,31 @@ export function openConversationSocket(path) {
 }
 
 /**
+ * ============ AND THE LINK COMING UP IS NOT AN EVENT ON THIS HOME (card t20261101-013054-4075) ============
+ *
+ * THE TWO NAMES EXIST SO THE PAGE IS ONE FILE BUILT TWICE, and neither of them is a stub standing in for work
+ * that should happen here. On the machine's own page `openConversationSocket` above IS the link: the browser's
+ * WebSocket is the connection, a link that comes up is that socket's own `open`, and a link that dies is its own
+ * `close` - the two events `client/conversation.js` already handles. There is nothing under the socket for a
+ * second connection to be swapped into, so nothing subscribes and nothing rebuilds: the page's own `onClose`
+ * -> `replaceSocket` is the whole recovery, on the first close, which is why this home has never had the bug the
+ * edge's page had.
+ *
+ * THE EDGE'S ANSWERS ARE THE OTHER HALF (`client/platform.relay.js` `onLinkUp` / `ridingLiveLink`): there the
+ * conversation socket rides a relay connection that can be replaced while the socket goes on saying OPEN.
+ */
+export function onLinkUp(_fn) {}
+
+/**
+ * AND THE ONE ANSWER IS YES, because the socket IS the transport here. It is not consulted - `onLinkUp` above
+ * never calls back - but it is the truth, and a name that lies when a future caller does ask is worse than a name
+ * that is missing (the note in `client/AGENT.md` about a name only one build has).
+ */
+export function ridingLiveLink(_socket) {
+  return true;
+}
+
+/**
  * WHERE A PICTURE IN THE TRANSCRIPT IS FETCHED FROM.
  *
  * ON THIS HOME THERE IS NOTHING TO DO: the page and the data are the same server, so the path the

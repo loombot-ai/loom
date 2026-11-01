@@ -307,7 +307,17 @@ Deno.test(
  * in `tests/client_resume_redial_test.ts` are for.
  */
 Deno.test("client: every name the page asks the platform for is exported by BOTH homes", async () => {
-  const SEAM = ["linkIsDead", "probeLink", "relinkNow"];
+  // THE SEAM GREW ON 2026-11-01 (card t20261101-013054-4075): the page subscribes to the link coming up, and
+  // asks whether the socket it holds is riding that connection. Both are names the page calls through
+  // `platform`, so both must exist on both sides - and the edge's answers are the only ones that do anything,
+  // which is exactly the pair this test cannot see going missing.
+  const SEAM = [
+    "linkIsDead",
+    "probeLink",
+    "relinkNow",
+    "onLinkUp",
+    "ridingLiveLink",
+  ];
   for (const home of ["../client/platform.js", "../client/platform.relay.js"]) {
     const source = await Deno.readTextFile(new URL(home, import.meta.url));
     for (const name of SEAM) {

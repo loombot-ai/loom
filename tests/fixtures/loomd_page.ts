@@ -645,6 +645,11 @@ export function runPage(
   openSocket: () => void;
   /** How many sockets the page has built: 1 at load, one more per reconnect. */
   sockets: () => number;
+  /**
+   * EVERY SOCKET THIS LOAD BUILT, in order — so a test can look at the one the page LEFT BEHIND, not only the
+   * one it holds (card t20261101-013054-4075: a rebuilt exchange must be closed, not abandoned).
+   */
+  socketsMade: () => { closed: boolean }[];
   /** The URLs the page fetched to ask why its socket closed. */
   probes: string[];
   /**
@@ -725,6 +730,8 @@ export function runPage(
     },
   };
   let built = 0;
+  /** Every socket this load built, in order — so a test can look at the one the page LEFT BEHIND. */
+  const made: FakeWS[] = [];
   const uploads: string[] = [];
   // Every frame the page put on the wire. Recorded rather than discarded so a test can assert a key chord
   // did NOT send the draft — silence is the property, and a no-op send() cannot show it.
@@ -1052,10 +1059,22 @@ export function runPage(
           .href;
       sock = this;
       built++;
+      made.push(this);
     }
     addEventListener(): void {}
     send(frame: string): void {
       sent.push(frame);
+    }
+    /**
+     * THE PAGE'S OWN CLOSE, RECORDED (card t20261101-013054-4075). A page that rebuilds its exchange must let go
+     * of the one it is leaving: the relay gives a device TWO client sockets and closes the third tab
+     * (`relay/protocol.ts` `MAX_CLIENT_SOCKETS_PER_DEVICE`), so a superseded exchange left open is this tab
+     * spending another tab's socket - which is invisible unless the rig counts the closes.
+     */
+    closed = false;
+    close(): void {
+      this.closed = true;
+      this.readyState = 3;
     }
   }
   // THE POLLS, faked. The page fetches /workspaces for the panel and /a/<id>/apps for the tab strip; until
@@ -1435,6 +1454,8 @@ export function runPage(
     },
     openSocket: () => sock.onopen?.(),
     sockets: () => built,
+    /** Every socket this load built, in order: the first one, and whatever replaced it. */
+    socketsMade: () => made,
     probes,
     fire: (type: string, e: unknown) => {
       for (const [t, fn] of doc.docListeners) if (t === type) fn(e);

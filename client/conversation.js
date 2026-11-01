@@ -1101,6 +1101,57 @@ function openSocket() {
   return s;
 }
 let ws = openSocket();
+/** THE ONE RETRY THIS PAGE HAS IN FLIGHT, so two of them cannot build two sockets (see `replaceSocket`). */
+let retryTimer = null;
+/**
+ * ============ THE ONE WAY THE PAGE SWAPS THE EXCHANGE IT HOLDS (card t20261101-013054-4075) ============
+ *
+ * BUILD THE REPLACEMENT FIRST, THEN LET GO OF THE OLD ONE. Two callers, and they are the same act: a socket that
+ * closed on its own (`retry` below) and a socket whose CONNECTION was replaced under it (the subscription under
+ * this function). Both have to go through `openSocket`, because a socket built anywhere else has no handlers -
+ * a page that is connected and never updates, which is worse than dead (the note on `openSocket` above).
+ *
+ * THE OLD ONE IS CLOSED, and not merely forgotten: the relay gives a device TWO client sockets and closes the
+ * third tab (`relay/protocol.ts` `MAX_CLIENT_SOCKETS_PER_DEVICE`), so an abandoned exchange that nobody closed
+ * is this tab spending the other tab's socket. Its handlers are already guarded (`s === ws`), so the close it
+ * may answer with is a no-op.
+ *
+ * THE PENDING RETRY IS CANCELLED, which is what makes ONE rebuild one rebuild: a socket that closed and whose
+ * retry is in flight, and a link that comes up, are two reasons to build and only ever one socket.
+ */
+function replaceSocket() {
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  const old = ws;
+  ws = openSocket();
+  try {
+    if (old) old.close();
+  } catch { /* already closed, or never opened */ }
+  return ws;
+}
+// ============ THE EXCHANGE IS A SUBSCRIBER TO THE LINK COMING UP, AND NOT A STEP IN ANY PATH ============
+//
+// THIS IS THE WHOLE FIX, AND IT IS ONE REGISTRATION (card t20261101-013054-4075). A page has two ways of having a
+// link put under it: a LOAD, which builds this socket, and a RECONNECT - `repairTheLink`, `resumeOnVisible`, a
+// redial, a returning tab - which puts a new connection under the same page and constructs nothing. So a socket
+// that was built by the load and whose connection then went away was riding a link that no longer existed, and
+// NOTHING LOOKED: measured 2026-10-31 as 'transport ready, send parks, status connecting', where a reload was the
+// only way back. The fix is deliberately NOT `replaceSocket()` added inside the repair: the repair is one path,
+// the next path that brings a link up would miss it, and that is exactly the shape of the bug. The link coming up
+// is announced by the platform (`client/platform.relay.js` `onLinkUp`), from the one place that already decides a
+// connection has joined, and this subscription hears every one of them - including the paths that do not exist
+// yet. A caller cannot forget what it does not have to remember.
+//
+// WHAT IT ASKS IS ONE QUESTION, and it is the platform's to answer: is the socket this page holds riding the
+// connection that just came up? If yes, this is the first link-up of a page's life (or one socket already
+// rebuilt), and there is nothing to do - ONE REBUILD PER LINK-UP, asserted in `tests/client_resume_redial_test.ts`
+// and made to go red by dropping the guard. If no, the exchange is rebuilt onto the connection that is up.
+platform.onLinkUp(function () {
+  if (platform.ridingLiveLink(ws)) return;
+  replaceSocket();
+});
 // ============ A PAGE THAT HAS SAID WHY IT HAS NO LINK DOES NOT GO ON CLAIMING IT IS CONNECTING ============
 //
 // `#status` is the one line that says what this page is DOING, and it has always been this socket's to write:
@@ -1807,8 +1858,13 @@ function deleted() {
   status.textContent = "this session was deleted — start a new one from the panel";
 }
 function retry() {
-  setTimeout(() => {
-    ws = openSocket();
+  // ONE RETRY IN FLIGHT: a socket that closes twice before its delay is up is still one rebuild, and a rebuild
+  // that a link-up has already made (`replaceSocket`) cancels this one - the reason there is a timer to hold at
+  // all rather than a bare `setTimeout`.
+  if (retryTimer !== null) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    replaceSocket();
   }, backoff);
   backoff = Math.min(backoff * 2, 15000);
 }
@@ -3385,10 +3441,9 @@ function switchTo(id, push) {
   // 3. THE EXCHANGE -- and `openedBySwitch` is set BEFORE it, because its open handler is what reads it.
   resetConversation();
   openedBySwitch = true;
-  try {
-    ws.close();
-  } catch { /* already closed, or never opened */ }
-  ws = openSocket();
+  // Close this one, open that one - through the one function that replaces an exchange, so a switch cannot leave
+  // an old exchange open and a pending retry cannot build a second socket after it.
+  replaceSocket();
   // 4. THE PARTS OF THE PAGE THAT ARE PER SESSION AND NOT PER EXCHANGE -- exhaustive, and every one of them
   // keyed off `HERE` at load. The chips and the draft are the person's own work in that session, so they are
   // put away and brought back rather than cleared.
