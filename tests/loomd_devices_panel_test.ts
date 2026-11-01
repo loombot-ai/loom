@@ -648,10 +648,9 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   assertEquals(deviceAsks, ["/apis/devices"], "loading /settings/devices asks for the list once");
   assertEquals(
     asked.length,
-    4,
-    "and the three other reads at load are the model's, from the sheet opening, the consent " +
-      "record's, which the sheet's own section asks for, and the notifications state's (card " +
-      "t20261025-042734-8733): " + JSON.stringify(asked),
+    3,
+    "and the two other reads at load are the model's, from the sheet opening, and the consent " +
+      "record's, which the sheet's own section asks for: " + JSON.stringify(asked),
   );
   {
     const bare = fakeDom();
@@ -780,11 +779,12 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   // be argued for. The consent read is the traces section's, which cannot be embedded because it is per WORKDIR
   // and changes without the document changing.
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assertEquals(calls.length, 4, "the sheet's four reads at load: " + JSON.stringify(calls));
+  assertEquals(calls.length, 3, "the sheet's three reads at load: " + JSON.stringify(calls));
   assertEquals(
     calls.map((c) => c.url).sort(),
-    ["/apis/consent", "/apis/devices", "/apis/provider", "/apis/push"],
-    "the model, the devices, the consent record and the notifications state, once each",
+    ["/apis/consent", "/apis/devices", "/apis/provider"],
+    "the model, the devices and the consent record, once each - the notifications state is gone with " +
+      "`/apis/push` and the row that read it",
   );
   assertEquals(d.byId.get("devlist")!.children.length, 1, "and drew what the server holds");
   calls.length = 0;

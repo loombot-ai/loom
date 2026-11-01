@@ -515,16 +515,11 @@ export const LEDGER: Record<string, Judgment> = {
       'own way to say "one value or many", declared per property because that is what each property ' +
       "offers the model; there is no loom-side list under it to derive from.",
   },
-  "duplicate: sign, verify": {
-    verdict: "distinct",
-    why: "TWO KEYS IN TWO LAYERS, AND THE PAIR IS WEBCRYPTO'S VOCABULARY RATHER THAN LOOM'S. " +
-      "loomd/push.ts:241 generates the daemon's Web Push (VAPID) key - ECDSA P-256, the half a browser's " +
-      "push service checks - and relay/lease_issue.ts:47 `newLeaseKey` generates the lease's Ed25519 pair " +
-      'for the account. `["sign", "verify"]` is the KeyUsage `crypto.subtle.generateKey` takes for ' +
-      "either, and neither place may import the other: the daemon has no business holding the account's " +
-      "key, and the account's module is deployed as a Worker that never sees loomd. A shared constant " +
-      "would be a THIRD definition of the word two platform calls already name.",
-  },
+  // "duplicate: sign, verify" WAS HERE, and it is DELETED rather than reworded (2026-10-31): the pair
+  // had two production places, the daemon's Web Push key (`loomd/push.ts`, self-hosted and deleted with
+  // card t20261031-234829-f74e) and relay/lease_issue.ts's Ed25519 pair. With the daemon's key gone, one
+  // place is left and one place cannot drift against itself - so there is no question here to answer, and
+  // a ledger row claiming two would be the stale kind this file exists to fail on.
   "shadow-union: asked | finished | parked": {
     verdict: "distinct",
     why: "THE WIRE'S THREE WORDS, SPELLED ONCE ON EACH SIDE OF A LAYER NOBODY MAY CROSS. " +

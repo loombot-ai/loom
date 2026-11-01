@@ -41,7 +41,6 @@ import {
   saveDraft,
   setDrawer,
   setHere,
-  setNotifySend,
   setPanelTimer,
   setPanelTurn,
   setSessionGo,
@@ -1447,17 +1446,6 @@ function frameText(data) {
   // Only one message is ever in flight (`sending`), so an answer to anything else is not this page's
   // message -- a frame from before a reload, say, or an older message's -- and is ignored rather than
   // clearing a box it knows nothing about.
-  // **THE MACHINE'S ANSWER TO THE SETTINGS ROW** (card t20261025-042734-8733): a subscription
-  // handed over landed, or the sentence saying why not. Correlated by the request's own `id`, the
-  // scheme `sent` uses - one row, one answer, and an answer to nothing is ignored.
-  if (msg.type === "notify-saved") {
-    const cb = typeof msg.id === "string" ? notifyWaiting.get(msg.id) : undefined;
-    if (cb) {
-      notifyWaiting.delete(msg.id);
-      cb(msg);
-    }
-    return;
-  }
 
   if (msg.type === "sent") {
     if (!answersOurSend(msg)) return;
@@ -1970,27 +1958,6 @@ function reportShowing() {
 }
 document.addEventListener("visibilitychange", reportShowing);
 reportShowing();
-
-/* THE SETTINGS ROW'S WAY TO THE MACHINE (card t20261025-042734-8733): the row lives in PANEL_JS and
-   the session socket is THIS page's, so the send is lent at load the way `sessionGo` is - and the
-   answers come back on the same socket, dispatched here where every frame already arrives. A page
-   with no session refuses out loud: the subscription is handed over a session's socket, and sending
-   it into the client socket would be dropped by a server that reads nothing there. */
-var notifySeq = 0;
-var notifyWaiting = new Map();
-setNotifySend(function notifySend(frame, onAnswer) {
-  if (HERE === "new") {
-    if (onAnswer) {
-      onAnswer({
-        error: "open a conversation first: the subscription is handed over a session's socket",
-      });
-    }
-    return;
-  }
-  var rid = "notify-" + (++notifySeq);
-  if (onAnswer) notifyWaiting.set(rid, onAnswer);
-  wsSend(Object.assign({}, frame, { id: rid }));
-});
 
 // Height follows content, so a long message wraps into a growing box instead of scrolling sideways.
 // Reset to auto first: scrollHeight only shrinks if the element is allowed to.

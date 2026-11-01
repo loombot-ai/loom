@@ -491,69 +491,56 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   );
 });
 
-Deno.test("the notifications row: the machine's document carries it, the edge's does not", () => {
-  // THE SECTION IS THE MACHINE'S (like the devices'): the machine mints the signing key, stores the
-  // subscription and pushes, and the acts here are machine-level. The relay client's document
-  // carries none of it - which is the phase's honest shape, the real page's worker being a later
-  // step.
-  assert(MACHINE_SETTINGS_VIEW.includes('id="settingsnotify"'), "the machine sheet has no row");
-  assert(MACHINE_SETTINGS_VIEW.includes('id="notifybox"'), "the machine sheet has no toggle");
-  // A CONTROL WHOSE ANSWER IS NOT IN YET MUST NOT LOOK PRESSABLE (the devices' rule): the toggle
-  // ships disabled in the bytes, and the script enables it with the machine's answer.
-  assert(
-    MACHINE_SETTINGS_VIEW.includes('id="notifybox" disabled'),
-    "the toggle ships pressable with no state behind it",
-  );
-  assert(
-    MACHINE_SETTINGS_VIEW.includes('id="notifysetup"'),
-    "the while-off note block is missing",
-  );
-  // THE PASTE FIELDS ARE GONE (card t20261026-050929-85ce): the machine mints its own key, so there
-  // is nothing for a person to paste - not a private JWK, and not a subscription, which can only
-  // ever be made with the half the machine itself serves.
-  assert(
-    !MACHINE_SETTINGS_VIEW.includes("notifyvapid") &&
-      !MACHINE_SETTINGS_VIEW.includes("notifysubbtn") &&
-      !MACHINE_SETTINGS_VIEW.includes("notifymsg"),
-    "the paste fields are still in the bytes",
-  );
-  assert(
-    !SETTINGS_VIEW.includes("settingsnotify"),
-    "the edge's document carries the machine's notifications row",
-  );
+Deno.test("the settings sheet says NOTHING about notifications, in either document", () => {
+  // **NO SECTION, IN ANY MODE** (the owner, 2026-10-31, restating it: "loomd settings 里不再提供通知
+  // 选项。loombot账户里才有通知选项。"). Not a toggle, not a disabled toggle, and NOT a paragraph
+  // saying where the feature went: the row, the key format, the socket hand-over and the two routes
+  // are deleted with `loomd/push.ts`, and a machine with no account has nothing to switch.
+  //
+  // THE SIGNPOST IS THE ACCOUNT ROW, which is in the panel on every page and is not this sheet's
+  // business: `tests/loomd_account_line_test.ts` owns it, and this test owns the ABSENCE.
+  for (
+    const [what, html] of [
+      ["the machine's document", MACHINE_SETTINGS_VIEW],
+      ["the edge's document", SETTINGS_VIEW],
+    ] as const
+  ) {
+    for (
+      const id of [
+        "settingsnotify",
+        "notifybox",
+        "notifysay",
+        "notifywarn",
+        "notifysetup",
+      ]
+    ) {
+      assert(
+        !html.includes(id),
+        what + " carries a notifications element again (" + id + ")",
+      );
+    }
+    assert(
+      !/<h2>notifications<\/h2>/.test(html),
+      what + " has a notifications heading again",
+    );
+    assert(
+      !/notifications/i.test(html),
+      what + " mentions notifications at all, and this sheet says nothing about them: " +
+        JSON.stringify(html.match(/.{0,60}notifications.{0,60}/i)?.[0]),
+    );
+  }
 });
 
-Deno.test("the notifications row: the honest sentence and the socket frame are in the code", () => {
-  // THE ONE HONEST LINE ABOUT iOS, said when the API is missing (an uninstalled iOS has no
-  // Notifications API at all) - the install instruction is the product's own words for now.
-  assert(PANEL.includes("add this page to the Home Screen first"), "the honest line is gone");
-  // THE PERMISSION PROMPT IS THE FIRST THING THE PRESS DOES (the spike's page paid for this on a
-  // locked phone: iOS ignores a prompt that arrives after an await).
-  const honest = PANEL.indexOf('notifyHonest("add this page');
-  const prompt = PANEL.indexOf("Notification.requestPermission().then");
-  assert(honest !== -1 && prompt !== -1, "the enable flow is missing");
-  // AND THE SUBSCRIPTION HAPPENS INSIDE THE PERMISSION'S ANSWER, not beside it: the prompt is the
-  // first thing the press does, and the subscribe flow runs only once it is granted. (The spike's
-  // page pinned this by source order; this file pins it by CALL SITE, because the flow is a function
-  // of its own here and the bundler's order is not the runtime's.)
-  const granted = PANEL.indexOf("return notifySubscribe();", prompt);
-  assert(granted !== -1, "the subscribe flow does not wait for the permission's answer");
-  // THE SUBSCRIPTION IS HANDED OVER THE SESSION SOCKET (the card's step 2), and the machine answers
-  // on it - the frame names are the wire, so they are pinned here.
-  assert(PANEL.includes('"notify-subscribe"'), "the hand-over does not use the socket");
-  assert(PANEL.includes('"notify-off"'), "off is not the same channel as on");
-  // THE KEY IS THE MACHINE'S OWN, ASKED FOR AT THE PRESS (card t20261026-050929-85ce): the flow
-  // POSTs `/apis/push/key` - the machine mints a pair if it has none and answers the public half -
-  // and the PASTE route is gone with the paste field.
-  assert(PANEL.includes("/apis/push/key"), "the flow never asks the machine for a key");
-  assert(!PANEL.includes("/apis/push/vapid"), "the paste route is still in the code");
-  // THE ASK IS INSIDE THE SUBSCRIBE FLOW, which the permission's answer runs, and it PRECEDES the
-  // subscribe call: a subscription made before the machine served its half is made for a key
-  // nobody has named, and the machine would refuse the page's own subscription.
-  const ask = PANEL.indexOf('"/apis/push/key"');
-  const subscribe = PANEL.indexOf("pushManager.subscribe");
+Deno.test("the notifications row is gone from the SCRIPT, not merely unrendered", () => {
+  // **THE CLIENT HALF WENT WITH IT** (the owner, 2026-10-31): the toggle, the permission prompt, the
+  // subscription handed over a session's socket, the key POST and the mint-the-key-the-first-time
+  // flow all lived in `client/panel.js`. A section with no control in the bytes must not be
+  // switchable by a script that still fetches, so what is pinned here is the ABSENCE: nothing in the
+  // served script names the two deleted routes, a push service or the socket frame.
+  assert(!PANEL.includes("/apis/push"), "the panel still reads the deleted push routes");
+  assert(!PANEL.includes("pushManager"), "the panel still subscribes to a push service");
   assert(
-    ask !== -1 && subscribe !== -1 && ask < subscribe,
-    "the key is not asked before the page subscribes",
+    !PANEL.includes("notify-subscribe") && !PANEL.includes("notify-off"),
+    "the panel still hands a subscription over a session's socket",
   );
 });
