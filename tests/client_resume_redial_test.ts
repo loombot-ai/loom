@@ -90,6 +90,17 @@ interface ResumePage {
   heldStatus(phase: string, why: string | null): { phase: string; why: string | null };
   startRemote(): void;
   onSaid(fn: (what: { ok: boolean }) => void): void;
+  /**
+   * THE LINK COMING UP, AS AN EVENT (card t20261101-013054-4075): every time a connection is joined, for the life
+   * of the page, with the NUMBER of that connection. A hearer that arrives after the link is answered at once.
+   */
+  onLinkUp(fn: (gen: number) => void): void;
+  /** The conversation's socket, over the tunnel — and the connection its exchange went down. */
+  openConversationSocket(path: string): { carriedOn(): number | null; close(): void };
+  /** Is that socket riding the connection that is up now. The one question the page's rebuild turns on. */
+  ridingLiveLink(socket: { carriedOn(): number | null }): boolean;
+  /** Put a link back, now — the repair a send's retry and the resume path both ask for. */
+  relinkNow(): boolean;
 }
 
 interface Dial {
@@ -356,7 +367,16 @@ async function joinedPage(fresh: string) {
   });
   // THE MACHINE IN THE ADDRESS, AND THE LEASE UNDER ITS OWN KEY. A rig that wrote the device into a store
   // would drive a page that no longer exists: the device is in NO store at all now.
-  g.location = { origin: ORIGIN, search: "", pathname: "/d/" + deviceId + "/" };
+  // AND THE TWO FIELDS `openConversationSocket` BUILDS ITS URL FROM (card t20261101-013054-4075): the relay page
+  // reads `location.protocol` and `location.host` for the same reason `platform.js` does, and a rig without them
+  // would make the socket's URL the string "ws://undefined/..." rather than the address the page would build.
+  g.location = {
+    origin: ORIGIN,
+    protocol: "https:",
+    host: "relay.test",
+    search: "",
+    pathname: "/d/" + deviceId + "/",
+  };
   store.setItem(leaseKeyFor(deviceId), lease);
   const page = await import("../client/platform.relay.js?page=" + fresh) as unknown as ResumePage;
   page.startRemote();
@@ -660,7 +680,16 @@ Deno.test(
         g.WebSocket = FakeWebSocket;
         const { jwk } = await newLeaseKey();
         const deviceId = browserDeviceIdOfKey(RIG_DEVICE_KEY) ?? "";
-        g.location = { origin: ORIGIN, search: "", pathname: "/d/" + deviceId + "/" };
+        // AND THE TWO FIELDS `openConversationSocket` BUILDS ITS URL FROM (card t20261101-013054-4075): the relay page
+        // reads `location.protocol` and `location.host` for the same reason `platform.js` does, and a rig without them
+        // would make the socket's URL the string "ws://undefined/..." rather than the address the page would build.
+        g.location = {
+          origin: ORIGIN,
+          protocol: "https:",
+          host: "relay.test",
+          search: "",
+          pathname: "/d/" + deviceId + "/",
+        };
         store.setItem(
           leaseKeyFor(deviceId),
           await signClientLease(jwk, { account: "rig", deviceId, exp: Date.now() + 3_600_000 }),
@@ -887,3 +916,161 @@ Deno.test(
     },
   },
 );
+
+/**
+ * A LINK COMING UP IS AN EVENT, AND EVERY PATH THAT BRINGS ONE UP FIRES IT (card t20261101-013054-4075).
+ *
+ * THE CARD'S ARGUMENT, IN ONE TEST. A page has two ways of being given a link: a LOAD (`startRemote`) and a
+ * RECONNECT - a repair (`relinkNow`), a return (`resumeOnVisible`), a redial - which puts a new connection under
+ * the SAME page. The conversation socket was only ever built by the first of them, so it rode a connection that
+ * could be replaced under it and nothing looked. What makes that unfixable-by-imitation is the SECOND path: a
+ * repair that constructs would have to be written, and the next path that brings a link up would have to
+ * remember to construct as well. So the platform announces the event (`onLinkUp`) from the ONE place that already
+ * decides a connection has joined (`linkUpStep` -> the status handler), and a thing that rides a link subscribes.
+ *
+ * WHAT THIS FILE CAN SAY ABOUT IT, AND WHAT IT CANNOT. The two paths are here, with a REAL relay device under
+ * them: a repair, a return, and the load the page started with - so "every path fires it" is measured on the
+ * paths that exist. The SUBSCRIPTION itself is `client/conversation.js`'s, and it is measured in
+ * `tests/client_conversation_rebuild_test.ts`, where the page's own script runs against the stub platform.
+ * The one thing this test reads about the socket is `carriedOn` - WHICH CONNECTION ITS EXCHANGE WENT DOWN -
+ * because that is the fact the whole rebuild turns on: a socket that went down connection 2 is not riding
+ * connection 3, whatever else is true of it.
+ *
+ * MUTANTS THAT RED THIS TEST:
+ *   - fire the event on every `up` phase instead of on `changed` -> the count becomes 2 per join (a `joined` and
+ *     then a `ready`), and every assertion of "one event per link-up" fails;
+ *   - forget to bump `linkGen` on the transition -> a socket that went down the dead connection still reports
+ *     itself as riding the live one, and `ridingLiveLink` stays true across a repair;
+ *   - fire it BEFORE `announce` -> a socket built before the tunnel existed goes down the new connection inside
+ *     that drain and would be rebuilt for nothing (the one-socket-at-load clause of the page test);
+ *   - answer a late subscriber only from the next event -> the first `ups.length` assertion fails: a page that
+ *     asks after it has joined is told.
+ */
+Deno.test(
+  {
+    name: "client: a link coming up is an event, fired by a load, a repair and a return alike",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      const rig = await joinedPage("link-up-event");
+      try {
+        // A LINK THAT HAS `joined` IS NOT YET `ready`, AND BOTH SAY `up` (see `linkUpStep`): the count below is
+        // only a claim about the EVENT if the connection is past both phases when it is read.
+        await until(() => phase() === "ready", 3000);
+        await quiet();
+        const ups: number[] = [];
+        rig.page.onLinkUp((gen) => ups.push(gen));
+        // THE LOAD'S OWN JOIN, ANSWERED AT ONCE: a subscriber that arrives after the link did is not made to wait
+        // for the next one (the page builds its socket at load, and a load may join first).
+        assertEquals(ups.length, 1, "the load's join was not announced to a late subscriber");
+        const first = ups[0];
+        // AND THE SOCKET BUILT NOW GOES DOWN THAT CONNECTION - which is what makes the first link-up of a page's
+        // life rebuild nothing.
+        const socket = rig.page.openConversationSocket("/a/link-up-event/ws");
+        assertEquals(
+          socket.carriedOn(),
+          first,
+          "a socket built while the link is up did not go down the connection that is up",
+        );
+        assertEquals(rig.page.ridingLiveLink(socket), true, "and it is riding the live connection");
+
+        // PATH ONE: A REPAIR (`relinkNow` - the act a send's retry and the resume path both ask for).
+        const fromRepair = FakeWebSocket.made.length;
+        rig.page.relinkNow();
+        await settleTheJoin(rig.page, fromRepair);
+        await until(() => phase() === "ready", 3000);
+        await quiet();
+        assertEquals(
+          ups.length,
+          2,
+          "the repair brought a link up and did not say so: " + JSON.stringify(ups),
+        );
+        assert(ups[1] > first, "the repaired connection is not a new one: " + JSON.stringify(ups));
+        // THE OLD SOCKET IS NOW RIDING A CONNECTION THAT IS GONE, and it says so - which is the question the
+        // page's subscription asks, and the whole reason it rebuilds.
+        assertEquals(
+          socket.carriedOn(),
+          first,
+          "a socket's record of its connection must not move when the page reconnects",
+        );
+        assertEquals(
+          rig.page.ridingLiveLink(socket),
+          false,
+          "the page thinks a socket on the dead connection is on the live one",
+        );
+        const fresh = rig.page.openConversationSocket("/a/link-up-event/ws");
+        assertEquals(
+          rig.page.ridingLiveLink(fresh),
+          true,
+          "and a socket built now is on the live one",
+        );
+
+        // PATH TWO: A RETURN (`resumeOnVisible` - a tab that comes back to a person's screen). The close is the
+        // relay's own, delivered while the page is hidden, which is what a short switch actually contains.
+        rig.doc.visibilityState = "hidden";
+        rig.doc.fire();
+        FakeWebSocket.made[FakeWebSocket.made.length - 1].serverClose(
+          DEVICE_GONE_CLOSE.code,
+          DEVICE_GONE_CLOSE.reason,
+        );
+        await until(() => phase() === "waiting", 2000);
+        const fromReturn = FakeWebSocket.made.length;
+        const step = rig.page.resumeOnVisible();
+        assertEquals(step.act, "redial", "a link the relay closed is dead, whatever a close said");
+        await settleTheJoin(rig.page, fromReturn);
+        await until(() => phase() === "ready", 3000);
+        await quiet();
+        assertEquals(
+          ups.length,
+          3,
+          "the return brought a link up and did not say so: " + JSON.stringify(ups),
+        );
+        assert(ups[2] > ups[1], "the returned connection is not a new one: " + JSON.stringify(ups));
+        assertEquals(
+          rig.page.ridingLiveLink(fresh),
+          false,
+          "the socket built for the repaired connection is not riding the returned one",
+        );
+      } finally {
+        rig.putBack();
+      }
+    },
+  },
+);
+
+/**
+ * BRING A DIAL UP TO A JOIN, ON THE PAGE'S OWN ANNOUNCEMENT.
+ *
+ * The device has to be attached to the new socket, and `onceOk` (this file's) is the page saying the join is
+ * done. They are driven together because a dial can make more than one socket: `FakeWebSocket.made` is a STATIC
+ * shared by every page instance this file has loaded, so "the last socket" is not necessarily this page's (the
+ * note in the press test above says what that cost once). Every socket made since `from` is attached, and the
+ * page's own ok is what ends the wait - bounded, so a page that never joins fails as one red line.
+ */
+/**
+ * THE STATUS STREAM IS QUIET, as far as this rig can say: the peer's own phase record (`__peer`) can move to
+ * `ready` a moment BEFORE the status callback that carries it, so a count of announcements read the instant
+ * `phase()` says ready can miss one. 100ms is not a measurement of anything: it is longer than the one message
+ * between a join and a ready on this rig, and every claim still has a bounded wait behind it (`until`, `onceOk`).
+ */
+async function quiet(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 100));
+}
+
+async function settleTheJoin(page: ResumePage, from: number): Promise<void> {
+  const awake = new Set<FakeWebSocket>();
+  let said = false;
+  const ok = onceOk(page).then(() => {
+    said = true;
+  });
+  const end = Date.now() + 6000;
+  while (!said && Date.now() < end) {
+    for (const sock of FakeWebSocket.made.slice(from)) {
+      if (sock.readyState !== FakeWebSocket.OPEN || awake.has(sock)) continue;
+      awake.add(sock);
+      attachDevice(sock);
+    }
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  await ok;
+}

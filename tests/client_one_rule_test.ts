@@ -74,13 +74,17 @@ Deno.test("client: nothing reaches around the predicate, and the deleted name ha
   //                         reconnect the paragraph above `armRenewal` exists not to be.
   //   linkIsDead            the status line's answer: `linkDead({up: upNow(client), dialing: ...})`
   //   resumeOnVisible       a page back from a hidden tab, before it probes: `resumeStep(upNow(client))`
+  //   onLinkUp              a hearer arriving AFTER the link did is answered at once rather than at the next
+  //                         connection - "is there a link NOW" is the same one predicate (2026-11-01, card
+  //                         t20261101-013054-4075, where a page builds its socket at load and may join first)
   // A CALLER THAT STOPS ASKING IS A RED TOO, and the number has moved for a reason every time: it was six
   // until card t20261029-022715-5649 deleted the two that asked it about a dial the page had decided had
   // failed (the refused-dial budget and the expired handshake clock), four after 7e7aba8's one clock, five
-  // when the `joined` flush had to re-check (3616551). No move was a number nudged to make a run green.
+  // when the `joined` flush had to re-check (3616551), and seven with the link-up event (2026-11-01). No move was a
+  // number nudged to make a run green.
   assertEquals(
     (text.match(/upNow\(/g) ?? []).length,
-    6,
+    7,
     "upNow is asked from the wrong number of places: " + (text.match(/upNow\(/g) ?? []).join(","),
   );
 });

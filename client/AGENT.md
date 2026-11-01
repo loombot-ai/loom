@@ -26,18 +26,23 @@ paths). Nothing in `panel.js` asks which build it got, and that is the design (`
 `platform.relay.js` IS THE ONLY FILE IN THE TREE THAT MAY REACH `relay/` (`tools/page_build.ts:212`), and
 `client/platform.js` must reach none of it: the seam is an entry substitution rather than a `define`
 because MEASURED 2026-10-14, with the branch cut by a define, the transport and `@noble` still landed in
-the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **16** names
-(`account`, `assetUrl`, `doorUrl`, `machineFetch`, `machineName`, `onSaid`,
-`openConversationSocket`, `renew`, `renewing`, `send`, `sessionAddress`, `startRemote`, `whenCarried`,
-`linkIsDead`, `probeLink`, `relinkNow`) - counted 2026-10-29; the "two things plus four" in the older prose
-is a 2026-10-17 count and it has grown four times since. **THE SEVENTEENTH WAS `capabilities`, AND IT IS
+the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **18** names
+(`account`, `assetUrl`, `doorUrl`, `machineFetch`, `machineName`, `onSaid`, `onLinkUp`,
+`openConversationSocket`, `ridingLiveLink`, `renew`, `renewing`, `send`, `sessionAddress`, `startRemote`,
+`whenCarried`, `linkIsDead`, `probeLink`, `relinkNow`) - counted 2026-11-01; the "two things plus four" in the
+older prose is a 2026-10-17 count and it has grown five times since. **THE SEVENTEENTH WAS `capabilities`, AND IT IS
 DELETED** (2026-10-29, census `docs/dev-vs-release-2026-10-29.md` F4): both platform files exported it, no
 file in `client/` imported it, and all it carried was the `LOOM_CAPS_ACCOUNT` / `LOOM_CAPS_PAIRING` pair -
 one flag whose only reader was that export, one read nowhere at all - so the flags went with it.
 `LOOM_CAPS_DEVICES` stays, because `client/panel.js:3678` gates the device list on it. **WHY `onSaid` IS IN
 THE SHARED SET**: a refusal must
 be drawn on a page that has been working for hours, `whenCarried` is a one-shot spent on the first answer, and
-a name only ONE build has is a name the panel cannot import.
+a name only ONE build has is a name the panel cannot import. **WHY `onLinkUp` / `ridingLiveLink` ARE IN THE
+SHARED SET** (2026-11-01, card t20261101-013054-4075): `conversation.js` subscribes to "a link came up" and asks
+whether the socket it holds is riding that connection, so the rebuild happens on EVERY path that brings a link
+up instead of as a step inside the repair path - a step is what the next path forgets, a subscription is not. On
+the machine's own page the socket IS the link, so `onLinkUp` never calls back and `ridingLiveLink` answers true:
+the two names exist because the page is one file built twice, not because that home has work to do.
 
 **A NAME THE PAGE ASKS THE PLATFORM FOR MUST BE EXPORTED BY BOTH HOMES, AND NOTHING IN THE UNIT SUITE SEES
 IT GO MISSING.** Measured while writing cards t20261028-042133-a642 / t20261028-032448-c1de: `probeLink` was
@@ -46,7 +51,8 @@ written as a PRIVATE function in `platform.relay.js` while `client/conversation.
 person is waiting for a message. Neither `deno lint` nor the fake-DOM rig can see it (the rig's page runs
 against a stub that HAS the name). Two things catch it, and both are cheap: `deno run -A tools/client_build.ts`
 warns `Import "x" will always be undefined` for the RELAY build, and `tests/client_send_retry_test.ts` asserts
-the three names above exist as exports in both files. Run the build after touching either platform file.
+the names in its own `SEAM` list exist as exports in both files - five of them since 2026-11-01. Run the build
+after touching either platform file.
 
 ## A relay status is a MOMENT; only a press may navigate (2026-10-25, card t20261025-022128-934f)
 

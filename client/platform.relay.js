@@ -335,6 +335,18 @@ let linkProbe = null;
 const waiting = [];
 // AND THE ONES THAT HEAR EVERY ANSWER, which is a different job from the ones above: see `onSaid` below.
 const hearing = [];
+// ============ AND THE ONES THAT HEAR THE LINK COME UP (card t20261101-013054-4075) ============
+//
+// A THIRD CHANNEL, AND THE THREE ANSWER THREE DIFFERENT QUESTIONS. `waiting` is what the page owes a caller that
+// arrived BEFORE the link did, and it is spent on the first answer (`whenCarried`). `hearing` is every answer the
+// page ever makes (`onSaid`). This one is every time a link COMES UP, for the whole life of the page - which is
+// the question an object built ON a link has to keep asking, because the link under it can be replaced and the
+// object cannot tell.
+const upHeard = [];
+// HOW MANY TIMES A LINK HAS COME UP ON THIS PAGE - ONE NUMBER PER CONNECTION, and deliberately not the client's
+// identity: `relay/peer.ts` reconnects INSIDE one client, so two joins can share a client object while the
+// WebSocket under both of them is a different one. A thing riding a connection needs the connection's number.
+let linkGen = 0;
 
 /**
  * ONE REQUEST, DOWN THE TUNNEL. `client.call` takes an HTTP shape and the relay hands it to the loomd on the
@@ -2535,6 +2547,11 @@ export function startRemote() {
         const linkStep = linkUpStep(linkUp, status);
         linkUp = linkStep.up;
         if (linkStep.up) {
+          // A CONNECTION THAT COMES UP IS A NEW ONE, SO IT GETS A NEW NUMBER BEFORE THE PAGE IS TOLD ANYTHING
+          // (card t20261101-013054-4075). `announce` below drains the queue of callers waiting for a link, and
+          // each of those records the number it went down on - which is only right if this connection's number
+          // is already its own by then.
+          if (linkStep.changed) linkGen += 1;
           // AND A PAGE THAT IS CONNECTED AGAIN IS NOT STILL SAYING WHY IT WAS NOT (card t20261029-022715-5649).
           // `clear` is the one thing the panel needs to know that the OK is not merely "a join": this page HAD
           // said a sentence, and a sentence about the relay's answer is a statement about NOW. Without it, the
@@ -2548,6 +2565,10 @@ export function startRemote() {
           if (linkStep.changed || wasSaid) {
             announce(wasSaid ? { ok: true, clear: true } : { ok: true });
           }
+          // AND THE LINK HAS COME UP, WHICH IS AN EVENT OF ITS OWN (see `onLinkUp` above). It is fired AFTER the
+          // announce and not before: the queue `announce` drains is where a socket built before the tunnel
+          // existed is parked, so by now that socket has gone down THIS connection and reads as riding it.
+          if (linkStep.changed) linkCameUp();
         } else if (leavingFor(status) !== null) {
           // ============ THE CREDENTIAL WAS ACCEPTED AND THERE IS NO ANSWER BEHIND IT (Xiaohu's third case) ============
           //
@@ -2839,6 +2860,50 @@ export function whenCarried(fn) {
 export function onSaid(fn) {
   hearing.push(fn);
 }
+
+/**
+ * ============ THE LINK COMING UP IS AN EVENT, AND THIS IS HOW SOMETHING RIDING IT FINDS OUT ============
+ * (card t20261101-013054-4075)
+ *
+ * THE BUG THIS EXISTS TO MAKE IMPOSSIBLE. A page has two ways of having a link put under it: a LOAD, which runs
+ * `startRemote` and builds everything fresh, and a RECONNECT - a repair (`repairTheLink`), a return
+ * (`resumeOnVisible`), a redial - which puts a NEW connection under the SAME page. Everything built in the load
+ * path is therefore built exactly once, and every object that was built there is riding a connection that may no
+ * longer exist: measured 2026-10-31 as 'transport ready, send parks, status connecting', where only a reload
+ * brought the conversation back. THE TEMPTING FIX IS TO ADD A CONSTRUCTION TO THE REPAIR - and that is the bug
+ * again, one path later: the repair would construct, and the NEXT path that brings a link up would not. So the
+ * act is not in any path. The link coming up is announced here, once, from the one place that already decides a
+ * connection has joined (`linkUpStep` -> the status handler in `startRemote`), and a thing that rides a link
+ * SUBSCRIBES (`onLinkUp`) and rebuilds itself. A subscription cannot be forgotten by a caller that has not
+ * been written yet.
+ *
+ * WHAT A HEARER IS TOLD IS THE CONNECTION'S NUMBER (`linkGen`), not the client and not the status: the question a
+ * rider has to answer is 'is the connection that just came up the one I am on', and only a per-connection number
+ * answers it. `relay/peer.ts` reconnects inside ONE client object, so comparing clients would call two
+ * different connections the same one.
+ *
+ * FIRED AFTER `announce`, AND THE ORDER IS LOAD-BEARING: `announce` drains `waiting`, which is where a caller's
+ * request that arrived before the link is parked. A socket that was built before the tunnel existed therefore
+ * goes down THIS connection inside that drain, and by the time its hearers are told it is already riding this
+ * one - so the first link-up of a page's life rebuilds nothing, which is what keeps a load at ONE socket.
+ *
+ * `client/platform.js` HAS NO COUNTERPART AND NEEDS NONE: on the machine's own page the conversation socket IS
+ * the link, so a link that comes up is the socket's own open and a link that dies is its own close - the two
+ * events the page already handles (`onOpen`/`onClose` in `client/conversation.js`).
+ */
+export function onLinkUp(fn) {
+  upHeard.push(fn);
+  // A HEARER THAT ARRIVES AFTER THE LINK DID IS ANSWERED AT ONCE, for the reason `whenCarried` answers at once:
+  // the alternative is a subscriber whose first event depends on a connection it was not there for. It is also
+  // harmless by construction - the thing subscribing has just been built on that connection, so it asks
+  // `ridingLiveLink` and keeps what it holds.
+  if (upNow(client)) telling(fn, linkGen);
+}
+
+/** THE ONE PLACE A CONNECTION IS ANNOUNCED (see `onLinkUp` above). Called from the status handler, on `changed`. */
+function linkCameUp() {
+  for (const fn of upHeard.slice()) telling(fn, linkGen);
+}
 /**
  * WHICH MACHINE THIS IS, ASKED THROUGH THE TUNNEL. This document is built ONCE for every machine, so the
  * machine's name is the one thing only a request can add - and `/apis/instance` is the route that answers
@@ -2895,31 +2960,43 @@ export function machineName() {
  * and the conversation asks for its socket as it loads. `whenCarried` is this platform's word for "the
  * machine is reachable now" (the same word `machineName` uses); a link that came up REFUSED is answered as
  * a socket that never opened rather than one that hangs.
+ *
+ * ============ AND EACH SOCKET IS BUILT FOR THE CONNECTION IT GOES DOWN (card t20261101-013054-4075) ============
+ *
+ * THIS WAS ONE CLASS, BUILT LAZILY AND NEVER REBUILT (`if (carriedSocket === null) ...`), which is the
+ * conversation's half of the defect `onLinkUp` above is about: a page load built it, and a repair or a return -
+ * which put a new connection under the same page - did not. So the four things below are per SOCKET now, and the
+ * one of them that matters is `request`: it records the NUMBER OF THE CONNECTION the exchange actually went down
+ * (`rode`), at the moment it goes down, and the socket hands that back as `carriedOn`. That is the whole
+ * mechanism by which `client/conversation.js` can ask `ridingLiveLink` and know whether to rebuild: a socket
+ * whose exchange went down connection 3 is not riding connection 4, whatever the objects around it say.
+ *
+ * NOTHING IS RECORDED AT CONSTRUCTION, AND THAT IS DELIBERATE: every page builds its first socket while there is
+ * no link at all, so the only moment that has an answer is the one inside `whenCarried` below.
  */
-let carriedSocket = null;
-
 export function openConversationSocket(path) {
-  if (carriedSocket === null) {
-    carriedSocket = tunnelWebSocket({
-      request: (req) =>
-        new Promise(function (resolve, reject) {
-          whenCarried(function (what) {
-            if (client === null || what === null || what.ok !== true) {
-              reject(new Error(String((what && what.why) || "the link to that machine is not up")));
-              return;
-            }
-            client.request(req).then(resolve, reject);
-          });
-        }),
-      cookie: function () {
-        return "";
-      },
-      origin: location.origin,
-      random: function (length) {
-        return crypto.getRandomValues(new Uint8Array(length));
-      },
-    });
-  }
+  // THE CONNECTION THIS ONE SOCKET'S EXCHANGE GOES DOWN, or null while it has not gone anywhere.
+  const rode = { gen: null };
+  const Carried = tunnelWebSocket({
+    request: (req) =>
+      new Promise(function (resolve, reject) {
+        whenCarried(function (what) {
+          if (client === null || what === null || what.ok !== true) {
+            reject(new Error(String((what && what.why) || "the link to that machine is not up")));
+            return;
+          }
+          rode.gen = linkGen;
+          client.request(req).then(resolve, reject);
+        });
+      }),
+    cookie: function () {
+      return "";
+    },
+    origin: location.origin,
+    random: function (length) {
+      return crypto.getRandomValues(new Uint8Array(length));
+    },
+  });
   // THE URL IS ABSOLUTE AND IT CARRIES THE PAGE OWN NAME, because relay/peer_ws.ts is a WebSocket
   // CLIENT: it parses with new URL and refuses any scheme that is not ws:/wss:. Only the PATH of it
   // crosses - the tunnel carries a request to LOOMD, so the host here names the relay for the URL
@@ -2928,7 +3005,28 @@ export function openConversationSocket(path) {
   const scheme = location.protocol === "https:" ? "wss://" : "ws://";
   // THE MAPPING IS `machinePath`'S, and it is the ONE place that knows which paths belong to the machine
   // (2026-10-18): this function used to re-derive it a second time, from a regex over `location.pathname`.
-  return new carriedSocket(scheme + location.host + machinePath(path));
+  const socket = new Carried(scheme + location.host + machinePath(path));
+  // ASKED, NOT COPIED: the answer is not known until the exchange goes down, which is after this returns.
+  socket.carriedOn = function () {
+    return rode.gen;
+  };
+  return socket;
+}
+
+/**
+ * IS THIS SOCKET RIDING THE CONNECTION THAT IS UP NOW - the one question `client/conversation.js` asks its
+ * subscription (`onLinkUp` above), and the reason it is asked HERE rather than there: which connection a socket
+ * went down is this file's own record (`openConversationSocket`), and the number of the connection that is up now
+ * is this file's own counter (`linkGen`). TRUE IS THE ANSWER FOR A SOCKET THAT HAS JUST BEEN BUILT ON THIS
+ * CONNECTION, which is what makes the first link-up of a page's life rebuild nothing - one page load, one socket.
+ *
+ * IT ASKS NOTHING ABOUT `upNow`, and could not: the announcement fires at `joined`, one message before the link
+ * is handshaken, so a predicate that also required `ready` would answer 'not riding' about the socket it had
+ * just been built for.
+ */
+export function ridingLiveLink(socket) {
+  return socket !== null && socket !== undefined && typeof socket.carriedOn === "function" &&
+    socket.carriedOn() === linkGen;
 }
 
 /**

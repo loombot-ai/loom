@@ -17,6 +17,10 @@
 //            one the page must survive anyway: a composer waiting on a callback that never comes is the one
 //            thing `client/conversation.js` never does (card t20261028-235452-8112)
 //   redials  how many times the page asked for a fresh dial, counted here because that is the act under test
+//   riding   whether the socket the page holds is riding the connection that is up now: what `ridingLiveLink`
+//            answers, and the one thing a rebuild turns on (card t20261101-013054-4075)
+//   upHeard  every hearer the page registered with `onLinkUp`, in order - a test fires one by calling it, which
+//            is how "the link came up" is made to happen without a relay underneath
 //
 // IT IS A STUB AND SAYS SO: `linkIsDead(gone)` answers from ONE switch and deliberately ignores the caller's
 // evidence, because the real predicate - the thing this stub stands in for - is driven directly, fact by
@@ -55,4 +59,23 @@ export function probeLink(then) {
 export function relinkNow() {
   const link = held();
   link.redials = (link.redials || 0) + 1;
+}
+
+/**
+ * THE LINK COMING UP, AND WHETHER WHAT THE PAGE HOLDS IS ON IT (card t20261101-013054-4075).
+ *
+ * `onLinkUp` COLLECTS rather than calls, because on this rig nothing brings a link up: a test does, by firing
+ * the hearer it finds here - and the COUNT of hearers is itself an assertion ("the page subscribes once, at
+ * load"). `ridingLiveLink` is the same one-switch shape `linkIsDead` above uses, and for the same reason: the
+ * fact it stands in for - which connection a socket went down - is the real platform's, and it is driven fact by
+ * fact in `tests/client_resume_redial_test.ts` against `client/platform.relay.js`'s own `linkGen`.
+ */
+export function onLinkUp(fn) {
+  const link = held();
+  link.upHeard = (link.upHeard || []).concat([fn]);
+}
+
+/** ONE ANSWER TO "IS THE SOCKET I HOLD ON THE CONNECTION THAT CAME UP", as the page's own platform gives it. */
+export function ridingLiveLink(_socket) {
+  return held().riding === true;
 }
