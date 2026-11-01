@@ -622,7 +622,7 @@ try {
   say("D1 the sheet's sections: " + JSON.stringify(sheet390.sections));
   check(
     sheet390.sections.map((s) => s.id).join(",") ===
-      "settingsmodels,settingsconsent,settingsdaemon,settingsdevices,settingsnotify",
+      "settingsmodels,settingsconsent,settingsdaemon,settingsdevices",
     "the sheet's other sections are the five it had, in the same order",
   );
   check(!sheet390.accountInSheet, "the door is NOT in the sheet: one place only");

@@ -214,12 +214,12 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     );
     // **AND THERE IS NO SECRET FIELD ON THE SHEET AT ALL: the count is 0, and it is the count + 1 because
     // `split` answers one more than the occurrences.** The notifications key was the last one - a private JWK
-    // pasted once, write-only (card t20261025-042734-8733) - and card t20261026-050929-85ce took that box
-    // away when the machine started minting the keypair itself on the first toggle
-    // (`shared/settings_view.ts` NOTIFICATIONS_SECTION: "nothing to paste, nothing to configure"). The
-    // provider half's reason is unchanged: the key is a NAME, and the value lives in the environment of this
-    // process. ZERO IS THE ASSERTION, so a write-only box cannot come back without this line and the
-    // sentence that says what it writes.
+    // pasted once, write-only (card t20261025-042734-8733) - and it is gone twice over: card
+    // t20261026-050929-85ce took the box away when the machine started minting the keypair itself, and the
+    // owner's decision of 2026-10-31 took the key and the whole section with it (`NOTIFICATIONS_SECTION`
+    // is deleted: the sheet says nothing about notifications). The provider half's reason is unchanged: the key is a
+    // NAME, and the value lives in the environment of this process. ZERO IS THE ASSERTION, so a write-only
+    // box cannot come back without this line and the sentence that says what it writes.
     assertEquals(
       settings.body.split('type="password"').length - 1,
       0,
@@ -1033,8 +1033,8 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   );
   assertEquals(atHere.hops, [], "a settings address does not send itself to itself");
   await until(
-    "the four reads to land",
-    () => confirms.length === 4,
+    "the three reads to land",
+    () => confirms.length === 3,
     () => JSON.stringify(confirms),
     {
       timeoutMs: 5000,
@@ -1042,11 +1042,12 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   );
   assertEquals(
     [...confirms].sort(),
-    ["/apis/consent", "/apis/devices", "/apis/provider", "/apis/push"],
-    "FOUR READS AND NO MORE: the model, confirmed against the machine; the device list; the traces " +
-      "consent, which is per workdir and so cannot be embedded; and the notifications state (card " +
-      "t20261025-042734-8733). All four are in this document now and each is read once, when the sheet is " +
-      "asked for. Nothing polls, and no read repeats.",
+    ["/apis/consent", "/apis/devices", "/apis/provider"],
+    "THREE READS AND NO MORE: the model, confirmed against the machine; the device list; and the traces " +
+      "consent, which is per workdir and so cannot be embedded. All three are in this document now and " +
+      "each is read once, when the sheet is asked for. Nothing polls, and no read repeats. (The fourth " +
+      "was the notifications state, and it went with the row and `/apis/push` itself - the owner, " +
+      "2026-10-31: a machine with no account has nothing to switch on.)",
   );
 
   // AND A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE EITHER: no navigation, no confirm, and the list

@@ -101,19 +101,17 @@ import { etagOf } from "./registered.ts";
 import { pastedInput, saveUpload, tooBig, uploadCap, uploadPath } from "./uploads.ts";
 import { sniffImage } from "../loom/repl/sendable.ts";
 // THE NOTIFICATIONS (card t20261025-042734-8733): the pure decision layer (`notify.ts` - the three
-// transitions that wake a person, the grace, the dedupe, the quiet rule, the format), the machine's own
-// push (`push.ts` - the workdir's config, the subscription check, the encrypted send and the prune),
-// and the two routes the settings row reads (`push_api.ts`). Mounted HERE because this file has the
-// tick, the session sockets and the guard: the machine decides every 250ms, a page hands over a
-// subscription on the socket it already holds, and the sheet's row reads its state over /apis.
-import { type Decision, formatNotification, NotifyDecider } from "./notify.ts";
+// states, the grace, the dedupe, the one trigger) and the ONE road a notification takes off this
+// machine - the account's (`notify_account.ts`). Mounted HERE because this file owns the tick: the
+// machine decides every 250ms, and tells the account what it decided.
+//
+// **THE SELF-HOSTED HALF IS GONE** (the owner, 2026-10-31: "没有账户、没有loombot的那种机器不需要推。推
+// 送通知只有loombot user才有。"): `push.ts` minted this machine a VAPID key of its own, `push_api.ts`
+// served the settings row the two routes that read and minted it, `push_spike.ts` was the experiment
+// that key was proved on, and a machine with no account has no subscription and nobody to reach. So
+// NOTHING HERE SIGNS ANYTHING: the account holds the key, and this file only says what happened.
+import { type Decision, NotifyDecider } from "./notify.ts";
 import { sendHostedNotice } from "./notify_account.ts";
-import { PushStore, pushTo } from "./push.ts";
-import { PUSH_KEY_PATH, PUSH_PATH, pushApi } from "./push_api.ts";
-// THE SPIKE (card t20261027-035613-3b36): one page and one worker that answer whether a service
-// worker can see the page a person is looking at. Above the guard, on its own token - see the mount
-// below. DELETE WITH THE MODULE.
-import { isSpikePath, SPIKE_PAGE_PATH, spikeRoute, SpikeStore } from "./push_spike.ts";
 
 /** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
 
@@ -417,9 +415,10 @@ export interface RelayBox {
    * the service worker from `notify.ts`'s own table and the device is stamped by the relay.
    *
    * OPTIONAL, because a server with no relay is an ordinary server: the tick asks with `?.` and a box that
-   * cannot notify is a box whose machine falls back to its own key (`PushStore`) or to nothing. Nothing about a
-   * notification is decided here - the decision already happened in `notify.ts`, and this is the last step of
-   * carrying it, not a second opinion about whether to.
+   * cannot notify sends nothing. NOTHING ON THE TICK'S OWN ROAD DEPENDS ON THIS any more - a notification
+   * goes to the ACCOUNT (`notify_account.ts`), which owns the key and the subscriptions - and the field is
+   * kept because the link's own half is still wired to it (`serve.ts`): this is the last step of carrying a
+   * decision that already happened in `notify.ts`, not a second opinion about whether to.
    */
   readonly notify?: (ask: Decision) => boolean;
   /**
@@ -1006,22 +1005,7 @@ export function serveRegistry(
    * string: a removal cannot be described by a row, so the comparison has to be able to say "and this one
    * is not there any more" (`gone` below).
    */
-  /**
-   * THE MACHINE'S PUSH CONFIG, read once and kept in step (the DeviceRepo order: the file first,
-   * memory on success). Every mutation comes from a person - a subscription handed over a socket, a
-   * key pasted into the sheet, a service that said a subscription is gone - and the tick only reads.
-   * A config that will not parse is a REFUSAL at the moment it is read rather than a silent off.
-   */
-  const pushStore = PushStore.load(opts.scope);
-  /**
-   * THE SPIKE'S OWN STATE (card t20261027-035613-3b36), beside the product's push config rather than
-   * inside it: a subscription kept in `push.json` would make this machine's real turn notifications
-   * arrive in the spike's worker, and the answer would be polluted by pushes nobody pressed for. The
-   * load mints nothing - the token appears the first time a spike route is asked for one - and an
-   * unreadable file is one line rather than a refusal to boot, because a scratch file must not be
-   * able to stop the daemon it is mounted in.
-   */
-  const spikeStore = SpikeStore.load(opts.scope);
+
   /**
    * THE EPISODES OF THE DECISION LAYER, one for the process: the tick feeds it observations, it
    * answers with the notifications that are due. All of the rules live in `notify.ts`; this closure
@@ -1097,39 +1081,10 @@ export function serveRegistry(
       if (!registry.sessions.has(id)) notifyDecider.forget(id);
     }
     for (const d of due) {
-      // THE HOSTED PATH, ALWAYS ON WHEN THERE IS AN ACCOUNT: the person's browsers belong to their account
-      // (one install, every machine), so this is the half that reaches them at all.
+      // THE ONE ROAD, AND IT IS THE ACCOUNT'S: the person's browsers belong to their account (one install,
+      // every machine), and this machine holds no key to sign with and no subscription to send to - the
+      // self-hosted half is deleted (see the import block).
       notifyHosted(d);
-      // AND THE SELF-HOSTED PATH IS UNTOUCHED, for the machine that holds its own key and the subscription a
-      // page handed it over a session's socket. `enabled` is exactly "there is a key", so the `!` is the
-      // branch's own guard - and a machine with neither key nor account simply sends nothing, which is what
-      // the old early return said in one line and this `continue` says per decision.
-      if (!pushStore.enabled) continue;
-      const vapid = pushStore.config.vapid!;
-      // THE FORMAT IS THE PRIVACY LINE, applied where the text is built: a machine name, a session
-      // name and a state. Nothing read out of a transcript reaches the payload, ever.
-      const name = registry.row(d.session)?.title ?? d.session;
-      const payload = formatNotification(Deno.hostname(), name, d.state);
-      for (const sub of [...pushStore.subscriptions]) {
-        pushTo(sub, payload, vapid)
-          .then((answer) => {
-            if (answer.pruned) {
-              pushStore.prune(sub.endpoint);
-              console.error(
-                "[loomd] notify: pruned " + sub.endpoint + " (the service answered " +
-                  answer.status + ")",
-              );
-            } else if (!answer.ok) {
-              console.error("[loomd] notify: " + sub.endpoint + " answered " + answer.status);
-            }
-          })
-          .catch((e) =>
-            console.error(
-              "[loomd] notify: could not reach " + sub.endpoint + ": " +
-                (e instanceof Error ? e.message : String(e)),
-            )
-          );
-      }
     }
   };
 
@@ -1887,28 +1842,6 @@ export function serveRegistry(
     // dialled is the name READ here, and `serve.ts` declares it out of `relay.url`.
     if (misnamed) return misnamed;
 
-    // **THE PUSH SPIKE IS A ROUTE ABOVE THE GUARD** (card t20261027-035613-3b36), and the credential
-    // it takes is the token in its address, not a session - the shape the `?player` branch below and
-    // the client socket share: its own branch, its own credential, compared where the branch is.
-    //
-    // WHY IT CANNOT BE BEHIND THE GUARD, measured rather than assumed: the phone that has to press
-    // this page's buttons reaches loomd on a name no browser of his has ever paired with (the tailnet
-    // host `--public-host` declares; its pages are normally the RELAY'S origin, where loomd's routes
-    // arrive down a tunnel instead), so the door would ask for a six-digit code typed on a phone
-    // before a spike whose whole cost is meant to be two presses. What the token buys is exactly what
-    // the page does - subscribe ONE device and push to that device - and the host check above still
-    // runs first, so a rebinding page cannot reach it.
-    //
-    // DELETE THIS BLOCK WITH `push_spike.ts` when the card closes.
-    if (isSpikePath(path)) {
-      const answered = await spikeRoute(req, url, {
-        store: spikeStore,
-        pushStore,
-        say: (line) => console.error("[loomd] " + line),
-      });
-      if (answered) return compressResponse(req, answered);
-    }
-
     // **THE PLAYER SOCKET IS THE SECOND ROUTE ABOVE THE GUARD**, because the credential it presents is
     // not a session. An app owner is an AGENT: it has no browser and no cookie jar, and the
     // only thing it could have presented through the guard below is the loomd token — a credential for
@@ -2184,20 +2117,6 @@ export function serveRegistry(
     // loomd was started in. Nothing about the route changes on that path; what changes is who is asking.
     if (path === "/apis/consent") {
       const answered = await consentApi(req, opts.scope);
-      if (answered) return compressResponse(req, answered);
-    }
-
-    // **THE NOTIFICATIONS: what this machine would push, and the key it signs with** (card
-    // t20261025-042734-8733, the key auto-generated by t20261026-050929-85ce). `GET` is the state
-    // the settings row mirrors - `on`, and the public half a page subscribes with. `POST /key` has
-    // the machine MINT the keypair if it has none - the first Notifications toggle calls it on its
-    // way to subscribing - and never regenerates an existing one; nothing is pasted, and no private
-    // half travels. THE SUBSCRIPTION IS NOT HERE - the card hands that over the session socket
-    // (`notify-subscribe` below), where the page already holds an authenticated channel. Behind the
-    // guard with the devices' routes, for the same reason: minting the key this machine signs with
-    // is not an act for a caller with no session.
-    if (path === PUSH_PATH || path === PUSH_KEY_PATH) {
-      const answered = await pushApi(req, pushStore);
       if (answered) return compressResponse(req, answered);
     }
 
@@ -3077,30 +2996,6 @@ export function serveRegistry(
           } else if (msg.type === "interrupt") {
             session.interrupt();
             push();
-          } else if (msg.type === "notify-subscribe") {
-            // **THE SUBSCRIPTION IS HANDED OVER THE SESSION SOCKET** (the card's step 2), and the
-            // machine stores it in its own config and pushes DIRECTLY - no relay, no account service
-            // in the path. The answer is correlated by the request's own `id`, the scheme `sent`
-            // uses, because the row needs to know it landed (or why not) without a second fetch.
-            const rid = typeof msg.id === "string" ? msg.id : undefined;
-            try {
-              pushStore.addSubscription(msg.subscription, Date.now());
-              socket.send(JSON.stringify({ type: "notify-saved", ...(rid ? { id: rid } : {}) }));
-            } catch (e) {
-              // A REFUSAL IS A SENTENCE: the key is missing, or the subscription was made for a
-              // different key. The row shows it; nothing is stored half-done.
-              socket.send(JSON.stringify({
-                type: "notify-saved",
-                ...(rid ? { id: rid } : {}),
-                error: e instanceof Error ? e.message : String(e),
-              }));
-            }
-          } else if (msg.type === "notify-off") {
-            // **OFF IS THE SAME CHANNEL AS ON**: the subscriptions are dropped from the config, the
-            // key stays (it is this machine's identity as a pusher, not a switch).
-            pushStore.clear();
-            const rid = typeof msg.id === "string" ? msg.id : undefined;
-            socket.send(JSON.stringify({ type: "notify-saved", ...(rid ? { id: rid } : {}) }));
           }
         } catch { /* a malformed frame is the client's problem, not the server's */ }
       };
@@ -3261,15 +3156,7 @@ export function serveRegistry(
     }
     return new Response("not found", { status: 404 });
   });
-  // ONE LINE AT BOOT, AND IT NAMES THE FILE RATHER THAN THE TOKEN: loomd's log does not carry
-  // credentials (`relay.ts` makes the same rule for a device key), and the person holding the phone is
-  // the one who reads the file.
-  //
-  // **SAID HERE, ONCE THE PORT IS HELD, RATHER THAN WHERE THE STORE IS LOADED** (card
-  // t20261028-232753-abce): a second loomd that cannot bind says ONE sentence about the port and nothing
-  // else (`serve.ts`), and a boot line about a spike's page - printed 500 lines above the `Deno.serve` that
-  // would have refused it - was the stray that broke that promise.
-  console.error("[loomd] push spike: " + SPIKE_PAGE_PATH + " (token in " + spikeStore.path + ")");
+
   // WHERE THIS LOOMD ANSWERS, told to the app store the moment it is real.
   //
   // A registering app is handed its page URL and its socket URL (`RegisteredApps.register`), and it is the
