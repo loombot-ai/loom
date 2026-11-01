@@ -170,9 +170,12 @@ export const DAEMON_SECTION = `<section id="settingsdaemon">
  * bundle folds this code out entirely (`LOOM_CAPS_DEVICES`), so its document carries none of this markup.
  * A phone cannot revoke the phone it is being read on, and "impossible by construction" beats "hidden".
  *
- * **THE FIRST PARAGRAPH IS NOT A HINT AND IS NOT SCRIPTED**: it is in the served bytes, un-hidden, because
- * the one thing a person must not get wrong here is what pressing revoke did and did not do - it revokes a
- * KEY (a row in this machine's table), not access to a MACHINE.
+ * **THE FIRST PARAGRAPH IS NOT A HINT AND IS NOT SCRIPTED**: it is in the served bytes, and since
+ * 2026-10-31 it is the BODY of the section's disclosure rather than a paragraph over the list (the markup
+ * argues that in its own comment). What the demotion must not cost is the reason it was written: the one
+ * thing a person must not get wrong here is what pressing revoke did and did not do - it revokes a KEY (a
+ * row in this machine's table), not access to a MACHINE. So the summary says exactly that, and every
+ * confirmation (`devWarningOne`, `devWarningAll`) says it again at the press.
  * THE LIST DRAWS ITSELF ONCE, from GET /apis/devices: unlike the panel's session list this is not re-read
  * on a clock, and unlike the model's state it is not embedded - it changes when somebody acts on this
  * sheet, and the answer to every write here carries the new list so the client cannot draw a list the
@@ -180,8 +183,6 @@ export const DAEMON_SECTION = `<section id="settingsdaemon">
  */
 export const DEVICE_SECTION = `<section id="settingsdevices">
 <h2>devices</h2>
-<p id="devwhat" class="provnote">What revoking does: it removes that device's key from this machine's own table, and the door closes at once - no restart, and any session that device is holding ends with it (this one included, if you revoke the device you are reading this on).</p>
-<p class="provnote">What it does NOT do: it takes nothing back. It does not change what that phone can already reach over the network - the relay half of remote access is not built yet, so nothing here switches a machine off. Revoking takes away a KEY, not a machine: the phone can pair again with a fresh code printed by the terminal loomd is running in.</p>
 <!-- HIDDEN IN THE SERVED BYTES, unlike the model's empty state: whether any device has ever paired is only
      known once the fetch answers, and a 'nothing has ever paired' that flashes wrong on a machine with three
      phones is worse than a beat of an empty list. -->
@@ -198,6 +199,21 @@ export const DEVICE_SECTION = `<section id="settingsdevices">
 <button id="devrevokeall" class="btn devrevokeall" type="button" disabled>revoke all</button>
 </div>
 </div>
+<!-- **WHAT REVOKING DOES, BEHIND THE FACT RATHER THAN ABOVE THE LIST** (the owner, 2026-10-31:
+     "优化一下loomd的setting页面。也是字太多，不清晰。"). These two paragraphs are the ones a person MUST read, and
+     they were also the wall: six rendered lines above the first revoke button on a phone, and the list they
+     explain is three rows further down. The method is the account page's (apps/loom-account, 75286e2): an
+     EXPLANATION is demoted behind a <details> whose summary IS the fact, never deleted - so both paragraphs
+     are still in the served bytes, in both documents, and every test that reads them still reads them.
+     THE SUMMARY SAYS WHAT THE BODY SAYS, or the disclosure is a promise it does not keep. AND THE PRESS IS
+     STILL GUARDED WHERE IT HAPPENS: devWarningOne and devWarningAll in client/panel.js repeat both halves in
+     the confirmation itself, which is the moment rule (a) is about - what a person must not get wrong is
+     said at the press, not only at the top of the section. -->
+<details class="settingsabout">
+<summary>what revoking does, and does not do</summary>
+<p id="devwhat" class="provnote">What revoking does: it removes that device's key from this machine's own table, and the door closes at once - no restart, and any session that device is holding ends with it (this one included, if you revoke the device you are reading this on).</p>
+<p class="provnote">What it does NOT do: it takes nothing back. It does not change what that phone can already reach over the network - the relay half of remote access is not built yet, so nothing here switches a machine off. Revoking takes away a KEY, not a machine: the phone can pair again with a fresh code printed by the terminal loomd is running in.</p>
+</details>
 <p id="devmsg" class="provnote" role="status"></p>
 </section>`;
 
@@ -312,9 +328,11 @@ function esc(s: string): string {
 }
 
 /**
- * THE SECTION ITSELF: a heading, the fact that the switch is PER WORKDIR (in the served bytes, un-hidden,
- * because getting it wrong is what "I turned it on everywhere" is made of), the state block above, the
- * sentence about what turning it off does not do, and the link to the OTHER decision.
+ * THE SECTION ITSELF: a heading, the state block (the switch, the workdir it governs, whether uploading is
+ * on and since when), and - behind ONE summary, since 2026-10-31 - the three paragraphs that explain it: the
+ * fact that the switch is PER WORKDIR (still in the served bytes, because getting it wrong is what "I turned
+ * it on everywhere" is made of), what turning it off does not do, and the link to the OTHER decision. The
+ * switch stays in the open because it is what a person acts on; the explanation is what a person reads once.
  *
  * `class="fieldcol"` is the shared column primitive (SHELL_CSS), so the block's own paragraphs are spaced
  * by the page's scale rather than by a margin invented here - and it is a class the sheet already uses for
@@ -322,10 +340,21 @@ function esc(s: string): string {
  */
 export const CONSENT_SECTION = `<section id="settingsconsent" class="fieldcol">
 <h2>traces</h2>
-<p id="consentper" class="provnote">Consent is PER WORKDIR: this switch governs one project on this machine, and a second project has a second switch - turning this on turns nothing else on.</p>
 ${CONSENT_DEFAULT}
+<!-- **THREE PARAGRAPHS INTO ONE DISCLOSURE** (the owner, 2026-10-31: "也是字太多，不清晰。"): the switch and
+     its state are what a person acts on, so they come first and stay in the open; everything that EXPLAINS
+     them is behind a summary that names the facts it holds - the account page's rule (apps/loom-account,
+     75286e2), which demotes and never deletes. All three paragraphs are still in the served bytes of BOTH
+     documents, which is what tests/consent_door_test.ts reads: it asks the page for "Consent is PER
+     WORKDIR", for "deletes nothing already stored" and for the account link, and a closed <details> is still
+     bytes in the answer. THE ORDER INSIDE IS THE ORDER THEY ARGUE IN: what the switch governs, what turning
+     it off does not do, and where the OTHER switch for the same traces is. -->
+<details class="settingsabout">
+<summary>per workdir, and what turning it off does not do</summary>
+<p id="consentper" class="provnote">Consent is PER WORKDIR: this switch governs one project on this machine, and a second project has a second switch - turning this on turns nothing else on.</p>
 <p class="provnote">What turning it off does NOT do: it stops the sending and deletes nothing already stored, so nothing in this switch reaches back into what was stored.</p>
 <p class="provnote">Whether loom may USE what was stored is a separate decision with a switch of its own: <a id="consentaccount" href="${CONSENT_ACCOUNT_SLOT}">account &rarr; traces</a>. Turning uploading off here does not withdraw that one, and withdrawing that one does not turn this one off.</p>
+</details>
 </section>`;
 /**
  * WHERE THE SHEET'S OPEN STATE GOES, per request, and it is a HOLE rather than a second piece of markup.

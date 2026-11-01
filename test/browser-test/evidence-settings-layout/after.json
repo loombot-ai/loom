@@ -1,0 +1,426 @@
+{
+  "phase": "after",
+  "checkout": "/Users/xxie/Workspace/loom/test/browser-test/../..",
+  "port": 57202,
+  "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7",
+  "loomd": "loomd/main.ts on port 57202, from /Users/xxie/Workspace/loom/test/browser-test/../..",
+  "sizes": {
+    "390x844": {
+      "door": {
+        "text": "model: rig-canned",
+        "href": "#settings"
+      },
+      "light": {
+        "scheme": "light",
+        "sheetOpen": true,
+        "sheetScrollHeight": 1288,
+        "sheetClientHeight": 844,
+        "contentHeight": 1225,
+        "proseAboveFirstControl": 2,
+        "proseAboveIds": [
+          "h2:1",
+          "p:1"
+        ],
+        "proseTotal": 12,
+        "proseBySection": {
+          "settingsmodels": 1,
+          "settingsconsent": 7,
+          "settingsdaemon": 3,
+          "settingsdevices": 1
+        },
+        "prose": [
+          {
+            "id": "",
+            "section": "settingsmodels",
+            "lines": 1,
+            "text": "configured models"
+          },
+          {
+            "id": "consentdir",
+            "section": "settingsconsent",
+            "lines": 4,
+            "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp"
+          },
+          {
+            "id": "consentsay",
+            "section": "settingsconsent",
+            "lines": 3,
+            "text": "uploading is OFF for this workdir, and it has never been on - there is no consent record h"
+          },
+          {
+            "id": "provdaemonnote",
+            "section": "settingsdaemon",
+            "lines": 3,
+            "text": "This page is served by loomd. Stopping it ends every session it is serving - the conversat"
+          },
+          {
+            "id": "",
+            "section": "settingsdevices",
+            "lines": 1,
+            "text": "paired with this machine"
+          }
+        ],
+        "controls": 11,
+        "controlsIncludingSummaries": 13,
+        "summaries": 2,
+        "headings": [
+          "model",
+          "traces",
+          "devices"
+        ],
+        "sections": [
+          {
+            "id": "settingsmodels",
+            "height": 443
+          },
+          {
+            "id": "settingsconsent",
+            "height": 312
+          },
+          {
+            "id": "settingsdaemon",
+            "height": 105
+          },
+          {
+            "id": "settingsdevices",
+            "height": 316
+          }
+        ],
+        "firstControl": "button.provrowpick",
+        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loomd\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
+        "viewport": "390x844",
+        "screenshot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-light.png",
+        "bytes": 57348,
+        "bottom": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-light-bottom.png",
+        "bottomBytes": 60897
+      },
+      "dark": {
+        "scheme": "dark",
+        "sheetOpen": true,
+        "sheetScrollHeight": 1288,
+        "sheetClientHeight": 844,
+        "contentHeight": 1225,
+        "proseAboveFirstControl": 2,
+        "proseAboveIds": [
+          "h2:1",
+          "p:1"
+        ],
+        "proseTotal": 12,
+        "proseBySection": {
+          "settingsmodels": 1,
+          "settingsconsent": 7,
+          "settingsdaemon": 3,
+          "settingsdevices": 1
+        },
+        "prose": [
+          {
+            "id": "",
+            "section": "settingsmodels",
+            "lines": 1,
+            "text": "configured models"
+          },
+          {
+            "id": "consentdir",
+            "section": "settingsconsent",
+            "lines": 4,
+            "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp"
+          },
+          {
+            "id": "consentsay",
+            "section": "settingsconsent",
+            "lines": 3,
+            "text": "uploading is OFF for this workdir, and it has never been on - there is no consent record h"
+          },
+          {
+            "id": "provdaemonnote",
+            "section": "settingsdaemon",
+            "lines": 3,
+            "text": "This page is served by loomd. Stopping it ends every session it is serving - the conversat"
+          },
+          {
+            "id": "",
+            "section": "settingsdevices",
+            "lines": 1,
+            "text": "paired with this machine"
+          }
+        ],
+        "controls": 11,
+        "controlsIncludingSummaries": 13,
+        "summaries": 2,
+        "headings": [
+          "model",
+          "traces",
+          "devices"
+        ],
+        "sections": [
+          {
+            "id": "settingsmodels",
+            "height": 443
+          },
+          {
+            "id": "settingsconsent",
+            "height": 312
+          },
+          {
+            "id": "settingsdaemon",
+            "height": 105
+          },
+          {
+            "id": "settingsdevices",
+            "height": 316
+          }
+        ],
+        "firstControl": "button.provrowpick",
+        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loomd\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
+        "viewport": "390x844",
+        "screenshot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-dark.png",
+        "bytes": 55533,
+        "bottom": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-dark-bottom.png",
+        "bottomBytes": 58819
+      }
+    },
+    "1280x900": {
+      "door": {
+        "text": "model: rig-canned",
+        "href": "#settings"
+      },
+      "light": {
+        "scheme": "light",
+        "sheetOpen": true,
+        "sheetScrollHeight": 1118,
+        "sheetClientHeight": 900,
+        "contentHeight": 1055,
+        "proseAboveFirstControl": 2,
+        "proseAboveIds": [
+          "h2:1",
+          "p:1"
+        ],
+        "proseTotal": 6,
+        "proseBySection": {
+          "settingsmodels": 1,
+          "settingsconsent": 2,
+          "settingsdaemon": 2,
+          "settingsdevices": 1
+        },
+        "prose": [
+          {
+            "id": "",
+            "section": "settingsmodels",
+            "lines": 1,
+            "text": "configured models"
+          },
+          {
+            "id": "consentdir",
+            "section": "settingsconsent",
+            "lines": 1,
+            "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp"
+          },
+          {
+            "id": "consentsay",
+            "section": "settingsconsent",
+            "lines": 1,
+            "text": "uploading is OFF for this workdir, and it has never been on - there is no consent record h"
+          },
+          {
+            "id": "provdaemonnote",
+            "section": "settingsdaemon",
+            "lines": 2,
+            "text": "This page is served by loomd. Stopping it ends every session it is serving - the conversat"
+          },
+          {
+            "id": "",
+            "section": "settingsdevices",
+            "lines": 1,
+            "text": "paired with this machine"
+          }
+        ],
+        "controls": 11,
+        "controlsIncludingSummaries": 13,
+        "summaries": 2,
+        "headings": [
+          "model",
+          "traces",
+          "devices"
+        ],
+        "sections": [
+          {
+            "id": "settingsmodels",
+            "height": 407
+          },
+          {
+            "id": "settingsconsent",
+            "height": 222
+          },
+          {
+            "id": "settingsdaemon",
+            "height": 87
+          },
+          {
+            "id": "settingsdevices",
+            "height": 290
+          }
+        ],
+        "firstControl": "button.provrowpick",
+        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loomd\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
+        "viewport": "1280x900",
+        "screenshot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-light.png",
+        "bytes": 74175,
+        "bottom": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-light-bottom.png",
+        "bottomBytes": 85094
+      },
+      "dark": {
+        "scheme": "dark",
+        "sheetOpen": true,
+        "sheetScrollHeight": 1118,
+        "sheetClientHeight": 900,
+        "contentHeight": 1055,
+        "proseAboveFirstControl": 2,
+        "proseAboveIds": [
+          "h2:1",
+          "p:1"
+        ],
+        "proseTotal": 6,
+        "proseBySection": {
+          "settingsmodels": 1,
+          "settingsconsent": 2,
+          "settingsdaemon": 2,
+          "settingsdevices": 1
+        },
+        "prose": [
+          {
+            "id": "",
+            "section": "settingsmodels",
+            "lines": 1,
+            "text": "configured models"
+          },
+          {
+            "id": "consentdir",
+            "section": "settingsconsent",
+            "lines": 1,
+            "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp"
+          },
+          {
+            "id": "consentsay",
+            "section": "settingsconsent",
+            "lines": 1,
+            "text": "uploading is OFF for this workdir, and it has never been on - there is no consent record h"
+          },
+          {
+            "id": "provdaemonnote",
+            "section": "settingsdaemon",
+            "lines": 2,
+            "text": "This page is served by loomd. Stopping it ends every session it is serving - the conversat"
+          },
+          {
+            "id": "",
+            "section": "settingsdevices",
+            "lines": 1,
+            "text": "paired with this machine"
+          }
+        ],
+        "controls": 11,
+        "controlsIncludingSummaries": 13,
+        "summaries": 2,
+        "headings": [
+          "model",
+          "traces",
+          "devices"
+        ],
+        "sections": [
+          {
+            "id": "settingsmodels",
+            "height": 407
+          },
+          {
+            "id": "settingsconsent",
+            "height": 222
+          },
+          {
+            "id": "settingsdaemon",
+            "height": 87
+          },
+          {
+            "id": "settingsdevices",
+            "height": 290
+          }
+        ],
+        "firstControl": "button.provrowpick",
+        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loomd\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
+        "viewport": "1280x900",
+        "screenshot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-dark.png",
+        "bytes": 72264,
+        "bottom": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-dark-bottom.png",
+        "bottomBytes": 82696
+      }
+    }
+  },
+  "controls": {
+    "editOpensForm": true,
+    "formName": "rig",
+    "cancelClosesForm": true,
+    "defaultMovedTo": "alt",
+    "msgAfterUse": "new sessions run on alt:rig-alt-canned@http://127.0.0.1:57202/v1",
+    "consentBefore": "off",
+    "consentAfter": "on",
+    "consentSaid": "uploading is ON for this workdir: each compacted segment is carried to your account.",
+    "consentDir": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work",
+    "consentAt": "turned on at 2026-11-01T01:57:54.318Z - the time the consent was given.",
+    "devEmpty": "",
+    "devRows": 1,
+    "revokeAllDisabled": false,
+    "revokeAllAsked": [
+      "Revoke EVERY device?\n\nEvery device this machine accepts stop"
+    ],
+    "disclosures": [
+      "per workdir, and what turning it off does not do",
+      "what revoking does, and does not do"
+    ],
+    "disclosuresOpened": [
+      {
+        "summary": "per workdir, and what turning it off does not do",
+        "opened": true
+      },
+      {
+        "summary": "what revoking does, and does not do",
+        "opened": true
+      }
+    ],
+    "consentPerVisible": true,
+    "devWhatVisible": true,
+    "daemonNote": "This page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.",
+    "daemonHidden": false,
+    "daemonButton": "Terminate loomd",
+    "daemonHit": "BUTTON.act",
+    "daemonAsked": [
+      "Revoke EVERY device?\n\nEvery device this machine accepts stop",
+      "Terminate loomd?\n\nEVERYTHING IT IS RUNNING DIES WITH IT: eve"
+    ],
+    "sheetStillOpenable": true,
+    "revokeRowHit": "BUTTON.btn",
+    "revokeRowAsked": [
+      "Revoke EVERY device?\n\nEvery device this machine accepts stops being accepted the",
+      "Revoke Mac · Chrome?\n\nThis machine stops accepting it the moment you press this "
+    ],
+    "afterRevoke": {
+      "path": "/",
+      "hasApp": true,
+      "devmsg": "Revoked Mac · Chrome — this session is over; pair again with a fresh code from the terminal.",
+      "rows": 1,
+      "gone": 1,
+      "revokeAllDisabled": true
+    }
+  },
+  "shots": [
+    "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-light.png",
+    "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-light-bottom.png",
+    "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-dark.png",
+    "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-dark-bottom.png",
+    "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-light.png",
+    "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-light-bottom.png",
+    "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-dark.png",
+    "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-dark-bottom.png",
+    "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-disclosures-open.png",
+    "128226"
+  ],
+  "failures": []
+}

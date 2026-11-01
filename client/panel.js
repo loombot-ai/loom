@@ -1179,11 +1179,14 @@ function daemonBind() {
   box.textContent = "";
   var note = document.getElementById("provdaemonnote");
   if (note) {
+    // ONE LINE, AND THE REST IS IN THE CONFIRMATION (the owner, 2026-10-31: "也是字太多，不清晰。"). The note
+    // was four rendered lines on a phone saying what `closeWarning` says again, at the press, in more detail
+    // - and a person reading a page does not need the consequences before they have decided to act. What is
+    // left is the part only THIS line can say: what the daemon is, that the sessions go with it, and that
+    // the way back is the same URL and not this control.
     note.textContent =
-      "This page is served by loomd, the daemon running this machine. Stopping it ends " +
-      "every session it is serving - each repl and worker it started, and the turn in flight - while the " +
-      "conversations stay on disk. This URL is where you come back once loomd is started again; nothing " +
-      "here starts it for you.";
+      "This page is served by loomd. Stopping it ends every session it is serving - the conversations " +
+      "stay on disk, and nothing here starts it again.";
     note.hidden = false;
   }
   box.appendChild(closeDaemonItem());

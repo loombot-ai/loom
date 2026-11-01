@@ -340,6 +340,22 @@ export const PANEL_CSS = `
    margin-top, so two sections are one rhythm apart either way - and 0 would put the note flush against the
    form's own save/verify strip. */
 #settingsdaemon { margin-top:var(--sp-5) }
+/* **THE SHEET'S DISCLOSURES** (the owner, 2026-10-31: "也是字太多，不清晰。"): a section's paragraphs of
+   EXPLANATION sit behind a <details> whose summary is the fact (shared/settings_view.ts says which ones and
+   why). It is the platform's own disclosure - no script, no dependency, and the closed one is still bytes in
+   the answer - so all this file owes it is the shape: a quiet label in the notes' own voice, in the sheet's
+   spacing, and a tap target a thumb can find.
+   THE SUMMARY KEEPS ITS MARKER AND ITS CURSOR: a summary with list-style:none is a label that looks like
+   nothing and behaves like a control, which is the one way a disclosure can be LESS clear than the
+   paragraph it replaced.
+   NO DISPLAY IS SET ON .provnote OR ON ANY ID HERE, on purpose: the family rule is that a script hides those
+   with [hidden] and nothing else (tests/web_test.ts holds it), and a display rule would be the trap that
+   test exists for. A <details> opens and closes its own content with no display of ours at all. */
+.settingsabout { margin:0 }
+.settingsabout > summary { cursor:pointer; font-size:var(--fs-meta); color:var(--dim);
+  padding:var(--sp-2) 0; list-style-position:inside }
+.settingsabout > summary:hover, .settingsabout[open] > summary { color:var(--fg) }
+.settingsabout > p { margin:var(--sp-2) 0 0 }
 /* THE LABEL IS THE CONFIG KEY, so it is written the way the file writes it - lowercase, exactly - in the
    label voice: small and dim, because the field under it is what a person is reading. */
 .provlab { margin:0; font-size:var(--fs-meta); color:var(--dim) }
