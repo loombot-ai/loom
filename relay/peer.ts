@@ -296,6 +296,21 @@ export class PeerClient implements PeerSocketEvents {
     return true;
   }
 
+  /**
+   * ONE CONTROL FRAME THIS END MAY WRITE ON ITS OWN BEHALF, and in this build there is exactly one of them: whether
+   * the person can see the page (`relay/protocol.ts` `encodeVisibleFrame`, card t20261101-035251-6387). It rides
+   * the same channel `ping` does, and it is admitted by the same rule - `textIsControl` lists the frames a CLIENT
+   * may send, and this is the second one.
+   *
+   * `false` WHEN THERE IS NO CONNECTION, because a statement about a screen is worth nothing once the screen has
+   * been forgotten: the page says it again when the next link comes up (`client/platform.relay.js` `linkCameUp`).
+   */
+  control(text: string): boolean {
+    if (this.conn === null) return false;
+    this.sendText(text);
+    return true;
+  }
+
   get delayMs(): number {
     return this.reconnect.delayMs;
   }

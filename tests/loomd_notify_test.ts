@@ -24,13 +24,10 @@
  * `tests/loomd_arrival_test.ts` is where that history now lives; what is driven HERE is an arrival, which is
  * the fact the decision is made from.
  *
- * THE FORMAT'S TWO TESTS ARE DELETED (2026-10-31, commit `4b932fc`), with the formatter they drove:
- * "the format: title loom, subtitle the machine, body session and sentence, tag the session" and "the
- * format carries no transcript content, by construction and by test". Both asserted `formatNotification`,
- * the SELF-HOSTED payload's shape, and that whole path - the machine's own key, its send and its
- * subscription - went with card "push is a loombot account feature". What still has to hold is asserted
- * above (a `Decision` is an id and one state word) and in `tests/loomd_notify_account_test.ts` (the
- * account's body is exactly three fields, none of them transcript).
+ * THE FORMAT IS NOT DECIDED HERE AT ALL: a `Decision` is an id and one state word, the intent frame carries
+ * those plus the session's name (`relay/protocol.ts` `NotifyAsk`, pinned by `tests/relay_protocol_test.ts`),
+ * and the words a banner prints belong to the account that signs the push. So nothing in this file can format a
+ * payload, which is what makes "no transcript content" a property of the shape rather than of a formatter.
  */
 import { assertEquals } from "@std/assert";
 import {
@@ -375,8 +372,6 @@ Deno.test("a state already in force when first seen is a baseline, not a transit
   ]);
 });
 
-// THE TWO FORMAT TESTS AND THE `shapes` MAP STOOD HERE AND ARE DELETED (2026-10-31, commit `4b932fc`): they drove
-// `formatNotification` and `NotificationBody`, the SELF-HOSTED payload's formatter and shape, and that path - the
-// machine's own key, its send and its subscription - is deleted with card "push is a loombot account feature".
-// Nothing above loses its subject: the decision's shape is asserted by `classify`'s tests, and the account's body
-// by `tests/loomd_notify_account_test.ts`.
+// AND THE END OF THE FILE IS THE WHOLE OF IT: the decision is an id and a state word, and everything a person
+// reads is made from the frame plus the account's own table. A formatter here would be a second place a banner
+// could be written from, which is the door `NotifyAsk` exists to close.

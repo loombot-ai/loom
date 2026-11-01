@@ -33,7 +33,12 @@ import {
 } from "../peer.ts";
 import { PeerHttp, toResponse, type TunnelRequest, type TunnelResponse } from "../peer_http.ts";
 import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
-import { CLIENT_SOCKET_PATH, HEARTBEAT_MS, PEER_TAG_PREFIX } from "../protocol.ts";
+import {
+  CLIENT_SOCKET_PATH,
+  encodeVisibleFrame,
+  HEARTBEAT_MS,
+  PEER_TAG_PREFIX,
+} from "../protocol.ts";
 
 /**
  * THE DIAL'S SUBPROTOCOL LIST, with the tab's tag on the end when it has one. The lease stays where
@@ -196,6 +201,19 @@ export class LoomClient {
    */
   ping(): boolean {
     return this.peer.ping();
+  }
+
+  /**
+   * TELL THE RELAY WHETHER A PERSON CAN SEE THIS PAGE (card t20261101-035251-6387). ONE boolean, over the socket
+   * this page already holds, because "attached" is not "looking": a background tab keeps its socket and nobody is
+   * there, and the relay's Durable Object can no otherwise tell the two apart.
+   *
+   * IT IS THE PAGE'S OWN FACT, not the machine's: the object stores it against THIS socket, forgets it with the
+   * socket, and answers one question with it - is anybody looking at this machine. Never which conversation the
+   * page is on, which is why the relay can read this frame and still know nothing about a session.
+   */
+  visible(on: boolean): boolean {
+    return this.peer.control(encodeVisibleFrame(on));
   }
 
   /** How many text messages the relay has sent this end: a `pong` is one, and nothing else is text. */

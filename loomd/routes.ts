@@ -102,8 +102,10 @@ import { pastedInput, saveUpload, tooBig, uploadCap, uploadPath } from "./upload
 import { sniffImage } from "../loom/repl/sendable.ts";
 // THE NOTIFICATIONS (card t20261025-042734-8733): the pure decision layer (`notify.ts` - the three
 // states, the grace, the dedupe, the one trigger) and the ONE road a notification takes off this
-// machine - the account's (`notify_account.ts`). Mounted HERE because this file owns the tick: the
-// machine decides every 250ms, and tells the account what it decided.
+// machine, which since 2026-11-01 is THE RELAY LINK THIS MACHINE ALREADY HOLDS (card
+// t20261101-035251-6387): one intent frame up the device socket, and the relay's Durable Object decides
+// from its own sockets whether anybody is looking while the account does the delivering. Mounted HERE
+// because this file owns the tick: the machine decides every 250ms, and says what it decided.
 //
 // **THE SELF-HOSTED HALF IS GONE** (the owner, 2026-10-31: "没有账户、没有loombot的那种机器不需要推。推
 // 送通知只有loombot user才有。"): `push.ts` minted this machine a VAPID key of its own, `push_api.ts`
@@ -111,7 +113,7 @@ import { sniffImage } from "../loom/repl/sendable.ts";
 // that key was proved on, and a machine with no account has no subscription and nobody to reach. So
 // NOTHING HERE SIGNS ANYTHING: the account holds the key, and this file only says what happened.
 import { type Decision, NotifyDecider } from "./notify.ts";
-import { sendHostedNotice } from "./notify_account.ts";
+import type { NotifyAsk } from "../relay/protocol.ts";
 
 /** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
 
@@ -409,18 +411,18 @@ export interface RelayBox {
   /** End the link, if there is one. Idempotent, and it is what Sign out does to the machine's half. */
   stop(): void;
   /**
-   * ASK THE RELAY TO NOTIFY (cards t20261026-050930-1717 and t20261028-040757-2093): the decision that is due, as
-   * one frame up the device socket, and `false` when there is no link to ask through. The argument is the whole of
-   * what crosses - a session id and one of three state words - because the sentence a person reads is applied by
-   * the service worker from `notify.ts`'s own table and the device is stamped by the relay.
+   * SEND THE INTENT UP THE LINK (cards t20261026-050930-1717 and t20261101-035251-6387): what `notify.ts`
+   * decided, as ONE frame, answered `false` when there is no socket to put it on. The argument is the whole of
+   * what crosses - a session id, one of three state words and the session's own name (`relay/protocol.ts`
+   * `NotifyAsk`) - because the banner a phone shows is made of exactly those three and no other party can
+   * supply any of them.
    *
    * OPTIONAL, because a server with no relay is an ordinary server: the tick asks with `?.` and a box that
-   * cannot notify sends nothing. NOTHING ON THE TICK'S OWN ROAD DEPENDS ON THIS any more - a notification
-   * goes to the ACCOUNT (`notify_account.ts`), which owns the key and the subscriptions - and the field is
-   * kept because the link's own half is still wired to it (`serve.ts`): this is the last step of carrying a
-   * decision that already happened in `notify.ts`, not a second opinion about whether to.
+   * cannot notify sends nothing. This is the last step of carrying a decision that already happened in
+   * `notify.ts`, not a second opinion about whether to: whether it becomes a phone's banner is the RELAY's
+   * question (is a browser socket attached, and does it say it is visible) and the ACCOUNT's (who to send to).
    */
-  readonly notify?: (ask: Decision) => boolean;
+  readonly notify?: (ask: NotifyAsk) => boolean;
   /**
    * THE MARK A REQUEST CARRIES WHEN IT CAME DOWN THIS MACHINE'S RELAY LINK (`auth.ts` `viaRelay`), and
    * the one thing the guard below reads besides a session. `serve.ts` mints it once per process and hands
@@ -1026,44 +1028,46 @@ export function serveRegistry(
    * did not get a push has no way to say so; the log is the only place the attempt exists.
    */
   /**
-   * **THE HOSTED PATH** (card t20261031-213512-50fb): this machine tells the ACCOUNT, and the account tells the
-   * person's browsers. It is READ AND SENT IN THE BACKGROUND, like the self-hosted push below it and for the
-   * same reason - a slow account service must not stall the tick that drives every socket - and every failure
-   * is ONE LINE, because a notification nobody received has no way to say so.
+   * THE ONE ROAD OFF THIS MACHINE, AND THE COST BUYING IT COSTS (card t20261101-035251-6387).
    *
-   * A MACHINE WITH NO ACCOUNT SENDS NOTHING: `readAccount` answers null for a workdir that never signed in,
-   * which is an ordinary state and not an error (`account.ts`'s own rule). The session NAME travels because
-   * the account cannot know it and the person's banner has to name the session they are being woken about;
-   * nothing else about the conversation does.
+   * One frame up the device socket this process already holds. It is sent SYNCHRONOUSLY from the tick and there
+   * is nothing to await, because the frame is the whole of this end's work: the relay's Durable Object decides
+   * whether a phone is worth waking (a browser socket attached and saying it is visible is silence) and the
+   * account decides who to reach and signs the push.
+   *
+   * **THE KNOWN COST: A MACHINE THAT DIES IMMEDIATELY AFTER PARKING DELIVERS NOTHING.** The sender of the intent
+   * is THIS process, over the socket THIS process holds, so a turn that parks and a process that then exits - a
+   * crash, a kill, a lid closing on the way into a bag - leaves nobody to say the turn parked, and the person is
+   * not told. That is the price of the split and it is paid on purpose.
+   *
+   * **THE ALTERNATIVE THAT WAS REJECTED, with its reason, so the trade is visible rather than discovered:** the
+   * relay's Durable Object could have inferred a session's state from the frames it already carries - a stream
+   * that stopped, a socket that went quiet - and notified on its own, which would survive a dead machine because
+   * the relay outlives it. IT WAS REJECTED BECAUSE IT MAKES THE EDGE THE OWNER OF A MEANING: to infer "this turn
+   * is over" the object would have to know what it is inferring from, and what it is inferring from is one
+   * machine's conversation - the one thing a relay that only gates on sockets cannot read. There is no version
+   * of that inference that keeps `apps/loom-relay/notify_gate.ts` unable to spell a session.
+   *
+   * Nothing is retried and nothing is queued either: a machine with no link says so once, in one line, and the
+   * person who was not told about a turn that finished six and a half seconds ago is a person looking at the page
+   * they were already looking at.
    */
-  const notifyHosted = (d: Decision): void => {
-    const said = (verdict: string) => {
-      if (verdict !== "") console.error("[loomd] notify: " + verdict);
+  const notifyRelay = (d: Decision): void => {
+    const ask: NotifyAsk = {
+      session: d.session,
+      state: d.state,
+      name: registry.row(d.session)?.title ?? "",
     };
-    readAccount({ scope: opts.scope, origin: accountsAt }).then((account) => {
-      if (account === null) return;
-      return sendHostedNotice(
-        { origin: account.origin, deviceId: account.deviceId, session: account.session },
-        {
-          session: d.session,
-          state: d.state,
-          name: registry.row(d.session)?.title ?? "",
-        },
-      ).then(said);
-    }).catch((e) =>
-      console.error(
-        "[loomd] notify: the account could not be asked: " +
-          (e instanceof Error ? e.message : String(e)),
-      )
-    );
+    if (relay.notify?.(ask) === true) return;
+    console.error("[loomd] notify: no relay link to carry the intent about " + d.session);
   };
 
   const notifyTick = (now: number): void => {
-    // THE HOSTED PATH IS NO LONGER A NO-OP, AND THE ROAD BACK IS THE ONE THIS TICK ALWAYS HAD RATHER THAN A
-    // REVIVAL OF THE RELAY'S (2026-10-28, card t20261028-172947-31f9 deleted `/push/key`, `/push/wake` and the
-    // frame this machine sent them; 2026-10-31, card t20261031-213512-50fb). The relay is still not in the
-    // notification's path: this machine POSTs the decision to the ACCOUNT, as the device that session proves,
-    // and the account signs and sends. See `notifyHosted` below.
+    // THE ROAD IS THE RELAY LINK AGAIN, AND IT IS A DIFFERENT ROAD FROM THE ONE DELETED ON 2026-10-28 (card
+    // t20261028-172947-31f9 took `/push/key`, `/push/wake` and the frame with them, because the RELAY was then
+    // the party that signed and sent). Since card t20261101-035251-6387 the relay carries one frame and decides
+    // nothing: the machine states an intent, the relay's object gates it on its own sockets, the account
+    // delivers. See `notifyRelay` below.
     // AND THE ARRIVALS, which is the half that made a viewer Save wake a phone (card t20261101-022930-f840):
     // `registry.arrival` is the session's count of messages that landed on its own queue, taken AT THE ARRIVAL
     // (`loom/session.ts`), so one that landed since the previous tick is a decision HERE - and the decision
@@ -1085,10 +1089,10 @@ export function serveRegistry(
       if (!registry.sessions.has(id)) notifyDecider.forget(id);
     }
     for (const d of due) {
-      // THE ONE ROAD, AND IT IS THE ACCOUNT'S: the person's browsers belong to their account (one install,
-      // every machine), and this machine holds no key to sign with and no subscription to send to - the
-      // self-hosted half is deleted (see the import block).
-      notifyHosted(d);
+      // THE ONE ROAD: the link this machine already holds. This machine holds no key to sign with and no
+      // subscription to send to, and it is the only party that can say WHAT happened - so it says that, and
+      // nothing else leaves.
+      notifyRelay(d);
     }
   };
 

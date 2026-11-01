@@ -2399,6 +2399,7 @@ function noCredential() {
  * shape the tested page uses (`loom-hq/apps/loom-relay/tests/relay_client_transport_test.ts`).
  */
 export function startRemote() {
+  hearScreen();
   try {
     globalThis.__started = (globalThis.__started || 0) + 1;
     // __dial - WHERE THIS CALL GOT TO (2026-10-18). Written at entry, so a call that returns at the guard
@@ -2902,7 +2903,50 @@ export function onLinkUp(fn) {
 
 /** THE ONE PLACE A CONNECTION IS ANNOUNCED (see `onLinkUp` above). Called from the status handler, on `changed`. */
 function linkCameUp() {
+  // AND THE NEW LINK IS TOLD WHAT THIS SCREEN IS DOING, before anybody else is (card t20261101-035251-6387). It
+  // is here rather than at the panel because it is a fact about the SOCKET: a tab that was reloaded, or that has
+  // just been reconnected behind the person's back, has said nothing to the relay this connection belongs to, and
+  // an unanswered "is anybody looking" has to mean NOT silent rather than silent.
+  reportVisible();
   for (const fn of upHeard.slice()) telling(fn, linkGen);
+}
+
+/**
+ * WHETHER A PERSON IS LOOKING AT THIS PAGE, SAID OVER THE SOCKET IT ALREADY HOLDS (card t20261101-035251-6387).
+ *
+ * WHY THE PAGE AND NOT THE MACHINE. The relay's Durable Object owns the browser sockets, so it is the only party
+ * that can answer "is somebody looking" - and `attached` is not `looking`: a background tab keeps its socket while
+ * nobody is at the screen. A boolean per tab is the smallest thing that closes that gap, and it says NOTHING about
+ * which conversation the page is on: the relay reads this frame and still knows no session.
+ *
+ * CALLED ON THREE OCCASIONS AND NO TIMER: when a link comes up, on `visibilitychange` (which fires for both
+ * directions), and never otherwise. A page that is frozen or killed simply stops saying `true`, and the object
+ * forgets it with the socket - the statement cannot outlive the thing that made it.
+ */
+export function reportVisible() {
+  if (client === null) return;
+  client.visible(document.visibilityState === "visible");
+}
+
+/** THE DOCUMENT THIS PAGE IS LISTENING TO, so the listener is attached once per document and never twice. */
+let screenDoc = null;
+
+/**
+ * THE ONE EVENT THIS PAGE ANSWERS ABOUT ITSELF (card t20261101-035251-6387): the person switches away, or comes
+ * back - neither of which is a navigation, so nothing else in this page would ever notice.
+ *
+ * ATTACHED WHEN THE PAGE BOOTS (`startRemote`) rather than when this module is first evaluated, and the
+ * difference is not tidiness: this module is one file that a rig may stand several pages on, and a listener
+ * registered at load would be attached to whichever document happened to exist at import time. On the DOCUMENT
+ * rather than the window because it is the document's own `visibilityState` being read.
+ */
+function hearScreen() {
+  if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+  if (screenDoc === document) return;
+  screenDoc = document;
+  document.addEventListener("visibilitychange", () => {
+    reportVisible();
+  });
 }
 /**
  * WHICH MACHINE THIS IS, ASKED THROUGH THE TUNNEL. This document is built ONCE for every machine, so the

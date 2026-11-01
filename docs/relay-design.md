@@ -372,23 +372,24 @@ The service worker at the relay's origin carries an **app's** fetches over the p
 are answered by the machine. An app is fetch-first and has no socket of its own; this is its only
 transport. That is why the SW stays on the relay's origin after push leaves.
 
-**AND THE GATE FOR A NOTIFICATION IS THE DEVICE'S OWN OBJECT — DESIGNED, NOT BUILT (2026-10-31).** The chain the
-design wants is `loomd -> DO -> account -> web push`, and the object is in the middle because it is THE ONLY
-PARTY THAT KNOWS WHETHER ANY BROWSER SOCKET IS ATTACHED to that device at that moment: the account does not know
-(it holds subscriptions, not sockets) and the machine cannot know (it has no list of who is watching). So the
-decided park would go up the machine's own socket as one `notify` frame (`relay/protocol.ts`
-`encodeNotifyFrame`, `relay/dial_out.ts` `notify`), the object would answer "is anybody attached" from the
-sockets it is holding, forward to the account only when the answer changes what anybody should be told, and the
-account would sign and send the web push to that person's subscriptions.
+**AND THE GATE FOR A NOTIFICATION IS THE DEVICE'S OWN OBJECT — BUILT 2026-11-01 (card t20261101-035251-6387).**
+The chain is `loomd -> DO -> account -> web push`, and the object is in the middle because it is THE ONLY PARTY
+THAT KNOWS WHETHER ANY BROWSER SOCKET IS ATTACHED to that device at that moment: the account does not know (it
+holds subscriptions, not sockets) and the machine cannot know (it has no list of who is watching). So a decided
+park goes up the machine's own socket as ONE `{"peer":"notify",...}` frame (`relay/protocol.ts`
+`encodeNotifyFrame`, `relay/dial_out.ts` `notify`, sent by `routes.ts` `notifyRelay`), the object answers "is
+anybody attached AND saying it is on a screen" from the sockets it is holding (`loom-hq/apps/loom-relay/
+notify_gate.ts`), hands the frame to the account only when the answer is nobody — over its own `[[services]]`
+binding, to `POST /push/deliver` — and the account signs and sends the web push to that person's subscriptions.
+The page says whether a person can see it over the socket it already holds (`relay/protocol.ts`
+`encodeVisibleFrame`), because attached is not looking.
 
-WHAT IS BUILT IS ONE LINK SHORTER, AND SAYING SO IS PART OF THE FACT: `loomd` posts the decision STRAIGHT to the
-account (`loomd/notify_account.ts`, `POST /devices/<id>/notify`, called by `routes.ts` `notifyHosted`, commit
-`5c90666`) and **the object is not in the notification's path at all** — `routes.ts`'s tick says exactly that in
-the line above its post. The frame and the machine's sender both exist in this tree and the tick takes neither,
-so the gate is a design with a wire under it and no caller. Nothing on the sending side therefore knows whether
-a browser is attached: the only suppression there is, is the service worker's own, from a VISIBLE client that
-told it which session it is showing (`loomd/notify.ts`'s rule) — and it happens after the push has already been
-sent.
+BOTH COSTS ARE WRITTEN WHERE THEY ARE PAID, rather than discovered later. THE SENDER IS THE MACHINE, so a machine
+that dies immediately after parking delivers nothing (`routes.ts` `notifyRelay` names that, and names the
+alternative that was rejected — the object inferring a state from the frames it carries — with its reason). AND
+THE OBJECT CANNOT TELL WHICH CONVERSATION the person is looking at, because it may not learn one
+(`notify_gate.ts` says so at length): a visible tab silences every intent that machine sends, which costs one
+missed banner and buys a relay that still cannot read a conversation.
 
 ## 6. Not settled
 

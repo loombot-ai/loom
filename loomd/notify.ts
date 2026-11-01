@@ -53,15 +53,16 @@
  *                  a property of the DECISION rather than of a formatter: a `Decision` is a session ID and one of
  *                  three state words, so there is no parameter a transcript could travel in.
  *
- * WHICH OF THESE THE HOSTED PATH USES, because it reads as if all of it left the machine (card
- * t20261028-040757-2093). It does not. A `Decision` - a session ID and one of three state words - is the whole of
- * what this machine says, and SINCE 2026-10-31 IT GOES TO THE ACCOUNT (card t20261031-213512-50fb, commit
- * `5c90666`): `notify_account.ts` POSTs it to `/devices/<id>/notify`, the account resolves the person from that
- * device row and sends to every subscription that person has, and the words a person reads are applied there. NO
- * PAYLOAD IS FORMATTED ON THIS MACHINE: the self-hosted key, its send and the formatter that shaped its body are
- * deleted (commit `4b932fc` - push is a loombot account feature), and a machine with no account sends nothing.
- * The relay's notify frame is still in the tree (`relay/protocol.ts` `encodeNotifyFrame`, `relay/dial_out.ts`
- * `notify`) and the tick does NOT take that road: `routes.ts` `notifyHosted` is the one sender.
+ * WHICH OF THESE THE ROAD CARRIES, because it reads as if all of it left the machine (card t20261028-040757-2093).
+ * It does not. A `Decision` - a session ID and one of three state words - is the whole of what this file decides,
+ * and SINCE 2026-11-01 IT GOES UP THE RELAY LINK this machine already holds (card t20261101-035251-6387): ONE
+ * frame, `{"peer":"notify",...}` (`relay/protocol.ts` `encodeNotifyFrame`), which the relay's Durable Object
+ * either drops (a browser socket is attached and says it is visible) or hands to the ACCOUNT, which owns the
+ * subscriptions and the signing key and resolves the person from the machine's own device row. NO PAYLOAD IS
+ * FORMATTED ON THIS MACHINE: the self-hosted key, its send and the formatter that shaped its body are deleted
+ * (commit `4b932fc` - push is a loombot account feature), and a machine with no link sends nothing.
+ * `routes.ts` `notifyRelay` is the one sender, and it carries the session's NAME beside the two facts above
+ * because the account cannot know it and the banner has to say which session wants the person.
  *
  * THIS FILE IS PURE: no clock, no socket, no fetch, no config. The caller (`routes.ts`'s tick) reads
  * the machine and hands in an `Observation` with `now`; everything this file returns is a decision.
@@ -183,12 +184,10 @@ export interface Decision {
   state: NotifyState;
 }
 
-// THE SELF-HOSTED PAYLOAD'S FORMAT STOOD HERE - `formatNotification`, and `NotificationBody` with it - AND IS
-// DELETED (2026-10-31, commit `4b932fc`: push is a loombot account feature). It had exactly one caller, the send
-// this machine no longer makes, and that whole path went with it. THE PRIVACY LINE IT GUARDED IS STILL GUARDED,
-// one layer out and by construction: a `Decision` above is a session ID and one state word, and
-// `tests/loomd_notify_account_test.ts` pins the account's body as exactly three fields, none of which a
-// transcript could reach.
+// AND NOTHING BELOW THIS LINE FORMATS A PAYLOAD, WHICH IS THE PRIVACY LINE ITSELF: a `Decision` is a session ID and
+// one state word, the intent frame adds the session's NAME and nothing else (`relay/protocol.ts` `NotifyAsk`,
+// pinned field by field in `tests/relay_protocol_test.ts`), and the words a banner prints are the account's. A
+// formatter on this side would be a second place a banner could be written from.
 
 /**
  * THE EPISODES OF EVERY SESSION, stepped once per tick.

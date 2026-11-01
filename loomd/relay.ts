@@ -111,10 +111,10 @@ export interface RelayHandle {
    */
   tick(): void;
   /**
-   * ASK THE RELAY TO NOTIFY (cards t20261026-050930-1717 and t20261028-040757-2093): the decision that is due, as
-   * one frame up the device socket, answered `false` when there is no socket to put it on. It is the dialer's own
-   * `notify` and nothing else: `notify.ts` decided, this carries the session id and the state word, and the
-   * sentence a person reads is the worker's to apply.
+   * SEND THE INTENT UP THE LINK (cards t20261026-050930-1717 and t20261101-035251-6387): what `notify.ts` decided,
+   * as one frame, answered `false` when there is no socket to put it on. It is the dialer's own `notify` and
+   * nothing else: the session id, one state word and the session's name, which is the whole of what a person's
+   * banner is made of - and the relay still decides NOTHING about whether it becomes one.
    */
   notify(ask: NotifyAsk): boolean;
 }

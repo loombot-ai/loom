@@ -478,15 +478,15 @@ export class DialOut implements RelaySocketEvents {
   }
 
   /**
-   * REPORT A DECIDED TRANSITION TO THE RELAY (cards t20261026-050930-1717 and t20261028-040757-2093): ONE FRAME,
-   * and the whole of this machine's half of a hosted notification.
+   * REPORT A DECIDED TRANSITION TO THE RELAY (cards t20261026-050930-1717 and t20261101-035251-6387): ONE FRAME,
+   * and the whole of this machine's half of a notification.
    *
-   * THE ARGUMENT IS THE DECISION AND THE WHOLE OF IT - a session id and one of three state words, which is what
-   * `encodeNotifyFrame` will put on the wire and nothing else. The machine's NAME, the session's NAME and the
-   * sentence stay on this machine: the sentence is applied by the service worker from the table `loomd/notify.ts`
-   * owns, and the DEVICE is stamped by the relay from the socket the frame arrives on, so neither one is this end's
-   * to send. Nothing here decides whether a notification is DUE - `loomd/notify.ts` does, and this carries its
-   * answer.
+   * THE ARGUMENT IS THE INTENT AND THE WHOLE OF IT - a session id, one of three state words and the session's name,
+   * which is what `encodeNotifyFrame` puts on the wire and nothing else. THE SENTENCE IS NOT SENT: the account owns
+   * the table of words a banner prints, and the DEVICE is the socket the frame arrives on rather than a field, so
+   * neither is this end's to send. Nothing here decides whether a notification is DUE - `loomd/notify.ts` does -
+   * and nothing here decides whether it is WANTED, which is the relay's gate on its own sockets
+   * (`loom-hq/apps/loom-relay/notify_gate.ts`).
    *
    * `false` WHEN THERE IS NO LINK, which is a fact the caller logs rather than retries: the person who was not
    * told about a turn that finished six and a half seconds ago is a person looking at the page they were already

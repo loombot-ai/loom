@@ -469,7 +469,14 @@ Deno.test(
           "a link that says ready is asked, not dialled at on a guess",
         );
         assertEquals(FakeWebSocket.made.length, 1, "and nothing is dialled while it asks");
-        assertEquals(rig.first.texts, ["ping"], "one ping, on the socket the page came back to");
+        // AND THE PAGE'S OTHER STATEMENT IS THERE, IN ORDER (card t20261101-035251-6387): every link that comes up
+        // is told what this screen is doing (`platform.relay.js` `reportVisible`), and this page then said it was
+        // hidden when the person looked away - so the liveness conversation is those two frames and one ping.
+        assertEquals(
+          rig.first.texts,
+          ['{"peer":"visible","visible":true}', '{"peer":"visible","visible":false}', "ping"],
+          "one ping, on the socket the page came back to",
+        );
         assertEquals(rig.first.closeCalled, false, "and the socket is still kept while it asks");
         // NOBODY ANSWERS - which is what a suspended phone's socket does, and the whole report: the page was
         // holding a transport that said `ready` and carried nothing. `LINK_PING_MS` is the fact arriving.
@@ -620,7 +627,11 @@ Deno.test(
         rig.first.serverDrop();
         const step = rig.page.resumeOnVisible();
         assertEquals(step.act, "probe");
-        assertEquals(rig.first.texts, ["ping"], "the page asked, once, with one ping");
+        assertEquals(
+          rig.first.texts,
+          ['{"peer":"visible","visible":true}', '{"peer":"visible","visible":false}', "ping"],
+          "the page asked, once, with one ping",
+        );
         // THE RELAY ANSWERS, the way its edge does: `pong`, in its own runtime, saying nothing about the
         // machine and everything about the link.
         rig.first.relaySays("pong");

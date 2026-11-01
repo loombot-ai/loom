@@ -1317,42 +1317,34 @@ export function untagMessage(message: Uint8Array): { peerId: number; body: Uint8
 }
 
 /**
- * THE ONE FRAME A MACHINE SENDS TO ASK FOR A NOTIFICATION: WHICH SESSION, AND WHICH OF THREE STATES (cards
- * t20261026-050930-1717 and t20261028-040757-2093).
+ * THE ONE FRAME A MACHINE SENDS WHEN SOMETHING IN IT WANTS A PERSON: AN INTENT, WHICH THE RELAY CARRIES AND DOES
+ * NOT READ (card t20261101-035251-6387; it replaces the machine-to-account HTTPS call of t20261031-213512-50fb).
  *
- * WHAT CROSSES IS THE DECISION AND NOT THE SENTENCE. `loomd/notify.ts` decides whether a state change wakes anybody,
- * and its answer is a `Decision` - a session id and one of three state words - so that is what this frame carries:
- * two fields, one an OPAQUE ID with a charset and a length cap, the other a word from a CLOSED SET of three. No
- * title, no session name, no message text and no sentence: the words a person reads are applied by the service
- * worker from `loomd/notify.ts` `SENTENCES` (IMPORTED, not copied - `relay/peer/sw_source.ts`), so there is no
- * parameter here that a transcript could reach the wire through.
+ * WHAT CROSSES IS THE MACHINE'S OWN VOCABULARY AND NOTHING ELSE. `loomd/notify.ts` decides whether a state change
+ * is worth waking somebody for, and its answer is a session id, one of three state words and the name the person
+ * gave that session - so that is what rides here, because the banner a phone shows is made of exactly those three
+ * and no other party can supply any of them. The ACCOUNT holds the subscriptions and the signing key and decides
+ * nothing. The RELAY holds sockets and reads none of this: it recognises the KIND and forwards the bytes.
  *
- * THE DEVICE IS NOT IN IT EITHER, and that is the card's own split: the relay already knows which machine a frame
- * arrived from, because the socket it arrived on IS that machine's (its Durable Object is named by the device id).
- * A field the edge is already holding would be a value whose agreement with the socket is nobody's job.
+ * `peer` IS WHAT MAKES IT A FRAME THE TUNNEL ALREADY KNOWS. The control channel's vocabulary is `join`, `leave`,
+ * `drop`, `joined` and `ping` (`PeerControl`, `PeerAck`), and `notify` is one word added to it - a kind, not a
+ * protocol the edge has to learn. The Durable Object asks `isNotifyFrame` and then decides from its OWN sockets
+ * whether the intent is worth a phone (apps/loom-relay/notify_gate.ts holds the table): somebody looking at this
+ * machine is silence, nobody looking is a delivery. It never reads `session`, `state` or `name` - those words are
+ * this machine's, and that file must stay unable to spell them (the contract rule there names the check).
  *
  * THE SHAPE IS STRICT, AND ONE COMPARISON IS THE WHOLE OF IT: `decodeNotifyFrame` accepts a frame only when
- * re-encoding what it parsed gives BACK THE SAME BYTES. So a frame with a fourth key, a reordered key, a space, a
- * newline or a unicode-escaped id is not a notification - it is an unknown text frame and the relay ignores it,
- * which is what the fourteen-byte frame's byte comparison used to achieve over a frame that had nothing to parse.
- * The charset and the cap are checked too, because a byte comparison alone would carry any blob at all into a
- * notification a person has to read.
+ * re-encoding what it parsed gives BACK THE SAME BYTES, so a fifth key, a reordered key, a space, a newline or a
+ * unicode-escaped id is not an intent at all - it is an unknown text frame. The charset, the closed state set and
+ * the name's cap are checked too, because a byte comparison alone would carry any blob at all into a banner.
  *
- * AND THE FOURTEEN-BYTE FRAME IS STILL ONE: an older loomd sends `LEGACY_NOTIFY_FRAME`, which this decoder answers
- * as an ask with NO IDENTITY, so a machine that has not been updated goes on being able to notify a relay that has
- * been - and an older worker's own fixed sentence is what a person sees for it. That is why this reader tolerates
- * two shapes while the writer only ever sends one: the two halves of this deploy in separate acts.
- *
- * THE OTHER HALF OF THIS LITERAL IS `loom-hq/apps/loom-relay/push_hosted.ts`, which recognises these exact bytes
- * and nothing else. It is spelled twice ON PURPOSE: that Worker takes its protocol types from a generated file
- * (`wire_source.ts`) that resolves through a SYMLINK to ONE checkout (see its AGENT.md), so a frame kind added
- * here would make the edge's meaning depend on which tree the mapping found. Two copies of one constant, each
- * pinned by its own test, beat a meaning that moves with a symlink.
+ * NO TRANSCRIPT CAN REACH THIS SIGNATURE: an ask is an id, one of three words and a title, this file is the only
+ * writer of the frame, and there is no fourth field for a prompt, a tool call or a reply to arrive in.
  */
 export const NOTIFY_KIND = "notify";
 
-/** The three states a notification can be about: `loomd/notify.ts` `SENTENCES`'s keys, in its order, and a test
- * holds the two together. A CLOSED SET rather than a free field, because a free field is a place to put text. */
+/** The three states an intent can be about: `loomd/notify.ts` `SENTENCES`'s keys, in its order, and a test holds
+ * the two together. A CLOSED SET rather than a free field, because a free field is a place to put text. */
 export const NOTIFY_STATES = ["finished", "parked", "asked"] as const;
 
 /** One of the three. Spelled here as well as in `loomd/notify.ts` for this file's own reason: it is the wire's
@@ -1367,42 +1359,53 @@ export const MAX_NOTIFY_SESSION = 64;
  * is the test that a person's words cannot pass. */
 export const NOTIFY_SESSION_CHARS = /^[A-Za-z0-9_-]+$/;
 
-/** The whole of a notification ask, as it crosses: the session it is about and the state that held. A `Decision`
- * (`loomd/notify.ts`) is one of these by structure, which is how the machine's decision reaches the wire intact. */
+/** HOW MUCH OF THE SESSION'S TITLE THIS FRAME CARRIES. The account flattens it and cuts it to what a banner holds
+ * (`MAX_NAME` there); this is the bound on the WIRE, so a title of any length costs a bounded frame and a
+ * truncated name is still the name the person will recognise. `encodeNotifyFrame` applies it, and it is the only
+ * writer, so no caller can put a longer one on the wire. */
+export const MAX_NOTIFY_NAME = 160;
+
+/** The whole of an intent, as it crosses: the session it is about, the state that held, and the person's own name
+ * for that session (`""` when it has none - the account falls back to the id). */
 export interface NotifyAsk {
   readonly session: string;
   readonly state: NotifyState;
+  readonly name: string;
 }
 
-/** THE FRAME AN OLDER LOOMD SENDS, byte for byte: an ask that names nothing. Kept so this decoder can tell it from
- * a frame that is merely unknown - one is a notification with no identity, the other is not a notification. */
-export const LEGACY_NOTIFY_FRAME = '{"loom":"notify"}';
+/** The longest frame this decoder will even parse: three short fields and their JSON scaffolding. */
+const MAX_NOTIFY_FRAME = 512;
 
-/** What an older machine's frame MEANS: `finished`, because that is the sentence an older worker shows for it. The
- * frame never carried a state, so nothing is invented by saying so - the two halves already agreed on that word. */
-export const ANONYMOUS_NOTIFY: NotifyAsk = { session: "", state: "finished" };
-
-/** The longest frame this decoder will even parse: two short fields and their JSON scaffolding. */
-const MAX_NOTIFY_FRAME = 160;
-
-/** THE WHOLE OF THE MACHINE'S SIDE OF A HOSTED NOTIFICATION: one decision, in one frame. Its one argument is a
- * `NotifyAsk`, so the arity guarantee this function had while the frame was fourteen bytes is now a SHAPE: two
- * constrained fields and no third, and `decodeNotifyFrame`'s byte comparison enforces it from the other end. */
+/** THE WHOLE OF THE MACHINE'S SIDE OF A NOTIFICATION: one intent, in one frame. The name is CUT HERE rather than
+ * refused, because a long title is still the session the person knows; the id and the state are not cut, because a
+ * truncated id names nothing and a truncated state is not one of the three. */
 export function encodeNotifyFrame(ask: NotifyAsk): string {
-  return JSON.stringify({ loom: NOTIFY_KIND, session: ask.session, state: ask.state });
+  return JSON.stringify({
+    peer: NOTIFY_KIND,
+    session: ask.session,
+    state: ask.state,
+    name: ask.name.slice(0, MAX_NOTIFY_NAME),
+  });
 }
 
 /**
- * WHETHER A TEXT FRAME FROM A DEVICE IS THAT ASK, and what it is about - `null` for every frame that is not one,
- * which the relay drops in silence exactly as it dropped an unknown text frame before.
+ * IS THIS TEXT THE MACHINE'S INTENT? The relay's whole question, and it is answered by the SAME reader a decoder
+ * uses - so a frame the relay would forward is exactly a frame the account can be given, and a malformed one is
+ * dropped by the relay as an unknown text frame rather than forwarded to be refused there.
+ */
+export function isNotifyFrame(text: string): boolean {
+  return decodeNotifyFrame(text) !== null;
+}
+
+/**
+ * WHETHER A TEXT FRAME FROM A DEVICE IS THAT INTENT, and what it says - `null` for every frame that is not one.
  *
  * NOT A FIELD READER, for `decodePeerControl`'s reason read the other way round: a decoder that parsed JSON and
- * looked at `frame.loom` would accept `{"loom":"notify","body":"the transcript"}`, and the guarantee would be
+ * looked at `frame.peer` would accept `{"peer":"notify","body":"the transcript"}`, and the guarantee would be
  * about a caller's discipline rather than about the format. What it does instead is COMPARE THE BYTES - a parsed
  * frame is re-encoded and must equal what arrived - so the only accepted spellings are the ones this file writes.
  */
 export function decodeNotifyFrame(text: string): NotifyAsk | null {
-  if (text === LEGACY_NOTIFY_FRAME) return ANONYMOUS_NOTIFY;
   if (text.length > MAX_NOTIFY_FRAME) return null;
   let parsed: unknown;
   try {
@@ -1414,13 +1417,13 @@ export function decodeNotifyFrame(text: string): NotifyAsk | null {
   return ask !== null && encodeNotifyFrame(ask) === text ? ask : null;
 }
 
-/** The one place a parsed object becomes a `NotifyAsk`, or does not: the kind, then the two fields, each against its
- * own bound. The byte comparison above is what refuses a fourth key; this refuses a VALUE that has no business
- * being one, before it reaches a notification a person reads or a push a phone is woken by. */
+/** The one place a parsed object becomes a `NotifyAsk`, or does not: the kind, then the three fields, each against
+ * its own bound. The byte comparison above is what refuses a fourth key; this refuses a VALUE that has no business
+ * being one, before it reaches a banner a person reads or a push a phone is woken by. */
 function asNotifyAsk(value: unknown): NotifyAsk | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const frame = value as Record<string, unknown>;
-  if (frame.loom !== NOTIFY_KIND) return null;
+  if (frame.peer !== NOTIFY_KIND) return null;
   const session = frame.session;
   if (typeof session !== "string" || session === "" || session.length > MAX_NOTIFY_SESSION) {
     return null;
@@ -1430,9 +1433,40 @@ function asNotifyAsk(value: unknown): NotifyAsk | null {
   if (typeof state !== "string" || !(NOTIFY_STATES as readonly string[]).includes(state)) {
     return null;
   }
-  return { session, state: state as NotifyState };
+  // THE NAME IS THE ONE FIELD A PERSON WROTE, so it is bounded and it is a string: control characters and the
+  // flattening are the ACCOUNT's business (it is the party that renders a banner), and a name that is not a
+  // string is not a name.
+  const name = frame.name;
+  if (typeof name !== "string" || name.length > MAX_NOTIFY_NAME) return null;
+  return { session, state: state as NotifyState, name };
 }
 
+/**
+ * THE ONE THING A PAGE SAYS ABOUT ITSELF: WHETHER THE PERSON CAN SEE IT (card t20261101-035251-6387).
+ *
+ * `attached` IS NOT `looking`, and the difference is a background tab: a tab keeps its socket and a person is not
+ * there. The page is the only party that knows, it says so over the socket it already holds, and the Durable
+ * Object stores the answer against that socket (`object.ts`) - so the intent's gate can ask "is anybody looking
+ * at this machine" without the relay ever learning what a conversation is.
+ *
+ * SENT ON `visibilitychange` AND ONCE WHEN THE LINK COMES UP, which is what makes a tab that was reloaded behind
+ * the person's back say `false` without anything having to notice it. Nothing here identifies the person, the tab
+ * or the session: it is one boolean about a screen, and it is the only frame a page may add to `ping`.
+ */
+export const VISIBLE_KIND = "visible";
+
+/** The text. One spelling, and this function is it: a boolean, so a page cannot say "maybe". */
+export function encodeVisibleFrame(visible: boolean): string {
+  return JSON.stringify({ peer: VISIBLE_KIND, visible: visible });
+}
+
+/** `true`, `false`, or `null` for text that is not this frame - BYTE-COMPARED, so `{"peer":"visible"}` (a
+ * page that said nothing) and a frame carrying anything else are equally not a statement about a screen. */
+export function decodeVisibleFrame(text: string): boolean | null {
+  if (text === encodeVisibleFrame(true)) return true;
+  if (text === encodeVisibleFrame(false)) return false;
+  return null;
+}
 export type PeerControl = { readonly peer: "join" | "leave" | "drop"; readonly id: number };
 
 /** The text the relay and a device exchange about one browser. */
@@ -1502,17 +1536,24 @@ export const LINK_PONG = "pong";
  * IS THIS TEXT ONE OF THE FRAMES ITS SOCKET MAY SEND? The two halves of the invariant, as one question, because
  * the relay's refusal and its `drop` handling must agree about what a control frame is.
  *
- * A CLIENT'S ANSWER IS `ping` AND NOTHING ELSE. The peer controls are the relay's and the device's; a page that
- * could send one would be speaking as the relay, which is the sentence that used to be a comment.
+ * A CLIENT'S ANSWER IS `ping` AND ONE STATEMENT ABOUT ITS OWN SCREEN (`encodeVisibleFrame`, 2026-11-01). The peer
+ * controls are the relay's and the device's; a page that could send one would be speaking as the relay, which is
+ * the sentence that used to be a comment - and a page that could send the machine's intent would be speaking as
+ * the machine, which is why `notify` is not in this branch and never becomes one.
  *
  * A DEVICE MAY SEND ANY OF THE THREE WORDS, not only the `drop` the relay acts on: `join` and `leave` are
  * well-formed control frames that mean nothing from a device, so they are dropped as meaningless rather than
  * refused as unknown - the difference is what a log line is allowed to say about a machine whose only fault is
  * that it echoed something.
+ *
+ * AND IT MAY SEND THE INTENT (`isNotifyFrame`), which is the second thing a machine says on this channel. It is
+ * listed here because the refusal is what would otherwise swallow it: a text frame that is not on this list is
+ * refused and named, and the machine's own notification is not a refusal waiting to happen.
  */
 export function textIsControl(text: string, from: "device" | "client"): boolean {
   if (text === LINK_PING) return true;
-  if (from === "client") return false;
+  if (from === "client") return decodeVisibleFrame(text) !== null;
+  if (isNotifyFrame(text)) return true;
   return decodePeerControl(text) !== null;
 }
 

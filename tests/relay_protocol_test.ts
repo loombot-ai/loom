@@ -33,11 +33,13 @@ import {
   decodeNotifyFrame,
   decodePeerAck,
   decodePeerControl,
+  decodeVisibleFrame,
   encodeFrame,
   encodeHello,
   encodeNotifyFrame,
   encodePeerAck,
   encodePeerControl,
+  encodeVisibleFrame,
   type Frame,
   frameAad,
   frameNonce,
@@ -45,9 +47,10 @@ import {
   HEADER_BYTES,
   HEARTBEAT_MS,
   IDLE_TIMEOUT_MS,
-  LEGACY_NOTIFY_FRAME,
+  isNotifyFrame,
   Link,
   LINK_PING,
+  MAX_NOTIFY_NAME,
   MAX_NOTIFY_SESSION,
   MAX_PAYLOAD_BYTES,
   MAX_PEER_ID,
@@ -946,58 +949,79 @@ Deno.test("peer tag: a message that cannot name its browser is refused by name, 
   }
 });
 
-Deno.test("the notify frame carries the decision: two ids, one of three words, and nothing else", () => {
-  // THE GUARANTEE MOVED FROM THE ARITY TO THE SHAPE (cards t20261026-050930-1717 and t20261028-040757-2093). While
-  // the frame was fourteen bytes, "the function takes no argument" was the whole of it: a function that cannot be
-  // handed text cannot leak any. The frame now names the session and the state, so what replaces that guarantee is
-  // a SHAPE - one opaque id inside a charset and a cap, one word from a closed set - held two ways at once:
-  // `encodeNotifyFrame` writes only that shape, and `decodeNotifyFrame` accepts only bytes it could have written.
-  assertEquals(encodeNotifyFrame.length, 1, "one argument: the decision, and there is no second");
-  const ask = { session: "20261028T040757-3a1c", state: "finished" } as const;
+Deno.test("the intent frame names the session, the state and the name - and the shape is the BYTES", () => {
+  // WHAT REPLACES THE ARITY (cards t20261026-050930-1717, t20261101-035251-6387). While the frame was fourteen
+  // bytes, "the function takes no argument" was the whole guarantee. It now names the three things a person's
+  // banner is made of, so what holds it is a SHAPE - an opaque id inside a charset and a cap, one word from a
+  // closed set, and a bounded name - held two ways at once: `encodeNotifyFrame` writes only that shape and
+  // `decodeNotifyFrame` accepts only bytes it could have written.
+  assertEquals(encodeNotifyFrame.length, 1, "one argument: the intent, and there is no second");
+  const ask = { session: "20261028T040757-3a1c", state: "finished", name: "the auth bug" } as const;
   const frame = encodeNotifyFrame(ask);
-  assertEquals(frame, '{"loom":"notify","session":"20261028T040757-3a1c","state":"finished"}');
-  assertEquals(Object.keys(JSON.parse(frame)), ["loom", "session", "state"]);
+  assertEquals(
+    frame,
+    '{"peer":"notify","session":"20261028T040757-3a1c","state":"finished","name":"the auth bug"}',
+  );
+  // THE KIND IS THE TUNNEL'S OWN WORD: `notify` joins `join`, `leave` and `drop` under the `peer` key, so the relay
+  // recognises a KIND it already has a vocabulary for instead of learning a protocol.
+  assertEquals(JSON.parse(frame).peer, NOTIFY_KIND);
+  assertEquals(Object.keys(JSON.parse(frame)), ["peer", "session", "state", "name"]);
   assertEquals(decodeNotifyFrame(frame), ask);
+  assertEquals(isNotifyFrame(frame), true);
   // THE THREE STATES ARE `loomd/notify.ts` `SENTENCES`'s KEYS, in its order: one closed vocabulary, and this
   // constant and that table are what a test holds together (the wiring test asserts the other half).
   assertEquals([...NOTIFY_STATES], ["finished", "parked", "asked"]);
   for (const state of NOTIFY_STATES) {
-    assertEquals(decodeNotifyFrame(encodeNotifyFrame({ session: "s-1", state })), {
+    assertEquals(decodeNotifyFrame(encodeNotifyFrame({ session: "s-1", state, name: "" })), {
       session: "s-1",
       state,
+      name: "",
     });
   }
+  // A NAME IS CUT AT THE WIRE'S CAP RATHER THAN REFUSED: a long title is still the session a person knows, and the
+  // account flattens it to what one line of a banner holds afterwards.
+  const long = decodeNotifyFrame(
+    encodeNotifyFrame({ session: "s-1", state: "asked", name: "x".repeat(400) }),
+  );
+  assertEquals(long?.name.length, MAX_NOTIFY_NAME);
 });
 
-Deno.test("a frame carrying anything else is not a notification, and the pin is the BYTES", () => {
-  // THE MUTANTS THIS LIST IS: a fourth key accepted (the card's own mutant), a sentence where the session goes, a
-  // transcript byte, a state that is not one of three, a reordered or reformatted frame, and the legacy shape
-  // mistaken for a full one. Each of them is a frame a JSON-reading decoder would have taken and this one refuses,
-  // because the only accepted spellings are the ones `encodeNotifyFrame` writes.
+Deno.test("a frame carrying anything else is not an intent, and the pin is the BYTES", () => {
+  // THE MUTANTS THIS LIST IS: a fifth key accepted (the card's own mutant), a sentence where the id goes, a name
+  // that is not a string, a state that is not one of three, a reordered or reformatted frame, and a peer control
+  // mistaken for an intent. Each is a frame a JSON-reading decoder would take and this one refuses, because the
+  // only accepted spellings are the ones `encodeNotifyFrame` writes.
   for (
     const loaded of [
       "",
       "ping",
-      // A FOURTH KEY: the shape a decoder that read `frame.loom` would accept, and the card forbids.
-      '{"loom":"notify","session":"s-1","state":"finished","body":"the user asked about the auth bug"}',
-      '{"loom":"notify","session":"s-1","state":"finished","title":"loom"}',
+      // A FIFTH KEY: the shape a decoder that read `frame.peer` would accept, and the card forbids.
+      '{"peer":"notify","session":"s-1","state":"finished","name":"","body":"the user asked about the auth bug"}',
+      '{"peer":"notify","session":"s-1","state":"finished","name":"","title":"loom"}',
       // TRANSCRIPT TEXT IN THE SESSION FIELD, and an id that is a sentence.
-      '{"loom":"notify","session":"the user asked about the auth bug","state":"finished"}',
-      '{"loom":"notify","session":"s 1","state":"finished"}',
+      '{"peer":"notify","session":"the user asked about the auth bug","state":"finished","name":""}',
+      '{"peer":"notify","session":"s 1","state":"finished","name":""}',
       // AN OVERSIZED ID: past MAX_NOTIFY_SESSION, which is the cap a chained relay cannot widen.
-      '{"loom":"notify","session":"' + "a".repeat(MAX_NOTIFY_SESSION + 1) + '","state":"finished"}',
+      '{"peer":"notify","session":"' + "a".repeat(MAX_NOTIFY_SESSION + 1) +
+      '","state":"finished","name":""}',
       // A STATE THAT IS NOT ONE OF THE THREE: a fourth word is a place to put text.
-      '{"loom":"notify","session":"s-1","state":"done"}',
-      '{"loom":"notify","session":"s-1","state":"a turn finished"}',
+      '{"peer":"notify","session":"s-1","state":"done","name":""}',
+      '{"peer":"notify","session":"s-1","state":"a turn finished","name":""}',
+      // A NAME THAT IS NOT A STRING, and a name past the wire's cap.
+      '{"peer":"notify","session":"s-1","state":"finished","name":7}',
+      '{"peer":"notify","session":"s-1","state":"finished","name":"' +
+      "x".repeat(MAX_NOTIFY_NAME + 1) +
+      '"}',
       // REORDERED, SPACED, ESCAPED: the same values, not the same bytes.
-      '{"session":"s-1","loom":"notify","state":"finished"}',
-      '{"loom": "notify", "session": "s-1", "state": "finished"}',
-      '{"loom":"notify","session":"s\\u002d1","state":"finished"}',
-      encodeNotifyFrame({ session: "s-1", state: "finished" }) + "\n",
-      " " + encodeNotifyFrame({ session: "s-1", state: "finished" }),
-      // AN ID THAT IS NOT A STRING, A MISSING FIELD, A NULL, AN ARRAY.
-      '{"loom":"notify","session":7,"state":"finished"}',
-      '{"loom":"notify","session":"s-1"}',
+      '{"state":"finished","peer":"notify","session":"s-1","name":""}',
+      '{"peer": "notify", "session": "s-1", "state": "finished", "name": ""}',
+      '{"peer":"notify","session":"s\\u002d1","state":"finished","name":""}',
+      encodeNotifyFrame({ session: "s-1", state: "finished", name: "" }) + "\n",
+      " " + encodeNotifyFrame({ session: "s-1", state: "finished", name: "" }),
+      // A MISSING FIELD, A NULL, AN ARRAY, AND THE OLD SPELLING OF THIS FRAME - which is not tolerated, because a
+      // reader that took both would be a reader with two formats to keep true.
+      '{"peer":"notify","session":"s-1","state":"finished"}',
+      '{"loom":"notify","session":"s-1","state":"finished"}',
       "[]",
       "null",
       // AND SOMEONE ELSE'S LANGUAGE ON THIS CHANNEL.
@@ -1005,27 +1029,58 @@ Deno.test("a frame carrying anything else is not a notification, and the pin is 
     ]
   ) {
     assertEquals(decodeNotifyFrame(loaded), null, loaded);
+    assertEquals(isNotifyFrame(loaded), false, loaded);
   }
   // AND IT IS NOT A PEER CONTROL EITHER: the two languages on this channel stay apart, which is what lets the edge
-  // recognise these bytes without a new frame kind in this file's type.
+  // tell the machine's intent from the machine's answer about a browser.
   for (const state of NOTIFY_STATES) {
-    assertEquals(decodePeerControl(encodeNotifyFrame({ session: "s-1", state })), null);
+    assertEquals(decodePeerControl(encodeNotifyFrame({ session: "s-1", state, name: "" })), null);
   }
   assertEquals(NOTIFY_KIND, "notify");
 });
 
-Deno.test("the fourteen-byte frame still means something: an ask with no identity", () => {
-  // AN OLDER LOOMD SENDS THIS AND AN OLDER WORKER SHOWS ITS OWN SENTENCE (the card's acceptance 5), so the reader
-  // tolerates two shapes while the writer only ever sends one. It decodes as an ask whose session is EMPTY - "there
-  // is nothing to say about which session" - and `finished`, which is the sentence the older worker shows for it.
-  assertEquals(decodeNotifyFrame(LEGACY_NOTIFY_FRAME), { session: "", state: "finished" });
-  // AND IT IS NOT A SECOND SPELLING OF A FULL FRAME: a legacy frame with a session appended is not one either.
+Deno.test("a page says whether it is visible: one boolean, and nothing else is its control frame", () => {
+  // THE ONE NEW THING A PAGE SAYS ABOUT ITSELF (card t20261101-035251-6387), and the reason it is a frame at all is
+  // that "attached" is not "looking": a background tab keeps its socket and nobody is at the screen.
+  assertEquals(encodeVisibleFrame(true), '{"peer":"visible","visible":true}');
+  assertEquals(encodeVisibleFrame(false), '{"peer":"visible","visible":false}');
+  assertEquals(decodeVisibleFrame(encodeVisibleFrame(true)), true);
+  assertEquals(decodeVisibleFrame(encodeVisibleFrame(false)), false);
+  // FALSE IS NOT `null` AND THE ASSERTION SAYS SO: a decoder that answered a truthy value would read "nobody is
+  // looking" as "nothing was said", which is the one mistake that silences a person who is not at the screen.
+  for (
+    const other of [
+      "",
+      "ping",
+      "pong",
+      '{"peer":"visible"}',
+      '{"peer":"visible","visible":"true"}',
+      '{"peer":"visible","visible":1}',
+      '{"peer":"visible","visible":true,"session":"s-1"}',
+      '{"peer":"drop","id":7}',
+      encodeVisibleFrame(true) + "\n",
+      encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }),
+    ]
+  ) {
+    assertEquals(decodeVisibleFrame(other), null, other);
+  }
+  // AND THE TWO SOCKETS' VOCABULARIES DO NOT OVERLAP. A page may say `ping` and this; a machine may say the three
+  // peer words and the intent; neither may say the other's - a page speaking as the machine would be a stranger
+  // buzzing a phone, and a machine sending a page's frame is refused as unknown rather than acted on.
+  assertEquals(textIsControl(encodeVisibleFrame(true), "client"), true);
   assertEquals(
-    decodeNotifyFrame('{"loom":"notify"} '),
-    null,
+    textIsControl(encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }), "client"),
+    false,
   );
-  // The bytes are the ones the other repository spells, character for character.
-  assertEquals(LEGACY_NOTIFY_FRAME, '{"loom":"notify"}');
+  assertEquals(textIsControl(encodePeerControl({ peer: "drop", id: 7 }), "client"), false);
+  assertEquals(
+    textIsControl(encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }), "device"),
+    true,
+  );
+  assertEquals(textIsControl(encodeVisibleFrame(true), "device"), false);
+  assertEquals(textIsControl(LINK_PING, "device"), true);
+  assertEquals(textIsControl(LINK_PING, "client"), true);
+  assertEquals(textIsControl(TEXT_NOT_CONTROL, "device"), false);
 });
 
 Deno.test("peer control: join, leave and drop round-trip, and text that is not about a browser is nobody's", () => {
@@ -1090,7 +1145,7 @@ Deno.test("peer: the joined ack is one spelling, and it is not a control the dev
  * here is which frames each socket may send: the vocabulary is the relay's and the device's, and a PAGE has
  * exactly one word of its own - the liveness ping - so a page can never say `drop`.
  */
-Deno.test("peer: which text is a control frame, per socket - and a page has only the ping", () => {
+Deno.test("peer: which text is a control frame, per socket - and a page has the ping and one bit", () => {
   // THE PING IS CONTROL ON EITHER SOCKET, and it is the wire's own constant rather than a spelling.
   assertEquals(LINK_PING, "ping");
   assertEquals(textIsControl(LINK_PING, "device"), true);

@@ -144,6 +144,14 @@ export function probeLink(then) {
 export function relinkNow() {}
 
 /**
+ * NOBODY TO TELL, AND THAT IS NOT A STUB: this page is served BY THE MACHINE, on the machine's own origin, so
+ * there is no relay holding a socket for it and no Durable Object with a gate to open (card
+ * t20261101-035251-6387). Whether a person is looking matters only where the relay stands in the way, which is
+ * the other build (`platform.relay.js` `reportVisible`).
+ */
+export function reportVisible() {}
+
+/**
  * NO ACCOUNT, AND THAT IS NOT A STUB: this is loomd's own page, served by the machine to itself, and the
  * account this line names belongs to the OTHER build (see `platform.relay.js`). The edge's document is the
  * one a stranger reads, and it is the one that has to say whose machine it is.
