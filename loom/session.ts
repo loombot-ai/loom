@@ -1195,32 +1195,6 @@ export class Session {
   /** Conversation: start the root and return immediately. Nobody awaits a worker. */
   start(): AgentWorker {
     this.#root = this.rollout.start();
-    // **AN ARRIVAL IS AN EVENT, AND THIS IS THE MOMENT IT HAPPENS** (card t20261101-022930-f840). Every message
-    // that lands on the session's own queue passes here - an app's report, a child's handoff, a shell worker's
-    // line, a person's instruction - and loomd is TOLD, through the app layer, which is how a front end that
-    // publishes a UI listens to a run (a terminal run has no layer, and asks nobody).
-    //
-    // IT IS THE ROOT'S QUEUE AND ONLY THE ROOT'S: that queue IS the session's inbox, the thing the panel
-    // writes to and the thing the session row is about. A SUB-AGENT has a queue of its own, and a message
-    // there (an app the child mounted, a line of its own shell) wakes THE CHILD - which is the delegation
-    // working - so this feature speaks about the session and not about its children.
-    //
-    // `busy` IS READ HERE AND NOW, not by whoever consumes the arrival: the message is what starts the turn, so
-    // 250ms later the agent is `thinking` and the answer would be about the turn rather than the arrival.
-    //
-    // NOTHING HERE MAY THROW: this runs inside `InputQueue.push`, and a hook that threw would lose the message
-    // it was called about - a turned-off notification feature is worth less than a lost instruction.
-    this.#root.inputQueue.onArrive = (m) => {
-      try {
-        this.rollout.bridge.app?.arrived?.({
-          at: m.at,
-          from: String(m.from),
-          kind: m.kind,
-          ...(m.kind === "output" ? { source: m.source } : {}),
-          busy: this.busy,
-        });
-      } catch { /* see above: an arrival nobody recorded must not cost the message */ }
-    };
     return this.#root;
   }
 

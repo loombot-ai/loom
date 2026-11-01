@@ -520,17 +520,6 @@ export const LEDGER: Record<string, Judgment> = {
   // card t20261031-234829-f74e) and relay/lease_issue.ts's Ed25519 pair. With the daemon's key gone, one
   // place is left and one place cannot drift against itself - so there is no question here to answer, and
   // a ledger row claiming two would be the stale kind this file exists to fail on.
-  "shadow-union: asked | finished | parked": {
-    verdict: "distinct",
-    why: "THE WIRE'S THREE WORDS, SPELLED ONCE ON EACH SIDE OF A LAYER NOBODY MAY CROSS. " +
-      "relay/protocol.ts:1340 `NOTIFY_STATES` is what a FRAME may carry; loomd/notify.ts:69 `NotifyState` " +
-      "is what a DECISION may be. The relay layer does not import the daemon (protocol.ts:1342 says so " +
-      "where the type is declared, and the daemon's own Reason to exist there is that this file is the " +
-      "wire). What holds the two together is a test on each side that names the other: " +
-      "tests/relay_protocol_test.ts:963 pins the list and its ORDER against loomd's `SENTENCES`, and " +
-      "tests/loomd_notify_test.ts:235 asserts one sentence per key of that table. A state added on one " +
-      "side and not the other is a refusal at the decoder, which is the point of a closed vocabulary.",
-  },
 };
 
 export interface Audited {
