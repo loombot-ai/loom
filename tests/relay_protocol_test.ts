@@ -33,13 +33,13 @@ import {
   decodeNotifyFrame,
   decodePeerAck,
   decodePeerControl,
-  decodeVisibleFrame,
+  decodeShownFrame,
   encodeFrame,
   encodeHello,
   encodeNotifyFrame,
   encodePeerAck,
   encodePeerControl,
-  encodeVisibleFrame,
+  encodeShownFrame,
   type Frame,
   frameAad,
   frameNonce,
@@ -50,13 +50,16 @@ import {
   isNotifyFrame,
   Link,
   LINK_PING,
+  MAX_MSG_ID,
   MAX_NOTIFY_NAME,
   MAX_NOTIFY_SESSION,
   MAX_PAYLOAD_BYTES,
   MAX_PEER_ID,
+  MSG_ID_BYTES,
   NonceWindow,
   NOTIFY_KIND,
   NOTIFY_STATES,
+  numberMessage,
   PEER_ID_BYTES,
   PROTOCOL_VERSION,
   Reconnect,
@@ -65,6 +68,7 @@ import {
   tagMessage,
   TEXT_NOT_CONTROL,
   textIsControl,
+  unnumberMessage,
   untagMessage,
 } from "../relay/protocol.ts";
 
@@ -1039,35 +1043,50 @@ Deno.test("a frame carrying anything else is not an intent, and the pin is the B
   assertEquals(NOTIFY_KIND, "notify");
 });
 
-Deno.test("a page says whether it is visible: one boolean, and nothing else is its control frame", () => {
-  // THE ONE NEW THING A PAGE SAYS ABOUT ITSELF (card t20261101-035251-6387), and the reason it is a frame at all is
-  // that "attached" is not "looking": a background tab keeps its socket and nobody is at the screen.
-  assertEquals(encodeVisibleFrame(true), '{"peer":"visible","visible":true}');
-  assertEquals(encodeVisibleFrame(false), '{"peer":"visible","visible":false}');
-  assertEquals(decodeVisibleFrame(encodeVisibleFrame(true)), true);
-  assertEquals(decodeVisibleFrame(encodeVisibleFrame(false)), false);
-  // FALSE IS NOT `null` AND THE ASSERTION SAYS SO: a decoder that answered a truthy value would read "nobody is
-  // looking" as "nothing was said", which is the one mistake that silences a person who is not at the screen.
+Deno.test("a page acknowledges ONE message: the id and the session, and nothing else is its control frame", () => {
+  // THE ONE THING A PAGE STILL SAYS ABOUT ITSELF (card t20261101-172149-c04c), and the whole reason it is an id
+  // rather than a boolean: a claim about a screen is a STATE that a frozen tab cannot withdraw, so it silences the
+  // owner for ever; an acknowledgement of one message is a fact about that message and about no other.
+  assertEquals(encodeShownFrame("s-1", 7), '{"peer":"shown","session":"s-1","msg":7}');
+  assertEquals(decodeShownFrame(encodeShownFrame("s-1", 7)), { session: "s-1", msg: 7 });
+  assertEquals(decodeShownFrame(encodeShownFrame("20261028T040757-3a1c", MAX_MSG_ID)), {
+    session: "20261028T040757-3a1c",
+    msg: MAX_MSG_ID,
+  });
+  // AND EVERY WAY OF SAYING SOMETHING SLIGHTLY DIFFERENT IS NOT SAID AT ALL: no id (an acknowledgement of nothing),
+  // a padded or stringified or zero or fractional or negative id, a fourth key, a reordered one, a trailing line.
   for (
     const other of [
       "",
       "ping",
       "pong",
-      '{"peer":"visible"}',
-      '{"peer":"visible","visible":"true"}',
-      '{"peer":"visible","visible":1}',
-      '{"peer":"visible","visible":true,"session":"s-1"}',
+      '{"peer":"shown"}',
+      '{"peer":"shown","session":"s-1"}',
+      '{"peer":"shown","msg":7}',
+      '{"peer":"shown","session":"s-1","msg":"7"}',
+      '{"peer":"shown","session":"s-1","msg":0}',
+      '{"peer":"shown","session":"s-1","msg":1.5}',
+      '{"peer":"shown","session":"s-1","msg":-1}',
+      '{"peer":"shown","session":"s-1","msg":7,"extra":1}',
+      '{"msg":7,"peer":"shown","session":"s-1"}',
+      '{"peer":"shown","session":"a b","msg":7}',
+      '{"peer":"shown","session":"' + "x".repeat(MAX_NOTIFY_SESSION + 1) + '","msg":7}',
       '{"peer":"drop","id":7}',
-      encodeVisibleFrame(true) + "\n",
+      encodeShownFrame("s-1", 7) + "\n",
       encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }),
+      // AND THE CLAIM THIS REPLACED IS NOT A FRAME ANY MORE: there is no tombstone, so a page that still says it is
+      // talking to a relay that has no idea what it means (card t20261101-172149-c04c, point seven).
+      '{"peer":"visible","visible":true}',
+      '{"peer":"visible","visible":false}',
     ]
   ) {
-    assertEquals(decodeVisibleFrame(other), null, other);
+    assertEquals(decodeShownFrame(other), null, other);
   }
   // AND THE TWO SOCKETS' VOCABULARIES DO NOT OVERLAP. A page may say `ping` and this; a machine may say the three
   // peer words and the intent; neither may say the other's - a page speaking as the machine would be a stranger
-  // buzzing a phone, and a machine sending a page's frame is refused as unknown rather than acted on.
-  assertEquals(textIsControl(encodeVisibleFrame(true), "client"), true);
+  // buzzing a phone, and a machine sending a page's frame is refused as unknown rather than acted on. It is
+  // `textIsControl` that decides, so both directions are asserted on the REAL frame text.
+  assertEquals(textIsControl(encodeShownFrame("s-1", 7), "client"), true);
   assertEquals(
     textIsControl(encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }), "client"),
     false,
@@ -1077,10 +1096,41 @@ Deno.test("a page says whether it is visible: one boolean, and nothing else is i
     textIsControl(encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }), "device"),
     true,
   );
-  assertEquals(textIsControl(encodeVisibleFrame(true), "device"), false);
+  assertEquals(textIsControl(encodeShownFrame("s-1", 7), "device"), false);
+  assertEquals(textIsControl('{"peer":"visible","visible":true}', "client"), false);
   assertEquals(textIsControl(LINK_PING, "device"), true);
   assertEquals(textIsControl(LINK_PING, "client"), true);
   assertEquals(textIsControl(TEXT_NOT_CONTROL, "device"), false);
+});
+
+Deno.test("the relay numbers what it hands a browser: four bytes in front, and the body is not looked at", () => {
+  // THE IDENTITY THE ACKNOWLEDGEMENT NAMES (card t20261101-172149-c04c). It is stamped like a browser's tag is -
+  // four bytes in front of the same payload - so the tunnel's bytes are untouched and the relay reads nothing of
+  // them: `numberMessage` prepends, `unnumberMessage` cuts, and the body comes back byte for byte.
+  const body = new Uint8Array([1, 2, 3, 0, 255]);
+  const numbered = numberMessage(7, body);
+  assertEquals(numbered.length, MSG_ID_BYTES + body.length);
+  assertEquals([...numbered.slice(0, MSG_ID_BYTES)], [0, 0, 0, 7]);
+  assertEquals([...numberMessage(MAX_MSG_ID, body).slice(0, MSG_ID_BYTES)], [255, 255, 255, 255]);
+  const back = unnumberMessage(numbered);
+  assertEquals(back.msg, 7);
+  assertEquals([...back.body], [...body]);
+  // A COPY, not a window on the frame it came in: the caller reuses its buffer (`untagMessage`'s rule).
+  numbered[MSG_ID_BYTES] = 99;
+  assertEquals([...back.body], [...body]);
+  // AND A NUMBER THAT IS NO NUMBER IS REFUSED BY CODE, both ways round: 0 is "the relay has sent nothing" and is
+  // never a message, and a frame too short to hold a number is not one this end can read at all.
+  for (const bad of [0, -1, 1.5, MAX_MSG_ID + 1, Number.NaN]) {
+    assertThrows(() => numberMessage(bad, body), RelayProtocolError);
+  }
+  assertThrows(() => unnumberMessage(new Uint8Array([0, 0, 0])), RelayProtocolError);
+  assertThrows(() => unnumberMessage(new Uint8Array([0, 0, 0, 0, 9])), RelayProtocolError);
+  // THE TWO HEADERS ARE DIFFERENT READERS AND DO NOT COLLIDE: a device's message begins with the browser it is for
+  // (`tagMessage`), a browser's begins with the message number - and the same four bytes read by the wrong one is
+  // exactly the mistake this pair of functions exists to make impossible to write by hand.
+  assertEquals([...tagMessage(7, body).slice(0, PEER_ID_BYTES)], [0, 0, 0, 7]);
+  assertEquals(untagMessage(tagMessage(7, body)).peerId, 7);
+  assertEquals(unnumberMessage(numberMessage(7, body)).msg, 7);
 });
 
 Deno.test("peer control: join, leave and drop round-trip, and text that is not about a browser is nobody's", () => {

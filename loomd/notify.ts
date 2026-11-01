@@ -33,11 +33,19 @@
  * THE THREE RULES THIS FILE OWNS, in the order the card gives them, and THE ONE THAT LEFT (t20261028-041748-2963):
  *
  *   GRACE          a state must still hold when the grace is out. A state that heals inside it produces
- *                  NOTHING - there was no event to report. GRACE_MS is 6.5s and the number is not "~5s" for one
- *                  reason: the card's own example is "the parked that heals in six seconds produces nothing",
- *                  and a 5s window would notify at 5s over a state that died at 6. 6.5s covers that example
- *                  with margin and stays under 934f's 8s wall-clock deadline, which is the same lesson measured
- *                  on the page.
+ *                  NOTHING - there was no event to report. GRACE_MS IS ONE SECOND, and it is that small because
+ *                  of the one thing it is for now (card t20261101-172149-c04c): ABSORBING A FOLLOW-UP - a
+ *                  session that goes idle for 300ms and is busy again in the same instant must not ring twice.
+ *                  It was 6.5 seconds, and that number was sized for a world where the only thing that could
+ *                  suppress a notification was a stored flag on the relay saying a browser was visible, so the
+ *                  window had to be long enough for somebody to look at the screen inside it - and every "it is
+ *                  your turn" paid the whole six and a half seconds. Suppression is now an ACKNOWLEDGEMENT OF
+ *                  THE MESSAGE ITSELF: the relay numbers what it hands the page, the page names the number it
+ *                  saw, and the gate compares two ids. Nothing here has to wait for a person any more, so the
+ *                  number a person actually feels - the delay before their phone rings - loses five and a half
+ *                  seconds. A MACHINE THAT DIES RIGHT AFTER PARKING STILL DELIVERS NOTHING, unchanged and the
+ *                  reason the machine is the sender at all: the intent is written here before the grace, and the
+ *                  grace only says WHEN (`routes.ts` `notifyRelay`).
  *   DEDUPE         one notification per EPISODE - one continuous hold of one state. Two observations of the
  *                  same state are one episode and one notification; a state that is left and re-entered is a
  *                  new episode and may notify again, because two turns that finish are two things worth being
@@ -60,7 +68,8 @@
  * It does not. A `Decision` - a session ID and one of two state words - is the whole of what this file decides,
  * and SINCE 2026-11-01 IT GOES UP THE RELAY LINK this machine already holds (card t20261101-035251-6387): ONE
  * frame, `{"peer":"notify",...}` (`relay/protocol.ts` `encodeNotifyFrame`), which the relay's Durable Object
- * either drops (a browser socket is attached and says it is visible) or hands to the ACCOUNT, which owns the
+ * either drops (a page acknowledged the last message this machine sent for that session, by its number) or hands
+ * to the ACCOUNT, which owns the
  * subscriptions and the signing key and resolves the person from the machine's own device row. NO PAYLOAD IS
  * FORMATTED ON THIS MACHINE: the self-hosted key, its send and the formatter that shaped its body are deleted
  * (commit `4b932fc` - push is a loombot account feature), and a machine with no link sends nothing.
@@ -73,8 +82,8 @@
 
 import type { WorkerStatus } from "../loom/worker/types.ts";
 
-/** How long a state must hold before it is believed. See the header for the number. */
-export const GRACE_MS = 6500;
+/** How long a state must hold before it is believed: ONE SECOND, and the header says why it is that and no more. */
+export const GRACE_MS = 1000;
 
 /**
  * THE TWO STATES THIS MACHINE CAN DECIDE, AS THE ONE DECLARATION: `NotifyState` is derived from this list, so a
@@ -171,7 +180,8 @@ export interface Decision {
  * The tick drives it rather than a timer: the caller already wakes 250ms for the sockets, and a check per tick is
  * STRICTER than a check at one instant - a state must hold through the whole window, not merely at its end. The
  * cost of that strictness is the tick's own granularity (a notification lands within 250ms of its grace being
- * out), which is nothing against a 6.5s window.
+ * out), which is a quarter of the one-second window it is measured against - and it was a sixteenth of the 6.5s
+ * window this number used to be.
  */
 export class NotifyDecider {
   /** One entry per session that is IN a notify-state, keyed by session id. */

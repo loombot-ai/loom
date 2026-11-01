@@ -377,12 +377,19 @@ The chain is `loomd -> DO -> account -> web push`, and the object is in the midd
 THAT KNOWS WHETHER ANY BROWSER SOCKET IS ATTACHED to that device at that moment: the account does not know (it
 holds subscriptions, not sockets) and the machine cannot know (it has no list of who is watching). So a decided
 park goes up the machine's own socket as ONE `{"peer":"notify",...}` frame (`relay/protocol.ts`
-`encodeNotifyFrame`, `relay/dial_out.ts` `notify`, sent by `routes.ts` `notifyRelay`), the object answers "is
-anybody attached AND saying it is on a screen" from the sockets it is holding (`loom-hq/apps/loom-relay/
-notify_gate.ts`), hands the frame to the account only when the answer is nobody — over its own `[[services]]`
-binding, to `POST /push/deliver` — and the account signs and sends the web push to that person's subscriptions.
-The page says whether a person can see it over the socket it already holds (`relay/protocol.ts`
-`encodeVisibleFrame`), because attached is not looking.
+`encodeNotifyFrame`, `relay/dial_out.ts` `notify`, sent by `routes.ts` `notifyRelay`), the object answers "did the
+page acknowledge the LAST MESSAGE this machine sent that session" from the sockets it is holding (`loom-hq/apps/
+loom-relay/notify_gate.ts`), hands the frame to the account only when the answer is nobody — over its own
+`[[services]]` binding, to `POST /push/deliver` — and the account signs and sends the web push to that person's
+subscriptions.
+
+**THE ACKNOWLEDGEMENT RIDES THE MESSAGES (card t20261101-172149-c04c, and it replaced a claim about a screen).** The
+object NUMBERS every message it hands a browser socket (`encodeShownFrame`, `numberMessage` in `relay/protocol.ts`),
+the page answers `{"peer":"shown","session":…,"msg":<id>}` when — and only when — `document.visibilityState ===
+"visible"` at the instant a message arrives, and the gate compares the id it last sent for that session with the id
+that came back: equal is silence, different or missing is DELIVER. So nothing about a screen is ever STORED, a
+frozen tab cannot silence anybody, and a previous turn's acknowledgement can never answer for this one. It is also
+why `loomd/notify.ts` `GRACE_MS` is one second rather than 6.5: the window has no suppression left to do.
 
 BOTH COSTS ARE WRITTEN WHERE THEY ARE PAID, rather than discovered later. THE SENDER IS THE MACHINE, so a machine
 that dies immediately after parking delivers nothing (`routes.ts` `notifyRelay` names that, and names the

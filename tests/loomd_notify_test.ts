@@ -149,21 +149,38 @@ Deno.test("two turns that end are two notifications, and one turn is one", () =>
   );
 });
 
-Deno.test("the grace: a state that heals inside it produces nothing", () => {
-  // THE CARD'S OWN EXAMPLE: the parked that heals in six seconds. The grace is 6.5s, so at every tick before the
-  // heal the episode is too young, and at the heal the park is gone - it never speaks.
+Deno.test("the grace: a state that heals inside the ONE SECOND produces nothing", () => {
+  // THE GRACE IS ONE SECOND (`loomd/notify.ts` `GRACE_MS`, and the header there says why), so what it absorbs is a
+  // state that is gone before the next beat - a park that heals, an idle a follow-up interrupts. It used to be 6.5
+  // seconds, sized for a world where a stored "a browser is visible" flag was the only thing that could suppress a
+  // notification; suppression is an acknowledgement of the message itself now, so this window has nothing left to
+  // do but absorb, and the six seconds went back to the person.
   assertEquals(
     drive([
       [0, { status: "thinking", busy: true }],
-      [1000, { status: "idle", busy: false, stalled: true }],
-      [3000, { status: "idle", busy: false, stalled: true }],
-      [5000, { status: "idle", busy: false, stalled: true }],
-      [6000, { status: "idle", busy: false }], // healed inside the grace
-      // AND THE HEAL IS NOT A FINISHED TURN THAT FIRES EITHER: the unattended idle began at 6000, so its own grace
-      // is out at 12500 - this beat is before it, and the point here is that nothing was said about the park.
-      [11_000, { status: "idle", busy: false }],
+      [250, { status: "idle", busy: false, stalled: true }],
+      [750, { status: "idle", busy: false, stalled: true }], // 500ms in: still too young to be believed
+      [1000, { status: "idle", busy: false }], // healed inside the grace
+      // AND THE HEAL IS NOT A FINISHED TURN THAT FIRES EITHER: the idleness began at 1000, so its own grace is out
+      // at 2000 - this beat is before it, and the point here is that nothing was said about the park.
+      [1750, { status: "idle", busy: false }],
     ]),
     [],
+  );
+});
+
+Deno.test("the grace: an idle a follow-up interrupts in the same instant is ONE notification, not two", () => {
+  // THE ABSORPTION IS THE WHOLE REASON THE GRACE STILL EXISTS (card t20261101-172149-c04c): a session that goes
+  // idle for 300ms and is busy again in the same instant must not ring twice for one instruction.
+  assertEquals(
+    drive([
+      [0, { status: "thinking", busy: true }], // seen working, so the idle below is a transition and not a baseline
+      [250, { status: "idle", busy: false }], // the first turn ends - and a follow-up is already queued
+      [550, { status: "thinking", busy: true }], // busy again, inside the grace: that idle never speaks
+      [2000, { status: "idle", busy: false }], // the follow-up's turn ends for real
+      [3500, { status: "idle", busy: false }],
+    ]),
+    [{ session: "s1", state: "finished" }],
   );
 });
 

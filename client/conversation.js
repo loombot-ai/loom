@@ -1996,6 +1996,12 @@ function onOpen() {
    SWITCH. Never on a timer, and the message carries a session id and nothing else.
    ════════════════════════════════════════════════════════════════════════════ */
 function reportShowing() {
+  // AND THE PLATFORM IS TOLD WHICH CONVERSATION IS ON SCREEN, for a reader of its own (card
+  // t20261101-172149-c04c). The acknowledgement of a message names the session this page had on its screen when
+  // that message arrived, because the relay compares it with the session the machine's intent names - and the
+  // relay may never work it out for itself, since a frame is bytes it promised not to read. IT IS `HERE` AND NOT
+  // THE `session` BELOW: whether a page is visible is decided at the moment a message arrives, not here.
+  platform.showing(HERE === "new" ? "" : HERE);
   // A WORKER THAT IS NOT CONTROLLING THIS PAGE CANNOT BE TOLD ANYTHING, and that is a safe state rather than a
   // bug: with no report the worker suppresses NOTHING, which is the direction this decision asks for.
   var workers = typeof navigator !== "undefined" ? navigator.serviceWorker : null;

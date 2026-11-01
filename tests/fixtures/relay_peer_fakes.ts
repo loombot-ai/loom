@@ -25,7 +25,7 @@ import { browserAead, browserKeyFromTranscript } from "../../relay/peer_crypto.t
 import { hkdfKey, runtimeAead } from "../../relay/crypto.ts";
 import { type DeviceSession, deviceSessions } from "../../relay/device.ts";
 import { RelayStreams, type StreamHandler } from "../../relay/stream.ts";
-import type { RelayProtocolError } from "../../relay/protocol.ts";
+import { numberMessage, type RelayProtocolError } from "../../relay/protocol.ts";
 import { admissionFor, countingBytes } from "./relay_fakes.ts";
 
 /** The key this phone pinned when it was paired. The whole of identity here. */
@@ -56,6 +56,13 @@ export class Pipe implements PeerTransport {
   /** The device on the CURRENT link, or null once the peer's socket has gone. */
   private device: DeviceEnd | null = null;
   private events: PeerSocketEvents | null = null;
+  /**
+   * THE NEXT MESSAGE NUMBER THE PIPE WILL HAND THE PEER, which is the RELAY'S job and not the device's: the
+   * relay stamps a number on every binary message it forwards (`relay/protocol.ts` `numberMessage`, card
+   * t20261101-172149-c04c), and the page cuts it off to acknowledge THAT message. A rig that handed the peer an
+   * unnumbered frame would not be a relay this end can talk to, so the count lives here, per link, from 1.
+   */
+  private seq = 0;
 
   dial(url: string, protocols: readonly string[], events: PeerSocketEvents): void {
     this.dials.push(url);
@@ -88,6 +95,7 @@ export class Pipe implements PeerTransport {
   /** The device dialled in behind the peer: from here its bytes are this link's. */
   link(device: DeviceEnd): void {
     this.device = device;
+    this.seq = 0;
   }
 
   /**
@@ -99,7 +107,8 @@ export class Pipe implements PeerTransport {
    */
   fromDevice(device: DeviceEnd, message: Uint8Array): void {
     if (this.device !== device) return;
-    this.events?.message(message);
+    this.seq += 1;
+    this.events?.message(numberMessage(this.seq, message));
   }
 
   /**

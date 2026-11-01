@@ -23,6 +23,7 @@ import {
   DEVICE_UNANSWERED_CLOSE,
   encodePeerAck,
   NO_DEVICE_CLOSE,
+  numberMessage,
 } from "../relay/protocol.ts";
 import { deviceSessions } from "../relay/device.ts";
 import { countingBytes, hex } from "./fixtures/relay_fakes.ts";
@@ -74,7 +75,9 @@ Deno.test("peer: a hello from a device this phone did not pin is refused, and th
     deviceKey: new Uint8Array(32).fill(9),
     random: countingBytes(),
   })();
-  r.pipe.deliver(stranger.hello);
+  // NUMBERED, BECAUSE THE RELAY NUMBERS EVERYTHING IT HANDS A PAGE (card t20261101-172149-c04c): a bare frame would
+  // be refused as a message with no number, and this test is about the HELLO being from the wrong device.
+  r.pipe.deliver(numberMessage(1, stranger.hello));
   assertEquals(r.client.phase, "waiting", "a stranger's hello is not a link");
   assertEquals(r.pipe.closed, true, "the socket is given up rather than kept");
   assertEquals(
@@ -220,7 +223,7 @@ Deno.test("peer: a replayed hello is refused, and the next connection is a fresh
   assertEquals(r.client.phase, "waiting");
   r.tick(1000);
   r.pipe.open();
-  r.pipe.deliver(hello);
+  r.pipe.deliver(numberMessage(1, hello));
   assertEquals(r.client.phase, "waiting", "a replayed hello is not a link either");
   assertStringIncludes(r.client.status().why ?? "", "replayed");
   assert(
@@ -306,7 +309,7 @@ Deno.test("peer: a device key, a nonce and a payload cannot appear in any log li
   r.pipe.open();
   const device = r.device();
   device.attach();
-  r.pipe.deliver(new TextEncoder().encode("SECRET-PAYLOAD: not a frame"));
+  r.pipe.deliver(numberMessage(2, new TextEncoder().encode("SECRET-PAYLOAD: not a frame")));
   r.pipe.deliver(JSON.stringify({ name: "SECRET-DEVICE-ID", nonce: "SECRET-KEY-VALUE" }));
   r.pipe.deliver(JSON.stringify({ name: "SECRET-NAME" }));
   const log = r.logs.join("\n");

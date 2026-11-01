@@ -160,6 +160,9 @@ export type RefusalCode =
   // The relay's own envelope on the device's connection: a message that cannot name its browser.
   | "PEER_TAG_SHORT"
   | "PEER_TAG_ZERO"
+  // The relay's own envelope on a BROWSER's connection: a message that cannot say which message it is.
+  | "MSG_ID_SHORT"
+  | "MSG_ID_ZERO"
   // The connection machine, used wrongly by its caller. Not a fact about the wire at all.
   | "RECONNECT_STATE";
 
@@ -1317,6 +1320,57 @@ export function untagMessage(message: Uint8Array): { peerId: number; body: Uint8
 }
 
 /**
+ * ============ THE RELAY'S NUMBER ON EVERY MESSAGE IT HANDS A BROWSER (card t20261101-172149-c04c) ============
+ *
+ * THE NUMBER IS THE RELAY'S, and it exists so that one message can be acknowledged BY IDENTITY instead of a screen
+ * being described by a stored flag. It is stamped the way a browser's tag is: four bytes in front of the same
+ * payload, written by the party that owns the header and cut off by the far end. So the tunnel's bytes are untouched
+ * and this file still reads nothing of them - `numberMessage` prepends and `unnumberMessage` cuts, and neither looks
+ * at one byte of the body.
+ *
+ * A COUNTER PER BROWSER SOCKET, counting from 1. It is not a clock and not a session id: it says "the nth message
+ * this socket was handed", and its only reader is the comparison the gate makes - is this the message the page last
+ * acknowledged? `MAX_MSG_ID` keeps it inside four bytes; a socket that somehow reached it wraps to 1, which can only
+ * ever produce a mismatch, and a mismatch means DELIVER.
+ */
+export const MSG_ID_BYTES = 4;
+
+/** The largest number one socket hands out. Zero is not an id: it says "the relay has sent nothing". */
+export const MAX_MSG_ID = 0xffffffff;
+
+/** `body` with the relay's own message number in front of it. */
+export function numberMessage(msg: number, body: Uint8Array): Uint8Array {
+  if (!Number.isInteger(msg) || msg < 1 || msg > MAX_MSG_ID) {
+    throw new RelayProtocolError("MSG_ID_ZERO", "a message number is 1.." + MAX_MSG_ID, {
+      detail: { msg: String(msg) },
+    });
+  }
+  const out = new Uint8Array(MSG_ID_BYTES + body.length);
+  writeU32(out, 0, msg);
+  out.set(body, MSG_ID_BYTES);
+  return out;
+}
+
+/** Which message this is, and the bytes it carried - a COPY, for `untagMessage`'s reason. */
+export function unnumberMessage(frame: Uint8Array): { msg: number; body: Uint8Array } {
+  if (frame.length < MSG_ID_BYTES) {
+    throw new RelayProtocolError(
+      "MSG_ID_SHORT",
+      "a browser message of " + frame.length + " bytes cannot hold a " + MSG_ID_BYTES +
+        "-byte message number",
+      { detail: { length: frame.length } },
+    );
+  }
+  const msg = readU32(frame, 0);
+  if (msg === 0) {
+    throw new RelayProtocolError("MSG_ID_ZERO", "a message numbered 0, which is no message", {
+      detail: { length: frame.length },
+    });
+  }
+  return { msg, body: frame.slice(MSG_ID_BYTES) };
+}
+
+/**
  * THE ONE FRAME A MACHINE SENDS WHEN SOMETHING IN IT WANTS A PERSON: AN INTENT, WHICH THE RELAY CARRIES AND DOES
  * NOT READ (card t20261101-035251-6387; it replaces the machine-to-account HTTPS call of t20261031-213512-50fb).
  *
@@ -1442,30 +1496,69 @@ function asNotifyAsk(value: unknown): NotifyAsk | null {
 }
 
 /**
- * THE ONE THING A PAGE SAYS ABOUT ITSELF: WHETHER THE PERSON CAN SEE IT (card t20261101-035251-6387).
+ * THE ONE THING A PAGE SAYS ABOUT ITSELF: THAT IT HAS SEEN THE MESSAGE THE RELAY JUST HANDED IT (card
+ * t20261101-172149-c04c).
  *
- * `attached` IS NOT `looking`, and the difference is a background tab: a tab keeps its socket and a person is not
- * there. The page is the only party that knows, it says so over the socket it already holds, and the Durable
- * Object stores the answer against that socket (`object.ts`) - so the intent's gate can ask "is anybody looking
- * at this machine" without the relay ever learning what a conversation is.
+ * IT REPLACES A CLAIM ABOUT A SCREEN (`{"peer":"visible","visible":…}`), AND THE DIFFERENCE IS THE WHOLE DESIGN. A
+ * claim is a STATE: it is stored, a tab that froze cannot withdraw it, and this morning's `true` answers for this
+ * afternoon's message. An acknowledgement is an EVENT about ONE message. The relay NUMBERS every message it hands a
+ * session, the page names the number it received, and the gate compares the id the relay last sent for that session
+ * with the id that came back. Equal and somebody saw the tail of that turn; different, or missing, and the push is
+ * delivered. A previous turn's acknowledgement therefore cannot answer for this one - not because of a window, but
+ * because it is about a different message.
  *
- * SENT ON `visibilitychange` AND ONCE WHEN THE LINK COMES UP, which is what makes a tab that was reloaded behind
- * the person's back say `false` without anything having to notice it. Nothing here identifies the person, the tab
- * or the session: it is one boolean about a screen, and it is the only frame a page may add to `ping`.
+ * SAID ONLY BY A PAGE THAT IS ON A SCREEN AT THE MOMENT THE MESSAGE ARRIVED, because a background tab receives the
+ * same bytes and nothing can be concluded from them: it must never be able to silence a person who is not looking.
+ *
+ * THE SESSION RIDES WITH IT BECAUSE THE RELAY CANNOT WORK THAT OUT FOR ITSELF. A tab has one conversation on screen,
+ * the machine's intent names one session, and a page watching conversation A must not silence conversation B. So the
+ * page repeats back which session it was showing when the message it is acknowledging arrived - an ID the machine
+ * minted, held to the same two bounds the intent's own session id is (`MAX_NOTIFY_SESSION`, `NOTIFY_SESSION_CHARS`),
+ * and never a word of a transcript.
  */
-export const VISIBLE_KIND = "visible";
+export const SHOWN_KIND = "shown";
 
-/** The text. One spelling, and this function is it: a boolean, so a page cannot say "maybe". */
-export function encodeVisibleFrame(visible: boolean): string {
-  return JSON.stringify({ peer: VISIBLE_KIND, visible: visible });
+/** The largest acknowledgement: a session id, a number, and no room for anything else. */
+const MAX_SHOWN_FRAME = 160;
+
+/** The text. One spelling, and this function is it. */
+export function encodeShownFrame(session: string, msg: number): string {
+  return JSON.stringify({ peer: SHOWN_KIND, session: session, msg: msg });
 }
 
-/** `true`, `false`, or `null` for text that is not this frame - BYTE-COMPARED, so `{"peer":"visible"}` (a
- * page that said nothing) and a frame carrying anything else are equally not a statement about a screen. */
-export function decodeVisibleFrame(text: string): boolean | null {
-  if (text === encodeVisibleFrame(true)) return true;
-  if (text === encodeVisibleFrame(false)) return false;
-  return null;
+/**
+ * WHAT A PAGE ACKNOWLEDGED, or `null` for text that is not this frame - BYTE-COMPARED, for `decodeNotifyFrame`'s
+ * reason: the parsed frame is re-encoded and must equal what arrived, so `{"peer":"shown"}` (which names no message)
+ * does not acknowledge anything, and neither does a fourth key, a reordered one, or a padded number.
+ */
+export function decodeShownFrame(
+  text: string,
+): { readonly session: string; readonly msg: number } | null {
+  if (text.length > MAX_SHOWN_FRAME) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const ack = asShownAck(parsed);
+  return ack !== null && encodeShownFrame(ack.session, ack.msg) === text ? ack : null;
+}
+
+/** The one place a parsed object becomes an acknowledgement, or does not: the kind, then two fields each against
+ * the bound its counterpart in the intent is held to. */
+function asShownAck(value: unknown): { session: string; msg: number } | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const frame = value as Record<string, unknown>;
+  if (frame.peer !== SHOWN_KIND) return null;
+  const session = frame.session;
+  if (typeof session !== "string" || session === "" || session.length > MAX_NOTIFY_SESSION) {
+    return null;
+  }
+  if (!NOTIFY_SESSION_CHARS.test(session)) return null;
+  const msg = frame.msg;
+  if (typeof msg !== "number" || !Number.isInteger(msg) || msg < 1 || msg > MAX_MSG_ID) return null;
+  return { session, msg };
 }
 export type PeerControl = { readonly peer: "join" | "leave" | "drop"; readonly id: number };
 
@@ -1536,10 +1629,14 @@ export const LINK_PONG = "pong";
  * IS THIS TEXT ONE OF THE FRAMES ITS SOCKET MAY SEND? The two halves of the invariant, as one question, because
  * the relay's refusal and its `drop` handling must agree about what a control frame is.
  *
- * A CLIENT'S ANSWER IS `ping` AND ONE STATEMENT ABOUT ITS OWN SCREEN (`encodeVisibleFrame`, 2026-11-01). The peer
+ * A CLIENT'S ANSWER IS `ping` AND ONE ACKNOWLEDGEMENT (`encodeShownFrame`, card t20261101-172149-c04c). The peer
  * controls are the relay's and the device's; a page that could send one would be speaking as the relay, which is
  * the sentence that used to be a comment - and a page that could send the machine's intent would be speaking as
  * the machine, which is why `notify` is not in this branch and never becomes one.
+ *
+ * THE ACKNOWLEDGEMENT IS NOT A CLAIM ABOUT A SCREEN (it replaced `{"peer":"visible"}` the same day, and the card
+ * says why): it names ONE message the relay handed this page, which is a fact nothing can leave standing - the
+ * number it answers for is the number it was given, so the next turn's message is a different question.
  *
  * A DEVICE MAY SEND ANY OF THE THREE WORDS, not only the `drop` the relay acts on: `join` and `leave` are
  * well-formed control frames that mean nothing from a device, so they are dropped as meaningless rather than
@@ -1552,7 +1649,7 @@ export const LINK_PONG = "pong";
  */
 export function textIsControl(text: string, from: "device" | "client"): boolean {
   if (text === LINK_PING) return true;
-  if (from === "client") return decodeVisibleFrame(text) !== null;
+  if (from === "client") return decodeShownFrame(text) !== null;
   if (isNotifyFrame(text)) return true;
   return decodePeerControl(text) !== null;
 }
