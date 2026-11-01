@@ -39,7 +39,7 @@ import {
   encodeNotifyFrame,
   encodePeerControl,
   HEARTBEAT_MS,
-  MAX_PEERS_PER_DEVICE,
+  MAX_CLIENT_SOCKETS_PER_DEVICE,
   type NotifyAsk,
   Reconnect,
   RelayProtocolError,
@@ -348,7 +348,7 @@ export class DialOut implements RelaySocketEvents {
       this.log("refused PEER_REJOIN (peer=" + peerId + " already had a session; replaced)");
       this.endSession(peerId, old);
     }
-    if (this.sessions.size >= MAX_PEERS_PER_DEVICE) {
+    if (this.sessions.size >= MAX_CLIENT_SOCKETS_PER_DEVICE) {
       this.log("refused PEER_LIMIT (peer=" + peerId + ", " + this.sessions.size + " sessions)");
       this.sendText(encodePeerControl({ peer: "drop", id: peerId }));
       return;
