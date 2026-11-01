@@ -20,7 +20,7 @@ import { DialOut } from "../relay/dial_out.ts";
 import {
   decodeFrame,
   DEVICE_REPLACED_CLOSE,
-  MAX_PEERS_PER_DEVICE,
+  MAX_CLIENT_SOCKETS_PER_DEVICE,
   RELAY_SUBPROTOCOL,
   untagMessage,
 } from "../relay/protocol.ts";
@@ -469,11 +469,11 @@ Deno.test("client: a hello that cannot be made fresh refuses that browser and no
 
 Deno.test("client: a device serves a bounded number of browsers, and drops the one past it", () => {
   const r = live();
-  for (let id = 1; id <= MAX_PEERS_PER_DEVICE; id++) r.relay.join(id);
-  assertEquals(r.client.peers, MAX_PEERS_PER_DEVICE);
+  for (let id = 1; id <= MAX_CLIENT_SOCKETS_PER_DEVICE; id++) r.relay.join(id);
+  assertEquals(r.client.peers, MAX_CLIENT_SOCKETS_PER_DEVICE);
   r.relay.join(100);
   assertEquals(r.relay.drops, [100]);
-  assertEquals(r.client.peers, MAX_PEERS_PER_DEVICE);
+  assertEquals(r.client.peers, MAX_CLIENT_SOCKETS_PER_DEVICE);
   assert(r.logs.some((line) => line.includes("PEER_LIMIT")));
 });
 

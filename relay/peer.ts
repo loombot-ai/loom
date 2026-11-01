@@ -28,12 +28,14 @@ import {
   decodePeerAck,
   DEVICE_GONE_CLOSE,
   DEVICE_UNANSWERED_CLOSE,
+  DISCONNECTED_CLOSE,
   HEARTBEAT_MS,
   NO_DEVICE_CLOSE,
   NonceWindow,
   Reconnect,
   RelayProtocolError,
   Session,
+  TOO_MANY_SOCKETS_CLOSE,
 } from "./protocol.ts";
 import { type OpenedStream, refusalLine, RelayStreams, type StreamHandler } from "./stream.ts";
 
@@ -492,6 +494,33 @@ export class PeerClient implements PeerSocketEvents {
     }
     // THE DEVICE WENT AWAY AND THE RELAY SAYS SO: that is not this phone's link failing, and the machine is
     // back in a moment, so the redial is at once and is not counted. Any other close is a failure.
+    // THE THIRD TAB (2026-10-31, `TOO_MANY_SOCKETS_CLOSE` 4006, card t20261031-233723-823b). The relay accepted
+    // this page's socket and then closed it with a count and a door: this machine already has its
+    // `MAX_CLIENT_SOCKETS_PER_DEVICE` client sockets open, and the person can close one on the account page.
+    //
+    // IT STOPS LIKE THE TWO ABOVE, and for the same mechanical reason: a dial made now would be answered with this
+    // same close, so the asking belongs to the page's own window (`client/platform.relay.js` `absentStep`, which
+    // reads this reason as `NO_ROOM`), which redials on a slow cadence and ends with a press. THAT is what "not
+    // terminal" means here - this tab is turned away, the MACHINE is fine, and a socket freed somewhere else
+    // brings this one back without a reload.
+    if (code === TOO_MANY_SOCKETS_CLOSE.code) {
+      this.reconnect.stop();
+      this.waitingSince = this.clock.read();
+      this.why = TOO_MANY_SOCKETS_CLOSE.reason;
+      this.onLinkLost(this.why);
+      return;
+    }
+    // AND A TAB THE ACCOUNT PAGE DISCONNECTED (4007). It stops for the OPPOSITE reason: a person pressed
+    // DISCONNECT, so a page that dialled again by itself would undo that press one round trip later. The sentence
+    // is the relay's and the page quotes it (`closeStep`), and the one press that opens this tab again is the
+    // person's (`closeAct` carries it).
+    if (code === DISCONNECTED_CLOSE.code) {
+      this.reconnect.stop();
+      this.waitingSince = this.clock.read();
+      this.why = DISCONNECTED_CLOSE.reason;
+      this.onLinkLost(this.why);
+      return;
+    }
     if (code === DEVICE_GONE_CLOSE.code && this.why === null) {
       const { delayMs } = this.reconnect.redialAtOnce();
       this.waitingSince = this.clock.read();

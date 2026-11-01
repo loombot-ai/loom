@@ -1211,19 +1211,35 @@ export const CLIENT_SOCKET_PATH = "/client/ws";
 /** What a device dials with. A device that does not offer it does not speak the tagged wire, and is refused by name. */
 export const RELAY_SUBPROTOCOL = "loom-relay.2";
 
-/** The most browsers one device serves at once. The relay refuses the next one rather than queueing it. */
 /**
- * FOUR, BECAUSE THE ACCOUNT ALREADY REFUSES A FIFTH (2026-10-28). The account mints at most four live
- * clients for the whole account, so a transport ceiling of eight was a guard nobody could reach - a number
- * in two repositories that had to be kept in step for no gain. Both now say four: the account is the rule,
- * this is the wall behind it.
+ * HOW MANY CLIENT SOCKETS ONE DEVICE SERVES AT ONCE: TWO, AND THE OWNER SET IT (2026-10-31, card
+ * t20261031-233723-823b).
+ *
+ * HIS WORDS, because the reasoning is his and the number is a decision rather than a measurement: "我们不应该限制
+ * lease的数量，而是DO和每个DO可以连的socket的数量。每个账号最多四个机器（4个DO），每个DO两个active sockets。把
+ * revoke lease没有意义。改成disconnect。也就是我们可以disconnect一个tab。如果socket数量满了，新的tab会连不上，
+ * 会报错，提示跳回account页面。"
+ *
+ * ONE TAB HOLDS ONE SOCKET and the conversation rides it, so this counts the TABS a person has open on one
+ * machine - not credentials, not phones, and not peers. What stands here before it was `MAX_PEERS_PER_DEVICE = 4`,
+ * which counted exactly the same sockets under a name that made them sound like other people.
+ *
+ * TWO READERS AND ONE NUMBER. The edge's object refuses the third socket with `TOO_MANY_SOCKETS_CLOSE` below, and
+ * its list of live sockets answers this same constant as its `limit`, so the account page prints "1 of 2" from
+ * the relay's own number instead of computing a second one. `relay/dial_out.ts` - the device's OWN door, for a
+ * browser dialling a machine with no relay in the way - caps its sessions by this same count.
  *
  * AND IT IS SAFE BECAUSE OF THE TAG BELOW, not because of a big number. The place that used to be lost to a
- * vanished socket is retired by the redial's own tag (a page's socket dies with no close frame, the page
- * comes back with the same tag, the object hangs the twin up before it counts places) - so four places are
- * four LIVE browsers, not four minus however many corpses.
+ * vanished socket is retired by the redial's own tag (a page's socket dies with no close frame, the page comes
+ * back with the same tag, the object hangs the twin up before it counts places) - so two places are two LIVE
+ * tabs, not two minus however many corpses.
+ *
+ * WHY TWO AND NOT FOUR: a person watches one conversation and opens a second tab to look at something else. A
+ * third tab is not a third conversation, it is a tab somebody forgot - and it is refused in words a person can act
+ * on (close one on the account page) instead of silently evicting one of the two that were working, which is what
+ * the old ceiling did all evening (card t20261031-221416-98f3 is the same evening from the page's side).
  */
-export const MAX_PEERS_PER_DEVICE = 4;
+export const MAX_CLIENT_SOCKETS_PER_DEVICE = 2;
 
 /**
  * WHAT PRECEDES A REDIAL'S OWN IDENTITY in the subprotocol list, and why a redial carries one at all.
@@ -1643,6 +1659,58 @@ export const DEVICE_UNANSWERED_CLOSE = {
 export const DEVICE_REPLACED_CLOSE = {
   code: 4004,
   reason: "replaced by a newer connection",
+} as const;
+
+/**
+ * How long a connection must STAY up before the backoff forgets the failures before it.
+ *
+ * Not "a connect resets it", which is the version with a bug: a relay that accepts every connection and
+ * drops it a moment later (a restart loop, a proxy that half-opens) would reset the backoff every time and
+ * every device in the world would hammer it in lockstep. Two heartbeats is a connection; less is a flap.
+ */
+/**
+ * THE CLOSE THE RELAY SENDS THE THIRD CLIENT SOCKET FOR ONE DEVICE (2026-10-31, card t20261031-233723-823b).
+ *
+ * IT IS A CLOSE AND NOT A REFUSED HANDSHAKE, for the reason `NO_DEVICE_CLOSE` above is one: a WebSocket handshake
+ * that is refused reaches a browser as a socket that failed, with no status, no body and no reason - so a page
+ * cannot tell it from a network that dropped, and it cannot word it either. The edge accepted this socket and
+ * then says this, which is the one shape a page can read.
+ *
+ * THE SENTENCE NAMES THE LIMIT AND THE DOOR, and the number in it IS `MAX_CLIENT_SOCKETS_PER_DEVICE` rather than a
+ * second spelling of two. What it must not say is anything about the MACHINE: the machine is fine, its own socket
+ * may be right there, and two tabs are talking through it while this one is turned away.
+ *
+ * NOT TERMINAL, WHICH THE PAGE'S WINDOW ALREADY KNOWS HOW TO DO: `client/platform.relay.js` `leavingFor` sends
+ * this code to the same window an absent machine uses, so the page asks again on that window's slow cadence and a
+ * person who closes a tab on the account page gets this one back without reloading it. The window's own give-up
+ * budget still ends the asking, and the press that starts it again is `absentAct`'s.
+ *
+ * PRIVATE-USE (4000-4999), the band this relay numbers its own answers in: 4002 `DEVICE_GONE_CLOSE`, 4003
+ * `NO_DEVICE_CLOSE`, 4004 `DEVICE_REPLACED_CLOSE`, 4005 `DEVICE_UNANSWERED_CLOSE`, now this.
+ */
+export const TOO_MANY_SOCKETS_CLOSE = {
+  code: 4006,
+  reason: "this machine already has " + MAX_CLIENT_SOCKETS_PER_DEVICE +
+    " client sockets open; close one on your account page",
+} as const;
+
+/**
+ * THE CLOSE THE RELAY SENDS A TAB THE ACCOUNT PAGE DISCONNECTED (2026-10-31, card t20261031-233723-823b).
+ *
+ * THE ACT IS `disconnect` AND NOT `revoke`, and this constant is where the difference is a CODE rather than a
+ * wording. A revoke is a credential operation with a row behind it; there is no such row, and there never was -
+ * what a person is stopping is a socket that is open NOW. The relay stops it the way it already retires a twin
+ * under one peer tag (`apps/loom-relay/object.ts` `disconnectSocket` beside `browserArrives`), so the tab sees
+ * the same kind of close as one that had been replaced, and can say so.
+ *
+ * TERMINAL ON PURPOSE, UNLIKE THE REFUSAL ABOVE: somebody pressed DISCONNECT. A page that redialled by itself
+ * would undo that press one round trip later, so `relay/peer.ts` stops the reconnect on this code and
+ * `client/platform.relay.js` `closeStep` says the relay's own sentence and offers the one press that dials
+ * again - the tab is closed because it was asked to be, and opening it again is somebody's decision.
+ */
+export const DISCONNECTED_CLOSE = {
+  code: 4007,
+  reason: "your account page disconnected this tab",
 } as const;
 
 /**

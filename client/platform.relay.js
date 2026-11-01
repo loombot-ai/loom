@@ -39,7 +39,12 @@ import {
   writeCredential,
 } from "../relay/peer/credential.ts";
 import { tunnelWebSocket } from "../relay/peer_ws.ts";
-import { DEVICE_UNANSWERED_CLOSE, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
+import {
+  DEVICE_UNANSWERED_CLOSE,
+  DISCONNECTED_CLOSE,
+  NO_DEVICE_CLOSE,
+  TOO_MANY_SOCKETS_CLOSE,
+} from "../relay/protocol.ts";
 
 // WHERE THIS PAGE'S ACCOUNT IS, READ FROM THE DOCUMENT. See the note above the imports for why it is
 // not a constant of the build any more; `relay/peer/account_origin.ts` carries the whole argument, and
@@ -891,6 +896,21 @@ const NO_MACHINE = "no-machine";
  * the machine is online and its row will say so).
  */
 const NOT_ANSWERING = "not-answering";
+/**
+ * THE THIRD REASON WORD, AND IT NAMES A FACT ABOUT THIS TAB RATHER THAN ABOUT THE MACHINE (2026-10-31, card
+ * t20261031-233723-823b).
+ *
+ * `NO_MACHINE` IS A CLAIM ABOUT THE MACHINE and `NOT_ANSWERING` is a claim about its application; neither is true
+ * of a tab the relay turned away because the machine already serves its client sockets
+ * (`relay/protocol.ts` `TOO_MANY_SOCKETS_CLOSE`, 4006, over `MAX_CLIENT_SOCKETS_PER_DEVICE`). The machine is
+ * there, it is answering, and two other tabs are talking through it - so this word says what a person does next:
+ * close one of them on the account page.
+ *
+ * AND IT IS THE SAME WINDOW AS THE OTHER TWO (`absentStep`): same asking, same budget, same press, and only the
+ * words differ. That is what makes "the third tab is not terminal" a fact about the code rather than a promise
+ * in a comment - a socket freed on the account page brings this tab back without a reload.
+ */
+const NO_ROOM = "no-room";
 
 /** The words on the one press a page that is staying owes, wherever it is owed (`pressDoor` below). */
 const OPEN_ACCOUNT_LABEL = "open the account page";
@@ -1004,6 +1024,10 @@ export function leavingFor(status) {
   if (status.phase === "ready" || status.phase === "joined") return null;
   if (status.why === NO_DEVICE_CLOSE.reason) return NO_MACHINE;
   if (status.why === DEVICE_UNANSWERED_CLOSE.reason) return NOT_ANSWERING;
+  // THE THIRD TAB, AND IT IS THE WINDOW'S THIRD FACT (2026-10-31): the relay took this page's lease and then said
+  // the machine already has its two client sockets. `relay/peer.ts` stops the link on this code, so the asking
+  // belongs to the window - which is exactly what makes this tab recover by itself once a tab is closed.
+  if (status.why === TOO_MANY_SOCKETS_CLOSE.reason) return NO_ROOM;
   return null;
 }
 
@@ -1583,7 +1607,9 @@ export const NOT_ANSWERING_SENTENCE = DEVICE_UNANSWERED_CLOSE.reason;
  * address (and, for the second, a branch it does not draw a card for yet: see `NOT_ANSWERING`).
  */
 export function absentSentence(status) {
-  const word = leavingFor(status) === NOT_ANSWERING ? NOT_ANSWERING : NO_MACHINE;
+  // THE WORD IS THE WINDOW'S OWN (`leavingFor`), and the default is the absent machine's: this line used to
+  // collapse every non-`NOT_ANSWERING` answer into `NO_MACHINE`, which was true while those were the only two.
+  const word = leavingFor(status) ?? NO_MACHINE;
   // THE NOT-ANSWERING SENTENCE IS THE NAMED CONSTANT AND NOT THE STATUS'S `why`, which is the one place this file
   // departs from "quote what arrived" - and it departs for a reason the two-fact fallback would otherwise force:
   // `why` may be empty (the window's own timer, a link torn down mid-read), and a shared fallback would have to
@@ -1650,7 +1676,11 @@ export function relayWords(status) {
 export function closeStep(status) {
   if (status === null || typeof status !== "object") return "nothing";
   if (status.phase !== "waiting" && status.phase !== "stopped") return "nothing";
-  if (status.closeCode !== 1008) return "nothing";
+  // TWO CODES ARE SAID, AND THE SECOND IS NEW (2026-10-31): 1008 is the machine or the relay refusing this page in
+  // words of its own, and `DISCONNECTED_CLOSE` (4007) is the account page disconnecting THIS tab on a person's
+  // press. The third tab's refusal (4006) is deliberately NOT here - it belongs to the window above, which asks
+  // again, and a page that said it and stopped would be a tab that could never come back by itself.
+  if (status.closeCode !== 1008 && status.closeCode !== DISCONNECTED_CLOSE.code) return "nothing";
   return relayWords(status) === null ? "nothing" : "say";
 }
 
@@ -1666,10 +1696,25 @@ export function closeStep(status) {
  */
 export function closeAct(status, where) {
   const said = relayWords(status);
+  const why = said === null ? NOT_ADMITTED_SENTENCE : said;
+  // A TAB THE ACCOUNT PAGE DISCONNECTED IS NOT A REFUSAL OF ANYTHING (2026-10-31, card t20261031-233723-823b): the
+  // credential is good, the machine is fine, and somebody pressed DISCONNECT on the account page. So its door is not
+  // "back to the account" - the person was just there - but the one press that dials again, because opening this tab
+  // is now that person's decision and not a timer's.
+  if (status.closeCode === DISCONNECTED_CLOSE.code) {
+    return {
+      say: {
+        ok: false,
+        why: why,
+        repair: null,
+        retry: { label: RETRY_LABEL, press: askAgain },
+      },
+    };
+  }
   return {
     say: {
       ok: false,
-      why: said === null ? NOT_ADMITTED_SENTENCE : said,
+      why: why,
       repair: pressDoor(REFUSED, where.device, where.accountOrigin),
     },
   };
