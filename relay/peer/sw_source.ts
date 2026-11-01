@@ -9,8 +9,12 @@
 // out UNSET - which looks like a bare page rather than a broken one.
 //
 // WHY A SERVICE WORKER AND NOT A FORWARDING PATH ON THE EDGE, which is where this started: A DOCUMENT
-// NAVIGATION CARRIES NO CREDENTIAL. The lease lives in `sessionStorage` (`platform.relay.js` `leaseHeld`) and
-// reaches nothing but a WebSocket handshake this page opens itself; an `<iframe src>` is a browser navigation
+// NAVIGATION CARRIES NO CREDENTIAL. The lease lives in `localStorage`, ONE KEY PER DEVICE
+// (`loom.client.lease:<device>`, `platform.relay.js` `leaseHeld`) since 2026-10-31 (`0da00bc`), and it is
+// there rather than in `sessionStorage` because of what it is: a lease is an authorisation for the BROWSER and
+// has to survive a tab that sleeps and comes back, where the only thing this page still keeps per TAB in
+// `sessionStorage` is its redial tag. Either way the lease reaches nothing but a WebSocket handshake this
+// page opens itself; an `<iframe src>` is a browser navigation
 // with no header to attach one to, and the design carries no cookie at all. So an edge admitting
 // `/d/<id>/a/<session>/app/<name>/` could decide on the PATH ALONE - and the bytes it would then hand a
 // stranger carry the page token loomd splices into them (`loomd/routes.ts` `appPageSnippet`), which is what

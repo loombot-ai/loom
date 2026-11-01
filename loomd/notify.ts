@@ -107,9 +107,6 @@ export const SENTENCES: Record<NotifyState, string> = {
  */
 export const NOTIFY_ON: readonly NotifyState[] = ["asked"];
 
-/** The notification's title, fixed: the machine and the session are the other two lines. */
-export const NOTIFY_TITLE = "loom";
-
 /**
  * WHAT THE TICK SAW ABOUT ONE SESSION, at one instant. Every field is a fact the machine already
  * keeps - `status` and `busy` are the worker's own, `stalled` is `Registry.stalled`, `askWaiting` is

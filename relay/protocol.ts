@@ -1662,13 +1662,6 @@ export const DEVICE_REPLACED_CLOSE = {
 } as const;
 
 /**
- * How long a connection must STAY up before the backoff forgets the failures before it.
- *
- * Not "a connect resets it", which is the version with a bug: a relay that accepts every connection and
- * drops it a moment later (a restart loop, a proxy that half-opens) would reset the backoff every time and
- * every device in the world would hammer it in lockstep. Two heartbeats is a connection; less is a flap.
- */
-/**
  * THE CLOSE THE RELAY SENDS THE THIRD CLIENT SOCKET FOR ONE DEVICE (2026-10-31, card t20261031-233723-823b).
  *
  * IT IS A CLOSE AND NOT A REFUSED HANDSHAKE, for the reason `NO_DEVICE_CLOSE` above is one: a WebSocket handshake

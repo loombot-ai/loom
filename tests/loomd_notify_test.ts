@@ -12,7 +12,8 @@
  *                     parked that heals in six seconds;
  *   the dedupe        two observations of one state are ONE notification; leaving and re-entering is
  *                     a new episode and may speak again;
- *   the quiet rule    a session a page is watching produces nothing, and stays quiet after;
+ *   no suppression    who is looking never reaches this layer: a due state is due whatever any page is
+ *                     doing, and the test below drives one sequence twice to assert both runs agree;
  *
  * THE FORMAT'S TWO TESTS ARE DELETED (2026-10-31, commit `4b932fc`), with the formatter they drove:
  * "the format: title loom, subtitle the machine, body session and sentence, tag the session" and "the
