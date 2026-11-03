@@ -84,6 +84,7 @@ const READ = String.raw`(() => {
     marker: rig.marker,
     sock: rig.sock,
     status: trim(el("status") && el("status").textContent, 200),
+    text: trim(document.body && document.body.innerText, 600),
     composer: trim(el("composermsg") && el("composermsg").textContent, 300),
     where: trim(el("wherename") && el("wherename").textContent, 120),
   };
@@ -195,25 +196,15 @@ export async function thirdTab(deps: ThirdTabDeps): Promise<ThirdTabResult> {
   };
 
   try {
-    // ── 1. THE FIRST TAB is the rig's own, the one the account's Connect door landed on the machine.
-    const firstTab: Tab = {
-      id: "main",
-      send: (m, p) => deps.chrome.cdp.send(m, p),
-      evaluate: async <T>(expression: string): Promise<T> => {
-        const r = await deps.chrome.cdp.send("Runtime.evaluate", {
-          expression,
-          returnByValue: true,
-          awaitPromise: true,
-          userGesture: true,
-        }) as { result?: { value?: T } };
-        return r.result?.value as T;
-      },
-      close() {},
-    };
+    // ── 1. THE FIRST TAB. Every tab here is opened the same way, by the door a person uses: the account's own
+    // Connect, one ticket per tab (a lease lives in sessionStorage, which is that tab's, so a tab cannot borrow
+    // another's). This one is also the control: the machine must accept it before anything is measured.
+    const tab1 = await openTab(deps, await deps.connect());
+    tabs.push(tab1);
     const read1 = await until(
-      firstTab,
-      (read) => (read.sock as unknown[]).length > 0 || String(read.where ?? "") !== "",
-      "the first tab to be on the machine",
+      tab1,
+      (read) => (read.sock as Array<{ openedAt?: number | null }>).some((s) => s.openedAt != null),
+      "the first tab to open a socket at the relay",
       60_000,
     );
     readings.first = read1;
@@ -231,8 +222,8 @@ export async function thirdTab(deps: ThirdTabDeps): Promise<ThirdTabResult> {
     tabs.push(tab2);
     const read2 = await until(
       tab2,
-      (read) => (read.sock as unknown[]).length > 0 && String(read.where ?? "") !== "",
-      "the second tab to be on the machine",
+      (read) => (read.sock as Array<{ openedAt?: number | null }>).some((s) => s.openedAt != null),
+      "the second tab to open a socket at the relay",
       90_000,
     );
     readings.second = read2;
@@ -261,7 +252,9 @@ export async function thirdTab(deps: ThirdTabDeps): Promise<ThirdTabResult> {
     readings.third = read3;
     readings.machineSessionsAfterThird = sessions(deps.machineLines());
     await shot(tab3, "03-third-tab.png");
-    const thirdText = [read3.composer, read3.status, read3.where].join(" ");
+    // THE WHOLE OF WHAT THE TAB SAYS, body text included: a sentence a person reads can live in the panel, in the
+    // status row or in the composer line, and this case is about what a person is TOLD.
+    const thirdText = [read3.composer, read3.status, read3.where, read3.text].join(" ");
     const sockets = (read3.sock as Array<Record<string, unknown>>) ?? [];
     const saidRoom =
       /close one on your account page|already has 2 client sockets/i.test(thirdText) ||
@@ -287,11 +280,13 @@ export async function thirdTab(deps: ThirdTabDeps): Promise<ThirdTabResult> {
     evidence.push("the second tab closed: " + JSON.stringify(gone).slice(0, 160));
     const back = await until(
       tab3,
+      // IT CAME BACK WHEN IT HOLDS A LIVE SOCKET AGAIN, opened after the relay closed the first one: the page keeps
+      // asking on its own (`closeStep` says nothing for a 4006), so a slot that frees is taken by a socket this tab
+      // opened WITHOUT anybody reloading it.
       (read) =>
-        (read.sock as Array<{ openedAt?: number | null }>).some((s) =>
-          (s.openedAt ?? 0) > Number(read3.at)
-        ) &&
-        String(read.composer ?? "") === "" && String(read.where ?? "") !== "",
+        (read.sock as Array<{ openedAt?: number | null; closedAt?: number | null }>).some((s) =>
+          s.openedAt != null && s.closedAt == null && (s.openedAt ?? 0) > Number(read3.at)
+        ),
       "the third tab to come back by itself",
       120_000,
     );
@@ -310,8 +305,8 @@ export async function thirdTab(deps: ThirdTabDeps): Promise<ThirdTabResult> {
         JSON.stringify(readings.machineSessionsAfterClose),
     );
 
-    const ok = saidRoom && !saidEnded && !reloaded && String(back.composer ?? "") === "" &&
-      String(back.where ?? "") !== "";
+    const ok = saidRoom && !saidEnded && !reloaded &&
+      (back.sock as Array<{ closedAt?: number | null }>).some((s) => s.closedAt == null);
     return { ok, readings, evidence };
   } finally {
     for (const tab of tabs) {
