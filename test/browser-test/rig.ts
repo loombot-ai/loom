@@ -858,6 +858,49 @@ async function main(): Promise<void> {
       "loomd said `relay: connected`",
     ]);
 
+    // ── 4a. THE THIRD TAB ON ONE MACHINE (card t20261103-162746-54c1). Opt-in, because it opens two more real
+    // tabs and then waits up to two minutes on the page's own asking cadence.
+    //
+    // THE QUESTION IS THE DESIGN: "the full-map question is not loomd's to answer - the relay already knows the
+    // real socket count". So the third tab must be refused by the RELAY with 4006 and its account-page advice,
+    // NEVER with "the device ended this session" (a terminal sentence loomd used to buy with a `drop` frame),
+    // and a slot that frees must bring the third back without a reload.
+    if (has("--third-tab")) {
+      const third = await thirdTab({
+        chrome: view,
+        // THE RELAY'S ORIGIN, off the section the bind wrote: this case runs BEFORE the account's Connect has
+        // minted `ticketUrl`, and it needs the origin rather than a ticket - every tab asks for its own ticket.
+        relay: new URL(section.url).origin,
+        // THE ACCOUNT'S OWN CONNECT DOOR, ONCE PER TAB: each tab needs a ticket of its own, and a fresh tab has
+        // no lease (it lives in sessionStorage, which is that tab's). This is the press a person makes for a
+        // second tab, done by the rig because the rig is the hands.
+        connect: async () => {
+          const again = await fetch(`${ORIGIN}/account/devices/${encodeURIComponent(device)}/use`, {
+            method: "POST",
+            headers: { cookie: `loom_acct=${m[2]}` },
+            redirect: "manual",
+          });
+          const to = again.headers.get("location") ?? "";
+          if (again.status !== 303 || to === "") {
+            throw new Error(`Connect for another tab answered ${again.status} with no location`);
+          }
+          return to;
+        },
+        machineLines: () => transcript.clean,
+        evidence,
+      });
+      // THE READINGS GO INTO THE STEP'S OWN LINES, so a failed run still prints them: `third.evidence` is the
+      // whole of what this case says, and `third.readings` is in the step's report when the step passes.
+      step(6.5, "three tabs on one machine: the third gets 4006 and comes back when a slot frees", [
+        ...third.evidence,
+      ]);
+      if (!third.ok) {
+        throw new Error(
+          "the third tab did not behave: " + JSON.stringify(third.readings).slice(0, 1200),
+        );
+      }
+    }
+
     // ── 5. CATCH UP: a session on this loomd, and an app registered on it.
     //
     // A session is created by sending a request, and this is what the picker page's composer does. The agent
@@ -927,47 +970,6 @@ async function main(): Promise<void> {
       `Connect → ${use.status} → ${ticketUrl.replace(/ticket=[^&]+/, "ticket=…")}`,
       "loomd said `relay: peer=… joined` — the browser is on the device",
     ]);
-
-    // ── 6a. THE THIRD TAB ON ONE MACHINE (card t20261103-162746-54c1). Opt-in, because it opens two more real
-    // tabs and then waits up to two minutes on the page's own asking cadence.
-    //
-    // THE QUESTION IS THE DESIGN: "the full-map question is not loomd's to answer - the relay already knows the
-    // real socket count". So the third tab must be refused by the RELAY with 4006 and its account-page advice,
-    // NEVER with "the device ended this session" (a terminal sentence loomd used to buy with a `drop` frame),
-    // and a slot that frees must bring the third back without a reload.
-    if (has("--third-tab")) {
-      const third = await thirdTab({
-        chrome: view,
-        relay: new URL(ticketUrl).origin,
-        // THE ACCOUNT'S OWN CONNECT DOOR, ONCE PER TAB: each tab needs a ticket of its own, and a fresh tab has
-        // no lease (it lives in sessionStorage, which is that tab's). This is the press a person makes for a
-        // second tab, done by the rig because the rig is the hands.
-        connect: async () => {
-          const again = await fetch(`${ORIGIN}/account/devices/${encodeURIComponent(device)}/use`, {
-            method: "POST",
-            headers: { cookie: `loom_acct=${m[2]}` },
-            redirect: "manual",
-          });
-          const to = again.headers.get("location") ?? "";
-          if (again.status !== 303 || to === "") {
-            throw new Error(`Connect for another tab answered ${again.status} with no location`);
-          }
-          return to;
-        },
-        machineLines: () => transcript.clean,
-        evidence,
-      });
-      // THE READINGS GO INTO THE STEP'S OWN LINES, so a failed run still prints them: `third.evidence` is the
-      // whole of what this case says, and `third.readings` is in the step's report when the step passes.
-      step(6.5, "three tabs on one machine: the third gets 4006 and comes back when a slot frees", [
-        ...third.evidence,
-      ]);
-      if (!third.ok) {
-        throw new Error(
-          "the third tab did not behave: " + JSON.stringify(third.readings).slice(0, 1200),
-        );
-      }
-    }
 
     // ── 6b. A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S PICKER (card t20261022-043219-09eb). Opt-in,
     // because it is a different question from the app panel's. The tab is ON THE PICKER at this moment —
