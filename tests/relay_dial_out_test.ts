@@ -467,14 +467,34 @@ Deno.test("client: a hello that cannot be made fresh refuses that browser and no
   assertEquals(r.client.peers, 1);
 });
 
-Deno.test("client: a device serves a bounded number of browsers, and drops the one past it", () => {
+Deno.test("client: a full session map evicts its OLDEST browser instead of refusing a live one", () => {
   const r = live();
-  for (let id = 1; id <= MAX_CLIENT_SOCKETS_PER_DEVICE; id++) r.relay.join(id);
+  const joined: number[] = [];
+  for (let id = 1; id <= MAX_CLIENT_SOCKETS_PER_DEVICE; id++) {
+    r.relay.join(id);
+    joined.push(id);
+  }
   assertEquals(r.client.peers, MAX_CLIENT_SOCKETS_PER_DEVICE);
-  r.relay.join(100);
-  assertEquals(r.relay.drops, [100]);
-  assertEquals(r.client.peers, MAX_CLIENT_SOCKETS_PER_DEVICE);
-  assert(r.logs.some((line) => line.includes("PEER_LIMIT")));
+  // A JOIN THAT ARRIVES ON A FULL MAP IS A LIVE BROWSER THE RELAY ADMITTED, and the one thing this end must
+  // not do about it is say "drop" - at the relay that frame IS "the device ended this session", a terminal
+  // sentence, and it is said here about a capacity fact instead. See `join()` in `relay/dial_out.ts`.
+  const arrival = r.relay.join(100);
+  assertEquals(
+    r.relay.drops,
+    [],
+    "no browser is refused in the sentence that means the pairing is over",
+  );
+  assertEquals(arrival.hellos.length, 1, "the browser that arrived is served");
+  assertEquals(r.client.peers, MAX_CLIENT_SOCKETS_PER_DEVICE, "and the map is still bounded");
+  // THE OLDEST ENTRY is the one that goes: it is the entry least likely to still have a socket at the relay,
+  // and the relay's own count (MAX_CLIENT_SOCKETS_PER_DEVICE sockets, object.ts) is what refuses a real surplus.
+  const evicted = joined[0];
+  assertEquals(r.handlers.get(evicted)!.cancelled, 1, "the oldest session's work was cancelled");
+  assert(
+    r.logs.some((line) => line.includes("PEER_EVICT") && line.includes("peer=" + evicted)),
+    "the eviction is named: " + r.logs.join(" | "),
+  );
+  assertEquals(r.handlers.get(joined[1])!.cancelled, 0, "and the one after it is left alone");
 });
 
 Deno.test("client: a second join for a live id replaces its session rather than sharing it", () => {

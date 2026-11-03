@@ -348,10 +348,48 @@ export class DialOut implements RelaySocketEvents {
       this.log("refused PEER_REJOIN (peer=" + peerId + " already had a session; replaced)");
       this.endSession(peerId, old);
     }
+    // ============ A FULL MAP IS THIS END'S OWN STALE MEMORY, AND IT MUST NOT REFUSE A LIVE BROWSER ============
+    //
+    // WHAT THIS BRANCH USED TO DO, AND WHY IT WAS THE WRONG SENTENCE (2026-11-02). It answered a third join with
+    // `{"peer":"drop",id}`, and at the relay that frame means exactly one thing: "the device ended this session"
+    // - a 1008, terminal, quoted to the person verbatim, with the account page offered as the only way on
+    // (`relay/protocol.ts` `SESSION_ENDED` is not written there; the relay builds it at
+    // `loom-hq/apps/loom-relay/object.ts` `fromDevice`, and `client/platform.relay.js` `closeStep` stops the
+    // redial on it). Xiaohu hit that screen with nothing restarted and nothing wrong with the pairing: the
+    // sentence claimed the session was over, and the session was fine.
+    //
+    // AND THE COUNT IT WAS REFUSING ON CANNOT BE TRUSTED, WHICH IS THE WHOLE ARGUMENT. This map is filled by
+    // `join` and shrunk by ONE thing: the relay's `leave` (`leave()` below), a single frame written once over a
+    // socket that may already be closing. A `leave` lost in that race is never repeated, so the map keeps a
+    // session for a browser that no longer exists - for the life of the link - and after two such losses EVERY
+    // browser is refused in the sentence that means the pairing is over. Nothing a person can press clears it:
+    // a fresh tab is a fresh join, and it meets the same stale map. (The relay's count has the same shape of
+    // hole on its side; that is the other half of this card and it is fixed at the edge, not here.)
+    //
+    // SO THE JOIN IS THE EVIDENCE, AND IT IS THE ONLY EVIDENCE THIS END NEEDS: the relay picks a fresh random id
+    // per browser socket and introduces a peer once per socket (`loom-hq/apps/loom-relay/object.ts`
+    // `browserArrives`), so a join that arrives when the map is full is a join for an id this map does not hold
+    // - which means at least one entry in it is for a browser the relay has already finished with. The oldest
+    // entry is the best evidence of which: sessions are keyed in arrival order, and the one that has been here
+    // longest is the one whose browser has had the most time to vanish.
+    //
+    // THE PROMISE IS STILL KEPT, AND IT IS KEPT AT THE LAYER THAT CAN SEE IT: "two client sockets per machine" is
+    // `MAX_CLIENT_SOCKETS_PER_DEVICE` counted off the RELAY's live sockets (`object.ts` `browserArrives`, which
+    // closes a real surplus with `TOO_MANY_SOCKETS_CLOSE` 4006 - a non-terminal sentence the page keeps asking
+    // through). This map is a guard against a relay that introduces more peers than that, and the guard's answer
+    // to "I have no room" is to make room, never to end somebody's session.
     if (this.sessions.size >= MAX_CLIENT_SOCKETS_PER_DEVICE) {
-      this.log("refused PEER_LIMIT (peer=" + peerId + ", " + this.sessions.size + " sessions)");
-      this.sendText(encodePeerControl({ peer: "drop", id: peerId }));
-      return;
+      const oldest = this.sessions.keys().next();
+      if (!oldest.done) {
+        const evicted = oldest.value;
+        const session = this.sessions.get(evicted);
+        if (session !== undefined) {
+          this.log(
+            "evicted PEER_EVICT (peer=" + evicted + ", " + this.sessions.size + " sessions)",
+          );
+          this.endSession(evicted, session);
+        }
+      }
     }
     let device: DeviceSession;
     try {
