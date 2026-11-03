@@ -488,7 +488,12 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   // recorded because the number has now moved five times (64 KiB from 2026-10-09, 88 -> 100 on 2026-10-21,
   // 100 -> 128 here, 128 -> 144 on 2026-10-25, 144 -> 160 on 2026-10-28) and a cap nobody can move would
   // only teach the next pass to delete its own comments.
-  assert(bundle > 500_000 && total - bundle < 160 * 1024, "page " + total + ", bundle " + bundle);
+  // 168 KiB, raised from 160 on 2026-11-02 by the markdown-link kinds (a url opens in a tab now, and the
+  // page asks its parent for one). MEASURED, without the bundle: 165,569 bytes (161.7 KiB: app.js 108,764 +
+  // index.html 30,743 + code.js 13,353 + the licence 12,709) against 163,704 at the old line — the 1,865
+  // bytes are the two branches of the click handler and the prose that says why a URL is the panel's act.
+  // The line was 136 bytes under 160 KiB before this card, which is the sixth raise in the list above.
+  assert(bundle > 500_000 && total - bundle < 168 * 1024, "page " + total + ", bundle " + bundle);
 
   const src = await Deno.readTextFile(LIB + "page/codemirror.js");
   assertStringIncludes(src.slice(0, 300), "sh loom/library/file-viewer/vendor/build.sh");
@@ -1859,8 +1864,14 @@ async function runPage(
   src = src.replace(imp, "counts.imports++; return Promise.resolve(fakeCode);");
   // THE PAGE'S OWN GLOBAL OBJECT, kept: the page hangs its probe surface on it (`globalThis.loomViewer`),
   // and that is how a test reads what a press HANDED THE BROWSER — a save leaves nothing on the page.
+  //
+  // `self.parent` IS THE PANEL, and it is what a URL is opened through (2026-11-02): the frame's sandbox
+  // withholds popups, so the page posts `loom/open-url` to this object and the PANEL opens the tab. A rig
+  // that gave the page no parent would exercise the top-level branch instead and prove nothing about the
+  // case the page is actually in.
+  const posted: Frame[] = [];
   const globals: Frame = {
-    self: {},
+    self: { parent: { postMessage: (m: Frame) => void posted.push(m) } },
     top: {},
     addEventListener: (name: string, fn: (e: Frame) => void) => void (listeners[name] = fn),
   };
@@ -2035,6 +2046,8 @@ async function runPage(
       await settle();
     },
     location: loc,
+    /** Every message this page posted to its PARENT — the panel — in order. */
+    posted,
     /**
      * A CLICK AT A NODE, the way the page hears one: its own listener on the window, a target the browser
      * would give it, and a `preventDefault` that RECORDS. A page that registered no click listener at all
@@ -2766,13 +2779,14 @@ Deno.test("viewer page: every request names this page, and leaving (pagehide) sa
  * builds one, and the click goes to the page's own listener — so what is asserted is the whole chain.
  *
  * WHAT THE HUMAN PAYS FOR, one line each: a relative link opens the file HERE (the page asks, the server
- * answers with that file, the location does not move), a URL is asked about too and comes back as the
- * server's sentence — it is not a file in this workspace, this viewer opens files, and the URL can be
- * copied from the file's own source — and a url the renderer refused is not sent anywhere at all.
+ * answers with that file, the location does not move), a URL is opened in a TAB by the PANEL — the page asks
+ * its parent (`loom/open-url`) and sends the app nothing, because a url is not the app's to open
+ * (2026-11-02) — and a url the renderer refused is not sent anywhere at all.
  *
- * MUTANT: an `href` back in render.ts — or the page handing the click to the browser — navigates this frame
- * inside the panel and takes the app with it. `anchorFrom` refuses that markup, and `p.location.href` is the
- * backstop under it.
+ * MUTANT: an `href` put back on a WORKSPACE PATH — or the page following one instead of asking — navigates
+ * this frame inside the panel and takes the app with it. `anchorFrom` refuses that markup, and
+ * `p.location.href` is the backstop under it. The url's own href is not that bug: it is `target="_blank"`,
+ * and the press is handed to the panel, which opens a tab and leaves this document where it is.
  */
 Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigates", async () => {
   const p = await runPage();
@@ -2811,36 +2825,36 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
   assertEquals(p.el("path").textContent, "docs", "and the linked file is on the page");
   assertStringIncludes(p.el("status").textContent, "opened from a link");
 
-  // A URL IS NOT A FILE: the page still ASKS (it decides nothing about what a url is), and the answer that
-  // lands on screen is the server's sentence — which says what is so and offers no way out.
-  await p.answers({
-    action: "error",
-    data: {
-      reason:
-        "https://example.com/x is a URL, not a file in this workspace. This viewer opens files in " +
-        "the workspace, so there is nothing here to open it with — and a press on it would take this frame " +
-        "away from the app, with no way back. The URL itself is in the file on show, which is where it can " +
-        "be copied from.",
-    },
-  });
-  assertEquals(await p.clickOn(anchorFrom(md, "the spec")), true);
-  const askedUrl = p.lastSent("open")!;
-  assertEquals(askedUrl.href, "https://example.com/x");
-  assertStringIncludes(p.el("status").textContent, "not a file in this workspace");
+  // A URL IS NOT A FILE AND IS NOT THE APP'S TO OPEN: the press is cancelled here, the app is asked NOTHING,
+  // and the PARENT is asked for a tab — the one document that may open a window. The panel keeps its frame,
+  // which is the whole point: a url that opened in this frame would take the app with it.
+  assertEquals(
+    await p.clickOn(anchorFrom(md, "the spec", "url")),
+    true,
+    "the framed page must not follow the href",
+  );
+  assertEquals(p.posted, [{ type: "loom/open-url", url: "https://example.com/x" }]);
+  assertEquals(
+    p.sent.filter((f) => f.event === "open").length,
+    1,
+    "a url is never asked about: " + JSON.stringify(p.sent.map((f) => f.event)),
+  );
+  assertStringIncludes(p.el("status").textContent, "in a new tab");
   assertEquals(p.location.href, where);
 
   // A URL THE RENDERER REFUSED IS NOT SENT AT ALL: it carries no url (data-href is empty), so the click
   // says so here rather than asking the server about an empty string.
   assertEquals(await p.clickOn(anchorFrom(md, "x")), true);
-  assertEquals(p.sent.filter((f) => f.event === "open").length, 2, "nothing was sent for it");
+  assertEquals(p.sent.filter((f) => f.event === "open").length, 1, "nothing was sent for it");
   assertStringIncludes(p.el("status").textContent, "not a url");
   assertEquals(p.location.href, where, "and still nothing navigated");
 });
 
 /**
  * THE ANCHOR A BROWSER WOULD BUILD out of the markup the server just sent: every attribute is READ OUT of
- * it, so a link that stopped carrying `data-href` — or grew an `href`, which this sandbox WOULD follow —
- * fails here instead of being quietly supplied by the test.
+ * it, so a link that stopped carrying `data-href` — or grew an `href` on a PATH, which this sandbox WOULD
+ * follow — fails here instead of being quietly supplied by the test. (`anchorFrom` is what checks the two
+ * kinds; see it above.)
  */
 Deno.test("viewer page: a #fragment click asks the server, and the answer scrolls THIS page to the id", async () => {
   const p = await runPage();
@@ -2949,17 +2963,32 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
   assertStringIncludes(appSrc, 't.scrollIntoView({ block: "start" });');
 });
 
-function anchorFrom(html: string, text: string): El {
+/**
+ * THE ANCHOR A BROWSER BUILDS out of the markup the server sent, and the markup is CHECKED BY KIND first:
+ *
+ *   "path"  no `href` at all — an href here is a one-way trip out of the panel (t20261009-184950-2ba3).
+ *   "url"   an `href`, `target="_blank"` and `rel="noopener noreferrer"` — the tab a person expects, and
+ *           `noopener` so the opened page cannot reach back into this one (2026-11-02).
+ */
+function anchorFrom(html: string, text: string, kind: "path" | "url" = "path"): El {
   const part = html.split("<a ").slice(1).find((t) => {
     const gt = t.indexOf(">");
     return gt >= 0 && t.slice(gt + 1).startsWith(text + "</a>");
   });
   assert(part, "no link reading " + JSON.stringify(text) + " in: " + html);
   const attrs = part.slice(0, part.indexOf(">"));
-  assert(
-    !/\shref=/.test(" " + attrs),
-    "an href here is a one-way trip out of the panel: <a " + attrs + ">",
-  );
+  if (kind === "path") {
+    assert(
+      !/\shref=/.test(" " + attrs),
+      "an href on a workspace path is a one-way trip out of the panel: <a " + attrs + ">",
+    );
+  } else {
+    assert(
+      /\shref="/.test(" " + attrs) && /\starget="_blank"/.test(" " + attrs) &&
+        /\srel="noopener noreferrer"/.test(" " + attrs),
+      "a url must open in its own tab or not at all: <a " + attrs + ">",
+    );
+  }
   const a = fakeEl("<a>");
   for (const [, k, v] of attrs.matchAll(/([a-z-]+)="([^"]*)"/g)) a.setAttribute(k, v);
   return a;

@@ -63,21 +63,34 @@ const workspacePath = (url: string): boolean =>
   !url.startsWith("/");
 
 /**
- * WHAT HOVERS OVER A MARKDOWN LINK, and it is on the page on purpose: it is written on the link and not only
- * in the refusal, because a refusal arrives after the click, which is too late to have read it.
+ * A URL THIS VIEWER MUST NOT FOLLOW ITSELF: a scheme, or a protocol-relative host.
  *
- * IT PROMISES NOTHING, and the words are what IS so rather than what is missing: a URL is not a file in this
- * workspace, this viewer opens files, and the URL is in the file's own source, which is where it can be
- * copied from. There is no longer a tab to send it to — the panel's ↗ "Open in Tab" was deleted on
- * 2026-10-24 (card t20261024-open-in-tab), because a tab is the one place an app cannot work at the edge.
+ * It is the complement of `workspacePath` FOR A LINK, and the two differ in exactly one place: a link that
+ * starts with `/` names a file from the workspace root (`viewer_mcp.ts` `openLink` reads it that way) and an
+ * image with the same spelling would be loomd's own route — so the image rule is narrower on purpose and
+ * this one is what a link is decided by.
+ */
+const externalUrl = (url: string): boolean =>
+  /^[A-Za-z][A-Za-z0-9+.\-]*:/.test(url) || url.startsWith("//");
+
+/**
+ * WHAT HOVERS OVER A MARKDOWN LINK: ONE SHORT SENTENCE, and there are two of them because there are two
+ * kinds of link (t20261009-184950-2ba3, revised 2026-11-02). A workspace path is opened ON THIS PAGE and a
+ * url is opened in a TAB of the real browser, so the title says which.
  *
- * A `#fragment` SAYS SOMETHING ELSE, because it is the one url that opens nothing: the headings of the
- * file on show carry the ids this file minted, so the click is a jump IN the document (t20261009-201706-c56d).
+ * It used to say one thing on both — "a URL is not a file in this workspace — copy it from this file's own
+ * source" — which on a path was simply false and on a url was a refusal dressed as help, arriving before
+ * the person could even click.
+ *
+ * A `#fragment` says something else again, because it is the one url that opens nothing: the headings of
+ * the file on show carry the ids this file minted, so that click is a jump IN the document
+ * (t20261009-201706-c56d).
  */
 function linkTitle(url: string): string {
   if (!url) return "not a url this viewer may open";
   if (url.startsWith("#")) return "jumps to that heading in this file";
-  return "a URL is not a file in this workspace — copy it from this file's own source";
+  if (externalUrl(url)) return "opens in a new tab";
+  return "opens that file on this page";
 }
 
 /** A tree's inlines as HTML. */
@@ -102,20 +115,34 @@ function inlineHtml(nodes: Inline[]): string {
       out += '<img alt="' + escapeHtml(plainText(n.children)) + '" ' +
         (workspacePath(url) ? 'data-src="' + url + '"' : 'src="' + url + '"') + " />";
     } else if (n.type === "link") {
-      // A LINK IS AN `a` WITH NO `href`, and that is the whole fix of 2026-10-09 (t20261009-184950-2ba3).
-      // This HTML is put into a page running inside loomd's app panel -- `<iframe sandbox="allow-scripts
-      // allow-forms allow-same-origin">` -- where an href press is a ONE-WAY TRIP: MEASURED in headless
-      // Chrome against exactly that sandbox, a RELATIVE href and an ABSOLUTE one alike navigate the FRAME
-      // itself, `target="_blank"` opens nothing (the sandbox has no allow-popups), and the panel has no
-      // back (loom/library/loom-app-frame-navigation/MEMORY.md).
+      // A LINK IS ONE OF TWO THINGS, and which one is decided HERE, because this is where a url's kind is
+      // already known (`externalUrl` above, `safeUrl` before it). t20261009-184950-2ba3, revised
+      // 2026-11-02 — the revision is the second row, which used to be the first row's sentence and a
+      // refusal.
       //
-      // So the URL travels in `data-href`, where no browser will follow it, and the PAGE owns the click:
-      // it asks the server to open a file of the workspace here, and prints the server's reason when it
-      // will not (page/app.js, and the `open` event in viewer_mcp.ts). What the allowlist above still
-      // decides is whether a URL may be offered at all -- an empty one is text with a title that says so.
+      //   A WORKSPACE PATH  an `a` with NO `href`, the url in `data-href`. This html is put into a page
+      //                     running inside loomd's app panel -- an iframe with `sandbox="allow-scripts
+      //                     allow-forms allow-same-origin"` -- where an href press is a ONE-WAY TRIP:
+      //                     MEASURED in headless Chrome against exactly that sandbox, a RELATIVE href and an
+      //                     ABSOLUTE one alike navigate the FRAME itself, and the panel has no back
+      //                     (loom/library/loom-app-frame-navigation/MEMORY.md). So the page owns the click:
+      //                     it asks the server to open that file here (`open`, viewer_mcp.ts).
+      //
+      //   A URL             a REAL `href`, `target="_blank"` and `rel="noopener noreferrer"`: a tab of the
+      //                     real browser, which is the one place a url can open without taking the frame
+      //                     away. The sandbox has no allow-popups, so inside the panel the press is handed
+      //                     to the PANEL (`loom/open-url`, page/app.js and conversation.js); the page on its
+      //                     own is an ordinary document and the browser opens the tab itself.
+      //
+      // What the allowlist above still decides is whether a url may be offered at all -- an empty one is
+      // text with a title that says so.
       const url = safeUrl(n.href);
-      out += '<a data-href="' + url + '" title="' + linkTitle(url) + '">' + inlineHtml(n.children) +
-        "</a>";
+      out += externalUrl(url)
+        ? '<a href="' + url + '" target="_blank" rel="noopener noreferrer" title="' +
+          linkTitle(url) +
+          '">' + inlineHtml(n.children) + "</a>"
+        : '<a data-href="' + url + '" title="' + linkTitle(url) + '">' + inlineHtml(n.children) +
+          "</a>";
     } else {
       const tag = n.type === "strike" ? "del" : n.type;
       out += "<" + tag + ">" + inlineHtml(n.children) + "</" + tag + ">";

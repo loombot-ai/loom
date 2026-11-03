@@ -80,13 +80,36 @@
  * ## A click on a markdown link
 
  *
- * `render.ts` draws every link as `<a data-href="…">` with NO href, and this is the other half of that: a
- * click sends the `href` here (`open`) and the SERVER decides, so one rule has one owner. A relative href is
- * resolved against the file on show (its own directory) through the same realpath check `show` makes; a URL
- * or a `mailto:` is refused with a sentence that says what is so — a URL is not a file in this workspace,
- * this viewer opens files, and the URL can be copied from the file's own source. The human is the one
- * clicking, so no turn is spent and no notice reaches the agent; page/app.js carries the click and the
- * anchor's own `title`, which is where that sentence is written before it is needed.
+ * A WORKSPACE PATH arrives here, and nothing else does (2026-11-02). `render.ts` draws a path as
+ * `<a data-href="…">` with NO href, and this is the other half of that: a click sends the `href` here
+ * (`open`) and the SERVER decides, so one rule has one owner. A relative href is resolved against the file
+ * on show (its own directory) through the same realpath check `show` makes. The human is the one clicking,
+ * so no turn is spent and no notice reaches the agent.
+ *
+ * **A URL IS THE PAGE'S OWN NOW, and the branch below is a guard rather than a door.** `render.ts` gives a
+ * url a real `href` with `target="_blank"`; inside the panel the page hands the press to the PANEL
+ * (`loom/open-url`, client/conversation.js), which opens a tab of the real browser — the one destination a
+ * sandboxed frame cannot reach for itself. So a url reaching THIS function is a page older than the rule,
+ * and it is refused in one sentence instead of the paragraph it used to be.
+---PATCH /Users/xxie/Workspace/loom/.loom/worktrees/viewer-links/loom/library/file-viewer/viewer_mcp.ts
+---OLD
+  if (SCHEME.test(probe) || raw.startsWith("//")) {
+    throw new Refused(
+      raw +
+        " is a URL, not a file in this workspace. This viewer opens files in the workspace, so " +
+        "there is nothing here to open it with — and a press on it would take this frame away from " +
+        "the app, with no way back. The URL itself is in the file on show, which is where it can be " +
+        "copied from.",
+    );
+  }
+---NEW
+  if (SCHEME.test(probe) || raw.startsWith("//")) {
+    // ONE SENTENCE, AND IT SAYS WHERE THE URL GOES. The paragraph this replaced explained, at length, a
+    // refusal a person could do nothing with — and the page had already promised them a link. A url is the
+    // page's own now (its anchor has an `href`; the panel opens the tab), so arriving here means a page
+    // older than this rule, and the sentence says the true thing rather than arguing for it.
+    throw new Refused(raw + " is a URL, not a file in this workspace — the page opens one in a new tab.");
+  }
  *
  * ## The agent is told when the human saves
  *

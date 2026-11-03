@@ -300,7 +300,10 @@ only while an app is open. What that means for you:
   carrying the same cookie.
 - **↗ opens the app PAGE**, `/a/<ws>/app/<id>/`, not the asset it happens to be showing — which asset is
   your state, and loomd does not know it. It lives in loomd's page because your frame is sandboxed without
-  `allow-popups`: a `target=_blank` link or `window.open()` inside your app opens nothing.
+  `allow-popups`: a `target=_blank` link or `window.open()` inside your app opens nothing. If a page of
+  yours must open a URL, ask the panel instead — `parent.postMessage({ type: "loom/open-url", url }, origin)`
+  — and it opens a tab of the real browser for http(s)/mailto, with your frame left exactly where it was
+  (the file viewer's markdown links do this since 2026-11-02; `client/conversation.js` is the listener).
 - **On a phone (≤ 720 px) your app takes the whole screen under the top row**, which stays in view, so the
   way back (–) and the other tabs are always one tap away. Do not draw a close or back control of your own.
 

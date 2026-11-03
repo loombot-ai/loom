@@ -408,19 +408,36 @@ Every request carries an `id` and every answer echoes it, because loomd broadcas
 browser on the app: a second tab must not take another tab's `saved` as its own — and a tab with unsaved
 edits ignores another tab's `show`.
 
-## A markdown link: what a click does, and why nothing here follows one
+## A markdown link: TWO KINDS, and the renderer decides which
 
-`render.ts` draws a link as `<a data-href="..." title="...">` — **no `href` at all**, and that is the fix of
-2026-10-09 (card t20261009-184950-2ba3). The reason is the frame this page is served into: loomd's panel is
-an iframe with `sandbox="allow-scripts allow-forms allow-same-origin"`, and a press on an href inside that
-frame navigates the FRAME ITSELF — MEASURED in headless Chrome against exactly that sandbox, a relative
-href and an absolute one alike — after which nothing in the panel brings the page back (the tab strip does
-not reload a frame it already has). The measurements are in
-`loom/library/loom-app-frame-navigation/MEMORY.md`; the task board's page was fixed the same way one card
-earlier.
+`render.ts` decides it from the one thing it already knows about a href (`workspacePath` / `externalUrl`),
+and the two kinds are the whole of this section. It is ONE decision in ONE place — the renderer — and both
+halves of the page read it.
 
-So the url travels in `data-href`, where no browser will ever follow it, and a CLICK is a message to this
-server (`open`, above):
+- **a PATH IN THIS WORKSPACE** is `<a data-href="..." title="...">`, **no `href` at all**. That is the fix
+  of 2026-10-09 (card t20261009-184950-2ba3), and its reason is the frame this page is served into: loomd's
+  panel is an iframe with `sandbox="allow-scripts allow-forms allow-same-origin"`, and a press on an href
+  inside that frame navigates the FRAME ITSELF — MEASURED in headless Chrome against exactly that sandbox, a
+  relative href and an absolute one alike — after which nothing in the panel brings the page back (the tab
+  strip does not reload a frame it already has). The measurements are in
+  `loom/library/loom-app-frame-navigation/MEMORY.md`; the task board's page was fixed the same way one card
+  earlier. So the url travels in `data-href`, where no browser will ever follow it, and a CLICK is a message
+  to this server (`open`, above).
+- **a URL** (`http:`, `https:`, `mailto:`) is a REAL `<a href="…" target="_blank" rel="noopener
+  noreferrer">`, and it opens in a TAB of the real browser (2026-11-02 — before that both kinds were
+  `data-href` and this server refused the url with a sentence: "a URL is not a file in this workspace",
+  true and useless to the person who had just clicked it). Top-level, the page is an ordinary document and
+  the browser's own `target` does it. INSIDE the panel it is the PANEL's act: the frame's sandbox withholds
+  popups, so `open()` in there returns null (measured 2026-09-24), and the page posts `{type:
+  "loom/open-url", url}` to its parent — the channel it already asks for a renewal on — where
+  `client/conversation.js` opens the tab. The frame keeps its document, its scroll and its place.
+
+And the style is part of the fix: `page/index.html` colours every `#view.md a` with `var(--you)` and
+underlines it, because a browser colours `:link` ONLY and an anchor without an `href` is otherwise prose.
+Measured before the fix, in Chrome, on the real page: anchor and body both `rgb(26, 29, 36)`,
+`text-decoration-line: none` — the link was invisible as a link and pressable all the same.
+
+The click itself, one message to the server (`open`, above) for a path:
 
 - **a relative href** is resolved against THE FILE ON SHOW — its own directory, so `../loom/x.md` written in
   `docs/a.md` means `loom/x.md` — through the same realpath check `show` makes, and that file is then shown
@@ -433,11 +450,13 @@ server (`open`, above):
   answer goes to the page that asked. A fragment naming no id is refused, and says so. (Until
   2026-10-09 this was the refusal: headings had no ids, so `[toc](#x)` reported "no anchors to jump to" —
   card t20261009-201706-c56d.)
-- **a URL or a `mailto:`** is REFUSED, and the page prints the reason: what IS so, and nothing it cannot
-  keep — a URL is not a file in this workspace, this viewer opens files in the workspace, and the URL can be
-  copied from the file's own source. The link tooltip says the first of those before the click, and neither
-  one promises a way out: the panel's ↗ "Open in Tab" was deleted on 2026-10-24 (card
-  t20261024-open-in-tab), a tab being the one place an app cannot work at the edge.
+- **a URL or a `mailto:` reaching the SERVER is still refused** (`openLink`), in one sentence — but it is a
+  GUARD now and not the way a person meets a url: the page never sends one. A url arriving here means a page
+  older than the 2026-11-02 rule, and it is answered "is a URL, not a file in this workspace — the page opens
+  one in a new tab." The paragraph it replaced argued the point at length, to someone who had only clicked.
+- the TITLE on each kind says which: "opens in a new tab" on a url, "opens that file on this page" on a path,
+  "jumps to that heading in this file" on a `#fragment`. It used to say one sentence — the refusal — on both
+  kinds, which on a path was simply false.
 - **a url the allowlist refused** (`javascript:`, `data:`, `file:`, `vbscript:`) is drawn with an empty
   `data-href` and no underline: nothing is sent anywhere, and the page says so.
 - **a picture** (`![](shot.png)`) is not a click at all: the server reads it out of the workspace and

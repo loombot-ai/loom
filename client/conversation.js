@@ -957,6 +957,24 @@ addEventListener("message", (e) => {
     renewForFrame(e.source, d.id);
     return;
   }
+  // **A FRAME ASKED FOR A URL TO BE OPENED** (2026-11-02). A URL in a rendered document is the one link an
+  // app cannot open for itself: the frame's sandbox withholds POPUPS, so `window.open` in there returns null
+  // (measured 2026-09-24), while a press on the anchor's own `href` would take the frame away instead. A TAB
+  // is this page's act -- it is top-level, so it may open one -- and the app keeps its document, its scroll
+  // and its place. The file viewer's markdown links are the first caller.
+  //
+  // (THE GRANTED NAMES ARE NOT SPELLED IN THIS COMMENT: two tests assert the withheld one's ABSENCE by
+  // scanning this source, and prose is how one of them was once made to pass for the wrong reason -- see
+  // makeFrame below, where the sandbox attribute is the one place it is written.)
+  //
+  // VALIDATED LIKE EVERY OTHER MESSAGE, ON BOTH HALVES (source and origin, above), AND ITS URL IS CHECKED
+  // TOO: a message that could make this page open any string would turn the panel into a gadget for
+  // whatever an app's document happens to render. http(s) and mailto are what a markdown link may be and
+  // what this page will open; anything else gets no tab and no answer.
+  if (d && d.type === "loom/open-url") {
+    openInTab(String(d.url ?? ""));
+    return;
+  }
   if (!d || d.type !== "loom/panel-dismiss") return;
   // AND IT SHUTS WHICHEVER MENU IS OPEN, not only this one (card t20261021-063446-f637). The press landed in
   // the app's own document, so no click of ours ever fires -- a menu over the panel stayed open on the one
@@ -965,6 +983,28 @@ addEventListener("message", (e) => {
   // there is deliberately no second one.
   shutMenu();
 });
+/**
+ * OPEN A URL IN A TAB OF THE REAL BROWSER, which is the one destination a frame cannot reach itself.
+ *
+ * `noopener` is not decoration: without it the opened page gets `window.opener` and can navigate THIS page
+ * (its `Referer` too), which would hand a stranger's site the session the app panel is standing in.
+ * `noreferrer` is not asked for separately because `noopener` already implies it in every browser this
+ * ships to, and `open()`'s feature list cannot name it on its own.
+ *
+ * THE SCHEME LIST IS THE RENDERER'S (`loom/library/file-viewer/render.ts` `safeUrl`): a markdown link may be
+ * http, https or mailto, and a `javascript:` one never reaches here at all. It is spelled here as well
+ * because THIS is the code that acts — a guard that lives only in the caller is a guard the next caller
+ * does not have.
+ */
+function openInTab(url) {
+  var u = String(url || "").trim();
+  if (!/^(?:https?|mailto):/i.test(u)) return;
+  try {
+    globalThis.open(u, "_blank", "noopener");
+  } catch {
+    /* a browser that refuses a tab has refused it; nothing here can open one another way */
+  }
+}
 /**
  * RENEW THIS PAGE'S SESSION FOR A FRAME THAT HAS JUST BEEN REFUSED, and tell it what happened.
  *
