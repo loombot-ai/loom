@@ -156,6 +156,13 @@ answers `303 Location: https://relay.loombot.ai/?ticket=…`.
 `run.sh` grew one opt-in step and there is one standalone rig beside it. Between them they measure the page
 that exists only at the edge, and the page the machine serves in its place:
 
+- **`run.sh --third-tab`** (`third_tab.ts`) — THREE REAL TABS ON ONE MACHINE (card `t20261103-162746-54c1`):
+  the relay counts sockets and refuses the third with `4006` and its account-page advice, and the machine must
+  never be the one refusing. Each tab gets its own ticket off the account's Connect door (a lease lives in
+  sessionStorage, which is that tab's), the recorder wraps each tab's own `WebSocket` so the close CODE the relay
+  sent is read off the browser's close event, and after the second tab is closed the third is watched for a NEW
+  socket and the same `window.__third.marker` — a marker that survives is a tab that came back WITHOUT a
+  reload. The negative it asserts is the card's whole point: no tab ever reads "the device ended this session".
 - **`run.sh --first-message`** (`first_message_repro.ts`) — after Connect the tab is ON the edge's picker
   (`/client/`, `HERE === "new"`), and this pastes a picture, presses Enter, and records the press from four
   sides: the page (chips, drafts, the sentence under the composer), the machine (loomd's session index, the
