@@ -1828,15 +1828,23 @@ addEventListener("keydown", (e) => {
 
 // ── a click on a markdown link ───────────────────────────────────────────────────────────────────────
 //
-// A LINK IN A RENDERED FILE IS NOT AN ANCHOR. `render.ts` draws an `a` with NO href and the url in
-// `data-href`, because this page runs inside the panel of loomd — a sandboxed iframe — where a press on an
-// href navigates the FRAME ITSELF, relative and absolute alike, and nothing in the panel brings it back
-// (MEASURED in headless Chrome: loom/library/loom-app-frame-navigation/MEMORY.md, and this app's SKILL.md).
+// A WORKSPACE PATH IS NOT AN ANCHOR. `render.ts` draws one as an `a` with NO href and the url in `data-href`,
+// because this page runs inside the panel of loomd — a sandboxed iframe — where a press on an href navigates
+// the FRAME ITSELF, relative and absolute alike, and nothing in the panel brings it back (MEASURED in
+// headless Chrome: loom/library/loom-app-frame-navigation/MEMORY.md, and this app's SKILL.md).
 //
-// So a click is a MESSAGE, not a location: this page sends the href it was DRAWN with — never a path it
-// worked out — and the server answers by showing that file, or with the sentence that says why it will not
-// (`open`, viewer_mcp.ts). One owner per rule, exactly as with `save`. A url the renderer refused carries
-// an empty data-href and is not sent anywhere.
+// So a click on a PATH is a MESSAGE, not a location: this page sends the href it was DRAWN with — never a
+// path it worked out — and the server answers by showing that file, or with the sentence that says why it
+// will not (`open`, viewer_mcp.ts). One owner per rule, exactly as with `save`. A url the renderer refused
+// carries an empty data-href and is not sent anywhere.
+//
+// A URL IS THE OTHER KIND (2026-11-02), and it gets the one destination a person expects: a TAB of the real
+// browser, which leaves this frame exactly as it was. Opened top-level, the page is an ordinary document and
+// its own `href` + `target="_blank"` does it — no script needed. Inside the panel it is NOT possible: the
+// sandbox has no allow-popups, so `open()` from in here returns null (MEASURED 2026-09-24), and the frame
+// therefore ASKS THE PANEL, the one document that may open a window, over the message channel it already
+// asks for a renewal on (`loom/open-url`, client/conversation.js). The panel decides; this page never
+// navigates anywhere for a link.
 /**
  * SCROLL THE RENDERING TO A HEADING, on the frame the server sent (`goto_anchor`). The lookup is scoped to
  * `#view`, where the rendering is — NOT to the whole document: this page's own chrome has ids of its own
@@ -1907,7 +1915,27 @@ addEventListener("click", (e) => {
     say("opening " + (row.getAttribute("data-name") || "") + "…");
     return;
   }
-  const a = e.target && e.target.closest ? e.target.closest("a[data-href]") : null;
+  // A URL FIRST (`render.ts` gives one a real href and no data-href), because it is not the server's to open.
+  const ext = t && t.closest ? t.closest("a[href]") : null;
+  if (ext) {
+    // TOP-LEVEL THERE IS NOTHING TO DO: the anchor's own href and target="_blank" are the browser's, and a
+    // script that stepped in would be a second way to open the same tab.
+    const here = globalThis.self;
+    if (!here || !here.parent || here.parent === here) return;
+    // IN THE PANEL'S FRAME THE TAB IS THE PANEL'S ACT: the sandbox has no allow-popups, so `open()` in here
+    // returns null (MEASURED 2026-09-24), and the frame asks over the channel it already asks for a renewal
+    // on. `self` is read off `globalThis` because that is how this file reaches the browser.
+    e.preventDefault();
+    const url = ext.getAttribute("href") || "";
+    try {
+      here.parent.postMessage({ type: "loom/open-url", url: url }, location.origin);
+    } catch {
+      // NO PARENT REACHED means no tab, so say what did not happen rather than "opening…".
+      return say("could not open " + url + " — this panel refused the tab", "bad");
+    }
+    return say("opened " + url + " in a new tab");
+  }
+  const a = t && t.closest ? t.closest("a[data-href]") : null;
   if (!a) return;
 
   e.preventDefault();

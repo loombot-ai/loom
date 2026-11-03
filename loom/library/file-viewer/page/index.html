@@ -490,11 +490,21 @@
         max-width: none;
       }
     }
-    /* A MARKDOWN LINK is an `a` with NO href (render.ts): the click is app.js's, and a link whose url the
-       server refused (an empty data-href) is drawn as text, because nothing can answer a click on it. A
-       `#fragment` is one of these too — a click asks the server, which answers with the heading id to
-       scroll to (`goto_anchor`), so it looks and behaves like the link it is. */
-    #view.md a[data-href] {
+    /* A MARKDOWN LINK LOOKS LIKE A LINK — colour, underline and all — and this rule has to SAY SO, which is
+       the defect of 2026-11-02: `render.ts` draws a workspace path as an `a` with NO href (correct — see
+       the comment in app.js), and a browser colours `:link` only, so with no rule of its own the anchor
+       inherited the body's colour with no underline and its `cursor: pointer` was the only sign it could be
+       pressed. MEASURED in headless Chrome against this page: anchor and body both rgb(26, 29, 36),
+       `text-decoration-line: none`. `--you` is loomd's own link colour (shared/web_shell_css.ts: `a { color:
+       var(--you) }`), published by /theme.css like every other colour here.
+       A URL carries a real href (render.ts) and takes the same look: one rule for both kinds, because a
+       person reading a file should not have to know how the page opens it.
+       A link whose url the server refused (an empty data-href) is drawn as TEXT instead — nothing can
+       answer a click on it — and a `#fragment` is a live link like any other: the click asks the server,
+       which answers with the heading id to scroll to (`goto_anchor`). */
+    #view.md a {
+      color: var(--you);
+      text-decoration: underline;
       cursor: pointer;
     }
     #view.md a[data-href=""] {

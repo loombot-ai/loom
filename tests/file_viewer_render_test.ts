@@ -1,6 +1,6 @@
 // The file viewer's markdown renderer (loom/library/file-viewer/render.ts), as a unit. tests/app_viewer_test.ts
 // mounts the whole app; this is the renderer alone, for rules that need a table of inputs.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { headingIds, markdownHtml } from "../loom/library/file-viewer/render.ts";
 import { EMPHASIS_EXAMPLES } from "./fixtures/commonmark_emphasis.ts";
 
@@ -21,9 +21,19 @@ const P = (s: string) => "<p>" + s + "</p>";
  * render.ts's `linkTitle`, spelled out here because this file asserts the markup a browser is handed,
  * sentence and all.
  */
-const TITLE = "a URL is not a file in this workspace — copy it from this file's own source";
+const URL_TITLE = "opens in a new tab";
+const PAGE_TITLE = "opens that file on this page";
 const DEAD_TITLE = "not a url this viewer may open";
-const A = (url: string, text: string) => `<a data-href="${H(url)}" title="${TITLE}">${text}</a>`;
+/** A WORKSPACE PATH: the page owns the click, so no href a browser would follow. */
+const A = (url: string, text: string) =>
+  `<a data-href="${H(url)}" title="${PAGE_TITLE}">${text}</a>`;
+/**
+ * A URL: the BROWSER owns it, in a tab of its own. `target` and `rel` are not decoration — the panel is a
+ * sandboxed frame, so a tab is the one place a URL can open without taking the frame away, and `noopener`
+ * keeps the opened page out of this one's `window` (and its `Referer`).
+ */
+const EXT = (url: string, text: string) =>
+  `<a href="${H(url)}" target="_blank" rel="noopener noreferrer" title="${URL_TITLE}">${text}</a>`;
 const DEAD = (text: string) => `<a data-href="" title="${DEAD_TITLE}">${text}</a>`;
 const FRAG_TITLE = "jumps to that heading in this file";
 const FRAG = (url: string, text: string) =>
@@ -287,7 +297,7 @@ Deno.test("file viewer: an image is an <img>, and a WORKSPACE one waits for the 
   );
   assertEquals(
     markdownHtml("**![i](i.png) [l](https://e.com)**"),
-    P('<strong><img alt="i" data-src="i.png" /> ' + A("https://e.com", "l") + "</strong>"),
+    P('<strong><img alt="i" data-src="i.png" /> ' + EXT("https://e.com", "l") + "</strong>"),
   );
 });
 
@@ -309,11 +319,13 @@ Deno.test("file viewer: a scheme hidden behind a C0 control or a tab is still re
     assertEquals(html, P(DEAD("a")), JSON.stringify(bad) + " => " + html);
   }
   assertEquals(new URL("\x01javascript:x").protocol, "javascript:");
-  // What must still pass: the three allowed schemes and a relative path, including one with a colon later on.
-  for (
-    const ok of ["https://e.com/a", "http://e.com", "mailto:x@e.com", "docs/a.md", "a/b:c"]
-  ) {
-    assertEquals(markdownHtml("[a](" + ok + ")"), P(A(ok, "a")), ok);
+  // What must still pass, in the two kinds it now passes as: the three allowed schemes are URLs a browser
+  // opens in a tab, and a path — including one with a colon later on — is a file THIS page opens.
+  for (const url of ["https://e.com/a", "http://e.com", "mailto:x@e.com"]) {
+    assertEquals(markdownHtml("[a](" + url + ")"), P(EXT(url, "a")), url);
+  }
+  for (const path of ["docs/a.md", "a/b:c"]) {
+    assertEquals(markdownHtml("[a](" + path + ")"), P(A(path, "a")), path);
   }
   // A FRAGMENT IS OFFERED, AND IT SAYS SOMETHING ELSE ON HOVER (t20261009-201706-c56d): it opens no file
   // and copies nothing, so the URL title would be a lie about the one url that stays in the page.
@@ -343,34 +355,50 @@ Deno.test("file viewer: every heading carries an id, sluggified once, repeats nu
 });
 
 /**
- * NO MARKDOWN LINK MAY CARRY AN `href`, EVER (t20261009-184950-2ba3). This markup is put into a page running
- * inside the app panel of loomd — an iframe with `sandbox="allow-scripts allow-forms allow-same-origin"` —
- * and an href pressed in that frame navigates the FRAME ITSELF: measured in headless Chrome 2026-10-09
- * against exactly that sandbox, a relative href and an absolute one alike, after which nothing in the panel
- * brings the page back (loom/library/loom-app-frame-navigation/MEMORY.md). The url therefore travels in
- * `data-href`, which no browser follows, and the PAGE owns the click (page/app.js sends it as `open` and
- * viewer_mcp.ts decides). The assertion is an ABSENCE — every `href=` in the output must be part of
- * `data-href=` — and the positive half pins what took its place.
+ * THE KIND OF A LINK IS THE RENDERER'S TO DECIDE, and it already knows the one thing the decision needs:
+ * `workspacePath` — a path in this workspace, or a url (t20261009-184950-2ba3, revised 2026-11-02).
+ *
+ *   A PATH    `data-href` and no href, unchanged: a press on an href inside the panel's frame navigates the
+ *             FRAME itself — measured in headless Chrome 2026-10-09, relative and absolute alike — and the
+ *             PAGE owns that click (`page/app.js` posts `open`, `viewer_mcp.ts` decides).
+ *   A URL     a REAL href with `target="_blank"` and `rel="noopener noreferrer"`: a tab of the real browser,
+ *             which is the one place a url can open without taking the frame away. Inside the panel the
+ *             sandbox has no allow-popups, so the press is handed to the panel (`loom/open-url`), which
+ *             opens the tab; on its own the page is an ordinary document and the browser does it.
+ *
+ * The ABSENCE that must survive is the first row: no workspace path may carry an href. The second row is
+ * the defect of 2026-11-02, where every url arrived in `data-href` and the server refused it with a
+ * sentence ("a URL is not a file in this workspace") that was true and useless.
  */
-Deno.test("file viewer: no markdown link carries an href, and the url it does carry is the allowlisted one", () => {
+Deno.test("file viewer: a url is an anchor the browser opens in a NEW tab, and a workspace path is not", () => {
   const html = markdownHtml(
     "[rel](docs/a.md) [abs](https://e.com/x) [mail](mailto:x@e.com) [bad](javascript:alert)",
   );
-  for (const m of html.matchAll(/href=/g)) {
-    const at = m.index ?? 0;
-    assertEquals(html.slice(Math.max(0, at - 5), at), "data-", "a bare href in: " + html);
-  }
-  // THE SENTENCE IS ON THE PAGE, and not only in a refusal that arrives after the click: the title says
-  // what a URL is here and where it can be copied from, and promises nothing this viewer cannot do.
-  assertStringIncludes(html, "a URL is not a file in this workspace");
   assertEquals(
     html,
     P(
-      A("docs/a.md", "rel") + " " + A("https://e.com/x", "abs") + " " +
-        A("mailto:x@e.com", "mail") +
-        " " + DEAD("bad"),
+      A("docs/a.md", "rel") + " " + EXT("https://e.com/x", "abs") + " " +
+        EXT("mailto:x@e.com", "mail") + " " + DEAD("bad"),
     ),
   );
+  // AND NOTHING ELSE GETS AN `href`: an anchor that carries one must be a url the browser may follow, and
+  // an anchor that carries `data-href` must carry nothing a browser would follow by itself.
+  for (const [, attrs] of html.matchAll(/<a ([^>]*)>/g)) {
+    const bare = /(?:^|\s)href="([^"]*)"/.exec(attrs);
+    if (bare) {
+      assert(
+        /^(?:https?|mailto):/i.test(bare[1]),
+        "an href that is not a url a browser may follow: " + attrs,
+      );
+      assertEquals(
+        /\starget="_blank"/.test(attrs) && /\srel="noopener noreferrer"/.test(attrs),
+        true,
+        "a url opens in its own tab or not at all: " + attrs,
+      );
+    } else if (/\sdata-href=/.test(attrs)) {
+      assertEquals(/\shref=/.test(attrs), false, "a workspace path carries an href: " + attrs);
+    }
+  }
 });
 
 Deno.test("file viewer: a fence is ESCAPED TEXT tagged with its language, for the page's CodeMirror", () => {

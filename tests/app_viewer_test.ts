@@ -1162,6 +1162,12 @@ async function runPage(
   imports: () => number;
   /** EVERY event the page asked its app for, in order — `ready` at load, and nothing else in these tests. */
   asked: string[];
+  /** A REAL CLICK, run through the page's own window listener — the handler is `addEventListener("click")`. */
+  click: (e: Record<string, unknown>) => void;
+  /** EVERY message the page posted to its PARENT, which is the panel when `framed` (see the link claim). */
+  posted: Array<{ type?: string; url?: string }>;
+  /** EVERY `open()` the page called, which is how a TOP-LEVEL page opens a url: the browser's own tab. */
+  opened: string[];
 }> {
   const els = new Map<string, FakeEl>();
   const el = (id: string): FakeEl => {
@@ -1226,12 +1232,26 @@ async function runPage(
   };
   const imp = 'return import("./code.js");';
   assert(src.includes(imp), "app.js no longer imports code.js the way this rig rewrites");
-  const here = {};
+  // THE PAGE'S WINDOW, with the two things a link needs and a fake DOM would otherwise not have: a parent to
+  // post to (the panel, when `framed`), and `open` — the top-level page's own way to a tab. `self.parent`
+  // and `self.open` are how app.js reaches them, so they hang off the object it is handed as `globalThis`.
+  const posted: Array<{ type?: string; url?: string }> = [];
+  const opened: string[] = [];
+  const here: Record<string, unknown> = {};
+  const parentWin = opts.framed
+    ? { postMessage: (m: unknown) => void posted.push(m as never) }
+    : here;
+  here.parent = parentWin;
+  here.open = (u: string) => (opened.push(u), null);
   const glob = {
     self: here,
     top: opts.framed ? {} : here,
+    parent: parentWin,
+    open: here.open,
     addEventListener: () => {},
   };
+  /** The page's own window listeners, captured: `addEventListener` is a parameter of the Function below. */
+  const winListeners: Record<string, (e?: unknown) => void> = {};
   new Function(
     "document",
     "location",
@@ -1248,7 +1268,7 @@ async function runPage(
     { origin: url.origin, pathname: url.pathname, href: opts.href },
     fetchApp,
     glob,
-    () => {},
+    (name: string, fn: (e?: unknown) => void) => void (winListeners[name] = fn),
     (fn: () => void) => (fn(), 0),
     () => {},
     () => (imports++, Promise.resolve(stub)),
@@ -1264,7 +1284,15 @@ async function runPage(
       : { getItem: () => null, setItem: () => {}, removeItem: () => {} },
   );
   for (let i = 0; i < 20; i++) await Promise.resolve();
-  return { el, body, imports: () => imports, asked };
+  return {
+    el,
+    body,
+    imports: () => imports,
+    asked,
+    click: (e) => winListeners.click?.(e),
+    posted,
+    opened,
+  };
 }
 
 /**
@@ -1733,6 +1761,102 @@ Deno.test("viewer page: the crumb is one rule in both views, and Back is a path 
   assertEquals(first.el("back").disabled, false, "positive control: this page HAS a stack to lose");
   const again = await runPage(pageJs, { framed: false, href: HREF, cur: listing, store });
   assertEquals(again.el("back").disabled, true, "a reload is a new visit, with an empty stack");
+});
+
+// ── 10. A LINK: DRAWN AS ONE, AND A URL OPENED BY THE PANEL ───────────────────────────────────────────
+
+/**
+ * THE TWO HALVES OF THE 2026-11-02 DEFECT, and they shared a cause: the renderer treated EVERY href as a
+ * path.
+ *
+ * 1. A LINK LOOKED LIKE PROSE. `render.ts` draws a workspace path as an `a` with NO href — correctly, see
+ *    claim 1's comment — and a browser colours `:link` only, so with no rule of its own the anchor inherited
+ *    the body's colour and its `cursor: pointer` was the only sign it could be pressed. MEASURED in
+ *    headless Chrome against the real page (`test/browser-test/viewer_links_repro.ts`, before the fix):
+ *    anchor and body both `rgb(26, 29, 36)`, `text-decoration-line: none`.
+ * 2. A URL COULD NOT BE OPENED. Every href went to the server as `open`, and `openLink` refused a scheme —
+ *    "is a URL, not a file in this workspace" — which is true and useless when the person clicked a link.
+ *
+ * The fix is a kind the renderer already knew (`workspacePath`): a PATH stays the page's own click, a URL
+ * becomes a real href in a tab of the real browser. INSIDE the panel that tab is the PANEL's act — the
+ * sandbox has no allow-popups, so `open()` in the frame returns null (measured 2026-09-24) — and the frame
+ * asks over the channel it already uses for a renewal. Both halves are asserted here on the page's own
+ * script, and the browser measurement above is what says the css and the tab really happen.
+ */
+Deno.test("viewer page: a link is drawn as a link, and a url is opened by the PANEL", async () => {
+  // 1. THE LINK LOOK, from the page's own sheet: the app has no stylesheet of loomd's but the palette.
+  const html = await Deno.readTextFile(LIB + "page/index.html");
+  const css = html.slice(html.indexOf("#view.md a {"), html.indexOf("#view.md a[data-href="));
+  assertStringIncludes(css, "color: var(--you)", "a link takes loomd's own link colour");
+  assertStringIncludes(css, "text-decoration: underline", "and the underline prose does not have");
+  assertStringIncludes(css, "cursor: pointer", "and stays pressable");
+
+  // 2. THE CLICK, through the real page script in the fake DOM.
+  const pageJs = await Deno.readTextFile(join(LIB, "page", "app.js"));
+  const HREF = "http://127.0.0.1:9/a/w1/app/viewer/";
+  const cur = {
+    kind: "markdown",
+    path: "/w/docs/links.md",
+    display: "docs/links.md",
+    version: 1,
+    text: "[other](./other.md)",
+    html: '<p><a data-href="./other.md" title="opens that file on this page">other</a></p>',
+    hash: "h",
+    bytes: 20,
+    lines: 1,
+    editable: true,
+    noEdit: "",
+    line: null,
+    by: "agent",
+    crumbs: [{ name: "docs", path: "/w/docs" }],
+  };
+  /** The element a press landed on — the page only ever asks it for its attributes. */
+  const anchor = (attr: string, value: string) => {
+    const a = fakeEl();
+    a.setAttribute(attr, value);
+    return a;
+  };
+  const press = (page: { click: (e: Record<string, unknown>) => void }, a: FakeEl, sel: string) => {
+    let stopped = false;
+    page.click({
+      target: { closest: (s: string) => (s === sel ? a : null) },
+      preventDefault: () => void (stopped = true),
+    });
+    return stopped;
+  };
+
+  // A URL: the frame ASKS THE PANEL, and asks the app nothing.
+  const urlPage = await runPage(pageJs, { framed: true, href: HREF, cur });
+  const stopped = press(urlPage, anchor("href", "https://example.com/"), "a[href]");
+  assertEquals(
+    urlPage.posted,
+    [{ type: "loom/open-url", url: "https://example.com/" }],
+    "the panel is the one document that may open a tab",
+  );
+  assertEquals(
+    urlPage.asked.filter((e) => e !== "ready"),
+    [],
+    "a url is not the server's to open: " + JSON.stringify(urlPage.asked),
+  );
+  assertEquals(stopped, true, "the frame itself must not follow the href");
+
+  // A WORKSPACE PATH: unchanged — the server is asked, and the panel is told nothing.
+  const pathPage = await runPage(pageJs, { framed: true, href: HREF, cur });
+  assertEquals(press(pathPage, anchor("data-href", "./other.md"), "a[data-href]"), true);
+  await settle();
+  assert(
+    pathPage.asked.includes("open"),
+    "a path still goes to the server: " + pathPage.asked.join(","),
+  );
+  assertEquals(pathPage.posted, [], "and it never leaves the panel");
+
+  // AND THE PANEL'S HALF, from the built bundle this page ships beside the app.
+  assertStringIncludes(SESSION_SRC, "loom/open-url");
+  assertStringIncludes(
+    SESSION_SRC,
+    "/^(?:https?|mailto):/i",
+    "the panel opens only the schemes a markdown link may be",
+  );
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
