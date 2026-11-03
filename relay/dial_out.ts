@@ -527,7 +527,7 @@ export class DialOut implements RelaySocketEvents {
    * (`loom-hq/apps/loom-relay/notify_gate.ts`).
    *
    * `false` WHEN THERE IS NO LINK, which is a fact the caller logs rather than retries: the person who was not
-   * told about a turn that finished six and a half seconds ago is a person looking at the page they were already
+   * told about a turn that finished a second ago is a person looking at the page they were already
    * looking at.
    */
   notify(ask: NotifyAsk): boolean {

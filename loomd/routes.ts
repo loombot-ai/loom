@@ -420,7 +420,7 @@ export interface RelayBox {
    * OPTIONAL, because a server with no relay is an ordinary server: the tick asks with `?.` and a box that
    * cannot notify sends nothing. This is the last step of carrying a decision that already happened in
    * `notify.ts`, not a second opinion about whether to: whether it becomes a phone's banner is the RELAY's
-   * question (is a browser socket attached, and does it say it is visible) and the ACCOUNT's (who to send to).
+   * question (a socket, and what that page acknowledged) and the ACCOUNT's (who to send to).
    */
   readonly notify?: (ask: NotifyAsk) => boolean;
   /**
@@ -1032,7 +1032,7 @@ export function serveRegistry(
    *
    * One frame up the device socket this process already holds. It is sent SYNCHRONOUSLY from the tick and there
    * is nothing to await, because the frame is the whole of this end's work: the relay's Durable Object decides
-   * whether a phone is worth waking (a browser socket attached and saying it is visible is silence) and the
+   * whether a phone is worth waking (a socket, and its page's acknowledgement of this turn) and the
    * account decides who to reach and signs the push.
    *
    * **THE KNOWN COST: A MACHINE THAT DIES IMMEDIATELY AFTER PARKING DELIVERS NOTHING.** The sender of the intent
@@ -1049,7 +1049,7 @@ export function serveRegistry(
    * of that inference that keeps `apps/loom-relay/notify_gate.ts` unable to spell a session.
    *
    * Nothing is retried and nothing is queued either: a machine with no link says so once, in one line, and the
-   * person who was not told about a turn that finished six and a half seconds ago is a person looking at the page
+   * person who was not told about a turn that finished a second ago is a person looking at the page
    * they were already looking at.
    */
   const notifyRelay = (d: Decision): void => {
@@ -2237,9 +2237,9 @@ export function serveRegistry(
       // to a day - a machine that unbound, and is still reachable (2026-10-12, the reason this step is here at
       // all). BOTH LIVE IN THIS WORKDIR - `<scope>/.loom/account.json` and `<scope>/.loom/lease.json` beside it
       // - and each carries the stack it belongs to, so what goes is this stack's pair and never another's: a
-      // dev unbind leaves a prod credential and a prod lease exactly as it found them. The legacy single
-      // slot goes too, but only when
-      // its own file names THIS origin (`account.ts` `retireLegacySlot`).
+      // dev unbind leaves a prod credential and a prod lease exactly as it found them, and there is NOTHING
+      // ELSE HERE TO GO: the machine-level single slot (`~/.loom/account.json`) has not been read by anything
+      // since 2026-10-30 (`account.ts` `readAccount` says so), so an unbind has no second copy to retire.
       await forgetAccount({ scope: opts.scope, origin: accountsAt });
       console.error("[loomd] account: this machine is unbound, and its credential is gone");
       // ④ THE LINK STOPS - OUTSIDE the `if`, because a link with no session behind it is exactly what an

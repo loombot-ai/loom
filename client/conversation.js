@@ -2020,45 +2020,34 @@ function onOpen() {
   refreshTabs();
 }
 /* ════════════════════════════════════════════════════════════════════════════
-   WHICH SESSION THIS PAGE IS SHOWING, TOLD TO THE SERVICE WORKER (card t20261028-041748-2963).
+   WHICH SESSION THIS PAGE IS SHOWING, TOLD TO THE PLATFORM (cards t20261028-041748-2963 and
+   t20261101-172149-c04c).
 
-   THE MACHINE IS TOLD NOTHING. The old shape had this page report "I am being looked at" to loomd over the
-   session socket, on three events AND EVERY TEN SECONDS, and loomd kept the report for a TTL and suppressed the
-   notification - a heartbeat, on both sides, for a question the SERVICE WORKER can answer. Xiaohu, 2026-10-28:
-   'suppressing messages is the service worker's job, not a heartbeat's. Delete every heartbeat, front and back.
-   Only the session that is on the open page is suppressed. If that cannot be done, I would rather not suppress
-   the current session's messages at all.'
+   THE MACHINE IS TOLD NOTHING, AND NO WORKER IS TOLD ANYTHING EITHER.
 
-   So: the worker suppresses exactly one case - a VISIBLE client that told it, out of its own mouth, that it is
-   showing the SAME session this notification is about - and every other case notifies. What the worker cannot
-   read is which session a page has open, so the page says, and it says it on the three moments its answer can
-   CHANGE: LOAD, `visibilitychange` (an event, which fires in a hidden tab where a timer would not), and a SESSION
-   SWITCH. Never on a timer, and the message carries a session id and nothing else.
+   The shape before this had the page report "I am being looked at" to loomd over the session socket, on three
+   events AND EVERY TEN SECONDS, and loomd kept the report for a TTL and suppressed the notification - a
+   heartbeat on both sides. Xiaohu, 2026-10-28: 'suppressing messages is the service worker's job, not a
+   heartbeat's. Delete every heartbeat, front and back. Only the session that is on the open page is
+   suppressed.'
+
+   THE SECOND HALF WENT ON 2026-11-01, when the suppression itself was replaced by an acknowledgement of ONE
+   message (the relay numbers what it hands a page, the page names the number it saw). That left the
+   `{loom: "showing"}` message this function used to post to `navigator.serviceWorker.controller` with nobody to
+   read it: neither worker at either origin has a `message` listener, and no suppression anywhere is addressed
+   by a session any more. So the post, the `visibilitychange` listener that only re-sent it, and the sentence
+   claiming a worker read it are deleted rather than kept for a plan that arrived another way.
+
+   WHAT IS LEFT IS ONE FACT AND ONE READER: which session an acknowledgement should name, for
+   `platform.showing` - the relay's own transport (`platform.relay.js`). It is said on the two moments that
+   answer can CHANGE, load and a session switch, and never on a timer. Whether a PERSON is looking is read at
+   the moment a message arrives (`platform.relay.js` `acknowledgeShown`, one `document.visibilityState` read),
+   which is why a visibility event has nothing to tell this function.
    ════════════════════════════════════════════════════════════════════════════ */
 function reportShowing() {
-  // AND THE PLATFORM IS TOLD WHICH CONVERSATION IS ON SCREEN, for a reader of its own (card
-  // t20261101-172149-c04c). The acknowledgement of a message names the session this page had on its screen when
-  // that message arrived, because the relay compares it with the session the machine's intent names - and the
-  // relay may never work it out for itself, since a frame is bytes it promised not to read. IT IS `HERE` AND NOT
-  // THE `session` BELOW: whether a page is visible is decided at the moment a message arrives, not here.
   platform.showing(HERE === "new" ? "" : HERE);
-  // A WORKER THAT IS NOT CONTROLLING THIS PAGE CANNOT BE TOLD ANYTHING, and that is a safe state rather than a
-  // bug: with no report the worker suppresses NOTHING, which is the direction this decision asks for.
-  var workers = typeof navigator !== "undefined" ? navigator.serviceWorker : null;
-  var controller = workers && workers.controller;
-  if (!controller) return;
-  // A HIDDEN PAGE IS SHOWING NOTHING, and saying so is the other half of the same fact: the tab that has just
-  // gone to the background must stop suppressing anything, and the worker only honours a report from a client
-  // that is visible anyway - this line is what makes the two agree rather than rely on it.
-  var session = document.visibilityState === "visible" && HERE !== "new" ? HERE : "";
-  try {
-    controller.postMessage({ loom: "showing", session: session });
-  } catch {
-    // A WORKER REPLACED UNDER THIS PAGE TAKES NO MESSAGE (an update, a browser restart). The next load reports
-    // again, and until then the worker suppresses nothing - which notifies rather than staying silent.
-  }
 }
-document.addEventListener("visibilitychange", reportShowing);
+
 reportShowing();
 
 // Height follows content, so a long message wraps into a growing box instead of scrolling sideways.

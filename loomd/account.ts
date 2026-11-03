@@ -186,13 +186,6 @@ export async function machineId(deviceKey: string): Promise<string> {
 }
 
 /**
- * THE LEGACY SINGLE SLOT, `~/.loom/account.json`: one file for whichever stack signed in last, which is the
- * defect per-stack files replace. It is still READ - for the stack its own `origin` field names and for no
- * other one - and it is otherwise left exactly where it is: a prod credential has to survive a dev run
- * byte-identical.
- */
-
-/**
  * THIS WORKDIR'S CREDENTIAL: `<scope>/.loom/account.json`, 0600, beside the relay section and the lease.
  *
  * THE SESSION BELONGS TO A DEVICE, AND A DEVICE IS NOW A WORKDIR (2026-10-18). What this file holds is not only
@@ -221,8 +214,6 @@ export function leasePathOf(scope: string): string {
 export function leasePath(deps: AccountDeps): string | null {
   return deps.scope === undefined ? null : leasePathOf(deps.scope);
 }
-
-/** Whether anything is at this path. A GARBLED file is PRESENT, and must not read as an absent one. */
 
 /** One file of a credential, or null for absent, unreadable, garbled - and for half-written. */
 async function readAccountFile(path: string | null): Promise<AccountFile | null> {

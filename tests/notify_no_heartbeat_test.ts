@@ -84,36 +84,42 @@ Deno.test("no page reports its visibility on a timer, over any channel", async (
     );
   }
 });
-
-Deno.test("the page's report is event-driven, and NO worker reads it any more", async () => {
+Deno.test("the page tells the platform which session it shows, and posts to no worker", async () => {
   const page = code(await read("client/conversation.js"));
-  // THE THREE MOMENTS THE ANSWER CAN CHANGE (the card's own list), and the function that says so.
+  // STILL SAID, AND STILL ON EVENTS RATHER THAN ON A TIMER: the two moments the answer can change are LOAD and a
+  // SESSION SWITCH, and a timer here would be the heartbeat this card deleted.
   assert(page.includes("function reportShowing()"), "the page has no report to give");
-  assert(
-    page.includes('document.addEventListener("visibilitychange", reportShowing)'),
-    "a tab that goes to the background must stop suppressing, and only an event tells the page",
-  );
   assert(page.includes("reportShowing();"), "the page never reports on load");
-  // AND IT IS NOT ON A TIMER: nothing in the page schedules it.
   assert(
     !/set(Interval|Timeout)\(\s*reportShowing/.test(page),
     "the report is on a timer, which is the heartbeat this card deleted",
   );
-  // THE MESSAGE ITSELF IS TWO FIELDS, and the session may be the empty string - "showing nothing".
+  // AND THE ONE READER IS THE PLATFORM'S TRANSPORT, whose answer is the session an acknowledgement names
+  // (`platform.relay.js` `showing`). One string, so a page that renamed the call is a page this test reads.
   assert(
-    page.includes('controller.postMessage({ loom: "showing", session: session })'),
-    "the page's report is not the one shape the worker reads",
+    page.includes('platform.showing(HERE === "new" ? "" : HERE)'),
+    "the page does not tell the platform which conversation is on its screen",
   );
-  // AND NOTHING IN THE WORKER READS IT ANY MORE (step A, card t20261028-164342-9c9b). The check that consumed this
-  // report - a visible client that had said it was showing this session - and the map it was read out of are DELETED,
-  // so a notification fires whether a page is open or not. The page keeps reporting because step B puts that one
-  // suppression back and the report is its input; what must stay gone is the worker's half, and these are its names.
-  const worker = await read("relay/peer/sw_source.ts"); // the SW SOURCE IS A STRING, so it is not stripped
-  for (const gone of ["showingThis", "visibilityState", '"showing"', "data.loom"]) {
+  // NOTHING IS POSTED TO A SERVICE WORKER (2026-11-01). The `{loom:"showing"}` message this file used to send had
+  // no `message` listener at EITHER origin - the relay's worker carries app fetches and the account's carries a
+  // push and a press - and the suppression it was the input for is replaced by the acknowledgement of one message.
+  // A page that posts into a channel nobody listens on is a page whose comment about it is a lie, so both go, and
+  // this is what stops either coming back.
+  for (const gone of ["controller.postMessage", 'visibilitychange", reportShowing']) {
+    assert(
+      !page.includes(gone),
+      "client/conversation.js still carries " + gone +
+        ": no worker reads a report, so the page posts none and listens for no event to re-send one",
+    );
+  }
+  // AND NO WORKER GREW A LISTENER FOR IT EITHER: the relay's worker is asserted where it is written
+  // (`relay/peer/sw_source.ts` is a string) and the account's is another repository's.
+  const worker = await read("relay/peer/sw_source.ts");
+  for (const gone of ["showingThis", '"showing"', "data.loom"]) {
     assert(
       !worker.includes(gone),
       "relay/peer/sw_source.ts still carries " + gone +
-        ": the worker suppresses again, which step A deleted",
+        ": a worker that suppresses again is a worker reading a",
     );
   }
 });
