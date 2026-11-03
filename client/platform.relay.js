@@ -528,8 +528,9 @@ export async function renew() {
     // and a device mismatch with THE SAME BYTES, on purpose, so no prober can ask which half was wrong - which
     // means a refused dial carries no fact about the session at all. It SAID "this session ended" while the
     // session was alive and every sub-agent in it was running (Xiaohu, 2026-10-24, from the phone); a reload
-    // rejoined it. The only word this page may trust for "ended" is the relay's own close - a 1008 with the
-    // session's reason on it - and a refused handshake is not that word. So say what is known and what to do:
+    // rejoined it. The only words this page may trust for a decision the far end made are the relay's own close,
+    // carrying a code from the private-use band it numbers its answers in - and a refused handshake is not that.
+    // So say what is known and what to do:
     //
     // AND `ok` HERE MEANS THE CREDENTIAL IN THE STORE IS GOOD - NOT THAT A NEW ONE WAS WRITTEN (2026-10-28,
     // finding R12 of `docs/relay-review-2026-10-28.md`).
@@ -1644,9 +1645,12 @@ export function absentSentence(status) {
  *
  * TWO THINGS HAVE TO BE TRUE BEFORE THESE CARRY A SENTENCE FOR A PERSON:
  *   - there ARE words (`closeReason`), and
- *   - the code is the far end's OWN - 1008, or the 4000-4999 private-use range the relay picks its answers
- *     from. A 1006, a 1005 or a 0 is the absence of a frame: a socket that died without one, or a browser's
- *     own failed handshake, where nothing was said and nothing exists to quote.
+ *   - the code is the far end's OWN, from the 4000-4999 private-use range the relay numbers its answers in. A
+ *     1006, a 1005 or a 0 is the absence of a frame: a socket that died without one, or a browser's own failed
+ *     handshake, where nothing was said and nothing exists to quote. AND 1008 IS NOT ONE OF THEM ANY MORE
+ *     (2026-11-03): the codes in that range are the relay's ANSWERS (`relay/protocol.ts` `CLOSE_CODES`), while
+ *     1008 is a policy close and the relay's only remaining use of it is a flood it has already counted - a fact
+ *     about this socket, not a sentence a person is owed (`object.ts` `TOO_FAST`).
  * NOT EVERY SUCH CLOSE IS A REFUSAL TO BE SAID, and `closeStep` below is where that is decided. This
  * function answers only "what did the relay say".
  */
@@ -1659,7 +1663,7 @@ export function relayWords(status) {
   const code = status !== null && typeof status === "object" && typeof status.closeCode === "number"
     ? status.closeCode
     : 0;
-  if (code !== 1008 && (code < 4000 || code > 4999)) return null;
+  if (code < 4000 || code > 4999) return null;
   return said;
 }
 
@@ -1668,12 +1672,15 @@ export function relayWords(status) {
  * the same reason: this page only ever runs in a browser, so a decision left inside a status callback is a
  * decision nothing can hold still.
  *
- *   "say"      the far end ended THIS connection on purpose and in words of its own, and dialling again would
- *              only repeat them. That is a 1008 - policy - which is what the relay sends a browser when the
- *              MACHINE ended the session ("the device ended this session") or when the device already serves
- *              as many browsers as it can ("this device already serves as many browsers as it can"). Both are
- *              things a person does something about, on the account page, and both used to reach the screen
- *              as nothing at all: the page redialled, was told the same thing again, and sat at `connecting…`.
+ *   "say"      SOMEBODY PRESSED SOMETHING, and this page saying so would be the only way the person learns it:
+ *              `DISCONNECTED_CLOSE` (4007) is the account page disconnecting THIS tab, and its sentence is the
+ *              relay's own. Dialling again on its own would undo the press one round trip later, so the page
+ *              stops and offers the one press that dials again. IT IS THE ONLY "say" THERE IS (2026-11-03, card
+ *              t20261103-162746-54c1): every code that means a FAULT, A LIMIT or A MACHINE'S OWN DECISION is a
+ *              state the browser comes back from, and a page that stopped on one of those could never come back
+ *              by itself - which is what the deleted `SESSION_ENDED` (1008, "the device ended this session") did
+ *              to a third tab whose machine had merely run out of room. `relay/protocol.ts` `CLOSE_CODES` is the
+ *              table these two arms are read against, and its one `terminal: true` entry is this code.
  *   "nothing"  everything else. Deliberately:
  *              - `NO_DEVICE_CLOSE` (4003) is the ABSENT WINDOW's case and is decided before this one, because
  *                a machine that is coming back must produce no sentence at all (`absentStep`);
@@ -1688,46 +1695,47 @@ export function relayWords(status) {
 export function closeStep(status) {
   if (status === null || typeof status !== "object") return "nothing";
   if (status.phase !== "waiting" && status.phase !== "stopped") return "nothing";
-  // TWO CODES ARE SAID, AND THE SECOND IS NEW (2026-10-31): 1008 is the machine or the relay refusing this page in
-  // words of its own, and `DISCONNECTED_CLOSE` (4007) is the account page disconnecting THIS tab on a person's
-  // press. The third tab's refusal (4006) is deliberately NOT here - it belongs to the window above, which asks
-  // again, and a page that said it and stopped would be a tab that could never come back by itself.
-  if (status.closeCode !== 1008 && status.closeCode !== DISCONNECTED_CLOSE.code) return "nothing";
+  // ONE CODE IS SAID: `DISCONNECTED_CLOSE` (4007), the account page disconnecting THIS tab on a person's press.
+  // NO RELAY SENTENCE ON A FAULT OR A LIMIT STOPS THIS PAGE, and that is a rule rather than a coincidence - the
+  // third tab's refusal (4006) asks again in the window above, a 4002 asks for another dial in its own words, a
+  // 4003 is the absent window's, a 4005 is a machine that may answer the next join, and a 1008 is a flood the
+  // relay has already counted. `relay/protocol.ts` `CLOSE_CODES` lists them, and its `terminal` column is what
+  // `tests/client_sentences_test.ts` holds this function to: THIS branch is the only place `"say"` comes from.
+  if (status.closeCode !== DISCONNECTED_CLOSE.code) return "nothing";
   return relayWords(status) === null ? "nothing" : "say";
 }
 
 /**
- * WHAT THIS PAGE OWES A CLOSE IT CAN NAME: THE RELAY'S SENTENCE, VERBATIM, AND THE ACCOUNT PAGE AS ONE PRESS.
+ * WHAT THIS PAGE OWES A CLOSE IT CAN NAME: THE RELAY'S SENTENCE, VERBATIM, AND THE ONE PRESS THAT IS THE MESSAGE.
  *
  * VERBATIM IS THE WHOLE POINT (R11): the relay worded it, the person is owed it, and this page has nothing to
  * add - which is also why no reason word is appended here, unlike the absent machine's line (`absentSentence`
  * carries `why=no-machine` because that token is the account's own branch and a person quotes it back to us).
- * The press goes to the account page, which is the one surface that can kick a client or pick a session, with
- * the reason word `refused`: the relay did refuse THIS page, in these words, so the word is true here and is
- * exactly the word that was false on the clock's path (R10).
+ *
+ * ONE CODE REACHES THIS AND IT IS NOBODY'S FAULT BUT A PRESS (2026-11-03, card t20261103-162746-54c1). `closeStep`
+ * says "say" for `DISCONNECTED_CLOSE` (4007) and for nothing else any more, so there is no account-page door to
+ * build here: the credential is good, the machine is fine, and somebody pressed DISCONNECT on the account page -
+ * which is where they already were. The press this page owes is the one that dials again (`retry`), because
+ * opening this tab is that person's decision and not a timer's.
+ *
+ * THE DOOR THAT WAS HERE IS DELETED WITH THE BRANCH THAT COULD REACH IT: `pressDoor(REFUSED, …)` - the account
+ * page carrying the reason word `refused` - was owed by a close that REFUSED this page in words of its own, and
+ * no close a relay or a machine can send does that any more. `pressDoor` itself stays: the absent machine and the
+ * missing credential still owe their doors, and the reason word `refused` is still the account's own arrival.
  */
-export function closeAct(status, where) {
+export function closeAct(status) {
   const said = relayWords(status);
   const why = said === null ? NOT_ADMITTED_SENTENCE : said;
   // A TAB THE ACCOUNT PAGE DISCONNECTED IS NOT A REFUSAL OF ANYTHING (2026-10-31, card t20261031-233723-823b): the
   // credential is good, the machine is fine, and somebody pressed DISCONNECT on the account page. So its door is not
   // "back to the account" - the person was just there - but the one press that dials again, because opening this tab
   // is now that person's decision and not a timer's.
-  if (status.closeCode === DISCONNECTED_CLOSE.code) {
-    return {
-      say: {
-        ok: false,
-        why: why,
-        repair: null,
-        retry: { label: RETRY_LABEL, press: askAgain },
-      },
-    };
-  }
   return {
     say: {
       ok: false,
       why: why,
-      repair: pressDoor(REFUSED, where.device, where.accountOrigin),
+      repair: null,
+      retry: { label: RETRY_LABEL, press: askAgain },
     },
   };
 }
@@ -2291,7 +2299,7 @@ function readAgain(gap) {
 /** A CLOSE THIS PAGE CAN NAME: the relay's own sentence and the one press (`closeAct` above). */
 function sayClosed(status) {
   return carryOutRefusal(
-    closeAct(status, { device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
+    closeAct(status),
     stayActs(),
   );
 }
@@ -2595,14 +2603,14 @@ export function startRemote() {
           // not a timeout to wait out. It is five seconds of reading, and then the relay's own sentence and a
           // press - no longer a page that replaces itself over a machine that was about to be there.
         } else if (closeStep(status) === "say") {
-          // ============ THE RELAY REFUSED THIS PAGE, AND PUT IT IN WORDS (R11) ============
+          // ============ SOMEBODY ENDED THIS TAB ON PURPOSE, AND THE RELAY PUT IT IN WORDS (R11) ============
           //
-          // `closeStep` is the whole decision (a 1008 close carrying words of its own), and this is where its
-          // one act is carried out: the relay's sentence VERBATIM, the reason word `refused`, and the account
-          // page as one press. Before this branch the words went nowhere: `why` kept them inside
-          // `socket closed: code=1008 reason="…"` for a log, and the page either said "the link to that machine
-          // dropped" over a refusal it could have quoted, or said nothing at all and redialled into the same
-          // refusal until a person gave up (the ninth browser on a device, the session the machine ended).
+          // `closeStep` is the whole decision, and it is ONE code now (2026-11-03): `DISCONNECTED_CLOSE` (4007),
+          // an account page disconnecting THIS tab. This is where its one act is carried out: the relay's
+          // sentence VERBATIM, the reason word `refused`, and the account page as one press. Before that branch
+          // existed the words went nowhere: `why` kept them inside `socket closed: code=4007 reason="…"` for a
+          // log, and the page either said "the link to that machine dropped" over a decision it could have
+          // quoted, or said nothing at all and redialled into the same close until a person gave up.
           //
           // THE ABSENT WINDOW ABOVE IS ASKED FIRST AND KEEPS ITS OWN CASE: a machine that is merely away must
           // produce no sentence until it is read again (`absentStep`), and `closeStep` excludes that code.

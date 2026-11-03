@@ -8,8 +8,10 @@
 // ONE CONNECTION, MANY SESSIONS (`loom-hq/docs/relay-multiplex.md`). The connection is the device's and outlives
 // every browser; each browser that looks at this machine is a SESSION on it, with its own hello, key and
 // counters, told apart by a tag the relay puts in front of its messages. A session starts when the relay
-// says a browser joined and ends when it says the browser left, when this end refuses one of its frames
-// (then only that browser is dropped), or when the connection goes - the one thing that ends them all.
+// says a browser joined and ends when it says the browser left, when one of its own frames breaks the session's
+// protocol (then only that session is ended, here), or when the connection goes - the one thing that ends them
+// all. THIS END NEVER ASKS THE RELAY TO CLOSE A BROWSER: it has no vocabulary for that (`drop` is deleted,
+// 2026-11-03) and no basis for it - the relay counts the sockets, and a browser it introduced is live.
 // Nothing about a browser's coming or going touches the connection or the backoff, so there is no "reset"
 // close and no failure to count for one.
 //
@@ -37,9 +39,7 @@ import {
   decodePeerControl,
   DEVICE_REPLACED_CLOSE,
   encodeNotifyFrame,
-  encodePeerControl,
   HEARTBEAT_MS,
-  MAX_CLIENT_SOCKETS_PER_DEVICE,
   type NotifyAsk,
   Reconnect,
   RelayProtocolError,
@@ -48,6 +48,29 @@ import {
 } from "./protocol.ts";
 import type { DeviceSession } from "./device.ts";
 import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
+
+/**
+ * HOW MANY BROWSER SESSIONS THIS END KEEPS A ROUTE FOR. A CACHE BOUND, NOT A PRODUCT LIMIT - and the
+ * difference is the whole of card t20261103-162746-54c1.
+ *
+ * THE PRODUCT LIMIT IS THE RELAY'S AND IT IS 2 (`MAX_CLIENT_SOCKETS_PER_DEVICE`, enforced where the sockets
+ * are: `apps/loom-relay/object.ts` `browserArrives` closes a real surplus with `TOO_MANY_SOCKETS_CLOSE` 4006,
+ * whose sentence is retryable and whose advice - close a tab on the account page - is the only advice that can
+ * work). THIS MAP COUNTS NOTHING A PERSON CHOSE: it holds one entry per peer the relay has introduced, and an
+ * introduction is proof the peer existed. It is a ROUTING CACHE - id -> that tab's conversation, its keys and
+ * the last send id its retry dedupe needs - and its one honest failure is being told about a browser that has
+ * gone without being told it left (the relay's `leave` is one frame on a socket that may already be closing).
+ *
+ * SO ITS BOUND IS SET BY HOW MANY LOST `leave`s IT TAKES TO FILL, NOT BY HOW MANY BROWSERS A MACHINE SERVES.
+ * 16 is eight times the relay's two: a live browser can only lose its route after EIGHT browsers have gone
+ * without their `leave` arriving, where the old bound of two lost the second one. It is still small enough that
+ * the map is sixteen numbers and a closure each - nothing to hold - and being wrong about it costs one browser's
+ * route, never a refusal: at the bound the OLDEST entry is evicted (`evictOldest`) and the join proceeds.
+ *
+ * AND IT IS NOT A NUMBER ANYBODY CAN RAISE TO GET MORE TABS: the third tab is refused by the relay with 4006, and
+ * no value here changes that. Raising this only makes this end remember more departed browsers.
+ */
+export const SESSION_CACHE_BOUND = 16;
 
 /**
  * THE RELAY'S OWN CODE FOR "A NEWER CONNECTION TOOK THIS DEVICE'S SLOT", AND THE ONE CLOSE THIS END PARKS ON.
@@ -152,7 +175,10 @@ export class DialOut implements RelaySocketEvents {
   /** THE GUARDED CLOCK, now shared with the phone's own client (relay/clock.ts). */
   private readonly clock: GuardedClock;
   private conn: RelayConnection | null = null;
-  /** The live sessions, by the id the relay gave the browser. Empty whenever there is no connection. */
+  /**
+   * THE ROUTES THIS END HOLDS, by the id the relay gave the browser - a routing cache with a bound of its own
+   * (`SESSION_CACHE_BOUND`), empty whenever there is no connection. Nothing is ever refused because of its size.
+   */
   private readonly sessions = new Map<number, PeerSession>();
   private waitingSince = 0;
 
@@ -336,9 +362,10 @@ export class DialOut implements RelaySocketEvents {
   // --- sessions -------------------------------------------------------------------------------------
 
   /**
-   * A BROWSER ARRIVED. It gets a session of its own - a new nonce and ephemeral, so a new key - and its
-   * hello goes out first, tagged for it. Everything that can go wrong here is about THIS browser: a nonce
-   * that cannot be made fresh, or more browsers than a device serves, drops that one and leaves the rest.
+   * A BROWSER ARRIVED. EVERY JOIN IS ACCEPTED, because the relay introduced this peer and an introduction is
+   * proof that it is live at the one end that can count sockets (`SESSION_CACHE_BOUND` above says why this map
+   * cannot be a second vote). The session gets a nonce and an ephemeral of its own - so a new key - and its
+   * hello goes out first, tagged for it. The only thing that can fail here is building THIS session.
    */
   private join(peerId: number): void {
     const old = this.sessions.get(peerId);
@@ -348,49 +375,11 @@ export class DialOut implements RelaySocketEvents {
       this.log("refused PEER_REJOIN (peer=" + peerId + " already had a session; replaced)");
       this.endSession(peerId, old);
     }
-    // ============ A FULL MAP IS THIS END'S OWN STALE MEMORY, AND IT MUST NOT REFUSE A LIVE BROWSER ============
-    //
-    // WHAT THIS BRANCH USED TO DO, AND WHY IT WAS THE WRONG SENTENCE (2026-11-02). It answered a third join with
-    // `{"peer":"drop",id}`, and at the relay that frame means exactly one thing: "the device ended this session"
-    // - a 1008, terminal, quoted to the person verbatim, with the account page offered as the only way on
-    // (`relay/protocol.ts` `SESSION_ENDED` is not written there; the relay builds it at
-    // `loom-hq/apps/loom-relay/object.ts` `fromDevice`, and `client/platform.relay.js` `closeStep` stops the
-    // redial on it). Xiaohu hit that screen with nothing restarted and nothing wrong with the pairing: the
-    // sentence claimed the session was over, and the session was fine.
-    //
-    // AND THE COUNT IT WAS REFUSING ON CANNOT BE TRUSTED, WHICH IS THE WHOLE ARGUMENT. This map is filled by
-    // `join` and shrunk by ONE thing: the relay's `leave` (`leave()` below), a single frame written once over a
-    // socket that may already be closing. A `leave` lost in that race is never repeated, so the map keeps a
-    // session for a browser that no longer exists - for the life of the link - and after two such losses EVERY
-    // browser is refused in the sentence that means the pairing is over. Nothing a person can press clears it:
-    // a fresh tab is a fresh join, and it meets the same stale map. (The relay's count has the same shape of
-    // hole on its side; that is the other half of this card and it is fixed at the edge, not here.)
-    //
-    // SO THE JOIN IS THE EVIDENCE, AND IT IS THE ONLY EVIDENCE THIS END NEEDS: the relay picks a fresh random id
-    // per browser socket and introduces a peer once per socket (`loom-hq/apps/loom-relay/object.ts`
-    // `browserArrives`), so a join that arrives when the map is full is a join for an id this map does not hold
-    // - which means at least one entry in it is for a browser the relay has already finished with. The oldest
-    // entry is the best evidence of which: sessions are keyed in arrival order, and the one that has been here
-    // longest is the one whose browser has had the most time to vanish.
-    //
-    // THE PROMISE IS STILL KEPT, AND IT IS KEPT AT THE LAYER THAT CAN SEE IT: "two client sockets per machine" is
-    // `MAX_CLIENT_SOCKETS_PER_DEVICE` counted off the RELAY's live sockets (`object.ts` `browserArrives`, which
-    // closes a real surplus with `TOO_MANY_SOCKETS_CLOSE` 4006 - a non-terminal sentence the page keeps asking
-    // through). This map is a guard against a relay that introduces more peers than that, and the guard's answer
-    // to "I have no room" is to make room, never to end somebody's session.
-    if (this.sessions.size >= MAX_CLIENT_SOCKETS_PER_DEVICE) {
-      const oldest = this.sessions.keys().next();
-      if (!oldest.done) {
-        const evicted = oldest.value;
-        const session = this.sessions.get(evicted);
-        if (session !== undefined) {
-          this.log(
-            "evicted PEER_EVICT (peer=" + evicted + ", " + this.sessions.size + " sessions)",
-          );
-          this.endSession(evicted, session);
-        }
-      }
-    }
+    // AT THE BOUND, THE OLDEST ENTRY GOES FIRST - AND THE JOIN PROCEEDS EITHER WAY (2026-11-03, card
+    // t20261103-162746-54c1). The entry here longest is the one whose browser has had the most time to vanish
+    // without its `leave` arriving, and the arrival in hand is a browser the relay has just introduced. See
+    // `SESSION_CACHE_BOUND` for why this is a cache's bound and not a limit anybody could be refused by.
+    if (this.sessions.size >= SESSION_CACHE_BOUND) this.evictOldest();
     let device: DeviceSession;
     try {
       // A NONCE THAT CANNOT BE MADE FRESH IS A SESSION THIS END REFUSES. `Session.hello` refuses a nonce
@@ -399,7 +388,12 @@ export class DialOut implements RelaySocketEvents {
       device = this.makeSession();
     } catch (err) {
       this.note(err);
-      this.sendText(encodePeerControl({ peer: "drop", id: peerId }));
+      // NOTHING IS SAID ABOUT IT, AND THAT IS THE WHOLE OF THIS ARM NOW (2026-11-03). It used to answer a session
+      // it could not build with `drop`, which the relay turned into a terminal close for that browser - a sentence
+      // about the pairing, said about a machine whose RNG was stuck. A session that cannot be built has one honest
+      // outcome: no hello goes out, so the relay's own join deadline closes that browser with
+      // `DEVICE_UNANSWERED_CLOSE` (4005), whose words are retryable. Named here so a log reader can find it.
+      this.log("refused PEER_NO_NONCE (peer=" + peerId + ", no session built)");
       return;
     }
     const handler = this.makeHandler(peerId);
@@ -415,7 +409,12 @@ export class DialOut implements RelaySocketEvents {
           if (live) this.sendBytes(tagMessage(peerId, message));
         },
         fail: () => {
-          this.sendText(encodePeerControl({ peer: "drop", id: peerId }));
+          // A FRAME THAT BROKE THIS SESSION'S PROTOCOL ENDS THIS SESSION, HERE, AND NOTHING IS SAID TO THE RELAY
+          // ABOUT IT (2026-11-03). This used to send `drop`, and at the relay that frame became a terminal 1008 -
+          // "the device ended this session" - put in front of a person for one browser's bad frame. There is no
+          // word for this now: the session stops writing (its `send` is guarded by `live`), this browser's further
+          // frames meet `PEER_UNKNOWN` below, and the relay closes it on its own liveness rules. The refusal that
+          // broke it is already one log line (`log:` below), which is where this end's evidence lives.
           this.endSession(peerId, session);
         },
         log: (line) => this.log("peer=" + peerId + " " + line),
@@ -446,6 +445,28 @@ export class DialOut implements RelaySocketEvents {
   }
 
   /**
+   * THE MAP IS AT ITS CACHE BOUND, SO THE ENTRY THAT HAS BEEN HERE LONGEST GOES (2026-11-03). Oldest-first by
+   * insertion order, because an entry's age is the only evidence this end has: the browser that joined longest
+   * ago is the one whose `leave` has had the most chances to be lost, and the join that prompted this is a
+   * browser the relay has just introduced. It is a routing entry, so ending it costs that browser its route and
+   * nothing else - the session's own `end` cancels the door work it had in flight, which is the same pair of
+   * calls a `leave` makes.
+   *
+   * IT IS NAMED IN THE LOG, with the peer and the size it left behind: an eviction is this end admitting it was
+   * told about more browsers than it kept, and a line nobody can find is not an admission.
+   */
+  private evictOldest(): void {
+    const oldest = this.sessions.keys().next();
+    if (oldest.done) return;
+    const evicted = this.sessions.get(oldest.value);
+    if (evicted === undefined) return;
+    this.log(
+      "evicted PEER_CACHE_EVICT (peer=" + oldest.value + ", " + this.sessions.size + " sessions)",
+    );
+    this.endSession(oldest.value, evicted);
+  }
+
+  /**
    * The connection is gone, and with it every session on it.
    *
    * IT SAYS HOW MANY (2026-10-28, card t20261028-192549-c4a9). This used to be silent, and that silence is
@@ -467,8 +488,10 @@ export class DialOut implements RelaySocketEvents {
 
   /**
    * A TEXT MESSAGE IS THE RELAY TALKING, not a frame. Two things arrive this way: an answer to this end's own
-   * liveness probe, and `join` / `leave` for a browser. Anything else is left alone. `drop` is this end's word and not the relay's, so one that arrives is
-   * somebody else's mistake and is ignored like any other text this end did not ask for.
+   * liveness probe, and `join` / `leave` for a browser - and those two are the whole of the peer vocabulary now
+   * (`PeerControl`), so there is no third arm to write. A text that decodes as no control is somebody else's and
+   * is ignored like any other text this end did not ask for, which is also what a `{"peer":"drop"}` from an
+   * older or stranger relay becomes: not a word, and no line pretending it was one.
    */
   private text(text: string): void {
     const control = decodePeerControl(text);
@@ -477,8 +500,7 @@ export class DialOut implements RelaySocketEvents {
       return;
     }
     if (control.peer === "join") this.join(control.id);
-    else if (control.peer === "leave") this.leave(control.id);
-    else this.log("refused PEER_DROP_FROM_RELAY (peer=" + control.id + ")");
+    else this.leave(control.id);
   }
 
   /**

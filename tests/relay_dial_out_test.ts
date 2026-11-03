@@ -8,7 +8,8 @@
  *
  * THE RELAY'S END IS A SCRIPT (`FakeRelay`), NOT THE RELAY. What these tests hold the device to is the
  * wire contract of `loom-hq/docs/relay-multiplex.md`: one connection, a session per browser that joined, a tag in
- * front of every binary message, `drop` for one browser's refusal. They do not run the relay's own code, so
+ * front of every binary message, and `join` / `leave` for a browser - the whole vocabulary, and a device has no
+ * word of its own (2026-11-03: `drop` is deleted). They do not run the relay's own code, so
  * they say nothing about it and cannot be broken by a change to it.
  *
  * THE LAST TEST IS THE ONE ABOUT THE LOG. A device id, a key, a nonce and a payload are fed through every
@@ -16,11 +17,10 @@
  */
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { admissionProtocols } from "../relay/admission.ts";
-import { DialOut } from "../relay/dial_out.ts";
+import { DialOut, SESSION_CACHE_BOUND } from "../relay/dial_out.ts";
 import {
   decodeFrame,
   DEVICE_REPLACED_CLOSE,
-  MAX_CLIENT_SOCKETS_PER_DEVICE,
   RELAY_SUBPROTOCOL,
   untagMessage,
 } from "../relay/protocol.ts";
@@ -304,15 +304,19 @@ Deno.test("client: a browser leaving ends its session and its door work, and the
   assertEquals(r.client.peers, 1);
 });
 
-Deno.test("client: a refused frame drops that one browser and leaves the connection up", () => {
+Deno.test("client: a refused frame ends that one session and leaves the connection up", () => {
   const r = live();
   const a = r.relay.join(11);
   const b = r.relay.join(22);
   const sa = a.live.open();
   const sb = b.live.open();
   // The relay replays a's open frame: its counter is not the next one, which is a refusal of the SESSION.
+  // AND THE REFUSAL IS THIS END'S ALONE (2026-11-03): nothing is sent to the relay about it, because a device has
+  // no word for "close that browser" any more - the session stops, and the relay learns nothing.
+  const sentBefore = r.conn.sent.length;
   r.relay.fromBrowser(11, a.live.sent[0]);
-  assertEquals(r.relay.drops, [11], "the device asked the relay to drop exactly that browser");
+  assertEquals(r.relay.controls, [], "no browser is ever refused to the relay");
+  assertEquals(r.conn.sent.length, sentBefore, "and nothing was sent in answer");
   assertEquals(r.client.state, "live");
   assert(!r.conn.closed, "the connection stayed up");
   assertEquals(r.client.failures, 0);
@@ -325,7 +329,7 @@ Deno.test("client: a refused frame drops that one browser and leaves the connect
   // The other browser did not notice.
   sb.write(enc("unaffected"));
   assertEquals(r.handlers.get(22)!.chunks, ["unaffected"]);
-  assertEquals(r.relay.drops, [11]);
+  assertEquals(r.relay.controls, []);
   assert(sa.id > 0);
 });
 
@@ -341,14 +345,15 @@ Deno.test("client: a message tagged for nobody, or not tagged at all, is named a
   r.transport.deliver(new Uint8Array([0, 0, 1]));
   // Tagged for browser 0, which is no browser.
   r.transport.deliver(new Uint8Array(12));
-  // A control message that is not one of ours, and one that is out of range.
+  // A control message that is not one of ours, one that is out of range, and the word this protocol used to
+  // have: `drop` is not a control frame any more, so it is text this end does not know (2026-11-03).
   r.transport.deliver(JSON.stringify({ peer: "join", id: 0 }));
   r.transport.deliver(JSON.stringify({ peer: "dance", id: 5 }));
   r.transport.deliver(JSON.stringify({ peer: "drop", id: 11 }));
   assertEquals(r.client.state, "live");
   assertEquals(r.client.peers, 1);
   assertEquals(r.conn.sent.length, sent, "nothing was sent in answer");
-  for (const code of ["PEER_UNKNOWN", "PEER_TAG_SHORT", "PEER_TAG_ZERO", "PEER_DROP_FROM_RELAY"]) {
+  for (const code of ["PEER_UNKNOWN", "PEER_TAG_SHORT", "PEER_TAG_ZERO"]) {
     assert(r.logs.some((line) => line.includes(code)), code + " not named: " + r.logs.join(" | "));
   }
   // The browser that was there is still served.
@@ -447,54 +452,87 @@ Deno.test("client: a clock that jumps can neither kill a live link nor stall a d
   assertEquals(r.client.state, "waiting", "real silence still ends the link");
 });
 
-Deno.test("client: a hello that cannot be made fresh refuses that browser and nobody else", () => {
+Deno.test("client: a hello that cannot be made fresh leaves that browser without a session, and says nothing", () => {
   // An RNG stuck on one value. The window remembers the nonce, so the SECOND session is refused before its
   // hello is ever sent - the seam keeping the property `protocol.ts` proves. It is one browser's refusal:
-  // the connection and the first browser's session are left alone.
+  // the connection and the first browser's session are left alone. AND NOTHING IS SENT ABOUT IT (2026-11-03):
+  // this arm used to answer `drop`, which the relay turned into a terminal close for a person to read; now no
+  // hello goes out, so that browser's join is unanswered and the RELAY's own deadline (`DEVICE_UNANSWERED_CLOSE`
+  // 4005, retryable words) closes it. The refusal is named in the log, which is this end's only channel for it.
   const r = live(() => new Uint8Array(32));
   const a = r.relay.join(11);
   assertEquals(a.hellos.length, 1);
   const sent = r.conn.sent.length;
-  r.relay.join(22);
+  const refused = r.relay.join(22);
+  assertEquals(refused.hellos.length, 0, "that browser got no hello");
   assertEquals(r.conn.bytes.length, 1, "no second hello went out");
-  assertEquals(r.conn.sent.length, sent + 1, "only the drop did");
-  assertEquals(r.relay.drops, [22]);
+  assertEquals(r.conn.sent.length, sent, "and nothing was sent to the relay about it");
+  assertEquals(r.relay.controls, []);
   assert(
     r.logs.some((line) => line.includes("HANDSHAKE_NONCE_REPLAY")),
     "the refusal must be named: " + r.logs.join(" | "),
+  );
+  assert(
+    r.logs.some((line) => line.includes("PEER_NO_NONCE")),
+    "and named as this end's own, with no session built: " + r.logs.join(" | "),
   );
   assertEquals(r.client.state, "live");
   assertEquals(r.client.peers, 1);
 });
 
-Deno.test("client: a full session map evicts its OLDEST browser instead of refusing a live one", () => {
+Deno.test("client: no join is ever refused - a full map is emptied, never a browser turned away", () => {
   const r = live();
-  const joined: number[] = [];
-  for (let id = 1; id <= MAX_CLIENT_SOCKETS_PER_DEVICE; id++) {
-    r.relay.join(id);
-    joined.push(id);
+  // THE BOUND IS THE TEST'S OWN INPUT, because it is the thing under test: fill the map to the brim read from
+  // the constant, then ask for TEN more browsers. The card's own numbers are in here - the fourth, the fifth,
+  // the tenth - and the promise is the same for all of them: a join is a browser the RELAY introduced, so it is
+  // live, and this end has no basis and no vocabulary for refusing one (`drop` is deleted, 2026-11-03).
+  for (let id = 1; id <= SESSION_CACHE_BOUND; id++) r.relay.join(id);
+  assertEquals(r.client.peers, SESSION_CACHE_BOUND);
+  for (let n = 1; n <= 10; n++) {
+    const arrival = r.relay.join(SESSION_CACHE_BOUND + n);
+    assertEquals(arrival.hellos.length, 1, "join " + n + " past the bound was refused a session");
+    assertEquals(r.relay.controls, [], "a browser was refused to the relay: " + r.logs.join(" | "));
   }
-  assertEquals(r.client.peers, MAX_CLIENT_SOCKETS_PER_DEVICE);
-  // A JOIN THAT ARRIVES ON A FULL MAP IS A LIVE BROWSER THE RELAY ADMITTED, and the one thing this end must
-  // not do about it is say "drop" - at the relay that frame IS "the device ended this session", a terminal
-  // sentence, and it is said here about a capacity fact instead. See `join()` in `relay/dial_out.ts`.
-  const arrival = r.relay.join(100);
+  assertEquals(r.client.peers, SESSION_CACHE_BOUND, "and the map is still bounded");
   assertEquals(
-    r.relay.drops,
-    [],
-    "no browser is refused in the sentence that means the pairing is over",
+    r.logs.filter((line) => line.includes("PEER_CACHE_EVICT")).length,
+    10,
+    "one eviction per join past the bound: " + r.logs.join(" | "),
   );
+});
+
+Deno.test("client: at the bound the OLDEST route is evicted, named, and the newest peer still routes", () => {
+  const r = live();
+  for (let id = 1; id <= SESSION_CACHE_BOUND; id++) r.relay.join(id);
+  const arrival = r.relay.join(1000);
   assertEquals(arrival.hellos.length, 1, "the browser that arrived is served");
-  assertEquals(r.client.peers, MAX_CLIENT_SOCKETS_PER_DEVICE, "and the map is still bounded");
-  // THE OLDEST ENTRY is the one that goes: it is the entry least likely to still have a socket at the relay,
-  // and the relay's own count (MAX_CLIENT_SOCKETS_PER_DEVICE sockets, object.ts) is what refuses a real surplus.
-  const evicted = joined[0];
-  assertEquals(r.handlers.get(evicted)!.cancelled, 1, "the oldest session's work was cancelled");
+  // OLDEST-FIRST, by the only evidence this end has: the entry that has been here longest is the one whose
+  // browser has had the most time to vanish without its `leave`. The entry after it is untouched, which is what
+  // makes this an eviction and not a clear.
+  assertEquals(r.handlers.get(1)!.cancelled, 1, "the oldest session's work was cancelled");
+  assertEquals(r.handlers.get(2)!.cancelled, 0, "and the one after it is left alone");
   assert(
-    r.logs.some((line) => line.includes("PEER_EVICT") && line.includes("peer=" + evicted)),
+    r.logs.some((line) => line.includes("PEER_CACHE_EVICT") && line.includes("peer=1,")),
     "the eviction is named: " + r.logs.join(" | "),
   );
-  assertEquals(r.handlers.get(joined[1])!.cancelled, 0, "and the one after it is left alone");
+  // AND IT ROUTES CORRECTLY, both ways: a frame for the browser that just arrived reaches ITS handler, and one
+  // for the route that was evicted is named by code and reaches nobody.
+  arrival.live.open();
+  r.relay.fromBrowser(1000, arrival.live.sent[0]);
+  assertEquals(
+    r.handlers.get(1000)!.senders.size,
+    1,
+    "the newest peer's frame reached its own session",
+  );
+  const sent = r.conn.bytes.length;
+  r.transport.deliver(
+    new Uint8Array([0, 0, 0, 1, 9, 9, 9]),
+  );
+  assertEquals(r.conn.bytes.length, sent, "nothing was written for the evicted route");
+  assert(
+    r.logs.some((line) => line.includes("refused PEER_UNKNOWN") && line.includes("peer=1")),
+    "and the evicted route is named: " + r.logs.join(" | "),
+  );
 });
 
 Deno.test("client: a second join for a live id replaces its session rather than sharing it", () => {
