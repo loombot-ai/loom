@@ -24,6 +24,7 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import {
+  CLOSE_CODES,
   DISCONNECTED_CLOSE,
   MAX_CLIENT_SOCKETS_PER_DEVICE,
   TOO_MANY_SOCKETS_CLOSE,
@@ -57,7 +58,8 @@ interface Platform {
     where: { device: string; accountOrigin: string; failed?: boolean },
   ): Plan;
   closeStep(status: Status | null): string;
-  closeAct(status: Status | null, where: { device: string; accountOrigin: string }): Plan;
+  closeAct(status: Status | null): Plan;
+  relayWords(status: Status | null): string | null;
 }
 
 async function platform(fresh = ""): Promise<Platform> {
@@ -139,11 +141,63 @@ Deno.test("client: a tab the account disconnected says so, and offers the press 
   // just told about, which is the difference between DISCONNECT and a machine that is merely away.
   assertEquals(page.leavingFor(status), null);
   assertEquals(page.closeStep(status), "say");
-  const plan = page.closeAct(status, WHERE);
+  const plan = page.closeAct(status);
   assertEquals(plan.say.why, DISCONNECTED_CLOSE.reason);
   // NOT A DOOR BACK TO THE ACCOUNT PAGE: the person was just there, and pressing DISCONNECT is what closed this
   // tab. What this tab owes is the one press that opens it again.
   assertEquals(plan.say.repair, null);
   assertEquals(plan.say.retry?.label, "retry");
   assertEquals(typeof plan.say.retry?.press, "function");
+});
+Deno.test("client: no close the protocol can send stops this page for good - except the one a person pressed", async () => {
+  const page = await platform();
+  // THE LIST IS `relay/protocol.ts` `CLOSE_CODES`, READ RATHER THAN WRITTEN HERE, and that is the whole point: a
+  // close added there is a close this test reads, and one deleted there cannot be quietly kept alive by a stale
+  // copy in a test. `SESSION_ENDED` - {1008, "the device ended this session"} - was the entry whose sentence was
+  // TERMINAL, and it had one producer: a `drop` frame from the machine, sent when loomd's own session map was
+  // full (card t20261103-162746-54c1). Frame, constant and page branch are deleted together, because a page that
+  // stops on a FAULT can never come back by itself - which is what the owner saw on a third tab.
+  for (const close of CLOSE_CODES) {
+    const status: Status = {
+      phase: "waiting",
+      why: "socket closed: code=" + close.code,
+      closeCode: close.code,
+      closeReason: close.reason,
+    };
+    assertEquals(
+      page.closeStep(status),
+      close.terminal ? "say" : "nothing",
+      "close " + close.code + " (" + close.reason + ")",
+    );
+  }
+  // AND EXACTLY ONE ENTRY IS TERMINAL, because a second one is a second way for a page to stop for good. It is
+  // the account page's own press and nothing else: no fault, no limit, no machine's decision.
+  assertEquals(CLOSE_CODES.filter((close) => close.terminal).map((close) => close.code), [
+    DISCONNECTED_CLOSE.code,
+  ]);
+  // THE DELETED SENTENCE IS IN NO ENTRY, which is a different assertion from the loop above: the table can be
+  // honest about a terminal flag and still carry the words, and the words are what a person reads.
+  assert(
+    !CLOSE_CODES.some((close) => /ended this session/i.test(close.reason)),
+    "the deleted terminal sentence is back in the protocol's table: " + JSON.stringify(CLOSE_CODES),
+  );
+  // AND 1008 - the code that sentence was sent with, still producible today for a socket that spoke too fast -
+  // is nobody's sentence any more: not said, and not even quotable. It is a fact about a flood, which is what
+  // the page's own list said it was all along.
+  const tooFast: Status = {
+    phase: "waiting",
+    why: "socket closed: code=1008",
+    closeCode: 1008,
+    closeReason: "this connection sent more than 30 messages in one second",
+  };
+  assertEquals(
+    page.closeStep(tooFast),
+    "nothing",
+    "a flood is being put in front of a person as a press",
+  );
+  assertEquals(
+    page.relayWords(tooFast),
+    null,
+    "a 1008's words are being quoted as the relay's answer",
+  );
 });

@@ -1191,9 +1191,11 @@ export const BACKOFF_MAX_MS = 30_000;
  * a truncated or uninitialised buffer looks like), and the ids are random and not a counter because a
  * Durable Object that hibernates forgets a counter and would hand out one a device still holds.
  *
- * The three events that are not bytes go on the TEXT channel as JSON, the channel the relay already uses to
- * talk to a device (its name, the liveness probe): `join` and `leave` come from the relay, `drop` from the
- * device, which is how a device ends ONE browser's session - a frame it refused - without ending the others.
+ * The events that are not bytes go on the TEXT channel as JSON, the channel the relay already uses to talk to a
+ * device (its name, the liveness probe): `join` and `leave`, BOTH FROM THE RELAY, are the whole of what is said
+ * about a browser. THERE IS NO THIRD WORD (2026-11-03, card t20261103-162746-54c1): the `drop` a device used to
+ * send - "end that browser, its frames are not mine" - is deleted, because the only browsers this end has ever
+ * met are the ones the relay introduced, and an introduction is proof that the peer is live (`relay/dial_out.ts`).
  *
  * AND ONE FRAME COMES BACK THE OTHER WAY, because a browser has no vocabulary of its own: `encodePeerAck`, the
  * relay telling a page that its join was answered (2026-10-29, its own note below). It is the only text a
@@ -1381,7 +1383,7 @@ export function unnumberMessage(frame: Uint8Array): { msg: number; body: Uint8Ar
  * nothing. The RELAY holds sockets and reads none of this: it recognises the KIND and forwards the bytes.
  *
  * `peer` IS WHAT MAKES IT A FRAME THE TUNNEL ALREADY KNOWS. The control channel's vocabulary is `join`, `leave`,
- * `drop`, `joined` and `ping` (`PeerControl`, `PeerAck`), and `notify` is one word added to it - a kind, not a
+ * `joined` and `ping` (`PeerControl`, `PeerAck`), and `notify` is one word added to it - a kind, not a
  * protocol the edge has to learn. The Durable Object asks `isNotifyFrame` and then decides from its OWN sockets
  * whether the intent is worth a phone (apps/loom-relay/notify_gate.ts holds the table): somebody looking at this
  * machine is silence, nobody looking is a delivery. It never reads `session`, `state` or `name` - those words are
@@ -1560,7 +1562,7 @@ function asShownAck(value: unknown): { session: string; msg: number } | null {
   if (typeof msg !== "number" || !Number.isInteger(msg) || msg < 1 || msg > MAX_MSG_ID) return null;
   return { session, msg };
 }
-export type PeerControl = { readonly peer: "join" | "leave" | "drop"; readonly id: number };
+export type PeerControl = { readonly peer: "join" | "leave"; readonly id: number };
 
 /** The text the relay and a device exchange about one browser. */
 export function encodePeerControl(control: PeerControl): string {
@@ -1581,7 +1583,7 @@ export function decodePeerControl(text: string): PeerControl | null {
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
-  if (o.peer !== "join" && o.peer !== "leave" && o.peer !== "drop") return null;
+  if (o.peer !== "join" && o.peer !== "leave") return null;
   const id = o.id;
   if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > MAX_PEER_ID) return null;
   return { peer: o.peer, id };
@@ -1593,9 +1595,9 @@ export function decodePeerControl(text: string): PeerControl | null {
  * two different things, and nothing may be either:
  *
  *   TEXT    the relay's own channel. `ping` and `pong` (the liveness every end sends, which the edge's runtime
- *           answers without waking the object), the peer controls about ONE browser (`encodePeerControl`, and
- *           `drop` is the only one a device sends), and the one frame the relay sends a browser to say that its
- *           join was answered (`encodePeerAck`).
+ *           answers without waking the object), the peer controls about ONE browser (`encodePeerControl`, whose
+ *           only two words are the relay's, `join` and `leave`), and the one frame the relay sends a browser to
+ *           say that its join was answered (`encodePeerAck`).
  *   BINARY  a payload: a browser's four-byte tag in front of bytes on a device socket (`tagMessage`), and a
  *           browser's own bytes on a browser socket. This file is where the tag lives, and the relay reads the
  *           tag and nothing after it.
@@ -1604,8 +1606,8 @@ export function decodePeerControl(text: string): PeerControl | null {
  * parsing it. A text frame is a frame the relay is allowed to READ, so the day a payload arrives as text there
  * are only two things the relay can do with it, and both are wrong: parse something it promised never to parse,
  * or forward this channel's own vocabulary to the far end as if the other side had said it. The second is the
- * dangerous one - a page that could write text could write `{"peer":"drop"}` and end another browser's
- * session - and the code that stopped it was a `return` in the middle of `object.ts` `webSocketMessage`, which is
+ * dangerous one - a page that could write text could write `{"peer":"leave"}` and speak to the machine as the
+ * relay - and the code that stopped it was a `return` in the middle of `object.ts` `webSocketMessage`, which is
  * a rule that nothing checks. WHAT CHECKS IT NOW: `apps/loom-relay/object.ts` refuses the frame on both sockets
  * and says one line about it, by code, naming the socket it came from and never a byte of what arrived.
  *
@@ -1627,7 +1629,7 @@ export const LINK_PONG = "pong";
 
 /**
  * IS THIS TEXT ONE OF THE FRAMES ITS SOCKET MAY SEND? The two halves of the invariant, as one question, because
- * the relay's refusal and its `drop` handling must agree about what a control frame is.
+ * the relay's refusal and its peer-control handling must agree about what a control frame is.
  *
  * A CLIENT'S ANSWER IS `ping` AND ONE ACKNOWLEDGEMENT (`encodeShownFrame`, card t20261101-172149-c04c). The peer
  * controls are the relay's and the device's; a page that could send one would be speaking as the relay, which is
@@ -1638,10 +1640,10 @@ export const LINK_PONG = "pong";
  * says why): it names ONE message the relay handed this page, which is a fact nothing can leave standing - the
  * number it answers for is the number it was given, so the next turn's message is a different question.
  *
- * A DEVICE MAY SEND ANY OF THE THREE WORDS, not only the `drop` the relay acts on: `join` and `leave` are
- * well-formed control frames that mean nothing from a device, so they are dropped as meaningless rather than
- * refused as unknown - the difference is what a log line is allowed to say about a machine whose only fault is
- * that it echoed something.
+ * A DEVICE MAY SEND EITHER OF THE TWO WORDS, and the relay acts on neither: `join` and `leave` are well-formed
+ * control frames that mean nothing from a device, so they are dropped as meaningless rather than refused as
+ * unknown - the difference is what a log line is allowed to say about a machine whose only fault is that it
+ * echoed something. A third word is not a control frame at all (there are two, and `drop` is deleted).
  *
  * AND IT MAY SEND THE INTENT (`isNotifyFrame`), which is the second thing a machine says on this channel. It is
  * listed here because the refusal is what would otherwise swallow it: a text frame that is not on this list is
@@ -1843,6 +1845,42 @@ export const DISCONNECTED_CLOSE = {
   code: 4007,
   reason: "your account page disconnected this tab",
 } as const;
+
+/**
+ * ============ EVERY CLOSE THIS PROTOCOL CAN SEND A BROWSER, AS ONE TABLE ============
+ *
+ * WHAT IT ANSWERS: "is any sentence here TERMINAL - does it tell a page to stop dialling for good?" That is the
+ * one question nobody could ask of this file until 2026-11-03, and the answer used to be yes. `SESSION_ENDED`
+ * (`apps/loom-relay/object.ts`) was {1008, "the device ended this session"}, producible from a frame the machine
+ * sent - so a capacity fact about ONE tab arrived at the person wearing the sentence of a dead pairing
+ * (`relay/dial_out.ts`, card t20261103-162746-54c1). Both the frame and the constant are deleted, and this list
+ * is where the next answer of that shape would have to be added, which is what makes it findable:
+ * `tests/relay_close_codes_test.ts` reads THIS list, and `tests/client_sentences_test.ts` drives the page's
+ * `closeStep` over it.
+ *
+ * `terminal` IS THE PROPERTY AND NOT A WORD TO GREP FOR: it means DIALING AGAIN WOULD UNDO SOMETHING A PERSON DID,
+ * so the page says the sentence and stops asking. Exactly one entry is true of it - `DISCONNECTED_CLOSE`, which
+ * is somebody's press on the account page - and NO FAULT, NO LIMIT AND NO MACHINE'S DECISION is ever terminal:
+ * every one of those is a state the browser comes back from.
+ *
+ * TWO CLOSES A BROWSER CAN ALSO SEE ARE NOT HERE, because they are the EDGE's and not this protocol's:
+ * `TWIN_REPLACED` (1000, a page's own older socket retired by its own redial) and `TOO_FAST` (1008, a socket
+ * that spoke faster than the relay carries) are defined in `apps/loom-relay/object.ts`. Neither is terminal, and
+ * 1008 carries no sentence this page quotes any more, which is the other half of what deleting `SESSION_ENDED`
+ * bought: the page's own table of codes it may SAY from is the private-use band, and nothing else.
+ */
+export const CLOSE_CODES: readonly {
+  readonly code: number;
+  readonly reason: string;
+  readonly terminal: boolean;
+}[] = [
+  { ...DEVICE_GONE_CLOSE, terminal: false },
+  { ...NO_DEVICE_CLOSE, terminal: false },
+  { ...DEVICE_REPLACED_CLOSE, terminal: false },
+  { ...DEVICE_UNANSWERED_CLOSE, terminal: false },
+  { ...TOO_MANY_SOCKETS_CLOSE, terminal: false },
+  { ...DISCONNECTED_CLOSE, terminal: true },
+];
 
 /**
  * How long a connection must STAY up before the backoff forgets the failures before it.

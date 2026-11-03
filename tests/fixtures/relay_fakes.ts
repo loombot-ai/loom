@@ -329,12 +329,13 @@ export class RelayBrowser {
 /**
  * THE RELAY, SCRIPTED: just enough of its end of a device connection for the device's tests, and nothing of
  * the real one. It tells the device a browser joined or left, tags what a browser sends, strips the tag off
- * what the device sends and hands it to that browser, and records the ids the device asked to drop.
+ * what the device sends and hands it to that browser - and records any CONTROL FRAME the device writes, which
+ * is a list that must stay empty: since 2026-11-03 a device has no peer word of its own (`drop` is deleted).
  */
 export class FakeRelay {
   readonly browsers = new Map<number, RelayBrowser>();
-  /** The ids the device asked the relay to drop, in order. */
-  readonly drops: number[] = [];
+  /** Every control frame the device wrote on the text channel, in order - empty on every good path. */
+  readonly controls: string[] = [];
   private seen = 0;
   private seenConn: FakeConn | undefined;
 
@@ -377,8 +378,10 @@ export class FakeRelay {
     while (this.seen < conn.sent.length) {
       const message = conn.sent[this.seen++];
       if (typeof message === "string") {
-        const control = decodePeerControl(message);
-        if (control?.peer === "drop") this.drops.push(control.id);
+        // THE WHOLE TEXT CHANNEL, RECORDED RATHER THAN INTERPRETED: `decodePeerControl` has two words and neither
+        // is the device's, so any control frame here is a fault the tests can assert on, and one frame that is not
+        // a control (a name, a probe answer) is not one.
+        if (decodePeerControl(message) !== null) this.controls.push(message);
         continue;
       }
       const { peerId, body } = untagMessage(message);

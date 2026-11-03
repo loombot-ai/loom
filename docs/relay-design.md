@@ -139,7 +139,7 @@ One tape per device object, frames tagged by peer.
 | machine → browser      | the machine's own wire (hello, patches, session frames), tagged |
 | browser → machine      | the page's frames (send, asks), tagged                          |
 | relay → machine (text) | `join <peer>`, `leave <peer>`, `bye`                            |
-| machine → relay (text) | `ping` (a beat), and `drop <peer>` (a session it refused)       |
+| machine → relay (text) | `ping` (a beat), and the intent (`{"peer":"notify",…}`)         |
 | browser → relay (text) | `ping`, so the page can ask "are you a link?"                   |
 | relay → browser (text) | `{"peer":"joined"}`: the machine answered this page's join      |
 
@@ -148,8 +148,8 @@ relay's own channel — `ping`/`pong`, the peer controls, and the one frame the 
 BINARY is a tagged payload (`tagMessage`: four bytes of browser id, then bytes the relay does not read). It is
 not a convention to be polite about: it is the whole reason the relay can forward a message without parsing
 one. A text frame is a frame the relay is allowed to READ, so a payload that arrives as text can only be
-parsed (a promise broken) or forwarded as this channel's vocabulary (a page able to write `{"peer":"drop"}`
-and end another page's session). That rule was a `return` in the middle of a function until 2026-10-29; it is
+parsed (a promise broken) or forwarded as this channel's vocabulary (a page able to write `{"peer":"leave"}`
+and speak to the machine as the relay). That rule was a `return` in the middle of a function until 2026-10-29; it is
 checked now on both sockets, and a frame that breaks it is refused with ONE log line naming the refusal by
 code and the socket it came from — never a byte of what arrived (`refused TEXT_NOT_CONTROL from the client
 socket: not a known control frame`), the same shape the `PEER_TAG_*` refusals already use.
@@ -168,7 +168,7 @@ the RELAY's to end (see "one clock" below): the page has no clock of its own on 
 | `4003` `NO_DEVICE_CLOSE`                | no live machine for this credential — a page that arrives with NO DEVICE AT ALL is told this, and since 2026-10-29 nothing else is (see `4005`) below                                                                                                                                   |
 | `4005` `DEVICE_UNANSWERED_CLOSE`        | the machine is CONNECTED and did not answer this page's join — a live socket, an application that said nothing inside `JOIN_ANSWER_MS`. Not terminal: the machine may answer the NEXT join                                                                                              |
 | `1000` "replaced by a newer connection" | a BROWSER's own older socket, retired by its own redial under the same tag. Not a machine's close, and unchanged                                                                                                                                                                        |
-| `1008`                                  | the session ended, or this connection sent faster than the relay carries                                                                                                                                                                                                                |
+| `1008`                                  | this connection sent faster than the relay carries — a fact about a flood, counted here, and NOT a sentence the page says (the terminal half of it was deleted with `drop`, 2026-11-03)                                                                                                 |
 
 **AND THE TWO CLOSES THAT ARE ABOUT TABS (2026-10-31, commit `940b4a3`, card `t20261031-233723-823b`).**
 `MAX_CLIENT_SOCKETS_PER_DEVICE` is **2**, and the reason it is two is the owner's rather than a measurement: a
@@ -191,6 +191,15 @@ the account page then sees. `4007` is the opposite act: somebody pressed DISCONN
 by itself would undo that press one round trip later, so `relay/peer.ts` stops the reconnect on this code and
 the page says the relay's own sentence and offers the one press that dials again.
 
+**THE MACHINE HAS NO WORD ABOUT A BROWSER AT ALL (2026-11-03, card `t20261103-162746-54c1`).** `drop` is
+deleted, and with it the one close that told a person their session was over (`1008`, "the device ended this
+session"). The reason is a division of knowledge: `MAX_CLIENT_SOCKETS_PER_DEVICE` is the RELAY's count of live
+sockets, and the relay refuses the third one truthfully with `4006`; loomd learns a peer's id only when the relay
+introduces it, and an introduction is proof the peer is live, so a second vote from loomd could only ever be a
+guess about its OWN stale memory (a lost `leave` stays in its map for the life of the link). loomd's map is now a
+ROUTING CACHE with a bound of its own - `relay/dial_out.ts` `SESSION_CACHE_BOUND`, 16, evicted oldest-first, a
+cache's bound and never a product limit - and NO JOIN IS EVER REFUSED. The whole close vocabulary is
+`relay/protocol.ts` `CLOSE_CODES`, and exactly one entry in it is terminal: `4007`, a person's press.
 **AND THE MACHINE'S PARK WAS A SENTENCE UNTIL 2026-10-29, which is the whole of the change above.** The close
 was `1000` with the sentence in this table, and `relay/dial_out.ts` decided to park by comparing that sentence
 character for character — so one edited word in prose nobody had thought of as an interface was an infinite

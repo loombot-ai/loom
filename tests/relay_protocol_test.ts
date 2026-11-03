@@ -28,12 +28,14 @@ import {
   BACKOFF_BASE_MS,
   BACKOFF_MAX_MS,
   BACKOFF_STABLE_MS,
+  CLOSE_CODES,
   debugFrame,
   decodeFrame,
   decodeNotifyFrame,
   decodePeerAck,
   decodePeerControl,
   decodeShownFrame,
+  DISCONNECTED_CLOSE,
   encodeFrame,
   encodeHello,
   encodeNotifyFrame,
@@ -1028,7 +1030,9 @@ Deno.test("a frame carrying anything else is not an intent, and the pin is the B
       '{"loom":"notify","session":"s-1","state":"finished"}',
       "[]",
       "null",
-      // AND SOMEONE ELSE'S LANGUAGE ON THIS CHANNEL.
+      // AND SOMEONE ELSE'S LANGUAGE ON THIS CHANNEL - including the word this protocol used to have and does
+      // not any more (`drop`, deleted 2026-11-03: a machine cannot end a browser's session).
+      '{"peer":"leave","id":7}',
       '{"peer":"drop","id":7}',
     ]
   ) {
@@ -1071,6 +1075,7 @@ Deno.test("a page acknowledges ONE message: the id and the session, and nothing 
       '{"msg":7,"peer":"shown","session":"s-1"}',
       '{"peer":"shown","session":"a b","msg":7}',
       '{"peer":"shown","session":"' + "x".repeat(MAX_NOTIFY_SESSION + 1) + '","msg":7}',
+      '{"peer":"leave","id":7}',
       '{"peer":"drop","id":7}',
       encodeShownFrame("s-1", 7) + "\n",
       encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }),
@@ -1082,7 +1087,7 @@ Deno.test("a page acknowledges ONE message: the id and the session, and nothing 
   ) {
     assertEquals(decodeShownFrame(other), null, other);
   }
-  // AND THE TWO SOCKETS' VOCABULARIES DO NOT OVERLAP. A page may say `ping` and this; a machine may say the three
+  // AND THE TWO SOCKETS' VOCABULARIES DO NOT OVERLAP. A page may say `ping` and this; a machine may say the two
   // peer words and the intent; neither may say the other's - a page speaking as the machine would be a stranger
   // buzzing a phone, and a machine sending a page's frame is refused as unknown rather than acted on. It is
   // `textIsControl` that decides, so both directions are asserted on the REAL frame text.
@@ -1091,7 +1096,9 @@ Deno.test("a page acknowledges ONE message: the id and the session, and nothing 
     textIsControl(encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }), "client"),
     false,
   );
-  assertEquals(textIsControl(encodePeerControl({ peer: "drop", id: 7 }), "client"), false);
+  assertEquals(textIsControl(encodePeerControl({ peer: "leave", id: 7 }), "client"), false);
+  assertEquals(textIsControl('{"peer":"drop","id":7}', "client"), false);
+  assertEquals(textIsControl('{"peer":"drop","id":7}', "device"), false);
   assertEquals(
     textIsControl(encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }), "device"),
     true,
@@ -1133,10 +1140,15 @@ Deno.test("the relay numbers what it hands a browser: four bytes in front, and t
   assertEquals(unnumberMessage(numberMessage(7, body)).msg, 7);
 });
 
-Deno.test("peer control: join, leave and drop round-trip, and text that is not about a browser is nobody's", () => {
-  for (const peer of ["join", "leave", "drop"] as const) {
+Deno.test("peer control: join and leave round-trip, and `drop` is nobody's word any more", () => {
+  for (const peer of ["join", "leave"] as const) {
     assertEquals(decodePeerControl(encodePeerControl({ peer, id: 42 })), { peer, id: 42 });
   }
+  // THE THIRD WORD IS GONE, AND IT IS ASSERTED AS GONE (2026-11-03, card t20261103-162746-54c1): a `drop` is now
+  // text this end does not know, not a control it acts on - which is the one thing that keeps a machine from
+  // being able to end a browser's session. `encodePeerControl` cannot even write it (the type has two members), so
+  // the frame is written by hand, the way an older or stranger relay would send it.
+  assertEquals(decodePeerControl('{"peer":"drop","id":7}'), null);
   // The channel also carries the liveness probe, and a relay may say more than this end knows (a name,
   // say); none of it is a control message.
   for (const other of ['{"name":"relay.loombot.dev"}', "ping", "pong", "[]", "null", "{", ""]) {
@@ -1193,22 +1205,57 @@ Deno.test("peer: the joined ack is one spelling, and it is not a control the dev
  *
  * The invariant, as one function, because two call sites ask it (`object.ts` on each socket). What is asserted
  * here is which frames each socket may send: the vocabulary is the relay's and the device's, and a PAGE has
- * exactly one word of its own - the liveness ping - so a page can never say `drop`.
+ * exactly one word of its own - the liveness ping - so a page can never speak as the relay.
  */
+
+Deno.test("the close-code table: every code distinct, every reason a sentence, and ONE terminal entry", () => {
+  // WHAT THIS TABLE IS FOR (2026-11-03, card t20261103-162746-54c1): the codes this protocol can send a browser
+  // were six constants in declaration order and no place that held the set, so the question "is any of these
+  // sentences TERMINAL - does it tell a page to stop dialling for good?" could only be answered by reading the
+  // file. It has an answer now, and the answer is asserted here and driven through the page in
+  // `tests/client_socket_limit_test.ts`.
+  const codes = CLOSE_CODES.map((close) => close.code);
+  assertEquals(new Set(codes).size, codes.length, "two closes share a code: " + codes.join(", "));
+  for (const close of CLOSE_CODES) {
+    assert(close.reason.trim() !== "", "close " + close.code + " says nothing");
+    // A BROWSER IS TOLD THESE ON THE WIRE, so they are the private-use band the relay numbers its answers in -
+    // an answer a page can act on without parsing prose (`NO_DEVICE_CLOSE`'s argument, generalised).
+    assert(
+      close.code >= 4000 && close.code <= 4999,
+      "close " + close.code + " is outside the band",
+    );
+  }
+  // EXACTLY ONE IS TERMINAL, and it is somebody's press: `DISCONNECTED_CLOSE`. Every other entry - a machine
+  // gone, a machine absent, a machine unanswered, a slot taken, a third tab - is a state the browser comes back
+  // from, and a page that stopped on one of them could never come back by itself.
+  assertEquals(CLOSE_CODES.filter((close) => close.terminal).map((close) => close.code), [
+    DISCONNECTED_CLOSE.code,
+  ]);
+  // AND THE DELETED SENTENCE IS NOT IN IT. `SESSION_ENDED` was {1008, "the device ended this session"}, produced
+  // by a `drop` frame from the machine; both are gone, and this is the assertion a re-introduction trips.
+  assert(
+    !CLOSE_CODES.some((close) => /ended this session/i.test(close.reason)),
+    "the deleted terminal sentence is back: " + JSON.stringify(CLOSE_CODES),
+  );
+});
+
 Deno.test("peer: which text is a control frame, per socket - and a page has the ping and one bit", () => {
   // THE PING IS CONTROL ON EITHER SOCKET, and it is the wire's own constant rather than a spelling.
   assertEquals(LINK_PING, "ping");
   assertEquals(textIsControl(LINK_PING, "device"), true);
   assertEquals(textIsControl(LINK_PING, "client"), true);
-  // A DEVICE MAY SEND THE THREE WORDS. `drop` is the only one the relay acts on; `join` and `leave` are
-  // well-formed and meaningless from a device, which is a different thing from unknown.
-  for (const peer of ["join", "leave", "drop"]) {
-    const text = encodePeerControl({ peer: peer as "drop", id: 7 });
+  // A DEVICE MAY SEND EITHER OF THE TWO WORDS, and the relay acts on neither: `join` and `leave` are well-formed
+  // and meaningless from a device, which is a different thing from unknown. THERE IS NO THIRD WORD - `drop` is
+  // deleted (2026-11-03), and a frame carrying it is a payload written as text on BOTH sockets.
+  for (const peer of ["join", "leave"] as const) {
+    const text = encodePeerControl({ peer, id: 7 });
     assertEquals(textIsControl(text, "device"), true, text);
-    // AND THE PAGE MAY NOT: a browser that could write one could write `drop` and end another browser's
-    // session, which is the sentence `object.ts` used to keep as a comment in the middle of a function.
+    // AND THE PAGE MAY NOT: a browser that could write one could speak to the machine as the relay, which is the
+    // sentence `object.ts` used to keep as a comment in the middle of a function.
     assertEquals(textIsControl(text, "client"), false, text);
   }
+  assertEquals(textIsControl('{"peer":"drop","id":7}', "device"), false);
+  assertEquals(textIsControl('{"peer":"drop","id":7}', "client"), false);
   // EVERYTHING ELSE IS A PAYLOAD WRITTEN AS TEXT, on both sockets - including the relay's own ack, which no
   // socket may send and the relay generates.
   for (const text of [encodePeerAck(), "pong", "not a peer control", "{}", "", "["]) {

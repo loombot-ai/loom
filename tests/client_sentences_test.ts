@@ -20,6 +20,10 @@
  *   - `relayWords` trusting a code the far end did not choose - a 1006 has no words, it has an absence (test 2);
  *   - `closeStep` saying "the device went away; dial again", or a rate limit, or this tab's own retired twin, as
  *     if it were a refusal a person must act on (test 3);
+ *   - `closeStep` stopping the page on a code the RELAY sent - 1008 `SESSION_ENDED`, "the device ended this
+ *     session", the sentence a third tab got for a machine that had merely run out of room. The sentence, the
+ *     constant and the frame that produced it are deleted (2026-11-03, card t20261103-162746-54c1), and
+ *     `tests/client_socket_limit_test.ts` holds the whole `CLOSE_CODES` table to one `say`;
  *   - the page handing a person the peer's log line, `socket closed: code=…`, as if it were the relay's sentence
  *     (test 4);
  *   - `#status` going on saying `connecting…` over a page that has already said why it has no link (test 5) -
@@ -39,14 +43,19 @@ type Status = {
 type Door = { href: string; label: string; press?: () => void };
 
 /** The sentence and at most one press the page is owed (`client/platform.relay.js`). */
-type Plan = { say: { ok: boolean; why: string; repair: Door | null } };
-
-const WHERE = { device: "0ff668d0c0946256c4282fc6ca7af3cd", accountOrigin: "https://loombot.test" };
+type Plan = {
+  say: {
+    ok: boolean;
+    why: string;
+    repair: Door | null;
+    retry?: { label: string; press: () => void } | null;
+  };
+};
 
 interface Platform {
   relayWords(status: Status | null): string | null;
   closeStep(status: Status | null): string;
-  closeAct(status: Status | null, where: { device: string; accountOrigin: string }): Plan;
+  closeAct(status: Status | null): Plan;
   statusWord(said: boolean, failed?: boolean): string;
   linkSaid(): string;
   refusalAct(
@@ -101,30 +110,34 @@ Deno.test("no sentence in this page claims a refusal - the half of R10 that outl
 
 Deno.test("THE RELAY'S OWN WORDS REACH THE PERSON - verbatim, off the close they came on (R11)", async () => {
   const p = await page();
-  // A 1008 IS THE RELAY REFUSING THIS PAGE IN WORDS OF ITS OWN: "this device already serves as many browsers as
-  // it can" is the ninth browser on a device (`object.ts` MAX_PEERS), and "the device ended this session" is the
-  // machine hanging up. Both used to reach a screen as nothing at all - the page redialled into the same refusal.
-  const said = "this device already serves as many browsers as it can";
+  // THE ONE CLOSE THAT IS SAID IS A PERSON'S PRESS (2026-11-03, card t20261103-162746-54c1): `DISCONNECTED_CLOSE`
+  // (4007), the account page disconnecting THIS tab. It used to share this branch with a 1008 - the sentence
+  // "the device ended this session", which a third tab got for a machine that had merely run out of room - and
+  // that code and that sentence are deleted, so the words this page can reach the screen with are the relay's
+  // and there is exactly one of them.
+  const said = "your account page disconnected this tab";
   const refused: Status = {
     phase: "waiting",
     // THE PEER'S OWN LOG LINE, which is what `why` holds - and it is NOT what a person may be shown.
-    why: 'socket closed: code=1008 reason="' + said + '"',
-    closeCode: 1008,
+    why: 'socket closed: code=4007 reason="' + said + '"',
+    closeCode: 4007,
     closeReason: said,
   };
   assertEquals(p.relayWords(refused), said, "the relay's words did not survive the status");
-  assertEquals(p.closeStep(refused), "say", "a refusal the relay put in words is not said");
-  const plan = p.closeAct(refused, WHERE);
+  assertEquals(p.closeStep(refused), "say", "a close put in the relay's own words is not said");
+  const plan = p.closeAct(refused);
   // VERBATIM: nothing added, nothing shortened, and in particular no reason word appended (contrast the absent
   // machine's line, which carries `why=no-machine` because that token is the account's own branch).
   assertEquals(plan.say.why, said, "the relay's sentence is not the one a person is shown");
-  assertEquals(plan.say.ok, false, "a refusal was announced as success");
-  assert(plan.say.repair !== null, "a relay refusal owes the account page as a press");
-  assert(
-    plan.say.repair!.href === "https://loombot.test/account?why=refused&device=" + WHERE.device,
-    "the press does not name the machine and the branch: " + plan.say.repair!.href,
+  assertEquals(plan.say.ok, false, "a press was announced as success");
+  // AND THE PRESS IS THE MESSAGE: no door back to the account page (the person was just there), and the one
+  // press that opens this tab again.
+  assertEquals(
+    plan.say.repair,
+    null,
+    "a close that offers the account page has been put back: " + JSON.stringify(plan.say.repair),
   );
-  assertEquals(plan.say.repair!.label, "open the account page");
+  assertEquals(plan.say.retry!.label, "retry");
 });
 
 Deno.test("a dial request, a rate limit, a retired twin and a socket with no frame are NOT refusals to say", async () => {
@@ -214,8 +227,8 @@ Deno.test("a socket that died without a frame is NOT the relay speaking - and it
   assertEquals(
     p.relayWords({
       phase: "waiting",
-      why: 'socket closed: code=1008 reason="anything at all"',
-      closeCode: 1008,
+      why: 'socket closed: code=4007 reason="anything at all"',
+      closeCode: 4007,
       closeReason: null,
     }),
     null,
@@ -357,6 +370,6 @@ Deno.test("a machine that is CONNECTED and did not answer is said in its own wor
     p.absentSentence(absent) !== p.absentSentence(unanswered),
     "the two facts are being said to a person in the same words",
   );
-  // AND IT IS NOT SAID TWICE: `closeStep` is the REFUSAL branch (1008 only), and the window above owns this one.
+  // AND IT IS NOT SAID TWICE: `closeStep` is the branch a PRESS owns (4007 only), and the window above owns this one.
   assertEquals(p.closeStep(unanswered), "nothing", "a connected machine was reported as a refusal");
 });
