@@ -1207,7 +1207,14 @@ export function runPage(
       return Promise.resolve({
         status: 200,
         ok: true,
-        json: () => Promise.resolve({ ok: true, row: opts.open?.(id) }),
+        json: () =>
+          Promise.resolve({
+            ok: true,
+            row: (() => {
+              const answered = opts.open?.(id);
+              return answered ? { ...answered, state: stateWord(answered) } : answered;
+            })(),
+          }),
       });
     }
     // EVERY READ OF THE SESSION LIST, so a test can say that a frame cost ZERO of them - which is the
@@ -1423,7 +1430,9 @@ export function runPage(
           sock.onmessage?.({
             data: JSON.stringify({
               peer: "state",
-              session: page.here,
+              // THE SESSION THE PAGE IS SHOWING, from the path this rig built for it (`opts.here ?? "x"`, the same
+              // expression `location.pathname` uses above) - NOT `page.here`, which the bundle does not carry out.
+              session: opts.here ?? "x",
               state: word,
               // A STALL SAYS WHEN IT BEGAN, and the page draws its age from that number: the rig passes it on
               // rather than inventing a fresher one.
@@ -1572,7 +1581,9 @@ export function byTag(root: El, tag: string): El[] {
  * delivered frame - and they must say the same thing (card t20261104-060017-0253).
  */
 function stateWord(row: Record<string, unknown>): string {
-  if (row.stalled === true) return "parked";
+  // `stalled` IS AN OBJECT ON THE WIRE (`{at, text}`: when it failed and in what words) and `true` in the older
+  // rows the early tests still build, so both are the same fact here.
+  if (row.stalled !== undefined && row.stalled !== false && row.stalled !== null) return "parked";
   if (row.status === "closed") return "closed";
   if (row.busy === true || row.status === "running" || row.status === "thinking") return "busy";
   return "idle";

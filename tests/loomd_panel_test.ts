@@ -3389,15 +3389,60 @@ Deno.test("panel: one state frame moves the dot and the word, with no row in it"
   panelApplyState({ peer: "state", session: "s1", state: "idle", since: Date.now() - 900_000 });
   assertEquals(dot(), "dot idle", "a transition is applied whatever its instant");
 
-  // AND A ROW THAT BECOMES LIVE AFTERWARDS WEARS WHAT IT LEARNED: a row arriving with no state of its own does
-  // not blank the dot, which is what a page that read the map only at draw time would do.
-  drawPanel([{ ...row, turns: 3 }], "s1");
-  assertEquals(dot(), "dot idle", "a redraw does not lose a state the socket told it");
+  // **A SNAPSHOT SENT LATER WINS, AND THAT IS THE RULE RATHER THAN A TIE-BREAK**: rows and frames arrive on one socket
+  // in order, so a row the machine sent after a transition carries what the transition produced (`panelLearnState`). A
+  // row that AGREES with the map does not take the instant away from it, which is what keeps the age on screen.
+  drawPanel([{ ...row, state: "idle" }], "s1");
+  assertEquals(panelStateOf("s1")?.since > 0, true, "an agreeing row keeps the frame's instant");
+  drawPanel([{ ...row, turns: 3, state: "parked" }], "s1");
+  assertEquals(dot(), "dot stalled", "a later snapshot is the machine's current account");
+  assertEquals(panelStateOf("s1")?.since, 0, "and a row carries no instant of its own");
 
-  // A CLOSED ROW SAYS `closed` — AS THE MACHINE'S OWN STATE WORD, which is the one the row's snapshot carries:
-  // `open` is a fact about the row, and the word it draws is the state (`loomd/registry.ts` `summary`).
+  // A CLOSED ROW SAYS `closed`, AS THE MACHINE'S OWN STATE WORD: `open` is a fact about the row, and the word it draws
+  // is the state (`loomd/registry.ts` `summary` sends `state: "closed"` for a session nobody started).
   drawPanel([{ ...row, open: false, running: false, state: "closed" }], "s1");
   assertEquals(dot(), "dot closed");
   assertStringIncludes(text(), "closed");
+});
+
+Deno.test("panel: a panel OPENED AFTER the transition reads the state off the row", () => {
+  // THE HOLE THE SPLIT CLOSES (2026-11-04, the owner's decision on card t20261104-060017-0253). The control frame is
+  // INCREMENTAL: it says a transition once, to the panels that are open. A page opened afterwards has missed every one
+  // of them, and the version before this test drew `idle` for a session whose last turn had failed - the state was on a
+  // wire that had already gone by. What fixes it is the FULL binary frame: the snapshot a socket takes as it opens
+  // carries each row's `state`, and this is the test that says so, on a page whose socket has never seen a frame.
+  //
+  // MUTANT, and this is the one that matters: take `state` out of `registry.summary()` (or out of the row the panel
+  // draws) and every assertion here fails while every other test in this file still passes.
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel, panelStateOf };",
+  );
+  const { drawPanel, panelStateOf } = run(document, 1280, AT);
+  const list = byId.get("wslist")!;
+  const dot = () => list.children[0].children[0].children[0].children[0].children[0].className;
+  const text = () => list.children[0].text();
+  // FIRST PAINT, NO FRAME AT ALL: the rows are the whole of what this page knows.
+  drawPanel([
+    { ...ROWS[0], id: "s1", open: true, running: false, state: "parked" },
+    { ...ROWS[0], id: "s2", title: "the second", state: "busy" },
+    { ...ROWS[0], id: "s3", title: "the third", state: "idle" },
+    { ...ROWS[0], id: "s4", title: "the fourth", open: false, state: "closed" },
+  ], "s1");
+  assertEquals(panelStateOf("s1")?.state, "parked", "a failed turn is parked on first paint");
+  assertEquals(panelStateOf("s2")?.state, "busy");
+  assertEquals(panelStateOf("s3")?.state, "idle");
+  assertEquals(panelStateOf("s4")?.state, "closed");
+  // AND THE ROW DRAWS IT: the word, not only the class - a dot with no word is an unreadable panel.
+  assertEquals(dot(), "dot stalled");
+  assertStringIncludes(text(), "parked");
+  // A ROW KNOWS THE WORD AND NOT THE INSTANT, and the panel says so instead of inventing a duration: `waiting for
+  // 0m` on a page that has just opened is worse than `last turn failed`.
+  assert(!text().includes("waiting for"), text());
+  assertStringIncludes(text(), "last turn failed");
 });
 removeScratchAtEnd();

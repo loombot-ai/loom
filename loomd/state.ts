@@ -23,19 +23,21 @@
  * each. The FIRST observation of a session is a baseline and not a transition - a process that starts while
  * ten sessions are parked says nothing about ten sessions, exactly as it should.
  *
- * THE THREE WORDS ARE `relay/protocol.ts` `SESSION_STATES`, in its order, and `tests/relay_protocol_test.ts`
- * holds the two lists together. `closed` is NOT one of them: a session with no worker has no state at all
- * (`registry.stalled`'s argument, read the other way), and the panel draws that row as `closed` from `open`,
- * which is what it is - a fact about the row rather than about an agent.
+ * THE FOUR WORDS ARE `relay/protocol.ts` `SESSION_STATES`, in its order, and `tests/relay_protocol_test.ts` holds
+ * the two lists together. `closed` IS one of them since 2026-11-04 (card t20261104-060017-0253): a session nobody
+ * started is a session in a state, the panel draws it, and a state the panel draws is a state the machine says. It
+ * was left out of the first version of this file on the argument that a row without a worker has no state at all -
+ * which is true of an AGENT and false of a row, and a row is what a person looks at.
  */
+import { MAX_STATE_NOTIFY } from "../relay/protocol.ts";
 import type { WorkerStatus } from "../loom/worker/types.ts";
 
 /**
- * THE THREE STATES A SESSION CAN BE IN, and the wire's vocabulary: `idle` (a turn ended and nothing is in
- * flight - somebody can give the next instruction), `parked` (the last turn failed and will not retry itself)
- * and `busy` (a turn is in flight).
+ * THE FOUR STATES A SESSION CAN BE IN, and the wire's vocabulary: `idle` (a turn ended and nothing is in flight -
+ * somebody can give the next instruction), `parked` (the last turn failed and will not retry itself), `busy` (a turn
+ * is in flight) and `closed` (nobody started it, or it was stopped: there is no agent, and the row says so).
  */
-export const SESSION_STATES = ["idle", "parked", "busy"] as const;
+export const SESSION_STATES = ["idle", "parked", "busy", "closed"] as const;
 
 /** One of the three. Which of them WAKES SOMEBODY is not this file's question any more, and is not a subset. */
 export type SessionState = (typeof SESSION_STATES)[number];
@@ -49,6 +51,7 @@ export const SENTENCES: Record<SessionState, string> = {
   idle: "a turn finished",
   parked: "the turn failed and needs you",
   busy: "a turn started",
+  closed: "the session ended",
 };
 
 /**
@@ -76,8 +79,11 @@ export interface Observation {
  * A STALLED CONVERSATION IS NOT `idle` even when its status word reads `idle`: the failure is the truth the
  * person needs, and `parked` is what says so.
  */
-export function stateOf(o: Observation): SessionState | undefined {
-  if (o.status === "closed") return undefined;
+export function stateOf(o: Observation): SessionState {
+  // `busy` FIRST, and the order is the whole of this function: a turn in flight that has not failed yet is busy even
+  // while an older failure is still in the registry (`Registry.stalled` clears on the next turn), and a session with
+  // no agent is closed whatever else is stale about it.
+  if (o.status === "closed") return "closed";
   if (o.busy) return "busy";
   if (o.stalled) return "parked";
   return "idle";
@@ -89,6 +95,33 @@ export interface Transition {
   readonly state: SessionState;
   /** The instant this state began, ms since epoch - `since` in the frame, and the panel's own clock. */
   readonly since: number;
+  /** THE BANNER'S WORDS, when somebody should be told - absent when nobody should (`bannerWords`). */
+  readonly notify?: string;
+}
+
+/**
+ * WHETHER THIS TRANSITION IS WORTH A PERSON'S ATTENTION, AND IN WHAT WORDS - the ONE place that decision is taken.
+ *
+ * It lives here, on the machine, because it is a fact about a conversation and not about a socket: `idle` (a turn
+ * ended, so the next move is the person's) and `parked` (the turn failed and will not retry itself) are the two states
+ * where somebody has something to do. `busy` is a turn starting - nothing to act on - and `closed` is a session
+ * leaving, which is a row's news and not a lock screen's. ABSENT IS THE ANSWER for those two, which is why the frame
+ * carries no `"notify":""`.
+ *
+ * THE COPY IS THE MACHINE'S TOO: the session's own name, and the id when it has none - a banner that says nothing is
+ * a banner a person cannot place. The relay never learns which it was (`apps/loom-relay/contract.ts`), and the account
+ * holds the sentence that follows (`apps/loom-account/src/deliver.ts`).
+ */
+export function bannerWords(
+  state: SessionState,
+  session: string,
+  name: string,
+): string | undefined {
+  if (state !== "idle" && state !== "parked") return undefined;
+  // CUT HERE, where the words are chosen, at the wire's own bound - so the machine decides the copy and the wire
+  // only enforces the cap (`relay/protocol.ts` `MAX_STATE_NOTIFY`).
+  const words = (name.trim() === "" ? session : name.trim()).slice(0, MAX_STATE_NOTIFY);
+  return words === "" ? undefined : words;
 }
 
 /**

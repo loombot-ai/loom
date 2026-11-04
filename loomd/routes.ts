@@ -112,7 +112,7 @@ import { sniffImage } from "../loom/repl/sendable.ts";
 // served the settings row the two routes that read and minted it, `push_spike.ts` was the experiment
 // that key was proved on, and a machine with no account has no subscription and nobody to reach. So
 // NOTHING HERE SIGNS ANYTHING: the account holds the key, and this file only says what happened.
-import { type Observation, SessionStates, type Transition } from "./state.ts";
+import { bannerWords, type Observation, SessionStates, type Transition } from "./state.ts";
 import { encodeStateFrame } from "../relay/protocol.ts";
 
 /** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
@@ -1065,7 +1065,16 @@ export function serveRegistry(
    * read. There is no version of that inference that keeps `notify_gate.ts` unable to spell a session.
    */
   const sendState = (id: string, at: Transition): void => {
-    const frame = encodeStateFrame(at);
+    // THE BANNER'S WORDS RIDE WITH IT, when `bannerWords` says so (2026-11-04, the owner's decision on card
+    // t20261104-060017-0253): `idle` and `parked` carry the session's own name, `busy` and `closed` carry nothing.
+    // That decision is ONE function, on this side (`state.ts`), because it is a fact about a conversation. The relay
+    // hands the string to the account for a banner and does nothing else with it (contract rule
+    // `notify-path-reads-no-state-words`); `registry.row` is a summary build per transition - twice a turn at most,
+    // never a per-tick read.
+    const frame = encodeStateFrame({
+      ...at,
+      notify: bannerWords(at.state, id, registry.row(id)?.title ?? ""),
+    });
     for (const socket of clients) {
       if (socket.readyState !== WebSocket.OPEN) continue;
       // A RELAYED SOCKET HEARS THIS FRAME FROM THE RELAY, once, for every browser on that device: sending it

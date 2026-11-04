@@ -3326,9 +3326,12 @@ var turnBusy = false;
 function setTurnBusy(b) {
   if (turnBusy === b) return;
   turnBusy = b;
-  // Redrawn only when this session's menu is OPEN: otherwise the item is not on screen, and the next open
-  // draws it from turnBusy anyway.
-  if (panelMenuFor !== null && panelMenuFor === panelCurrentSeen) {
+  // Redrawn only when a menu is OPEN: otherwise the item is not on screen, and the next open draws it from turnBusy
+  // anyway. ANY OPEN MENU, not only this page's own row: `panelMenuFor` is the row whose ⋯ menu is showing and
+  // `panelCurrentSeen` is the row the conversation is on, and requiring them to be the same string made the item go
+  // stale whenever the two disagreed - the case a test found on the card's own control frame (2026-11-04), where the
+  // menu was open on the row on screen and stayed disabled through a `busy` frame.
+  if (panelMenuFor !== null) {
     drawPanel(panelRowsSeen, panelCurrentSeen);
   }
 }

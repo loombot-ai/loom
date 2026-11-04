@@ -149,8 +149,12 @@ Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves
     // (the fixture's, the phone's case), so the state frame is the RELAY's to forward and never arrives here; what
     // this end can say is that the content frame stopped carrying the state, and (below) that the machine's turn
     // was still held, which is the fact the assertion was ever about.
-    assert(
-      !("busy" in mid),
+    // `assertEquals` RATHER THAN `assert`, because Deno's `assert` is an ASSERTION SIGNATURE and `!("busy" in mid)`
+    // narrows `mid` to `never` - a type check that turns the four lines below into errors is a test that proves
+    // nothing about the frame.
+    assertEquals(
+      "busy" in mid,
+      false,
       "the content frame carries no state: " + JSON.stringify(Object.keys(mid)),
     );
     assert(

@@ -1540,13 +1540,25 @@ function panelRefocus(node, key) {
  * account of the same instant.
  */
 function panelLearnState(row) {
-  if (!row || typeof row.state !== "string") return;
-  // A FRAME ALREADY TOLD THIS PAGE MORE: a frame carries `since` and a row does not, so a row is the FALLBACK
-  // and never the newer account — but one row IS newer than another row, and `rev` has already ordered them
-  // (`applyRow` refuses an older one), so a row may replace what a row said and never what a frame said.
+  if (!row) return;
+  var word = panelRowState(row);
+  if (typeof word !== "string") return;
+  // **THE SNAPSHOT IS AUTHORITATIVE FOR THE MOMENT IT IS SENT, AND THE FRAME IS THE INCREMENTAL PATCH** (2026-11-04, the
+  // owner's decision on card t20261104-060017-0253). A full row carries its session's `state`, so a panel that has just
+  // opened - or one that re-read the list after a content change - learns every session's state without needing a frame
+  // it never saw. That was the hole this closes: open the page AFTER a turn failed and the old page drew `idle`, because
+  // the only carrier of a state was a frame that had already gone by.
+  //
+  // ROWS AND FRAMES ARRIVE ON ONE SOCKET, IN ORDER, so "the later account wins" needs no clock: a row the machine sent
+  // after a transition carries what the transition produced, and a row sent before it is superseded by the frame that
+  // follows. What a row CANNOT do is take the INSTANT away from an account of the same state - `since` lives only in a
+  // frame - so an agreeing row keeps the age the frame gave it.
   var had = panelStates[row.id];
-  if (had && had.since > 0) return;
-  panelStates[row.id] = { state: row.state, since: 0 };
+  if (had && had.state === word && had.since > 0) return;
+  panelStates[row.id] = {
+    state: word,
+    since: had && had.state === word ? had.since : 0,
+  };
 }
 /**
  * WHICH ACCOUNT OF A ROW THE PANEL HOLDS — the one place the `rev` rule is decided, and the reason the
@@ -1566,14 +1578,19 @@ function panelLearnState(row) {
  * a comparison it never entered.
  */
 function applyRow(held, row) {
-  panelLearnState(row);
   for (var i = 0; i < held.length; i++) {
     if (held[i].id !== row.id) continue;
     if (row.rev !== undefined && held[i].rev !== undefined && !(row.rev > held[i].rev)) {
+      // A ROW THE PANEL ALREADY HOLDS TEACHES IT NOTHING, and this line is what makes "the snapshot is
+      // authoritative" safe: every redraw hands `drawPanel` the rows it is HOLDING, so learning from them would put a
+      // stale `state` back over a state frame that has since moved the dot (`setTurnBusy` redraws the menu on exactly
+      // that path). Only a row the machine has newly sent - a read, a frame, a fresh snapshot - is learned from.
       return held[i];
     }
+    panelLearnState(row);
     return row;
   }
+  panelLearnState(row);
   return row;
 }
 /**
@@ -1652,37 +1669,29 @@ export function panelAge(since) {
  * than to `idle`: the row is drawn from the first paint on, and a green `idle` dot on a parked conversation is
  * the lie the whole status line exists to avoid.
  */
+/**
+ * THE STATE WORD A ROW IS ABOUT, from the row's own fields: `state` when the machine sends it (it does since card
+ * t20261104-060017-0253), and otherwise the fields a machine that predates the word fills in - `stalled`, `status`,
+ * `running`. ONE function, because a row arrives through three doors (the snapshot, a frame that carries rows, and the
+ * answer to a press) and all three must spell the same word; `panelStatus` and `panelLearnState` both read it here.
+ */
+function panelRowState(w) {
+  if (typeof w.state === "string") return w.state;
+  if (w.stalled !== undefined && w.stalled !== false && w.stalled !== null) return "parked";
+  if (w.status === "closed") return "closed";
+  if (w.status === "running" || w.status === "thinking" || w.status === "busy") return "busy";
+  if (w.status === "idle" || w.status === "waiting") return "idle";
+  return w.running === true ? "busy" : "closed";
+}
 function panelStatus(w) {
+  // A FRAME'S ACCOUNT COMES FIRST, because it carries `since` and a row does not; the row's own word is what is left
+  // when no frame has said anything about this session yet.
   var at = panelStates[w.id];
-  // A ROW FROM A MACHINE THAT STILL SENDS `status` IS TOLERATED, and it is the one place this page reads a field the
-  // wire no longer carries: a page is served by one machine and its socket may reach another, so a browser left open
-  // across this change would otherwise draw every row `closed`. The map above wins whenever it has anything, which
-  // is why this can never override a state frame.
-  if (!at) {
-    var old = typeof w.status === "string" ? w.status : "";
-    if (old === "closed" || old === "") {
-      return {
-        dot: w.running ? "running" : "closed",
-        word: w.running ? "running" : "closed",
-        tip: w.running ? "a turn in flight" : "a session nobody started",
-      };
-    }
-    if (old === "stalled" || old === "parked" || w.stalled) {
-      return { dot: "stalled", word: "parked · last turn failed", tip: "last turn failed" };
-    }
-    if (old === "running" || old === "thinking") {
-      return { dot: "running", word: "running", tip: "a turn in flight" };
-    }
-    return { dot: old, word: old, tip: old };
-  }
-  if (at.state === "closed") {
-    return { dot: "closed", word: "closed", tip: "a session nobody started" };
-  }
-  if (at.state === "parked") {
+  if (at && at.state === "parked") {
     return {
       dot: "stalled",
-      // THE AGE ONLY WHEN A FRAME SAID WHEN: a row's snapshot knows the word and not the instant, and inventing
-      // one would draw a duration at the moment the page loaded.
+      // THE AGE ONLY WHEN A FRAME SAID WHEN: a row's snapshot knows the word and not the instant, and inventing one
+      // would draw a duration at the moment the page loaded.
       word: at.since > 0
         ? "parked · waiting for " + panelAge(at.since)
         : "parked · last turn failed",
@@ -1691,7 +1700,19 @@ function panelStatus(w) {
       tip: "last turn failed",
     };
   }
-  if (at.state === "busy") return { dot: "running", word: "running", tip: "a turn in flight" };
+  if (at && at.state === "busy") {
+    return { dot: "running", word: "running", tip: "a turn in flight" };
+  }
+  if (at && at.state === "idle") return { dot: "idle", word: "idle", tip: "idle" };
+  if (at && at.state === "closed") {
+    return { dot: "closed", word: "closed", tip: "a session nobody started" };
+  }
+  var s = panelRowState(w);
+  if (s === "parked") {
+    return { dot: "stalled", word: "parked · last turn failed", tip: "last turn failed" };
+  }
+  if (s === "busy") return { dot: "running", word: "running", tip: "a turn in flight" };
+  if (s === "closed") return { dot: "closed", word: "closed", tip: "a session nobody started" };
   return { dot: "idle", word: "idle", tip: "idle" };
 }
 /**

@@ -1183,9 +1183,16 @@ export class Registry {
       // that wants the state asks `routes.ts` for the row as IT sends it, which carries
       // `state: {state, since}` from `state.ts`, or hears the frame.
       //
-      // AND `closed` IS NOT A STATE EITHER, which is why `open` above is the whole answer to it: a session
-      // with no worker has no state to be in (`state.ts` `stateOf`), and a panel that drew `idle` for one
-      // would offer an instruction to a conversation nothing is listening to.
+      // AND `closed` IS A STATE, the fourth one (2026-11-04): a session with no worker says so in the word the panel
+      // draws, rather than the panel inferring it from `open` - a page and a machine spelling one fact two ways is
+      // exactly the drift the word is here to stop.
+      //
+      // **A ROW ALWAYS CARRIES IT, WHICH IS THE SPLIT THE OWNER CHOSE** (card t20261104-060017-0253, 2026-11-04): the
+      // BINARY frame is full - a snapshot, authoritative for the moment it is sent, sent on attach and when content
+      // changes - and the CONTROL frame is incremental, one session's transition. So a panel that has just opened reads
+      // every state off its own rows and needs no frame it missed, and an open panel patches from the state frames. A
+      // row that always carries `state` is what makes the snapshot trivially correct: there is no field to remember to
+      // add to the snapshot alone, and no second shape for a client to have to know about.
       // THE STATE, AS A WORD, for the reader that has no socket: a page's first paint and `GET /apis/sessions`
       // are where a panel gets the dots it never saw a frame for. It is the SAME function that produces every
       // state frame (`state.ts` `stateOf`), so the two cannot spell a status differently, and it is the one
@@ -1195,8 +1202,7 @@ export class Registry {
         status: sess.agent ? root?.status ?? "idle" : "closed",
         busy: sess.agent?.busy ?? false,
         stalled: !!this.stalled(sess.id),
-      }) ??
-        "closed",
+      }),
       running: this.isRunning(sess),
       // THE SESSION'S OWN MODEL, when it has one, for the row's picker (`chosenModel` above says why
       // this is the stored choice and not a resolution).

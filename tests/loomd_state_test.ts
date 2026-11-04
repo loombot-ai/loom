@@ -9,6 +9,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { WorkerStatus } from "../loom/worker/types.ts";
 import {
+  bannerWords,
   type Observation,
   SENTENCES,
   SESSION_STATES,
@@ -22,10 +23,10 @@ function seen(o: Partial<Observation> = {}): Observation {
   return { status: "idle", busy: false, stalled: false, ...o } as Observation;
 }
 
-Deno.test("the three states are the wire's words too, and each has one sentence", () => {
+Deno.test("the four states are the wire's words too, and each has one sentence", () => {
   // THE RELAY REFUSES A FOURTH WORD BYTE FOR BYTE (`relay/protocol.ts` `decodeStateFrame`), so a word added here
   // and not there is a state the panel never hears and a phone is never told about. Held as one list, in order.
-  assertEquals([...SESSION_STATES], ["idle", "parked", "busy"]);
+  assertEquals([...SESSION_STATES], ["idle", "parked", "busy", "closed"]);
   assertEquals([...SESSION_STATES], [...WIRE_STATES]);
   // AND ONE SENTENCE EACH, because a banner's body is `<session> - <sentence>`: the ACCOUNT prints it and holds
   // its own copy (`apps/loom-account/src/deliver.ts`), and this table is what that copy is checked against.
@@ -37,9 +38,28 @@ Deno.test("a turn in flight is `busy`, a failed one is `parked`, and a quiet one
   assertEquals(stateOf(seen({ busy: true })), "busy");
   assertEquals(stateOf(seen({ stalled: true })), "parked");
   assertEquals(stateOf(seen({ status: "idle" })), "idle");
-  // A SESSION WITH NO WORKER HAS NO STATE TO BE IN, and that is not a fourth word: the panel draws `closed` from
-  // the row's own `open`, which is a fact about the row rather than about an agent.
-  assertEquals(stateOf(seen({ status: "closed" })), undefined);
+  // A SESSION WITH NO WORKER IS `closed`, THE FOURTH WORD (2026-11-04, the owner's decision): the panel draws a
+  // session nobody started, so the machine says which state that is - a page inferring it from `open` was the second
+  // spelling of one fact.
+  assertEquals(stateOf(seen({ status: "closed" })), "closed");
+});
+
+Deno.test("the banner's words: idle and parked say them, busy and closed say nothing", () => {
+  // THE ONE PLACE THE DECISION IS TAKEN (2026-11-04, the owner's decision on card t20261104-060017-0253): whether an
+  // interruption is worth it is a fact about a conversation, so it is decided here and the frame carries the answer by
+  // including `notify` or leaving it out. MUTANTS, each fails here: include it for `busy` (a phone buzzing because a
+  // turn STARTED); include it for `closed` (buzzing because a row left); return "" instead of undefined (the wire
+  // refuses an empty string, so the frame would be dropped rather than sent).
+  assertEquals(bannerWords("idle", "s1", "the auth bug"), "the auth bug");
+  assertEquals(bannerWords("parked", "s1", "the auth bug"), "the auth bug");
+  assertEquals(bannerWords("busy", "s1", "the auth bug"), undefined);
+  assertEquals(bannerWords("closed", "s1", "the auth bug"), undefined);
+  // A SESSION WITH NO NAME STILL GETS WORDS - its id, which is what its URL carries, because a banner that says
+  // nothing is a banner a person cannot place.
+  assertEquals(bannerWords("idle", "20261028T040757-3a1c", ""), "20261028T040757-3a1c");
+  assertEquals(bannerWords("idle", "s1", "   "), "s1");
+  // AND IT IS CUT HERE, where the copy is chosen, at the wire's own bound.
+  assertEquals(bannerWords("idle", "s1", "x".repeat(400))?.length, 160);
 });
 
 Deno.test("the busy gate comes FIRST: a stalled session resuming its turn is not `parked`", () => {
@@ -86,7 +106,7 @@ Deno.test("one frame per TRANSITION: the same state twice is one frame, the pass
   assertEquals([...states.ids], []);
 });
 
-Deno.test("a session that closes leaves the vocabulary, and coming back is a baseline again", () => {
+Deno.test("a session that closes SAYS SO once, and coming back says so again", () => {
   const states = new SessionStates();
   states.step("s1", seen(), 1_000);
   assertEquals(
@@ -94,11 +114,17 @@ Deno.test("a session that closes leaves the vocabulary, and coming back is a bas
     { state: "idle", since: 1_000 },
     "the row's snapshot, with its instant",
   );
-  assertEquals(states.step("s1", seen({ status: "closed" }), 2_000), null, "no worker, no frame");
-  assertEquals(states.snapshot("s1"), undefined, "and no state for a row to draw");
-  // REOPENING IS NOT A FRAME: nobody watched it leave, so `closed -> idle` is the baseline of a new life rather
-  // than a change somebody is owed. The row comes back with its own `open`, which is what the panel reads.
-  assertEquals(states.step("s1", seen(), 3_000), null);
+  // CLOSING IS A TRANSITION LIKE ANY OTHER once `closed` is a word: the dot that was idle must go hollow, and the
+  // panel learns that the same way it learns everything else - one frame, once.
+  assertEquals(states.step("s1", seen({ status: "closed" }), 2_000), {
+    session: "s1",
+    state: "closed",
+    since: 2_000,
+  });
+  assertEquals(states.snapshot("s1"), { state: "closed", since: 2_000 });
+  // AND REOPENING IS A TRANSITION TOO: `closed -> idle` is the change a person watching the row is owed, and it
+  // costs one frame - the same frame every other change costs.
+  assertEquals(states.step("s1", seen(), 3_000), { session: "s1", state: "idle", since: 3_000 });
   assertEquals(states.snapshot("s1"), { state: "idle", since: 3_000 });
 });
 

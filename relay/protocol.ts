@@ -1407,15 +1407,20 @@ export function unnumberMessage(frame: Uint8Array): { msg: number; body: Uint8Ar
  * frame, refused by name. The charset, the closed state set and the integer bound are checked too, because a
  * byte comparison alone would carry any blob at all into a panel.
  *
- * AND THE RELAY READS TWO THINGS OUT OF IT - `session` and the state word - which is the whole of what it may
- * compare (`apps/loom-relay/contract.ts`, rule `notify-path-reads-no-state-words`). It cannot spell a title,
- * and there is no field it could read one out of.
+ * AND THE RELAY READS TWO THINGS OUT OF IT AND FORWARDS THE REST UNTOUCHED (`apps/loom-relay/contract.ts`, rule
+ * `notify-path-reads-no-state-words`): the session id, to route the frame and to compare with the ack a page sends
+ * back; and `notify`, WHEN PRESENT, as an opaque string it hands to the account and NOWHERE else - never stored,
+ * never logged, never compared, never rendered as anything but a banner. The state word and `since` are the PANEL's,
+ * and the relay does not read them at all: whether an interruption is worth it is the machine's decision, taken by
+ * including `notify` or leaving it out (`loomd/state.ts`). The old rule's teeth were that the relay never RECEIVED
+ * user text; the teeth of this one are that the words have exactly one destination and no other use.
  */
 export const STATE_KIND = "state";
 
-/** The three states a session can be in, as `loomd/notify.ts` `SESSION_STATES` writes them. A CLOSED SET
- * rather than a free field, because a free field is a place to put text. */
-export const SESSION_STATES = ["idle", "parked", "busy"] as const;
+/** The four states a session can be in, as `loomd/state.ts` `SESSION_STATES` writes them. A CLOSED SET rather than a
+ * free field, because a free field is a place to put text. `closed` is the fourth (2026-11-04): a session nobody
+ * started has a state like any other, and it is the one the panel's row draws without a frame ever having moved. */
+export const SESSION_STATES = ["idle", "parked", "busy", "closed"] as const;
 
 /** One of the three. Spelled here as well as in `loomd/notify.ts` for this file's own reason: it is the wire's
  * vocabulary, and the relay layer does not import the daemon. */
@@ -1429,24 +1434,48 @@ export const MAX_SESSION_ID = 64;
  * this is the test that a person's words cannot pass. */
 export const SESSION_ID_CHARS = /^[A-Za-z0-9_-]+$/;
 
-/** The whole of a state frame: the session it is about, the state that held, and when it began. */
+/**
+ * THE MOST OF A BANNER'S WORDS THAT RIDES THE FRAME - `MAX_NOTIFY_NAME`'s number and `MAX_NOTIFY_NAME`'s reason.
+ *
+ * A banner's first half is cut to where a person still recognises it, and a frame refused for being long would be a
+ * notification LOST for the sake of the tail of a title. So the MACHINE cuts (`loomd/state.ts` `bannerWords`, at the
+ * one place a string is chosen) and the WIRE refuses anything past the bound: a hard cap that no writer can exceed,
+ * with the cut on the side that decides the words. 160 is more than a lock screen prints and less than a paragraph.
+ */
+export const MAX_STATE_NOTIFY = 160;
+
+/**
+ * THE WHOLE OF A STATE FRAME: the session it is about, the state that held, when it began, and - WHEN SOMEBODY
+ * SHOULD BE TOLD - one opaque string for a banner.
+ *
+ * `notify` IS OPTIONAL AND ITS ABSENCE IS THE MESSAGE: absent means no banner, present means push with those words.
+ * It is loomd's string and not the session's name: the machine decides the copy (a title, a person's own name for
+ * the conversation, "your laptop needs you"), and the relay neither knows nor may care which it is. That is what
+ * took the question "is `parked` worth waking someone for" out of the relay: the machine answers it by including the
+ * field or not (`loomd/state.ts`).
+ */
 export interface StateFrame {
   readonly session: string;
   readonly state: SessionState;
   readonly since: number;
+  readonly notify?: string;
 }
 
-/** The largest state frame: an id, a word, a number and no room for anything else. */
-const MAX_STATE_FRAME = 160;
+/** The largest state frame: an id, a word, a number, a name at its bound, and no room for anything else. */
+const MAX_STATE_FRAME = 512;
 
 /** The text. One spelling, and this function is the only writer of it. */
 export function encodeStateFrame(state: StateFrame): string {
-  return JSON.stringify({
+  // THE KEY IS ABSENT WHEN THERE IS NOTHING TO SAY, and that absence is the whole of the "no banner" case: a frame
+  // with `"notify":""` would be a frame that says two things at once, and the decoder refuses it.
+  const out: Record<string, unknown> = {
     peer: STATE_KIND,
     session: state.session,
     state: state.state,
     since: state.since,
-  });
+  };
+  if (state.notify !== undefined) out.notify = state.notify.slice(0, MAX_STATE_NOTIFY);
+  return JSON.stringify(out);
 }
 
 /**
@@ -1479,9 +1508,9 @@ export function decodeStateFrame(text: string): StateFrame | null {
   return frame !== null && encodeStateFrame(frame) === text ? frame : null;
 }
 
-/** The one place a parsed object becomes a `StateFrame`, or does not: the kind, then the three fields, each
- * against its own bound. The byte comparison above is what refuses a fourth key; this refuses a VALUE that has
- * no business being one, before it reaches a panel's dot or the relay's gate. */
+/** The one place a parsed object becomes a `StateFrame`, or does not: the kind, then the four fields, each against
+ * its own bound. The byte comparison above is what refuses a FIFTH key; this refuses a VALUE that has no business
+ * being one, before it reaches a panel's dot, the relay's gate, or a banner. */
 function asStateFrame(value: unknown): StateFrame | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const frame = value as Record<string, unknown>;
@@ -1497,7 +1526,18 @@ function asStateFrame(value: unknown): StateFrame | null {
   // negative or a NaN is not an instant, and a frame that said one is not this frame.
   const since = frame.since;
   if (typeof since !== "number" || !Number.isSafeInteger(since) || since <= 0) return null;
-  return { session, state: state as SessionState, since };
+  // THE BANNER'S WORDS ARE OPTIONAL, AND WHEN PRESENT THEY ARE BOUNDED TEXT: a number, a null, an object, an empty
+  // string or one character over the cap is not this frame. It is the ONE field on this wire a person's words can
+  // reach, so it is checked rather than trusted - and `""` is refused because ABSENT is how nothing is said.
+  const notify = frame.notify;
+  if (notify !== undefined) {
+    if (typeof notify !== "string" || notify === "" || notify.length > MAX_STATE_NOTIFY) {
+      return null;
+    }
+  }
+  return notify === undefined
+    ? { session, state: state as SessionState, since }
+    : { session, state: state as SessionState, since, notify };
 }
 
 /**
