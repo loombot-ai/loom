@@ -35,6 +35,7 @@ import {
   panelFirstPaint,
   panelMenuFor,
   panelOpen,
+  panelRedrawRow,
   panelRowsSeen,
   panelStateOf,
   readerHeight,
@@ -3326,14 +3327,15 @@ var turnBusy = false;
 function setTurnBusy(b) {
   if (turnBusy === b) return;
   turnBusy = b;
-  // Redrawn only when a menu is OPEN: otherwise the item is not on screen, and the next open draws it from turnBusy
-  // anyway. ANY OPEN MENU, not only this page's own row: `panelMenuFor` is the row whose ⋯ menu is showing and
-  // `panelCurrentSeen` is the row the conversation is on, and requiring them to be the same string made the item go
-  // stale whenever the two disagreed - the case a test found on the card's own control frame (2026-11-04), where the
-  // menu was open on the row on screen and stayed disabled through a `busy` frame.
-  if (panelMenuFor !== null) {
-    drawPanel(panelRowsSeen, panelCurrentSeen);
-  }
+  // **THE ITEMS ARE REBUILT, NOT THE FRAME AROUND THEM.** `drawPanel` RECONCILES: a row whose text did not change is
+  // REUSED (`panelShow`/`panelScreens`), so a busy flip that changes nothing on the row leaves the open menu's items
+  // exactly as they were built - a grey Interrupt in the middle of a turn, which is the bug this card's own test caught
+  // (2026-11-04). `panelRedrawRow` forces that ONE row to be built again, which builds its menu again, which reads
+  // `turnBusy` again.
+  //
+  // IT IS THE ROW WHOSE MENU IS OPEN: `panelMenuFor` is the only row that has one on screen, and this is the only
+  // trigger that knows the turn just became busy (or stopped being).
+  if (panelMenuFor !== null) panelRedrawRow(panelMenuFor);
 }
 setPanelTurn({
   busy: function () {
