@@ -386,6 +386,36 @@ for (let i = 0; i < 20; i++) {
   if (i === 1 || i === 9) await shoot("switch-" + (i + 1));
 }
 
+// **AND THE SAME-SESSION RULE IS UNTOUCHED** (the card: "a reader who scrolls up in the SAME session still
+// stays put while messages arrive"). Without this, a stick that follows everybody would pass the twenty
+// switches above and be a worse page than the one it replaced.
+const here = await evalIn<string>(`window.__page.here()`);
+await evalIn(
+  `(function(){ var l = document.getElementById("log"); l.scrollTop = 0; return l.scrollTop; })()`,
+);
+await sleep(150);
+const beforeSame = await measure();
+const sockIndex = await evalIn<number>(`window.__rig.socks.length - 1`);
+await evalIn(
+  `window.__rig.push(${sockIndex}, ${
+    JSON.stringify({
+      type: "state",
+      items: SESSIONS[here].items.concat([
+        { kind: "agent", blocks: [{ kind: "text", text: line(99) }] },
+      ]),
+      busy: false,
+    })
+  })`,
+);
+await sleep(200);
+const afterSame = await measure();
+const sameSession = {
+  here,
+  before: beforeSame,
+  after: afterSame,
+  stayedPut: afterSame.y === beforeSame.y,
+};
+
 await shoot("final");
 const rig = await evalIn<Record<string, unknown>>(`JSON.parse(JSON.stringify(window.__rig))`);
 const exceptions = events.filter((e) => e.method === "Runtime.exceptionThrown").map((e) =>
@@ -399,6 +429,7 @@ const report = {
   viewport: VIEW,
   load,
   steps,
+  sameSession,
   switches: steps.length,
   atTheBottom: steps.length - bad.length,
   notAtTheBottom: bad.map((s) => ({
@@ -441,7 +472,8 @@ try {
 
 console.log("load:", JSON.stringify(load));
 console.log(table);
-console.log("\nswitches:", report.switches, "at the bottom:", report.atTheBottom);
+console.log("\nsame session:", JSON.stringify(sameSession));
+console.log("switches:", report.switches, "at the bottom:", report.atTheBottom);
 if (exceptions.length) console.log("EXCEPTIONS:", exceptions.join("\n"));
 console.log("written:", outPath);
-if (bad.length) Deno.exit(1);
+if (bad.length || !sameSession.stayedPut) Deno.exit(1);
