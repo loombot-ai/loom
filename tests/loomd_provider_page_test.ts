@@ -2893,41 +2893,42 @@ Deno.test("panel + api: the settings page SHOWS and EDITS the model window, and 
   });
 });
 
-Deno.test("provider api: the WRITER stores the endpoint as baseUrl - including when a request spells it url", async () => {
-  // **THE REPORT THIS EXISTS FOR** (Xiaohu, 2026-10-05): his ~/.loom/config.json carried
+Deno.test("provider api: a request spelling the endpoint `url` is REFUSED, and baseUrl is the one key written", async () => {
+  // THE REPORT THIS ONCE ANSWERED (Xiaohu, 2026-10-05): his ~/.loom/config.json carried
   // `url: https://api.siliconflow.com/v1` while `factory.ts` reads `entry.baseUrl` - so with protocol openai,
-  // which REQUIRES an endpoint, that provider had never run. The config layer's reader migrates the file
-  // (`LEGACY_ENTRY_FIELDS` in `loom/providers/config.ts`, and its own test pins that), and this pins the
-  // WRITER's half: the only key this route writes is `baseUrl`, and a request that names the endpoint the old
-  // way is UNDERSTOOD rather than dropped.
+  // which REQUIRES an endpoint, that provider had never run. The route then TRANSLATED the old spelling, and
+  // the config reader did too. Neither does any more (2026-11-04): a request naming `url` is refused BY NAME,
+  // because IGNORING it would write an entry with no endpoint - the same silent never-runs, arrived at the
+  // other way - and because one field must not keep two spellings.
   await withServer(async (c) => {
-    const asked = await c.req("/apis/provider", {
+    const refused = await c.req("/apis/provider", {
       name: "legacy",
       protocol: "openai",
       model: "qwen3",
       url: "https://api.siliconflow.com/v1",
       setDefault: true,
     });
+    assertEquals(refused.status, 400, refused.body);
+    assertStringIncludes(String((refused.json as { reason?: string }).reason), "baseUrl");
+    assertEquals(
+      "legacy" in readConfig({ home: c.home }).providers,
+      false,
+      "and nothing was written over the refusal",
+    );
+
+    // THE HOUSE SPELLING IS THE ONE THAT LANDS, and it lands under the name the file reads.
+    const asked = await c.req("/apis/provider", {
+      name: "legacy",
+      protocol: "openai",
+      model: "qwen3",
+      baseUrl: "https://api.siliconflow.com/v1",
+      setDefault: true,
+    });
     assertEquals(asked.status, 200, asked.body);
     const file = readConfig({ home: c.home });
-    assertEquals(
-      file.providers.legacy.baseUrl,
-      "https://api.siliconflow.com/v1",
-      "the endpoint landed under the house name",
-    );
-    assertEquals("url" in file.providers.legacy, false, "and the old spelling was NOT written");
-    // WHAT THE FILE'S default SAYS is the config layer's shape, not this route's: it writes a full
-    // name:model@url spec and the layer stores the form it wants for a file whose entry carries both (measured
-    // 2026-10-05: it stores the NAME). So this asserts the fact that matters here - the entry that runs is the
-    // one that was just written - rather than a spelling another module owns.
-    const state = (await c.req("/apis/provider")).json as { running?: { spec?: string } | null };
-    assertStringIncludes(
-      String(state.running?.spec ?? ""),
-      "legacy",
-      "and it is what a session runs on",
-    );
-    // AND THE BYTES ON DISK hold ONE spelling, which is the state the reader of the file accepts: it REFUSES an
-    // entry carrying both, so a writer that copied one and added the other would make the file unreadable.
+    assertEquals(file.providers.legacy.baseUrl, "https://api.siliconflow.com/v1");
+    assertEquals("url" in file.providers.legacy, false, "and the old spelling is not written");
+    // AND THE BYTES ON DISK hold one spelling, which is what the file's reader accepts.
     const onDisk = await Deno.readTextFile((asked.json as { file: string }).file);
     assertEquals(onDisk.includes('"url"'), false, onDisk);
   });

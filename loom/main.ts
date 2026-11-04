@@ -399,22 +399,11 @@ async function main(): Promise<number> {
     configPath,
     emptyConfig,
     loadConfig,
-    migrateConfigFile,
     OPENAI_ENV_KEY_VAR,
     resolveProvider,
   } = await import(
     "./providers/config.ts"
   );
-  // THE FILE'S OLD SPELLING, REWRITTEN FOR A PERSON, ONCE, SAID ONCE (2026-10-05). A real
-  // `~/.loom/config.json` spelled its endpoint `url`; the reader accepts that (so the entry WORKS), and this
-  // puts the file back in the house spelling the moment a run needs a provider at all.
-  //
-  // ON STDERR RATHER THAN `startNote`: a start note needs the run's log to exist, and this line is said
-  // before there is a run - it is a fact about the FILE, and the first thing a person should see is that
-  // their config was touched (and why). It is a NOTE, never a refusal: a machine that cannot write its own
-  // home still runs, and the line says that instead.
-  const migrated = migrateConfigFile();
-  if (migrated) console.error(migrated);
   // ONE CLOSURE, because the WIZARD writes the file and the answer then has to be asked for again:
   // `--provider NAME` (an entry)  >  the file's `default`  >  the de-facto OPENAI_API_KEY triple  >  a
   // message that teaches all three. `--model` overrides the model that produced, and that is the ONE

@@ -488,35 +488,33 @@ Deno.test("one-off: `scripted:/abs/path.json` still runs end to end, from argv t
   });
 });
 
-Deno.test("legacy `url`: an entry with it RUNS, and the run rewrites the file and says so once", async () => {
+Deno.test("an entry spelled `url`: the RUN is refused, BY NAME, and nothing is written", async () => {
+  // THE WHOLE CLI, over a file in the old spelling (2026-10-05's `url`, which this used to read AND rewrite in
+  // place). Both halves are gone (2026-11-04): the run stops at the read, with the entry's fields in the
+  // message, and the file is left exactly as it was found - a refusal that edited the file would be the worst
+  // of both arrangements.
   await withHome(async (home) => {
     const workdir = await scratchDir("loom-legacy-");
     try {
       const script = join(workdir, "turn.json");
       await Deno.writeTextFile(script, JSON.stringify([{ final: "LEGACY" }]));
-      // A FILE IN THE OLD SPELLING, and a run that comes in through a BARE NAME - so the file has to be
-      // read, the entry has to be found, and the endpoint has to survive all the way to the spec. The
-      // ENDPOINT ITSELF is proved to reach the factory in provider_config_test ("the LEGACY `url`
-      // spelling"); what this adds is the whole CLI: resolve, run, rewrite, and one line saying so.
       const path = configPath(home)!;
       await Deno.mkdir(dirname(path), { recursive: true });
-      await Deno.writeTextFile(
-        path,
-        JSON.stringify(
-          {
-            providers: {
-              deepseek: {
-                protocol: "scripted",
-                model: script,
-                url: "https://api.siliconflow.com/v1",
-              },
+      const before = JSON.stringify(
+        {
+          providers: {
+            deepseek: {
+              protocol: "scripted",
+              model: script,
+              url: "https://api.siliconflow.com/v1",
             },
-            default: "deepseek",
           },
-          null,
-          2,
-        ) + "\n",
-      );
+          default: "deepseek",
+        },
+        null,
+        2,
+      ) + "\n";
+      await Deno.writeTextFile(path, before);
       const r = await new Deno.Command(Deno.execPath(), {
         args: ["run", "-A", root + "loom/main.ts", "go"],
         cwd: workdir,
@@ -525,31 +523,11 @@ Deno.test("legacy `url`: an entry with it RUNS, and the run rewrites the file an
         stderr: "piped",
       }).output();
       const err = new TextDecoder().decode(r.stderr);
-      assertEquals(r.code, 0, err);
-      assertEquals(new TextDecoder().decode(r.stdout).trim(), "LEGACY", "the entry RAN");
-      // SAID ONCE, naming the file and the field it moved.
-      assertStringIncludes(err, "rewrote providers.deepseek.url -> baseUrl");
-      assertStringIncludes(err, path);
-      assertEquals(
-        err.split("\n").filter((l) => l.includes("baseUrl")).length,
-        1,
-        "said exactly once: " + err,
-      );
-      // AND THE FILE IS THE HOUSE SPELLING NOW, with the entry that just ran still in it.
-      const after = await Deno.readTextFile(path);
-      assertStringIncludes(after, '"baseUrl"');
-      assertEquals(after.includes('"url"'), false);
-      assertEquals((JSON.parse(after).providers.deepseek as { model: string }).model, script);
-      // THE SECOND RUN HAS NOTHING TO REWRITE, so it says nothing about it.
-      const again = await new Deno.Command(Deno.execPath(), {
-        args: ["run", "-A", root + "loom/main.ts", "go"],
-        cwd: workdir,
-        env: childEnv({ HOME: home }),
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
-      assertEquals(again.code, 0, new TextDecoder().decode(again.stderr));
-      assertEquals(new TextDecoder().decode(again.stderr).includes("rewrote"), false);
+      assert(r.code !== 0, "the run was refused: " + err);
+      assertStringIncludes(err, "unknown field - an entry takes only");
+      assertStringIncludes(err, "providers.deepseek.url");
+      assertStringIncludes(err, "baseUrl");
+      assertEquals(await Deno.readTextFile(path), before, "and the file is untouched");
     } finally {
       await Deno.remove(workdir, { recursive: true }).catch(() => {});
     }

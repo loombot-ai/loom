@@ -139,59 +139,73 @@ interface IndexEntry {
  * never reissued, to that directory or any other: `create` in a directory whose session was deleted makes a
  * NEW session with a new id and its own transcript folder, and a tab still open on the old id finds nothing
  * (a 404) rather than somebody else's agent.
- *
- * `legacy` is an index written before ids were stored — a bare array of paths. The registry gives it ids
- * ONCE, by the derivation every such index was read with (so no open tab moves across the upgrade), and
- * writes them straight back.
  */
 export interface Index {
   sessions: Array<{ id?: string; path: string }>;
   retired: IndexEntry[];
-  legacy: boolean;
 }
 
 /**
- * The index, or an empty one for a file that is missing or unreadable.
+ * THE INDEX IS READ AS ONE SHAPE, AND A FILE IN ANY OTHER IS REFUSED BY NAME.
  *
- * Tolerant on purpose: the index is a CONVENIENCE — the list of sessions you have started — and no
- * conversation lives in it. A corrupt one costs the panel, which "new session" refills, so failing to
- * start over it would be the worse behaviour. (It also costs the retired ids, so a corrupt index is the one
- * way an id can be issued twice; nothing loomd writes produces one.)
+ * The shape is `{ "sessions": [{ "id", "path" }], "retired": [{ "id", "path" }] }`, and `writeIndexFile`
+ * writes it after every create and every delete. What this function used to do with anything else was
+ * TOLERATE it: a bare array of paths, a file whose rows were spelled `workspaces`, and a file that was not
+ * JSON at all each came back as "these sessions, maybe" - and an unreadable one as NO sessions, so a stale
+ * index on disk was a panel that came up quietly empty. Measured on this machine 2026-11-04: nothing writes
+ * either old spelling any more, which made the tolerance one class of code that could only rot.
+ *
+ * A MISSING FILE IS STILL AN EMPTY INDEX: that is a machine which has never started a session, and it is
+ * the one absence that is not a mistake. Anything else throws, with the path, the shape expected and what
+ * the file actually holds, so `Registry` refuses to start rather than serve a list it invented.
  */
 export function readIndexFile(file: string): Index {
-  const empty: Index = { sessions: [], retired: [], legacy: false };
+  const want = `expected {"sessions":[{"id","path"}],"retired":[{"id","path"}]}`;
+  let text: string;
+  try {
+    text = Deno.readTextFileSync(file);
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) return { sessions: [], retired: [] };
+    throw new Error(`${file} is not the session index this loomd reads (${want}): ${e}`);
+  }
   let raw: unknown;
   try {
-    raw = JSON.parse(Deno.readTextFileSync(file));
-  } catch {
-    return empty;
+    raw = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`${file} is not the session index this loomd reads (${want}): not JSON - ${e}`);
   }
-  if (Array.isArray(raw)) {
-    return {
-      sessions: raw.filter((p): p is string => typeof p === "string").map((path) => ({ path })),
-      retired: [],
-      legacy: true,
-    };
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(
+      `${file} is not the session index this loomd reads (${want}): it holds ${describeIndex(raw)}`,
+    );
   }
-  if (!raw || typeof raw !== "object") return empty;
-  const o = raw as { sessions?: unknown; workspaces?: unknown; retired?: unknown };
+  const o = raw as { sessions?: unknown; retired?: unknown };
+  if (!Array.isArray(o.sessions)) {
+    throw new Error(
+      `${file} is not the session index this loomd reads (${want}): it holds ` +
+        `${describeIndex(raw)} and no "sessions" array`,
+    );
+  }
   const rows = (v: unknown) =>
     (Array.isArray(v) ? v : []).filter((e): e is { id?: unknown; path: string } =>
       Boolean(e) && typeof e === "object" && typeof (e as { path?: unknown }).path === "string"
     );
-  // A FILE WRITTEN BEFORE SESSIONS EXISTED names its rows `workspaces`, and they ARE sessions: a session
-  // carries the directory it works in, so the old row is the new row with one fewer word. Read as one, and
-  // `legacy` sends the file back out in the new spelling at the next start rather than at the next create.
-  const named = o.sessions !== undefined ? o.sessions : o.workspaces;
   return {
-    sessions: rows(named).map((e) =>
+    sessions: rows(o.sessions).map((e) =>
       typeof e.id === "string" && e.id ? { id: e.id, path: e.path } : { path: e.path }
     ),
     retired: rows(o.retired).filter((e): e is IndexEntry =>
       typeof e.id === "string" && e.id !== ""
     ),
-    legacy: o.sessions === undefined && named !== undefined,
   };
+}
+
+/** What a file holds, in a few words, for the refusal above: "a bare array", "an object with [...]". */
+function describeIndex(raw: unknown): string {
+  if (Array.isArray(raw)) return "a bare array";
+  if (raw === null) return "null";
+  if (typeof raw !== "object") return "a " + typeof raw;
+  return "an object with " + JSON.stringify(Object.keys(raw as Record<string, unknown>));
 }
 
 /** The registered paths — for readers that want the list and not the ids. */
@@ -213,43 +227,6 @@ function writeIndexFile(
   }
 }
 
-/**
- * THE ONE-TIME MOVE OF THE SESSION LIST, from wherever it used to be to `file`.
- *
- * The list was per SCOPE (`<scope>/.loom/loomd/workspaces.json`) and, before scopes existed, under HOME;
- * it is ONE global file now, because a loomd has to be able to list a session it is not in. Returns the
- * file the rows were taken from, or undefined when there was nothing to move — which is what a caller
- * prints a line about, because a panel that comes up empty after a change is the silent loss this project
- * keeps refusing.
- *
- * COPIED, not moved: a loomd already running from another scope is still reading its own file, and taking
- * it away would empty that panel. The candidates are tried in order and the FIRST one with rows wins, so a
- * scope's own list beats the pre-scope global one. One migration per machine, ever: the new file existing
- * is what says so.
- */
-export function migrateIndexFile(file: string, legacy: string[]): string | undefined {
-  const there = (p: string) => {
-    try {
-      return Deno.statSync(p).isFile;
-    } catch {
-      return false;
-    }
-  };
-  if (there(file)) return undefined;
-  for (const old of legacy) {
-    if (old === file || !there(old)) continue;
-    const index = readIndexFile(old);
-    if (!index.sessions.length && !index.retired.length) continue;
-    // The SPELLING is not carried over: a row written as `workspaces` comes back as `sessions`, which is the
-    // whole of what this file's migration is.
-    writeIndexFile(file, {
-      sessions: index.sessions.filter((s): s is IndexEntry => typeof s.id === "string"),
-      retired: index.retired,
-    });
-    return old;
-  }
-  return undefined;
-}
 /**
  * A SESSION: where it works, and the conversation loomd has been having there.
  *
@@ -666,10 +643,10 @@ export class Registry {
     // Each row is ONE SESSION with the directory it works in, and adopting it migrates that directory's
     // transcript from the old spelling if it still has one (see `migrateTranscript`).
     for (const w of index.sessions) this.adopt(w.path, w.id);
-    // ONCE: an index from before ids were stored, or written before sessions existed, is brought into the
-    // current spelling here — not at the next create or delete, since until then every restart would derive
-    // again, and a hand-edited row in between would move the ids under open tabs.
-    if (index.legacy || index.sessions.some((w) => !w.id)) this.persist();
+    // ONCE, for a row somebody hand-wrote without an id: it is given one HERE rather than at the next create
+    // or delete, since until then every restart would derive it again and a tab left open on the old id
+    // would reconnect to a different session. A row that already has an id is data, and is never re-minted.
+    if (index.sessions.some((w) => !w.id)) this.persist();
   }
 
   /** The index, written from the registry as it stands: every session with its id, and every retired id. */

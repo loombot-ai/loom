@@ -297,15 +297,6 @@ export interface RelayConfig {
   readonly url: string;
   /** base64url of this machine's device key; 32 bytes. */
   readonly deviceKey: string;
-  /**
-   * The machine's entitlement, as whoever issued it wrote it: a signed statement the relay checks without
-   * asking anybody. ABSENT IS A NORMAL STATE - a machine with no subscription relays nothing - and the only
-   * thing decided here is that a field of the wrong TYPE is a mistake in the file. Whether the string is a
-   * lease at all, whether it has expired and whether it names THIS device belongs where it is used
-   * (`usableLease`): a stale one then reads as "no lease" with a line in the log, rather than as a config
-   * that will not parse.
-   */
-  readonly lease?: string;
 }
 
 export interface LoomConfig {
@@ -326,6 +317,12 @@ export interface LoomConfig {
    * `<scope>/.loom/relay.json`), and this field survives only because the file it belongs to still parses
    * one: nothing falls back to it, migrates from it or warns about it, which is the hard cut Xiaohu decided
    * (relay has no released users). A `relay` section here is simply not read.
+   *
+   * AND IT TAKES `url` AND `deviceKey` AND NOTHING ELSE (2026-11-04). The section used to carry a `lease`
+   * as well - the machine's one entitlement slot, which `account.ts` `readLease` stopped falling back to on
+   * 2026-10-18, so the field was already read by nothing while the parser went on accepting it. It is refused
+   * now, by name, like any other unknown field: a hand-pasted lease dies where it is written rather than
+   * sitting in a file looking like a source of something.
    */
   relay?: RelayConfig;
 }
@@ -334,24 +331,6 @@ const CONFIG_DIR = ".loom";
 const CONFIG_NAME = "config.json";
 
 const TOP_FIELDS = ["default", "providers", "relay"];
-/**
- * THE OLD SPELLINGS THIS READER STILL ACCEPTS, and the field each one means (2026-10-05).
- *
- * `url` is here because a REAL file on this machine said it: `factory.ts` reads `entry.baseUrl`, so an
- * entry spelled `url` had NO endpoint at all - and with protocol `openai` (which requires one) that
- * provider
- * had never worked, silently, since the day it was written. A reader is the wrong place to hold a grudge:
- * it takes the old spelling, and `migrateConfigFile` rewrites the file with the house one, once, saying so.
- *
- * `kind` is here for the RENAME (Xiaohu, 2026-10-05): the field is `protocol` now, and a file that spells
- * it `kind` is READ once so `migrateConfigFile` can rewrite it, saying so in one line. THERE IS NO ALIAS:
- * `writeConfig` writes `protocol` and nothing else, no code anywhere else knows the old word, and a file
- * that still says `kind` after a run is a file that could not be written.
- *
- * IT IS AN ALIAS AT READ TIME, NOT A SECOND FIELD: `ENTRY_FIELDS` is still the whole surface `writeConfig`
- * writes, and an entry holding BOTH spellings is refused rather than guessed at.
- */
-const LEGACY_ENTRY_FIELDS: Record<string, string> = { url: "baseUrl", kind: "protocol" };
 const ENTRY_FIELDS = [
   "protocol",
   "model",
@@ -419,8 +398,8 @@ export function parseRelay(raw: unknown, path: string): RelayConfig {
   }
   const o = raw as Record<string, unknown>;
   for (const field of Object.keys(o)) {
-    if (field !== "url" && field !== "deviceKey" && field !== "lease") {
-      throw bad(path, at + "." + field, "unknown field - relay takes url, deviceKey and lease");
+    if (field !== "url" && field !== "deviceKey") {
+      throw bad(path, at + "." + field, "unknown field - relay takes url and deviceKey");
     }
   }
   if (typeof o.url !== "string" || !isRelayUrl(o.url)) {
@@ -438,20 +417,7 @@ export function parseRelay(raw: unknown, path: string): RelayConfig {
         describe(o.deviceKey),
     );
   }
-  let lease: string | undefined;
-  if (o.lease !== undefined) {
-    if (typeof o.lease !== "string") {
-      throw bad(
-        path,
-        at + ".lease",
-        "must be the issuer's statement as a string, not " + describe(o.lease),
-      );
-    }
-    lease = o.lease.trim();
-  }
-  return lease === undefined
-    ? { url: o.url.trim(), deviceKey: o.deviceKey }
-    : { url: o.url.trim(), deviceKey: o.deviceKey, lease };
+  return { url: o.url.trim(), deviceKey: o.deviceKey };
 }
 
 /**
@@ -738,26 +704,13 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
     );
   }
   for (const field of Object.keys(o)) {
-    if (!ENTRY_FIELDS.includes(field) && !(field in LEGACY_ENTRY_FIELDS)) {
+    if (!ENTRY_FIELDS.includes(field)) {
       throw bad(
         path,
         at + "." + field,
         "unknown field - an entry takes only " + ENTRY_FIELDS.join(", "),
       );
     }
-  }
-  for (const [old, house] of Object.entries(LEGACY_ENTRY_FIELDS)) {
-    if (o[old] === undefined) continue;
-    if (o[house] !== undefined) {
-      throw bad(
-        path,
-        at,
-        "has both " + JSON.stringify(old) + " (the old spelling) and " + JSON.stringify(house) +
-          " - keep one, and " + house + " is the one this file uses",
-      );
-    }
-    o[house] = o[old];
-    delete o[old];
   }
   if (o.protocol === undefined) {
     throw bad(
@@ -1411,99 +1364,6 @@ function atomicWrite(path: string, text: string): void {
         "\n  (the old file, if there was one, is untouched)",
     );
   }
-}
-
-/**
- * THE FILE, ONE MIGRATION STEP: the old spellings renamed to the house ones, IN PLACE, and the text that
- * should now be on disk. PURE, so it can be tested against a real file's bytes and so a caller can decide
- * whether to write (`migrateConfigFile` does, at start-up).
- *
- * WHAT IT TOUCHES: only the keys in `LEGACY_ENTRY_FIELDS`, and only inside `providers.<name>`. Every other
- * key keeps its VALUE and its POSITION - the rename happens where the old key stood rather than at the end
- * of the object - because a migration that reshuffles a person's file is a migration they have to read
- * twice. Anything this build does not know (a field a newer page wrote, a top-level key) is COPIED
- * THROUGH untouched: `parseConfig` is what refuses an unknown field, out loud and by name, and a rewrite is
- * the last place a silent drop should happen.
- *
- * An entry holding BOTH spellings is LEFT ALONE: guessing which one the author meant is not a reader's job,
- * and `parseEntry` refuses it with a message naming both. A file that is not JSON is left alone too -
- * `readConfig` reports that, with the file and the reason.
- */
-export function migrateConfigText(text: string): { text: string; renamed: string[] } {
-  let doc: unknown;
-  try {
-    doc = JSON.parse(text);
-  } catch {
-    return { text, renamed: [] };
-  }
-  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) return { text, renamed: [] };
-  const providers = (doc as Record<string, unknown>).providers;
-  if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
-    return { text, renamed: [] };
-  }
-  const renamed: string[] = [];
-  const top: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(doc as Record<string, unknown>)) {
-    if (key !== "providers") {
-      top[key] = value;
-      continue;
-    }
-    const entries: Record<string, unknown> = {};
-    for (const [name, raw] of Object.entries(providers as Record<string, unknown>)) {
-      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-        entries[name] = raw;
-        continue;
-      }
-      const entry: Record<string, unknown> = {};
-      for (const [field, v] of Object.entries(raw as Record<string, unknown>)) {
-        const house = LEGACY_ENTRY_FIELDS[field];
-        if (house !== undefined && (raw as Record<string, unknown>)[house] === undefined) {
-          entry[house] = v;
-          renamed.push("providers." + name + "." + field + " -> " + house);
-          continue;
-        }
-        entry[field] = v;
-      }
-      entries[name] = entry;
-    }
-    top.providers = entries;
-  }
-  return { text: JSON.stringify(top, null, 2) + "\n", renamed };
-}
-
-/**
- * DO IT FOR A PERSON, ONCE, AT START-UP: read the file raw, rename the old spellings, write it back
- * atomically and 0600 (the same engine `writeConfig` uses), and return the ONE LINE that says so.
- *
- * IT IS SAFE TO CALL ON ANY MACHINE: no file, a file with nothing old in it, or a file this build cannot
- * parse all return `undefined` and do nothing. A file it CANNOT WRITE returns a DIFFERENT line - said
- * rather than swallowed, because a machine that keeps an old spelling is a fact the next run will meet
- * again, and the run itself is unaffected either way.
- *
- * NOT CALLED BY `readConfig`/`loadConfig`: a reader that rewrites is a reader you cannot use to look at a
- * file. `loom/main.ts` calls this at the point a run starts resolving a provider.
- */
-export function migrateConfigFile(opts: { home?: HomeArg } = {}): string | undefined {
-  const path = configPath(opts.home);
-  if (path === undefined) return undefined;
-  let text: string;
-  try {
-    text = Deno.readTextFileSync(path);
-  } catch {
-    return undefined; // no file (or not one we can read: `readConfig` reports that, with the reason)
-  }
-  const { text: next, renamed } = migrateConfigText(text);
-  if (renamed.length === 0) return undefined;
-  const what = renamed.join(", ");
-  try {
-    mkdirPrivate(dirname(path));
-    atomicWrite(path, next);
-  } catch (e) {
-    return "[loom] " + path + " still spells " + what +
-      ", which is read, but could not be rewritten: " +
-      (e instanceof Error ? e.message : String(e));
-  }
-  return "[loom] " + path + ": rewrote " + what + ".";
 }
 
 /**

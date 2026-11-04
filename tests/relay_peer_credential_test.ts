@@ -12,7 +12,6 @@ import {
   claimTicket,
   clearCredential,
   type Credential,
-  CREDENTIAL_KEY,
   credentialKeyFor,
   type CredentialStore,
   deviceFromPanelPath,
@@ -131,8 +130,7 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   writeCredential(kept, claimed.credential);
   // WHAT IS IN THE STORE IS THE CREDENTIAL AND NOT THE TICKET: the ticket is a live secret for a few minutes
   // and it is spent, so keeping it would be keeping something with no use and one risk.
-  const text = (kept.map.get(credentialKeyFor(claimed.credential.deviceId)) ?? "") +
-    (kept.map.get(CREDENTIAL_KEY) ?? "");
+  const text = kept.map.get(credentialKeyFor(claimed.credential.deviceId)) ?? "";
   assert(!text.includes("SECRET-TICKET"), "the ticket was kept: " + text);
   assertEquals(readCredential(kept, claimed.credential.deviceId), claimed.credential);
 });
@@ -183,27 +181,28 @@ Deno.test("credential: the exchange NAMES the credential it replaces, and says s
 
 Deno.test("credential: junk in the store is null, and a browser that will not write says so", () => {
   const kept = store();
-  assertEquals(readCredential(kept), null);
-  kept.map.set(CREDENTIAL_KEY, "not json");
-  assertEquals(readCredential(kept), null);
-  kept.map.set(CREDENTIAL_KEY, JSON.stringify({ ...CREDENTIAL, lease: "loom-lease.v1.a.b" }));
-  assertEquals(readCredential(kept), null, "a MACHINE's lease is not a phone's credential");
-  kept.map.set(CREDENTIAL_KEY, JSON.stringify({ ...CREDENTIAL, clientId: "" }));
+  const at = credentialKeyFor(DEVICE);
+  assertEquals(readCredential(kept, DEVICE), null);
+  kept.map.set(at, "not json");
+  assertEquals(readCredential(kept, DEVICE), null);
+  kept.map.set(at, JSON.stringify({ ...CREDENTIAL, lease: "loom-lease.v1.a.b" }));
+  assertEquals(readCredential(kept, DEVICE), null, "a MACHINE's lease is not a phone's credential");
+  kept.map.set(at, JSON.stringify({ ...CREDENTIAL, clientId: "" }));
   assertEquals(
-    readCredential(kept),
+    readCredential(kept, DEVICE),
     null,
     "no client id is no credential: that is what a kick names",
   );
   // AND A STORE THAT REFUSES IS A FALSE, NOT A THROW: the page can say so and still work in this tab.
   assertEquals(writeCredential(store({ refuse: true }), CREDENTIAL), false);
   const throwing = store();
-  throwing.map.set(CREDENTIAL_KEY, "x");
+  throwing.map.set(at, "x");
   clearCredential({
     ...throwing,
     removeItem: () => {
       throw new Error("no");
     },
-  });
+  }, DEVICE);
 });
 
 Deno.test("credential: the renewal is asked for BEFORE the lease runs out, and with the account's cookie", async () => {
@@ -290,34 +289,15 @@ Deno.test("credential: TWO MACHINES IN ONE BROWSER, and neither one overwrites t
     "the first machine's credential survived the second",
   );
   assertEquals(readCredential(kept, two.deviceId), two);
-  // AND A READ THAT NAMES NO DEVICE IS NOT A READ OF SOMEBODY ELSE'S CREDENTIAL: the pointer this used to
-  // follow was a STORED DEVICE ID, and card t20261031-194335-9947 deleted it - the address is what names the
-  // machine now, so the only thing a nameless read may find is the pre-2026-10 legacy key.
-  assertEquals(
-    readCredential(kept),
-    null,
-    "no device named means no answer, not the last one claimed",
-  );
+  // AND THERE IS NOTHING TO READ WITHOUT A DEVICE: the parameter is required (2026-11-04), so a nameless
+  // read is not a call that exists - the pointer this once followed was a STORED DEVICE ID, deleted by card
+  // t20261031-194335-9947, and the legacy plain key it fell back to is read by nothing at all.
   // FORGETTING ONE LEAVES THE OTHER, and forgets only what it was asked to.
   clearCredential(kept, one.deviceId);
   assertEquals(readCredential(kept, one.deviceId), null);
   assertEquals(readCredential(kept, two.deviceId), two, "forgetting one machine forgot the other");
   clearCredential(kept, two.deviceId);
   assertEquals(readCredential(kept, two.deviceId), null);
-});
-
-Deno.test("credential: a phone that held one under the OLD key keeps working", () => {
-  // THE MIGRATION, and it is READ-ONLY on purpose: the plain key is where every phone that paired before
-  // 2026-10-16 keeps its credential, and nothing rewrites it. The next write lands under the device-scoped
-  // key, and after that the plain one is never consulted again.
-  const kept = store();
-  kept.map.set(CREDENTIAL_KEY, JSON.stringify(CREDENTIAL));
-  assertEquals(
-    readCredential(kept),
-    CREDENTIAL,
-    "an already-paired phone was logged out by the change",
-  );
-  assertEquals(readCredential(kept, CREDENTIAL.deviceId), CREDENTIAL);
 });
 
 /**

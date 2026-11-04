@@ -8,7 +8,13 @@
 // HOME is a temp directory here and every Registry is handed an indexFile under a temp dir — GET /dirs reads
 // HOME, and production would otherwise write this machine's sessions into ~/.loom/loomd/sessions.json.
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
-import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertNotEquals,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { join } from "@std/path";
 import { existsSync } from "@std/fs";
 import { readIndex, Registry } from "../loomd/registry.ts";
@@ -1639,8 +1645,10 @@ Deno.test("serve: a server that has SHUT DOWN takes its push timer with it, so t
 // and paste chips moved with it.
 //
 // So: the index stores each id beside its path, a forgotten id is kept (retired) so it is never handed to
-// another directory, and an index written before any of this gets its ids ONCE, from the old derivation,
-// written straight back. Through the real Registry and two real servers over one scope.
+// another directory, and the file has ONE spelling - `{ sessions: [{id, path}], retired: [...] }`. A file in
+// any other shape is REFUSED at the read (2026-11-04: the tolerant read that understood a bare array and the
+// `workspaces` spelling is gone), which is what the second test below pins. Through the real Registry and
+// two real servers over one scope.
 // Its own fixture rather than withServer: the measured sequence needs TWO servers over ONE index.
 interface Fx {
   root: string;
@@ -1782,46 +1790,10 @@ Deno.test("stable ids: the id is a STAMP, it survives a restart, and a deleted o
   }
 });
 
-Deno.test("stable ids: an index written before ids existed gets them ONCE, and they are written back", async () => {
-  // The index on a machine that ran yesterday is a bare array of PATHS — no ids at all, because the panel
-  // derived one from the path on every start. It gets stamped once, at construction, and the result is
-  // WRITTEN BACK: from then on an id is DATA, and a restart reads it rather than minting another. WOULD
-  // BREAK: no write-back, and every restart hands a tab a different id for the same session — the tab's
-  // socket and the panel's links would point at rows that are gone.
-  const f = await idFixture();
-  try {
-    const one = await f.mkws("one/api"), two = await f.mkws("two/api"), w = await f.mkws("web");
-    await Deno.mkdir(join(f.indexFile, ".."), { recursive: true });
-    await Deno.writeTextFile(f.indexFile, JSON.stringify([one, two, w]));
-    const reg = f.fresh();
-    const got = ids(reg);
-    assertEquals(
-      Object.values(got).sort(),
-      [one, two, w].sort(),
-      "every path in the old file is a session: " + JSON.stringify(got),
-    );
-    assertEquals(new Set(Object.keys(got)).size, 3, "with an id each");
-    const disk = JSON.parse(await Deno.readTextFile(f.indexFile));
-    assert(!Array.isArray(disk), "the old format was rewritten: " + JSON.stringify(disk));
-    assertEquals(disk.sessions.length, 3, "under the new name, with the ids, at construction");
-    // Once: from here the ids are data. Take a row out BY HAND (not through delete, which would rewrite
-    // the file anyway): a restart that re-minted would give the remaining two different ids.
-    disk.sessions = disk.sessions.slice(1);
-    await Deno.writeTextFile(f.indexFile, JSON.stringify(disk));
-    const kept = Object.fromEntries(got && Object.entries(got).slice(1));
-    assertEquals(ids(f.fresh()), kept);
-  } finally {
-    await f.cleanup();
-  }
-});
-
-Deno.test("stable ids: an index that still spells its rows `workspaces` is read, and rewritten as `sessions`", async () => {
-  // **THE OTHER HALF OF THE MIGRATION** (2026-10-01). The file that ships with this change is not the bare
-  // array above but yesterday's object — `{workspaces: [{id, path}], retired: {...}}` — and a person who
-  // upgrades has one of those. It is read as sessions and rewritten under the new name, so the panel they
-  // had is the panel they get, with the same ids: an id that is already written down is DATA, whatever
-  // shape it is in — the old slug ids are kept exactly as they are, so no open tab moves across the
-  // upgrade.
+Deno.test("stable ids: the index's ONE spelling loads with its ids, and a restart reads rather than mints", async () => {
+  // The shape `writeIndexFile` writes: each row an id and a path, and the retired ids beside them. Nothing is
+  // derived here - an id that is already written down is DATA - so a restart answers with the same ids and a
+  // tab left open on one reconnects to its own session.
   const f = await idFixture();
   try {
     const one = await f.mkws("one/api"), two = await f.mkws("two/api");
@@ -1829,25 +1801,77 @@ Deno.test("stable ids: an index that still spells its rows `workspaces` is read,
     await Deno.mkdir(join(f.indexFile, ".."), { recursive: true });
     await Deno.writeTextFile(
       f.indexFile,
-      JSON.stringify({
-        workspaces: [{ id: "api", path: one }, { id: "api-2", path: two }],
-        retired: [{ id: "local", path: local }],
-      }),
+      JSON.stringify(
+        {
+          sessions: [{ id: "api", path: one }, { id: "api-2", path: two }],
+          retired: [{ id: "local", path: local }],
+        },
+        null,
+        2,
+      ) + "\n",
     );
+    assertEquals(ids(f.fresh()), { api: one, "api-2": two }, "the rows load as they are written");
+    assertEquals(
+      ids(f.fresh()),
+      { api: one, "api-2": two },
+      "and a second start reads them rather than minting new ones",
+    );
+    // AND THE RETIRED SET CAME WITH THEM. `local` was retired when the session that worked in this directory
+    // was deleted; a new session there must not be given that id back, or a tab left open on `local` would
+    // reconnect to a brand new agent.
     const reg = f.fresh();
-    assertEquals(ids(reg), { api: one, "api-2": two }, "yesterday's rows are today's sessions");
-    // AND THE RETIRED SET CAME WITH THEM. `local` was retired when the session that worked in this
-    // directory was deleted. A new session there must not be given that id back: a tab left open on
-    // `local` would reconnect to a brand new agent.
     const fresh = registered(reg, local);
     assert(fresh !== "local", "the retired id is not handed back: " + fresh);
-    const disk = JSON.parse(await Deno.readTextFile(f.indexFile));
-    assertEquals(disk.workspaces, undefined, "rewritten: " + JSON.stringify(disk));
-    assertEquals(disk.sessions.at(-1), { id: fresh, path: local });
   } finally {
     await f.cleanup();
   }
 });
+
+Deno.test("stable ids: a file in the OLD shape is REFUSED, naming the file and the shape it wants", async () => {
+  // IT WAS TOLERATED ONCE (2026-10-05), and that tolerance is DELETED (2026-11-04): a bare array of paths
+  // (before ids were stored) and an object spelling its rows `workspaces` were read as sessions and rewritten
+  // in the house spelling, and a file that would not parse came back as NO sessions at all - so a stale index
+  // was a panel that came up quietly empty. One machine, one spelling: the read now throws, the message names
+  // the file and the shape expected, and `Registry` never exists, so nothing serves a list it invented.
+  const f = await idFixture();
+  try {
+    const one = await f.mkws("one/api");
+    const write = async (text: string) => {
+      await Deno.mkdir(join(f.indexFile, ".."), { recursive: true });
+      await Deno.writeTextFile(f.indexFile, text);
+    };
+    const refusal = (what: string) => {
+      const threw = assertThrows(
+        () => f.fresh(),
+        Error,
+        "is not the session index this loomd reads",
+        what,
+      );
+      assertStringIncludes(
+        threw.message,
+        f.indexFile,
+        "the message names the file: " + threw.message,
+      );
+      assertStringIncludes(threw.message, '"sessions"', "and the shape it wants: " + threw.message);
+      return threw;
+    };
+
+    // 1. THE BARE ARRAY OF PATHS: the spelling from before ids were stored.
+    await write(JSON.stringify([one]));
+    assertStringIncludes(refusal("a bare array").message, "a bare array");
+
+    // 2. THE `workspaces` SPELLING: the same rows, one word older.
+    await write(JSON.stringify({ workspaces: [{ id: "api", path: one }], retired: [] }));
+    assertStringIncludes(refusal("the workspaces spelling").message, "workspaces");
+
+    // 3. AND A FILE THAT IS NOT JSON AT ALL: it used to read as an empty panel.
+    await write("{ not json");
+    assertStringIncludes(refusal("not JSON").message, "not JSON");
+  } finally {
+    await f.cleanup();
+  }
+});
+
 Deno.test("stable ids: a plain GET of a live socket path is a 426 and starts NOTHING — the page asks with it", async () => {
   // When its socket closes the page ASKS the server what happened with a plain fetch of its own /ws path: a
   // 404 means the workspace was forgotten, anything else means try again. So that question must be free:

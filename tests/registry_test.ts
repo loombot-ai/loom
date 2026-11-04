@@ -13,7 +13,7 @@
 // and every Registry is handed an explicit indexFile under a temp dir. Production reads
 // ~/.loom/loomd/workspaces.json, so a suite that let that default through would register this machine repos
 // into a person panel — and a test run against the real HOME has cost a live process tree here before.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
 import { existsSync } from "@std/fs";
@@ -310,13 +310,14 @@ Deno.test("registry: a missing path and a FILE are refused with the reason, and 
   }
 });
 
-Deno.test("registry: the index is PERSISTENCE, and a corrupt or missing one is an empty panel", async () => {
+Deno.test("registry: the index is PERSISTENCE, and a file it cannot read STOPS the start", async () => {
   // WOULD BREAK, first half: the list of directories you have opened would live only in the process, so a
   // restart of loomd empties the panel and every workspace has to be found and opened again.
   //
-  // Second half is DELIBERATE tolerance, not laxity: the index holds paths and no conversation, so losing
-  // it costs the panel — which "open workspace" refills — while throwing over it would let a file nobody
-  // needs stop the server from starting at all.
+  // Second half is A REFUSAL, and it replaced a deliberate tolerance (2026-11-04). The tolerance read a
+  // corrupt index as "no sessions", and that came up as a panel that was quietly empty — which is exactly the
+  // failure nobody can see, because an empty panel looks like a machine that had never run. The file now has
+  // ONE shape and a read that meets another throws, naming the file and the shape it wants.
   const f = await fixture();
   try {
     const a = await f.mkws("alpha");
@@ -344,14 +345,20 @@ Deno.test("registry: the index is PERSISTENCE, and a corrupt or missing one is a
 
     const corrupt = join(f.home, "corrupt.json");
     await Deno.writeTextFile(corrupt, "{ this is not json");
-    assertEquals(f.fresh(corrupt).list(), [], "a corrupt index is an empty list, not a throw");
+    const refused = assertThrows(
+      () => f.fresh(corrupt),
+      Error,
+      "is not the session index this loomd reads",
+    );
+    assertStringIncludes(refused.message, corrupt, "and the message names the file");
 
-    const half = join(f.home, "half.json");
-    await Deno.writeTextFile(half, JSON.stringify([a, 7, null]));
-    assertEquals(
-      f.fresh(half).list().map((r) => r.path),
-      [a],
-      "and an entry that is not a path is dropped rather than adopted as one",
+    // A BARE ARRAY OF PATHS was the spelling from before ids were stored, and it was READ once (the registry
+    // derived an id for every row and wrote the file back). That reader is gone: it is refused by name too.
+    const bare = join(f.home, "bare.json");
+    await Deno.writeTextFile(bare, JSON.stringify([a, 7, null]));
+    assertStringIncludes(
+      assertThrows(() => f.fresh(bare), Error, "is not the session index this loomd reads").message,
+      "a bare array",
     );
 
     assertEquals(

@@ -26,17 +26,13 @@ import {
   clearProviderRegistry,
   ConfigError,
   configPath,
-  keySourceLabel,
   loadConfig,
-  migrateConfigFile,
-  migrateConfigText,
   parseConfig,
   PROTOCOL_INFO,
   PROVIDER_OFFERED_PROTOCOLS,
   PROVIDER_PROTOCOLS,
   providersReport,
   readConfig,
-  registerProviders,
   resolveKey,
   resolveProvider,
   resolveSpec,
@@ -768,118 +764,64 @@ Deno.test("a bedrock entry's diagnostics are ONE string, shared by the report an
   );
 });
 
-Deno.test("the LEGACY `url` spelling: read as baseUrl, so the entry WORKS, and migrated in place", async () => {
+Deno.test("the OLD spellings `url` and `kind`: a file holding one is REFUSED, by name", async () => {
+  // THEY WERE READ ONCE (2026-10-05) and rewritten in place by `migrateConfigFile`, so that a real
+  // `~/.loom/config.json` spelling its endpoint `url` still worked. The reader and the rewriter are both
+  // GONE (2026-11-04) - one machine, one spelling - and what stands here is the pair of facts that replaces
+  // them: the house spelling loads, and an old one STOPS AT THE READ, naming the file, the field and the
+  // fields an entry takes. Silently ignoring it would leave an entry with no endpoint at all, which with
+  // protocol `openai` is a provider that never runs and never says why - the failure this once avoided by
+  // translating.
   await withHome(async (home) => {
     const path = configPath(home)!;
-    // A REAL FILE, from the machine this was found on (minus the key material): the endpoint is spelled
-    // `url`. `factory.ts` reads `entry.baseUrl`, so that entry had NO endpoint - and with protocol `openai`,
-    // which requires one, the provider had never worked, silently, since it was written.
-    const before = [
-      "{",
-      '  "providers": {',
-      '    "keep-me": { "protocol": "anthropic", "model": "claude-x", "keyEnv": "MY_KEY" },',
-      '    "deepseek": { "protocol": "openai", "model": "deepseek-ai/DeepSeek-V4.1-Flash",',
-      '      "url": "https://api.siliconflow.com/v1" }',
-      "  },",
-      '  "default": "deepseek"',
-      "}",
-      "",
-    ].join("\n");
-    await Deno.mkdir(dirname(path), { recursive: true });
-    await Deno.writeTextFile(path, before);
-    await Deno.chmod(path, 0o600);
+    const write = async (doc: unknown) => {
+      await Deno.mkdir(dirname(path), { recursive: true });
+      await Deno.writeTextFile(path, JSON.stringify(doc, null, 2) + "\n");
+      await Deno.chmod(path, 0o600);
+    };
+    await write({
+      providers: {
+        deepseek: {
+          protocol: "openai",
+          model: "deepseek-ai/DeepSeek-V4.1-Flash",
+          url: "https://api.siliconflow.com/v1",
+        },
+      },
+      default: "deepseek",
+    });
+    const refusal = assertThrows(
+      () => readConfig({ home }),
+      ConfigError,
+      "unknown field - an entry takes only",
+    );
+    assertStringIncludes(refusal.message, path);
+    assertStringIncludes(refusal.message, "providers.deepseek.url", "and the field, by name");
+    assertStringIncludes(refusal.message, "baseUrl", "beside the fields an entry does take");
 
-    // 1. IT READS, under the house name, wherever a reader looks.
+    // AND `kind` - the other old spelling, of the field now called `protocol` - goes the same way.
+    await write({
+      providers: {
+        deepseek: { kind: "openai", model: "m", baseUrl: "https://api.siliconflow.com/v1" },
+      },
+      default: "deepseek",
+    });
+    const second = assertThrows(
+      () => readConfig({ home }),
+      ConfigError,
+      "unknown field - an entry takes only",
+    );
+    assertStringIncludes(second.message, "providers.deepseek.kind");
+
+    // THE HOUSE SPELLINGS STILL LOAD: this is the half that must not have been loosened.
+    await write({
+      providers: {
+        deepseek: { protocol: "openai", model: "m", baseUrl: "https://api.siliconflow.com/v1" },
+      },
+      default: "deepseek",
+    });
     const config = readConfig({ home });
     assertEquals(config.providers.deepseek.baseUrl, "https://api.siliconflow.com/v1");
-    assertEquals("url" in config.providers.deepseek, false, "the typed config holds baseUrl only");
-
-    // 2. THE ENDPOINT REACHES THE FACTORY, which is the thing that never happened: the spec carries it and
-    //    `makeProvider` builds an OpenAI-compatible provider rather than refusing "an openai entry needs a
-    //    baseUrl". This is the provider that "has never worked" now working.
-    const chosen = resolveProvider({ config, path });
-    assertEquals(chosen.ok, true);
-    assertEquals(
-      chosen.ok && chosen.choice.spec,
-      "deepseek:deepseek-ai/DeepSeek-V4.1-Flash@https://api.siliconflow.com/v1",
-    );
-    registerProviders(config);
-    const provider = await makeProvider(chosen.ok ? chosen.choice.spec : "");
-    assert(provider, "the entry did not build a provider");
-    assertEquals(provider.constructor.name, "OpenAIProvider");
-
-    // 3. THE DIAGNOSTICS STAY HONEST about a key nobody named: NO keyEnv is invented, and the variable
-    //    REPORTED is the adapter's own, with the source saying where it would be read from.
-    const key = resolveKey(config.providers.deepseek, "openai", () => undefined);
-    assertEquals(key.varName, "OPENAI_API_KEY", "the adapter's variable, not a made-up one");
-    assertEquals(key.source, "none");
-    assertEquals(keySourceLabel(key), "not set");
-
-    // 4. THE MIGRATION IS PURE TEXT, and it moves ONE key: an entry holding both spellings is left for the
-    //    reader to refuse, every other key keeps its value AND its place, and something this build does not
-    //    know survives the rewrite untouched (`parseConfig` is what refuses it, out loud, by name).
-    const moved = migrateConfigText(before);
-    assertEquals(moved.renamed, ["providers.deepseek.url -> baseUrl"]);
-    const doc = JSON.parse(moved.text) as {
-      providers: Record<string, Record<string, unknown>>;
-      default: string;
-    };
-    assertEquals(Object.keys(doc.providers.deepseek), ["protocol", "model", "baseUrl"]);
-    assertEquals(doc.providers["keep-me"], JSON.parse(before).providers["keep-me"]);
-    assertEquals(doc.default, "deepseek");
-    assertEquals(
-      parseConfig(moved.text, path),
-      config,
-      "the old and new files MEAN the same config",
-    );
-    const odd = JSON.stringify(
-      {
-        providers: { a: { protocol: "openai", model: "m", url: "http://x/v1", future: 1 } },
-        extra: true,
-      },
-      null,
-      2,
-    );
-    const oddDoc = JSON.parse(migrateConfigText(odd).text) as {
-      providers: Record<string, Record<string, unknown>>;
-      extra: unknown;
-    };
-    assertEquals(oddDoc.extra, true, "a top-level key this build refuses is not dropped");
-    assertEquals(oddDoc.providers.a.future, 1, "nor a field it refuses inside an entry");
-    assertEquals(oddDoc.providers.a.baseUrl, "http://x/v1");
-    // ...and an entry with BOTH is not guessed at:
-    const both = JSON.stringify({
-      providers: {
-        a: { protocol: "openai", model: "m", url: "http://x/v1", baseUrl: "http://y/v1" },
-      },
-    });
-    assertEquals(
-      migrateConfigText(both).renamed,
-      [],
-      "both spellings: the reader refuses, the rewrite does not choose",
-    );
-    assertThrows(() => parseConfig(both, path), ConfigError, "keep one");
-
-    // 5. THE FILE-LEVEL STEP: written back atomically, 0600, said once, and idempotent.
-    const note = migrateConfigFile({ home });
-    assert(note !== undefined);
-    assertStringIncludes(note, "rewrote providers.deepseek.url -> baseUrl");
-    assertStringIncludes(note, path);
-    const onDisk = await Deno.readTextFile(path);
-    assertStringIncludes(onDisk, '"baseUrl"');
-    assertEquals(onDisk.includes('"url"'), false);
-    assertEquals(((await Deno.stat(path)).mode ?? 0) & 0o777, 0o600, "still 0600");
-    assertEquals(readConfig({ home }), config, "and it still means the same thing");
-    assertEquals(
-      await migrateConfigFile({ home }),
-      undefined,
-      "the second call has nothing left to do",
-    );
-    assertEquals(await Deno.readTextFile(path), onDisk, "and does not touch the file");
-    // NO FILE, NOTHING TO SAY: a machine that has configured nothing is the ordinary case.
-    const empty = await scratchDir("loom-legacy-none-");
-    assertEquals(migrateConfigFile({ home: empty }), undefined);
-    await Deno.remove(empty, { recursive: true });
+    assertEquals(config.providers.deepseek.protocol, "openai");
   });
 });
 

@@ -15,12 +15,14 @@ import {
   assertFalse,
   assertRejects,
   assertStringIncludes,
+  assertThrows,
 } from "@std/assert";
 import { join } from "@std/path";
 import { b64urlDecode, b64urlEncode } from "../loomd/b64.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
 import {
+  ConfigError,
   readConfig,
   readRelaySection,
   relayPathOf,
@@ -544,22 +546,28 @@ Deno.test("account: a write that FAILS does not lose the old credential - the ma
 // same hard cut, so there is no fallback slot to adopt and a workdir with no `.loom/account.json` reads as
 // not signed in.
 
-Deno.test("account: the config's lease slot is NOT a source any more, hand-pasted or not", async () => {
+Deno.test("account: the config's lease slot is REFUSED at parse time, and the workdir's file is the source", async () => {
   await withHome(async (home) => {
     const scope = await scratchDir("loom-account-legacy-lease-");
     try {
-      writeConfig(
-        { providers: {}, relay: { url: RELAY_URL, deviceKey: KEY, lease: "loom-lease.v1.hand.x" } },
+      // A BY-HAND MACHINE, AS IT USED TO BE: somebody issued a lease and pasted it into the config. NOTHING
+      // READ IT AFTER 2026-10-18 - the lease is the workdir's own file, or it does not exist.
+      const path = writeConfig(
+        { providers: {}, relay: { url: RELAY_URL, deviceKey: KEY } },
         { home },
       );
-      // A BY-HAND MACHINE, AS IT USED TO BE: somebody issued a lease and pasted it into the config. NOTHING
-      // READS IT NOW (2026-10-18, the hard cut) - the lease is the workdir's own file, or it does not exist.
-      assertEquals(
-        await readLease({ scope, origin: PROD }),
-        null,
-        "the config's lease slot is not a source any more",
+      const raw = JSON.parse(await Deno.readTextFile(path));
+      raw.relay.lease = "loom-lease.v1.hand.x";
+      await Deno.writeTextFile(path, JSON.stringify(raw, null, 2) + "\n");
+      // AND SINCE 2026-11-04 IT IS NOT A FIELD: the hand-pasted lease is refused where it is written, naming
+      // the file and the fields the section takes, rather than sitting in a file looking like a source.
+      assertThrows(
+        () => readConfig({ home }),
+        ConfigError,
+        "unknown field - relay takes url and deviceKey",
       );
-      // AND THE WORKDIR'S OWN FILE IS WHAT ANSWERS, with its own origin as the guard.
+      // THE WORKDIR'S OWN FILE IS WHAT ANSWERS, with its own origin as the guard.
+      assertEquals(await readLease({ scope, origin: PROD }), null, "nothing on file yet");
       await writeLease("loom-lease.v1.own.x", { scope, origin: PROD });
       assertEquals(await readLease({ scope, origin: PROD }), "loom-lease.v1.own.x");
       await writeAccount(

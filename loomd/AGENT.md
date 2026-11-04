@@ -183,7 +183,8 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 - **ACCOUNT_ORIGIN decides the stack** (default `https://loombot.ai`, read once per server and handed on).
   A credential, a lease and the relay section belong to the WORKDIR:
   `<scope>/.loom/account.json`, `<scope>/.loom/lease.json`, `<scope>/.loom/relay.json` - **the
-  machine-level slots (`~/.loom/accounts/<stack>.json`, `config.relay.lease`) are no longer read at all**,
+  machine-level slots (`~/.loom/accounts/<stack>.json`, `config.relay.lease` - refused as an unknown field
+  now, 2026-11-04) are no longer read at all**,
   which is the cut that makes one workdir one device. The device id is derived from that workdir's device
   key (`deviceIdOfKey`), so a `login` run from the wrong directory pairs the wrong device.
 - **The paired-browser table is `<scope>/.loom/devices.json`** (`devices.ts` `devicesPath(scope)`), not
@@ -191,9 +192,13 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   other alone. The table's write order matters - `DeviceRepo.#write` writes the file FIRST and updates
   memory only on success, which is what makes `revoke` answer whether it was recorded, and what separates
   a 404 ("not live") from a 500 ("the table could not be written").
-- **The session LIST is the one thing still machine-level**: `~/.loom/loomd/sessions.json`, beside
-  `workspaces.json`, because a session list is a fact about the person rather than about one folder. The
-  conversation stays beside the work (`<dir>/.loom/sessions/<id>/conversation.jsonl`).
+- **The session LIST is the one thing still machine-level**: `~/.loom/loomd/sessions.json`, because a
+  session list is a fact about the person rather than about one folder. The conversation stays beside the
+  work (`<dir>/.loom/sessions/<id>/conversation.jsonl`). It has ONE spelling - `{sessions:[{id,path}],
+  retired:[...]}` - and the tolerant read is deleted (2026-11-04): the per-scope `workspaces.json` this once
+  moved up from, the bare array from before ids were stored, and the `workspaces` spelling are all REFUSED
+  now, by name. A missing file is still an empty panel (the first start); a file in another shape stops the
+  boot, which is louder than the panel that used to come up quietly empty.
 - **`loomd/account.ts login` needs a real pty** (`if (!Deno.stdout.isTerminal()) throw ...`) - the six
   digits must not reach a log. `script -q /dev/null <cmd>` works; so does `pty.fork()`. The verb is
   `Deno.args[0]` and an unknown first word is refused BY NAME (fixed 2026-10-19).
@@ -203,7 +208,8 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 - **It is a SHEET in the one document (2026-10-23), and there are no presets.** The form is `#settingsview`,
   opened by the model control, and reachable as a PLACE at `/settings`, `/settings/models` and
   `/settings/devices` - three addresses that answer with `/`'s bytes. The vocabulary is the CONFIG FILE's:
-  `protocol` (never `kind` - a file still spelling it is rewritten once by `migrateConfigFile`), `baseUrl`,
+  `protocol` (never `kind`, and the endpoint is `baseUrl` and never `url`: a file still spelling either is
+  REFUSED by name at the read - the reading and rewriting pass that understood them is deleted, 2026-11-04),
   `keyEnv`. `PROTOCOL_SERVICES` in `loom/providers/config.ts` is the one table of services; the field
   order is the coupling's (endpoint before key variable) and the markup is `shared/settings_view.ts` while
   the script is `client/panel.js`.

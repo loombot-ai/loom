@@ -13,19 +13,18 @@
 //     deno run -A relay/lease_issue.ts --new-key ~/.loom/relay-lease.jwk
 //     deno run -A relay/lease_issue.ts --key ~/.loom/relay-lease.jwk --account xiaohu --device <32 hex> --days 30
 //
-// WHAT IT PRINTS GOES IN THE CONFIG, in the relay section, as a "lease" field beside url and deviceKey:
+// WHAT IT PRINTS GOES IN THIS WORKDIR'S OWN LEASE FILE, `<scope>/.loom/lease.json` - the one file
+// `loomd/account.ts` `readLease` reads, carrying the stack it belongs to as a field:
 //
-//     ~/.loom/config.json:  "relay": { "url": ..., "deviceKey": ..., "lease": "<the line above>" }
+//     <scope>/.loom/lease.json:  { "origin": "https://loombot.ai", "lease": "<the line above>" }
 //
-// That section is what a phone copies (and what loomd reads), so putting the lease there is the whole of
-// "the phone gets its own copy" - no second file, no second mechanism.
+// A MACHINE THAT HAS SIGNED INTO AN ACCOUNT DOES NOT NEED THIS (2026-10-15): sign-in and renewal write that
+// same file themselves, and `leasePathOf` is the one answer to where it lives. This hand-run form is for a
+// machine with no account at all.
 //
-// A MACHINE THAT HAS SIGNED INTO AN ACCOUNT DOES NOT READ THAT FIELD (2026-10-15): a lease is kept PER
-// STACK, in the WORKDIR's own `<scope>/.loom/lease.json` (`loomd/account.ts` `leasePathOf`, which carries the
-// stack as a field) - this line named a `~/.loom/accounts/<stack>.lease.json` that has not been read, moved or
-// written since 2026-10-18, and a person looking there for a lease finds nothing. The config's `lease` is
-// honored only for the stack it can belong to, and this hand-run form is for a machine with no account at all;
-// sign-in and renewal are the path for every other machine.
+// THE CONFIG'S `relay.lease` SLOT IS NOT A PLACE TO PUT IT: it has not been read since 2026-10-18, and since
+// 2026-11-04 it is refused as an unknown field of the relay section - so a hand-pasted lease now dies where
+// it is written, by name, instead of sitting in a file looking like a source of something.
 
 import {
   CLIENT_PREFIX,

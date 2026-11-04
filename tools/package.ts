@@ -732,8 +732,9 @@ async function mcpPrograms(root: string): Promise<string[]> {
  * and it refuses an unauthenticated request with its own 401. `--version` exiting 0 would not have noticed
  * a broken route table, an unbound port or a crash on startup.
  *
- * The scope is a TEMP DIRECTORY, never the checkout: loomd writes <scope>/.loom/loomd/workspaces.json and
- * leaves a run dir under TMPDIR, and a packaging task must not write into the repo it was run in.
+ * The scope is a TEMP DIRECTORY, never the checkout: loomd reads and writes HOME (`~/.loom/loomd/` for the
+ * session index, `<scope>/.loom/` for the workdir's own relay, lease and device table) and leaves a run dir
+ * under TMPDIR, and a packaging task must not write into the repo it was run in.
  */
 async function verifyLoomdBoot(
   bin: string,

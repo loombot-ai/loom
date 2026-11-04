@@ -103,26 +103,27 @@ Deno.test("relay: a workdir that is not registered with one has no relay to dial
 });
 
 /**
- * ABSENT AND JUNK ARE DIFFERENT FAILURES, and it matters which one is the config's business. A field of the
- * wrong TYPE is a mistake in the file and is refused where the file is read. A string that is not a lease -
- * stale, or issued to another machine - is carried, and the dialer treats it as absent (`usableLease`), so a
- * lapsed subscription reads as "relays nothing, with a line in the log" rather than as a config that will
- * not parse.
+ * THE `lease` SLOT IS NOT A FIELD OF THIS SECTION ANY MORE (2026-11-04). It was the machine's one
+ * entitlement slot; `loomd/account.ts` `readLease` stopped falling back to it on 2026-10-18, and the parser
+ * went on ACCEPTING it - a field a person could paste a lease into and believe. It is refused now as an
+ * unknown field, BY NAME, with the two fields the section does take. Absence is still the normal state: a
+ * machine with no subscription relays nothing and says nothing.
  */
-Deno.test("relay: the lease in the section round-trips, and a machine with none is the same object", () => {
-  const lease = "loom-lease.v1." + "A".repeat(8) + "." + "B".repeat(8);
-  const section = (extra: Record<string, unknown>) =>
+Deno.test("relay: a `lease` in the section is REFUSED by name, and the section is url + deviceKey", () => {
+  const parse = (extra: Record<string, unknown>) =>
     parseConfig(
       JSON.stringify({ providers: {}, relay: { url: URL, deviceKey: KEY, ...extra } }),
       "config.json",
     );
-  assertEquals(section({ lease }).relay, { url: URL, deviceKey: KEY, lease });
-  assertEquals(section({ lease: "was a lease once" }).relay?.lease, "was a lease once");
-  assertThrows(() => section({ lease: 42 }), ConfigError, "relay.lease");
+  assertThrows(
+    () => parse({ lease: "loom-lease.v1." + "A".repeat(8) + "." + "B".repeat(8) }),
+    ConfigError,
+    "unknown field - relay takes url and deviceKey",
+  );
   assertEquals(
-    section({}).relay,
+    parse({}).relay,
     { url: URL, deviceKey: KEY },
-    "no lease: the same object as before",
+    "the two fields it does take, unchanged",
   );
 });
 

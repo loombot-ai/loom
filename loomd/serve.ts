@@ -37,7 +37,7 @@ import { parseArgs } from "@std/cli/parse-args";
 import { join } from "@std/path";
 import { sweepStaleRunDirsAtStart } from "../loom/tmpdir.ts";
 import { replChild } from "../loom/repl/repl.ts";
-import { migrateIndexFile, Registry } from "./registry.ts";
+import { Registry } from "./registry.ts";
 import { newToken, startupUrl, VIA_RELAY_HEADER } from "./auth.ts";
 import { pairBanner, pairBootLine, PairCode, printPairLine } from "./pair_code.ts";
 import { type Device, DeviceRepo, devicesPath, isLive } from "./devices.ts";
@@ -695,22 +695,15 @@ export async function main(argv: string[]): Promise<number> {
   // loomd serves one machine and has to be able to list a session it is not in, and two loomds — one
   // scoped to ~/work, one to ~ — should not show two different lists. Each row records the directory its
   // session works in, and NOTHING ELSE here is a session: the conversation stays beside the work
-  // (`<dir>/.loom/sessions/<id>/conversation.jsonl`), so losing this file costs the panel, which "new
-  // session" refills.
+  // (`<dir>/.loom/sessions/<id>/conversation.jsonl`), so DELETING this file costs the panel and nothing
+  // else, which "new session" refills.
+  //
+  // **A FILE IN ANOTHER SHAPE IS A REFUSAL, NOT AN EMPTY PANEL** (2026-11-04). `readIndexFile` reads one
+  // spelling and throws on any other - the path, the shape it expected, and what the file holds - so
+  // `Registry` here does not build and this process exits WITHOUT binding. Nothing catches it: the previous
+  // behaviour was a tolerant read, and the tolerant read turned a stale index into a panel that came up
+  // quietly empty, which is the failure nobody can see. One machine, one spelling, said out loud at boot.
   const indexFile = join(homeDir()!, ".loom", "loomd", "sessions.json");
-  // **AND THE OLD LISTS ARE READ ONCE, NOT ABANDONED.** A person running loomd today has
-  // `<scope>/.loom/loomd/workspaces.json`, and before scopes existed every loomd wrote
-  // `~/.loom/loomd/workspaces.json` — so those two are the candidates, the scope's own first. COPIED rather
-  // than moved, so a loomd already running elsewhere keeps the list it was reading, and one line on stderr
-  // says where the sessions came from: a panel that quietly came up empty is exactly the silent loss this
-  // project keeps refusing.
-  const migrated = migrateIndexFile(indexFile, [
-    join(scope, ".loom", "loomd", "workspaces.json"),
-    join(scope, ".loom", "loomd", "sessions.json"),
-    join(homeDir()!, ".loom", "loomd", "workspaces.json"),
-  ]);
-  if (migrated) console.error(`loomd: took the session list from ${migrated}`);
-
   const registry = new Registry({
     indexFile,
     // THE SESSION BOUNDARY, and it is the SCOPE: the directory loomd was started in, resolved once above.
@@ -810,10 +803,11 @@ export async function main(argv: string[]): Promise<number> {
       // dials, keeps the two in step by construction.
       const relayHost = new URL(relayConfig.url).host;
       if (!publicHosts.includes(relayHost)) publicHosts.push(relayHost);
-      // THE LEASE COMES FROM THE ACTIVE STACK'S OWN FILE (`account.ts` `readLease`), which is what makes a
-      // dev loomd dial on the dev lease and a prod loomd on prod's. The single slot in the config's relay
-      // section is a LEGACY fallback in that reader, honored only while it can belong to the stack this
-      // machine is on. Whether this machine MAY dial on the lease it gets is decided in ONE place,
+      // THE LEASE COMES FROM THIS WORKDIR'S OWN FILE (`account.ts` `readLease`), which is what makes a dev
+      // loomd dial on the dev lease and a prod loomd on prod's. THERE IS NO OTHER SOURCE AND NO FALLBACK:
+      // the machine-level `config.relay.lease` this once fell back to is not a field any more, so a
+      // hand-pasted one is refused when the config is parsed rather than picked up here.
+      // Whether this machine MAY dial on the lease it gets is decided in ONE place,
       // `startRelay`, beside its check on the id the url names: absence, expiry and another device's lease
       // are one answer there, and a refusal to dial is a null carrying the sentence that explains it.
       relay = await startRelay({

@@ -570,22 +570,20 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
       ? { ...existing }
       : { protocol: protocol as ProviderProtocol };
     entry.protocol = protocol as ProviderProtocol;
-    // **A LEGACY SPELLING OF THE ENDPOINT IS READ, AND RETIRED** (Xiaohu, 2026-10-05: his own file carried
-    // `url` where `factory.ts` reads `entry.baseUrl`, so that entry HAD no endpoint). Moving a file that
-    // only says `url` is the config layer's read side, not this module's - what happens HERE is narrower and
-    // worth having: a request that names the endpoint the old way is UNDERSTOOD (so a save cannot silently drop
-    // it), and once this writer writes a real `baseUrl` the old key is REMOVED, so one field cannot keep two
-    // spellings. An EMPTY endpoint deliberately does NOT remove it: the sheet cannot show a value it was never
-    // sent, and clearing a box nobody filled must not be how a working endpoint dies.
+    // **`url` IS NOT ANOTHER NAME FOR THE ENDPOINT, AND SAYING IT IS GETS A REFUSAL** (2026-11-04). This
+    // route used to TRANSLATE the old spelling into `baseUrl` (Xiaohu, 2026-10-05: his file carried `url`
+    // where `factory.ts` reads `entry.baseUrl`); the config reader refuses it now, and IGNORING it here
+    // would be the silent break that translation existed to prevent - an entry written with NO endpoint, which
+    // with protocol `openai` is a provider that never runs and never says why. So it is refused BY NAME, the
+    // same way this file refuses a key VALUE (see `loom/providers/config.ts` `parseEntry`).
     const loose = body as Record<string, unknown>;
-    if (!("baseUrl" in body) && "url" in body) loose.baseUrl = loose.url;
+    if ("url" in body) return bad("url is not a provider field: the endpoint goes in baseUrl");
     for (const field of ["baseUrl", "keyEnv", "region", "profile"] as const) {
       if (!(field in body)) continue;
       const value = text(body[field]);
       if (value === undefined) delete entry[field];
       else entry[field] = value;
     }
-    if (entry.baseUrl !== undefined) delete (entry as unknown as Record<string, unknown>).url;
     // **THE TWO NUMBERS** (Xiaohu, 2026-10-05): the window compaction works against, and one turn's cap. They
     // are whole POSITIVE counts of tokens; an EMPTY value clears one like every other field, and an ABSENT one
     // leaves whatever the entry had. Anything else is refused HERE rather than written into a file whose reader

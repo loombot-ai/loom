@@ -26,14 +26,16 @@ stops a service from becoming a protocol again. `--model ID` is the ONE override
 `--max-context`/`--max-tokens` override the entry's window. The table below is the spec FORMAT
 `factory.ts` parses, whichever door produced it.
 
-**`url` is the OLD spelling of the endpoint and is still READ** (2026-10-05): a real `~/.loom/config.json`
-said `"url": "https://api.siliconflow.com/v1"`, and since `factory.ts` reads `entry.baseUrl` that entry had
-no endpoint at all — with protocol `openai`, which requires one, that provider had never worked. `parseEntry`
-takes it, `migrateConfigFile` (run by `loom/main.ts` at start-up) rewrites the file with `baseUrl`
-(atomically, 0600, one line saying so), and an entry holding BOTH spellings is refused rather than guessed
-at. **`kind` IS THE SECOND OLD SPELLING, of the field now called `protocol`** (2026-10-05): the same
-mechanism rewrites it, one line saying `[loom] <path>: rewrote providers.<name>.kind -> protocol.`, and
-NOTHING but the reader accepts the old word. A missing `keyEnv` is NOT invented: the adapter's own variable applies, and the diagnostics name it.
+**`url` AND `kind` ARE OLD SPELLINGS AND ARE REFUSED, BY NAME** (2026-11-04, deleting what 2026-10-05 added).
+A real `~/.loom/config.json` once said `"url": "https://api.siliconflow.com/v1"`, and since `factory.ts` reads
+`entry.baseUrl` that entry had no endpoint at all — with protocol `openai`, which requires one, that provider
+had never worked. `parseEntry` then took the old spelling, `migrateConfigFile` (run by `loom/main.ts` at
+start-up) rewrote the file with `baseUrl`, and an entry holding BOTH was refused rather than guessed at. The
+same mechanism carried `kind` -> `protocol`. BOTH ARE GONE: `ENTRY_FIELDS` is the whole surface, and a file
+still spelling `url` or `kind` FAILS AT THE READ with `providers.<name>.<field>: unknown field - an entry takes
+only protocol, model, maxContext, maxTokens, baseUrl, keyEnv, region, profile`. Silently ignoring the field was
+the option rejected: it would have left an entry with no endpoint, which is the same never-runs arrived at the
+other way. A missing `keyEnv` is NOT invented: the adapter's own variable applies, and the diagnostics name it.
 
 **WHERE THE KEY SHOULD COME FROM: the environment, and the wizard says so.** An entry that names a variable
 (`keyEnv`) is what lets `repl/proc.ts` take that variable OUT of everything the agent can start — a repl
