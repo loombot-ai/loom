@@ -2475,6 +2475,144 @@ Deno.test("a reader who left the edge is not re-followed by a resize", () => {
   );
 });
 
+/**
+ * **A SESSION SWITCH IS A NEW DOCUMENT, SO THE ARRIVING TRANSCRIPT'S FIRST STICK IS NOT CONDITIONAL**
+ * (card t20261104-174810-7101).
+ *
+ * OWNER, 2026-11-04: "sometimes after switching sessions the history is at the very top and I have to scroll
+ * all the way down again - and it is not every time". NOT EVERY TIME is the signature of a race, and there
+ * were two of them under one rule the page did not have: `atBottom` is a MEASUREMENT of the reader in
+ * whatever transcript is on screen (`panel.js` readerMoved), and a switch empties the transcript and draws
+ * another one in the same box. So:
+ *
+ *   ① THE READING WAS ABOUT A TRANSCRIPT THAT IS GONE. A reader who had scrolled up in session A arrived in
+ *     session B with `atBottom` false, and nothing set it for the document they were now looking at - so the
+ *     arriving rows drew and no stick ran.
+ *   ② A SCROLL EVENT THE SWAP ITSELF CAUSED WAS READ AS THE READER'S. Emptying the log clamps `scrollTop` to
+ *     0 and the browser delivers that scroll event AT THE RENDERING STEP, which can be after the arriving
+ *     rows have given the box a height. Read from those numbers it says "the reader is 2000px above the
+ *     bottom" about a reader who never moved - and the arrival's stick, being conditional on `atBottom`,
+ *     never ran. THAT is why it was intermittent: it depended on how fast the rows landed.
+ *
+ * THE RULE THE CARD ASKS FOR, and the whole of the fix: a switch is a NEW DOCUMENT, so the first
+ * stick-to-bottom is NOT conditional, and the scroll happens once the new content HAS a height - including a
+ * height a picture adds after the rows were drawn (③). A reader who scrolls up in the SAME session still
+ * stays put: that rule is untouched, and asserted above.
+ *
+ * MUTANTS, each run and RED against this test (all five measured): drop `readerNewDocument()` from
+ * `resetConversation` (① fails - the arriving transcript is never stuck to); make the arriving stick
+ * conditional again, a plain `if (!atBottom) return` (② fails); drop the flags the stick writes back
+ * (`atBottom` and `edgeSeen`) (④ fails - one stray scroll event during the swap leaves every frame after
+ * the arrival unfollowed); drop the picture's own `onload` re-stick (③ fails); drop the refusal of the
+ * page's own echo in `readerMoved` (⑤ fails - and that is the one a real browser showed first: the picture's
+ * height lands between the page's write and the echo of it, and the session ends exactly that far above its
+ * end).
+ */
+Deno.test("a session switch lands at the bottom, whatever the reader's place was and however the rows land", () => {
+  const frame = (text: string, extra: Record<string, unknown>[] = []) => ({
+    type: "state",
+    items: [{ kind: "you", blocks: [{ kind: "text", text }, ...extra] }],
+    busy: false,
+  });
+  type Node = { tag: string; children: Node[] };
+  const picIn = (e: Node): Node | undefined => {
+    if (e.tag === "img") return e;
+    for (const c of e.children) {
+      const f = picIn(c);
+      if (f) return f;
+    }
+    return undefined;
+  };
+  const end = (s: [number, number][]) => s[s.length - 1];
+
+  const page = runPage({ here: "long", innerHeight: 800 });
+  // THE LOADED SESSION: 5000px of history in an 800px transcript, and it opens at its own end - the rule
+  // that already holds and that a switch must not lose.
+  page.body.scrollHeight = 5000;
+  page.deliver(frame("the first session"));
+  assertEquals(page.scrolls, [[0, 5000]], "the loaded session opens at its newest message");
+
+  // ① A READER WHO SCROLLED UP IN THE SESSION THEY ARE LEAVING. Their place is a reading of a transcript
+  // that is no longer on screen, so it cannot answer for the one that arrives.
+  page.scrollY(1000);
+  page.logScroll();
+  page.scrolls.length = 0;
+  page.page.switchTo("short");
+  page.body.scrollHeight = 800; // the transcript is empty: the box is exactly the window
+  page.scrollY(0); // the browser clamps the emptied transcript to its top,
+  page.logScroll(); // and delivers that scroll event, as it always does
+  page.body.scrollHeight = 3000; // the arriving rows
+  page.deliver(frame("the second session"));
+  assertEquals(
+    end(page.scrolls),
+    [0, 3000],
+    "the arriving transcript goes to ITS end, not to where the last one's reader stood",
+  );
+
+  // ② THE READER AT THE BOTTOM, AND THE SWAP'S OWN SCROLL EVENT LANDING LATE. This is the intermittent
+  // one: the rows are laid out BEFORE the event the emptying caused reaches the page, so the reading is
+  // taken from numbers that belong to neither transcript.
+  page.scrollY(3000);
+  page.logScroll(); // the reader is at the second session's end again
+  page.scrolls.length = 0;
+  page.page.switchTo("pics");
+  page.body.scrollHeight = 2000; // the arriving rows have a height ...
+  page.scrollY(0); // ... and only now does the clamp the swap caused arrive
+  page.logScroll();
+  page.body.scrollHeight = 4000; // the rest of them
+  page.deliver(frame("the third session"));
+  assertEquals(
+    end(page.scrolls),
+    [0, 4000],
+    "a scroll event the swap caused says nothing about the reader, so the arrival still goes to the end",
+  );
+
+  // ④ AND THE FRAMES AFTER THE SWAP STILL FOLLOW. The stray event in ② was a real scroll event and it DID
+  // demote `atBottom` - so what makes the arrival work is that the stick is also the reading that says the
+  // reader is at its edge. Without that the transcript would be stuck to once and every frame after it left
+  // where it is: the same bug, one frame later.
+  page.scrolls.length = 0;
+  page.deliver(frame("the third session, one frame later"));
+  assertEquals(
+    end(page.scrolls),
+    [0, 4000],
+    "and the frames after the arrival keep the reader at its edge",
+  );
+
+  // ③ THE NEW CONTENT LAID OUT IN TWO STEPS: the rows, then a picture that gives the transcript its height
+  // after the rows were drawn. The card's own acceptance criterion, and how the page fetches a picture: the
+  // block names a key, the bytes come from `/shown/<key>` afterwards, and the height lands with them.
+  page.scrolls.length = 0;
+  page.page.switchTo("imgs");
+  page.body.scrollHeight = 1200;
+  page.deliver(frame("the fourth session", [{ kind: "image", key: "a-picture" }]));
+  assertEquals(end(page.scrolls), [0, 1200], "the rows land, and the transcript goes to their end");
+  page.body.scrollHeight = 2000; // the picture's bytes arrived: 800px more transcript than there was
+  const pic = picIn(page.nodes.log as unknown as Node);
+  assert(pic, "the picture is in the transcript, so its height is the transcript's");
+  (pic as unknown as { onload?: () => void }).onload?.();
+  assertEquals(
+    end(page.scrolls),
+    [0, 2000],
+    "the height the picture adds takes a reader who was at the edge with it",
+  );
+
+  // ⑤ AND THE ECHO OF THE PAGE'S OWN WRITE IS NOT THE READER. The last stick put the reader at 2000 in a box
+  // 2000 tall; the transcript now grows under it, and the browser delivers the scroll event that write caused -
+  // read at the new height it says "200px short of the bottom" about a reader the page itself just put at it.
+  // This is the case a real browser produced first (a picture decoding between the write and its echo), and it
+  // is why the picture's own re-stick is not enough on its own.
+  page.body.scrollHeight = 3000;
+  page.logScroll();
+  page.scrolls.length = 0;
+  page.deliver(frame("the fourth session, one frame later"));
+  assertEquals(
+    end(page.scrolls),
+    [0, 3000],
+    "the echo of the page's own write does not un-follow a reader the page put at the edge",
+  );
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

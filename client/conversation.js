@@ -5,7 +5,6 @@
 // deno-lint-ignore-file no-var no-inner-declarations no-control-regex
 // (client/README.md: why these three are off here, and why every other rule is on.)
 import {
-  atBottom,
   authedFetch,
   autoGrow,
   bar,
@@ -20,7 +19,6 @@ import {
   imeEnter,
   inp,
   keepFocus,
-  keysAreUp,
   log,
   logHideRemember,
   menuLayer,
@@ -36,7 +34,9 @@ import {
   panelRedrawRow,
   panelStateOf,
   readerHeight,
+  readerNewDocument,
   readerScrollTo,
+  readerStick,
   refreshPanel,
   restoreDraft,
   saveDraft,
@@ -1323,6 +1323,14 @@ function renderItem(it) {
       // A TOOL-RESULT image FOLDS to a thumbnail and expands on click (Xiaohu, 2026-09-25): it is what the
       // agent saw, kept for the audit trail, but a debugging turn with ten screenshots must not drown the
       // one picture meant for the human -- which is drawn full size from the reply. Size says who it is for.
+      // **AND ITS HEIGHT IS THE TRANSCRIPT'S WHENEVER IT LANDS** (card t20261104-174810-7101). The rows are
+      // laid out and stuck to the edge BEFORE the bytes arrive - the block carries a key and the picture is
+      // fetched afterwards (this branch's first comment) - so a session whose arriving rows are shorter than
+      // the picture that follows them would otherwise leave a reader at the edge looking at the middle of it.
+      // The same one stick, and it refuses a reader who is up in this document (panel.js readerStick).
+      img.onload = function () {
+        readerStick();
+      };
       if (it.kind === "machine") {
         img.className = "thumb";
         img.title = "click to expand";
@@ -1696,7 +1704,10 @@ function frameText(data) {
     // back is the single most annoying thing a chat UI does. AND NOT WHILE THE ON-SCREEN KEYS ARE UP:
     // this is the SECOND follower (the first is syncBarSpace), and it is the one Xiaohu saw jump when a
     // state frame arrived while he was typing - an update with no transcript change still ran it.
-    if (atBottom && !keysAreUp()) readerScrollTo(readerHeight());
+    // ONE STICK, ONE RULE, AND THE ARRIVING DOCUMENT IS NOT CONDITIONAL (card t20261104-174810-7101):
+    // panel.js readerStick is where the gate lives, so this render and a picture's own load cannot disagree
+    // about whether a reader who is up gets moved.
+    readerStick();
   }
 }
 
@@ -3431,6 +3442,12 @@ function refreshPanelUnlessSwitched() {
  * session's words to another.
  */
 function resetConversation() {
+  // **A SWITCH IS A NEW DOCUMENT, SO THE FIRST STICK-TO-BOTTOM IS NOT CONDITIONAL** (card
+  // t20261104-174810-7101). Said BEFORE the log is emptied, and it is the whole of what the arriving
+  // transcript is told about itself: it is at its own edge (nobody has read it), the reader's place in the
+  // transcript being removed is forgotten, and the scroll events the swap itself causes are refused until the
+  // arriving rows have a height (panel.js readerNewDocument states the rule and the measured reasons).
+  readerNewDocument();
   log.textContent = "";
   sigs.length = 0;
   tookUnsent = undefined;

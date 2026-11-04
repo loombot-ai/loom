@@ -4834,6 +4834,89 @@ export function readerHeight() {
 export function readerScrollTo(y) {
   if (!log) return;
   log.scrollTop = y;
+  // WHAT THE PAGE ACTUALLY PUT THE READER AT, READ BACK (card t20261104-174810-7101). A browser clamps the
+  // write to what there is to scroll, so the number asked for is usually NOT the position the box then holds -
+  // and the echo below compares against the box's own.
+  wroteY = Math.round(readerY());
+}
+/**
+ * **THE ECHO OF THE PAGE'S OWN WRITE IS NOT THE READER** (card t20261104-174810-7101).
+ *
+ * A write to scrollTop makes the browser fire a scroll event AT THE RENDERING STEP, and by then the transcript
+ * may have changed height under it - a picture drawn in the same pass decodes and adds its bytes. MEASURED in
+ * headless Chrome at 390x844 on this page: the page stuck a session's rows to the bottom at scrollTop 2558
+ * (scrollHeight 3295), the picture decoded to 3548, and the echo of the page's own write then read
+ * "737 + 2558 of 3548" - 253px short of the bottom - about a reader the page had just put at it. Read as the
+ * reader, it demoted `atBottom` and the picture's own load found a reader it must not follow, so the session
+ * ended 253px above its end. That is the whole of `wroteY`: the position the page itself last put the reader
+ * at, cleared by the first reading that is not it. A reader who moved shows a different position; a reader who
+ * did not cannot be moved by anything but this code.
+ */
+var wroteY = null;
+// **A SWITCH IS A NEW DOCUMENT, SO THE FIRST STICK-TO-BOTTOM IS NOT CONDITIONAL** (card
+// t20261104-174810-7101).
+//
+// A session switch does not navigate: `switchTo` empties the transcript and draws the arriving session's
+// rows in the same box (`client/conversation.js` resetConversation). That makes the arriving transcript a
+// NEW DOCUMENT in the sense this file means - there is no reader position in it to preserve, because nobody
+// has read it yet - even though the page's own file is the one document it always was (the note below is about
+// a document WRITTEN over a live one, `document.open()`, and nothing in the tree does that).
+//
+// THE TWO THINGS THE MEASUREMENT ASKED FOR, and they are the whole of the rule:
+//
+//   ① THE ARRIVING DOCUMENT IS AT ITS OWN EDGE, because that is what a document with no reader in it is - the
+//     same reason `atBottom` starts true at load. `readerNewDocument` says so, and it also forgets the
+//     memories that belong to the box the reader LEFT: the viewport height the last reading was taken at, and
+//     the edge the keyboard's resize path trusts. WITHOUT THIS a reader who had scrolled up in the session
+//     they were leaving arrived with `atBottom` false, and the rows of the session they arrived at drew
+//     without ever being stuck to (measured: the card's first cause).
+//   ② THE ARRIVAL'S STICK IS NOT CONDITIONAL, AND IT IS ALSO THE READING THAT SAYS THE READER IS AT THE EDGE
+//     (`atBottom` and `edgeSeen` true). The second cause is a scroll event the swap itself causes: emptying
+//     the log clamps scrollTop to 0, the browser delivers that event AT THE RENDERING STEP, and it can arrive
+//     after the arriving rows have given the box a height - so `readerMoved` reads "2000px above the bottom"
+//     about somebody who never moved, and a stick gated on `atBottom` would never run. Measured with the
+//     gate removed: the arriving rows land and the reader stays at the top, intermittently, depending on how
+//     fast they land. Writing the flags back on the stick is what makes the frames AFTER the swap follow
+//     again - without it the arrival is stuck to once and the next frame is not.
+//
+// `arriving` CLEARS AT THE FIRST STICK TAKEN AT THE ARRIVING CONTENT'S OWN HEIGHT (`readerStick`), not on a
+// timer and not on a scroll event: a height is the fact the card asks for. From that moment the ordinary rule
+// is back - a reader who scrolls up in THIS session stays put.
+export var arriving = false;
+/**
+ * THE DOCUMENT BECAME A NEW ONE: called from the ONE function that empties the transcript for another session,
+ * because that is the moment the page stops showing one session and starts showing another. Nothing else may
+ * call it - a second caller here would be a second place that decides when a transcript is new.
+ */
+export function readerNewDocument() {
+  atBottom = true;
+  edgeSeen = true;
+  lastReadingViewportH = null;
+  arriving = true;
+}
+/**
+ * THE ONE STICK-TO-BOTTOM, AND THE ONLY CONDITION ON IT (card t20261104-174810-7101).
+ *
+ * THREE CALLERS AND ONE QUESTION. The conversation page's render calls it once the arriving rows are in the
+ * tree (the moment the new content has a height); a picture in that transcript calls it when its bytes arrive,
+ * which is the height a picture adds AFTER the rows were drawn; and nothing else does.
+ *
+ * THE GATE IS THE RULE: a reader who is up in THIS document stays up (`atBottom` false and `arriving` false,
+ * so this returns), and the arriving transcript - which has no reader in it yet - is stuck to the edge however
+ * the rows land. NOT WHILE THE ON-SCREEN KEYS ARE UP (card fac6's fifth experiment): the follow stands down
+ * with the keyboard, for the reason `syncBarSpace` gives, and `arriving` then stays set so the next draw
+ * does it.
+ */
+export function readerStick() {
+  if (keysAreUp()) return;
+  if (!arriving && !atBottom) return;
+  arriving = false;
+  // A STICK TO THE EDGE IS THE PAGE SAYING THE READER IS AT IT, which is the reading `readerMoved` would
+  // have taken from the (clamped, brand new) box and could not: this document is at its own end, so the
+  // frames that follow are allowed to keep it there.
+  atBottom = true;
+  edgeSeen = true;
+  readerScrollTo(readerHeight());
 }
 // **NOTHING HAS TO REMEMBER THE READER'S PLACE ACROSS DOCUMENTS, BECAUSE NOTHING MAKES A SECOND ONE**
 // (board t20261019-100130-7e52). No code in the tree writes a document over a live one, so a note about
@@ -4876,6 +4959,9 @@ function readerMoved() {
   // on doing it on every frame until they scrolled again. THE RULE IS THE LAYOUT'S: nothing in the document
   // to scroll, nothing in the reading about the reader.
   if (readerViewport() >= readerHeight() - 40) return;
+  // AND NEITHER IS THE ECHO OF OUR OWN WRITE (see wroteY): a reading that is exactly where the page last put
+  // the reader says nothing about them, whatever the transcript's height has done since.
+  if (wroteY !== null && Math.round(readerY()) === wroteY) return;
   // **A READING TAKEN WHILE THE VIEWPORT IS CHANGING HEIGHT IS NOT THE READER'S SCROLL** (iOS's soft
   // keyboard, card t20261024-183405-a7de): opening the keyboard shrinks the viewport the reader stands
   // in, and iOS scrolls the page itself to keep the caret visible, so the scroll events arrive while
@@ -4890,6 +4976,7 @@ function readerMoved() {
   }
   lastReadingViewportH = h;
   atBottom = readerViewport() + readerY() >= readerHeight() - 40;
+  wroteY = null;
   // AND THE SAME READING FEEDS THE EDGE MEMORY, under a rule the keyboard cannot trip: iOS's own
   // caret-keep scroll can leave the reader short of the edge by no more than the focused element's own
   // bar (the caret sits inside it), so a shortfall past the bar is a reader who scrolled, and only
