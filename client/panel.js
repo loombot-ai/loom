@@ -1505,7 +1505,7 @@ function drawPanelWhere(rows, currentId) {
   dot.className = "dot " + (word || (here ? panelStatus(here).dot : "closed"));
   name.title = here
     ? here.title + " · " + here.where + " · " +
-      (word || panelStatus(here).word)
+      (word || panelStatus(here).tip)
     : "";
   if (line) line.title = name.title;
 }
@@ -1653,7 +1653,6 @@ export function panelAge(since) {
  * the lie the whole status line exists to avoid.
  */
 function panelStatus(w) {
-  if (w.open === false) return { dot: "closed", word: "closed" };
   var at = panelStates[w.id];
   // A ROW FROM A MACHINE THAT STILL SENDS `status` IS TOLERATED, and it is the one place this page reads a field the
   // wire no longer carries: a page is served by one machine and its socket may reach another, so a browser left open
@@ -1662,15 +1661,23 @@ function panelStatus(w) {
   if (!at) {
     var old = typeof w.status === "string" ? w.status : "";
     if (old === "closed" || old === "") {
-      return { dot: w.running ? "running" : "closed", word: w.running ? "running" : "closed" };
+      return {
+        dot: w.running ? "running" : "closed",
+        word: w.running ? "running" : "closed",
+        tip: w.running ? "a turn in flight" : "a session nobody started",
+      };
     }
     if (old === "stalled" || old === "parked" || w.stalled) {
-      return { dot: "stalled", word: "parked · last turn failed" };
+      return { dot: "stalled", word: "parked · last turn failed", tip: "last turn failed" };
     }
-    if (old === "running" || old === "thinking") return { dot: "running", word: "running" };
-    return { dot: old, word: old };
+    if (old === "running" || old === "thinking") {
+      return { dot: "running", word: "running", tip: "a turn in flight" };
+    }
+    return { dot: old, word: old, tip: old };
   }
-  if (at.state === "closed") return { dot: "closed", word: "closed" };
+  if (at.state === "closed") {
+    return { dot: "closed", word: "closed", tip: "a session nobody started" };
+  }
   if (at.state === "parked") {
     return {
       dot: "stalled",
@@ -1679,10 +1686,13 @@ function panelStatus(w) {
       word: at.since > 0
         ? "parked · waiting for " + panelAge(at.since)
         : "parked · last turn failed",
+      // AND THE DOT'S MEANING IS A SHORTER SENTENCE THAN THE ROW'S, which is what a hover has room for: the row may
+      // say how long, the tooltip says what the colour means.
+      tip: "last turn failed",
     };
   }
-  if (at.state === "busy") return { dot: "running", word: "running" };
-  return { dot: "idle", word: "idle" };
+  if (at.state === "busy") return { dot: "running", word: "running", tip: "a turn in flight" };
+  return { dot: "idle", word: "idle", tip: "idle" };
 }
 /**
  * ONE SIGNAL FROM THE MACHINE: a session's state, and when it began (`{peer:"state",session,state,since}`).
@@ -1700,8 +1710,13 @@ export function panelStateOf(id) {
 export function panelApplyState(frame) {
   if (!frame || typeof frame.session !== "string") return;
   if (!frame.state || typeof frame.since !== "number" || !(frame.since > 0)) return;
+  // TWO ACCOUNTS OF THE SAME STATE ARE THE CASE `since` ORDERS, and only that case: a frame is sent once per
+  // transition but two paths deliver it, so a duplicate must draw once and a reordered one must draw nothing. A
+  // DIFFERENT STATE IS A DIFFERENT FACT, and its `since` may well be older than the state it replaced - a turn that
+  // failed four minutes ago and is only now reported is `parked since four minutes ago`, not a stale frame. (Lost
+  // this on the first pass: `idle since 1s ago` beat `parked since 4m ago`, which is a parked row drawn as idle.)
   var had = panelStates[frame.session];
-  if (had && !(frame.since > had.since)) return;
+  if (had && had.state === frame.state && !(frame.since > had.since)) return;
   panelStates[frame.session] = { state: frame.state, since: frame.since };
   var rows = panelRowsSeen || [];
   var changed = {};

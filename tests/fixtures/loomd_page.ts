@@ -1418,20 +1418,16 @@ export function runPage(
         frame && frame.type === "state" &&
         (frame.status !== undefined || frame.busy !== undefined || frame.stalled !== undefined)
       ) {
-        const word = frame.busy === true
-          ? "busy"
-          : frame.stalled !== undefined
-          ? "parked"
-          : frame.status === "closed"
-          ? "closed"
-          : "idle";
+        const word = stateWord(frame as Record<string, unknown>);
         if (word !== "closed") {
           sock.onmessage?.({
             data: JSON.stringify({
               peer: "state",
               session: page.here,
               state: word,
-              since: Date.now() - 1000,
+              // A STALL SAYS WHEN IT BEGAN, and the page draws its age from that number: the rig passes it on
+              // rather than inventing a fresher one.
+              since: rigSince(frame.stalled),
             }),
           });
         }
@@ -1577,9 +1573,25 @@ export function byTag(root: El, tag: string): El[] {
  */
 function stateWord(row: Record<string, unknown>): string {
   if (row.stalled === true) return "parked";
-  if (row.open === false || row.status === "closed") return "closed";
+  if (row.status === "closed") return "closed";
   if (row.busy === true || row.status === "running" || row.status === "thinking") return "busy";
   return "idle";
+}
+
+/**
+ * THE `since` A DERIVED STATE FRAME CARRIES, and it is MONOTONIC on purpose: a page keeps only the NEWER account of
+ * one state (`client/panel.js` `panelApplyState`), so two frames built in the same millisecond would make the second
+ * one a no-op and the test would be asserting the first. A real machine's transitions are a tick apart.
+ */
+let rigStateSince = Date.now() - 1000;
+function rigSince(stalled: unknown): number {
+  const at = (stalled as { at?: unknown } | undefined)?.at;
+  if (typeof at === "number" && at > 0) {
+    rigStateSince = Math.max(rigStateSince, at);
+    return at;
+  }
+  rigStateSince = Math.max(rigStateSince + 1, Date.now() - 1000);
+  return rigStateSince;
 }
 
 /** Render one message of a given KIND through the REAL page script and return the node it produced. */

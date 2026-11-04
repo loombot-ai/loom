@@ -3375,18 +3375,28 @@ Deno.test("panel: one state frame moves the dot and the word, with no row in it"
   assertStringIncludes(text(), "waiting for 3", "the age comes from the frame's `since`");
   assertEquals(panelStateOf("s1")?.since > 0, true, "and the map kept the instant");
 
-  // AN OLDER ACCOUNT LOSES, whichever door it came through: a frame is sent once per transition but two paths
-  // deliver it, so a duplicate must draw once and a reordered one must draw nothing.
-  panelApplyState({ peer: "state", session: "s1", state: "idle", since: Date.now() - 600_000 });
-  assertEquals(dot(), "dot stalled", "an older `since` is not a newer state");
+  // AN OLDER ACCOUNT OF THE SAME STATE LOSES: a frame is sent once per transition but two paths deliver it, so a
+  // duplicate must draw once and a reordered one must draw nothing.
+  panelApplyState({ peer: "state", session: "s1", state: "parked", since: Date.now() - 600_000 });
+  assertEquals(dot(), "dot stalled", "an older account of the same state draws nothing");
+  assertStringIncludes(
+    text(),
+    "waiting for 3",
+    "and the newer one's instant is still the one on screen",
+  );
+  // AND A DIFFERENT STATE IS A DIFFERENT FACT, whose `since` may be older than the state it replaces: `parked since
+  // four minutes ago` reported after `idle since one second ago` is a transition, not a stale frame.
+  panelApplyState({ peer: "state", session: "s1", state: "idle", since: Date.now() - 900_000 });
+  assertEquals(dot(), "dot idle", "a transition is applied whatever its instant");
 
   // AND A ROW THAT BECOMES LIVE AFTERWARDS WEARS WHAT IT LEARNED: a row arriving with no state of its own does
   // not blank the dot, which is what a page that read the map only at draw time would do.
   drawPanel([{ ...row, turns: 3 }], "s1");
-  assertEquals(dot(), "dot stalled", "a redraw does not lose a state the socket told it");
+  assertEquals(dot(), "dot idle", "a redraw does not lose a state the socket told it");
 
-  // A CLOSED ROW IS `closed` WHATEVER THE MAP SAYS: no worker, no state to be in.
-  drawPanel([{ ...row, open: false, running: false }], "s1");
+  // A CLOSED ROW SAYS `closed` — AS THE MACHINE'S OWN STATE WORD, which is the one the row's snapshot carries:
+  // `open` is a fact about the row, and the word it draws is the state (`loomd/registry.ts` `summary`).
+  drawPanel([{ ...row, open: false, running: false, state: "closed" }], "s1");
   assertEquals(dot(), "dot closed");
   assertStringIncludes(text(), "closed");
 });
