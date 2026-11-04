@@ -25,6 +25,7 @@ import {
   CLIENT_SOCKET_PATH,
   HEARTBEAT_MS,
   IDLE_TIMEOUT_MS,
+  LINK_PING,
   PEER_TAG_PREFIX,
 } from "../relay/protocol.ts";
 import { countingBytes } from "./fixtures/relay_fakes.ts";
@@ -231,4 +232,72 @@ Deno.test("client: a page can ASK whether its link is a link, and count the rela
   assertEquals(r.client.ping(), true);
   r.pipe.deliver("pong");
   assertEquals(r.client.relaySaid, 2, "each answer counts once");
+});
+
+/**
+ * THE PAGE'S BEAT IS THE WIRE'S, AND THE WIRE'S IS THIRTY SECONDS (card t20261104-061435-ecbb).
+ *
+ * THE CARD ASKED WHETHER `LINK_PING` COULD BE DELETED, on the belief that "the page pings every four seconds"
+ * (`object.ts` said so, and so did a comment in loom-hq's own relay test). MEASURED ON THE DEPLOYED RELAY,
+ * 2026-11-03, with a real headless Chrome page held open and idle: the page's beat is ONE `ping` every 30 s -
+ * 20 in ten minutes - and `LINK_PING_MS` (4000) is a DEADLINE, spent only while a probe is in flight. There is
+ * no four-second timer anywhere in the page, so the number a deletion would have removed was never the number
+ * being paid for.
+ *
+ * WHAT THIS PINS, in the only place a timer's interval can be observed rather than read: 29 seconds of a held,
+ * quiet link put NOTHING on the wire, and the 30th puts exactly one frame. A page that grew a beat of its own -
+ * at 4 s, at 15 s, at anything but `HEARTBEAT_MS` - moves either number and fails here.
+ */
+Deno.test("client: a quiet page says nothing for 29 seconds and one word at the wire's 30th", async () => {
+  const r = await clientRig();
+  r.client.connect();
+  r.pipe.open();
+  r.device.attach();
+  const pings = () => r.pipe.fromPeer.filter((message) => message === LINK_PING).length;
+  assertEquals(pings(), 0, "a fresh link has said nothing: " + JSON.stringify(r.pipe.fromPeer));
+  // NINETEEN SECONDS BEFORE THE WIRE'S BEAT, AND THEN NINE MORE WITH NOTHING SPOKEN. The count is taken at 4, 8
+  // and 16 seconds on the way past, because those are the numbers the card's belief was made of.
+  let elapsed = 0;
+  for (const at of [4_000, 8_000, 16_000, HEARTBEAT_MS - 1_000]) {
+    r.quiet(at - elapsed);
+    elapsed = at;
+    assertEquals(
+      pings(),
+      0,
+      at + "ms into a quiet link nothing has been said: " + JSON.stringify(r.pipe.fromPeer),
+    );
+  }
+  r.quiet(1_000);
+  assertEquals(pings(), 1, "the 30th second is the beat, and it is one frame");
+  // AND IT IS ONE FRAME OF THE WIRE'S TEXT, not a page's own word: `LINK_PING` is what both ends read.
+  assertEquals(LINK_PING, "ping");
+  assertEquals(HEARTBEAT_MS, 30_000, "the number this test is the other half of");
+});
+
+/**
+ * AND THE PAGE OWNS NO BEAT OF ITS OWN - one interval in the whole of `client/platform.relay.js`, and it is the
+ * one that WATCHES a ping's answer rather than the one that sends it.
+ *
+ * THE TWO THINGS THIS REFUSES, because both are cheap to write and silent when wrong: a second `setInterval` on
+ * that page (the 4-second heartbeat the card believed in would have been one), and a page handing the wire a
+ * beat of its own (`heartbeatMs`), which would put a page's number in place of `relay/protocol.ts`
+ * `HEARTBEAT_MS` - the number the machine's own liveness is derived from.
+ */
+Deno.test("the page has one interval, and it is a probe's, not a beat", async () => {
+  const page = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
+  const timers = page.match(/setInterval\(/g) ?? [];
+  assertEquals(
+    timers.length,
+    1,
+    "client/platform.relay.js has " + timers.length + " intervals, not one",
+  );
+  const at = page.indexOf("setInterval(");
+  assert(
+    page.slice(Math.max(0, at - 600), at + 600).includes("PROBE_TICK_MS"),
+    "the page's only interval is not the probe's: a beat has come back",
+  );
+  assert(
+    !/heartbeatMs\s*[:=]/.test(page),
+    "the page overrides the wire's heartbeat: the beat belongs to relay/protocol.ts HEARTBEAT_MS",
+  );
 });
