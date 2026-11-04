@@ -39,6 +39,8 @@ import {
   decodePeerControl,
   DEVICE_REPLACED_CLOSE,
   HEARTBEAT_MS,
+  LINK_PING,
+  LINK_PONG,
   Reconnect,
   RelayProtocolError,
   tagMessage,
@@ -272,9 +274,28 @@ export class DialOut implements RelaySocketEvents {
       return;
     }
     this.clock.read();
+    // *** NOTHING IS SENT WHILE NOBODY IS LOOKING (2026-11-04, card t20261104-064308-d5a4). *** This tick used
+    // to ping on `HEARTBEAT_MS` for ever whether or not any browser was attached - a ping every 30 s and the
+    // relay's pong, 5,760 frames a day per machine, spent so that a green dot would already be fresh if
+    // somebody happened to look. The OWNER's rule is the whole of the change: "哪怕这样机器也不需要beat，只是账户页面
+    // 开着的时候beat对吗？" - the machine's beat is a question asked while somebody is looking, and with no
+    // browser session on this link nobody is looking, so nothing is asked and nothing is kept fresh.
+    //
+    // A SESSION IS SOMEBODY LOOKING. `this.sessions` holds one entry per browser the relay has introduced
+    // (`join`) and removes it on `leave`, so its size is the number of panels this machine is serving. While
+    // it is not zero the link is kept honest exactly as before - ping on the beat, and three beats of silence
+    // are still death - because a page that is open is a person waiting on an answer.
+    //
+    // AND SILENCE WITH NOBODY LOOKING IS NOT DEATH. It used to be: with the beat gone, `keepalive()` would
+    // find `lastInbound` older than `IDLE_TIMEOUT_MS` and declare a quiet healthy link dead every 90 s, which
+    // would be a redial loop - 960 handshakes a day - where the beat used to be. What replaces the notice here
+    // is the question: the relay asks this machine whether it is there at the moment somebody needs the
+    // answer (`apps/loom-relay/object.ts` `presence()`), and a machine that does not answer is reported as
+    // "could not ask" - the third answer - rather than by a clock this end guessed with.
+    if (this.sessions.size === 0) return;
     const decision = this.reconnect.keepalive();
     if (decision === "ping") {
-      this.sendText("ping");
+      this.sendText(LINK_PING);
     } else if (decision === "dead") {
       this.log("dead: no traffic for " + this.reconnect.idleTimeoutMs + "ms");
       this.dropConnection();
@@ -485,13 +506,29 @@ export class DialOut implements RelaySocketEvents {
   // --- the relay's own channel ----------------------------------------------------------------------
 
   /**
-   * A TEXT MESSAGE IS THE RELAY TALKING, not a frame. Two things arrive this way: an answer to this end's own
-   * liveness probe, and `join` / `leave` for a browser - and those two are the whole of the peer vocabulary now
-   * (`PeerControl`), so there is no third arm to write. A text that decodes as no control is somebody else's and
-   * is ignored like any other text this end did not ask for, which is also what a `{"peer":"drop"}` from an
-   * older or stranger relay becomes: not a word, and no line pretending it was one.
+   * A TEXT MESSAGE IS THE RELAY TALKING, not a frame. THREE things arrive this way: the relay's own QUESTION
+   * about this machine (answered below), `join` / `leave` for a browser, and an answer to this end's own
+   * liveness probe - and the last two are the whole of the peer vocabulary (`PeerControl`), so there is no
+   * fourth arm to write. A text that decodes as no control is somebody else's and is ignored like any other
+   * text this end did not ask for, which is also what a `{"peer":"drop"}` from an older or stranger relay
+   * becomes: not a word, and no line pretending it was one.
+   *
+   * *** THE QUESTION IS ANSWERED HERE, AND IT IS THE MACHINE'S HALF OF THE CARD (2026-11-04,
+   * t20261104-064308-d5a4). *** The relay asks this machine whether it is there at the moment somebody needs
+   * the answer (`apps/loom-relay/object.ts` `presence()` writes `LINK_PING` on this socket) and reads the
+   * answer off the socket with a short budget; this is the answer. THE TWO BYTES ARE THE WIRE'S OWN and no
+   * vocabulary was added for it: `relay/protocol.ts` has said since 2026-10-29 that "either end may send it
+   * and either end answers it", and until today only one end did - a `ping` from the relay was ignored here,
+   * so the sentence was a promise the code did not keep.
+   *
+   * IT GOES OUT THROUGH `sendText`, which stamps `reconnect.sent()`: an answer is traffic, so a machine that
+   * has just been asked does not also ping on the beat.
    */
   private text(text: string): void {
+    if (text === LINK_PING) {
+      this.sendText(LINK_PONG);
+      return;
+    }
     const control = decodePeerControl(text);
     if (control === null) {
       this.notice(text);

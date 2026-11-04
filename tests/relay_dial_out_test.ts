@@ -21,6 +21,8 @@ import { DialOut, SESSION_CACHE_BOUND } from "../relay/dial_out.ts";
 import {
   decodeFrame,
   DEVICE_REPLACED_CLOSE,
+  LINK_PING,
+  LINK_PONG,
   RELAY_SUBPROTOCOL,
   untagMessage,
 } from "../relay/protocol.ts";
@@ -426,6 +428,47 @@ Deno.test("client: a socket that goes quiet is declared dead after three heartbe
   assertEquals(r.handlers.get(11)!.cancelled, 1);
 });
 
+Deno.test("client: A MACHINE WITH NOBODY LOOKING SENDS NOTHING FOR AN HOUR", () => {
+  // THE WHOLE OF THE CARD (t20261104-064308-d5a4). 3,600 ticks of the rig's own second with no browser
+  // attached, and `conn.sent` is every frame this end put on the wire: the machine's beat was 5,760 frames a
+  // day - a ping every HEARTBEAT_MS and the relay's pong - spent so that a green dot would already be fresh
+  // if somebody happened to look. Nobody is looking, so there is nothing to keep fresh, and nothing is sent.
+  const r = live();
+  r.tick(3_600_000);
+  assertEquals(
+    r.conn.sent.length,
+    0,
+    "a machine nobody watched sent " + r.conn.sent.length + " frames in an hour",
+  );
+  // AND SILENCE IS NOT DEATH: nobody asked this machine anything, so it concluded nothing and its link is
+  // still up. The half-open corpse this used to catch is now caught by the question (`HEARTBEAT_MS`'s own
+  // test above, with a browser on the link) and by the relay's ask.
+  assertEquals(r.client.state, "live", "silence nobody asked about ended the link");
+});
+
+Deno.test("client: it answers the relay's own ping with a pong - the machine's half of the question", () => {
+  // THE RELAY'S ASK (object.ts `presence()`): it writes `LINK_PING` on the device socket at the moment a page
+  // needs to know, and the machine's answer is the wire's existing `LINK_PONG`. No new vocabulary: the two
+  // bytes both ends already read, said in the direction that used to be refused.
+  const r = live();
+  r.transport.deliver(LINK_PING);
+  assertEquals(r.conn.texts, [LINK_PONG], "the question went unanswered");
+  assertEquals(r.client.state, "live");
+});
+
+Deno.test("client: while a browser IS looking the link is kept honest, and the beat stops when it leaves", () => {
+  // THE HALF THAT IS NOT DELETED. A browser attached to this machine is somebody looking: the link is worth
+  // keeping honest, so the ping goes out on HEARTBEAT_MS and silence still ends it (the test above).
+  const r = live();
+  r.relay.join(11).live.open();
+  r.tick(1000);
+  assert(r.conn.texts.includes(LINK_PING), "a browser was attached and the link was never pinged");
+  r.relay.leave(11);
+  const after = r.conn.sent.length;
+  r.tick(10_000);
+  assertEquals(r.conn.sent.length, after, "the beat went on after the last browser left");
+});
+
 Deno.test("client: stop() ends every session and the connection", () => {
   const r = live();
   r.relay.join(11).live.open();
@@ -447,9 +490,12 @@ Deno.test("client: a clock that jumps can neither kill a live link nor stall a d
   r.now.at -= 600_000;
   r.client.tick();
   assertEquals(r.client.state, "live");
-  // Real time still counts, one tick at a time, so the link is ended once the silence is truly long.
+  // Real time still counts, one tick at a time - AND NOBODY IS LOOKING, so real silence ends nothing
+  // (2026-11-04, card t20261104-064308-d5a4): this link has no browser on it, so it asks nobody anything and
+  // concludes nothing from the quiet. The test above is the other half - with a browser attached, three
+  // heartbeats of silence still end the link.
   r.tick(2000);
-  assertEquals(r.client.state, "waiting", "real silence still ends the link");
+  assertEquals(r.client.state, "live", "silence nobody asked about ended the link");
 });
 
 Deno.test("client: a hello that cannot be made fresh leaves that browser without a session, and says nothing", () => {

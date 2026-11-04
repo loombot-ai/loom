@@ -138,8 +138,8 @@ One tape per device object, frames tagged by peer.
 | ---------------------- | --------------------------------------------------------------- |
 | machine → browser      | the machine's own wire (hello, patches, session frames), tagged |
 | browser → machine      | the page's frames (send, asks), tagged                          |
-| relay → machine (text) | `join <peer>`, `leave <peer>`, `bye`                            |
-| machine → relay (text) | `ping` (a beat), and the intent (`{"peer":"notify",…}`)         |
+| relay → machine (text) | `join`, `leave`, `bye`, `ping` (the question: §4)               |
+| machine → relay (text) | `ping`, `pong`, and the intent (`{"peer":"notify",…}`)          |
 | browser → relay (text) | `ping`, so the page can ask "are you a link?"                   |
 | relay → browser (text) | `{"peer":"joined"}`: the machine answered this page's join      |
 
@@ -259,7 +259,7 @@ connected" and not one dial, which is the reported bug and why a refresh was the
 machine is there but did not answer the join" and that it was said by "the join went out and nothing came
 back" — and nothing did that. `object.ts` `tell(device, "join", peer)` wrote one control frame and forgot it,
 so a page whose machine never answered sat at `connecting…` until the machine's socket had been silent for
-`SILENT_DEVICE_MS` (60 s) _and_ some other browser's arrival happened to ask `liveDevices()` again. That is
+a minute _and_ some other browser's arrival happened to look at it again. That is
 exactly the state this section says a page cannot be in, and it is how a table can be right about who is
 responsible and wrong about whether anything happens.
 
@@ -291,8 +291,8 @@ no sentence, and its own reconnect redials on the backoff ladder — it keeps as
 matters, and it ends in neither a dead end nor a false sentence. A tab reloaded after the deploy has the new
 bundle and the new sentence; nothing is negotiated, because this code only ever travels relay → page.
 
-WHAT IS NOT DONE TO THE MACHINE: nothing. A machine that missed one join may answer the next, its own silence is
-`SILENT_DEVICE_MS`' business, and `presence()` does not start reporting a network fact as an account one.
+WHAT IS NOT DONE TO THE MACHINE: nothing. A machine that missed one join may answer the next, and its own silence
+is the QUESTION's business now (`presence()` below), not this deadline's.
 
 THE LIMIT, stated so that nobody reads that as a guarantee: the record is the object's memory, and what keeps
 it alive for its ten seconds is the deadline's own timer. A hibernation inside the window loses the record,
@@ -331,44 +331,44 @@ produces one state, once. What it costs is ONE outbound message per JOIN (not pe
 
 This is where every fault of 2026-10-28 lived, so it is written as a list of EVIDENCE, strongest first.
 
-1. **A frame from the far end, recently.** The only proof that survives a dead socket with no close
-   frame. The device object stamps `lastWord` on the socket's attachment on accept and on every
-   message, and `liveDevices()` treats a device silent for `SILENT_DEVICE_MS` as gone. That constant is
-   ONE NUMBER DERIVED FROM ANOTHER (`apps/loom-relay` `object.ts`): `HEARTBEAT_MS * 2`, where the heartbeat
-   is the wire's own constant (`relay/protocol.ts` 30 s) and loomd beats on it (`relay/dial_out.ts`). TWO,
-   because a machine that loses ONE beat is a machine, not a corpse — the network dropped a frame, or the
-   edge was a second late — and a machine that has missed two in a row is not answering. The derivation is
-   load-bearing rather than tidy: `tests/relay_zombie_device_test.ts` pins both the declaration (a literal
-   is a red gate, even a literal that equals 60 000 today) and the grid it produces, so raising the
-   heartbeat cannot silently leave the silence filter behind, and the value the pair yields NOW is 60 s —
-   the number this line used to state as prose beside a second constant.
+1. **A frame from the far end, recently — REPLACED BY A QUESTION (2026-11-04, card
+   t20261104-064308-d5a4).** This entry used to describe `liveDevices()`: a stamp written on the device
+   socket's attachment on accept and on every message, and `SILENT_DEVICE_MS = HEARTBEAT_MS * 2` (60 s)
+   deciding a machine silent for two beats was gone. IT WORKED ONLY BECAUSE THE MACHINE BEAT EVERY 30 s FOR
+   EVER, whether or not any browser was attached — 5,760 frames a day per machine and one object wake per
+   beat, spent so a green dot would already be fresh if somebody happened to look. The owner's rule
+   (2026-11-01: "哪怕这样机器也不需要beat，只是账户页面开着的时候beat对吗？") says the beat is a question asked while
+   somebody is looking, so the machine now sends nothing on a clock (`relay/dial_out.ts` `tick()`: no browser
+   session, no frames) and the filter went with the beat — a clock that reads a beat nobody sends ages out
+   every quiet machine, the healthy one included, and refuses every browser after it.
 
-   **AND THE MEASUREMENT IS PULLED, NOT PUSHED — which is a fact about the code with a consequence a
-   reader must know.** `liveDevices()` is a FILTER, evaluated at the instant it is called, and nothing in
-   the object calls it on a timer. The callers are three, and all three are an arrival:
+   WHAT REPLACED IT IS THE QUESTION, ASKED WHEN SOMEBODY NEEDS THE ANSWER. `presence()` writes `LINK_PING` on
+   the device socket and waits `PRESENCE_ASK_MS` (800 ms) for the answer, which is the wire's existing
+   `LINK_PONG` — no new vocabulary, and `relay/dial_out.ts` `text()` answers it now. The account gets TWO
+   booleans, `{asked, live}`: `asked && live` is a machine that answered about itself just now,
+   `asked && !live` is this object holding no socket for it, and `!asked` is NOBODY ANSWERING — the third
+   answer, drawn as "could not ask" and never as offline-and-therefore-fine.
 
-   - `clientArrives` — a browser's dial, which is where "is there a machine for this page" is answered;
-   - `browserArrives` — the same dial one step later, to pick the device the new browser is introduced to;
-   - `webSocketMessage` — a browser's BINARY frame, routed to `liveDevices()[0]`.
-
-   So "alive" is never continuously measured: a device that died is noticed AT THE NEXT ARRIVAL — the next
-   browser dial or the next browser frame — and never at the instant its last beat failed to come. A
-   machine's own silence cannot wake the object either, because silence is not an event: the beat is what
-   would wake it, and that is the one thing a dead machine stops sending. With no browser arriving, a dead
-   socket stays listed as a machine for as long as nobody asks, which is exactly what 2026-10-28 measured
-   (a page introduced to a corpse); what that day's fix added is the JOIN's own deadline
-   (`JOIN_ANSWER_MS`), which IS pushed — a timer armed per join — so a page that has been introduced to a
-   dead machine is told rather than left waiting for the next arrival. Nothing here reports a death that
-   happens while nobody is asking: that is `presence()`'s question, and it is a question about a socket
-   rather than about a machine, which is why the green dot can be stale until a browser asks.
+   **AND THE MEASUREMENT IS PULLED, NOT PUSHED** — still a fact about the code with a consequence a reader
+   must know. The question is asked only from an arrival: a page render (`src/presence.ts`), or the Connect
+   press with `?fresh=1` (which bypasses the object's `PRESENCE_CACHE_MS`). A machine that dies while nobody
+   is asking is noticed at the next question and not before — the card's own accepted cost, and why a person
+   pressing Connect gets a refusal in words rather than a ticket for a machine nobody can reach. Silence is
+   not an event, so a machine's own quiet cannot wake the object; with no page open there is nothing to wake
+   it for.
 2. **A close frame with a code.** The far end saying it left. Distinguishable from a drop.
 3. **`readyState === OPEN`.** An answer about THIS end only. It can be true for ever while the socket
-   is a corpse. It is not evidence of life, and the bug of 2026-10-28 was to treat it as such.
-4. **`ping`/`pong` answered by the runtime** (`setWebSocketAutoResponse`). The DO does NOT wake for it,
-   so it proves the relay is alive and says nothing about the machine. **The object answers the beat
-   itself now for exactly this reason**: a runtime-answered ping is not a word the object hears, and a
-   healthy quiet machine was therefore aged out and every browser refused with 4003 (measured).
-5. **The account's `online`/`reach`.** It is the relay's presence answer, restated. A socket that
+   is a corpse. It is not evidence of life, and the bug of 2026-10-28 was to treat it as such. It is now
+   the one thing this object records about a device: no stamp, no filter, no clock.
+4. **`ping`/`pong` answered by the runtime** (`setWebSocketAutoResponse`). The DO does NOT wake for it, so it
+   proves the relay is alive and says nothing about the machine. **The object answers a machine's beat itself
+   now for exactly this reason** — a runtime-answered ping is not a word the object hears — and the same
+   reason makes the object's OWN question readable: the machine's `pong` has to arrive at `webSocketMessage`
+   for `presence()` to have an answer at all.
+5. **The account's `online`/`reach`.** The relay's presence answer, restated, and since 2026-11-04 that
+   answer is the machine's own rather than a socket's: `reach=live` means the machine answered a ping at that
+   render, and `reach=unanswered` is the third answer — nobody answered, so nothing may be claimed about the
+   machine.
    stopped talking still holds one, so the green dot can lie until the silence filter catches up.
 
 The page's liveness rules are the client's own, and after 2026-10-28 there is ONE predicate, ONE clock
