@@ -25,7 +25,6 @@ import { FRONT_END_LINE } from "../loom/worker/system_prompt.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The closed set `WorkerStatus` is, plus nothing: a row whose status is one of these got it from a Worker. */
-const WORKER_STATUS = ["running", "thinking", "waiting", "parked", "idle", "exited"];
 
 /** Two messages in the shape the `loom` CLI writes, used as a conversation that already exists. */
 const HIST = [
@@ -734,8 +733,11 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
     // on the row, which is what tells two similar rows apart now (loomd_panel_test.ts measures that).
     assertEquals(pick(labelled.sess.id).path, inHome);
     assertEquals(pick(other.sess.id).path, outside);
+    // THE WORD IS `closed` AND IT IS THE ROW'S OWN: a session with no worker has no state to be in
+    // (`loomd/state.ts` `stateOf`), so the row says so from `open` rather than claiming `idle` for a
+    // conversation nothing is listening to (card t20261104-060017-0253).
     assertEquals(
-      pick(labelled.sess.id).status,
+      pick(labelled.sess.id).state,
       "closed",
       "a session nobody opened is closed, not idle",
     );
@@ -756,10 +758,9 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
     await f.reg.open(labelled.sess.id);
     const live = pick(labelled.sess.id);
     assertEquals(live.open, true);
-    assert(
-      WORKER_STATUS.includes(live.status),
-      "a loaded workspace reports a WorkerStatus from its root worker, got " + live.status,
-    );
+    // A LOADED, IDLE WORKSPACE IS `idle`: the state is one of four words now (`state.ts`), and the root's own
+    // status word is what the agent card and the CLI print rather than what this row carries.
+    assertEquals(live.state, "idle", "a loaded workspace reports the state its root is in");
     // The LIVE row counts the same conversation the same way the file does. It counted the transcript's LENGTH —
     // the system prompt and the reply included — so the one request here read "3 turns" once opened, and a
     // workspace nobody had spoken to read "1 turn — (nothing said yet)".
@@ -768,7 +769,7 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
       1,
       "loaded, the row still says ONE request — not the system prompt or the reply",
     );
-    assertEquals(pick(other.sess.id).status, "closed", "opening one session does not load another");
+    assertEquals(pick(other.sess.id).state, "closed", "opening one session does not load another");
     assertEquals(pick(other.sess.id).turns, 1, "nor change what the other row says");
 
     await f.reg.open(other.sess.id);
@@ -781,7 +782,7 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
 
     await f.reg.close(labelled.sess.id);
     assertEquals(
-      pick(labelled.sess.id).status,
+      pick(labelled.sess.id).state,
       "closed",
       "and closing it puts the row back to closed",
     );
@@ -953,10 +954,10 @@ Deno.test("registry: a STOP during a start closes what the start made — and a 
       "the session the start made is stopped: " + s.rollout.root!.status,
     );
     const row = h.reg.list().find((r) => r.id === h.id)!;
-    assertEquals({ running: row.running, open: row.open, status: row.status }, {
+    assertEquals({ running: row.running, open: row.open, state: row.state }, {
       running: false,
       open: false,
-      status: "closed",
+      state: "closed",
     }, "the workspace ends up closed, not running");
   } finally {
     await h.cleanup();

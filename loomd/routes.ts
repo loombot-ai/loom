@@ -112,8 +112,8 @@ import { sniffImage } from "../loom/repl/sendable.ts";
 // served the settings row the two routes that read and minted it, `push_spike.ts` was the experiment
 // that key was proved on, and a machine with no account has no subscription and nobody to reach. So
 // NOTHING HERE SIGNS ANYTHING: the account holds the key, and this file only says what happened.
-import { type Decision, NotifyDecider } from "./notify.ts";
-import type { NotifyAsk } from "../relay/protocol.ts";
+import { type Observation, SessionStates, type Transition } from "./state.ts";
+import { encodeStateFrame } from "../relay/protocol.ts";
 
 /** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
 
@@ -411,18 +411,20 @@ export interface RelayBox {
   /** End the link, if there is one. Idempotent, and it is what Sign out does to the machine's half. */
   stop(): void;
   /**
-   * SEND THE INTENT UP THE LINK (cards t20261026-050930-1717 and t20261101-035251-6387): what `notify.ts`
-   * decided, as ONE frame, answered `false` when there is no socket to put it on. The argument is the whole of
-   * what crosses - a session id, one of three state words and the session's own name (`relay/protocol.ts`
-   * `NotifyAsk`) - because the banner a phone shows is made of exactly those three and no other party can
-   * supply any of them.
+   * SEND ONE SESSION'S STATE UP THE LINK (card t20261104-060017-0253): the already-encoded control frame, and
+   * `false` when there is no socket to put it on. It is a STRING rather than an object because the frame is
+   * written ONCE (`relay/protocol.ts` `encodeStateFrame`) and three readers take those same bytes: the relay's
+   * gate, the relay's browsers it forwards them to, and this machine's own pages.
+   *
+   * THE ARGUMENT IS THE WHOLE OF WHAT CROSSES: a session id, one of three state words and the instant the
+   * state began. No name, no title, no row - the panel's content rides the binary frame the tunnel already
+   * carries, and that is what makes a status change stop costing one.
    *
    * OPTIONAL, because a server with no relay is an ordinary server: the tick asks with `?.` and a box that
-   * cannot notify sends nothing. This is the last step of carrying a decision that already happened in
-   * `notify.ts`, not a second opinion about whether to: whether it becomes a phone's banner is the RELAY's
-   * question (a socket, and what that page acknowledged) and the ACCOUNT's (who to send to).
+   * cannot send says nothing. Whether it becomes a phone's banner is the RELAY's question (a socket, and what
+   * that page acknowledged) and the ACCOUNT's (who to send to).
    */
-  readonly notify?: (ask: NotifyAsk) => boolean;
+  readonly state?: (frame: string) => boolean;
   /**
    * THE MARK A REQUEST CARRIES WHEN IT CAME DOWN THIS MACHINE'S RELAY LINK (`auth.ts` `viaRelay`), and
    * the one thing the guard below reads besides a session. `serve.ts` mints it once per process and hands
@@ -440,7 +442,7 @@ const NO_RELAY: RelayBox = {
   isOn: () => false,
   start: () => Promise.resolve(),
   stop: () => {},
-  notify: () => false,
+  state: () => false,
   tunnelMark: "",
 };
 
@@ -1001,6 +1003,17 @@ export function serveRegistry(
    */
   const clients = new Set<WebSocket>();
   /**
+   * THE CLIENT SOCKETS THAT CAME DOWN THIS MACHINE'S RELAY LINK, which is the only thing the state frames need
+   * to know (card t20261104-060017-0253). A relayed page is handed a state frame BY THE RELAY, once, for every
+   * browser on that device; sending it from here as well would say one fact twice and pay a forwarded binary
+   * frame for the privilege. A page on this machine hears it here, on the socket it already holds.
+   *
+   * IT IS READ AT THE UPGRADE AND NEVER AGAIN, because that is the one moment the request says which door the
+   * socket came through (`auth.ts` `viaRelay`, the mark this process minted). A WebSocket is never reused, so
+   * the set only ever holds live sockets - the same argument `sent` and `clientSent` are held to.
+   */
+  const relayed = new Set<WebSocket>();
+  /**
    * WHAT EACH PAGE SOCKET HAS ALREADY BEEN TOLD, per session: the `rev` last sent for that id. An id that
    * is absent is one this socket was never told about, and an id that is still in here but not in the
    * projection is one that has GONE — which is the second reason this is a map of ids rather than one
@@ -1013,7 +1026,7 @@ export function serveRegistry(
    * answers with the notifications that are due. All of the rules live in `notify.ts`; this closure
    * only reads the machine and fires what the layer decides.
    */
-  const notifyDecider = new NotifyDecider();
+  const states = new SessionStates();
   /**
    * NOTHING HERE READS A PAGE, and that is a decision with a card (t20261028-041748-2963): the tick used to keep a
    * per-socket "I am being looked at" timestamp, reported by the page every ten seconds and honoured for a TTL, and
@@ -1028,66 +1041,71 @@ export function serveRegistry(
    * did not get a push has no way to say so; the log is the only place the attempt exists.
    */
   /**
-   * THE ONE ROAD OFF THIS MACHINE, AND THE COST BUYING IT COSTS (card t20261101-035251-6387).
+   * ONE CONTROL FRAME UP THE LINK, AND IT IS THE SAME BYTES A PAGE READS (card t20261104-060017-0253).
    *
-   * One frame up the device socket this process already holds. It is sent SYNCHRONOUSLY from the tick and there
-   * is nothing to await, because the frame is the whole of this end's work: the relay's Durable Object decides
-   * whether a phone is worth waking (a socket, and its page's acknowledgement of this turn) and the
-   * account decides who to reach and signs the push.
+   * WHAT REPLACED WHAT. Until today a machine said a session's state twice: the panel's binary diff frame
+   * carried the new status word, and a `{"peer":"notify",...}` intent - with the session's NAME on it, and a
+   * one-second grace in front of it - told the relay whether a person should be interrupted. The state is a
+   * CONTROL FRAME now, sent once per transition, and this function is its only sender: the panel draws the dot
+   * from it, and the relay (`apps/loom-relay/notify_gate.ts`) decides from it whether to look at whether
+   * anyone is watching. There is nothing left to debounce, because a frame that says "now X" needs no guess
+   * about whether it will hold - a state that heals a moment later produces the next frame.
    *
-   * **THE KNOWN COST: A MACHINE THAT DIES IMMEDIATELY AFTER PARKING DELIVERS NOTHING.** The sender of the intent
-   * is THIS process, over the socket THIS process holds, so a turn that parks and a process that then exits - a
-   * crash, a kill, a lid closing on the way into a bag - leaves nobody to say the turn parked, and the person is
-   * not told. That is the price of the split and it is paid on purpose.
+   * IT IS SENT TO TWO KINDS OF READER, AND THAT IS NOT A DUPLICATE. A page on THIS machine hears it on the
+   * socket it already holds. A page on the RELAY does not get it from here at all: the relay's object receives
+   * this one frame on the device socket and forwards it to its own browser sockets, which is why a status
+   * change no longer costs a binary frame forwarded per page. `relayed` below is how the two sets are told
+   * apart, and it is the difference between one frame and two.
    *
-   * **THE ALTERNATIVE THAT WAS REJECTED, with its reason, so the trade is visible rather than discovered:** the
-   * relay's Durable Object could have inferred a session's state from the frames it already carries - a stream
-   * that stopped, a socket that went quiet - and notified on its own, which would survive a dead machine because
-   * the relay outlives it. IT WAS REJECTED BECAUSE IT MAKES THE EDGE THE OWNER OF A MEANING: to infer "this turn
-   * is over" the object would have to know what it is inferring from, and what it is inferring from is one
-   * machine's conversation - the one thing a relay that only gates on sockets cannot read. There is no version
-   * of that inference that keeps `apps/loom-relay/notify_gate.ts` unable to spell a session.
-   *
-   * Nothing is retried and nothing is queued either: a machine with no link says so once, in one line, and the
-   * person who was not told about a turn that finished a second ago is a person looking at the page
-   * they were already looking at.
+   * THE COST THAT IS STILL PAID, written down so it is not discovered: the sender is THIS process over the
+   * socket THIS process holds, so a turn that ends and a process that dies immediately after leaves nobody to
+   * say the state changed, and a phone is not told. A RELAY THAT INFERRED the state from the frames it carries
+   * was considered and rejected twice: to infer "this turn is over" the object would have to know what it is
+   * inferring from, which is one machine's conversation - the thing a relay that only gates on sockets cannot
+   * read. There is no version of that inference that keeps `notify_gate.ts` unable to spell a session.
    */
-  const notifyRelay = (d: Decision): void => {
-    const ask: NotifyAsk = {
-      session: d.session,
-      state: d.state,
-      name: registry.row(d.session)?.title ?? "",
-    };
-    if (relay.notify?.(ask) === true) return;
-    console.error("[loomd] notify: no relay link to carry the intent about " + d.session);
+  const sendState = (id: string, at: Transition): void => {
+    const frame = encodeStateFrame(at);
+    for (const socket of clients) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      // A RELAYED SOCKET HEARS THIS FRAME FROM THE RELAY, once, for every browser on that device: sending it
+      // here as well would put the same fact on the wire twice and pay a forwarded binary frame for it.
+      if (relayed.has(socket)) continue;
+      socket.send(frame);
+    }
+    if (relay.state?.(frame) === true) return;
+    // ONE LINE, AND ONLY FOR A MACHINE THAT HAS A LINK TO HAVE USED. A machine with no relay at all is not
+    // failing to say anything - it has nobody to say it to - and a line per turn for that would be noise.
+    if (relay.isOn()) {
+      console.error("[loomd] state: no relay link to carry " + id + "'s state to a phone");
+    }
   };
 
-  const notifyTick = (now: number): void => {
-    // THE ROAD IS THE RELAY LINK AGAIN, AND IT IS A DIFFERENT ROAD FROM THE ONE DELETED ON 2026-10-28 (card
-    // t20261028-172947-31f9 took `/push/key`, `/push/wake` and the frame with them, because the RELAY was then
-    // the party that signed and sent). Since card t20261101-035251-6387 the relay carries one frame and decides
-    // nothing: the machine states an intent, the relay's object gates it on its own sockets, the account
-    // delivers. See `notifyRelay` below.
-    const due: Decision[] = [];
+  /**
+   * THE TICK'S STATE HALF: observe every loaded session, ask `state.ts` whether the state CHANGED, and say so
+   * once when it did.
+   *
+   * ONE FRAME PER TRANSITION AND NOTHING ELSE, which is what replaced the grace: `SessionStates` remembers the
+   * word it last reported, so a tick that finds twenty sessions in the states they were already in sends
+   * nothing at all. The first observation of a session is a baseline, and the row's own snapshot is where a
+   * reader gets THAT one.
+   */
+  const stateTick = (now: number): void => {
     for (const [id, sess] of registry.sessions) {
       const agent = sess.agent;
       const root = agent?.rollout.root;
-      due.push(...notifyDecider.step(id, {
+      const seen: Observation = {
         status: agent ? root?.status ?? "idle" : "closed",
         busy: agent?.busy ?? false,
         stalled: registry.stalled(id) !== undefined,
-      }, now));
+      };
+      const moved = states.step(id, seen, now);
+      if (moved !== null) sendState(id, moved);
     }
-    // AND THE EPISODES OF SESSIONS THAT ARE GONE: an id is never reused, so an episode whose session
-    // was deleted can never fire or close by itself - dropped, or the map grows one entry forever.
-    for (const id of notifyDecider.ids) {
-      if (!registry.sessions.has(id)) notifyDecider.forget(id);
-    }
-    for (const d of due) {
-      // THE ONE ROAD: the link this machine already holds. This machine holds no key to sign with and no
-      // subscription to send to, and it is the only party that can say WHAT happened - so it says that, and
-      // nothing else leaves.
-      notifyRelay(d);
+    // AND THE STATES OF SESSIONS THAT ARE GONE: an id is never reused, so an entry whose session was deleted
+    // can never move again - dropped here, or the map grows one entry forever.
+    for (const id of states.ids) {
+      if (!registry.sessions.has(id)) states.forget(id);
     }
   };
 
@@ -1352,18 +1370,17 @@ export function serveRegistry(
       // Queued words of yours the agent will never read, its session having ended: the page puts them
       // back in the draft and acknowledges. Absent when there are none.
       ...(registry.unsent(id) ? { unsent: registry.unsent(id) } : {}),
-      // WHAT THE ROOT IS DOING, in the one status vocabulary: `root.status`, derived by the worker itself
-      // (`loom/worker/worker.ts`) — the SAME read the page's agent card draws its root line from, the panel
-      // row draws (`registry.ts`), and the CLI prints in its status row and its worker tree (`cli/status.ts`,
-      // `cli/commands.ts`). Until 2026-10-05 the page composed a word of its own out of `busy` below, and the
-      // two renderers could say "thinking…" and `running` about one root in one instant: `busy` is a LOSSY
-      // PROJECTION of this word (`running` or `thinking`, `session.ts`), and a projection turned back into a
-      // word is where the second, coarser vocabulary came from. Absent without a root — a session before its
-      // first turn — and the page then says nothing about the agent.
-      ...(session?.rollout.root ? { status: session.rollout.root.status } : {}),
-      // A TURN IN FLIGHT, as a boolean, kept for the one consumer that wants a boolean: the page's Interrupt
-      // item enables on it (`setTurnBusy`). It is no longer read as a WORD anywhere — that is `status`.
-      busy: session?.busy ?? false,
+      // THE STATUS WORD AND `busy` ARE NOT IN THIS FRAME ANY MORE (card t20261104-060017-0253), and this is
+      // the line the whole change is about: the tail is part of the frame's KEY (`frameFor` above), so a
+      // status flip used to rebuild the frame, re-compress it and re-send it through the relay - a whole
+      // conversation's worth of bytes to say one word, and the same word the state control frame was about to
+      // say properly. What stays here is what the page DRAWS as content: the transcript itself, the queue, the
+      // model, the agents, the token counts.
+      //
+      // `stalled` below stays, beside them, and it is content rather than state: it carries the FAILURE'S
+      // WORDS (`registry.stalled`) that the card prints as the reason, and a stall always arrives with a new
+      // notice in the transcript, so a frame is owed for it anyway. WHEN it began is not repeated there - the
+      // state frame's `since` is the one clock, and `state === "parked"` is the one word that says it happened.
       context: session?.rollout.root?.usage?.lastInput ?? 0,
       contextLimit: session?.contextLimit ?? 0,
       // The one image budget (`--max-inline-imgs`), so the composer refuses the paste past it AT the paste
@@ -1398,7 +1415,7 @@ export function serveRegistry(
     pushClients();
     // AND THE NOTIFICATIONS' TICK, on the same clock for the same reason the sockets are polled: the
     // transcript is the source of truth, and a decision made on anything else can disagree with it.
-    notifyTick(Date.now());
+    stateTick(Date.now());
   }, 250);
 
   /**
@@ -1956,6 +1973,9 @@ export function serveRegistry(
       const { socket, response } = Deno.upgradeWebSocket(req);
       socket.onopen = () => {
         clients.add(socket);
+        // AND IT IS ALWAYS RELAYED: the guard above admits this socket only with the mark the relay's door
+        // writes, so a state frame here would be a second copy of the one the relay forwards.
+        relayed.add(socket);
         // THE STATE IT IS ABOUT TO READ ITSELF, recorded as already sent: the client takes its own snapshot
         // when its socket opens, so the first thing it hears is a CHANGE and never an echo of the state it
         // just fetched.
@@ -1963,6 +1983,7 @@ export function serveRegistry(
       };
       socket.onclose = () => {
         clients.delete(socket);
+        relayed.delete(socket);
         clientSent.delete(socket);
       };
       socket.onmessage = () => {};
@@ -2258,6 +2279,8 @@ export function serveRegistry(
 
     // THE SESSIONS, as JSON — the panel's read, and what the panel's first paint is embedded from.
     if (path === "/apis/sessions" && req.method === "GET") {
+      // WITH THE STATE, and for the reader that has no socket: a page's first paint and this read are where the
+      // panel gets the dots it did not see a frame for (`withStates`).
       return Response.json(registry.list());
     }
 
@@ -2815,15 +2838,20 @@ export function serveRegistry(
       if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
         return new Response("this path is the picker's socket", { status: 426 });
       }
+      // WHICH DOOR THIS SOCKET CAME THROUGH, read FIRST: an upgraded request carries no headers afterwards, and
+      // a handler that has awaited has already let the runtime close them.
+      const throughRelay = viaRelay(req, relay.tunnelMark);
       const { socket, response } = Deno.upgradeWebSocket(req);
       socket.onopen = () => {
         clients.add(socket);
+        if (throughRelay) relayed.add(socket);
         // THE STATE IT IS ABOUT TO READ ITSELF, recorded as already sent: the first thing a watching page hears
         // is a CHANGE, never an echo of what it has just fetched (`pushClients`).
         clientSent.set(socket, clientProjection(null));
       };
       socket.onclose = () => {
         clients.delete(socket);
+        relayed.delete(socket);
         clientSent.delete(socket);
       };
       socket.onmessage = () => {};
@@ -2844,6 +2872,9 @@ export function serveRegistry(
       if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
         return new Response(`${id} is a session; this path is its socket`, { status: 426 });
       }
+      // WHICH DOOR THIS SOCKET CAME THROUGH, READ BEFORE THE UPGRADE AND BEFORE ANY AWAIT: an upgraded request
+      // carries no headers afterwards (`relayed`).
+      const throughRelay = viaRelay(req, relay.tunnelMark);
       // Opened BEFORE the upgrade, because a failure here should be an HTTP error a browser can show,
       // not a socket that closes with no explanation.
       try {
@@ -2866,6 +2897,7 @@ export function serveRegistry(
         // is closed.
         sent.delete(socket);
         clients.delete(socket);
+        relayed.delete(socket);
         clientSent.delete(socket);
         // AND ITS CAPABILITY, which belongs to this socket the way all three do: a WebSocket is never reused,
         // so a set holding a closed one would only ever grow.
@@ -2887,6 +2919,7 @@ export function serveRegistry(
           // the first thing a watching page hears is a CHANGE and never an echo of what it has just read.
           if (msg.type === "watch") {
             clients.add(socket);
+            if (throughRelay) relayed.add(socket);
             clientSent.set(socket, clientProjection(id));
             // AND IT MAY SAY, IN THAT SAME FRAME, THAT IT CAN INFLATE ONE (2026-10-24, card `f41b`).
             // A FIELD ON A FRAME THAT ALREADY EXISTED rather than a new message type, for the reason `hold` is a

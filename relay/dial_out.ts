@@ -38,9 +38,7 @@ import {
   type ConnectionState,
   decodePeerControl,
   DEVICE_REPLACED_CLOSE,
-  encodeNotifyFrame,
   HEARTBEAT_MS,
-  type NotifyAsk,
   Reconnect,
   RelayProtocolError,
   tagMessage,
@@ -538,23 +536,21 @@ export class DialOut implements RelaySocketEvents {
   }
 
   /**
-   * REPORT A DECIDED TRANSITION TO THE RELAY (cards t20261026-050930-1717 and t20261101-035251-6387): ONE FRAME,
-   * and the whole of this machine's half of a notification.
+   * SAY ONE SESSION'S STATE UP THE LINK (cards t20261026-050930-1717, t20261101-035251-6387 and
+   * t20261104-060017-0253): ONE FRAME, and the whole of what this machine says about a session's state.
    *
-   * THE ARGUMENT IS THE INTENT AND THE WHOLE OF IT - a session id, one of three state words and the session's name,
-   * which is what `encodeNotifyFrame` puts on the wire and nothing else. THE SENTENCE IS NOT SENT: the account owns
-   * the table of words a banner prints, and the DEVICE is the socket the frame arrives on rather than a field, so
-   * neither is this end's to send. Nothing here decides whether a notification is DUE - `loomd/notify.ts` does -
-   * and nothing here decides whether it is WANTED, which is the relay's gate on its own sockets
-   * (`loom-hq/apps/loom-relay/notify_gate.ts`).
+   * THE ARGUMENT IS THE FRAME, ALREADY WRITTEN (`relay/protocol.ts` `encodeStateFrame`), because the same bytes
+   * are handed to this machine's own pages and to this socket: a string rather than a structure is what makes
+   * "one fact said once" checkable instead of a convention. Nothing here decides whether anybody should be
+   * TOLD - that is the relay's gate on its own sockets (`loom-hq/apps/loom-relay/notify_gate.ts`) - and
+   * nothing here decides what the state IS, which `loomd/state.ts` answered before this call.
    *
    * `false` WHEN THERE IS NO LINK, which is a fact the caller logs rather than retries: the person who was not
-   * told about a turn that finished a second ago is a person looking at the page they were already
-   * looking at.
+   * told about a turn that finished a second ago is a person looking at the page they were already looking at.
    */
-  notify(ask: NotifyAsk): boolean {
+  sayState(frame: string): boolean {
     if (this.conn === null) return false;
-    this.sendText(encodeNotifyFrame(ask));
+    this.sendText(frame);
     return true;
   }
 

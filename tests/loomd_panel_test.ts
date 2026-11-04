@@ -264,7 +264,9 @@ const ROWS = [
     at: Date.parse("2026-10-01T10:00:00Z"),
     turns: 12,
     open: true,
-    status: "parked",
+    // THE ROW CARRIES THE STATE WORD, not a status (card t20261104-060017-0253): four words, and the snapshot a
+    // page reads is where a reader with no socket gets it.
+    state: "parked",
   },
   {
     id: "notes",
@@ -275,7 +277,7 @@ const ROWS = [
     at: 0,
     turns: 0,
     open: false,
-    status: "closed",
+    state: "closed",
   },
 ];
 
@@ -303,7 +305,7 @@ Deno.test("panel: a line between the running and the closed workspaces, and only
     ...ROWS[0],
     id,
     open: running,
-    status: running ? "idle" : "closed",
+    state: running ? "idle" : "closed",
     running,
   });
   // What the list holds, in order: a row by its link, the divider as a bar.
@@ -379,7 +381,10 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   // The dot carries the status as a CLASS, which is what the stylesheet colours — including `closed`,
   // whose dot is hollow because the absence of a process is not a fourth kind of alive.
   const dotClass = (row: typeof api) => link(row).children[0].children[0].children[0].className;
-  assertEquals(dotClass(api), "dot parked");
+  // THE PARKED DOT IS `stalled`, which is the amber this stylesheet already had for a turn that failed
+  // (`web_panel_css.ts`): the state word says WHICH (`parked · waiting for 4m`), the class says how it is
+  // coloured, and one word for both is how they come to disagree (card t20261104-060017-0253).
+  assertEquals(dotClass(api), "dot stalled");
   assertEquals(dotClass(notes), "dot closed");
 
   // Redrawing REPLACES: a redraw moves every row, and appending would grow the panel forever.
@@ -3273,7 +3278,7 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
     title: "session " + i,
     open: i < 10,
     running: i < 10,
-    status: i < 10 ? "idle" : "closed",
+    state: i < 10 ? "idle" : "closed",
     rev: 100 + i,
   }));
   drawPanel(rows, null);
@@ -3282,7 +3287,7 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
   assertEquals(before.length, 21, "twenty rows and the divider between the two groups");
 
   // ONE ROW MOVES ITS STATUS — the common case: still running, so it keeps its place.
-  panelApplyFrame([{ ...rows[3], status: "running", rev: 200 }], []);
+  panelApplyFrame([{ ...rows[3], state: "busy", rev: 200 }], []);
   const after = list.children.slice();
   assertEquals(after.length, 21, "the same list, with one row drawn again");
   for (let i = 0; i < before.length; i++) {
@@ -3328,4 +3333,61 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
 });
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+
+/**
+ * THE READER A STATUS CHANGE IS FOR, WITHOUT A CONTENT FRAME IN SIGHT (card t20261104-060017-0253).
+ *
+ * This is the test the card asks for by name: the machine no longer puts a status word in a row, so a change of
+ * state reaches the list through ONE frame — `{"peer":"state",session,state,since}` — and a page that forgot to
+ * read it would draw a dot that never moves. Nothing here sends a row: the frame is the whole of the input.
+ *
+ * MUTANTS, each confirmed to fail: `panelApplyState` not merging into the map (the dot stays `idle`); the map read
+ * only when a row arrives (same); the age drawn from `Date.now()` at read time rather than from `since` (the "3m"
+ * assertion goes); and `!open` dropped from `panelStatus` (a closed row wears the live state).
+ */
+Deno.test("panel: one state frame moves the dot and the word, with no row in it", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel, panelApplyState, panelStateOf };",
+  );
+  const { drawPanel, panelApplyState, panelStateOf } = run(document, 1280, AT);
+  const row = { ...ROWS[0], id: "s1", open: true, running: true, state: "idle" };
+  drawPanel([row], "s1");
+  const list = byId.get("wslist")!;
+  // row → link → top → name → the dot (`panelRow`), the same path the row test above reads.
+  const dot = () => list.children[0].children[0].children[0].children[0].children[0].className;
+  const text = () => list.children[0].text();
+  assertEquals(dot(), "dot idle", "the snapshot's word, drawn");
+  assertEquals(
+    panelStateOf("s1"),
+    { state: "idle", since: 0 },
+    "a row's snapshot carries no instant",
+  );
+
+  // THE FRAME, AND NOTHING ELSE: three minutes parked, so the age is drawn from `since` and not from a redraw.
+  panelApplyState({ peer: "state", session: "s1", state: "parked", since: Date.now() - 180_000 });
+  assertEquals(dot(), "dot stalled", "the amber a failed turn already wore");
+  assertStringIncludes(text(), "parked", "and the word, not only the colour");
+  assertStringIncludes(text(), "waiting for 3", "the age comes from the frame's `since`");
+  assertEquals(panelStateOf("s1")?.since > 0, true, "and the map kept the instant");
+
+  // AN OLDER ACCOUNT LOSES, whichever door it came through: a frame is sent once per transition but two paths
+  // deliver it, so a duplicate must draw once and a reordered one must draw nothing.
+  panelApplyState({ peer: "state", session: "s1", state: "idle", since: Date.now() - 600_000 });
+  assertEquals(dot(), "dot stalled", "an older `since` is not a newer state");
+
+  // AND A ROW THAT BECOMES LIVE AFTERWARDS WEARS WHAT IT LEARNED: a row arriving with no state of its own does
+  // not blank the dot, which is what a page that read the map only at draw time would do.
+  drawPanel([{ ...row, turns: 3 }], "s1");
+  assertEquals(dot(), "dot stalled", "a redraw does not lose a state the socket told it");
+
+  // A CLOSED ROW IS `closed` WHATEVER THE MAP SAYS: no worker, no state to be in.
+  drawPanel([{ ...row, open: false, running: false }], "s1");
+  assertEquals(dot(), "dot closed");
+  assertStringIncludes(text(), "closed");
+});
 removeScratchAtEnd();

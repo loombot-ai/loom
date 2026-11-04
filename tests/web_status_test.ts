@@ -141,7 +141,11 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
   });
   // NO PERCENT since 2026-10-10 (Xiaohu: the pair carries it) - the CLI dropped its own in the same
   // change, so the pair still has to agree, which is what this test is for.
-  assertEquals([status.textContent, ctxEl.textContent], ["thinking", "ctx 222k/500k"]);
+  // THE WORD IS THE SESSION'S STATE NOW (card t20261104-060017-0253): a turn in flight is `busy`, and this row
+  // spells that one word. It used to be the ROOT's word, which could say "thinking" while the agent card said
+  // "running" about the same root - the divergence this row was rewritten on 2026-10-05 to stop. The narrower
+  // word still exists, in `msg.agents`, which is where the card draws it.
+  assertEquals([status.textContent, ctxEl.textContent], ["running", "ctx 222k/500k"]);
 
   // THE PAIR THIS EXISTS FOR: a turn in flight that is RUNNING A COMMAND. `busy` is true and the root's own
   // word is `running` -- the model is not the only thing outstanding (loom/worker/worker.ts) -- so the row
@@ -169,7 +173,10 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
     context: 48153,
     contextLimit: 500000,
   });
-  assertEquals([status.textContent, ctxEl.textContent], ["waiting", "ctx 48.2k/500k"]);
+  // AND A ROOT THAT IS `waiting` IS NOT ONE OF THE THREE WORDS: nothing is in flight, so the session is `idle` and
+  // this row - which says what is HAPPENING - says nothing. The word a person needs ("waiting for you") is the one
+  // the ask itself is drawn with in the transcript, and the root's own status is on the agent card.
+  assertEquals([status.textContent, ctxEl.textContent], ["", "ctx 48.2k/500k"]);
 
   // AT REST the word goes and the number stays: `idle` is the one word this row drops, because idling is
   // not news -- the panel's dot and the agent card are where a resting agent is read. Same zero-dropping.

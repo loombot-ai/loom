@@ -490,8 +490,8 @@ Deno.test("panel order: a turn never reorders the panel, and neither does openin
     // reply frame, so this is WAITED for rather than asserted on the spot, where it would be a race.
     await until(
       "the agent to go back to idle",
-      () => rowOf(bottom.id).status === "idle",
-      () => "status is " + rowOf(bottom.id).status,
+      () => rowOf(bottom.id).state === "idle",
+      () => "state is " + rowOf(bottom.id).state,
     );
     assert(rowOf(bottom.id).turns > 0, "the turn really happened in the workspace at the bottom");
     assertEquals(
@@ -648,9 +648,9 @@ Deno.test("page route: a prefetch or prerender starts nothing, a navigation star
     const other = await f.open("no-metadata");
     const state = (id: string) => {
       const r = f.reg.list().find((x) => x.id === id)!;
-      return { running: r.running, open: r.open, status: r.status };
+      return { running: r.running, open: r.open, state: r.state };
     };
-    const CLOSED = { running: false, open: false, status: "closed" };
+    const CLOSED = { running: false, open: false, state: "closed" };
     const load = async (id: string, headers: Record<string, string>) => {
       const r = await authedFetch("http://" + base + "/a/" + encodeURIComponent(id), SCOPE, {
         headers,

@@ -1,0 +1,154 @@
+/**
+ * WHAT STATE A SESSION IS IN, AND WHEN IT LAST CHANGED - the machine's half of the one frame that says it
+ * (card t20261104-060017-0253, replacing the notification decision that used to live here).
+ *
+ * IT USED TO DECIDE WHETHER TO INTERRUPT SOMEBODY, ON A ONE-SECOND GRACE, and both of those are gone with the
+ * notify intent frame they existed for:
+ *
+ *   THE GRACE IS DELETED, and this is the argument rather than a preference. It existed because the machine
+ *   had to guess whether a state would HOLD before it said it had arrived: `finished` was "a turn ended", a
+ *   follow-up could interrupt it inside the window, and a banner for a state that healed a quarter second
+ *   later was the noise that gets notifications switched off. A state FRAME needs no such guess - it says
+ *   "this session is now X, since T", and a state that heals a moment later produces a second frame that
+ *   says so. The debounce belonged to the ANNOUNCEMENT, and the announcement is now a fact about the present.
+ *
+ *   THE DECISION MOVED TO THE RELAY, and it is not a new opinion: whether a person should be interrupted for
+ *   a state is a question about SOCKETS - is somebody looking at this conversation - and no party but the
+ *   relay holds one (`loom-hq/apps/loom-relay/notify_gate.ts`, which now also reads the state word: `busy` is
+ *   a state nobody can act on and it never becomes a banner). This file states; the relay decides.
+ *
+ * WHAT IS LEFT IS ONE FUNCTION AND ONE TRACKER, and the tracker exists because a FRAME IS A TRANSITION:
+ * `SessionStates` remembers the last state it reported per session and answers only when that changed, so a
+ * tick that finds nothing new sends nothing and the twenty sessions nobody is touching cost one comparison
+ * each. The FIRST observation of a session is a baseline and not a transition - a process that starts while
+ * ten sessions are parked says nothing about ten sessions, exactly as it should.
+ *
+ * THE THREE WORDS ARE `relay/protocol.ts` `SESSION_STATES`, in its order, and `tests/relay_protocol_test.ts`
+ * holds the two lists together. `closed` is NOT one of them: a session with no worker has no state at all
+ * (`registry.stalled`'s argument, read the other way), and the panel draws that row as `closed` from `open`,
+ * which is what it is - a fact about the row rather than about an agent.
+ */
+import type { WorkerStatus } from "../loom/worker/types.ts";
+
+/**
+ * THE THREE STATES A SESSION CAN BE IN, and the wire's vocabulary: `idle` (a turn ended and nothing is in
+ * flight - somebody can give the next instruction), `parked` (the last turn failed and will not retry itself)
+ * and `busy` (a turn is in flight).
+ */
+export const SESSION_STATES = ["idle", "parked", "busy"] as const;
+
+/** One of the three. Which of them WAKES SOMEBODY is not this file's question any more, and is not a subset. */
+export type SessionState = (typeof SESSION_STATES)[number];
+
+/**
+ * THE ONE SENTENCE PER STATE, in Xiaohu's words on the card. The body is `<session> - <sentence>`, and it is
+ * the ACCOUNT that prints it (`apps/loom-account/src/deliver.ts` holds the copy it renders): a `busy` sentence
+ * exists so the vocabulary is whole, not because a phone is ever woken by one.
+ */
+export const SENTENCES: Record<SessionState, string> = {
+  idle: "a turn finished",
+  parked: "the turn failed and needs you",
+  busy: "a turn started",
+};
+
+/**
+ * WHAT THE TICK SAW ABOUT ONE SESSION, at one instant. Every field is a fact the machine already keeps -
+ * `status` and `busy` are the worker's own, `stalled` is `Registry.stalled`. Nothing here is derived twice:
+ * the caller reads, this file answers with a word.
+ */
+export interface Observation {
+  /** The root worker's own status word, or `closed` for a session that is not loaded. */
+  status: WorkerStatus | "closed";
+  /** A turn is in flight (`running` or `thinking` - the lossy projection the frame carries). */
+  busy: boolean;
+  /** The last turn failed and will not retry itself (`Registry.stalled`). */
+  stalled: boolean;
+}
+
+/**
+ * WHICH OF THE THREE STATES THIS OBSERVATION IS IN, or `undefined` for a session that has no worker to have
+ * one.
+ *
+ * THE BUSY GATE COMES FIRST AND IS NOT A DETAIL: `stalled` stays true while the turn that RESUMES a failed
+ * conversation runs - the notice it reads is still the newest thing in the notices file - so without this
+ * line a session would be reported parked in the middle of the very turn that is already handling it.
+ *
+ * A STALLED CONVERSATION IS NOT `idle` even when its status word reads `idle`: the failure is the truth the
+ * person needs, and `parked` is what says so.
+ */
+export function stateOf(o: Observation): SessionState | undefined {
+  if (o.status === "closed") return undefined;
+  if (o.busy) return "busy";
+  if (o.stalled) return "parked";
+  return "idle";
+}
+
+/** ONE TRANSITION, as the wire takes it: the session, the state that just began, and when. */
+export interface Transition {
+  readonly session: string;
+  readonly state: SessionState;
+  /** The instant this state began, ms since epoch - `since` in the frame, and the panel's own clock. */
+  readonly since: number;
+}
+
+/**
+ * THE LAST STATE REPORTED PER SESSION, stepped once per tick by the caller.
+ *
+ * A FRAME IS A TRANSITION AND NOT A STATE: `step` answers `null` for the tick after the first one that saw the
+ * same word, which is the whole of the "no repeated frames for the passage of time" rule. There is no timer,
+ * no window and nothing stored anywhere but this map: an episode is not a thing any more, because the frame
+ * that opened it was the announcement and the frame that closes it is the next one.
+ */
+export class SessionStates {
+  /** session id -> the state last reported for it, and when it began. A session with no worker is absent. */
+  readonly #last = new Map<string, Transition>();
+
+  /**
+   * STEP ONE SESSION and answer the transition, or `null` when there is none.
+   *
+   * `now` IS THE CALLER'S CLOCK (this module still holds none): it becomes `since` exactly when the state
+   * changed, so the number the panel reads is the tick that saw the change and not the tick that read it. A
+   * BASELINE gets its `since` too, because the row's snapshot states one and the passage of time is the
+   * panel's to draw.
+   */
+  step(id: string, o: Observation, now: number): Transition | null {
+    const state = stateOf(o);
+    if (state === undefined) {
+      // NO WORKER, NO STATE: the session is out of the vocabulary while it is closed, and the row says
+      // `closed` by itself. Forgetting it is what makes the next opening a baseline rather than a frame that
+      // announces a state the panel could have read from the row it is drawing.
+      this.#last.delete(id);
+      return null;
+    }
+    const was = this.#last.get(id);
+    if (was !== undefined && was.state === state) return null;
+    const at: Transition = { session: id, state, since: now };
+    this.#last.set(id, at);
+    // THE FIRST STATE OF A SESSION IS A BASELINE: a process that comes up beside ten idle sessions announces
+    // none of them, and the row's snapshot is where a reader gets those ten. Every change AFTER it is a frame.
+    return was === undefined ? null : at;
+  }
+
+  /** Every session this tracker is holding a state for, so the caller can drop the ones that are gone. */
+  get ids(): Iterable<string> {
+    return this.#last.keys();
+  }
+
+  /**
+   * THE STATE ONE SESSION IS IN, for the row's snapshot (`registry.list`) - or `undefined` for a session
+   * this tracker has never observed, which is a row drawn without a dot until the next tick.
+   *
+   * A SNAPSHOT AND NOT A SECOND ANNOUNCEMENT: this is the answer a page gets when it READS, and it is the same
+   * function (`stateOf`) that produced every frame. What it can never do is cause a frame - `Registry` keeps
+   * it out of the row's `rev` for exactly that reason.
+   */
+  snapshot(id: string): { readonly state: SessionState; readonly since: number } | undefined {
+    const at = this.#last.get(id);
+    return at === undefined ? undefined : { state: at.state, since: at.since };
+  }
+
+  /** Drop a session that no longer exists - an id is never reused, so an entry kept is an entry kept forever. */
+  forget(id: string): void {
+    this.#last.delete(id);
+  }
+}

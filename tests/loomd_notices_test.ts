@@ -470,8 +470,10 @@ Deno.test("notices: the status says PARKED with the reason, where it used to say
     assertStringIncludes(stalled.text, "5 documents in a request");
     assert(stalled.at > 0, "with when it happened");
     const row = () => f.reg.list().find((r) => r.id === ws.id)!;
-    assertEquals(row().status, "idle", "the panel keeps ONE status vocabulary");
-    assertEquals(row().stalled, true, "and says the row needs attention");
+    // ONE VOCABULARY, AND THE ROW SAYS THE STATE A PERSON ACTS ON: `parked` (`loomd/state.ts`), which is the
+    // same word the state control frame carries — the reason the row no longer needs a `stalled` flag beside a
+    // status that reads `idle` (card t20261104-060017-0253).
+    assertEquals(row().state, "parked", "the panel says the row needs attention");
 
     // IT HEALS. The provider answers the retry, the transcript moves past the anchor, and the page stops
     // claiming a stall — while the notice itself stays in the log, where the record belongs.
@@ -482,7 +484,7 @@ Deno.test("notices: the status says PARKED with the reason, where it used to say
       () => JSON.stringify(f.reg.items(ws.id)),
     );
     assertEquals(f.reg.stalled(ws.id), undefined, "the stall is over");
-    assertEquals(row().stalled, undefined);
+    assertEquals(row().state, "idle", "and the row says so, in the same four words");
     assertEquals(harnessNotices(f.reg.items(ws.id)).length, 1, "the notice is still in the log");
   } finally {
     await f.cleanup();
@@ -517,7 +519,15 @@ Deno.test("notices: the frame the page is pushed carries the notice and the reas
     );
     const frame = frames.find((fr) => fr.stalled);
     assertStringIncludes(frame.stalled.text, "5 documents in a request");
-    assertEquals(frame.busy, false, "not busy — which is exactly why `busy` could not say this");
+    // AND THE FRAME CARRIES NO STATE WORD AT ALL ANY MORE (card t20261104-060017-0253): `busy` and `status` left
+    // it for the control frame, which is why a turn that only moved a state stopped re-sending a transcript. What
+    // is left of the stall here is the CONTENT of it - the notice and its words - and the state is a frame of its
+    // own, asserted beside this one.
+    assertEquals("busy" in frame, false, "the content frame carries no state any more");
+    assertEquals("status" in frame, false, "not the root's word either");
+    // AND NO STATE FRAME, because this socket opened AFTER the stall: the first observation of a state is a
+    // BASELINE and not a transition (`loomd/state.ts`), so a page that arrives late reads the row's snapshot
+    // instead - `GET /apis/sessions` carries the same word, from the same function.
     assertStringIncludes(JSON.stringify(frame.items), "provider error");
     assert(
       frame.items.some((i: WebItem) => i.kind === "notice" && i.harness),
@@ -639,7 +649,7 @@ Deno.test("notices: a notice from BEFORE A COMPACTION is neither the current sta
       undefined,
       "a two-day-old notice is not why a working root is idle",
     );
-    assertEquals(f.reg.list().find((r) => r.id === ws.id)!.stalled, undefined, "nor on the panel");
+    assertEquals(f.reg.list().find((r) => r.id === ws.id)!.state, "idle", "nor on the panel");
     // PLACED BY TIME: older than every message, so above them — not at the bottom as the newest thing.
     const items = f.reg.items(ws.id);
     assertEquals(items.map((i) => i.kind), ["notice", "you", "agent"], JSON.stringify(items));
