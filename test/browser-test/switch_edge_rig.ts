@@ -247,7 +247,7 @@ const line = (i: number) =>
   "message " + i +
   ": a line of the transcript that is long enough to wrap onto a second row in a phone column," +
   " which is what makes the height of one of these items the awkward number it is.";
-const items = (n: number, text?: string) => {
+const items = (n: number, text?: string): Record<string, unknown>[] => {
   const out = [];
   for (let i = 0; i < n; i++) {
     out.push({ kind: "you", blocks: [{ kind: "text", text: text ?? line(i) }] });
