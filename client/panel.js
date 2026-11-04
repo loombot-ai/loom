@@ -1974,7 +1974,7 @@ export function drawPanel(rows, currentId) {
 /**
  * ONE ROW REBUILT AND NOTHING ELSE ON THE PANEL — what a change of WORD costs (`panelReconcile`).
  */
-function panelRedrawRow(id) {
+export function panelRedrawRow(id) {
   var changed = {};
   changed[id] = true;
   panelShow(panelRowsSeen, panelCurrentSeen, changed);
