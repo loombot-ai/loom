@@ -1,0 +1,113 @@
+{
+  "phase": "mutant-clock",
+  "tree": "/Users/xxie/Workspace/loom/.loom/worktrees/idle-panel-frames",
+  "page": "/a/20261104T193648",
+  "idleMs": 180061,
+  "perHour": 299.9,
+  "perHourByPath": {
+    "/apis/sessions": 299.9
+  },
+  "idle": {
+    "ms": 180061,
+    "asks": 15,
+    "byPath": {
+      "/apis/sessions": 15
+    },
+    "byFrom": {
+      "(anonymous)@session.9f63f11775f08279.js:34": 15
+    },
+    "sent": 0,
+    "got": 0,
+    "sentKinds": {},
+    "gotKinds": {}
+  },
+  "periods": {
+    "/apis/sessions": {
+      "n": 14,
+      "min": 11497,
+      "median": 11499,
+      "max": 11568,
+      "mean": 11504
+    }
+  },
+  "staleMs": 33,
+  "phone": null,
+  "asks": [
+    {
+      "at": 11454,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 22953,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 34453,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 45954,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 57453,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 68952,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 80453,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 91952,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 103520,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 115017,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 126515,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 138016,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 149515,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 161017,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    },
+    {
+      "at": 172516,
+      "path": "/apis/sessions",
+      "from": "(anonymous)@session.9f63f11775f08279.js:34"
+    }
+  ],
+  "elapsedMs": 181839
+}

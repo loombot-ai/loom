@@ -1387,6 +1387,92 @@ Deno.test("web: the welcome is the picker's, and the session list never decides 
   );
 });
 
+/**
+ * **AN IDLE PANEL ASKS NOTHING ON ANY FRAME, AND HOLDS NO CLOCK TO ASK ON ONE** (card t20261104-065342-1355).
+ *
+ * THE CARD'S CLAIM, IN ITS OWN WORDS: "the panel reads its session list every ~11.5 s and that read is what
+ * wakes the object ~314 times an hour, per open page, whether or not anything changed". Measured against a real
+ * loomd in a real browser, an idle page asks NOTHING (see `test/browser-test/idle_panel_frames.ts`). This test
+ * is the property that keeps that true, and the two ways round it are named as mutants below.
+ *
+ * WHAT AN HOUR OF AN IDLE PAGE IS, exactly: every frame a machine sends while nothing a person did changed
+ * anything - a `state` control frame (one per transition, `loomd/routes.ts` `sendState`), a `sessions` frame
+ * carrying the rows that moved (`pushClients`), this session's `apps` strip, and the words a later deploy adds
+ * that this page has never heard of. One hour is sixty rounds; what a round costs is what an hour costs, and
+ * no assertion here reads a wall clock.
+ *
+ * `reads` is the rig's own count of `GET /apis/sessions` (`tests/fixtures/loomd_page.ts`), so "asks nothing" is
+ * counted rather than implied. `clock()` is the timer slot the page's own `setInterval` lands in, and it is
+ * null: this page installs none, because the refresh is a frame, a link and a look - never a clock.
+ *
+ * MUTANTS THIS TEST EXISTS TO FAIL:
+ *   - a read on every frame (`onFrame` answering a `sessions` frame with `refreshPanel(HERE)` instead of
+ *     applying the rows it carries) -> sixty reads, and the assertion below names them;
+ *   - a read on a clock (a page arming `setPanelTimer(setInterval(...))`, which is what the 3 s poll was before
+ *     card t20261019-213042-a6d0 deleted it) -> `clock()` is no longer null, red before a frame is delivered.
+ */
+Deno.test("web: an idle panel asks for the session list on no frame, and holds no clock to ask on one", async () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const row = (extra: Record<string, unknown> = {}) => ({
+    id: "api",
+    label: "work/api",
+    title: "work/api",
+    path: "/work/api",
+    status: "idle",
+    open: true,
+    running: true,
+    last: "",
+    turns: 1,
+    created: Date.parse("2026-10-01T09:15:00Z"),
+    at: Date.parse("2026-10-01T10:00:00Z"),
+    ...extra,
+  });
+  const page = runPage({
+    here: "api",
+    workspaces: [row()],
+    apps: [{ name: "viewer", player: true, viewers: 1, version: 1 }],
+  });
+  await settle();
+  assertEquals(page.clock(), null, "this page installs NO clock of its own");
+  const atLoad = page.reads.length;
+  assert(
+    atLoad >= 1,
+    "the load's own read happened, so what follows is a delta and not an absence: " + atLoad,
+  );
+  assertEquals(page.nodes.wslist.children.length, 1, "the read at load drew the one row");
+
+  let since = Date.parse("2026-10-01T10:00:00Z");
+  for (let round = 0; round < 60; round++) {
+    // A TRANSITION THE MACHINE ANNOUNCES, one control frame, exactly as `sendState` writes it.
+    since += 1;
+    page.deliver({
+      peer: "state",
+      session: "api",
+      state: round % 2 === 0 ? "busy" : "idle",
+      since: since,
+    });
+    // AND THE LIST MOVING: the frame carries the row, which is the whole reason the page need not ask.
+    page.deliver({ event: "sessions", rows: [row({ status: round % 2 === 0 ? "idle" : "busy" })] });
+    // THIS SESSION'S STRIP, whose answer is NOT carried: it costs a strip read and never a session-list one.
+    page.deliver({ event: "apps" });
+    // AND THE WORDS A LATER DEPLOY ADDS, which this page must ignore rather than answer with a read.
+    page.deliver({ event: "something-a-later-deploy-adds" });
+    page.deliver({ event: "provider" });
+    await settle();
+  }
+
+  assertEquals(
+    page.reads.length,
+    atLoad,
+    "no frame of an idle hour read the session list: " + page.reads.join(", "),
+  );
+  assert(
+    page.nodes.wslist.children.length >= 1,
+    "and the panel is still drawing a row, so the silence is silence and not a page that stopped working",
+  );
+  assertEquals(page.clock(), null, "and still no clock, after every frame the machine sends");
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

@@ -296,6 +296,42 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
     const last = net[net.length - 1];
     if (last) last.cookie = cookie.replace(/(loom_acct=)[^;]*/, "$1…").slice(0, 90);
   });
+  // ── THE WIRE ITSELF: EVERY FRAME THE PAGE SENT AND GOT (card t20261104-065342-1355). A page's requests to a
+  // relayed machine ride the ONE transport socket (platform.relay.js send -> client.call), so they appear here
+  // and NOT in `net` above - which is exactly why the card's cost was invisible to every reader of `net`. Each
+  // one is a frame the Durable Object has to forward, i.e. a wake, so this list IS the frame counter.
+  // A BINARY FRAME IS A CONVERSATION-SOCKET BYTE (relay/peer_ws.ts over the tunnel) and a TEXT one is the
+  // relay's own channel or a tunnel control: the kinds are what tell a read from a ping, and neither is a guess.
+  const frames: Array<{ at: number; dir: string; kind: string; len: number }> = [];
+  const frameKind = (data: string, opcode: number): string => {
+    if (opcode === 2) return "binary";
+    const text = String(data);
+    if (text === "ping" || text === "pong") return text;
+    try {
+      const m = JSON.parse(text);
+      if (m && typeof m === "object") {
+        if (m.peer) return "peer:" + String(m.peer);
+        if (m.event) return "event:" + String(m.event);
+        if (m.type) return "type:" + String(m.type);
+        if (m.reply !== undefined) return "reply";
+        if (m.shown !== undefined) return "shown-ack";
+        if (m.ok !== undefined) return "answer";
+      }
+    } catch { /* not JSON: a carried request's own bytes */ }
+    return "bytes";
+  };
+  const onFrame = (dir: string) => (p: Record<string, unknown>) => {
+    const r = (p.response ?? {}) as { opcode?: number; payloadData?: string };
+    const payload = String(r.payloadData ?? "");
+    frames.push({
+      at: Date.now(),
+      dir: dir,
+      kind: frameKind(payload, Number(r.opcode ?? 1)),
+      len: payload.length,
+    });
+  };
+  chrome.on("Network.webSocketFrameSent", onFrame("out"));
+  chrome.on("Network.webSocketFrameReceived", onFrame("in"));
 
   // ONE DOCUMENT, ONCE: every case starts from a fresh load so its credential state is a known one.
   const arm = await chrome.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD });
@@ -410,6 +446,8 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
     let freshAt: number | null = null;
     let returnedAt: number | null = null;
     let before: Read | null = null;
+    /** THE IDLE WINDOW'S WIRE READING, computed inside the case's `try` and carried out to `run.push`. */
+    let idleWindow: Record<string, unknown> | null = null;
     let atReturn: Read | null = null;
     let final: Read | null = null;
     let fired = "";
@@ -451,6 +489,8 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
       const locked = spec.freezeMs > 0 && !spec.open;
       const idleMs = spec.freezeMs;
       const idleFrom = Date.now();
+      // THE FRAME COUNTER'S ZERO: every frame before this instant belongs to the warm-up send and the load.
+      const framesFromIdle = frames.length;
       let otherTab = "";
       if (locked) {
         const made = await chrome.cdp.send("Target.createTarget", { url: "about:blank" });
@@ -488,6 +528,32 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
       } else {
         await sleep(Math.floor(idleMs * 0.2));
       }
+      const idleFrames = frames.slice(framesFromIdle);
+      const idleKinds: Record<string, number> = {};
+      for (const f of idleFrames) {
+        idleKinds[f.dir + ":" + f.kind] = (idleKinds[f.dir + ":" + f.kind] || 0) + 1;
+      }
+      idleWindow = {
+        ms: Date.now() - idleFrom,
+        out: idleFrames.filter((f) => f.dir === "out").length,
+        in: idleFrames.filter((f) => f.dir === "in").length,
+        kinds: idleKinds,
+        // THE PERIOD, read rather than inferred: the gaps between one outbound frame and the next.
+        gaps: (() => {
+          const at = idleFrames.filter((f) => f.dir === "out").map((f) => f.at);
+          const out: number[] = [];
+          for (let i = 1; i < at.length; i++) out.push(at[i] - at[i - 1]);
+          return out.sort((x, y) => x - y).slice(0, 40);
+        })(),
+        firstOut: (() => {
+          const f = idleFrames.find((x) => x.dir === "out");
+          return f === undefined ? null : f.at - idleFrom;
+        })(),
+      };
+      notes.push(
+        "THE WIRE during the idle: " + idleWindow.out + " out, " + idleWindow.in + " in, kinds " +
+          JSON.stringify(idleKinds) + "; gaps (ms, sorted) " + JSON.stringify(idleWindow.gaps),
+      );
       const mutatedAt = Date.now();
       notes.push("the list changed at " + iso(mutatedAt) + ": " + await mutateList(marker));
       await sleep(Math.max(0, idleMs - (Date.now() - idleFrom)));
@@ -678,6 +744,7 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
       restartAtMs: spec.restartAtMs,
       fired,
       marker,
+      idleWindow,
       restartLine,
       forcedDial: forcedDialRecord,
       instants: {

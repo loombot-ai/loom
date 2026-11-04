@@ -1,0 +1,38 @@
+{
+  "phase": "before",
+  "tree": "/Users/xxie/Workspace/loom/.loom/worktrees/idle-panel-frames",
+  "page": "/a/20261104T192324",
+  "idleMs": 3007,
+  "perHour": 0,
+  "perHourByPath": {},
+  "idle": {
+    "ms": 3007,
+    "asks": 0,
+    "byPath": {},
+    "byFrom": {},
+    "sent": 0,
+    "got": 0,
+    "sentKinds": {},
+    "gotKinds": {}
+  },
+  "periods": {},
+  "staleMs": 123,
+  "phone": {
+    "hiddenMs": 20000,
+    "visAway": "hidden",
+    "froze": "frozen",
+    "rowsBefore": 2,
+    "rowsWhileHidden": 2,
+    "visBack": "visible",
+    "asksWhileHidden": 0,
+    "rowMs": 7,
+    "asksAtReturn": 3,
+    "asksOnReturn": [
+      "/apis/sessions",
+      "/a/20261104T192324/apps",
+      "/a/20261104T192324/ws"
+    ]
+  },
+  "asks": [],
+  "elapsedMs": 27654
+}
