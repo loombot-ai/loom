@@ -40,7 +40,7 @@ import { pruneLine, pruneRuns } from "../loom/prune_runs.ts";
 import { shownDir, writeSnapshot } from "../loom/shown.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { lastRequest, requestCount, UnconvertedConversationError } from "../loom/provenance.ts";
-import type { WorkerStatus } from "../loom/worker/types.ts";
+import { type SessionState, stateOf } from "./state.ts";
 import { type ImageSnapshots, projectRich, type WebItem, welcomeItem } from "./web_items.ts";
 import {
   appendNotices,
@@ -315,7 +315,7 @@ function typedText(m: ChatMessage): string {
 }
 
 /** One row of the side panel: a session, what it is CALLED, and what it is doing. */
-interface SessionSummary {
+export interface SessionSummary {
   id: string;
   /**
    * THE ROW'S TEXT: the session's NAME — the first request, normalized and clamped, or whatever the user
@@ -361,14 +361,6 @@ interface SessionSummary {
   turns: number;
   open: boolean;
   /**
-   * The root worker's own status for a loaded session — `idle`, `parked`, `thinking`, `running`,
-   * `waiting` — and `closed` for one that is on the panel but not loaded.
-   *
-   * The SAME `WorkerStatus` the terminal's status row reads, not a web vocabulary: two spellings of
-   * "parked" is how a panel and a `/status` come to disagree about one agent.
-   */
-  status: WorkerStatus | "closed";
-  /**
    * Which GROUP the row is drawn in: above the panel's divider when true, below it when false. See
    * `isRunning` for the rule — it is NOT `open`, because a session whose root has died is open and dead.
    */
@@ -389,12 +381,20 @@ interface SessionSummary {
    */
   chosenModel?: string;
   /**
-   * PARKED BECAUSE ITS LAST TURN FAILED — the row's dot and word say so instead of `idle`.
+   * THE STATE THIS SESSION IS IN, as one of four words: @@idle@@, @@parked@@, @@busy@@, or @@closed@@ for one
+   * with no worker (card t20261104-060017-0253).
    *
-   * Absent unless it is true, so a healthy row carries no extra field. `Registry.stalled` is the predicate
-   * and carries the argument for why this is not a sixth `WorkerStatus`.
+   * IT IS A SNAPSHOT AND IT IS NOT AN ANNOUNCEMENT. The frame is how a CHANGE is said (@@relay/protocol.ts@@
+   * @@encodeStateFrame@@, sent once per transition, with the @@since@@ that says when it began); this field is
+   * how a page that has just LOADED, or one that has no socket at all, learns the state of the rows it is about
+   * to draw. The word comes from @@state.ts@@ @@stateOf@@ — the same function behind every frame — so the two
+   * cannot spell a status differently.
+   *
+   * EXCLUDED FROM @@stamp@@'s FORM on purpose, and that line is the change: a field in the form is a field that
+   * bumps a @@rev@@, and a @@rev@@ that moves on a status flip sends the row — the content frame this change
+   * exists to stop sending.
    */
-  stalled?: true;
+  state: SessionState | "closed";
   /**
    * **THE ROW'S OWN VERSION, AND IT IS A COUNTER RATHER THAN A CLOCK** (2026-10-22, card
    * t20261022-t20261023-031657-add6).
@@ -416,7 +416,21 @@ interface SessionSummary {
 }
 
 /**
- * THE ID A NEW SESSION IS GIVEN: a COMPACT TIMESTAMP, to the second.
+ * A ROW AS A PANEL READS IT: the machine's row, and the STATE the tracker last reported for it.
+ *
+ * THE STATE IS ADDED WHERE THE ROW IS ANSWERED, not where it is built (`routes.ts` `withStates`), and that
+ * placement is the whole of the rule: `stamp` below turns a row's form into its `rev`, so a field built HERE
+ * would bump a version on a status flip and re-send a content frame - exactly the duplicate this change
+ * deletes. Added afterwards, it rides every snapshot and can never cause one.
+ *
+ * IT IS A SNAPSHOT AND NOT AN ANNOUNCEMENT. A page that reads gets the state as of that read; a page that is
+ * CONNECTED hears the control frame (`relay/protocol.ts` `encodeStateFrame`), and `since` is what the two
+ * agree on — a later snapshot can only ever be applied over an older one.
+ */
+export type SessionRow = SessionSummary;
+
+/**
+ * THE ID A NEW SESSION IS GIVEN: A COMPACT TIMESTAMP, to the second.
  *
  * It is never displayed, so its only jobs are to be unique, orderable, and a usable FOLDER NAME — and a
  * timestamp is all three by construction. It replaced the DIRECTORY's slug, and it had to: with one loomd
@@ -1160,16 +1174,35 @@ export class Registry {
       created: idTime(sess.id) ?? info?.created ?? 0,
       turns: live ? requestCount(live) : info?.turns ?? 0,
       open: Boolean(sess.agent),
-      // The root's OWN status, the same enum the terminal's status row reads. `closed` means there is
-      // no worker to have a status — so a LOADED session whose root has not appeared yet is `idle`,
-      // not `closed`: the browser caught that, a freshly opened conversation showing `closed` in the
-      // panel of the page you were talking to it through.
-      status: (sess.agent ? root?.status ?? "idle" : "closed") as WorkerStatus | "closed",
-      // PARKED BECAUSE THE LAST TURN FAILED (`stalled`). Beside the status word rather than replacing
-      // it, for the reason `stalled` gives — one status vocabulary — but the panel is the first place a
-      // person looks to see which of their agents is working, and a green `idle` dot on a conversation
-      // that has been refused six times is the lie this whole change is about.
-      ...(this.stalled(sess.id) ? { stalled: true as const } : {}),
+      // AND THE STATUS WORD IS NOT HERE ANY MORE (card t20261104-060017-0253). It left with `stalled`
+      // beside it, and both left for the same reason: a session's STATE is said ONCE now, by the control
+      // frame that states it on every transition (`relay/protocol.ts` `encodeStateFrame`, written by
+      // `routes.ts` `stateTick`), and this row is the CONTENT a panel draws. That is not a tidiness
+      // rule: the row's form is what a `rev` is bumped for (`stamp` below), so a status word living here
+      // made every turn end re-send a panel frame - the duplicate the change exists to delete. A reader
+      // that wants the state asks `routes.ts` for the row as IT sends it, which carries
+      // `state: {state, since}` from `state.ts`, or hears the frame.
+      //
+      // AND `closed` IS A STATE, the fourth one (2026-11-04): a session with no worker says so in the word the panel
+      // draws, rather than the panel inferring it from `open` - a page and a machine spelling one fact two ways is
+      // exactly the drift the word is here to stop.
+      //
+      // **A ROW ALWAYS CARRIES IT, WHICH IS THE SPLIT THE OWNER CHOSE** (card t20261104-060017-0253, 2026-11-04): the
+      // BINARY frame is full - a snapshot, authoritative for the moment it is sent, sent on attach and when content
+      // changes - and the CONTROL frame is incremental, one session's transition. So a panel that has just opened reads
+      // every state off its own rows and needs no frame it missed, and an open panel patches from the state frames. A
+      // row that always carries `state` is what makes the snapshot trivially correct: there is no field to remember to
+      // add to the snapshot alone, and no second shape for a client to have to know about.
+      // THE STATE, AS A WORD, for the reader that has no socket: a page's first paint and `GET /apis/sessions`
+      // are where a panel gets the dots it never saw a frame for. It is the SAME function that produces every
+      // state frame (`state.ts` `stateOf`), so the two cannot spell a status differently, and it is the one
+      // field `stamp` below deliberately drops: a status flip must not bump a `rev`, or the row would be a
+      // content frame announcing a state — the duplicate this change deletes.
+      state: stateOf({
+        status: sess.agent ? root?.status ?? "idle" : "closed",
+        busy: sess.agent?.busy ?? false,
+        stalled: !!this.stalled(sess.id),
+      }),
       running: this.isRunning(sess),
       // THE SESSION'S OWN MODEL, when it has one, for the row's picker (`chosenModel` above says why
       // this is the stored choice and not a resolution).
@@ -1202,7 +1235,10 @@ export class Registry {
    * comes back unaltered carries the number it already had.
    */
   private stamp(row: Omit<SessionSummary, "rev">): SessionSummary {
-    const form = JSON.stringify({ ...row, rev: 0 });
+    // THE STATE IS NOT PART OF THE FORM, and that is the whole of why a status flip never sends a row: the row's
+    // form is what a `rev` is handed out for, and a state that reached here would make every turn end a content
+    // frame again (`relay/protocol.ts` `encodeStateFrame` is where a change is announced).
+    const form = JSON.stringify({ ...row, rev: 0, state: undefined });
     const held = this.rowRevs.get(row.id);
     if (held !== undefined && held.form === form) return { ...row, rev: held.rev };
     const rev = ++this.nextRev;

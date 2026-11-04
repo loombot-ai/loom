@@ -11,7 +11,6 @@ import {
   bar,
   contentBase,
   deviceMount,
-  drawPanel,
   edited,
   escLayer,
   escTop,
@@ -27,13 +26,15 @@ import {
   menuLayer,
   onPhone,
   pagePath,
+  panelAge,
   panelApplyFrame,
+  panelApplyState,
   panelCurrent,
-  panelCurrentSeen,
   panelFirstPaint,
   panelMenuFor,
   panelOpen,
-  panelRowsSeen,
+  panelRedrawRow,
+  panelStateOf,
   readerHeight,
   readerScrollTo,
   refreshPanel,
@@ -1454,6 +1455,22 @@ function failedFrame(e) {
 
 function frameText(data) {
   const msg = JSON.parse(data);
+  // **A SESSION'S STATE, AS THE MACHINE SAYS IT** (card t20261104-060017-0253). One control frame per
+  // transition — `{"peer":"state","session":…,"state":"idle|parked|busy","since":<ms>}` — and the ONLY place a
+  // status comes from now: `loomd/routes.ts` no longer puts a word in a row or in a conversation frame, so that
+  // a status flip stops re-sending either. The panel learns it here and draws one dot; this page, when the
+  // session is the one it is showing, redraws its own status line and its Interrupt item from the same bytes.
+  //
+  // IT IS ALSO WHAT THE RELAY FORWARDS TO A PAGE IT REACHED FIRST, which is why a relayed page receives it on a
+  // socket loomd never writes to: the frame is the relay's to deliver there, and the two are the same bytes.
+  if (msg.peer === "state") {
+    panelApplyState(msg);
+    if (msg.session === HERE && lastStatusMsg !== null) drawStatusRow(lastStatusMsg);
+    return;
+  }
+  // ANY OTHER `peer` FRAME IS ANOTHER PARTY'S CONTROL (`joined`, the relay's acknowledgement of a join) and
+  // nothing on this page draws it.
+  if (msg.peer) return;
   // **THE SERVER'S NUDGES, AND THEY ARE READ BEFORE ANYTHING ELSE** (2026-10-19, card t20261019-213042-a6d0).
   // An event carries nothing but its name, so what arrives here is "something changed, look": the list it
   // names is re-read from the server WHOLE, and nothing is ever patched out of a frame. An event this page
@@ -1674,41 +1691,7 @@ function frameText(data) {
     // "idle" is the resting state and says nothing this row is for: it is the one thing never dropped from
     // the CLI's row, but this row says what is HAPPENING (a session that holds nothing still collapses it),
     // and where a resting agent is read is the panel's dot and the agent card.
-    const word = msg.stalled
-      ? "parked · " + ago(msg.stalled.at)
-      : (msg.status && msg.status !== "idle" ? msg.status : "");
-    // THE CONTEXT READING is a SESSION fact, not a connection one, which is why it has an element of its own:
-    // a word like "disconnected — retrying…" used to wipe it, because assigning textContent to the one element
-    // replaced everything on the line.
-    const ctxText = msg.context
-      ? "ctx " + tokens(msg.context) +
-        // NO PERCENT (Xiaohu, 2026-10-10: "ctx 149k/400k 37%" - the pair already carries it, and the
-        // row reads faster without it). The CLI dropped its own in the same change, so the two still
-        // agree, which is what the test pins.
-        (msg.contextLimit ? "/" + tokens(msg.contextLimit) : "")
-      : "";
-    // The COLOUR and the full text as a tooltip: the short form is what fits on one line, and the whole
-    // notice is in the log a few lines above — but a reader hovering the status row should not have to hunt.
-    const stCls = msg.stalled ? "stalled" : "";
-    if (status.className !== stCls) status.className = stCls;
-    const stTitle = msg.stalled ? noticeText(msg.stalled.text) : "";
-    if (status.title !== stTitle) status.title = stTitle;
-    if (status.textContent !== word) {
-      status.textContent = word;
-      // Showing or hiding the line changes the bar's height, so the log's reservation changes too.
-      syncBarSpace();
-    }
-    if (ctxEl.textContent !== ctxText) {
-      ctxEl.textContent = ctxText;
-      syncBarSpace();
-    }
-    // The count hides when the rest of the row is empty and only ONE agent is live: "1 agent" on its own is
-    // not worth a line, which is why the test is on the rest of the row and not on the count.
-    drawAgents(msg.agents, word || ctxText, msg.stalled, msg.model);
-    // A BOOLEAN, and the only thing msg.busy is still used for here: the panel's Interrupt item enables on
-    // it, and "is there a turn to stop" is a question a boolean answers. What the root is DOING is the
-    // status word above, not this.
-    setTurnBusy(!!msg.busy);
+    drawStatusRow(msg);
     // Only autoscroll if the reader was already at the bottom: yanking the view while someone reads
     // back is the single most annoying thing a chat UI does. AND NOT WHILE THE ON-SCREEN KEYS ARE UP:
     // this is the SECOND follower (the first is syncBarSpace), and it is the one Xiaohu saw jump when a
@@ -1716,6 +1699,68 @@ function frameText(data) {
     if (atBottom && !keysAreUp()) readerScrollTo(readerHeight());
   }
 }
+
+/**
+ * THE STATUS ROW'S WORD SLOT, DRAWN FROM THE SESSION'S STATE (card t20261104-060017-0253).
+ *
+ * IT USED TO READ `msg.status`, `msg.busy` AND `msg.stalled` OUT OF THE CONVERSATION FRAME, and that is the
+ * duplicate this change deletes: those three were the session's state, the frame's key included them, and a turn
+ * that only changed its state therefore re-sent and re-compressed a whole transcript. The word comes from
+ * `panelStateOf` now — the one map the state frames fill — and the frame is left carrying the transcript, the
+ * queue, the agents and the token counts, which is what this page DRAWS.
+ *
+ * PARKED KEEPS ITS TWO WORDS AND ITS TWO COLOURS. The row is the ONE line that stays on screen, so it says the
+ * state and HOW LONG it has held ("waiting for 4m", from the frame's `since` and this page's own clock); the
+ * REASON stays in `msg.stalled` — a notice in the transcript, drawn in full a few lines above — and its whole
+ * text stays one hover away in `title`. A raw `idle` says nothing this row is for: what a person needs from it is
+ * "nothing is happening" vs "it is running" vs "it is waiting for you".
+ *
+ * `msg` IS STILL THE FRAME'S ARGUMENT because the context reading, the agents and the failure's words are its
+ * content; ONLY the word slot changed hands. `lastStatusMsg` is kept so that a state frame — which carries no
+ * transcript at all — can redraw this one line without drawing the conversation again.
+ */
+function drawStatusRow(msg) {
+  lastStatusMsg = msg;
+  const at = panelStateOf(HERE);
+  const word = at === null
+    ? ""
+    : at.state === "parked"
+    ? "parked · waiting for " + panelAge(at.since)
+    : at.state === "busy"
+    ? "running"
+    : "";
+  // THE CONTEXT READING is a SESSION fact, not a connection one, which is why it has an element of its own:
+  // a word like "disconnected — retrying…" used to wipe it, because assigning textContent to the one element
+  // replaced everything on the line.
+  const ctxText = msg.context
+    ? "ctx " + tokens(msg.context) +
+      (msg.contextLimit ? "/" + tokens(msg.contextLimit) : "")
+    : "";
+  // The COLOUR and the full text as a tooltip: the short form is what fits on one line, and the whole notice is
+  // in the log a few lines above — but a reader hovering the status row should not have to hunt.
+  const stCls = at !== null && at.state === "parked" ? "stalled" : "";
+  if (status.className !== stCls) status.className = stCls;
+  const stTitle = msg.stalled ? noticeText(msg.stalled.text) : "";
+  if (status.title !== stTitle) status.title = stTitle;
+  if (status.textContent !== word) {
+    status.textContent = word;
+    // Showing or hiding the line changes the bar's height, so the log's reservation changes too.
+    syncBarSpace();
+  }
+  if (ctxEl.textContent !== ctxText) {
+    ctxEl.textContent = ctxText;
+    syncBarSpace();
+  }
+  // The count hides when the rest of the row is empty and only ONE agent is live: "1 agent" on its own is not
+  // worth a line, which is why the test is on the rest of the row and not on the count.
+  drawAgents(msg.agents, word || ctxText, msg.stalled, msg.model);
+  // A BOOLEAN, and the only thing the state is still used for here: the panel's Interrupt item enables on it,
+  // and "is there a turn to stop" is a question a boolean answers.
+  setTurnBusy(at !== null && at.state === "busy");
+}
+/** THE LAST CONVERSATION FRAME, so a state frame can redraw the status row alone (see `drawStatusRow`). */
+let lastStatusMsg = null;
+
 /**
  * A notice's text as the PAGE says it: without the "[loom] " marker.
  *
@@ -1739,13 +1784,6 @@ function stamp(at) {
   const opts = { month: "short", day: "numeric" };
   if (d.getFullYear() !== n.getFullYear()) opts.year = "numeric";
   return d.toLocaleDateString(undefined, opts) + " " + time;
-}
-/** "just now", "4m ago", "2h ago" — a wall-clock stamp says nothing about how stale a state is. */
-function ago(at) {
-  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (s < 45) return "just now";
-  if (s < 5400) return Math.round(s / 60) + "m ago";
-  return Math.round(s / 3600) + "h ago";
 }
 /**
  * THE AGENT COUNT beside the context reading, and the card under it. Everything here is loomd's own
@@ -3286,11 +3324,15 @@ var turnBusy = false;
 function setTurnBusy(b) {
   if (turnBusy === b) return;
   turnBusy = b;
-  // Redrawn only when this session's menu is OPEN: otherwise the item is not on screen, and the next open
-  // draws it from turnBusy anyway.
-  if (panelMenuFor !== null && panelMenuFor === panelCurrentSeen) {
-    drawPanel(panelRowsSeen, panelCurrentSeen);
-  }
+  // **THE ITEMS ARE REBUILT, NOT THE FRAME AROUND THEM.** `drawPanel` RECONCILES: a row whose text did not change is
+  // REUSED (`panelShow`/`panelScreens`), so a busy flip that changes nothing on the row leaves the open menu's items
+  // exactly as they were built - a grey Interrupt in the middle of a turn, which is the bug this card's own test caught
+  // (2026-11-04). `panelRedrawRow` forces that ONE row to be built again, which builds its menu again, which reads
+  // `turnBusy` again.
+  //
+  // IT IS THE ROW WHOSE MENU IS OPEN: `panelMenuFor` is the only row that has one on screen, and this is the only
+  // trigger that knows the turn just became busy (or stopped being).
+  if (panelMenuFor !== null) panelRedrawRow(panelMenuFor);
 }
 setPanelTurn({
   busy: function () {

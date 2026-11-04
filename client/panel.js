@@ -1218,7 +1218,7 @@ function panelRow(w, here) {
   // amber is shared with 'waiting' without either being ambiguous (loomd/registry.ts stalled()).
   // AND `opening` WHILE IT IS BEING STARTED, dot and word together: a hollow `closed` dot beside the word
   // 'opening' would be the same contradiction in a smaller size.
-  dot.className = "dot " + (word || (w.stalled ? "stalled" : w.status));
+  dot.className = "dot " + (word || panelStatus(w).dot);
   name.appendChild(dot);
   // THE NAME IS THE ROW'S TEXT, and it is a NAME: not unique, never a key, and not the id (which is never
   // displayed at all). A directory or a request would be a string that changes under the reader, and this line
@@ -1236,7 +1236,7 @@ function panelRow(w, here) {
   // The STATUS WORD, and what it does not say on its own: an agent whose last turn was refused is 'idle'
   // by the enum and parked by any reading a person cares about (Xiaohu, 2026-09-25 — six refused turns
   // under a green idle dot). The row has no space for the reason; the page it links to has it twice.
-  st.textContent = word || (w.stalled ? w.status + " · last turn failed" : w.status);
+  st.textContent = word || panelStatus(w).word;
   top.appendChild(name);
   top.appendChild(st);
   a.appendChild(top);
@@ -1502,11 +1502,10 @@ function drawPanelWhere(rows, currentId) {
   // THE SAME WORD THE ROW WEARS, `opening` included: on a phone this line IS the row you pressed, and a
   // second spelling of one status here is how the two come to disagree.
   var word = here ? panelWord(here) : null;
-  dot.className = "dot " +
-    (word || (here ? (here.stalled ? "stalled" : here.status) : "closed"));
+  dot.className = "dot " + (word || (here ? panelStatus(here).dot : "closed"));
   name.title = here
     ? here.title + " · " + here.where + " · " +
-      (word || (here.stalled ? "last turn failed" : here.status))
+      (word || panelStatus(here).tip)
     : "";
   if (line) line.title = name.title;
 }
@@ -1534,6 +1533,34 @@ function panelRefocus(node, key) {
   return false;
 }
 /**
+ * WHAT A ROW SAYS ABOUT ITS STATE, when the machine sent one (`registry.ts` `SessionRow`).
+ *
+ * A READ IS A SNAPSHOT AND A FRAME IS AN ANNOUNCEMENT, so both are accepted and `since` decides which is newer
+ * there is no "a read always wins" rule, because a read that was in flight when a frame landed is the older
+ * account of the same instant.
+ */
+function panelLearnState(row) {
+  if (!row) return;
+  var word = panelRowState(row);
+  if (typeof word !== "string") return;
+  // **THE SNAPSHOT IS AUTHORITATIVE FOR THE MOMENT IT IS SENT, AND THE FRAME IS THE INCREMENTAL PATCH** (2026-11-04, the
+  // owner's decision on card t20261104-060017-0253). A full row carries its session's `state`, so a panel that has just
+  // opened - or one that re-read the list after a content change - learns every session's state without needing a frame
+  // it never saw. That was the hole this closes: open the page AFTER a turn failed and the old page drew `idle`, because
+  // the only carrier of a state was a frame that had already gone by.
+  //
+  // ROWS AND FRAMES ARRIVE ON ONE SOCKET, IN ORDER, so "the later account wins" needs no clock: a row the machine sent
+  // after a transition carries what the transition produced, and a row sent before it is superseded by the frame that
+  // follows. What a row CANNOT do is take the INSTANT away from an account of the same state - `since` lives only in a
+  // frame - so an agreeing row keeps the age the frame gave it.
+  var had = panelStates[row.id];
+  if (had && had.state === word && had.since > 0) return;
+  panelStates[row.id] = {
+    state: word,
+    since: had && had.state === word ? had.since : 0,
+  };
+}
+/**
  * WHICH ACCOUNT OF A ROW THE PANEL HOLDS — the one place the `rev` rule is decided, and the reason the
  * snapshot and the frame cannot drift apart (2026-10-22, card t20261022-t20261023-031657-add6).
  *
@@ -1554,10 +1581,16 @@ function applyRow(held, row) {
   for (var i = 0; i < held.length; i++) {
     if (held[i].id !== row.id) continue;
     if (row.rev !== undefined && held[i].rev !== undefined && !(row.rev > held[i].rev)) {
+      // A ROW THE PANEL ALREADY HOLDS TEACHES IT NOTHING, and this line is what makes "the snapshot is
+      // authoritative" safe: every redraw hands `drawPanel` the rows it is HOLDING, so learning from them would put a
+      // stale `state` back over a state frame that has since moved the dot (`setTurnBusy` redraws the menu on exactly
+      // that path). Only a row the machine has newly sent - a read, a frame, a fresh snapshot - is learned from.
       return held[i];
     }
+    panelLearnState(row);
     return row;
   }
+  panelLearnState(row);
   return row;
 }
 /**
@@ -1598,6 +1631,136 @@ function panelScreens(list) {
   }
   return { rows: rows, gap: gap, none: none };
 }
+/**
+ * THE STATE OF EVERY SESSION THIS PAGE HAS BEEN TOLD ABOUT, keyed by id: `{ state, since }`, and it is the ONE
+ * place a dot reads (card t20261104-060017-0253).
+ *
+ * THE MACHINE NO LONGER PUTS A STATUS WORD IN A ROW. A session's state is said once, by the control frame that
+ * states it on every transition (`relay/protocol.ts` `encodeStateFrame`), and the two places this page can
+ * hear it are both cheap: a frame on the socket it already holds, and `state` on a row it READ (the first paint,
+ * the picker's snapshot) — which is a snapshot of the same fact, not a second announcement.
+ *
+ * THE MAP IS FILLED FROM BOTH AND ORDERED BY `since`, which is what makes the two safe to receive in either
+ * order: a read that was in flight when a frame landed carries an older `since` and loses, and a frame that
+ * arrives before the read that describes it wins. `since` is why the number is on the wire at all: it is the
+ * only thing that says which account of one state is newer, and the age below is drawn from it on this page's
+ * own clock — the passage of time is not a change and must not cost a frame.
+ */
+var panelStates = {};
+/**
+ * HOW LONG A STATE HAS HELD, in the shortest words that fit a row: `just now`, `4m`, `2h`. Read from the
+ * frame's `since` against this page's clock, and NOTHING is sent to find out.
+ */
+export function panelAge(since) {
+  var s = Math.max(0, Math.round((Date.now() - since) / 1000));
+  if (s < 45) return "just now";
+  if (s < 3600) return Math.round(s / 60) + "m";
+  return Math.round(s / 3600) + "h";
+}
+/**
+ * THE DOT CLASS AND THE WORD FOR ONE ROW, from that map.
+ *
+ * THREE WORDS AND `closed`: `idle` (a turn ended, nothing in flight), `busy` (a turn is running) and
+ * `parked` (the last turn failed and will not retry itself). A session with NO worker has no state to be in, so
+ * its row says `closed` from `open` — a fact about the row rather than about an agent, and the one word that
+ * tells a person a press will start something.
+ *
+ * A STATE THIS PAGE HAS NOT HEARD ABOUT YET falls back to `running`/`closed` from the row's own group rather
+ * than to `idle`: the row is drawn from the first paint on, and a green `idle` dot on a parked conversation is
+ * the lie the whole status line exists to avoid.
+ */
+/**
+ * THE STATE WORD A ROW IS ABOUT, from the row's own fields: `state` when the machine sends it (it does since card
+ * t20261104-060017-0253), and otherwise the fields a machine that predates the word fills in - `stalled`, `status`,
+ * `running`. ONE function, because a row arrives through three doors (the snapshot, a frame that carries rows, and the
+ * answer to a press) and all three must spell the same word; `panelStatus` and `panelLearnState` both read it here.
+ */
+function panelRowState(w) {
+  if (typeof w.state === "string") return w.state;
+  if (w.stalled !== undefined && w.stalled !== false && w.stalled !== null) return "parked";
+  if (w.status === "closed") return "closed";
+  if (w.status === "running" || w.status === "thinking" || w.status === "busy") return "busy";
+  if (w.status === "idle" || w.status === "waiting") return "idle";
+  return w.running === true ? "busy" : "closed";
+}
+function panelStatus(w) {
+  // A FRAME'S ACCOUNT COMES FIRST, because it carries `since` and a row does not; the row's own word is what is left
+  // when no frame has said anything about this session yet.
+  var at = panelStates[w.id];
+  if (at && at.state === "parked") {
+    return {
+      dot: "stalled",
+      // THE AGE ONLY WHEN A FRAME SAID WHEN: a row's snapshot knows the word and not the instant, and inventing one
+      // would draw a duration at the moment the page loaded.
+      word: at.since > 0
+        ? "parked · waiting for " + panelAge(at.since)
+        : "parked · last turn failed",
+      // AND THE DOT'S MEANING IS A SHORTER SENTENCE THAN THE ROW'S, which is what a hover has room for: the row may
+      // say how long, the tooltip says what the colour means.
+      tip: "last turn failed",
+    };
+  }
+  if (at && at.state === "busy") {
+    return { dot: "running", word: "running", tip: "a turn in flight" };
+  }
+  if (at && at.state === "idle") return { dot: "idle", word: "idle", tip: "idle" };
+  if (at && at.state === "closed") {
+    return { dot: "closed", word: "closed", tip: "a session nobody started" };
+  }
+  var s = panelRowState(w);
+  if (s === "parked") {
+    return { dot: "stalled", word: "parked · last turn failed", tip: "last turn failed" };
+  }
+  if (s === "busy") return { dot: "running", word: "running", tip: "a turn in flight" };
+  if (s === "closed") return { dot: "closed", word: "closed", tip: "a session nobody started" };
+  return { dot: "idle", word: "idle", tip: "idle" };
+}
+/**
+ * ONE SIGNAL FROM THE MACHINE: a session's state, and when it began (`{peer:"state",session,state,since}`).
+ *
+ * ONLY THE NEWER ACCOUNT IS KEPT, by `since` — a frame is sent once per transition, but two paths deliver them
+ * (the relay forwards them to its browsers and the machine's own pages hear them on their socket), so a duplicate
+ * must draw once and an out-of-order one must draw nothing.
+ *
+ * ONLY THE ROW IT IS ABOUT IS REBUILT (`panelShow` `changed`), which is the same rule the sessions frame is
+ * held to: one dot in a twenty-session list is not a reason to build twenty rows.
+ */
+export function panelStateOf(id) {
+  return panelStates[id] || null;
+}
+export function panelApplyState(frame) {
+  if (!frame || typeof frame.session !== "string") return;
+  if (!frame.state || typeof frame.since !== "number" || !(frame.since > 0)) return;
+  // TWO ACCOUNTS OF THE SAME STATE ARE THE CASE `since` ORDERS, and only that case: a frame is sent once per
+  // transition but two paths deliver it, so a duplicate must draw once and a reordered one must draw nothing. A
+  // DIFFERENT STATE IS A DIFFERENT FACT, and its `since` may well be older than the state it replaced - a turn that
+  // failed four minutes ago and is only now reported is `parked since four minutes ago`, not a stale frame. (Lost
+  // this on the first pass: `idle since 1s ago` beat `parked since 4m ago`, which is a parked row drawn as idle.)
+  var had = panelStates[frame.session];
+  if (had && had.state === frame.state && !(frame.since > had.since)) return;
+  panelStates[frame.session] = { state: frame.state, since: frame.since };
+  var rows = panelRowsSeen || [];
+  var changed = {};
+  changed[frame.session] = true;
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].id === frame.session) {
+      panelShow(rows, panelCurrentSeen, changed);
+      return;
+    }
+  }
+  // A SESSION THIS PAGE IS NOT LISTING STILL LEARNS IT: the map is what the row reads when it is drawn, so a
+  // row that arrives later (a session created on another device) wears the right dot on its first paint.
+  drawPanelWhere(rows, panelCurrentSeen);
+}
+/**
+ * THE AGE IS DRAWN FROM `since` AT EVERY DRAW, AND THIS PAGE STILL HAS NO CLOCK.
+ *
+ * The machine sends the instant a state began ONCE, per transition, and the page turns it into "waiting for 4m" when
+ * it draws. A timer that re-drew the sentence every minute would be the 3-second poll this tree deleted, under
+ * another name — `tests/loomd_panel_test.ts` asserts a served page starts NO interval — and the passage of time is
+ * not a change anybody has to be told about: the number is right at the next nudge, the next read and the next
+ * return to the tab, which is when a person is looking at it again anyway.
+ */
 /**
  * WHAT A ROW IS DOING WHILE IT IS BEING OPENED — `opening` — or null when it is not (panelOpening).
  *
@@ -1811,7 +1974,7 @@ export function drawPanel(rows, currentId) {
 /**
  * ONE ROW REBUILT AND NOTHING ELSE ON THE PANEL — what a change of WORD costs (`panelReconcile`).
  */
-function panelRedrawRow(id) {
+export function panelRedrawRow(id) {
   var changed = {};
   changed[id] = true;
   panelShow(panelRowsSeen, panelCurrentSeen, changed);

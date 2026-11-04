@@ -392,6 +392,18 @@ export interface Judgment {
 }
 
 export const LEDGER: Record<string, Judgment> = {
+  "duplicate: idle, parked, busy, closed": {
+    verdict: "distinct",
+    why:
+      "TWO LAYERS, ONE VOCABULARY, AND THE PIN IS A TEST RATHER THAN AN IMPORT. `loomd/state.ts` " +
+      "`SESSION_STATES` is what the machine decides (card t20261104-060017-0253) and `relay/protocol.ts` " +
+      "`SESSION_STATES` is what the WIRE accepts - four words since 2026-11-04, `closed` being the fourth; the two " +
+      "cannot import each other in the direction that " +
+      "matters, because `relay/protocol.ts` is bundled into a Worker that must carry no daemon and " +
+      "`loomd/state.ts` imports worker types. So they are two declarations and the agreement is enforced: " +
+      "`tests/relay_protocol_test.ts` compares the two lists in order and by name, and a word added to one " +
+      "side alone fails there (`a state word the machine does not have is refused`).",
+  },
   "shadow-union: denied | granted": {
     verdict: "distinct",
     why:

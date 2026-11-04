@@ -31,17 +31,17 @@ import {
   CLOSE_CODES,
   debugFrame,
   decodeFrame,
-  decodeNotifyFrame,
   decodePeerAck,
   decodePeerControl,
   decodeShownFrame,
+  decodeStateFrame,
   DISCONNECTED_CLOSE,
   encodeFrame,
   encodeHello,
-  encodeNotifyFrame,
   encodePeerAck,
   encodePeerControl,
   encodeShownFrame,
+  encodeStateFrame,
   type Frame,
   frameAad,
   frameNonce,
@@ -49,30 +49,33 @@ import {
   HEADER_BYTES,
   HEARTBEAT_MS,
   IDLE_TIMEOUT_MS,
-  isNotifyFrame,
+  isStateFrame,
   Link,
   LINK_PING,
   MAX_MSG_ID,
-  MAX_NOTIFY_NAME,
-  MAX_NOTIFY_SESSION,
   MAX_PAYLOAD_BYTES,
   MAX_PEER_ID,
+  MAX_SESSION_ID,
+  MAX_STATE_NOTIFY,
   MSG_ID_BYTES,
   NonceWindow,
-  NOTIFY_KIND,
-  NOTIFY_STATES,
   numberMessage,
   PEER_ID_BYTES,
   PROTOCOL_VERSION,
   Reconnect,
   RelayProtocolError,
   Session,
+  SESSION_STATES,
+  STATE_KIND,
   tagMessage,
   TEXT_NOT_CONTROL,
   textIsControl,
   unnumberMessage,
   untagMessage,
 } from "../relay/protocol.ts";
+// THE MACHINE'S OWN LIST, imported so the two are held together rather than by eye: the relay's vocabulary IS
+// loomd's now (card t20261104-060017-0253), and a word added on one side alone is a word the edge refuses.
+import { SESSION_STATES as MACHINE_STATES } from "../loomd/state.ts";
 
 const EMPTY = new Uint8Array(0);
 
@@ -955,98 +958,141 @@ Deno.test("peer tag: a message that cannot name its browser is refused by name, 
   }
 });
 
-Deno.test("the intent frame names the session, the state and the name - and the shape is the BYTES", () => {
-  // WHAT REPLACES THE ARITY (cards t20261026-050930-1717, t20261101-035251-6387). While the frame was fourteen
-  // bytes, "the function takes no argument" was the whole guarantee. It now names the three things a person's
-  // banner is made of, so what holds it is a SHAPE - an opaque id inside a charset and a cap, one word from a
-  // closed set, and a bounded name - held two ways at once: `encodeNotifyFrame` writes only that shape and
-  // `decodeNotifyFrame` accepts only bytes it could have written.
-  assertEquals(encodeNotifyFrame.length, 1, "one argument: the intent, and there is no second");
-  const ask = { session: "20261028T040757-3a1c", state: "finished", name: "the auth bug" } as const;
-  const frame = encodeNotifyFrame(ask);
+Deno.test("the state frame names the session, the state and when it began - and the shape is the BYTES", () => {
+  // WHAT REPLACED THE INTENT FRAME (card t20261104-060017-0253), and what came back to it on 2026-11-04: a turn's end
+  // says ONE thing, once - the session, the state, when it began, and, WHEN SOMEBODY SHOULD BE TOLD, one opaque string
+  // for a banner. The string is loomd's and not the session's name: the machine decides the copy and the relay may not
+  // care which it is (contract rule `notify-path-reads-no-state-words`).
+  assertEquals(encodeStateFrame.length, 1, "one argument: the state, and there is no second");
+  const at = {
+    session: "20261028T040757-3a1c",
+    state: "parked",
+    since: 1762300000000,
+    notify: "the auth bug",
+  } as const;
+  const frame = encodeStateFrame(at);
   assertEquals(
     frame,
-    '{"peer":"notify","session":"20261028T040757-3a1c","state":"finished","name":"the auth bug"}',
+    '{"peer":"state","session":"20261028T040757-3a1c","state":"parked","since":1762300000000,"notify":"the auth bug"}',
   );
-  // THE KIND IS THE TUNNEL'S OWN WORD: `notify` joins `join`, `leave` and `drop` under the `peer` key, so the relay
-  // recognises a KIND it already has a vocabulary for instead of learning a protocol.
-  assertEquals(JSON.parse(frame).peer, NOTIFY_KIND);
-  assertEquals(Object.keys(JSON.parse(frame)), ["peer", "session", "state", "name"]);
-  assertEquals(decodeNotifyFrame(frame), ask);
-  assertEquals(isNotifyFrame(frame), true);
-  // THE THREE STATES ARE `loomd/notify.ts` `SENTENCES`'s KEYS, in its order: one closed vocabulary, and this
-  // constant and that table are what a test holds together (the wiring test asserts the other half).
-  assertEquals([...NOTIFY_STATES], ["finished", "parked", "asked"]);
-  for (const state of NOTIFY_STATES) {
-    assertEquals(decodeNotifyFrame(encodeNotifyFrame({ session: "s-1", state, name: "" })), {
-      session: "s-1",
-      state,
-      name: "",
-    });
+  assertEquals(JSON.parse(frame).peer, STATE_KIND);
+  // FIVE KEYS AND NO MORE, IN THIS ORDER - and the two that are NOT here are the change: no title, no row, no
+  // preview. `notify` is the ONE place a person's words can reach this channel, which is why the contract rule names
+  // its single destination instead of forbidding the field.
+  assertEquals(Object.keys(JSON.parse(frame)), ["peer", "session", "state", "since", "notify"]);
+  assertEquals(decodeStateFrame(frame), at);
+  assertEquals(isStateFrame(frame), true);
+  // EACH OF THE FOUR WORDS ROUND-TRIPS, AND NO BANNER IS FOUR KEYS: `closed` is the fourth word (a session nobody
+  // started is a state the panel draws), and a transition that needs nobody simply has no `notify`.
+  assertEquals([...SESSION_STATES], ["idle", "parked", "busy", "closed"]);
+  assertEquals(
+    [...SESSION_STATES],
+    [...MACHINE_STATES],
+    "the relay's words are loomd's, in its order",
+  );
+  for (const state of SESSION_STATES) {
+    const quiet = { session: "s-1", state, since: 7 } as const;
+    assertEquals(decodeStateFrame(encodeStateFrame(quiet)), quiet);
+    assertEquals(
+      Object.keys(JSON.parse(encodeStateFrame(quiet))),
+      ["peer", "session", "state", "since"],
+      "absent is how nothing is said",
+    );
   }
-  // A NAME IS CUT AT THE WIRE'S CAP RATHER THAN REFUSED: a long title is still the session a person knows, and the
-  // account flattens it to what one line of a banner holds afterwards.
-  const long = decodeNotifyFrame(
-    encodeNotifyFrame({ session: "s-1", state: "asked", name: "x".repeat(400) }),
-  );
-  assertEquals(long?.name.length, MAX_NOTIFY_NAME);
 });
 
-Deno.test("a frame carrying anything else is not an intent, and the pin is the BYTES", () => {
-  // THE MUTANTS THIS LIST IS: a fifth key accepted (the card's own mutant), a sentence where the id goes, a name
-  // that is not a string, a state that is not one of three, a reordered or reformatted frame, and a peer control
-  // mistaken for an intent. Each is a frame a JSON-reading decoder would take and this one refuses, because the
-  // only accepted spellings are the ones `encodeNotifyFrame` writes.
+Deno.test("a banner's words are CUT at the bound, and a string of any other shape is refused", () => {
+  // THE OWNER'S RULE (2026-11-04): cut it where the machine always cut it. A title a few characters too long is a
+  // notification a person should still get, so the MACHINE cuts (`loomd/state.ts` `bannerWords`) and the WIRE refuses
+  // anything past the bound - a hard cap no writer can exceed. `MAX_NOTIFY_NAME` was this number and this reason
+  // before the notify frame was deleted; both are kept.
+  assertEquals(MAX_STATE_NOTIFY, 160, "the bound the notify frame used, kept with its reason");
+  const long = "x".repeat(MAX_STATE_NOTIFY + 40);
+  const cut = decodeStateFrame(
+    encodeStateFrame({ session: "s-1", state: "idle", since: 7, notify: long }),
+  );
+  assertEquals(
+    cut?.notify?.length,
+    MAX_STATE_NOTIFY,
+    "cut, not refused: the banner still has words",
+  );
+  assertEquals(cut?.notify, "x".repeat(MAX_STATE_NOTIFY));
+  // AND A HAND-WRITTEN FRAME PAST THE BOUND IS NOT THIS FRAME, because no writer of this file could have made it.
+  assertEquals(
+    decodeStateFrame(
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":"' + long + '"}',
+    ),
+    null,
+  );
+  // AN EMPTY STRING IS NOT "NO BANNER": absent is, and a frame that says both is refused.
+  assertEquals(
+    decodeStateFrame('{"peer":"state","session":"s-1","state":"idle","since":7,"notify":""}'),
+    null,
+  );
+});
+
+Deno.test("a state frame carrying anything else is refused, and the pin is the BYTES", () => {
+  const good = encodeStateFrame({ session: "s-1", state: "idle", since: 7 });
+  assertEquals(good, '{"peer":"state","session":"s-1","state":"idle","since":7}');
   for (
     const loaded of [
       "",
       "ping",
-      // A FIFTH KEY: the shape a decoder that read `frame.peer` would accept, and the card forbids.
-      '{"peer":"notify","session":"s-1","state":"finished","name":"","body":"the user asked about the auth bug"}',
-      '{"peer":"notify","session":"s-1","state":"finished","name":"","title":"loom"}',
-      // TRANSCRIPT TEXT IN THE SESSION FIELD, and an id that is a sentence.
-      '{"peer":"notify","session":"the user asked about the auth bug","state":"finished","name":""}',
-      '{"peer":"notify","session":"s 1","state":"finished","name":""}',
-      // AN OVERSIZED ID: past MAX_NOTIFY_SESSION, which is the cap a chained relay cannot widen.
-      '{"peer":"notify","session":"' + "a".repeat(MAX_NOTIFY_SESSION + 1) +
-      '","state":"finished","name":""}',
-      // A STATE THAT IS NOT ONE OF THE THREE: a fourth word is a place to put text.
-      '{"peer":"notify","session":"s-1","state":"done","name":""}',
-      '{"peer":"notify","session":"s-1","state":"a turn finished","name":""}',
-      // A NAME THAT IS NOT A STRING, and a name past the wire's cap.
-      '{"peer":"notify","session":"s-1","state":"finished","name":7}',
-      '{"peer":"notify","session":"s-1","state":"finished","name":"' +
-      "x".repeat(MAX_NOTIFY_NAME + 1) +
-      '"}',
-      // REORDERED, SPACED, ESCAPED: the same values, not the same bytes.
-      '{"state":"finished","peer":"notify","session":"s-1","name":""}',
-      '{"peer": "notify", "session": "s-1", "state": "finished", "name": ""}',
-      '{"peer":"notify","session":"s\\u002d1","state":"finished","name":""}',
-      encodeNotifyFrame({ session: "s-1", state: "finished", name: "" }) + "\n",
-      " " + encodeNotifyFrame({ session: "s-1", state: "finished", name: "" }),
-      // A MISSING FIELD, A NULL, AN ARRAY, AND THE OLD SPELLING OF THIS FRAME - which is not tolerated, because a
-      // reader that took both would be a reader with two formats to keep true.
-      '{"peer":"notify","session":"s-1","state":"finished"}',
-      '{"loom":"notify","session":"s-1","state":"finished"}',
-      "[]",
+      "pong",
       "null",
-      // AND SOMEONE ELSE'S LANGUAGE ON THIS CHANNEL - including the word this protocol used to have and does
-      // not any more (`drop`, deleted 2026-11-03: a machine cannot end a browser's session).
+      "[]",
+      // BANNER WORDS THAT ARE NOT WORDS: a number, a null, an object, an empty string. The one person-written field on
+      // this wire is checked rather than trusted (`sessionNameOf` checks it again on the side that renders).
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":7}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":null}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":{"a":1}}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":""}',
+      // A SIXTH KEY, which is how a title or a row would come back.
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":"","title":"the transcript"}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":"","rows":[]}',
+      // A FOURTH WORD, AND THE WORDS THE DELETED FRAME USED.
+      '{"peer":"state","session":"s-1","state":"finished","since":7}',
+      '{"peer":"state","session":"s-1","state":"done","since":7}',
+      // AN ID THAT IS NOT ONE: text, punctuation, empty, over the cap.
+      '{"peer":"state","session":"a b","state":"idle","since":7}',
+      '{"peer":"state","session":"","state":"idle","since":7}',
+      '{"peer":"state","session":"' + "x".repeat(MAX_SESSION_ID + 1) +
+      '","state":"idle","since":7}',
+      // `since` IS AN INSTANT: a string, a float, a negative, a zero, an exponent, past the safe range.
+      '{"peer":"state","session":"s-1","state":"idle","since":"7"}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7.5}',
+      '{"peer":"state","session":"s-1","state":"idle","since":-7}',
+      '{"peer":"state","session":"s-1","state":"idle","since":0}',
+      '{"peer":"state","session":"s-1","state":"idle","since":1e3}',
+      '{"peer":"state","session":"s-1","state":"idle","since":9007199254740993}',
+      // REORDERED, SPACED, ESCAPED: the same values, not the same bytes.
+      '{"peer":"state","since":7,"session":"s-1","state":"idle"}',
+      '{"peer": "state", "session": "s-1", "state": "idle", "since": 7}',
+      '{"peer":"state","session":"s\\u002d1","state":"idle","since":7}',
+      good + "\n",
+      " " + good,
+      // A MISSING FIELD, A NULL, AN ARRAY, AND THE FRAME THIS ONE REPLACED - not tolerated in either direction: a
+      // reader that took both would be a reader with two formats to keep true.
+      '{"peer":"state","session":"s-1","state":"idle"}',
+      '{"peer":"state","session":"s-1","since":7}',
+      '{"peer":"notify","session":"s-1","state":"idle","since":7}',
+      '{"peer":"notify","session":"s-1","state":"finished","name":""}',
+      '{"loom":"state","session":"s-1","state":"idle","since":7}',
+      // AND SOMEONE ELSE'S LANGUAGE ON THIS CHANNEL (`drop` was deleted 2026-11-03: a machine cannot end a session).
       '{"peer":"leave","id":7}',
       '{"peer":"drop","id":7}',
     ]
   ) {
-    assertEquals(decodeNotifyFrame(loaded), null, loaded);
-    assertEquals(isNotifyFrame(loaded), false, loaded);
+    assertEquals(decodeStateFrame(loaded), null, loaded);
+    assertEquals(isStateFrame(loaded), false, loaded);
   }
   // AND IT IS NOT A PEER CONTROL EITHER: the two languages on this channel stay apart, which is what lets the edge
-  // tell the machine's intent from the machine's answer about a browser.
-  for (const state of NOTIFY_STATES) {
-    assertEquals(decodePeerControl(encodeNotifyFrame({ session: "s-1", state, name: "" })), null);
+  // tell the machine's state from the machine's answer about a browser.
+  for (const state of SESSION_STATES) {
+    assertEquals(decodePeerControl(encodeStateFrame({ session: "s-1", state, since: 7 })), null);
   }
-  assertEquals(NOTIFY_KIND, "notify");
+  assertEquals(STATE_KIND, "state");
 });
-
 Deno.test("a page acknowledges ONE message: the id and the session, and nothing else is its control frame", () => {
   // THE ONE THING A PAGE STILL SAYS ABOUT ITSELF (card t20261101-172149-c04c), and the whole reason it is an id
   // rather than a boolean: a claim about a screen is a STATE that a frozen tab cannot withdraw, so it silences the
@@ -1074,11 +1120,11 @@ Deno.test("a page acknowledges ONE message: the id and the session, and nothing 
       '{"peer":"shown","session":"s-1","msg":7,"extra":1}',
       '{"msg":7,"peer":"shown","session":"s-1"}',
       '{"peer":"shown","session":"a b","msg":7}',
-      '{"peer":"shown","session":"' + "x".repeat(MAX_NOTIFY_SESSION + 1) + '","msg":7}',
+      '{"peer":"shown","session":"' + "x".repeat(MAX_SESSION_ID + 1) + '","msg":7}',
       '{"peer":"leave","id":7}',
       '{"peer":"drop","id":7}',
       encodeShownFrame("s-1", 7) + "\n",
-      encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }),
+      encodeStateFrame({ session: "s-1", state: "idle", since: 1 }),
       // AND THE CLAIM THIS REPLACED IS NOT A FRAME ANY MORE: there is no tombstone, so a page that still says it is
       // talking to a relay that has no idea what it means (card t20261101-172149-c04c, point seven).
       '{"peer":"visible","visible":true}',
@@ -1093,14 +1139,20 @@ Deno.test("a page acknowledges ONE message: the id and the session, and nothing 
   // `textIsControl` that decides, so both directions are asserted on the REAL frame text.
   assertEquals(textIsControl(encodeShownFrame("s-1", 7), "client"), true);
   assertEquals(
-    textIsControl(encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }), "client"),
+    textIsControl(
+      encodeStateFrame({ session: "s-1", state: "idle", since: 1 }),
+      "client",
+    ),
     false,
   );
   assertEquals(textIsControl(encodePeerControl({ peer: "leave", id: 7 }), "client"), false);
   assertEquals(textIsControl('{"peer":"drop","id":7}', "client"), false);
   assertEquals(textIsControl('{"peer":"drop","id":7}', "device"), false);
   assertEquals(
-    textIsControl(encodeNotifyFrame({ session: "s-1", state: "asked", name: "" }), "device"),
+    textIsControl(
+      encodeStateFrame({ session: "s-1", state: "idle", since: 1 }),
+      "device",
+    ),
     true,
   );
   assertEquals(textIsControl(encodeShownFrame("s-1", 7), "device"), false);

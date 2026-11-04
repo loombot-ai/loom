@@ -870,7 +870,7 @@ export async function main(argv: string[]): Promise<number> {
     // ONE FRAME UP THE DEVICE SOCKET, and `false` when there is no socket to put it on: the tick logs that and
     // moves on (cards t20261026-050930-1717 and t20261028-040757-2093). The frame carries the session and the state
     // and nothing else; nothing here decides anything - `notify.ts` already did.
-    notify: (ask) => relay?.notify(ask) ?? false,
+    state: (frame) => relay?.state(frame) ?? false,
     tunnelMark,
     start: async () => {
       if (relay !== undefined && relay.client.state !== "idle") return;

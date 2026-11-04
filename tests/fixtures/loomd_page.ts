@@ -1207,7 +1207,14 @@ export function runPage(
       return Promise.resolve({
         status: 200,
         ok: true,
-        json: () => Promise.resolve({ ok: true, row: opts.open?.(id) }),
+        json: () =>
+          Promise.resolve({
+            ok: true,
+            row: (() => {
+              const answered = opts.open?.(id);
+              return answered ? { ...answered, state: stateWord(answered) } : answered;
+            })(),
+          }),
       });
     }
     // EVERY READ OF THE SESSION LIST, so a test can say that a frame cost ZERO of them - which is the
@@ -1227,7 +1234,14 @@ export function runPage(
           url.endsWith("/apps")
             ? { ok: true, apps: none ? [] : (opts.apps ?? []) }
             : url === "/apis/sessions" && opts.workspaces
-            ? opts.workspaces
+            // **EVERY ROW THIS RIG SERVES CARRIES THE STATE WORD** (card t20261104-060017-0253): a machine's row
+            // says `state` now, not `status`, and a test that hands this rig the OLD fields gets them translated
+            // here - once, for every test - rather than 40 assertions being rewritten to speak a fixture's
+            // vocabulary. `stalled` is `parked`, a turn in flight is `busy`, and no worker is `closed`.
+            ? opts.workspaces.map((row) => ({
+              ...row,
+              state: "state" in row ? row.state : stateWord(row),
+            }))
             : { ok: true, workspaces: [] },
         ),
     });
@@ -1396,7 +1410,50 @@ export function runPage(
     win: (type: string, e: unknown = {}) => {
       for (const [t, fn] of winListeners) if (t === type) fn(e);
     },
-    deliver: (payload: unknown) => sock.onmessage?.({ data: JSON.stringify(payload) }),
+    deliver: (payload: unknown) => {
+      // **A CONVERSATION FRAME NO LONGER CARRIES THE SESSION'S STATE** (card t20261104-060017-0253), and this rig
+      // is where a test's fake machine is brought up to the wire: a page's status comes from the CONTROL frame, sent
+      // once per transition, so a frame that still says `status`, `busy` or `stalled` gets the state frame it
+      // implies delivered first. The page under it is the real page, and what these tests assert is what it DRAWS.
+      const frame = payload as {
+        type?: string;
+        status?: string;
+        busy?: boolean;
+        stalled?: unknown;
+      };
+      if (
+        frame && frame.type === "state" &&
+        (frame.status !== undefined || frame.busy !== undefined || frame.stalled !== undefined)
+      ) {
+        const word = stateWord(frame as Record<string, unknown>);
+        if (word !== "closed") {
+          sock.onmessage?.({
+            data: JSON.stringify({
+              peer: "state",
+              // THE SESSION THE PAGE IS SHOWING, from the path this rig built for it (`opts.here ?? "x"`, the same
+              // expression `location.pathname` uses above) - NOT `page.here`, which the bundle does not carry out.
+              session: opts.here ?? "x",
+              state: word,
+              // A STALL SAYS WHEN IT BEGAN, and the page draws its age from that number: the rig passes it on
+              // rather than inventing a fresher one.
+              since: rigSince(frame.stalled),
+            }),
+          });
+        }
+      }
+      const asState = (row: Record<string, unknown>) => ({
+        ...row,
+        state: "state" in row ? row.state : stateWord(row),
+      });
+      const evented = payload as { event?: string; rows?: Record<string, unknown>[] };
+      if (evented && evented.event === "sessions" && Array.isArray(evented.rows)) {
+        sock.onmessage?.({
+          data: JSON.stringify({ ...evented, rows: evented.rows.map(asState) }),
+        });
+        return;
+      }
+      sock.onmessage?.({ data: JSON.stringify(payload) });
+    },
     /**
      * THE SAME SOCKET, DELIVERING BYTES — a state frame the machine compressed (card `f41b`), which the page
      * unwinds in `onFrame`'s binary half. A `Blob`, because that is what BOTH homes hand over by default: the
@@ -1436,7 +1493,17 @@ export function runPage(
       event: "sessions" | "apps" = "apps",
       frame: Record<string, unknown> = {},
     ) => {
-      sock.onmessage?.({ data: JSON.stringify({ event, ...frame }) });
+      // THE ROWS A FRAME CARRIES SAY THE STATE WORD, like every other row this rig answers (`stateWord`).
+      const rows = (frame as { rows?: Record<string, unknown>[] }).rows;
+      sock.onmessage?.({
+        data: JSON.stringify({
+          event,
+          ...frame,
+          ...(Array.isArray(rows)
+            ? { rows: rows.map((row) => ({ ...row, state: stateWord(row) })) }
+            : {}),
+        }),
+      });
       // One macrotask drains every microtask the read chains: fetch, json, drawTabs, and the leaving note
       // openApp awaits before it swaps the frame.
       await new Promise((r) => setTimeout(r, 0));
@@ -1505,6 +1572,37 @@ export function byTag(root: El, tag: string): El[] {
   };
   walkEl(root);
   return out;
+}
+
+/**
+ * THE STATE WORD A ROW IS ABOUT, from the fields a rig (or an older machine) fills in: `stalled` is `parked`, a
+ * turn in flight is `busy` (`running` or `thinking` in the root's own vocabulary), no worker is `closed`, and
+ * everything else is `idle`. One function, because the rig answers rows in two places - the snapshot and a
+ * delivered frame - and they must say the same thing (card t20261104-060017-0253).
+ */
+function stateWord(row: Record<string, unknown>): string {
+  // `stalled` IS AN OBJECT ON THE WIRE (`{at, text}`: when it failed and in what words) and `true` in the older
+  // rows the early tests still build, so both are the same fact here.
+  if (row.stalled !== undefined && row.stalled !== false && row.stalled !== null) return "parked";
+  if (row.status === "closed") return "closed";
+  if (row.busy === true || row.status === "running" || row.status === "thinking") return "busy";
+  return "idle";
+}
+
+/**
+ * THE `since` A DERIVED STATE FRAME CARRIES, and it is MONOTONIC on purpose: a page keeps only the NEWER account of
+ * one state (`client/panel.js` `panelApplyState`), so two frames built in the same millisecond would make the second
+ * one a no-op and the test would be asserting the first. A real machine's transitions are a tick apart.
+ */
+let rigStateSince = Date.now() - 1000;
+function rigSince(stalled: unknown): number {
+  const at = (stalled as { at?: unknown } | undefined)?.at;
+  if (typeof at === "number" && at > 0) {
+    rigStateSince = Math.max(rigStateSince, at);
+    return at;
+  }
+  rigStateSince = Math.max(rigStateSince + 1, Date.now() - 1000);
+  return rigStateSince;
 }
 
 /** Render one message of a given KIND through the REAL page script and return the node it produced. */

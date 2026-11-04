@@ -29,7 +29,6 @@ import { readRelaySection, type RelayConfig, relayPathOf } from "../loom/provide
 import { b64urlDecode } from "./b64.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
-import type { NotifyAsk } from "../relay/protocol.ts";
 import { DialOut, type RelayConnection, type RelayTransport } from "../relay/dial_out.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
@@ -111,12 +110,13 @@ export interface RelayHandle {
    */
   tick(): void;
   /**
-   * SEND THE INTENT UP THE LINK (cards t20261026-050930-1717 and t20261101-035251-6387): what `notify.ts` decided,
-   * as one frame, answered `false` when there is no socket to put it on. It is the dialer's own `notify` and
-   * nothing else: the session id, one state word and the session's name, which is the whole of what a person's
-   * banner is made of - and the relay still decides NOTHING about whether it becomes one.
+   * SEND ONE SESSION'S STATE UP THE LINK (cards t20261026-050930-1717, t20261101-035251-6387 and
+   * t20261104-060017-0253): the control frame, already written, answered @@false@@ when there is no socket to put
+   * it on. It is the dialer's own @@sayState@@ and nothing else: the session, one of three state words and the
+   * instant the state began, which is the whole of what crosses - and the relay still decides NOTHING about
+   * whether it becomes a phone's banner.
    */
-  notify(ask: NotifyAsk): boolean;
+  state(frame: string): boolean;
 }
 
 /**
@@ -387,7 +387,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   }
 
   const handle: RelayHandle = {
-    notify: (ask) => client.notify(ask),
+    state: (frame) => client.sayState(frame),
     client,
     tick() {
       // THE DIALER'S SECOND FIRST, AND UNCONDITIONALLY: this is the heartbeat and the retry, and a renewal

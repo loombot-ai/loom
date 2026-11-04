@@ -12,13 +12,13 @@
  * NAMES THE HEARTBEAT WAS MADE OF, on both sides, and what is required is the ONE mechanism that replaced it.
  */
 import { assert, assertEquals } from "@std/assert";
-import * as notify from "../loomd/notify.ts";
+import * as states from "../loomd/state.ts";
 
 const read = (path: string) => Deno.readTextFile(new URL("../" + path, import.meta.url));
 
 /**
  * THE CODE WITHOUT ITS COMMENTS, because a deletion deserves a tombstone and a tombstone names what it buried. The
- * rule this file enforces is about what RUNS: `loomd/notify.ts` may say `QUIET_TTL_MS` in a sentence explaining why
+ * rule this file enforces is about what RUNS: `loomd/state.ts` may say `QUIET_TTL_MS` in a sentence explaining why
  * it is gone, and must not have it in a line that executes.
  *
  * A block comment is one from its opener to its closer, and a line comment runs to the end of its
@@ -40,7 +40,7 @@ const PAGE_SOURCES = [
   "client/platform.relay.js",
 ];
 const DAEMON_SOURCES = [
-  "loomd/notify.ts",
+  "loomd/state.ts",
   "loomd/routes.ts",
   "loomd/serve.ts",
 ];
@@ -59,11 +59,11 @@ Deno.test("the quiet rule and its heartbeat are gone from the machine", async ()
     }
   }
   // AND NOT THROUGH THE MODULE EITHER: a name a caller can import is a name that can come back.
-  assert(!("QUIET_TTL_MS" in notify), "notify.ts still exports a quiet TTL");
+  assert(!("QUIET_TTL_MS" in states), "state.ts still exports a quiet TTL");
   assertEquals(
-    Object.keys(notify).filter((name) => /quiet|watch/i.test(name)),
+    Object.keys(states).filter((name) => /quiet|watch/i.test(name)),
     [],
-    "notify.ts exports something about watching",
+    "state.ts exports something about watching",
   );
 });
 

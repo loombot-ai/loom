@@ -144,7 +144,19 @@ Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves
       8000,
     );
     const mid = frames.find((fr) => drawnCount(fr, "QUEUED-WORDS") > 0)!;
-    assert(mid.busy, "it was pushed while the turn was still in flight");
+    // THE STATE IS ITS OWN FRAME NOW (card t20261104-060017-0253): the conversation frame carries the queue and the
+    // transcript and no state at all - the page draws the dot from the control frame. This socket is a RELAYED one
+    // (the fixture's, the phone's case), so the state frame is the RELAY's to forward and never arrives here; what
+    // this end can say is that the content frame stopped carrying the state, and (below) that the machine's turn
+    // was still held, which is the fact the assertion was ever about.
+    // `assertEquals` RATHER THAN `assert`, because Deno's `assert` is an ASSERTION SIGNATURE and `!("busy" in mid)`
+    // narrows `mid` to `never` - a type check that turns the four lines below into errors is a test that proves
+    // nothing about the frame.
+    assertEquals(
+      "busy" in mid,
+      false,
+      "the content frame carries no state: " + JSON.stringify(Object.keys(mid)),
+    );
     assert(
       root()?.repls.some((r) => r.running),
       "and the turn is STILL held: nothing has drained it",
@@ -389,7 +401,9 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
   // Both halves of this are the point: EQUALITY, so the sentence cannot grow back a clause at a time, and
   // the "parked" half, so a later edit cannot take the state away from the row either -- a row that says
   // NOTHING about a parked run is the 2026-09-25 bug ("nothing" reads as "fine").
-  assertEquals(nodes.status.textContent, "parked · 4m ago");
+  // THE AGE IS STILL THERE and it is drawn from the instant the state began - the control frame's `since`, which
+  // this rig takes from the stall's own `at` - so the row reads the way it did before the word moved.
+  assertEquals(nodes.status.textContent, "parked · waiting for 4m");
   assert(
     !nodes.status.textContent.includes("5 documents in a request"),
     "the reason is the transcript's, not the row's: " + nodes.status.textContent,
