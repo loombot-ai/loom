@@ -127,3 +127,27 @@ status and quiet time, and read its worktree for progress before deciding — se
 and re-spawning throws away everything it has learned. One of mine lost a turn to a provider wedge with
 68 lines of uncommitted work in its tree; a two-sentence message resumed it, and it finished. **Tell it
 to commit as it goes**, so a wedge costs a turn rather than the work.
+
+## HANDING OVER: THE WORK IS A CARD, AND THE REPORT IS AN AUDIT (2026-11-06)
+
+Measured on 2026-11-06: one sub-agent got **six rounds** of instructions - a brief, then five `stdin`
+follow-ups while it worked. It reported green gates, mutations and screenshots, and had **silently
+dropped items from rounds three and four**; the owner found them one at a time on the deployed page.
+Neither cause is carelessness: **a follow-up is not in the brief the agent is working from**, and **the
+agent's success criterion IS its brief**, so a dropped round is invisible from inside.
+
+- **The card is the brief.** Numbered acceptance items, the owner's words verbatim, and the reason for
+  each. Every later instruction is an UPDATE to the card, and the message says so: `card <id>, new item
+  N: ...`. One list, growing in one place.
+- **The report ends with a table**: `item | done? | where (file:line or test) | evidence`, one row per
+  numbered item **including the ones added mid-flight**. An agent asked for that table finds its own
+  gaps; an agent asked for a summary does not.
+- **Number the items.** "Delete the developer block and the phone" is two items, and the second is the
+  one that gets lost.
+- **Say which items are decisions.** "Check whether the consent flag is really read; if it is, stop and
+  tell me" is not "delete the consent control" - only one survives contact with the code.
+- **Do not stack a seventh round on an agent that has not audited six.** Ask for the table first.
+
+AND WHEN THE WORK IS SMALL, DO NOT DELEGATE: one or two copy deletions cost more in brief, wait,
+audit and fix than the edit itself. Delegation pays for work with its own gates - a check run, a
+browser rig, a deploy.
