@@ -47,6 +47,10 @@ import { firstMessageOnPicker, serveClientFromTree } from "./first_message_repro
 // transcript's top node and the settings control, read off the deployed page - or this tree's bundle in
 // its place. `--settings-probe` runs it.
 import { settingsCloseOnRelay } from "./settings_relay.ts";
+// THE PAGE AFTER A SESSION IS DELETED (the owner, 2026-11-06): the row's own dots and delete on the relay's
+// session page, and the address and the document recorded before and after. `--delete-session` runs it, and
+// `--delete-session-tree` serves THIS TREE's bundle in place of the deployed one (owner's report).
+import { deleteSessionOnRelay } from "./delete_session.ts";
 // A VISIT BEGINS ON THE CONVERSATION (card t20261025-022128-31f0): every door a person opens a session by,
 // on BOTH homes, plus the app's own durable memory and its own document. `--frame-visit` runs it.
 import { frameVisitOnBothHomes } from "./frame_visit.ts";
@@ -1473,6 +1477,42 @@ async function main(): Promise<void> {
       );
     }
 
+    // ── 7e. WHAT THE BROWSER IS ON AFTER A SESSION IS DELETED (the owner, 2026-11-06). Opt-in, because it ends
+    // the run's session: it creates one of its own, opens it on the edge, and DELETES it, which is the act under
+    // measurement. The deployment is what a person runs unless `--delete-session-tree` says to serve this
+    // tree's bundle in its place.
+    let deleteSession: unknown = null;
+    if (has("--delete-session")) {
+      let substituted: (() => number) | null = null;
+      if (has("--delete-session-tree")) {
+        const served = await serveClientFromTree(view, REPO);
+        substituted = served.served;
+      }
+      const walk = await deleteSessionOnRelay({
+        chrome: view,
+        relay: relayOrigin,
+        device,
+        port,
+        loomdCookie: loomdCookieValue,
+        evidence,
+      });
+      deleteSession = walk.readings;
+      if (substituted) {
+        (deleteSession as Record<string, unknown>).substituted = substituted();
+      }
+      steps.push({
+        n: 73,
+        name: "the page after a delete: the address and the document",
+        ok: walk.ok,
+        evidence: walk.evidence,
+      });
+      say(
+        "7e/8 the page after a delete",
+        (walk.ok ? "ok — " : "FAILED — ") +
+          String((walk.readings.after as { url?: string } | undefined)?.url ?? "?"),
+      );
+    }
+
     await Deno.writeTextFile(evidence + "/loomd.log", transcript.text());
     await Deno.writeTextFile(
       evidence + "/report.json",
@@ -1488,6 +1528,7 @@ async function main(): Promise<void> {
           firstMessage,
           settingsClose,
           frameVisit,
+          deleteSession,
           tabComesBack: tabComesBackReadings,
           servedClient,
           frame: {
