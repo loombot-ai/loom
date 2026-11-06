@@ -3224,9 +3224,12 @@ var provCodexTicks = 0;
 var PROV_CODEX_EVERY_MS = 3000;
 var PROV_CODEX_TICKS = 101;
 /**
- * THE BLOCK, DRAWN FROM THE LAST ANSWER: one line and one press, and `press` is the SERVER's word rather than
- * a rule re-derived here - a page that decided for itself which states are pressable would be a second place
- * for that rule to be wrong, and it is exactly the kind of sentence this file prints rather than composes.
+ * THE BLOCK, DRAWN FROM THE LAST ANSWER: the state's line, the one line of how when the answer carries one
+ * (`hint`, which is loomd's for the same reason `said` is), and one press. `press` is the SERVER's word
+ * rather than a rule re-derived here - a page that decided for itself which states are pressable would be a
+ * second place for that rule to be wrong, and it is exactly the kind of sentence this file prints rather than
+ * composes. The same goes for WHICH states get a line of how: two states have a question and the rest are
+ * answers, and that is a fact about the five states, which live in `loomd/codex_signin.ts`.
  */
 function provCodexDraw() {
   var bit = provCodex;
@@ -3234,10 +3237,17 @@ function provCodexDraw() {
     // NOT A STATE, AND NOT AN ERROR: the first answer has not arrived yet, and a block that said "not signed
     // in" before anybody asked would be the page inventing a fact about a file it has never seen.
     provNote("provcodexstate", "checking the sign-in…", false);
+    provNote("provcodexhint", "", false);
     provShow("provcodexgo", false);
     return;
   }
   provNote("provcodexstate", String(bit.said || ""), bit.state === "refused");
+  // **THE HOW, IN THE SERVER'S WORDS TOO** (`loomd/codex_signin.ts` `hintFor`): which states get a line is a
+  // rule about the five states, and the states are loomd's - so this prints what arrived and hides itself when
+  // nothing did (`provNote` empties and hides on an empty string). One exception to the state line's styling
+  // and not to its source: a refusal is bad news and turns the state line red, while this line is an
+  // instruction either way, so it keeps the plain .provnote.
+  provNote("provcodexhint", String(bit.hint || ""), false);
   provShow("provcodexgo", !!bit.press);
 }
 /** Stop the re-read: the state moved on, the protocol did, or the five minutes ran out. */

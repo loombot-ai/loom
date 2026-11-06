@@ -370,6 +370,115 @@ Deno.test("codex sign-in: no `codex` on the PATH says so in one sentence, and th
   r.api.stop();
 });
 
+Deno.test("codex sign-in: the HOW is under `absent` and under a missing codex, and nowhere else", async () => {
+  // **WHAT A PERSON CAN DO, UNDER THE STATE THAT LEAVES THEM A QUESTION** (Xiaohu, 2026-11-06): "not signed
+  // in" is true and unhelpful - a label is not an explanation - so two states carry one line of how, and the
+  // other three carry none, because each of those is already an answer. THAT IS THE WHOLE ASSERTION HERE, in
+  // both directions: the two that must have one, the three that must not, and the words saying nothing about
+  // this tree's insides (a file, a route, a daemon).
+  const { dir, path } = await codexHome();
+  const hintOf = (answer: Json): unknown => answer.hint;
+
+  // 1. ABSENT, WITH codex HERE: the press is drawn, so the line says what pressing it does.
+  const absent = rig(dir);
+  const state = await call(absent.api);
+  assertEquals(state.state, "absent");
+  assert(state.codex, "the default rig has a codex on the PATH");
+  assert(typeof state.hint === "string", "absent leaves a question, so it gets a line of how");
+  assertStringIncludes(state.hint, "opens a browser");
+  assertStringIncludes(state.hint, "this line");
+  absent.api.stop();
+
+  // 2. NO codex AT ALL: the command that installs it, because that is the thing to do first - and it REPLACES
+  // the browser line rather than joining it, since nothing here can open one.
+  const bare = rig(dir, { which: () => null });
+  const missing = await call(bare.api);
+  assertEquals(
+    missing.state,
+    "absent",
+    "with no CLI the file is all that is left to ask, and there is none",
+  );
+  assertStringIncludes(missing.hint, "npm install -g @openai/codex");
+  assert(
+    !missing.hint.includes("opens a browser"),
+    "nothing opens a browser on a machine with no codex",
+  );
+  // AND A FILE THAT IS A SIGN-IN STILL NEEDS NOTHING SAID UNDER IT, even with no CLI: `ready` is an answer, and
+  // the person is going to need the CLI for the session but not for this line.
+  await Deno.writeTextFile(path, authJson({}));
+  const bareReady = rig(dir, { which: () => null });
+  assertEquals((await call(bareReady.api)).state, "ready");
+  assertEquals(
+    hintOf(await call(bareReady.api)),
+    undefined,
+    "`ready` gets no line of how, codex or not",
+  );
+  await Deno.remove(path);
+  bare.api.stop();
+  bareReady.api.stop();
+
+  // 3. THE THREE THAT ARE THEIR OWN ANSWER: no hint, and the key is ABSENT rather than empty - a page that ever
+  // reads `hint` where there should not be one has to find nothing at all, not a blank line it might draw.
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  await Deno.writeTextFile(path, authJson({ exp, plan: "plus" }));
+  const ready = await call(rig(dir, { verdict: VERDICT.signedIn }).api);
+  assertEquals(ready.state, "ready");
+  assertEquals(hintOf(ready), undefined, "signed in is an answer: the block has nothing to add");
+
+  await Deno.writeTextFile(path, authJson({ exp: Math.floor(Date.now() / 1000) - 600 }));
+  const expiredRig = rig(dir, { verdict: VERDICT.signedIn });
+  const spent = await call(expiredRig.api);
+  assertEquals(spent.state, "expired");
+  assertEquals(hintOf(spent), undefined, "`sign in again` already names the press that fixes it");
+  expiredRig.api.stop();
+
+  const keyed = rig(dir, { verdict: VERDICT.apiKey });
+  assertEquals((await call(keyed.api)).state, "refused");
+  assertEquals(hintOf(await call(keyed.api)), undefined, "a refusal names its own press");
+  keyed.api.stop();
+
+  await Deno.remove(path);
+  const running = rig(dir, { verdict: VERDICT.absent });
+  const started = await call(running.api, "POST");
+  assertEquals(started.state, "signing-in");
+  assertEquals(
+    hintOf(started),
+    undefined,
+    "it already says to finish in the browser: a second line would be the same sentence twice",
+  );
+  running.api.stop();
+});
+
+/** The block's sentences, and the one line of how: NOTHING about this tree's insides may ride along. */
+const FORBIDDEN_IN_HINT = [
+  "auth.json",
+  "~",
+  ".codex",
+  "codex login",
+  "loomd",
+  "http",
+  "CODEX_HOME",
+];
+
+Deno.test("codex sign-in: the line of how names no file, no route and no daemon", async () => {
+  // THE OWNER'S RULE FOR THIS LINE, asserted rather than trusted: what a person can DO, never how the system
+  // works - and `codex login` is not in it, because loomd runs that and the person never types it.
+  const { dir } = await codexHome();
+  const hints: string[] = [];
+  for (const r of [rig(dir), rig(dir, { which: () => null })]) {
+    const said = (await call(r.api)).hint;
+    assert(typeof said === "string" && said.length > 0, "both of the two states said something");
+    hints.push(said);
+    r.api.stop();
+  }
+  for (const hint of hints) {
+    for (const bad of FORBIDDEN_IN_HINT) {
+      assert(!hint.includes(bad), "the line of how carries `" + bad + "`: " + hint);
+    }
+    assert(!/\n/.test(hint), "one line, not a paragraph: " + hint);
+  }
+});
+
 Deno.test("codex sign-in: no answer can carry a token byte", async () => {
   // THE ONE INVARIANT THIS ROUTE IS MOST LIKELY TO BREAK BY ACCIDENT: the block shows the plan and the expiry,
   // and the file it read them from also holds three tokens. This walks every state's answer through one string

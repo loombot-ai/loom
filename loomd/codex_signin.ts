@@ -81,6 +81,42 @@ const CODEX_EXE = "codex";
 const SIGNING_IN_SAID = "signing in — finish in the browser, then come back";
 
 /**
+ * **THE HOW, WHERE THE STATE LEAVES A QUESTION** (Xiaohu, 2026-11-06): the block's line says what is TRUE, and
+ * these say what a person can DO about it - nothing about how any of it works, so no file, no route, and no
+ * name of anything inside this tree. There are two questions, so there are two:
+ *
+ *   - what pressing the button does. `Sign in with Codex` is a label, not an explanation, and "not signed in"
+ *     does not say that a browser opens or that the line above is where the answer lands.
+ *   - what to do when the program the button would run is not on this machine. THEN the install command is
+ *     the actionable half of "install Codex CLI".
+ *
+ * THE INSTALL COMMAND IS THE CLI'S OWN, and it is the npm form out of its README (fetched 2026-11-06), where
+ * the standalone installer is ONE script PER PLATFORM (`install.sh`, `install.ps1`). The npm form is the same
+ * line on all three - and nothing here knows what machine the reader is on, so the one that does not have to
+ * guess is the one to print. The alternatives are `brew install --cask codex`, or that platform script.
+ */
+const SIGNIN_HINT =
+  "Signing in opens a browser; when it finishes, this line says you are signed in.";
+const INSTALL_HINT = "Install it first, in a terminal: npm install -g @openai/codex";
+
+/**
+ * WHICH LINE OF HOW GOES UNDER A STATE, or none at all. Two states have one question each:
+ *
+ *   - `absent` on a machine that HAS `codex` - the press is drawn, and what it does is the thing nobody can
+ *     guess from its label.
+ *   - no `codex` at all - the person installs it first, and the command is the whole of the help.
+ *
+ * EVERY OTHER STATE GETS NOTHING, on purpose: `ready` is an answer and needs no gloss, `expired` and
+ * `refused` already name the press that fixes them, and `signing-in` says to finish in the browser. A line
+ * under a state that is enough is one more thing to read, which is the rule this block is written by.
+ */
+function hintFor(state: CodexSignInState, codex: boolean): string | undefined {
+  if (state === "ready" || state === "signing-in") return undefined;
+  if (!codex) return INSTALL_HINT;
+  return state === "absent" ? SIGNIN_HINT : undefined;
+}
+
+/**
  * **WHAT `codex login status` SAID** - the verdict the four file-states rest on. `said` is both streams joined
  * (the words are on STDERR, measured), and `code` is the verdict: 0 for "some credential is configured", and
  * the words say WHICH - which is why the text is read and not only the code, since an API key also exits 0.
@@ -115,6 +151,9 @@ export interface CodexSignInAnswer {
   codex: boolean;
   /** Whether the block draws the press: a sign-in fixes `absent`, `expired` and `refused`, and only those. */
   press: boolean;
+  /** ONE line of HOW, under the two states that leave the reader a question, and absent from the rest - which
+   *  states those are, and why, is `hintFor`. Printed verbatim, like `said`. */
+  hint?: string;
   /** The plan the token's claims name, while there is a sign-in to read. */
   plan?: string;
   /** When the access token's `exp` claim says it dies (ISO). A CLAIM, not the token. */
@@ -226,6 +265,10 @@ export function codexSignInApi(o: CodexSignInOpts): CodexSignInRoute {
       codex: s.codex,
       press,
     };
+    // AND THE LINE OF HOW, from the same two facts the page could see but must not decide from: which state,
+    // and whether there is a program here to start (`hintFor`).
+    const hint = hintFor(s.state, s.codex);
+    if (hint !== undefined) out.hint = hint;
     if (s.plan !== undefined) out.plan = s.plan;
     if (s.expiresAt !== undefined) out.expiresAt = s.expiresAt;
     if (s.startedAt !== undefined) out.startedAt = s.startedAt;

@@ -457,9 +457,16 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // t20261028-223848-8416) - the inline mark, the title and the close control, +379 B, of which the mark is
   // most. It is markup nobody can take out of the document, which is what this ceiling is for; it is also the
   // one screen a phone opens with nothing else on it. Measured after the change: 4,764.
+  // RAISED 5,100 -> 5,200 ON 2026-11-06, and the purchase is named: THE CHATGPT SIGN-IN BLOCK'S LINE OF HOW
+  // (Xiaohu's "模型配置页面如果选了ChatGPT需要有一个提示如何login") - one `.provnote` paragraph under the
+  // state, the sentence that says what pressing the button does or, on a machine with no codex, the command
+  // that installs it: +49 B of markup on BOTH documents, because the sign-in block is the edge's sheet too.
+  // Measured 5,139 after it, which is 61 B of headroom for the next line this block has to say.
   assert(
-    edge < 5_100,
-    "the edge's sheet is " + edge + " bytes (measured 4,764 with the header, 4,385 before it)",
+    edge < 5_200,
+    "the edge's sheet is " + edge +
+      " bytes (measured 5,139 with the sign-in block's line of how, 4,764 with the header, " +
+      "4,385 before it)",
   );
   // AND THE CODE IS THE SMALLER HALF: the block that opens and closes the sheet, with the door's fragment, the
   // Escape and close paths and the sentences about a machine this page has not read. 1,217 B MINIFIED, measured

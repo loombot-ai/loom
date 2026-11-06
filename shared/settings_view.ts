@@ -121,6 +121,15 @@ export const MODEL_SECTION = `<section id="settingsmodels">
      appeared under a script would be a form with no fields at all for a reader whose script did not run. -->
 <div id="provcodex" class="fieldrow" hidden>
 <p id="provcodexstate" class="provnote" role="status"></p>
+<!-- **THE HOW, UNDER THE STATE, AND ONLY WHERE THE STATE LEAVES A QUESTION** (Xiaohu, 2026-11-06):
+     "not signed in" says what is true and nothing about what to do with it, and a person reading it does not
+     necessarily know that pressing the button opens a browser, or that the line above is where the answer
+     lands. So one short line, and on a machine with no codex at all the ONE command that installs it.
+     THE WORDS ARE loomd's like every other word in this block (loomd/codex_signin.ts, hintFor), because
+     which states get a line is a rule about the five states and the states are the server's; the element is
+     empty and hidden until one of them arrives, so there is nothing here to read on ready or expired.
+     NO LABEL AND NO GLOSS: it says what a person can do, never how any of this works. -->
+<p id="provcodexhint" class="provnote" hidden></p>
 <button id="provcodexgo" class="btn" type="button" hidden>Sign in with Codex</button>
 </div>
 <div class="fieldrow">

@@ -199,6 +199,10 @@ const CHIPS =
 const BLOCK = `(() => ({
   state: (document.getElementById("provcodexstate") || {}).textContent || "",
   stateHidden: !!(document.getElementById("provcodexstate") || {}).hidden,
+  // THE LINE OF HOW (2026-11-06): the sentence under the state, and whether it is on screen at all - the two
+  // halves of "it appears where it helps and nowhere else", read off the RENDERED page rather than the markup.
+  hint: (document.getElementById("provcodexhint") || {}).textContent || "",
+  hintHidden: !!(document.getElementById("provcodexhint") || {}).hidden,
   pressHidden: !!(document.getElementById("provcodexgo") || {}).hidden,
   press: document.getElementById("provcodexgo") ? document.getElementById("provcodexgo").textContent : "",
   baseUrlHidden: !!(document.getElementById("provurlrow") || {}).hidden,
@@ -409,12 +413,24 @@ try {
   // 1. ABSENT: this machine has no `~/.codex/auth.json` - the state the owner's own machine is in.
   const absent = await untilBlock(chrome, "not signed in", "not signed in");
   states.absent = { ...absent, shot: await shoot(chrome, "01-absent.png") };
+  // **THE ONE THING THIS RIG EXISTS FOR NOW** (Xiaohu, 2026-11-06): a person who reads "not signed in" does not
+  // necessarily know what pressing the button does, so ONE line under it says so - and it is on screen, because
+  // `codex` is here and the press is drawn.
+  expect(absent.hintHidden === false, "absent draws the line of how");
+  expect(
+    String(absent.hint).indexOf("opens a browser") >= 0,
+    "and it says what pressing does: " + absent.hint,
+  );
+  expect(/\n/.test(String(absent.hint)) === false, "one line, not a paragraph");
   say("absent: " + JSON.stringify(absent.state) + " | press drawn: " + !absent.pressHidden);
+  say("absent hint: " + JSON.stringify(absent.hint));
 
   // 2. SIGNING-IN: the press, and a real process behind it (the fake sleeps twenty seconds).
   const pressed = await pressButton(chrome, "provcodexgo");
   const signing = await untilBlock(chrome, "signing in", "signing in");
   states.signingIn = { ...signing, press: pressed, shot: await shoot(chrome, "02-signing-in.png") };
+  // NO SECOND LINE WHILE A SIGN-IN RUNS: the state already says to finish in the browser.
+  expect(signing.hintHidden === true, "signing-in has no line of how: " + signing.hint);
   say("signing-in: " + JSON.stringify(signing.state) + " | press drawn: " + !signing.pressHidden);
 
   // 3. READY: the file LANDS - written here where Codex CLI would write it - and the block notices by mtime.
@@ -424,6 +440,7 @@ try {
   );
   const ready = await untilBlock(chrome, "signed in", "signed in");
   states.ready = { ...ready, shot: await shoot(chrome, "03-ready.png") };
+  expect(ready.hintHidden === true, "ready is an answer: no line under it, got " + ready.hint);
   say("ready: " + JSON.stringify(ready.state));
 
   // 4. EXPIRED: the same file, an access token past its `exp`. The chip is pressed again to re-read.
@@ -437,6 +454,10 @@ try {
   );
   const expired = await untilBlock(chrome, "expired", "expired");
   states.expired = { ...expired, shot: await shoot(chrome, "04-expired.png") };
+  expect(
+    expired.hintHidden === true,
+    "expired names its own press: no line of how, got " + expired.hint,
+  );
   say("expired: " + JSON.stringify(expired.state) + " | press drawn: " + !expired.pressHidden);
 
   // 5. REFUSED: a file that is Codex's, and is an API key rather than a sign-in.
@@ -450,6 +471,10 @@ try {
   );
   const refused = await untilBlock(chrome, "holds an API key", "refused");
   states.refused = { ...refused, shot: await shoot(chrome, "05-refused.png") };
+  expect(
+    refused.hintHidden === true,
+    "a refusal needs no gloss: no line of how, got " + refused.hint,
+  );
   say("refused: " + JSON.stringify(refused.state));
 
   // ── 6. NO `codex` ON THE PATH: nothing is signed in, and nothing here could start a sign-in - so the block
@@ -465,7 +490,15 @@ try {
   );
   const noCodex = await untilBlock(chrome, "PATH", "no codex on the path");
   states.noCodex = { ...noCodex, shot: await shoot(chrome, "06-no-codex.png") };
+  // **AND WITH NO `codex` AT ALL THE LINE BECOMES THE COMMAND** - the one thing to do first, in the form that
+  // does not have to guess the platform.
+  expect(noCodex.hintHidden === false, "a machine with no codex gets a line of how");
+  expect(
+    String(noCodex.hint).indexOf("npm install -g @openai/codex") >= 0,
+    "and the line is the install command: " + noCodex.hint,
+  );
   say("no codex: " + JSON.stringify(noCodex.state) + " | press drawn: " + !noCodex.pressHidden);
+  say("no codex hint: " + JSON.stringify(noCodex.hint));
 } catch (e) {
   // `DONE` is `--only-ready` reaching its one picture. Anything else is a real failure and goes up.
   if (!(e instanceof Error) || e.message !== "DONE") throw e;
@@ -505,6 +538,12 @@ async function pair(chrome: Chrome): Promise<void> {
     what: "the document after pairing",
     timeoutMs: 30_000,
   });
+}
+
+/** One expected fact, and the run stops on the first that is not so: a rig that reports a state nobody checked
+ *  is a rig that agrees with whatever the page does. */
+function expect(ok: boolean, why: string): void {
+  if (!ok) throw new Error("EXPECTED " + why);
 }
 
 /** The pairing box, typed into the way the other rigs do it. */

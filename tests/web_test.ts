@@ -334,7 +334,7 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
   // checked against the shape that replaced the template literal.
   assertStringIncludes(
     socket,
-    'openConversationSocket(contentBase() + "/ws")',
+    'openConversationSocket(socketBase() + "/ws")',
     "the page derives its own socket path and hands it to the platform",
   );
   assert(
@@ -2263,14 +2263,6 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       code: 'provNote("provempty"',
     },
     { id: "provwarn", via: null, by: [], about: [], js: SESSION_SRC, code: 'provNote("provwarn"' },
-    {
-      id: "provdaemonnote",
-      via: null,
-      by: [],
-      about: [],
-      js: SESSION_SRC,
-      code: "note.hidden = false",
-    },
     { id: "devmsg", via: null, by: [], about: [], js: SESSION_SRC, code: 'provNote("devmsg"' },
   ];
   // A SELECTOR IS ABOUT ONE ID when its LAST compound IS that id (or that id with an attribute, a class or a
@@ -2319,11 +2311,11 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       "provempty",
       "provwarn",
       "devmsg",
-      "provdaemonnote",
       "provbedrock",
-      // THE CHATGPT BLOCK'S LINE: the same family, restated for the same reason - it is hidden by the
+      // THE CHATGPT BLOCK'S LINES: the same family, restated for the same reason - they are hidden by the
       // attribute alone, because .provnote sets no display for a rule to outrank.
       "provcodexstate",
+      "provcodexhint",
     ]
   ) {
     assert(

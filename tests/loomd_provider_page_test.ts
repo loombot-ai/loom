@@ -271,6 +271,9 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       settings.body,
       '<p id="provcodexstate" class="provnote" role="status"></p>',
     );
+    // AND THE LINE OF HOW IS IN THE SERVED BYTES TOO, empty and hidden: which state fills it is the server's
+    // rule (`hintFor`), and a page with no script that never fills it must show nothing rather than a gap.
+    assertStringIncludes(settings.body, '<p id="provcodexhint" class="provnote" hidden></p>');
     assertStringIncludes(settings.body, ">Sign in with Codex</button>");
     assertStringIncludes(settings.body, '<div id="provurlrow" class="fieldrow">');
     assertStringIncludes(settings.body, '<div class="actrow">');
@@ -910,6 +913,8 @@ function providerDom() {
       "provurlrow",
       "provcodex",
       "provcodexstate",
+      // THE LINE OF HOW, under the state and under nothing else on the form (2026-11-06).
+      "provcodexhint",
       "provcodexgo",
       "provbedrock",
       "provmsg",
@@ -1462,6 +1467,12 @@ Deno.test("panel: the chatgpt chip is OFFERED, and choosing it swaps the credent
   assertEquals(rig.byId.get("provmodel")!.placeholder, "the model id this provider is called with");
 });
 
+/** The two lines of how, word for word as `loomd/codex_signin.ts` composes them (`hintFor`): what the page has
+ *  to print when the answer carries one, and what it has to print when it does not. */
+const HINT_BROWSER =
+  "Signing in opens a browser; when it finishes, this line says you are signed in.";
+const HINT_INSTALL = "Install it first, in a terminal: npm install -g @openai/codex";
+
 Deno.test("panel: the sign-in block prints the state's own sentence, and the press exactly when there is something to press", async () => {
   // **ONE SENTENCE, THE SERVER'S** (the rule every other line on this form already follows): the page composes
   // nothing about a credential file it has never seen, and the five states are drawn from what the route
@@ -1484,6 +1495,10 @@ Deno.test("panel: the sign-in block prints the state's own sentence, and the pre
   pressProtocol(rig, "chatgpt");
   const line = () => rig.byId.get("provcodexstate")!.textContent;
   const press = () => rig.byId.get("provcodexgo")!.hidden !== true;
+  // THE LINE OF HOW, and whether it is on screen at all: an empty one is hidden, so "no hint" is a hidden
+  // element rather than an empty paragraph holding a gap (that is `provNote`, the same rule as every note).
+  const hint = () => rig.byId.get("provcodexhint")!.textContent;
+  const hintShown = () => rig.byId.get("provcodexhint")!.hidden !== true;
   const show = async (next: Record<string, unknown>) => {
     answer = { ok: true, codex: true, ...next };
     await panel.provCodexRefresh!();
@@ -1494,8 +1509,18 @@ Deno.test("panel: the sign-in block prints the state's own sentence, and the pre
   );
 
   // ABSENT: the machine this was written on.
-  await show({ state: "absent", said: "not signed in", press: true });
+  await show({
+    state: "absent",
+    said: "not signed in",
+    hint: HINT_BROWSER,
+    press: true,
+  });
   assertEquals(line(), "not signed in", "the block prints the server's sentence, verbatim");
+  // **AND ONE LINE OF HOW UNDER IT** (Xiaohu, 2026-11-06): "not signed in" is true and does not say what the
+  // press does, so the answer carries the sentence and this prints it - verbatim, like the state's line, and
+  // under it, because that is where a reader who just read the state looks next.
+  assertEquals(hint(), HINT_BROWSER, "the line of how, printed as the server wrote it");
+  assertEquals(hintShown(), true, "absent leaves a question, so the line is on screen");
   // THE PRESS'S LABEL IS NOT HERE TO READ: a rig builds empty elements, and this button's one word lives in
   // the served markup (`shared/settings_view.ts`, pinned by the bytes test above: "Sign in with Codex").
   assertEquals(press(), true, "not signed in: there is something to press");
@@ -1508,6 +1533,8 @@ Deno.test("panel: the sign-in block prints the state's own sentence, and the pre
   });
   assertEquals(line(), "signing in — finish in the browser, then come back");
   assertEquals(press(), false, "a press under somebody's finger must not start a second login");
+  assertEquals(hint(), "", "the line already says to finish in the browser: nothing to add");
+  assertEquals(hintShown(), false, "and an empty line is hidden, not a gap");
 
   // READY: the plan and when the token dies - and the file's claims are all the page ever sees.
   const said = "signed in — the plus plan; the token expires 2026-11-06 09:00Z";
@@ -1520,6 +1547,11 @@ Deno.test("panel: the sign-in block prints the state's own sentence, and the pre
   });
   assertEquals(line(), said);
   assertEquals(press(), false, "signed in: nothing to press");
+  assertEquals(
+    hintShown(),
+    false,
+    "signed in is an answer: the block does not explain itself underneath",
+  );
 
   // EXPIRED: the same press as absent, with the sentence that says why.
   await show({
@@ -1529,6 +1561,7 @@ Deno.test("panel: the sign-in block prints the state's own sentence, and the pre
   });
   assertStringIncludes(line(), "Codex's sign-in has expired");
   assertEquals(press(), true);
+  assertEquals(hintShown(), false, "`sign in again` already names the press that fixes it");
 
   // REFUSED: what the file says, when the file is a credential and not a sign-in.
   await show({
@@ -1539,16 +1572,26 @@ Deno.test("panel: the sign-in block prints the state's own sentence, and the pre
   });
   assertStringIncludes(line(), "holds an API key, not a ChatGPT sign-in");
   assertEquals(press(), true);
+  assertEquals(hintShown(), false, "a refusal names its own press; the line of how stays off");
 
   // NO `codex` ON THE PATH: one sentence saying so, and NO PRESS - a control that cannot start anything lies.
   await show({
     state: "absent",
     said: "not signed in. codex is not on this machine's PATH",
+    hint: HINT_INSTALL,
     codex: false,
     press: false,
   });
   assertStringIncludes(line(), "not on this machine's PATH");
   assertEquals(press(), false, "there is no process to start, so there is nothing to press");
+  // AND THE COMMAND IS WHAT ARRIVES UNDER IT: the one thing to do first, in the one form that does not have to
+  // guess what machine the reader is on.
+  assertEquals(hint(), HINT_INSTALL);
+  assertEquals(
+    hintShown(),
+    true,
+    "a person with no codex needs the command, so the line is on screen",
+  );
 });
 
 Deno.test("panel: ONE press is ONE request, and while it says signing-in the press is gone", async () => {
