@@ -186,11 +186,10 @@ export const DAEMON_SECTION = `<section id="settingsdaemon">
  * bundle folds this code out entirely (`LOOM_CAPS_DEVICES`), so its document carries none of this markup.
  * A phone cannot revoke the phone it is being read on, and "impossible by construction" beats "hidden".
  *
- * **THE FIRST PARAGRAPH IS NOT A HINT AND IS NOT SCRIPTED**: it is in the served bytes, and since
- * 2026-10-31 it is the BODY of the section's disclosure rather than a paragraph over the list (the markup
- * argues that in its own comment). What the demotion must not cost is the reason it was written: the one
- * thing a person must not get wrong here is what pressing revoke did and did not do - it revokes a KEY (a
- * row in this machine's table), not access to a MACHINE. So the summary says exactly that, and every
+ * **THE ONE SENTENCE IS NOT A HINT AND IS NOT SCRIPTED**: it is in the served bytes, in the open, above the
+ * list it is about (2026-11-06, card t20261106-071225-ebf0 - the fold that used to hold it had gone false).
+ * What a person must not get wrong here is what pressing revoke does and does not take away: it signs that
+ * browser out, and it does not switch a machine off. So the sentence says it once, in the open, and every
  * confirmation (`devWarningOne`, `devWarningAll`) says it again at the press.
  * THE LIST DRAWS ITSELF ONCE, from GET /apis/devices: unlike the panel's session list this is not re-read
  * on a clock, and unlike the model's state it is not embedded - it changes when somebody acts on this
@@ -215,21 +214,16 @@ export const DEVICE_SECTION = `<section id="settingsdevices">
 <button id="devrevokeall" class="btn devrevokeall" type="button" disabled>revoke all</button>
 </div>
 </div>
-<!-- **WHAT REVOKING DOES, BEHIND THE FACT RATHER THAN ABOVE THE LIST** (the owner, 2026-10-31:
-     "优化一下loomd的setting页面。也是字太多，不清晰。"). These two paragraphs are the ones a person MUST read, and
-     they were also the wall: six rendered lines above the first revoke button on a phone, and the list they
-     explain is three rows further down. The method is the account page's (apps/loom-account, 75286e2): an
-     EXPLANATION is demoted behind a <details> whose summary IS the fact, never deleted - so both paragraphs
-     are still in the served bytes, in both documents, and every test that reads them still reads them.
-     THE SUMMARY SAYS WHAT THE BODY SAYS, or the disclosure is a promise it does not keep. AND THE PRESS IS
-     STILL GUARDED WHERE IT HAPPENS: devWarningOne and devWarningAll in client/panel.js repeat both halves in
-     the confirmation itself, which is the moment rule (a) is about - what a person must not get wrong is
-     said at the press, not only at the top of the section. -->
-<details class="settingsabout">
-<summary>what revoking does, and does not do</summary>
-<p id="devwhat" class="provnote">What revoking does: it removes that device's key from this machine's own table, and the door closes at once - no restart, and any session that device is holding ends with it (this one included, if you revoke the device you are reading this on).</p>
-<p class="provnote">What it does NOT do: it takes nothing back. It does not change what that phone can already reach over the network - the relay half of remote access is not built yet, so nothing here switches a machine off. Revoking takes away a KEY, not a machine: the phone can pair again with a fresh code printed by the terminal loomd is running in.</p>
-</details>
+<!-- **ONE SENTENCE, IN THE OPEN, AND THE FOLD IS GONE** (2026-11-06, card t20261106-071225-ebf0, finding F2).
+     The fold held a FALSE sentence - "the relay half of remote access is not built yet" - while the relay was
+     built, deployed and sold (apps/loom-relay, and the account page's own Open on this browser), so this sheet
+     told a paying customer that the thing they bought does not exist. Demoting it is what let it go stale: it
+     went behind a <details> on the owner's 2026-10-31 "字太多" complaint, and after that nothing on a screen
+     read it again. What survives is the one fact a person pressing revoke must not get wrong, in the open, in
+     one sentence - signing out is not switching a machine off, and the way back is a new code.
+     THE id="devwhat" STAYS: the served-bytes census (tests/loomd_devices_panel_test.ts, tests/loomd_routes_test.ts)
+     counts the ids the request fills, and a token would make this sentence invisible to that census. -->
+<p id="devwhat" class="provnote">Revoking signs that browser out. It can pair again with a new code.</p>
 <p id="devmsg" class="provnote" role="status"></p>
 </section>`;
 

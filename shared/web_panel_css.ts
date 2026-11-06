@@ -486,20 +486,21 @@ export const PANEL_CSS = `
 #settingsdevices .devlist { display:flex; flex-direction:column; gap:var(--sp-2) }
 .devrow { display:flex; align-items:flex-start; gap:var(--sp-3); box-sizing:border-box;
   padding:var(--sp-2) var(--sp-2); border:1px solid var(--line); border-radius:6px; background:var(--bg) }
-/* THIS DEVICE -- the row the request came from, which is also the row whose revocation is a LOGOUT. Marked
-   twice for the reason the running model row is: a border alone is not something a person can read out, so
-   the row carries the words 'this device' too (the script writes them). */
+/* THIS BROWSER -- the row the request came from, which is also the row whose revocation is a LOGOUT. Marked
+   by its BORDER and by its NAME, and both are the same fact: the script writes 'this browser' where every
+   other row carries the name it paired with (2026-11-06, card t20261106-151811-c2ab - there used to be a
+   second word beside a guessed name, which said the same thing twice and said the wrong thing first). The
+   border alone would be unreadable-out-loud, which is why the running model row is marked twice as well. */
 /* A REVOKED ROW IS THE RECORD, NOT A LIVE ROW, and it has to READ as one at a glance: the name is muted and
    the border is DASHED, so the reading does not rest on colour alone; the absent button is the third signal,
    and the row's own words say 'no longer accepted'. THE META LINE KEEPS ITS COLOUR - that is where the pairing
-   date, the sighting and the address are, which is the evidence somebody comes to this page for after losing a
-   phone, and it is the one part of a dead row still worth reading closely. */
+   date and the last use are, which is what somebody comes to this page for after losing a phone, and it is the
+   one part of a dead row still worth reading closely. */
 .devrow.gone { border-style:dashed }
 .devrow.gone .devrowname { color:var(--dim) }
 .devrowmain { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:var(--sp-1) }
 .devrowhead { display:flex; align-items:baseline; gap:var(--sp-2); flex-wrap:wrap }
 .devrowname { color:var(--fg); font-weight:600; overflow-wrap:anywhere }
-.devrowyou { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--fg) }
 .devrowmeta { font-size:var(--fs-meta); color:var(--dim); overflow-wrap:anywhere }
 .devrowacts { flex:0 0 auto }
 /* 'revoke' IS DESTRUCTIVE, so it takes the theme's danger colour the way the model row's 'delete' and the

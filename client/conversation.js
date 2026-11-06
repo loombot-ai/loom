@@ -24,13 +24,13 @@ import {
   menuLayer,
   onPhone,
   pagePath,
-  panelAge,
   panelApplyFrame,
   panelApplyState,
   panelCurrent,
   panelFirstPaint,
   panelMenuFor,
   panelOpen,
+  panelParked,
   panelRedrawRow,
   panelStateOf,
   readerHeight,
@@ -46,6 +46,7 @@ import {
   setPanelTurn,
   setSessionGo,
   shutMenu,
+  socketBase,
   syncBarSpace,
 } from "./panel.js";
 import * as platform from "./platform.js";
@@ -1126,7 +1127,10 @@ let cardSig = "";
 // One place the socket is built, because reconnecting has to wire the SAME handlers — a reconnect that
 // forgot onmessage would leave a page that is connected and never updates, which is worse than dead.
 function openSocket() {
-  const s = platform.openConversationSocket(contentBase() + "/ws");
+  // THE ADDRESS OF THE SOCKET IS THE ADDRESS OF THE DOCUMENT (panel.js `socketBase`): a conversation's is under
+  // its own mount, and the PANEL's is the panel's own - which is what a settings address is, whatever path it
+  // was reached by. `contentBase()` alone asked `/settings/ws` for a socket, which nothing answers.
+  const s = platform.openConversationSocket(socketBase() + "/ws");
   // EVERY HANDLER SPEAKS ONLY FOR THE SOCKET THE PAGE HOLDS: showing another session (or a retry)
   // closes one exchange and opens another, and the one on its way out must not retry into a duplicate
   // connection or draw a frame after the reader has moved on.
@@ -1733,10 +1737,13 @@ function frameText(data) {
 function drawStatusRow(msg) {
   lastStatusMsg = msg;
   const at = panelStateOf(HERE);
+  // AND A PARKED SESSION WITH NO RECORDED INSTANT SAYS JUST `parked`: a row carries the state word and never
+  // the time it began, so this page can have the one and not the other - and "waiting for 498327h" is what
+  // measuring from 1970 looked like (2026-11-06). panelParked owns all three shapes.
   const word = at === null
     ? ""
     : at.state === "parked"
-    ? "parked · waiting for " + panelAge(at.since)
+    ? panelParked(at.since)
     : at.state === "busy"
     ? "running"
     : "";
@@ -1789,6 +1796,9 @@ function noticeText(text) {
 // (2026-09-28). Every transcript timestamp the page draws goes through here; the status row keeps ago().
 // The year only when it is not this year, so the common case stays short.
 function stamp(at) {
+  // NO INSTANT, NO STAMP: `at` is optional on a harness notice (loomd/web_items.ts), and new Date(undefined)
+  // is Invalid Date - which the page would print as those two words. An empty stamp is the absence said.
+  if (typeof at !== "number" || !isFinite(at) || at <= 0) return "";
   const d = new Date(at), n = new Date();
   const time = d.toLocaleTimeString();
   if (d.toDateString() === n.toDateString()) return time;
@@ -1944,6 +1954,17 @@ function onClose(e) {
   ).then((gone) => gone ? deleted() : retry());
 }
 function deleted() {
+  // **A PAGE THAT HAS NO SESSION CANNOT HAVE HAD ONE DELETED** (2026-11-06, card t20261106-151811-c2ab). HERE is
+  // this page's session id, or `new` on every address that has none - /, /settings and its two siblings. A 404
+  // on such a page is an answer about an ADDRESS and not about a session, and saying 'deleted' there told the
+  // owner of a machine that had never created a session that one had been taken away from him. The socket is
+  // asked at the right path since `socketBase` (panel.js) and this case should not arrive at all any more; it is
+  // kept because the sentence has to be TRUE rather than merely unreachable - the machine's own word for a page
+  // that has concluded something is `linkSaid`, and no session is claimed either way.
+  if (HERE === "new") {
+    status.textContent = platform.linkSaid() || "not connected";
+    return;
+  }
   status.textContent = "this session was deleted — start a new one from the panel";
 }
 function retry() {

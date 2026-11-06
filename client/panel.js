@@ -180,7 +180,63 @@ function panelNoticeFromAddress() {
 var panelLandedWith = panelNoticeFromAddress();
 if (panelLandedWith) panelMsg(panelLandedWith, false);
 /**
- * LAST ACTIVITY in the words a person reads at a glance: how long ago, never a timestamp.
+ * THE SPANS A TIME IS READ IN (card t20261106-151226-dd52): minutes under an hour, hours under a day, days
+ * under a month - and past a month a DATE, because 20763 days and 498327 hours are numbers nobody reads.
+ * The unit follows the READER, never the arithmetic.
+ */
+var MINUTE_S = 60;
+var HOUR_S = 60 * MINUTE_S;
+var DAY_S = 24 * HOUR_S;
+var MONTH_S = 30 * DAY_S;
+/**
+ * A WALL-CLOCK INSTANT THIS PAGE MAY MEASURE FROM, or null when the record carries none.
+ *
+ * AN ABSENT TIMESTAMP IS NOT TIME ZERO, and this function is the whole of that rule. Every field this
+ * chrome turns into a duration is OPTIONAL on the wire: a row's last activity (registry.list answers 0 for
+ * a conversation it has no mtime for), and the instant a state began - which a snapshot row cannot carry at
+ * all, because the machine says a transition once, in a frame. A missing one arrives as undefined, or as
+ * the 0 a caller writes when it has no instant to pass, and Date.now() - 0 is 1970: on 2026-11-06 the
+ * owner opened an old session and read "parked · waiting for 498327h", which is 20763 days before 1970
+ * printed as a duration.
+ */
+function instantAt(at) {
+  return typeof at === "number" && isFinite(at) && at > 0 ? at : null;
+}
+/** The date part, in this reader's own zone: how a span past a month is said. */
+function ymd(at) {
+  var d = new Date(at);
+  var pad = function (n) {
+    return (n < 10 ? "0" : "") + n;
+  };
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+/** 1 minute, 4 minutes - never 1 minutes. */
+function counted(n, unit) {
+  return n + " " + unit + (n === 1 ? "" : "s");
+}
+/**
+ * A SPAN, AS THE WORDS FOR IT: `{ dated: false, words: "less than a minute" | "4 minutes" | "5 hours" |
+ * "3 days" }`, or `{ dated: true, words: "2026-10-19" }` - or NULL when there is no instant to measure
+ * from (instantAt above).
+ *
+ * ONE LADDER FOR EVERY DURATION THIS CHROME PRINTS, so two renderers cannot disagree about what a day is.
+ * The readers word the rest themselves: a row's last activity says "4 minutes ago", a parked state says
+ * "waiting for 4 minutes" - and `dated` is what stops either of them writing "waiting for 2026-10-19".
+ */
+function spanWords(at) {
+  var from = instantAt(at);
+  if (from === null) return null;
+  var s = Math.max(0, Math.round((Date.now() - from) / 1000));
+  if (s < MINUTE_S) return { dated: false, words: "less than a minute" };
+  if (s < HOUR_S) return { dated: false, words: counted(Math.round(s / MINUTE_S), "minute") };
+  if (s < DAY_S) return { dated: false, words: counted(Math.round(s / HOUR_S), "hour") };
+  if (s < MONTH_S) return { dated: false, words: counted(Math.round(s / DAY_S), "day") };
+  return { dated: true, words: ymd(from) };
+}
+/**
+ * LAST ACTIVITY in the words a person reads at a glance: how long ago, never a timestamp - and NOTHING at
+ * all for a row that has never been written, which is what an absent `at` means. 1970 is not an answer to
+ * "when did somebody last use this".
  *
  * From w.at, the conversation file's mtime on the server (registry.list), which is the same number the CLI
  * orders a /resume list by. Reading the clock HERE rather than in the payload is deliberate: the number
@@ -188,12 +244,9 @@ if (panelLandedWith) panelMsg(panelLandedWith, false);
  * instead of a stale sentence the server decided.
  */
 function since(at) {
-  if (!at) return "nothing said yet";
-  var s = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (s < 60) return "just now";
-  if (s < 3600) return Math.round(s / 60) + "m ago";
-  if (s < 86400) return Math.round(s / 3600) + "h ago";
-  return Math.round(s / 86400) + "d ago";
+  var span = spanWords(at);
+  if (span === null) return "nothing said yet";
+  return span.dated ? span.words : span.words + " ago";
 }
 /**
  * What DELETE does, said before it happens.
@@ -1101,12 +1154,13 @@ function turnStopButton() {
   return b;
 }
 /**
- * TERMINATE LOOMD -- the DAEMON, not this session -- and DEV ONLY: every region between two such markers is
+ * STOP LOOM -- the program, not this session -- and DEV ONLY: every region between two such markers is
  * cut out of the page a server without the route serves (stripDevOnly, in page_boot.ts), so a release
  * has neither the control nor these words.
  *
- * LABELLED WHAT IT DOES, and the label is Xiaohu's (2026-10-03): TERMINATE LOOMD. What it does is what it
- * always did -- it is a CLOSE and not a restart: nothing inside loomd restarts anything, and what
+ * LABELLED WHAT IT DOES (2026-11-06, card t20261106-071225-ebf0): it read `Terminate loomd`, which names the
+ * program to a customer in a word none of them use, so it is `Stop loom` now. What it does is what it always
+ * did -- it is a CLOSE and not a restart: nothing inside restarts anything, and what
  * brings it back is outside it -- a shell loop, launchd, systemd (loom-hq/docs/runner.md carries the one-liner).
  * The confirmation names what dies and where the conversation comes back, because pressing this loses
  * every repl, every worker, and the turn in flight.
@@ -1122,11 +1176,11 @@ function closeDaemonItem() {
   var b = document.createElement("button");
   b.type = "button";
   b.className = "act danger";
-  b.textContent = "Terminate loomd";
+  b.textContent = "Stop loom";
   b.title =
-    "Stops the loomd serving this page, and everything it is running with it: every repl and the " +
-    "globals in it, every worker, and the turn in flight. Conversations are kept, and this URL is where " +
-    "you come back to once loomd is started again -- which nothing here does.";
+    "Stops loom on this machine, and everything it is running: every session it serves, every job it " +
+    "started, and the turn in flight. Conversations are kept, and this address is where you come back to " +
+    "once loom is running again -- which nothing here does.";
   b.setAttribute("data-focus", "loomd close");
   b.onmousedown = function (e) {
     e.preventDefault();
@@ -1156,10 +1210,10 @@ function closeDaemonItem() {
  * is not derivable from the control. STARTING IT AGAIN IS NOT THIS PAGE'S JOB (loom-hq/docs/runner.md).
  */
 function closeWarning() {
-  return "Terminate loomd?\n\n" +
-    "EVERYTHING IT IS RUNNING DIES WITH IT: every repl and the globals in it, every worker it started, " +
-    "and the turn in flight. Conversations are kept on disk, so nothing said is lost.\n\n" +
-    "This page dies too. Open this same URL again once loomd has been started again -- closing it does " +
+  return "Stop loom?\n\n" +
+    "EVERYTHING IT IS RUNNING STOPS WITH IT: every session it serves, every job it started, and the turn " +
+    "in flight. Conversations are kept on disk, so nothing said is lost.\n\n" +
+    "This page dies too. Open this same address again once loom is running again -- stopping it does " +
     "not start it.";
 }
 /**
@@ -1177,18 +1231,11 @@ function daemonBind() {
   var box = document.getElementById("provdaemon");
   if (!box) return;
   box.textContent = "";
-  var note = document.getElementById("provdaemonnote");
-  if (note) {
-    // ONE LINE, AND THE REST IS IN THE CONFIRMATION (the owner, 2026-10-31: "也是字太多，不清晰。"). The note
-    // was four rendered lines on a phone saying what `closeWarning` says again, at the press, in more detail
-    // - and a person reading a page does not need the consequences before they have decided to act. What is
-    // left is the part only THIS line can say: what the daemon is, that the sessions go with it, and that
-    // the way back is the same URL and not this control.
-    note.textContent =
-      "This page is served by loomd. Stopping it ends every session it is serving - the conversations " +
-      "stay on disk, and nothing here starts it again.";
-    note.hidden = false;
-  }
+  // THE PARAGRAPH ABOVE THE PRESS IS GONE (2026-11-06, card t20261106-071225-ebf0): it said "This page is
+  // served by loomd. Stopping it ends every session it is serving...", which is a sentence about the plumbing
+  // on a page whose subject is the machine, and it named the daemon twice. What it was explaining is said
+  // where the decision is taken - `closeWarning`, at the press - and the press is now called what it does.
+  // `#provdaemonnote` stays in both documents' markup (the served-bytes census counts it) and stays hidden.
   box.appendChild(closeDaemonItem());
 }
 function panelRow(w, here) {
@@ -1648,14 +1695,27 @@ function panelScreens(list) {
  */
 var panelStates = {};
 /**
- * HOW LONG A STATE HAS HELD, in the shortest words that fit a row: `just now`, `4m`, `2h`. Read from the
- * frame's `since` against this page's clock, and NOTHING is sent to find out.
+ * HOW A PARKED STATE READS - the state and how long it has held, in the words a person reads (card
+ * t20261106-151226-dd52). Read from the frame's `since` against this page's clock, and NOTHING is sent to
+ * find out.
+ *
+ * THREE SHAPES, and the third is the one that was broken:
+ *
+ *   parked · waiting for 4 minutes    the frame's `since`, inside the month
+ *   parked since 2026-10-19           the same instant, once a span stops being the thing to print
+ *   parked                            NO INSTANT AT ALL
+ *
+ * A ROW CARRIES THE WORD AND NEVER THE INSTANT (panelLearnState says why: `since` lives in a frame, which
+ * says a transition once), so a page opened after the transition - and every page after a loomd restart,
+ * where the state tracker's first observation is a baseline and sends no frame at all - has the word and
+ * no time. That absence used to be stored as since = 0 and measured from 1970: the owner opened an old
+ * session on 2026-11-06 and read "parked · waiting for 498327h". A session with no recorded time now says
+ * the state and NOTHING about how long, because there is nothing to say.
  */
-export function panelAge(since) {
-  var s = Math.max(0, Math.round((Date.now() - since) / 1000));
-  if (s < 45) return "just now";
-  if (s < 3600) return Math.round(s / 60) + "m";
-  return Math.round(s / 3600) + "h";
+export function panelParked(since) {
+  var span = spanWords(since);
+  if (span === null) return "parked";
+  return span.dated ? "parked since " + span.words : "parked · waiting for " + span.words;
 }
 /**
  * THE DOT CLASS AND THE WORD FOR ONE ROW, from that map.
@@ -1691,10 +1751,11 @@ function panelStatus(w) {
     return {
       dot: "stalled",
       // THE AGE ONLY WHEN A FRAME SAID WHEN: a row's snapshot knows the word and not the instant, and inventing one
-      // would draw a duration at the moment the page loaded.
-      word: at.since > 0
-        ? "parked · waiting for " + panelAge(at.since)
-        : "parked · last turn failed",
+      // would draw a duration at the moment the page loaded - which is exactly what "waiting for 498327h" was.
+      // AND THE ROW KEEPS SAYING WHY when it cannot say how long: its reason is the only place a reader of the
+      // LIST can get it (the transcript that holds the notice is not on screen). The status row on the
+      // conversation page says the bare word instead, because there the reason is a few lines above it.
+      word: instantAt(at.since) === null ? "parked · last turn failed" : panelParked(at.since),
       // AND THE DOT'S MEANING IS A SHORTER SENTENCE THAN THE ROW'S, which is what a hover has room for: the row may
       // say how long, the tooltip says what the colour means.
       tip: "last turn failed",
@@ -1730,7 +1791,7 @@ export function panelStateOf(id) {
 }
 export function panelApplyState(frame) {
   if (!frame || typeof frame.session !== "string") return;
-  if (!frame.state || typeof frame.since !== "number" || !(frame.since > 0)) return;
+  if (!frame.state || instantAt(frame.since) === null) return;
   // TWO ACCOUNTS OF THE SAME STATE ARE THE CASE `since` ORDERS, and only that case: a frame is sent once per
   // transition but two paths deliver it, so a duplicate must draw once and a reordered one must draw nothing. A
   // DIFFERENT STATE IS A DIFFERENT FACT, and its `since` may well be older than the state it replaced - a turn that
@@ -4073,11 +4134,16 @@ if (LOOM_CAPS_DEVICES) {
   // has one. Left where it is rather than deleted in a change that is not about it.
   // deno-lint-ignore no-unused-vars
   var devState = null;
-  /** THE ROW'S OWN SENTENCE: when it was paired, when it was last heard from - or when it was taken away - and
-   *  where its last request came from. ABSOLUTE for the two moments that identify a device (began's own reason:
-   *  a relative phrase reads as recency, so two devices would look equally new) and RELATIVE for 'last used',
-   *  which is a recency question. An address is EVIDENCE and never an identity: behind a tunnel the peer
-   *  address is loopback (devices.ts says so on the field), and the tooltip says it on the row. */
+  /** THE ROW'S OWN SENTENCE: when it was paired, and when it was last heard from - or when it was taken away.
+   *  ABSOLUTE for the two moments that identify a device (began's own reason: a relative phrase reads as
+   *  recency, so two devices would look equally new) and RELATIVE for 'last used', which is a recency question.
+   *
+   *  **AND IT DOES NOT SAY WHERE THE REQUEST CAME FROM** (2026-11-06, card t20261106-151811-c2ab). This line
+   *  carried a fourth part: 'seen from', and the peer's address. An address on a customer's own settings page
+   *  answers a question nobody asked, and behind a tunnel it is the tunnel's address rather than the device's -
+   *  so it was not even the fact it looked like. The field is still recorded (devices.ts lastIp, evidence for a
+   *  reader of the FILE) and this page draws it nowhere: when two rows have to be told apart, the fact that does
+   *  it is when each was paired, two words earlier. */
   function devWords(d) {
     var parts = ["paired " + began(d.createdAt)];
     parts.push(
@@ -4085,17 +4151,26 @@ if (LOOM_CAPS_DEVICES) {
         ? (d.lastSeenAt ? "last used " + since(d.lastSeenAt) : "never used yet")
         : "revoked " + began(d.revokedAt) + " - no longer accepted",
     );
-    parts.push(d.lastIp ? "seen from " + d.lastIp : "no address recorded");
     return parts.join(" · ");
   }
+  /** WHAT A DEVICE IS CALLED, in its own row and in every sentence that names it - the confirmation, the two
+   *  notices. ONE PLACE, because one row was saying two names: the list said 'this browser' and the
+   *  confirmation about the same row said 'Revoke Mac - Chrome?', which is the class of defect this card is
+   *  about. THE RULE: the device asking is `this browser` (a fact), and any other is the name it paired with (a
+   *  label somebody read off a browser once, which this page repeats rather than improves on).
+   */
+  function devName(d) {
+    return d.current ? "this browser" : (d.label || "a browser");
+  }
   /**
-   * ONE ROW: the label, the sentence above it, and - ONLY while this machine still accepts the device - the one
+   * ONE ROW: the name, the sentence under it, and - ONLY while this machine still accepts the device - the one
    * verb that changes it.
    *
-   * THE ROW THAT IS ASKING IS MARKED TWICE, a brighter border and the words 'this device', for the reason the
-   * running model row is marked twice: 'which one is making this request' is 7.6's own question, and it is
-   * also the row whose revocation is a LOGOUT, which is precisely what a person has to be able to see before
-   * pressing.
+   * THE ROW THAT IS ASKING IS MARKED BY ITS NAME AND BY A BRIGHTER BORDER: 'which one is making this request' is
+   * 7.6's own question, and it is also the row whose revocation is a LOGOUT, which a person has to be able to
+   * see before pressing. It used to be marked by a second word ('this device') beside a guessed name, which said
+   * the same thing twice and said the wrong thing first; the name IS the mark now, and the border is the same
+   * fact for somebody reading down the list.
    */
   function devRow(d) {
     var row = document.createElement("div");
@@ -4111,20 +4186,20 @@ if (LOOM_CAPS_DEVICES) {
     head.className = "devrowhead";
     var name = document.createElement("span");
     name.className = "devrowname";
-    name.textContent = d.label || "unnamed device";
+    // **THE ROW THAT IS ASKING IS NOT GUESSED AT** (2026-11-06, card t20261106-151811-c2ab). This name used to
+    // be the LABEL the door gave the device, and that label is the browser's own description of itself parsed
+    // into words - 'Mac - Chrome' - which is a guess about a reader this page has never met, handed back to
+    // them as if it were a fact. Repeating it as a second word ('this device') made one row say the same thing
+    // twice and still say the wrong one first. The one device this page can be sure of is the one making the
+    // request, and what it can say about that one is what it is: this browser. Every OTHER row keeps the name
+    // it paired with, because a person with two phones needs something to tell them apart - and the paired
+    // date is right underneath for the case the names collide.
+    name.textContent = devName(d);
     head.appendChild(name);
-    if (d.current) {
-      var you = document.createElement("span");
-      you.className = "devrowyou";
-      you.textContent = "this device";
-      head.appendChild(you);
-    }
     main.appendChild(head);
     var meta = document.createElement("div");
     meta.className = "devrowmeta";
     meta.textContent = devWords(d);
-    meta.title =
-      "The address is where the last request came from. Behind a tunnel that address is the tunnel, not the phone: it is evidence, and never an identity.";
     main.appendChild(meta);
     row.appendChild(main);
     // A REVOKED ROW CARRIES NO BUTTON, and that is not a disabled control being hidden - there is nothing left
@@ -4137,9 +4212,11 @@ if (LOOM_CAPS_DEVICES) {
     b.type = "button";
     b.className = "btn devrowdel";
     b.textContent = "revoke";
-    b.title = d.current
-      ? "Revoke this device - it is the one you are using, so this page is logged out with it. The terminal loomd is running in prints a fresh code."
-      : "Revoke this device: it stops being accepted at once, with no restart.";
+    // **NO TOOLTIP, AND THAT IS THE CHANGE** (2026-11-06, card t20261106-151811-c2ab). The hover said 'Revoke
+    // this device' - a second name for a row renamed since - and then explained the press it belongs to,
+    // which is a label with a gloss under it. What a person must not get wrong is said at the press instead:
+    // devWarningOne below asks first, names the row the same way the row names itself, and carries both
+    // consequences (the session ends, and a new code brings it back).
     b.onmousedown = function (e) {
       // THE CARET STAYS WHERE IT WAS, as every control in this file does (keepFocus): nothing in this section
       // is typed into, so this is only the page's one grammar for a control rather than a need.
@@ -4172,7 +4249,7 @@ if (LOOM_CAPS_DEVICES) {
       "devempty",
       rows.length
         ? ""
-        : "No device has ever paired with this machine. The first one pairs with the six-digit code loomd prints in the terminal it is running in.",
+        : "No device has ever paired with this machine. The first one pairs with the six-digit code loom prints in the terminal it is running in.",
       false,
     );
     // AND 'revoke all' IS A CONTROL FOR A NUMBER: with nothing live to take back it is disabled rather than
@@ -4191,31 +4268,30 @@ if (LOOM_CAPS_DEVICES) {
   /**
    * **THE CONFIRMATION FOR ONE DEVICE**, and it carries both halves of the truth on purpose.
    *
-   * A person who revokes a lost phone has to know three things before the press: that it is immediate, that
-   * anything that phone is holding ends with it, and - if it is the device in their hand - that THIS page is
-   * about to be logged out. And then the half that matters most afterwards: what a revocation is NOT. It is a
-   * KEY that is taken away, not reachability, because the relay half does not exist yet; the phone can pair
-   * again with a code from the terminal. A confirmation that only said 'are you sure' would leave somebody
-   * believing they had switched off access to a MACHINE.
+   * A person who revokes a browser they have lost has to know three things before the press: that it is
+   * immediate, that anything that browser is holding ends with it, and - if it is the one in their hand - that
+   * THIS page is about to be logged out. And then the half that matters afterwards: what a revocation does and
+   * does not take away. It signs that browser out and it does not switch a machine off, and the way back is a
+   * new code from the terminal - the sheet's own sentence (`shared/settings_view.ts`, `#devwhat`), said again
+   * at the press. IT USED TO SAY THE OPPOSITE: that the relay half of remote access "is not built yet", which
+   * was false while the relay was deployed and sold (2026-11-06, card t20261106-071225-ebf0).
    */
   function devWarningOne(d) {
-    return "Revoke " + (d.label || "this device") + "?\n\n" +
+    return "Revoke " + devName(d) + "?\n\n" +
       "This machine stops accepting it the moment you press this - no restart - and any session it is holding " +
       "ends with it." +
       (d.current
-        ? " INCLUDING THIS ONE: it is the device you are using, so this page is logged out and its session is " +
-          "over. Pair again with a fresh code from the terminal loomd is running in."
-        : " Getting it back means pairing again, with a fresh code from the terminal loomd is running in.") +
+        ? " INCLUDING THIS ONE: it is the browser you are using, so this page is logged out and its session " +
+          "is over. Pair again with a fresh code from the terminal loom is running in."
+        : " Getting it back means pairing again, with a fresh code from the terminal loom is running in.") +
       "\n\n" +
-      "What it does NOT do: it takes nothing back. It does not change what that phone can already reach over " +
-      "the network - the relay half of remote access is not built yet. This revokes a KEY, not access to a " +
-      "machine.";
+      "Revoking signs that browser out. It can pair again with a new code.";
   }
   /**
    * **AND THE CONFIRMATION FOR ALL OF THEM**, which is the irreversible one: no undo, every device, and the
    * device in your hand among them. It names the one way back in, because a person who has just thrown away
-   * every device they own needs to know they are not locked out - loomd prints a code on its own terminal, and
-   * that is the whole of the recovery story (loom-hq/docs/remote-access.md 7.6).
+   * every device they own needs to know they are not locked out - loom prints a code in the terminal it runs
+   * in, and that is the whole of the recovery story (loom-hq/docs/remote-access.md 7.6).
    */
   function devWarningAll() {
     return "Revoke EVERY device?\n\n" +
@@ -4223,10 +4299,8 @@ if (LOOM_CAPS_DEVICES) {
       "and THAT INCLUDES THE ONE YOU ARE READING THIS ON, so this page is logged out and its session ends " +
       "with the rest.\n\n" +
       "THERE IS NO UNDO. Getting back in means pairing again, with a fresh six-digit code printed by the " +
-      "terminal loomd is running in - so if you cannot reach that terminal, do not press this.\n\n" +
-      "What it does NOT do: it takes nothing back. It does not change what any of those devices can already " +
-      "reach over the network - the relay half of remote access is not built yet. This revokes KEYS, not " +
-      "machines.";
+      "terminal loom is running in - so if you cannot reach that terminal, do not press this.\n\n" +
+      "Revoking signs every one of those browsers out. Each can pair again with a new code.";
   }
   /**
    * POST, read as JSON, and never a credential in a URL: the same shape as the model section's provPost, and
@@ -4266,7 +4340,7 @@ if (LOOM_CAPS_DEVICES) {
   /** ONE ROW'S REVOKE: asked, sent, and the answer draws the list that is left. */
   devRevoke = async function (d) {
     if (!confirm(devWarningOne(d))) return;
-    provNote("devmsg", "revoking " + (d.label || "the device") + "…", false);
+    provNote("devmsg", "revoking " + devName(d) + "…", false);
     var got = await devPost("/apis/devices/revoke", { id: d.id });
     if (!got) return;
     if (!got.ok) {
@@ -4286,8 +4360,8 @@ if (LOOM_CAPS_DEVICES) {
     // comes from.
     provNote(
       "devmsg",
-      "Revoked " + (d.label || "that device") +
-        (got.you ? " — this session is over; pair again with a fresh code from the terminal." : ""),
+      "Revoked " + devName(d) +
+        (got.you ? " — you are signed out here; pair again with a new code." : ""),
       false,
     );
   };
@@ -4828,6 +4902,30 @@ export function contentBase() {
   // location now. The `now !== "/"` this was born with (2026-10-18) answered a question nobody asked,
   // and it answered it the other way: it left the root page mounted at "/".
   return now.endsWith("/") ? now.slice(0, -1) : now;
+}
+/**
+ * THE MOUNT A PAGE'S OWN SOCKET HANGS OFF - which is `contentBase()` on every page that IS a conversation,
+ * and the PANEL's own mount on a page that is not.
+ *
+ * WHY IT IS NOT JUST `contentBase()` (2026-11-06, card t20261106-151811-c2ab, the owner's own reading of the
+ * local /settings page): the three settings addresses are NOT documents of their own - `loomd/routes.ts`
+ * answers `/settings`, `/settings/models` and `/settings/devices` with `page()`, the same bytes `/` gets - so
+ * `contentBase()` there is `/settings`, the page asked for `/settings/ws`, and nothing in the server answers
+ * that. `loomd/routes.ts` registers `/ws` for the page at `/` and `/a/<id>/ws` for a session, and nothing
+ * else; the relay's asset layer answers the same 404. It reached nobody as a 404 though: `conversation.js`
+ * reads ONE 404 from its own socket as a deletion, so a machine that had never created a session printed
+ * 'this session was deleted - start a new one from the panel' to the person who had just installed it.
+ *
+ * SO THE ADDRESS OF THE SOCKET IS THE ADDRESS OF THE DOCUMENT, NOT OF THE PATH THAT REACHED IT: on a settings
+ * page that is the panel's own home - `/` on this machine, and the device's panel through the relay - which
+ * is `appAddress(deviceMount())` with the trailing slash taken off, exactly the mount `contentBase()` answers
+ * for the same document reached at `/`.
+ */
+export function socketBase() {
+  var path = (typeof location !== "undefined" && location && location.pathname) || "";
+  if (pagePath(path).indexOf("/settings") !== 0) return contentBase();
+  var panel = platform.appAddress(deviceMount());
+  return panel.endsWith("/") ? panel.slice(0, -1) : panel;
 }
 /**
  * THE PAGE'S OWN PATH, with the RELAY CLIENT's device prefix taken off when there is one.

@@ -241,7 +241,11 @@ Deno.test("devices: a paired device is listed with what identifies it, and the r
     assertEquals(theirs.label, "iPhone · Safari");
     assertEquals(typeof theirs.createdAt, "number");
     assertEquals(typeof theirs.lastSeenAt, "number");
-    assertEquals(theirs.lastIp, "127.0.0.1", "the address is recorded for the panel");
+    assertEquals(
+      theirs.lastIp,
+      "127.0.0.1",
+      "the address is still recorded, and drawn nowhere (see the panel test)",
+    );
     assertEquals(theirs.revokedAt, null, "nothing is revoked yet");
     assertEquals(theirs.live, true);
     // AND NO CREDENTIAL TRAVELS, not even the public half: devices.ts states that the FILE holds no secret,
@@ -476,14 +480,29 @@ Deno.test("devices: the panel is a page under /settings, and the words about wha
     );
     // **AND WHAT IT DOES NOT DO IS ON THE PAGE, IN WORDS, WITHOUT SCRIPT** - the failure this whole section
     // exists to prevent is somebody believing they revoked access to a MACHINE:
-    assertStringIncludes(page.body, "What revoking does", "the section says what a revocation is");
-    assertStringIncludes(page.body, "What it does NOT do", "...and what it is not");
-    assertStringIncludes(page.body, "relay", "naming the half that does not exist yet");
+    // AND IT IS ONE SENTENCE NOW, IN THE OPEN, WITH NO FOLD AROUND IT (2026-11-06, card
+    // t20261106-071225-ebf0, finding F2). The fold held "the relay half of remote access is not built yet",
+    // which was FALSE while the relay was deployed and sold - and being folded away is what kept every screen
+    // from ever contradicting it. WOULD BREAK: the fold coming back, or the sentence losing either half (that
+    // the browser is signed out, and that a new code brings it back).
     assertStringIncludes(
       page.body,
-      "not a machine",
-      "a KEY, not a machine: the sentence that must not drift",
+      "Revoking signs that browser out. It can pair again with a new code.",
+      "the section says what a revocation is and is not, in one sentence",
     );
+    assert(
+      !page.body.includes("relay half of remote access"),
+      "and the false sentence about the relay half is gone from the served bytes",
+    );
+    // AND THE THREE THINGS THE OLD FOLD SAID AND THE ONE SENTENCE MAY NOT: that the relay is not built, that a
+    // revocation takes a KEY rather than a machine, and that the way back is a terminal's code. Each was either
+    // false or mechanism, and a reworded return of any of them is what this half catches.
+    for (const gone of ["relay", "not a machine", "key ", "table", "terminal"]) {
+      assert(
+        !page.body.includes(gone),
+        "the fold's vocabulary is back in the served bytes: " + JSON.stringify(gone),
+      );
+    }
     // AND IT IS THE SAME DOCUMENT AS /settings, byte for byte (routes.ts serves one page at three names, as
     // /settings/models already is): a second document would be a second sidebar and a second script.
     const settings = await req(w.base, "/settings", bearer(p.cookie));
@@ -682,7 +701,9 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
     current,
   });
   const both = [
-    row("aaaa1111", "the laptop in your hand", true, true, null),
+    // The label the door gave it: the browser's own words about itself, which is exactly what must NOT be
+    // drawn back at the person reading the row that is asking (card t20261106-151811-c2ab).
+    row("aaaa1111", "Mac · Chrome", true, true, null),
     row(
       "bbbb2222",
       "the phone that was lost",
@@ -696,13 +717,22 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   assertEquals(list.children.length, 2, "one row per device, revoked ones included");
   const live = list.children[0];
   const gone = list.children[1];
-  // THE ROW MAKING THE REQUEST IS MARKED TWICE: the class the border hangs on, and the words. Colour alone is
-  // not something a person can read out (the panel's own rule for the running model row).
+  // THE ROW MAKING THE REQUEST IS MARKED TWICE: the class the border hangs on, and its NAME. Colour alone is
+  // not something a person can read out (the panel's own rule for the running model row) - and the name is the
+  // half that says it out loud (2026-11-06, card t20261106-151811-c2ab).
   assertEquals(live.className, "devrow here");
   const liveText = JSON.stringify(live.children);
-  assertStringIncludes(liveText, "this device", "the asking row says so in words");
+  assertStringIncludes(liveText, "this browser", "the asking row is named for what it is");
   assertStringIncludes(liveText, "paired ", "and says when it was paired");
-  assertStringIncludes(liveText, "127.0.0.1", "and where it was seen from");
+  // **AND IT GUESSES NOTHING AND PRINTS NO ADDRESS**, which is the other half of the same card. The label the
+  // door gave this device is the browser's own description of itself ('Mac · Safari' in this test's payload),
+  // and the address is where the last request came from - neither is drawn for the row that is asking.
+  assert(!liveText.includes("Mac"), "the reader's device is not guessed at: " + liveText);
+  assert(!liveText.includes("127.0.0.1"), "no address is printed: " + liveText);
+  assert(
+    !liveText.includes("this device"),
+    "and the marker is not a second name for it: " + liveText,
+  );
   assertEquals(live.children[1].children.length, 1, "the live row carries its one verb");
   assertEquals(live.children[1].children[0].textContent, "revoke");
   // A REVOKED ROW IS DRAWN AS THE RECORD IT IS: muted and dashed (the .gone class, which the first phone
@@ -711,6 +741,14 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   assertEquals(gone.className, "devrow gone");
   assertEquals(gone.children.length, 1, "no action strip");
   assertStringIncludes(JSON.stringify(gone.children), "no longer accepted");
+  // THE OTHER ROWS KEEP THEIR NAMES: the reader's own device is the one this page may not guess at, and a
+  // person with two of them still has to be able to tell them apart - so the name a row paired with is drawn
+  // on every row but the asking one.
+  assertStringIncludes(
+    JSON.stringify(gone.children),
+    "the phone that was lost",
+    "another device keeps its name",
+  );
   // AND revoke all FOLLOWS THE SERVER'S COUNT rather than the rows the page happens to hold.
   assertEquals(d.byId.get("devrevokeall")!.disabled, false, "one is live: the control can fire");
   panel.drawDevices({ ok: true, live: 0, devices: both });
@@ -803,12 +841,22 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(calls[0].url, "/apis/devices/revoke");
   assertEquals(calls[0].method, "POST");
   assertEquals(JSON.parse(calls[0].body ?? "{}"), { id: "aaaa1111" });
-  // ASKED FIRST, and the question carries the half a person must not get wrong: a KEY, not a machine, and the
-  // relay half does not exist yet.
+  // ASKED FIRST, and the question carries what a person must not get wrong - the same sentence the sheet
+  // itself prints (2026-11-06, card t20261106-071225-ebf0). It used to add "What it does NOT do ... the relay
+  // half of remote access is not built yet", which was false: the relay is deployed and sold.
   assertEquals(confirmations.length, 1, "it asks before it writes");
-  assertStringIncludes(confirmations[0], "Revoke the phone in your hand?");
-  assertStringIncludes(confirmations[0], "does NOT");
-  assertStringIncludes(confirmations[0], "relay");
+  // THE QUESTION NAMES THE ROW THE WAY THE ROW NAMES ITSELF (card t20261106-151811-c2ab): this device is the
+  // one making the request, so it is 'this browser' here and in the list - not the label the door gave it, and
+  // not a second name invented for the dialog.
+  assertStringIncludes(confirmations[0], "Revoke this browser?");
+  assertStringIncludes(
+    confirmations[0],
+    "Revoking signs that browser out. It can pair again with a new code.",
+  );
+  assert(
+    !confirmations[0].includes("relay half"),
+    "the confirmation no longer claims the relay half does not exist",
+  );
   // REVOKING THE DEVICE YOU ARE USING IS SAID OUT LOUD AT THE PRESS, not discovered afterwards.
   assertStringIncludes(confirmations[0], "logged out");
   // AND THE LIST IS REDRAWN FROM THE ANSWER, so the row that was just revoked is drawn as revoked.
@@ -819,13 +867,13 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(list.children[0].className, "devrow gone here");
   assertStringIncludes(JSON.stringify(list.children[0].children), "no longer accepted");
   // ONE LINE, PLUS THE WAY BACK, AS AN EQUALITY (Xiaohu, 2026-10-06: "the side panel is not the log"). What
-  // changed, and - because the device just revoked was the one making this request - that this page is logged
-  // out and the terminal is where a code comes from. WOULD BREAK: 'It is refused from now on' growing back
+  // changed, and - because the device just revoked was the one making this request - that the reader here is
+  // signed out and a new code is the way back. WOULD BREAK: 'It is refused from now on' growing back
   // (devWarningOne says it before the press and the ROW goes on saying it afterwards), or the one sentence
   // about the way back being stretched out again.
   assertEquals(
     d.byId.get("devmsg")!.textContent,
-    "Revoked the phone in your hand — this session is over; pair again with a fresh code from the terminal.",
+    "Revoked this browser — you are signed out here; pair again with a new code.",
     "the notice is the change, and the one thing a person needs after it",
   );
 
