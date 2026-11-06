@@ -145,8 +145,26 @@ function drawAnchor(slot, door) {
  * parameter only this code reads.
  */
 var PANEL_MSG_PARAM = "panelmsg";
+/**
+ * WHERE THIS PAGE'S OWN HOME IS, for a move that leaves a session: `/` on the machine's own host, and
+ * `/d/<device>/` on the relay (`client/platform.js` / `client/platform.relay.js` `appAddress`).
+ *
+ * *** THE RELAY HAS NO PAGE AT ITS ROOT, AND THESE TWO NAVIGATIONS USED TO SEND PEOPLE THERE (the owner,
+ * 2026-11-06): "I deleted a session and the page that followed was the relay's generic document - Nothing is
+ * served at this path". *** MEASURED on the deployed edge: `GET /?panelmsg=deleted%20x` is a 404 out of the
+ * ASSET LAYER (`assets/404.html`; `/` is deliberately not in `run_worker_first`), while `/d/<device>/` is the
+ * panel. So these were the ONE place in this file that spelled the machine's home instead of asking the
+ * platform for it - every other move already asks (`settingsViewClose`, `platform.appAddress`), and the rule
+ * is written where that function is: "WHERE THAT ADDRESS IS DIFFERS BY HOME AND NOWHERE ELSE DOES".
+ *
+ * A FUNCTION, and not the string built at each call site, because the composition (this page's own mount,
+ * then the platform's rule) is what a test can pin: `tests/panel_home_address_test.ts`.
+ */
+function panelHomeAddress() {
+  return platform.appAddress(deviceMount());
+}
 function panelNoticeHref(text) {
-  return "/?" + PANEL_MSG_PARAM + "=" + encodeURIComponent(text);
+  return panelHomeAddress() + "?" + PANEL_MSG_PARAM + "=" + encodeURIComponent(text);
 }
 function panelNoticeFromAddress() {
   var search = (typeof location !== "undefined" && location.search) || "";
@@ -397,7 +415,9 @@ async function runPanelVerb(verb, w) {
     // is the only way on. Stopping ANOTHER row's agent leaves you where you are, because nothing you are
     // looking at changed.
     if (r.stopped && w.id === panelCurrentSeen) {
-      location.href = "/";
+      // THE SAME ADDRESS THE DELETE USES, for the same reason: on the relay, `/` is nobody's page
+      // (panelHomeAddress above carries the measurement).
+      location.href = panelHomeAddress();
       return;
     }
     panelMsg(
