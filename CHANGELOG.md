@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.3.3 — 2026-11-06
+
+115 commits and 246 files since 0.3.2, which is mostly the client and this machine agreeing about what a
+page is allowed to do without asking.
+
+**A RELEASE NOW SERVES THE RELEASE PAGE.** 0.3.2 shipped a bundle that read as a checkout, because nothing
+set `LOOM_PROD` and the flag's third rule did not exist: an installed loomd served the DEV half of its own
+page — a working **Terminate loomd** button and a paragraph about what dies. A bundle is now a release by
+its own construction (`2b85f76`), every way a page differs between a checkout and a bundle is written down
+and asserted (`5a70c08`), and the system prompt is the same bytes in both (`641177d`).
+`tests/bundle_release_test.ts` asks it of the ARTIFACT rather than of the source.
+
+**A CHATGPT SUBSCRIPTION IS A PROVIDER HERE, AND ITS ENDPOINT IS UNPROVEN.** `chatgpt:MODEL[@URL]` is the
+one provider that is not `baseUrl + apiKey`: it reads the OAuth token the CODEX CLI wrote
+(`$CODEX_HOME/auth.json`, at call time, never copied, cached or logged) and posts to the endpoint that
+subscription entitles. The file, endpoint, headers and body were read out of the reference client; what has
+NOT happened is an answer — there was no subscription to try it on, so a stub that speaks the documented
+shape is the evidence. One command settles it the day there is one: `deno task test:live:chatgpt`.
+"Add model" learns it: one chip, one block that says who you are, one press that runs `codex login`.
+
+- **Notifications are the ACCOUNT's business, not the daemon's** (`726c78b`): loomd sends up an INTENT on
+  the session's state — a turn that ended, or one that failed — and the relay's object gates it on live
+  sockets. A finished turn pushes nobody.
+- **A session's state is one control frame** (`2a46857`), and a switch is a new document, so its transcript
+  lands at the bottom (`4b0d46a`).
+- **Two client sockets per device, and the action is DISCONNECT a tab** (`6a0a431`).
+- **`drop` is deleted** (`c5123bb`): a peer the relay introduced is live, so loomd has no word for ending a
+  browser's session, and the terminal-1008 sentence went with the frame that produced it.
+- **The asking has a budget** (`20178fb`) and it says "failed to connect"; **a connected machine that did not
+  answer says so** in its own sentence instead of looking like a dead one (`67adfe9`).
+- **The machine is silent when nobody is looking** (`46beee5`): the beat became a question asked while
+  somebody is watching — measured 0 requests and 0 frames in an hour of an idle panel.
+- **The file viewer**: the menu fits inside its box, Back walks FILES, a markdown link is a link, a URL opens
+  in a tab of the real browser, and a download in a RELAYED page comes over the app's own channel in 512 KiB
+  chunks — the loopback listener that served only the un-relayed case is deleted.
+- **Four compatibility mechanisms and four legacy file-format readers are deleted** (`c6ced90`, `eae3a24`):
+  one machine, restarted on request, so there is no version skew left to be compatible with.
+- **The release job is ONE job** (`669e0a2`): a full Actions artifact quota can no longer skip a publish,
+  which is how 0.3.1 and 0.3.2 both came to be finished by hand.
+
+**KNOWN AND NOT FIXED IN THIS RELEASE:** the ChatGPT endpoint above has never answered; and the presence
+fan-out on a large account, carried over from 0.3.2 unchanged.
+
 ## 0.3.2 — 2026-10-28
 
 **THE POINTER MOVES OFF 0.3.1, WHOSE BUILD RAN THE REPL WITH `--allow-all`.** That experiment — a compiled
