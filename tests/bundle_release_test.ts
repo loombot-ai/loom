@@ -194,7 +194,7 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boo
         const release = artifact.scripts.session.release;
         const dev = artifact.scripts.session.dev;
         assert(dev.hash !== release.hash, "the two halves are two files");
-        assertStringIncludes(dev.text, "Terminate loomd", "the dev half carries the control");
+        assertStringIncludes(dev.text, "Stop loom", "the dev half carries the control");
         assertEquals(src, ASSET_PREFIX + "session." + release.hash + ".js");
         assertEquals(
           served,
@@ -202,7 +202,7 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boo
           "the installed bundle served a file that is not the release half",
         );
         assert(
-          !served.includes("Terminate loomd") && !served.includes("/apis/close"),
+          !served.includes("Stop loom") && !served.includes("/apis/close"),
           "an installed bundle served the DEV page: " + served.length +
             " bytes with the control in them",
         );

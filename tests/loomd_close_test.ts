@@ -263,7 +263,7 @@ Deno.test("close: POST /apis/close ends the daemon through the Ctrl-C teardown �
     // (d) THE PANEL, in dev, before anything is closed: the item is in the bytes this server serves.
     const page = await pageBytes(daemon, "/");
     assertEquals(page.status, 200, "the home page did not answer");
-    assertStringIncludes(page.body, "Terminate loomd", "the dev page carries the close control");
+    assertStringIncludes(page.body, "Stop loom", "the dev page carries the close control");
     assert(CLOSE_CALL.test(page.body), "and the control that calls the route");
 
     // (a)/(c) A SESSION WITH SOMETHING RUNNING UNDER IT.
@@ -278,7 +278,7 @@ Deno.test("close: POST /apis/close ends the daemon through the Ctrl-C teardown �
     assertEquals(convo.status, 200, "the conversation page did not answer");
     assertStringIncludes(
       convo.body,
-      "Terminate loomd",
+      "Stop loom",
       "the conversation page carries the control too",
     );
     assert(CLOSE_CALL.test(convo.body), "and the call it makes");
@@ -399,7 +399,7 @@ Deno.test("close: in prod there is NO route and NO control — the release keeps
     const page = await pageBytes(daemon, "/");
     assertEquals(page.status, 200);
     assert(
-      !page.body.includes("Terminate loomd"),
+      !page.body.includes("Stop loom"),
       "a release serves a page carrying the dev-only control",
     );
     assert(
@@ -412,7 +412,7 @@ Deno.test("close: in prod there is NO route and NO control — the release keeps
     const convo = await pageBytes(daemon, "/a/whatever");
     assertEquals(convo.status, 200, "the conversation page did not answer");
     assert(
-      !convo.body.includes("Terminate loomd"),
+      !convo.body.includes("Stop loom"),
       "a release serves a conversation page carrying the dev-only control",
     );
     assert(
@@ -605,8 +605,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // THE MACHINE'S OWN BOX IS FILLED AT LOAD, not from the model draw (2026-10-05): the control belongs to
   // the daemon, so it has its own place on /settings and its own one-line explanation above it.
   panel.daemonBind();
-  const item = () =>
-    byId.get("provdaemon")!.children.find((b) => b.textContent === "Terminate loomd");
+  const item = () => byId.get("provdaemon")!.children.find((b) => b.textContent === "Stop loom");
   assert(item(), "the settings page's own box carries the daemon's control");
   assertEquals(item()!.className, "act danger", "and keeps its danger styling");
   assertEquals(item()!.getAttribute("data-focus"), "loomd close", "and its focus key");
@@ -621,7 +620,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   );
   assertStringIncludes(PANEL_CSS, ".provdaemon .act {", "and it is styled under its own box");
 
-  // AND THE SESSION'S ⋯ SHEET NO LONGER CARRIES IT: Interrupt is still its first item, and Terminate loomd is
+  // AND THE SESSION'S ⋯ SHEET NO LONGER CARRIES IT: Interrupt is still its first item, and Stop loom is
   // nowhere in it. That absence is the change, so it is asserted rather than assumed.
   panel.drawPanel([{
     id: "api",
@@ -642,7 +641,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   trigger().onclick!();
   const labels = sheet()!.children.map((b) => b.textContent);
   assertEquals(
-    labels.indexOf("Terminate loomd"),
+    labels.indexOf("Stop loom"),
     -1,
     "the per-session sheet is left with the session's own verbs: " + JSON.stringify(labels),
   );
@@ -653,11 +652,25 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   );
 
   // PRESS IT: it ASKS FIRST, and the question names what dies and where you come back.
+  //
+  // AND IT NAMES THEM IN THE PRODUCT'S WORDS (2026-11-06, card t20261106-071225-ebf0): the press is `Stop loom`
+  // now and the confirmation said "every repl and the globals in it, every worker it started ... this same URL",
+  // which are the runtime's words and a route's word on a page a customer reads. What a person is about to lose
+  // is their sessions, the jobs those sessions started, and a turn that is mid-flight - and where they come
+  // back is an address. WOULD BREAK: the confirmation losing what dies, or keeping "repl"/"worker" out of a
+  // served string (the words are internal, and `tests/loomd_page_assets_test.ts` reads the same bytes).
   const close = item()!;
   assertEquals(asked, [], "nothing is asked before the press");
   close.onclick!();
   assertEquals(asked.length, 1, "the press asks first, before anything is sent");
-  for (const word of ["repl", "worker", "turn in flight", "same URL"]) {
+  for (
+    const word of [
+      "every session it serves",
+      "every job it started",
+      "the turn in flight",
+      "same address",
+    ]
+  ) {
     assertStringIncludes(asked[0], word, "the confirmation names " + word + ": " + asked[0]);
   }
   await new Promise((r) => setTimeout(r, 0));

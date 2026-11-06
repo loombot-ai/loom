@@ -141,8 +141,8 @@ Deno.test("page assets: the build keeps what the page calls by name, drops the b
       assert(!a.text.includes("loomd-dev-only"), "the region markers are comments, and gone");
       assert(!a.text.includes("THE PANEL'S"), "no prose");
     }
-    assertStringIncludes(dev.text, "Terminate loomd", "the dev file carries the close control");
-    assert(!release.text.includes("Terminate loomd"), "the release file does not");
+    assertStringIncludes(dev.text, "Stop loom", "the dev file carries the close control");
+    assert(!release.text.includes("Stop loom"), "the release file does not");
   }
   assert(committed.css.text.length < 30_000, "the sheet is minified");
 });
@@ -167,8 +167,8 @@ Deno.test("page assets: a BUNDLE's document links the release file, and a checko
   assertStringIncludes(devDoc, ASSET_PREFIX + DOC + "." + devFile.hash + ".js");
   // AND THE BYTES EACH ONE LINKS, in both directions: "a release has no control" is also satisfied by a build
   // that LOST the feature, so the dev file is asserted to carry it.
-  assertStringIncludes(devFile.text, "Terminate loomd", "a dev build's bytes carry the control");
-  assert(!releaseFile.text.includes("Terminate loomd"), "a release build's bytes do not");
+  assertStringIncludes(devFile.text, "Stop loom", "a dev build's bytes carry the control");
+  assert(!releaseFile.text.includes("Stop loom"), "a release build's bytes do not");
 });
 
 Deno.test("page assets: a direct request links the files and the document stays small and uncached-as-immutable", () => {

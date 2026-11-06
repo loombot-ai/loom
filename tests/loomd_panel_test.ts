@@ -3445,4 +3445,126 @@ Deno.test("panel: a panel OPENED AFTER the transition reads the state off the ro
   assert(!text().includes("waiting for"), text());
   assertStringIncludes(text(), "last turn failed");
 });
+/**
+ * HOW LONG A PARKED STATE HAS HELD, in the unit a person reads - and NOTHING AT ALL when the record cannot
+ * say when it began (card t20261106-151226-dd52).
+ *
+ * THE THREE RECORDS, which are the three ways an instant reaches this chrome:
+ *   PRESENT  a frame's `since` - the machine said when the state began, and the age is real;
+ *   ZERO     what `panelLearnState` writes when a row carries none (`since: 0`), and what a frame that has
+ *            no instant could say;
+ *   ABSENT   the field is not in the record at all - a snapshot row (the machine sends the instant once, in
+ *            a frame) and, after a loomd restart, the state tracker's baseline, which sends no frame.
+ *
+ * 498327 hours is 20763 days, and 20763 days before 2026-11-06 is December 1969: ZERO and ABSENT were both
+ * measured from the epoch and printed as a duration. The owner saw it on an old session he had just opened.
+ *
+ * MUTANTS, each confirmed to fail: the `instantAt` guard dropped from `panelParked` (ABSENT and ZERO read
+ * "parked · waiting for 498327h" again); the month branch dropped (a session from last month reads
+ * "waiting for 1080 hours"); `counted` dropped for `n + " " + unit + "s"` ("1 minutes").
+ */
+Deno.test("panel: a parked session with no recorded instant says parked, and none of them says 1970", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel, panelApplyState, panelStateOf, panelParked };",
+  );
+  const { drawPanel, panelApplyState, panelStateOf, panelParked } = run(document, 1280, AT);
+  const list = byId.get("wslist")!;
+  const text = () => list.children[0].text();
+  const now = Date.now();
+  const ymd = (t: number) => {
+    const d = new Date(t);
+    const pad = (n: number) => (n < 10 ? "0" : "") + n;
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  };
+
+  // ② ZERO AND ③ ABSENT ARE ONE THING TO A READER: there is no instant, so there is no duration. `since: 0`
+  // is the sentinel the map holds for a row, so it is asserted as the map holds it rather than guessed at.
+  assertEquals(panelParked(0), "parked", "0 is an absence, not December 1969");
+  assertEquals(panelParked(null), "parked", "and so is a null");
+  assertEquals(panelParked(undefined), "parked", "and a field that is not there at all");
+  assertEquals(panelParked(NaN), "parked", "and arithmetic that produced nothing");
+
+  // ③ ABSENT, THROUGH THE ROW, which is how the owner met it: the list draws `parked`, and so does the
+  // status row this same map feeds.
+  drawPanel([{ ...ROWS[0], id: "s1", open: true, running: false, state: "parked" }], "s1");
+  assertEquals(
+    panelStateOf("s1"),
+    { state: "parked", since: 0 },
+    "a row carries no instant of its own",
+  );
+  assertStringIncludes(text(), "parked");
+  assert(!text().includes("waiting for"), "no duration from a record with no time: " + text());
+  assertEquals(
+    panelParked(panelStateOf("s1")!.since),
+    "parked",
+    "and the parked word is the state alone",
+  );
+
+  // ② ZERO, THROUGH A FRAME: a machine that states a state and cannot say when teaches nothing, and takes
+  // nothing away either.
+  panelApplyState({ peer: "state", session: "s1", state: "parked", since: 0 });
+  assertEquals(panelStateOf("s1")!.since, 0, "a frame with no instant is not an account of one");
+  assert(!text().includes("waiting for"), text());
+
+  // ① PRESENT: a real short duration, and then the whole ladder - the unit follows the READER.
+  panelApplyState({ peer: "state", session: "s1", state: "parked", since: now - 4 * 60_000 });
+  assertStringIncludes(text(), "parked · waiting for 4 minutes");
+  assertEquals(panelParked(now - 20_000), "parked · waiting for less than a minute");
+  assertEquals(
+    panelParked(now - 60_000),
+    "parked · waiting for 1 minute",
+    "one minute, not 1 minutes",
+  );
+  assertEquals(panelParked(now - 4 * 60_000), "parked · waiting for 4 minutes");
+  assertEquals(panelParked(now - 5 * 3_600_000), "parked · waiting for 5 hours");
+  assertEquals(
+    panelParked(now - 26 * 3_600_000),
+    "parked · waiting for 1 day",
+    "26 hours is a day",
+  );
+  assertEquals(panelParked(now - 3 * 86_400_000), "parked · waiting for 3 days");
+  // PAST A MONTH A DATE, because no number of hours or days above a couple of dozen is a thing a person
+  // reads - and 45 days is the case the owner's session would have reached.
+  assertEquals(panelParked(now - 45 * 86_400_000), "parked since " + ymd(now - 45 * 86_400_000));
+});
+
+/**
+ * A ROW'S LAST ACTIVITY, which is the other duration this chrome prints: the same two faults, and the same
+ * ladder now. `at` is 0 on the machine's side when it has no mtime for a conversation (registry.list), and
+ * a session nobody has spoken to must not read as 20763 days old.
+ */
+Deno.test("panel: last activity says nothing rather than 1970, and a date past a month", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, AT);
+  const list = byId.get("wslist")!;
+  const text = () => list.children[0].text();
+  const at = Date.now() - 45 * 86_400_000;
+  const d = new Date(at);
+  const pad = (n: number) => (n < 10 ? "0" : "") + n;
+  const ymd = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  // NO mtime: the machine says 0, and the row says it has nothing to say.
+  drawPanel([{ ...ROWS[1], id: "s2", state: "idle" }], null);
+  assertStringIncludes(text(), "nothing said yet");
+  assert(!text().includes("1970"), text());
+  assert(!/\d{4,} days? ago/.test(text()), "and no thousand-day age: " + text());
+  // A REAL ONE, past a month: the DATE, not "45 days ago".
+  drawPanel([{ ...ROWS[0], id: "s2", state: "idle", at }], null);
+  assertStringIncludes(text(), ymd);
+  assert(!text().includes("days ago"), "a month-old row is a date: " + text());
+  // AND UNDER A MONTH IT IS STILL THE AGE, in days.
+  drawPanel([{ ...ROWS[0], id: "s2", state: "idle", at: Date.now() - 3 * 86_400_000 }], null);
+  assertStringIncludes(text(), "3 days ago");
+});
 removeScratchAtEnd();

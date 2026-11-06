@@ -605,6 +605,15 @@ try {
     chrome,
     `document.getElementById("devwhat").checkVisibility({ contentVisibilityAuto: true })`,
   );
+  // AND THE WORDS IT SAYS, QUOTED RATHER THAN ONLY COUNTED VISIBLE (2026-11-06, card
+  // t20261106-071225-ebf0). "The paragraph is visible" cannot tell a stale sentence from a true one, and this
+  // sheet's devices copy was stale in the worst way: it told a paying customer the relay they had bought did
+  // not exist. Nothing on a screen read that sentence, which is why it survived - so the evidence file now
+  // carries the prose a person reads at 390.
+  acted.devWhatText = await evaluate<string>(
+    chrome,
+    `(() => { const d = document.getElementById("devwhat"); return d ? d.innerText : ""; })()`,
+  );
   const openShot = EVIDENCE + "/" + PHASE + "-disclosures-open.png";
   await evaluate<boolean>(
     chrome,
@@ -614,7 +623,7 @@ try {
   shots.push(openShot, String(await screenshot(chrome, openShot)));
   check(
     acted.consentPerVisible === true && acted.devWhatVisible === true,
-    "both demoted paragraphs are one press away and visible when opened",
+    "the consent fold opens on its summary, and the devices sentence is in the open",
   );
 
   // 4. THE DAEMON: its note and its control. The press is the one that cannot be undone here - the confirm
@@ -648,9 +657,12 @@ try {
     acted.sheetStillOpenable = stillHere === true;
   }
   report.controls = acted;
+  // THE PARAGRAPH ABOVE THE PRESS HAS LEFT THE PAGE (2026-11-06, card t20261106-071225-ebf0): it was four
+  // rendered lines about the plumbing, and the consequences belong at the press (`closeWarning`), not under a
+  // heading a person has not decided about yet. WOULD BREAK: the note coming back.
   check(
-    acted.daemonHidden === false ? String(acted.daemonNote).length < 200 : true,
-    "the daemon's note is one line rather than a paragraph (a release ships no note at all)",
+    String(acted.daemonNote).trim() === "",
+    "the paragraph above Stop loom is gone (the consequences are said at the press)",
   );
   check(acted.sheetStillOpenable === true, "the sheet shuts on its own close control");
 

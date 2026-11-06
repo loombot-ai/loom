@@ -403,7 +403,7 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
   // NOTHING about a parked run is the 2026-09-25 bug ("nothing" reads as "fine").
   // THE AGE IS STILL THERE and it is drawn from the instant the state began - the control frame's `since`, which
   // this rig takes from the stall's own `at` - so the row reads the way it did before the word moved.
-  assertEquals(nodes.status.textContent, "parked · waiting for 4m");
+  assertEquals(nodes.status.textContent, "parked · waiting for 4 minutes");
   assert(
     !nodes.status.textContent.includes("5 documents in a request"),
     "the reason is the transcript's, not the row's: " + nodes.status.textContent,
@@ -433,6 +433,65 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
   assertEquals(nodes.status.className, "");
   assertEquals(nodes.status.title, "");
   assert(!textOf(nodes.agentcard).includes("provider error"), textOf(nodes.agentcard));
+});
+
+/**
+ * AN OLD SESSION WITH NO RECORDED INSTANT SAYS `parked` - not `waiting for 498327h` (2026-11-06).
+ *
+ * THE RECORD, AND IT IS THE SHAPE ON THE OWNER'S DISK. A session whose last turn failed days ago has: a
+ * notice in its transcript stamped with that instant (notices.jsonl), and NO state frame - the machine
+ * states a transition ONCE, to the pages open at the time, and after a loomd restart `SessionStates` makes
+ * its first observation of a session a BASELINE and sends nothing at all. So what this page can read is the
+ * row from GET /apis/sessions, and a row carries `state: "parked"` - a WORD - with no `since` in it.
+ *
+ * 498327 hours is 20763 days, and 20763 days before 2026-11-06 is December 1969: the absence was stored as
+ * 0 and measured from the epoch. RED BEFORE THE FIX: the first assertion reads
+ * "parked · waiting for 498327h".
+ *
+ * MUTANT: drop `instantAt` from `panelParked` (`client/panel.js`) and the first and second assertions fail
+ * with that string; drop the month branch and the last one reads "waiting for 1080 hours".
+ */
+Deno.test("web: an old session with no recorded instant says parked, not `waiting for 498327h`", async () => {
+  const old = {
+    id: "old",
+    label: "work/loom",
+    title: "an old session",
+    at: Date.now() - 20 * 86400_000,
+    turns: 3,
+    open: false,
+    running: false,
+    last: "",
+  };
+  const page = runPage({ here: "old", workspaces: [{ ...old, state: "parked" }] });
+  await settled();
+  // THE CONVERSATION FRAME, carrying no state of its own: this page draws its word from `panelStateOf`, which
+  // the ROW read just filled with the word and no instant. (`deliver` synthesizes a state frame only for a
+  // frame that still names `status`, `busy` or `stalled` - the ones the wire no longer carries.)
+  page.deliver({ type: "state", items: [] });
+  assertEquals(page.nodes.status.textContent, "parked", "the state, and nothing about how long");
+  assert(
+    !page.nodes.status.textContent.includes("waiting for"),
+    "no duration from a record with no time: " + page.nodes.status.textContent,
+  );
+  assertEquals(page.nodes.status.className, "stalled", "still loom's colour: the turn did fail");
+
+  // THE SAME ABSENCE ARRIVING AS A NUMBER: a frame that states a state and says 0. 0 is not 1970, it is
+  // silence, and it must not take the word away either.
+  page.deliver({ peer: "state", session: "old", state: "parked", since: 0 });
+  assertEquals(
+    page.nodes.status.textContent,
+    "parked",
+    "a frame with no instant says nothing about how long",
+  );
+
+  // AND WHEN THE MACHINE CAN SAY WHEN: a short duration, in the unit a person reads. The rig derives the
+  // frame from the stall's own `at`, which is what a real machine puts on the wire.
+  page.deliver({
+    type: "state",
+    items: [],
+    stalled: { at: Date.now() - 4 * 60_000, text: "[loom] provider error: 400" },
+  });
+  assertEquals(page.nodes.status.textContent, "parked · waiting for 4 minutes");
 });
 Deno.test("web: a HARNESS notice is drawn as loom speaking, with the time it arrived", () => {
   // The page half of the 2026-09-25 report: the reason a turn was refused has to be readable as a harness
