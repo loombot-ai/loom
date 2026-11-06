@@ -80,7 +80,10 @@ export const MODEL_SECTION = `<section id="settingsmodels">
      THIS box and the keyEnv box, so the endpoint and the variable that goes with it are one answer rather
      than two. TYPING IS UNCHANGED: the menu suggests and never restricts, so any endpoint a person names is
      accepted. -->
-<div class="fieldrow">
+<!-- **THE ROW HAS AN ID BECAUSE ONE PROTOCOL DOES NOT HAVE THIS FIELD** (2026-11-06): chatgpt arrives as
+     Codex CLI's sign-in rather than as an endpoint and a key, so this row and #provkeys below are SWAPPED
+     for #provcodex - one element hidden and one shown, by the same provShow the form already uses. -->
+<div id="provurlrow" class="fieldrow">
 <label class="provlab" for="provurl">baseUrl</label>
 <!-- **THE SUGGESTIONS ARE OUR OWN MENU NOW, AND NOT THE NATIVE DATALIST** (Xiaohu, 2026-10-05: "baseUrl 的下拉菜单
      不见了", and once he saw it, "看到下拉菜单了，不过没对齐"). Nothing was missing, and the position was never
@@ -106,6 +109,19 @@ export const MODEL_SECTION = `<section id="settingsmodels">
      and where from, or that none is set yet and which variable to start loomd with; the script fills it from
      the state the route already answers with. -->
 <p id="provkeystate" class="provnote"></p>
+</div>
+<!-- **THE SIGN-IN BLOCK: WHERE baseUrl AND keyEnv WERE, FOR THE ONE PROTOCOL THAT HAS NEITHER**
+     (2026-11-06). A ChatGPT plan is not a key and not an endpoint: it is the OAuth token Codex CLI wrote at
+     ~/.codex/auth.json, so the two fields above are gone for chatgpt and this row stands in their place.
+     THE STATE IS NOT THE PAGE'S TO INVENT: the line is the server's (GET /apis/provider/codex) and the page
+     prints it verbatim, as it prints every other sentence this machine writes. THE PRESS IS NOT DRAWN WHERE IT
+     COULD DO NOTHING - while signing in, once signed in, and on a machine with no codex to run - so the two
+     controls here are one line and one button rather than a form of their own.
+     HIDDEN EITHER WAY, IN THE SERVED BYTES: it is the ELSE of the protocol swap, and a block that only ever
+     appeared under a script would be a form with no fields at all for a reader whose script did not run. -->
+<div id="provcodex" class="fieldrow" hidden>
+<p id="provcodexstate" class="provnote" role="status"></p>
+<button id="provcodexgo" class="btn" type="button" hidden>Sign in with Codex</button>
 </div>
 <div class="fieldrow">
 <label class="provlab" for="provmaxctx">maxContext</label>

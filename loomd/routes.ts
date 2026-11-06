@@ -52,6 +52,7 @@ import { NonceTable, SessionTable } from "./sessions.ts";
 // the routes live and where the cookie guard is, and it is given the HOME and the BIND this server was
 // started with - the two facts its rules turn on.
 import { providerApi } from "./provider_api.ts";
+import { CODEX_SIGNIN_PATH, codexSignInApi } from "./codex_signin.ts";
 // **THE RELAY SECTION IS NOT SPELLED IN THIS FILE ANY MORE, AND BIND NO LONGER READS IT** (2026-10-19).
 //
 // The reader is still `relay.ts` `relayConfigOf`, and the DIAL path still uses it. What changed is the
@@ -789,6 +790,17 @@ export function serveRegistry(
   const provider = providerApi({
     home: found,
   });
+  /**
+   * **THE CHATGPT SIGN-IN, built once per server for the same reason and with one fact more than the
+   * model's routes: it OWNS A PROCESS.** `codex login` runs on this machine for up to five minutes, so the
+   * run has to be one per server rather than one per request - that is what makes a second press a no-op -
+   * and it is held here, beside the routes, so a second server in the same process (the tests build them by
+   * the dozen) cannot see the first one's login.
+   *
+   * IT TAKES NO `spawn`: the product always runs `codex login`, and the seam is `CodexSignInOpts` for the
+   * tests that must not start one (`tests/codex_login_test.ts`).
+   */
+  const codexSignIn = codexSignInApi({ home: found });
 
   /**
    * THE DEVICE PANEL, built once per server from the tables that server already holds.
@@ -2115,6 +2127,18 @@ export function serveRegistry(
       path === "/apis/provider/default" || path === "/apis/provider/verify"
     ) {
       const answered = await provider(req, url);
+      if (answered) return compressResponse(req, answered);
+    }
+
+    // **THE CHATGPT SIGN-IN: one path, two verbs, and it also STARTS A PROCESS** (2026-11-06). Behind the
+    // guard above for the model's reason and one of its own: `GET` names a path on this machine and says what
+    // a sign-in is worth (a plan, an expiry), and `POST` runs `codex login` here - so an unauthenticated caller
+    // who could press it would be able to make this machine open a browser flow. It is in the list below for
+    // the reason the model's four are: a path that is not spelled out here is dead.
+    if (path === CODEX_SIGNIN_PATH) {
+      // AWAITED: the answer ends in `codex login status`, which is a process (47 ms measured) - the one fact
+      // in this module that is not a `stat`.
+      const answered = await codexSignIn(req, url);
       if (answered) return compressResponse(req, answered);
     }
 

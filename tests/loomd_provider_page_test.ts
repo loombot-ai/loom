@@ -23,6 +23,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { withEnvWindow } from "./fixtures/env_window.ts";
 import {
+  CHATGPT_URL,
   clearProviderRegistry,
   configPath,
   PROTOCOL_SERVICES,
@@ -255,11 +256,23 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
         !settings.body.includes('list="provservices"'),
       "the native datalist is back in the bytes: its popup is the one thing no CSS can place",
     );
+    // EIGHT ROWS SINCE 2026-11-06: the seventh is the CHATGPT SIGN-IN BLOCK, which stands where baseUrl and
+    // keyEnv do and is hidden for every other protocol (provProtocolBits). It counts as a row because it is
+    // one: a field row is how this form spaces a thing, and the block is a thing with a line and a press in it.
     assertEquals(
       settings.body.split('class="fieldrow"').length - 1,
-      7,
-      "every field pair is a row: name, protocol, model, baseUrl, keyEnv, maxContext, maxTokens",
+      8,
+      "every field pair is a row: name, protocol, model, baseUrl, keyEnv, chatgpt's sign-in, maxContext, maxTokens",
     );
+    // **THE CHATGPT SIGN-IN BLOCK IS IN THE SERVED BYTES**, hidden for every protocol that is not chatgpt:
+    // one line, and the one press, whose label is the whole of what it does.
+    assertStringIncludes(settings.body, '<div id="provcodex" class="fieldrow" hidden>');
+    assertStringIncludes(
+      settings.body,
+      '<p id="provcodexstate" class="provnote" role="status"></p>',
+    );
+    assertStringIncludes(settings.body, ">Sign in with Codex</button>");
+    assertStringIncludes(settings.body, '<div id="provurlrow" class="fieldrow">');
     assertStringIncludes(settings.body, '<div class="actrow">');
     assert(
       !settings.body.includes('class="provacts"'),
@@ -805,6 +818,11 @@ function runPanel(
   provSave(): Promise<void>;
   /** The verify press on its own: what the button in the form calls. */
   provVerify(): Promise<void>;
+  /** The sign-in block's re-read and its press, or null on a script that has neither (the `typeof` above). */
+  provCodexRefresh: (() => Promise<void>) | null;
+  provCodexStart: (() => Promise<void>) | null;
+  /** The last answer the block was drawn from, as the block holds it. */
+  provCodex(): unknown;
 } {
   // A PAGE WITH ITS STATE ALREADY IN IT, when the caller hands one in: that is byte for byte what the server
   // serves (embedProviderBoot), and it is the only way to test what runs AT LOAD - which is where a machine
@@ -821,7 +839,13 @@ function runPanel(
     js +
       "; return { drawProvider: drawProvider, provState: function () { return provState; }, " +
       "provProtocol: function () { return provProtocol; }, provName: function () { return provName; }, " +
-      "provSave: provSave, provVerify: provVerify };",
+      "provSave: provSave, provVerify: provVerify, " +
+      // **THE SIGN-IN BLOCK, RESOLVED WITH `typeof`** (2026-11-06): a bare reference to a name the script
+      // does not define is a ReferenceError while `new Function` BUILDS this - which would take every test
+      // in this file down and turn a red about behaviour into a red about load order.
+      "provCodexRefresh: (typeof provCodexRefresh === 'function' ? provCodexRefresh : null), " +
+      "provCodexStart: (typeof provCodexStart === 'function' ? provCodexStart : null), " +
+      "provCodex: function () { return typeof provCodex === 'undefined' ? null : provCodex; } };",
   ) as (
     doc: unknown,
     w: number,
@@ -836,6 +860,9 @@ function runPanel(
     provName(): string | null;
     provSave(): Promise<void>;
     provVerify(): Promise<void>;
+    provCodexRefresh: (() => Promise<void>) | null;
+    provCodexStart: (() => Promise<void>) | null;
+    provCodex(): unknown;
   };
   // THE CONFIRMATION CAN BE ANSWERED BY THE TEST, because two of this page's controls ask before they act
   // and 'a refused dialog does nothing' is a fact worth asserting rather than assuming. Anything that does not
@@ -880,6 +907,10 @@ function providerDom() {
       "provkeys",
       "provenv",
       "provkeystate",
+      "provurlrow",
+      "provcodex",
+      "provcodexstate",
+      "provcodexgo",
       "provbedrock",
       "provmsg",
       "provcheck",
@@ -922,6 +953,9 @@ const PROTOCOL_DEFAULTS = {
   anthropic: { baseUrl: "https://api.anthropic.com", keyEnv: "ANTHROPIC_API_KEY" },
   openai: { keyEnv: "OPENAI_API_KEY" },
   bedrock: {},
+  // NO keyEnv, and that is the protocol: a ChatGPT plan arrives as Codex CLI's sign-in, so there is no
+  // variable to name and no box to name it in (the form swaps both fields for the sign-in block).
+  chatgpt: { baseUrl: CHATGPT_URL },
   scripted: {},
 };
 
@@ -1364,6 +1398,208 @@ Deno.test("panel: the openai protocol is 'a server you name', and its endpoint f
   assertEquals(on(), ["anthropic"]);
   assertEquals(rig.byId.get("provurl")!.className, "provfield");
   assertEquals(placeholder("provurl"), "https://api.anthropic.com");
+});
+
+// ===================================================================================================
+// THE ChatGPT PROTOCOL: A CHIP, AND ONE BLOCK OF SIGN-IN STATE WHERE THE CREDENTIALS WOULD BE.
+//
+// The owner opened `add model` on his phone and found three chips and four key-shaped fields, and `chatgpt`
+// was neither: its entry has no API key and no variable name - it reads the token Codex CLI wrote - so the
+// two boxes it does not have were the reason it could not be offered at all. What replaced them is the ONE
+// fact a person can act on: is this machine signed in, and if not, press and finish in the browser.
+// ===================================================================================================
+
+Deno.test("panel: the chatgpt chip is OFFERED, and choosing it swaps the credential fields for the sign-in block", () => {
+  const rig = providerDom();
+  const panel = runPanel(
+    rig,
+    () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+  );
+  panel.drawProvider(EMPTY_STATE);
+  const drawn = () => rig.byId.get("provprotocols")!.children.map((k) => k.textContent);
+
+  // **THE CHIP IS THE SERVER'S OFFERED LIST AND THE PAGE ADDS NOTHING** - so this is `chatgpt` being
+  // offered at all, which is the first half of the change (loom/providers/config.ts).
+  assert(
+    drawn().includes("chatgpt"),
+    "the protocol the owner asked for is not on the form: " + drawn().join(", "),
+  );
+  const hidden = (id: string) => rig.byId.get(id)!.hidden ?? false;
+  assertEquals(
+    hidden("provurlrow"),
+    false,
+    "the endpoint box is what a service-speaking protocol shows",
+  );
+  assertEquals(hidden("provkeys"), false, "and the key variable beside it");
+  assertEquals(hidden("provcodex"), true, "and nothing of the sign-in block");
+
+  pressProtocol(rig, "chatgpt");
+  assertEquals(
+    panel.provProtocol(),
+    "chatgpt",
+    "the protocol IS chatgpt: there is no second vocabulary",
+  );
+  assertEquals(drawn().filter((t) => t === "chatgpt").length, 1, "and it is still one chip");
+  assertEquals(hidden("provurlrow"), true, "baseUrl is not a field of a ChatGPT plan");
+  assertEquals(
+    hidden("provkeys"),
+    true,
+    "and neither is a key variable - and the key-set line goes with them",
+  );
+  assertEquals(hidden("provcodex"), false, "ONE block stands where they were");
+  // THE MODEL STAYS A TEXT FIELD, because it is a model id and not a credential: `chatgpt:MODEL` is what the
+  // factory is handed, and the hint says which model that is.
+  assertEquals(
+    rig.byId.get("provmodel")!.placeholder,
+    "the model id Codex CLI runs, e.g. gpt-5.1-codex",
+  );
+
+  // AND ANOTHER PROTOCOL TAKES IT ALL BACK: the block is a fact about ONE protocol and does not outlive it.
+  pressProtocol(rig, "anthropic");
+  assertEquals(hidden("provurlrow"), false);
+  assertEquals(hidden("provkeys"), false);
+  assertEquals(hidden("provcodex"), true);
+  assertEquals(rig.byId.get("provmodel")!.placeholder, "the model id this provider is called with");
+});
+
+Deno.test("panel: the sign-in block prints the state's own sentence, and the press exactly when there is something to press", async () => {
+  // **ONE SENTENCE, THE SERVER'S** (the rule every other line on this form already follows): the page composes
+  // nothing about a credential file it has never seen, and the five states are drawn from what the route
+  // answered. The press is drawn for `absent`, `expired` and `refused` - the three states a sign-in fixes -
+  // and for nothing else: `ready` has nothing to fix and `signing-in` is what a press has just started.
+  const rig = providerDom();
+  let answer: Record<string, unknown> = {
+    ok: true,
+    state: "absent",
+    said: "",
+    codex: true,
+    press: true,
+  };
+  const asked: string[] = [];
+  const panel = runPanel(rig, (url) => {
+    asked.push(url);
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) });
+  });
+  panel.drawProvider(EMPTY_STATE);
+  pressProtocol(rig, "chatgpt");
+  const line = () => rig.byId.get("provcodexstate")!.textContent;
+  const press = () => rig.byId.get("provcodexgo")!.hidden !== true;
+  const show = async (next: Record<string, unknown>) => {
+    answer = { ok: true, codex: true, ...next };
+    await panel.provCodexRefresh!();
+  };
+  assert(
+    asked.includes("/apis/provider/codex"),
+    "choosing the protocol asked the machine for its state",
+  );
+
+  // ABSENT: the machine this was written on.
+  await show({ state: "absent", said: "not signed in", press: true });
+  assertEquals(line(), "not signed in", "the block prints the server's sentence, verbatim");
+  // THE PRESS'S LABEL IS NOT HERE TO READ: a rig builds empty elements, and this button's one word lives in
+  // the served markup (`shared/settings_view.ts`, pinned by the bytes test above: "Sign in with Codex").
+  assertEquals(press(), true, "not signed in: there is something to press");
+
+  // SIGNING-IN: the press is what got here, and a second one would race the first.
+  await show({
+    state: "signing-in",
+    said: "signing in — finish in the browser, then come back",
+    press: false,
+  });
+  assertEquals(line(), "signing in — finish in the browser, then come back");
+  assertEquals(press(), false, "a press under somebody's finger must not start a second login");
+
+  // READY: the plan and when the token dies - and the file's claims are all the page ever sees.
+  const said = "signed in — the plus plan; the token expires 2026-11-06 09:00Z";
+  await show({
+    state: "ready",
+    said,
+    plan: "plus",
+    expiresAt: "2026-11-06T09:00:00.000Z",
+    press: false,
+  });
+  assertEquals(line(), said);
+  assertEquals(press(), false, "signed in: nothing to press");
+
+  // EXPIRED: the same press as absent, with the sentence that says why.
+  await show({
+    state: "expired",
+    said: "Codex's sign-in has expired — sign in again",
+    press: true,
+  });
+  assertStringIncludes(line(), "Codex's sign-in has expired");
+  assertEquals(press(), true);
+
+  // REFUSED: what the file says, when the file is a credential and not a sign-in.
+  await show({
+    state: "refused",
+    said:
+      "Codex's credential file cannot be used: /x/.codex/auth.json holds an API key, not a ChatGPT sign-in",
+    press: true,
+  });
+  assertStringIncludes(line(), "holds an API key, not a ChatGPT sign-in");
+  assertEquals(press(), true);
+
+  // NO `codex` ON THE PATH: one sentence saying so, and NO PRESS - a control that cannot start anything lies.
+  await show({
+    state: "absent",
+    said: "not signed in. codex is not on this machine's PATH",
+    codex: false,
+    press: false,
+  });
+  assertStringIncludes(line(), "not on this machine's PATH");
+  assertEquals(press(), false, "there is no process to start, so there is nothing to press");
+});
+
+Deno.test("panel: ONE press is ONE request, and while it says signing-in the press is gone", async () => {
+  // THE PRESS IS A PROCESS ON THE MACHINE, so a page that let it be pressed twice would start two logins that
+  // race for one file. The route is single-flight (tests/codex_login_test.ts); THIS is the page's half of it:
+  // the press is drawn only where there is something to press, and it disappears the moment the answer says
+  // `signing-in`.
+  const posts: string[] = [];
+  const rig = providerDom();
+  let answer: Record<string, unknown> = {
+    ok: true,
+    state: "absent",
+    said: "not signed in",
+    codex: true,
+    press: true,
+  };
+  const panel = runPanel(rig, (url, init) => {
+    if (init?.method === "POST") {
+      posts.push(url);
+      answer = {
+        ok: true,
+        state: "signing-in",
+        said: "signing in — finish in the browser, then come back",
+        codex: true,
+        press: false,
+      };
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) });
+  });
+  panel.drawProvider(EMPTY_STATE);
+  pressProtocol(rig, "chatgpt");
+  await panel.provCodexRefresh!();
+  assertEquals(
+    rig.byId.get("provcodexgo")!.hidden !== true,
+    true,
+    "the press is drawn: this machine is not signed in",
+  );
+
+  // THE ONE PRESS, through the handler the button carries.
+  rig.byId.get("provcodexgo")!.onclick!();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  assertEquals(posts, ["/apis/provider/codex"], "one press, one POST");
+  assertEquals(
+    rig.byId.get("provcodexstate")!.textContent,
+    "signing in — finish in the browser, then come back",
+  );
+  assertEquals(
+    rig.byId.get("provcodexgo")!.hidden,
+    true,
+    "and the press is gone: a second one would be a race",
+  );
 });
 
 Deno.test("panel: baseUrl SUGGESTS services, and choosing one fills BOTH baseUrl and keyEnv", () => {

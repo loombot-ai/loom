@@ -268,8 +268,21 @@ live only inside one `generate()` call, and the only place they go is the `Autho
 provider can print for the token — and there is no provider field holding it, so no crash dump can carry
 it either.
 
-**WHY THERE IS NO REFRESH — THE ONE PARAGRAPH TO READ BEFORE CHANGING ANY OF THIS.** Those access tokens
-last about an hour and Codex CLI renews them; `chatgpt.ts` does not, and the reason is not laziness.
+**WHY THERE IS NO REFRESH — THE ONE PARAGRAPH TO READ BEFORE CHANGING ANY OF THIS.** Codex CLI renews the
+token; `chatgpt.ts` does not, and the reason is not laziness.
+
+**AND HOW LONG IT ACTUALLY LASTS — CORRECTED 2026-11-06 FROM A REAL SIGN-IN.** This section used to say
+"about an hour", and that was wrong by an order of magnitude. Measured on the owner's own `auth.json`
+(`deno run -A tools/codex_auth_shape.ts`): the `id_token` — identity, not the API credential — has an hour,
+and **the `access_token`, the one that goes on the wire, has TEN DAYS** (`exp` = 2026-11-16 on a sign-in made
+on the 6th). So "sign in again" is a ~10-day event, the block shows that date, and the token in the file a
+person signs in for is the one the endpoint checks.
+
+**THE PLAN IT SAYS IS THE FILE'S OWN WORD, AND IT CAN BE `free`.** The owner's reads `chatgpt_plan_type:
+"free"`. The block shows it plainly "the free plan" and promises nothing: whether that plan may call the
+Codex endpoint is the ENDPOINT's question and it has never been asked from this machine — `deno task
+test:live:chatgpt` is the one command that asks it. What the block must never do is imply a subscription the
+file does not claim.
 Codex's refresh **rotates the refresh token**, so there are exactly two ways to renew and both are worse
 than refusing:
 
@@ -297,13 +310,40 @@ WHEN IT EXPIRES, in order:
 To renew: `codex login` again, or simply run Codex CLI once — it refreshes on its own and writes the file.
 loom picks the new token up on the next turn, because it reads the file every time.
 
-**OPTIONAL, AND OFF UNTIL SOMEBODY WRITES IT.** `chatgpt` is a protocol a config FILE may hold
-(`PROVIDER_PROTOCOLS`) and is **not** in `PROVIDER_OFFERED_PROTOCOLS`, so the wizard and `/settings` never
-draw it, there is no service preset to pick, and a fresh `~/.loom/config.json` cannot mention it. That is
-deliberate: the endpoint is not documented for third parties and can change or be refused without notice —
-the form must not offer a model whose first call could fail for a reason that is nobody's mistake. With no
-token file there is **no provider at all**: `makeProvider` refuses at BUILD time (before a session), not on
-the first request.
+**AND IT IS ON THE FORM NOW** (2026-11-06, the owner: he opened `add model` on his phone and found three
+chips and four key-shaped fields). `chatgpt` is in `PROVIDER_OFFERED_PROTOCOLS`, and choosing it REPLACES
+`baseUrl` and `keyEnv` with one block, because a subscription has neither: it is the token Codex CLI wrote.
+What made offering it safe is that the block ANSWERS BEFORE ANYBODY SAVES —
+
+- `GET /apis/provider/codex` (`loomd/codex_signin.ts`) answers one of five states: **absent**,
+  **signing-in**, **ready** (the plan and when the token expires, both from the file's claims and never a
+  token byte), **expired**, **refused** (what is wrong, in a sentence). **THE ORACLE IS `codex login
+  status`**, not a reading of the file — measured 2026-11-06 on this machine: it writes to STDERR, exit 0
+  means "some credential is configured" with the words saying which (`Logged in using ChatGPT` vs `API key
+  configured - ***`), exit 1 means `Not logged in` or a parse error, it honours `CODEX_HOME`, and it costs
+  47 ms. So an `apikey` file, a token the CLI cannot parse, and whatever a later release writes all get an
+  answer that is right by definition. The file itself is read only for the two CLAIMS, and only when the
+  CLI says ChatGPT;
+- `POST` to the same path runs **`codex login`** as a process — argv, no shell, single-flight, and bounded
+  at five minutes. While it runs, loomd `stat()`s the path and nothing else: it notices the sign-in LANDING
+  by the file's mtime, and only then reads the claims, through this module's one reader
+  (`codexSignInStatus` → `readCodexAuth`). `tests/chatgpt_provider_test.ts` walks the tree to keep the
+  reader single and `tests/codex_login_test.ts` counts the opens;
+- if `codex` is not on the PATH the block says so in one sentence and the press is not drawn.
+
+So the undocumented-endpoint risk is unchanged and is now STATED WHERE THE PERSON IS: what the form offers is
+the state of their own sign-in, and the first turn is the first turn, exactly as it is in Codex CLI. With no
+token file there is still **no provider at all** — `makeProvider` refuses at BUILD time (before a session),
+not on the first request.
+
+**THE ONE RENEWAL LEFT ON THE TABLE, AND IT IS A FOLLOW-UP RATHER THAN AN OMISSION** (measured 2026-11-06):
+`codex login` has no refresh subcommand — its subcommands are `status` and `help`, and its options are
+`--with-api-key` / `--with-access-token`, both of which READ stdin. The CLI renews a token by DOING WORK: a
+real call refreshes it and writes the file back itself. So a "background refresh" is `codex exec` with the
+smallest possible prompt, run by loomd at the moment `exp` has passed, single-flight — and it must be
+MEASURED FIRST whether `codex exec --ephemeral` writes the file back: a variant that does not would leave the
+file holding a spent token, which is exactly the failure the "no refresh" section above exists to avoid.
+Until that is measured, the block says `expired` and the press is one tap away. **NOT BUILT IN THIS CARD.**
 
 **WHAT IS UNPROVEN, AND THE ONE COMMAND THAT PROVES IT.** `tests/chatgpt_provider_test.ts` drives a local
 endpoint that speaks the shape read out of Codex CLI (`openai/codex` @ `da279f6`), so it proves the

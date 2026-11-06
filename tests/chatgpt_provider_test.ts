@@ -620,19 +620,24 @@ Deno.test("the token is in the Authorization header and NOWHERE else: not the bo
   assert(said.length >= 1, "a retry announced itself, so the greps below have a line to judge");
 });
 
-// ── optional and off ───────────────────────────────────────────────────────────────────────────
+// ── offered, and what makes offering it safe ──────────────────────────────────────────────────
 
-Deno.test("chatgpt is a protocol a FILE may hold and a FORM must not offer, with no service presets", () => {
-  // MUTATION: add `chatgpt` to PROVIDER_OFFERED_PROTOCOLS and the form draws a row whose first call can
-  // fail against an endpoint nobody promises — the card's "the picker must not offer a model that would
-  // fail on the first call", at the one place a person could click.
+Deno.test("chatgpt is a protocol a FILE may hold AND a FORM offers, with no service presets", () => {
+  // **THIS TEST SAID THE OPPOSITE FOR ONE DAY, AND THE REASON IT CHANGED IS THE CARD'S OWN ARGUMENT.**
+  // `chatgpt` was excluded because putting the row on the form would offer a model whose first call could
+  // fail against an endpoint nobody promises. What made that acceptable is not a change of mind about the
+  // endpoint: it is that the form now ANSWERS ABOUT THE SIGN-IN FIRST (`loomd/codex_signin.ts`, and the
+  // block `client/panel.js` swaps in for chatgpt's two credential fields). So the row cannot be offered into
+  // a call that was never going to work - a person sees "not signed in" and a press BEFORE they save, which
+  // is the state Codex CLI itself would be in. MUTATION: take the sign-in block out of the form and this row
+  // goes back to being a lie, which `tests/loomd_provider_page_test.ts` holds from the other side.
   assert(
     (PROVIDER_PROTOCOLS as readonly string[]).includes("chatgpt"),
     "an entry's `protocol` may say chatgpt",
   );
   assert(
-    !(PROVIDER_OFFERED_PROTOCOLS as readonly string[]).includes("chatgpt"),
-    "and the menu must not offer it",
+    (PROVIDER_OFFERED_PROTOCOLS as readonly string[]).includes("chatgpt"),
+    "and the form offers it: the sign-in block is what made that safe",
   );
   assertEquals(PROTOCOL_SERVICES.chatgpt, [], "a subscription is not a service");
 });
@@ -681,17 +686,21 @@ Deno.test("exactly ONE file in the product tree reads the codex credential file"
   // later would look exactly like the first.
   //
   // So the rule is stated the way a reader would break it: A FILE THAT BOTH NAMES THE CREDENTIAL and READS
-  // FROM THE FILESYSTEM. `loomd` is expected to earn the first half later (a sign-in button `stat()`s the
-  // path to notice the file landing) and must never earn the second. MUTATION: add
-  // `Deno.readTextFileSync(codexAuthPath())` to any second module — `config.ts` is the tempting one, to
-  // report the plan in `loom providers` — and this test names it.
+  // FROM THE FILESYSTEM. `loomd` earned the first half on 2026-11-06 (`codex_signin.ts` `stat()`s the path
+  // to notice the file landing, and asks `codexSignInStatus` for the claims) and must never earn the second.
+  // MUTATION: add `Deno.readTextFileSync(codexAuthPath())` to any second module — `loomd/codex_signin.ts` is
+  // the tempting one, to answer the plan without a round trip into the adapter, and `config.ts` is the other,
+  // to report the plan in `loom providers` — and this test names it.
   //
   // SCOPED TO THE PRODUCT. `tests/` is excluded on purpose: a test legitimately reads every file it likes,
   // and the counterpart of this rule for tests is `codex_login_test.ts`'s "the page only ever sees a path's
   // metadata", which asserts the behaviour rather than the shape.
   const root = new URL("../", import.meta.url);
   const NAMES = /codexAuthPath|readCodexAuth|AUTH_FILE_NAME/;
-  const READS = /Deno\.readTextFile(Sync)?\(|readTextFileSync\(/;
+  // THE READ APIs, and the list grew on 2026-11-06 with the second kind of reader this says is a failure:
+  // `Deno.open`/`Deno.readFile` reach the same bytes, and a rule that only knew `readTextFile` would let the
+  // next reader through while still reading green.
+  const READS = /Deno\.(readTextFile|readTextFileSync|readFile|readFileSync|open|openSync)\s*\(/;
   const readers: string[] = [];
   for (const dir of ["loom", "loomd", "shared"]) {
     // A root this checkout does not have is not a failure of the rule.
@@ -719,6 +728,35 @@ Deno.test("exactly ONE file in the product tree reads the codex credential file"
     readers,
     ["loom/providers/chatgpt.ts"],
     "the codex credential file must have exactly one reader — see loom/providers/chatgpt.ts `readCodexAuth`",
+  );
+});
+
+Deno.test("the sign-in block NAMES the credential and OPENS nothing: its claims come from the one reader", async () => {
+  // **THE COMPANION RULE TO THE WALK ABOVE, FOR THE MODULE THAT WAS ADDED AGAINST IT** (2026-11-06).
+  // `loomd/codex_signin.ts` is the sign-in block's route: it `stat()`s the path to notice a sign-in landing,
+  // and it asks `codexSignInStatus` - which lives beside the ONE reader, in this file's own module - for the
+  // plan and the expiry. So it must name no token field and call no file-reading API of its own, and that is
+  // asserted on its SOURCE rather than promised in a comment. MUTATION: give it `auth.accessToken` to report
+  // a token's length, or `Deno.readFileSync(path)` to "just check it is valid JSON", and this goes red by name.
+  const src = await Deno.readTextFile(new URL("../loomd/codex_signin.ts", import.meta.url));
+  for (
+    const forbidden of ["accessToken", "access_token", "refreshToken", "refresh_token", "id_token"]
+  ) {
+    assert(
+      !src.includes(forbidden),
+      "loomd/codex_signin.ts names " + forbidden +
+        ": the block shows a plan and an expiry, never a token",
+    );
+  }
+  assert(
+    !/Deno\.(readTextFile|readTextFileSync|readFile|readFileSync|open|openSync)\s*\(/.test(src),
+    "loomd/codex_signin.ts opens a file: the watch is metadata, and the claims belong to readCodexAuth",
+  );
+  // AND IT IS THE MODULE THIS FILE IS ABOUT: a scan of a path that does not exist would pass for the same
+  // reason a rule over nothing always does.
+  assert(
+    src.includes("codexAuthPath") && src.includes("codexSignInStatus"),
+    "and it is the sign-in route: it stats the path the provider owns and asks it for the state",
   );
 });
 

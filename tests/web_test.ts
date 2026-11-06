@@ -2182,7 +2182,36 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       by: [".fieldrow", "#provkeys[hidden]"],
       about: ["#provkeys[hidden]"],
       js: SESSION_SRC,
-      code: 'provShow("provkeys", !bedrock)',
+      code: 'provShow("provkeys", !bedrock && !chatgpt)',
+    },
+    {
+      // **THE CHATGPT SIGN-IN BLOCK TWO ELEMENTS** (2026-11-06): the row that stands where baseUrl is, its
+      // line, and the press in it. #provurlrow and #provcodex are .fieldrow like #provkeys - the same
+      // display:flex that made #provkeys the measured dead switch - and #provcodexgo is a .btn, named for the
+      // reason #provsave is: .btn sets no display today, and a display rule arriving on it one day must not
+      // switch these off in silence.
+      id: "provurlrow",
+      via: ".fieldrow",
+      by: [".fieldrow", "#provurlrow[hidden]"],
+      about: ["#provurlrow[hidden]"],
+      js: SESSION_SRC,
+      code: 'provShow("provurlrow", !chatgpt)',
+    },
+    {
+      id: "provcodex",
+      via: ".fieldrow",
+      by: [".fieldrow", "#provcodex[hidden]"],
+      about: ["#provcodex[hidden]"],
+      js: SESSION_SRC,
+      code: 'provShow("provcodex", chatgpt)',
+    },
+    {
+      id: "provcodexgo",
+      via: null,
+      by: ["#provcodexgo[hidden]"],
+      about: ["#provcodexgo[hidden]"],
+      js: SESSION_SRC,
+      code: 'provShow("provcodexgo", !!bit.press)',
     },
     {
       id: "provsave",
@@ -2292,6 +2321,9 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       "devmsg",
       "provdaemonnote",
       "provbedrock",
+      // THE CHATGPT BLOCK'S LINE: the same family, restated for the same reason - it is hidden by the
+      // attribute alone, because .provnote sets no display for a rule to outrank.
+      "provcodexstate",
     ]
   ) {
     assert(

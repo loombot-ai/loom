@@ -328,8 +328,15 @@ export const PANEL_CSS = `
    daemon's, the form's, the devices', the panel's - is hidden by the user agent's rule alone. That is
    asserted rather than assumed (tests/web_test.ts holds the family to it), so a .provnote that grew a
    display rule would fail there instead of going quiet on the page. (Same trap .renamescrim's comment names
-   for the rename dialog, which took a .shut class for it.) */
-#provform[hidden], #provlistwrap[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden] { display:none }
+   for the rename dialog, which took a .shut class for it.)
+
+   **AND THE CHATGPT BLOCK IS THE SAME TRAP IN THREE NEW ELEMENTS** (2026-11-06). #provurlrow and #provcodex
+   are .fieldrow - display:flex, so the attribute alone would leave the endpoint row on screen beside the
+   sign-in block that replaced it, which is precisely the dead switch #provkeys was - and #provcodexgo is a
+   .btn, named for the reason #provsave is: no display on .btn today, and a rule arriving on it one day must
+   not silence these three in particular. */
+#provform[hidden], #provlistwrap[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden],
+#provurlrow[hidden], #provcodex[hidden], #provcodexgo[hidden] { display:none }
 /* ONE SECTION PER THING IT CONFIGURES, separated by space and a rule rather than by nesting. */
 #settings section + section:not(#settingsdaemon) {
   margin-top:var(--sp-5); padding-top:var(--sp-5); border-top:1px solid var(--line)

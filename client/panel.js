@@ -2438,6 +2438,10 @@ var PROV_PROTOCOL_FIELDS = ["provmodel", "provurl", "provenv"];
 var PROV_MODEL_HINT = {
   scripted: "the path to the script this protocol runs",
   bedrock: "the model or inference-profile id to call",
+  // THE MODEL STAYS A TEXT FIELD FOR THIS ONE TOO (2026-11-06): `chatgpt:MODEL` is what the factory is
+  // handed, and the id is whatever Codex CLI itself runs - so the box says which model that is instead of
+  // offering a list this page would have to keep in step with somebody else's release notes.
+  chatgpt: "the model id Codex CLI runs, e.g. gpt-5.1-codex",
 };
 /** THE WINDOW'S DEFAULT AS THE SERVER STATED IT, or '' when the answer did not carry one (a rig, an older
  * loomd) - a case the page answers in WORDS rather than by inventing a number. Inventing one is the failure
@@ -3082,8 +3086,23 @@ function provProtocolPressed(protocol) {
  */
 function provProtocolBits() {
   var bedrock = provProtocol === "bedrock";
-  provShow("provkeys", !bedrock);
+  // **THE ONE PROTOCOL THAT IS A SIGN-IN RATHER THAN A CREDENTIAL** (2026-11-06): `chatgpt` has no endpoint of
+  // its own to name and no key variable at all - it reads the token Codex CLI wrote - so the two fields that
+  // would ask for those give way to ONE block that says whether this machine is signed in and carries the one
+  // press that fixes it. The model box stays: a model id is not a credential.
+  var chatgpt = provProtocol === "chatgpt";
+  provShow("provurlrow", !chatgpt);
+  provShow("provkeys", !bedrock && !chatgpt);
+  provShow("provcodex", chatgpt);
   provShow("provbedrock", bedrock);
+  if (chatgpt) {
+    // THE LAST ANSWER FIRST, so a redraw does not flash the block empty, and then a re-read - which is what
+    // makes coming back to this form after finishing in a browser worth doing.
+    provCodexDraw();
+    void provCodexRefresh();
+  } else {
+    provCodexUnwatch();
+  }
   // THE ENDPOINT IS THE POINT FOR ONE PROTOCOL: openai is 'aim at a server of your own', so the field it needs
   // is marked. bedrock's address comes from its region, and every other protocol has a default of its own.
   var url = document.getElementById("provurl");
@@ -3099,6 +3118,121 @@ function provProtocolBits() {
   box.textContent = "aws  " + bits.join("   ");
   box.hidden = false;
 }
+// ==================================================================================================
+// THE CHATGPT SIGN-IN BLOCK: ONE LINE FROM loomd, AND ONE PRESS.
+//
+// WHAT IT IS NOT: a credential form. A ChatGPT plan arrives as the OAuth token Codex CLI wrote at
+// `~/.codex/auth.json`, so there is nothing here to paste, nothing to name and nothing to reveal - the same
+// rule the key box follows (a NAME, never a value) taken one step further, because there is not even a name.
+//
+// WHAT IT IS: the answer to one question a person can act on - is THIS MACHINE signed in - and the one press
+// that fixes it when it is not. Both halves belong to loomd (`loomd/codex_signin.ts`): the page cannot read a
+// file on the machine that runs the sessions, and it cannot start a process there either. So every word in
+// the block is the server's, printed verbatim, and the page's whole job is to decide what to SHOW.
+//
+// THE PRESS IS DRAWN WHERE IT COULD DO SOMETHING and nowhere else, and that is what makes one press enough:
+// `absent`, `expired` and `refused` are the three states a sign-in fixes, `ready` has nothing to fix, and
+// `signing-in` IS the press (a second one would start a second login, which the route refuses anyway).
+// ==================================================================================================
+/** The last answer `GET /apis/provider/codex` gave, or null before the first one arrives. */
+var provCodex = null;
+/** The re-read's timer, and how often: three seconds, a hundred and one times, which is the route's five
+ *  minutes and then silence - the bound is the server's, and this only has to stop asking before it. */
+var provCodexTimer = 0;
+var provCodexTicks = 0;
+var PROV_CODEX_EVERY_MS = 3000;
+var PROV_CODEX_TICKS = 101;
+/**
+ * THE BLOCK, DRAWN FROM THE LAST ANSWER: one line and one press, and `press` is the SERVER's word rather than
+ * a rule re-derived here - a page that decided for itself which states are pressable would be a second place
+ * for that rule to be wrong, and it is exactly the kind of sentence this file prints rather than composes.
+ */
+function provCodexDraw() {
+  var bit = provCodex;
+  if (!bit) {
+    // NOT A STATE, AND NOT AN ERROR: the first answer has not arrived yet, and a block that said "not signed
+    // in" before anybody asked would be the page inventing a fact about a file it has never seen.
+    provNote("provcodexstate", "checking the sign-in…", false);
+    provShow("provcodexgo", false);
+    return;
+  }
+  provNote("provcodexstate", String(bit.said || ""), bit.state === "refused");
+  provShow("provcodexgo", !!bit.press);
+}
+/** Stop the re-read: the state moved on, the protocol did, or the five minutes ran out. */
+function provCodexUnwatch() {
+  if (!provCodexTimer) return;
+  clearInterval(provCodexTimer);
+  provCodexTimer = 0;
+}
+/** Ask loomd again, and draw the answer for the protocol that is on screen - and only for that one. */
+async function provCodexRefresh() {
+  var got = null;
+  try {
+    var res = await authedFetch("/apis/provider/codex");
+    if (res !== null) got = await res.json();
+  } catch {
+    got = null;
+  }
+  // A PROTOCOL PRESS WHILE THIS WAS IN FLIGHT: the answer is still honest, but it is about a block that is no
+  // longer on screen, so it is kept and not drawn.
+  if (!got) {
+    provCodex = null;
+  } else {
+    provCodex = got;
+    if (got.state === "signing-in") provCodexWatch();
+  }
+  if (provProtocol === "chatgpt") provCodexDraw();
+}
+/** Re-read while a sign-in runs: it ends when the state does, when the form stops showing chatgpt, or at the
+ *  same five minutes the route kills the login at. */
+function provCodexWatch() {
+  if (provCodexTimer) return;
+  provCodexTicks = 0;
+  provCodexTimer = setInterval(function () {
+    provCodexTicks++;
+    if (provCodexTicks > PROV_CODEX_TICKS || !provCodex || provCodex.state !== "signing-in") {
+      provCodexUnwatch();
+      return;
+    }
+    // **THE PROTOCOL IS THE WHOLE GUARD, NOT `provFormOpen`** (measured 2026-11-06, in a real browser): the
+    // form on a machine with NOTHING configured is drawn open by `provApplyView` while `provFormOpen` stays
+    // false - it is the variable a press sets - so a tick guarded by it never fetched and a sign-in that landed
+    // was never noticed. `chatgpt` being the protocol IS the block being on screen (`provProtocolBits`).
+    if (provProtocol !== "chatgpt") {
+      provCodexUnwatch();
+      return;
+    }
+    void provCodexRefresh();
+  }, PROV_CODEX_EVERY_MS);
+}
+/**
+ * **THE ONE PRESS: `Sign in with Codex`.** It STARTS A PROCESS on the machine loomd runs on - `codex login`,
+ * which opens the browser flow - so what comes back is the state rather than an answer about a token, and the
+ * block is drawn from it. A second press while one runs does nothing twice over: the press is not drawn, and
+ * the route is single-flight (`loomd/codex_signin.ts`) for the case where it is pressed anyway.
+ */
+async function provCodexStart() {
+  if (provCodex && provCodex.state === "signing-in") return;
+  provNote("provcodexstate", "starting the sign-in…", false);
+  provShow("provcodexgo", false);
+  // NO BODY AND NO LINE OF ITS OWN: the route takes nothing, and this call's failures belong in the block.
+  var got = await provPost("/apis/provider/codex", null, null);
+  if (!got) {
+    provNote("provcodexstate", "loomd did not answer", true);
+    return;
+  }
+  if (!got.ok) {
+    // THE PROCESS ITSELF COULD NOT START (a permission, or a binary that vanished since the PATH check). The
+    // route says why, and that sentence is the block's line - there is no sixth state to invent.
+    provNote("provcodexstate", String(got.reason || "loomd refused it"), true);
+    return;
+  }
+  provCodex = got;
+  if (provProtocol === "chatgpt") provCodexDraw();
+  if (got.state === "signing-in") provCodexWatch();
+}
+
 /**
  * ONE DRAW, from the page's own embedded answer or from a fetch: the control's label, the empty state, the
  * warnings and notices, the list, the form, and the key as SET / NOT SET.
@@ -3608,6 +3742,16 @@ var provNameBox = document.getElementById("provname");
 if (provNameBox) {
   provNameBox.oninput = function () {
     provTouched.provname = true;
+  };
+}
+// **THE CHATGPT BLOCK'S ONE PRESS** (2026-11-06), bound like every other verb in this form. It is bound ONCE
+// at load and the button is SHOWN or HIDDEN by the state (`provCodexDraw`), so a press that is not drawn
+// cannot fire - which is the page half of the route's single-flight.
+var provCodexButton = document.getElementById("provcodexgo");
+keepFocus(provCodexButton);
+if (provCodexButton) {
+  provCodexButton.onclick = function () {
+    void provCodexStart();
   };
 }
 var provVerifyButton = document.getElementById("provverify");

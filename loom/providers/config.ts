@@ -78,15 +78,21 @@ export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
  *     below), never as a protocol of its own.
  *   - `bedrock` - the AWS chain: the region and the profile decide, and there is no key to store.
  *
- * EXCLUDED, AND ACCEPTED ANYWAY - neither may be dropped:
+ * EXCLUDED, AND ACCEPTED ANYWAY - the first may not be dropped:
  *   - `scripted` - the deterministic protocol the tests and the gym run on (a JSON script on disk), and
  *     the one every test in this repo would break without. It is a real protocol and a real provider, and
  *     it is not a model: nobody sits down to configure one.
- *   - `chatgpt` - a ChatGPT plan through the token Codex CLI wrote (2026-11-06). EXCLUDED FOR A REASON OF
- *     ITS OWN, and it is not about taste: this endpoint is not documented for third parties, so the form
- *     must not offer a row whose first call could fail on a shape OpenAI changes without notice. A person
- *     who wants it writes the entry by name, having read the handoff in the providers' README - and the
- *     provider refuses at BUILD time when there is no sign-in, rather than at the first turn.
+ *
+ * `chatgpt` WAS HERE FOR ONE DAY (2026-11-06) AND IS NOW OFFERED, and the reason it changed is worth keeping:
+ * it was excluded because its endpoint is not documented for third parties, so the form would have been
+ * offering a row whose first call could fail on a shape OpenAI changes without notice - and the only thing a
+ * person could do about that was read the README first. What replaced the exclusion is BETTER THAN A WARNING:
+ * the form now asks this MACHINE whether it is signed in (`loomd/codex_signin.ts`) and draws one of five
+ * states with ONE press behind the three that a sign-in fixes. So the row cannot be offered into a call that
+ * was never going to work: what a person sees before saving is the state of their own sign-in, and what the
+ * endpoint does with it is then the first turn's business, exactly as it is in Codex CLI itself. The
+ * undocumented-endpoint risk is unchanged and is stated where it belongs: `CHATGPT_URL` below, and the
+ * provider's own README section.
  *
  * TWO RULES COME WITH THE SPLIT, and both belong to the page that draws the menu
  * (`client/panel.js` `provProtocolNames`): an entry already saved in an EXCLUDED protocol still
@@ -98,6 +104,9 @@ export const PROVIDER_OFFERED_PROTOCOLS = [
   "anthropic",
   "openai",
   "bedrock",
+  // **THE FOURTH, SINCE 2026-11-06**, and it is the one protocol whose form is not a credential: choosing it
+  // swaps baseUrl and keyEnv for the sign-in block (client/panel.js `provProtocolBits`).
+  "chatgpt",
 ] as const satisfies readonly ProviderProtocol[];
 
 /**

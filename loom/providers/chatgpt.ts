@@ -29,15 +29,24 @@
 // it. `tests/chatgpt_provider_test.ts` asserts all four, the last two by grepping the bytes of every error
 // message and every line this file can print.
 //
-// **NO REFRESH, AND THAT IS A DECISION RATHER THAN AN OMISSION.** Those access tokens expire (an hour or
-// so) and Codex CLI refreshes them — but its refresh ROTATES the refresh token, and a client that rotates
+// **AND SINCE 2026-11-06 THERE IS A SECOND CALLER, WHICH CHANGED NOTHING ABOUT THAT.** The settings page
+// has to say whether this machine is signed in, so `loomd/codex_signin.ts` asks this module for the state
+// (`codexSignInStatus`, at the bottom of the token-file section) and gets a PLAN NAME AND AN EXPIRY back —
+// `CodexSignIn` has no token field, so the route has nothing to leak. The route `stat()`s the path to notice
+// a sign-in landing; it never opens it. The one reader is still this one, and the walk test still says so.
+//
+// **NO REFRESH, AND THAT IS A DECISION RATHER THAN AN OMISSION.** The `access_token` — the one that actually
+// goes on the wire — lives TEN DAYS (`exp`, measured 2026-11-06 on a real sign-in: 2026-11-16); it is the
+// `id_token`, which is identity and not the API credential, that is an hour. So expiry is a ~10-day event and
+// the state block shows that date. When it does arrive, Codex CLI renews by DOING WORK — a real call refreshes
+// and writes the file back — but its refresh ROTATES the refresh token, and a client that rotates
 // the token without persisting the new one leaves the file holding a spent one. The next thing to present
 // that spent token is Codex CLI itself, and it is refused as `refresh_token_reused`. So a provider that
 // refreshed "correctly" and did not write the file would break the owner's Codex CLI to serve one loom
 // turn; a provider that DID write it would be writing a credential file that this directory's own rule
 // (and the card that asked for this one) says it must never write. Both are worse than the third option,
 // which is what is here: check `exp` before the request and refuse with a sentence naming the command that
-// fixes it. A provider that says "sign in again" is shippable; one that 401s an hour in is not.
+// fixes it. A provider that says "sign in again" every ten days is shippable; one that 401s mid-session is not.
 //
 // **AND THE FAILURE IS SHAPED TO NOT LOOK LIKE A LOOM BUG**, which is this card's own risk: the endpoint
 // is uncommitted and undocumented for third parties, so its 401/429/5xx are mapped to three sentences that
@@ -114,6 +123,20 @@ export function codexAuthPath(
 }
 
 /**
+ * A CREDENTIAL FILE THAT IS THERE AND CANNOT BE USED, with BOTH sentences a reader needs: `message` is the
+ * long one below (file, command, plan, and that nothing was sent), and `why` is the SHORT one — what is
+ * actually wrong with the file. The sign-in block on the settings page shows `why` (`codexSignInStatus`),
+ * because a phone shows five lines where a terminal shows a page, and "holds an API key, not a ChatGPT
+ * sign-in" is the half a person acts on. It is a `UsageError`, so every caller that refused these before
+ * still does.
+ */
+export class CodexRefusal extends UsageError {
+  constructor(readonly path: string, readonly why: string) {
+    super(signInMessage(path, why));
+  }
+}
+
+/**
  * THE SENTENCE A PERSON READS WHEN THERE IS NO SIGN-IN — the card's first requirement, and the reason it
  * is a function rather than three strings: it has to name the FILE (so a wrong CODEX_HOME is visible), the
  * COMMAND (`codex login`), and the PLAN the endpoint wants, in that order.
@@ -151,8 +174,14 @@ export function jwtClaims(token: string): Wire | undefined {
  *
  *     { "auth_mode": "chatgpt", "OPENAI_API_KEY": null,
  *       "tokens": { "id_token": "<jwt>", "access_token": "<jwt>", "refresh_token": "<opaque>",
- *                   "account_id": "<uuid>" },
+ *                   "oauth_provenance": …, "login_owner_id": …, "account_id": "<uuid>" },
  *       "last_refresh": "2026-11-06T02:00:00Z" }
+ *
+ * **THE LAST TWO KEYS IN `tokens` ARE NOT READ, AND THAT IS A DECISION** (measured on a real file,
+ * 2026-11-06, `deno run -A tools/codex_auth_shape.ts`): this provider reads `access_token`, `refresh_token`,
+ * `account_id` and the `id_token`'s claims — the four the wire needs — and nothing reads `oauth_provenance`
+ * or `login_owner_id`, whose meaning is Codex CLI's business. They are left alone rather than guessed at;
+ * a provider that read them would be asserting something about a proto it has never seen the schema of.
  *
  * A FILE IN `apikey` MODE IS NOT A SIGN-IN and says so by name: it carries `OPENAI_API_KEY` and no
  * `tokens`, and quietly calling the subscription endpoint with a file that holds an API key would spend
@@ -164,12 +193,10 @@ export function parseCodexAuth(text: string, path: string): CodexAuth {
     raw = JSON.parse(text);
   } catch (e) {
     const said = e instanceof Error ? e.message : String(e);
-    throw new UsageError(
-      signInMessage(path, `${path} is not readable JSON: ${said}`),
-    );
+    throw new CodexRefusal(path, `${path} is not readable JSON: ${said}`);
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new UsageError(signInMessage(path, `${path} is not a JSON object`));
+    throw new CodexRefusal(path, `${path} is not a JSON object`);
   }
   const file = raw as Wire;
   const tokens = (file.tokens ?? {}) as Wire;
@@ -178,7 +205,7 @@ export function parseCodexAuth(text: string, path: string): CodexAuth {
     const why = typeof file.OPENAI_API_KEY === "string" && file.OPENAI_API_KEY
       ? `${path} holds an API key, not a ChatGPT sign-in`
       : `${path} has no tokens.access_token`;
-    throw new UsageError(signInMessage(path, why));
+    throw new CodexRefusal(path, why);
   }
   const idClaims = typeof tokens.id_token === "string" ? jwtClaims(tokens.id_token) : undefined;
   const profile = idClaims?.["https://api.openai.com/auth"] as Wire | undefined;
@@ -199,7 +226,8 @@ export function parseCodexAuth(text: string, path: string): CodexAuth {
  * **THE ONLY READER OF THE CODEX CREDENTIAL FILE.** It is read NOW rather than memoised, which is the
  * whole point of the file being an input instead of a secret we copy — and it is the only function in
  * the tree that opens it: `loomd` may `stat()` the path (`codexAuthPath`) to notice a sign-in landing,
- * and may not read it.
+ * and may not read it. The sign-in block asks `codexSignInStatus` below, which calls THIS function and
+ * projects it down to a plan and an expiry — so the page's state is a reader's answer, not a reader.
  *
  * THAT CLAIM IS A TEST, not a comment: `tests/chatgpt_provider_test.ts` walks `loom/`, `loomd/` and
  * `shared/` and asserts that EXACTLY ONE file both names the credential (`codexAuthPath` /
@@ -240,6 +268,80 @@ export function expiryProblem(auth: CodexAuth, now: number): string | undefined 
 
 function said(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * **THE FIVE STATES A SIGN-IN CAN BE IN, AS THE SETTINGS PAGE SAYS THEM** (2026-11-06), and each one is a
+ * fact about the FILE rather than about a session: `absent` (no file), `ready` (a sign-in whose token is
+ * good), `expired` (a sign-in whose token is past `exp`), `refused` (a file that is there and cannot be used
+ * — an API key, unreadable JSON), and `signing-in`, which is NOT here: that one is a PROCESS, and it belongs
+ * to whoever spawned `codex login`. This module answers the four it owns.
+ */
+export type CodexSignInKind = "ready" | "expired" | "refused" | "absent";
+
+/**
+ * WHAT THE SIGN-IN BLOCK MAY KNOW ABOUT THE CREDENTIAL FILE: a state, its SHORT reason, and the two claims a
+ * person reads (the plan and when the access token dies).
+ *
+ * **THERE IS NO TOKEN FIELD, AND THAT IS THE TYPE DOING THE BOUNDARY'S WORK.** The one reader above returns
+ * the whole `CodexAuth` — access token and refresh token included, because the provider needs them to make a
+ * request — and this projection drops all of it. A page, a route and a log therefore have nothing to leak:
+ * what travels is a plan name and an ISO date, both of them claims the token PAYLOAD states in public.
+ */
+export interface CodexSignIn {
+  kind: CodexSignInKind;
+  /** The file this is about, so a wrong `CODEX_HOME` is visible on the page instead of silently absent. */
+  path: string;
+  /** `chatgpt_plan_type` from the id token's claims: "plus", "pro", "business", … */
+  plan?: string;
+  /** `exp` of the access token, as an instant. A NUMBER FROM A CLAIM, never a token byte. */
+  expiresAt?: string;
+  /** For `refused`, what is wrong with the file; for the other three, a word for the state. */
+  why: string;
+}
+
+/**
+ * **THE FILE'S HALF OF THE SIGN-IN STATE — AND THE ONLY THING loomd MAY ASK ABOUT THE FILE.**
+ *
+ * It stats first and reads second, and the order is the boundary the card drew: a file that is not there is
+ * answered as `absent` WITHOUT AN OPEN (there is nothing to open), and a file that is there is read through
+ * `readCodexAuth` — the one reader — and then projected to `CodexSignIn`. So there is still exactly one place
+ * in the tree that opens this file, and it is still this one; `tests/chatgpt_provider_test.ts` walks the tree
+ * to keep it that way, and `tests/codex_login_test.ts` counts the opens.
+ *
+ * **IT IS NO LONGER THE WHOLE ANSWER, AND THAT IS THE OWNER'S MEASUREMENT (2026-11-06).** Whether this machine
+ * is signed in is `codex login status`'s verdict, not a reading of the file: the CLI knows what its own file
+ * means — an `apikey` mode, a token it cannot parse, whatever a later release writes — and a state decided from
+ * a shape would be wrong the day the shape changed. So `loomd/codex_signin.ts` asks the CLI FIRST, and calls
+ * this function only for the two CLAIMS a person reads (the plan, and when the token dies). Called on its own,
+ * as a fallback on a machine with no CLI installed, it answers the file honestly and says which file.
+ */
+export function codexSignInStatus(
+  opts: { home?: HomeArg; env?: (key: string) => string | undefined; now?: number } = {},
+): CodexSignIn {
+  const path = codexAuthPath({ home: opts.home, env: opts.env });
+  const now = opts.now ?? Date.now();
+  // THE METADATA FIRST: whether there is a file at all is a `stat`, and an absent one is answered as absent
+  // with no open anywhere near it.
+  try {
+    Deno.statSync(path);
+  } catch {
+    return { kind: "absent", path, why: "not signed in" };
+  }
+  let auth: CodexAuth;
+  try {
+    auth = readCodexAuth({ path });
+  } catch (e) {
+    return {
+      kind: "refused",
+      path,
+      why: e instanceof CodexRefusal ? e.why : said(e),
+    };
+  }
+  const expiresAt = auth.expMs === undefined ? undefined : new Date(auth.expMs).toISOString();
+  const problem = expiryProblem(auth, now);
+  if (problem) return { kind: "expired", path, plan: auth.plan, expiresAt, why: problem };
+  return { kind: "ready", path, plan: auth.plan, expiresAt, why: "signed in" };
 }
 
 // ── the request ─────────────────────────────────────────────────────────────────────────────────
@@ -805,7 +907,7 @@ export class ChatgptProvider implements Provider {
     opts: GenerateOptions = {},
   ): Promise<AssistantTurn> {
     // READ AGAIN, EVERY TURN: a sign-in that happened after this process started is picked up on the next
-    // turn, and an expired one is refused before anything is sent rather than an hour into a session.
+    // turn, and an expired one is refused before anything is sent rather than days into a session.
     const auth = readCodexAuth({ path: this.authPath });
     const problem = this.#signInProblem(auth);
     if (problem) throw new UsageError(signInMessage(this.authPath, problem));

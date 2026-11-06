@@ -1,0 +1,116 @@
+{
+  "checkout": "/Users/xxie/Workspace/loom/test/browser-test/../..",
+  "port": 7819,
+  "rig": "/tmp/loom-codex-rig19",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 2
+  },
+  "loomd": "pid 75556",
+  "opened": {
+    "path": "/",
+    "formOpen": true,
+    "blockBox": {
+      "w": 0
+    }
+  },
+  "chips": [
+    "anthropic",
+    "openai",
+    "bedrock",
+    "chatgpt"
+  ],
+  "states": {
+    "absent": {
+      "state": "not signed in",
+      "stateHidden": false,
+      "pressHidden": false,
+      "press": "Sign in with Codex",
+      "baseUrlHidden": true,
+      "keysHidden": true,
+      "blockHidden": false,
+      "model": "the model id Codex CLI runs, e.g. gpt-5.1-codex",
+      "path": "/",
+      "shot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-codex-signin/01-absent.png"
+    },
+    "signingIn": {
+      "state": "signing in — finish in the browser, then come back",
+      "stateHidden": false,
+      "pressHidden": true,
+      "press": {
+        "ok": true,
+        "why": "provcodexgo",
+        "rect": {
+          "x": 195,
+          "y": 433,
+          "w": 366,
+          "h": 31
+        }
+      },
+      "baseUrlHidden": true,
+      "keysHidden": true,
+      "blockHidden": false,
+      "model": "the model id Codex CLI runs, e.g. gpt-5.1-codex",
+      "path": "/",
+      "shot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-codex-signin/02-signing-in.png"
+    },
+    "ready": {
+      "state": "signed in — the plus plan; the token expires 2026-11-06 06:46Z",
+      "stateHidden": false,
+      "pressHidden": true,
+      "press": "Sign in with Codex",
+      "baseUrlHidden": true,
+      "keysHidden": true,
+      "blockHidden": false,
+      "model": "the model id Codex CLI runs, e.g. gpt-5.1-codex",
+      "path": "/",
+      "shot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-codex-signin/03-ready.png"
+    },
+    "expired": {
+      "state": "Codex's sign-in has expired (2026-11-06 05:36Z) — sign in again",
+      "stateHidden": false,
+      "pressHidden": false,
+      "press": "Sign in with Codex",
+      "baseUrlHidden": true,
+      "keysHidden": true,
+      "blockHidden": false,
+      "model": "the model id Codex CLI runs, e.g. gpt-5.1-codex",
+      "path": "/",
+      "shot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-codex-signin/04-expired.png"
+    },
+    "refused": {
+      "state": "Codex says this machine holds an API key rather than a ChatGPT sign-in — this protocol needs a plan's sign-in, so press Sign in with Codex (an API key belongs in an openai: entry)",
+      "stateHidden": false,
+      "pressHidden": false,
+      "press": "Sign in with Codex",
+      "baseUrlHidden": true,
+      "keysHidden": true,
+      "blockHidden": false,
+      "model": "the model id Codex CLI runs, e.g. gpt-5.1-codex",
+      "path": "/",
+      "shot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-codex-signin/05-refused.png"
+    },
+    "noCodex": {
+      "state": "not signed in. codex is not on this machine's PATH, so the sign-in cannot be started from here — install Codex CLI, then open this form again.",
+      "stateHidden": false,
+      "pressHidden": true,
+      "press": "Sign in with Codex",
+      "baseUrlHidden": true,
+      "keysHidden": true,
+      "blockHidden": false,
+      "model": "the model id Codex CLI runs, e.g. gpt-5.1-codex",
+      "path": "/",
+      "shot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-codex-signin/06-no-codex.png"
+    }
+  },
+  "said": [
+    "the form offers [\"anthropic\",\"openai\",\"bedrock\",\"chatgpt\"]",
+    "absent: \"not signed in\" | press drawn: true",
+    "signing-in: \"signing in — finish in the browser, then come back\" | press drawn: false",
+    "ready: \"signed in — the plus plan; the token expires 2026-11-06 06:46Z\"",
+    "expired: \"Codex's sign-in has expired (2026-11-06 05:36Z) — sign in again\" | press drawn: true",
+    "refused: \"Codex says this machine holds an API key rather than a ChatGPT sign-in — this protocol needs a plan's sign-in, so press Sign in with Codex (an API key belongs in an openai: entry)\"",
+    "no codex: \"not signed in. codex is not on this machine's PATH, so the sign-in cannot be started from here — install Codex CLI, then open this form again.\" | press drawn: false"
+  ]
+}

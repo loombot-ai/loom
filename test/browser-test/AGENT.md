@@ -234,6 +234,28 @@ that exists only at the edge, and the page the machine serves in its place:
   the machine instead (its index, its transcripts, its `uploads/`), and ask the machine a path directly to
   find out whether a route exists.
 
+## The settings SHEET is an in-page move, and that costs a rig three runs if you forget it
+
+Measured 2026-11-06 while writing `codex_signin_local.ts` (a rig that only needs the model form, with no relay
+and no account): **do not navigate to `/settings`.** Three things, in the order they will waste your time:
+
+1. **`Page.navigate` to `/settings` answers `net::ERR_ABORTED`** and leaves the address where it was. The
+   panel navigates itself on first run (nothing configured -> `location.replace("/settings")`), and the two
+   navigations cancel each other.
+2. **The sheet is opened IN THE PAGE** (`client/panel.js` `settingsOpenNow`, which the door anchor calls). So
+   a person on a phone presses `#menu` (the drawer) and then `#provbtn`, and the document never reloads.
+   `settings_layout.ts` already does exactly this; copy that, not a navigation.
+3. **ON A PAGE WHERE THE SHEET IS SHUT, EVERY ELEMENT OF THE FORM EXISTS WITH A 0x0 BOX.** Its state is drawn
+   (you can read `#provcodexstate`.textContent and believe it), but a synthesized press at its centre hits
+   nothing and the page looks broken. `elementFromPoint` at the element's own centre is the check that tells
+   you which of the two you are looking at, and `codex_signin_local.ts` `pressButton` refuses to press unless
+   it is the element there.
+
+And a fourth, if a rig ever restarts the daemon: **a session cookie is per-daemon**, and `/pairing` does not
+offer its six digits to a browser that HOME already lists as a device. The cheap shape is to make the state a
+FILE the running daemon reads (the codex rig deletes a `codex` from the child's PATH instead of restarting),
+never a second daemon on the same port.
+
 ## Tearing it all down
 
 `run.sh` does this itself, in this order, and every part of it has been needed at least once:
