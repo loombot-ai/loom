@@ -18,6 +18,7 @@
 // `LOOM_LIVE_CHATGPT` names a model. A subscription in the keychain is not consent.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { ChatgptProvider, codexAuthPath, readCodexAuth } from "../../loom/providers/chatgpt.ts";
+import { removeScratchAtEnd, scratchDir } from "../fixtures/scratch.ts";
 import type { ChatMessage } from "../../loom/providers/types.ts";
 
 const model = Deno.env.get("LOOM_LIVE_CHATGPT");
@@ -94,7 +95,7 @@ Deno.test({
   async fn() {
     // THE MAPPING, AGAINST THE REAL SERVICE — the one test here that would also run before the owner
     // subscribes, because a token the endpoint has never seen exercises the 401/403 path itself.
-    const dir = await Deno.makeTempDir({ prefix: "loom-live-chatgpt-" });
+    const dir = await scratchDir("loom-live-chatgpt-");
     try {
       await Deno.writeTextFile(
         dir + "/auth.json",
@@ -117,3 +118,5 @@ Deno.test({
     }
   },
 });
+
+removeScratchAtEnd();
