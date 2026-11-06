@@ -44,7 +44,7 @@ import { ADAPTER_KEY_VARS, forgetRegisteredKeyVars, registerKeyVars } from "./ke
 
 /**
  * THE PROTOCOLS AN ENTRY'S `protocol` MAY BE: exactly the prefixes `factory.ts` dispatches on. A PROTOCOL
- * is what speaks the wire - `openai`, `anthropic`, `bedrock`, `scripted` - and a VENDOR is not one: a
+ * is what speaks the wire - `openai`, `anthropic`, `bedrock`, `chatgpt`, `scripted` - and a VENDOR is not one: a
  * service is an endpoint and a key variable, which an ENTRY names for itself (Xiaohu, 2026-10-05: "a
  * protocol is not a vendor, and the vendor belongs in the endpoint field").
  *
@@ -57,6 +57,7 @@ export const PROVIDER_PROTOCOLS = [
   "anthropic",
   "openai",
   "bedrock",
+  "chatgpt",
   "scripted",
 ] as const;
 export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
@@ -65,8 +66,8 @@ export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
  * THE PROTOCOLS A MENU MAY OFFER, WHICH IS NOT THE SAME LIST AS THE ONE A FILE MAY HOLD (Xiaohu, 2026-10-05).
  *
  * `PROVIDER_PROTOCOLS` above is what an entry's `protocol` field may SAY. It is what `factory.ts` builds
- * and what `loomd`'s save validates, and it is WIDER than this list by exactly one member: a protocol that
- * is legal in a file is not the same thing as one a person should be handed.
+ * and what `loomd`'s save validates, and it is WIDER than this list: a protocol that is legal in a file is
+ * not the same thing as one a person should be handed.
  *
  * OFFERED, and each for its own reason:
  *   - `anthropic` - the Messages API at its own address (ANTHROPIC_URL), key in ANTHROPIC_API_KEY.
@@ -77,9 +78,15 @@ export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
  *     below), never as a protocol of its own.
  *   - `bedrock` - the AWS chain: the region and the profile decide, and there is no key to store.
  *
- * EXCLUDED, AND ACCEPTED ANYWAY - it may not be dropped without breaking every test in this repo:
- *   - `scripted` - the deterministic protocol the tests and the gym run on (a JSON script on disk). It is
- *     a real protocol and a real provider, and it is not a model: nobody sits down to configure one.
+ * EXCLUDED, AND ACCEPTED ANYWAY - neither may be dropped:
+ *   - `scripted` - the deterministic protocol the tests and the gym run on (a JSON script on disk), and
+ *     the one every test in this repo would break without. It is a real protocol and a real provider, and
+ *     it is not a model: nobody sits down to configure one.
+ *   - `chatgpt` - a ChatGPT plan through the token Codex CLI wrote (2026-11-06). EXCLUDED FOR A REASON OF
+ *     ITS OWN, and it is not about taste: this endpoint is not documented for third parties, so the form
+ *     must not offer a row whose first call could fail on a shape OpenAI changes without notice. A person
+ *     who wants it writes the entry by name, having read the handoff in the providers' README - and the
+ *     provider refuses at BUILD time when there is no sign-in, rather than at the first turn.
  *
  * TWO RULES COME WITH THE SPLIT, and both belong to the page that draws the menu
  * (`client/panel.js` `provProtocolNames`): an entry already saved in an EXCLUDED protocol still
@@ -102,6 +109,17 @@ export const PROVIDER_OFFERED_PROTOCOLS = [
  * so the literal lives on the light side of the edge.
  */
 export const ANTHROPIC_URL = "https://api.anthropic.com";
+
+/**
+ * THE CHATGPT SUBSCRIPTION'S ENDPOINT, spelled once and HERE for the reason just above: `PROTOCOL_INFO`
+ * states it and `chatgpt.ts` imports it BACK, which is the only direction available (this file may not
+ * load an adapter - `main.ts` loads one on every run). The path (`/responses`) belongs to the adapter.
+ *
+ * IT IS NOT A PUBLISHED API: it is the endpoint OpenAI's own Codex CLI calls with a ChatGPT plan's OAuth
+ * token, read out of that client rather than out of documentation, and it may change or be withdrawn
+ * without notice. That is why its protocol is OPT-IN BY NAME - see `PROVIDER_OFFERED_PROTOCOLS` below.
+ */
+export const CHATGPT_URL = "https://chatgpt.com/backend-api/codex";
 
 /**
  * THE DE-FACTO STANDARD TRIPLE, for a machine that has written nothing and still wants to run: the key
@@ -168,6 +186,10 @@ export const PROTOCOL_INFO: Record<ProviderProtocol, ProtocolInfo> = {
   bedrock: {
     about: "AWS Bedrock - the region and profile decide; no key",
   },
+  chatgpt: {
+    baseUrl: CHATGPT_URL,
+    about: "a ChatGPT plan through Codex CLI's sign-in - run `codex login` first; no key",
+  },
   scripted: {
     about: "a script you write - the model field is its path",
   },
@@ -217,6 +239,9 @@ export const PROTOCOL_SERVICES: Record<ProviderProtocol, readonly ServicePreset[
     { label: "Anthropic", baseUrl: ANTHROPIC_URL, keyEnv: ADAPTER_KEY_VARS.anthropic },
   ],
   bedrock: [],
+  // A subscription is not a service here: a person does not choose the endpoint, and there is nothing to
+  // fill in but the model name.
+  chatgpt: [],
   scripted: [],
 };
 

@@ -29,7 +29,8 @@ through**.
     smoke, latency (tools/turn_latency.ts), hooks:install
 
 Everything else here is hand-run on purpose, from its own header or its README: `account_e2e.ts`,
-`bedrock_cache_probe.ts`, `agent-ab/*` (`README.md:11-15`), `sessreview/*` (`README.md`), `fake_store.ts`
+`bedrock_cache_probe.ts`, `codex_auth_shape.ts` (a sign-in probe: prints the SHAPE of Codex
+CLI's `auth.json` — keys, JWT claims, `exp` — and never a token byte), `agent-ab/*` (`README.md:11-15`), `sessreview/*` (`README.md`), `fake_store.ts`
 (imported by `trace_upload.ts`), `client_build.ts` (imported by `page_build.ts`), and the four below.
 
 ## The four files nothing in the tree names

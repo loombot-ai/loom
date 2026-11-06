@@ -1,5 +1,5 @@
 // Provider spec -> Provider. scripted:PATH.json | openai:MODEL@URL | bedrock:MODEL_ID |
-// anthropic:MODEL[@URL].
+// anthropic:MODEL[@URL] | chatgpt:MODEL[@URL].
 //
 // THERE IS NO `siliconflow:` IN THIS LIST, and there is no PROTOCOL for it either (2026-10-05): a service
 // is not a protocol, so a named service is the PROTOCOL it speaks plus the endpoint its entry names. This
@@ -181,6 +181,12 @@ async function fromEntry(
         await awsTarget(entry, baseUrl),
       );
     }
+    case "chatgpt": {
+      const { ChatgptProvider } = await import("./chatgpt.ts");
+      // `key.value` is deliberately not passed: this provider authenticates with a FILE, and an entry's
+      // `keyEnv` naming a variable here would be a key nothing reads.
+      return new ChatgptProvider(model, { baseUrl });
+    }
     case "scripted":
       // The model IS the path here, and the prefix path already reads, checks and reports it.
       return await inner(`scripted:${model}`, maxTokens);
@@ -241,6 +247,15 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
     }
     return new AnthropicProvider(model, { baseUrl, apiKey, maxTokens });
   }
+  if (spec.startsWith("chatgpt:")) {
+    const { ChatgptProvider } = await import("./chatgpt.ts");
+    const rest = spec.slice("chatgpt:".length);
+    const { model, baseUrl } = splitChatgptSpec(rest);
+    // REFUSED BEFORE A TURN, in the constructor: it reads `$CODEX_HOME/auth.json` and checks the token's
+    // `exp`, so a machine that never ran `codex login` gets a sentence naming that command instead of a
+    // session that dies on its first request.
+    return new ChatgptProvider(model, { baseUrl });
+  }
   if (spec.startsWith("bedrock:")) {
     const { BedrockProvider } = await import("./bedrock.ts");
     const id = spec.slice("bedrock:".length);
@@ -299,6 +314,29 @@ export function splitOpenAiSpec(rest: string): { model: string; baseUrl: string 
         `e.g. openai:qwen38@http://localhost:8000/v1 for a local vLLM or ` +
         `openai:gpt-4o-mini@https://api.openai.com/v1 for OpenAI itself. ` +
         `A model name does not say where it is served, so there is no default.`,
+    );
+  }
+  return { model, baseUrl };
+}
+
+/**
+ * `MODEL` or `MODEL@URL` -> the two halves, for `chatgpt:`. The same optional endpoint as `anthropic:`
+ * (the protocol names one address, and `@URL` exists for a stub or a proxy) and a THIRD copy of that parse
+ * on purpose: the three refuse with three sentences naming three different things a person should type,
+ * and a shared helper would have to un-share exactly that.
+ */
+export function splitChatgptSpec(rest: string): { model: string; baseUrl: string } {
+  const at = rest.indexOf("@");
+  const model = at === -1 ? rest : rest.slice(0, at);
+  const baseUrl = at === -1 ? "" : rest.slice(at + 1);
+  if (!model.trim()) {
+    throw new UsageError(
+      `bad provider: chatgpt:${rest} — no model. Write chatgpt:MODEL, e.g. chatgpt:gpt-5.1-codex`,
+    );
+  }
+  if (at !== -1 && !baseUrl.trim()) {
+    throw new UsageError(
+      `bad provider: chatgpt:${rest} — nothing after the '@'. Write chatgpt:MODEL@URL`,
     );
   }
   return { model, baseUrl };

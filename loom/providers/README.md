@@ -2,7 +2,8 @@
 
 A **Provider** turns the running transcript + tool schemas into the next assistant turn (text and/or
 tool calls). Swap providers without touching the agent loop. A spec string selects one via
-`factory.ts`: `scripted:PATH.json` | `openai:MODEL@URL` | `bedrock:MODEL_ID` | `anthropic:MODEL[@URL]`. **No spec is
+`factory.ts`: `scripted:PATH.json` | `openai:MODEL@URL` | `bedrock:MODEL_ID` | `anthropic:MODEL[@URL]` |
+`chatgpt:MODEL[@URL]`. **No spec is
 defaulted**, and `openai:` additionally needs an endpoint, after the `@` (`anthropic:` names one service, so its `@URL`
 is optional and only for a proxy). A model name and an endpoint are independent facts
 (one server, many models; one model, many servers), so both are required and both go in the one string —
@@ -53,6 +54,7 @@ stays available, and is what someone holding the key only in a clipboard wants.
 | `openai.ts`            | **`OpenAIProvider`** — the official `openai` client against any OpenAI-compatible endpoint (Qwen/GLM/vLLM). Endpoint from `MODEL@URL`, required, no default and no env-var fallback; `OPENAI_API_KEY` optional, read by `factory.ts` (as `ANTHROPIC_API_KEY` is) and passed in (unset sends a placeholder, because the client throws on an empty one). Streams since 2026-09-25, and assembles the fragments; the assembled turn and the plain body are parsed in the SAME place, `parseCompletion`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `bedrock.ts`           | **`BedrockProvider`** — `BedrockRuntimeClient` + `ConverseCommand`. What this file owns is the MAPPING: loom transcript → Converse messages/toolConfig, cache-point placement, and reading a turn back. The transport, signing, retries and JSON are the SDK's.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `anthropic.ts`         | **`AnthropicProvider`** — the Anthropic Messages API direct (`anthropic:MODEL`, key from `ANTHROPIC_API_KEY`; `anthropic:MODEL@URL` for a proxy, key optional there). Raw `fetch` + a hand-rolled SSE reader, NO SDK, so loom's retry and stall logic are the only ones in charge: `#send` retries 408/409/429/5xx/529 and network failures (`ATTEMPTS`, `backoffMs`, `retry-after` obeyed up to `RETRY_AFTER_MAX_MS`, `x-should-retry` honoured), `withMidStreamRetry` takes a transient SSE `error` event, a failed body read or a stream with no `message_stop`, and every event (`ping` included) feeds the stall watchdog. Mirrors `bedrock.ts` feature for feature — same cache points (`cache_control: ephemeral`), same thinking field, same tool-streaming beta, same rejection mapping — plus redacted/multi-block thinking kept verbatim (`AssistantTurn.reasoning.blocks`). Cannot send Office documents (Messages reads PDF and text only): they become a note. `tests/anthropic_test.ts` (a local fake Messages API) and `tests/live/anthropic.ts` (skipped without a key). |
+| `chatgpt.ts`           | **`ChatgptProvider`** — a **ChatGPT plan** through the OAuth token **Codex CLI** wrote (`$CODEX_HOME/auth.json`, else `~/.codex/auth.json`), against `https://chatgpt.com/backend-api/codex/responses`. **The token file is an INPUT**: read on every turn, never copied, never written, never logged, and it holds the PATH rather than the bytes. **NO REFRESH, on purpose** — Codex's refresh rotates the token, and a client that rotated it without persisting it would leave the file holding a spent one and break Codex CLI itself, so an expired token is REFUSED with a sentence naming `codex login`. The three failures are three sentences: 401/403 is a sign-in that expired (never a loom fault), 429 the plan's own allowance, 5xx their side — each naming an API key as the fallback. **OPT-IN BY NAME and absent from the form's menu** (`PROVIDER_OFFERED_PROTOCOLS`): the endpoint is undocumented for third parties. Handoff, and the one command for the day a subscription exists: the section at the end of this file.                                           |
 | `cache_points.ts`      | **`cachePositions(count)`** — where the three rolling prompt-cache points go, and **`acceptsCachePoints`** — which models take points at all (Claude, Amazon Nova; measured by `tools/bedrock_cache_probe.ts`), and **`cacheTtls`** / **`acceptsTtl`** — their lifetimes and which models take one; shared by `bedrock.ts` and `anthropic.ts` so both cache the same prefix. Import-free, so `anthropic.ts` does not load the AWS SDK.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `aws_creds.ts`         | **`awsCredentials()`** (the SDK's `fromNodeProviderChain` — env, ini, SSO, `credential_process`, assume-role, ECS, IMDS, all in-process) and **`resolveRegion()`** (`AWS_REGION` → the profile's region via the SDK's ini loader → `us-east-1`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `retry.ts`             | The retry POLICY, not the mechanism: `ATTEMPTS`, `MAX_DELAY_MS`, the stall bounds `FIRST_EVENT_MS`/`SILENCE_MS`/`PREWIRE_MS`, and `backoffMs(attempt, label, retryAfter?)` — which is also where a retry is announced on stderr — plus `retryAfterMs(headers)` / `RETRY_AFTER_MAX_MS` for the one provider that retries without an SDK (`anthropic.ts`). Both SDKs do their own retrying; these are the numbers loom has measured reasons for.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -231,3 +233,104 @@ measurements behind them are in `retry.ts`; the request fields that make Bedrock
 model thinks and writes a tool call are `streamingFields` in `bedrock.ts`. What this replaced — a 90s
 `requestTimeout`, a 600s OpenAI `timeout`, and a 180s whole-call deadline derived from them — could only
 time the whole call, so it was also how long a dead connection took to notice.
+
+## The ChatGPT subscription (`chatgpt:`) — the handoff
+
+**WHAT IT IS.** A session paid for by a **ChatGPT plan** instead of a metered API key. OpenAI's own **Codex
+CLI** signs in with a ChatGPT account (OAuth) and calls `https://chatgpt.com/backend-api/codex/responses`
+with the token that sign-in produced; `chatgpt.ts` speaks the same endpoint with the same token, so a
+third-party harness can run on that subscription without implementing the OAuth flow at all.
+
+**WHICH PLAN.** The subscription the ChatGPT side grants to Codex: **Plus, Pro or Business** (an
+`edu`/`enterprise` seat works where Codex itself is enabled for it). It is the PLAN the endpoint checks,
+not a key: nothing here counts tokens and nothing bills per call — the limits are the plan's own, and they
+arrive as a 429.
+
+**THE TOKEN FILE.** `$CODEX_HOME/auth.json`, else `~/.codex/auth.json`, written by `codex login` and
+refreshed by Codex CLI on its own runs. `chatgpt.ts` reads three fields out of it and nothing else:
+
+```json
+{
+  "auth_mode": "chatgpt",
+  "tokens": {
+    "access_token": "<jwt>",
+    "refresh_token": "<opaque>",
+    "account_id": "<uuid>",
+    "id_token": "<jwt, whose claims name the plan>"
+  },
+  "last_refresh": "2026-11-06T02:00:00Z"
+}
+```
+
+**IT IS READ AT CALL TIME AND IS NEVER WRITTEN, COPIED OR LOGGED.** The provider holds the PATH; the bytes
+live only inside one `generate()` call, and the only place they go is the `Authorization` header.
+`tests/chatgpt_provider_test.ts` greps what the endpoint received, every error message and every line this
+provider can print for the token — and there is no provider field holding it, so no crash dump can carry
+it either.
+
+**WHY THERE IS NO REFRESH — THE ONE PARAGRAPH TO READ BEFORE CHANGING ANY OF THIS.** Those access tokens
+last about an hour and Codex CLI renews them; `chatgpt.ts` does not, and the reason is not laziness.
+Codex's refresh **rotates the refresh token**, so there are exactly two ways to renew and both are worse
+than refusing:
+
+- **refresh and do NOT write the file back** → the file keeps a refresh token ChatGPT has already spent,
+  and the next thing to present it is Codex CLI itself, refused as `refresh_token_reused`. We would have
+  **broken the owner's other tool** to serve one loom turn.
+- **refresh and DO write it back** → loom becomes a **SECOND WRITER** of a file Codex is also writing,
+  with no lock between them; whoever loses the race is logged out. The damage lands on Codex, at 2am,
+  with nothing in loom's log to explain it.
+
+So the provider refuses instead — a sentence naming `codex login` — and picks the new token up on the
+next turn, because it reads the file every time. **IF YOU ARE HERE TO DELETE THIS: the file is Codex's,
+not ours, and the day we write it we own that race.**
+
+WHEN IT EXPIRES, in order:
+
+1. `exp` of the access token is checked before the request (`EXPIRY_SKEW_MS = 60s`), and an expired one is
+   refused — before a single byte goes out — with a sentence naming the expiry time, the file and
+   `codex login`;
+2. a 401/403 from the endpoint is reported as **the subscription channel's refusal** — "not a loom fault",
+   with `codex login` and `OPENAI_API_KEY` as the two ways forward — so an expired token at 2am does not
+   read as loom being broken;
+3. an opaque token (no `exp` to read) is allowed, and then (2) is the first honest word about it.
+
+To renew: `codex login` again, or simply run Codex CLI once — it refreshes on its own and writes the file.
+loom picks the new token up on the next turn, because it reads the file every time.
+
+**OPTIONAL, AND OFF UNTIL SOMEBODY WRITES IT.** `chatgpt` is a protocol a config FILE may hold
+(`PROVIDER_PROTOCOLS`) and is **not** in `PROVIDER_OFFERED_PROTOCOLS`, so the wizard and `/settings` never
+draw it, there is no service preset to pick, and a fresh `~/.loom/config.json` cannot mention it. That is
+deliberate: the endpoint is not documented for third parties and can change or be refused without notice —
+the form must not offer a model whose first call could fail for a reason that is nobody's mistake. With no
+token file there is **no provider at all**: `makeProvider` refuses at BUILD time (before a session), not on
+the first request.
+
+**WHAT IS UNPROVEN, AND THE ONE COMMAND THAT PROVES IT.** `tests/chatgpt_provider_test.ts` drives a local
+endpoint that speaks the shape read out of Codex CLI (`openai/codex` @ `da279f6`), so it proves the
+request, the streaming parse, the three error mappings and the token discipline. **The real endpoint's
+answer has never been seen from this machine — there is no subscription on it yet.** The day there is:
+
+```sh
+codex login                                              # once, with the ChatGPT plan
+LOOM_LIVE_CHATGPT=gpt-5.1-codex deno task test:live:chatgpt
+```
+
+That prints the sign-in it found (file, plan, account, when the token expires — never the token), makes a
+real text turn, makes a real tool call, and checks that a bogus token is reported as the channel's refusal
+rather than as a loom fault. If it is green, nothing is left to do — the provider already works. If the
+text turn fails while the bogus-token one passes, the endpoint exists and its REQUEST shape has moved: the
+thing to change is `requestBody`/`toResponsesInput` in `chatgpt.ts`, and the model id may simply need to be
+one Codex CLI itself uses.
+
+**THREE FAILURES, THREE SENTENCES** (each names its own fault and the API-key fallback):
+
+| what arrived                                      | what it means                              | what to do                                       |
+| ------------------------------------------------- | ------------------------------------------ | ------------------------------------------------ |
+| 401 / 403                                         | the sign-in expired or was revoked         | `codex login`, then the next turn works          |
+| 429 `rate_limit_exceeded` / `usage_limit_reached` | the plan's allowance, not a bug            | wait, or use an `openai:` entry                  |
+| 5xx                                               | their side, and the endpoint may be moving | retried `ATTEMPTS` times; use an `openai:` entry |
+
+**A NOTE ON THE MODEL NAME.** `chatgpt:MODEL` takes whatever id Codex CLI is running (`gpt-5.1-codex` at
+the time of writing). There is no list to check against here — the endpoint is the only thing that knows —
+so a wrong id arrives as the endpoint's own `invalid_request_error`, which is loud and names the model it
+did not recognise.
