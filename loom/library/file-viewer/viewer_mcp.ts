@@ -356,6 +356,23 @@ const served = new Map<string, Set<string>>();
  * from an older view is not in the map, however real it is on disk.
  */
 const rendered = new Map<string, Rendered>();
+/**
+ * EVERY PATH THIS APP HAS PUT IN FRONT OF THE PERSON — file or folder, one entry per path — and the only
+ * map a BACK is checked against (card t20261105-225359-8b14).
+ *
+ * `rendered` above answers "what may a CLICK name", and it is rebuilt with every view: a row, a crumb and a
+ * ".." row are things the person is LOOKING AT. Back asks a different question — it names a view this page
+ * WAS at — and a view is a file as often as it is a folder. Measured 2026-11-05 in real Chrome against this
+ * build: the walk `walk-a.md` → link → `walk-b.md` → link → `walk-c.md`, then Back twice, left the page on
+ * `walk-c.md` BOTH times with Back still enabled — the previous view was the FILE walk-b.md, which the
+ * current view's map does not hold, so the app refused its own history as a stale click.
+ *
+ * So the paths this app has DRAWN are kept for its life, exactly like `served` (its twin: same rule, the
+ * page's word compared against what the app produced and never resolved into a path; one difference, this
+ * map only grows). It is consulted for `back` and for nothing else: an ordinary click still reads
+ * `rendered`, because a ROW that names a path from an older view is still not a click.
+ */
+const drawn = new Map<string, Rendered>();
 
 /** The folder of the workspace a path's parent lives in, or "" when that parent is outside it — the one
  * test behind both the ".." row and the file view's breadcrumb, in the one place. */
@@ -677,6 +694,8 @@ async function showListing(abs: string, opts: { by: string }): Promise<string> {
   // `cursor` moved — no file did.
   moved("shown", "listing");
   renderRendered();
+  // A FOLDER IS A PLACE TO COME BACK TO (see `drawn`): the map a Back is checked against.
+  drawn.set(current.abs, { dir: true });
   ch.toBrowsers("show", listingFrame(current, { by: opts.by }));
   const entries = current.entries ?? [];
   const facts = [entries.length + (entries.length === 1 ? " entry" : " entries")];
@@ -1035,8 +1054,14 @@ async function onFrame(text: string): Promise<void> {
     // at, and a path outside the workspace cannot be in the map at all: the root is the security
     // boundary twice over.
     const path = String(data.path ?? "");
+    // **A BACK IS CHECKED AGAINST WHAT THIS APP HAS DRAWN, A CLICK AGAINST WHAT IS ON SCREEN** (card
+    // t20261105-225359-8b14, and `drawn` above says why): the page's own history names a view it was at,
+    // and that view is a FILE as readily as a folder. Both maps hold only paths the SERVER produced, so the
+    // rule that no string from a page is ever resolved into a path is the same either way — what changes is
+    // which of the app's own answers the question.
+    const back = data.back === true;
     try {
-      const dir = renderedNode(path, rendered);
+      const dir = renderedNode(path, back ? drawn : rendered);
       logLine(
         "opened from the page:",
         dir
@@ -1237,6 +1262,8 @@ async function showAbs(
   // THE MAP IS REBUILT BEFORE THE PUSH: what the next click may name is what this frame puts in front of
   // the person — the file, and the folder its breadcrumb names (`renderRendered`).
   renderRendered();
+  // A FILE IS A PLACE TO COME BACK TO, and this is the line its absence cost (see `drawn`).
+  drawn.set(current.abs, { dir: false });
   ch.toBrowsers("show", showFrame(current, { by: opts.by }));
 
   const facts = [current.kind, kib(current.bytes)];

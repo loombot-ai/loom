@@ -1636,7 +1636,7 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
  * that pushed its own return would be a history with a forward button nobody asked for. The card's mutant
  * for the reload half is a fact about where the stack LIVES: this page, not the visit.
  */
-Deno.test("viewer page: the crumb is one rule in both views, and Back is a path stack", async () => {
+Deno.test("viewer page: the crumb is one rule in both views, and Back is one move", async () => {
   const pageJs = await Deno.readTextFile(join(LIB, "page", "app.js"));
   const ROOT = "/w";
   const chain = (...names: string[]) => {
@@ -1716,6 +1716,10 @@ Deno.test("viewer page: the crumb is one rule in both views, and Back is a path 
   assertEquals(two.asked, ["ready", "open_path"], "a crumb click asks for the folder it names");
 
   // ── BACK: one move, one pop, and the landing does not push what it left ──
+  // (BACK IS THE BROWSER'S HISTORY SINCE 2026-11-05 — card t20261105-225359-8b14. This rig hands the page
+  // no `history` at all, so what it exercises is the FALLBACK the page keeps for a realm that refuses a
+  // push: `past`, the same stack. That the two roads are one is `app_viewer_edit_test.ts`'s "three files,
+  // Back twice", where a real `history` double is handed over and a real `popstate` is fired.)
   const three = await runPage(pageJs, {
     framed: false,
     href: HREF,

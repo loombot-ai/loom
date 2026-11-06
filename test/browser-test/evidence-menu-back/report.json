@@ -1,0 +1,207 @@
+{
+  "cells": [
+    {
+      "n": "A",
+      "what": "the menu's panel is inside the viewport at 390x844 dark, every row on top",
+      "ok": true,
+      "evidence": {
+        "panel": {
+          "y": 54.4,
+          "bottom": 228.8,
+          "h": 174.4
+        },
+        "viewport": [
+          390,
+          844
+        ],
+        "room": "772px",
+        "everyRowOnTop": true,
+        "scrollable": false,
+        "rows": [
+          "back",
+          "refresh",
+          "edit",
+          "download",
+          "close"
+        ]
+      }
+    },
+    {
+      "n": "A",
+      "what": "the menu's panel is inside the viewport at 390x844 light, every row on top",
+      "ok": true,
+      "evidence": {
+        "panel": {
+          "y": 54.4,
+          "bottom": 228.8,
+          "h": 174.4
+        },
+        "viewport": [
+          390,
+          844
+        ],
+        "room": "772px",
+        "everyRowOnTop": true,
+        "scrollable": false,
+        "rows": [
+          "back",
+          "refresh",
+          "edit",
+          "download",
+          "close"
+        ]
+      }
+    },
+    {
+      "n": "A",
+      "what": "the menu's panel is inside the viewport at 1280x800 dark, every row on top",
+      "ok": true,
+      "evidence": {
+        "panel": {
+          "y": 54.4,
+          "bottom": 228.8,
+          "h": 174.4
+        },
+        "viewport": [
+          1280,
+          800
+        ],
+        "room": "728px",
+        "everyRowOnTop": true,
+        "scrollable": false,
+        "rows": [
+          "back",
+          "refresh",
+          "edit",
+          "download",
+          "close"
+        ]
+      }
+    },
+    {
+      "n": "A",
+      "what": "the menu's panel is inside the viewport at 1280x800 light, every row on top",
+      "ok": true,
+      "evidence": {
+        "panel": {
+          "y": 54.4,
+          "bottom": 228.8,
+          "h": 174.4
+        },
+        "viewport": [
+          1280,
+          800
+        ],
+        "room": "728px",
+        "everyRowOnTop": true,
+        "scrollable": false,
+        "rows": [
+          "back",
+          "refresh",
+          "edit",
+          "download",
+          "close"
+        ]
+      }
+    },
+    {
+      "n": "B",
+      "what": "the menu's panel is inside the viewport at 390x200 dark (capped, scrolling)",
+      "ok": true,
+      "evidence": {
+        "panel": {
+          "y": 54.4,
+          "bottom": 182.4,
+          "h": 128
+        },
+        "viewport": [
+          390,
+          200
+        ],
+        "room": "128px",
+        "everyRowOnTop": false,
+        "scrollable": true,
+        "rows": [
+          "back",
+          "refresh",
+          "edit",
+          "download",
+          "close=COVERED"
+        ]
+      }
+    },
+    {
+      "n": "C",
+      "what": "three files by link, Back twice: the two files it came from, crumb and content following",
+      "ok": true,
+      "evidence": {
+        "walk": [
+          "a:walk-a.md",
+          "b:walk-b.md",
+          "c:walk-c.md"
+        ],
+        "backs": [
+          "walk-b.md",
+          "walk-a.md"
+        ],
+        "historyFrom": 15,
+        "historyTo": 13,
+        "crumbs": [
+          "ws",
+          "ws"
+        ]
+      }
+    },
+    {
+      "n": "D",
+      "what": "the browser's own Back lands where the menu's does",
+      "ok": true,
+      "evidence": {
+        "landed": "walk-a.md",
+        "historyBefore": 16,
+        "state": {
+          "title": "walk-a.md",
+          "crumb": [
+            "ws"
+          ],
+          "body": "can-edit",
+          "backDisabled": false
+        }
+      }
+    },
+    {
+      "n": "E",
+      "what": "the same panel inside loomd's own sandboxed frame, 420px wide: inside the frame, every row on top",
+      "ok": true,
+      "evidence": {
+        "panel": {
+          "y": 54.4,
+          "bottom": 228.8,
+          "h": 174.4
+        },
+        "viewport": {
+          "w": 420,
+          "h": 758
+        },
+        "inside": true,
+        "everyRowOnTop": true
+      }
+    }
+  ],
+  "pageUrl": "http://127.0.0.1:7820/a/20261105T233948/app/viewer/",
+  "port": 7820,
+  "session": "20261105T233948",
+  "loomd": [
+    "Could not initialize cache database '/Users/xxie/Library/Caches/deno/v8_code_cache_v2', deleting and retrying... (SqliteFailure(Error { code: SystemIoFailure, extended_code: 522 }, Some(\"disk I/O error\")))",
+    "Failed to open cache file '/Users/xxie/Library/Caches/deno/v8_code_cache_v2', performance may be degraded.",
+    "Listening on http://127.0.0.1:7820/",
+    "[loomd] workdir /private/tmp/vmc-final/work — every session may read and write there, and no session chooses another",
+    "[loomd] a new session runs on rig:rig-canned@http://127.0.0.1:61886/v1 (the default in /tmp/vmc-final/home/.loom/config.json)",
+    "[loomd] context window 200000 tokens — the older half is summarised before it fills",
+    "[loomd] http://127.0.0.1:7820/ — Ctrl-C to stop",
+    "[loomd] no --public-host declared — a phone reaching this through a tunnel gets a 403 until one is",
+    "[loomd] no device paired yet — a code is printed when somebody opens http://127.0.0.1:7820/pairing, which is where it is typed in",
+    "[loomd] GET /pairing: referer (none), device (no device)",
+    "[loomd] phone login: code ------ - five minutes, single use; type it at http://127.0.0.1:7820/ on this machine, or at your tunnel's address on the phone"
+  ]
+}

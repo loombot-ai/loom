@@ -245,6 +245,17 @@ export const THEME_CSS =
   border-radius: 8px;
   background: var(--panel);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  /* **A MENU NEVER GROWS PAST THE BOX IT HANGS IN** (the card filed on 2026-11-05, the app page's menu cut
+     off by its frame). The panel is positioned under its own button with nothing bounding it below:
+     measured in real Chrome, the app page's five-row menu is 174.4px tall under a 54.4px anchor, so any box
+     shorter than 228px cuts it and the last rows are out of reach — in an app frame that box is whatever
+     the window leaves. It SCROLLS instead. WHOSE ROOM IT IS: the container's, so the number is a custom
+     property and never a constant here — a page with a header knows the distance from its own button to the
+     bottom of its box and passes --loom-menu-room (the viewer's fitMenu). The default is no cap at all,
+     which is what the three menus that live in a fixed-height bar have always had. */
+  max-height: var(--loom-menu-room, none);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 /* THE ROW, once, for a button and for a link: an app row in the switcher is a real <a> (cmd-click puts it in
    its own tab), so the two are one face rather than two that agree by luck. A DESCENDANT combinator and not

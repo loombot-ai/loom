@@ -493,7 +493,14 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   // index.html 30,743 + code.js 13,353 + the licence 12,709) against 163,704 at the old line — the 1,865
   // bytes are the two branches of the click handler and the prose that says why a URL is the panel's act.
   // The line was 136 bytes under 160 KiB before this card, which is the sixth raise in the list above.
-  assert(bundle > 500_000 && total - bundle < 168 * 1024, "page " + total + ", bundle " + bundle);
+  //
+  // 176 KiB, raised from 168 on 2026-11-05 by the menu-and-Back card (t20261105-225359-8b14). MEASURED,
+  // without the bundle: 172,233 bytes (168.2 KiB: app.js 115,428 + index.html 30,743 + code.js 13,353 + the
+  // licence 12,709) against 165,569 at the old line — the 6,664 bytes are the browser's history as this
+  // page's record (pushState per view, one popstate handler, the fallback for a realm that refuses a push),
+  // the menu's room cap, the tap-row guard that is now about the ROW rather than a clock, and the prose that
+  // says why each of those is the answer. 201 bytes over 168 KiB, which is the seventh raise in the list.
+  assert(bundle > 500_000 && total - bundle < 176 * 1024, "page " + total + ", bundle " + bundle);
 
   const src = await Deno.readTextFile(LIB + "page/codemirror.js");
   assertStringIncludes(src.slice(0, 300), "sh loom/library/file-viewer/vendor/build.sh");
@@ -1106,6 +1113,44 @@ Deno.test("viewer server: 'nobody is looking' comes from watching(), not from wh
         "a page leaving cannot unsay that one was here: " + after.text,
       );
     }
+  });
+});
+
+// ── a BACK may name what a CLICK may not ─────────────────────────────────────────────────────────────
+
+/**
+ * A FILE IS A PLACE TO COME BACK TO (card t20261105-225359-8b14): `open_path` with `back: true` is checked
+ * against every path this app has PUT ON THE PAGE, where a click is checked against the view in front of the
+ * person. The two differ exactly by a view, which is what made the owner's Back do nothing twice — and the
+ * second half of this test is the security that must NOT move: the same path without the flag is still a
+ * stale click, refused.
+ */
+Deno.test("viewer server: a BACK opens a file shown before it; a CLICK naming that file is still refused", async () => {
+  await withViewer(async (r) => {
+    await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
+    await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
+    const page = await r.page();
+    await r.call({ path: "a.md" });
+    const a = await page.next("show", (g) => g.path === r.ws + "/a.md");
+    await r.call({ path: "b.md" });
+    const b = await page.next("show", (g) => g.path === r.ws + "/b.md");
+    assertEquals(b.path, r.ws + "/b.md", "two files, one after the other");
+    // A CLICK NAMING THE FILE THE PAGE WAS AT BEFORE: refused, exactly as any stale click is.
+    page.send("open_path", { id: "c1", path: a.path });
+    const no = await page.next("error", (g) => g.id === "c1");
+    assertStringIncludes(no.reason, "not one the viewer showed you");
+    // AND A BACK NAMING IT: opened, because a file is a place to come back to. (An `open_path`'s frame
+    // carries no id — the id is the ERROR's key, not the show's — so the count is what says "this is new".)
+    const before = page.got.length;
+    page.send("open_path", { id: "c2", path: a.path, back: true });
+    const again = await page.next("show", (g) => g.path === a.path, before);
+    assertEquals(again.path, a.path, "the file the walk came from is on the page again");
+    assertEquals(again.display, "a.md", "with its own name, drawn the way a show draws it");
+    // A BACK NAMING A PATH THIS APP NEVER DREW IS STILL NOTHING: the flag widens WHICH of the app's own
+    // answers is consulted, never what a page may name.
+    page.send("open_path", { id: "c3", path: r.ws + "/never-shown.md", back: true });
+    const never = await page.next("error", (g) => g.id === "c3");
+    assertStringIncludes(never.reason, "not one the viewer showed you");
   });
 });
 
@@ -1858,6 +1903,32 @@ async function runPage(
    */
   const loc = { origin: new URL(href).origin, pathname: new URL(href).pathname, href };
   const listeners: Record<string, (e: Frame) => void> = {};
+  /**
+   * THE BROWSER'S HISTORY, as a browser gives one — a DOUBLE, because the page's Back IS the browser's
+   * (card t20261105-225359-8b14): `pushState` adds an entry, `replaceState` rewrites the current one,
+   * `back()` moves to the entry before it and fires `popstate` with THAT entry's state, which is what
+   * Chrome does and what makes "the browser's Back and the app's Back are one move" a thing a test can see.
+   * Without it the page runs its no-history fallback and this claim would be untestable.
+   */
+  const historyTrail: Array<Record<string, unknown> | null> = [null];
+  let historyAt = 0;
+  const history = {
+    pushState: (state: Record<string, unknown>) => {
+      historyTrail.length = historyAt + 1;
+      historyTrail.push(state);
+      historyAt = historyTrail.length - 1;
+    },
+    replaceState: (state: Record<string, unknown>) => void (historyTrail[historyAt] = state),
+    back: () => {
+      if (historyAt === 0) return;
+      historyAt--;
+      listeners["popstate"]?.({ state: historyTrail[historyAt] } as unknown as Frame);
+    },
+    /** The entries this page made, in order, by the view each names (null is the entry it arrived on). */
+    entries: () =>
+      historyTrail.map((s) => (s && typeof s.loomView === "string" ? s.loomView : null)),
+    at: () => historyAt,
+  };
   let src = await Deno.readTextFile(LIB + "page/app.js");
   const imp = 'return import("./code.js");';
   assert(src.includes(imp), "app.js no longer imports code.js the way this rig rewrites");
@@ -1901,6 +1972,7 @@ async function runPage(
     "fakeCode",
     "URL",
     "Blob",
+    "history",
     src,
   )(
     document,
@@ -1915,6 +1987,7 @@ async function runPage(
     fakeCode,
     urlShim,
     Blob,
+    history,
   );
   // THE LOAD IS ALREADY IN FLIGHT, unanswered — which is the "connecting" state, and it is what the page is
   // in when it opens against an app that has not answered yet.
@@ -2063,6 +2136,8 @@ async function runPage(
       return prevented;
     },
     mode: () => (body.classes.has("editing") ? "edit" : "view"),
+    /** The browser's own history, as this page used it: the entries, where it is, and a real Back. */
+    history,
   };
   return p;
 }
@@ -3272,6 +3347,98 @@ Deno.test("viewer page: a markdown link inside a list item opens — the rows ar
     "b.md",
     "the link's click reached the server, past the list item it sits in",
   );
+});
+
+// ── BACK IS THE BROWSER'S HISTORY, AND A FILE IS A PLACE TO COME BACK TO ───────────────────────────
+
+/**
+ * THE OWNER'S WALK (card t20261105-225359-8b14), in the page's own harness: three files, reached the way a
+ * person reaches them (a link click's frame, and then another), and Back twice.
+ *
+ * WHAT WAS BROKEN, measured in real Chrome on 2026-11-05 against the old page: the two presses left the page
+ * on the THIRD file both times, with Back still enabled — a private stack that could not go back to a FILE,
+ * because the app checked the previous path against what the CURRENT view had rendered and refused it as a
+ * stale click. And the browser's own Back was a second opinion: it left the page while the menu walked it.
+ *
+ * SO BOTH ARE PRESSED HERE, over the same walk: the menu's row (which is `history.back()`) and the browser's
+ * own Back (a real `popstate` from the double in `runPage`). Each lands on the file it came from, the crumb
+ * and the content follow, and the last press disables the row — the landing never pushed its own return.
+ */
+Deno.test("viewer page: three files, Back twice — the browser's Back and the menu's are ONE move", async () => {
+  const file = (name: string) => ({
+    ...TS,
+    kind: "markdown",
+    path: "/w/" + name,
+    display: name,
+    text: "# " + name + "\n",
+    hash: "h-" + name,
+    html: "<h1>" + name + "</h1><p>the body of " + name + "</p>",
+    crumbs: [{ name: "w", path: "/w" }],
+  });
+  const p = await runPage();
+  await p.up(file("a.md"));
+  assertEquals(p.el("title").textContent, "a.md");
+  await p.changed(file("b.md"));
+  await p.changed(file("c.md"));
+  assertEquals(p.el("title").textContent, "c.md");
+  // THE RECORD IS THE BROWSER'S: the entry the document arrived on was REPLACED by the first view (a landing
+  // never pushes its own return), and each move pushed one.
+  assertEquals(p.history.entries(), ["/w/a.md", "/w/b.md", "/w/c.md"], "one entry per view");
+  assertEquals(p.history.at(), 2, "and it is on the last one");
+
+  // THE MENU'S OWN BACK — the move, the crumb and the content. The answer is placed first, because it is
+  // the answer to the request the press is about to send.
+  await p.answers({ action: "show", data: file("b.md") });
+  await p.click("back");
+  const back1 = p.lastSent("open_path")!;
+  assertEquals([back1.path, back1.back], ["/w/b.md", true], "the file it came from, as a BACK");
+  assertEquals(p.history.at(), 1, "one entry back, not a second opinion");
+  assertEquals(p.el("title").textContent, "b.md", "the file is back on the screen");
+  assertEquals(
+    p.el("crumb").children.map((c) => c.textContent),
+    ["w"],
+    "and so is its crumb",
+  );
+  assertStringIncludes(p.el("view").innerHTML, "the body of b.md");
+  assertEquals(p.el("back").disabled, false, "with one more file behind it");
+
+  // AND AGAIN — this is the press that did nothing before.
+  await p.answers({ action: "show", data: file("a.md") });
+  await p.click("back");
+  const back2 = p.lastSent("open_path")!;
+  assertEquals([back2.path, back2.back], ["/w/a.md", true]);
+  assertEquals(p.el("title").textContent, "a.md");
+  assertStringIncludes(p.el("view").innerHTML, "the body of a.md");
+  assertEquals(p.el("back").disabled, true, "the landing is the end of the walk");
+
+  // THE BROWSER'S OWN BACK, over a second walk: the same three files, then a real popstate twice.
+  await p.changed(file("b.md"));
+  await p.changed(file("c.md"));
+  assertEquals(p.el("back").disabled, false);
+  const sent = p.sent.length;
+  await p.answers({ action: "show", data: file("b.md") });
+  p.history.back();
+  await p.settle();
+  assertEquals(
+    p.sent.slice(sent).filter((s) => s.event === "open_path").map((
+      s,
+    ) => [s.data.path, s.data.back]),
+    [["/w/b.md", true]],
+    "the browser's Back is ONE open_path — not a move and a re-read",
+  );
+  assertEquals(p.el("title").textContent, "b.md", "the browser's Back lands where the menu's does");
+  assertEquals(
+    p.el("back").disabled,
+    false,
+    "and the row's state agrees with where the browser is",
+  );
+  await p.answers({ action: "show", data: file("a.md") });
+  p.history.back();
+  await p.settle();
+  const back3 = p.lastSent("open_path")!;
+  assertEquals([back3.path, back3.back], ["/w/a.md", true]);
+  assertEquals(p.el("title").textContent, "a.md");
+  assertEquals(p.el("back").disabled, true);
 });
 
 // ── the two view kinds, on the page ──────────────────────────────────────────────────────────────────

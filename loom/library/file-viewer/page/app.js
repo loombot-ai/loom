@@ -1210,14 +1210,24 @@ async function draw(d, kept = false) {
   // await, so the tail's keep cannot label this frame with a rev an answer that landed mid-draw carried.
   keptOnScreen = kept;
   const drewRev = lastRev;
-  // **THE PATH STACK, AND IT IS PATHS ONLY** (card t20261028-002834-882a): a frame always comes from the
-  // server, so Back is `open_path` with a path this page was at. A move pushes where it came from; the same
-  // path again (a save, a refresh) is not a move; `kept` is memory repainting, not a navigation; and a frame
-  // the Back asked for POPS, because a stack that pushed its own return is a forward button nobody asked for.
+  // **THE PATH STACK, AND IT IS PATHS ONLY** (cards t20261028-002834-882a and t20261105-225359-8b14): a
+  // frame always comes from the server, so a Back is `open_path` with a path this page was at. A move records
+  // where it came from AND the entry in the browser's history; the same path again (a save, a refresh) is not
+  // a move; `kept` is memory repainting, not a navigation; and a frame the Back asked for records nothing,
+  // because the browser has already walked there and a second entry would be a forward button nobody asked for.
   const was = cur ? String(cur.path || "") : "", here = String(d.path || "");
-  if (!kept && was && here && was !== here) {
-    if (returningTo === here) returningTo = "";
-    else past.push(was);
+  // AND THE BROWSER'S HISTORY IS TOLD THE SAME THING (card t20261105-225359-8b14, `goBack` above): a view
+  // this document MOVED to is a history entry, the first view of the document REPLACES the one it arrived
+  // on, and the view a Back is still landing on is not a move — the browser has already been there.
+  if (!kept && here && here !== viewMarked) {
+    if (here === returningTo) {
+      returningTo = "";
+      viewMarked = here;
+    } else if (was !== here) {
+      if (was) past.push(was);
+      recordView(here, viewMarked === "");
+      viewMarked = here;
+    }
   }
   if (!d || d.kind === "empty") {
     // NOTHING IS ON SHOW: the reset took every kind's chrome, `setMode` takes `#view` and `skin` the body's
@@ -1527,31 +1537,131 @@ function refreshFromDisk() {
 
 // ── BACK AND DOWNLOAD: the two rows this card added (card t20261028-002834-882a) ────────────────────
 //
-// BACK IS A PATH STACK AND NOTHING ELSE. A frame always comes from the server, so the only thing worth
-// remembering is where this page was: `past` holds paths, Back pops one and sends `open_path` — the same
-// event a listing row and a crumb segment send, and the same lookup on the other side, so a path this
-// viewer no longer remembers is refused there exactly like any other stale click. The stack LIVES WITH
-// THE DOCUMENT: a reload is a new visit (a new page, a new stack), and a frame a fresh page draws is not
-// somewhere it went. Empty stack, disabled row.
+// **BACK IS THE BROWSER'S HISTORY, AND THIS PAGE OWNS NOTHING OF ITS OWN** (card t20261105-225359-8b14).
+//
+// It used to be a private array of paths with a private Back button, and it had two faults the owner found
+// at once. (1) It could not go back to a FILE: the app checked the previous path against what the CURRENT
+// view had rendered, so a previous file was refused as a stale click and Back did nothing — the server's
+// half of that fix is `drawn` in viewer_mcp.ts. (2) The browser's own Back and this menu's Back were two
+// opinions about the same walk: the browser left the page while the menu walked the app.
+//
+// So there is ONE record now, and it is `history`: every view this document moves to is a history entry
+// (`{loomView: <realpath>}`, the same realpath the frames carry and `open_path` looks up), the FIRST view
+// REPLACES the entry the document arrived on — a landing never pushes its own return, so Back at the
+// landing is genuinely nothing and the row is disabled — and a popstate, from the browser or from this
+// menu (which presses `history.back()`), sends the same `open_path` with `back: true`. The two cannot
+// disagree because there is nothing left for them to disagree ABOUT.
+//
+// The URL NEVER MOVES (`pushState` with no url): an app page's address is the app's, and a viewer history
+// that rewrote it would change what a reload and a bookmark mean.
+//
+// WHAT SURVIVES A REALM THAT REFUSES `pushState` — a sandboxed frame with no same-origin — is `past`, the
+// same stack, and then a Back sends `open_path` itself. `historyWorks` is the answer to which realm this
+// is, decided once by trying.
+//
+// THE RECORD LIVES WITH THE DOCUMENT: a reload is a new visit (a fresh page, a fresh stack), and a frame a
+// fresh page draws is not somewhere it went. Empty stack, disabled row.
 // `past` is MUTATED (push/pop) and never reassigned, so it is a const BINDING holding a mutable array.
 const past = [];
-/** The path a Back asked for: the draw that lands there POPS instead of pushing (see `draw`). */
+/** The path a Back asked for: the draw that lands there does not record a move (see `draw`). */
 let returningTo = "";
+/** The view this document has recorded last — "" until the first frame of this document is drawn. */
+let viewMarked = "";
+/** Whether `history` takes entries here. A page that cannot push still walks with `past`. */
+let historyWorks = true;
 
+/** Record a view: the first one REPLACES the entry the document arrived on, every later one is pushed. */
+function recordView(at, first) {
+  if (!historyWorks) return;
+  try {
+    if (first) history.replaceState({ loomView: at }, "");
+    else history.pushState({ loomView: at }, "");
+  } catch {
+    // A browser (or a sandbox) that refuses the push keeps the walk in `past`, which is why `past` is
+    // still here: what is lost is the browser's Back, and that is the address bar's business, not a press.
+    historyWorks = false;
+  }
+}
+
+/**
+ * A BACK IS ONE MOVE, WHOEVER ASKS FOR IT: this presses the browser's Back and lets `popstate` do the work,
+ * so the menu's row and the browser's own button cannot take two different roads. With no history to walk
+ * (a refused push, or a document that moved nowhere) it asks the server directly.
+ */
 function goBack() {
+  if (past.length === 0) return;
+  say("going back…");
+  if (historyWorks) {
+    try {
+      history.back();
+      return;
+    } catch {
+      historyWorks = false;
+    }
+  }
   const was = past.pop();
-  if (!was) return;
   returningTo = was;
-  send("open_path", { path: was });
+  send("open_path", { path: was, back: true });
+  paintMenu();
+}
+
+/**
+ * THE BROWSER WALKED: one of this page's own entries became current, and where it names is a view this
+ * page was at. A BACK takes the entry it came from off `past`; a FORWARD (one the menu cannot press) puts
+ * the view it left behind on — so `past` stays the stack of views behind where the person is.
+ */
+function walked(ev) {
+  const at = ev && ev.state && typeof ev.state.loomView === "string" ? ev.state.loomView : "";
+  if (!at) return;
+  const here = cur ? String(cur.path || "") : "";
+  if (at === here) {
+    paintMenu();
+    return;
+  }
+  if (past.length > 0 && past[past.length - 1] === at) past.pop();
+  else if (here) past.push(here);
+  returningTo = at;
+  send("open_path", { path: at, back: true });
   say("going back…");
   paintMenu();
 }
+addEventListener("popstate", walked);
 
 /** THE MENU'S STATE, for the two rows that are not about a file being editable at all. */
 function paintMenu() {
   el("back").disabled = past.length === 0;
   el("download").disabled = !(cur && cur.download);
+  fitMenu();
 }
+
+/**
+ * **THE MENU GETS THE ROOM ITS BOX HAS, AND NEVER MORE** (card t20261105-225359-8b14).
+ *
+ * The panel hangs under its own button and nothing bounds it: measured 2026-11-05 in real Chrome, it is
+ * 174.4px tall under a 54.4px anchor, so every box shorter than 228px CUTS it — at a 200px viewport the
+ * Close row was outside the viewport and the panel's own bottom was 28.8px past it. In the panel the box is
+ * the app frame, which is whatever the window leaves, so the state is one window size away at all times.
+ *
+ * The cap is the THEME's name (`--loom-menu-room`, shared/theme.ts `.loom-menu-panel`), because a capped
+ * panel scrolls and that is the panel's own look; what this page supplies is the one number only it knows —
+ * how much room is left under its summary. A floor of 80px keeps the menu a menu when the room is absurd
+ * (four rows scroll rather than vanish); above that the panel is inside its box at every size.
+ */
+function fitMenu() {
+  // A PAGE WITH NO LAYOUT MEASURES NOTHING, and says nothing: a rig's stand-in document has no height and no
+  // boxes, and the honest answer there is the theme's default (no cap), not a number invented from zeros.
+  if (typeof innerHeight !== "number") return;
+  const panel = document.querySelector(".loom-menu-panel");
+  const button = el("actions");
+  if (!panel || !button) return;
+  // 6.4px is the gap the theme puts between the button and the panel, 10px the panel's own padding and
+  // border, and 8px the room this page keeps under it — so the number handed over is what the CONTENT may
+  // take. The floor keeps the menu a menu where the room is absurd; four rows scroll rather than vanish.
+  const room = Math.round(innerHeight - button.getBoundingClientRect().bottom - 6.4 - 10 - 8);
+  panel.style.setProperty("--loom-menu-room", Math.max(80, room) + "px");
+}
+addEventListener("resize", fitMenu);
+el("menu").addEventListener("toggle", fitMenu);
 
 /**
  * DOWNLOAD: the frame's TOKEN, and the bytes brought over the app's OWN channel (card t20261028-010039-c7a2).
@@ -1871,6 +1981,16 @@ function jumpTo(id) {
  * marks itself so the synthesized click that follows does not run the action a second time.
  */
 let lastTapAt = 0;
+/**
+ * WHICH ROW THE TAP WAS ON — and the mark is the ROW, not a moment in time (card t20261105-225359-8b14).
+ *
+ * The synthesized click that follows a handled tap is on the SAME row, so the row is the whole of what has
+ * to be recognised. A clock alone was too broad: any click in the next 500ms was dropped, and measured in
+ * real Chrome on 2026-11-05 that swallowed a REAL press — row `walk-a.md` tapped, the link inside it pressed
+ * 300ms later, and nothing happened at all, no request and no sentence. A person opening a folder row and
+ * then a link in the file it opened presses exactly that fast.
+ */
+let lastTapRow = null;
 function actOnRow(row) {
   const path = row.getAttribute("data-path");
   if (!path) return false;
@@ -1889,12 +2009,19 @@ addEventListener("pointerup", (e) => {
   if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12) return; // a scroll, not a tap
   const row = e.target.closest("li.row");
   if (!row) return;
-  if (actOnRow(row)) lastTapAt = Date.now();
+  if (actOnRow(row)) {
+    lastTapAt = Date.now();
+    lastTapRow = row;
+  }
 }, true);
 
 addEventListener("click", (e) => {
   const t = e.target;
-  if (Date.now() - lastTapAt < 500) return; // this click is the tap pointerup already handled
+  // THIS CLICK IS THE TAP POINTERUP ALREADY HANDLED — and only that one: the same row, moments later.
+  if (lastTapRow && Date.now() - lastTapAt < 500) {
+    const on = t && t.closest ? t.closest("li.row") : null;
+    if (on && on === lastTapRow) return;
+  }
   // THE OUTSIDE PRESS LEFT THIS HANDLER: a menu is closed on a pointerdown now, with the key beside it, where
   // the rest of the menu's logic is (see "THE MENU'S OTHER TWO EXITS" above). One exit, one place, and the
   // same two lines on the board's page.
