@@ -188,20 +188,21 @@
       }
     }
   ],
-  "pageUrl": "http://127.0.0.1:7820/a/20261105T233948/app/viewer/",
-  "port": 7820,
-  "session": "20261105T233948",
+  "pageUrl": "http://127.0.0.1:7822/a/20261106T001505/app/viewer/",
+  "port": 7822,
+  "session": "20261106T001505",
   "loomd": [
     "Could not initialize cache database '/Users/xxie/Library/Caches/deno/v8_code_cache_v2', deleting and retrying... (SqliteFailure(Error { code: SystemIoFailure, extended_code: 522 }, Some(\"disk I/O error\")))",
     "Failed to open cache file '/Users/xxie/Library/Caches/deno/v8_code_cache_v2', performance may be degraded.",
-    "Listening on http://127.0.0.1:7820/",
-    "[loomd] workdir /private/tmp/vmc-final/work — every session may read and write there, and no session chooses another",
-    "[loomd] a new session runs on rig:rig-canned@http://127.0.0.1:61886/v1 (the default in /tmp/vmc-final/home/.loom/config.json)",
+    "Listening on http://127.0.0.1:7822/",
+    "[loomd] workdir /private/tmp/vmc-green2/work — every session may read and write there, and no session chooses another",
+    "[loomd] a new session runs on rig:rig-canned@http://127.0.0.1:64727/v1 (the default in /tmp/vmc-green2/home/.loom/config.json)",
     "[loomd] context window 200000 tokens — the older half is summarised before it fills",
-    "[loomd] http://127.0.0.1:7820/ — Ctrl-C to stop",
+    "[loomd] http://127.0.0.1:7822/ — Ctrl-C to stop",
     "[loomd] no --public-host declared — a phone reaching this through a tunnel gets a 403 until one is",
-    "[loomd] no device paired yet — a code is printed when somebody opens http://127.0.0.1:7820/pairing, which is where it is typed in",
+    "[loomd] no device paired yet — a code is printed when somebody opens http://127.0.0.1:7822/pairing, which is where it is typed in",
+    "[loom] swept a stale run temp dir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261105T061547/tmp/loom-run-c60d5e26bff5dbee — 1m old, owner pid 34244 is gone",
     "[loomd] GET /pairing: referer (none), device (no device)",
-    "[loomd] phone login: code ------ - five minutes, single use; type it at http://127.0.0.1:7820/ on this machine, or at your tunnel's address on the phone"
+    "[loomd] phone login: code ------ - five minutes, single use; type it at http://127.0.0.1:7822/ on this machine, or at your tunnel's address on the phone"
   ]
 }
