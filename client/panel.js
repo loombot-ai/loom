@@ -2003,6 +2003,11 @@ export function panelApplyFrame(rows, gone) {
       }
     }
     if (at < 0) {
+      // A ROW THIS PAGE HAS NOT SEEN STILL TEACHES ITS STATE (card t20261107-033909-4884): a session
+      // created on another device, or one whose row was dropped and comes back, reached the list through
+      // `panelPlace` and skipped the one function that remembers a state - and nothing re-reads the list
+      // since the poll was deleted, so that session's state was never learned at all.
+      panelLearnState(list[i]);
       panelPlace(next, list[i]);
       changed[list[i].id] = true;
       touched = true;

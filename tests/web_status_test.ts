@@ -1499,6 +1499,185 @@ Deno.test("web: the agent card names the session model ONCE, above the cache-hit
   );
 });
 
+/**
+ * A SESSION THE MACHINE HAS NO AGENT FOR SAYS SO, and the row is never a blank line
+ * (card t20261107-033909-4884).
+ *
+ * THE OWNER'S REPORT: `为什么有时候状态栏会消失？` - the row above the composer sometimes goes away, and a
+ * reload brings it back reading `2 agents · ctx 279k/600k`. Reproduced against a real loomd with this page
+ * (`test/browser-test/statusrow_stop_repro.ts`): the frame that empties the row is the one
+ * `loomd/routes.ts frameTail` builds when the registry holds no live agent for the id - `agents` ABSENT
+ * (routes.ts:1433) and `context` 0 (routes.ts:1425) - so the count hides and the reading goes, and with no
+ * state frame in hand the word was "" as well. Three empty parts is exactly the state the sheet used to
+ * take the row's BOX away for. The reload was the only way back because the page route REOPENS the session
+ * (`/a/<id>/ws` -> `registry.open`, routes.ts:2934): one session, a fresh run, its usage read back off disk.
+ *
+ * SO THE FOURTH STATE IS THIS CARD'S: `closed` has been a state the machine spells since 2026-11-04
+ * (`loomd/state.ts` SESSION_STATES: "nobody started it, or it was stopped: there is no agent") and the row
+ * said NOTHING for it. MUTANT, confirmed to fail: `wordFor` answering "" for `closed` again.
+ */
+Deno.test("web status: a session with no agent says closed, and says it without a reload", () => {
+  const { deliver, nodes } = runPage({ here: "s1" });
+  const parts = () => [nodes.status.textContent, nodes.ctx.textContent, nodes.agents.hidden];
+  const agents = {
+    live: 2,
+    agents: [
+      { name: "root", status: "idle", ended: false, cache: 0.8, root: true },
+      { name: "kid", status: "idle", ended: false, cache: null },
+    ],
+    compaction: { count: 0, cache: null },
+  };
+  // THE ROW AS THE OWNER READ IT AFTER A RELOAD: the count and the reading, and no word - idling is not news.
+  deliver({
+    type: "state",
+    items: [],
+    queued: [],
+    context: 279000,
+    contextLimit: 600000,
+    agents,
+  });
+  assertEquals(parts(), ["", "ctx 279k/600k", false], "two agents and the reading, no word");
+  assertEquals(nodes.agentcount.textContent, "2 agents");
+
+  // THE STOP, in the two frames the machine sends for it: the conversation frame with no `agents` in it at
+  // all (routes.ts:1433) and `context` 0, then the transition that says why.
+  deliver({ type: "state", items: [], queued: [], context: 0, contextLimit: 0 });
+  deliver({ peer: "state", session: "s1", state: "closed", since: Date.now() });
+  assertEquals(
+    parts(),
+    ["closed", "", true],
+    "no agent: the count and the reading are gone, and the row says what happened instead of nothing",
+  );
+});
+
+/**
+ * THE COUNT AND THE READING COME BACK FROM THE FRAME THAT FOLLOWS, with the page still open
+ * (card t20261107-033909-4884: "a reload must not be the only way to get it back").
+ *
+ * THE PATH IS `routes.ts` `push()`: every 250 ms tick rebuilds a session's frame when its KEY moved
+ * (`frameFor`), and the tail - the agents and the reading - is IN that key (`frameTail`, routes.ts:1382). So
+ * a session that starts again is a frame, and the count is learned from it rather than from a reload. The
+ * word comes from the `peer:state` transition that accompanies it.
+ *
+ * MUTANT, confirmed to fail: leave the aggregate out of the card's signature
+ * (`const sig = JSON.stringify([model || null, stalled || null])`), so a count that changes while the row is
+ * on screen is never redrawn.
+ */
+Deno.test("web status: the count and the reading come back from the frame that follows, no reload", () => {
+  const { deliver, nodes } = runPage({ here: "s1" });
+  const parts = () => [nodes.ctx.textContent, nodes.agents.hidden, nodes.agentcount.textContent];
+  const agents = (live: number, cache: number | null) => ({
+    live,
+    agents: [
+      { name: "root", status: "idle", ended: false, cache: 0.8, root: true },
+      ...(live > 1 ? [{ name: "kid", status: "idle", ended: false, cache }] : []),
+    ],
+    compaction: { count: 0, cache: null },
+  });
+  deliver({
+    type: "state",
+    items: [],
+    queued: [],
+    context: 8309,
+    contextLimit: 200000,
+    agents: agents(1, null),
+  });
+  assertEquals(
+    parts(),
+    ["ctx 8.3k/200k", false, "1 agent"],
+    "a run with one agent, mid-conversation",
+  );
+
+  // STOPPED: nothing to count and nothing read.
+  deliver({ type: "state", items: [], queued: [], context: 0, contextLimit: 0 });
+  deliver({ peer: "state", session: "s1", state: "closed", since: Date.now() });
+  assertEquals(
+    parts(),
+    ["", true, "1 agent"],
+    "the DOM keeps the last count; the row does not draw it",
+  );
+
+  // AND THE SAME SESSION STARTED AGAIN - the first message after a stop, or `/a/<id>/open` - which is one
+  // more frame on the socket the page already holds. Two agents this time, so the COUNT is what says the
+  // page learned it: 1 -> 2 without a load.
+  deliver({
+    type: "state",
+    items: [],
+    queued: [],
+    context: 279000,
+    contextLimit: 600000,
+    agents: agents(2, null),
+  });
+  deliver({ peer: "state", session: "s1", state: "idle", since: Date.now() });
+  assertEquals(
+    parts(),
+    ["ctx 279k/600k", false, "2 agents"],
+    "refilled by the frame, with no reload",
+  );
+});
+
+/**
+ * A RECONNECT DOES NOT BLANK THE WORD THE ROW ALREADY HAD (card t20261107-033909-4884).
+ *
+ * `onOpen` used to write `status.textContent = ""` on EVERY open, which is how the row's word was emptied
+ * by a redraw: the first paint of a page, a socket the browser re-dialled after a sleep, a tunnel coming
+ * back. The word is then refilled by a `peer:state` frame - and a frame is sent ONCE PER TRANSITION
+ * (`loomd/state.ts` SessionStates: the first observation is a baseline and sends nothing), so a session that
+ * is PARKED and stays parked never sends another one: the word was gone until a reload re-read the row.
+ *
+ * MUTANT, confirmed to fail: `status.textContent = ""` put back in `onOpen`.
+ */
+Deno.test("web status: a reconnect keeps the word the row already had", () => {
+  const { deliver, nodes, openSocket } = runPage({ here: "s1" });
+  deliver({ type: "state", items: [], queued: [], context: 48153, contextLimit: 500000 });
+  deliver({ peer: "state", session: "s1", state: "parked", since: Date.now() - 240000 });
+  assertEquals(nodes.status.textContent, "parked", "the machine's word for a failed turn");
+  assertEquals(nodes.ctx.textContent, "ctx 48.2k/500k");
+  // THE SOCKET COMES BACK, as it does after a laptop lid or a tunnel: `onOpen` is the whole of what the
+  // page does about it, and nothing about this session's state has changed.
+  openSocket();
+  assertEquals(
+    nodes.status.textContent,
+    "parked",
+    "a word that was true before the reconnect is still true after it - no frame will come to say it again",
+  );
+});
+
+/**
+ * A PAGE THAT LOADED AFTER THE STOP LEARNS IT FROM THE ROW, because no frame will ever say it
+ * (card t20261107-033909-4884).
+ *
+ * `loomd/state.ts` SessionStates sends a `peer:state` frame ONCE PER TRANSITION and treats the first
+ * observation of a session as a BASELINE - so a page that arrives after the machine went `closed` receives
+ * that frame never. The one account left is the session's own ROW, in a `sessions` frame (`panelApplyFrame`)
+ * or in the full read (`drawPanel`), and both of them teach `panelStates` through `panelLearnState`. Two
+ * lines make that reach the row above the composer: the state is learned for a row this page has not seen
+ * (client/panel.js `panelApplyFrame`), and the word is redrawn when a `sessions` frame lands.
+ *
+ * MUTANTS, both confirmed to fail: `panelLearnState(list[i])` taken out of `panelApplyFrame`'s `at < 0`
+ * branch, and `drawWord()` taken out of the `sessions` branch in `frameText`.
+ */
+Deno.test("web status: a page that arrives after the stop learns it from the row", () => {
+  const { deliver, nodes } = runPage({ here: "s1" });
+  // THE MACHINE'S FRAME FOR THAT SESSION, as `Registry.row` builds one: no agent, so `running` false and the
+  // state is `closed` (`routes.ts` stateTick).
+  deliver({
+    event: "sessions",
+    rows: [{
+      id: "s1",
+      title: "read src/dates.py",
+      where: "work/dates",
+      status: "closed",
+      running: false,
+      rev: 7,
+    }],
+  });
+  assertEquals(
+    nodes.status.textContent,
+    "closed",
+    "the row is where a state that sent no frame arrives, so the word has to come from it",
+  );
+});
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();
