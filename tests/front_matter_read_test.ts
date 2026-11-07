@@ -80,7 +80,7 @@ async function readings(raw: string) {
       search: entries[0]?.lib?.description ?? "(NOT AN ENTRY)",
       doctor: parseFrontMatter(text).description ?? "(MISSING)",
       library: listEntries(lib)[0]?.description ?? "(NOT AN ENTRY)",
-      board: String(readBoard(board)[0]?.title),
+      board: String(readBoard(board).records[0]?.title),
     };
   } finally {
     await Deno.remove(dir, { recursive: true });
@@ -190,7 +190,11 @@ Deno.test("front matter: everything the board's own WRITER writes, its reader an
       const rec = await create({ dir, title, why: "w", acceptance: ["a"] });
       const text = await Deno.readTextFile(rec.path);
       const block = BLOCK.exec(text)![1];
-      assertEquals(readBoard(dir).find((r) => r.id === rec.id).title, title, "the board's reader");
+      assertEquals(
+        readBoard(dir).records.find((r) => r.id === rec.id).title,
+        title,
+        "the board's reader",
+      );
       const fields = parse(block, { schema: "core" }) as Record<string, unknown>;
       assertEquals(String(fields.title), title, "@std/yaml on the same file");
     }

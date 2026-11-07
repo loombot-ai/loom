@@ -208,8 +208,8 @@ Deno.test("task board: create writes ONE file into open/, and the state is the F
     await Deno.mkdir(dir + "/done", { recursive: true });
     await Deno.rename(rec.path, dir + "/done/" + nameOf(rec.path));
     assertEquals((await show(rec.id, { dir })).state, "done");
-    assertEquals((await list({ dir, state: "done" })).map((r) => r.id), [rec.id]);
-    assertEquals(await list({ dir, state: "open" }), []);
+    assertEquals((await list({ dir, state: "done" })).records.map((r) => r.id), [rec.id]);
+    assertEquals((await list({ dir, state: "open" })).records, []);
     // And a board under a path that does not exist yet is made, one folder per state, on demand.
     const nested = dir + "/nested/board";
     const deep = await create({ dir: nested, title: "Nested", why: WHY, acceptance: ["x"] });
@@ -325,7 +325,7 @@ Deno.test("task board: readBoard({ dir }) is REFUSED or the SAME board, never a 
       why: WHY,
       acceptance: ["readBoard(dir) is the call"],
     });
-    const asString = readBoard(dir).map((r) => r.id);
+    const asString = readBoard(dir).records.map((r) => r.id);
     assertEquals(
       asString,
       [rec.id],
@@ -342,7 +342,7 @@ Deno.test("task board: readBoard({ dir }) is REFUSED or the SAME board, never a 
       // Accepted: then it has to BE the board. A bag this reader half-honoured — { dir, state } read as
       // the whole board, filters dropped — would be the third outcome wearing a different hat.
       assertEquals(
-        outcome.value.map((r) => r.id),
+        outcome.value.records.map((r) => r.id),
         asString,
         "an accepted bag must be the SAME board, not a filtered or empty one",
       );
@@ -389,8 +389,11 @@ Deno.test("task board: refusals carry a machine-readable code, never prose", asy
 
 // A record carrying a state field is a SECOND source for one fact, and a second source is what goes
 // stale silently — a file saying done while it sits in open/. Refused, not ignored: ignoring it would
-// leave the board reading correctly while the file lies to every reader that opens it.
-Deno.test("task board: a record carrying a state field is CORRUPT — the folder is the state", async () => {
+// leave the board reading correctly while the file lies to every reader that opens it. THE CALL THAT
+// NAMES IT still refuses it (show is CORRUPT: the caller asked for a record and this one lies), and the
+// BOARD is not failed by it: list reports the file in `broken` and lists the rest
+// (t20260710-000000-0720 — the blast radius of one wrong file is that file).
+Deno.test("task board: a state field is CORRUPT to the call that names it, and `broken` to the board", async () => {
   await withBoard(async (dir) => {
     const id = "t20260101-000000-beef";
     await Deno.mkdir(dir + "/open", { recursive: true });
@@ -414,7 +417,115 @@ Deno.test("task board: a record carrying a state field is CORRUPT — the folder
       ].join("\n"),
     );
     assertEquals(await refusal(() => show(id, { dir })), "CORRUPT");
-    assertEquals(await refusal(() => list({ dir })), "CORRUPT");
+    const read = await list({ dir });
+    assertEquals(read.records, [], "a record that lies about its state is not a row");
+    assertEquals(read.broken.length, 1);
+    assertStringIncludes(read.broken[0].reason, "state", "and the reason names the field");
+  });
+});
+
+// A BOARD WITH ONE FILE THAT IS NOT A RECORD IS STILL A BOARD (card t20260710-000000-0720). Measured
+// 2026-11-07 on this repo's board: two files for one card, the second hand-written with no front matter
+// block at all, and `list` threw CORRUPT for the WHOLE board — one stray file made every other card
+// unlistable, unclaimable and unreadable, and nothing said which file was the reason. The reader now
+// answers with the records it could read BESIDE a `broken` list, one entry per unreadable file: the
+// blast radius of a wrong file is that file.
+Deno.test("task board: one unreadable file does not block the board — it is reported in `broken`", async () => {
+  await withBoard(async (dir) => {
+    const good = await create({
+      dir,
+      title: "A card that reads",
+      why: WHY,
+      acceptance: ["listed"],
+    });
+    // The exact shape that bit us: a stray file with no front matter block, sitting in a state folder, so
+    // every reader of the board walked over it.
+    await Deno.mkdir(dir + "/open", { recursive: true });
+    const stray = dir + "/open/" + "t20260710-000000-0720-a-hand-written-note.md";
+    await Deno.writeTextFile(stray, "# A hand-written note\n\nNo front matter block at all.\n");
+
+    // THE LIST ANSWERS, and the unreadable file is NAMED with its reason — at the front of the answer.
+    const read = await list({ dir });
+    assertEquals(read.records.map((r) => r.id), [good.id], "the card that reads is listed");
+    assertEquals(read.broken.length, 1, "one entry per unreadable file");
+    assertEquals(read.broken[0].path, stray, "the entry names the file");
+    assertEquals(read.broken[0].state, "open", "and the folder it sits in");
+    assertStringIncludes(read.broken[0].reason, "front matter", "and WHY, so it can be fixed");
+
+    // THE SAME READ THE PAGE AND THE TESTS USE, with the same two halves.
+    const all = readBoard(dir);
+    assertEquals(all.records.map((r) => r.id), [good.id]);
+    assertEquals(all.broken.map((b) => b.path), [stray]);
+
+    // AND NOTHING ELSE ON THE BOARD IS BLOCKED BY IT: show, claim and create all still work.
+    assertEquals((await show(good.id, { dir })).title, "A card that reads");
+    assertEquals((await claim(good.id, { dir, owner: "agent-a" })).owner, "agent-a");
+    const second = await create({
+      dir,
+      title: "Created beside the unreadable file",
+      why: WHY,
+      acceptance: ["create still works"],
+    });
+    assertEquals(
+      readBoard(dir).records.map((r) => r.id).sort(),
+      [good.id, second.id].sort(),
+      "both readable cards, and still the one broken file",
+    );
+    assertEquals(readBoard(dir).broken.length, 1);
+  });
+});
+
+// THE OTHER HALF OF THE RULE: `broken` is for a file that CANNOT BE READ AS A RECORD, not for a card that
+// is merely incomplete. A hand-written or migrated card may carry no tags, no links, no source and no
+// timestamps at all and is still a card — its absent fields read as empty, which is what this tool has
+// always done. The boundary is the two facts nothing downstream can invent: the id and the title.
+Deno.test("task board: a card missing only optional fields is a card, not broken", async () => {
+  await withBoard(async (dir) => {
+    await Deno.mkdir(dir + "/open", { recursive: true });
+    await Deno.writeTextFile(
+      dir + "/open/t20260710-000001-0c01-sparse.md",
+      [
+        "---",
+        "id: t20260710-000001-0c01",
+        'title: "A hand-written card with no tags at all"',
+        "---",
+        "",
+        "## Why",
+        "",
+        "It was written by hand, and nobody filled in the rest.",
+        "",
+        "## Acceptance criteria",
+        "",
+        "- it reads as a record",
+        "",
+      ].join("\n"),
+    );
+    const sparse = await list({ dir });
+    assertEquals(sparse.broken, [], "an incomplete card is not a broken one");
+    assertEquals(sparse.records.map((r) => r.id), ["t20260710-000001-0c01"]);
+    assertEquals(sparse.records[0].tags, [], "the absent field reads as empty");
+    assertEquals(sparse.records[0].owner, "");
+    assertEquals(
+      readBoard(dir).records[0].source.words,
+      "",
+      "the full record reads, with the absent source empty",
+    );
+
+    // THE BOUNDARY: a front matter block that carries no title cannot be a card — the row, the page and
+    // the file name are all made from one — so it is broken, and the reason names the field.
+    await Deno.writeTextFile(
+      dir + "/open/t20260710-000002-0c02-untitled.md",
+      ["---", "id: t20260710-000002-0c02", "---", "", "## Why", "", "No title.", ""].join("\n"),
+    );
+    const withUntitled = await list({ dir });
+    assertEquals(withUntitled.records.map((r) => r.id), ["t20260710-000001-0c01"]);
+    assertEquals(withUntitled.broken.length, 1);
+    assertEquals(withUntitled.broken[0].path, dir + "/open/t20260710-000002-0c02-untitled.md");
+    assertStringIncludes(
+      withUntitled.broken[0].reason,
+      "title",
+      "the reason names the missing field",
+    );
   });
 });
 
@@ -487,7 +598,11 @@ Deno.test("task board: update RENAMES into the new state's folder, appends a not
       acceptance: ["b"],
       owner: "someone",
     });
-    assertEquals((await list({ dir })).map((r) => r.id), [first.id, second.id], "oldest first");
+    assertEquals(
+      (await list({ dir })).records.map((r) => r.id),
+      [first.id, second.id],
+      "oldest first",
+    );
     const done = await update(first.id, {
       dir,
       state: "done",
@@ -506,8 +621,8 @@ Deno.test("task board: update RENAMES into the new state's folder, appends a not
     assertEquals(done.notes.length, 1);
     assertEquals(done.notes[0].who, "agent-a");
     assert(done.updated >= done.created);
-    assertEquals((await list({ dir, state: "open" })).map((r) => r.id), [second.id]);
-    assertEquals((await list({ dir, owner: "someone" })).map((r) => r.id), [second.id]);
+    assertEquals((await list({ dir, state: "open" })).records.map((r) => r.id), [second.id]);
+    assertEquals((await list({ dir, owner: "someone" })).records.map((r) => r.id), [second.id]);
     assertStringIncludes(await Deno.readTextFile(done.path), "## Notes");
     // A state nobody has used yet has no folder until a record is moved into it.
     assertEquals(entriesIn(dir + "/dropped"), []);
@@ -535,9 +650,18 @@ Deno.test("task board: an unused board is EMPTY, and ./tasks is the default the 
   await withBoard(async (dir) => {
     assertEquals(DEFAULT_DIR, "./tasks", "the records default travels with the repo");
     assertEquals(VERSION, "4", "the record layout changed, and nothing older is migrated");
-    assertEquals(await list({ dir }), [], "a board nobody wrote to is empty, not an error");
-    assertEquals(await list({ dir, state: "open", owner: "nobody" }), []);
-    assertEquals(await list({ dir, state: "wip" }), [], "a word that is not a state is no board");
+    assertEquals(
+      (await list({ dir })).records,
+      [],
+      "a board nobody wrote to is empty, not an error",
+    );
+    assertEquals((await list({ dir })).broken, [], "and nothing on it is broken");
+    assertEquals((await list({ dir, state: "open", owner: "nobody" })).records, []);
+    assertEquals(
+      (await list({ dir, state: "wip" })).records,
+      [],
+      "a word that is not a state is no board",
+    );
   });
 });
 
@@ -1276,7 +1400,7 @@ Deno.test("task board: tags are OPTIONAL, round-trip, and update REPLACES them",
     assertEquals((await show(tagged.id, { dir })).tags, ["release:one", "page"]);
 
     // LIST carries them too: a summary is what a reader picks a task from, and a tag is part of that.
-    const summaries = await list({ dir });
+    const summaries = (await list({ dir })).records;
     assertEquals(summaries.find((s) => s.id === tagged.id)?.tags, ["release:one", "page"]);
     assertEquals(summaries.find((s) => s.id === plain.id)?.tags, []);
 
@@ -1330,8 +1454,12 @@ Deno.test("task board: a record written before the field existed reads as EMPTY,
     await Deno.writeTextFile(path, text);
 
     assertEquals((await show(id, { dir })).tags, [], "show");
-    assertEquals((await list({ dir }))[0].tags, [], "list");
-    assertEquals(readBoard(dir)[0].tags, [], "readBoard, which is the reader a rules module uses");
+    assertEquals((await list({ dir })).records[0].tags, [], "list");
+    assertEquals(
+      readBoard(dir).records[0].tags,
+      [],
+      "readBoard, which is the reader a rules module uses",
+    );
     // READING MIGRATES NOTHING: the bytes are the bytes that were there.
     assertEquals(Deno.readTextFileSync(path), text, "a read wrote to the record");
   });
@@ -1496,7 +1624,10 @@ Deno.test("task board: the signature help PRINTS for a verb is one you can call"
     for (const verb of VERBS) {
       const { printed, args } = printedCall(verb, { ...values, id });
       const got = await callPrinted(verb, args);
-      const one = Array.isArray(got) ? got.find((r) => r.id === id) : got;
+      // create answers the RECORD and the two reading verbs answer `{ broken, records }` — the shape
+      // readBoard and list document. Either way the record the call was about has to be in the answer.
+      const answer = got as { records?: Array<{ id: unknown }> };
+      const one = answer.records === undefined ? got : answer.records.find((r) => r.id === id);
       assert(one, printed + " returned nothing that could be the record: " + JSON.stringify(got));
       if (verb === "create") id = String((one as { id: unknown }).id);
       else {assertEquals(
@@ -1585,12 +1716,12 @@ Deno.test("task board: list(dir) is REFUSED or the SAME board — a bare string 
       why: WHY,
       acceptance: ["the call is list({ dir })"],
     });
-    const asBag = (await list({ dir })).map((r) => r.id);
+    const asBag = (await list({ dir })).records.map((r) => r.id);
     assertEquals(asBag, [rec.id], "the bag is the call, and it reads THIS board");
     const outcome = await settled(() => list(dir));
     if (outcome.ok) {
       assertEquals(
-        outcome.value.map((r) => r.id),
+        outcome.value.records.map((r) => r.id),
         [rec.id],
         "an accepted positional must be THIS board, not the default ./tasks",
       );
@@ -1674,7 +1805,7 @@ Deno.test("task board: an argument in the wrong SHAPE is refused — never answe
   await withBoard(async (dir) => {
     const rec = await create({ dir, title: "Shapes", why: WHY, acceptance: ["x"] });
     const board = recordsIn(dir);
-    const asBag = await list({ dir });
+    const asBag = (await list({ dir })).records;
     const mirrors: {
       name: string;
       wrong: () => unknown;

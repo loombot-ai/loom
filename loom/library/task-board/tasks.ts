@@ -306,7 +306,7 @@ function scalar(token: string): any {
 
 // The front-matter subset this tool WRITES: scalars, one level of nesting (source: {who, words}),
 // and block lists of scalars (links). A hand-edited file that stays inside that subset reads back.
-function parseFrontMatter(lines: string[], path: string): any {
+function parseFrontMatter(lines: string[]): any {
   const fm: any = {};
   let i = 0;
   while (i < lines.length) {
@@ -317,7 +317,7 @@ function parseFrontMatter(lines: string[], path: string): any {
     }
     const at = line.indexOf(":");
     if (at < 0) {
-      throw err("CORRUPT", "front matter line is not key: value in " + path + ": " + line);
+      throw err("CORRUPT", "front matter line is not key: value: " + line);
     }
     const key = line.slice(0, at).trim();
     const rest = line.slice(at + 1).trim();
@@ -539,11 +539,48 @@ function fenceEnd(lines: string[]): number {
   return -1;
 }
 
-function parseRecord(text: string, path: string, state: string): any {
+/**
+ * ONE FILE AS A RECORD, OR THE REASON IT IS NOT ONE — the lenient half of the parser, and the only place
+ * the two kinds of failure are told apart.
+ *
+ * INCOMPLETE IS NOT BROKEN. A card may carry no tags, no links, no source, no owner, no worktree and no
+ * timestamps: each reads as EMPTY, which is what a hand-written or migrated card is, and this reader has
+ * always read it as a card.
+ *
+ * UNREADABLE is a file nothing about which can be a record: no front matter block at all (a stray note, a
+ * README beside the records), a front matter line that is not `key: value`, no `id`, no `title` (the row,
+ * the address and the file name are all made from one), or a `state` field — the folder is the state, and a
+ * second source for one fact is a record that can lie about where it lies.
+ *
+ * THE REASON NAMES THE FIELD and nothing else: path + reason is what a caller prints, and someone's next move
+ * is to open the file and fix that field. Returning it rather than throwing is what keeps ONE wrong file
+ * from standing in front of every other card on the board (t20260710-000000-0720).
+ */
+function reading(text: string, path: string, state: string): { record?: any; reason?: string } {
   const lines = text.split(NL).map(stripCR);
   const end = fenceEnd(lines);
-  if (end < 0) throw err("CORRUPT", "record " + path + " has no complete front matter");
-  const fm = parseFrontMatter(lines.slice(1, end), path);
+  if (end < 0) return { reason: "no front matter block — a record opens with --- and closes it" };
+  let fm: any;
+  try {
+    fm = parseFrontMatter(lines.slice(1, end));
+  } catch (e) {
+    return { reason: said(e) };
+  }
+  const unreadable = (name: string): string | undefined => {
+    const value = fm[name];
+    if (value === undefined || value === null || String(value).trim() === "") {
+      return "no " + name + " field in the front matter";
+    }
+    if (typeof value !== "string") return name + " is not a string: " + JSON.stringify(value);
+    return undefined;
+  };
+  const noId = unreadable("id");
+  if (noId !== undefined) return { reason: noId };
+  const noTitle = unreadable("title");
+  if (noTitle !== undefined) return { reason: noTitle };
+  if (fm.state !== undefined) {
+    return { reason: "carries a state field; the folder is the state (" + state + ")" };
+  }
   const sections = parseSections(lines.slice(end + 1));
   const rec = {
     id: fm.id,
@@ -564,18 +601,20 @@ function parseRecord(text: string, path: string, state: string): any {
     notes: parseNotes(sections["notes"] || []),
     path,
   };
-  if (!rec.id) throw err("CORRUPT", "record " + path + " carries no id");
-  // The state is the FOLDER, and a state field here would be a SECOND source for one fact — the
-  // drift this layout exists to prevent — so it is refused rather than ignored, which would let a
-  // record sit in open/ saying done.
-  if (fm.state !== undefined) {
-    throw err(
-      "CORRUPT",
-      "record " + path + " carries a state field; the folder is the state (" + state + ")",
-      rec.id,
-    );
-  }
-  return rec;
+  return { record: rec };
+}
+
+/**
+ * ONE RECORD OR A THROW — what a call that names ONE task uses (show, claim, update, and every re-read
+ * under a lock). A caller who asked for a card by id is owed the reason that card cannot be read, so the
+ * lenient shape is turned back into CORRUPT here: the blast radius of one bad file is the CALL that named
+ * it. readBoard and list are the other half of that decision — they REPORT instead, so one stray file
+ * cannot stand in front of every other card on the board (t20260710-000000-0720).
+ */
+function parseRecord(text: string, path: string, state: string): any {
+  const got = reading(text, path, state);
+  if (got.reason !== undefined) throw err("CORRUPT", "record " + path + ": " + got.reason);
+  return got.record;
 }
 
 // ── LAYOUT: `deno fmt`, and NOT this writer ───────────────────────────────────────────────────────
@@ -812,6 +851,31 @@ function render(rec: any): string {
 }
 
 /**
+ * One file on the board that could not be read AS A RECORD: where it is, which folder it sits in, and why.
+ *
+ * The reason NAMES THE FACT that could not be read — "no front matter block", "no id field in the front
+ * matter", "no title field in the front matter", "carries a state field; the folder is the state" — because
+ * the caller's next move is to open that one file and fix that field. `path` is the file as the reader was
+ * given the board, so it can be opened or quoted without a second walk.
+ */
+export interface Broken {
+  path: string;
+  /** The state FOLDER it was found in — the folder is the state, so even an unreadable file has one. */
+  state: string;
+  reason: string;
+}
+
+/**
+ * WHAT A READ OF THE WHOLE BOARD GIVES: the two halves of it, and `broken` comes FIRST on purpose — a
+ * rendered answer opens with what could not be read, which is what a person has to know before they trust
+ * the rows under it. `records` is every readable record, FULL, oldest first.
+ */
+export interface Board {
+  broken: Broken[];
+  records: any[];
+}
+
+/**
  * THE WHOLE BOARD, READ SYNCHRONOUSLY — and the one reader a RULES MODULE can use.
  *
  * `list` and `show` are async, and a rule module cannot await them: `app_mcp.ts` calls
@@ -827,6 +891,15 @@ function render(rec: any): string {
  * search over the BODY needs the body. A board nobody wrote to is empty, not an error — and so is a
  * directory that does not exist at all.
  *
+ * AND IT REPORTS WHAT IT COULD NOT READ rather than throwing on it. One file with no front matter block
+ * used to make this reader — and `list` with it — throw CORRUPT for the whole board: measured 2026-11-07,
+ * two files for one card (t20260710-000000-0720), the second hand-written with no front matter, and every
+ * other card on that board became unlistable and unclaimable with nothing saying which file was the
+ * reason. So the answer is a `Board`: `records`, every record that read, and `broken`, one entry per file
+ * that is not a record — {path, state, reason} — never a throw. A card that is merely INCOMPLETE (no
+ * tags, no links, no source) is a record and stays in `records`: only a file with no front matter block
+ * at all, or an unreadable `id`/`title`, is `broken`.
+ *
  * It is NOT a sixth verb: nothing here writes, no state is decided, and `spec` does not document it.
  *
  * THE ARGUMENT IS A DIRECTORY AND NOT A BAG, and the wrong shape is REFUSED rather than guessed at:
@@ -840,12 +913,13 @@ function render(rec: any): string {
  * field.
  *
  * @param dir the board directory as a STRING, `readBoard("./board")`; `undefined`, `null` and `""` mean "no directory named" and read DEFAULT_DIR
- * @returns every record on the board, FULL, oldest first
+ * @returns a `Board`: `{ broken, records }` — `records` is every record that could be read, FULL, oldest first; `broken` is one `{ path, state, reason }` per file that is not a record (no front matter block, no id, no title, a state field, unreadable bytes), and NEVER a throw for one of them
  * @throws INVALID when handed anything but a string: a bag belongs to the verbs — `list({ dir })`, `create({ dir, title, why, acceptance })`, `show(id, { dir })`
  */
-export function readBoard(dir: string): any[] {
+export function readBoard(dir: string): Board {
   const base = boardDir(dir);
-  const out: any[] = [];
+  const records: any[] = [];
+  const broken: Broken[] = [];
   for (const state of STATES) {
     const folder = stateDir(base, state);
     const files: string[] = [];
@@ -859,11 +933,22 @@ export function readBoard(dir: string): any[] {
     }
     for (const name of files.sort()) {
       const path = join(folder, name);
-      out.push(parseRecord(Deno.readTextFileSync(path), path, state));
+      let text: string;
+      try {
+        text = Deno.readTextFileSync(path);
+      } catch (e) {
+        // A FILE THAT CANNOT BE READ AT ALL is reported with the rest: a permission bit, or a file that
+        // went away under a live write, is the same blast radius as a wrong one.
+        broken.push({ path, state, reason: "cannot be read: " + said(e) });
+        continue;
+      }
+      const got = reading(text, path, state);
+      if (got.reason !== undefined) broken.push({ path, state, reason: got.reason });
+      else records.push(got.record);
     }
   }
-  out.sort(byCreated);
-  return out;
+  records.sort(byCreated);
+  return { broken, records };
 }
 
 /**
@@ -1219,11 +1304,17 @@ export async function create(opts: any): Promise<any> {
  * `list` — the board as summaries, oldest first, optionally filtered by state and owner. THE STATE
  * IS THE FOLDER each record was read from, so nothing can sit in one state and say another, and a
  * board nobody wrote to is empty rather than an error.
+ *
+ * ONE UNREADABLE FILE DOES NOT FAIL THE BOARD (t20260710-000000-0720): the answer is a `Board` —
+ * `{ broken, records }` — with `broken` FIRST, so what a person (or an agent) sees before the rows is
+ * which cards could not be read and why, one entry each. A broken FILE is filtered with the same state
+ * the rows are; the OWNER filter never drops one, because an unreadable file cannot say whose card it is,
+ * and hiding it would hide the one thing that was asked about.
  * THE ARGUMENT IS THE BAG AND NOTHING ELSE, and a bare string is REFUSED rather than guessed at: `dir`
  * and `state` are both strings, so `list(dir)` used to be answered about DEFAULT_DIR, a board the
  * caller never named (t20261009-212755-a15a). The call is `list({ dir })` or `list({ state })`.
  */
-export async function list(opts?: any): Promise<any[]> {
+export async function list(opts?: any): Promise<Board> {
   const o = optsBag(
     "list",
     opts,
@@ -1233,17 +1324,15 @@ export async function list(opts?: any): Promise<any[]> {
   const dir = dirOf("list", o);
   const wantState = o.state === undefined || o.state === null ? "" : String(o.state);
   const wantOwner = o.owner === undefined || o.owner === null ? "" : String(o.owner);
-  const out: any[] = [];
+  // ONE READER, so `list` cannot drift from readBoard: the lenient read is that function's, and all this
+  // adds is the filter and the summary.
+  const read = readBoard(dir);
   const states = wantState === "" ? STATES : STATES.indexOf(wantState) < 0 ? [] : [wantState];
-  for (const state of states) {
-    for (const name of await names(stateDir(dir, state))) {
-      const rec = await readAt(join(stateDir(dir, state), name), state);
-      if (wantOwner !== "" && rec.owner !== wantOwner) continue;
-      out.push(summary(rec));
-    }
-  }
-  out.sort(byCreated);
-  return out;
+  const broken = read.broken.filter((b) => states.includes(b.state));
+  const records = read.records
+    .filter((rec) => states.includes(rec.state) && (wantOwner === "" || rec.owner === wantOwner))
+    .map(summary);
+  return { broken, records };
 }
 
 /**
@@ -1503,10 +1592,11 @@ export const spec = {
   },
   list: {
     description:
-      "The board as summaries, oldest first, optionally filtered by state and owner. The state is the FOLDER each record was read from. A board nobody wrote to is empty, not an error.",
-    returns: "an array of {id, title, state, owner, worktree, created, updated, tags, path}",
+      "The board as summaries, oldest first, optionally filtered by state and owner. The state is the FOLDER each record was read from. A board nobody wrote to is empty, not an error, and ONE unreadable file does not fail the board: it is reported in `broken`, which comes first in the answer.",
+    returns:
+      "{ broken, records } — broken is one {path, state, reason} per file that could not be read as a record (no front matter block, no id, no title, a state field), and records is an array of {id, title, state, owner, worktree, created, updated, tags, path}, oldest first",
     throws:
-      "INVALID for an argument that is not one options bag: a bare string is refused by name rather than read as the default ./tasks",
+      "INVALID for an argument that is not one options bag: a bare string is refused by name rather than read as the default ./tasks; CORRUPT is thrown by show/claim/update for a record they name, NEVER by list for one file on the board",
     async: true,
     inputSchema: {
       type: "object",

@@ -1781,7 +1781,9 @@ Deno.test("help: a LOADED verb prints only arguments a caller can pass, and the 
           if (fields.length || args.length === 0) args.push(opts);
           try {
             const got = await tools.board[verb](...args);
-            const one = Array.isArray(got) ? got.find((r) => r.id === id) : got;
+            // The reading verbs answer { broken, records } since t20260710-000000-0720; create answers the record.
+            const rows = (got && got.records) || (Array.isArray(got) ? got : null);
+            const one = rows === null ? got : rows.find((r) => r.id === id);
             if (!one) throw new Error('nothing carrying the id came back: ' + JSON.stringify(got));
             if (verb === 'create') { id = String(one.id); values.id = id; }
             calls[verb] = 'ok';

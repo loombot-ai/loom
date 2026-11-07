@@ -1194,9 +1194,12 @@ function handle(action, data) {
     // comes back to the panel open the task the agent pointed at — an action is not replayed to it.
     selectedId = data.showing ?? null;
     render();
-    // WHAT WAS READ AND WHEN, and a read that failed says so here rather than pretending the board is
-    // empty — a corrupt record is the one thing rules.ts cannot answer and this page cannot either.
-    note("read " + long(data.at) + " from " + data.board, false);
+    // AND WHAT COULD NOT BE READ IS SAID BESIDE THE ROWS (card t20260710-000000-0720), one file each: one
+    // bad file used to fail the whole read, and the other half of that failure is a page drawing forty
+    // cards out of forty-one without a word. The read time is still the line when everything read.
+    const broken = Array.isArray(data.broken) ? data.broken : [];
+    if (broken.length > 0) note(brokenText(broken), true);
+    else note("read " + long(data.at) + " from " + data.board, false);
     // AND THE READ IS KEPT, for the document after this one (the section near the top of this file): on
     // every successful read, and only on one.
     keep(data);
@@ -1390,6 +1393,20 @@ function channelText() {
  * last read (…)" — because a page showing old rows and saying nothing about them would be claiming a
  * freshness it has not got.
  */
+/**
+ * WHAT A READ THAT LEFT SOMETHING OUT OWES, in the same voice as the failed-read sentence below: one
+ * clause per unreadable file, `path: reason`, because the next move is to open that file. It is a
+ * WARNING (`bad: true`) and not the failed-read sentence: the rows on screen ARE the board, and only
+ * part of it is missing.
+ */
+function brokenText(broken) {
+  const parts = broken.map((b) => String(b.path || "") + ": " + String(b.reason || ""));
+  const head = broken.length === 1
+    ? "1 card on this board could not be read"
+    : broken.length + " cards on this board could not be read";
+  return head + " — " + parts.join("; ");
+}
+
 function failedText() {
   const why = readFail === "" ? "the app did not answer" : readFail;
   if (board === null) return "the board could not be read: " + why + ".";

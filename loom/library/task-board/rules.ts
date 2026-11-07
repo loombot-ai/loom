@@ -63,7 +63,7 @@
  * process, and app_mcp has no channel to hand a rule a flag. The CWD is the agent's workdir under
  * `startWorker.mcp`, which is where a repo's own board/ lives.
  */
-import { readBoard } from "./tasks.ts";
+import { type Broken, readBoard } from "./tasks.ts";
 import { markdownHtml } from "../file-viewer/render.ts";
 
 type Rec = Record<string, unknown>;
@@ -93,6 +93,13 @@ const BOARD = flag("board") ?? "board";
 export interface Frame {
   board: string;
   at: string;
+  /**
+   * THE FILES THIS READ COULD NOT READ, one `{ path, state, reason }` each — and it is the reason the
+   * page still draws the rows it HAS: until `readBoard` reported instead of throwing, one file with no
+   * front matter block failed the whole board (t20260710-000000-0720). Sent with the rows so the page
+   * says them, and never a substitute for them.
+   */
+  broken: Broken[];
   /** A ROW per record, in board order — see `rowOf`, and `cardFrame` for the card the row stands for. */
   records: unknown[];
   /**
@@ -101,7 +108,11 @@ export interface Frame {
    * and a second message for it would be a second thing to lose.
    */
   showing: string | null;
-  /** Set when the board could not be read at all — a corrupt record, a directory that is not one. */
+  /**
+   * Set when the board could not be read AT ALL — a directory that is not one, a folder nothing may read.
+   * ONE corrupt record is `broken` above and not this: it used to be, and one stray file then emptied a
+   * page somebody was reading (t20260710-000000-0720).
+   */
   error?: string;
 }
 
@@ -111,15 +122,20 @@ export interface Frame {
  * temporary board — the path otherwise arrives on argv, which a test process does not own.
  *
  * A board that could not be read comes back as an ERROR IN A FRAME, not as a throw: a throw in a rule is
- * answered by the server with a sentence about app code being broken, which tells the reader nothing
- * about which record is wrong. And it is not a decision either — there is nobody to ask.
+ * answered by the server with a sentence about app code being broken, which tells the reader nothing.
+ * And it is not a decision either — there is nobody to ask.
+ *
+ * ONE RECORD IS NOT THE BOARD (t20260710-000000-0720): a file that cannot be read is named in `broken`
+ * beside the rows that DID read, because a page that emptied itself over one stray file was the worse
+ * half of that failure. `error` is left for a read that produced nothing at all.
  */
 export function boardFrame(dir: string, showing: string | null = null): Frame {
   const at = new Date().toISOString();
   try {
     // ROWS, not records: the body of a card is the `card` event's answer, and a list never needs one (see
     // `Frame` above). This is the only thing the list is drawn from.
-    return { board: dir, at, records: rowsOf(readBoard(dir)), showing };
+    const read = readBoard(dir);
+    return { board: dir, at, broken: read.broken, records: rowsOf(read.records), showing };
   } catch (e) {
     // A BOARD THAT CANNOT BE READ STILL SAYS WHAT IS SHOWING: the records are what failed, not the
     // selection, and a page handed no `showing` would go back to the list the human was just pointed
@@ -128,6 +144,7 @@ export function boardFrame(dir: string, showing: string | null = null): Frame {
       board: dir,
       at,
       records: [],
+      broken: [],
       showing,
       error: e instanceof Error ? e.message : String(e),
     };
@@ -224,7 +241,7 @@ export interface CardFrame {
 export function cardFrame(dir: string, id: string): CardFrame {
   const at = new Date().toISOString();
   try {
-    const found = readBoard(dir).find((record) => (record as Rec).id === id);
+    const found = readBoard(dir).records.find((record) => (record as Rec).id === id);
     return { board: dir, at, id, record: found === undefined ? null : rendered(found) };
   } catch (e) {
     return { board: dir, at, id, record: null, error: e instanceof Error ? e.message : String(e) };
@@ -251,7 +268,7 @@ export interface SearchFrame {
 export function searchFrame(dir: string, q: string): SearchFrame {
   const at = new Date().toISOString();
   try {
-    return { board: dir, at, q, ids: idsOf(readBoard(dir), q) };
+    return { board: dir, at, q, ids: idsOf(readBoard(dir).records, q) };
   } catch (e) {
     return { board: dir, at, q, ids: [], error: e instanceof Error ? e.message : String(e) };
   }
@@ -379,7 +396,7 @@ export function holdsId(records: unknown[], id: string): boolean {
 function onTheBoard(id: unknown, dir: string): string | null {
   if (typeof id !== "string" || !id) return null;
   try {
-    return holdsId(readBoard(dir), id) ? id : null;
+    return holdsId(readBoard(dir).records, id) ? id : null;
   } catch {
     return id;
   }
@@ -602,7 +619,7 @@ export const tools: AppTool[] = [
       // record format, and nothing cached that could disagree with the disk.
       let records: unknown[];
       try {
-        records = readBoard(dir);
+        records = readBoard(dir).records;
       } catch (e) {
         return {
           ok: false,

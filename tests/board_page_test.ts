@@ -242,16 +242,21 @@ Deno.test("board rules: the LIST is a row per card, and the BODY is still what a
       ],
     );
 
-    // A BOARD THAT CANNOT BE READ IS AN ERROR IN THE FRAME AND NEVER "NOTHING MATCHED": the page would draw
-    // an empty list, which is the one thing a failed read must never look like.
+    // ONE UNREADABLE FILE DOES NOT FAIL THE READ (card t20260710-000000-0720): the file beside the good
+    // record comes back in `broken`, named, while the search and the card still answer off the record that
+    // DOES read. Before this, one stray file anywhere on the board made every frame an error — and the page
+    // then drew either nothing or the last read it had.
     await Deno.writeTextFile(
       dir + "/open/not-a-record.md",
       "this file has no front matter at all\n",
     );
-    const broken = searchFrame(dir, "zanzibar");
-    assertEquals(broken.ids, []);
-    assertStringIncludes(String(broken.error), "not-a-record.md");
-    assertStringIncludes(String(cardFrame(dir, made.id).error), "not-a-record.md");
+    assertEquals(searchFrame(dir, "zanzibar").ids, [made.id], "the body is still searched");
+    assertEquals(cardFrame(dir, made.id).error, undefined, "a card that reads still reads");
+    const frame = boardFrame(dir);
+    assertEquals(frame.broken.length, 1, "one entry for the file that is not a record");
+    assertStringIncludes(frame.broken[0].path, "not-a-record.md");
+    assertStringIncludes(frame.broken[0].reason, "front matter");
+    assertEquals(frame.records.length, 1, "and the row that reads is still on the wire");
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -262,16 +267,24 @@ Deno.test("board rules: a board nobody wrote to is EMPTY; an unreadable one is R
   try {
     const empty = boardFrame(dir);
     assertEquals(empty.records, [], "a board nobody wrote to is empty, not an error");
+    assertEquals(empty.broken, [], "and nothing is broken on it");
     assertEquals(empty.error, undefined);
 
-    await Deno.mkdir(dir + "/open", { recursive: true });
+    await create({
+      dir,
+      title: "A card that reads",
+      why: "so one bad file has something to sit beside",
+      acceptance: ["it is still a row"],
+    });
     await Deno.writeTextFile(
       dir + "/open/not-a-record.md",
       "this file has no front matter at all\n",
     );
     const bad = boardFrame(dir);
-    assertEquals(bad.records, []);
-    assertStringIncludes(String(bad.error), "not-a-record.md", "the frame names the file");
+    assertEquals(bad.error, undefined, "one bad file is not an unreadable board");
+    assertEquals(bad.records.length, 1, "the card that reads is on the wire");
+    assertEquals(bad.broken.length, 1);
+    assertStringIncludes(bad.broken[0].path, "not-a-record.md", "the frame names the file");
     // A THROW IS NOT THE ANSWER EITHER: the server would turn it into "the app rules threw", which tells
     // a reader nothing about which record is wrong. And whatever is on disk, the event still ANSWERS the
     // page — it folds against the board THIS PROCESS was pointed at, which is the fixture board
@@ -1860,7 +1873,7 @@ Deno.test("board page: a card's markdown is DRAWN, and the record's own text is 
     // THE RECORDS AS THE APP READS THEM — the FULL ones, because the page asks the app for a card and the
     // app answers with what is on disk. The list's frame carries rows of these; the BODY only ever arrives
     // in the `card` answer (t20261024-052218-0bb3).
-    const records = readBoard(dir);
+    const records = readBoard(dir).records;
     const p = await runPage();
     await p.connect({ records });
     (p.rows().find((r) => r.text().includes("A markdown card")) as El).fire("click");
