@@ -39,6 +39,7 @@ import {
   decodePeerControl,
   DEVICE_REPLACED_CLOSE,
   HEARTBEAT_MS,
+  LINK_ALIVE,
   LINK_PING,
   LINK_PONG,
   Reconnect,
@@ -155,6 +156,9 @@ export interface DialOutOptions {
   stableMs?: number;
   heartbeatMs?: number;
   idleTimeoutMs?: number;
+  /** The machine's OWN liveness clock, which runs whether or not a browser is attached (`ALIVE_MS`). */
+  aliveMs?: number;
+  aliveTimeoutMs?: number;
 }
 
 /** One browser's session on the connection: its streams, and how it ends. */
@@ -201,6 +205,8 @@ export class DialOut implements RelaySocketEvents {
       stableMs: opts.stableMs,
       heartbeatMs,
       idleTimeoutMs: opts.idleTimeoutMs,
+      aliveMs: opts.aliveMs,
+      aliveTimeoutMs: opts.aliveTimeoutMs,
     });
   }
 
@@ -216,6 +222,23 @@ export class DialOut implements RelaySocketEvents {
   /** How long the caller's next dial should wait. Meaningful in the `waiting` state. */
   get delayMs(): number {
     return this.reconnect.delayMs;
+  }
+
+  /**
+   * WHEN THE LINK ENTERED THE STATE IT IS IN, in the guarded milliseconds of this clock - what a panel prints as
+   * "reconnecting since 12:04" so that a person can tell a link that is trying from one that is stuck.
+   */
+  get since(): number {
+    return this.reconnect.since;
+  }
+
+  /**
+   * HOW LONG THE CURRENT STATE HAS LASTED, on this link's own guarded clock - which is the number a caller that
+   * wants to PRINT a time needs, because `since` is a monotonic counter and not an epoch. A panel subtracts this
+   * from its own wall clock and gets the instant the state began; `loomd/serve.ts` is that caller.
+   */
+  get stateAgeMs(): number {
+    return this.clock.read() - this.reconnect.since;
   }
 
   /** How many browsers have a session on the connection right now. */
@@ -274,7 +297,26 @@ export class DialOut implements RelaySocketEvents {
       return;
     }
     this.clock.read();
-    // *** NOTHING IS SENT WHILE NOBODY IS LOOKING (2026-11-04, card t20261104-064308-d5a4). *** This tick used
+    // *** THE SOCKET'S OWN EXISTENCE IS ASKED ABOUT WHOEVER IS LOOKING (2026-11-06). *** This is FIRST, before
+    // anything about sessions, because the failure it catches has nothing to do with a browser: a relay deploy
+    // replaces the Durable Object, the peer is gone, no close frame arrives, and a socket whose peer vanished
+    // raises no error, ever. Measured on a real loomd against a frozen peer with nobody attached: 160 s, not one
+    // frame sent, no redial, both sockets still ESTABLISHED - and the owner's machine sat in exactly that state
+    // until he restarted loomd himself.
+    //
+    // THE WORD IS `LINK_ALIVE` AND NOT `LINK_PING`, and the difference is the whole cost argument: the edge's
+    // RUNTIME answers it (`setWebSocketAutoResponse`) without waking the object and without a billable request,
+    // where a ping is answered by the object and is a wake-up. It is also what keeps the presence ask honest: a
+    // `pong` that resolves it has to arrive through `webSocketMessage`, and this answer never does.
+    const alive = this.reconnect.liveness();
+    if (alive === "silent") {
+      this.log("dead: no answer to the liveness probe for " + this.reconnect.aliveTimeoutMs + "ms");
+      this.dropConnection();
+      this.closed();
+      return;
+    }
+    if (alive === "probe") this.probe();
+    // *** AND NOTHING ELSE IS SENT WHILE NOBODY IS LOOKING (2026-11-04, card t20261104-064308-d5a4). *** This tick used
     // to ping on `HEARTBEAT_MS` for ever whether or not any browser was attached - a ping every 30 s and the
     // relay's pong, 5,760 frames a day per machine, spent so that a green dot would already be fresh if
     // somebody happened to look. The OWNER's rule is the whole of the change: "哪怕这样机器也不需要beat，只是账户页面
@@ -286,12 +328,13 @@ export class DialOut implements RelaySocketEvents {
     // it is not zero the link is kept honest exactly as before - ping on the beat, and three beats of silence
     // are still death - because a page that is open is a person waiting on an answer.
     //
-    // AND SILENCE WITH NOBODY LOOKING IS NOT DEATH. It used to be: with the beat gone, `keepalive()` would
-    // find `lastInbound` older than `IDLE_TIMEOUT_MS` and declare a quiet healthy link dead every 90 s, which
-    // would be a redial loop - 960 handshakes a day - where the beat used to be. What replaces the notice here
-    // is the question: the relay asks this machine whether it is there at the moment somebody needs the
-    // answer (`apps/loom-relay/object.ts` `presence()`), and a machine that does not answer is reported as
-    // "could not ask" - the third answer - rather than by a clock this end guessed with.
+    // AND SILENCE WITH NOBODY LOOKING IS STILL NOT DEATH - IT IS A QUESTION (2026-11-06). With the beat gone,
+    // `keepalive()` would find `lastInbound` older than `IDLE_TIMEOUT_MS` and declare a quiet HEALTHY link dead
+    // every 90 s, which is a redial loop where the beat used to be - so this branch stays as it was. What decides
+    // that case now sits above: silence is asked about with a word the edge answers for free, and it is a corpse
+    // only when three of those answers do not come. The relay's own ask (`apps/loom-relay/object.ts`
+    // `presence()`) is unchanged and answers a different question - whether this machine is there at the moment
+    // a page needs to know.
     if (this.sessions.size === 0) return;
     const decision = this.reconnect.keepalive();
     if (decision === "ping") {
@@ -301,6 +344,18 @@ export class DialOut implements RelaySocketEvents {
       this.dropConnection();
       this.closed();
     }
+  }
+
+  /**
+   * THE ONE FRAME A MACHINE SAYS WITH NOBODY ATTACHED, and it is not counted as the presence beat: `sent()` would
+   * stamp the heartbeat's outbound clock, and a link whose probe reset that clock would push a presence ping a
+   * whole beat away from where a page's freshness expects it. Two questions, two clocks.
+   */
+  private probe(): void {
+    const conn = this.conn;
+    if (conn === null) return;
+    conn.send(LINK_ALIVE);
+    this.reconnect.probed();
   }
 
   // --- RelaySocketEvents, called by the transport ---------------------------------------------------

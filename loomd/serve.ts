@@ -867,6 +867,26 @@ export async function main(argv: string[]): Promise<number> {
    */
   const relayBox: RelayBox = {
     isOn: () => relay !== undefined && relay.client.state !== "idle",
+    // **THE THIRD ANSWER, AND THE ONE A PERSON NEEDED (2026-11-06).** "Remote access is off" was drawn for a
+    // link that was dialing, a link that was waiting out a backoff and a machine with no lease at all - three
+    // different situations, and the one the owner met was a link that did not know it was dead. The link's own
+    // states collapse to three words here and nowhere else, because `shared/account_line.ts` is rendered by the
+    // edge's built document too and may not know the wire.
+    //
+    // THE INSTANT IS CONVERTED, not passed through: `client.since` is monotonic (the link's clock is guarded
+    // against a wake or an NTP step), so the age it reports is subtracted from a wall clock HERE, at read time.
+    link: () => {
+      if (relay === undefined) return null;
+      const state = relay.client.state;
+      return {
+        state: state === "live"
+          ? "connected"
+          : state === "idle" || state === "stopped"
+          ? "off"
+          : "reconnecting",
+        since: Date.now() - relay.client.stateAgeMs,
+      };
+    },
     // ONE FRAME UP THE DEVICE SOCKET, and `false` when there is no socket to put it on: the tick logs that and
     // moves on (cards t20261026-050930-1717 and t20261028-040757-2093). The frame carries the session and the state
     // and nothing else; nothing here decides anything - `notify.ts` already did.

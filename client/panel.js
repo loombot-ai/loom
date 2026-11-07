@@ -1324,12 +1324,35 @@ function panelRow(w, here) {
   // The strip's empty left side, made part of the row's link: the SAME href as the anchor above, and neither a
   // second tab stop nor a second announcement -- it is the same destination, so a keyboard user and a screen
   // reader should see one link per row, not two.
+  //
+  // **AND IT MUST NOT BE ABLE TO TAKE FOCUS, which is the half this was missing** (the owner's console,
+  // 2026-11-06: "Blocked aria-hidden on an element because its descendant retained focus", naming exactly this
+  // element -- `<a class="fill current" href="/a/…" tabindex="-1" aria-hidden="true">`). `tabindex="-1"` takes
+  // a link out of the TAB order and leaves it focusable BY CLICK, and the fill is the widest thing in a row
+  // (it is there to cover what the buttons leave), so pressing the row's empty side put the keyboard focus
+  // inside a subtree this page had just told assistive technology to ignore: the link announced as nothing and
+  // the focus drawn nowhere. Chrome refuses the hide and says so; the person hears nothing about the row.
+  //
+  // CANCELLING MOUSEDOWN IS HOW A CONTROL STOPS TAKING FOCUS, and it is the mechanism this tree already uses
+  // -- the top row's controls (`keepFocus`) and an app tab (`tabEl` in client/conversation.js) each cancel it
+  // for the same reason, and focus moves on mousedown while a click, a navigation and cmd/middle-click do
+  // not. So this element can no longer be focused by a pointer, which is what makes `aria-hidden` TRUE.
+  // `onfocus` is the other half, for anything that focuses it by other means (a script, an AT command): the
+  // focus is handed to the row's real link instead of being left inside a hidden subtree.
+  //
+  // NOT `inert`, and that is measured rather than preferred (`test/browser-test/panel_fill_focus.ts`): inert
+  // takes the POINTER with it -- an inert node is absent to hit testing -- so the strip's empty side would
+  // stop opening the row, which is the whole reason this element exists.
   var fill = document.createElement("a");
   fill.className = "fill";
   // THE SAME DESTINATION AS THE ANCHOR ABOVE, and the same refusal: a row with no address has no second link.
   if (href !== "") fill.href = href;
   fill.setAttribute("tabindex", "-1");
   fill.setAttribute("aria-hidden", "true");
+  keepFocus(fill);
+  fill.onfocus = function () {
+    if (a.focus) a.focus();
+  };
   acts.appendChild(fill);
   var dots = document.createElement("button");
   dots.type = "button";
@@ -1732,10 +1755,13 @@ var panelStates = {};
  * session on 2026-11-06 and read "parked · waiting for 498327h". A session with no recorded time now says
  * the state and NOTHING about how long, because there is nothing to say.
  */
-export function panelParked(since) {
-  var span = spanWords(since);
-  if (span === null) return "parked";
-  return span.dated ? "parked since " + span.words : "parked · waiting for " + span.words;
+export function panelParked() {
+  // THE STATE AND NOTHING ELSE, because how long it has been parked is a number nobody can act on: a
+  // person either knows they walked away or does not care, and the last-activity line below already
+  // carries a date for anyone who wants one. The owner asked the question that decided it ("parked 后面
+  // 的时间有必要吗？") on 2026-11-06, after this function had briefly grown a minutes/hours/days ladder -
+  // and that ladder is what produced "waiting for 498327h" in the first place when an instant was missing.
+  return "parked";
 }
 /**
  * THE DOT CLASS AND THE WORD FOR ONE ROW, from that map.
@@ -4743,11 +4769,19 @@ function closesDrawer(root) {
         // that by arriving; over the relay this panel lives in a frame and a navigation inside it does not
         // replace the sidebar, so a mark that was only ever ADDED stayed on the old entry and the sidebar
         // showed two current pages - the one just pressed and the one whose close had just navigated away.
+        // AND THE MARK COMES OFF EVERY OTHER ENTRY, but IT DOES NOT GO ON A LINK THAT ANNOUNCES NOTHING
+        // (the owner's console, 2026-11-06). The strip's fill is a duplicate of the row's own link --
+        // aria-hidden, no tab stop -- and it was the element the console named, "a.fill current": a node
+        // hidden from assistive technology wearing the page's identity. Worse, the early return above reads
+        // that class as "this is the page you are on", so the SECOND press on the strip's empty side answered
+        // with nothing at all, and a mark left on the row behind it swallowed that row's next press. So the
+        // duplicates are cleared like anything else and never marked: a hidden duplicate has no identity to
+        // carry. The press still closes the drawer and the link still navigates.
         if (n.classList) {
           for (const other of document.querySelectorAll("#panel .open.current")) {
             if (other !== n) other.classList.remove("current");
           }
-          n.classList.add("current");
+          if (n.getAttribute("aria-hidden") !== "true") n.classList.add("current");
         }
         setDrawer(false);
         return;

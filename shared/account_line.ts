@@ -43,12 +43,35 @@ export interface AccountView {
   /** Whether the relay is dialing right now -- the other half of "remote access" (`loomd/serve.ts`'s box). */
   readonly relayOn: boolean;
   /**
+   * THE TUNNEL'S OWN STATE, AND SINCE WHEN (2026-11-06), when the caller knows it. Absent means "not known", and
+   * `relayOn` is then the whole answer, exactly as it was before this field existed.
+   *
+   * WHY IT EXISTS: a link that is reconnecting and a link that has given up both drew as "off", and the person
+   * looking at that row was the person who then restarted loomd by hand. Three words are enough to tell them
+   * apart, and the instant is what makes "reconnecting" a claim rather than a hope.
+   */
+  readonly relayLink?: RelayLinkView | undefined;
+  /**
    * WHICH MACHINE THIS PAGE IS SHOWING, when the page's own server knows it. `loomd` serves its own pages
    * and knows its own hostname, so the HOME page can carry this without a request. A page built ONCE for
    * every machine (`tools/client_build.ts`) leaves it out and the client fills it in - so it is optional,
    * and absent means the sentence keeps the shape it had before this field existed.
    */
   readonly machine?: string | undefined;
+}
+
+/**
+ * A TUNNEL AS A PANEL STATES IT: three words and an instant.
+ *
+ * THEY ARE THE PANEL'S WORDS AND NOT THE LINK'S STATES (`relay/protocol.ts` `ConnectionState`), because this
+ * module is rendered by the edge's built document too and may not drag the wire into a browser bundle: the
+ * mapping from `idle|dialing|live|waiting|stopped` to these three lives in `loomd/serve.ts`, which is the one
+ * place that knows both.
+ */
+export interface RelayLinkView {
+  readonly state: "connected" | "reconnecting" | "off";
+  /** Epoch milliseconds the state began at. Rendered as a local HH:MM. */
+  readonly since: number;
 }
 
 /** THE VIEW A CALLER THAT KNOWS NOTHING GETS, and what a one-argument `homePage` renders. */
@@ -128,12 +151,32 @@ export function accountLine(o: {
   signedIn: boolean;
   /** Whether the relay is up: the dot's state, and the one thing a phone came to read. */
   relayOn: boolean;
+  /** The tunnel's own state when the caller knows it (`RelayLinkView`). Absent falls back to `relayOn`. */
+  relayLink?: RelayLinkView | null;
   /** Where the account service is (`accountPageHref` fills the path). */
   accountOrigin: string;
 }): string {
   const machine = o.machine === null || o.machine === undefined ? "" : asMachine(o.machine);
   const account = o.account === null || o.account === undefined ? "" : asAccount(o.account);
-  const state = o.relayOn ? "remote access is on" : "remote access is off";
+  // THREE WAYS A TUNNEL CAN BE, in the words a person reads: on, trying with the instant it began, or off. The
+  // dot carries them the way this row has always carried them - its colour and its own accessible name - because
+  // the row is ONE line at 390 px and the words have always lived in `title`/`aria-label` rather than in the
+  // text (`#panel #account .acctrow` is `nowrap`, measured by `test/browser-test/account_link.ts`).
+  const tunnel = o.relayLink ?? null;
+  const state = tunnel === null
+    ? (o.relayOn ? "remote access is on" : "remote access is off")
+    : tunnel.state === "connected"
+    ? "remote access is on"
+    : tunnel.state === "reconnecting"
+    ? "remote access is reconnecting since " + hhmm(tunnel.since)
+    : "remote access is off";
+  const dot = tunnel === null
+    ? (o.relayOn ? "idle" : "closed")
+    : tunnel.state === "connected"
+    ? "idle"
+    : tunnel.state === "reconnecting"
+    ? "opening"
+    : "closed";
   // THE OLD SENTENCE, WORD FOR WORD, IN THE TOOLTIP: nothing a person could read before is gone, it is off
   // the row. On the edge's document it is written without the machine, which the page fills in later.
   // "BOUND" IS THE MACHINE'S FACT, NOT A FILLER WORD: a machine with no binding says "not bound", because the
@@ -145,7 +188,7 @@ export function accountLine(o: {
     // THE HOST IS A SPAN THE SERVER MAY LEAVE EMPTY: loomd draws it (it knows its own hostname) and the
     // edge's document is built once for every machine, so `client/panel.js` fills it from `/apis/instance`.
     '<span class="accthost">' + shortHost(machine) + "</span>" +
-    '<span class="dot ' + (o.relayOn ? "idle" : "closed") + '" role="img" aria-label="' + state +
+    '<span class="dot ' + dot + '" role="img" aria-label="' + state +
     '"></span>' +
     '<a class="acctlink" href="' + accountPageHref(o.accountOrigin) +
     '" title="your account page: devices, notifications, sign out">account</a>' +
@@ -169,6 +212,19 @@ export function accountPageHref(origin: string | undefined): string {
  *
  * AN ADDRESS IS NOT A NAME and is left whole: `10.0.0.4` has no domain to drop and its first label is `10`.
  */
+/**
+ * AN INSTANT AS A CLOCK TIME, "12:04", in the timezone of the machine that rendered the row - which is this
+ * machine's, because the row is rendered per request by the daemon that owns the link. A date is not printed: the
+ * only states this is used for are ones a link is in for minutes, and a state that has lasted since yesterday is a
+ * state a person reads the log for.
+ */
+export function hhmm(at: number): string {
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return "?";
+  return String(when.getHours()).padStart(2, "0") + ":" +
+    String(when.getMinutes()).padStart(2, "0");
+}
+
 export function shortHost(name: string): string {
   const whole = name.trim();
   if (/^\d+(?:\.\d+){3}$/.test(whole)) return whole;
@@ -204,6 +260,8 @@ export function accountBlock(
     // A SIGNED-OUT MACHINE HAS NO LINK, so the dot is hollow and says so: "remote access is off" is true of
     // a machine with no binding, and it is the question a person reading this row is asking.
     relayOn: view.signedIn === true && view.relayOn === true,
+    // A SIGNED-OUT MACHINE HAS NO LINK AT ALL, so its state is OFF whatever the box thinks it is trying.
+    relayLink: view.signedIn === true ? view.relayLink ?? null : null,
     accountOrigin,
   });
   if (onRelay) return row;

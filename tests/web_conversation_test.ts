@@ -403,7 +403,7 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
   // NOTHING about a parked run is the 2026-09-25 bug ("nothing" reads as "fine").
   // THE AGE IS STILL THERE and it is drawn from the instant the state began - the control frame's `since`, which
   // this rig takes from the stall's own `at` - so the row reads the way it did before the word moved.
-  assertEquals(nodes.status.textContent, "parked · waiting for 4 minutes");
+  assertEquals(nodes.status.textContent, "parked");
   assert(
     !nodes.status.textContent.includes("5 documents in a request"),
     "the reason is the transcript's, not the row's: " + nodes.status.textContent,
@@ -491,7 +491,7 @@ Deno.test("web: an old session with no recorded instant says parked, not `waitin
     items: [],
     stalled: { at: Date.now() - 4 * 60_000, text: "[loom] provider error: 400" },
   });
-  assertEquals(page.nodes.status.textContent, "parked · waiting for 4 minutes");
+  assertEquals(page.nodes.status.textContent, "parked");
 });
 Deno.test("web: a HARNESS notice is drawn as loom speaking, with the time it arrived", () => {
   // The page half of the 2026-09-25 report: the reason a turn was refused has to be readable as a harness

@@ -295,10 +295,12 @@ const HARNESS = (app: string) =>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style>
 </head><body data-panel="open">
-<!-- THE SANDBOX IS LOOMD'S (client/conversation.js makeFrame), and it is here rather than a looser rig copy:
-     a download cell in this harness is only evidence of what the panel can do if the panel is what it stands
-     in for. allow-downloads is the one the viewer's Download row needs (card t20261028-002834-882a). -->
-<iframe id="app" src="/a/w1/app/${app}/?v=panel1" sandbox="allow-scripts allow-forms allow-same-origin allow-downloads"></iframe>
+<!-- NO SANDBOX, WHICH IS THE PANEL'S OWN SHAPE SINCE 2026-11-06: client/conversation.js makeFrame dropped
+     the attribute, because with allow-scripts beside allow-same-origin it was escapable and Chrome said so
+     on every app open. A download cell in this harness is evidence about the panel only if the harness is
+     what it stands in for — and the panel now hands the frame no sandbox at all, so allow-downloads is moot
+     (an unsandboxed frame saves a file without asking). -->
+<iframe id="app" src="/a/w1/app/${app}/?v=panel1"></iframe>
 <script>
 window.__posts = [];
 window.__sentences = [];

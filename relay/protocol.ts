@@ -104,6 +104,29 @@ export const HEARTBEAT_MS = 30_000;
  */
 export const IDLE_TIMEOUT_MS = 90_000;
 
+/**
+ * HOW OFTEN A LINK ASKS WHETHER ITS SOCKET IS STILL THERE, WHEN NOBODY IS LOOKING (2026-11-06).
+ *
+ * THIS IS NOT `HEARTBEAT_MS` AND MUST NOT BECOME IT. The beat is the PRESENCE question: it is asked while a
+ * browser is attached, the relay's OBJECT answers it, and each one is a wake-up. This probe is the socket's own:
+ * the edge's RUNTIME answers it for free (`LINK_ALIVE`/`LINK_ALIVE_ACK`, `setWebSocketAutoResponse`), so it can
+ * be asked on a clock with nobody watching - which is the only thing that ever notices a tunnel whose far end
+ * was replaced. Measured before this existed: a frozen peer and a machine with no browser attached, 160 s of
+ * silence, not one frame sent and no redial, with both sockets still ESTABLISHED.
+ *
+ * 15 s is the number because the answer is free at the edge and a person waiting on a deploy wants the tunnel
+ * back while they are still looking at it.
+ */
+export const ALIVE_MS = 15_000;
+
+/**
+ * WHEN NO ANSWER TO THOSE PROBES MEANS THE SOCKET IS A CORPSE: three of them, the same idiom as `IDLE_TIMEOUT_MS`.
+ *
+ * A socket whose peer is gone raises no error, so silence is the only evidence there is - and one lost answer is
+ * a busy runtime, not a dead tunnel. 45 s is under a minute of a person's patience and three intervals of proof.
+ */
+export const ALIVE_TIMEOUT_MS = 45_000;
+
 /** The device's handshake nonce: 32 bytes, fresh per connection, made by the DEVICE and by nothing else. */
 export const HANDSHAKE_NONCE_BYTES = 32;
 
@@ -1671,6 +1694,28 @@ export const LINK_PING = "ping";
 export const LINK_PONG = "pong";
 
 /**
+ * THE LIVENESS PAIR, AND IT IS A THIRD AND FOURTH WORD ON PURPOSE (2026-11-06, card t20261106-…
+ * "the tunnel did not come back after a deploy").
+ *
+ * `LINK_PING`/`LINK_PONG` IS THE PRESENCE BEAT and it stays exactly what it was: the machine speaks it while a
+ * browser is looking, the RELAY'S OBJECT answers it through `webSocketMessage`, and that answer is what resolves
+ * a waiting presence ask (`apps/loom-relay/object.ts` `presence()`). A machine nobody watches sends it never.
+ *
+ * THE SOCKET'S OWN EXISTENCE IS A DIFFERENT QUESTION with a different cheapest answer: the edge's RUNTIME
+ * answers `LINK_ALIVE` with `LINK_ALIVE_ACK` (`setWebSocketAutoResponse`), WITHOUT waking the object and
+ * without a billable request. So a machine may ask on a clock even when nobody is looking - which is the only
+ * way a tunnel whose far end vanished can be noticed at all, because a socket whose peer is gone raises no
+ * error, ever.
+ *
+ * WHY THE TWO PAIRS CANNOT COLLIDE. A presence `pong` is only useful if it arrives through `webSocketMessage`
+ * (it is what `answered` and the askers read), and a runtime answer never does; a liveness ack is only useful if
+ * it arrives without waking the object. One word pair cannot be both, so the pair that predates the other keeps
+ * its spelling and this one takes two words of its own. Nothing parses: both ends compare whole strings.
+ */
+export const LINK_ALIVE = "loom-alive";
+export const LINK_ALIVE_ACK = "loom-alive-ack";
+
+/**
  * IS THIS TEXT ONE OF THE FRAMES ITS SOCKET MAY SEND? The two halves of the invariant, as one question, because
  * the relay's refusal and its peer-control handling must agree about what a control frame is.
  *
@@ -1696,6 +1741,10 @@ export const LINK_PONG = "pong";
  */
 export function textIsControl(text: string, from: "device" | "client"): boolean {
   if (text === LINK_PING) return true;
+  // A MACHINE'S OWN LIVENESS PROBE (2026-11-06). It is the runtime's to answer and this edge's to never see; it
+  // is on this list so that a runtime that did NOT answer it (a rig, a runtime change) produces a dropped word
+  // rather than a `TEXT_NOT_CONTROL` refusal accusing a healthy machine of sending a payload.
+  if (from === "device" && text === LINK_ALIVE) return true;
   if (from === "client") return decodeShownFrame(text) !== null;
   if (isStateFrame(text)) return true;
   return decodePeerControl(text) !== null;
@@ -1956,6 +2005,11 @@ export interface ReconnectOptions {
   stableMs?: number;
   heartbeatMs?: number;
   idleTimeoutMs?: number;
+  /** How often an idle link asks whether its socket is still there (`ALIVE_MS`), and how long silence may run
+   * before it is a corpse (`ALIVE_TIMEOUT_MS`). Separate from the heartbeat on purpose: one is a question for
+   * the RELAY (a wake-up), the other for the EDGE'S RUNTIME (free), and one clock cannot be both. */
+  aliveMs?: number;
+  aliveTimeoutMs?: number;
 }
 
 /**
@@ -1987,12 +2041,17 @@ export class Reconnect {
   readonly stableMs: number;
   readonly heartbeatMs: number;
   readonly idleTimeoutMs: number;
+  readonly aliveMs: number;
+  readonly aliveTimeoutMs: number;
   private stateName: ConnectionState = "idle";
   private consecutiveFailures = 0;
   private connectedAt = 0;
   private lastInbound = 0;
   private lastOutbound = 0;
+  private lastProbe = 0;
   private lastDelay = 0;
+  /** When the CURRENT state began (guarded milliseconds). What a panel prints as "since". */
+  private beganAt = 0;
 
   constructor(opts: ReconnectOptions = {}) {
     this.now = opts.now ?? Date.now;
@@ -2002,6 +2061,8 @@ export class Reconnect {
     this.stableMs = opts.stableMs ?? BACKOFF_STABLE_MS;
     this.heartbeatMs = opts.heartbeatMs ?? HEARTBEAT_MS;
     this.idleTimeoutMs = opts.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
+    this.aliveMs = opts.aliveMs ?? ALIVE_MS;
+    this.aliveTimeoutMs = opts.aliveTimeoutMs ?? ALIVE_TIMEOUT_MS;
   }
 
   get state(): ConnectionState {
@@ -2018,13 +2079,25 @@ export class Reconnect {
     return this.lastDelay;
   }
 
+  /**
+   * WHEN THE CURRENT STATE BEGAN, in the same guarded milliseconds as everything else here.
+   *
+   * It exists for ONE reader: a panel that has to say "reconnecting since 12:04" rather than "reconnecting", so
+   * that a person can tell a link that is trying from one that is stuck. It is set on every transition and
+   * nothing reads it to decide anything - the state machine's behaviour is not this number's business.
+   */
+  get since(): number {
+    return this.beganAt;
+  }
+
   /** Start a dial. The caller then actually dials; this machine never touches a socket. */
   dial(): void {
     if (this.stateName !== "idle" && this.stateName !== "waiting") {
       throw this.refuse("dial", ["idle", "waiting"]);
     }
     this.stateName = "dialing";
-    this.lastOutbound = this.now();
+    this.beganAt = this.now();
+    this.lastOutbound = this.beganAt;
   }
 
   /** The dial worked. */
@@ -2032,8 +2105,11 @@ export class Reconnect {
     if (this.stateName !== "dialing") throw this.refuse("connected", ["dialing"]);
     this.stateName = "live";
     this.connectedAt = this.now();
+    this.beganAt = this.connectedAt;
     this.lastInbound = this.connectedAt;
     this.lastOutbound = this.connectedAt;
+    // A NEW SOCKET IS NOT OWED A PROBE THE MOMENT IT OPENS: the first one is due after `aliveMs` of quiet.
+    this.lastProbe = this.connectedAt;
   }
 
   /**
@@ -2047,6 +2123,7 @@ export class Reconnect {
     const stayed = this.stateName === "live" && this.now() - this.connectedAt >= this.stableMs;
     this.consecutiveFailures = stayed ? 0 : this.consecutiveFailures + 1;
     this.stateName = "waiting";
+    this.beganAt = this.now();
     this.lastDelay = this.delayFor(this.consecutiveFailures);
     return { failures: this.consecutiveFailures, delayMs: this.lastDelay };
   }
@@ -2064,6 +2141,7 @@ export class Reconnect {
     const stayed = this.stateName === "live" && this.now() - this.connectedAt >= this.stableMs;
     if (stayed) this.consecutiveFailures = 0;
     this.stateName = "waiting";
+    this.beganAt = this.now();
     this.lastDelay = this.delayFor(1);
     return { failures: this.consecutiveFailures, delayMs: this.lastDelay };
   }
@@ -2071,6 +2149,7 @@ export class Reconnect {
   /** Stop for good: a person turned the relay off, or this end gave up. Nothing dials after this. */
   stop(): void {
     this.stateName = "stopped";
+    this.beganAt = this.now();
   }
 
   /** Something went out. Any frame counts, so an application that is talking does not also ping. */
@@ -2095,6 +2174,38 @@ export class Reconnect {
     const at = this.now();
     if (at - this.lastInbound >= this.idleTimeoutMs) return "dead";
     if (at - this.lastOutbound >= this.heartbeatMs) return "ping";
+    return null;
+  }
+
+  /** A probe went out. Its own clock, so the presence beat's outbound stamp is not moved by it. */
+  probed(): void {
+    this.lastProbe = this.now();
+  }
+
+  /**
+   * WHAT TO DO ABOUT THIS SOCKET'S OWN EXISTENCE RIGHT NOW, whoever is looking: `probe`, `silent` or nothing.
+   *
+   * THE QUESTION `keepalive()` CANNOT ASK. `keepalive()` is the PRESENCE beat: it is due while a browser is
+   * attached, the relay's OBJECT answers it, and a machine nobody watches does not send it at all (card
+   * t20261104-064308-d5a4). So an idle tunnel had no clock of its own - and a socket whose peer vanished raises
+   * no error, ever, so nothing concluded anything. Measured 2026-11-06 on a loomd with a frozen peer: 160 s, not
+   * one frame sent, no redial, both sockets still ESTABLISHED.
+   *
+   * `probe` IS DUE when nothing has come in for `aliveMs` and no probe went out inside that same window, and the
+   * caller answers it with the word the edge's RUNTIME answers for free.
+   *
+   * `silent` IS THE CONCLUSION: nothing at all has arrived for `aliveTimeoutMs`, so the socket is a corpse and
+   * the caller must take it down and dial again. ANY inbound frame counts - a session's own traffic, a presence
+   * pong, an ack - so a link that is carrying something is never probed and never declared dead, and the rule
+   * stays one rule (liveness is concluded from traffic, `relay/clock.ts` says why the clock is guarded).
+   */
+  liveness(): "probe" | "silent" | null {
+    if (this.stateName !== "live") return null;
+    const at = this.now();
+    if (at - this.lastInbound >= this.aliveTimeoutMs) return "silent";
+    if (at - this.lastInbound >= this.aliveMs && at - this.lastProbe >= this.aliveMs) {
+      return "probe";
+    }
     return null;
   }
 

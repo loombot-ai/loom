@@ -1,0 +1,132 @@
+{
+  "steps": [
+    {
+      "step": "1. up",
+      "path": "/a/demo",
+      "active": "TEXTAREA",
+      "activeIsFill": false,
+      "activeHidden": null,
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 0,
+      "appOn": null,
+      "drawer": "closed",
+      "warned": []
+    },
+    {
+      "step": "2. pressed the strip",
+      "path": "/a/demo",
+      "active": "A.fill.current",
+      "activeIsFill": true,
+      "activeHidden": "A.fill.current",
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill current",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 0,
+      "appOn": null,
+      "drawer": "closed",
+      "warned": [
+        "Blocked aria-hidden on an element because its descendant retained focus. The focus must not be hidden from assistive technology users. Avoid using aria-hidden on a focused element or its ancestor. Consider using the inert attribute instead, which will also prevent focus. For more details, see the aria-hidden section of the WAI-ARIA specification at https://w3c.github.io/aria/#aria-hidden.\nElement with focus: <a.fill>\nAncestor with aria-hidden: <a.fill>"
+      ]
+    },
+    {
+      "step": "3. pressed again, no instrument",
+      "path": "/a/demo2",
+      "active": "BODY",
+      "activeIsFill": false,
+      "activeHidden": null,
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 0,
+      "appOn": "off",
+      "drawer": "closed",
+      "warned": []
+    },
+    {
+      "step": "5. phone: pressed the strip in the drawer",
+      "path": "/a/demo",
+      "active": "BODY",
+      "activeIsFill": false,
+      "activeHidden": null,
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill current",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 0,
+      "appOn": null,
+      "drawer": "closed",
+      "warned": [
+        "Blocked aria-hidden on an element because its descendant retained focus. The focus must not be hidden from assistive technology users. Avoid using aria-hidden on a focused element or its ancestor. Consider using the inert attribute instead, which will also prevent focus. For more details, see the aria-hidden section of the WAI-ARIA specification at https://w3c.github.io/aria/#aria-hidden.\nElement with focus: <a.fill current>\nAncestor with aria-hidden: <a.fill current>",
+        "Blocked aria-hidden on an element because its descendant retained focus. The focus must not be hidden from assistive technology users. Avoid using aria-hidden on a focused element or its ancestor. Consider using the inert attribute instead, which will also prevent focus. For more details, see the aria-hidden section of the WAI-ARIA specification at https://w3c.github.io/aria/#aria-hidden.\nElement with focus: <a.fill current>\nAncestor with aria-hidden: <a.fill current>"
+      ]
+    },
+    {
+      "step": "6. an app opened from the panel",
+      "path": "/a/demo",
+      "active": "TEXTAREA",
+      "activeIsFill": false,
+      "activeHidden": null,
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 1,
+      "appOn": "on",
+      "drawer": "closed",
+      "warned": []
+    }
+  ],
+  "said": [
+    {
+      "from": "log:rendering",
+      "level": "warning",
+      "text": "Blocked aria-hidden on an element because its descendant retained focus. The focus must not be hidden from assistive technology users. Avoid using aria-hidden on a focused element or its ancestor. Consider using the inert attribute instead, which will also prevent focus. For more details, see the aria-hidden section of the WAI-ARIA specification at https://w3c.github.io/aria/#aria-hidden.\nElement with focus: <a.fill>\nAncestor with aria-hidden: <a.fill>"
+    },
+    {
+      "from": "log:rendering",
+      "level": "warning",
+      "text": "Blocked aria-hidden on an element because its descendant retained focus. The focus must not be hidden from assistive technology users. Avoid using aria-hidden on a focused element or its ancestor. Consider using the inert attribute instead, which will also prevent focus. For more details, see the aria-hidden section of the WAI-ARIA specification at https://w3c.github.io/aria/#aria-hidden.\nElement with focus: <a.fill current>\nAncestor with aria-hidden: <a.fill current>"
+    },
+    {
+      "from": "log:rendering",
+      "level": "warning",
+      "text": "Blocked aria-hidden on an element because its descendant retained focus. The focus must not be hidden from assistive technology users. Avoid using aria-hidden on a focused element or its ancestor. Consider using the inert attribute instead, which will also prevent focus. For more details, see the aria-hidden section of the WAI-ARIA specification at https://w3c.github.io/aria/#aria-hidden.\nElement with focus: <a.fill current>\nAncestor with aria-hidden: <a.fill current>"
+    },
+    {
+      "from": "log:security",
+      "level": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+    },
+    {
+      "from": "log:security",
+      "level": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+    }
+  ],
+  "verdict": "red"
+}

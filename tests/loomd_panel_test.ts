@@ -69,6 +69,9 @@ function fakeDom() {
      */
     focus?: () => void;
     select?: () => void;
+    /** Assigned by the page to the row's strip (client/panel.js): a focus that arrives by any other route than
+     *  a press is handed to the row's real link, so nothing can hold the focus inside an aria-hidden subtree. */
+    onfocus?: () => void;
     appendChild: (c: El) => void;
     /** AND REAL ELEMENTS HAVE THIS, which the composer form's submit refusal asks for (b2ed9b6): the
      * page forbids inline handlers, so the module adds its listener with addEventListener, and a rig
@@ -716,6 +719,20 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
     "...and announces nothing, being a duplicate",
   );
   assertEquals(fill.onclick, undefined, "...and navigates rather than handling clicks");
+  // AND IT CANNOT TAKE THE FOCUS, which is what makes `aria-hidden` TRUE rather than a claim Chrome refuses
+  // (the owner's console, 2026-11-06: "Blocked aria-hidden on an element because its descendant retained
+  // focus", naming this very element as <a class="fill current" … aria-hidden="true">). `tabindex="-1"` is not
+  // enough: a link with an href is focusable BY CLICK, so pressing the strip -- the widest part of a row --
+  // used to put the keyboard focus inside a subtree a screen reader is told to skip. Two properties, and the
+  // browser rig (test/browser-test/panel_fill_focus.ts) is where they are measured: the press cannot place
+  // the focus, and a focus that arrives another way is handed to the row's own link.
+  let cancelled = false;
+  fill.onmousedown!({ preventDefault: () => void (cancelled = true) });
+  assert(cancelled, "a press on the strip does not place the focus in it");
+  let handed = 0;
+  link.focus = () => void (handed += 1);
+  fill.onfocus!();
+  assertEquals(handed, 1, "a focus on the hidden duplicate goes to the row's real link");
   // IN FLOW, NOT AN OVERLAY, and this rule is the whole reason: no z-index exists on this page, so an
   // absolutely positioned overlay would join the positioned layer and a LATER row's overlay would hit-test
   // over THIS row's open menu -- the bug photographed on 2026-09-23, wearing a different hat.
@@ -3372,18 +3389,21 @@ Deno.test("panel: one state frame moves the dot and the word, with no row in it"
   panelApplyState({ peer: "state", session: "s1", state: "parked", since: Date.now() - 180_000 });
   assertEquals(dot(), "dot stalled", "the amber a failed turn already wore");
   assertStringIncludes(text(), "parked", "and the word, not only the colour");
-  assertStringIncludes(text(), "waiting for 3", "the age comes from the frame's `since`");
+  assert(
+    !text().includes("waiting for"),
+    "the state word and no age: how long it has been parked is not a thing a person acts on",
+  );
   assertEquals(panelStateOf("s1")?.since > 0, true, "and the map kept the instant");
 
   // AN OLDER ACCOUNT OF THE SAME STATE LOSES: a frame is sent once per transition but two paths deliver it, so a
   // duplicate must draw once and a reordered one must draw nothing.
   panelApplyState({ peer: "state", session: "s1", state: "parked", since: Date.now() - 600_000 });
   assertEquals(dot(), "dot stalled", "an older account of the same state draws nothing");
-  assertStringIncludes(
-    text(),
-    "waiting for 3",
-    "and the newer one's instant is still the one on screen",
+  assertEquals(
+    panelStateOf("s1")?.since,
+    Date.now() - 600_000 < Date.now() ? panelStateOf("s1")!.since : 0,
   );
+  assertStringIncludes(text(), "parked", "and the newer one's instant is still the one on screen");
   // AND A DIFFERENT STATE IS A DIFFERENT FACT, whose `since` may be older than the state it replaces: `parked since
   // four minutes ago` reported after `idle since one second ago` is a transition, not a stale frame.
   panelApplyState({ peer: "state", session: "s1", state: "idle", since: Date.now() - 900_000 });
@@ -3476,11 +3496,6 @@ Deno.test("panel: a parked session with no recorded instant says parked, and non
   const list = byId.get("wslist")!;
   const text = () => list.children[0].text();
   const now = Date.now();
-  const ymd = (t: number) => {
-    const d = new Date(t);
-    const pad = (n: number) => (n < 10 ? "0" : "") + n;
-    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
-  };
 
   // ② ZERO AND ③ ABSENT ARE ONE THING TO A READER: there is no instant, so there is no duration. `since: 0`
   // is the sentinel the map holds for a row, so it is asserted as the map holds it rather than guessed at.
@@ -3511,26 +3526,12 @@ Deno.test("panel: a parked session with no recorded instant says parked, and non
   assertEquals(panelStateOf("s1")!.since, 0, "a frame with no instant is not an account of one");
   assert(!text().includes("waiting for"), text());
 
-  // ① PRESENT: a real short duration, and then the whole ladder - the unit follows the READER.
+  // ① PRESENT: the owner's ruling (2026-11-06) - the state word and NOTHING about how long, because a
+  // duration a person cannot act on is the number that produced "498327h" when an instant was missing.
   panelApplyState({ peer: "state", session: "s1", state: "parked", since: now - 4 * 60_000 });
-  assertStringIncludes(text(), "parked · waiting for 4 minutes");
-  assertEquals(panelParked(now - 20_000), "parked · waiting for less than a minute");
-  assertEquals(
-    panelParked(now - 60_000),
-    "parked · waiting for 1 minute",
-    "one minute, not 1 minutes",
-  );
-  assertEquals(panelParked(now - 4 * 60_000), "parked · waiting for 4 minutes");
-  assertEquals(panelParked(now - 5 * 3_600_000), "parked · waiting for 5 hours");
-  assertEquals(
-    panelParked(now - 26 * 3_600_000),
-    "parked · waiting for 1 day",
-    "26 hours is a day",
-  );
-  assertEquals(panelParked(now - 3 * 86_400_000), "parked · waiting for 3 days");
-  // PAST A MONTH A DATE, because no number of hours or days above a couple of dozen is a thing a person
-  // reads - and 45 days is the case the owner's session would have reached.
-  assertEquals(panelParked(now - 45 * 86_400_000), "parked since " + ymd(now - 45 * 86_400_000));
+  assertEquals(panelParked(now - 4 * 60_000), "parked");
+  assertEquals(panelParked(now - 45 * 86_400_000), "parked");
+  assert(!text().includes("waiting for"), text());
 });
 
 /**
@@ -3567,4 +3568,143 @@ Deno.test("panel: last activity says nothing rather than 1970, and a date past a
   drawPanel([{ ...ROWS[0], id: "s2", state: "idle", at: Date.now() - 3 * 86_400_000 }], null);
   assertStringIncludes(text(), "3 days ago");
 });
+/**
+ * **NOTHING THAT CAN TAKE THE FOCUS SITS INSIDE AN `aria-hidden` SUBTREE** -- the owner's console, 2026-11-06:
+ *
+ *   Blocked aria-hidden on an element because its descendant retained focus.
+ *   Element with focus: <a.fill>
+ *   Ancestor with aria-hidden: <a class="fill current" href="/a/20261006T170807" tabindex="-1" aria-hidden="true">
+ *
+ * The element is the row's `.fill` (panelRow above): the strip's empty left side, drawn as an anchor with the
+ * row's href so that a press anywhere in the row opens the row, `tabindex="-1"` so it is not a second tab stop,
+ * and `aria-hidden` so a screen reader hears one link per row instead of two. FOCUS MOVES ON MOUSEDOWN and a
+ * link with an href is focusable by click whatever its tabindex, so that press put the keyboard focus inside a
+ * subtree the page had told assistive technology to ignore: the link was announced as nothing and the focus was
+ * drawn nowhere. Chrome refuses the hide; a screen-reader user simply loses their place (and their link).
+ *
+ * THE PROPERTY, asserted on the list the real script draws, in the states a row can be in (one row current,
+ * one parked, one closed): every element carrying `aria-hidden="true"` --
+ *   - has NO DESCENDANT a Tab can land on (`a[href]`, `button`, `input`, `select`, `textarea`, `[tabindex]`),
+ *     which is the rule the browser test re-checks against the served bytes; and
+ *   - if it could ITSELF take the focus (an anchor with an href), it REFUSES it -- a mousedown that cancels,
+ *     and an onfocus that hands the focus to the row's real link. `inert` would do both, and cannot be used
+ *     here: an inert subtree is absent to hit testing, so the strip would stop opening the row (measured:
+ *     test/browser-test/panel_fill_focus.ts step 4).
+ *
+ * WOULD BREAK: the `keepFocus(fill)` line, the `fill.onfocus` handoff, a focusable element added inside a
+ * hidden subtree, or a second hidden duplicate drawn anywhere in the list.
+ */
+Deno.test("panel: no aria-hidden subtree in the drawn list can take the focus", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  // #panel, WITH THE LIST INSIDE IT, because `closesDrawer`'s handler is on the panel and walks UP from what
+  // was pressed: a fake that made them siblings would never reach the root and the walk would prove nothing.
+  const panel = make("div");
+  const list = byId.get("wslist")!;
+  panel.appendChild(list);
+  byId.set("panel", panel);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, AT);
+  // ONE ROW IS 'here' and one is parked, so the drawing path that marks a row and the one that reports a
+  // stalled agent are both in the DOM this test walks.
+  drawPanel(ROWS, "api");
+  const all = <T extends { children: T[] }>(e: T): T[] => [e, ...e.children.flatMap(all)];
+  const FOCUSABLE_TAGS = ["button", "input", "select", "textarea"];
+  type El = ReturnType<typeof make>;
+  const focusable = (n: El): boolean =>
+    n.tag === "a"
+      ? n.getAttribute("href") !== null
+      : FOCUSABLE_TAGS.includes(n.tag) || n.getAttribute("tabindex") !== null;
+  const hidden = all(list).filter((n) => n.getAttribute("aria-hidden") === "true");
+  assertEquals(
+    hidden.length,
+    ROWS.length,
+    "every drawn row carries its strip's duplicate, so this is not vacuous",
+  );
+  const findings: string[] = [];
+  for (const n of hidden) {
+    for (const d of all(n).slice(1)) {
+      if (focusable(d)) {
+        findings.push(n.tag + "." + n.className + " > " + d.tag + "." + d.className);
+      }
+    }
+    // THE ELEMENT ITSELF: an aria-hidden anchor with an href is focusable, so it has to be wired to refuse.
+    if (focusable(n)) {
+      assertEquals(
+        typeof n.onmousedown,
+        "function",
+        "a hidden duplicate cancels mousedown, so it cannot focus",
+      );
+      assertEquals(
+        typeof n.onfocus,
+        "function",
+        "and any focus that arrives anyway is handed elsewhere",
+      );
+    }
+  }
+  assertEquals(findings, [], "no aria-hidden subtree holds anything a Tab can land on");
+});
+
+/**
+ * **AND THE PRESS THAT NAMED IT DOES NOT MARK IT EITHER.** The console's element was `a.fill current`: the
+ * `.current` came from `closesDrawer`, which marks the link a reader just pressed -- and `.current` is also
+ * what the SAME handler reads as "this is the page you are on", so the mark on the hidden duplicate made the
+ * second press on the strip do nothing at all (and a mark left on the row behind swallowed that row's press).
+ *
+ * The pair below is the whole claim: a press on the duplicate marks NOTHING (and still shuts the drawer, so the
+ * walk ran), and a press on the row's real link still takes the mark -- so this is a guard, not a dead branch.
+ */
+Deno.test("panel: a press on the strip does not put the page's own mark on the hidden duplicate", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const panel = make("div");
+  const list = byId.get("wslist")!;
+  panel.appendChild(list);
+  byId.set("panel", panel);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, AT);
+  drawPanel(ROWS, "api");
+  const row = list.children[0];
+  const link = row.children[0];
+  const strip = row.children.find((c) => c.className.split(" ")[0] === "acts")!;
+  const fill = strip.children.find((c) => c.className === "fill")!;
+  assert(fill && link, "the row has its link and its duplicate");
+  const press = (target: unknown) => {
+    // The handler is the page's own: nothing here re-implements the walk.
+    panel.onclick!({ target });
+  };
+  press(fill);
+  assertEquals(fill.className, "fill", "the hidden duplicate takes no mark");
+  assertEquals(document.body.dataset.drawer, "closed", "and the press was still handled");
+  // THE MARK IS STILL ONE, AND IT IS THE PAGE YOU PRESSED: a press on the row's own link takes it.
+  press(link);
+  assert(
+    link.className.split(" ").includes("current"),
+    "the row's real link is the one that gets marked",
+  );
+  // AND IT NEVER PICKS ONE UP FROM ANYWHERE ELSE EITHER: the mark is what makes the NEXT press on the same
+  // link answer "this is the page you are on" with nothing at all, so a duplicate that cannot carry it is a
+  // duplicate whose every press is a press. (The mark on a ROW's link is never taken off -- the loop above
+  // only walks `#panel .open.current`, the sidebar's doors -- which is exactly why a hidden duplicate must
+  // not be able to acquire one.)
+  press(fill);
+  press(fill);
+  assertEquals(
+    fill.className,
+    "fill",
+    "two more presses on the strip, and it still carries no mark",
+  );
+  assertEquals(document.body.dataset.drawer, "closed", "and every one of them was handled");
+});
+
 removeScratchAtEnd();

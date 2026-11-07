@@ -471,23 +471,47 @@ function frameOf(key) {
 }
 
 // FIRST OPEN: build the frame, remember what it is, and hang it in the container hidden -- the caller
-// shows it. The sandbox is the one web_page_html.ts documents: allow-same-origin is measured to be
-// necessary (an opaque origin makes location.origin read "null" and an app's own fetches throw), and the
-// rest of the strong sandbox is what keeps an app out of this document.
+// shows it. NO SANDBOX ATTRIBUTE, and that is a decision stated here rather than an omission.
+//
+// IT CARRIED ONE UNTIL 2026-11-06 -- "allow-scripts allow-forms allow-same-origin allow-downloads" -- and
+// Chrome said what that adds up to in the owner's console on EVERY app open: "An iframe which has both
+// allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing." MEASURED in
+// headless Chrome (the repo's own driver) against exactly that attribute, from inside the app's document:
+// `parent.document.body.textContent` returned the panel's own text, and
+// `frameElement.removeAttribute("sandbox")` SUCCEEDED -- the frame's next document then loaded with no
+// sandbox at all, and behaved identically. So the token list bought four accident-guards (a top-level
+// navigation, a popup, a modal, a plugin) and no protection at all against an app that meant it: three
+// lines reached this page's DOM and took the attribute off. A sandbox its own document can remove is a
+// false promise, and a warning that says so on every open is the browser doing its job.
+//
+// AND IT CANNOT BE TIGHTENED HERE -- the other half, measured in the same run. Real isolation means
+// dropping same-origin, and then an app loses FOUR things it uses today:
+//
+//   document.cookie      the session cookie, readable from inside the frame ("sid=abc") today; a
+//                        SecurityError after, so every authed same-origin read an app makes is gone
+//   localStorage         SecurityError: the page contract's storage-backed read (rule 8) is how an app
+//                        comes back instantly, and how the board keeps the row it was reading
+//   its own data fetch   ONE fetch to `__event` under the app's own address is the whole wire an app talks
+//                        over. 200 today; an opaque origin makes it a CORS request with `Origin: null`, and
+//                        loomd serves no Access-Control-Allow-Origin, so it is a TypeError
+//   this panel's reads    frameIsHome below reads `contentWindow.location.pathname`, which is a
+//                        SecurityError across an opaque frame -- and the tab that is the way home is built
+//                        on that read
+//
+// Putting those over postMessage is not a flag: it is a handshake per capability AND CORS headers on every
+// app route -- the app platform rewritten. So the frame is FIRST-PARTY CONTENT and says so: there is no
+// isolation here, by design. What keeps model-authored markup out of this page's renderer is that an app is
+// a separate DOCUMENT (web_test.ts fails the build if this page ever builds markup from model output), and
+// that is load-bearing either way. Real isolation has ONE step left, tracked in shared/web_page_html.ts
+// beside #appframes: serve an app from its OWN ORIGIN.
+//
+// The price, stated rather than hidden: an app frame can reach this page's DOM and this page's socket, and
+// a popup or a top-level navigation from inside an app is no longer blocked BY THE BROWSER. Nothing here
+// relies on either being blocked (no app page in this tree calls window.open), and the test that pinned
+// the attribute's shape now pins its ABSENCE -- tests/web_test.ts.
 function makeFrame(key, name, version, etag) {
   var el = document.createElement("iframe");
   el.title = "app";
-  // ALLOW-DOWNLOADS IS THE FOURTH CAPABILITY, and it was MEASURED to be missing rather than assumed:
-  // a sandboxed frame without it cannot save a file at all — measured 2026-10-28 in headless Chrome
-  // (Chrome for Testing, the repo's own rig) with a real `<a download>` press: no `Browser.downloadWillBegin`
-  // for a same-origin OR a cross-origin `content-disposition: attachment` URL under this sandbox, and one
-  // for each once `allow-downloads` was added. The app that needs it is the file viewer, whose whole
-  // Download row was a control that could not act (card t20261028-002834-882a). It grants nothing an app
-  // could not already do with its own bytes: a download SAVES what the page was given. Still absent, and
-  // still deliberately: top-level navigation, popups and modals are NOT granted (the names are left out of
-  // this comment on purpose — two tests assert the tokens' absence by scanning this source, and prose is
-  // how one of them was once made to pass for the wrong reason).
-  el.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-downloads");
   el.setAttribute("data-app", name);
   el.setAttribute("data-session", HERE);
   el.hidden = true;
@@ -499,8 +523,9 @@ function makeFrame(key, name, version, etag) {
 
 // THE ONE PLACE A FRAME IS POINTED AT ITS APP -- and since this pool, the only times it ever is: the
 // frame's first open, a frame that WALKED OFF being brought home, and a version move.
-// **EVERY ASSIGNMENT LOADS, EVEN OF THE IDENTICAL STRING** (headless Chrome, 2026-10-09, against this
-// very sandbox), which is why a switch reaches for this never: handing an element the URL it already
+// **EVERY ASSIGNMENT LOADS, EVEN OF THE IDENTICAL STRING** (headless Chrome, 2026-10-09, against the frame
+// every app was served in then -- one with the sandbox attribute makeFrame no longer sets), which is why a
+// switch reaches for this never: handing an element the URL it already
 // holds would reload it and drop the app's document -- exactly the flash this pool exists to end.
 function pointFrame(rec, query) {
   platform.assetUrl(rec.home + (query || "")).then(function (u) {
@@ -567,7 +592,7 @@ function lruTrim() {
 
 // IS THE FRAME STILL WHERE THE PANEL PUT IT? The one thing this page can know about a document it cannot
 // hear from, and the question the selected tab now turns on: an app can navigate ITSELF -- a form submit
-// (the sandbox allows forms), a location write in the app's own code, a second page of a multi-page app --
+// (nothing stops a submit), a location write in the app's own code, a second page of a multi-page app --
 // and a panel showing a frame that is no longer the app had no way back (board card t20261009-191431-65a0;
 // 6176 closed only OUR side, the href).
 //
@@ -635,8 +660,9 @@ function frameIsHome(rec) {
  * never runs, and what a person sees is a panel that looks broken rather than a browser that cannot carry
  * one. `assetUrl` refuses instead of producing that, and this is where the refusal is said.
  *
- * `srcdoc` and not a second request: the words are ours, there are no bytes to fetch, and the frame is a
- * sandboxed document either way.
+ * `srcdoc` and not a second request: the words are ours and there are no bytes to fetch. It is a document
+ * of THIS page's origin, no more and no less -- an app frame's standing, which carries no sandbox either
+ * (makeFrame above).
  */
 function showFrameRefusal(e, rec) {
   var why = String((e && e.message) || e || "this app cannot be shown here");
@@ -959,16 +985,15 @@ addEventListener("message", (e) => {
     renewForFrame(e.source, d.id);
     return;
   }
-  // **A FRAME ASKED FOR A URL TO BE OPENED** (2026-11-02). A URL in a rendered document is the one link an
-  // app cannot open for itself: the frame's sandbox withholds POPUPS, so `window.open` in there returns null
-  // (measured 2026-09-24), while a press on the anchor's own `href` would take the frame away instead. A TAB
-  // is this page's act -- it is top-level, so it may open one -- and the app keeps its document, its scroll
-  // and its place. The file viewer's markdown links are the first caller.
+  // **A FRAME ASKED FOR A URL TO BE OPENED** (2026-11-02). A press on an `href` inside a frame takes the
+  // FRAME away instead of opening anything -- measured 2026-10-09, relative and absolute alike -- so a
+  // rendered link can never be the way out of an app. A TAB is this page's act, it is top-level, and the
+  // app keeps its document, its scroll and its place. The file viewer's markdown links are the first caller.
   //
-  // (THE GRANTED NAMES ARE NOT SPELLED IN THIS COMMENT: two tests assert the withheld one's ABSENCE by
-  // scanning this source, and prose is how one of them was once made to pass for the wrong reason -- see
-  // makeFrame below, where the sandbox attribute is the one place it is written.)
-  //
+  // IT USED TO BE THE ONLY WAY OUT: the frame's sandbox withheld popups, so `window.open` inside an app
+  // returned null (measured 2026-09-24). That attribute is gone as of 2026-11-06 (makeFrame), so an app
+  // CAN open its own tab now -- and this message stays what it always was: the path that does not cost the
+  // app its document, which a browser tab always does.
   // VALIDATED LIKE EVERY OTHER MESSAGE, ON BOTH HALVES (source and origin, above), AND ITS URL IS CHECKED
   // TOO: a message that could make this page open any string would turn the panel into a gadget for
   // whatever an app's document happens to render. http(s) and mailto are what a markdown link may be and
@@ -3521,7 +3546,7 @@ function switchTo(id, push) {
     try {
       history.pushState({ loomSession: id }, "", moving);
     } catch {
-      // A browser that refuses the push (a sandboxed frame) still gets the switch: what it loses is the
+      // A browser that refuses the push (a document of an opaque origin) still gets the switch: what it loses
       // address, and a half-move -- new transcript, old address -- is worse than a page that only looks moved.
       location.href = moving;
       return;

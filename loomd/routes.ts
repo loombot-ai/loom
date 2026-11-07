@@ -404,6 +404,20 @@ export interface RelayBox {
   /** Whether the link is dialing right now. This is what the panel's account line states. */
   isOn(): boolean;
   /**
+   * THE TUNNEL'S OWN STATE, AND SINCE WHEN (2026-11-06) - what lets the account line say "remote access is
+   * reconnecting since 12:04" instead of a hollow dot with no explanation.
+   *
+   * IT IS A SECOND QUESTION AND NOT A REPLACEMENT FOR `isOn`: "is the link dialing" is the yes/no the panel has
+   * always drawn, and this says WHICH of the ways it is answering that - a link that is trying and a link that
+   * has given up both drew as "off" before, which is exactly the difference a person restarting loomd needed.
+   *
+   * OPTIONAL, like `state`: a server with no relay has nothing to say, and `null` is its answer.
+   */
+  readonly link?: () => {
+    readonly state: "connected" | "reconnecting" | "off";
+    readonly since: number;
+  } | null;
+  /**
    * Dial, if this machine may. IDEMPOTENT: a link that is already up is left alone, so a second sign-in
    * cannot stack a second dialer. Whether a machine MAY dial is not decided here - `startRelay` owns that
    * (`relay.ts`: no usable lease means no dial at all).
@@ -444,6 +458,7 @@ const NO_RELAY: RelayBox = {
   start: () => Promise.resolve(),
   stop: () => {},
   state: () => false,
+  link: () => null,
   tunnelMark: "",
 };
 
@@ -842,10 +857,15 @@ export function serveRegistry(
     // machine bound yesterday does not have to be bound again today to say who it belongs to.
     const bound = account === null ? null : account.account ??
       await accountOnLease({ scope: opts.scope, origin: accountsAt });
+    const link = relay.link?.() ?? null;
     return {
       signedIn: account !== null,
       ...(bound === null ? {} : { account: bound }),
       relayOn: relay.isOn(),
+      // AND THE TUNNEL'S OWN STATE, when this server has a link at all: read at the moment the document is
+      // built, so a page loaded while the link is reconnecting says so - with the instant it began trying, which
+      // is the half that tells "it is working on it" from "it has been stuck for an hour".
+      ...(link === null ? {} : { relayLink: link }),
       // WHICH MACHINE THIS IS, KNOWN HERE AND NOWHERE ELSE: this server IS the machine, so the sentence it
       // writes can name it without asking anybody - no request, and nothing to keep in step. The line reads
       // `bound to <account> on <hostname>`, and the page a browser gets from HERE is the one that can say

@@ -218,49 +218,49 @@ export const PAGE = documentShell({
      coming later, and this one must sit over the transcript (the phone drawer comes later still). -->
 <div id="app" aria-label="app panel">
   <div id="appgrip"></div>
-  <!-- SANDBOX, set by the page script on EVERY frame it builds (conversation.js makeFrame -- there is
-      more than one frame now, see #appframes below), and allow-same-origin is in it because it was
-      MEASURED to be necessary, not for convenience.
-       Without it the frame gets an OPAQUE origin, location.origin reads "null", and an app building its own
-       socket URL from it throws before sending anything: headless Chrome, 2026-09-23, the app document and
-       its app.js both loaded and the /ws handshake never arrived at the server at all. An app would also
-       lose localStorage and same-origin fetch, so the strong sandbox does not make apps weaker, it makes
-       them INERT, and mysteriously so. IT STAYS, and dropping it was NOT re-measured: the failure above is
-       what an app written against the old example still does, and that is a real app rather than a
-       hypothetical one.
+  <!-- SANDBOX: THERE IS NONE, AND THAT IS SAID HERE RATHER THAN LEFT AS A GAP (2026-11-06). Until this
+      date the page script (client/conversation.js makeFrame) built every app frame with
+      sandbox="allow-scripts allow-forms allow-same-origin allow-downloads", and Chrome said what that
+      adds up to on the owner's console at EVERY app open: an iframe with both allow-scripts and
+      allow-same-origin can escape its sandboxing.
 
-       WHAT IS GUARANTEED NOW -- this is what the page token bought. The page no longer NEEDS same-origin:
-       an app socket is admitted by a token SCOPED TO ITS OWN REGISTRATION, minted with it (registered.ts),
-       spliced by loomd into the index.html it serves (routes.ts, appPageSnippet) and presented by the page
-       as ?cred= -- and the session cookie, which only ever worked while the page was SAME-ORIGIN, is not
-       an admission for an app's socket at all any more. The panel no longer reads or listens to anything
-       in the app's document either: the app page posts a dismiss message instead (client/conversation.js). So a
-       page served from ANOTHER ORIGIN is a configuration change rather than a rewrite of every app.
+      MEASURED, headless Chrome, the repo's own driver, from inside a frame carrying exactly that
+      attribute: parent.document.body.textContent returned the panel's own text, and
+      frameElement.removeAttribute("sandbox") succeeded -- on the frame's next load the document carried
+      NO sandbox and behaved identically. So the token list bought four accident-guards (a top-level
+      navigation, a popup, a modal, a plugin) and no protection against an app that meant it.
 
-       WHAT REMAINS, stated rather than implied. Retained: no top-level navigation (an app cannot move this
-       page), no popups, no plugins, no modals -- and ONE capability ADDED on 2026-10-28: ALLOW-DOWNLOADS,
-       without which a sandboxed frame cannot save a file at all. MEASURED in headless Chrome: a real press
-       on an anchor carrying a download attribute fired no download event under this sandbox, for a
-       same-origin and for a cross-origin attachment URL, and one for each once the token was added (card
-       t20261028-002834-882a, the viewer's Download row). It saves bytes the page was already given; it
-       navigates nothing and downloads nothing by itself.
+      WHY NOT THE REAL ONE. Isolation means dropping same-origin, and the same run shows what an app loses
+      -- four things it uses today:
 
-       STILL GIVEN UP: with allow-same-origin the frame can reach
-       parent.document, so an app COULD read the transcript or call the page's send() -- the token is a
-       credential for the app's own socket and says nothing about this document. That is acceptable only
-       because an app is FIRST PARTY -- its bytes were handed to loomd by an MCP server this session's own
-       agent started -- and the load-bearing protection is unaffected either way: the app's markup never
-       enters this document, so it can never reach the transcript renderer, which is what web_test.ts
-       guards. SERVING AN APP FROM ANOTHER ORIGIN is the remaining step, and it is what closes this:
-       tracked, not done here. -->
+        document.cookie      "sid=abc" readable inside the frame today; a SecurityError without it
+        localStorage         the page contract's storage-backed read (rule 8); a SecurityError without it
+        its own data fetch   200 today for the one fetch to __event under the app's address; an opaque
+                             origin makes it a CORS request with Origin: null, and loomd serves no
+                             Access-Control-Allow-Origin, so it is a TypeError
+        this panel's reads    frameIsHome in conversation.js reads contentWindow.location.pathname; a
+                             SecurityError across an opaque frame, and the tab that is the way home is
+                             built on it
+
+      Replacing those four is a postMessage handshake per capability plus CORS on every app route -- the app
+      platform rewritten, not a flag flipped. So an app frame is FIRST-PARTY CONTENT: its bytes were handed
+      to loomd by an MCP server this session's own agent started, and there is no isolation between it and
+      this page, by design. What IS load-bearing, and is unaffected: an app is a separate DOCUMENT, so
+      model-authored markup never enters this one and can never reach the transcript renderer (web_test.ts
+      fails the build if this page ever builds markup from model output).
+
+      THE ONE REMAINING STEP, tracked and not done here: serve an app from ITS OWN ORIGIN -- same-origin
+      behaviour inside it, the minted page token as its only capability, and this session's cookie no
+      longer something it can carry. The page token was the first half of that (registered.ts, routes.ts
+      appPageSnippet, presented by the page as ?cred=), which is why the step is a configuration change
+      rather than a rewrite of every app. -->
   <!-- ONE FRAME PER OPEN APP, CREATED ON FIRST OPEN AND KEPT (card t20261025-165029-f0bb): this is the
-       CONTAINER they live in, and the page script (client/conversation.js openApp) builds one sandboxed
-       iframe per app inside it -- six at most, the least-recently-SHOWN evicted, and an eviction a real
-       unload. A switch swaps which frame is displayed and never re-points one, so a switch is neither a
-       reload nor a refetch: each frame keeps its own document, its own storage-backed read (the page
-       contract, rule 8) and its own version stamp, and a hidden frame is still told loom/app-changed,
-       which is what makes coming back instant and current at once. The sandbox each frame carries is the
-       one the comment above; what is load-bearing there is load-bearing per frame. -->
+       CONTAINER they live in, and the page script (client/conversation.js openApp) builds one iframe per
+       app inside it -- six at most, the least-recently-SHOWN evicted, and an eviction a real unload. A
+       switch swaps which frame is displayed and never re-points one, so a switch is neither a reload nor a
+       refetch: each frame keeps its own document, its own storage-backed read (the page contract, rule 8)
+       and its own version stamp, and a hidden frame is still told loom/app-changed, which is what makes
+       coming back instant and current at once. -->
   <div id="appframes"></div>
 </div>
 <div id="scrim"></div>
@@ -284,8 +284,7 @@ export const PAGE = documentShell({
      unused accumulates bugs"). It went because it cannot work at the EDGE: an app's socket is bridged
      through the page that frames it, and a tab has no such page, so there the app would render and never
      connect. A control that works on this machine and cannot work at the edge is worse than no control.
-     It was the menu's way OUT of the frame — the sandbox has no allow-popups, so window.open() from
-     inside returns null (measured 2026-09-24) — and the one that is left is a cmd-click on a tab row
+     It was the menu's way OUT of the frame, and the one that is left is a cmd-click on a tab row
      (tabEl leaves a modified click to the browser on purpose), so nothing in the menu replaces it: a URL
      is not a file in this workspace, this panel opens the apps registered on it, and what a URL is gets
      said by the app that draws one. -->

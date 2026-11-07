@@ -22,6 +22,7 @@ import {
   accountLine,
   accountPageHref,
   type AccountView,
+  hhmm,
   shortHost,
   SIGNED_OUT,
 } from "../shared/account_line.ts";
@@ -125,6 +126,64 @@ Deno.test("account row: ONE line that cannot wrap, at the width a phone has", ()
   // [hidden], which a display rule would outrank - `tests/web_test.ts` holds it), and this row IS a display.
   const html = accountLine({ signedIn: true, machine: HOST, relayOn: true, accountOrigin: "" });
   assert(!html.includes('class="provnote'), "the row joined the notes family: " + html);
+});
+
+Deno.test("account row: a link that is RECONNECTING says so, with the instant it began", () => {
+  // THE SENTENCE THAT WAS MISSING (2026-11-06). "remote access is off" was drawn for a link waiting out a
+  // backoff and for a machine with no lease alike, and the person looking at a hollow dot restarted loomd by
+  // hand. Three words and an instant is the whole fix: the row keeps its one-line shape (the words live in the
+  // dot's own accessible name and title, where "remote access is on" has always lived), and a hollow BUSY dot is
+  // the visible half - the panel's own idiom for a thing that is not up yet and is trying (`.dot.opening`).
+  const at = new Date(2026, 10, 6, 12, 4, 0).getTime();
+  const html = accountBlock({
+    signedIn: true,
+    account: ACCOUNT,
+    machine: HOST,
+    relayOn: true,
+    relayLink: { state: "reconnecting", since: at },
+  });
+  const said = "remote access is reconnecting since " + hhmm(at);
+  assert(hhmm(at) === "12:04", "the instant is printed as a clock time, not a number: " + hhmm(at));
+  assertStringIncludes(html, 'class="dot opening"');
+  assertStringIncludes(html, 'aria-label="' + said + '"');
+  assertStringIncludes(
+    html,
+    'title="bound to loom: ' + ACCOUNT + " on " + HOST + " \u00b7 " + said + '"',
+  );
+  // AND THE ROW IS STILL ONE LINE: the sentence is not in the text, so nothing can wrap it.
+  assert(
+    !html.includes(">" + said + "<"),
+    "the state became a visible sentence and will wrap the row",
+  );
+});
+
+Deno.test("account row: the three tunnel states, and a signed-out machine is off whatever the box says", () => {
+  const at = Date.now() - 5000;
+  const of = (relayLink: AccountView["relayLink"], signedIn = true): string =>
+    accountLine({ signedIn, machine: HOST, relayOn: true, relayLink, accountOrigin: "" });
+  assertStringIncludes(
+    of({ state: "connected", since: at }),
+    'class="dot idle" role="img" aria-label="remote access is on"',
+  );
+  assertStringIncludes(of({ state: "reconnecting", since: at }), 'class="dot opening"');
+  assertStringIncludes(
+    of({ state: "off", since: at }),
+    'class="dot closed" role="img" aria-label="remote access is off"',
+  );
+  // NO VIEW AT ALL IS EVERY CALLER THAT PREDATES THIS FIELD, and it must read exactly as it did.
+  assertStringIncludes(
+    of(undefined),
+    'class="dot idle" role="img" aria-label="remote access is on"',
+  );
+  // AND A SIGNED-OUT MACHINE HAS NO LINK AT ALL: the block is where "signed out" is applied, and it wins over a
+  // box that thinks it is connected (the link outlives a sign-out for a moment, which is the whole reason).
+  const out = accountBlock({
+    signedIn: false,
+    machine: HOST,
+    relayOn: true,
+    relayLink: { state: "connected", since: at },
+  });
+  assertStringIncludes(out, 'class="dot closed" role="img" aria-label="remote access is off"');
 });
 
 Deno.test("account row: a value that is not an account cannot put markup on the page", () => {

@@ -1,0 +1,101 @@
+{
+  "steps": [
+    {
+      "step": "1. up",
+      "path": "/a/demo",
+      "active": "TEXTAREA",
+      "activeIsFill": false,
+      "activeHidden": null,
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 0,
+      "appOn": null,
+      "drawer": "closed",
+      "warned": []
+    },
+    {
+      "step": "2. pressed the strip",
+      "path": "/a/demo",
+      "active": "TEXTAREA",
+      "activeIsFill": false,
+      "activeHidden": null,
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 0,
+      "appOn": null,
+      "drawer": "closed",
+      "warned": []
+    },
+    {
+      "step": "3. pressed again, no instrument",
+      "path": "/a/demo2",
+      "active": "TEXTAREA",
+      "activeIsFill": false,
+      "activeHidden": null,
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 0,
+      "appOn": "off",
+      "drawer": "closed",
+      "warned": []
+    },
+    {
+      "step": "5. phone: pressed the strip in the drawer",
+      "path": "/a/demo",
+      "active": "TEXTAREA",
+      "activeIsFill": false,
+      "activeHidden": null,
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 0,
+      "appOn": null,
+      "drawer": "closed",
+      "warned": []
+    },
+    {
+      "step": "6. an app opened from the panel",
+      "path": "/a/demo",
+      "active": "TEXTAREA",
+      "activeIsFill": false,
+      "activeHidden": null,
+      "fill": {
+        "ariaHidden": "true",
+        "tabindex": "-1",
+        "cls": "fill",
+        "href": "/a/demo2"
+      },
+      "linkCls": "ws",
+      "focusableInHidden": [],
+      "frames": 1,
+      "appOn": "on",
+      "drawer": "closed",
+      "warned": []
+    }
+  ],
+  "said": [],
+  "verdict": "green"
+}

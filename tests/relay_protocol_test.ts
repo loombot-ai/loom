@@ -25,6 +25,8 @@
 import { assert, assertEquals, assertNotEquals, assertThrows } from "@std/assert";
 import {
   type Aead,
+  ALIVE_MS,
+  ALIVE_TIMEOUT_MS,
   BACKOFF_BASE_MS,
   BACKOFF_MAX_MS,
   BACKOFF_STABLE_MS,
@@ -918,6 +920,73 @@ Deno.test("heartbeat: silence is only death after three heartbeats, and a ping e
   link.disconnected();
   assertEquals(link.keepalive(), null);
   assertEquals(link.state, "waiting");
+});
+
+Deno.test("liveness: the socket's own clock, which runs with nobody attached and is not the beat", () => {
+  // THE NUMBER THE OWNER'S OUTAGE TURNED ON (2026-11-06). `keepalive()` asks a question only a page's presence
+  // needs; a machine with nobody looking had NO clock at all, so a socket whose peer had been replaced was never
+  // noticed. This is that clock, and the two rules it must not break: it may only speak while live, and any
+  // inbound frame - a session's traffic, a pong, an ack - restarts it.
+  const clock = clockFrom();
+  const link = new Reconnect({ now: clock.now });
+  assertEquals(link.liveness(), null, "an idle link has no socket to ask about");
+  link.dial();
+  assertEquals(link.liveness(), null, "a dial is not a socket yet");
+  link.connected();
+  assertEquals(link.liveness(), null, "a socket that has just opened is not owed a probe");
+
+  clock.tick(ALIVE_MS - 1);
+  assertEquals(link.liveness(), null);
+  clock.tick(1);
+  assertEquals(link.liveness(), "probe", "nothing has come in for one interval, so ask");
+  link.probed();
+
+  // ASKED AGAIN, ONCE PER INTERVAL, AND NOT TWICE: the probe has its own stamp, so a tick that is told to probe
+  // and does not send one (a socket closing under it) is told again rather than silently losing its clock.
+  clock.tick(ALIVE_MS - 1);
+  assertEquals(link.liveness(), null);
+  clock.tick(1);
+  assertEquals(link.liveness(), "probe");
+
+  // THE ANSWER ARRIVES: a liveness ack - or a session's frame, or a pong - is traffic, and traffic is the proof.
+  clock.tick(ALIVE_MS);
+  link.received();
+  clock.tick(ALIVE_MS - 1);
+  assertEquals(link.liveness(), null, "an answered socket is not asked again");
+  clock.tick(1);
+  assertEquals(link.liveness(), "probe");
+
+  // AND THREE INTERVALS OF SILENCE IS A CORPSE - under a minute, which is what makes a deploy survivable.
+  clock.tick(ALIVE_TIMEOUT_MS - 1);
+  assertEquals(link.liveness(), "silent", "the bound is inclusive and nothing arrived inside it");
+  assert(
+    ALIVE_TIMEOUT_MS < 60_000,
+    "a tunnel that needs a minute to notice is a tunnel a person restarts",
+  );
+
+  // NOT LIVE, NO ADVICE: the answer to a waiting link is to dial, not to ask.
+  link.disconnected();
+  assertEquals(link.liveness(), null);
+  assertEquals(link.state, "waiting");
+});
+
+Deno.test("liveness: the state's own instant, so a panel can say since when", () => {
+  const clock = clockFrom();
+  const link = new Reconnect({ now: clock.now });
+  assertEquals(link.since, 0);
+  link.dial();
+  const dialledAt = link.since;
+  clock.tick(500);
+  link.connected();
+  assert(link.since > dialledAt, "connected is a new state and carries its own instant");
+  const liveAt = link.since;
+  clock.tick(1000);
+  const { delayMs } = link.disconnected();
+  assert(link.since >= liveAt + 1000, "waiting is a new state: the panel says since when it began");
+  assert(delayMs > 0);
+  clock.tick(250);
+  link.stop();
+  assert(link.since >= liveAt + 1250, "a stopped link records when a person stopped it");
 });
 
 Deno.test("peer tag: a message is tagged for a browser and untagged back, byte for byte", () => {

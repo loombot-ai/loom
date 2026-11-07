@@ -1049,27 +1049,30 @@ Deno.test("the shell is a grid: the document cannot scroll, and the transcript i
  * no browser in this suite, which is stated rather than implied: these assertions prove the rules EXIST, not
  * that they lay out correctly. The behaviour that can be driven is tested in web_app_test.ts.
  */
-Deno.test("web: the app panel is a sandboxed frame that splits the session, and folds on a phone", () => {
-  // THE SANDBOX. allow-same-origin is present, and this assertion previously demanded its ABSENCE on the
-  // reasoning that an opaque origin is strictly safer. That was measured and it is wrong in practice: with an
-  // opaque origin location.origin reads "null", so an app constructing its own socket URL throws before it
-  // connects — the app document loaded and the /ws handshake never reached the server (headless Chrome,
-  // 2026-09-23). The strong sandbox does not weaken an app, it silently makes it INERT.
+Deno.test("web: the app panel is an UNSANDBOXED same-origin frame that splits the session, and folds on a phone", () => {
+  // NO SANDBOX ATTRIBUTE, AND THIS IS THE ASSERTION THAT KEEPS IT THAT WAY. The frame carried
+  // "allow-scripts allow-forms allow-same-origin allow-downloads" until 2026-11-06, and Chrome warned in
+  // the owner's console at every app open: with both allow-scripts and allow-same-origin, the frame can
+  // escape its sandboxing. MEASURED in headless Chrome from inside that frame: `parent.document` read the
+  // panel's own text, and `frameElement.removeAttribute("sandbox")` succeeded -- the next load of the same
+  // frame carried no sandbox and behaved identically. That attribute was a promise the browser had already
+  // measured as empty, so it is gone; and it cannot be replaced by the honest one, because dropping
+  // same-origin costs an app its cookies, its storage, its own data fetch and this panel's frameIsHome
+  // read -- all four measured, and shared/web_page_html.ts says why.
   //
-  // So the boundary is stated for what it is: sandboxed WITHOUT allow-top-navigation, so an app cannot
-  // navigate this page, open popups or run plugins; and the protection that does the real work is that the
-  // app is a separate DOCUMENT, so model-authored markup never reaches this page's renderer at all.
-  // THE ATTRIBUTE IS SET BY THE SCRIPT since the frame pool (card t20261025-165029-f0bb): the markup
-  // carries the container, and EVERY frame makeFrame builds carries this sandbox -- so the pin moved to
-  // the page's own SOURCE, and the negative half runs against the source and the served page both.
-  assertStringIncludes(
-    SESSION_SRC,
-    '"sandbox", "allow-scripts allow-forms allow-same-origin allow-downloads"',
-    "every frame the panel builds is sandboxed, and says which capabilities it grants",
+  // THE PIN IS THEREFORE THE ABSENCE. Comments are stripped first, because makeFrame's own comment names
+  // the attribute it dropped and a rule that a WORD may not appear in a comment is a rule that gets deleted
+  // rather than obeyed (which is exactly how one of these used to pass for the wrong reason).
+  const scriptOnly = SESSION_SRC.replace(/^[ \t]*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert(
+    !/setAttribute\(\s*["']sandbox["']/.test(scriptOnly),
+    "no frame the panel builds carries a sandbox attribute: an app frame is first-party content, and a " +
+      "sandbox with both allow-scripts and allow-same-origin is the one Chrome calls escapable on every open",
   );
   assert(
-    !/allow-top-navigation/.test(SESSION_SRC) && !/allow-top-navigation/.test(PAGE),
-    "but never allow-top-navigation: an app must not be able to move the page out from under you",
+    !/allow-same-origin/.test(scriptOnly),
+    "and no sandbox TOKEN LIST survives in the page's code -- re-adding this one token is how the " +
+      "warning, and a false promise, would come back",
   );
   // AND IT DOES NOT REACH INTO THE APP'S DOCUMENT. The app menu's dismiss used to be a capture-phase
   // pointerdown listener attached through `appFrame.contentDocument`, which compiles only while the frame
@@ -1077,11 +1080,9 @@ Deno.test("web: the app panel is a sandboxed frame that splits the session, and 
   // over. The app's page posts `{type:"loom/panel-dismiss"}` instead, and this is the assertion that no
   // second path grew back: the behaviour (menu shuts, click still lands, source and origin validated) is
   // driven in `web_app_test.ts`.
-  // COMMENTS STRIPPED FIRST, because the page's own comment says what it used to do — and a rule that a
-  // WORD may not appear in a comment is a rule that gets deleted rather than obeyed.
-  const pageCode = PAGE.replace(/^[ \t]*\/\/.*$/gm, "").replace(/<!--[\s\S]*?-->/g, "");
+  const pageHtml = PAGE.replace(/^[ \t]*\/\/.*$/gm, "").replace(/<!--[\s\S]*?-->/g, "");
   assert(
-    !/contentDocument/.test(pageCode),
+    !/contentDocument/.test(pageHtml),
     "the panel must not read or listen to the app\u2019s document",
   );
   assertStringIncludes(SESSION_JS, "\u0022loom/panel-dismiss\u0022");

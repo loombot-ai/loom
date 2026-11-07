@@ -1345,12 +1345,14 @@ const PDF_CUR = {
  *
  *   1. the PDF element is an <iframe> — the only element that renders in the panel in ANY browser
  *   2. FRAMED, the page says a PDF may not render and shows its own URL (no `?v=` on it) as TEXT and not
- *      a link: the same sandbox grants no allow-popups, so a link asking for a new tab is blocked —
- *      measured with a real trusted click, which opened nothing and logged the refusal
+ *      a link: a press on an `href` in a frame navigates the FRAME, so a link to open in a tab is a dead
+ *      control there
  *   3. IN A TAB the caveat stays off, because there the PDF renders
- *   4. THE PREMISE, read off loomd's own page: the app frame is sandboxed and grants no popups. Relax
- *      that (a per-app capability, a weaker default) and this fails — which is the moment to revisit the
- *      caveat rather than leave the page apologising for something that got fixed.
+ *   4. THE PREMISE, read off loomd's own page: the app frame carries no sandbox (2026-11-06), so the page
+ *      cannot lean on the browser to refuse a plugin — the <iframe> is the page's own choice, and the
+ *      caveat is a statement about what a frame renders rather than about what a sandbox blocks. Change
+ *      the element and this fails, which is the moment to re-measure rather than leave the page
+ *      apologising for something that got fixed.
  */
 Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when it cannot render one", async () => {
   await withRig(
@@ -1376,8 +1378,8 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
       );
       assert(
         !/<a[\s>]/.test(page) && !/target\s*=/.test(page),
-        "NOT A LINK anywhere: the app frame's sandbox grants no allow-popups, so a link asking for a new " +
-          "tab is blocked inside it and the control would be dead — a URL to copy is the honest one",
+        "NOT A LINK anywhere: a press on an href inside a frame takes the FRAME away, so the control would " +
+          "be a one-way trip — a URL to copy is the honest one",
       );
 
       // ── 2. the caveat, IN THE PANEL: the script is run, not grepped ──
@@ -1464,16 +1466,22 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
       );
 
       // ── 4. the premise, from loomd's own page ──
-      // THE SANDBOX IS SET PER FRAME by the page script now (the frame pool, card
-      // t20261025-165029-f0bb), so the pin is on the page's SOURCE rather than on the served markup.
-      assertStringIncludes(
-        SESSION_SRC,
-        '"sandbox", "allow-scripts allow-forms allow-same-origin allow-downloads"',
-        "the app frame is sandboxed, which is WHY a plugin cannot load in it",
-      );
+      // THE FRAME CARRIES NO SANDBOX SINCE 2026-11-06 (client/conversation.js makeFrame; the reason, and the
+      // four measurements behind it, are in shared/web_page_html.ts). This claim was written while the
+      // frame was sandboxed, and the sandbox WAS why a plugin could not load in it — so the premise moves
+      // with the code rather than being dropped: a PDF is still given an <iframe> and the page still says a
+      // PDF may not render, and what is pinned here is that nothing re-added an attribute Chrome calls
+      // escapable.
       assert(
-        !/allow-popups/.test(SESSION_SRC) && !/sandbox="[^"]*allow-popups/.test(PAGE),
-        "and grants no allow-popups, which is why the caveat is text and not a link",
+        !/setAttribute\(\s*"sandbox"/.test(SESSION_SRC),
+        "the app frame is NOT sandboxed, so nothing here may claim the browser is what blocks a plugin",
+      );
+      // AND NOT IN THE SERVED MARKUP EITHER: the frame's shape is the script's now (the frame pool), so this
+      // pins the other half — comments stripped, because the page's own comment records the attribute it
+      // dropped, and a rule that a WORD may not appear in a comment gets deleted rather than obeyed.
+      assert(
+        !/sandbox=/.test(PAGE.replace(/<!--[\s\S]*?-->/g, "")),
+        "and the document loomd serves carries no sandbox attribute of its own",
       );
     },
   );

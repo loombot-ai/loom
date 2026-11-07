@@ -1,0 +1,91 @@
+{
+  "origin": "http://127.0.0.1:50255",
+  "viewports": {
+    "390x844": {
+      "mounted": 1,
+      "frameSandboxAttribute": null,
+      "frameShown": true,
+      "appCells": {
+        "pressed": 0,
+        "read": "read",
+        "origin": "http://127.0.0.1:50255",
+        "cookie": "sid=abc",
+        "storage": "v"
+      },
+      "pressed": 1,
+      "drawnCount": "1",
+      "consoleEntries": 1,
+      "securityEntriesOnTheShippedPage": [],
+      "warningAnywhere": [
+        "E:control security/warning"
+      ],
+      "warningInControlPhase": 1,
+      "noSameOrigin": {
+        "cells": {
+          "pressed": 0,
+          "read": "THROWS TypeError",
+          "origin": "http://127.0.0.1:50255",
+          "cookie": "THROWS SecurityError",
+          "storage": "THROWS SecurityError"
+        },
+        "panelReads": {
+          "doc": "THROWS SecurityError",
+          "origin": "THROWS SecurityError"
+        }
+      },
+      "screenshot": "test/browser-test/evidence-frame-sandbox/after/panel-390x844.png",
+      "log": [
+        {
+          "phase": "E:control",
+          "kind": "Log.entryAdded",
+          "source": "security",
+          "level": "warning",
+          "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+        }
+      ]
+    },
+    "1280x800": {
+      "mounted": 1,
+      "frameSandboxAttribute": null,
+      "frameShown": true,
+      "appCells": {
+        "pressed": 0,
+        "read": "read",
+        "origin": "http://127.0.0.1:50255",
+        "cookie": "sid=abc",
+        "storage": "v"
+      },
+      "pressed": 1,
+      "drawnCount": "1",
+      "consoleEntries": 1,
+      "securityEntriesOnTheShippedPage": [],
+      "warningAnywhere": [
+        "E:control security/warning"
+      ],
+      "warningInControlPhase": 1,
+      "noSameOrigin": {
+        "cells": {
+          "pressed": 0,
+          "read": "THROWS TypeError",
+          "origin": "http://127.0.0.1:50255",
+          "cookie": "THROWS SecurityError",
+          "storage": "THROWS SecurityError"
+        },
+        "panelReads": {
+          "doc": "THROWS SecurityError",
+          "origin": "THROWS SecurityError"
+        }
+      },
+      "screenshot": "test/browser-test/evidence-frame-sandbox/after/panel-1280x800.png",
+      "log": [
+        {
+          "phase": "E:control",
+          "kind": "Log.entryAdded",
+          "source": "security",
+          "level": "warning",
+          "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+        }
+      ]
+    }
+  }
+}

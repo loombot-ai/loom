@@ -21,6 +21,8 @@ import { DialOut, SESSION_CACHE_BOUND } from "../relay/dial_out.ts";
 import {
   decodeFrame,
   DEVICE_REPLACED_CLOSE,
+  LINK_ALIVE,
+  LINK_ALIVE_ACK,
   LINK_PING,
   LINK_PONG,
   RELAY_SUBPROTOCOL,
@@ -37,6 +39,14 @@ import {
   RecordingAead,
   transcriptKey,
 } from "./fixtures/relay_fakes.ts";
+
+/**
+ * THE LIVENESS CLOCK, IN THE RIG'S OWN NUMBERS RATHER THAN THE WIRE'S. The rig's second is a tick and its
+ * heartbeat is 1000 ms; these are the same ratio as `ALIVE_MS`/`ALIVE_TIMEOUT_MS` (three probes) so a test can
+ * reach the conclusion in eight ticks instead of 45 seconds of a suite's patience.
+ */
+const ALIVE = 2000;
+const ALIVE_TIMEOUT = 6000;
 
 /** The address carries two secrets on purpose: a real one may carry a query a relay put there. */
 const URL = "wss://relay.invalid/device?device=SECRET-DEVICE-ID&key=SECRET-KEY-VALUE";
@@ -110,6 +120,8 @@ function rig(random: (n: number) => Uint8Array = countingBytes()): Rig {
     stableMs: 2000,
     heartbeatMs: 1000,
     idleTimeoutMs: 3000,
+    aliveMs: ALIVE,
+    aliveTimeoutMs: ALIVE_TIMEOUT,
   });
   return {
     client,
@@ -428,22 +440,123 @@ Deno.test("client: a socket that goes quiet is declared dead after three heartbe
   assertEquals(r.handlers.get(11)!.cancelled, 1);
 });
 
-Deno.test("client: A MACHINE WITH NOBODY LOOKING SENDS NOTHING FOR AN HOUR", () => {
-  // THE WHOLE OF THE CARD (t20261104-064308-d5a4). 3,600 ticks of the rig's own second with no browser
-  // attached, and `conn.sent` is every frame this end put on the wire: the machine's beat was 5,760 frames a
-  // day - a ping every HEARTBEAT_MS and the relay's pong - spent so that a green dot would already be fresh
-  // if somebody happened to look. Nobody is looking, so there is nothing to keep fresh, and nothing is sent.
+Deno.test("client: A MACHINE WITH NOBODY LOOKING ASKS ONE FREE QUESTION AND NOTHING ELSE", () => {
+  // THE CARD THAT TOOK THE BEAT AWAY (t20261104-064308-d5a4) AND THE ONE THAT GAVE THE PROBE BACK (2026-11-06).
+  // The beat was 5,760 frames a day - a ping every HEARTBEAT_MS, each one a wake-up and a billable request -
+  // spent so that a green dot would already be fresh if somebody happened to look. That is still gone: no
+  // presence ping, no session traffic, one minute of a rig's time and nothing on the wire but the probe.
+  //
+  // WHAT IS NOT GONE IS THE QUESTION EVERY IDLE TUNNEL HAS TO ASK: is my socket still there? The edge's runtime
+  // answers it for free (`setWebSocketAutoResponse`), so it is the one thing a machine nobody watches may say.
   const r = live();
-  r.tick(3_600_000);
+  let answered = 0;
+  for (let at = 0; at < 60_000; at += 1000) {
+    r.tick(1000);
+    // THE EDGE'S RUNTIME ANSWERS EACH PROBE, once for once. This is `setWebSocketAutoResponse`: the object is
+    // never scheduled, and the answer arrives as an ordinary frame on the machine's own socket.
+    const probes = r.conn.texts.filter((t) => t === LINK_ALIVE).length;
+    if (probes > answered) {
+      answered = probes;
+      r.transport.deliver(LINK_ALIVE_ACK);
+    }
+    assertEquals(r.client.state, "live", "an answered link was declared dead at " + at + "ms");
+  }
   assertEquals(
-    r.conn.sent.length,
+    r.conn.texts.filter((t) => t === LINK_PING).length,
     0,
-    "a machine nobody watched sent " + r.conn.sent.length + " frames in an hour",
+    "the presence beat went out while nobody was looking",
   );
-  // AND SILENCE IS NOT DEATH: nobody asked this machine anything, so it concluded nothing and its link is
-  // still up. The half-open corpse this used to catch is now caught by the question (`HEARTBEAT_MS`'s own
-  // test above, with a browser on the link) and by the relay's ask.
-  assertEquals(r.client.state, "live", "silence nobody asked about ended the link");
+  assert(answered >= 25, "an idle socket was asked " + answered + " times in a minute");
+  assertEquals(
+    r.conn.sent.filter((m) => typeof m !== "string").length,
+    0,
+    "an idle socket carried binary",
+  );
+});
+
+Deno.test("client: A SOCKET THAT DIED WHILE NOBODY WAS LOOKING IS NOTICED INSIDE THE BOUND AND REDIALLED", () => {
+  // THE OWNER'S SYMPTOM, AS A SEQUENCE (2026-11-06): a relay deploy replaces the Durable Object, the peer is
+  // gone, no close frame arrives, and no browser is attached. Before this test's behaviour existed the machine
+  // sat on the corpse - measured on a real loomd against a frozen peer: 160 s, not one frame, no redial, both
+  // sockets still ESTABLISHED. A socket whose peer vanished raises no error, ever, so SILENCE is the evidence
+  // and it has to be asked for.
+  const r = live();
+  let noticed = -1;
+  for (let at = 1000; at <= ALIVE + ALIVE_TIMEOUT + 5000; at += 1000) {
+    const was = r.client.state;
+    r.tick(1000);
+    if (was === "live" && r.client.state === "waiting") {
+      noticed = at;
+      break;
+    }
+  }
+  assert(noticed > 0, "a dead socket with nobody looking was never noticed");
+  assert(
+    noticed <= ALIVE + ALIVE_TIMEOUT,
+    "noticed after " + noticed + "ms, and the bound is " + (ALIVE + ALIVE_TIMEOUT) + "ms",
+  );
+  assert(
+    r.logs.some((line) => line.startsWith("dead: no answer to the liveness probe")),
+    "the link was taken down without a line saying why: " + JSON.stringify(r.logs),
+  );
+  assert(r.conn.closed, "the socket this end gave up on is closed");
+  assertEquals(r.client.peers, 0);
+  // THE FIRST RUNG OF THE LADDER, in the same band as any other close: half the base to the base, and never
+  // zero - so a peer that dies the moment it connects cannot be redialled in a spin.
+  assert(
+    r.client.delayMs >= 250 && r.client.delayMs <= 500,
+    "the first wait after a silent death is " + r.client.delayMs + "ms",
+  );
+  // AND THE CALLER'S OWN TIMER IS THE REDIAL: one second later there is a second dial out.
+  const before = r.transport.dials.length;
+  r.tick(1000);
+  assertEquals(r.transport.dials.length, before + 1, "the retry never went out");
+});
+
+Deno.test("client: it never gives up on a tunnel that keeps dying, and its state says so the whole time", () => {
+  // NO GIVE-UP, AND NOTHING SILENT (2026-11-06). `stop()` is a PERSON's act (or a replaced identity); a socket
+  // that dies ten times in a row is ten redials, with a capped ladder, and the state a panel reads never
+  // becomes terminal without somebody having pressed something.
+  const r = live();
+  const readable = new Set(["connected", "reconnecting"]);
+  for (let round = 0; round < 10; round++) {
+    for (let at = 0; at < ALIVE + ALIVE_TIMEOUT + 1000 && r.client.state === "live"; at += 1000) {
+      r.tick(1000);
+    }
+    assertEquals(r.client.state, "waiting", "round " + round + " never noticed its dead socket");
+    assert(typeof r.client.since === "number", "the state carries no instant for a panel to print");
+    for (let waited = 0; r.client.state === "waiting" && waited < 60_000; waited += 1000) {
+      r.tick(1000);
+    }
+    assertEquals(r.client.state, "dialing", "round " + round + " never redialled");
+    r.transport.open();
+    assertEquals(r.client.state, "live");
+    assert(readable.size === 2);
+  }
+  assertEquals(r.transport.dials.length, 11, "ten deaths, one dial out each and the first");
+  assertEquals(r.client.state, "live");
+  // THE LADDER IS CAPPED AND NEVER ABANDONED: the rig's cap is 4 s, and every wait inside it is positive.
+  assert(
+    r.client.delayMs > 0 && r.client.delayMs <= 4000,
+    "the ladder ended at " + r.client.delayMs,
+  );
+});
+
+Deno.test("client: the probe is the machine's own word, and the presence beat is not spent on it", () => {
+  // TWO CLOCKS, TWO WORDS (2026-11-06). The probe must never be `LINK_PING`: a ping is answered by the relay's
+  // OBJECT through `webSocketMessage`, which is a wake-up and a billable request, and it is the word a presence
+  // ask reads. The ack is not `LINK_PONG` for the mirrored reason - a runtime-answered pong would resolve
+  // nothing.
+  assertNotEquals(LINK_ALIVE, LINK_PING);
+  assertNotEquals(LINK_ALIVE_ACK, LINK_PONG);
+  const r = live();
+  r.tick(ALIVE);
+  assertEquals(r.conn.texts, [LINK_ALIVE], "the machine said something other than its own probe");
+  // AND A LINK CARRYING A SESSION'S OWN TRAFFIC IS NEVER PROBED: something arrived, so there is nothing to ask.
+  r.transport.deliver(LINK_ALIVE_ACK);
+  const sent = r.conn.texts.length;
+  r.tick(ALIVE - 1000);
+  assertEquals(r.conn.texts.length, sent, "a quiet-but-answered link was probed anyway");
 });
 
 Deno.test("client: it answers the relay's own ping with a pong - the machine's half of the question", () => {
@@ -464,9 +577,21 @@ Deno.test("client: while a browser IS looking the link is kept honest, and the b
   r.tick(1000);
   assert(r.conn.texts.includes(LINK_PING), "a browser was attached and the link was never pinged");
   r.relay.leave(11);
-  const after = r.conn.sent.length;
+  const after = r.conn.texts.length;
   r.tick(10_000);
-  assertEquals(r.conn.sent.length, after, "the beat went on after the last browser left");
+  // THE BEAT STOPS AND THE PROBE DOES NOT (2026-11-06): what a machine with nobody looking may still say is one
+  // free question about its own socket, and nothing else.
+  const said = r.conn.texts.slice(after);
+  assertEquals(
+    said.filter((t) => t === LINK_PING),
+    [],
+    "the presence beat went on after the last browser left",
+  );
+  assertEquals(
+    new Set(said),
+    new Set([LINK_ALIVE]),
+    "a machine nobody watched said " + JSON.stringify(said),
+  );
 });
 
 Deno.test("client: stop() ends every session and the connection", () => {
@@ -490,12 +615,16 @@ Deno.test("client: a clock that jumps can neither kill a live link nor stall a d
   r.now.at -= 600_000;
   r.client.tick();
   assertEquals(r.client.state, "live");
-  // Real time still counts, one tick at a time - AND NOBODY IS LOOKING, so real silence ends nothing
-  // (2026-11-04, card t20261104-064308-d5a4): this link has no browser on it, so it asks nobody anything and
-  // concludes nothing from the quiet. The test above is the other half - with a browser attached, three
-  // heartbeats of silence still end the link.
+  // Real time still counts, one tick at a time, and the wake was ONE tick of guarded time rather than ten
+  // minutes: two real seconds later this link has been quiet for three, which is under the liveness bound
+  // (`ALIVE_TIMEOUT`), so it is alive - and the probes it sent are the evidence it is still asking. The point of
+  // the guard is that a WAKE cannot be mistaken for a peer that went away.
   r.tick(2000);
-  assertEquals(r.client.state, "live", "silence nobody asked about ended the link");
+  assertEquals(r.client.state, "live", "a clock jump was read as a dead peer");
+  assert(
+    r.conn.texts.includes(LINK_ALIVE),
+    "the guarded clock left the link with no probe to answer",
+  );
 });
 
 Deno.test("client: a hello that cannot be made fresh leaves that browser without a session, and says nothing", () => {
