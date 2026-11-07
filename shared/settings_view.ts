@@ -66,7 +66,10 @@ export const MODEL_SECTION = `<section id="settingsmodels">
 <input id="provname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the name this entry is saved under">
 </div>
 <div class="fieldrow">
-<label class="provlab" for="provprotocols">protocol</label>
+<!-- NOT a for= attribute: the protocol chips are a div with role=radiogroup and its own
+aria-label, and a label may only point at a labelable control - Chrome reports the mismatch as
+"Incorrect use of label for=FORM_ELEMENT", and the words become unclickable. -->
+<label class="provlab">protocol</label>
 <div id="provprotocols" class="provprotocols" role="radiogroup" aria-label="protocol"></div>
 </div>
 <div class="fieldrow">
