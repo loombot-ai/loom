@@ -83,19 +83,27 @@ Two readers, two different rules, and they are not the same code — get them st
 
 - The name is usually the folder's; **the description is the line that gets listed** and has to read as _when to
   read this_, not as a title; `as_of: YYYY-MM-DD` belongs on a fact about the world.
-- **`keywords:` is the field for the word a READER would type** (card `t20261107-041750-8f8c`), and its job is
-  narrow on purpose: `search` matches file TEXT literally, so RECALL was never the gap — what a keyword buys is
-  RANK and a SYNONYM, because the reader's word is not the prose's word (presence / heartbeat / liveness / 心跳
-  are one subject, and an entry about presence says only the first). The entry ranking weighs `name` (6) >
-  `keywords` (4) > `description` and headings (3) > body (1). `frontMatterList` (`loom/front_matter.ts`) reads
-  a YAML block list, a flow list AND a comma-separated string; the comma form is ONE line that `deno fmt`
-  leaves exactly as written, which is why this tree uses it.
-- **A keyword that repeats the entry's own `name` or `description` is REDUNDANT, and it refuses a commit** —
-  the field's only real failure mode is people copying the title, which looks maintained and adds nothing.
-  `redundantKeywords` (`loom/library.ts`) is the check; `frontMatterProblems` runs it, so the suite
-  (`tests/library_keywords_test.ts`) and the pre-commit tool (`tools/entry_front_matter.ts`) refuse the same
-  word. It is NOT in `FRONT_MATTER_FIELDS` — that list is the one-line fields, and a list reads back as `""`
-  there. **Most entries get none**: an entry whose prose already says the word gains nothing from repeating it.
+- **`keywords:` is the field for the word a READER would type** (card `t20261107-041750-8f8c`), and what it
+  buys is RANK: `search` matches file TEXT literally, so RECALL was never the gap — the reader's word is not
+  the prose's word (presence / heartbeat / liveness / 心跳 are one subject, and an entry about presence says
+  only the first). The entry ranking weighs `name` (6) > `keywords` (4) > `description` and headings (3) >
+  body (1), so the field is how the entry a word is ABOUT outranks an entry that mentions it in passing.
+  `frontMatterList` (`loom/front_matter.ts`) reads a YAML block list, a flow list AND a comma-separated
+  string; the comma form is ONE line that `deno fmt` leaves exactly as written, which is why this tree uses
+  it.
+- **ONLY INTERNAL REPETITION IS REFUSED** (owner's correction, 2026-11-07). A subject word MAY repeat the
+  body's prose — that repetition is the whole point, and the stricter "a keyword must not appear in the body"
+  never shipped and must not come back. Two guards, both in `keywordProblems` (`loom/library.ts`) through
+  `frontMatterProblems`, so the suite (`tests/library_keywords_test.ts`) and the pre-commit tool
+  (`tools/entry_front_matter.ts`) refuse the same thing: the same word twice inside the field, and a copy of
+  the entry's own `name` — the name already ranks above every keyword, so a copy adds nothing, and an EXACT
+  repeat never reaches the guard because `frontMatterList` folds it into one word. It is NOT in
+  `FRONT_MATTER_FIELDS` — that list is the one-line fields, and a list reads back as `""` there. **Most
+  entries get none**: a keyword every entry carries stops distinguishing anything.
+- **A CJK keyword is ONE TOKEN on both sides** (card `t20261107-054120-c3f1`): `tokens()` (`loom/search.ts`)
+  split on `[^a-z0-9]+`, so `心跳` tokenized to `[]` — `search(["心跳"])` found its rows and ranked none of
+  them, while `search("心跳")` ranked them 5, 1, 1. The split is `[^\p{L}\p{N}]+` now, and a CJK word is
+  never split into characters.
 - **A run writes into the PERSONAL root (`~/.loom/library`), not into this tree.** This one is edited with the
   code, and a change here ships to every agent. The full statement of the two kinds and the layout rule is
   `loom/library/SKILL.md` itself — read it before re-writing it.

@@ -1,18 +1,24 @@
 // `keywords:` in an entry's front matter (card t20261107-041750-8f8c). THE FIELD'S JOB, stated so it cannot rot:
-// `search` matches file TEXT literally, so RECALL was already complete; a keyword buys RANK and a SYNONYM — the
-// reader's word is not the prose's word (presence / heartbeat / liveness / 心跳 are one subject, and an entry
-// about presence says only the first). Its one real failure mode is a keyword copied from the title, which looks
-// maintained and adds nothing — so that is a FAILING TEST, not a style note.
+// `search` matches file TEXT literally, so RECALL was already complete; a keyword buys RANK — the reader's word is
+// not the prose's word (presence / heartbeat / liveness / 心跳 are one subject, and an entry about presence says
+// only the first), and the field is how the entry the word is ABOUT outranks one that merely mentions it.
 //
-// Five tests, one claim each:
+// WHAT IS REFUSED IS ONLY INTERNAL REPETITION (owner's correction, 2026-11-07): a subject word MAY repeat the
+// body's prose, and the entry's own `name` may not be copied. The stricter "a keyword must be a word the body does
+// not use" never shipped and must not come back — it forbids the one thing the field is for.
+//
+// Six tests, one claim each:
 //   1. THE PARSER        a YAML block list, a flow list and a comma-separated string all read as a list; no field,
 //                        `[]` — and `frontMatter()` still answers the one-line fields exactly as it did.
 //   2. THE WEIGHTS       name > keywords > description > body, shown with four entries that hold the word in ONE
 //                        field each: the keyword-only entry lands ABOVE the entry that mentions it in its body.
 //   3. ONLY A KEYWORD    delete the `keywords:` line and that entry's row is not in the result at all.
-//   4. THE GUARD         a keyword that repeats the entry's own name or description is NAMED — entry and word.
+//   4. THE GUARD         a copy of the entry's own name and a word repeated inside the field are NAMED; a word the
+//                        BODY already says passes, which is the correction this lane was asked for.
 //   5. THE SHIPPED TREE  loom/library parses completely (by the predicate a commit runs), and 心跳 finds the
 //                        presence entry.
+//   6. ONE TOKEN         a CJK word is ONE token on both sides, so `search(["心跳"])` ranks the rows it finds; it
+//                        returned them UNRANKED until the tokenizer fix (card t20261107-054120-c3f1).
 //
 //   deno test -A tests/library_keywords_test.ts
 import { assert, assertEquals } from "@std/assert";
@@ -21,10 +27,10 @@ import { frontMatter, frontMatterList } from "../loom/front_matter.ts";
 import {
   BUILTIN_DIR,
   frontMatterProblems,
+  keywordProblems,
   libraryFrontMatterProblems,
-  redundantKeywords,
 } from "../loom/library.ts";
-import { makeSearch, search } from "../loom/search.ts";
+import { makeSearch, search, tokens } from "../loom/search.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A body with room for a word to be absent from it: an entry's ranking never has to lean on a short file. */
@@ -135,33 +141,59 @@ Deno.test("a keyword is the ONLY thing that finds the entry: delete the line and
   assertEquals(after.files.length, before.files.length - 1, "the other four still answer");
 });
 
-Deno.test("the guard: a keyword that repeats the entry's own name or description is named — entry and word", () => {
-  // The predicate: case-insensitively, as a substring, and a synonym the prose does not use is left alone.
+Deno.test("the guard is INTERNAL repetition only: a copy of the name and a word said twice are refused, a word the BODY already says is allowed", () => {
+  // (b) A COPY OF THE ENTRY'S OWN `name`. It adds no rank at all — the name weighs 6, above every keyword, and
+  // `search` matches the name's text anyway — so it is the one shape that looks like curation and does nothing.
+  const copied = keywordProblems("relay-presence", ["relay-presence"]);
+  assertEquals(copied.length, 1, copied.join("\n"));
+  assert(copied[0].includes("relay-presence"), "it NAMES the copy: " + copied[0]);
   assertEquals(
-    redundantKeywords("relay-presence", "the measured round trip", ["heartbeat", "Presence"]),
-    [
-      "Presence",
-    ],
+    keywordProblems("Relay-Presence", ["relay-presence"]).length,
+    1,
+    "case does not save the copy",
   );
+  // (a) THE SAME WORD TWICE INSIDE THE FIELD — trimmed, so a stray space does not hide it.
+  const twice = keywordProblems("relay-presence", ["heartbeat", "Heartbeat ", "liveness"]);
+  assertEquals(twice.length, 1, twice.join("\n"));
+  assert(twice[0].includes("Heartbeat"), "and case does not save the second: " + twice[0]);
+  // A WORD INSIDE THE NAME IS NOT THE NAME: `presence` is a word a reader types for this entry's subject, and the
+  // name only spells it as a fragment — the ranking compares a keyword against the whole name, not its pieces.
+  assertEquals(keywordProblems("relay-presence", ["presence", "heartbeat", "心跳"]), []);
+  // AND THE LOOSENING ITSELF, which is the part the owner corrected: a subject word MAY repeat the entry's own
+  // PROSE. That is what the field is for — the entry the word is ABOUT says it at weight 4, so it outranks an
+  // entry that merely mentions it in passing at weight 1.
+  const bodyMention =
+    "---\nname: heartbeat-watch\ndescription: a zebra fact\nkeywords: zebra, Heartbeat, 心跳\n---\n" +
+    "this body says zebra and heartbeat\n";
   assertEquals(
-    redundantKeywords("relay-presence", "the measured round trip", [
-      "heartbeat",
-      "liveness",
-      "心跳",
-    ]),
+    frontMatterProblems(bodyMention, "SKILL.md"),
     [],
+    "a keyword the body already says is allowed",
   );
-  // THE SAME RULE through the check a commit runs: `frontMatterProblems` is what the pre-commit tool
+  // THE SAME GUARDS through the check a commit runs: `frontMatterProblems` is what the pre-commit tool
   // (`tools/entry_front_matter.ts`) and the suite both call, so the guard cannot be a test nobody's commit meets.
-  const bad =
-    "---\nname: heartbeat-watch\ndescription: a zebra fact\nkeywords: zebra, Heartbeat, 心跳\n---\nbody\n";
+  // A CASE-DIFFERING repeat, deliberately: an EXACT repeat is folded into one word by `frontMatterList` before
+  // any guard can see it (which is also what stops BM25 counting it twice), so this is the shape that reaches
+  // the guard — and it is the one that would have doubled the rank of a word said once.
+  const bad = bodyMention.replace(
+    "keywords: zebra, Heartbeat, 心跳",
+    "keywords: zebra, Heartbeat, heartbeat, heartbeat-watch",
+  );
   const problems = frontMatterProblems(bad, "SKILL.md");
   assertEquals(problems.length, 2, problems.join("\n"));
-  assert(problems[0].includes("zebra"), "it NAMES the copy: " + problems[0]);
-  assert(problems[1].includes("Heartbeat"), "and case does not save the second: " + problems[1]);
-  // MUTATION: the same entry, with the two copies replaced by the synonym the author should have written.
-  const good = bad.replace("keywords: zebra, Heartbeat, 心跳", "keywords: 心跳");
-  assertEquals(frontMatterProblems(good, "SKILL.md"), [], "a word the prose does not use passes");
+  assert(problems[0].toLowerCase().includes("heartbeat"), "the repeat is named: " + problems[0]);
+  assert(problems[1].includes("heartbeat-watch"), "and the title copy is named: " + problems[1]);
+  // MUTATION, which is what makes this a test and not a sentence: remove the two offenders ONE AT A TIME and the
+  // problem goes with the word — the body mention survives both edits, because it was never the problem.
+  assertEquals(
+    frontMatterProblems(bad.replace(", Heartbeat, heartbeat, heartbeat-watch", ""), "SKILL.md"),
+    [],
+  );
+  assertEquals(
+    frontMatterProblems(bad.replace(", heartbeat-watch", ""), "SKILL.md").length,
+    1,
+    "the repeat alone",
+  );
 });
 
 Deno.test("the shipped library parses completely, and 心跳 finds the presence entry", async () => {
@@ -174,7 +206,8 @@ Deno.test("the shipped library parses completely, and 心跳 finds the presence 
     [],
     "no field lost, no block unparseable, no keyword copying its own title",
   );
-  // A word the presence entry's PROSE does not use, and that only `keywords:` gives it.
+  // A word ONLY `keywords:` gives this entry — its prose is English, and the reader's word here is CJK. (That the
+  // prose also says `presence` and the entry carries `presence` is ALLOWED now, and is not what this looks at.)
   const r = await search("心跳", { in: BUILTIN_DIR });
   assertEquals(
     r.files[0]?.lib?.name,
@@ -195,6 +228,55 @@ Deno.test("the shipped library parses completely, and 心跳 finds the presence 
   // The same for another of its synonyms: 存活 reaches that entry and no other file in the tree.
   const alive = await search("存活", { in: BUILTIN_DIR });
   assertEquals(alive.files.map((f) => f.lib?.name), ["repeated-work"]);
+});
+
+Deno.test("one string is ONE token: a CJK keyword ranks the SAME through the literal and the word form", async () => {
+  // MEASURED BEFORE THE FIX (card t20261107-054120-c3f1): `search("心跳")` ranked 5, 1, 1 and
+  // `search(["心跳"])` returned the SAME rows UNRANKED — no `score`, path order. `tokens()` split on
+  // `[^a-z0-9]+`, so a CJK word tokenized to `[]` on BOTH sides: the query's word list came back EMPTY (every
+  // row scored 0, and `rankEntries` keeps only `score > 0`) and every document's CJK text was dropped from the
+  // bag. The line matcher matches substrings, which is why the rows were still there — the two halves of one
+  // search disagreed about what a word is.
+  assertEquals(
+    tokens("心跳"),
+    ["心跳"],
+    "a CJK word survives tokenizing WHOLE — no character splitting",
+  );
+  assertEquals(
+    tokens("presence/心跳, 存活"),
+    ["presence", "心跳", "存活"],
+    "and a mixed line keeps every word",
+  );
+  const literal = await search("心跳", { in: BUILTIN_DIR });
+  const words = await search(["心跳"], { in: BUILTIN_DIR });
+  // The same FILES, which is the claim that can be exact: BM25 and occurrence-counting normalise differently, so
+  // the scores themselves are not comparable — but a row that was scored at all is, and path order is not.
+  assertEquals(
+    words.files.map((f) => f.path).sort(),
+    literal.files.map((f) => f.path).sort(),
+    "both forms find the same files",
+  );
+  assert(
+    words.files.every((f) => (f.score ?? 0) > 0),
+    "and every one of them RANKED, which is the bug",
+  );
+  assertEquals(
+    words.files[0].lib?.name,
+    "repeated-work",
+    "the presence entry, from the reader's word",
+  );
+  assert(
+    words.files[0].hits.some((h) => h.text.startsWith("keywords:")),
+    "on the keywords line itself",
+  );
+  // MUTATION, performed on the tokenizer's rule rather than on the source: every ASCII-only assumption the fix
+  // left alone still holds, so the change is Unicode-aware and not a rewrite of what a token is.
+  assertEquals(
+    tokens("heartbeat liveness polling"),
+    ["heartbeat", "livenes", "poll"],
+    "still lowercased, still stemmed",
+  );
+  assertEquals(tokens("The a of and"), [], "the stop words are still dropped");
 });
 
 removeScratchAtEnd();

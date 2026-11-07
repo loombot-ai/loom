@@ -235,8 +235,8 @@ function frontMatter(body: string): { name?: string; description?: string } {
  *  - `keywords` is NOT in `FRONT_MATTER_FIELDS`, and that is the same distinction: that list is the
  *    ONE-LINE fields, and `frontMatter` answers a list with the empty string — so the "declared and comes
  *    back empty" rule would red every entry that uses the field. `keywords` has its own reader
- *    (`frontMatterList`), its own rule below (no keyword may repeat the entry's own name or description) and
- *    no requirement that an entry declare one.
+ *    (`frontMatterList`), its own two guards below (`keywordProblems` — a word repeated inside the field,
+ *    and a copy of the entry's own `name`) and no requirement that an entry declare one.
  *  - a LONG description is NOT this guard's business, and that is the other decision. 500 characters is
  *    LOUD: it is on every listing line, and `loom/doctor_library.ts` already refuses one over
  *    `MAX_DESCRIPTION` with a test of its own. This guard's subject is SILENT loss, so the one shape rule it
@@ -271,26 +271,56 @@ const FM_KEY = /^[ \t]*(name|description|as_of|kind)[ \t]*:/;
 const NOT_ENTRIES = new Set(["probes"]);
 
 /**
- * THE WORDS IN `keywords` THAT THE ENTRY'S OWN `name` OR `description` ALREADY SAYS — case-insensitively, as
- * a SUBSTRING, in the order they were written.
+ * WHAT IS WRONG WITH AN ENTRY'S `keywords:` — one line per finding, `[]` for a field that is fine.
  *
- * THIS IS THE FIELD'S ONLY REAL FAILURE MODE, which is why it is a check rather than a style note. A keyword
- * that copies the title looks maintained and adds nothing: the entry already ranked on its own name, and a
- * reader who typed that word found it before any keyword existed. What the field is FOR is the word the prose
- * does NOT use — presence / heartbeat / liveness / 心跳 are one subject, and an entry about presence says only
- * the first — so a copy is not a weaker keyword, it is a missing one. It is also how the field gets DECORATED
- * into uselessness: one redundant keyword per entry is how a tree of them looks maintained.
+ * AN AGENT MAY USE A KEYWORD TO STRENGTHEN RANKING, AND THAT IS THE FIELD'S JOB. `keywords` weighs 4 against
+ * the body's 1, so a subject word MAY repeat the prose: that repetition is exactly how the entry the word is
+ * ABOUT outranks an entry that merely mentions it in passing (presence / heartbeat / liveness / 心跳 are one
+ * subject, and an entry about presence may carry all four). The stricter rule this replaced — "a keyword must
+ * not appear in the body" — never shipped, and it is WRONG for the same reason: it forbids the one thing the
+ * field is for. Do not reinstate it.
+ *
+ * TWO GUARDS, AND NO THIRD ONE:
+ *
+ *  - (a) NO REPEAT INSIDE THE FIELD. `心跳, 心跳` is one word written twice: it adds no rank over the single
+ *    entry, so the field is longer and says less. An EXACT repeat never reaches here — `frontMatterList`
+ *    folds it into one word, which is also what keeps BM25 from counting it twice — so what this guard
+ *    catches is the repeat that differs only in CASE (`心跳, 心跳` is caught at read; `Heartbeat, heartbeat`
+ *    is caught here, and it is the one that would have doubled the rank of a word said once).
+ *  - (b) NO COPY OF THE ENTRY'S OWN `name`. The name already ranks at 6, above every keyword, and `search`
+ *    matches the name's text anyway — so a keyword that IS the name adds no rank at all, and it is the one
+ *    shape that looks like curation and does nothing. A word INSIDE the name is not the name: an entry called
+ *    `relay-presence` may carry `presence`, because that is a word a reader types and the name only spells it
+ *    as a fragment.
+ *
+ * Both are compared case-insensitively and trimmed, because that is how the ranking compares them.
  */
-export function redundantKeywords(
-  name: string,
-  description: string,
-  keywords: readonly string[],
-): string[] {
-  const prose = (name + "\n" + description).toLowerCase();
-  return keywords.filter((w) => {
-    const word = w.trim().toLowerCase();
-    return word !== "" && prose.includes(word);
-  });
+export function keywordProblems(name: string, keywords: readonly string[]): string[] {
+  const problems: string[] = [];
+  const said = new Set<string>();
+  const title = name.trim().toLowerCase();
+  for (const raw of keywords) {
+    const word = raw.trim();
+    const key = word.toLowerCase();
+    if (key === "") continue;
+    if (said.has(key)) {
+      problems.push(
+        'front matter: `keywords:` says "' + word +
+          '" twice - one word once is the rule: a repeat adds no rank over the single entry and makes the' +
+          " field longer while saying less",
+      );
+    }
+    said.add(key);
+    if (title !== "" && key === title) {
+      problems.push(
+        'front matter: `keywords:` says "' + word +
+          "\", which is this entry's own `name` copied verbatim - the name already ranks above every keyword" +
+          " and its text is matched anyway, so the copy adds no rank; a keyword is the word a reader would" +
+          " type INSTEAD of the name",
+      );
+    }
+  }
+  return problems;
 }
 
 /**
@@ -342,20 +372,11 @@ export function frontMatterProblems(body: string, file = ""): string[] {
       );
     }
   }
-  // A KEYWORD IS A SYNONYM, NOT THE TITLE — the one rule this field has, and the one failure it actually
-  // has: `redundantKeywords` above carries the argument. Both shapes of the field are read here, so a YAML
-  // list is judged exactly like a comma-separated string.
-  const repeated = redundantKeywords(
-    fields.name ?? "",
-    fields.description ?? "",
-    frontMatterList(body, "keywords"),
-  );
-  for (const word of repeated) {
-    problems.push(
-      'front matter: `keywords:` says "' + word +
-        "\", which this entry's own name or description already says - a keyword is a SYNONYM the prose" +
-        " does not use, so a copy of the title adds nothing and hides that the synonym is missing",
-    );
+  // A KEYWORD STRENGTHENS RANKING, AND ONLY INTERNAL REPETITION IS WRONG — `keywordProblems` above carries
+  // the argument. Both shapes of the field are read here, so a YAML list is judged exactly like a
+  // comma-separated string.
+  for (const problem of keywordProblems(fields.name ?? "", frontMatterList(body, "keywords"))) {
+    problems.push(problem);
   }
   if ((fields.description ?? "").includes("\n")) {
     problems.push(

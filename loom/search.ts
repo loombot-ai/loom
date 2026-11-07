@@ -49,11 +49,13 @@
 // 1), and a file list is read in path order.
 //
 // WHAT AN ENTRY IS RANKED ON, in one line, heaviest first: `name` > `keywords` > `description` (a heading
-// with it) > body. `keywords:` is the field the owner asked for (card t20261107-041750-8f8c) and its job is
-// stated narrowly on purpose: recall is already complete — file TEXT is matched literally — so what the field
-// buys is RANK for an entry whose subject the reader names with another word (presence / heartbeat / liveness
-// / 心跳 are one subject, and the entry says only the first), and a keyword that merely repeats the entry's
-// own title is redundant (`redundantKeywords` in loom/library.ts is the check). `lib` does NOT grow a field:
+// with it) > body. `keywords:` is the field the owner asked for (card t20261107-041750-8f8c) and what it buys
+// is RANK: recall is already complete — file TEXT is matched literally — so the field is how an entry whose
+// subject the reader names with another word comes first (presence / heartbeat / liveness / 心跳 are one
+// subject, and the entry says only the first). A keyword may therefore REPEAT THE BODY'S PROSE, and that is
+// the point rather than a defect: it is how the entry the word is ABOUT outranks one that mentions it in
+// passing. `keywordProblems` in loom/library.ts refuses only internal repetition — the same word twice, or a
+// copy of the entry's own `name`. `lib` does NOT grow a field:
 // the row's front matter stays `{ name, description, asOf }`, which is what a listing shows.
 //
 // Decisions it carries (Xiaohu, 2026-09-27/28/29): `in` takes PATHS only and defaults to the workdir — no
@@ -148,9 +150,20 @@ const STOP = new Set(
     "every each any all one two some more most very even though while yet ever never same other")
     .split(" "),
 );
+// A TOKEN IS A RUN OF LETTERS OR DIGITS IN ANY SCRIPT, AND ONE STRING IS ONE TOKEN ON BOTH SIDES — the same
+// function reads the QUERY and the DOCUMENTS, so the two cannot disagree about what a word is unless this line
+// makes them. `[^a-z0-9]+` agrees for ASCII and DROPS every other character: `心跳` tokenized to `[]`, so
+// `search(["心跳"])` still found the lines (the line matcher compares substrings) and scored every row 0 —
+// `rankEntries` keeps only `score > 0` — and the rows came back UNRANKED in path order while `search("心跳")`
+// ranked the same rows 5, 1, 1 (card t20261107-054120-c3f1, measured both ways). NO character splitting and
+// no n-grams: a CJK word is ONE token, exactly as an English one is, and splitting it into characters would
+// rank a file that holds the characters anywhere above the entry that is ABOUT the word.
+//
+// What is unchanged: lowercasing, the stop-word list and the suffix stemming. All three are English prose
+// rules, and none of them fires on a token that carries no Latin word inside it.
 export function tokens(s: string): string[] {
   const out: string[] = [];
-  for (const raw of s.toLowerCase().split(/[^a-z0-9]+/)) {
+  for (const raw of s.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
     if (!raw || STOP.has(raw)) continue;
     let w = raw;
     for (const suf of ["ing", "ed", "es", "s"]) {
@@ -408,8 +421,8 @@ import { ENTRY_FILE_SET as ENTRY_FILES } from "./entry_files.ts";
 interface Doc {
   name: string;
   /**
-   * The entry's `keywords:` — SYNONYMS a reader would type and the entry's own prose does not use, read by
-   * `frontMatterList`. `[]` for an entry that declares none, which is most of them.
+   * The entry's `keywords:` — the words a READER would type for this entry's subject where they differ from
+   * its `name`, read by `frontMatterList`. `[]` for an entry that declares none, which is most of them.
    */
   keywords: string[];
   description: string;

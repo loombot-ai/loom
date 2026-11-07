@@ -265,7 +265,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "and marked `…`. A row the ENTRY ranking scored carries `score` and comes FIRST, by score then " +
         "path; every other row follows in path order. `lib` is the front matter of a library ENTRY — a " +
         "SKILL.md, MEMORY.md or AGENT.md WITH front matter wherever it lives, ranked on its `name` > its " +
-        "`keywords` (synonyms the prose does not use, so a reader's own word finds it) > its " +
+        "`keywords` (the reader's own word for its subject, where the name does not say it) > its " +
         "`description` and headings > its body — as { name, description, asOf }, and `null` for a file that is " +
         "not one: that is how a row says which kind it is, and an entry's own matching lines come back " +
         "like any file's. A PIPE, git history, a repl log and another checkout are the SHELL's, not this " +
