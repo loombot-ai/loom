@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.4 — 2026-11-06
+
+A patch release: four things a person sitting at the panel would have noticed, and nothing else changed.
+
+**THE TUNNEL PROVES ITSELF ALIVE, AND COMES BACK WITHOUT BEING ASKED.** A relay deploy replaces the object
+that terminates the machine's socket, and from the machine's side that does not look like an error — the link
+just goes quiet, the page stays up, and nothing arrives to say the tunnel died. loomd now asks a question the
+relay's own runtime answers for free, one after 15 s of quiet, and three unanswered is a corpse at 45 s, so a
+socket the relay no longer has is redialled instead of waiting for the next thing somebody types (`1cbc4d3`).
+A link that is carrying anything is never probed, so this costs nothing while you are working.
+
+- **`parked` says parked, and no longer counts** (`1cbc4d3`). The word carries no duration: how long you
+  walked away is a number nobody acts on, and a missing instant used to print "waiting for 498327h".
+- **A tab the server refuses is dropped — itself, its row, its saved draft, its chips and its apps**
+  (`837fb7a`). It used to stay on screen and be retried, so one dead session left a row that could never
+  open, one socket and one request per redraw, for ever. A machine that is merely restarting is still
+  retried exactly as before.
+- **The panel's console is clean** (`1cbc4d3`): nothing puts `aria-hidden` on what has focus, and an app
+  frame no longer carries a `sandbox` attribute — the one it had blocked the frame's own storage and its
+  console, and an app here is this page's own content, not a stranger's. The reason lives in the comment
+  where the attribute used to be.
+
 ## 0.3.3 — 2026-11-06
 
 115 commits and 246 files since 0.3.2, which is mostly the client and this machine agreeing about what a
