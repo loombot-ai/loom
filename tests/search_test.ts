@@ -314,10 +314,12 @@ Deno.test("a LITERAL that finds nothing does not come back with entries ranked o
 Deno.test("entries are ranked from the query AS WRITTEN — a phrase that is in an entry, and one that is not", async () => {
   const d = await literalLibrary();
   // Written verbatim in the name, the description and a heading: the entry comes back, and its score is the
-  // count of occurrences with the head counted 3x (3 in the head, 2 in the body — the body is the whole file).
+  // count of occurrences in each FIELD times that field's weight (`WEIGHT` in loom/search.ts: name 6, keywords
+  // 4, description and headings 3, body 1) — and the body is the WHOLE file, front matter included, so the
+  // name's line is counted there too. 6 name + 3 description + 3 heading + 2 body = 14.
   const hit = await inDir(d, (search) => search("such words", { in: ".loom/library" }));
   assertEquals(hit.files.map((f) => f.lib?.name), ["such-words"]);
-  assertEquals(hit.files[0].score, 11);
+  assertEquals(hit.files[0].score, 14);
   // Both WORDS are in that entry, but "words such" is written nowhere: as a literal it answers nothing, and as
   // the words it is given it finds the entry. That is the whole difference between the two kinds.
   const miss = await inDir(d, (search) => search("words such", { in: ".loom/library" }));
@@ -330,13 +332,14 @@ Deno.test("entries are ranked from the query AS WRITTEN — a phrase that is in 
   assertEquals(arr.files.map((f) => f.lib?.name), ["such-words"]);
   // Smart case is the LINES' rule, and the entries keep it: a capital makes the literal
   // case-SENSITIVE for the entry ranking too, so the same word with and without one scores differently
-  // (3 in the head + 1 in the body for "Such", against 3 + 3 for "such", whose needle also finds the
-  // name "such-words"). The set is the ordinary-looking half; the score is what says which question ran.
+  // (3 heading + 1 body for "Such", against 6 name + 3 description + 3 heading + 3 body for "such", whose
+  // needle also finds the name "such-words"). The set is the ordinary-looking half; the score is what says
+  // which question ran.
   const capital = await inDir(d, (search) => search("Such", { in: ".loom/library" }));
   assertEquals(capital.files.map((f) => f.lib?.name), ["such-words"]);
   assertEquals(capital.files[0].score, 4);
   const lower = await inDir(d, (search) => search("such", { in: ".loom/library" }));
-  assertEquals(lower.files[0].score, 12);
+  assertEquals(lower.files[0].score, 15);
 });
 
 // `in` takes PATHS only (Xiaohu, 2026-09-29; tracking:search-verb, "Can the keyword go?"): this agent's library

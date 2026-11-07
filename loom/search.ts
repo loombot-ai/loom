@@ -48,6 +48,14 @@
 // was the one reason the order was ever unpredictable (measured: one word in one file came back 474, 772,
 // 1), and a file list is read in path order.
 //
+// WHAT AN ENTRY IS RANKED ON, in one line, heaviest first: `name` > `keywords` > `description` (a heading
+// with it) > body. `keywords:` is the field the owner asked for (card t20261107-041750-8f8c) and its job is
+// stated narrowly on purpose: recall is already complete — file TEXT is matched literally — so what the field
+// buys is RANK for an entry whose subject the reader names with another word (presence / heartbeat / liveness
+// / 心跳 are one subject, and the entry says only the first), and a keyword that merely repeats the entry's
+// own title is redundant (`redundantKeywords` in loom/library.ts is the check). `lib` does NOT grow a field:
+// the row's front matter stays `{ name, description, asOf }`, which is what a listing shows.
+//
 // Decisions it carries (Xiaohu, 2026-09-27/28/29): `in` takes PATHS only and defaults to the workdir — no
 // keyword: this agent's library roots are the value `loom.libraries`, passed like any array of paths
 // (tracking:search-verb, "Can the keyword go?": Haiku pass 24/30 with it vs 19/30 with the keyword); the result is
@@ -70,7 +78,7 @@ import {
   SEPARATOR,
 } from "@std/path";
 
-import { frontMatter } from "./front_matter.ts";
+import { frontMatter, frontMatterList } from "./front_matter.ts";
 
 type Pattern = string | string[] | RegExp | undefined | null;
 interface SearchOpts {
@@ -105,7 +113,8 @@ export interface Row {
   score?: number;
   /** EVERY matching line, in line order, one row per line — `[]` when this file has no matching line. */
   hits: Hit[];
-  /** The entry's front matter, or `null` for a file that is not a library entry. */
+  /** The entry's front matter, or `null` for a file that is not a library entry. `keywords` is NOT here: it
+   * shapes the RANK, and a listing line shows the other three. */
   lib: Lib | null;
 }
 /** A library entry's front matter, PROJECTED: `asOf` is the file's own `as_of`, `""` when it has none. */
@@ -398,11 +407,17 @@ function byPath(a: string, b: string): number {
 import { ENTRY_FILE_SET as ENTRY_FILES } from "./entry_files.ts";
 interface Doc {
   name: string;
+  /**
+   * The entry's `keywords:` — SYNONYMS a reader would type and the entry's own prose does not use, read by
+   * `frontMatterList`. `[]` for an entry that declares none, which is most of them.
+   */
+  keywords: string[];
   description: string;
+  /** Every markdown heading, one per line: prose ABOUT the entry, which is why it is not the name. */
+  headings: string;
   path: string;
   /** The entry's `as_of`, or "" — what `lib.asOf` carries. */
   asOf: string;
-  head: string;
   body: string;
 }
 // Front matter is read by the ONE reader every caller shares (loom/front_matter.ts): it decides
@@ -416,13 +431,15 @@ function entryOf(p: string, text: string): Doc | undefined {
   if (fm === undefined) return undefined;
   const name = fm.name || basename(dirname(p));
   const description = fm.description ?? "";
-  const headings = text.split("\n").filter((l) => /^#{1,6} /.test(l));
   return {
     name,
+    // READ BY THE ONE READER FOR A LIST field (`frontMatterList`): a YAML list and a comma-separated
+    // string both answer here, and an entry that omits the field answers `[]` — the field is optional.
+    keywords: frontMatterList(text, "keywords"),
     description,
+    headings: text.split("\n").filter((l) => /^#{1,6} /.test(l)).join("\n"),
     asOf: fm.as_of ?? "",
     path: p,
-    head: [name.replace(/-/g, " "), description, ...headings].join("\n"),
     body: text,
   };
 }
@@ -442,35 +459,71 @@ function occurrences(hay: string, needle: string): number {
 }
 
 /**
+ * WHAT A FIELD IS WORTH, heaviest first: `name` > `keywords` > `description` > body.
+ *
+ * THE ORDER IS THE WHOLE POINT OF `keywords` (card t20261107-041750-8f8c). `search` already matches file TEXT
+ * literally, so recall was never the gap; what a keyword buys is RANK, for the entry whose subject the reader
+ * calls by another name — presence / heartbeat / liveness / 心跳 are one subject, and an entry about it says
+ * only the first. A field's weight is also what a body mention cannot outshout: an entry that merely mentions
+ * a word in passing must not rank above the entry that word is ABOUT.
+ *
+ * A HEADING IS COUNTED WITH THE DESCRIPTION, not with the name: a heading is prose about the entry, and the
+ * entry's own title is the name. The numbers are relative and they are read by BOTH branches below — the
+ * literal counts occurrences, the word ranking repeats each field's tokens this many times — so one query
+ * cannot be ranked two ways.
+ */
+const WEIGHT = { name: 6, keywords: 4, description: 3, heading: 3, body: 1 } as const;
+
+/** The fields the entry ranking weighs, each with the text it contributes. */
+function fieldsOf(doc: Doc): { text: string; weight: number }[] {
+  return [
+    // The name's hyphens become spaces so a two-word phrase can match it: "such-words" holds "such words".
+    { text: doc.name.replace(/-/g, " "), weight: WEIGHT.name },
+    { text: doc.keywords.join("\n"), weight: WEIGHT.keywords },
+    { text: doc.description, weight: WEIGHT.description },
+    { text: doc.headings, weight: WEIGHT.heading },
+    { text: doc.body, weight: WEIGHT.body },
+  ];
+}
+
+/**
  * The entry ranking, dispatched on the SAME three query kinds as the line matcher above, so ONE query answers
- * ONE question in both halves of a result. A RegExp and a literal string are matched AS WRITTEN — how often the
- * query itself occurs, name + description + headings counted 3x (the boost the RegExp branch always had) — and
- * only an array of WORDS is tokenized by `tokens()` and scored by BM25 (k1 1.2, b 0.75) over that same head
- * (3x) plus the body. Tokenizing a literal too is how `search("no-such-word-xyzzy")` came back with 0 hit lines
- * and 131 ranked entries whose only connection to the query was the words 'such' and 'word': the two halves
- * answered different questions and nothing in the object said so (card t20261019-074316-e80c).
+ * ONE question in both halves of a result. A RegExp and a literal string are matched AS WRITTEN — how often
+ * the query itself occurs in each field, times that field's `WEIGHT` — and only an array of WORDS is
+ * tokenized by `tokens()` and scored by BM25 (k1 1.2, b 0.75) over a bag built the same way. Tokenizing a
+ * literal too is how `search("no-such-word-xyzzy")` came back with 0 hit lines and 131 ranked entries whose
+ * only connection to the query was the words 'such' and 'word': the two halves answered different questions
+ * and nothing in the object said so (card t20261019-074316-e80c).
  */
 function rankEntries(docs: Doc[], q: string | string[] | RegExp): { doc: Doc; score: number }[] {
   if (q instanceof RegExp || typeof q === "string") {
-    let scoreOf: (doc: Doc) => number;
+    let countIn: (text: string) => number;
     if (q instanceof RegExp) {
       const g = new RegExp(q.source, q.flags.replace(/[gy]/g, "") + "g");
-      scoreOf = (doc) => 3 * (doc.head.match(g)?.length ?? 0) + (doc.body.match(g)?.length ?? 0);
+      countIn = (text) => text.match(g)?.length ?? 0;
     } else {
       // Smart case, exactly as `matcher` reads the same string: case-insensitive unless it has a capital.
       const cs = /[A-Z]/.test(q);
       const needle = cs ? q : q.toLowerCase();
       const hay = (s: string) => cs ? s : s.toLowerCase();
-      scoreOf = (doc) =>
-        3 * occurrences(hay(doc.head), needle) + occurrences(hay(doc.body), needle);
+      countIn = (text) => occurrences(hay(text), needle);
     }
-    return docs.map((doc) => ({ doc, score: scoreOf(doc) }))
+    return docs.map((doc) => ({
+      doc,
+      score: fieldsOf(doc).reduce((sum, f) => sum + f.weight * countIn(f.text), 0),
+    }))
       .filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
   }
   const words = [...new Set(tokens(q.join(" ")))];
   const toks = docs.map((d) => {
-    const h = tokens(d.head);
-    return [...h, ...h, ...h, ...tokens(d.body)];
+    // A FIELD IS WORTH ITS WEIGHT: its tokens are repeated that many times, and BM25's tf saturates, so the
+    // order BETWEEN the fields is monotone rather than proportional — a weight 6 hit still beats a 4.
+    const bag: string[] = [];
+    for (const f of fieldsOf(d)) {
+      const t = tokens(f.text);
+      for (let i = 0; i < f.weight; i++) bag.push(...t);
+    }
+    return bag;
   });
   const avg = toks.reduce((s, t) => s + t.length, 0) / Math.max(1, toks.length);
   const df = new Map<string, number>();

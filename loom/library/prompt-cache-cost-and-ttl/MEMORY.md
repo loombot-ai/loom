@@ -1,6 +1,7 @@
 ---
 name: prompt-cache-cost-and-ttl
 description: Read before changing loom's cache points or TTLs, or when re-pricing prompt caching - what the cache cost us ($2,530 of prompt), the placement fix and the 1h/5m TTL strategy that shipped, the provider TTL facts, and the probe and live-check numbers behind them.
+keywords: 缓存, 计费
 as_of: 2026-09-27
 ---
 

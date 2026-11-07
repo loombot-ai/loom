@@ -264,8 +264,9 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "each `text` is the line AS read renders it, indentation kept, with only a line past 160 chars cut " +
         "and marked `…`. A row the ENTRY ranking scored carries `score` and comes FIRST, by score then " +
         "path; every other row follows in path order. `lib` is the front matter of a library ENTRY — a " +
-        "SKILL.md, MEMORY.md or AGENT.md WITH front matter wherever it lives, ranked on its front matter " +
-        "and headings (boosted) and body — as { name, description, asOf }, and `null` for a file that is " +
+        "SKILL.md, MEMORY.md or AGENT.md WITH front matter wherever it lives, ranked on its `name` > its " +
+        "`keywords` (synonyms the prose does not use, so a reader's own word finds it) > its " +
+        "`description` and headings > its body — as { name, description, asOf }, and `null` for a file that is " +
         "not one: that is how a row says which kind it is, and an entry's own matching lines come back " +
         "like any file's. A PIPE, git history, a repl log and another checkout are the SHELL's, not this " +
         "verb's. Skips .git, .loom/sessions, `_removed/` (the library's retirement folder - a retired " +

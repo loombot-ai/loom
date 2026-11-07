@@ -1,6 +1,7 @@
 ---
 name: a-module-imported-by-url-is-cached
 description: Read before measuring an edited file in a process that already imported it — Deno caches a module by URL for the LIFE of the process, so a re-import after the edit returns the bytes from before it and a good fix measures as not working; the fresh-process and new-directory fixes, and the freshness flag to return with the numbers
+keywords: 热更新, hot reload, 缓存
 as_of: 2026-10-02
 ---
 

@@ -1,6 +1,7 @@
 ---
 name: a-raised-timeout-is-a-postponed-failure
 description: Read before raising a timeout on a flaky test, or when a suite fails a DIFFERENT test each run under load. Contains the nine-day experiment that proves the raised ceiling does not fix anything, the measured 2-5x inflation, and what to measure instead.
+keywords: 超时, deadline, 偶发
 as_of: 2026-10-18
 ---
 

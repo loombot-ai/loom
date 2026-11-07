@@ -77,7 +77,7 @@ import { parse } from "@std/yaml";
 // Pasting one also makes the unbounded thing in the prompt the thing nobody can see growing — paid on
 // every request, forever, and stale in silence. Memory is an entry like any other, found and read.
 import { type HomeArg, homeOf } from "./home.ts";
-import { frontMatter as readFrontMatter } from "./front_matter.ts";
+import { frontMatter as readFrontMatter, frontMatterList } from "./front_matter.ts";
 import { join, resolve } from "@std/path";
 import { rootPath } from "./root.ts";
 
@@ -232,6 +232,11 @@ function frontMatter(body: string): { name?: string; description?: string } {
  *    2026-10-19: 0 of the 481 entry files in both roots) and nothing reads one — `kind` in
  *    `tools/library_inventory.ts` included. A field with no writer and no reader cannot be required; a file
  *    that declares one must carry it back, which is the rule above and not a second rule.
+ *  - `keywords` is NOT in `FRONT_MATTER_FIELDS`, and that is the same distinction: that list is the
+ *    ONE-LINE fields, and `frontMatter` answers a list with the empty string — so the "declared and comes
+ *    back empty" rule would red every entry that uses the field. `keywords` has its own reader
+ *    (`frontMatterList`), its own rule below (no keyword may repeat the entry's own name or description) and
+ *    no requirement that an entry declare one.
  *  - a LONG description is NOT this guard's business, and that is the other decision. 500 characters is
  *    LOUD: it is on every listing line, and `loom/doctor_library.ts` already refuses one over
  *    `MAX_DESCRIPTION` with a test of its own. This guard's subject is SILENT loss, so the one shape rule it
@@ -264,6 +269,29 @@ const FM_KEY = /^[ \t]*(name|description|as_of|kind)[ \t]*:/;
  * real entry under a folder named `probes` is not read by this.
  */
 const NOT_ENTRIES = new Set(["probes"]);
+
+/**
+ * THE WORDS IN `keywords` THAT THE ENTRY'S OWN `name` OR `description` ALREADY SAYS — case-insensitively, as
+ * a SUBSTRING, in the order they were written.
+ *
+ * THIS IS THE FIELD'S ONLY REAL FAILURE MODE, which is why it is a check rather than a style note. A keyword
+ * that copies the title looks maintained and adds nothing: the entry already ranked on its own name, and a
+ * reader who typed that word found it before any keyword existed. What the field is FOR is the word the prose
+ * does NOT use — presence / heartbeat / liveness / 心跳 are one subject, and an entry about presence says only
+ * the first — so a copy is not a weaker keyword, it is a missing one. It is also how the field gets DECORATED
+ * into uselessness: one redundant keyword per entry is how a tree of them looks maintained.
+ */
+export function redundantKeywords(
+  name: string,
+  description: string,
+  keywords: readonly string[],
+): string[] {
+  const prose = (name + "\n" + description).toLowerCase();
+  return keywords.filter((w) => {
+    const word = w.trim().toLowerCase();
+    return word !== "" && prose.includes(word);
+  });
+}
 
 /**
  * What is wrong with ONE entry file's front matter, one line per finding — `[]` for an entry that is fine.
@@ -313,6 +341,21 @@ export function frontMatterProblems(body: string, file = ""): string[] {
           "description, which is what `deno fmt` leaves behind and what the reader skips",
       );
     }
+  }
+  // A KEYWORD IS A SYNONYM, NOT THE TITLE — the one rule this field has, and the one failure it actually
+  // has: `redundantKeywords` above carries the argument. Both shapes of the field are read here, so a YAML
+  // list is judged exactly like a comma-separated string.
+  const repeated = redundantKeywords(
+    fields.name ?? "",
+    fields.description ?? "",
+    frontMatterList(body, "keywords"),
+  );
+  for (const word of repeated) {
+    problems.push(
+      'front matter: `keywords:` says "' + word +
+        "\", which this entry's own name or description already says - a keyword is a SYNONYM the prose" +
+        " does not use, so a copy of the title adds nothing and hides that the synonym is missing",
+    );
   }
   if ((fields.description ?? "").includes("\n")) {
     problems.push(

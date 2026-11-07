@@ -74,4 +74,6 @@ When you work something out that you would want back next time — a sequence of
 
 The folder will not exist yet, and writing a file does not create one, so `Deno.mkdir` with `recursive: true` comes first. The `description` is the line that gets listed, so write it as **when to read this**, not as a title.
 
+An entry may also carry `keywords:` — synonyms a READER would type and the prose does not use, never a copy of the title (`keywords: heartbeat, liveness, 心跳` on an entry about presence) — which raise its rank in `search` and nothing else.
+
 Code that belongs to an entry sits beside its `SKILL.md`; a folder holding neither entry file is just files, and needs no marking to say so.

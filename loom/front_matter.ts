@@ -35,9 +35,57 @@ const BLOCK = /^---\r?\n([\s\S]*?)\r?\n---/;
  * nested map or a list (which a listing cannot show) becomes the empty string.
  */
 export function frontMatter(text: string): Record<string, string> | undefined {
+  const doc = blockOf(text);
+  if (doc === undefined) return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(doc)) out[key] = oneLine(value);
+  return out;
+}
+
+/**
+ * ONE FIELD READ AS A LIST OF WORDS — `keywords:` today, and the one thing `frontMatter` cannot say: its
+ * contract is "a field is one line in a listing", so a LIST comes back from it as the empty string.
+ *
+ * THREE SHAPES A WRITER MAY USE, ONE ANSWER (all three measured against @std/yaml, schema core):
+ *
+ *   keywords: [heartbeat, liveness, 心跳]     a YAML flow list
+ *   keywords:                                 a YAML block list
+ *     - heartbeat
+ *     - liveness
+ *   keywords: heartbeat, liveness, 心跳        a comma-separated string — ONE line, which is the form
+ *                                             `deno fmt` leaves exactly as it was written
+ *
+ * A single word is a list of one, blanks are dropped, and the same word twice is one entry. A block that is
+ * not YAML is read by the same salvage reader `frontMatter` falls back to, which keeps `[a, b]` as TEXT — so
+ * the brackets are unwrapped and the commas split here, rather than the whole list becoming one word.
+ */
+export function frontMatterList(text: string, key: string): string[] {
+  const doc = blockOf(text);
+  if (doc === undefined) return [];
+  const out: string[] = [];
+  for (const word of wordsOf(doc[key])) if (!out.includes(word)) out.push(word);
+  return out;
+}
+
+/** A list field's words: a YAML list element by element, a comma-separated string split, one word as itself. */
+function wordsOf(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(wordsOf);
+  if (value === null || value === undefined || typeof value === "object") return [];
+  let s = String(value).trim();
+  // An inline list that arrived as text — the salvage reader's `[a, b]`, or a value quoted around one.
+  if (s.startsWith("[") && s.endsWith("]")) s = s.slice(1, -1);
+  const out: string[] = [];
+  for (const raw of s.split(",")) {
+    const word = raw.trim().replace(/^["']|["']$/g, "").trim();
+    if (word) out.push(word);
+  }
+  return out;
+}
+
+/** The block's parsed fields, or `undefined` for a file with no front matter at all. */
+function blockOf(text: string): Record<string, unknown> | undefined {
   const block = text.match(BLOCK)?.[1];
   if (block === undefined) return undefined;
-
   let doc: unknown;
   try {
     doc = parse(block, { schema: "core" });
@@ -48,12 +96,7 @@ export function frontMatter(text: string): Record<string, string> | undefined {
   }
   // `---` and no fields, or a block holding one bare scalar: not a mapping, so it has no fields.
   if (doc === null || typeof doc !== "object" || Array.isArray(doc)) return {};
-
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(doc as Record<string, unknown>)) {
-    out[key] = oneLine(value);
-  }
-  return out;
+  return doc as Record<string, unknown>;
 }
 
 /** One line: a string as written, a scalar as its text, and a nested map or list as nothing. */
