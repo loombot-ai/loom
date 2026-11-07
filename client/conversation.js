@@ -1556,6 +1556,10 @@ function frameText(data) {
   // what an older machine's bare name now is: nothing to apply, and no read.
   if (msg.event === "sessions") {
     panelApplyFrame(msg.rows, msg.gone);
+    // AND THE ROW ABOVE THE COMPOSER READS IT TOO (card t20261107-033909-4884): this frame is what says a
+    // session stopped or started again, and the word is the half of that a person reads. Without this line
+    // the panel learned `closed` and the row went on showing the state of a moment that had passed.
+    drawWord();
     return;
   }
   if (msg.event === "apps") {
@@ -1765,6 +1769,58 @@ function frameText(data) {
 }
 
 /**
+ * THE WORD A SESSION'S STATE SPELLS, which is the row's first part and the only one that is about what the
+ * MACHINE is doing rather than about numbers.
+ *
+ * FOUR STATES AND ONE SILENCE: `parked` and `busy` say what is happening, `closed` says there is no agent for
+ * this session any more (`loomd/state.ts`: "nobody started it, or it was stopped: there is no agent"), and
+ * `idle` says NOTHING - idling is not news, which is the 2026-10-09 decision this line has carried since.
+ *
+ * `closed` USED TO BE SILENT AS WELL, and that is the hole card t20261107-033909-4884 came through: the frame
+ * for a session with no live agent carries no agent count either and a context of 0 (`loomd/routes.ts`
+ * `frameTail`), so a word that said nothing as well left the row with three empty parts - and a row with
+ * nothing to say used to be no row at all.
+ *
+ * A PARKED SESSION WITH NO RECORDED INSTANT SAYS JUST `parked`: a row carries the state word and never the
+ * time it began, so this page can have the one and not the other - and "waiting for 498327h" is what measuring
+ * from 1970 looked like (2026-11-06). panelParked owns all three shapes.
+ */
+function wordFor(at) {
+  if (at === null || at === undefined) return "";
+  if (at.state === "parked") return panelParked(at.since);
+  if (at.state === "busy") return "running";
+  if (at.state === "closed") return "closed";
+  return "";
+}
+/**
+ * THE ROW'S WORD ALONE, RE-DERIVED FROM WHAT THIS PAGE HAS LEARNED - for the three moments when no
+ * conversation frame is coming to draw it (card t20261107-033909-4884).
+ *
+ * WHAT IT REPLACED, and why an empty slot was wrong in each case:
+ *
+ *   1. `onOpen` WROTE "" HERE. Every reconnect - a laptop lid, a phone coming back to the tab, a tunnel
+ *      re-dialling - threw the word away, and the word is refilled by a `peer:state` frame, which is sent
+ *      ONCE PER TRANSITION (`loomd/state.ts` SessionStates: the first observation is a baseline and sends
+ *      nothing). So a session that is PARKED and stays parked never sent another one, and the word was gone
+ *      until a reload re-read the row.
+ *   2. A `sessions` FRAME carries this session's row, state and all (`panelRowState`), and the row above the
+ *      composer did not read it: the panel learned `closed` and the row went on saying whatever it said
+ *      before - or, after the frame that emptied it, nothing.
+ *   3. A FULL READ does the same through `panelLearnState`, which is where a page that loaded AFTER a
+ *      transition gets its state at all (a baseline sends no frame).
+ *
+ * The word is written only when it CHANGES, for the reason the items are: assigning textContent replaces the
+ * text node even when the text is identical.
+ */
+function drawWord() {
+  const at = panelStateOf(HERE);
+  const word = wordFor(at);
+  if (status.textContent !== word) status.textContent = word;
+  // The COLOUR is the parked state's, and it belongs with the word: `closed` and `idle` are not warnings.
+  const stCls = at !== null && at.state === "parked" ? "stalled" : "";
+  if (status.className !== stCls) status.className = stCls;
+}
+/**
  * THE STATUS ROW'S WORD SLOT, DRAWN FROM THE SESSION'S STATE (card t20261104-060017-0253).
  *
  * IT USED TO READ `msg.status`, `msg.busy` AND `msg.stalled` OUT OF THE CONVERSATION FRAME, and that is the
@@ -1786,16 +1842,7 @@ function frameText(data) {
 function drawStatusRow(msg) {
   lastStatusMsg = msg;
   const at = panelStateOf(HERE);
-  // AND A PARKED SESSION WITH NO RECORDED INSTANT SAYS JUST `parked`: a row carries the state word and never
-  // the time it began, so this page can have the one and not the other - and "waiting for 498327h" is what
-  // measuring from 1970 looked like (2026-11-06). panelParked owns all three shapes.
-  const word = at === null
-    ? ""
-    : at.state === "parked"
-    ? panelParked(at.since)
-    : at.state === "busy"
-    ? "running"
-    : "";
+  const word = wordFor(at);
   // THE CONTEXT READING is a SESSION fact, not a connection one, which is why it has an element of its own:
   // a word like "disconnected — retrying…" used to wipe it, because assigning textContent to the one element
   // replaced everything on the line.
@@ -2180,7 +2227,10 @@ function putTheFrameBack(held) {
   return true;
 }
 function onOpen() {
-  status.textContent = "";
+  // NOT `""`: THE WORD THIS PAGE ALREADY HAS IS STILL TRUE AFTER A RECONNECT, and a `peer:state` frame will
+  // not come to say it again for a session that has not changed (see `drawWord`). Before the first frame of
+  // a fresh load there is nothing to say and this writes nothing, which is exactly what the old line did.
+  drawWord();
   // Reset on a SUCCESSFUL open, not on the attempt: a flapping connection must not walk the delay back to
   // one second every time it half-connects.
   backoff = 1000;
@@ -3566,9 +3616,12 @@ var openedBySwitch = false;
 function refreshPanelUnlessSwitched() {
   if (openedBySwitch) {
     openedBySwitch = false;
-    return;
+    return Promise.resolve();
   }
-  refreshPanel(HERE);
+  // THE READ IS ALSO A DOOR THE WORD COMES IN BY (card t20261107-033909-4884): a page that loads AFTER a
+  // transition is told the state by its row and never by a frame - the first observation of a session is a
+  // baseline, and a baseline sends nothing - so the word is redrawn from the state the read just taught it.
+  return refreshPanel(HERE).then(drawWord, drawWord);
 }
 
 /**

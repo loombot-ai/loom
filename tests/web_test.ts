@@ -858,7 +858,7 @@ Deno.test("the page source keeps its template literal intact", () => {
  * `:empty` is the other half and is not cosmetic — a reserved-but-blank row would give back the height it
  * just saved in width. Verified collapsed to 0px when the text is cleared.
  */
-Deno.test("the status line is above the input and collapses when empty", () => {
+Deno.test("the status line is above the input and keeps one line when empty", () => {
   // ORDER in the bar, which is what "above" means in a block layout: status first, then the row.
   const bar = PAGE.slice(PAGE.indexOf('<div id="bar"'));
   const statusAt = bar.indexOf('id="status"');
@@ -885,6 +885,40 @@ Deno.test("the status line is above the input and collapses when empty", () => {
   );
   // The fixed width that caused the squeeze must be gone, not merely reduced.
   assert(!/#status\s*\{[^}]*min-width/.test(PAGE), "min-width on #status is what took the space");
+});
+
+/**
+ * THE STATUS ROW'S HEIGHT IS LAYOUT, NOT CONTENT (card t20261107-033909-4884).
+ *
+ * ITS BOX USED TO BE THE CONTENT'S TO REMOVE: `#statusrow:has(> #status:empty):has(> #agents[hidden])
+ * :has(> #ctx:empty) { display:none }` reserved nothing at rest, which read well until a session had a
+ * real state in which all three parts were empty - `closed`, where the machine has no agent to count, no
+ * context reading and (then) no word - and the row went away. Xiaohu's report is what that costs:
+ * `为什么有时候状态栏会消失？`, with a reload bringing it back, because the page route reopens the session.
+ *
+ * SO THE LINE IS RESERVED, at the height it has when it is full (the row's own font-size times its own
+ * line-height): an empty answer leaves the row present and unshifted, and a part filling in later moves
+ * nothing. The PARTS still collapse individually - a part with nothing to say leaves no dot behind, which
+ * is what the separator rules are built on.
+ *
+ * MUTANT, confirmed to fail: the `:has()` collapse rule put back in the sheet.
+ */
+Deno.test("web: the status row keeps its line when it has nothing to say", () => {
+  assert(
+    !SHELL_CSS.includes(":has(> #status:empty)"),
+    "the row's box is not the content's to remove: " +
+      SHELL_CSS.slice(SHELL_CSS.indexOf("#statusrow")),
+  );
+  const at = SHELL_CSS.indexOf("#statusrow {");
+  assert(at >= 0, "the row still has its own rule");
+  const block = SHELL_CSS.slice(at, SHELL_CSS.indexOf("}", at));
+  assert(
+    /min-height:\s*calc\(1\.4em \+ 1px\)/.test(block),
+    "one line is reserved, so an empty row is the same height as a full one: " + block,
+  );
+  // AND THE PARTS STILL DROP OUT OF IT, so a reserved line does not become an empty gap between two dots.
+  assertStringIncludes(SHELL_CSS, "#status:empty, #ctx:empty { display:none }");
+  assertStringIncludes(SHELL_CSS, "#agents[hidden] { display:none }");
 });
 
 /**
@@ -1744,13 +1778,11 @@ Deno.test("web: the temporary #diag line is gone from all four places it lived i
   assert(!PAGE.includes("diagJump"), "and no call site left in the script");
   assert(!PAGE.includes("#diag"), "and no rule for one in either sheet");
   // THE POSITIVE HALF: the row the diagnostic was once a fourth part of is still the row it was — three
-  // parts again, the refusal count having gone the same way on 2026-10-10. This is the collapse rule their
-  // terms were cut out of: a selector broken by a cut would pass the assertions above and hide the row
-  // forever.
-  assertStringIncludes(
-    SHELL_CSS,
-    "#statusrow:has(> #status:empty):has(> #agents[hidden]):has(> #ctx:empty) { display:none }",
-  );
+  // parts again, the refusal count having gone the same way on 2026-10-10 — and every part still drops out
+  // of the line when it has nothing to say: a selector broken by a cut would pass the assertions above and
+  // leave an empty gap between two of them.
+  assertStringIncludes(SHELL_CSS, "#status:empty, #ctx:empty { display:none }");
+  assertStringIncludes(SHELL_CSS, "#agents[hidden] { display:none }");
 });
 
 /**

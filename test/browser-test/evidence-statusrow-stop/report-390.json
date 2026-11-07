@@ -1,0 +1,59 @@
+{
+  "tree": "/Users/xxie/Workspace/loom/.loom/wt/statusrow",
+  "width": 390,
+  "base": "http://127.0.0.1:59488",
+  "session": "20261107T040648",
+  "viewport": "390x844",
+  "path": "/a/20261107T040648",
+  "present": {
+    "display": "flex",
+    "minHeight": "17.8px",
+    "height": 17.8,
+    "top": 766.2,
+    "rowText": "",
+    "word": "",
+    "wordClass": "",
+    "count": "",
+    "ctx": "",
+    "composerTop": 792,
+    "barTop": 753.2,
+    "marker": 41
+  },
+  "stop": {
+    "status": 200,
+    "body": "{\"stopped\":true}"
+  },
+  "stopped": {
+    "display": "flex",
+    "minHeight": "17.8px",
+    "height": 17.8,
+    "top": 766.2,
+    "rowText": "closed",
+    "word": "closed",
+    "wordClass": "",
+    "count": "",
+    "ctx": "",
+    "composerTop": 792,
+    "barTop": 753.2,
+    "marker": 41
+  },
+  "say": {
+    "typed": "and what is on line 12?",
+    "marker": 41
+  },
+  "refilled": {
+    "display": "flex",
+    "minHeight": "17.8px",
+    "height": 17.8,
+    "top": 766.2,
+    "rowText": "1 agent\nctx 8.3k/200k",
+    "word": "",
+    "wordClass": "",
+    "count": "1 agent",
+    "ctx": "ctx 8.3k/200k",
+    "composerTop": 792,
+    "barTop": 753.2,
+    "marker": 41
+  },
+  "pathAfter": "/a/20261107T040648"
+}
