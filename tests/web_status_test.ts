@@ -1559,8 +1559,9 @@ Deno.test("web status: a session with no agent says closed, and says it without 
  * a session that starts again is a frame, and the count is learned from it rather than from a reload. The
  * word comes from the `peer:state` transition that accompanies it.
  *
- * MUTANT, confirmed to fail: `drawAgents` returning early when the element is already showing, so a count
- * that changes while the row is on screen is never redrawn.
+ * MUTANT, confirmed to fail: leave the aggregate out of the card's signature
+ * (`const sig = JSON.stringify([model || null, stalled || null])`), so a count that changes while the row is
+ * on screen is never redrawn.
  */
 Deno.test("web status: the count and the reading come back from the frame that follows, no reload", () => {
   const { deliver, nodes } = runPage({ here: "s1" });
@@ -1642,6 +1643,41 @@ Deno.test("web status: a reconnect keeps the word the row already had", () => {
   );
 });
 
+/**
+ * A PAGE THAT LOADED AFTER THE STOP LEARNS IT FROM THE ROW, because no frame will ever say it
+ * (card t20261107-033909-4884).
+ *
+ * `loomd/state.ts` SessionStates sends a `peer:state` frame ONCE PER TRANSITION and treats the first
+ * observation of a session as a BASELINE - so a page that arrives after the machine went `closed` receives
+ * that frame never. The one account left is the session's own ROW, in a `sessions` frame (`panelApplyFrame`)
+ * or in the full read (`drawPanel`), and both of them teach `panelStates` through `panelLearnState`. Two
+ * lines make that reach the row above the composer: the state is learned for a row this page has not seen
+ * (client/panel.js `panelApplyFrame`), and the word is redrawn when a `sessions` frame lands.
+ *
+ * MUTANTS, both confirmed to fail: `panelLearnState(list[i])` taken out of `panelApplyFrame`'s `at < 0`
+ * branch, and `drawWord()` taken out of the `sessions` branch in `frameText`.
+ */
+Deno.test("web status: a page that arrives after the stop learns it from the row", () => {
+  const { deliver, nodes } = runPage({ here: "s1" });
+  // THE MACHINE'S FRAME FOR THAT SESSION, as `Registry.row` builds one: no agent, so `running` false and the
+  // state is `closed` (`routes.ts` stateTick).
+  deliver({
+    event: "sessions",
+    rows: [{
+      id: "s1",
+      title: "read src/dates.py",
+      where: "work/dates",
+      status: "closed",
+      running: false,
+      rev: 7,
+    }],
+  });
+  assertEquals(
+    nodes.status.textContent,
+    "closed",
+    "the row is where a state that sent no frame arrives, so the word has to come from it",
+  );
+});
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();
