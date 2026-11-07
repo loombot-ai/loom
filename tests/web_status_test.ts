@@ -1678,6 +1678,28 @@ Deno.test("web status: a page that arrives after the stop learns it from the row
     "the row is where a state that sent no frame arrives, so the word has to come from it",
   );
 });
+/**
+ * THE STATE A CONNECT IS ANSWERED WITH ALONE DRAWS THE WORD (card t20261107-033909-4884).
+ *
+ * THE MACHINE'S HALF is `loomd/routes.ts` `stateSnapshot`: one `peer:"state"` frame with this session's state
+ * at the moment the socket opened, and again when the page asks. THE PAGE'S HALF IS THIS TEST: that frame
+ * and NOTHING ELSE - no conversation frame, so `lastStatusMsg` is still null - must put the word on the row.
+ *
+ * MUTANT, confirmed to fail: `drawWord()` taken out of the `peer:"state"` branch, which is what the page did
+ * before this card - the word was drawn only when a conversation frame happened to arrive, so a page that
+ * connected to a parked session showed an empty row until something else moved.
+ */
+Deno.test("web status: the state a connect is answered with alone draws the word", () => {
+  const { deliver, nodes } = runPage({ here: "s1" });
+  // THE PAGE'S OWN WORD UNTIL THE MACHINE SAYS SOMETHING, so the assertion below is about the frame.
+  assertEquals(nodes.status.textContent, "connecting…", "before the machine has said anything");
+  deliver({ peer: "state", session: "s1", state: "parked", since: Date.now() - 60_000 });
+  assertEquals(
+    nodes.status.textContent,
+    "parked",
+    "the snapshot alone is enough: no conversation frame has arrived and the row is not empty",
+  );
+});
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

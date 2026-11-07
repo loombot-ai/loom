@@ -350,19 +350,15 @@ button:disabled { opacity:.45; cursor:default }
    .acts > .act, and being later in this sheet it would win that tie and repaint the panel's action buttons.
    The button:disabled rule above stays: the panel's action buttons are still buttons. */
 /* ABOVE the prompt, as the CLI has it — not beside it. Sharing the row cost a fixed 120px of width that a
-   phone does not have, so the textarea was squeezed by an element that is usually empty. What is reserved is
-   the LINE and not the content: one line high, its own font-size times its own line-height, so an empty
-   answer leaves the row present and unshifted and the composer does not move when the row fills. The +1px
-   is the count's dotted underline (a border IS height), which is what makes an empty row exactly the
-   height of a full one instead of one pixel short. The three parts still collapse inside it (the ':empty'
-   rules below), which is what keeps every separator honest. */
+   phone does not have, so the textarea was squeezed by a element that is usually empty. Reserving nothing is
+   the point: ':empty' collapses it entirely, so a resting session gives the full width to the input and the
+   line appears only when there is something to say. */
 #statusrow { max-width:var(--lane); margin:0 auto var(--sp-2); color:var(--dim2); font-size:var(--fs-meta); line-height:1.4;
-  min-height:calc(1.4em + 1px); display:flex; gap:var(--sp-1); align-items:baseline }
-/* hidden has to be restated: an author display:flex outranks the user agent's [hidden] rule. The PARTS drop
-   out of the line when they have nothing to say; the row they are in does not (card t20261107-033909-4884 —
-   this rule used to hide the ROW whenever all three were empty, and a session with no agent is exactly that
-   state, so the row vanished and only a reload brought it back). */
+  display:flex; gap:var(--sp-1); align-items:baseline }
+/* hidden has to be restated: an author display:flex outranks the user agent's [hidden] rule. And the row
+   collapses when ALL THREE parts have nothing to say, so a resting session still gives the prompt its height. */
 #agents[hidden] { display:none }
+#statusrow:has(> #status:empty):has(> #agents[hidden]):has(> #ctx:empty) { display:none }
 #status:empty, #ctx:empty { display:none }
 /* THE DOT BETWEEN THE PARTS IS CSS, and each rule names a part BEFORE it, so a part that has nothing to say
    leaves no dangling separator - and a part with something to say gets exactly ONE dot however many parts

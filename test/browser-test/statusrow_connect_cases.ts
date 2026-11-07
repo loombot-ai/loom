@@ -1,23 +1,25 @@
-// THE STATUS ROW OVER THE COMPOSER, IN A REAL BROWSER, THROUGH A REAL STOP AND START
-// (card t20261107-033909-4884: "the status row vanishes until a refresh").
+// THE ROW ABOVE THE COMPOSER, IN A REAL BROWSER, CONNECTED TO THREE KINDS OF SESSION
+// (card t20261107-033909-4884: the owner's question was why the state is empty after connecting, and the
+// answer is that nothing was ever sent - a `peer:"state"` frame is a TRANSITION, and a page that arrives to a
+// session which is already parked heard none).
 //
-//   deno run -A --config <wt>/deno.json statusrow_stop_repro.ts <wt> <out-dir> <cdp-port> <width>
+//   deno run -A --config <wt>/deno.json statusrow_connect_cases.ts <wt> <out-dir> <cdp-port> <width>
 //
-// WHAT IS REAL: a real loomd (serveRegistry is what loomd's main wires), the session created through the real
-// POST /apis/sessions route, its conversation, the frames routes.ts pushFrame actually sends, the page's own
-// document and its built bundle, and Chrome over CDP. What is FIXTURE: the model - a scripted: provider that
-// answers at once - and therefore the token counts.
+// THREE CONNECTS, and in each one the row is read with NOTHING pressed:
 //
-// THE SEQUENCE, and it is the owner's own: the row is READ, then the session's agent is STOPPED (the route the
-// session's menu presses), then the SAME PAGE types a message and the agent starts again. No reload happens
-// anywhere between the three readings, and `marker` proves it: a variable set in the page on the first read
-// would be gone after a load.
+//   parked   the session's last turn failed (a notices record beside the conversation), so the machine's word
+//            is `parked` - the state a page used to arrive at with an empty row
+//   working  a session that has run a turn: the agent count is what carries the row, and its word is silent
+//            (`idle` is not news, 2026-10-09)
+//   closed   the agent stopped underneath the page: the row says `closed` rather than drawing nothing
 //
-// The three numbers that matter, per width: the ROW's own box (a row whose content is empty must still have
-// one), the COMPOSER's rect (it must not move when the row fills), and the three parts' text.
+// WHAT IS REAL: a real loomd (serveRegistry is what loomd's main wires), the sessions through the real
+// POST /apis/sessions route, the frames routes.ts actually sends, the page's own document and its built
+// bundle, Chrome over CDP. FIXTURE: the model (`scripted:` answers at once) and therefore the token counts -
+// and the parked record, whose TEXT is a real interrupt captured on 2026-09-26 with only `at` set to now.
 const TREE = (Deno.args[0] ?? ".").replace(/\/$/, "");
 const OUT = Deno.args[1];
-const CDP_PORT = Number(Deno.args[2] ?? 9551);
+const CDP_PORT = Number(Deno.args[2] ?? 9581);
 const WIDTH = Number(Deno.args[3] ?? 1280);
 const chrome = await import("file://" + TREE + "/loom/library/browser-for-online-tasks/chrome.ts");
 const { Registry } = await import("file://" + TREE + "/loomd/registry.ts");
@@ -29,12 +31,13 @@ const { AUTH, sessionCookie } = await import("file://" + TREE + "/tests/authed.t
 const { join } = await import("@std/path");
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const report: Record<string, unknown> = { tree: TREE, width: WIDTH };
 
 /**
- * THE PHONE'S VIEWPORT, which is the one thing chrome.ts does not expose and the one thing a 390 run needs:
- * macOS clamps a real window at 500px wide (measured here: --window-size=390 answered innerWidth 500), so
- * the only honest way to be 390 is device metrics. THE SESSION MUST STAY OPEN for the run - Chrome throws
- * an override away when the client that set it detaches - so the handle goes back to the caller.
+ * A PHONE IS DEVICE METRICS, NOT A WINDOW: macOS clamps a real window at 500px wide (measured here twice:
+ * `--window-size=390,900` answered innerWidth 500), so the only honest way to be 390 is
+ * `Emulation.setDeviceMetricsOverride`. THE SESSION MUST STAY OPEN for the run - Chrome throws an override
+ * away when the client that set it detaches - so the handle goes back to the caller.
  */
 async function deviceMetrics(cdpPort: number, width: number, height: number) {
   const list = await (await fetch("http://127.0.0.1:" + cdpPort + "/json/list")).json();
@@ -67,19 +70,11 @@ async function deviceMetrics(cdpPort: number, width: number, height: number) {
   });
   return socket;
 }
-const report: Record<string, unknown> = { tree: TREE, width: WIDTH };
 
-/** A probe is a real function, stringified for the page: a hand-written string of braces is one brace away
- * from a SyntaxError inside the page and a whole lost run. */
-function call(fn: (...a: never[]) => unknown, ...args: unknown[]) {
-  return "(" + fn.toString() + ")(" + args.map((a) => JSON.stringify(a)).join(",") + ")";
-}
-/**
- * The row as a person sees it: its box, the composer's box, and what each part says.
- *
- * EVERY GLOBAL IS REACHED THROUGH globalThis, because this tree's TypeScript has no DOM lib and a probe is
- * STRINGIFIED into the page (deno transpiles the body, so the cast is gone by the time the page parses it).
- */
+/** A probe is a real function, stringified into the page: a hand-written string of braces is one brace away
+ * from a SyntaxError there and a whole lost run. Every global is reached through `globalThis` because this
+ * tree's TypeScript has no DOM lib, and deno transpiles the body, so the cast is gone by the time the page
+ * parses it. */
 function readRow() {
   // deno-lint-ignore no-explicit-any -- the page's own globals, and this tree's TS has no DOM lib.
   const g = globalThis as any;
@@ -96,12 +91,10 @@ function readRow() {
   const round = (n: number) => Math.round(n * 100) / 100;
   return {
     display: cs.display,
-    minHeight: cs.minHeight,
     height: round(r.height),
     top: round(r.top),
     rowText: row.innerText,
     word: status.textContent,
-    wordClass: status.className,
     count: agents.hidden ? "" : count.textContent,
     ctx: ctx.textContent,
     composerTop: round(inp.getBoundingClientRect().top),
@@ -109,22 +102,15 @@ function readRow() {
     marker: g.__marker ?? null,
   };
 }
-/** SAY SOMETHING, the way a person does: into the box, then Enter - the page's own handler sends. */
-function say(text: string) {
-  // deno-lint-ignore no-explicit-any -- the page's own globals, and this tree's TS has no DOM lib.
-  const g = globalThis as any;
-  const inp = g.document.getElementById("in");
-  inp.value = text;
-  inp.dispatchEvent(new g.Event("input", { bubbles: true }));
-  inp.dispatchEvent(
-    new g.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-  );
-  return { typed: text, marker: g.__marker ?? null };
-}
 
-const home = await Deno.makeTempDir({ prefix: "statusrow-repro-" });
+const home = await Deno.makeTempDir({ prefix: "statusrow-cases-" });
 const scriptPath = join(home, "answer.json");
-await Deno.writeTextFile(scriptPath, JSON.stringify([{ final: "Forty-one lines." }]));
+// THE PROVIDER'S OWN USAGE, so a live session carries a CONTEXT READING: a real provider reports one every
+// turn, and a rig whose turns cost nothing would make the row look emptier than the machine's own does.
+await Deno.writeTextFile(
+  scriptPath,
+  JSON.stringify([{ final: "Forty-one lines.", usage: { input: 120000, output: 900 } }]),
+);
 writeConfig(
   { default: "one", providers: { one: { protocol: "scripted", model: scriptPath } } },
   { home },
@@ -142,18 +128,45 @@ const base = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
 const cookie = await sessionCookie(home);
 report.base = base;
 
-let metrics: WebSocket | null = null;
-try {
+/** A session through the route the composer uses, and the turn it runs answered. */
+async function newSession(text: string): Promise<string> {
   const res = await fetch(base + "/apis/sessions", {
     method: "POST",
     headers: { cookie, "content-type": "application/json" },
-    body: JSON.stringify({ text: "read src/dates.py and tell me what it does" }),
+    body: JSON.stringify({ text }),
   });
   const made = (await res.json()) as { ok: boolean; id?: string };
   if (!made.ok || !made.id) throw new Error("no session: " + JSON.stringify(made));
-  const id = made.id;
-  report.session = id;
-  await sleep(1800); // the scripted turn answers at once; this lets it land as a message
+  await sleep(1500); // the scripted turn answers at once; this lands it as a message
+  return made.id;
+}
+
+/** The page for one session, and a MARKER a reload would erase. */
+async function openPage(id: string) {
+  await chrome.goto(base + "/a/" + id, 2200);
+  await chrome.ev("window.__marker = 41; true");
+  await chrome.wait(900);
+  return await chrome.ev("location.pathname");
+}
+
+let metrics: WebSocket | null = null;
+try {
+  // THE PARKED SESSION: its last turn failed, which is a record beside the conversation.
+  const parked = await newSession("read src/dates.py and tell me what it does");
+  const record = JSON.parse(
+    (await Deno.readTextFile(join(TREE, "tests/fixtures/notices-stale-20260926.jsonl")))
+      .trim().split("\n")[0],
+  );
+  await sleep(300);
+  await Deno.writeTextFile(
+    join(home, ".loom", "sessions", parked, "notices.jsonl"),
+    JSON.stringify({ ...record, at: Date.now() }) + "\n",
+  );
+  await sleep(700);
+  report.parkedState = reg.row(parked)?.state;
+
+  // THE WORKING SESSION: a turn that finished, nothing in flight.
+  const working = await newSession("and what is on line 12?");
 
   await chrome.launch({
     headless: true,
@@ -162,37 +175,33 @@ try {
     profileDir: join(OUT, "profile-" + WIDTH),
   });
   await chrome.attach();
-  // A PHONE IS DEVICE METRICS AND NOT A WINDOW (see deviceMetrics above), set BEFORE the page is asked for.
   metrics = WIDTH < 500 ? await deviceMetrics(CDP_PORT, WIDTH, 844) : null;
   // THE DOOR: /a/<id> without a cookie answers the pairing page, which is same-origin, so the cookie is
   // planted from JS and the real page asked for again.
-  await chrome.goto(base + "/a/" + id, 1200);
+  await chrome.goto(base + "/a/" + parked, 900);
   await chrome.ev("document.cookie = " + JSON.stringify(cookie + "; path=/") + "; true");
-  await chrome.goto(base + "/a/" + id, 2500);
+
   report.viewport = await chrome.ev("innerWidth + 'x' + innerHeight");
-  report.path = await chrome.ev("location.pathname");
-  // A MARKER A RELOAD WOULD ERASE.
-  await chrome.ev("window.__marker = 41; true");
-  await chrome.wait(900);
 
-  // 1. PRESENT: the row as the owner read it after his reload - the count and the reading.
-  report.present = await chrome.ev(call(readRow));
-  await chrome.shot(join(OUT, "row-present-" + WIDTH + ".png"));
+  // 1. CONNECTED TO A PARKED SESSION.
+  report.pathParked = await openPage(parked);
+  report.parked = await chrome.ev("(" + readRow.toString() + ")()");
+  await chrome.shot(join(OUT, "row-parked-" + WIDTH + ".png"));
 
-  // 2. STOPPED, through the route the session's own menu presses.
-  const stop = await fetch(base + "/a/" + id + "/stop", { method: "POST", headers: { cookie } });
+  // 2. CONNECTED TO A WORKING ONE.
+  report.pathWorking = await openPage(working);
+  report.working = await chrome.ev("(" + readRow.toString() + ")()");
+  await chrome.shot(join(OUT, "row-working-" + WIDTH + ".png"));
+
+  // 3. THE AGENT STOPS UNDERNEATH THAT PAGE: nothing is pressed on the page and it is not reloaded.
+  const stop = await fetch(base + "/a/" + working + "/stop", {
+    method: "POST",
+    headers: { cookie },
+  });
   report.stop = { status: stop.status, body: await stop.text() };
   await chrome.wait(1200);
-  report.stopped = await chrome.ev(call(readRow));
-  await chrome.shot(join(OUT, "row-stopped-" + WIDTH + ".png"));
-
-  // 3. SAID SOMETHING ON THE SAME PAGE: the send starts the agent again (the socket's own handler calls
-  //    registry.open), which is the frame that refills the row. No load, no press on refresh.
-  report.say = await chrome.ev(call(say, "and what is on line 12?"));
-  await chrome.wait(2500);
-  report.refilled = await chrome.ev(call(readRow));
-  await chrome.shot(join(OUT, "row-refilled-" + WIDTH + ".png"));
-
+  report.closed = await chrome.ev("(" + readRow.toString() + ")()");
+  await chrome.shot(join(OUT, "row-closed-" + WIDTH + ".png"));
   report.pathAfter = await chrome.ev("location.pathname");
 } catch (e) {
   report.error = String(e && (e as Error).stack ? (e as Error).stack : e);

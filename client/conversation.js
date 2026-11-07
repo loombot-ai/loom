@@ -1526,7 +1526,15 @@ function frameText(data) {
   // socket loomd never writes to: the frame is the relay's to deliver there, and the two are the same bytes.
   if (msg.peer === "state") {
     panelApplyState(msg);
-    if (msg.session === HERE && lastStatusMsg !== null) drawStatusRow(lastStatusMsg);
+    if (msg.session !== HERE) return;
+    // THE WORD A CONNECT IS ANSWERED WITH (card t20261107-033909-4884). The machine sends this session's
+    // state as a SNAPSHOT when the socket opens and when the page asks (`loomd/routes.ts` `stateSnapshot`),
+    // because a transition is only ever sent on a CHANGE - so a page that arrived after the change would
+    // otherwise wait for one that may never come. The word is therefore drawn here even when NO
+    // conversation frame has landed yet: `lastStatusMsg` is null until one does, and waiting for it is
+    // exactly the empty row this card is about.
+    if (lastStatusMsg !== null) drawStatusRow(lastStatusMsg);
+    else drawWord();
     return;
   }
   // ANY OTHER `peer` FRAME IS ANOTHER PARTY'S CONTROL (`joined`, the relay's acknowledgement of a join) and

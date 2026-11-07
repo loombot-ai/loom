@@ -1123,6 +1123,33 @@ export function serveRegistry(
   };
 
   /**
+   * WHAT THIS SESSION'S STATE IS, AS THE FRAME THAT SAYS IT: the answer to a CONNECT and to an ask
+   * (card t20261107-033909-4884, the owner's question of 2026-11-06: why is the state empty after connecting).
+   *
+   * WHY IT HAS TO EXIST. A `peer:"state"` frame is a TRANSITION and nothing else - `state.ts` SessionStates
+   * answers `null` for the first observation of a session, because a process that comes up beside ten idle
+   * sessions announces none of them - so a page that connects to a session which is ALREADY `parked` (or
+   * `busy`, or `closed`) heard no word at all until something changed. That is the whole of the report: the
+   * row was empty because NOTHING WAS EVER SENT, not because the row hid it. A snapshot is the same
+   * vocabulary, the same encoder and the same observation, sent once to the socket that just arrived.
+   *
+   * NO `notify` ON IT, deliberately: a snapshot is an answer to a reader, and a banner is news. A word here
+   * would ring somebody's phone every time a page was opened.
+   *
+   * `step` IS STILL THE ONE THAT RECORDS `since` - the instant the row reads is the instant a transition
+   * would have carried. And when the step FINDS A TRANSITION (the state moved between the last tick and this
+   * connect) it is announced as usual rather than swallowed, because a connect must not eat a change.
+   */
+  const stateSnapshot = (id: string): string | null => {
+    if (!registry.sessions.has(id)) return null;
+    const moved = states.step(id, observationOf(id), Date.now());
+    if (moved !== null) sendState(id, moved);
+    const at = states.snapshot(id);
+    if (at === undefined) return null;
+    return encodeStateFrame({ session: id, state: at.state, since: at.since });
+  };
+
+  /**
    * THE TICK'S STATE HALF: observe every loaded session, ask `state.ts` whether the state CHANGED, and say so
    * once when it did.
    *
@@ -1131,16 +1158,24 @@ export function serveRegistry(
    * nothing at all. The first observation of a session is a baseline, and the row's own snapshot is where a
    * reader gets THAT one.
    */
+  /**
+   * WHAT THE TICK SEES ABOUT ONE SESSION, in ONE place: the transitions a panel is patched with and the
+   * SNAPSHOT a connecting page is answered with are made of this same observation, so a page and a phone
+   * cannot be told two different words about one session (card t20261107-033909-4884).
+   */
+  const observationOf = (id: string): Observation => {
+    const agent = registry.sessions.get(id)?.agent;
+    const root = agent?.rollout.root;
+    return {
+      status: agent ? root?.status ?? "idle" : "closed",
+      busy: agent?.busy ?? false,
+      stalled: registry.stalled(id) !== undefined,
+    };
+  };
+
   const stateTick = (now: number): void => {
-    for (const [id, sess] of registry.sessions) {
-      const agent = sess.agent;
-      const root = agent?.rollout.root;
-      const seen: Observation = {
-        status: agent ? root?.status ?? "idle" : "closed",
-        busy: agent?.busy ?? false,
-        stalled: registry.stalled(id) !== undefined,
-      };
-      const moved = states.step(id, seen, now);
+    for (const id of registry.sessions.keys()) {
+      const moved = states.step(id, observationOf(id), now);
       if (moved !== null) sendState(id, moved);
     }
     // AND THE STATES OF SESSIONS THAT ARE GONE: an id is never reused, so an entry whose session was deleted
@@ -2941,6 +2976,12 @@ export function serveRegistry(
       socket.onopen = () => {
         sockets.set(socket, id);
         push();
+        // AND THE STATE OF THIS MOMENT, which no frame was ever going to say (card t20261107-033909-4884).
+        // AFTER the frame it is about, deliberately: two measurements read the FIRST thing a socket is sent -
+        // `loomd_disk_history_test` its `frames[0]`, `loomd_frame_cost_test` the first frame carrying
+        // `items` - and both are about the projection. A state frame has no `items` and stands beside them.
+        const snap = stateSnapshot(id);
+        if (snap !== null) socket.send(snap);
       };
       socket.onclose = () => {
         sockets.delete(socket);
@@ -2981,6 +3022,12 @@ export function serveRegistry(
             // instead of a request. `=== true` and nothing looser — a page that cannot inflate omits it and
             // keeps receiving JSON, which is the one hard constraint the whole design is for.
             if (msg.inflate === true) inflate.add(socket);
+            // THE ASK IS ANSWERED WITH THE STATE AS IT IS NOW, not only with future changes (card
+            // t20261107-033909-4884). An open already carries one, so a page hears the same bytes twice on a
+            // connect: both are byte-identical and `panelApplyState` refuses the second by `since` - but an
+            // ask AFTER a stop is how a page learns the word `closed` without waiting for anything.
+            const snap = stateSnapshot(id);
+            if (snap !== null) socket.send(snap);
             return;
           }
           // BEFORE the open below: taking your words back into the draft is not talking to the agent, and
