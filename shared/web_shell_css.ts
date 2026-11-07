@@ -131,10 +131,20 @@ ${THEME_CSS}
    and 144px is over the 100px keysAreUp() reads as a keyboard, so the bottom-follow STOOD DOWN for as long
    as the toolbar was expanded.
 
-   THE SHAPE NOW: html is exactly the visible viewport (100dvh is the one viewport unit that follows the
-   browser's own toolbar), the body is a grid of three rows -- the top row, the transcript, the composer --
-   and every one of the three is IN FLOW. There is nothing left to scroll but the transcript, so nothing can
-   move the composer: it is the shell's last row, and the shell's height is the visible height.
+   THE SHAPE NOW: html is exactly the LAYOUT viewport, and it says so as a PERCENTAGE of the initial
+   containing block rather than as a viewport unit (it was 100dvh until 2026-11-07). The body is a grid of
+   three rows -- the top row, the transcript, the composer -- and every one of the three is IN FLOW. There is
+   nothing left to scroll but the transcript, so nothing can move the composer: it is the shell's last row,
+   and the shell's height is the box the browser lays the document into.
+
+   WHY NOT A VIEWPORT UNIT (Xiaohu, 2026-11-07: the keyboard closes and the composer does not come back
+   down -- the page keeps the keyboard's geometry and only a RELOAD puts it right). A DVH IS A VALUE THE
+   BROWSER COMPUTES and re-evaluates when its own chrome moves, and NOTHING IN THE PAGE READS IT: so nothing
+   here can notice it standing at a keyboard-up height, and the composer then sits at the bottom of a shell
+   the keyboard's own height too short, with that height of blank under it. 100% is not a second value to
+   keep in step with the viewport -- it is the box the document is laid out in, and a browser that has that
+   box wrong has every page wrong. The toolbar case the unit was chosen for is the ICB's own height anyway
+   (iOS's toolbars resize the layout viewport), so a percentage follows the toolbar exactly as the unit did.
 
    WHY THE DOCUMENT MUST NOT SCROLL AT ALL, rather than scroll invisibly: the toolbar transition is
    TRIGGERED by the document's own scrolling, so a shell that scrolls a document by one pixel buys the
@@ -144,7 +154,7 @@ ${THEME_CSS}
    AND THIS IS THE ONE DOCUMENT THAT IS A SHELL. The pairing door (loomd/auth.ts) builds its own sheet and
    is not this page. Every other box is out of flow and takes no row: the fixed #panel, #app and #scrim, and
    the two popups (#appmenu, .viewscrim). */
-html { height:100dvh; overflow:hidden; overscroll-behavior:none }
+html { height:100%; overflow:hidden; overscroll-behavior:none }
 body { margin:0; font-size:var(--fs-body); line-height:1.5; font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   background:var(--bg); color:var(--fg);
   height:100%; overflow:hidden; overscroll-behavior:none;

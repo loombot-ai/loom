@@ -1,0 +1,1634 @@
+{
+  "tree": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261107T051042/tmp/base",
+  "rig": "keyboard_close_rig",
+  "sequences": [
+    {
+      "name": "V-390",
+      "shape": "V",
+      "viewport": "390x844",
+      "moments": {
+        "down": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 776,
+            "bottom": 844,
+            "h": 68
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 776,
+            "h": 734,
+            "scrollTop": 2818,
+            "scrollH": 3552,
+            "clientH": 734
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 0px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 18,
+            "inlineH": "0px",
+            "cap": "337.6px",
+            "scrollH": 40,
+            "valueLines": 1
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 1,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2818,
+          "readerViewport": 734,
+          "readerHeight": 3552
+        },
+        "typed": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 658,
+            "bottom": 844,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 658,
+            "h": 616,
+            "scrollTop": 2936,
+            "scrollH": 3552,
+            "clientH": 616
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 1,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2936,
+          "readerViewport": 616,
+          "readerHeight": 3552
+        },
+        "up": {
+          "innerH": 508,
+          "vvH": 508,
+          "vvTop": 336,
+          "scrollY": 0,
+          "bar": {
+            "top": 658,
+            "bottom": 844,
+            "h": 186
+          },
+          "emptyBelowInput": -336,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 658,
+            "h": 616,
+            "scrollTop": 2936,
+            "scrollH": 3552,
+            "clientH": 616
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 1,
+            "vvResize": 2,
+            "vvScroll": 2
+          },
+          "keysAreUp": true,
+          "atBottom": true,
+          "readerY": 2936,
+          "readerViewport": 616,
+          "readerHeight": 3552
+        },
+        "closed": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 658,
+            "bottom": 844,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 658,
+            "h": 616,
+            "scrollTop": 2936,
+            "scrollH": 3552,
+            "clientH": 616
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 1,
+            "vvResize": 4,
+            "vvScroll": 3
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2936,
+          "readerViewport": 616,
+          "readerHeight": 3552
+        },
+        "closedAgain": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 658,
+            "bottom": 844,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 658,
+            "h": 616,
+            "scrollTop": 2936,
+            "scrollH": 3552,
+            "clientH": 616
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 1,
+            "vvResize": 4,
+            "vvScroll": 3
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2936,
+          "readerViewport": 616,
+          "readerHeight": 3552
+        },
+        "reload": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 658,
+            "bottom": 844,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 658,
+            "h": 616,
+            "scrollTop": 2936,
+            "scrollH": 3552,
+            "clientH": 616
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 1,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2936,
+          "readerViewport": 616,
+          "readerHeight": 3552
+        }
+      },
+      "emulatedInnerHeight": 844,
+      "emulatedInnerWidth": 390,
+      "filled": 40,
+      "shot3": "V-390-3-closed.png"
+    },
+    {
+      "name": "V-1280",
+      "shape": "V",
+      "viewport": "1280x800",
+      "moments": {
+        "down": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 732,
+            "bottom": 800,
+            "h": 68
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 732,
+            "h": 690,
+            "scrollTop": 942,
+            "scrollH": 1632,
+            "clientH": 690
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 0px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 18,
+            "inlineH": "0px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 0,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 942,
+          "readerViewport": 690,
+          "readerHeight": 1632
+        },
+        "typed": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 614,
+            "bottom": 800,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 614,
+            "h": 572,
+            "scrollTop": 1060,
+            "scrollH": 1632,
+            "clientH": 572
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 0,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 1060,
+          "readerViewport": 572,
+          "readerHeight": 1632
+        },
+        "up": {
+          "innerH": 500,
+          "vvH": 500,
+          "vvTop": 300,
+          "scrollY": 0,
+          "bar": {
+            "top": 614,
+            "bottom": 800,
+            "h": 186
+          },
+          "emptyBelowInput": -300,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 614,
+            "h": 572,
+            "scrollTop": 1060,
+            "scrollH": 1632,
+            "clientH": 572
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 0,
+            "vvResize": 2,
+            "vvScroll": 2
+          },
+          "keysAreUp": true,
+          "atBottom": true,
+          "readerY": 1060,
+          "readerViewport": 572,
+          "readerHeight": 1632
+        },
+        "closed": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 614,
+            "bottom": 800,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 614,
+            "h": 572,
+            "scrollTop": 1060,
+            "scrollH": 1632,
+            "clientH": 572
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 0,
+            "vvResize": 4,
+            "vvScroll": 3
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 1060,
+          "readerViewport": 572,
+          "readerHeight": 1632
+        },
+        "closedAgain": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 614,
+            "bottom": 800,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 614,
+            "h": 572,
+            "scrollTop": 1060,
+            "scrollH": 1632,
+            "clientH": 572
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 0,
+            "vvResize": 4,
+            "vvScroll": 3
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 1060,
+          "readerViewport": 572,
+          "readerHeight": 1632
+        },
+        "reload": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 614,
+            "bottom": 800,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 614,
+            "h": 572,
+            "scrollTop": 1060,
+            "scrollH": 1632,
+            "clientH": 572
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 0,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 1060,
+          "readerViewport": 572,
+          "readerHeight": 1632
+        }
+      },
+      "emulatedInnerHeight": 800,
+      "emulatedInnerWidth": 1280,
+      "filled": 40,
+      "shot3": "V-1280-3-closed.png"
+    },
+    {
+      "name": "L-390",
+      "shape": "L",
+      "viewport": "390x844",
+      "moments": {
+        "down": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 776,
+            "bottom": 844,
+            "h": 68
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 776,
+            "h": 734,
+            "scrollTop": 2818,
+            "scrollH": 3552,
+            "clientH": 734
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 0px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 18,
+            "inlineH": "0px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 1,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2818,
+          "readerViewport": 734,
+          "readerHeight": 3552
+        },
+        "typed": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 658,
+            "bottom": 844,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 658,
+            "h": 616,
+            "scrollTop": 2936,
+            "scrollH": 3552,
+            "clientH": 616
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 1,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2936,
+          "readerViewport": 616,
+          "readerHeight": 3552
+        },
+        "up": {
+          "innerH": 508,
+          "vvH": 508,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 322,
+            "bottom": 508,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 508,
+          "htmlHcss": "508px",
+          "htmlRectBottom": 508,
+          "bodyHcss": "508px",
+          "bodyRectBottom": 508,
+          "dcm": 508,
+          "docScrollH": 508,
+          "log": {
+            "top": 42,
+            "bottom": 322,
+            "h": 280,
+            "scrollTop": 3272,
+            "scrollH": 3552,
+            "clientH": 280
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "508px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "203.2px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 3,
+            "vvResize": 1,
+            "vvScroll": 1
+          },
+          "keysAreUp": true,
+          "atBottom": true,
+          "readerY": 3272,
+          "readerViewport": 280,
+          "readerHeight": 3552
+        },
+        "closed": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 658,
+            "bottom": 844,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 658,
+            "h": 616,
+            "scrollTop": 2936,
+            "scrollH": 3552,
+            "clientH": 616
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 5,
+            "vvResize": 2,
+            "vvScroll": 2
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2936,
+          "readerViewport": 616,
+          "readerHeight": 3552
+        },
+        "closedAgain": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 658,
+            "bottom": 844,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 658,
+            "h": 616,
+            "scrollTop": 2936,
+            "scrollH": 3552,
+            "clientH": 616
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 5,
+            "vvResize": 2,
+            "vvScroll": 2
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2936,
+          "readerViewport": 616,
+          "readerHeight": 3552
+        },
+        "reload": {
+          "innerH": 844,
+          "vvH": 844,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 658,
+            "bottom": 844,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 844,
+          "htmlHcss": "844px",
+          "htmlRectBottom": 844,
+          "bodyHcss": "844px",
+          "bodyRectBottom": 844,
+          "dcm": 844,
+          "docScrollH": 844,
+          "log": {
+            "top": 42,
+            "bottom": 658,
+            "h": 616,
+            "scrollTop": 2936,
+            "scrollH": 3552,
+            "clientH": 616
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "844px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "337.6px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 1,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 2936,
+          "readerViewport": 616,
+          "readerHeight": 3552
+        }
+      },
+      "emulatedInnerHeight": 844,
+      "emulatedInnerWidth": 390,
+      "filled": 40,
+      "shot3": "L-390-3-closed.png"
+    },
+    {
+      "name": "L-1280",
+      "shape": "L",
+      "viewport": "1280x800",
+      "moments": {
+        "down": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 732,
+            "bottom": 800,
+            "h": 68
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 732,
+            "h": 690,
+            "scrollTop": 942,
+            "scrollH": 1632,
+            "clientH": 690
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 0px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 18,
+            "inlineH": "0px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 0,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 942,
+          "readerViewport": 690,
+          "readerHeight": 1632
+        },
+        "typed": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 614,
+            "bottom": 800,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 614,
+            "h": 572,
+            "scrollTop": 1060,
+            "scrollH": 1632,
+            "clientH": 572
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 0,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 1060,
+          "readerViewport": 572,
+          "readerHeight": 1632
+        },
+        "up": {
+          "innerH": 500,
+          "vvH": 500,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 314,
+            "bottom": 500,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 500,
+          "htmlHcss": "500px",
+          "htmlRectBottom": 500,
+          "bodyHcss": "500px",
+          "bodyRectBottom": 500,
+          "dcm": 500,
+          "docScrollH": 500,
+          "log": {
+            "top": 42,
+            "bottom": 314,
+            "h": 272,
+            "scrollTop": 1360,
+            "scrollH": 1632,
+            "clientH": 272
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "500px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "200px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 2,
+            "vvResize": 1,
+            "vvScroll": 1
+          },
+          "keysAreUp": true,
+          "atBottom": true,
+          "readerY": 1360,
+          "readerViewport": 272,
+          "readerHeight": 1632
+        },
+        "closed": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 614,
+            "bottom": 800,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 614,
+            "h": 572,
+            "scrollTop": 1060,
+            "scrollH": 1632,
+            "clientH": 572
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 4,
+            "vvResize": 2,
+            "vvScroll": 2
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 1060,
+          "readerViewport": 572,
+          "readerHeight": 1632
+        },
+        "closedAgain": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 614,
+            "bottom": 800,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 614,
+            "h": 572,
+            "scrollTop": 1060,
+            "scrollH": 1632,
+            "clientH": 572
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": "",
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 4,
+            "vvResize": 2,
+            "vvScroll": 2
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 1060,
+          "readerViewport": 572,
+          "readerHeight": 1632
+        },
+        "reload": {
+          "innerH": 800,
+          "vvH": 800,
+          "vvTop": 0,
+          "scrollY": 0,
+          "bar": {
+            "top": 614,
+            "bottom": 800,
+            "h": 186
+          },
+          "emptyBelowInput": 0,
+          "emptyBelowInputVV": 0,
+          "htmlH": 800,
+          "htmlHcss": "800px",
+          "htmlRectBottom": 800,
+          "bodyHcss": "800px",
+          "bodyRectBottom": 800,
+          "dcm": 800,
+          "docScrollH": 800,
+          "log": {
+            "top": 42,
+            "bottom": 614,
+            "h": 572,
+            "scrollTop": 1060,
+            "scrollH": 1632,
+            "clientH": 572
+          },
+          "gapLogToBar": 0,
+          "inline": {
+            "html": null,
+            "body": null,
+            "bar": null,
+            "log": null,
+            "inp": "height: 136px;"
+          },
+          "computed": {
+            "barMarginBottom": "0px",
+            "htmlHeight": "800px"
+          },
+          "inBox": {
+            "h": 136,
+            "inlineH": "136px",
+            "cap": "320px",
+            "scrollH": 136,
+            "valueLines": 5
+          },
+          "statusRow": {
+            "h": 17,
+            "display": "flex"
+          },
+          "composerMsg": {
+            "h": 0,
+            "hidden": true,
+            "display": "none"
+          },
+          "counts": {
+            "winResize": 0,
+            "vvResize": 0,
+            "vvScroll": 0
+          },
+          "keysAreUp": false,
+          "atBottom": true,
+          "readerY": 1060,
+          "readerViewport": 572,
+          "readerHeight": 1632
+        }
+      },
+      "emulatedInnerHeight": 800,
+      "emulatedInnerWidth": 1280,
+      "filled": 40,
+      "shot3": "L-1280-3-closed.png"
+    }
+  ]
+}

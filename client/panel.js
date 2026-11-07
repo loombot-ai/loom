@@ -5553,6 +5553,19 @@ if (
     correctWalk();
   });
 }
+// **AND THE ONE EVENT A BROWSER OWES US WHEN THE KEYBOARD GOES AWAY** (Xiaohu, 2026-11-07: the composer
+// stayed up the screen after the keys closed and left the keyboard's height of blank under it, and only a
+// reload brought it down). Everything above rides `visualViewport`, and a browser may deliver none of it:
+// with `interactive-widget` ignored the layout viewport does not change, so not even `resize` on the window
+// arrives -- and the raise `setWalk` wrote then stands, as a bar lifted off its own row with nothing under
+// it. THE BOX LOSING FOCUS IS THE SIGNAL THAT IS ALWAYS DELIVERED: a soft keyboard cannot go away while the
+// element it was opened for still holds the caret. `syncBarSpace` is what puts the composer back -- it
+// re-runs the correction from the live viewport and re-follows the end when the keys are down.
+if (inp && typeof inp.addEventListener === "function") {
+  inp.addEventListener("focusout", function () {
+    syncBarSpace();
+  });
+}
 // **A KEYBOARD RESIZE DOES NOT UN-FOLLOW THE BOTTOM** (card t20261024-183405-a7de): the soft keyboard
 // shrinks the window the reader stands in -- the keyboard moved their window, not their place -- so a
 // reader the page last saw at the live edge is still there, and the resize re-follows them onto the

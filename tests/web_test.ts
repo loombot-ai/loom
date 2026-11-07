@@ -961,7 +961,7 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
   // still about call sites; it is the FORMATTING that moved.
   assertEquals(
     (script.match(/^\s*syncBarSpace\(\);$/gm) ?? []).length,
-    10,
+    11,
     "called from autoGrow, from the two writes into the status row (the word and the context reading — " +
       "separate elements, 2026-10-09; the refusal count's own write went with the part, 2026-10-10), from " +
       "the agent count showing or hiding, from the chip row, from the composer's refusal line, and from the " +
@@ -969,8 +969,12 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
       "(2026-10-22, card t20261021-041736-11b3: a switch is a move inside the document now, so those " +
       "two writes are this page own) — the eight things that resize the bar (the last " +
       "is 2026-10-02: on a phone the panel has #bar display:none, so folding it puts back on screen a bar whose " +
-      "height nobody has reserved room for yet) — and from the keyboard resize (2026-10-24, card " +
-      "t20261024-183405-a7de: the band is rewritten before the re-follow decides from it)",
+      "height nobody has reserved room for yet) — from the keyboard resize (2026-10-24, card " +
+      "t20261024-183405-a7de: the band is rewritten before the re-follow decides from it) — and from the " +
+      "COMPOSER'S OWN FOCUSOUT (2026-11-07: a soft keyboard cannot go away while the element it was opened " +
+      "for still holds the caret, so that is the one signal a browser always delivers when the keys close, " +
+      "and a correction riding only visualViewport events -- which an ignored interactive-widget means it may " +
+      "never deliver -- can otherwise leave the bar raised over the keyboard's height of blank)",
   );
   // Pinned against the SOURCE: the bundler prints a function expression with its own spacing, and a
   // pin on the bundle would be a pin on esbuild's formatter.
@@ -993,8 +997,11 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
  * own scrollTop stayed 0 at every step, and an 844 -> 700 toolbar change moved the gap between the
  * transcript's last line and the composer's top from +24 to -192.
  *
- * SO: html is exactly the visible viewport (100dvh is the one viewport unit that follows the browser's own
- * toolbar), body is a grid of three rows, all three in flow, and #log is the one scroll container. Three
+ * SO: html is exactly the LAYOUT viewport, and it says so as a PERCENTAGE of the initial containing block
+ * (it was 100dvh until 2026-11-07: a viewport UNIT is a value the browser computes and may leave standing at
+ * the keyboard's height after the keys close -- Xiaohu's composer stayed up the screen with that height of
+ * blank under it, and only a reload put it right -- while a percentage is the box the document is laid out
+ * in), body is a grid of three rows, all three in flow, and #log is the one scroll container. Three
  * properties are load-bearing, and each one is a MUTANT confirmed to fail here:
  *   1. #bar is NOT position:fixed -- put it back and the composer is a function of the viewport's height
  *      again, which is the jump itself;
@@ -1010,8 +1017,8 @@ Deno.test("the shell is a grid: the document cannot scroll, and the transcript i
   // THE ROOT IS THE VISIBLE VIEWPORT, and nothing in the document may scroll.
   assertStringIncludes(
     css,
-    "html { height:100dvh; overflow:hidden",
-    "the shell is the visible viewport",
+    "html { height:100%; overflow:hidden",
+    "the shell is the layout viewport, as the box it is laid out in and not as a unit the browser computes",
   );
   assert(
     /\nbody \{ margin:0[^}]*display:grid;[^}]*grid-template-rows:auto 1fr auto \}/.test(css),
@@ -2446,6 +2453,54 @@ Deno.test("the walk correction stands down without the keys, and never scrolls",
     "and nothing was reserved that was not reserved a step ago",
   );
   assertEquals(p.scrolls.length, before, "and no driven path ever scrolled the transcript");
+});
+// **THE COMPOSER'S FOCUSOUT IS THE KEYBOARD-CLOSE SIGNAL THE PAGE DOES NOT HAVE TO BE HANDED**
+// (Xiaohu, 2026-11-07: the keys closed and the composer stayed up the screen with their height of blank under
+// it, and only a reload put it right). The correction rides `visualViewport`, and a browser that ignores
+// `interactive-widget` resizes only that viewport -- so it may deliver no such event at all, and a bar that
+// `setWalk` raised then stands. A soft keyboard cannot go away while the element it was opened for holds the
+// caret, so the box's own focusout is the signal that always arrives.
+//
+// WHAT THE FAKE CAN PROVE, and what it cannot: it cannot model keys-up (see the test above), so it cannot
+// watch a raise come back down. It CAN prove the wiring and, more importantly, that this is the SAME gate
+// and not a second path -- a listener that scrolled or reserved on its own is the mutant here.
+Deno.test("the composer's focusout re-follows the end, and leaves a reader who is up where they are", () => {
+  const p = runPage({ here: "focusout", barHeight: 88, innerHeight: 844 });
+  assertEquals(
+    p.nodes.in.elListeners.map(([type]) => type).join(","),
+    "focusout",
+    "the box tells the page when it has been let go of, and it is the only listener on it",
+  );
+  const letGo = p.nodes.in.elListeners.find(([type]) => type === "focusout")![1];
+  // A DOCUMENT WITH SOMETHING TO SCROLL, and the reader at its live edge.
+  p.body.scrollHeight = 3000;
+  p.scrollY(2156);
+  p.logScroll();
+  const before = p.scrolls.length;
+  letGo({ type: "focusout" });
+  assert(
+    p.scrolls.length > before,
+    "the keyboard going away re-puts the reader at the end: this is the follow, not a second path",
+  );
+  assertEquals(
+    p.nodes.bar.style.marginBottom ?? "",
+    "",
+    "and it raises nothing: the keys are down",
+  );
+  assert(
+    !("paddingBottom" in p.nodes.log.style),
+    "and nothing is reserved: this listener is the band's opposite",
+  );
+  // AND A READER UP IN THEIR HISTORY IS LEFT THERE -- the same focusout, and the follow's own gate refuses it.
+  p.scrollY(0);
+  p.logScroll();
+  const up = p.scrolls.length;
+  letGo({ type: "focusout" });
+  assertEquals(
+    p.scrolls.length,
+    up,
+    "a keyboard close does not yank a reader out of their history",
+  );
 });
 Deno.test("a keyboard resize does not un-follow the bottom, and the follow moves the transcript", () => {
   const p = runPage({ here: "gap", barHeight: 88, innerHeight: 844 });
