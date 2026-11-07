@@ -1140,6 +1140,21 @@ async function readAt(path: string, state: string): Promise<any> {
 }
 
 /**
+ * ONE FILE, READ LENIENTLY — the async twin of the line `readBoard` runs per file, and the reason `list`
+ * never has to decide between the two readers: the bytes come off disk one way and the DECISION is
+ * `reading` either way. A file that cannot be read at all is a reason here, not a throw.
+ */
+async function readOne(path: string, state: string): Promise<{ record?: any; reason?: string }> {
+  let text: string;
+  try {
+    text = await Deno.readTextFile(path);
+  } catch (e) {
+    return { reason: "cannot be read: " + said(e) };
+  }
+  return reading(text, path, state);
+}
+
+/**
  * ONE WRITE, AND THE RECORD HANDED BACK IS THE RECORD ON DISK.
  *
  * The text arrives already formatted (formatRecord, above) and is written as it is; what comes back
@@ -1324,14 +1339,25 @@ export async function list(opts?: any): Promise<Board> {
   const dir = dirOf("list", o);
   const wantState = o.state === undefined || o.state === null ? "" : String(o.state);
   const wantOwner = o.owner === undefined || o.owner === null ? "" : String(o.owner);
-  // ONE READER, so `list` cannot drift from readBoard: the lenient read is that function's, and all this
-  // adds is the filter and the summary.
-  const read = readBoard(dir);
   const states = wantState === "" ? STATES : STATES.indexOf(wantState) < 0 ? [] : [wantState];
-  const broken = read.broken.filter((b) => states.includes(b.state));
-  const records = read.records
-    .filter((rec) => states.includes(rec.state) && (wantOwner === "" || rec.owner === wantOwner))
-    .map(summary);
+  const broken: Broken[] = [];
+  const records: any[] = [];
+  // ONE PARSER, and it is `reading` rather than a second caller of `parseRecord`: `list` walks the folders
+  // asynchronously and `readBoard` synchronously, and the DECISION — a record or a reason — is the same
+  // function in both. Only the syscalls differ, which is what this module says about the two readers.
+  for (const state of states) {
+    for (const name of await names(stateDir(dir, state))) {
+      const path = join(stateDir(dir, state), name);
+      const got = await readOne(path, state);
+      if (got.reason !== undefined) {
+        broken.push({ path, state, reason: got.reason });
+        continue;
+      }
+      if (wantOwner !== "" && got.record.owner !== wantOwner) continue;
+      records.push(summary(got.record));
+    }
+  }
+  records.sort(byCreated);
   return { broken, records };
 }
 

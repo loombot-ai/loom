@@ -214,18 +214,55 @@ Deno.test("board tools: refresh hands every page a fresh read, answers the row c
   });
 });
 
-Deno.test("board tools: a refresh of a board that cannot be read is the tool's ERROR, not a successful push", async () => {
+// ONE BAD FILE IS NOT AN UNREADABLE BOARD (card t20260710-000000-0720): a refresh over a board holding a
+// file the parser cannot read PUSHES the frame — the rows that read, and the file named in `broken` —
+// because refusing would keep every page on a stale read over one stray file, and the page has to be
+// told what is wrong. `error` stays for a board nothing can read at all, which is the second test.
+Deno.test("board tools: a refresh over a board with one bad FILE pushes the frame and names it", async () => {
   await withBoard(async (dir) => {
     await create({ dir, title: "Fine", why: "w", acceptance: ["a"] });
-    // A record the parser refuses: readBoard throws, and the fold with it.
     await Deno.writeTextFile(dir + "/open/broken.md", "---\nno colon on this line\n---\n\nbody\n");
     const s: BoardState = { showing: null };
     const before = structuredClone(s);
 
-    const error = refused(call("refresh", {}, s, dir), "a refresh over an unreadable board");
-    assertStringIncludes(error, "could not be re-read", "the refusal says the read failed");
-    assertStringIncludes(error, "not key: value", "and carries the read's own reason");
-    assertEquals(s, before, "nothing moved");
+    const { text, fold } = adopted(
+      call("refresh", {}, s, dir),
+      "a refresh over a board with one bad file",
+    );
+    assertEquals(fold.actions?.length, 1, "one action: the fresh board frame");
+    const frame = fold.actions?.[0].data as {
+      records: unknown[];
+      broken: { path: string; reason: string }[];
+    };
+    assertEquals(frame.records.length, 1, "the record that reads is still a row");
+    assertEquals(
+      frame.broken.length,
+      1,
+      "and the bad file travels in `broken`, not as a failed read",
+    );
+    assertStringIncludes(frame.broken[0].path, "broken.md");
+    assertStringIncludes(frame.broken[0].reason, "not key: value", "the reason is the read's own");
+    assertEquals(s, before, "a refresh still changes no state");
+    assertStringIncludes(text, "1", "the answer says the row count");
+  });
+});
+
+Deno.test("board tools: a board NOTHING can read is still the tool's ERROR, not a successful push", async () => {
+  await withBoard(async (dir) => {
+    await create({ dir, title: "Fine", why: "w", acceptance: ["a"] });
+    // The other failure, and it is NOT a record: a folder this process may not open. There is no frame to
+    // push — a page handed one would be told a board it cannot have — so the tool refuses and moves
+    // nothing. Measured as a chmod rather than as a fixture record, because a record cannot cause it.
+    await Deno.chmod(dir + "/open", 0o000);
+    try {
+      const s: BoardState = { showing: null };
+      const before = structuredClone(s);
+      const error = refused(call("refresh", {}, s, dir), "a refresh over an unreadable board");
+      assertStringIncludes(error, "could not be re-read", "the refusal says the read failed");
+      assertEquals(s, before, "nothing moved");
+    } finally {
+      await Deno.chmod(dir + "/open", 0o755).catch(() => {});
+    }
   });
 });
 
