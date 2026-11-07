@@ -150,8 +150,8 @@ Two readers, two different rules, and they are not the same code — get them st
   worker is the agent's own action — the app's DECLARED tool (`rules.ts` `tools`); it is folded into the
   app's state, so calling it BEFORE a page is connected still works — `ready` hands the selection back. An
   id the board does not hold is the call's ERROR, naming the ids the last read held. Use the FULL id from
-  `readBoard(dir)`, never a remembered prefix. A viewer can see a record's markdown and nothing else: not its
-  `state`, not its `links`, and editing one there bypasses the board's tools and the fmt judge.
+  `readBoard(dir).records`, never a remembered prefix. A viewer can see a record's markdown and nothing
+  else: not its `state`, not its `links`, and editing one there bypasses the board's tools and the fmt judge.
 - **The writer resolves its own config.** `formatRecord` / `configArg` / `upward` (`tasks.ts:578/587/609`) hand
   the whole record to `deno fmt`, walking UP from the BOARD for the config and passing `--no-config` when that
   tree has none — because a FILE argument makes fmt resolve from the FILE's tree while STDIN makes it resolve

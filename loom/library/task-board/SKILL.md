@@ -35,7 +35,8 @@ Every verb takes the same optional `dir`, so one module serves a repo board and 
   shapes, and it REPLACES a list rather than adding to it.
 - `list({state?, owner?, dir?})` — the board as summaries (id, title, state, owner, worktree, created,
   updated, tags, path), oldest first, reading one state folder at a time. A board nobody wrote to is
-  empty, not an error, and so is a state nobody has used yet.
+  empty, not an error, and so is a state nobody has used yet. **The answer is `{ broken, records }`**,
+  `broken` first — see "One unreadable file does not fail the board" below.
 - `show(id, {dir?})` — one full record, from whichever state folder holds it, its WHY and acceptance
   criteria included: the brief, ready to quote into a sub-agent's task.
 - `claim(id, {owner, worktree?, dir?})` — take an open task **atomically**: the record is renamed into
@@ -58,10 +59,10 @@ The same functions are the module's exports, so a test or a script can
 
     import { claim, create, list, release, show, update } from ".../task-board/tasks.ts";
 
-**One export belongs to the page and is not a verb**: `readBoard(dir)` returns every record, full,
-read SYNCHRONOUSLY. A rule module cannot await `list`/`show` — `app_mcp.ts` calls `rules.event(...)`
+**One export belongs to the page and is not a verb**: `readBoard(dir)` returns every READABLE record,
+full, read SYNCHRONOUSLY. A rule module cannot await `list`/`show` — `app_mcp.ts` calls `rules.event(...)`
 with no await, so a promise it returns is neither a decision nor an answer — and an app whose rules
-read a board must not grow a second parser to do it. `readBoard` is the same `parseRecord`; only the
+read a board must not grow a second parser to do it. `readBoard` is the same parser; only the
 syscalls differ. `spec` does not document it, because nothing about it writes or decides anything.
 
 Its argument is a DIRECTORY AND A STRING — `readBoard("./board")` — and that is the one export that
@@ -83,6 +84,33 @@ they take. They used to be ANSWERED instead: `list(dir)` ignored the path and re
 (the string's own indices), and the id mistakes as `NOT_FOUND: no task [object Object] in ./tasks`
 (t20261009-212755-a15a). `dir` must be a string in the bag too: `list({ dir: {} })` is refused rather
 than read as a folder literally named `[object Object]`.
+
+## One unreadable file does not fail the board
+
+**A record the reader cannot parse is REPORTED, never fatal** (card t20260710-000000-0720). The reader
+answers a `Board` — `{ broken, records }` — for `readBoard(dir)` and for `list({ dir })`, and `broken`
+comes FIRST because a rendered answer should open with what could not be read:
+
+    { broken: [ { path: "board/open/t20260710-000000-0720-a-note.md",
+                  state: "open",
+                  reason: "no front matter block — a record opens with --- and closes it" } ],
+      records: [ /* the cards that DID read, full, oldest first */ ] }
+
+One entry per bad file, `reason` naming the field so the fix is opening that one file: `no front matter
+block`, `no id field in the front matter`, `no title field in the front matter`, `carries a state field;
+the folder is the state`, `front matter line is not key: value: <the line>`, `cannot be read: <the error>`.
+`list` prints the `broken` entries at the top of its answer; a page is sent them in the `board` frame and
+says them in its note line; and `claim`, `create`, `show` and `update` keep working, because they read the
+one record they were asked for.
+
+**INCOMPLETE IS NOT BROKEN.** A card with no `tags`, no `links`, no `source`, no `owner`, no `worktree` and
+no timestamps is still a card — those fields read as EMPTY, which is what a hand-written or migrated record
+is. Only a file that cannot be a record at all goes to `broken`: no front matter block, an `id` or `title`
+that is missing or not a string, a `state` field, or bytes nothing can read.
+
+The CALL that names a bad record still refuses loudly (`show(id)` is `CORRUPT`, and its sentence carries
+the reason), because a caller who asked for one card is owed that card: the blast radius of a wrong file is
+that file, never the board.
 
 ## One record format, one folder per state
 
@@ -181,9 +209,10 @@ rig keeps its evaluation tasks under exactly that name — and two meanings in o
 broken board. The loom repo keeps its own records in `board/` for that reason. Pass `dir` on every call
 once you have chosen, so nobody has to remember the default.
 
-And every `.md` under a state folder is a record: a stray README beside them is refused at read time as
-a record with no complete front matter, which is loud, but it stops the whole board rather than that one
-file. Write the explanation somewhere else.
+And every `.md` under a state folder is a record: a stray README beside them is REPORTED at read time as
+a file with no front matter block, one entry in `broken`, and the rest of the board reads normally (it
+used to stop the whole board — card t20260710-000000-0720). Write the explanation somewhere else anyway:
+a board whose answer opens with a broken file is a board nobody trusts.
 
 ## Claiming is atomic, and its lock is not beside the record
 
