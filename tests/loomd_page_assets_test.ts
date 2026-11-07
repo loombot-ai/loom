@@ -121,8 +121,17 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // ~700 release bytes). The card's rig measured the difference: the sentence was still on screen 13 s after the
   // page had reconnected and drawn its rows. A CEILING and not a budget, as ever: KaTeX is 273,596 bytes on its
   // own, and this line exists to catch a LIBRARY arriving.
+  // 116,000 -> 120,000 (2026-11-06, card t20261106-181205-staletab). What it bought: a refusal about a
+  // session is an ANSWER, and the page now knows three kinds of it (`client/panel.js` `refusalKind`), drops
+  // the tab and every saved list keyed by it in one step (`forgetSession`), says one sentence, and stops
+  // retrying -- the socket's own question goes through `authedFetch`, so the guard's 401 is a renewal
+  // rather than a retry loop. Measured in a real Chrome at 390 and 1280
+  // (`test/browser-test/stale_session.ts`): one switch on a stale tab went from 4 sockets + 7 console errors
+  // in 12 s to 1 socket + 2, and from `connecting…` for ever to `this session was deleted — start a new one
+  // from the panel`. 117,383 release bytes. A CEILING and not a budget, as ever: KaTeX is 273,596 bytes on
+  // its own, and this line exists to catch a LIBRARY arriving.
   assert(
-    session.length < 116_000,
+    session.length < 120_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

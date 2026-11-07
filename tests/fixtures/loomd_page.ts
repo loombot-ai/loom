@@ -16,6 +16,14 @@ import { KATEX_JS } from "../../loomd/web_katex_js.ts";
 import { SESSION_JS, withoutImports } from ".././page_script.ts";
 import { assert } from "@std/assert";
 
+/**
+ * THE GUARD'S OWN 401, WORD FOR WORD (`loomd/auth.ts` `unauthorized`). Every request a browser makes with a
+ * cookie that is not live gets this and never reaches a route — which is the whole reason a 401 is not an
+ * answer about a session, and the reason a test has to be able to produce one (card t20261106-181205-staletab).
+ */
+const GUARD_401 =
+  "401 unauthorized\n\nOpen /pairing in a browser and type the six-digit code loomd printed in its\nterminal.\n";
+
 // ---- the client renderer, against a DOM small enough to assert node IDENTITY on ----
 //
 // Not a browser: the property at issue is whether the node a selection anchors to is the same object
@@ -468,6 +476,15 @@ export function runPage(
      */
     appsDelay?: (id: string) => number;
     /**
+     * WHAT THE MACHINE REFUSES THE TAB STRIP WITH (card t20261106-181205-staletab): a status and a body,
+     * exactly as `GET /a/<id>/apps` answers one — 404 `{ok:false, reason:"no such session: <id>"}` for a
+     * session loomd no longer has, 401 for a browser whose cookie has run out (the guard, before the route),
+     * 403 for a name the door refuses. The body is both TEXT and JSON, because loomd's own 404 is JSON and
+     * the guard's 401 is text/plain: a page that reads only one of the two is a page that cannot tell them
+     * apart. Omitted, every session answers its list.
+     */
+    appsRefused?: (id: string) => { status: number; body: string } | undefined;
+    /**
      * SESSIONS WITH NO APP OF THEIR OWN: their `/apps` answer is the empty list. A rig where every session
      * answers with the same apps cannot model the thing a switch has to get right — a strip that belongs to
      * the session you have LEFT — so the one test about a stale list needs this.
@@ -517,9 +534,16 @@ export function runPage(
      * finds the same bytes. Absent, this load gets its own, which is what a browser does NOT do.
      */
     draft?: Map<string, unknown>;
-    /** What a plain GET of the page's own /ws path answers once its socket has closed — the question the
-     * page asks before retrying. A status, or `"unreachable"` for a server that is not there (a restart). */
-    probe?: number | "unreachable";
+    /**
+     * What a plain GET of the page's own /ws path answers once its socket has closed — the question the
+     * page asks before retrying. A status, or `"unreachable"` for a server that is not there (a restart).
+     *
+     * A FUNCTION IS A SEQUENCE (card t20261106-181205-staletab): it is handed which probe this is (1 for the
+     * first) and answers what the machine says to THAT one. That is the only way to model the owner's
+     * sequence — the guard's 401 first, the renewal `authedFetch` makes, and then the 404 that says the
+     * session is gone — which is one machine answering twice and not two machines.
+     */
+    probe?: number | "unreachable" | ((n: number) => number | "unreachable");
     /** When given, the page's setTimeout callbacks are COLLECTED here instead of run, so a test can see
      * whether a retry was scheduled and fire it by hand (`fireArmed`). Absent, setTimeout is the real one. */
     timers?: Armed[];
@@ -652,6 +676,12 @@ export function runPage(
   socketsMade: () => { closed: boolean }[];
   /** The URLs the page fetched to ask why its socket closed. */
   probes: string[];
+  /**
+   * EVERY `GET /a/<id>/apps` THIS LOAD MADE, by id, in order — one per redraw of the tab strip. A session the
+   * machine has already refused must not be asked about again, and this count is the only place that shows it
+   * (card t20261106-181205-staletab).
+   */
+  appReads: string[];
   /**
    * Every scroll the page asked for, oldest first, as [0, y] -- the bottom-follow, and foldApp's phone-only
    * jump to it. IT IS #log's scrollTop NOW (card t20261028-043441-1e6c) and not a window's scrollTo: the
@@ -1092,6 +1122,8 @@ export function runPage(
    * is invisible in any assertion about what came back.
    */
   const opens: string[] = [];
+  /** Every `GET /a/<id>/apps` this load made, by id, in order -- one per redraw of the tab strip. */
+  const appReads: string[] = [];
   /** Every ask the door's own exchange was made with, in order: `challenge` then `session`, or neither. */
   const renewals: string[] = [];
   const fetchFake = async (
@@ -1102,11 +1134,12 @@ export function runPage(
     // for a workspace that is not registered, 426 for one that is).
     if (url.endsWith("/ws")) {
       probes.push(url);
-      if (opts.probe === "unreachable") return Promise.reject(new TypeError("Failed to fetch"));
+      const answered = typeof opts.probe === "function" ? opts.probe(probes.length) : opts.probe;
+      if (answered === "unreachable") return Promise.reject(new TypeError("Failed to fetch"));
       return Promise.resolve({
-        status: opts.probe ?? 426,
+        status: answered ?? 426,
         ok: false,
-        text: () => Promise.resolve(""),
+        text: () => Promise.resolve(answered === 401 ? GUARD_401 : ""),
       });
     }
     // A PASTE: the page POSTs the file's bytes and gets a chip back, or the refusal it shows.
@@ -1129,11 +1162,7 @@ export function runPage(
         return Promise.resolve({
           status: 401,
           ok: false,
-          text: () =>
-            Promise.resolve(
-              opts.uploadStaleText ??
-                "401 unauthorized\n\nOpen /pairing in a browser and type the six-digit code loomd printed in its\nterminal.\n",
-            ),
+          text: () => Promise.resolve(opts.uploadStaleText ?? GUARD_401),
           json: () => Promise.reject(new SyntaxError("Unexpected token in JSON")),
         });
       }
@@ -1221,9 +1250,24 @@ export function runPage(
     // property the frames carrying their rows exist for (client/panel.js applyRow).
     if (url === "/apis/sessions") reads.push(url);
     const appsOf = /^\/a\/([^/]+)\/apps$/.exec(url);
+    // EVERY READ OF A SESSION'S TAB STRIP, by id: what a page must not do twice for a session the machine has
+    // already refused (card t20261106-181205-staletab).
+    if (appsOf) appReads.push(decodeURIComponent(appsOf[1]));
     if (appsOf && opts.appsDelay) {
       const ms = opts.appsDelay(decodeURIComponent(appsOf[1]));
       if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+    }
+    // A REFUSAL OF THE TAB STRIP (card t20261106-181205-staletab): the machine's status and body, with both
+    // readers, because loomd's own 404 is JSON (`{ok:false, reason:"no such session: <id>"}`) and the
+    // guard's 401 is text/plain. The page must treat the STATUS as the answer either way.
+    const refusedApps = appsOf ? opts.appsRefused?.(decodeURIComponent(appsOf[1])) : undefined;
+    if (refusedApps) {
+      return Promise.resolve({
+        status: refusedApps.status,
+        ok: false,
+        text: () => Promise.resolve(refusedApps.body),
+        json: () => Promise.resolve(JSON.parse(refusedApps.body)),
+      });
     }
     const none = appsOf ? (opts.appsNone ?? []).includes(decodeURIComponent(appsOf[1])) : false;
     return Promise.resolve({
@@ -1524,6 +1568,7 @@ export function runPage(
     /** Every socket this load built, in order: the first one, and whatever replaced it. */
     socketsMade: () => made,
     probes,
+    appReads,
     fire: (type: string, e: unknown) => {
       for (const [t, fn] of doc.docListeners) if (t === type) fn(e);
     },

@@ -2075,7 +2075,13 @@ export function panelCurrent(currentId) {
 }
 export function drawPanel(rows, currentId) {
   var drawn = [];
-  for (var k = 0; k < rows.length; k++) drawn.push(applyRow(panelRowsSeen, rows[k]));
+  for (var k = 0; k < rows.length; k++) {
+    // A SESSION THIS PAGE HAS BEEN TOLD IS GONE IS NOT DRAWN AGAIN, whoever lists it: a read and a pushed
+    // frame are both the machine's last word, and the last word can be one redraw older than the refusal
+    // that dropped the row (`forgetSession`).
+    if (panelGone[rows[k].id]) continue;
+    drawn.push(applyRow(panelRowsSeen, rows[k]));
+  }
   panelShow(drawn, currentId, null);
 }
 /**
@@ -2101,9 +2107,7 @@ function panelOpenSaid(id, text) {
   for (var i = 0; i < panelRowsSeen.length; i++) {
     if (panelRowsSeen[i].id === id) row = panelRowsSeen[i];
   }
-  var said = "could not start" + (row && row.title ? " " + row.title : "") + ": " + text;
-  drawDoor(document.getElementById("panelmsg"), said, null, "err");
-  drawDoor(document.getElementById("composermsg"), said, null, "");
+  panelSays("could not start" + (row && row.title ? " " + row.title : "") + ": " + text);
 }
 /**
  * A ROW THAT SAID IT WAS `closed` IS STARTED BY A SWITCH (card t20261024-035214-0959).
@@ -2259,6 +2263,123 @@ export async function authedFetch(url, init) {
   }
   return again;
 }
+/**
+ * ============ WHAT A SESSION'S REFUSAL IS ABOUT (card t20261106-181205-staletab) ============
+ *
+ * THE OWNER'S CONSOLE, from one action -- he switched to a tab -- and three lines:
+ *
+ *   GET /a/20261015T170910/apps   401    <- refreshTabs <- switchTo
+ *   WS  /a/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
+ *   GET /a/20261015T170910/ws     401    <- onClose
+ *
+ * THE SESSION WAS THREE WEEKS OLD and loomd no longer had it, which is ONE fact; the 401s were ANOTHER, and
+ * telling them apart is the whole of the code below. A session this machine does not have answers 404 and
+ * says so (`loomd/routes.ts`: `/a/<id>/apps` and `/a/<id>/ws` both answer `no such session: <id>`). A 401 is
+ * never about a session at all: it is the GUARD (`loomd/auth.ts`), which answers it when the browser's cookie
+ * is not a live one -- and that cookie is dead after fifteen minutes of idleness (`SESSION_TTL_MS`) and after
+ * EVERY loomd restart, because loomd's cookie table is memory. A 403 is the third thing: the door refused the
+ * NAME the request was made under (`originAndHostRefusal`), or the edge refused this browser for that device.
+ *
+ * SO NEITHER THE TAB NOR THE COOKIE WAS HANDLED, and the three console lines are what that looks like.
+ * `refreshTabs` dropped a 404 on the floor, so the strip simply never arrived and the tab was never dropped.
+ * `onClose` asked its question with the raw `platform.send`, so a dead cookie got a 401 and the page retried
+ * it for ever, backing off to 15 s: one socket and one GET per redraw, on a session that was never coming
+ * back. A REFUSAL IS AN ANSWER: it is said once, and it is not retried.
+ *
+ * THE THREE KINDS, and the one thing each one licenses:
+ *
+ *   gone         the machine does not have this id and never will (ids are retired, not reused). The tab and
+ *                every saved list keyed by it are DROPPED in the same step, and nothing asks again.
+ *   not-allowed  the machine has it and will not serve it to THIS browser. The tab STAYS: it is not gone, and
+ *                dropping it would throw away the only address of a session the person may still reach from
+ *                another door. The page says which of the two it is, in its own words.
+ *   signed-out   the cookie is dead and the renewal could not bring it back. `authedFetch` has already sent
+ *                the page to the door by the time a caller sees this, so there is nothing left to say.
+ */
+
+export var SESSION_GONE = "gone";
+export var SESSION_SIGNED_OUT = "signed-out";
+export var SESSION_NOT_ALLOWED = "not-allowed";
+/**
+ * WHAT THE PAGE SAYS ITSELF, when the machine's own words are not enough to act on: one sentence per kind,
+ * written where the person is looking, and written ONCE -- a refusal is an answer and not a state to be
+ * re-said on every redraw. The gone sentence IS the one `client/conversation.js` `deleted()` says, quoted
+ * here rather than worded again: two sentences for one fact is how they come to disagree.
+ */
+export var SESSION_SAID = {
+  "gone": "this session was deleted — start a new one from the panel",
+  "signed-out": "this browser is not signed in to this machine — open /pairing to sign in again",
+  "not-allowed": "this browser may not open that session",
+};
+/**
+ * A STATUS, READ AS WHAT IT SAYS ABOUT A SESSION -- or `null` when it says nothing about one.
+ *
+ * THE SPLIT IS THE SERVER'S, NOT THIS PAGE'S, which is why this is a table and not a guess: 404 is
+ * `hasSession` saying no (`loomd/routes.ts`), 401 is the guard saying not-you, 403 is the door refusing the
+ * name. Everything else -- 426 (a live socket, asked a plain GET), 5xx, a wire that failed -- is not an
+ * answer about the session, and a page that read it as one would drop a tab over a loomd restart.
+ */
+export function refusalKind(status) {
+  if (status === 404) return SESSION_GONE;
+  if (status === 401) return SESSION_SIGNED_OUT;
+  if (status === 403) return SESSION_NOT_ALLOWED;
+  return null;
+}
+/**
+ * THE SESSIONS THIS PAGE HAS BEEN TOLD ARE GONE, for the rest of this visit.
+ *
+ * A REFUSAL IS AN ANSWER AND NOT A STATE TO RE-ASK: an id is retired rather than handed on
+ * (`loomd/registry.ts` `adopt`), so a 404 cannot come right later, and the page that asks again is the page
+ * that makes one request per switch and one more per redraw for ever. `switchTo` reads this before it asks or
+ * dials, `onClose` before it probes or retries, and `drawPanel` so a read still listing the id cannot put the
+ * row back.
+ */
+var panelGone = {};
+export function goneFromPanel(id) {
+  return !!id && panelGone[id] === true;
+}
+/**
+ * DROP THIS SESSION FROM EVERYTHING THIS BROWSER KEEPS ABOUT IT -- in ONE step, with no dialog.
+ *
+ * THE ID LIVED IN FOUR PLACES and none of them was ever cleaned when a session went: the machine's
+ * `deleteSession` removes the row, and nothing reaches the browser about a tab that is not the one on screen.
+ *
+ *   sessionStorage["loom.apps.<id>"]   the apps that were open on it (`client/conversation.js`)
+ *   localStorage["loom.draft.<id>"]    the half-written message in its composer
+ *   localStorage["loom.chips.<id>"]    the pictures that message had attached
+ *   the panel's own row list           what a read or a pushed frame last drew
+ *
+ * The first is the SAVED LIST the restore reads, and this is the half that makes "verified before it is
+ * drawn" true on the next load as well as this one: a restore can only mount apps the machine just listed,
+ * and the saved entry for a session that no longer exists is not a tab waiting to come back, it is a leak.
+ */
+export function forgetSession(id) {
+  if (!id || id === "new") return;
+  panelGone[id] = true;
+  try {
+    sessionStorage.removeItem("loom.apps." + id);
+  } catch { /* no sessionStorage (private mode): there was no saved list to remove */ }
+  try {
+    localStorage.removeItem("loom.draft." + id);
+    localStorage.removeItem("loom.chips." + id);
+  } catch { /* no localStorage (private mode): nothing was saved to remove */ }
+  // AND THE ROW, if this page is still drawing one: the machine's next read drops it anyway, and a row that
+  // stays until then is a row somebody can press.
+  var drawn = false;
+  for (var i = 0; i < panelRowsSeen.length; i++) if (panelRowsSeen[i].id === id) drawn = true;
+  if (drawn) drawPanel(panelRowsSeen, panelCurrentSeen);
+}
+/**
+ * ONE SENTENCE ABOUT A SESSION, in the panel's own words, in the two slots a person is looking at: the
+ * composer's line on a phone (where `#panelmsg` is inside the drawer, shut) and the panel's own line, which
+ * is the record that survives the conversation's next word. `panelOpenSaid` writes through this, so there is
+ * one place that decides where a page speaks.
+ */
+function panelSays(text) {
+  drawDoor(document.getElementById("panelmsg"), text, null, "err");
+  drawDoor(document.getElementById("composermsg"), text, null, "");
+}
+
 /**
  * ONE READ OF THE LIST IN FLIGHT AT A TIME, AND ONE MORE IF SOMETHING WAS ASKED FOR WHILE IT RAN
  * (2026-10-22, card t20261022-t20261023-031657-add6).
