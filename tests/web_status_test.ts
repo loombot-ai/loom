@@ -1702,4 +1702,204 @@ Deno.test("web status: the state a connect is answered with alone draws the word
 });
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+
+/**
+ * ═══ THE SENTENCE MUST BE ABLE TO COME BACK (2026-11-07) ═══
+ *
+ * THE REPORT, with a screenshot: the message IS in the transcript, and the line beside the box still said
+ * "no answer from the machine -- your message is still in the box, and Enter sends it again", under a status
+ * row reading running · 2 agents · ctx 344k/600k. Intermittent: only when the link is slow, and the message
+ * arrived anyway.
+ *
+ * THE PAGE ACCEPTED ONE RECEIPT AND DREW THE OTHER. The `sent` frame is taken only while `sending` still holds
+ * that press (`answersOurSend`: `if (!sending) return false;`); the machine's own copy of the words in
+ * `items`/`queued` was drawn and never read as an answer to anything. So a send whose ack was lost kept an id
+ * nothing could match, and the ceiling then said a thing the transcript beside it contradicted.
+ *
+ * THESE FIVE TESTS ARE THE FIX'S SHAPE, and each names the mutant it kills.
+ */
+Deno.test("web: a message the transcript already shows takes the sentence back, and empties the box", () => {
+  // THE CARD'S OWN SHAPE: the echo arrives AFTER the page has given up. MUTANT: drop `retractTheNotice(null)`
+  // from the state handler (`client/conversation.js`) and the sentence stands for ever over a message the page
+  // is drawing.
+  const timers: Armed[] = [];
+  // THE CLOCK IS THE TEST'S: the ceiling is counted from the press with Date.now(), so a wall clock would
+  // arm it for 14 999 ms and firing it by the number it asked for would miss.
+  const p = runPage({ here: "w", timers, clock: { at: 0 } });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  p.nodes.in.value = "look at this";
+  press(p.nodes, "Enter");
+  fireArmed(timers, 4000);
+  fireArmed(timers, 15000);
+  assertStringIncludes(
+    textOf(p.nodes.composermsg),
+    "no answer from the machine",
+    "the ceiling said its sentence, as it does",
+  );
+  assertEquals(p.nodes.in.value, "look at this", "with the words still in the box");
+
+  // AND NOW THE MACHINE'S OWN COPY IS DRAWN: the words are in the transcript, so they arrived.
+  p.deliver({
+    type: "state",
+    items: [{ kind: "you", blocks: [{ kind: "text", text: "look at this" }] }],
+    queued: [],
+    maxImages: 4,
+  });
+  assertEquals(textOf(p.nodes.composermsg), "", "the sentence the transcript contradicted is gone");
+  assertEquals(p.nodes.in.value, "", "and the composer is handed back EMPTY - what `sent` does");
+  assertEquals(p.nodes.in.disabled, false, "and live");
+  assertEquals(
+    p.store.get("loom.draft.w"),
+    undefined,
+    "the stored copy goes with it - a draft with nothing in it is dropped, not kept empty",
+  );
+});
+
+Deno.test("web: an echo that arrives before the ceiling means nothing is said at all", () => {
+  // THE ORDER THE OWNER'S SCREENSHOT HAD: transcript first, sentence second. A page whose evidence is already
+  // on screen must not print a claim its own transcript contradicts. MUTANT: drop `theMachineHasIt(held)` from
+  // `giveUpOnSend` and the ceiling speaks over the message it is drawing.
+  const timers: Armed[] = [];
+  // THE CLOCK IS THE TEST'S: the ceiling is counted from the press with Date.now(), so a wall clock would
+  // arm it for 14 999 ms and firing it by the number it asked for would miss.
+  const p = runPage({ here: "w", timers, clock: { at: 0 } });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  p.nodes.in.value = "already there";
+  press(p.nodes, "Enter");
+  p.deliver({
+    type: "state",
+    items: [{ kind: "you", blocks: [{ kind: "text", text: "already there" }] }],
+    queued: [],
+    maxImages: 4,
+  });
+  assertEquals(textOf(p.nodes.composermsg), "", "an answered press says nothing while it waits");
+
+  fireArmed(timers, 4000);
+  fireArmed(timers, 15000);
+  assertEquals(
+    textOf(p.nodes.composermsg),
+    "",
+    "and the ceiling finds the answer already on screen",
+  );
+  assertEquals(p.nodes.in.value, "", "the composer is back, empty");
+  assertEquals(p.nodes.in.disabled, false, "and live");
+  assertEquals(
+    p.sent.map((s) => JSON.parse(s)).filter((f) => f.type === "send").length,
+    1,
+    "one press, one frame - nothing was re-sent",
+  );
+});
+
+Deno.test("web: an identical earlier message is not a receipt - the COUNT has to move", () => {
+  // THE CASE A SEARCH FOR THE WORDS CANNOT SEE: "ok" said an hour ago, "ok" said now, and a send that really
+  // failed. MUTANT: match on "does the transcript contain these words" instead of "does it contain one MORE
+  // copy than the press recorded" (`copiesInTranscript`), and the sentence below is taken back by the OLD
+  // message, telling the person a message that never arrived was delivered.
+  const timers: Armed[] = [];
+  // THE CLOCK IS THE TEST'S: the ceiling is counted from the press with Date.now(), so a wall clock would
+  // arm it for 14 999 ms and firing it by the number it asked for would miss.
+  const p = runPage({ here: "w", timers, clock: { at: 0 } });
+  p.deliver({
+    type: "state",
+    items: [{ kind: "you", blocks: [{ kind: "text", text: "ok" }] }],
+    queued: [],
+    maxImages: 4,
+  });
+  p.nodes.in.value = "ok";
+  press(p.nodes, "Enter");
+  fireArmed(timers, 15000);
+  assertStringIncludes(
+    textOf(p.nodes.composermsg),
+    "no answer from the machine",
+    "the transcript already held one 'ok', and it is not this one",
+  );
+  assertEquals(p.nodes.in.value, "ok", "so the words stay where they are");
+
+  // THE SECOND COPY IS THE EVIDENCE, and now there is one more than the press recorded.
+  p.deliver({
+    type: "state",
+    items: [
+      { kind: "you", blocks: [{ kind: "text", text: "ok" }] },
+      { kind: "you", blocks: [{ kind: "text", text: "ok" }] },
+    ],
+    queued: [],
+    maxImages: 4,
+  });
+  assertEquals(
+    textOf(p.nodes.composermsg),
+    "",
+    "one MORE copy of the words takes the sentence back",
+  );
+  assertEquals(p.nodes.in.value, "", "and hands the composer back");
+});
+
+Deno.test("web: the ack for a send already given up on is still an answer, by its id and no other", () => {
+  // THE OTHER RECEIPT, EXACT: a `sent` that arrives after the ceiling, carrying the id this press minted.
+  // MUTANT: correlate the gave-up send by its WORDS alone - the frame below carrying a DIFFERENT id would then
+  // take the sentence back.
+  const timers: Armed[] = [];
+  // THE CLOCK IS THE TEST'S: the ceiling is counted from the press with Date.now(), so a wall clock would
+  // arm it for 14 999 ms and firing it by the number it asked for would miss.
+  const p = runPage({ here: "w", timers, clock: { at: 0 } });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  p.nodes.in.value = "slow machine";
+  press(p.nodes, "Enter");
+  const id = p.sent.map((s) => JSON.parse(s)).filter((f) => f.type === "send")[0].id as string;
+  fireArmed(timers, 15000);
+  assertStringIncludes(textOf(p.nodes.composermsg), "no answer from the machine");
+
+  // AN ANSWER TO ANOTHER SEND IS NOT THIS ONE'S, even carrying the same words.
+  p.deliver({ type: "sent", id: "not-this-one", text: "slow machine", uploads: [] });
+  assertStringIncludes(
+    textOf(p.nodes.composermsg),
+    "no answer from the machine",
+    "an answer with another id is not an answer about this message",
+  );
+  assertEquals(p.nodes.in.value, "slow machine", "and does not touch the box");
+
+  // THE ONE THAT IS: the press's own id.
+  p.deliver({ type: "sent", id, text: "slow machine", uploads: [] });
+  assertEquals(textOf(p.nodes.composermsg), "", "the machine's own answer takes the sentence back");
+  assertEquals(p.nodes.in.value, "", "and empties the composer it belongs to");
+  assertEquals(p.nodes.in.disabled, false, "and hands it back");
+});
+
+Deno.test("web: an arrival about an earlier message does not take the composer a later press owns", () => {
+  // THE ONE COMPOSER ACT THE RETRACTION MAY NOT DO: after a give-up the person presses Enter again, and the
+  // FIRST message's echo then arrives. It clears the sentence - which is about the first message - and leaves
+  // the box, the words and the disabled state alone, because those belong to the second press now.
+  const timers: Armed[] = [];
+  // THE CLOCK IS THE TEST'S: the ceiling is counted from the press with Date.now(), so a wall clock would
+  // arm it for 14 999 ms and firing it by the number it asked for would miss.
+  const p = runPage({ here: "w", timers, clock: { at: 0 } });
+  p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
+  p.nodes.in.value = "the first copy";
+  press(p.nodes, "Enter");
+  fireArmed(timers, 15000);
+  assertStringIncludes(textOf(p.nodes.composermsg), "no answer from the machine");
+  assertEquals(p.nodes.in.disabled, false, "the composer is back, and the words with it");
+
+  press(p.nodes, "Enter");
+  assertEquals(
+    p.sent.map((s) => JSON.parse(s)).filter((f) => f.type === "send").length,
+    2,
+    "a second press sends the same words under a new id",
+  );
+  assertEquals(p.nodes.in.disabled, true, "and it is in flight again");
+
+  p.deliver({
+    type: "state",
+    items: [{ kind: "you", blocks: [{ kind: "text", text: "the first copy" }] }],
+    queued: [],
+    maxImages: 4,
+  });
+  assertEquals(
+    textOf(p.nodes.composermsg),
+    "",
+    "the first message's arrival takes the sentence back",
+  );
+  assertEquals(p.nodes.in.value, "the first copy", "and does NOT empty a box a later press owns");
+  assertEquals(p.nodes.in.disabled, true, "nor hand back a composer that is still waiting");
+});
+
 removeScratchAtEnd();

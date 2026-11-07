@@ -1220,6 +1220,19 @@ function replaceSocket() {
   }
   const old = ws;
   ws = openSocket();
+  // **A SWAPPED SOCKET IS NOT THE SESSION ENDING, SO THE FRAME IN FLIGHT IS PUT BACK** (2026-11-07). The close
+  // this swap causes is DELIVERED TO NOBODY: `openSocket` guards every handler with `s === ws`, so by the time
+  // the old socket answers it is no longer `ws` -- and `onClose`, the one place that re-sends a frame that has
+  // left (`putTheFrameBack`), therefore never runs. That is right for what a close MEANS and wrong for what it
+  // costs: a send written to the old exchange just before the link died was never asked about again, its ack
+  // was never coming (the machine answers the socket the frame ARRIVED on), and the press's ceiling said "no
+  // answer from the machine" fifteen seconds later about a message that had in fact landed.
+  //
+  // PUT BACK ON THE NEW EXCHANGE, not the old one: the socket just built is still CONNECTING, so the frame goes
+  // into `pending` and `onOpen` carries it, under the id it already has -- which `loomd`'s `alreadySent` makes
+  // a repeat answered again and delivered once. It is a no-op for a frame that never left, so an ordinary
+  // reconnect still queues exactly one copy.
+  putTheFrameBack(sending);
   try {
     if (old) old.close();
   } catch { /* already closed, or never opened */ }
@@ -1238,12 +1251,38 @@ function replaceSocket() {
 // connection has joined, and this subscription hears every one of them - including the paths that do not exist
 // yet. A caller cannot forget what it does not have to remember.
 //
-// WHAT IT ASKS IS ONE QUESTION, and it is the platform's to answer: is the socket this page holds riding the
-// connection that just came up? If yes, this is the first link-up of a page's life (or one socket already
-// rebuilt), and there is nothing to do - ONE REBUILD PER LINK-UP, asserted in `tests/client_resume_redial_test.ts`
-// and made to go red by dropping the guard. If no, the exchange is rebuilt onto the connection that is up.
+// ============ AND A GENERATION COUNTER IS NOT A LIVENESS FACT (2026-11-07) ============
+//
+// WHAT IT ASKS IS TWO QUESTIONS NOW, and the second one is the difference between a window and a patch.
+//
+//   1. IS THE SOCKET RIDING THE CONNECTION THAT JUST CAME UP? If yes, this is the first link-up of a page's
+//      life (or one socket already rebuilt) and there is nothing to do - ONE REBUILD PER LINK-UP.
+//   2. IF NOT, CAN THE SOCKET IT HOLDS STILL CARRY A FRAME? `readyState === OPEN` says yes, and the page
+//      KEEPS IT. `ridingLiveLink` compares `socket.carriedOn()` with `linkGen` (`client/platform.relay.js`
+//      3078) -- a COUNTER, bumped on every up-transition (`linkUpStep`: `changed = up && wasUp !== true`),
+//      and that includes a lease renewal that re-dials while the old exchange is still answering. Swapping
+//      on the counter alone means every renewal throws a working exchange away, and EVERY SWAP IS A WINDOW
+//      WHERE A FRAME ALREADY ON THE WIRE LOSES ITS ANSWER -- the machine answers the socket the send ARRIVED
+//      on (`loomd/routes.ts`), and the close the swap causes is delivered to nobody (`openSocket` guards
+//      every handler with `s === ws`). That window is the owner's intermittent report, and it is not closed
+//      by putting the frame back afterwards: it is closed by not opening it.
+//
+// A SOCKET THAT IS NOT OPEN IS THE ONE THAT MUST BE REPLACED, and it is exactly the shape the earlier card
+// measured ('transport ready, send parks, status connecting', 2026-10-31): a socket built while there was no
+// tunnel parks its upgrade request in `whenCarried`, which is answered ONCE, so a connection that dies before
+// it carries that request leaves the socket CONNECTING for ever. `readyState !== OPEN` catches it; a socket
+// that says OPEN does not.
+//
+// SO WHO CLOSES A SWAPPED-AWAY SOCKET IF THIS LEAVES IT OPEN? Its own tunnel, and a beat later. `relay/peer_ws.ts`
+// reports a stream that ends without a close frame as `error` then `close` with 1006 (the code a browser gives an
+// abnormal end), so `onClose` runs - which is where a frame that has left is put back (`putTheFrameBack`) and
+// where `retry` arms the rebuild. That path is asserted in `tests/client_conversation_rebuild_test.ts` (a close
+// the page saw rebuilds through the same one function), and leaving the socket open costs nothing else: the two
+// sockets it can hold for a beat both draw nothing, because `openSocket` ignores every socket but `ws`, and the
+// relay's two-client-socket budget counts THIS PAGE's links, not a conversation socket tunnelled through one.
 platform.onLinkUp(function () {
   if (platform.ridingLiveLink(ws)) return;
+  if (ws.readyState === WebSocket.OPEN) return;
   replaceSocket();
 });
 // ============ A PAGE THAT HAS SAID WHY IT HAS NO LINK DOES NOT GO ON CLAIMING IT IS CONNECTING ============
@@ -1457,6 +1496,12 @@ function renderItem(it) {
 // The serialised item that produced the node now at each index. A render cache and deliberately
 // nothing more: it is only ever compared, never read back as content.
 const sigs = [];
+/**
+ * THE TRANSCRIPT AS THE LAST STATE FRAME DREW IT -- THE ITEMS, not their signatures. The send path needs the
+ * WORDS (`giveUpOnSend`), and a signature is a JSON string of an item rather than something to read them out
+ * of. Written in the one place that draws them, and read by nothing that draws.
+ */
+var shownNow = [];
 // The seq of the last handback of unsent words this page put in the draft, so a frame repeating it (the
 // acknowledgement has not landed yet) does not paste them twice.
 let tookUnsent;
@@ -1629,27 +1674,16 @@ function frameText(data) {
   // clearing a box it knows nothing about.
 
   if (msg.type === "sent") {
-    if (!answersOurSend(msg)) return;
-    // THE MESSAGE LEAVES, AN EDIT AFTERWARDS DOES NOT: the words stay in the box while this is in flight, so
-    // the person may well have typed over them, and that typing is not this message's to erase.
-    if (inp.value.trim() === sending.text) inp.value = "";
-    // AND ONLY THE CHIPS THAT WENT, on the same ground: one pasted while the message was in flight is not
-    // part of it. THEIR BYTES GO NOW TOO: the machine holds the picture in the transcript, so a copy here
-    // would be the draft keeping a message that has already gone (takenChips, client/draft.js).
-    const went = takenChips(chips, sending.uploads);
-    chips = chips.filter(function (c) {
-      return went.indexOf(c) < 0;
-    });
-    forgetBytes(went);
+    // AN ANSWER THAT IS NOT TO THE MESSAGE IN FLIGHT IS STILL AN ANSWER when it answers the one this page has
+    // already CALLED A FAILURE: the machine took it, the sentence beside the box was wrong, and this is one of
+    // the two places that sentence is taken back (the other is the transcript itself -- see `gaveUp`).
+    if (!answersOurSend(msg)) {
+      retractTheNotice(msg);
+      return;
+    }
+    const held = sending;
     sending = null;
-    setComposerBusy(false);
-    saveChips();
-    drawChips();
-    say("");
-    // The stored copy goes NOW, because the message has gone: otherwise the next load of this session would
-    // restore a message already on its way to the agent.
-    saveDraft();
-    autoGrow();
+    theMessageIsTaken(held);
     return;
   }
   // A SEND THE SERVER REFUSED (a file past the cap, one gone with its run): nothing reached the agent, so the
@@ -1715,6 +1749,11 @@ function frameText(data) {
     const shown = msg.items.concat((msg.queued || []).map(function (q) {
       return Object.assign({}, q, { queued: true });
     }));
+    // AND THE TRANSCRIPT IS A SEND'S SECOND RECEIPT (see `giveUpOnSend`): a message this page has given up on
+    // that the machine's own copy now shows is a message that ARRIVED, so the sentence beside the box is taken
+    // back here rather than left standing until some ack that may never come.
+    shownNow = shown;
+    retractTheNotice(null);
     for (let i = 0; i < shown.length; i++) {
       const it = shown[i];
       const sig = JSON.stringify(it);
@@ -2393,6 +2432,12 @@ var lastSent = null;
  */
 var sending = null;
 /**
+ * THE SEND THIS PAGE HAS ALREADY CALLED A FAILURE, kept ONLY so that the failure can be RETRACTED (see the
+ * section beside `giveUpOnSend`). `null` unless a sentence is standing: the id it minted, the words it holds,
+ * the chips it carried, and `had` -- the transcript's own count of those words at the press.
+ */
+var gaveUp = null;
+/**
  * THE UPLOAD PHASE OF A SEND: the window between the press and the frame, and the only part of a send that is
  * not on the socket yet. `sending` cannot cover it -- it means "a message is on the wire, waiting for its
  * answer", and setting it earlier would hand a half-made send to `answersOurSend` and to `onClose`.
@@ -2578,14 +2623,140 @@ function armTheCeiling(id) {
  * is left of the message, and `pending` holds nothing of ours. A person who presses Enter now sends it once.
  */
 function giveUpOnSend() {
-  if (sending) {
-    const at = pending.indexOf(sending.wire);
+  const held = sending;
+  // THE QUEUE COPY GOES FIRST, and the reason it goes is not the sentence below: a frame that never left the
+  // page must not be carried off by the next `onOpen` behind the person's back. A frame that DID leave is not
+  // in here, so nothing here can recall it -- which is exactly why the sentence has to be able to come back.
+  if (held) {
+    const at = pending.indexOf(held.wire);
     if (at >= 0) pending.splice(at, 1);
   }
   sending = null;
+  // THE ANSWER MAY ALREADY BE ON SCREEN: the machine's own copy of these words in the transcript is a receipt
+  // too (`theMachineHasIt`), and a page that has one has had its message arrive. Nothing is said, and the
+  // composer is handed back empty -- what `sent` would have done.
+  if (theMachineHasIt(held)) {
+    theMessageIsTaken(held);
+    return;
+  }
+  // NOTHING ON SCREEN: the send is kept, and it is kept ONLY so that this sentence can be taken back later.
+  gaveUp = held;
   setComposerBusy(false);
   saveDraft();
   say("no answer from the machine -- your message is still in the box, and Enter sends it again");
+}
+
+/**
+ * ═══ THE SENTENCE MUST BE ABLE TO COME BACK (2026-11-07) ═══
+ *
+ * THE REPORT, with a screenshot: the message IS in the transcript, and the line beside the box still says "no
+ * answer from the machine -- your message is still in the box, and Enter sends it again", under a status row
+ * reading `running · 2 agents · ctx 344k/600k`. Intermittent: only when the link is slow, and the message is
+ * delivered anyway.
+ *
+ * THE PAGE HAD TWO WAYS TO LEARN THAT A SEND LANDED AND ACCEPTED ONE. `answersOurSend` takes the machine's
+ * `{"type":"sent", id}` -- and only while `sending` still holds that press: `if (!sending) return false;`. The
+ * other proof, the machine's own copy of the words in `msg.items` / `msg.queued`, was DRAWN and never read as
+ * an answer to anything: nothing in the state handler looked at `sending` at all. So a send whose ack was lost
+ * -- the ack is written to the ONE socket the frame arrived on (`loomd/routes.ts`), while the transcript is
+ * pushed to every socket of the session on a 250 ms loop -- left the page holding an id no arriving frame
+ * could match, and the ceiling then said a thing the transcript beside it contradicted. The ack is also lost
+ * outright when the page swaps its own exchange (`replaceSocket`): the close that swap causes is delivered to
+ * nobody, so the one place that re-sends a frame that has left never ran.
+ *
+ * SO THE TRANSCRIPT IS READ AS A RECEIPT, WITH A COUNT AND NOT A SEARCH. `copiesInTranscript` counts the
+ * transcript's entries that are YOUR OWN (`kind: "you"`) and say exactly these words; the press records that
+ * count as `had` (`sendFrame`), and a send has arrived when the count is HIGHER than it was.
+ *
+ * WHY A COUNT: two identical messages in a row are ordinary ("ok", "ok"), and a search for the words would
+ * find the FIRST one and call a send that really failed a success. The count cannot: it moves only when the
+ * machine's own copy of these words appears one more time, and a transcript only ever grows (the renderer's
+ * own note above the queued items). Nor can it fire on an EDIT of the box: the box is disabled while a send
+ * is in flight, and after a give-up the words are cleared only when they are still the ones that were sent.
+ *
+ * THE ONE CASE THIS CANNOT TELL APART, said rather than pretended away: TWO TABS ON ONE SESSION, the same
+ * words, in the same moment. An entry carries no id and no client tag (`loomd/web_items.ts` `WebItem` is
+ * `kind` and `blocks`, and nothing about the send that made it), so tab A's arrival is indistinguishable from
+ * tab B's own. The failure direction is the safe one -- the sentence goes, and the words ARE in the transcript,
+ * once, from one of the two presses -- and closing it properly means carrying a send id on the item, which is
+ * a protocol change this fix deliberately does not make.
+ *
+ * AND IT IS NOT A THIRD CLOCK, NOR A LONGER ONE: nothing here re-sends, re-dials, or moves
+ * `SEND_DEADLINE_MS` / `SEND_CEILING_MS`. It only makes a sentence about the past falsifiable by evidence the
+ * page already had.
+ */
+/** How many of the transcript's own entries say exactly these words. */
+function copiesInTranscript(text) {
+  var n = 0;
+  for (var i = 0; i < shownNow.length; i++) {
+    var it = shownNow[i];
+    if (!it || it.kind !== "you") continue;
+    var blocks = it.blocks || [];
+    for (var j = 0; j < blocks.length; j++) {
+      if (blocks[j].kind === "text" && String(blocks[j].text || "").trim() === text) {
+        n++;
+        break;
+      }
+    }
+  }
+  return n;
+}
+/**
+ * IS THIS MESSAGE IN THE TRANSCRIPT? The question both retraction points ask, and it is asked of the COUNT the
+ * press recorded rather than of a search -- the section above says why that is the difference.
+ */
+function theMachineHasIt(held) {
+  return held !== null && held !== undefined && typeof held.had === "number" &&
+    copiesInTranscript(held.text) > held.had;
+}
+/**
+ * THE MESSAGE HAS LEFT THE COMPOSER -- ONE set of acts, for the machine's `sent` and for an arrival this page
+ * only learned about after it had given up. What it must NOT do is take a composer a LATER press owns: an
+ * answer about an earlier message that arrives while a newer one is in flight clears the sentence and nothing
+ * else.
+ */
+function theMessageIsTaken(held) {
+  if (!held) return;
+  var later = sending !== null;
+  if (!later) {
+    // THE MESSAGE LEAVES, AN EDIT AFTERWARDS DOES NOT: the words stay in the box while this is in flight, so
+    // the person may well have typed over them, and that typing is not this message's to erase.
+    if (inp.value.trim() === held.text) inp.value = "";
+    // AND ONLY THE CHIPS THAT WENT, on the same ground: one pasted while the message was in flight is not part
+    // of it. THEIR BYTES GO NOW TOO: the machine holds the picture in the transcript, so a copy here would be
+    // the draft keeping a message that has already gone (takenChips, client/draft.js).
+    var went = takenChips(chips, held.uploads || []);
+    chips = chips.filter(function (c) {
+      return went.indexOf(c) < 0;
+    });
+    forgetBytes(went);
+    setComposerBusy(false);
+    saveChips();
+    drawChips();
+  }
+  gaveUp = null;
+  say("");
+  // The stored copy goes NOW, because the message has gone: otherwise the next load of this session would
+  // restore a message already on its way to the agent.
+  if (!later) {
+    saveDraft();
+    autoGrow();
+  }
+}
+/**
+ * TAKE THE SENTENCE BACK, BY EITHER RECEIPT: the id when the machine echoes one (the exact correlation a
+ * `sent` frame carries, and the one that cannot be confused with another press), or the transcript's own
+ * count when it does not. Answers whether it had something to retract, which is what makes a late, unanswered
+ * `sent` cheap.
+ */
+function retractTheNotice(ack) {
+  var held = gaveUp;
+  if (!held) return false;
+  var named = ack !== null && ack !== undefined &&
+    (typeof ack.id === "string" && ack.id !== "" ? ack.id === held.id : ack.text === held.text);
+  if (!named && !theMachineHasIt(held)) return false;
+  theMessageIsTaken(held);
+  return true;
 }
 
 /**
@@ -3426,7 +3597,15 @@ async function uploadThenSend(text, mine, to) {
 function sendFrame(text, mine, ids) {
   // THE SEND IS BUILT FIRST AND SENT SECOND, so that the frame is made by the one function that spells one
   // (`frameFor`) and `wire` is set on the object the recovery paths will read.
-  const held = { id: newSendId(), text: text, uploads: ids, wire: "" };
+  // `had` IS THE COUNT THIS PRESS IS MEASURED AGAINST (see `giveUpOnSend`): how many entries of the transcript
+  // were already your own words, so an arrival can be told from a message that had been there all along.
+  const held = {
+    id: newSendId(),
+    text: text,
+    uploads: ids,
+    wire: "",
+    had: copiesInTranscript(text),
+  };
   // EVERY send, chips or none: a refusal restores THIS message's chips, and one set only by a send with
   // chips handed a refused words-only send the pictures of an earlier message that had already gone.
   lastSent = { text: text, chips: mine };

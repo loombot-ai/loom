@@ -43,6 +43,10 @@ interface Link {
   redials: number;
   asked: number;
   probes: number;
+  /** Whether the socket the page holds is riding the connection that is up now (`ridingLiveLink`, the stub). */
+  riding?: boolean;
+  /** Every hearer the page registered with `onLinkUp`, in order: firing one is "the link came up". */
+  upHeard?: ((gen: number) => void)[];
 }
 
 /** The stub's one switch, made on first use (the page may ask for it before a test sets it). */
@@ -329,3 +333,59 @@ Deno.test("client: every name the page asks the platform for is exported by BOTH
     }
   }
 });
+
+/**
+ * ═══ A SWAPPED SOCKET IS NOT THE SESSION ENDING (2026-11-07) ═══
+ *
+ * THE OWNER'S REPORT, intermittent and only on a slow link: the message IS in the transcript, and the sentence
+ * beside the box said it had never been sent. One of the ways that happens is structural rather than slow: the
+ * ack is written to the ONE socket the frame arrived on (`loomd/routes.ts`), so when the page swaps its own
+ * exchange -- `replaceSocket`, which the link coming up calls when the socket it holds was riding the
+ * connection that died -- the answer has nowhere to land, and the close the swap causes is DELIVERED TO NOBODY
+ * (`openSocket` guards every handler with `s === ws`). `onClose` is the one place that re-sends a frame that
+ * has left (`putTheFrameBack`), so without the call below the frame is never asked about again.
+ *
+ * MUTANT: drop `putTheFrameBack(sending)` from `replaceSocket` in `client/conversation.js` and this reds on
+ * "the frame that had gone was put back on the new one".
+ */
+Deno.test(
+  {
+    name:
+      "web: a link coming up under a dead socket puts the frame in flight back, under its own id",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      const { p } = openPage();
+      const l = link();
+      l.dead = false;
+      l.alive = true;
+      l.riding = true;
+      p.nodes.in.value = "the link died under it";
+      press(p.nodes, "Enter");
+      const out = sends(p);
+      assertEquals(out.length, 1, "the frame left on the open socket");
+      assertEquals(p.nodes.in.disabled, true, "and the composer waits with it");
+
+      // THE LINK COMES UP, AND THE SOCKET IS GONE: `readyState` is not OPEN, so the page swaps the exchange -
+      // and the frame that had left is put back by `replaceSocket` ITSELF, because the close this page never
+      // saw meant `onClose` (the other place that puts it back) never ran. A socket that is still OPEN is
+      // kept instead: `tests/client_conversation_rebuild_test.ts` is that half.
+      l.riding = false;
+      p.socketsMade()[0].readyState = 3;
+      l.upHeard![l.upHeard!.length - 1](1);
+      await settled();
+      assertEquals(p.nodes.in.disabled, true, "the press is still the page's");
+      assertEquals(p.socketsMade().length, 2, "the page rebuilt its exchange");
+      assertEquals(sends(p).length, 2, "and the frame that had gone was put back on the new one");
+      assertEquals(sends(p)[1].id, out[0].id, "under the SAME id - one press, one message");
+      assertEquals(sends(p)[1].text, "the link died under it", "with the words it already had");
+
+      // AND THE ANSWER THAT WAS OWED IS OWED ONCE: the composer empties on it, and nothing else moves.
+      p.deliver({ type: "sent", id: out[0].id, text: "the link died under it", uploads: [] });
+      await settled();
+      assertEquals(p.nodes.in.value, "", "the answer empties the composer");
+      assertEquals(p.nodes.in.disabled, false, "and hands it back");
+      assertEquals(sends(p).length, 2, "one press, one frame, nothing sent twice");
+    },
+  },
+);
