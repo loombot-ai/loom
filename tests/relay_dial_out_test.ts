@@ -19,6 +19,7 @@ import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { admissionProtocols } from "../relay/admission.ts";
 import { DialOut, SESSION_CACHE_BOUND } from "../relay/dial_out.ts";
 import {
+  ALIVE_MS,
   decodeFrame,
   DEVICE_REPLACED_CLOSE,
   LINK_ALIVE,
@@ -27,6 +28,7 @@ import {
   LINK_PONG,
   RELAY_SUBPROTOCOL,
   untagMessage,
+  WAKE_GAP_MS,
 } from "../relay/protocol.ts";
 import { deviceSessions } from "../relay/device.ts";
 import type { SessionHandler, StreamSender } from "../relay/stream.ts";
@@ -94,6 +96,13 @@ interface Rig {
   readonly now: { at: number };
   /** Pretend time passes, one tick per second, which is the granularity the link is driven at. */
   tick(ms: number): void;
+  /**
+   * THE MACHINE WAS NOT RUNNING, which is the one thing a ticked clock cannot say by ticking: `ms` of the wall
+   * clock goes by with NOT ONE call of the caller's ticker, and then the waking tick is made. A laptop's lid
+   * closing for a minute is exactly this - the interval does not fire late, it fires ONCE on the way back,
+   * having missed its whole span.
+   */
+  wake(ms: number): void;
 }
 
 function rig(random: (n: number) => Uint8Array = countingBytes()): Rig {
@@ -136,6 +145,10 @@ function rig(random: (n: number) => Uint8Array = countingBytes()): Rig {
         now.at += 1000;
         client.tick();
       }
+    },
+    wake(ms) {
+      now.at += ms;
+      client.tick();
     },
   };
 }
@@ -540,6 +553,160 @@ Deno.test("client: it never gives up on a tunnel that keeps dying, and its state
     r.client.delayMs > 0 && r.client.delayMs <= 4000,
     "the ladder ended at " + r.client.delayMs,
   );
+});
+
+/**
+ * ============ THE LID CLOSED: A MACHINE THAT WAS NOT RUNNING IS NOT A MACHINE THAT IS BEHIND ============
+ *
+ * THE OWNER'S BUG (2026-11-07), and the mechanism is not a slow probe. A sleeping laptop runs no timer at all, and
+ * on the way back each interval fires ONCE, having missed its whole span. So the link's own clock folds the jump in
+ * one capped step - that is `GuardedClock` doing its job, because a wall clock is not evidence about a socket - and
+ * the "silence" the probe reasons about is a silence that never happened. What the socket really WAS while no code
+ * ran is unknown: the relay may have reaped it, the edge may have dropped it, and this end would go on asking a
+ * corpse for the whole probe budget before concluding anything.
+ *
+ * SO THE EVIDENCE IS THE GAP BETWEEN TWO OF THE CALLER'S OWN TICKS, not the silence in between: a minute with no tick
+ * means the PROCESS was not running, and no socket is a fact after that. This is not a shorter probe - the grid
+ * stays exactly as it was and a busy machine keeps its one cheap question per interval (the test above) - it is a
+ * different event with its own evidence.
+ */
+Deno.test("client: A MACHINE THAT SLEPT REDIALS ON THE FIRST TICK AFTER IT WAKES (2026-11-07)", () => {
+  const r = live();
+  r.relay.join(11).live.open();
+  // HALF A MINUTE OF ORDINARY LIFE, with the edge answering every probe: the grid this change must not move.
+  let answered = 0;
+  for (let at = 0; at < 30_000; at += 1000) {
+    r.tick(1000);
+    const probes = r.conn.texts.filter((t) => t === LINK_ALIVE).length;
+    if (probes > answered) {
+      answered = probes;
+      r.transport.deliver(LINK_ALIVE_ACK);
+    }
+  }
+  assertEquals(r.client.state, "live");
+  assert(answered >= 14, "the probe grid changed: " + answered + " questions in thirty seconds");
+  const dials = r.transport.dials.length;
+  const logged = r.logs.length;
+
+  // *** THE LID CLOSES FOR A MINUTE, AND NOT ONE TICK RUNS IN IT. ***
+  r.wake(61_000);
+
+  // ONE TICK IS ENOUGH. Without this rule the link needed the whole probe budget ON TOP of the sleep -
+  // `ALIVE + ALIVE_TIMEOUT` of further pretend time - before it concluded anything, which on a real machine is
+  // the minute the owner spent looking at a phone that said his machine was not connected to the relay.
+  assertEquals(
+    r.client.state,
+    "waiting",
+    "the first tick after a minute of no ticks trusted the socket",
+  );
+  assert(r.conn.closed, "the socket a waking machine cannot trust is still open");
+  const woke = r.logs.slice(logged).find((line) => line.startsWith("woke:"));
+  assert(woke !== undefined, "the wake was not logged: " + JSON.stringify(r.logs.slice(logged)));
+  assert(woke.includes("61000ms"), "the line does not say how much time was skipped: " + woke);
+  assertEquals(r.client.peers, 0, "a session survived on a socket this end had given up on");
+  assertEquals(r.handlers.get(11)!.cancelled, 1);
+  // THE FIRST RUNG OF THE SAME LADDER, because it is the same act: a close this end decided on.
+  assert(r.client.delayMs >= 250 && r.client.delayMs <= 500, "delay " + r.client.delayMs);
+
+  // AND THE CALLER'S OWN TIMER IS THE REDIAL, one second later - not a second round of the probe grid.
+  r.tick(1000);
+  assertEquals(r.transport.dials.length, dials + 1, "no redial went out after the wake");
+  r.transport.open();
+  assertEquals(r.client.state, "live");
+  // A TUNNEL AGAIN, and the browser that is still there is introduced on the new socket with a fresh session - a
+  // new nonce, so a new key.
+  const again = r.relay.join(11);
+  assertEquals(
+    again.hellos.length,
+    1,
+    "a browser re-joined and got no hello: " + JSON.stringify(r.logs),
+  );
+  assertEquals(r.client.peers, 1);
+});
+
+/**
+ * ============ THE FLAP: A CLOSE ABOUT A SOCKET THIS END GAVE UP ON IS NOT NEWS ABOUT THE LINK ============
+ *
+ * THE OWNER'S SECOND HALF (2026-11-07): after the lid came back the tunnel was up for a few seconds and then went
+ * down again, and STAYED down - `tailscale` was fine throughout, so the network was never the subject.
+ *
+ * WHAT THE RELAY DOES, checked in its own code (`loom-hq/apps/loom-relay/object.ts` `deviceArrives`): it accepts the
+ * NEW socket first and then hangs up every other OPEN device socket with `DEVICE_REPLACED_CLOSE` -
+ * `for (const old of older) this.hangUp(old, DEVICE_REPLACED_CLOSE)`. The new socket is never the one closed, and
+ * the relay answers the identity question on the close side too (`webSocketClose`: `if (this.devices().some((device)
+ * => device !== ws)) return;` - a replaced socket's late close "means nothing").
+ *
+ * THIS END HAS NO SUCH LINE. One `DialOut` lives for the whole process and hands ITSELF as the event listener to
+ * every dial it makes, so a socket it discarded a second ago reports its end into the listener of the socket it is
+ * on NOW. With code 4004 that is `stop()` - the PARK that is right for a second loomd and wrong for a stale twin of
+ * this one - and a parked link never dials again. That is the flap's shape exactly: up, down, and quietly dead.
+ */
+Deno.test("client: a close about the socket this end gave up on does not take the live one down", () => {
+  const r = live();
+  r.relay.join(11).live.open();
+  const stale = r.conn;
+  // THE LINK DIES ONCE AND IS DIALLED AGAIN - an ordinary close here (a relay deploy, a dropped socket, or the
+  // wake rule's own act): the setup is one rule so the test is about only the one it names.
+  r.transport.drop(1006, "");
+  r.tick(1000);
+  const fresh = r.transport.open();
+  r.relay.join(11).live.open();
+  assertEquals(r.client.state, "live");
+  assertEquals(r.client.peers, 1);
+
+  // AND NOW THE OLD SOCKET'S OWN CLOSE LANDS: the code the relay sends the machine's old socket the moment the new
+  // one replaces it, arriving after the new one is live.
+  r.transport.dropConn(stale, DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
+  assertEquals(
+    r.client.state,
+    "live",
+    "a close about a socket this end had given up on took the live link down",
+  );
+  assertEquals(r.client.peers, 1, "the browser's session went with it");
+  assert(
+    !r.logs.some((line) => line.includes("another loomd has taken this machine's identity")),
+    "the machine parked on its own stale socket's close: nothing dials after stop()",
+  );
+  assert(r.logs.some((line) => line.startsWith("stale:")), "the stale close was not even logged");
+
+  // AND THE LIVE LINK IS STILL A LINK: the probe grid runs on it, and its own answers still land.
+  r.tick(ALIVE);
+  assert(
+    fresh.texts.includes(LINK_ALIVE),
+    "the live socket was not asked whether it is still there",
+  );
+  r.transport.deliver(LINK_ALIVE_ACK);
+  assertEquals(r.client.state, "live");
+});
+
+Deno.test("client: 4004 about the socket this end HOLDS is still a park, and nothing dials after it", () => {
+  // THE OTHER HALF, AND IT IS NOT WEAKENED: the guard is about WHICH SOCKET the close is about, not about the code.
+  // Two loomds on one device key must still stop fighting (`relay/protocol.ts` DEVICE_REPLACED_CLOSE), so a 4004 on
+  // the socket this end is on remains terminal, and no amount of ticking dials again.
+  const r = live();
+  r.transport.drop(DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
+  assertEquals(r.client.state, "stopped");
+  assert(
+    r.logs.some((line) => line.includes("another loomd has taken this machine's identity")),
+    "the park happened without saying why: " + JSON.stringify(r.logs),
+  );
+  const dials = r.transport.dials.length;
+  r.tick(30_000);
+  r.wake(120_000);
+  assertEquals(r.transport.dials.length, dials, "a parked link dialled again");
+  assertEquals(r.client.state, "stopped");
+});
+
+Deno.test("client: the gap bound is four probe intervals - a stretched tick is not a sleep", () => {
+  // THE THRESHOLD, BOTH SIDES OF IT, and the RATIO is the rule rather than the number: a machine under load, a GC
+  // pause or a throttled tab stretches a tick and must not cost every browser its session (a replacement is one
+  // round of re-joins at the relay - see the wake test). A minute cannot be an ordinary pause.
+  assertEquals(WAKE_GAP_MS, ALIVE_MS * 4, "the wake bound left the probe grid it is derived from");
+  const r = live();
+  r.wake(WAKE_GAP_MS);
+  assertEquals(r.client.state, "live", "a stretched tick was read as a machine that stopped");
+  r.wake(WAKE_GAP_MS + 1);
+  assertEquals(r.client.state, "waiting", "a minute of skipped time was read as an ordinary tick");
 });
 
 Deno.test("client: the probe is the machine's own word, and the presence beat is not spent on it", () => {

@@ -127,6 +127,28 @@ export const ALIVE_MS = 15_000;
  */
 export const ALIVE_TIMEOUT_MS = 45_000;
 
+/**
+ * HOW LONG A GAP BETWEEN TWO OF THE CALLER'S TICKS MAY BE BEFORE IT IS EVIDENCE THAT THE MACHINE ITSELF STOPPED
+ * (2026-11-07). FOUR PROBE INTERVALS - a minute at `ALIVE_MS` - and it is not a timeout.
+ *
+ * WHILE A LAPTOP SLEEPS ITS TIMERS DO NOT RUN, and on the way back each interval fires ONCE, having missed its
+ * whole span. So the link's own clock shows a jump it deliberately folds into one capped step (`relay/clock.ts`:
+ * a wall clock is not evidence about a socket, and a wake must not read as three missed beats) - which means
+ * `Reconnect.liveness()` sees a silence THAT NEVER HAPPENED, and the socket it goes on asking may have been
+ * reaped by the relay, dropped by the edge, or never delivered for a minute. The truth for that minute is that
+ * NO CODE OF THIS PROCESS RAN, and the one piece of evidence for it is the gap between two of its own ticks.
+ *
+ * FOUR AND NOT ONE: a tick can legitimately stretch - a loaded machine, a GC pause, a rebuilt tree, a browser tab
+ * the platform throttled - and the consequence of being wrong is not small. A redial REPLACES this machine's
+ * socket at the relay, which retires every browser session on it (`DEVICE_GONE_CLOSE`, so every phone re-joins),
+ * so a threshold that fired on a hiccup would cost a person their panel for a pause. A minute cannot be a pause:
+ * it is longer than the whole `ALIVE_TIMEOUT_MS` budget, so waiting out that budget after it could never be right.
+ *
+ * AND IT IS NOT A REASON TO SHORTEN `ALIVE_MS`. The probe grid is what a busy machine pays for an idle tunnel it
+ * does not need to notice; this is a different event, with its own evidence, and its own test.
+ */
+export const WAKE_GAP_MS = ALIVE_MS * 4;
+
 /** The device's handshake nonce: 32 bytes, fresh per connection, made by the DEVICE and by nothing else. */
 export const HANDSHAKE_NONCE_BYTES = 32;
 

@@ -46,6 +46,7 @@ import {
   RelayProtocolError,
   tagMessage,
   untagMessage,
+  WAKE_GAP_MS,
 } from "./protocol.ts";
 import type { DeviceSession } from "./device.ts";
 import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
@@ -159,6 +160,12 @@ export interface DialOutOptions {
   /** The machine's OWN liveness clock, which runs whether or not a browser is attached (`ALIVE_MS`). */
   aliveMs?: number;
   aliveTimeoutMs?: number;
+  /**
+   * How long a gap between two of the CALLER's ticks has to be before it is evidence that this process itself was
+   * not running (`WAKE_GAP_MS`, four probe intervals). Not a liveness number: `aliveMs` is how often the socket is
+   * asked about while this process runs, and this is how much skipped time means the asking stopped.
+   */
+  wakeGapMs?: number;
 }
 
 /** One browser's session on the connection: its streams, and how it ends. */
@@ -168,7 +175,7 @@ interface PeerSession {
   end(): void;
 }
 
-export class DialOut implements RelaySocketEvents {
+export class DialOut {
   private readonly url: string;
   private readonly transport: RelayTransport;
   private protocols: readonly string[];
@@ -178,6 +185,29 @@ export class DialOut implements RelaySocketEvents {
   private readonly reconnect: Reconnect;
   /** THE GUARDED CLOCK, now shared with the phone's own client (relay/clock.ts). */
   private readonly clock: GuardedClock;
+  /**
+   * THE RAW CLOCK, kept beside the guarded one.
+   *
+   * The guard is what every liveness question is asked of, and it is right for all of them. The one thing it
+   * deliberately hides is how much real time a step covered - a wake is folded into one heartbeat so that it
+   * cannot read as three missed beats - and the gap between two of the caller's own ticks is exactly that hidden
+   * number. So the gap is measured on this clock, before anything folds it (`tick`).
+   */
+  private readonly now: () => number;
+  /** The gap that means this process was not running; see `WAKE_GAP_MS`. */
+  private readonly wakeGapMs: number;
+  /** When the caller's tick last ran, on the raw clock. The first tick has nothing to be a gap from. */
+  private lastTickAt: number | null = null;
+  /**
+   * WHICH DIAL THIS LINK IS ON, and every event carries the number of the dial it belongs to (`connect`).
+   *
+   * ONE DialOut LIVES FOR THE WHOLE PROCESS AND MAKES EVERY DIAL, so without a number there is nothing to say
+   * WHICH SOCKET an event is about - and a socket this end has given up on reports its own end a moment later,
+   * onto a link that is now somebody else's (2026-11-07: the flap after a laptop woke, where a stale socket's
+   * close parked the live one and nothing dialled again). Zero means no dial is this link's.
+   */
+  private dials = 0;
+  private dialNow = 0;
   private conn: RelayConnection | null = null;
   /**
    * THE ROUTES THIS END HOLDS, by the id the relay gave the browser - a routing cache with a bound of its own
@@ -194,9 +224,12 @@ export class DialOut implements RelaySocketEvents {
     this.makeHandler = opts.handler;
     this.log = opts.log ?? (() => {});
     const heartbeatMs = opts.heartbeatMs ?? undefined;
+    this.now = opts.now ?? Date.now;
+    this.wakeGapMs = opts.wakeGapMs ?? WAKE_GAP_MS;
     // The cap on a forward step is one heartbeat, which is what stops a wake from sleep reading as three
-    // missed ones - so the heartbeat decides it, and Reconnect is handed the guarded time.
-    this.clock = new GuardedClock(opts.now ?? Date.now, heartbeatMs ?? HEARTBEAT_MS);
+    // missed ones - so the heartbeat decides it, and Reconnect is handed the guarded time. The gap between two
+    // ticks is measured on `this.now`, the raw clock the caller's timer is on, and never through this guard.
+    this.clock = new GuardedClock(this.now, heartbeatMs ?? HEARTBEAT_MS);
     this.reconnect = new Reconnect({
       now: () => this.clock.read(),
       random: opts.random,
@@ -271,12 +304,27 @@ export class DialOut implements RelaySocketEvents {
       this.note(err);
       return;
     }
+    // *** ONE LISTENER PER DIAL, AND IT KNOWS WHICH DIAL IT IS (2026-11-07). ***
+    //
+    // This used to hand the transport `this` - the whole DialOut - for every dial it ever made, and the identity
+    // of the socket an event was about was then nowhere in the event: `closed(code)` says what happened, not
+    // WHO it happened to. A dial this end gave up on a second ago is still a live WebSocket in the runtime until
+    // it finishes closing, and its close arrives AFTER the next dial is live - so the old socket ended the new
+    // link. With `DEVICE_REPLACED_CLOSE` that is `stop()`, a park with nothing dialling after it, which is a
+    // machine that flaps once and is then gone until somebody restarts it. The relay has this line
+    // (`object.ts` `webSocketClose`: a replaced socket's late close "means nothing"); this end did not.
+    const gen = ++this.dials;
+    this.dialNow = gen;
     try {
-      this.transport.dial(this.url, this.protocols, this);
+      this.transport.dial(this.url, this.protocols, {
+        open: (conn) => this.open(conn, gen),
+        message: (data) => this.message(data, gen),
+        closed: (code, reason) => this.closed(code, reason, gen),
+      });
     } catch (err) {
       // A transport that could not even start a dial is a failed dial, not a crash: the backoff owns it.
       this.log("dial failed: " + describe(err));
-      this.closed();
+      this.closed(undefined, undefined, gen);
     }
   }
 
@@ -287,10 +335,20 @@ export class DialOut implements RelaySocketEvents {
   }
 
   /**
-   * THE ONE THING THE CALLER'S TIMER DOES. It advances the guarded clock, retries a waiting dial once the
-   * backoff has elapsed, and asks `Reconnect` whether the link needs a ping or is already gone.
+   * THE ONE THING THE CALLER'S TIMER DOES. It retries a waiting dial once the backoff has elapsed, asks whether
+   * the process itself was stopped since the last call (`wokeAfter`), and asks `Reconnect` whether the link needs
+   * a ping or is already gone.
+   *
+   * *** THE GAP COMES FIRST, AND IT IS NOT A LIVENESS QUESTION (2026-11-07). *** A sleeping laptop runs no timer,
+   * and on the way back every missed interval collapses into ONE firing - so this method, the only thing that
+   * advances this link, is where a machine that was not running can be seen at all. Everything below reasons
+   * about SILENCE, and the silence of a suspended process is silence that never happened: measured on the owner's
+   * machine, a laptop closed for a minute left the tunnel corpse-like for the whole probe budget afterwards, and
+   * the phone said his machine was not connected while nothing on it was even trying.
    */
   tick(): void {
+    const skipped = this.gapSinceLastTick();
+    if (skipped !== null && skipped > this.wakeGapMs) this.wokeAfter(skipped);
     const at = this.clock.read();
     if (this.reconnect.state === "waiting") {
       if (at - this.waitingSince >= this.reconnect.delayMs) this.connect();
@@ -347,6 +405,57 @@ export class DialOut implements RelaySocketEvents {
   }
 
   /**
+   * HOW MUCH REAL TIME PASSED BETWEEN THE PREVIOUS TICK AND THIS ONE, or null on the first tick.
+   *
+   * THE RAW CLOCK AND NOT THE GUARDED ONE, which is the whole point: `GuardedClock` folds a forward step into at
+   * most one heartbeat so that a wake cannot read as three missed beats, and that cap is right for every liveness
+   * question this link asks (`relay/clock.ts` says why). It is exactly wrong for this one - the answer here is
+   * "this process was not running", and the guard exists to hide how much time covered it. So the gap is taken
+   * from the clock the CALLER's timer is on, before anything folds it.
+   *
+   * NOT `performance.now()`: on macOS the monotonic clock Deno exposes is `mach_absolute_time`, which does not
+   * advance while the machine is asleep - it would report NO gap for exactly the event this is looking for. The
+   * wall clock is the only clock that carries a sleep.
+   */
+  private gapSinceLastTick(): number | null {
+    const at = this.now();
+    const last = this.lastTickAt;
+    this.lastTickAt = at;
+    if (last === null) return null;
+    return at - last;
+  }
+
+  /**
+   * THE PROCESS ITSELF WAS NOT RUNNING - a closed lid, a suspended process, a kernel that froze this one for a
+   * minute - and the socket cannot be trusted for it (2026-11-07, the owner's report).
+   *
+   * NOT "PROBABLY FINE", AND THE POINT IS THAT NOTHING HERE CAN TELL: while no code of this process ran, the relay
+   * may have reaped the socket, the edge may have dropped it, or the object behind it may have been replaced by a
+   * deploy. A `loom-alive` probe on the way back answers only "is something there NOW", and the death this link is
+   * built to notice is a death that raises no error (`liveness`), so the honest act is the one the probe grid
+   * reaches after three unanswered questions - take the socket down and dial.
+   *
+   * WHAT IT COSTS is why the bound is four probe intervals rather than one (`WAKE_GAP_MS`): the new socket REPLACES
+   * this machine's socket at the relay, which retires every browser session on it (`DEVICE_GONE_CLOSE`), so each
+   * phone re-joins. That is a second of somebody's panel, and it may only be spent on evidence a hiccup cannot
+   * produce.
+   *
+   * AND IT IS NOT A FAILURE. The close is counted like any other (`disconnected`), which is the first rung of the
+   * ladder - sub-second, never zero - and a link that had been up for `stableMs` forgets what came before, so a
+   * wake is one dial rather than a climb.
+   */
+  private wokeAfter(skippedMs: number): void {
+    if (this.reconnect.state !== "live" && this.reconnect.state !== "dialing") return;
+    this.log(
+      "woke: " + skippedMs +
+        "ms passed between two ticks, so this process was not running and its socket " +
+        "cannot be trusted",
+    );
+    this.dropConnection();
+    this.closed();
+  }
+
+  /**
    * THE ONE FRAME A MACHINE SAYS WITH NOBODY ATTACHED, and it is not counted as the presence beat: `sent()` would
    * stamp the heartbeat's outbound clock, and a link whose probe reset that clock would push a presence ping a
    * whole beat away from where a page's freshness expects it. Two questions, two clocks.
@@ -358,10 +467,14 @@ export class DialOut implements RelaySocketEvents {
     this.reconnect.probed();
   }
 
-  // --- RelaySocketEvents, called by the transport ---------------------------------------------------
+  // --- the transport's events, one listener per dial (`connect`) ------------------------------------
+  //
+  // EVERY ONE OF THESE IS ABOUT ONE SOCKET, and the socket is named by the dial it was made for. An event from a
+  // dial that is not `dialNow` is news about a socket this end has given up on, and the whole of the 2026-11-07
+  // flap is what happens when it is treated as news about the link.
 
-  open(conn: RelayConnection): void {
-    if (this.reconnect.state !== "dialing") {
+  private open(conn: RelayConnection, gen: number): void {
+    if (gen !== this.dialNow || this.reconnect.state !== "dialing") {
       // A dial that finished after this end had already given up. It is not a link; let it go.
       conn.close();
       return;
@@ -373,7 +486,13 @@ export class DialOut implements RelaySocketEvents {
     this.log("connected");
   }
 
-  message(data: Uint8Array | string): void {
+  private message(data: Uint8Array | string, gen: number): void {
+    if (gen !== this.dialNow) {
+      // A FRAME ON A SOCKET THIS END HAS GIVEN UP ON, and it must not stamp a clock: `received()` is the proof of
+      // life the liveness rule is made of, and this is not proof about the link this end is on.
+      this.log("stale: a frame from a socket this end has already given up on");
+      return;
+    }
     this.reconnect.received();
     if (typeof data === "string") {
       this.text(data);
@@ -394,11 +513,33 @@ export class DialOut implements RelaySocketEvents {
     session.streams.frame(tagged.body);
   }
 
-  closed(code?: number, reason?: string): void {
+  /**
+   * A SOCKET ENDED. `gen` is the dial it belongs to, defaulting to the one this link is on because every internal
+   * caller (`wokeAfter`, the death `tick` concludes) is by construction talking about the current socket.
+   */
+  private closed(code?: number, reason?: string, gen: number = this.dialNow): void {
+    if (gen !== this.dialNow) {
+      // *** A CLOSE ABOUT A SOCKET THIS END GAVE UP ON IS NOT NEWS ABOUT THIS LINK (2026-11-07). ***
+      //
+      // THE RELAY'S RULE, SAID HERE IN THIS END'S WORDS. A newer device socket is accepted first and every older
+      // one is then hung up with `DEVICE_REPLACED_CLOSE` (`object.ts` `deviceArrives`), and the relay answers the
+      // same identity question on its close path (`webSocketClose`: a replaced device socket's late close "means
+      // nothing"). This end had no such arm: its own discarded socket could park it, and with 4004 that is
+      // `stop()` - nothing dials after it - so a machine that flapped once stayed gone until a person restarted
+      // it. The relay counts sockets; this end does not second-guess it, it only declines to be told about a
+      // socket nobody is on.
+      this.log(
+        "stale: a close from a socket this end has already given up on" +
+          (code === undefined ? "" : " (code=" + code + ")"),
+      );
+      return;
+    }
     // Guarded by STATE and not by `conn`: a dial the transport could not even start never had a
     // connection, and it is still a failure the backoff has to count.
     if (this.reconnect.state !== "live" && this.reconnect.state !== "dialing") return;
     this.conn = null;
+    // This dial's socket is gone, so no dial is this link's until the next one is made.
+    this.dialNow = 0;
     this.endSessions();
     // **THE ONE CLOSE THAT IS NOT A FAILURE TO WAIT OUT** (Xiaohu, 2026-10-28: "notify the first device to
     // stop before the replace, and the new loomd takes over the old one - nothing else has to happen"). The
@@ -656,6 +797,9 @@ export class DialOut implements RelaySocketEvents {
   private dropConnection(): void {
     const conn = this.conn;
     this.conn = null;
+    // NO DIAL IS THIS LINK'S ANY MORE: a socket given up on here can still report its own end a moment later, and
+    // whatever it says is about a socket nobody is on (the `gen` guards above).
+    this.dialNow = 0;
     this.endSessions();
     if (conn !== null) conn.close();
   }

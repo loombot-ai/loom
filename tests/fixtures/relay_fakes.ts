@@ -159,6 +159,16 @@ export class FakeTransport implements RelayTransport {
   readonly protocols: (readonly string[])[] = [];
   readonly conns: FakeConn[] = [];
   private events: RelaySocketEvents | null = null;
+  /**
+   * THE LISTENERS EACH SOCKET WAS HANDED, keyed by the socket.
+   *
+   * THIS IS WHAT THE REAL TRANSPORT DOES: `loomd/relay.ts` sets `ws.onclose` per dial, so a close frame is
+   * always the closing SOCKET's news and never a slot shared by every socket this end has ever had. A fake
+   * that kept one slot could not produce the failure the per-socket map exists for - a socket this end has
+   * already given up on reporting its own end a moment later, onto a link that is now somebody else's
+   * (2026-11-07, the flap after a laptop woke: `relay/dial_out.ts`).
+   */
+  private readonly listeners = new Map<FakeConn, RelaySocketEvents>();
 
   dial(url: string, protocols: readonly string[], events: RelaySocketEvents): void {
     this.dials.push(url);
@@ -168,9 +178,11 @@ export class FakeTransport implements RelayTransport {
 
   /** The dial succeeded. */
   open(): FakeConn {
-    const conn = new FakeConn(() => this.events?.closed());
+    const events = this.events!;
+    const conn = new FakeConn(() => events.closed());
     this.conns.push(conn);
-    this.events!.open(conn);
+    this.listeners.set(conn, events);
+    events.open(conn);
     return conn;
   }
 
@@ -187,6 +199,17 @@ export class FakeTransport implements RelayTransport {
     const conn = this.last;
     if (conn !== undefined) conn.closed = true;
     this.events!.closed(code, reason);
+  }
+  /**
+   * A CLOSE ON ONE PARTICULAR SOCKET - whether or not that socket is the one this end is on now.
+   *
+   * `DEVICE_REPLACED_CLOSE` is the code the relay sends the machine's OLD socket the instant a newer one
+   * replaces it, and it therefore arrives here AFTER the new socket is live: the ordering that made a waking
+   * loomd park itself for good.
+   */
+  dropConn(conn: FakeConn, code?: number, reason?: string): void {
+    conn.closed = true;
+    this.listeners.get(conn)?.closed(code, reason);
   }
 
   get last(): FakeConn | undefined {
