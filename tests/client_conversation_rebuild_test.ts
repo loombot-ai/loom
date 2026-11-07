@@ -98,13 +98,12 @@ Deno.test(
         "two-per-device limit for one tab",
     );
 
-    // 3. THE CARD'S CASE, AS IT WAS MEASURED (2026-10-31: 'transport ready, send parks, status connecting').
-    //    A socket built while there was no tunnel parks its upgrade request in `whenCarried`, which is answered
-    //    ONCE - so a connection that dies before it carries that request leaves the socket CONNECTING for ever,
-    //    and nothing will ever close it: there is no tunnel under it to report an end. `readyState` is 0, and
-    //    THAT is the fact the page can see (see the predicate in `client/conversation.js`).
+    // 3. THE CARD'S CASE. The page holds a socket whose connection is gone, and nothing will ever close it -
+    //    the zombie a suspended phone leaves. A link comes up that it is NOT riding. NOTE THAT THE SOCKET STILL
+    //    SAYS OPEN, the whole time: `relay/peer_ws.ts` stays OPEN until its stream ends and `finish(1006)` runs,
+    //    which is why the RIDE is the fact this rebuild turns on and `readyState` is not - pinned by 'a socket
+    //    whose ride is gone is REPLACED even though it still says OPEN', at the end of this file.
     l.riding = false;
-    first.readyState = 0;
     (l.upHeard as ((gen: number) => void)[])[0](2);
     await settled();
     assertEquals(
@@ -165,26 +164,33 @@ Deno.test(
 );
 
 /**
- * THE OWNER'S INTERMITTENT REPORT, AS A WINDOW RATHER THAN A PATCH (2026-11-07): the message IS in the
- * transcript, and the line beside the box said it had not been sent. One of the ways that happens is that a
- * link-up throws a WORKING exchange away: `linkGen` is a counter bumped on every up-transition, a lease renewal
- * that re-dials under the page included, and every swap is a beat in which a frame already on the wire loses the
- * answer it was sent for -- the machine answers the socket the send ARRIVED on, and the close the swap causes is
- * delivered to nobody (`openSocket` guards every handler with `s === ws`).
+ * **A SOCKET WHOSE RIDE IS GONE IS REPLACED EVEN THOUGH IT STILL SAYS OPEN** (2026-11-07, MEASURED).
  *
- * MUTANTS THAT RED THIS TEST:
- *   - drop `if (ws.readyState === WebSocket.OPEN) return;` from the subscription -> a socket that can still carry
- *     a frame is swapped for a counter, and "a socket that can still carry a frame is KEPT" reds;
- *   - keep the guard but drop what makes keeping it safe (the close path in case 5) -> this test's second half
- *     reds: nothing would ever rebuild the exchange it kept.
+ * THE OWNER'S REPORT WAS `我发现现在我每次发消息relay都重连` - every send reconnected the relay - and it was this
+ * clause's absence: an `if (ws.readyState === WebSocket.OPEN) return;` added to the subscription that morning,
+ * on the reading that an OPEN socket can still carry a frame. It cannot be trusted, and this is why: on the
+ * relay home the conversation socket is a tunnel exchange (`client/platform.relay.js` `openConversationSocket`)
+ * whose `readyState` is the peer's own state (`relay/peer_ws.ts`), and it stays OPEN until its stream ends and
+ * `finish(1006)` runs - so through the whole window in which its ride is gone it says OPEN. `carriedOn()`
+ * against `linkGen` is the only fact the page has about whether the exchange is still on a live connection.
+ *
+ * WHAT KEEPING IT COSTS is not one lost frame: the frame goes into a dead exchange, `relay/peer_http.ts`
+ * refuses it, no ack can come back, and the send's own 4 s deadline then concludes the link is dead and
+ * re-dials the relay (`sendTimedOut` -> `retryTheSend` -> `relinkNow` -> `redialNow` -> a new connection ->
+ * `linkGen += 1` -> this event again). One send, one relay reconnect, for ever.
+ *
+ * MUTANT: put `if (ws.readyState === WebSocket.OPEN) return;` back into the subscription in
+ * `client/conversation.js` and this reds on "and it is replaced all the same".
  */
 Deno.test(
-  "web: a link-up does not throw away a socket that is still OPEN - and its own close rebuilds it",
+  "web: a socket whose ride is gone is REPLACED even though it still says OPEN",
   async () => {
-    const { p, timers } = openPage();
+    const { p } = openPage();
     const l = link();
     l.dead = false;
     l.alive = true;
+    const stale = p.socketsMade()[0];
+    assertEquals(stale.readyState, 1, "the socket still says OPEN - that is the trap");
     l.riding = false;
     // THE NEWEST HEARER IS THIS PAGE'S: every `openPage` in this file subscribes one more (`upHeard` is the
     // stub's own list and it is process-wide), and firing an older page's hearer would prove nothing here.
@@ -193,26 +199,13 @@ Deno.test(
     await settled();
     assertEquals(
       p.sockets(),
-      1,
-      "a socket that can still carry a frame is KEPT when the generation under it moves",
+      2,
+      "and it is replaced all the same: the RIDE is the fact, and `readyState` is not",
     );
-
-    // AND NOTHING IS LOST BY KEEPING IT. Its own tunnel reports its ending (`relay/peer_ws.ts`: a stream that
-    // ends without a close frame is `error` then `close` 1006), so the page's own close handler puts back the
-    // frame that had left and arms the rebuild - the same one function, one beat later.
-    p.nodes.in.value = "across a renewal";
-    press(p.nodes, "Enter");
-    const out = sends(p);
-    assertEquals(out.length, 1, "the message went out on the exchange that was kept");
-    p.closeSocket(1006);
-    await settled();
-    fireArmed(timers, 1000);
-    await settled();
-    assertEquals(p.sockets(), 2, "its own close rebuilt the exchange, through `replaceSocket`");
-    p.openSocket();
-    await settled();
-    const again = sends(p);
-    assertEquals(again.length, 2, "and the frame that had gone was put back on the new one");
-    assertEquals(again[1].id, out[0].id, "under the SAME id - one press, one message");
+    assertEquals(
+      stale.closed,
+      true,
+      "and the one it left is closed, not abandoned - an exchange nobody closed spends this tab's relay socket",
+    );
   },
 );
