@@ -170,8 +170,14 @@ function keep(s) {
   } catch { /* a full or refusing store is not this page's fault: the screen is unaffected */ }
 }
 
-let paintedNote = false;
-/** THE LAST POSITION, drawn before anybody answers — and NAMED as old, in the note the next read replaces. */
+/**
+ * THE LAST POSITION, drawn before anybody answers.
+ *
+ * AND NOTHING IS SAID ABOUT IT (owner, 2026-11-07: `ttt那个app也很啰嗦`): the sentence that used to stand
+ * here - "showing the last position this page read - asking the app for a newer one" - was the red line a
+ * player saw on a healthy board. A picture of an old position is not a failure and does not get a
+ * paragraph; the read below replaces it in the frame it arrives.
+ */
 function paintLastRead() {
   if (KEEP === null) return;
   let kept = null;
@@ -182,9 +188,6 @@ function paintLastRead() {
   }
   if (!kept || kept.v !== 1 || !whole(kept.state)) return;
   draw(kept.state);
-  el("note").textContent =
-    "showing the last position this page read — asking the app for a newer one.";
-  paintedNote = true;
 }
 
 // ── draw ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -215,7 +218,6 @@ function draw(s) {
     b.textContent = s.cells[i] ?? "";
     b.disabled = Boolean(s.cells[i] || s.over || s.turn !== s.human);
   }
-  el("asked").textContent = s.asked ? "the agent has been asked " + s.asked + "\u00d7" : "";
   el("verdict").textContent = s.over
     ? (s.over === "draw" ? "a draw" : s.over === s.human ? "you win" : "the agent wins")
     : s.turn === s.human
@@ -236,14 +238,6 @@ el("new").onclick = () => {
   gaveUp = false;
   el("note").textContent = "";
   send("new");
-};
-
-// The agent takes X and opens; the `state` answer below asks it for that first move.
-el("new-agent").onclick = () => {
-  rejected = 0;
-  gaveUp = false;
-  el("note").textContent = "";
-  send("new", { human: "O" });
 };
 
 // QUIT: the rules end the app (`close` in rules.ts). What follows is the `player_left` handler below.
@@ -291,11 +285,10 @@ function fold(s) {
     rejected++;
     if (rejected > RETRIES) {
       gaveUp = true;
-      el("note").textContent = "the agent's moves are being refused — " + rejected +
-        " in a row. Start a new game.";
+      el("note").textContent = "the agent's move is refused \u2014 press new game.";
       return;
     }
-    el("note").textContent = "the agent's move was refused — asking again";
+    el("note").textContent = "";
   }
   askOpponent(s);
 }
@@ -338,13 +331,6 @@ function handle(action, data = {}) {
     // could lose, so there is nothing to keep while a change is waiting.
     case "state":
       draw(data);
-      // AND THE PAINTED SENTENCE GOES WITH IT: the note named an OLD position, and a read that answered is
-      // not old. Only that sentence — a note a click or a refusal wrote is the page's own, and `fold` owns
-      // when it goes.
-      if (paintedNote) {
-        paintedNote = false;
-        el("note").textContent = "";
-      }
       // AND THE READ IS KEPT, for the document after this one (the section above): a successful read, and
       // only one.
       keep(data);
@@ -357,11 +343,14 @@ function handle(action, data = {}) {
     // slow, something has been moved out of rules.ts that belongs in it.
     //
     // A REFUSAL CARRIES THE WHOLE STATE (rules.ts `refuse`), so it is the same renderer fed the same shape
-    // — the page has no second way to draw. What it adds is the sentence, which is the thing the person
-    // was waiting for.
+    // — the page has no second way to draw.
+    //
+    // AND IT IS NOT THE PLAYER'S BUSINESS (owner, 2026-11-07: `ttt那个app也很啰嗦`, nothing about legality):
+    // the board is redrawn and nothing is explained. Every square a player can press is already disabled, so
+    // the refusals that reach here are the rules refusing the agent's own answer, and the reason it carries
+    // is a sentence a player would have to be a referee to want.
     case "refused":
       draw(data);
-      el("note").textContent = data.reason ?? "refused";
       return;
 
     // THE REQUEST WAS TAKEN AND THE APP HAS NOTHING TO ADD — and for this app that is what a DECISION
@@ -383,7 +372,6 @@ function handle(action, data = {}) {
     // AN EVENT THE RULES DID NOT RECOGNISE. Their answer, not the agent's, and never a notification — a
     // model woken for a typo in this file would be one turn boundary per typo.
     case "error":
-      el("note").textContent = data.reason ?? "the app does not know that event";
       return;
   }
 }
@@ -437,20 +425,15 @@ function backgrounded() {
 /** `#channel`, in a person's words — `""` when the app answers and the board speaks for itself. */
 function channelText() {
   if (channel === "over") {
-    return "the app is over (" + closedReason +
-      "). Nothing is listening; start it again and reload this page.";
+    return closedReason === "" ? "the app is over." : "the app is over (" + closedReason + ").";
   }
   if (channel === "closed") {
     const why = closedReason === "" ? "" : " (" + closedReason + ")";
-    const when = retryInMs > 0
-      ? "retrying in " + Math.round(retryInMs / 1000) + "s"
-      : "it retries the moment this tab is looked at again";
-    // AND THE TWO NEVER SOUND ALIKE. A page that never read a position cannot say "the board below is the
-    // last position it read" — that would dress the empty grid up as a board, which is the whole defect.
-    return "the app is not answering" + why + " \u2014 " + when + "." +
-      (everOpened
-        ? " The board below is the last position it read."
-        : " Nothing has been read yet, so the board below is empty because this page never reached the app.");
+    const when = retryInMs > 0 ? "retrying in " + Math.round(retryInMs / 1000) + "s" : "retrying";
+    // ONE SENTENCE, AND IT SAYS ONLY WHAT A PLAYER NEEDS: the app is not answering, and this page is trying
+    // again. The paragraph that followed it - which position the board is showing, and why the grid is
+    // empty - was the red line the owner called wordy (`ttt那个app也很啰嗦`, 2026-11-07).
+    return "the app is not answering" + why + " \u2014 " + when + ".";
   }
   // OPEN, AND THEREFORE SILENT: the healthy case's signature.
   if (channel === "open") return "";

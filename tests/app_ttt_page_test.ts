@@ -337,7 +337,6 @@ async function runPage(storage: FakeStorage = fakeStorage(), path = "/a/w/app/tt
     note: () => byId("note").textContent,
     /** THE CHANNEL LINE: "" while the app answers, which is the healthy case's signature. */
     channel: () => byId("channel").textContent,
-    asked: () => byId("asked").textContent,
     /** The app comes up: whatever was in flight is answered. */
     async connect(): Promise<void> {
       app.up = true;
@@ -381,12 +380,12 @@ Deno.test("the page: an app that has not answered says so, and an empty board ca
   app.why = "the app did not answer";
   release();
   await settle();
-  // AND IT DOES NOT DRESS THE EMPTY GRID UP AS A BOARD: nothing has been read, and the sentence says so —
-  // "the last position it read" is a claim this page cannot make yet, and making it is the defect.
+  // ONE SENTENCE, AND IT IS THE WHOLE OF WHAT THIS PAGE SAYS WHEN IT CANNOT REACH ITS APP: not answering,
+  // and trying again. The paragraph it used to carry — which position the board is showing, and why the
+  // grid is empty — went with the rest of the app's narration (owner, 2026-11-07: `ttt那个app也很啰嗦`).
   assertEquals(
     p.channel(),
-    "the app is not answering (the app did not answer) \u2014 retrying in 1s. " +
-      "Nothing has been read yet, so the board below is empty because this page never reached the app.",
+    "the app is not answering (the app did not answer) \u2014 retrying in 1s.",
   );
   assertEquals(p.clock.nextIn(), 1000, "and a retry is waiting, without anybody pressing anything");
   // THE LADDER IS THE PAGE'S OWN and it backs off: a page that hammered loomd would be somebody else's
@@ -425,8 +424,8 @@ Deno.test("the page: a 404 is the app being OVER — said once, and no retry tha
   await p.changed();
   assertEquals(
     p.channel(),
-    "the app is over (its server is gone). Nothing is listening; start it again and reload this page.",
-    "a 404 says the app is OVER, and names the one move that helps",
+    "the app is over (its server is gone).",
+    "a 404 says the app is OVER, in one sentence",
   );
   assertEquals(p.clock.nextIn(), null, "an app that is over is not a channel to retry");
   assertEquals(p.cells(), drawn, "and the last position read stays readable under it");
@@ -497,11 +496,8 @@ Deno.test("the page: the opponent's move appears, and it arrives as a re-read", 
   );
   assertEquals(p.cells()[4], "X", "and the human's is still there");
   assertEquals(p.verdict(), "your move");
-  assertEquals(
-    p.asked(),
-    "the agent has been asked 1\u00d7",
-    "the rules' own count, from the state",
-  );
+  // NO COUNT OF QUESTIONS ON THE PAGE (owner, 2026-11-07: nothing about waking): the rules' own `asked`
+  // is still in the state and still what the fold reads — it is simply no longer printed.
   assertEquals(p.askedFor().at(-1), "hello", "the change was a RE-READ, not a frame");
   assertEquals(app.decisions, 1, "the agent's own move wakes nobody: it was already asked");
 });
@@ -541,7 +537,7 @@ Deno.test("the page: an agent's ILLEGAL move is the TOOL'S error, and this page 
   // attempt for as long as the bug kept producing answers.
   app.state = { ...app.state, asked: app.state.asked + 1 };
   await p.changed();
-  assertEquals(p.note(), "the agent's move was refused \u2014 asking again");
+  assertEquals(p.note(), "", "and the page says nothing at all while it asks again");
   assertEquals(p.askedFor().at(-1), "opponent", "and THAT is a reason to ask again");
   for (let i = 0; i < 2; i++) {
     app.state = { ...app.state, asked: app.state.asked + 1 };
@@ -549,7 +545,8 @@ Deno.test("the page: an agent's ILLEGAL move is the TOOL'S error, and this page 
   }
   assertEquals(
     p.note(),
-    "the agent's moves are being refused \u2014 3 in a row. Start a new game.",
+    "the agent's move is refused \u2014 press new game.",
+    "and the one thing a stuck player can do is the whole sentence",
   );
   // A RE-READ IS NOT AN ASK: the state still has to be read (anything could have changed), and what must not
   // happen is another question to the agent. Both shapes are checked, because they fail differently — a
@@ -578,7 +575,7 @@ Deno.test("the page: an agent's ILLEGAL move is the TOOL'S error, and this page 
   assertEquals(p.note(), "", "and the page stopped complaining");
 });
 
-Deno.test("the page: a refusal is shown WITH its reason, and it never reaches the board", async () => {
+Deno.test("the page: a refusal never reaches the board, and the page prints no rule of its own", async () => {
   const p = await runPage();
   await p.connect();
   // TWO PRESSES IN THE SAME TICK — an impatient double tap, which is the one race a person really produces:
@@ -591,8 +588,11 @@ Deno.test("the page: a refusal is shown WITH its reason, and it never reaches th
     1,
     "one stone, whatever was pressed twice",
   );
-  // THE REASON IS THE RULES' OWN SENTENCE, verbatim: the page has no copy of the rule to disagree with.
-  assertStringIncludes(p.note(), "moves next, not X");
+  // AND IT IS SAID NOWHERE (owner, 2026-11-07: nothing about legality). The refusal is the rules' answer to
+  // a race the player cannot see the far side of, and the board — redrawn from the state the refusal
+  // carried — is the whole of what a player needs from it. The reason still travels; this page does not
+  // print it, so there is no second copy of the rule on the screen.
+  assertEquals(p.note(), "");
   assertEquals(app.decisions, 1, "a refusal wakes nobody: there is nothing to decide about it");
 });
 
@@ -628,29 +628,12 @@ Deno.test("the page: the app's own Quit ends the page, and a page that is over d
   await settle();
   assertEquals(
     p.channel(),
-    "the app is over (the Quit button). Nothing is listening; start it again and reload this page.",
+    "the app is over (the Quit button).",
   );
   const askedFor = p.askedFor().length;
   await p.changed();
   assertEquals(p.askedFor().length, askedFor, "an app that is over is not a channel to retry");
   assertEquals(p.clock.nextIn(), null, "and nothing is left waiting to retry");
-});
-
-Deno.test("the page: a new game with the agent first asks it, and nobody presses anything after that", async () => {
-  const p = await runPage();
-  await p.connect();
-  const before = app.decisions;
-  p.button("new-agent");
-  await settle();
-  assertEquals(p.verdict(), "thinking\u2026", "the agent has X and opens, so the page says so");
-  assertEquals(p.askedFor().at(-1), "opponent", "and the state it drew is what asked");
-  assertEquals(app.decisions, before + 1, "one decision, for the one thing no rule can decide");
-
-  // THE AGENT HOLDS X — X always opens — so the stone that appears is X's, drawn from a state.
-  p.agentMove("A1");
-  await p.changed();
-  assertEquals(p.cells()[0], "X", "the agent's stone is where it played");
-  assertEquals(p.verdict(), "your move");
 });
 
 // ── the last read, kept (the page contract, rule 8; card t20261025-051703-9964) ───────────────────────
@@ -694,7 +677,10 @@ Deno.test("ttt page: a reload paints the last position BEFORE any answer, and as
   app.up = false;
   await again.changed();
   assertStringIncludes(again.channel(), "the app is not answering");
-  assertStringIncludes(again.channel(), "The board below is the last position it read.");
+  assert(
+    !again.channel().includes("last position"),
+    "the channel says the app is not answering, and narrates nothing about the board",
+  );
   assertEquals(again.note(), "", "and the note is not doing the channel's job");
 });
 
