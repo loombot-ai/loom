@@ -366,12 +366,11 @@ Deno.test(
       assertEquals(out.length, 1, "the frame left on the open socket");
       assertEquals(p.nodes.in.disabled, true, "and the composer waits with it");
 
-      // THE LINK COMES UP, AND THE SOCKET IS GONE: `readyState` is not OPEN, so the page swaps the exchange -
-      // and the frame that had left is put back by `replaceSocket` ITSELF, because the close this page never
-      // saw meant `onClose` (the other place that puts it back) never ran. A socket that is still OPEN is
-      // kept instead: `tests/client_conversation_rebuild_test.ts` is that half.
+      // THE LINK COMES UP UNDER A SOCKET THAT WAS RIDING THE CONNECTION THAT DIED: the page swaps exchanges,
+      // and the frame that had left is put back by `replaceSocket` ITSELF - because the close this swap causes
+      // is delivered to nobody (`openSocket` guards every handler with `s === ws`), `onClose` - the other place
+      // that puts a frame back - never ran for it.
       l.riding = false;
-      p.socketsMade()[0].readyState = 3;
       l.upHeard![l.upHeard!.length - 1](1);
       await settled();
       assertEquals(p.nodes.in.disabled, true, "the press is still the page's");

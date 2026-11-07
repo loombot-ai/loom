@@ -1251,38 +1251,32 @@ function replaceSocket() {
 // connection has joined, and this subscription hears every one of them - including the paths that do not exist
 // yet. A caller cannot forget what it does not have to remember.
 //
-// ============ AND A GENERATION COUNTER IS NOT A LIVENESS FACT (2026-11-07) ============
+// ============ THE RIDE IS THE FACT, AND `readyState` IS NOT IT (2026-11-07, MEASURED) ============
 //
-// WHAT IT ASKS IS TWO QUESTIONS NOW, and the second one is the difference between a window and a patch.
+// WHAT IT ASKS IS ONE QUESTION, and it is the platform's to answer: is the socket this page holds riding the
+// connection that just came up? If yes, this is the first link-up of a page's life (or one socket already
+// rebuilt), and there is nothing to do - ONE REBUILD PER LINK-UP, asserted in `tests/client_resume_redial_test.ts`
+// and made to go red by dropping the guard. If no, the exchange is rebuilt onto the connection that is up.
 //
-//   1. IS THE SOCKET RIDING THE CONNECTION THAT JUST CAME UP? If yes, this is the first link-up of a page's
-//      life (or one socket already rebuilt) and there is nothing to do - ONE REBUILD PER LINK-UP.
-//   2. IF NOT, CAN THE SOCKET IT HOLDS STILL CARRY A FRAME? `readyState === OPEN` says yes, and the page
-//      KEEPS IT. `ridingLiveLink` compares `socket.carriedOn()` with `linkGen` (`client/platform.relay.js`
-//      3078) -- a COUNTER, bumped on every up-transition (`linkUpStep`: `changed = up && wasUp !== true`),
-//      and that includes a lease renewal that re-dials while the old exchange is still answering. Swapping
-//      on the counter alone means every renewal throws a working exchange away, and EVERY SWAP IS A WINDOW
-//      WHERE A FRAME ALREADY ON THE WIRE LOSES ITS ANSWER -- the machine answers the socket the send ARRIVED
-//      on (`loomd/routes.ts`), and the close the swap causes is delivered to nobody (`openSocket` guards
-//      every handler with `s === ws`). That window is the owner's intermittent report, and it is not closed
-//      by putting the frame back afterwards: it is closed by not opening it.
+// THIS HELD A SECOND CLAUSE FOR ONE EVENING - `if (ws.readyState === WebSocket.OPEN) return;` - on the reading
+// that an OPEN socket can still carry a frame. THE OWNER'S OWN MEASUREMENT KILLED IT: `现在我每次发消息 relay 都
+// 重连`, every send reconnected the relay. That is the same fact from the other side. On the relay home the
+// conversation socket is a tunnel exchange (`client/platform.relay.js` `openConversationSocket`), and its
+// `readyState` is the peer's own state (`relay/peer_ws.ts`) which stays OPEN until the stream ends and
+// `finish(1006)` runs - so through the WHOLE window in which its ride is gone it still says OPEN.
+// `carriedOn()` against `linkGen` (`client/platform.relay.js` 3078) is the only fact this page has about
+// whether an exchange is still on a live connection, and it is exactly the fact `readyState` cannot supply.
 //
-// A SOCKET THAT IS NOT OPEN IS THE ONE THAT MUST BE REPLACED, and it is exactly the shape the earlier card
-// measured ('transport ready, send parks, status connecting', 2026-10-31): a socket built while there was no
-// tunnel parks its upgrade request in `whenCarried`, which is answered ONCE, so a connection that dies before
-// it carries that request leaves the socket CONNECTING for ever. `readyState !== OPEN` catches it; a socket
-// that says OPEN does not.
+// SO THE ZOMBIE A SUSPENDED PHONE LEAVES - an exchange the platform has abandoned, which NOBODY WILL EVER
+// CLOSE - would be KEPT. Every frame written into it goes nowhere (`relay/peer_http.ts` refuses a request on a
+// link that is not handshaken), no ack can come back, and the send's own 4 s deadline then concludes the link
+// is dead and re-dials the relay: `sendTimedOut` -> `retryTheSend` -> `relinkNow` -> `redialNow` -> a new
+// connection -> `linkGen += 1` -> this event again. ONE SEND, ONE RELAY RECONNECT, for ever.
 //
-// SO WHO CLOSES A SWAPPED-AWAY SOCKET IF THIS LEAVES IT OPEN? Its own tunnel, and a beat later. `relay/peer_ws.ts`
-// reports a stream that ends without a close frame as `error` then `close` with 1006 (the code a browser gives an
-// abnormal end), so `onClose` runs - which is where a frame that has left is put back (`putTheFrameBack`) and
-// where `retry` arms the rebuild. That path is asserted in `tests/client_conversation_rebuild_test.ts` (a close
-// the page saw rebuilds through the same one function), and leaving the socket open costs nothing else: the two
-// sockets it can hold for a beat both draw nothing, because `openSocket` ignores every socket but `ws`, and the
-// relay's two-client-socket budget counts THIS PAGE's links, not a conversation socket tunnelled through one.
+// The test that pins it is `tests/client_conversation_rebuild_test.ts` "a socket whose ride is gone is REPLACED
+// even though it still says OPEN", and its mutant is that clause.
 platform.onLinkUp(function () {
   if (platform.ridingLiveLink(ws)) return;
-  if (ws.readyState === WebSocket.OPEN) return;
   replaceSocket();
 });
 // ============ A PAGE THAT HAS SAID WHY IT HAS NO LINK DOES NOT GO ON CLAIMING IT IS CONNECTING ============
