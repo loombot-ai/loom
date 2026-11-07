@@ -672,8 +672,12 @@ export function runPage(
   /**
    * EVERY SOCKET THIS LOAD BUILT, in order — so a test can look at the one the page LEFT BEHIND, not only the
    * one it holds (card t20261101-013054-4075: a rebuilt exchange must be closed, not abandoned).
+   *
+   * `readyState` IS ON IT because a page's own answer to "can this exchange still carry a frame" is that
+   * number (`client/conversation.js`, the `onLinkUp` subscription), and a test that drives a socket which never
+   * opened has to be able to say so: 0 is CONNECTING, 1 OPEN (the default), 3 CLOSED.
    */
-  socketsMade: () => { closed: boolean }[];
+  socketsMade: () => { closed: boolean; readyState: number }[];
   /** The URLs the page fetched to ask why its socket closed. */
   probes: string[];
   /**
