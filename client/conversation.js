@@ -13,6 +13,8 @@ import {
   edited,
   escLayer,
   escTop,
+  forgetSession,
+  goneFromPanel,
   HERE,
   hiddenAtBottom,
   hiddenY,
@@ -38,8 +40,12 @@ import {
   readerScrollTo,
   readerStick,
   refreshPanel,
+  refusalKind,
   restoreDraft,
   saveDraft,
+  SESSION_GONE,
+  SESSION_NOT_ALLOWED,
+  SESSION_SAID,
   setDrawer,
   setHere,
   setPanelTimer,
@@ -307,7 +313,7 @@ function tabTip(app, on) {
 async function refreshTabs() {
   // NO SESSION, NO TAB STRIP: `/` is the picker (`HERE === "new"`), and `/a/new/apps` was a 404 on every
   // picker load — a request nobody could answer, made by the one page that has no apps to name.
-  if (HERE === "new") return;
+  if (HERE === "new") return null;
   // **THE ANSWER BELONGS TO THE SESSION THAT ASKED FOR IT.** A switch moves HERE, and a read already in the
   // air answers about the session just LEFT — a list that says this session has no apps. Drawing it after
   // the switch is not a stale picture: `drawTabs` would delete every reveal mark (the apps are "gone") and
@@ -319,11 +325,29 @@ async function refreshTabs() {
   try {
     var res = await authedFetch("/a/" + encodeURIComponent(forHere) + "/apps");
     // Same reasoning as the panel's own read: a 401 is a lost cookie, and authedFetch renews the session
-    // rather than letting one more read fire another navigation to the door.
-    if (res === null) return;
+    // rather than letting one more read fire another navigation to the door. A NULL is therefore the page
+    // LEAVING — there is nothing to say about a session to a document that is being replaced.
+    if (res === null) return null;
+    // **A REFUSAL IS NOT AN EMPTY LIST, AND IT IS NOT NOTHING** (card t20261106-181205-staletab). This was
+    // `if (r.ok && forHere === HERE) drawTabs(...)`: every answer that was not a list — a 404 for a session
+    // the machine no longer has, a 403, a 5xx — was dropped on the floor, so the strip kept whatever it had
+    // and the tab was never removed. What the status says about the SESSION is the server's answer and is
+    // read here (`refusalKind`), and the one caller that opened a socket on the strength of this arriving
+    // is told as well: `switchTo` connects once and drops, which is what its own silence relies on.
+    var kind = refusalKind(res.status);
+    if (kind !== null) {
+      var said = "";
+      try {
+        said = String(await res.text()).replace(/\s+/g, " ").trim();
+      } catch { /* a body this page cannot read is the status's job, which it has already done */ }
+      var refusal = { kind: kind, said: said };
+      pageRefused(forHere, refusal);
+      return refusal;
+    }
     var r = await res.json();
     if (r.ok && forHere === HERE) drawTabs(r.apps);
   } catch { /* a failed read leaves the last good strip up, exactly as the panel does */ }
+  return null;
 }
 // THE APP PANEL. One app at a time. A tab opens or switches to its app and does nothing else; #appclose, at
 // the top row's right end, is the one control that hides it (unified-panels (b); it only FOLDS -- the id
@@ -1930,8 +1954,13 @@ function onClose(e) {
   if (e && e.code === 4404) {
     sending = null;
     setComposerBusy(false);
+    forgetSession(HERE);
     return deleted();
   }
+  // **A SESSION THIS PAGE HAS ALREADY BEEN REFUSED IS NOT ASKED ABOUT AGAIN** (card t20261106-181205-staletab).
+  // The refusal above is what closed this socket, so this close is the ECHO of an answer and not a question;
+  // without this line the drop would ask once more about a session it had just been told is gone.
+  if (goneFromPanel(HERE)) return;
   // **A SOCKET THAT DIES TAKES NEITHER THE MESSAGE NOR THE ID** (card t20261028-195314-f5bf, finding R3).
   //
   // This was a SECOND recovery rule: the words were handed back, the id was thrown away, and the next Enter
@@ -1948,10 +1977,73 @@ function onClose(e) {
   // AND THE SAME QUESTION WHERE A CLOSE IS RETRIED: a page whose link is settled says so, and a page that is
   // merely re-dialling still says `connecting…` (see the note at this file's first status word).
   status.textContent = platform.linkSaid() || "connecting…";
-  platform.send(new URL(ws.url).pathname, { cache: "no-store" }).then(
-    (r) => r.status === 404,
-    () => false,
-  ).then((gone) => gone ? deleted() : retry());
+  // **THE QUESTION IS ASKED THROUGH `authedFetch`, AND THAT IS THE FIX FOR THE OWNER'S THIRD CONSOLE LINE**
+  // (card t20261106-181205-staletab). It was `platform.send` — a raw GET — so a browser whose cookie had
+  // run out met it with the guard's 401, which is not 404, so the page RETRIED: one socket and one GET per
+  // backoff, for ever, on a session nobody had. Through `authedFetch` a 401 is the renewal the panel's own
+  // reads already do, and the question is asked once more with a live cookie — which answers 404 for a
+  // session that is gone, 426 for one that is not. A renewal that cannot help has already sent the page to
+  // the door, and that is the one case with nothing left to say.
+  //
+  // AND THE ANSWER IS READ AS WHAT IT SAYS ABOUT THE SESSION (`refusalKind`), not as a single status: 404 is
+  // gone, 403 is a browser this machine will not serve, and both END the retrying. Everything else — a 426,
+  // a 5xx, a wire that failed — is a machine that is merely not answering yet, and is retried exactly as it
+  // always was. That half must not regress: a loomd restart is the ordinary way to see it.
+  authedFetch(new URL(ws.url).pathname, { cache: "no-store" }).then(
+    function (r) {
+      // A NULL IS THE PAGE ON ITS WAY TO THE DOOR (`authedFetch` has sent it there): nothing to dial.
+      if (r === null) return;
+      var kind = refusalKind(r.status);
+      if (kind !== null) return pageRefused(HERE, { kind: kind, said: "" });
+      retry();
+    },
+    function () {
+      retry();
+    },
+  );
+}
+/**
+ * ONE PLACE A REFUSAL ABOUT A SESSION IS ACTED ON (card t20261106-181205-staletab).
+ *
+ * THE THREE KINDS ARE THE SERVER'S (`client/panel.js` `refusalKind`) and the three consequences are not
+ * the same consequence, which is the whole content of this function:
+ *
+ *   gone         the machine does not have this id. The tab, the row and every saved list keyed by it go in
+ *                the SAME step, and the page says the one sentence it has for it. No retry, ever.
+ *   not-allowed  the machine has it and will not serve it to THIS browser. The tab STAYS (it is not gone),
+ *                the sentence is different, and there is still no retry: an answer does not become a
+ *                different answer by being asked again.
+ *   signed-out   `authedFetch` could not renew, so it has already sent the page to the door. Nothing here.
+ *
+ * NOTHING IS SAID ABOUT A SESSION THIS PAGE IS NOT ON: a refusal answered for the session somebody has just
+ * left is the tab strip's business, and a sentence about it in the composer would be a sentence about a page
+ * nobody is reading.
+ */
+function pageRefused(id, refusal) {
+  // THE TAB AND EVERY SAVED LIST KEYED BY IT, IN THE SAME STEP AS THE REFUSAL — and only for `gone`: a
+  // session this browser may not reach is one whose address is still worth having.
+  if (refusal.kind === SESSION_GONE) forgetSession(id);
+  if (id !== HERE) return;
+  // **NO RETRY, FOR ANY REFUSAL.** The backoff clock is for a LOST LINK — a machine restarting, a tunnel
+  // coming back — and a refusal is an ANSWER about a session: nothing on the other side changes by dialing
+  // it again, and the page that does is one socket and one GET per redraw for ever (the owner's console).
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  if (refusal.kind === SESSION_GONE) {
+    // THE SOCKET THE SWITCH HAS ALREADY OPENED IS DROPPED rather than left to fail on its own: a switch
+    // connects ONCE and drops on refusal (`switchTo`), which is what keeps one press to one handshake, and
+    // `goneFromPanel` is what stops the next press opening another at all.
+    try {
+      ws.close();
+    } catch { /* already closed, or never opened */ }
+    return deleted();
+  }
+  // THE MACHINE'S OWN WORDS WHEN IT SPOKE (`no such session: <id>`, the door's refusals), the page's own
+  // when the status is all there is. Both are sentences a person can act on; neither is a retry.
+  status.textContent = refusal.said || SESSION_SAID[refusal.kind] ||
+    SESSION_SAID[SESSION_NOT_ALLOWED];
 }
 function deleted() {
   // **A PAGE THAT HAS NO SESSION CANNOT HAVE HAD ONE DELETED** (2026-11-06, card t20261106-151811-c2ab). HERE is
@@ -3494,6 +3586,15 @@ function resetConversation() {
  */
 function switchTo(id, push) {
   if (id === HERE) return;
+  // **A SESSION THIS PAGE HAS ALREADY BEEN REFUSED IS NOT SWITCHED TO AGAIN** (card t20261106-181205-staletab).
+  // This is the line that makes the refusal cost ONE request instead of one per press: `forgetSession` has
+  // already dropped the tab and the saved list, so there is nothing to arrive at, nothing to ask about, and
+  // no socket to open. Said rather than thrown, and for the same reason the refusal below it is a value:
+  // this runs inside a click handler.
+  if (goneFromPanel(id)) {
+    say(SESSION_SAID[SESSION_GONE]);
+    return;
+  }
   // NOTHING TO SWITCH TO IS NOT A SWITCH (card t20261024-034422-d92f). `id` comes off a path or a row, and
   // both can name nothing: `sessionAt` answers the empty string for `/a/`, and a row the machine sent without
   // an id has no address to ask for. Before this, such an id reached `sessionAddress`, which spelled it
