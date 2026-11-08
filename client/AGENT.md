@@ -105,8 +105,8 @@ THE GATES, which is why the rule is not just advice:
                           with the file and line its verdict came from; `--explain` prints all of them.
     deno task coverage    the FULL suite with coverage, and every line it never executed, branch ARMS first,
                           with an arm under a `typeof` guard marked `probe-arm` (tools/coverage.ts). Full report:
-                          .loom/coverage/dead-branches.md. It runs in its OWN lane on main
-                          (.github/workflows/coverage.yml) and by hand - never as the judge.
+                          .loom/coverage/dead-branches.md. It runs BY HAND only - never as the judge, and
+                          never on a push: 1,591 arms among 6,561 lines is a report nobody reads.
 
 `deno task probes` IS IN `deno task check`'s chain, so a tombstone cannot be pushed. `deno task coverage` is NOT
 the judging run, and that is measured rather than cautious: `deno test --coverage` multiplies a synchronous

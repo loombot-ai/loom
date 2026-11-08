@@ -114,8 +114,8 @@ most of the tree is not in that run):
   executed, the BRANCH ARMS first - an arm lcov's `BRDA` says was taken zero times, or the body of an arm whose
   header ran - with error/refusal paths counted apart from them, and `probe-arm` on an arm whose header line is a
   `typeof` probe. That is the tombstone's signature: the guard runs, one arm never does. The full report goes to
-  `.loom/coverage/dead-branches.md`. It runs in its OWN lane on `main` (`.github/workflows/coverage.yml`) and by
-  hand, NOT as the judge: `deno test --coverage` inflates a synchronous loop 5-6x (measured 2026-11-08), and
+  `.loom/coverage/dead-branches.md`. It runs BY HAND ONLY - not on a push, because a 6,561-line report has no
+  reader (2026-11-08: the push-time workflow was deleted for that reason) - and NOT as the judge: `deno test --coverage` inflates a synchronous loop 5-6x (measured 2026-11-08), and
   three assertions here are wall-clock bounds the instrumented full run failed while the plain one passed.
 
 **A test for either must red.** `tests/probe_gate_test.ts` puts the deleted `probeLink` fallback back and watches

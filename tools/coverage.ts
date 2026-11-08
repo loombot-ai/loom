@@ -16,7 +16,7 @@
  * a 64 KiB seal+open reads 4.6-10.2 ms plain against 21-29 ms instrumented, a 1 MiB frame 41-74 against
  * 321-455, three runs each) and three assertions in this suite are wall-clock bounds - under the full parallel
  * suite the instrumented run failed them at 53-121 ms against a 50 ms bound while the plain run passed. So this
- * task runs in its OWN lane on `main` (`.github/workflows/coverage.yml`) and by hand, never as the judge, and
+ * task runs BY HAND only, never on a push and never as the judge, and
  * `deno task test` (changed-only) does not get it at all: most of the tree is not in that run, so every line it
  * never executed would be honest and useless.
  *
