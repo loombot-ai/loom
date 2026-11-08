@@ -2502,6 +2502,112 @@ Deno.test("the composer's focusout re-follows the end, and leaves a reader who i
     "a keyboard close does not yank a reader out of their history",
   );
 });
+// **THE BAR'S SEAT IS THE VIEWPORT'S FACT, NOT THE FOCUS'S** (Xiaohu, 2026-11-07, the SECOND report on the
+// same afternoon: the keys closed, the composer stayed up the screen with the keyboard's height of blank
+// under it, and a reload was still the only thing that put it right -- while ROTATING the phone FIXED it and
+// SCROLLING THE PAGE did NOT. That pair is the diagnosis: a value a LAYOUT PASS recomputes is put right by a
+// rotation and by nothing that merely scrolls, and the value left standing is `setWalk`'s own px under the
+// bar. His keyboard can also be closed with the BROWSER's own hide button while the box holds the caret, so
+// `focusout` is not owed -- and it was the only path that cleared in practice, because the gate that decided
+// the clear was `keysAreUp()`'s REMEMBERED height, which any >100px viewport change makes answer "keys up"
+// until a reload (the library entry `keyboard-close-stale-shell-height`).
+//
+// THE THREE MOMENTS, and this is the whole of the test: keys up, keys closed with the caret still in the box
+// (the case that was broken), keys closed after a blur. The two closed moments must be ZERO, and neither of
+// them may need a focus event to get there. The numbers are the phone's own (round one: layout 679, the keys
+// 336 above it, the walk row 679 - 289 - 342 = 48).
+Deno.test("the bar's seat is zero when the viewport is back, however the keyboard was closed", () => {
+  // THE RULE ITSELF, cut out of the rendered script and fed the phone's numbers: a page whose seat came from
+  // somewhere else -- a remembered height, a focus flag -- fails here before it fails on a phone.
+  // FROM THE CONSTANT, so the tolerance this asserts is the page's own and not a copy that can drift; and
+  // from `function barSeat(` rather than `export function`, because the source is a module and this is not.
+  const from = SESSION_SRC.indexOf("var SEAT_TOLERANCE");
+  const at = SESSION_SRC.indexOf("function barSeat(");
+  assert(
+    from >= 0 && at > from,
+    "barSeat and its tolerance are gone from the page: the seat's rule has to be one name",
+  );
+  const fn = SESSION_SRC.slice(from, SESSION_SRC.indexOf("\n", from) + 1) +
+    SESSION_SRC.slice(at, SESSION_SRC.indexOf("\n}\n", at) + 2);
+  const barSeat = new Function(fn + "\nreturn barSeat;")() as (
+    short: number,
+    layoutH: number,
+    viewH: number,
+  ) => number;
+  assertEquals(barSeat(48, 679, 343), 48, "keys up: the walk's shortfall is the seat");
+  assertEquals(barSeat(72, 679, 343), 72, "and the next row's, a line further");
+  assertEquals(
+    barSeat(48, 679, 679),
+    0,
+    "keys closed with the caret still in the box: the viewport is back, so the seat is ZERO",
+  );
+  assertEquals(
+    barSeat(48, 679, 671),
+    0,
+    "and within the tolerance of the layout viewport is still back -- a jitter is not a keyboard",
+  );
+  assertEquals(
+    barSeat(379, 800, 800),
+    0,
+    "a desktop pinch-zoom's shortfall is not a keyboard's: a zoom leaves innerHeight at the layout viewport",
+  );
+  assertEquals(barSeat(0, 679, 343), 0, "a flush row raises nothing even with the keys up");
+  assertEquals(
+    barSeat(NaN, NaN, NaN),
+    0,
+    "no measurement is not a measurement: the bar never takes a NaNpx",
+  );
+
+  // THE PAGE, at the three moments. `p.innerHeight` is the WINDOW's viewport (what a keyboard shortens) and
+  // `p.dcm` is the layout viewport (which this phone leaves where it is), and they are driven separately
+  // because the phone holds them apart.
+  const p = runPage({ here: "seat", barHeight: 88, innerHeight: 679 });
+  p.dcm(679);
+  assertEquals(p.vvKinds(), ["resize", "scroll"], "the correction rides every vv event kind");
+  // MOMENT ONE -- KEYS UP, on the phone's walk row: the visual viewport panned a line, the window at 343.
+  p.vvTop(289);
+  p.vvHeight(342);
+  p.innerHeight(343);
+  p.vv("resize");
+  assertEquals(
+    p.nodes.bar.style.marginBottom,
+    "48px",
+    "keys up: the bar is lifted by the walk's shortfall",
+  );
+  // MOMENT TWO -- THE BROWSER'S OWN HIDE BUTTON: the window's viewport is back at the layout viewport's
+  // height, NO focus event is delivered, and the box still holds the caret. The visual viewport's own
+  // readings are left exactly where the keyboard put them, which is the state the phone was actually in.
+  p.innerHeight(679);
+  p.vv("resize");
+  assertEquals(
+    p.nodes.bar.style.marginBottom ?? "",
+    "",
+    "keys closed with the caret still in the box: the bar goes back to its CSS seat, no focusout needed",
+  );
+  assert(
+    !String(p.nodes.bar.style.marginBottom).includes("NaN"),
+    "and never a NaNpx, whatever the readings were",
+  );
+  // MOMENT THREE -- KEYS CLOSED AFTER A BLUR, the path that already worked and keeps working: the same fact
+  // answers here, and the box's own focusout is a SECOND way to reach it, not the only one.
+  p.vvTop(289);
+  p.vvHeight(342);
+  p.innerHeight(343);
+  p.vv("resize");
+  assertEquals(
+    p.nodes.bar.style.marginBottom,
+    "48px",
+    "keys up again: the seat is on the keyboard",
+  );
+  p.innerHeight(679);
+  const letGo = p.nodes.in.elListeners.find(([type]) => type === "focusout")![1];
+  letGo({ type: "focusout" });
+  assertEquals(
+    p.nodes.bar.style.marginBottom ?? "",
+    "",
+    "keys closed after a blur: zero, and the listener is the same gate and not a second path",
+  );
+});
 Deno.test("a keyboard resize does not un-follow the bottom, and the follow moves the transcript", () => {
   const p = runPage({ here: "gap", barHeight: 88, innerHeight: 844 });
   p.body.scrollHeight = 3000;

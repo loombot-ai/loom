@@ -5472,7 +5472,9 @@ export function syncBarSpace() {
   }
 }
 /**
- * ARE THE ON-SCREEN KEYS UP? A remembered height, because this iOS reports the SAME innerHeight and
+ * ARE THE ON-SCREEN KEYS UP? THE FOLLOW'S QUESTION, AND NOT THE SEAT'S (see `barSeat`): what this answers
+ * decides only whether the page may scroll the transcript to its end, where a wrong answer costs a reader
+ * one re-follow and never a stray px. A remembered height, because this iOS reports the SAME innerHeight and
  * visualViewport.height with and without them (measured: 343 == 343 with the keyboard, 713 without) - so the
  * only honest signal is a drop against a height the page recorded while they were down. 100px, because a
  * browser chrome change moves it by tens and a keyboard by hundreds.
@@ -5495,16 +5497,67 @@ export function keysAreUp() {
 // each (679 - 289 - 342 = 48, then 679 - 265 - 342 = 72). THE CORRECTION raises the bar by that
 // shortfall -- the bar's margin-bottom, NEVER a page scroll, which would fight the caret-keep -- recomputed
 // on every visual-viewport event while the keys are up, because WebKit decides per delete whether to
-// pan and nothing here may assume either way. The gate is the shortfall beside keysAreUp(): atBottom
-// and edgeSeen both read FALSE on the phone with the keys up (round one), so a flag-gated correction
-// never fires there; keysAreUp() is what keeps a desktop pinch-zoom -- which makes vvt + vvh fall
-// short of dcm the same way -- from lifting the bar. 8px, because the signal is a 24px line and the
-// vv jitters by ones. The transcript's row gives back the raised room with it (setWalk), so the log keeps
+// pan and nothing here may assume either way. The gate is the shortfall beside the VIEWPORT FACT (`barSeat`
+// below): atBottom and edgeSeen both read FALSE on the phone with the keys up (round one), so a flag-gated
+// correction never fires there; and a desktop pinch-zoom -- which makes vvt + vvh fall short of dcm the same
+// way -- is kept off the bar by the same fact, because a zoom leaves `innerHeight` at the layout viewport's
+// height (`barSeat` carries that argument). 8px, because the signal is a 24px line and the vv jitters by
+// ones. The transcript's row gives back the raised room with it (setWalk), so the log keeps
 // ending where the composer begins. THE PROBE THAT MEASURED THIS IS GONE in the same change: its parameter
 // is inert, the bytes carry neither instrument, and the ceiling test carries the story (a62d4f8).
 var walkOffset = 0;
 export function walkShortfall(dcm, vvt, vvh) {
   return dcm - (vvt + vvh);
+}
+
+// **THE BAR'S SEAT IS THE FACT'S, NOT THE FOCUS'S** (Xiaohu, 2026-11-07, the second report on the same
+// afternoon: the keys closed, the composer stayed up the screen with the keyboard's height of blank under it,
+// and a reload was still the only thing that put it right -- while ROTATING the phone to landscape and back
+// FIXED it and SCROLLING THE PAGE did NOT. That pair is the diagnosis, and it is his: a value a LAYOUT PASS
+// recomputes is put right by a rotation and by nothing that merely scrolls, and the value left standing is
+// `setWalk`'s own px under the bar -- not a scroll offset, and not the shell's height alone).
+//
+// THE NUMBERS WERE ALL HERE AND THE GATE THAT USED THEM WAS THE WRONG ONE. `setWalk` (above) writes the walk's
+// shortfall as `margin-bottom` and clears it to "" when the correction answers NO RAISE, and that answer came
+// from `keysAreUp()` -- a REMEMBERED height that only ever GROWS, so any >100px viewport change the page sees
+// makes it answer "keys up" until a reload (the library entry `keyboard-close-stale-shell-height` records the
+// trap: this phone's toolbar is 144px, past the 100px line). From then on the clear is REFUSED even with the
+// keys down and the visual viewport back at the layout viewport -- so in practice `focusout` was the only path
+// that ever cleared, and a phone's keyboard can be closed with the BROWSER's OWN HIDE BUTTON while the box still
+// holds the caret: no focusout is delivered, and the keyboard's height of margin stands until something forces a
+// layout pass. `interactive-widget` being ignored is why the shell's height could not be the answer either: on
+// this browser the keyboard resizes the VISUAL viewport, and the layout viewport stays put (measured, round one).
+//
+// SO THE ZERO DEPENDS ON THE FACT: when the window's viewport has come back up to the LAYOUT viewport's height
+// -- nothing is over the bottom edge of the page, so the keys are gone -- the seat is ZERO, whoever closed the
+// keyboard and wherever the caret is. It asks no focus question and it consults no remembered height, so no
+// earlier reading can poison it.
+//
+// IT ALSO COVERS THE CASE `keysAreUp()` WAS WRITTEN FOR, with no remembered number: a desktop PINCH-ZOOM makes
+// `vvt + vvh` fall short of the layout viewport exactly as a keyboard does, and it moves `innerHeight` NOT at
+// all -- so the viewport is still AT the layout viewport and the seat stays zero. A soft keyboard is the only
+// thing that shortens the window's own viewport, which is the whole reason this reads `innerHeight`.
+//
+// 8px, because the vv jitters by ones and the signal is the shortfall that lifts the bar; `barSeat` is a pure
+// function of the three numbers the correction already reads, so a test can hold it against the three moments
+// a phone is reported in -- keys up, keys closed with the caret still in the box, keys closed after a blur --
+// with no phone and no layout at all.
+var SEAT_TOLERANCE = 8;
+/**
+ * HOW MUCH MARGIN UNDER THE COMPOSER: the walk's shortfall while something really is over the page's bottom
+ * edge, and ZERO the moment the viewport is back at the layout viewport's height.
+ *
+ * `short`    `walkShortfall(layoutH, vv.offsetTop, vv.height)`, the px the bar must be lifted by.
+ * `layoutH`  `documentElement.clientHeight` -- the layout viewport, which the phone leaves where it is.
+ * `viewH`    `innerHeight` -- the window's own viewport, which is what the keyboard shortens.
+ *
+ * ZERO IS NOT A MEASUREMENT, either way round: a reading of nothing (a hidden bar, a fake with no layout, a
+ * window that answers no height at all) raises nothing rather than raising NaN.
+ */
+export function barSeat(short, layoutH, viewH) {
+  if (!(layoutH > 0) || !(viewH > 0)) return 0;
+  if (viewH >= layoutH - SEAT_TOLERANCE) return 0;
+  return short > SEAT_TOLERANCE ? short : 0;
 }
 // The raise, written once per change and no more: an unchanged answer writes nothing, which is what
 // makes the every-event recompute idempotent rather than cumulative.
@@ -5532,12 +5585,17 @@ function correctWalk() {
   if (!bar || !bar.style || barHidden()) return;
   var vv = typeof visualViewport !== "undefined" && visualViewport ? visualViewport : null;
   var dcm = document.documentElement;
+  var layoutH = dcm ? Number(dcm.clientHeight) : NaN;
   var short = walkShortfall(
-    dcm ? Number(dcm.clientHeight) : NaN,
+    layoutH,
     vv ? Number(vv.offsetTop) : NaN,
     vv ? Number(vv.height) : NaN,
   );
-  setWalk(keysAreUp() && short > 8 ? short : 0);
+  // THE SEAT IS `barSeat`'s ANSWER AND NOT `keysAreUp`'s (see the note beside it): the remembered height
+  // could only ever REFUSE this clear, and a refusal is what the owner's phone showed for a whole afternoon.
+  // `Number(innerHeight)` rather than the bare name, because a rig hands the page an object that coerces and
+  // a browser hands it a number -- one reading, both homes.
+  setWalk(barSeat(short, layoutH, Number(innerHeight)));
 }
 // AND THE CORRECTION RIDES EVERY VISUAL-VIEWPORT EVENT, registered at load beside the page's own
 // listeners: the pan arrives as a vv scroll (and the keyboard itself as a vv resize), and a correction
