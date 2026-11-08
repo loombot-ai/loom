@@ -534,6 +534,162 @@ Deno.test("an entry spelled `url`: the RUN is refused, BY NAME, and nothing is w
   });
 });
 
+/**
+ * THE KEY VARIABLE, CHECKED BEFORE ANYTHING IS SENT (card t20261108-160706-4711).
+ *
+ * MEASURED 2026-11-08: a machine whose shell had not exported the variable its entry named answered
+ * `[loom] provider error: 401 Token is invalid.` and exited - a sentence about a token the person never had,
+ * with no next step. So the assertion is NOT the exit code: it is the COUNT at a stub endpoint. Zero requests
+ * is the whole claim, and it can only be made against something that would have answered.
+ */
+Deno.test("a key variable the entry names, missing from the shell: refused BY NAME, and nothing is sent", async () => {
+  const requests: string[] = [];
+  const stub = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
+    requests.push(new URL(req.url).pathname);
+    return new Response(JSON.stringify({ error: { message: "the stub answers nothing" } }), {
+      status: 400,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  try {
+    const port = (stub.addr as Deno.NetAddr).port;
+    await withHome(async (home) => {
+      const workdir = await scratchDir("loom-nokey-");
+      try {
+        const path = configPath(home)!;
+        await Deno.mkdir(dirname(path), { recursive: true });
+        await Deno.writeTextFile(
+          path,
+          JSON.stringify(
+            {
+              providers: {
+                silicon: {
+                  protocol: "openai",
+                  model: "some-model",
+                  baseUrl: "http://127.0.0.1:" + port + "/v1",
+                  keyEnv: "LOOM_TEST_KEY_NOT_SET",
+                },
+              },
+              default: "silicon",
+            },
+            null,
+            2,
+          ) + "\n",
+        );
+        const r = await new Deno.Command(Deno.execPath(), {
+          args: ["run", "-A", root + "loom/main.ts", "go"],
+          cwd: workdir,
+          env: childEnv({ HOME: home }),
+          stdout: "piped",
+          stderr: "piped",
+        }).output();
+        const err = new TextDecoder().decode(r.stderr);
+        assertEquals(r.code, 1, "the run was refused, with the code a machine fault gets: " + err);
+        assertStringIncludes(err, "LOOM_TEST_KEY_NOT_SET");
+        assertStringIncludes(err, "run loom again");
+        assert(!err.includes("401"), "nothing about a token the person never had: " + err);
+        assertEquals(
+          requests.length,
+          0,
+          "the provider was never called: " + JSON.stringify(requests),
+        );
+      } finally {
+        await Deno.remove(workdir, { recursive: true }).catch(() => {});
+      }
+    });
+  } finally {
+    await stub.shutdown();
+  }
+});
+
+Deno.test("the same entry with the variable exported: the run goes through, and the request IS made", async () => {
+  // THE OTHER HALF OF ONE RULE, from the same stub that counted zero above: the check refuses the ABSENCE and
+  // nothing else. What this run then does with a 400 is the adapter's business; what is pinned here is that a
+  // request LEAVES - the refusal is not a blanket "no key, no run".
+  const requests: string[] = [];
+  const stub = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
+    requests.push(new URL(req.url).pathname);
+    return new Response(JSON.stringify({ error: { message: "the stub answers nothing" } }), {
+      status: 400,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  try {
+    const port = (stub.addr as Deno.NetAddr).port;
+    await withHome(async (home) => {
+      const workdir = await scratchDir("loom-haskey-");
+      try {
+        const path = configPath(home)!;
+        await Deno.mkdir(dirname(path), { recursive: true });
+        await Deno.writeTextFile(
+          path,
+          JSON.stringify(
+            {
+              providers: {
+                silicon: {
+                  protocol: "openai",
+                  model: "some-model",
+                  baseUrl: "http://127.0.0.1:" + port + "/v1",
+                  keyEnv: "LOOM_TEST_KEY_SET",
+                },
+              },
+              default: "silicon",
+            },
+            null,
+            2,
+          ) + "\n",
+        );
+        const r = await new Deno.Command(Deno.execPath(), {
+          args: ["run", "-A", root + "loom/main.ts", "go"],
+          cwd: workdir,
+          env: childEnv({ HOME: home, LOOM_TEST_KEY_SET: "sk-present" }),
+          stdout: "piped",
+          stderr: "piped",
+        }).output();
+        const err = new TextDecoder().decode(r.stderr);
+        assert(
+          !err.includes("there is no key to send"),
+          "a key that IS there is not refused: " + err,
+        );
+        assert(requests.length >= 1, "the request reached the endpoint this time: " + err);
+      } finally {
+        await Deno.remove(workdir, { recursive: true }).catch(() => {});
+      }
+    });
+  } finally {
+    await stub.shutdown();
+  }
+});
+
+Deno.test("an entry that names NO variable is never refused: it needs no key, so it runs", async () => {
+  // THE FOURTH ACCEPTANCE POINT: the check is driven by the entry's own `keyEnv`, so a provider that reads no
+  // variable at all - a `scripted:` entry here, a ChatGPT sign-in and a bedrock chain by the same rule - goes
+  // straight through. A blanket "no key in this shell, no run" would fail exactly here.
+  await withHome(async (home) => {
+    const workdir = await scratchDir("loom-keyless-");
+    try {
+      const script = join(workdir, "t.json");
+      await Deno.writeTextFile(script, JSON.stringify([{ final: "NO-KEY-OK" }]));
+      writeConfig({
+        default: "local",
+        providers: { local: { protocol: "scripted", model: script } },
+      }, { home });
+      const r = await new Deno.Command(Deno.execPath(), {
+        args: ["run", "-A", root + "loom/main.ts", "go"],
+        cwd: workdir,
+        env: childEnv({ HOME: home }),
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      const err = new TextDecoder().decode(r.stderr);
+      assertEquals(r.code, 0, err);
+      assertEquals(new TextDecoder().decode(r.stdout).trim(), "NO-KEY-OK");
+    } finally {
+      await Deno.remove(workdir, { recursive: true }).catch(() => {});
+    }
+  });
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

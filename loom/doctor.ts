@@ -621,6 +621,47 @@ async function clearOrphans(orphans: Finding[]): Promise<string> {
  * its own dead runs at startup - its comment is where that is justified.
  */
 
+/**
+ * THE ONE FACT ABOUT THE MODEL THAT IS A CANNOT-RUN, and the only fact of its kind a person cannot see
+ * anywhere else: the entry this machine's default names, and the key variable it names that is not in this
+ * process's environment.
+ *
+ * IT IS THE SAME QUESTION `loom` REFUSES A RUN OVER (`providers/config.ts` `missingKeyVar`), asked once in
+ * one place, so the report and the refusal cannot answer differently about one machine.
+ */
+export interface ProviderFact {
+  /** The entry, as the config file names it. */
+  entry: string;
+  /** The variable that entry's key is read from, and that this shell does not have. */
+  varName: string;
+}
+
+/**
+ * THE PROVIDER FACT, OR NOTHING - and it NEVER throws: the doctor is a report about a machine, so a config
+ * that cannot be read (or a machine that names no model at all) answers "no fact" rather than taking the
+ * report down. What the config is wrong ABOUT is `loom providers`' answer and a session's own refusal; this
+ * table has one row for one absence.
+ *
+ * THE IMPORT IS DYNAMIC for the reason the RUNTIME row's is: `loom` loads this file for its startup sweep,
+ * and the config module must not ride into a process that only wants to sweep dead runs.
+ */
+async function providerFact(): Promise<ProviderFact | undefined> {
+  try {
+    const { configPath, loadConfig, missingKeyVar, resolveSpec } = await import(
+      "./providers/config.ts"
+    );
+    // `resolveSpec` and not `resolveProvider`: the doctor is about the FILE's answer, which is what a new
+    // session would get here - the environment fallback is a fact about a RUN somebody typed, and a report
+    // claiming a model that no session of this machine would use would be worse than no row.
+    const choice = resolveSpec({ config: loadConfig(), path: configPath() });
+    if (!choice.ok) return undefined;
+    const varName = missingKeyVar(choice.choice.entry);
+    return varName ? { entry: choice.choice.name, varName } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function render(
   findings: Finding[],
   opts: {
@@ -629,6 +670,13 @@ export function render(
     runtime?: CheckResult;
     /** The user library, when it CANNOT be written: the one row a healthy library never prints. */
     library?: string;
+    /**
+     * THE MODEL THIS MACHINE WOULD RUN, WHEN IT CANNOT RUN: an entry that names a key variable this shell
+     * does not have. Absent for a machine whose model needs no key at all (`bedrock`'s credential chain, a
+     * `chatgpt` sign-in, `scripted`), and absent when the variable is there - so a healthy machine never
+     * prints the row, which is the rule `library` above already follows.
+     */
+    provider?: ProviderFact;
     /** `.loom/doctor/report.json`, when it could NOT be written - the other row a good run never prints. */
     machine?: string;
   },
@@ -655,6 +703,16 @@ export function render(
     for (const line of (rt.ok ? rt.note : rt.why).split("\n")) out.push("  " + line.trim());
   }
   if (opts.library !== undefined) out.push("LIBRARY   NOT WRITABLE — " + opts.library);
+  // THE SAME FACT `loom` REFUSES A RUN OVER, in the table rather than in a paragraph (card
+  // t20261108-160706-4711): the variable's NAME is the whole of what a person needs, and the next step is
+  // that same sentence's - so a doctor run on the broken machine answers the question without starting
+  // anything.
+  if (opts.provider !== undefined) {
+    out.push(
+      "PROVIDER  " + opts.provider.entry + " needs " + opts.provider.varName +
+        ", and this shell does not have it — export it, then run loom again",
+    );
+  }
   // ONE ROW, AND ONLY WHEN IT WENT WRONG: the machine-readable file is written on every run, and a run
   // that could not leave one says so rather than printing a clean page over nothing.
   if (opts.machine !== undefined) out.push("MACHINE   " + opts.machine);
@@ -823,6 +881,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
   // needed, so the two failures share one cause - and a report that left nothing behind while claiming
   // everything is fine is exactly what this line exists to prevent.
   const machine = join(workdir, ".loom", "doctor", "report.json");
+  const provider = await providerFact();
   const libEntries = loadEntries(roots);
   const shown = findings.filter((f) => !f.inTree);
   const verdicts = (v: Finding["verdict"]) => shown.filter((f) => f.verdict === v).length;
@@ -844,6 +903,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
             entries: libEntries.filter((e) => e.root.dir === r.dir).length,
           })),
           entries: libEntries.length,
+          provider: provider ?? null,
           userLibrary: {
             path: user ?? null,
             writable: writable.ok,
@@ -871,6 +931,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
       roots: await ownRoots(workdir),
       runtime,
       library: writable.ok ? undefined : writable.message,
+      provider,
       machine: notWritten,
     }),
   );

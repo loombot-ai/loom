@@ -27,6 +27,8 @@ import {
   ConfigError,
   configPath,
   loadConfig,
+  missingKeyVar,
+  noKeySentence,
   parseConfig,
   PROTOCOL_INFO,
   PROVIDER_OFFERED_PROTOCOLS,
@@ -823,6 +825,53 @@ Deno.test("the OLD spellings `url` and `kind`: a file holding one is REFUSED, by
     assertEquals(config.providers.deepseek.baseUrl, "https://api.siliconflow.com/v1");
     assertEquals(config.providers.deepseek.protocol, "openai");
   });
+});
+
+Deno.test("missingKeyVar: the entry's OWN variable, and nothing else is consulted", () => {
+  // THE RULE THE REFUSAL IS BUILT ON (card t20261108-160706-4711), as a table rather than a story: an entry
+  // that names a variable and does not have it is the refusal; everything else is not this function's
+  // business. THE FALLBACK IS THE POINT OF THE THIRD LINE - `resolveKey` would answer with the adapter's own
+  // variable, which is how a key for one service met an endpoint for another and answered `401 Token is
+  // invalid`.
+  const envOf = (m: Record<string, string>) => (n: string) => m[n];
+  assertEquals(missingKeyVar({ keyEnv: "A_KEY" }, envOf({})), "A_KEY", "named and absent");
+  assertEquals(
+    missingKeyVar({ keyEnv: "A_KEY" }, envOf({ A_KEY: "" })),
+    "A_KEY",
+    "`FOO=` is not a key",
+  );
+  assertEquals(
+    missingKeyVar({ keyEnv: "A_KEY" }, envOf({ A_KEY: "k" })),
+    undefined,
+    "named and present",
+  );
+  assertEquals(
+    missingKeyVar({}, envOf({ OPENAI_API_KEY: "k" })),
+    undefined,
+    "no keyEnv: the adapter's own variable is not this function's business",
+  );
+  assertEquals(
+    missingKeyVar({ keyEnv: "A_KEY" }, envOf({ OPENAI_API_KEY: "k" })),
+    "A_KEY",
+    "another key is not this entry's key",
+  );
+  assertEquals(missingKeyVar(undefined, envOf({})), undefined);
+});
+
+Deno.test("noKeySentence: one sentence, the variable's name, and the door's own next step", () => {
+  // PRODUCT WORDS: no file path, no `keyEnv`, no mechanism - the name, the shell, and what to do after. The two
+  // doors differ in the LAST clause only, which is why it is a parameter: `loom` is a command somebody typed
+  // and `loombot` is a process that has to be started again.
+  const said = noKeySentence(
+    "SILICONFLOW_API_KEY",
+    "export it in the shell you start loom from, then run loom again",
+  );
+  assertEquals(
+    said,
+    "SILICONFLOW_API_KEY is not set, so there is no key to send - export it in the shell you start loom from, then run loom again.",
+  );
+  assert(!said.includes("keyEnv"), "the mechanism stays out of the sentence");
+  assert(!said.includes(".json"), "and so does the file");
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

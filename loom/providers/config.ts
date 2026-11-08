@@ -944,6 +944,63 @@ export function keySourceLabel(r: ResolvedKey): string {
   }
 }
 
+/**
+ * THE KEY AN ENTRY NAMES, AND THIS SHELL DOES NOT HAVE IT - the variable's name, or nothing.
+ *
+ * WHY THIS EXISTS, MEASURED 2026-11-08: a machine whose shell had not exported the variable a config entry
+ * named (`SILICONFLOW_API_KEY`) answered `[loom] provider error: 401 Token is invalid.` and exited - a
+ * sentence about a token the person never had, with no next step and no mention of the variable that was
+ * actually missing. The provider had been CALLED, because `resolveKey` below falls through to the adapter's
+ * own variable (`OPENAI_API_KEY`), and that key exists on plenty of machines: a key for one service, an
+ * endpoint for another, and a 401 that reads as "your key is bad".
+ *
+ * SO THE ENTRY'S OWN `keyEnv` IS THE WHOLE TEST, and the fallback is deliberately NOT consulted: an entry
+ * that names a variable is an entry whose key lives in THAT variable, and another variable holding a
+ * different service's key is not a key for this one. `keyEnv` named and empty is a REFUSAL; `keyEnv` absent
+ * is NOT this function's business - `bedrock` resolves a credential chain, a `chatgpt` entry is a sign-in,
+ * `scripted` reads nothing - and an entry that names none still meets the adapter's own not-set error, which
+ * already names a variable and says how to export it.
+ *
+ * AN EMPTY VALUE IS NOT A VALUE: `FOO=` in a shell, or an unset variable passed through a service unit's
+ * `Environment=`, both make `Deno.env.get` answer `""` - a key of no characters, which fails at the provider
+ * as the same 401 with the same absence behind it.
+ *
+ * **AND THIS IS WHERE "THE KEY IS NEVER STORED" IS ONE RULE.** There is no field for a key VALUE in
+ * `~/.loom/config.json` (`parseEntry` refuses one by name) and no form anywhere that accepts one, because a
+ * key in a config file is a key in every backup, in every screenshot of a settings page, and in every `scp`
+ * of a dotfolder to a new laptop. The environment of the process is the only place a key lives - which is
+ * exactly why the answer to "it is not set" is a sentence about a shell rather than a box to paste it into.
+ *
+ * `env` is a parameter for the reason `resolveKey` takes one: a caller has to be able to ask about an
+ * environment that is not this process's - a test, and loombot's page, which reports the fact without
+ * touching its own variables.
+ */
+export function missingKeyVar(
+  entry: { keyEnv?: string } | undefined,
+  env: (name: string) => string | undefined = (name) => Deno.env.get(name),
+): string | undefined {
+  const name = entry?.keyEnv;
+  if (!name) return undefined;
+  const value = env(name);
+  return value === undefined || value.trim() === "" ? name : undefined;
+}
+
+/**
+ * ONE SENTENCE FOR BOTH DOORS, so the two cannot describe one absence in two vocabularies.
+ *
+ * `then` is the door's OWN next step, because the doors are two different things: `loom` is a run somebody
+ * typed in a shell, and `loombot` is a process that has to be STARTED AGAIN - the one fact a person cannot
+ * guess, since everything else in loombot's page says a save takes effect with no restart, while an
+ * environment variable of a running process cannot change under it.
+ *
+ * IT NAMES THE VARIABLE AND NOTHING ABOUT THIS MACHINE'S FILES: someone who has just installed loom has no
+ * idea what a `keyEnv` is and no reason to learn. What they need is the name, that it goes in the shell, and
+ * what to do after.
+ */
+export function noKeySentence(varName: string, then: string): string {
+  return varName + " is not set, so there is no key to send - " + then + ".";
+}
+
 // ---------------------------------------------------------------------------------------------------
 // WHICH PROVIDER RUNS: --provider names an ENTRY, --model overrides its model, else the file's
 // default, else the de-facto environment triple, else a message that teaches all of it

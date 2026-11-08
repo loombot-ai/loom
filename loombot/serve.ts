@@ -56,6 +56,8 @@ import {
   configPath,
   loadConfig,
   type LoomConfig,
+  missingKeyVar,
+  noKeySentence,
   resolveProvider,
   resolveSpec,
   type SpecChoice,
@@ -1025,6 +1027,26 @@ export async function main(argv: string[]): Promise<number> {
       `[loombot] a new session runs on ${bootChoice.choice.spec} ` +
         `(the default in ${configPath() ?? "~/.loom/config.json"})`,
     );
+    // **THE ONE THING ABOUT THIS START THAT CANNOT BE FIXED FROM THE PAGE** (card t20261108-160706-4711).
+    // The entry names a key variable this process's environment does not have, so the first session would
+    // call the provider with whatever resolution fell through to and answer `401 Token is invalid`. Said HERE,
+    // on the way up, because this is the moment a person is looking at the terminal they started it from - and
+    // said in the panel too (`provider_api.ts` `notices`), since the same absence is what makes a session
+    // fail a minute later.
+    //
+    // A WARNING RATHER THAN A REFUSAL: a loombot with no usable key still serves the page, the sessions that
+    // do not need one, and the sheet where the model is chosen. What this line must not do is let somebody
+    // discover it as a 401 in a conversation.
+    const bootKey = missingKeyVar(bootChoice.choice.entry);
+    if (bootKey) {
+      console.error(
+        "[loombot] " +
+          noKeySentence(
+            bootKey,
+            "set it in the shell this loombot was started from, then start loombot again",
+          ),
+      );
+    }
   } else if (bootChoice) {
     console.error(
       "[loombot] no model is configured yet - a new session will say so. Open the page at /settings and press " +

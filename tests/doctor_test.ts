@@ -852,6 +852,26 @@ Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and 
   }
 });
 
+Deno.test("doctor: a model whose key variable this shell does not have is a ROW, and only then", () => {
+  // THE SAME FACT `loom` REFUSES A RUN OVER, in the table (card t20261108-160706-4711) - so a doctor run on
+  // the broken machine answers "why will nothing run" without starting anything. The variable's NAME is the
+  // whole of what a person needs from it.
+  const report = render([], {
+    scanned: 0,
+    roots: [fake("wd")],
+    provider: { entry: "silicon", varName: "SILICONFLOW_API_KEY" },
+  });
+  const rows = report.split("\n").filter((line) => line.startsWith("PROVIDER"));
+  assertEquals(rows.length, 1, "one row, not a paragraph: " + report);
+  assertStringIncludes(rows[0], "silicon");
+  assertStringIncludes(rows[0], "SILICONFLOW_API_KEY");
+  assertStringIncludes(rows[0], "run loom again");
+  // AND A MACHINE WHOSE MODEL NEEDS NO KEY (or has one) PRINTS NOTHING: the rule `LIBRARY` already follows,
+  // because a table of rows that are always there is a table nobody reads.
+  const quiet = render([], { scanned: 0, roots: [fake("wd")] });
+  assert(!quiet.includes("PROVIDER"), "a healthy machine has no such row: " + quiet);
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

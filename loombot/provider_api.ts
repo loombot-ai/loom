@@ -65,6 +65,8 @@ import {
   keySourceLabel,
   loadConfig,
   type LoomConfig,
+  missingKeyVar,
+  noKeySentence,
   PROTOCOL_INFO,
   PROTOCOL_SERVICES,
   PROVIDER_OFFERED_PROTOCOLS,
@@ -929,11 +931,30 @@ function describe(o: ProviderApiOpts): ProviderState {
     key = { set: !!r.value, source: r.source, varName: r.varName, where: keySourceLabel(r) };
   }
 
-  // NOTHING PUSHES HERE TODAY, and that is a fact about the config rather than a dropped thread: the two
-  // notices that lived here were states of a key VALUE in the file beside a variable name, and the flag one
-  // before them needed a loombot that could force a model (`--provider` is refused now). The array stays
-  // because the page draws it line by line and the next fact about the MACHINE belongs here.
+  // **THE ONE NOTICE THIS FILE PUSHES** (card t20261108-160706-4711): the entry this machine runs names a
+  // key variable that is not in THIS PROCESS's environment, so a session would be called with whatever
+  // `resolveKey` fell through to and answer `401 Token is invalid` - a sentence about a token the person never
+  // had. The page draws this lane line by line under the model's row, which is where a person looks when the
+  // model is the thing that is wrong.
+  //
+  // IT SAYS START-AGAIN AND NOTHING ELSE DOES. Every other state the sheet reports takes effect on the next
+  // session with no restart - that is what a save in the page buys - but an environment variable belongs to a
+  // RUNNING process and cannot be changed under it. So this sentence is the one place the panel says restart,
+  // and it says it in product words: the variable's name, the shell, and the process.
+  //
+  // THE KEY IS STILL NOT STORED, and this is not a moment to start: there is no field for a value here
+  // (`ProviderState.key` carries SET and a NAME), no route accepts one, and the fix is in the shell because a
+  // key in a config file is a key in every backup and every screenshot.
   const notices: string[] = [];
+  const missingKey = missingKeyVar(entry ?? undefined);
+  if (missingKey) {
+    notices.push(
+      noKeySentence(
+        missingKey,
+        "set it in the shell this loombot was started from, then start loombot again",
+      ),
+    );
+  }
 
   const bedrock = entry?.protocol === "bedrock"
     ? {

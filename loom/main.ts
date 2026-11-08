@@ -399,6 +399,8 @@ async function main(): Promise<number> {
     configPath,
     emptyConfig,
     loadConfig,
+    missingKeyVar,
+    noKeySentence,
     OPENAI_ENV_KEY_VAR,
     resolveProvider,
   } = await import(
@@ -464,6 +466,38 @@ async function main(): Promise<number> {
       return 2;
     }
   }
+
+  // **THE KEY IS CHECKED BEFORE ANYTHING CAN BE SENT** (card t20261108-160706-4711). An entry that NAMES a
+  // key variable, whose variable this shell does not have, cannot run: resolution falls through to the
+  // adapter's own variable (`providers/config.ts` `resolveKey`), so the provider gets a key for a different
+  // service aimed at this one's endpoint - and answers, MEASURED 2026-11-08, `401 Token is invalid`, a
+  // sentence about a token the person never had, with no next step and no mention of the variable that was
+  // actually missing.
+  //
+  // IT STOPS THE RUN WITH EXIT 1, ABOVE `Session.open`: there is no session, no root and no provider object
+  // yet, so the request cannot be made - `tests/provider_cli_test.ts` asserts that by counting requests at a
+  // stub endpoint and requiring ZERO. Exit 1 rather than 2 for the reason the library check below gives: the
+  // command is not wrong, the machine cannot do what it asks.
+  //
+  // THE REFUSAL IS DRIVEN BY THE ENTRY'S OWN `keyEnv` AND NOTHING ELSE, so nothing that needs no key is
+  // refused here: a `scripted:` provider, a `chatgpt` sign-in and a `bedrock` chain all resolve with no
+  // `keyEnv` and go straight through (`missingKeyVar`'s comment is where that rule is argued).
+  //
+  // AND IT IS A SENTENCE ABOUT THE SHELL RATHER THAN A PLACE TO PUT THE KEY, because there is none: this file
+  // and every other one refuse to hold a key VALUE (`providers/config.ts` `parseEntry` names the field), since
+  // a key in a config file is a key in every backup and every screenshot.
+  const missingKey = missingKeyVar(chosen.choice.entry);
+  if (missingKey) {
+    console.error(
+      "[loom] " +
+        noKeySentence(
+          missingKey,
+          "export it in the shell you start loom from, then run loom again",
+        ),
+    );
+    return 1;
+  }
+
   if (chosen.choice.source === "env") {
     // SAID OUT LOUD, once, on stderr: nothing else in the run would mention that no entry exists and the
     // key came from the environment. This is the honest half of the zero-config path.

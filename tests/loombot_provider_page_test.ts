@@ -4106,6 +4106,42 @@ Deno.test("provider api: the route that named a key variable is GONE, and its si
   });
 });
 
+Deno.test("provider api: an entry whose key variable is NOT in this process says so, in the panel's words", async () => {
+  // **THE ONE STATE THE PANEL CANNOT FIX ITSELF** (card t20261108-160706-4711). Every other thing the sheet
+  // reports takes effect for the next session with no restart - that is what a save in the page buys - but an
+  // environment variable belongs to the process this loombot was started from. So the notice names the
+  // variable AND says the process must be started again, in product words: no `keyEnv`, no file, no mechanism.
+  const VAR = "LOOM_PROVIDER_PAGE_MISSING_KEY";
+  await withEnvWindow([VAR], async () => {
+    Deno.env.delete(VAR);
+    await withServer(async (c) => {
+      writeConfig({
+        default: "silicon:some-model",
+        providers: {
+          silicon: {
+            protocol: "openai",
+            model: "some-model",
+            baseUrl: "https://api.siliconflow.com/v1",
+            keyEnv: VAR,
+          },
+        },
+      }, { home: c.home });
+      let state = (await c.req("/apis/provider")).json as Record<string, unknown>;
+      const notices = state.notices as string[];
+      assertEquals(notices.length, 1, "the notices lane names it once: " + JSON.stringify(notices));
+      assertStringIncludes(notices[0], VAR);
+      assertStringIncludes(notices[0], "start loombot again");
+      assert(!notices[0].includes("keyEnv"), "product words only: " + notices[0]);
+      assert(!notices[0].includes(".json"), "and no file: " + notices[0]);
+      // AND WITH THE VARIABLE THERE, THE LANE IS EMPTY: the notice is the absence, not a permanent banner.
+      Deno.env.set(VAR, "sk-present");
+      state = (await c.req("/apis/provider")).json as Record<string, unknown>;
+      assertEquals((state.notices as string[]).length, 0, "a machine that has it says nothing");
+      clearProviderRegistry();
+    });
+  });
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();
