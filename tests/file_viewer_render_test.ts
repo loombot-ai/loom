@@ -53,8 +53,10 @@ Deno.test("file viewer: the reported double-backtick span, in bold and in a tabl
     "| form | before | after |\n|---|---|---|\n" +
       "| `` `chart: ${show(p)}` `` | works | throws, naming the list form (0 real call sites) |",
   );
+  // FROM THE BODY ON, to the table's own close. The wrapper around the table is a separate claim, made by
+  // `tableEl`'s counterpart test below -- a cell's text is what this one is about.
   assertEquals(
-    table.slice(table.indexOf("<tbody>")),
+    table.slice(table.indexOf("<tbody>"), table.indexOf("</table>") + "</table>".length),
     "<tbody><tr><td>" + C("`chart: ${show(p)}`") +
       "</td><td>works</td><td>throws, naming the list form (0 real call sites)</td></tr></tbody></table>",
   );
@@ -64,7 +66,7 @@ Deno.test("file viewer: a pipe inside a code span does not split a table cell", 
   const t = markdownHtml(
     "| a | b |\n|---|---|\n| `x | y` | 2 |\n| `` x|`|y `` | 3 |\n| p \\| q | 4 |",
   );
-  const body = t.slice(t.indexOf("<tbody>"));
+  const body = t.slice(t.indexOf("<tbody>"), t.indexOf("</table>") + "</table>".length);
   assertEquals(
     body,
     "<tbody><tr><td>" + C("x | y") + "</td><td>2</td></tr><tr><td>" + C("x|`|y") +
@@ -260,7 +262,11 @@ Deno.test("file viewer: the HTML output escapes every string the tree holds, and
   );
   assertEquals(
     markdownHtml("| <a> |\n|---|\n| & |"),
-    "<table><thead><tr><th>&lt;a&gt;</th></tr></thead><tbody><tr><td>&amp;</td></tr></tbody></table>",
+    // THE SCROLL CONTAINER IS THE RENDERER'S, AND THE NAMES ARE THE PANEL SHEET'S (card
+    // t20261108-043648-5961): a bare table ran past the panel's edge with nothing to scroll, so the
+    // wrapper is emitted here -- one seam for the file viewer and the board alike -- and .tablewrap is
+    // the class shared/theme.ts spends, which every panel document links at /theme.css.
+    '<div class="tablewrap"><table class="md"><thead><tr><th>&lt;a&gt;</th></tr></thead><tbody><tr><td>&amp;</td></tr></tbody></table></div>',
   );
 });
 

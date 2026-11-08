@@ -45,6 +45,7 @@ import type { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
 import { AUTH, authedFetch } from "./authed.ts";
+import { rulesIn } from "./css_rules.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
@@ -484,7 +485,9 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
       // …and the heading carries the id that makes it an anchor, which is what a `[toc](#x)` jumps to.
       assertStringIncludes(html, '<h1 id="hello-viewer">Hello, viewer</h1>');
       assertStringIncludes(html, "<li>one item</li>");
-      assertStringIncludes(html, "<table><thead><tr>");
+      // THE WRAPPER TRAVELS WITH IT, asserted through the REAL `show` (card t20261108-043648-5961): a table
+      // rendered into the panel without one ran past the panel's edge and nothing scrolled.
+      assertStringIncludes(html, '<div class="tablewrap"><table class="md"><thead><tr>');
       assertStringIncludes(
         html,
         '<pre class="fence" data-lang="ts"><code>const fenced = 1; // highlighted as its own language</code></pre>',
@@ -1622,6 +1625,59 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
     meta,
     "justify-content: flex-start",
     "and the facts start under it, not at the right",
+  );
+});
+
+/**
+ * **A TABLE IN THE PANEL IS THE BODY'S SIZE, AND IT SCROLLS IN A CONTAINER OF ITS OWN** (card
+ * t20261108-043648-5961; the owner's report from a phone: the table's text looked larger than the prose
+ * around it, and the right-hand cells were cut off with nothing to scroll). The renderer test holds the
+ * wrapper's MARKUP (`file_viewer_render_test.ts`); this holds the two facts about the PAGE, and both are an
+ * ABSENCE -- the prose takes the shell's body tier, and neither an inline code span's size nor the scroll
+ * container is written here at all, because one statement in shared/theme.ts is what this document links at
+ * /theme.css. Measured in real Chrome at 390x844 and 1280x800, light and dark, after the change: the cell
+ * 16px, the span inside it 14.4px, the paragraph above it 16px, the wrapper scrolling 1279px of table in
+ * 366px, and documentElement.scrollWidth equal to innerWidth at every one of them.
+ *
+ * MUTANT: give `.md code` a font-size of 0.95em -- the span measures larger than the paragraph.
+ * MUTANT: copy `.tablewrap` into this sheet -- that is how the two answers to "does a table scroll" part.
+ */
+Deno.test("viewer page: a table's prose is the body's size, and its container is the shared sheet's", async () => {
+  const html = await Deno.readTextFile(LIB + "page/index.html");
+  const at = html.indexOf("<style>");
+  const sheet = html.slice(at, html.indexOf("</style>", at));
+  const rules: Array<{ sel: string; body: string }> = [];
+  rulesIn(sheet, (sel, body) => rules.push({ sel, body }));
+  // THE ONE THAT NAMES THE READING SIZE (the other .md rule is the phone's max-width override, inside the
+  // 720px block, and it sets no size).
+  const md = rules.filter((r) => r.sel === ".md" && /font-size/.test(r.body));
+  assertEquals(
+    md.length,
+    1,
+    "one prose rule names the size: " + JSON.stringify(md.map((r) => r.sel)),
+  );
+  assertStringIncludes(
+    md[0].body,
+    "font-size: var(--fs-body)",
+    "the prose -- a table cell included, since a cell inherits it -- is the body tier",
+  );
+  // THE ONE CODE SIZE THIS SHEET MAY NAME IS A FENCED BLOCK'S. An INLINE span's is the shared ratio, so no
+  // rule here can make one larger than the paragraph it sits beside.
+  assertEquals(
+    rules.filter((r) => /\bcode\b/.test(r.sel) && /font-size/.test(r.body)).map((r) => r.sel),
+    [".md pre.fence code"],
+    "an inline code span carries no size of its own",
+  );
+  // AND THE SCROLL CONTAINER IS NOT HERE EITHER: one statement, in the sheet every panel document has.
+  assertEquals(
+    rules.filter((r) => r.sel === ".tablewrap").length,
+    0,
+    "this page must not hold a second wrapper rule",
+  );
+  assertStringIncludes(
+    html,
+    'href="/theme.css"',
+    "and it links the sheet that carries both",
   );
 });
 

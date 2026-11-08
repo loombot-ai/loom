@@ -318,6 +318,46 @@ export const THEME_CSS =
   border: 0;
   background: var(--line);
 }
+/* **A TABLE IN THE PANEL SCROLLS IN A CONTAINER OF ITS OWN, AND THIS IS THE ONE SHEET THAT SAYS SO**
+   No card id here, deliberately: this sheet is INSIDE the /pairing page's bytes, and that page's test refuses
+   any six-digit run in it -- a code has that shape (tests/loomd_pair_code_test.ts, its noCodeShapeIn). The
+  work
+   this answers: a table in the panel read bigger than the page and was cut off at its right edge, 2026-11-08.
+   A table is drawn at its natural width, so a wide one runs past the column
+   it sits in; a wrapper with overflow-x:auto is what turns that into something a person can read by
+   scrolling a row instead of losing its right-hand cells. The scrollbar MUST be on the wrapper and never
+   on the table: overflow-x on the table itself makes its rows an anonymous block box sized to the
+   block's width, so the columns compress and no scrollbar ever appears -- a fix that looks like one.
+
+   WHY HERE AND NOT IN web_shell_css.ts, where it shipped first: this string is the ONE sheet every panel
+   document has. loomd's own session page interpolates it into SHELL_CSS, and an app page in the panel --
+   the file viewer, the board -- is its own document and links it at /theme.css. The rule shipped in the
+   session's sheet alone, so the panel's rendered markdown got no wrapper at all and a phone showed a
+   table whose cells ran past the panel's edge with nothing to scroll (measured, 390x844: a 620px table
+   in a 366px #view, every one of its right-hand cells off screen). ONE statement, spent by every
+   document, and not a second copy in each app's page -- a second copy is a second answer to whether a
+   table scrolls, which is exactly how the two came apart.
+
+   SPENT AS RATIOS (0.75rem) rather than as a step of the spacing scale: an app page's document has no
+   --sp-* names are declared in web_shell_css.ts's :root and no app page loads that sheet. Same argument
+   the icon strip's --icon-gap carries above. At the body's 16px, 0.75rem IS 12px: the session page's
+   table margin does not move by this.
+
+   The table's own geometry -- width:max-content so its columns ask for what they need, and the 768px
+   cap that makes a cell WRAP rather than scroll where there is room -- stays in web_shell_css.ts, because
+   that cap is a judgement about the session's 900px lane and a 248px panel would only scroll further
+   under it. */
+.tablewrap { margin:0.75rem 0; max-width:100%; overflow-x:auto }
+/* **AN INLINE CODE SPAN IS NEVER LARGER THAN THE PROSE IT SITS IN** (Xiaohu, 2026-11-08: a code fragment
+   should not be bigger than the body text it sits in). It is one rule for the panel's prose EVERYWHERE
+   rather than a fix inside a table cell, because the complaint is about the size a reader sees and not
+   about where it was seen: a code span set ABOVE the body's size drags the line box of the WHOLE line up
+   with it, so a Chinese cell beside one short token reads at the code's size. A ratio, so it cannot exceed
+   the prose whatever the prose is: 0.9em of the body is 14.4px beside 16px text, and 0.9em of anything
+   smaller stays smaller still. code.inline is the session's transcript span, .md code the file viewer's;
+   the board's card detail names its own (loom/library/task-board/page/index.html, 0.8125rem of a 14px
+   body) and is already under this. */
+code.inline, .md code { font-size:0.9em }
 
 `;
 /**

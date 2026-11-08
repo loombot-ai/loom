@@ -231,10 +231,22 @@ function blockHtml(b: Block, doc: Doc): string {
         const a = b.align[k] ? ' style="text-align:' + b.align[k] + '"' : "";
         return "<" + tag + a + ">" + inlineHtml(c) + "</" + tag + ">";
       };
-      return "<table><thead><tr>" + b.head.map((h, k) => cell("th", h, k)).join("") +
+      // **IN A SCROLL CONTAINER OF ITS OWN, WITH THE PANEL'S OWN TWO NAMES** (card
+      // t20261108-043648-5961). A table is drawn at its natural width, so a five-column one on a phone is
+      // wider than the panel it is read in: without a wrapper the cells run past the edge and nothing
+      // scrolls, so the right-hand column is simply lost (measured, 390x844: a 620px table in a 366px
+      // #view, every right-hand cell off screen).
+      //
+      // THE CLASSES ARE NOT THIS FILE'S TO CHOOSE: `tablewrap` and `md` are the names shared/theme.ts
+      // already spends (`.tablewrap` carries the scrollbar, `table.md` the geometry), and this function is
+      // the ONE place a panel document gets its table from -- the file viewer's view mode AND the board's
+      // card detail (`task-board/rules.ts` `rendered`). So the fix is here, at the seam where the markup is
+      // made, and never a second wrapper rule in each page's sheet.
+      return '<div class="tablewrap"><table class="md"><thead><tr>' +
+        b.head.map((h, k) => cell("th", h, k)).join("") +
         "</tr></thead><tbody>" +
         b.rows.map((r) => "<tr>" + r.map((c, k) => cell("td", c, k)).join("") + "</tr>").join("") +
-        "</tbody></table>";
+        "</tbody></table></div>";
     }
   }
 }

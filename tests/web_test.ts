@@ -1504,6 +1504,87 @@ Deno.test("web css: a wide table wraps to the column or 768px, and scrolls in it
   );
 });
 
+/**
+ * THE SCROLL CONTAINER IS DECLARED ONCE, IN THE SHEET EVERY PANEL DOCUMENT HAS (card t20261108-043648-5961).
+ * It shipped in THIS sheet, and an app page in the panel is a DOCUMENT OF ITS OWN: the file viewer and the
+ * board both render markdown through `loom/library/file-viewer/render.ts`, and neither loads SHELL_CSS.
+ * Measured on the panel at 390x844 before the move: a 620px table in a 366px #view, #view scrollWidth 620
+ * against clientWidth 366, and the document's own scrollWidth exactly 390 -- so the right-hand column was
+ * not merely unscrolled, it was unreachable. The rule lives in shared/theme.ts now, which `servedPage`
+ * interpolates below AND which every app page links at /theme.css.
+ *
+ * MUTANT: keep `.tablewrap` here and delete it from theme.ts -- every panel table loses its container again.
+ */
+Deno.test("web css: the table's scroll container is one statement, in the sheet an app page also links", () => {
+  const inTheme: Array<{ sel: string; body: string }> = [];
+  rulesIn(THEME_CSS, (sel, body) => inTheme.push({ sel, body }));
+  const wrap = inTheme.filter((r) => r.sel === ".tablewrap");
+  assertEquals(
+    wrap.length,
+    1,
+    "one wrapper rule in the shared sheet: " + JSON.stringify(wrap.map((r) => r.sel)),
+  );
+  assertStringIncludes(wrap[0].body, "overflow-x:auto", "the wrapper is what scrolls");
+  assertStringIncludes(
+    wrap[0].body,
+    "max-width:100%",
+    "and what holds the table inside the column",
+  );
+  // AND IT IS NOT ALSO WRITTEN HERE. Two statements of one rule is the drift this move removes: PAGE holds
+  // the theme's copy only because SHELL_CSS interpolates THEME_CSS, so the count in the page's own bytes is
+  // one, and the count in the shell sheet past that interpolation is none.
+  assertEquals(
+    PAGE.split(".tablewrap {").length - 1,
+    1,
+    "the wrapper rule appears in the session page exactly once",
+  );
+  assertEquals(
+    SHELL_CSS.split(".tablewrap {").length - 1,
+    1,
+    "and the shell sheet reaches it through THEME_CSS rather than declaring a second one",
+  );
+});
+
+/**
+ * AN INLINE CODE SPAN IS NEVER LARGER THAN THE PROSE IT SITS IN (Xiaohu, 2026-11-08: the ruling is that a code
+ * fragment should not be bigger than the body text it sits in). The complaint came from a table cell, but the
+ * fault is about size and not about tables: a code span set ABOVE the body drags the line box of the WHOLE
+ * line up with it, so a Chinese cell beside one short `token` reads at the code's size.
+ *
+ * THE RATIO IS THE POINT: 0.9em cannot exceed whatever prose it lands in, while a px size here would be a
+ * number an app page's smaller body (14px in the file viewer) could exceed. Measured on both panel surfaces
+ * after this: the cell 16px, the span in it 14.4px, the paragraph above it 16px -- at 390 and at 1280, in
+ * both schemes.
+ *
+ * MUTANT: change 0.9em to 1.1em. The transcript's code span then measures 17.6px against a 16px paragraph.
+ */
+Deno.test("web css: an inline code span is never larger than the prose it sits in", () => {
+  const inTheme: Array<{ sel: string; body: string }> = [];
+  rulesIn(THEME_CSS, (sel, body) => inTheme.push({ sel, body }));
+  const code = inTheme.filter((r) => r.sel === "code.inline, .md code");
+  assertEquals(
+    code.length,
+    1,
+    "one rule for both of the panel's prose spans: " + JSON.stringify(code.map((r) => r.sel)),
+  );
+  assertStringIncludes(code[0].body, "font-size:0.9em");
+  assert(
+    !/[0-9]px/.test(code[0].body),
+    "a ratio, so it cannot exceed a smaller prose: " + code[0].body,
+  );
+  // AND NEITHER SPAN NAMES A SIZE OF ITS OWN, which is how the two would come to disagree: the transcript's
+  // span keeps only its chip, and the viewer's page is asserted the same way in app_viewer_test.ts.
+  const shell: string[] = [];
+  rulesIn(SHELL_CSS, (sel, body) => {
+    if (sel === "code.inline") shell.push(body);
+  });
+  assertEquals(shell.length, 1, "the transcript's span is drawn once: " + JSON.stringify(shell));
+  assert(
+    !shell[0].includes("font-size"),
+    "and it takes the shared ratio rather than a size of its own: " + shell[0],
+  );
+});
+
 Deno.test("web: the agent card cannot leave the window, and its sentence wraps", () => {
   const style = PAGE.slice(PAGE.indexOf("<style>") + "<style>".length, PAGE.indexOf("</style>"));
   const css = style.replace(/\/\*[\s\S]*?\*\//g, " ");

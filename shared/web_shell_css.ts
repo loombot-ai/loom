@@ -331,7 +331,13 @@ h4.md, h5.md, h6.md { font-size:1em; color:var(--head) }
  * 768 IS A JUDGEMENT, not a derivation: the width below which a five-column table stops reading as a table.
  * And it is compared to the COLUMN, not the window -- an open app panel takes 248px of the window, so a
  * 900px window is a 636px column and scrolls 132px. That is this rule working, not an accident of it. */
-.tablewrap { margin:var(--sp-3) 0; max-width:100%; overflow-x:auto }
+/* THE WRAPPER'S OWN RULE IS NOT HERE, AND THAT IS THE FIX (2026-11-08, card t20261108-043648-5961):
+   .tablewrap lives in shared/theme.ts, because that string is the sheet EVERY panel document has
+   (servedPage interpolates it below, and an app page in the panel links it at /theme.css). While the rule
+   was written here alone, the panel's rendered markdown -- the file viewer's .md, the board's card detail,
+   both drawn by the shared renderer -- was a table with no container at all. It is one statement there and
+   no second copy here: what stays in this file is the table's own GEOMETRY, whose 768px cap is a judgement
+   about this sheet's 900px lane. */
 table.md { border-collapse:collapse; width:max-content; min-width:100%; max-width:max(100%, 768px) }
 table.md th, table.md td { border:1px solid var(--line); padding:var(--sp-1) var(--sp-2); text-align:left; vertical-align:top }
 table.md th { background:var(--panel); font-weight:600 }

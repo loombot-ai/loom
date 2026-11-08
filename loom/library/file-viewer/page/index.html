@@ -527,7 +527,10 @@
     }
     .md code {
       font-family: ui-monospace, Menlo, monospace;
-      font-size: 0.9em;
+      /* THE SIZE IS NOT THIS PAGE'S (card t20261108-043648-5961): shared/theme.ts sets an inline code span
+         to 0.9em of the prose it sits in, for the panel's markdown everywhere -- this document links that
+         sheet at /theme.css. A number written here as well would be a second answer to the owner's ruling
+         (`代码片段也不应该比正文大`), and the one place the two could disagree is a table cell. */
       background: var(--panel);
       padding: 0.1em 0.3em;
       border-radius: 3px;
@@ -552,6 +555,9 @@
       border-left: 3px solid var(--line);
       color: var(--dim);
     }
+    /* THE SCROLL CONTAINER IS NOT HERE EITHER (card t20261108-043648-5961): the shared renderer puts every
+       table in a .tablewrap, and that class's scrollbar comes from shared/theme.ts, served to this document
+       at /theme.css -- one statement for every panel document. What stays here is the table's own look. */
     .md table {
       border-collapse: collapse;
       margin: 0.8rem 0;
