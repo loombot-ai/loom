@@ -598,7 +598,7 @@ Deno.test("a wedged compactor is bounded by its clock, and the session survives 
     assertEquals(forks, attempted, `${forks} compactors for ${attempted} attempt(s)`);
     // And the ARCHIVE IS ON DISK — written before the compactor was spawned, which is what makes the
     // degradation lossless. The summary says "the messages are in the file above"; this is the file.
-    const archive = join(logDir, "root", "trace", "compacted-1.jsonl");
+    const archive = join(logDir, "root", "trace", "history-1.jsonl");
     assert((await Deno.stat(archive)).size > 0, `the archive is empty or missing: ${archive}`);
     // THE CLOCK is what ended it, and the wake-up does NOT come from the `stop()` handoff — measured
     // while building this. `stop()` emits a handoff only when the worker has a PARENT (worker.ts), which

@@ -10,8 +10,8 @@
 //     the same prompt, thirteen times. The wire form is {"role":"system","content":<that file>} and
 //     needs no storage of its own.
 //   * The messages compaction REMOVED, which are archived by the agent itself, in order, to
-//     <agent>/trace/compacted-<n>.jsonl. trace.jsonl is the CURRENT transcript — what the agent would
-//     send on its next turn — so compacted-1 + compacted-2 + ... + trace is the whole history.
+//     <agent>/trace/history-<n>.jsonl. trace.jsonl is the CURRENT transcript — what the agent would
+//     send on its next turn — so history-1 + history-2 + ... + trace is the whole history.
 //
 // trace.jsonl is written BY THE AGENT, EVERY TURN (`TraceFile`), not by `writeTraces` at close: a
 // SIGKILL, an OOM or a dead laptop skips close entirely, and a 13-hour 768-turn transcript that existed
@@ -154,7 +154,7 @@ function lines(msgs: readonly unknown[]): string {
  * can express neither. trace.jsonl is the CURRENT transcript (this file's header), so after either the file
  * is replaced — temp file plus rename, so a reader sees the old file or the new one, never half of one. That
  * is once per compaction, which already costs the whole transcript (its fork is sent all of it), and the
- * head it drops is already in compacted-<n>.jsonl. The FIRST save of a run is a whole write too: this run's
+ * head it drops is already in history-<n>.jsonl. The FIRST save of a run is a whole write too: this run's
  * file starts empty, and a resumed root's restored history is new to it.
  */
 export class TraceFile {

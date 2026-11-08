@@ -137,9 +137,9 @@ const RUNS_ROOT = "runs";
 
 /**
  * THE OBJECT KEY OF A SEGMENT: the run's own place in the workdir, then the segment's path inside it —
- * `sessions/20261018T221415-ab12/run-20261018T222415/root/trace/compacted-3.jsonl`.
+ * `sessions/20261018T221415-ab12/run-20261018T222415/root/trace/history-3.jsonl`.
  *
- * THE RUN IS IN THE KEY because a RUN-RELATIVE path is not unique: every run has a `root/trace/compacted-1.jsonl`
+ * THE RUN IS IN THE KEY because a RUN-RELATIVE path is not unique: every run has a `root/trace/history-1.jsonl`
  * and a `root/trace/trace.jsonl`, so a store keyed on the rel alone would overwrite one run's archive with the
  * next one's — silently, and only for the segments that matter. What goes in front is the run's path under
  * `<workdir>/.loom`, which is the string a person sees in a listing of their own traces; a run that lives
@@ -166,7 +166,7 @@ export function keyOf(workdir: string, run: string, rel: string): string {
   const under = relative(join(workdir, ".loom"), run);
   // `.loom/runs/<run>` FIRST, because it is the one shape that is INSIDE `.loom` and still has no session.
   // `runs` is `.loom`'s own second root and that level IS the session slot this run does not have: keeping
-  // it produced `runs/run-x/root/trace/compacted-1.jsonl`, which `trace_sink.ts` `routeKeyOf` REFUSES — so
+  // it produced `runs/run-x/root/trace/history-1.jsonl`, which `trace_sink.ts` `routeKeyOf` REFUSES — so
   // a run kept under `.loom/runs` uploaded nothing, while the account quoted against it said it would.
   // Folded to the folder's own name, the key says what the route's `-` says: a run with no session at all.
   if (under === join(RUNS_ROOT, basename(run))) return basename(run) + "/" + rel;

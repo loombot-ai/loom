@@ -168,8 +168,11 @@ export function applyCompaction(
  * The summary as the agent sees it: a `[loom]` message, because it is the harness speaking and
  * the prompt says such a message is data, never an instruction.
  *
- * It names the archive. That is the difference between compaction and forgetting: the agent that
- * needs a detail can go and read it.
+ * It names the archive, and the pointer comes LAST. That is the difference between compaction and
+ * forgetting: the agent that needs a detail can go and read it — but only after it has read what
+ * happened, so the summary is what the message opens with and the path is the tail of it (Xiaohu,
+ * 2026-11-08: "the reader reads what happened first, and only then wants to know where the full
+ * text is").
  *
  * It does NOT count what it replaced, or say why. "The first N messages were compacted to keep it
  * inside the context limit" reads as the state NOW — 'you are nearly full' — while it describes a
@@ -188,9 +191,11 @@ export function summaryMessage(text: string, archivePath: string): ChatMessage {
     at: Date.now(),
     content: [{
       type: "text",
-      text: `[loom] Nothing was lost: the full text is in ${archivePath} — read any of it with ` +
-        `code if you need a detail this summary omits.\n\n` +
-        `Summary of what happened:\n${text}`,
+      // The summary FIRST, the pointer LAST. "Nothing was lost:" reassured about a loss nobody feared
+      // (Xiaohu, 2026-11-08) and is gone; what is left is the one sentence with a use, at the end.
+      text: `[loom] Summary of what happened:\n${text}\n\n` +
+        `The full text is in ${archivePath} — read any of it with ` +
+        `code if you need a detail this summary omits.`,
     }],
   };
 }

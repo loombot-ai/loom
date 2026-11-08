@@ -33,8 +33,8 @@
 // components with the owner first, because listing and deleting are PREFIX operations inside one owner. The
 // fold between the two is here, and it is the design rather than a detail:
 //
-//     sessions/20261018T221415-ab12/run-20261018T222415/root/trace/compacted-1.jsonl
-//  -> <owner>/20261018T221415-ab12/run-20261018T222415/root/compacted-1.jsonl
+//     sessions/20261018T221415-ab12/run-20261018T222415/root/trace/history-1.jsonl
+//  -> <owner>/20261018T221415-ab12/run-20261018T222415/root/history-1.jsonl
 //
 // TWO OF THE KEY'S LEVELS HAVE NO SLOT. The `sessions` literal carries nothing (a run outside `.loom/` has
 // no session at all, and the slot then says `-`), and every segment sits in an agent's `trace/`, so that

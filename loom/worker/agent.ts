@@ -1854,7 +1854,7 @@ export class AgentWorker extends Worker {
     // substitute for this line: `#compact` writes the archive BEFORE it reaches `if (!spawn) throw`,
     // so a fork without this guard still archives a slice of its own and only then fails. Measured by
     // deleting this line: `compaction_fork_test` fails on archive ownership, which is the assertion
-    // that says every `compacted-<n>.jsonl` is in the folder of the agent whose history it was.
+    // that says every `history-<n>.jsonl` is in the folder of the agent whose history it was.
     if (this.init.purpose === "compaction") return;
     const max = this.init.maxContext;
     const used = this.#contextTokens();
@@ -1987,7 +1987,7 @@ export class AgentWorker extends Worker {
     const n = ++this.#compactions;
     // MY OWN `trace/`, beside the trace this slice was cut from — the archive is the parent's removed
     // history, which is why it is not the fork's (design, decision 3). The number is the compaction's,
-    // so `compacted-1` + `compacted-2` + ... + `trace.jsonl` reconstructs the whole conversation, and
+    // so `history-1` + `history-2` + ... + `trace.jsonl` reconstructs the whole conversation, and
     // the folder already says whose it is: no id in the name.
     //
     // ABSOLUTE, deliberately. This path is quoted verbatim in the summary the agent is handed, and a
@@ -2000,7 +2000,7 @@ export class AgentWorker extends Worker {
     let path = "";
     let archived = false;
     try {
-      path = resolve(traceDirOf(this.logDir), `compacted-${n}.jsonl`);
+      path = resolve(traceDirOf(this.logDir), `history-${n}.jsonl`);
       // THE SLICE ONLY, never the whole transcript, even though the whole transcript is what the fork
       // is about to be sent. The archive is provenance for the summary and the safety net if the
       // summary is lost, so it holds exactly the messages that are leaving the context and nothing

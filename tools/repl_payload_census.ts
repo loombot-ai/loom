@@ -18,7 +18,7 @@
 // WHAT EACH NUMBER MEANS, so nobody has to guess what a number here is:
 //   call           one tool call in an assistant message of a trace.jsonl, WHATEVER tool made it,
 //                  deduped by tool_call_id. trace.jsonl is the CURRENT transcript and
-//                  compacted-N.jsonl holds what compaction REMOVED, so the two together are the
+//                  history-N.jsonl holds what compaction REMOVED, so the two together are the
 //                  history and neither alone. Until 2026-10-19 this pass kept only
 //                  `function.name === "repl_run"`, which is why every number here was a number
 //                  about one instrument; it now groups BY TOOL, because three questions - which
@@ -874,7 +874,7 @@ export async function scan(files: string[]): Promise<Scan> {
           if (text.includes(STACK_MARKER)) stack.add(id);
           const found = text.includes(HARNESS_PARSE_SENTENCE) ? parseFailure(text) : null;
           // ONE FAILURE, ONE RECORD. The same message is re-read wherever the transcript was copied
-          // - the agent's own trace, the compaction agent's copy of it, a compacted-N file - and a
+          // - the agent's own trace, the compaction agent's copy of it, a history-N file - and a
           // copy keeps its `at` and its text. Keying on those two is what stops one failure being
           // counted once per trace that happens to mention it.
           if (found !== null) {

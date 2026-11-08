@@ -104,7 +104,7 @@ lands in the trial log where a person reads them.
 A long transcript triggers NOTHING. The threshold is declared token usage — `#usage.lastInput` against
 `0.7 * maxContext` — so a 26-turn padded run reports `input: 0` and never compacts. Declaring `usage` on
 scripted steps against a small `--max-context` fires it in about a second, and
-`<run>/compacted-w-1-1.jsonl` is the artefact proving it did. Recipe and the three constraints that
+`<run>/root/trace/history-<n>.jsonl` is the artefact proving it did. Recipe and the three constraints that
 silently prevent it: `loom/library/forcing-compaction`.
 ## Rewards are multi-dimensional on purpose
 

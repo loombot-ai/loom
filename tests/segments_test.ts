@@ -50,14 +50,14 @@ async function fixture(): Promise<string> {
   await put(run, "run.json", "{}");
   await put(run, "prompt/system-deadbeef.md", "you are loom\n");
   // the archives: one with messages, one zero bytes, one nothing but blank lines
-  await put(run, "root/trace/compacted-1.jsonl", USER + "\n" + ASSIST + "\n");
-  await put(run, "root/trace/compacted-2.jsonl", "");
-  await put(run, "root/trace/compacted-3.jsonl", "\n\n\n");
+  await put(run, "root/trace/history-1.jsonl", USER + "\n" + ASSIST + "\n");
+  await put(run, "root/trace/history-2.jsonl", "");
+  await put(run, "root/trace/history-3.jsonl", "\n\n\n");
   // the live transcript, and a leading blank line so `start` is not trivially 0
   await put(run, "root/trace/trace.jsonl", "\n" + USER + "\n");
-  // a sub-agent, and a compaction fork of it — the shape `compact/N` beside `compacted-N`
+  // a sub-agent, and a compaction fork of it — the shape `compact/N` beside `history-N`
   await put(run, "root/agents/sub/trace/trace.jsonl", USER + "\n");
-  await put(run, "root/agents/sub/trace/compacted-1.jsonl", '{"role":"assistant","content":""}\n');
+  await put(run, "root/agents/sub/trace/history-1.jsonl", '{"role":"assistant","content":""}\n');
   await put(run, "root/agents/sub/compact/1/trace/trace.jsonl", USER + "\n");
   // three folders deep: an agent's agent's agent
   await put(run, "root/agents/deep/agents/inner/compact/1/trace/trace.jsonl", ASSIST + "\n");
@@ -70,11 +70,11 @@ async function fixture(): Promise<string> {
 const SEGMENTS = [
   "root/agents/deep/agents/inner/compact/1/trace/trace.jsonl",
   "root/agents/sub/compact/1/trace/trace.jsonl",
-  "root/agents/sub/trace/compacted-1.jsonl",
+  "root/agents/sub/trace/history-1.jsonl",
   "root/agents/sub/trace/trace.jsonl",
-  "root/trace/compacted-1.jsonl",
-  "root/trace/compacted-2.jsonl",
-  "root/trace/compacted-3.jsonl",
+  "root/trace/history-1.jsonl",
+  "root/trace/history-2.jsonl",
+  "root/trace/history-3.jsonl",
   "root/trace/trace.jsonl",
 ];
 
@@ -102,8 +102,11 @@ Deno.test("segments: which files are segments is a rule about the TREE, not the 
     assert(!isAgentDir("tmp/loom-wait-abcd1234/.loom/logs/root"));
 
     // An archive names its own compaction; the live transcript belongs to none yet.
-    assertEquals(parseSegmentPath("root/trace/compacted-7.jsonl")?.compaction, 7);
+    assertEquals(parseSegmentPath("root/trace/history-7.jsonl")?.compaction, 7);
     assertEquals(parseSegmentPath("root/trace/trace.jsonl")?.kind, "live");
+    // NO MIGRATION: `compacted-<n>.jsonl` is the same archive under the name loom wrote before
+    // 2026-11-08, and a session already on disk still has one - so it is still a segment.
+    assertEquals(parseSegmentPath("root/trace/compacted-7.jsonl")?.compaction, 7);
   } finally {
     await Deno.remove(run, { recursive: true });
   }
@@ -156,11 +159,11 @@ Deno.test("segments: the byte range is the segment's own bytes, and the raw file
     assertEquals(new TextDecoder().decode(raw.subarray(l.start, l.end)), USER);
 
     // a 0-byte archive has an empty range rather than a missing one
-    const zero = ledgers.find((x) => x.rel === "root/trace/compacted-2.jsonl")!;
+    const zero = ledgers.find((x) => x.rel === "root/trace/history-2.jsonl")!;
     assertEquals([zero.start, zero.end, zero.bytes, zero.lines], [0, 0, 0, 0]);
 
     // a blank-line-only file is lines but no messages
-    const blanks = ledgers.find((x) => x.rel === "root/trace/compacted-3.jsonl")!;
+    const blanks = ledgers.find((x) => x.rel === "root/trace/history-3.jsonl")!;
     assertEquals(blanks.lines, 0);
     assertEquals(blanks.unparsed, 0);
   } finally {
@@ -175,10 +178,10 @@ Deno.test("segments: the filter — empty is not stored, and a small real turn i
     const by = new Map(account.runs[0].segments.map((l) => [l.rel, l]));
 
     // EMPTY, and two different ways of being empty: no bytes at all, and bytes that are not a message.
-    assertEquals(by.get("root/trace/compacted-2.jsonl")!.decision.reason, "empty");
-    assertEquals(by.get("root/trace/compacted-3.jsonl")!.decision.reason, "empty");
+    assertEquals(by.get("root/trace/history-2.jsonl")!.decision.reason, "empty");
+    assertEquals(by.get("root/trace/history-3.jsonl")!.decision.reason, "empty");
     // a message that PARSES but carries nothing is empty too — this is the case a size filter passes
-    const blank = by.get("root/agents/sub/trace/compacted-1.jsonl")!;
+    const blank = by.get("root/agents/sub/trace/history-1.jsonl")!;
     assertEquals(blank.messages, 1);
     assertEquals(blank.contentChars, 0);
     assertEquals(blank.decision.reason, "empty");
@@ -196,7 +199,7 @@ Deno.test("segments: the filter — empty is not stored, and a small real turn i
     for (
       const rel of [
         "root/trace/trace.jsonl",
-        "root/trace/compacted-1.jsonl",
+        "root/trace/history-1.jsonl",
         "root/agents/sub/trace/trace.jsonl",
       ]
     ) {
@@ -244,7 +247,7 @@ Deno.test("segments: the account can be re-proved from the raw traces, and a cha
     assertEquals([v.checked, v.bad], [8, []]);
 
     // Move ONE byte inside ONE segment's range. The account must now be wrong about exactly that one.
-    const target = join(run, "root/trace/compacted-1.jsonl");
+    const target = join(run, "root/trace/history-1.jsonl");
     const bytes = await Deno.readFile(target);
     bytes[3] ^= 0x20;
     await Deno.writeFile(target, bytes);
@@ -252,7 +255,7 @@ Deno.test("segments: the account can be re-proved from the raw traces, and a cha
     const after = await verifyAccount(account);
     assertEquals(after.checked, 8);
     assertEquals(after.bad.length, 1);
-    assertEquals(after.bad[0].rel, "root/trace/compacted-1.jsonl");
+    assertEquals(after.bad[0].rel, "root/trace/history-1.jsonl");
 
     // A file that GREW is not a failure: the object was the RANGE, and a trace is append-only. This is
     // the property that lets an account taken before a turn still be checked after it.

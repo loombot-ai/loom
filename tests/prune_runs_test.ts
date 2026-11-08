@@ -48,21 +48,24 @@ function mkRun(
   w("prompt/system-aaaa.md", "system");
   w("root/trace/trace.jsonl", "x".repeat(1000) + "\n");
   w("root/log/handoff.log", "log\n");
-  w("root/agents/sub/trace/compacted-1.jsonl", "sub-agent archive\n");
+  w("root/agents/sub/trace/history-1.jsonl", "sub-agent archive\n");
   for (const a of extra.archives ?? []) w("root/trace/" + a, "archived\n");
   if (extra.start) w("run.json", JSON.stringify(extra.start));
   return name;
 }
 
-function compactionLine(folder: string, run: string, n = 1): string {
-  const path = join(folder, run, "root", "trace", "compacted-" + n + ".jsonl");
+/** The message a compaction leaves, in the shape `loom/compact.ts` writes it: summary, then pointer.
+ * `name` is the archive's prefix — `compacted` is what loom wrote before 2026-11-08, and no migration
+ * means a conversation on disk still names that. */
+function compactionLine(folder: string, run: string, n = 1, name = "history"): string {
+  const path = join(folder, run, "root", "trace", name + "-" + n + ".jsonl");
   return JSON.stringify({
     role: "user",
     from: "loom",
     about: { kind: "compaction" },
     content: [{
       type: "text",
-      text: "[loom] Nothing was lost: the full text is in " + path +
+      text: "[loom] Summary of what happened:\nthe old turns\n\nThe full text is in " + path +
         " — read any of it with code if " +
         "you need a detail this summary omits.",
     }],
@@ -82,7 +85,7 @@ function mkRuns(folder: string, n: number, ageDays: number, base = NOW): string[
   const out: string[] = [];
   for (let i = 0; i < n; i++) {
     out.push(
-      mkRun(folder, base - (ageDays + (n - 1 - i)) * DAY, { archives: ["compacted-1.jsonl"] }),
+      mkRun(folder, base - (ageDays + (n - 1 - i)) * DAY, { archives: ["history-1.jsonl"] }),
     );
   }
   return out;
@@ -131,7 +134,7 @@ Deno.test("prune: rule 3 ALONE keeps the root's last compaction run and newer; n
   const never = await pruneRuns(c2, { now: NOW, alive: dead });
   assertEquals(never.pruned, [], "a conversation that never compacted keeps everything");
   // A SUB-AGENT's archive named in the conversation is not the root's: it must not set the line.
-  const sub = join(f2, r2[11], "root", "agents", "x", "trace", "compacted-1.jsonl");
+  const sub = join(f2, r2[11], "root", "agents", "x", "trace", "history-1.jsonl");
   writeConvo(c2, [
     JSON.stringify({
       role: "user",
@@ -161,7 +164,7 @@ Deno.test("prune: rule 4 ALONE keeps a run whose process is alive - real ps, rea
   );
   // runs[2] is not outside the newest 10 - add two more old ones so a REUSED pid can be tested alone.
   const reused = mkRun(folder, NOW - 90 * DAY, {
-    archives: ["compacted-1.jsonl"],
+    archives: ["history-1.jsonl"],
     // This process is alive, but it started long after this run did: the pid is not the run's.
     start: { pid: Deno.pid, startedAt: new Date(Date.now() - 60 * DAY).toISOString() },
   });
@@ -183,9 +186,9 @@ Deno.test("prune: a pruned run keeps ONLY its root archives, and the chain still
   const oldest = runs[0];
   Deno.writeTextFileSync(join(folder, oldest, "root", "trace", "quarantined-1.jsonl"), "poison\n");
   // runs[1] holds no archive at all: pruning it leaves nothing, so the folder goes.
-  Deno.removeSync(join(folder, runs[1], "root", "trace", "compacted-1.jsonl"));
+  Deno.removeSync(join(folder, runs[1], "root", "trace", "history-1.jsonl"));
   // The chain: runs[12]'s archive begins with the summary naming runs[2]'s, which names runs[0]'s.
-  const arch = (run: string) => join(folder, run, "root", "trace", "compacted-1.jsonl");
+  const arch = (run: string) => join(folder, run, "root", "trace", "history-1.jsonl");
   Deno.writeTextFileSync(arch(runs[2]), compactionLine(folder, oldest) + "\n");
   Deno.writeTextFileSync(arch(runs[12]), compactionLine(folder, runs[2]) + "\n");
   writeConvo(convo, [compactionLine(folder, runs[12])]);
@@ -202,10 +205,10 @@ Deno.test("prune: a pruned run keeps ONLY its root archives, and the chain still
   assertEquals(r.bytes, 0, "a real prune does not size what it deletes");
   assertEquals(await du(join(folder, oldest)), 9 + 7, "...and deleted all of it but the archives");
   assertEquals(tree(join(folder, oldest)), [
-    "root/trace/compacted-1.jsonl",
+    "root/trace/history-1.jsonl",
     "root/trace/quarantined-1.jsonl",
   ]);
-  assertEquals(tree(join(folder, runs[2])), ["root/trace/compacted-1.jsonl"]);
+  assertEquals(tree(join(folder, runs[2])), ["root/trace/history-1.jsonl"]);
   assert(!existsSync(join(folder, runs[1])), "a run with no root archive is removed entirely");
   // Follow the chain from the conversation, the way the model would.
   let path: string | undefined = arch(runs[12]);
@@ -213,7 +216,7 @@ Deno.test("prune: a pruned run keeps ONLY its root archives, and the chain still
   while (path) {
     seen.push(path);
     const first: string = Deno.readTextFileSync(path).split("\n")[0];
-    path = first.match(/(\/\S+compacted-\d+\.jsonl)/)?.[1];
+    path = first.match(/(\/\S+history-\d+\.jsonl)/)?.[1];
     if (path === arch(oldest)) {
       assertEquals(Deno.readTextFileSync(path), "archived\n");
       seen.push(path);
@@ -221,6 +224,56 @@ Deno.test("prune: a pruned run keeps ONLY its root archives, and the chain still
     }
   }
   assertEquals(seen, [arch(runs[12]), arch(runs[2]), arch(oldest)]);
+});
+/**
+ * NO MIGRATION: a session that already has `compacted-1.jsonl` keeps that name (card
+ * t20261108-011917-9397). Two things must still read it, and this is the gate that deletes, so a miss
+ * costs the only copy of that history:
+ *   - the keep gate, so a PRUNED run keeps an archive under the old name;
+ *   - rule 3, so a run the conversation names that way is kept at all.
+ */
+Deno.test("prune: the pre-2026-11-08 archive name is kept, and rule 3 finds it", async () => {
+  const { folder, convo } = await folderFor("legacy");
+  const runs = mkRuns(folder, 13, 40); // the newest 10 are runs[3..12]; all are 40+ days old
+  const old = (run: string) => join(folder, run, "root", "trace", "compacted-1.jsonl");
+  // runs[1]: an OLD-name archive and nothing else in its root trace — so it is prunable, and the archive
+  // is all that has to survive it.
+  Deno.writeTextFileSync(old(runs[1]), "old archive\n");
+  Deno.removeSync(join(folder, runs[1], "root", "trace", "history-1.jsonl"));
+  // runs[2]: the archive the conversation names, under the OLD name — prunable on every other rule, so
+  // rule 3 is the only thing that keeps it.
+  Deno.writeTextFileSync(old(runs[2]), compactionLine(folder, runs[1], 1, "compacted") + "\n");
+  Deno.removeSync(join(folder, runs[2], "root", "trace", "history-1.jsonl"));
+  writeConvo(convo, [compactionLine(folder, runs[2], 1, "compacted")]);
+
+  const r = await pruneRuns(convo, { now: NOW, alive: dead });
+  assertEquals(r.pruned, [runs[0], runs[1]], "the run the OLD pointer names is kept by rule 3");
+  assertEquals(
+    tree(join(folder, runs[1])),
+    ["root/trace/compacted-1.jsonl"],
+    "the old name is an archive",
+  );
+  assert(existsSync(old(runs[2])), "and the archive rule 3 found is still there");
+});
+
+/** The other half of the same rule: the keep gate alone, on a run nothing else keeps. */
+Deno.test("prune: a run whose only archive is the OLD name survives; one with no archive goes", async () => {
+  const { folder, convo } = await folderFor("legacy2");
+  const runs = mkRuns(folder, 12, 40);
+  writeConvo(convo, [compactionLine(folder, runs[11])]); // rule 3 keeps runs[11] and newer
+  Deno.removeSync(join(folder, runs[0], "root", "trace", "history-1.jsonl"));
+  Deno.writeTextFileSync(join(folder, runs[0], "root", "trace", "compacted-1.jsonl"), "x\n");
+  Deno.removeSync(join(folder, runs[1], "root", "trace", "history-1.jsonl")); // nothing left at all
+  const r = await pruneRuns(convo, { now: NOW, alive: dead });
+  assert(r.pruned.includes(runs[0]) && r.pruned.includes(runs[1]), "both go");
+  assert(
+    existsSync(join(folder, runs[0], "root", "trace", "compacted-1.jsonl")),
+    "the old-named archive stays",
+  );
+  assert(
+    !existsSync(join(folder, runs[1])),
+    "a run with no root archive at all is removed entirely",
+  );
 });
 
 Deno.test("prune: a skipped or cut-short stop is caught up by the next; a third changes nothing", async () => {
@@ -277,8 +330,8 @@ Deno.test("prune: a Session writes run.json at START and prunes its conversation
   assert(Math.abs(Date.parse(rec.startedAt) - Date.now()) < 60_000);
   await session.close();
   // 12 runs now (11 old + this one): the oldest two old ones are outside the newest 10 and 40 days old.
-  assertEquals(tree(join(folder, old[0])), ["root/trace/compacted-1.jsonl"]);
-  assertEquals(tree(join(folder, old[1])), ["root/trace/compacted-1.jsonl"]);
+  assertEquals(tree(join(folder, old[0])), ["root/trace/history-1.jsonl"]);
+  assertEquals(tree(join(folder, old[1])), ["root/trace/history-1.jsonl"]);
   assert(existsSync(join(folder, old[2], "meta.json")));
   assert(existsSync(join(session.runDir, "run.json")), "this run is kept");
   const log = Deno.readTextFileSync(join(session.runDir, "root", "log", "handoff.log"));
@@ -347,7 +400,7 @@ Deno.test("prune: at a clean stop the SESSION takes the scratch of every run tha
     "...including what was in it",
   );
   assertEquals(
-    existsSync(join(folder, old[0], "root", "trace", "compacted-1.jsonl")),
+    existsSync(join(folder, old[0], "root", "trace", "history-1.jsonl")),
     true,
     "and only the root archives stay, as for every other pruned run",
   );
@@ -363,9 +416,9 @@ Deno.test("prune: at a clean stop the SESSION takes the scratch of every run tha
   assert(existsSync(join(folder, old[2], "prompt", "system-aaaa.md")), "prompt/");
   assert(existsSync(join(folder, old[2], "root", "log", "handoff.log")), "root/log/");
   assert(existsSync(join(folder, old[2], "root", "trace", "trace.jsonl")), "the agent trace");
-  assert(existsSync(join(folder, old[2], "root", "trace", "compacted-1.jsonl")), "the archive");
+  assert(existsSync(join(folder, old[2], "root", "trace", "history-1.jsonl")), "the archive");
   assert(
-    existsSync(join(folder, old[2], "root", "agents", "sub", "trace", "compacted-1.jsonl")),
+    existsSync(join(folder, old[2], "root", "agents", "sub", "trace", "history-1.jsonl")),
     "a sub-agent archive",
   );
   // AND THE RUN'S OWN LOG SAYS SO, which is where a person looks after a quit: the START sweep's line
@@ -482,11 +535,11 @@ async function scratchFixture(): Promise<ScratchFixture> {
   const doomed = [0, 1, 2].map((i) => mkRun(folder, NOW - (40 + i) * DAY));
   const at = (i: number) => NOW - (600 - i * 30) * 1000;
   const cluster = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) =>
-    mkRun(folder, at(i), { archives: ["compacted-1.jsonl"], start: dead(at(i)) })
+    mkRun(folder, at(i), { archives: ["history-1.jsonl"], start: dead(at(i)) })
   );
-  const noRecord = mkRun(folder, NOW - 3_600_000, { archives: ["compacted-1.jsonl"] });
+  const noRecord = mkRun(folder, NOW - 3_600_000, { archives: ["history-1.jsonl"] });
   const live = mkRun(folder, NOW, {
-    archives: ["compacted-1.jsonl"],
+    archives: ["history-1.jsonl"],
     start: { pid: Deno.pid, startedAt: new Date().toISOString() },
   });
   writeConvo(convo, [compactionLine(folder, cluster[10])]);
@@ -531,10 +584,10 @@ Deno.test("prune: the scratch of a run that is OVER goes at a clean stop, whatev
     assert(existsSync(join(run, "meta.json")), "meta.json: " + n);
     assert(existsSync(join(run, "prompt", "system-aaaa.md")), "prompt/: " + n);
     assert(existsSync(join(run, "root", "log", "handoff.log")), "root/log/: " + n);
-    assert(existsSync(join(run, "root", "trace", "compacted-1.jsonl")), "the archive: " + n);
+    assert(existsSync(join(run, "root", "trace", "history-1.jsonl")), "the archive: " + n);
     assert(existsSync(join(run, "root", "trace", "trace.jsonl")), "the live trace: " + n);
     assert(
-      existsSync(join(run, "root", "agents", "sub", "trace", "compacted-1.jsonl")),
+      existsSync(join(run, "root", "agents", "sub", "trace", "history-1.jsonl")),
       "a sub-agent archive: " + n,
     );
   }

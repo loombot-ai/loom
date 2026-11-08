@@ -35,7 +35,8 @@ run's traces can be uploaded at all:
   neither under the keep rules - those are for RECORDS. Measured on this machine: a run's scratch was
   1.02 GB / 13,016 files against 9.5 MB / 26 record files.
 - **The keep rules are `KEEP_NEWEST` 10, `KEEP_DAYS` 14, the root's last compaction archive, and a live pid
-  in `run.json`**; a pruned run is a folder holding only its `root/trace/compacted-*.jsonl`. A run whose
+  in `run.json`**; a pruned run is a folder holding only its `root/trace/history-*.jsonl` (and
+  `compacted-*.jsonl`, the same archive under the name loom wrote before 2026-11-08). A run whose
   `run.json` cannot be read is NEVER touched - "a live run is not moved a byte" outranks reclaiming.
 - **`loom/tmpdir.ts` is a different scratch**: a bare `Rollout` (every test) and the repl child's module
   snapshot (`child_snapshot.ts`) live under the OS temp root as `loom-run-*`, `TMP_REMOVE_MS` 1000 at quit
@@ -157,7 +158,7 @@ look, because the fast one's answer sets `#answeredThisTurn`. `tests/answered_ru
 - **24% of the stored bytes are a byte-for-byte repeat of another segment** (a compaction fork's transcript
   begins with its parent's archive), so "delete removes the object" is true of the object and not of the
   content. Pair them by longest common prefix - the fork at `compact/<k>` is NOT numbered against
-  `compacted-<n>.jsonl`.
+  `history-<n>.jsonl`.
 - **The upload**: `trace_sink.ts` `AccountTraceSink` + `traceSinkFor(workdir)`, wired in
   `worker/rollout.ts` `#traceSink()` and handed to the root, every sub-agent and every fork. Consent first
   (no record = OFF, an unparseable record = OFF, and the function never throws); the credential is
@@ -318,14 +319,17 @@ afterwards. No test file calls `Deno.chdir` any more.
 
 ## Compaction
 
-- The header is ONE template literal in `loom/compact.ts` `summaryMessage(text, archivePath)`:
-  `[loom] Nothing was lost: the full text is in <archive> — read any of it with code …` then
-  `Summary of what happened:`. **About ten assertions pin it** (`tests/compact_test.ts`,
-  `rollout_e2e_agent_test.ts`, `run_layout_test.ts`, `loomd_notices_test.ts`), and the stable marker tests
-  look for is `Summary of what happened:` - keep it.
-- **The pointer must stay an ABSOLUTE path to `…/run-<n>/root/trace/compacted-<n>.jsonl`**: `prune_runs.ts`
-  rule 3 finds the run to keep by regexing exactly that out of the message, and the archive chain (each
-  archive's first line names the one before it) needs it too.
+- The first message after a compaction is ONE template literal in `loom/compact.ts`
+  `summaryMessage(text, archivePath)`, and its ORDER is part of it (Xiaohu, 2026-11-08, card
+  t20261108-011917-9397): `[loom] Summary of what happened:` + the summary, and the pointer
+  (`The full text is in <archive> — read any of it with code if you need a detail this summary omits.`)
+  as the LAST line. The summary first because a reader reads what happened and only then wants the
+  originals; the pointer last because that is the moment they may want it. There is NO `Nothing was
+  lost:` - it reassured about a loss nobody feared. `tests/compact_test.ts` pins both halves (the order
+  AND the absence), and the stable marker other tests look for is `Summary of what happened:` - keep it.
+- **The pointer must stay an ABSOLUTE path to `…/run-<n>/root/trace/history-<n>.jsonl`**: `prune_runs.ts`
+  rule 3 finds the run to keep by regexing exactly that out of the message (it accepts the pre-2026-11-08
+  `compacted-<n>.jsonl` too), and the archive chain (each archive's message points at it) needs it too.
 - The wrapper is described to the model in `worker/compactor.md` as well, so a rewording is two files.
 
 ## What an edit here can turn red without being wrong at run time

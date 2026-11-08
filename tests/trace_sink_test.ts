@@ -39,9 +39,9 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 const USER = '{"role":"user","content":"do the thing"}';
 const ASSIST = '{"role":"assistant","content":"done","tool_calls":[]}';
 
-const REL = "root/trace/compacted-1.jsonl";
+const REL = "root/trace/history-1.jsonl";
 const LIVE = "root/trace/trace.jsonl";
-const BLANK = "root/trace/compacted-2.jsonl";
+const BLANK = "root/trace/history-2.jsonl";
 
 const DEVICE = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const ACCOUNT = "u_4cd9acd137b0ac9b";
@@ -297,7 +297,7 @@ Deno.test({
       assertEquals(put.method, "PUT");
       assertEquals(
         put.path,
-        "/traces/" + ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root/compacted-1.jsonl",
+        "/traces/" + ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root/history-1.jsonl",
       );
       assertEquals(put.auth, "Bearer " + SESSION);
 
@@ -369,7 +369,7 @@ Deno.test("the key fold: two levels carry nothing, the agent's own path is joine
   // name is the key's first component, and which has no session at all — the slot says so).
   assertEquals(
     routeKeyOf(run + "/" + REL, ACCOUNT),
-    ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root/compacted-1.jsonl",
+    ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root/history-1.jsonl",
   );
   assertEquals(
     routeKeyOf("loom-run-9f2/root/trace/trace.jsonl", ACCOUNT),
@@ -378,8 +378,8 @@ Deno.test("the key fold: two levels carry nothing, the agent's own path is joine
   // AN AGENT'S OWN PATH IS SEVERAL LEVELS AND A COMPONENT MAY NOT HOLD `/`: joined with the one character
   // loom's folder naming cannot produce, so the fold is reversible rather than merely pretty.
   assertEquals(
-    routeKeyOf(run + "/root/agents/homepage/trace/compacted-2.jsonl", ACCOUNT),
-    ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root~agents~homepage/compacted-2.jsonl",
+    routeKeyOf(run + "/root/agents/homepage/trace/history-2.jsonl", ACCOUNT),
+    ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root~agents~homepage/history-2.jsonl",
   );
   // THE COLLISION THE FOLD EXISTS TO PREVENT: the same run-relative path in two runs is two objects.
   assert(
@@ -387,8 +387,8 @@ Deno.test("the key fold: two levels carry nothing, the agent's own path is joine
       routeKeyOf("sessions/a/run-2/" + REL, ACCOUNT),
   );
   // AND A KEY THAT IS NOT A SEGMENT'S IS REFUSED rather than folded into a neighbour's name.
-  assertEquals(routeKeyOf("root/trace/compacted-1.jsonl", ACCOUNT), null); // no run folder above the agent
-  assertEquals(routeKeyOf(run + "/root/other/compacted-1.jsonl", ACCOUNT), null); // not the trace folder
+  assertEquals(routeKeyOf("root/trace/history-1.jsonl", ACCOUNT), null); // no run folder above the agent
+  assertEquals(routeKeyOf(run + "/root/other/history-1.jsonl", ACCOUNT), null); // not the trace folder
   // A NAME THE DECISION WOULD REFUSE IS NOT THE TRANSPORT'S TO REFUSE: `decideSegment`/`parseSegmentPath`
   // own which NAMES are segments, and a second copy of that rule here is the drift `segments.ts` exists to
   // prevent. So this folds, and it is the seam that stops it long before a socket.
@@ -437,7 +437,7 @@ Deno.test("the key fold: two levels carry nothing, the agent's own path is joine
   // slash), so a segment is never 'under' a prefix that names it exactly. Empty, not a neighbour's key.
   assertEquals(
     routePrefixOf(run + "/" + REL, ACCOUNT),
-    ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root/trace/compacted-1.jsonl/",
+    ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root/trace/history-1.jsonl/",
   );
 });
 
@@ -567,7 +567,7 @@ Deno.test({
         // the messages that left the context. The trigger's whole input is this path.
         const summary = (root.transcript[1] as { content: { text: string }[] }).content
           .map((b) => b.text).join("");
-        archive = summary.match(/(\S+compacted-\d+\.jsonl)/)![1];
+        archive = summary.match(/(\S+history-\d+\.jsonl)/)![1];
       } finally {
         await rollout.close();
       }
@@ -811,13 +811,13 @@ Deno.test({
         .find((w) => w.name === KID) as unknown as { compactions: number } | undefined;
       assert(kid, "the sub-agent was never created");
       assert(kid.compactions >= 1, "the sub-agent never compacted, so this test proves nothing");
-      const archive = join(m.run, "root", "agents", KID, "trace", "compacted-1.jsonl");
+      const archive = join(m.run, "root", "agents", KID, "trace", "history-1.jsonl");
       assert((await Deno.stat(archive)).isFile, archive + " was never written");
 
       // (1) THE ARCHIVE IS A SEGMENT OF THE RUN, owned by an agent whose path is SEVERAL LEVELS DEEP.
       assertEquals(await runFolderOf(archive), m.run);
       const rel = relative(m.run, archive);
-      assertEquals(rel, "root/agents/kid/trace/compacted-1.jsonl");
+      assertEquals(rel, "root/agents/kid/trace/history-1.jsonl");
       assertEquals(parseSegmentPath(rel)?.agent, "root/agents/kid");
 
       // (2) THE PUT THAT ARRIVED, AT THE KEY THE FOLD NAMES. The `~` is the whole of it: a route component
@@ -830,7 +830,7 @@ Deno.test({
       assertEquals(
         routeKey,
         ACCOUNT + "/" + CHAIN_SESSION + "/" + basename(m.run) +
-          "/root~agents~kid/compacted-1.jsonl",
+          "/root~agents~kid/history-1.jsonl",
       );
       const should = segments
         .filter((l) => l.kind === "archive" && l.decision.store)
@@ -899,7 +899,7 @@ Deno.test({
       );
 
       // (1) TWO FILES, because one compaction writes one archive and never appends to another.
-      const rels = [1, 2].map((n) => `root/trace/compacted-${n}.jsonl`);
+      const rels = [1, 2].map((n) => `root/trace/history-${n}.jsonl`);
       for (const rel of rels) {
         assert((await Deno.stat(join(m.run, rel))).isFile, rel + " was never written");
       }
@@ -933,7 +933,7 @@ Deno.test({
         shas.push(sha);
       }
       // AND THE SECOND IS NOT A RESEND OF THE FIRST: the ledger's recorded sha is what the object is, so
-      // two equal shas would mean compacted-2 held compacted-1's bytes.
+      // two equal shas would mean history-2 held history-1's bytes.
       assert(shas[0] !== shas[1], "the second compaction sent the first one's bytes");
     } finally {
       await service.close();
@@ -956,7 +956,7 @@ Deno.test({
       // THE TRIGGER WAS REACHED, read off the file it wrote rather than off `root.compactions`: that getter
       // is the APPLIED count (`#swaps`), and on this path the summary never arrives, so an applied-count is
       // the wrong instrument for "did the trigger run at all".
-      const archive = join(m.run, "root", "trace", "compacted-1.jsonl");
+      const archive = join(m.run, "root", "trace", "history-1.jsonl");
       assert((await Deno.stat(archive)).isFile, "the trigger never wrote an archive");
 
       // THE SUMMARY NEVER ARRIVED, and the transcript says so in `#compact`'s own words — this is the state
@@ -969,11 +969,11 @@ Deno.test({
       // disk BEFORE it reaches `if (!spawn) throw`, so the capture at the end of the method is reached with
       // a finished file to name on the degraded path too. A hand-made `return` in that catch, before the
       // fallback, turns the `putsSeen` assertion below red — measured — and nothing else in the file notices.
-      const key = keyOf(m.workdir, m.run, "root/trace/compacted-1.jsonl");
+      const key = keyOf(m.workdir, m.run, "root/trace/history-1.jsonl");
       assertEquals(putsSeen(service), [routeKeyOf(key, ACCOUNT)!]);
       const put = service.seen.find((c) => c.method === "PUT")!;
       const ledger = (await accountOf(m.run, consentOf(m.workdir))).runs[0].segments.find((l) =>
-        l.rel === "root/trace/compacted-1.jsonl"
+        l.rel === "root/trace/history-1.jsonl"
       )!;
       assertEquals(put.bytes.length, ledger.bytes);
       assertEquals(await sha256(put.bytes), ledger.sha256);
@@ -1125,7 +1125,7 @@ Deno.test({
     const service = traceService();
     try {
       const m = await machine({ origin: service.url });
-      const rel = "root/trace/compacted-1.jsonl";
+      const rel = "root/trace/history-1.jsonl";
       const key = keyOf(m.workdir, m.run, rel);
       const stored = routeKeyOf(key, ACCOUNT)!;
 

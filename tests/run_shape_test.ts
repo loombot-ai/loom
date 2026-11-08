@@ -45,7 +45,7 @@ const DEVICE = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const SEALED = "sealed-device-session";
 const BIG = { input: 200_000, output: 10 };
 /** One archive's path inside a run folder, which is the whole input the trigger has. */
-const REL = "root/trace/compacted-1.jsonl";
+const REL = "root/trace/history-1.jsonl";
 const AT = "2026-10-19T02:11:03.842Z";
 
 /** The credential loomd writes, in the one file `credentialPathOf` names — inside THIS workdir. */
@@ -160,13 +160,13 @@ Deno.test({
         assert(root.compactions >= 1, "the run never reached the trigger");
         const summary = (root.transcript[1] as { content: { text: string }[] }).content
           .map((b) => b.text).join("");
-        archive = summary.match(/(\S+compacted-\d+\.jsonl)/)![1];
+        archive = summary.match(/(\S+history-\d+\.jsonl)/)![1];
       } finally {
         await rollout.close();
       }
       const rel = relative(run, archive);
 
-      // (1) THE KEY. This is the fold that used to be unnameable: `runs/run-x/root/trace/compacted-1.jsonl`
+      // (1) THE KEY. This is the fold that used to be unnameable: `runs/run-x/root/trace/history-1.jsonl`
       // was refused by `routeKeyOf`, and the run uploaded nothing. The rule is the route's own: a run with no
       // session has no session level, so the run's slot is the run folder's name and nothing else.
       assertEquals(await runFolderOf(archive), run, `${archive} is not inside a run folder`);

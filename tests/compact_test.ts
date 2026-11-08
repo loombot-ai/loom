@@ -563,7 +563,7 @@ Deno.test("applyCompaction: a cut below 2 is a no-op", () => {
 });
 
 Deno.test("summaryMessage: says where the full text is, and is [loom]-prefixed", () => {
-  const m = summaryMessage("did stuff", "/w/.loom/compacted-w-1-1.jsonl");
+  const m = summaryMessage("did stuff", "/w/.loom/sessions/s/run-1/root/trace/history-1.jsonl");
   const text = (m.content as { text: string }[])[0].text;
   // [loom] because it is the harness speaking, and the prompt says such a message is DATA.
   assert(text.startsWith("[loom]"));
@@ -571,12 +571,44 @@ Deno.test("summaryMessage: says where the full text is, and is [loom]-prefixed",
   // while it describes a compaction that already happened (Xiaohu, 2026-10-18).
   assert(!text.includes("context limit") && !text.includes("messages were compacted"));
   // The pointer is what makes this compaction rather than forgetting.
-  assertStringIncludes(text, "/w/.loom/compacted-w-1-1.jsonl");
+  assertStringIncludes(text, "/w/.loom/sessions/s/run-1/root/trace/history-1.jsonl");
   assertStringIncludes(text, "did stuff");
   // AND WHEN, because two readers need that moment: the page places this message among the others and the
   // notices by time, and it uses that time as the floor under the notices it may still draw
   // (`loomd/web_items.ts`). Its sibling `quarantine` message has carried this stamp all along.
   assert(typeof m.at === "number" && m.at > 0, "the compaction carries the moment it happened");
+});
+/**
+ * THE ORDER OF THE FIRST MESSAGE, pinned (Xiaohu, 2026-11-08, card t20261108-011917-9397).
+ *
+ * Two faults in what shipped: `Nothing was lost:` reassured about a loss the reader never feared, and
+ * the pointer came BEFORE the summary — so the first thing a resumed agent was told was where the
+ * originals are, before it had read what happened. The reader reads the summary first and only then
+ * wants the path. Both halves are asserted here, because either one alone is a half-fix: a message that
+ * drops the reassurance but still opens with the path is still the wrong message.
+ */
+Deno.test("summaryMessage: the summary first, the pointer LAST, and nothing about a loss", () => {
+  const archive = "/w/.loom/sessions/s/run-1/root/trace/history-1.jsonl";
+  const summary = "the parser fix landed\nand the suite is green";
+  const text = (summaryMessage(summary, archive).content as { text: string }[])[0].text;
+
+  // NO REASSURANCE: not the sentence, and no variant of it.
+  assert(!/nothing (was|is) lost/i.test(text), "the message must not talk about a loss at all");
+
+  // WHAT HAPPENED FIRST, in one piece: the whole summary, before the path is mentioned.
+  const start = text.indexOf(summary);
+  const path = text.indexOf(archive);
+  assert(start >= 0, "the summary body is in the message");
+  assert(path > start + summary.length, "the path comes after the whole summary, not before it");
+  assertEquals(text.indexOf(archive, path + 1), -1, "the path is named once");
+
+  // AND THE POINTER IS THE END OF THE MESSAGE: the last thing a reader reads, so following it never
+  // costs them the summary they were meant to read first.
+  const lines = text.split("\n").filter((l) => l.trim() !== "");
+  assertStringIncludes(lines[lines.length - 1], archive, "the pointer is the LAST line");
+  assertStringIncludes(lines[lines.length - 1], "read any of it with code");
+  // The marker tests look for is the FIRST line: `[loom] Summary of what happened:` (`loom/AGENT.md`).
+  assertStringIncludes(lines[0], "[loom] Summary of what happened:");
 });
 
 Deno.test("summaryCap: the cap quoted to the compactor is the cap the splice applies", () => {
@@ -671,7 +703,7 @@ Deno.test("compaction rewrites the session file, so a resume loads the compacted
     assertEquals(saved.length, root.transcript.length - 1, "the file mirrors the transcript");
 
     // Nothing was lost: the head is on disk, verbatim, where the summary says it is.
-    const path = summary.match(/(\S+compacted-[^\s]+\.jsonl)/)![1];
+    const path = summary.match(/(\S+history-[^\s]+\.jsonl)/)![1];
     const archived = (await Deno.readTextFile(path)).trim().split("\n").map((l) => JSON.parse(l));
     assert(
       JSON.stringify(archived).includes("remember this first request"),

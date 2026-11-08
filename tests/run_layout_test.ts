@@ -344,9 +344,9 @@ Deno.test("layout: the compaction archive is the agent's own, and its POINTER re
     const summary = (second?.content ?? []).map((b) => b.text).join("");
     assertStringIncludes(summary, "Summary of what happened:", "the run should have compacted");
     // THE POINTER, read out of the message the way its reader would.
-    pointer = summary.match(/(\S+compacted-\d+\.jsonl)/)![1];
+    pointer = summary.match(/(\S+history-\d+\.jsonl)/)![1];
     assert(isAbsolute(pointer), "the pointer must be absolute to be copy-pasteable: " + pointer);
-    assertEquals(pointer, join(runDir, "root", "trace", "compacted-1.jsonl"));
+    assertEquals(pointer, join(runDir, "root", "trace", "history-1.jsonl"));
     // ...and it RESOLVES, to the messages that left the transcript.
     const archived = lines(pointer);
     assert(archived.length > 0, "the archive is empty");
@@ -370,10 +370,10 @@ Deno.test("layout: the compaction archive is the agent's own, and its POINTER re
     // the reason trace/ is a folder rather than a file.
     const root = join(runDir, "root");
     const traces = ls(join(root, "trace"));
-    assertEquals(traces, ["compacted-1.jsonl", "trace.jsonl"]);
-    assertEquals(pointer, join(root, "trace", "compacted-1.jsonl"));
+    assertEquals(traces, ["history-1.jsonl", "trace.jsonl"]);
+    assertEquals(pointer, join(root, "trace", "history-1.jsonl"));
     // THE FORK'S OWN CONVERSATION IS THE FORK'S: a full agent folder under the parent's compact/,
-    // numbered, NOT a file at the run root called compacted-w-2-compact-w-1-1.jsonl.
+    // numbered, NOT a file at the run root called history-w-2-compact-w-1-1.jsonl.
     assertEquals(ls(join(root, "compact")), ["1"]);
     const fork = join(root, "compact", "1");
     assert(ls(fork).includes("trace"), "the fork gets a trace/ of its own: " + ls(fork).join(","));
@@ -683,7 +683,7 @@ Deno.test("a SIGKILLed run leaves every agent's transcript on disk, up to its la
       "SUMMARY OF THE HEAD",
       "the root's file is its COMPACTED transcript",
     );
-    assertStringIncludes(read(join(logDir, "root", "trace", "compacted-1.jsonl")), "SPAWNED");
+    assertStringIncludes(read(join(logDir, "root", "trace", "history-1.jsonl")), "SPAWNED");
     assertStringIncludes(
       read(join(logDir, "root", "agents", "kid", "trace", "trace.jsonl")),
       "KID TURN 1 DONE",

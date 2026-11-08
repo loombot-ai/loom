@@ -39,9 +39,9 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 const USER = '{"role":"user","content":"do the thing"}';
 const ASSIST = '{"role":"assistant","content":"done","tool_calls":[]}';
 
-const REL = "root/trace/compacted-1.jsonl";
+const REL = "root/trace/history-1.jsonl";
 const LIVE = "root/trace/trace.jsonl";
-const BLANK = "root/trace/compacted-2.jsonl";
+const BLANK = "root/trace/history-2.jsonl";
 
 /** A workdir with one session and one run in it — the real layout, so `workdirOf` has a real `.loom/` to
  * find and the object KEYS are the ones a person would see. */

@@ -201,14 +201,14 @@ Deno.test("the fork is sent the EXACT PARENT PREFIX, so the provider cache match
     // says whose history it is now — the id used to be in the filename — so a fork that compacted
     // itself would leave an archive under `compact/1/trace/`, which is what this walks for.
     const archives = [...Deno.readDirSync(join(logDir, "root", "trace"))].map((f) => f.name)
-      .filter((n) => n.startsWith("compacted-"));
+      .filter((n) => n.startsWith("history-"));
     assert(archives.length > 0, "no archive was written at all");
-    for (const a of archives) assertStringIncludes(a, "compacted-");
+    for (const a of archives) assertStringIncludes(a, "history-");
     for (const w of [...rollout.workers.values()].filter((w) => w.name.startsWith("compact-"))) {
       // The fork's `trace/` holds its OWN trace.jsonl — every agent saves its transcript per turn — so
-      // what must be absent is a `compacted-*` of the fork's: a fork that never compacted never wrote one —
+      // what must be absent is a `history-*` of the fork's: a fork that never compacted never wrote one —
       // and it is still a real assertion: a fork that DID compact would have created that folder to
-      // put its own `compacted-1.jsonl` in, which is exactly what this looks for.
+      // put its own `history-1.jsonl` in, which is exactly what this looks for.
       const forkTrace = join(w.logDir, "trace");
       const own = (() => {
         try {
@@ -216,7 +216,7 @@ Deno.test("the fork is sent the EXACT PARENT PREFIX, so the provider cache match
         } catch {
           return [];
         }
-      })().filter((n) => n.startsWith("compacted-"));
+      })().filter((n) => n.startsWith("history-"));
       assertEquals(own, [], "a fork must not compact itself: " + forkTrace);
     }
   } finally {
@@ -268,7 +268,7 @@ Deno.test("the ARCHIVE still holds only the slice, though the fork was sent ever
     );
     // In the compacting agent's OWN `trace/`, beside the trace the slice was cut from — the folder
     // says whose history it is, so the filename is just the compaction's number.
-    const archive = join(logDir, "root", "trace", "compacted-1.jsonl");
+    const archive = join(logDir, "root", "trace", "history-1.jsonl");
     const lines = (await Deno.readTextFile(archive)).trimEnd().split("\n");
     assertEquals(
       lines.length,
@@ -513,7 +513,7 @@ Deno.test("a summary larger than maxInlineBytes survives whole, middle included"
     assertStringIncludes(landed, "|THE-MIDDLE|");
     assert(landed.length > 12_000, `the summary landed at ${landed.length} chars`);
     // The ARCHIVE POINTER rides with it, or compaction is forgetting rather than demotion.
-    assertStringIncludes(landed, join("root", "trace", "compacted-1.jsonl"));
+    assertStringIncludes(landed, join("root", "trace", "history-1.jsonl"));
   } finally {
     await rollout.close();
   }

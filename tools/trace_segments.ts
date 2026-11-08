@@ -168,7 +168,8 @@ async function countSkipped(
         if (e.isDirectory) {
           await walk(p);
         } else if (
-          e.isFile && (e.name === "trace.jsonl" || /^compacted-\d+\.jsonl$/.test(e.name))
+          e.isFile &&
+          (e.name === "trace.jsonl" || /^(?:history|compacted)-\d+\.jsonl$/.test(e.name))
         ) {
           named++;
           if (!mine.has(p)) {

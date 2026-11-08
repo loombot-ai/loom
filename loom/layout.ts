@@ -15,7 +15,7 @@
 //         meta.json                   which prompt it used, and its worker id
 //         trace/
 //           trace.jsonl               its CURRENT transcript, system message removed
-//           compacted-1.jsonl         what its 1st compaction removed, in order
+//           history-1.jsonl             what its 1st compaction removed, in order
 //         log/handoff.log             what it said upward
 //         repl/default/{stdout,stderr}
 //         mcp/<server>/stderr
@@ -117,14 +117,14 @@ export function shellWorkerDir(parentDir: string, name: string): string {
  * <parent>/compact/<n>/, created — the next free number under this agent.
  *
  * A compaction fork IS an agent (design, decision 3): the ARCHIVE is the parent's own removed history
- * and lives in <parent>/trace/compacted-<n>.jsonl, while the fork has a conversation of its own and so
+ * and lives in <parent>/trace/history-<n>.jsonl, while the fork has a conversation of its own and so
  * gets a full agent folder here. Numbered rather than named because "compact-w-1-2" is exactly the kind
  * of name this layout deletes.
  *
  * The number is allocated HERE, against the filesystem, and is therefore the parent's nth FORK rather
  * than its nth compaction. Those coincide unless a compaction fails between writing its archive and
  * spawning a fork (the archive is written first, deliberately — see AgentWorker.#compact), in which
- * case compact/2 sits beside compacted-3.jsonl. The fork folder is authoritative for the fork and the
+ * case compact/2 sits beside history-3.jsonl. The fork folder is authoritative for the fork and the
  * archive names its own compaction; neither is derived from the other.
  */
 export function compactionAgentDir(parentDir: string): string {

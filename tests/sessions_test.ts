@@ -628,7 +628,7 @@ Deno.test("archiveSession (the kind a clear used): the history is ARCHIVED, and 
   // THE ARCHIVE BEHIND A DELETED SESSION, and it is the same function `/clear` used before 2026-10-01 — a
   // verb that is GONE from both front ends, because a session is created rather than emptied. What survives
   // is the property, and it is the reason a delete is safe to offer: Archive rather than
-  // truncate, for the reason compaction writes `compacted-<id>-<n>.jsonl` before it summarises — the
+  // truncate, for the reason compaction writes `history-<id>-<n>.jsonl` before it summarises — the
   // context the model carries and the record of what happened are different things, and a clear that
   // destroyed the record would be the one command in loom you could not undo.
   const ws = await scratchDir("loom-clear-");

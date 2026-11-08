@@ -138,7 +138,7 @@ function callLine(call: Record<string, unknown>): string {
  * see that summary on the page: no need to see it"). It is a `[loom]` message, so it collapses like any
  * other harness line - two lines, capped - and the archive it points at is a file no route serves. That is
  * the DECISION rather than an oversight: do not add a branch here to draw it in full, and do not add a route
- * for `compacted-<n>.jsonl`, without asking again. An assistant message can contribute BOTH: its prose is a turn of
+ * for `history-<n>.jsonl`, without asking again. An assistant message can contribute BOTH: its prose is a turn of
  * the conversation, and its tool calls are machinery — that split is exactly what the old code got
  * wrong by treating a message with tool calls as having nothing to say.
  */

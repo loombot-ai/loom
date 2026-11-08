@@ -994,7 +994,7 @@ export class Rollout {
         ...this.#common(id, req.name, undefined, workdir, loomDir),
         // A fork is an agent and could in principle compact, so it is handed the run's sink like every other
         // worker. It does not (the `purpose` guard below stops it), which costs nothing: the sink is one
-        // object either way, and the SEGMENT the card cares about — `<this agent>/trace/compacted-<n>.jsonl`
+        // object either way, and the SEGMENT the card cares about — `<this agent>/trace/history-<n>.jsonl`
         // — is written and uploaded by the agent that IS compacting, one frame up.
         traceSink: this.#traceSink(),
         workdir,

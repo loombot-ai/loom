@@ -16,7 +16,7 @@ What it reads, and what it cannot:
 - `handoff.log` of every agent (root, sub-agent, compactor): the `[loom] turn N: model Xms, context Y
   tokens` lines give per-turn context and model time; every other `[loom]` line is classified
   (`EVENT_CLASSES`). This is the ONLY per-turn record for most sub-agents — see item 1 of the entry.
-- every `*.jsonl` (conversations, traces, `compacted-*`, `quarantined-*`, backups), deduplicated, with
+- every `*.jsonl` (conversations, traces, `history-*`, `quarantined-*`, backups), deduplicated, with
   tool calls paired to results: failed calls by class (`ERROR_CLASSES`).
 - every `meta.json` with usage: the measured cache split, which prices a turn from its context size.
 

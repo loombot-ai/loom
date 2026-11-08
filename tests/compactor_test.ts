@@ -23,7 +23,7 @@ Deno.test("the instruction is a FILE, and it carries the cut and the cap", async
     cut: 39,
     tail: 6,
     cap: 6000,
-    archive: "/w/compacted-w-1-1.jsonl",
+    archive: "/w/history-w-1-1.jsonl",
   });
   // Both numbers substituted, and NO placeholder left behind — a compactor told to keep its summary
   // under "{{cap}}" characters has been given a cap it cannot act on.

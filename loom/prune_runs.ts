@@ -21,11 +21,12 @@
  *      live process's current run can look old. A run with no run.json predates it: rules 1-3 only.
  * Only the root's compactions count: a sub-agent's archives live inside its run and go with it.
  *
- * PRUNING A RUN KEEPS ITS ROOT ARCHIVES: everything goes EXCEPT root/trace/compacted-*.jsonl and
- * root/trace/quarantined-*.jsonl. They are the only copy of the history before each compaction, and each
- * one's first message names the one before it, so "Nothing was lost - the full text is in ..." stays
- * true across a prune. A pruned run is a folder holding only that root/trace/; a run with no root
- * archive at all is removed entirely.
+ * PRUNING A RUN KEEPS ITS ROOT ARCHIVES: everything goes EXCEPT root/trace/history-*.jsonl,
+ * root/trace/quarantined-*.jsonl, and root/trace/compacted-*.jsonl - that last one is the SAME archive
+ * under the name loom wrote before 2026-11-08, and an existing session keeps it. They are the only copy
+ * of the history before each compaction, and every message after one points at its own file, so "the
+ * full text is in ..." stays true across a prune. A pruned run is a folder holding only that root/trace/;
+ * a run with no root archive at all is removed entirely.
  *
  * THE SCRATCH IS NOT THE RECORD, and it is swept by a rule of its own (Xiaohu, 2026-10-11, twice:
  * 'loom 在退出的时候应该清理自己的 tmp folder，不要等 14 天'). A run's `tmp/` is its $TMPDIR
@@ -88,7 +89,13 @@ export const SCRATCH_STOP_BUDGET_MS = 1000;
 export const SCRATCH_START_BUDGET_MS = 300;
 
 const RUN_NAME = /^run-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/;
-const ARCHIVE = /^(compacted|quarantined)-\d+\.jsonl$/;
+/**
+ * A root archive: `history-<n>.jsonl` (what compaction n removed), `quarantined-<n>.jsonl`, and
+ * `compacted-<n>.jsonl` - the SAME archive under the name loom wrote before 2026-11-08. There is no
+ * migration (a session that already has one keeps it), and this is the gate that deletes: a prune that
+ * did not recognise the old name would take the only copy of that history with the run.
+ */
+const ARCHIVE = /^(history|compacted|quarantined)-\d+\.jsonl$/;
 const DAY_MS = 86_400_000;
 /** A pid's process may have started a little AFTER the run's stamp was taken - never before it. */
 const START_SLACK_MS = 5_000;
@@ -240,7 +247,9 @@ function runTime(name: string): number | undefined {
 /**
  * The run holding the ROOT's last compaction archive, read from the conversation: the message marked
  * about.kind "compaction" (there is one - the file is rewritten at each compaction), and the archive
- * path in its text, which must be <folder>/run-X/root/trace/compacted-N.jsonl. A sub-agent's archive is
+ * path in its text, which must be <folder>/run-X/root/trace/history-N.jsonl (or the older
+ * compacted-N.jsonl - no migration, so a conversation compacted before 2026-11-08 names that). A
+ * sub-agent's archive is
  * under root/agents/, so it can never match. undefined: never compacted, or it names nothing here.
  */
 function lastRootCompactionRun(conversation: string, folder: string): string | undefined {
@@ -264,7 +273,9 @@ function lastRootCompactionRun(conversation: string, folder: string): string | u
     const body = typeof msg.content === "string" ? msg.content : JSON.stringify(msg.content ?? "");
     for (
       const m of body.matchAll(
-        /(\/[^\s"\\]+)\/(run-[^\s"\\/]+)\/root\/trace\/compacted-\d+\.jsonl/g,
+        // BOTH NAMES: a conversation compacted before 2026-11-08 names `compacted-<n>.jsonl` in its
+        // one compaction message, and rule 3 has to read that too or the run that holds it is pruned.
+        /(\/[^\s"\\]+)\/(run-[^\s"\\/]+)\/root\/trace\/(?:history|compacted)-\d+\.jsonl/g,
       )
     ) {
       if (resolve(m[1]) !== folder) continue;

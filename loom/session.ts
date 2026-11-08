@@ -388,7 +388,7 @@ export class Session {
      * compaction.)
      *
      * The file holds NON-SYSTEM messages, so index 0 is dropped; the archived head lives on in
-     * `<agent>/trace/compacted-<n>.jsonl`, written before the summariser ran.
+     * `<agent>/trace/history-<n>.jsonl`, written before the summariser ran.
      *
      * A SAVE THAT FAILS DOES NOT END THE RUN (2026-10-09). It threw straight out of here, up through
      * `emitHandoff` and `AgentWorker.finish` and out of loom: six sub-agents died with the process and

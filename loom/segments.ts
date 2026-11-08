@@ -1,7 +1,7 @@
 // WHAT GOES TO THE CLOUD IS A SEGMENT, AND THIS IS THE ONE PLACE THAT SAYS WHAT ONE IS.
 //
 // A trace FILE is not the unit. `trace.jsonl` is the agent's CURRENT transcript and it changes every
-// turn; `compacted-<n>.jsonl` is the history compaction n REMOVED, and it is finished the moment it is
+// turn; `history-<n>.jsonl` is the history compaction n REMOVED, and it is finished the moment it is
 // written (`loom/traces.ts`, `loom/compact.ts`). The card's decision is ONE OBJECT PER COMPACTION, so
 // the unit is the ARCHIVE — plus, for an agent that has not compacted since its last upload, the live
 // transcript as one more, still-growing segment. `loom/layout.ts` is what says where both live.
@@ -15,10 +15,11 @@
 // ONE PLACE, OR THE RULE LEARNS TO DISAGREE WITH ITSELF. Two rules live here and nowhere else:
 //
 //   * WHICH FILES ARE SEGMENTS (`parseSegmentPath`) — a rule about the TREE, not about a filename.
-//     Measured on this machine, 2026-10-18: of 44677 files named `trace.jsonl` or `compacted-*.jsonl`
-//     under `~/.loom/sessions`, 44092 sit under a `<run>/tmp/` folder — loom runs the TEST SUITE started,
-//     whose scratch outlived them — and only 585 are the real session tree. A filter keyed on the
-//     filename would ship 208 MB of test scratch and would count 34717 files as "the user's traces".
+//     Measured on this machine, 2026-10-18: of 44677 files named `trace.jsonl` or `compacted-*.jsonl` (the
+//     archive's name then) under `~/.loom/sessions`, 44092 sit under a `<run>/tmp/` folder — loom runs the
+//     TEST SUITE started, whose scratch outlived them — and only 585 are the real session tree. A filter
+//     keyed on the filename would ship 208 MB of test scratch and would count 34717 files as "the user's
+//     traces".
 //     So the rule is the agent-folder grammar from `layout.ts`, and a path outside it is not a segment.
 //
 //   * WHETHER A SEGMENT IS WORTH STORING (`decideSegment`) — by CONTENT, and **the consent check is in
@@ -33,8 +34,14 @@
 import { dirname, join, relative } from "@std/path";
 import { PROMPT_DIR, TRACE_FILE } from "./layout.ts";
 
-/** `compacted-<n>.jsonl`: what compaction n removed from this agent's transcript, in order. */
-const ARCHIVE = /^compacted-(\d+)\.jsonl$/;
+/**
+ * `history-<n>.jsonl`: what compaction n removed from this agent's transcript, in order.
+ *
+ * `compacted-<n>.jsonl` is the same file under the name loom wrote before 2026-11-08, and it is accepted
+ * because there is no migration: a session already on disk still HAS that archive, and a reader that
+ * only knew the new name would silently stop accounting for it.
+ */
+const ARCHIVE = /^(?:history|compacted)-(\d+)\.jsonl$/;
 
 /**
  * The folders under an agent that hold ANOTHER AGENT (`loom/layout.ts`).
@@ -61,7 +68,7 @@ export type SegmentKind = "archive" | "live";
 export interface SegmentRef {
   /** The run folder. */
   run: string;
-  /** Path relative to the run folder, which is what an account quotes: `root/trace/compacted-1.jsonl`. */
+  /** Path relative to the run folder, which is what an account quotes: `root/trace/history-1.jsonl`. */
   rel: string;
   /** The agent folder it belongs to, relative to the run folder. */
   agent: string;
@@ -491,7 +498,7 @@ export async function isRunDir(dir: string): Promise<boolean> {
 /**
  * THE RUN FOLDER A PATH SITS IN: the nearest ancestor - or the path itself - holding `run.json`.
  *
- * The uploader asks this about ONE FILE (`<agent>/trace/compacted-<n>.jsonl`) and needs the run folder to
+ * The uploader asks this about ONE FILE (`<agent>/trace/history-<n>.jsonl`) and needs the run folder to
  * name the object by, since a run-relative path is not unique across runs. Null when there is none: a path
  * that is not inside a run is not a segment, and a caller must be able to tell that from an answer rather
  * than from a guess at which folder above it was meant.
@@ -660,7 +667,7 @@ export async function gzipOf(account: Account): Promise<number> {
  *
  * WHY IT MATTERS TO REQUIREMENT 2. A compaction FORK is an agent with a conversation of its own
  * (`loom/layout.ts`, `compactionAgentDir`), and that conversation BEGINS FROM the history the parent's
- * `compacted-<n>.jsonl` holds. So the same messages are on disk twice, and "the delete removed the
+ * `history-<n>.jsonl` holds. So the same messages are on disk twice, and "the delete removed the
  * objects" would then be true of the object and false of the CONTENT — which is the polite lie the card
  * exists to prevent.
  *

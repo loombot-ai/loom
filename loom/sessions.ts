@@ -500,7 +500,7 @@ export function listSessions(workdir: string): SessionInfo[] {
  * effective conversation, for every reader to disambiguate. A rewrite keeps one invariant: the file
  * is the conversation the agent holds.
  *
- * Nothing is lost. The messages this drops were archived verbatim to `<agent>/trace/compacted-<n>.jsonl`
+ * Nothing is lost. The messages this drops were archived verbatim to `<agent>/trace/history-<n>.jsonl`
  * BEFORE the summariser ran, so they survive even a failed summary.
  *
  * Temp file plus rename, because the append it replaces was crash-safe by construction — a crash
@@ -732,7 +732,7 @@ export function trim(msgs: ChatMessage[]): ChatMessage[] {
  * verb is gone from both front ends, because a session is CREATED rather than emptied. The `kind` argument
  * stays: the archive's name is what a person reads on disk to see why a conversation ended.
  *
- * Archive rather than truncate, for the same reason compaction writes `trace/compacted-<n>.jsonl` before
+ * Archive rather than truncate, for the same reason compaction writes `trace/history-<n>.jsonl` before
  * it summarises: the context the model carries and the record of what happened are different things, and
  * only the first is what an empty conversation is for. A verb that destroyed the record would be the one
  * command in loom you could not undo.
