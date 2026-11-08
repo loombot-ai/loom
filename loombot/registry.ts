@@ -15,7 +15,7 @@ import {
   type LoomConfig,
   resolveProvider,
 } from "../loom/providers/config.ts";
-import { join, resolve } from "@std/path";
+import { dirname, join, resolve } from "@std/path";
 import { type Handoff, Session as Agent } from "../loom/session.ts";
 import {
   emptyInventory,
@@ -60,15 +60,11 @@ export const MODEL_FILE = "model";
 /** Marks the FOLDER shape: a session directory holds its conversation under this name. */
 const CONVO_DIR_MARKER = "conversation.jsonl";
 
-/**
- * THE NAME THE MIGRATION LOOKS FOR: the transcript folder a session had when one session per directory
- * was all a directory could hold (`<dir>/.loom/sessions/loombot/`).
- *
- * Read ONCE, by the migration in `Registry`'s constructor, and never written: a session's transcript
- * folder is named after the SESSION, so two sessions in one directory keep two conversations instead of
- * overwriting one.
- */
-const LEGACY_SESSION = "loombot";
+// **THE `loombot/` TRANSCRIPT MIGRATION IS GONE, WITH THE INDEX IT RAN FOR** (2026-11-08). It existed to move
+// `<dir>/.loom/sessions/loombot/` — the one fixed folder name every directory shared before a session had its
+// own — to a session's own folder, the first time the INDEX adopted that row. There is no index and therefore
+// no row to move it to. Such a folder is now simply a SESSION named `loombot`: it holds a conversation, the
+// disk says so, the panel lists it and `loom --resume loombot` reopens it.
 
 /**
  * What a row says when its session has no name at all: a conversation folder with a file in it and no
@@ -111,124 +107,169 @@ export function sessionDir(dir: string, homeArg?: HomeArg): string {
   return resolve(dir.replace("~", home));
 }
 
-/** One row of the index: a directory and the id it was given, once. */
-interface IndexEntry {
-  id: string;
-  path: string;
+/**
+ * THE RETIRED IDS, IN THE DIRECTORY THEY BELONG TO: `<workdir>/.loom/sessions/retired.json`.
+ *
+ * **THE SESSION LIST IS THE DISK; THIS IS THE ONE FACT A FOLDER CANNOT CARRY** (2026-11-08, card
+ * t20261108-160047-11f1). A session IS its folder under `.loom/sessions/`, so the panel needs no index and
+ * nothing can empty it by going missing — which is exactly what happened when the daemon's directory under
+ * `~/.loom` became `loombot/`: the index was not at the new path, loombot wrote an empty one over the old, and
+ * a workspace list vanished with nothing able to warn anybody, because a machine-level file is invisible to
+ * every workdir that could have held a copy.
+ *
+ * What a folder cannot say is that its id is DEAD. An id is issued once and never reused (2026-09-25): a
+ * browser tab holds one in its URL, its socket and its localStorage, so an id that came to name a second
+ * session would send a tab that is already open to a different agent. A deleted session's folder is a
+ * tombstone holding its archive, not a row — so the fact is written down, once, and this is the file.
+ *
+ * **IT LIVES INSIDE THE WORKDIR**, beside the folders it describes: a moved or removed workspace takes its
+ * retired ids with it, and no rename or absence under `~/.loom` can reach it. The shape is
+ * `{"retired":["<id>", ...]}` — ids only, sorted. There is no `path` in it and there cannot be: the file is
+ * only ever about its own directory, which is the `path` field's whole reason for existing in the index this
+ * replaces.
+ */
+export const RETIRED_FILE = "retired.json";
+
+/** Where a directory's retired ids live: the one spelling, so no caller can invent a second place. */
+export function retiredPath(dir: string): string {
+  return join(dir, SESSIONS_DIR, RETIRED_FILE);
 }
 
 /**
- * What the index holds: every SESSION loombot knows about, and the RETIRED ids — every id a delete let go of,
- * with the directory it worked in.
+ * THE SESSIONS A DIRECTORY HOLDS, read off the disk — one id per folder under `<dir>/.loom/sessions/` that
+ * holds a conversation.
  *
- * **THE INDEX IS GLOBAL; THE TRANSCRIPTS ARE NOT** (2026-10-01). One loombot serves one machine and has to be
- * able to LIST a session it is not in, so this file lives under HOME (`~/.loom/loombot/sessions.json`) and
- * records each session's DIRECTORY — that is the whole reason the `path` field is here and not in a
- * transcript's location. What a session SAID stays beside the work, at
- * `<path>/.loom/sessions/<id>/conversation.jsonl`, so a project archive keeps its own history, a transcript
- * never travels into an unrelated session, and the `~/.loom/library` and `~/.loom/sessions` pair exists for
- * the cross-project session whose directory is `~`.
+ * **THIS IS THE LIST.** Nothing here consults a file (2026-11-08): a session that exists is a folder, and a
+ * folder is a session. It is also `listSessions`' own rule — a folder with a `conversation.jsonl` in it is a
+ * conversation `loom --resume` can reach — so the panel and the CLI cannot disagree about which sessions
+ * exist, because there is one rule and both read it.
  *
- * **AN ID IS ASSIGNED ONCE AND NEVER REUSED** (loombot review, 2026-09-25). A browser tab holds an id — the
- * page is `/a/<id>`, its socket `/a/<id>/ws`, its drafts and paste chips sit in localStorage under it — so an
- * id that comes to name a different session sends that tab to a different agent. Measured
- * before this: the index held paths only and ids were DERIVED at every read, so register `/x/api` (api) and
- * `/y/api` (api-2), forget api, register `/z/api` — z got the freed `api`; and after a restart y became
- * `api` and z `api-2`, and the tab still open on api-2 reconnected to y. So the id is stored beside its
- * path, and a retired id is remembered so it is never handed to a second SESSION. An id is issued once and
- * never reissued, to that directory or any other: `create` in a directory whose session was deleted makes a
- * NEW session with a new id and its own transcript folder, and a tab still open on the old id finds nothing
- * (a 404) rather than somebody else's agent.
+ * A FOLDER THAT HOLDS NOTHING USABLE IS SKIPPED RATHER THAN DRAWN as a row with a blank name and no history:
+ * an empty directory, a tombstone a delete left behind (its archive is a `deleted-*.jsonl` and its
+ * conversation is gone), a folder left under a name from before the daemon was renamed, a file somebody
+ * dropped in here. A folder whose
+ * conversation is old-format or torn is NOT skipped — `listSessions` lists it with `turns: 0` and
+ * `summary()` says what is wrong with it, because hiding a file a person can see on disk is worse than
+ * showing it as empty.
+ *
+ * A MISSING `.loom/sessions` IS NO SESSIONS: a directory that has never run one, which is the one absence
+ * that is not a mistake. Every other failure THROWS instead — an unreadable folder answering "there are
+ * none" is how a panel comes up quietly empty, which is the defect this design exists to delete.
  */
-export interface Index {
-  sessions: Array<{ id?: string; path: string }>;
-  retired: IndexEntry[];
+export function sessionFolders(dir: string): string[] {
+  const sessions = join(dir, SESSIONS_DIR);
+  let entries: Deno.DirEntry[];
+  try {
+    entries = [...Deno.readDirSync(sessions)];
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) return [];
+    throw new Error(
+      `cannot list the sessions in ${sessions}: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
+  const out: string[] = [];
+  for (const e of entries) {
+    // FOLDERS ONLY, and a folder only when it holds the conversation: a file directly in here (this
+    // registry's own `retired.json`, a stray `.jsonl`) is not a session, and neither is a folder that holds
+    // nothing a session is made of.
+    if (!e.isDirectory) continue;
+    if (!there(join(sessions, e.name, CONVO_DIR_MARKER))) continue;
+    out.push(e.name);
+  }
+  return out.sort();
+}
+
+/** Is there anything at this path? A missing one is `false`, which is what every caller here wants. */
+function there(path: string): boolean {
+  try {
+    Deno.statSync(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
- * THE INDEX IS READ AS ONE SHAPE, AND A FILE IN ANY OTHER IS REFUSED BY NAME.
+ * A DIRECTORY'S RETIRED IDS, read as one shape and refused by name in any other — the discipline the session
+ * index had before it was deleted, now applied to the one file a workdir keeps.
  *
- * The shape is `{ "sessions": [{ "id", "path" }], "retired": [{ "id", "path" }] }`, and `writeIndexFile`
- * writes it after every create and every delete. What this function used to do with anything else was
- * TOLERATE it: a bare array of paths, a file whose rows were spelled `workspaces`, and a file that was not
- * JSON at all each came back as "these sessions, maybe" - and an unreadable one as NO sessions, so a stale
- * index on disk was a panel that came up quietly empty. Measured on this machine 2026-11-04: nothing writes
- * either old spelling any more, which made the tolerance one class of code that could only rot.
+ * A MISSING FILE IS THE EMPTY SET: a directory that has never deleted a session has nothing to retire, and
+ * that absence is not a mistake. A file in another shape THROWS, naming the path, the shape expected and what
+ * the file actually holds, so loombot refuses to start rather than reissue an id it was told is dead.
  *
- * A MISSING FILE IS STILL AN EMPTY INDEX: that is a machine which has never started a session, and it is
- * the one absence that is not a mistake. Anything else throws, with the path, the shape expected and what
- * the file actually holds, so `Registry` refuses to start rather than serve a list it invented.
+ * **A ROW THAT NAMES A PATH IS REFUSED WHEN THE PATH IS NOT THIS DIRECTORY**, and that is the answer to what
+ * happens to a `path` that is not the daemon's workdir. Nothing can write one any more — this file is per
+ * workdir, and `create` refuses a directory that is not it — so one can only be a hand edit or a file from
+ * between the two designs. Refusing by name is right where dropping it would be wrong in both directions:
+ * adopted, it retires an id this directory never issued; ignored, it lets a dead id be handed out again. The
+ * refusal names the file, the id, the path, and the directory.
  */
-export function readIndexFile(file: string): Index {
-  const want = `expected {"sessions":[{"id","path"}],"retired":[{"id","path"}]}`;
+export function readRetiredFile(file: string, workdir: string): string[] {
+  const want = `expected {"retired":["<id>", ...]}`;
   let text: string;
   try {
     text = Deno.readTextFileSync(file);
   } catch (e) {
-    if (e instanceof Deno.errors.NotFound) return { sessions: [], retired: [] };
-    throw new Error(`${file} is not the session index this loombot reads (${want}): ${e}`);
+    if (e instanceof Deno.errors.NotFound) return [];
+    throw new Error(`${file} is not the retired-id file this loombot reads (${want}): ${e}`);
   }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch (e) {
     throw new Error(
-      `${file} is not the session index this loombot reads (${want}): not JSON - ${e}`,
+      `${file} is not the retired-id file this loombot reads (${want}): not JSON - ${e}`,
     );
   }
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+  const rows = (raw as { retired?: unknown } | null)?.retired;
+  if (!Array.isArray(rows)) {
     throw new Error(
-      `${file} is not the session index this loombot reads (${want}): it holds ${
-        describeIndex(raw)
-      }`,
+      `${file} is not the retired-id file this loombot reads (${want}): it holds ` +
+        `${describeShape(raw)} and no "retired" array`,
     );
   }
-  const o = raw as { sessions?: unknown; retired?: unknown };
-  if (!Array.isArray(o.sessions)) {
-    throw new Error(
-      `${file} is not the session index this loombot reads (${want}): it holds ` +
-        `${describeIndex(raw)} and no "sessions" array`,
-    );
+  const ids: string[] = [];
+  for (const row of rows) {
+    // A bare id is the spelling this writes; `{id}` is tolerated because it is what a person copying a row
+    // out of the old index would write, and it says exactly as much. A row with no id retires nothing.
+    const id = typeof row === "string" ? row : (row as { id?: unknown } | null)?.id;
+    if (typeof id !== "string" || !id) continue;
+    const path = (row as { path?: unknown } | null)?.path;
+    if (typeof path === "string" && path !== workdir) {
+      throw new Error(
+        `${file} retires ${id} for ${path}, which is not the directory this loombot works in ` +
+          `(${workdir}): this file belongs to one workdir, and an id retired somewhere else is one ` +
+          `this directory never issued`,
+      );
+    }
+    ids.push(id);
   }
-  const rows = (v: unknown) =>
-    (Array.isArray(v) ? v : []).filter((e): e is { id?: unknown; path: string } =>
-      Boolean(e) && typeof e === "object" && typeof (e as { path?: unknown }).path === "string"
-    );
-  return {
-    sessions: rows(o.sessions).map((e) =>
-      typeof e.id === "string" && e.id ? { id: e.id, path: e.path } : { path: e.path }
-    ),
-    retired: rows(o.retired).filter((e): e is IndexEntry =>
-      typeof e.id === "string" && e.id !== ""
-    ),
-  };
+  return ids;
 }
 
-/** What a file holds, in a few words, for the refusal above: "a bare array", "an object with [...]". */
-function describeIndex(raw: unknown): string {
+/**
+ * Written whole after every delete: the ids, sorted, and NOTHING about where a session worked.
+ *
+ * NOTHING THROWS. An unwritable file costs the memory of a dead id, which shows up as a page reopening on a
+ * session that is not the one it named — visible, and undone by deleting that one too. Refusing the delete
+ * over it would be worse: the archive is what matters, and it is written either way.
+ *
+ * SORTED so a diff of this file is a diff of the set. It also means a write that changed nothing produces the
+ * same bytes, which is the property a file rewritten after every delete needs.
+ */
+export function writeRetiredFile(file: string, ids: Iterable<string>): void {
+  try {
+    Deno.mkdirSync(dirname(file), { recursive: true });
+    Deno.writeTextFileSync(file, JSON.stringify({ retired: [...ids].sort() }, null, 2) + "\n");
+  } catch { /* see above: the cost is a remembered id, never the conversation */ }
+}
+
+/** What a file holds, in a few words, for the refusals above: "a bare array", "an object with [...]". */
+function describeShape(raw: unknown): string {
   if (Array.isArray(raw)) return "a bare array";
   if (raw === null) return "null";
   if (typeof raw !== "object") return "a " + typeof raw;
   return "an object with " + JSON.stringify(Object.keys(raw as Record<string, unknown>));
-}
-
-/** The registered paths — for readers that want the list and not the ids. */
-export function readIndex(file: string): string[] {
-  return readIndexFile(file).sessions.map((s) => s.path);
-}
-
-/** Written whole, after every create and delete, and once at startup for an index that had no ids. */
-function writeIndexFile(
-  file: string,
-  index: { sessions: IndexEntry[]; retired: IndexEntry[] },
-): void {
-  try {
-    Deno.mkdirSync(join(file, ".."), { recursive: true });
-    Deno.writeTextFileSync(file, JSON.stringify(index, null, 2) + "\n");
-  } catch {
-    // An unwritable index means the panel forgets across restarts, which is visible and recoverable.
-    // Refusing to create a session over it would not be.
-  }
 }
 
 /**
@@ -253,14 +294,19 @@ function writeIndexFile(
  */
 interface Session {
   /**
-   * Stable, URL-safe, assigned once and stored in the index. Derived from the DIRECTORY's name, never typed.
+   * Stable, URL-safe, assigned once and never copied from anywhere. IT IS THE SESSION'S FOLDER'S NAME.
    *
-   * IT IS ALSO THE SESSION'S TRANSCRIPT FOLDER — `<path>/.loom/sessions/<id>/` — so one name answers what
+   * That is the whole identity, and it is why the folder list can be the session list: one name answers what
    * the URL needs and where the disk puts it, and `conversationFile` is a function of the session. Chosen
-   * globally unique because an id addresses one row of a machine-wide index.
+   * unique against the live set, the retired set AND the folders (`adopt`), because an id a browser tab
+   * holds must never come to name a second session.
    */
   id: string;
-  /** Absolute directory. The agent's workdir, and what this session's transcript folder sits under. */
+  /**
+   * Absolute directory: THIS REGISTRY'S WORKDIR, or the one a caller named — never a field of anything
+   * stored. A session lives only as a folder under it, so the directory is a fact about the loombot rather
+   * than about the row (it was a field of every row of the machine-wide index until 2026-11-08).
+   */
   path: string;
   /** Open only while someone is talking to it. `undefined` means "on the panel, not loaded". */
   agent?: Agent;
@@ -345,7 +391,8 @@ export interface SessionSummary {
   /**
    * The same directory, absolute: what a person would type to get there, and what the delete confirmation
    * names as the place the archive is written. Every row of one loombot carries the same value, which is why
-   * it is NOT on screen any more.
+   * it is NOT on screen any more — and, since 2026-11-08, it is not STORED anywhere either: it is computed
+   * from the session's folder, so there is no second copy of it to disagree with the workdir.
    */
   path: string;
   /**
@@ -469,38 +516,7 @@ function lastWriteOnDisk(file: string): number {
     return 0;
   }
 }
-/**
- * THE ONE-TIME TRANSCRIPT MIGRATION, on the way in: a session registered before sessions existed kept its
- * conversation at `<dir>/.loom/sessions/loombot/`, because that folder was named for the HARNESS and every
- * directory shared the one name. A session's folder is named after the SESSION now, so the old folder is
- * moved to the new name the first time this loombot adopts that row.
- *
- * A RENAME, not a copy: both names are inside one parent, so it is atomic and the bytes are the same bytes.
- * It is SKIPPED when the session's own folder already exists — a CLI conversation that happens to be named
- * after this session — because moving one conversation over another is the only way this could lose
- * anything. Nothing is reported: the conversation ends up at the name the session is already addressed by,
- * so both the panel and `loom --session <id>` go on reaching it.
- */
-function migrateTranscript(dir: string, id: string): void {
-  // The directory a session works in has no legacy case to handle when its own name IS the old one.
-  if (id === LEGACY_SESSION) return;
-  const from = join(dir, SESSIONS_DIR, LEGACY_SESSION);
-  const to = join(dir, SESSIONS_DIR, id);
-  const there = (p: string) => {
-    try {
-      Deno.statSync(p);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  if (there(to) || !there(join(from, CONVO_DIR_MARKER))) return;
-  try {
-    Deno.renameSync(from, to);
-  } catch {
-    /* read-only, or gone: the session reads whatever is at its own folder, and the old one stays */
-  }
-}
+
 /**
  * THE SESSION REGISTRY: id -> Session, each holding at most one Agent, opened on demand and closed only
  * when something explicitly stops it.
@@ -549,10 +565,11 @@ export class Registry {
   /** Closes of sessions `delete` has already taken out of `sessions`, which `closeAll` cannot iterate. */
   private readonly detached = new Set<Promise<unknown>>();
   /**
-   * RETIRED IDS: id -> the directory it was issued to, for every session a delete took off the panel. Kept
-   * (and written to the index) so no id is ever issued to a second session — see `Index`.
+   * RETIRED IDS: every id a delete let go of, for THIS directory. Never written here — the file is
+   * `retiredPath`, and it is the one thing a session folder cannot say (`RETIRED_FILE`). A `Set` rather than
+   * the map of id -> path it used to be, because the path was always this one directory's.
    */
-  private readonly retired = new Map<string, string>();
+  private readonly retired = new Set<string>();
   /** The last stamp `tick()` handed out. */
   private clock = 0;
   /**
@@ -594,21 +611,15 @@ export class Registry {
   /** The ONE reading of the `home` option (`null`: there is none). */
   readonly home: string | null;
 
+  /**
+   * THE ONE DIRECTORY THIS LOOMBOT WORKS IN (`undefined`: a registry with no disk, which only a test makes),
+   * resolved once in the constructor. `<workdir>/.loom/sessions/` IS the session list, and
+   * `<workdir>/.loom/sessions/retired.json` is the one fact the folders cannot carry.
+   */
+  readonly workdir: string | undefined;
+
   constructor(
     private opts: {
-      /**
-       * Where the INDEX lives — every session this machine knows about, and nothing else.
-       *
-       * `~/.loom/loombot/sessions.json` in production, and injected so a test can point it at a temp dir: a
-       * suite that wrote the real one would put a machine's actual sessions into a person's panel.
-       *
-       * **THE INDEX IS GLOBAL; THE TRANSCRIPTS ARE NOT.** One loombot serves one machine and has to be able
-       * to LIST a session it is not in, so this file sits under HOME and every row records the session's
-       * DIRECTORY. The conversation itself stays at `<path>/.loom/sessions/<id>/conversation.jsonl` — beside
-       * the work it is about, where the `loom` CLI in that directory can resume it — so losing THIS file
-       * costs the LIST rather than any history.
-       */
-      indexFile: string;
       /**
        * THE ONE DIRECTORY EVERY SESSION WORKS IN: loombot's own, from where it was started.
        *
@@ -655,24 +666,32 @@ export class Registry {
     },
   ) {
     this.home = homeOf(opts.home) ?? null;
-    const index = readIndexFile(opts.indexFile);
-    // Retired FIRST, so an id derived below for a row that has none cannot land on one a delete let go of.
-    for (const r of index.retired) this.retired.set(r.id, r.path);
-    // Each row is ONE SESSION with the directory it works in, and adopting it migrates that directory's
-    // transcript from the old spelling if it still has one (see `migrateTranscript`).
-    for (const w of index.sessions) this.adopt(w.path, w.id);
-    // ONCE, for a row somebody hand-wrote without an id: it is given one HERE rather than at the next create
-    // or delete, since until then every restart would derive it again and a tab left open on the old id
-    // would reconnect to a different session. A row that already has an id is data, and is never re-minted.
-    if (index.sessions.some((w) => !w.id)) this.persist();
+    // THE ONE DIRECTORY THIS LOOMBOT WORKS IN, resolved once (a leading `~` is HOME, as `sessionDir` means
+    // it): `<workdir>/.loom/sessions/` is the whole list of sessions, so without a directory there is
+    // nothing on the disk to read and nothing to keep.
+    this.workdir = opts.workdir?.trim() ? sessionDir(opts.workdir, opts.home) : undefined;
+    if (this.workdir === undefined) return;
+    const file = retiredPath(this.workdir);
+    // THE RETIRED IDS FIRST, so nothing adopted below can be handed an id a delete let go of. A file in
+    // another shape THROWS here, and `serve.ts` therefore exits without binding: a tolerant read is how a
+    // stale file became a panel that came up quietly empty.
+    for (const id of readRetiredFile(file, this.workdir)) this.retired.add(id);
+    // **THE LIST, FROM THE DISK**: the folders that hold a conversation, minus the ones the retired file
+    // names. A retired id with a folder behind it is a delete that was interrupted between the two writes
+    // (see `delete`), and the dead id outranks the folder.
+    for (const id of sessionFolders(this.workdir)) {
+      if (this.retired.has(id)) continue;
+      this.adopt(this.workdir, id);
+    }
   }
 
-  /** The index, written from the registry as it stands: every session with its id, and every retired id. */
-  private persist(): void {
-    writeIndexFile(this.opts.indexFile, {
-      sessions: [...this.sessions.values()].map(({ id, path }) => ({ id, path })),
-      retired: [...this.retired].map(([id, path]) => ({ id, path })),
-    });
+  /**
+   * THE RETIRED IDS, WRITTEN. There is no session list to persist any more — the folders are the list — so a
+   * delete is the one thing that writes, and it writes the one fact the folders cannot say.
+   */
+  private persistRetired(): void {
+    if (this.workdir === undefined) return; // no directory, so no place on disk to remember a dead id
+    writeRetiredFile(retiredPath(this.workdir), this.retired);
   }
 
   /**
@@ -689,12 +708,10 @@ export class Registry {
    * Refuses what cannot be a session's directory rather than making a row that fails on click.
    */
   create(dir?: string): { ok: true; sess: Session } | { ok: false; reason: string } {
-    // THE LOOMBOT WORKDIR, unless a caller named one — and the only caller that ever names one is a test.
-    // loombot's routes pass NOTHING: there is no path on the wire any more, because a session does not choose
-    // a directory. The argument survives for the lower layer's own sake (the index can hold rows from
-    // elsewhere, and `registry_test.ts` exercises listing and delete across folders), which is why it is
-    // OPTIONAL rather than deleted.
-    const asked = dir ?? this.opts.workdir ?? "";
+    // THE LOOMBOT WORKDIR, unless a caller named one — and loombot's routes pass NOTHING: there is no path on
+    // the wire any more, because a session does not choose a directory. The argument survives for the lower
+    // layer's own sake and for a test.
+    const asked = dir ?? this.workdir ?? "";
     // EMPTY IS NOT "HERE". `resolve("")` is loombot's own cwd, which is not a directory anybody chose — and
     // when a caller passes one of its own it need not even be inside the scope.
     if (!asked.trim()) {
@@ -708,12 +725,42 @@ export class Registry {
       return { ok: false, reason: `no such directory: ${path}` };
     }
     if (!stat.isDirectory) return { ok: false, reason: `not a directory: ${path}` };
+    // **A DIRECTORY THIS DAEMON DOES NOT WORK IN IS REFUSED BY NAME** (2026-11-08). Such a row used to be
+    // possible: a machine-wide index could hold any directory, and its `path` was how the list reached it.
+    // A session is now a folder under ONE directory's `.loom/sessions/`, so a session made anywhere else
+    // would be one nothing lists — created and immediately invisible, which is the failure this design
+    // deletes rather than reproduces. NOTHING can create one any more: this is the only door.
+    if (this.workdir !== undefined && path !== this.workdir) {
+      return {
+        ok: false,
+        reason:
+          `${path} is not this loombot's workdir (${this.workdir}): a session exists as a folder ` +
+          `under <workdir>/.loom/sessions, so one made elsewhere would be a session nothing lists`,
+      };
+    }
     const sess = this.adopt(path);
+    // **THE FOLDER IS THE SESSION, SO MAKING A SESSION MAKES ITS FOLDER** — with an EMPTY conversation in it,
+    // which is what `sessionFolders` asks for and what a delete takes away. Without this the row would live
+    // in this process only and a restart would lose a session created seconds earlier: the exact illusion
+    // "the list is the disk" exists to end.
+    try {
+      Deno.mkdirSync(join(path, SESSIONS_DIR, sess.id), { recursive: true });
+      const file = this.conversationFile(sess);
+      // NEVER OVER AN EXISTING FILE: `adopt` refused an id any folder already holds, so this cannot be
+      // another session's conversation, and truncating one would be the worst thing this function could do.
+      if (!there(file)) Deno.writeTextFileSync(file, "");
+    } catch (e) {
+      this.sessions.delete(sess.id);
+      return {
+        ok: false,
+        reason: `cannot make the session's folder under ${join(path, SESSIONS_DIR)}: ` +
+          (e instanceof Error ? e.message : String(e)),
+      };
+    }
     // THE ROW YOU JUST MADE IS THE MOST RECENT ONE, so it takes a stamp: `adopt` seeds `stoppedAt` from the
     // disk, and a session with nothing written in it yet would otherwise sort at the bottom of the closed
     // group until its own page opened it.
     sess.stoppedAt = this.tick();
-    this.persist();
     return { ok: true, sess };
   }
 
@@ -793,10 +840,14 @@ export class Registry {
     // `closeAll` iterates `sessions`, so its processes outlived loombot. Out of the map, nothing can start it
     // again, and `closeSess` waits out a start that was already in flight (`starting`).
     this.sessions.delete(id);
-    // RETIRED, not freed: the id stays this session's, so a tab still open on it finds nothing (a 404)
-    // rather than somebody else's agent, and the next session in that directory is issued a fresh one.
-    this.retired.set(id, sess.path);
-    this.persist();
+    // **THE ID IS RETIRED BEFORE THE ROW CAN VANISH, AND THAT ORDER IS THE SAFETY** (2026-11-08). One delete
+    // writes two things — this file, and the folder's conversation becoming an archive — and no filesystem
+    // makes that one atomic step. Written this way round, a crash in between leaves an id that is retired
+    // while its folder is still a session, which the next start skips (the retired file outranks a folder);
+    // the other order would leave a deleted session's id reusable, which is a tab reconnecting to somebody
+    // else's agent. An id retired too early costs nothing.
+    this.retired.add(id);
+    this.persistRetired();
     const closing = this.closeSess(sess);
     this.detached.add(closing);
     let archived: string | undefined;
@@ -835,37 +886,38 @@ export class Registry {
   }
 
   /**
-   * In the map, with its id: the one the index STORED for it, else the one this directory had before a
-   * delete let it go, else a new one — `api`, then `api-2` — that no row and no retired id holds. A stored
-   * id that another row already holds (a hand-edited index) is not honoured: two rows under one id is the
-   * thing this exists to prevent.
+   * A SESSION FOR A FOLDER THAT IS ON THE DISK: `stored` is the name the folder already has, or a fresh
+   * stamp when this is a session being created.
    *
-   * **IT NO LONGER LOOKS FOR A ROW THAT HAS THE DIRECTORY**, and that is what lets two sessions work in one
-   * directory. What it still refuses is an id in use or retired, because an id IS a transcript folder's name
-   * (`conversationFile`): a session handed a neighbour's id would read a neighbour's conversation.
+   * **AN ID IS NEVER HANDED OUT TWICE** (2026-09-25): it is a browser tab's address, so an id that came to
+   * name a second session would send a tab that is already open to a different agent. The check is against
+   * the live set, the retired set, AND THE FOLDERS — the last one arrives with the disk list and is the
+   * ground truth: a folder nobody lists (an empty one, or a tombstone whose id was not retired) still holds
+   * the name, and two sessions must never come to one folder.
+   *
+   * `stored` is honoured unless another row already holds it, and is never re-minted — it IS the folder, so
+   * an adopted row under a new id would read a conversation at a path that does not exist.
+   *
+   * **A ROW IS CLOSED WHEN ADOPTED**, because nothing is running in a process that has just started, so its
+   * place is in the closed group; without a seed every row would come back at zero and the group would be in
+   * folder order, which is nobody's idea of recent. The last write to its OWN conversation is when its agent
+   * last worked, which is as close to "when it stopped" as the disk knows. Read HERE, at adopt, and never
+   * again: `list()` used to fold the disk time in on every call, which put a running agent's own saves in
+   * charge of the order.
    */
   private adopt(path: string, stored?: string): Session {
     let id = stored && !this.sessions.has(stored) ? stored : undefined;
-    // NO LOOKUP IN `retired` FOR THIS DIRECTORY, deliberately (2026-10-01): an id RETIRED by a delete must
-    // never come back, because a tab left open on it would reconnect to a session somebody else just made.
-    // A second session in a directory is a second session, with an id of its own.
     if (!id) {
-      // THE STAMP, the same shape a run folder carries. The check-and-bump loop is UNCHANGED and is the whole
-      // reason a collision is harmless: it looks at the live set AND the retired one, so an id a delete let
-      // go of is never handed to a second session and two sessions made in one second are two ids.
+      // THE STAMP, the same shape a run folder and a CLI session id carry. The bump loop is what makes a
+      // collision harmless: two sessions made in one second are two ids, and neither takes a retired one.
       const base = stamp();
       id = base;
-      for (let n = 2; this.sessions.has(id) || this.retired.has(id); n++) id = base + "-" + n;
+      for (
+        let n = 2;
+        this.sessions.has(id) || this.retired.has(id) || there(join(path, SESSIONS_DIR, id));
+        n++
+      ) id = base + "-" + n;
     }
-    this.retired.delete(id);
-    // THE ONE-TIME TRANSCRIPT MIGRATION, before anything reads or writes this session's conversation.
-    migrateTranscript(path, id);
-    // SEEDED FROM DISK, ONCE. A session adopted here is CLOSED — nothing is running in a process that has
-    // just started — so its place is in the closed group, and without a seed every row would come back at
-    // zero and the group would be in index order, which is nobody's idea of recent. The last write to its
-    // OWN conversation is when its agent last worked, which is as close to "when it stopped" as the disk
-    // knows. Read HERE, at adopt, and never again: `list()` used to fold the disk time in on every call,
-    // which put a running agent's own saves in charge of the order.
     const sess: Session = {
       id,
       path,
@@ -1104,7 +1156,7 @@ export class Registry {
       .map((sess) => ({ sess, k: key(sess) }))
       .sort((x, y) => (y.k[0] - x.k[0]) || (y.k[1] - x.k[1]))
       .map(({ sess }) => this.stamp(this.summary(sess)));
-    // ONCE PER ROW IT JUST RETURNED: an id the index no longer holds keeps no form, so a machine that has
+    // ONCE PER ROW IT JUST RETURNED: an id the panel no longer holds keeps no form, so a machine that has
     // deleted a thousand sessions does not carry a thousand dead entries.
     const live = new Set(rows.map((r) => r.id));
     for (const id of [...this.rowRevs.keys()]) if (!live.has(id)) this.rowRevs.delete(id);
@@ -1146,12 +1198,12 @@ export class Registry {
     // letting it read the file, which lags a turn behind; a closed session is answered from the
     // listing, which read the file once already and derived the same name from it.
     // **A ROW CREATED AND NOT YET SPOKEN IN STILL HAS ITS NAME** (2026-10-22, card
-    // t20261022-043219-09eb). Creation and the first message are two events now (see
-    // `routes.ts` POST /apis/sessions), so for as long as a picture takes to upload the row has a name
-    // file and no conversation — and `listSessions` skips a folder with no conversation, so `info` is
-    // undefined and the title would read "(unnamed)" until the message landed. The name file is one small
-    // read, taken ONLY for a row that has no conversation (the branch above uses `info.name` otherwise).
-    const stored = info === undefined ? readName(this.conversationFile(sess)) : undefined;
+    // t20261022-043219-09eb). Creation and the first message are two events (see `routes.ts` POST
+    // /apis/sessions), so for as long as a picture takes to upload the row has a name file and an EMPTY
+    // conversation — and a conversation with no message in it derives no name, so the title would read
+    // "(unnamed)" until the message landed. The name file is one small read, taken ONLY when the listing
+    // gave no name; `info.name` is used otherwise, off the conversation that was already read.
+    const stored = info?.name ? undefined : readName(this.conversationFile(sess));
     const name =
       (live
         ? sessionName(this.conversationFile(sess), live)?.name

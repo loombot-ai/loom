@@ -52,8 +52,7 @@ async function loombotFixture(): Promise<Loombot> {
   );
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "sessions.json"),
-    workdir: home,
+    workdir: join(home, "a-workspace"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: join(root, "not-a-workspace"),

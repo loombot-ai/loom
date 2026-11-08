@@ -44,8 +44,7 @@ async function withServer(
   await Deno.writeTextFile(script, JSON.stringify([{ final: "idle" }]));
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
-    workdir: home,
+    workdir: join(root, "repo"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",

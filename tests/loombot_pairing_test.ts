@@ -44,7 +44,6 @@ async function withServer(fn: (base: string, codes: PairCode) => Promise<void>):
   const codes = new PairCode({});
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
@@ -349,7 +348,6 @@ Deno.test("pairing: the NAME check is WIRED — an undeclared Host is refused, -
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
@@ -454,7 +452,6 @@ Deno.test("pairing: the NAME check reaches the APP socket — an undeclared Host
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:" + script,

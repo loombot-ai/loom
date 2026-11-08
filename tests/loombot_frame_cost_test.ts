@@ -54,7 +54,6 @@ async function withLoombot(
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     workdir: home,
     sessionOptions: () => ({
       workdir: "",
@@ -70,12 +69,12 @@ async function withLoombot(
     counted++;
     return projecting(id);
   };
-  const make = async (name: string) => {
-    const path = join(home, name);
-    Deno.mkdirSync(path, { recursive: true });
-    const made = reg.create(path);
+  // ONE WORKDIR, so `name` is only what this file calls the session: its folder is under `home` like
+  // every other session's, because a session IS a folder under the daemon's directory (2026-11-08).
+  const make = async (_name: string) => {
+    const made = reg.create();
     if (!made.ok) throw new Error(made.reason);
-    const folder = join(path, ".loom", "sessions", made.sess.id);
+    const folder = join(home, ".loom", "sessions", made.sess.id);
     await Deno.mkdir(folder, { recursive: true });
     appendSession(join(folder, "conversation.jsonl"), conversation());
     await reg.open(made.sess.id);

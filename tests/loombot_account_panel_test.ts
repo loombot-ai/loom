@@ -221,7 +221,6 @@ async function withPanel(
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "sessions.json"),
     workdir: home,
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,

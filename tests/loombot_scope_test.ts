@@ -14,7 +14,7 @@ import { join } from "@std/path";
 import { existsSync } from "@std/fs";
 import { cookieName } from "../loombot/auth.ts";
 import { serveRegistry } from "../loombot/serve.ts";
-import { readIndex, Registry } from "../loombot/registry.ts";
+import { Registry, sessionFolders } from "../loombot/registry.ts";
 import { AUTH, DEVICE_ID, enrollDeviceAt, signIn } from "./authed.ts";
 import { SessionTable } from "../loombot/sessions.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
@@ -197,19 +197,15 @@ Deno.test("scope: loombot serves the folder it was STARTED IN, and every session
     assertEquals(row.title, "say something", "and the first request is its name");
     assertEquals(made.json.id, row.id);
 
-    // **THE CONFIG MOVED, AND THIS IS THE OPPOSITE ASSERTION** (2026-10-01). The list loombot keeps for
-    // itself used to be inside the SCOPE; it is one GLOBAL file under HOME now, because listing your sessions
-    // is a fact about the person rather than about one folder — a loombot must be able to list a session it is
-    // not in. The second half is the control: the scope's own file is NOT written, and either half alone
-    // would pass if loombot wrote both.
-    assertEquals(
-      readIndex(join(f.home, ".loom", "loombot", "sessions.json")).length,
-      1,
-      "the session list lives under HOME, one row per session",
-    );
+    // **THE LIST IS THE SCOPE'S OWN FOLDERS, WHICH IS THE OPPOSITE OF WHAT WAS HERE** (2026-11-08). It used
+    // to be one machine-level file under HOME — `~/.loom/loombot/sessions.json` — on the argument that a
+    // loombot has to be able to list a session it is not in. That argument went with the route that could
+    // carry a path, and the rename of the daemon's directory under `~/.loom` showed what it cost: the file
+    // loombot wrote an empty one, and the list vanished. Now a session IS a folder under the scope.
+    assertEquals(sessionFolders(real).length, 1, "the session list is the scope's own folders");
     assert(
-      !existsSync(join(real, ".loom", "loombot", "sessions.json")),
-      "and nothing is written in the scope, which is where it used to go",
+      !existsSync(join(f.home, ".loom", "loombot", "sessions.json")),
+      "and nothing about a session is written under HOME any more",
     );
   } finally {
     await stop(child);
@@ -381,7 +377,7 @@ Deno.test("scope: GET /apis/instance answers loopback only, because it is how th
   // `scope` IS the work directory: it is the directory loombot was started in.
   const dir = await scratchDir("loombot_instance_");
   const reg = new Registry({
-    indexFile: join(dir, "index.json"),
+    workdir: dir,
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
@@ -429,7 +425,7 @@ Deno.test("scope: two instances have DIFFERENT cookie names, so neither ends the
   assertNotEquals(cookieName(a), cookieName(b), "and different for two");
   const mk = (scope: string) => {
     const reg = new Registry({
-      indexFile: join(scope, "index.json"),
+      workdir: scope,
       sessionOptions: () => ({
         maxContext: DEFAULT_MAX_CONTEXT,
         workdir: "",
@@ -565,18 +561,19 @@ Deno.test("scope: the INSTALLED loombot scopes itself to the CALLER cwd, not the
       "the workdir is the directory the COMMAND was run in",
     );
     assert(
-      !existsSync(join(repo, ".loom", "loombot", "sessions.json")),
+      !existsSync(join(repo, ".loom", "loombot")),
       "and nothing was written into the repository the binary was installed from",
     );
     const opened = await post(port, "/apis/sessions", { text: "hello" }, cookie);
     assertEquals(opened.status, 200, JSON.stringify(opened.json));
-    // The WORKDIR decides where a session works; the list is kept under the child's HOME, which is where a
-    // global session list belongs — not in the repository the binary came from, which is the bug this whole
-    // test is about.
+    // **THE LIST IS THE WORKDIR'S OWN FOLDERS** (2026-11-08): the session that was just created is
+    // `<real>/.loom/sessions/<id>/`, and that is where the panel reads it from — nothing about it is kept
+    // under HOME, and nothing about it is kept in the repository the binary came from, which is the bug this
+    // whole test is about.
     assertEquals(
-      readIndex(join(f.home, ".loom", "loombot", "sessions.json")),
-      [real],
-      "one row, naming the workdir, in a list under HOME",
+      sessionFolders(real),
+      [String(opened.json.id)],
+      "one session, a folder under the workdir the command was run in",
     );
   } finally {
     await stop(child);

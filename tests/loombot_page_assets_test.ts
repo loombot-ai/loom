@@ -299,7 +299,6 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "sessions.json"),
     workdir: home,
     sessionOptions: () => ({
       maxContext: 100000,

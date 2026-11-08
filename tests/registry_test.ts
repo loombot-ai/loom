@@ -1,25 +1,30 @@
-// loombot registry: ONE AGENT PER WORKSPACE, where a workspace is a DIRECTORY.
+// loombot registry: THE SESSIONS OF ONE WORKDIR, and the one file a workdir keeps that the folders cannot say.
 //
-// `Registry` takes {indexFile, sessionOptions}: a workspace IS a directory, so renaming one means MOVING it
-// (a shell job) and deleting one ARCHIVES a conversation rather than destroying it. There are no typed ids.
+// `Registry` takes {workdir, sessionOptions}: a session IS a folder under `<workdir>/.loom/sessions/`, so the
+// list a person sees is the DISK, and nothing can empty it by going missing. The one fact written down is the
+// RETIRED ids — an id is issued once and never reused, because a browser tab holds one — in
+// `<workdir>/.loom/sessions/retired.json`, so a moved or removed workspace takes them with it.
 //
-// The properties under test are the ones the redesign turns on: the id comes from the path, the agent WORKDIR
-// is the workspace (that is the capability grant), and the conversation is always
-// <dir>/.loom/sessions/loombot/conversation.jsonl — the same file `loom --session loombot` in that directory
+// It used to be a machine-wide index under HOME (`~/.loom/loombot/sessions.json`), and the rename of
+// the daemon's directory under `~/.loom` to `loombot/` proved what that costs: the file was not at the new path,
+// wrote an empty one, and the workspace list vanished.
+//
+// The properties under test are still the ones the redesign turns on: an id is a stamp and is never reissued,
+// the agent WORKDIR is the session's directory (that is the capability grant), and the conversation is always
+// `<dir>/.loom/sessions/<id>/conversation.jsonl` — the same file `loom --session <id>` in that directory
 // opens. Browser-level behaviour is the Playwright script in `~/.loom/library/web-ui-testing`; the HTTP routes
 // are `loombot_routes_test.ts`.
 //
 // TWO SAFETY RULES THIS FILE FOLLOWS, and they are not ceremony. HOME is a temp directory for the whole file,
-// and every Registry is handed an explicit indexFile under a temp dir. Production reads
-// ~/.loom/loombot/workspaces.json, so a suite that let that default through would register this machine repos
-// into a person panel — and a test run against the real HOME has cost a live process tree here before.
-import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+// and every workdir is a temp directory too: a suite that let either default through would list or write this
+// machine's real sessions — and a test run against the real HOME has cost a live process tree here before.
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
 import { existsSync } from "@std/fs";
-import { readIndex, Registry } from "../loombot/registry.ts";
+import { readRetiredFile, Registry, retiredPath, sessionFolders } from "../loombot/registry.ts";
 import { Session } from "../loom/session.ts";
-import { appendSession, listSessions, sessionPath } from "../loom/sessions.ts";
+import { appendSession, listSessions, sessionPath, stamp } from "../loom/sessions.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { FRONT_END_LINE } from "../loom/worker/system_prompt.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
@@ -33,23 +38,28 @@ const HIST = [
 ];
 
 interface Fixture {
+  /** A Registry whose WORKDIR is `root` itself: the one a test that does not care about the directory uses. */
   reg: Registry;
-  /** Temp root for workspaces. NOT under HOME, so a label here is absolute unless a test asks otherwise. */
+  /** Temp root: where this file's sessions live. NOT under HOME, so a label here is absolute. */
   root: string;
   home: string;
-  indexFile: string;
   /**
-   * The workdir the CALLER of `sessionOptions` spells — a real, writable directory that is no workspace.
+   * The workdir the CALLER of `sessionOptions` spells — a real, writable directory that is no workdir.
    *
-   * `serve.ts` passes `workdir: ""` and no `sessionFile` deliberately, because the registry overrides both
-   * from the workspace. Spelling a live decoy instead of "" makes the override observable as a fact about
-   * the filesystem: if it ever failed, a conversation would appear HERE.
+   * `serve.ts` passes no `sessionFile` deliberately, because the registry overrides it from the session.
+   * Spelling a live decoy instead of "" makes the override observable as a fact about the filesystem: if it
+   * ever failed, a conversation would appear HERE.
    */
   decoy: string;
-  /** A directory to open as a workspace, made under `root`. */
+  /** A directory to make under `root`. It is a WORKDIR: one loombot serves one directory. */
   mkws: (rel: string) => Promise<string>;
-  /** A second Registry over the same index — the "restart loombot" case. */
-  fresh: (indexFile?: string) => Registry;
+  /**
+   * THE REGISTRY THAT WORKS IN `dir`, made once per directory — because one loombot is one workdir, and a
+   * session created in another directory is refused rather than becoming a row nothing lists.
+   */
+  in: (dir: string) => Registry;
+  /** A SECOND Registry over `dir` (default `root`) — the "restart loombot" case. */
+  fresh: (dir?: string) => Registry;
   cleanup: () => Promise<void>;
 }
 
@@ -64,14 +74,14 @@ async function fixture(): Promise<Fixture> {
     script,
     JSON.stringify(Array.from({ length: 40 }, () => ({ final: "ACK" }))),
   );
-  const indexFile = join(home, ".loom", "loombot", "sessions.json");
   const made: Registry[] = [];
-  const make = (file: string) => {
+  const byDir = new Map<string, Registry>();
+  const make = (workdir?: string) => {
     const reg = new Registry({
       home,
-      indexFile: file,
-      // PRODUCTION SHAPE, on purpose: the provider and the mode, no `sessionFile`, and a `workdir` that is
-      // not a workspace. A fixture that spelled the workspace path here would be testing itself.
+      workdir,
+      // PRODUCTION SHAPE, on purpose: the provider and the mode, no `sessionFile`, and a `workdir` that is not
+      // the registry's. A fixture that spelled the session's directory here would be testing itself.
       sessionOptions: () => ({
         maxContext: DEFAULT_MAX_CONTEXT,
         workdir: decoy,
@@ -81,21 +91,25 @@ async function fixture(): Promise<Fixture> {
       }),
     });
     made.push(reg);
+    if (workdir !== undefined) byDir.set(workdir, reg);
     return reg;
   };
-  const reg = make(indexFile);
+  const reg = make(root);
   return {
     reg,
     root,
     home,
-    indexFile,
     decoy,
     mkws: async (rel: string) => {
       const p = join(root, rel);
       await Deno.mkdir(p, { recursive: true });
       return p;
     },
-    fresh: (file?: string) => make(file ?? indexFile),
+    in: (dir: string) => {
+      const hit = byDir.get(dir);
+      return hit ?? make(dir);
+    },
+    fresh: (dir?: string) => make(dir ?? root),
     cleanup: async () => {
       for (const r of made) await r.closeAll();
       await Deno.remove(root, { recursive: true }).catch(() => {});
@@ -142,12 +156,6 @@ function size(path: string): number {
   }
 }
 
-/** The registered paths as the index file holds them — the PERSISTED list, not the in-memory one. */
-/** The paths the index holds, in order — read by loombot's own reader, since the file also carries ids. */
-function indexPaths(file: string): unknown {
-  return readIndex(file);
-}
-
 /** One turn through a workspace, waited out. The scripted provider answers every request with ACK. */
 async function turn(reg: Registry, id: string, text: string): Promise<void> {
   // Counted rather than matched: the second turn in one workspace already has an ACK on the page, so
@@ -162,47 +170,57 @@ async function turn(reg: Registry, id: string, text: string): Promise<void> {
     () => `acks=${acks()} before=${before}`,
   );
 }
-Deno.test("registry: create makes a NEW session every time, in the directory it is told", async () => {
-  // **THE TEST THAT FLIPPED WITH THE MODEL** (2026-10-01). It pinned the opposite until now — that
+Deno.test("registry: create makes a NEW session every time, with a folder of its own under the workdir", async () => {
+  // **THE TEST THAT FLIPPED WITH THE MODEL** (2026-10-01). It pinned the opposite until then — that
   // registering was idempotent on the PATH, so "open workspace" twice was one workspace — and that was right
-  // while a workspace WAS a directory: a second row would have meant two agents appending to one
-  // conversation file. A session has its OWN conversation file now, so the second one IS a second session,
-  // which is what makes "start a new one" the honest replacement for `clear`.
+  // while a workspace WAS a directory: a second row would have meant two agents appending to one conversation
+  // file. A session has its OWN conversation file now, so the second one IS a second session, which is what
+  // makes "start a new one" the honest replacement for `clear`.
   //
-  // STILL TRUE, and still worth breaking on purpose: the id is derived from the DIRECTORY's name and never
-  // typed; two sessions in one directory get distinct ids; and each transcript lands in a folder named after
-  // its own id, which is the file `loom --session <id>` in that directory opens.
+  // AND IT FLIPPED ONCE MORE WITH THE DISK LIST (2026-11-08): one loombot is ONE workdir, so a session is a
+  // folder under that workdir's `.loom/sessions/` and there is nowhere else for one to be. `create` makes the
+  // folder; the folder IS the row on the next start.
+  //
+  // MUTANTS: drop the `mkdirSync`/empty-conversation write in `create` and the second assertion fails (the
+  // session lives in this process and nowhere a restart could find it); allow a directory that is not the
+  // workdir and the last block fails (a row nothing can list).
   const f = await fixture();
   try {
     const api = await f.mkws("work/api");
-    const first = f.reg.create(api);
+    const reg = f.in(api);
+    const first = reg.create();
     if (!first.ok) throw new Error("a real directory must be creatable in: " + first.reason);
-    // **THE ID IS A COMPACT TIMESTAMP, NOT THE DIRECTORY'S NAME** (2026-10-01). It had to change: with ONE
-    // loombot workdir every session in a process would have been handed the same slug, and the panel would
-    // have read `loom`, `loom-2`, `loom-3`. A stamp is unique by construction, orderable, never reissued,
-    // and it is what the run folders already carry — and it is never DISPLAYED, so its readability is not
-    // a question anybody has to answer.
+    // **THE ID IS A COMPACT TIMESTAMP, NOT THE DIRECTORY'S NAME** (2026-10-01). A stamp is unique by
+    // construction, orderable, never reissued, and it is what the run folders already carry — and it is never
+    // DISPLAYED, so its readability is not a question anybody has to answer.
     assert(/^\d{8}T\d{6}/.test(first.sess.id), "the id is a stamp: " + first.sess.id);
     assert(!first.sess.id.includes("api"), "and never the directory name: " + first.sess.id);
-    assertEquals(first.sess.path, api, "while the path it carries is the directory itself");
-    await turn(f.reg, first.sess.id, "the-first-conversation");
+    assertEquals(first.sess.path, api, "while the path it carries is the workdir itself");
+    // **THE FOLDER IS ON DISK FROM THE MOMENT THE ROW IS** — with an empty conversation in it, which is
+    // exactly what the next start's scan asks for.
+    assertEquals(
+      Deno.readTextFileSync(convoPath(api, first.sess.id)),
+      "",
+      "the session's folder and an empty conversation exist before anything is said",
+    );
+    await turn(reg, first.sess.id, "the-first-conversation");
 
     // THE SAME DIRECTORY, A SECOND SESSION — a new row, not the one that is already there.
-    const again = f.reg.create(api);
+    const again = reg.create();
     if (!again.ok) throw new Error("a second session must be creatable: " + again.reason);
     assert(again.sess.id !== first.sess.id, "the second session in this directory gets its own id");
-    assertEquals(f.reg.sessions.size, 2, "two rows in the registry");
-    assertEquals(f.reg.list().length, 2, "and two in the panel");
-    await turn(f.reg, again.sess.id, "the-second-conversation");
+    assertEquals(reg.sessions.size, 2, "two rows in the registry");
+    assertEquals(reg.list().length, 2, "and two in the panel");
+    await turn(reg, again.sess.id, "the-second-conversation");
 
     // A trailing slash is what a picker produces, and it is the same directory — so this is the THIRD session
     // in that directory, not the first in a directory called "api/".
-    const slashed = f.reg.create(api + "/");
+    const slashed = reg.create(api + "/");
     assert(
       slashed.ok && slashed.sess.id !== first.sess.id && slashed.sess.id !== again.sess.id,
       "a trailing slash is the same directory, so a THIRD session, not a new name for one",
     );
-    assertEquals(slashed.ok && slashed.sess.path, api);
+    assertEquals(slashed.sess.path, api);
 
     // EACH SESSION KEEPS ITS OWN TRANSCRIPT, which is the whole of why two may share a directory.
     const one = await Deno.readTextFile(convoPath(api, first.sess.id));
@@ -212,160 +230,210 @@ Deno.test("registry: create makes a NEW session every time, in the directory it 
     assertStringIncludes(two, "the-second-conversation");
     assert(!two.includes("the-first-conversation"));
 
-    // TWO directories, one basename — distinct ids, and distinct conversations, which is the point of it.
-    const other = await f.mkws("other/api");
-    const second = f.reg.create(other);
-    if (!second.ok) throw new Error("the second api must be creatable: " + second.reason);
-    assert(
-      !JSON.stringify([first.sess.id, again.sess.id]).includes(second.sess.id),
-      "a directory of the same name still gets an id of its own: " + second.sess.id,
-    );
-    assertEquals(second.sess.path, other);
-    await turn(f.reg, second.sess.id, "a-different-conversation");
+    // **THE LIST IS THOSE FOLDERS** — the claim that replaced the index. A second registry over the same
+    // workdir lists the same three sessions under the same ids, and it asks the DISK rather than a file.
     assertEquals(
-      indexPaths(f.indexFile),
-      [api, api, api, other],
-      "every session persisted, in the order it was created",
+      sessionFolders(api),
+      [first.sess.id, again.sess.id, slashed.sess.id].sort(),
+      "every session is a folder under the workdir, and that is the whole list",
     );
+    assertEquals(
+      f.fresh(api).list().map((r) => r.id).sort(),
+      reg.list().map((r) => r.id).sort(),
+      "measured through a restart: the ids are the folders' names, so nothing was lost",
+    );
+
+    // A DIRECTORY THAT IS NOT THE WORKDIR IS REFUSED BY NAME: nothing could list the session it made.
+    const other = await f.mkws("other/api");
+    const nowhere = reg.create(other);
+    assert(!nowhere.ok, "a session outside the workdir is refused");
+    assertStringIncludes(nowhere.reason, other, "and the refusal names the directory it was given");
+    assertStringIncludes(nowhere.reason, api, "and the one it works in");
   } finally {
     await f.cleanup();
   }
 });
-Deno.test("registry: a conversation in the OLD fixed folder is ADOPTED, once, by the session created there", async () => {
-  // **THE MIGRATION** (2026-10-01). Every loombot before this one wrote its transcript to a FIXED folder,
-  // `<dir>/.loom/sessions/loombot/`, because a workspace WAS a directory and there was only ever one
-  // conversation in it. The folder is the session id now, so a session created in a directory that still has
-  // the old one RENAMES it in place (`migrateTranscript`) — the id is what `loom --session <id>` resolves, so
-  // a history left at the old spelling would be invisible: the row would be greeted as a brand new
-  // conversation with the old one sitting beside it, which is the failure this test exists to catch.
+Deno.test("registry: a pre-sessions `loombot/` folder is just a SESSION now — its history is not re-homed", async () => {
+  // **THE MIGRATION IS GONE WITH THE INDEX IT RAN FOR** (2026-11-08). Every loombot before 2026-10-01 wrote
+  // its transcript to a FIXED folder, `<dir>/.loom/sessions/loombot/`, because a workspace WAS a directory and
+  // there was only ever one conversation in it. `adopt` used to RENAME it onto the session the index had just
+  // adopted, so a history left at the old spelling would not be invisible beside a row greeted as new.
   //
-  // WOULD BREAK: dropping the `migrateTranscript(path, id)` call in `adopt` (the history is not found),
-  // migrating into an existing folder (a session that already has its own transcript must keep it), and
-  // handing the same history to a SECOND session in that directory.
+  // There is no adopted row to move a folder ONTO now, and moving it would be wrong: the disk says a folder
+  // holding a conversation IS a session, so it is a session named `loombot` — listed, openable, and reopened
+  // by `loom --resume loombot` in that directory.
+  //
+  // MUTANT: anything that re-homed that folder onto the session created afterwards would hand one
+  // conversation to two rows, which is what the last block names.
   const f = await fixture();
   try {
     const repo = await f.mkws("legacy");
     const old = join(repo, ".loom", "sessions", "loombot");
     appendSession(join(old, "conversation.jsonl"), HIST);
-    assert(
-      existsSync(join(old, "conversation.jsonl")),
-      "the premise: a transcript at the old spelling",
+    const reg = f.in(repo);
+    assertEquals(
+      reg.list().map((r) => r.id),
+      ["loombot"],
+      "the old folder is a session, named after it",
     );
-
-    const r = f.reg.create(repo);
-    if (!r.ok) throw new Error(r.reason);
-    assert(!existsSync(join(old, "conversation.jsonl")), "and the old folder is gone, not copied");
     assertStringIncludes(
-      await Deno.readTextFile(convoPath(repo, r.sess.id)),
+      JSON.stringify(reg.items("loombot")),
       "REMEMBER-ME-FROM-DISK",
-      "the history is at the session's own path",
+      "with its history, read from where it already is",
     );
-    // AND THE SESSION READS IT AS ITS OWN: the same bytes, through the same projection, and not as a new
-    // conversation. This is what a person upgrading sees.
-    const items = JSON.stringify(f.reg.items(r.sess.id));
-    assertStringIncludes(items, "REMEMBER-ME-FROM-DISK", "the page shows the old request");
-    assertStringIncludes(items, "I-ANSWERED-EARLIER", "and the reply to it");
-    assert(!items.includes("Welcome to loom"), "not greeted as a new conversation");
 
-    // A SECOND SESSION in that directory gets NONE of it — there is nothing left at the old spelling, and a
-    // new session starts empty. Two rows, two transcripts, which is the whole point of naming the folder
-    // after the session.
-    const again = f.reg.create(repo);
+    const again = reg.create();
     if (!again.ok) throw new Error(again.reason);
-    assert(again.sess.id !== r.sess.id, "a second session is a second row");
-    assert(!existsSync(convoPath(repo, again.sess.id)), "and it starts empty");
-    assertEquals(JSON.stringify(f.reg.items(again.sess.id)), "[]");
+    assert(again.sess.id !== "loombot", "a new session is a session of its own");
+    assert(existsSync(join(old, "conversation.jsonl")), "the old folder is untouched, not moved");
+    assertEquals(
+      JSON.stringify(reg.items(again.sess.id)),
+      "[]",
+      "and the new session starts empty",
+    );
   } finally {
     await f.cleanup();
   }
 });
 Deno.test("registry: a missing path and a FILE are refused with the reason, and nothing is written", async () => {
-  // WOULD BREAK: registering whatever was typed puts a row in the panel that fails when it is clicked, and
-  // writes it to the index so it comes back after a restart. The two reasons are different answers for a
-  // person — make the directory, or you picked a file — so the message has to say which.
+  // WOULD BREAK: a row in the panel that fails when it is clicked, and a folder nothing lists. The two
+  // refusals are different answers for a person — make the directory, or you picked a file — so the message
+  // has to say which.
   const f = await fixture();
   try {
+    const real = await f.mkws("real");
+    const reg = f.in(real);
     const missing = join(f.root, "not-here");
-    const bad = f.reg.create(missing);
-    if (bad.ok) throw new Error("a missing directory must be refused, got id " + bad.sess.id);
+    const bad = reg.create(missing);
+    assert(!bad.ok, "a missing directory must be refused");
     assertStringIncludes(bad.reason, "no such directory");
     assertStringIncludes(bad.reason, missing, "the reason names the path, or it answers nothing");
 
     const file = join(f.root, "notes.md");
-    await Deno.writeTextFile(file, "a file is not a workspace");
-    const notDir = f.reg.create(file);
-    if (notDir.ok) throw new Error("a file must be refused, got id " + notDir.sess.id);
+    await Deno.writeTextFile(file, "a file is not a workdir");
+    const notDir = reg.create(file);
+    assert(!notDir.ok, "a file must be refused");
     assertStringIncludes(notDir.reason, "not a directory");
     assertStringIncludes(notDir.reason, file);
 
-    assertEquals(f.reg.sessions.size, 0, "a refusal is not a row");
-    assertEquals(existsSync(f.indexFile), false, "and the index was never written");
-    // Not because writing is broken — the same registry writes it for a directory that is real.
-    const good = f.reg.create(await f.mkws("real"));
+    assertEquals(reg.sessions.size, 0, "a refusal is not a row");
+    assertEquals(
+      existsSync(join(real, ".loom")),
+      false,
+      "and nothing was written: a refused session leaves no folder",
+    );
+    // Not because writing is broken — the same registry writes a folder for the workdir it works in.
+    const good = reg.create();
     if (!good.ok) throw new Error(good.reason);
-    assertEquals(indexPaths(f.indexFile), [join(f.root, "real")]);
+    assertEquals(sessionFolders(real), [good.sess.id], "and that folder is the session list");
   } finally {
     await f.cleanup();
   }
 });
 
-Deno.test("registry: the index is PERSISTENCE, and a file it cannot read STOPS the start", async () => {
-  // WOULD BREAK, first half: the list of directories you have opened would live only in the process, so a
-  // restart of loombot empties the panel and every workspace has to be found and opened again.
+Deno.test("registry: the list is the DISK — create three, delete one, delete the index file, restart, and the two are there", async () => {
+  // **THE DEFECT THIS TEST EXISTS FOR** (2026-11-08, card t20261108-160047-11f1). The list used to be one
+  // machine-level file under HOME, `~/.loom/loombot/sessions.json`. Tonight's rename of the daemon's
+  // directory under `~/.loom` left the file behind, loombot found nothing at the new path, wrote an EMPTY one, and
+  // the workspace list vanished — and nothing could have warned anybody, because a machine-level file is
+  // invisible to every workdir that could have held a copy.
   //
-  // Second half is A REFUSAL, and it replaced a deliberate tolerance (2026-11-04). The tolerance read a
-  // corrupt index as "no sessions", and that came up as a panel that was quietly empty — which is exactly the
-  // failure nobody can see, because an empty panel looks like a machine that had never run. The file now has
-  // ONE shape and a read that meets another throws, naming the file and the shape it wants.
+  // So the list is `<workdir>/.loom/sessions/`: the folders that hold a conversation ARE the sessions. What
+  // this asserts is that nothing a FILE can do changes that. The index file the old design wrote is created
+  // here and then DELETED, and the panel comes up with the two sessions that are still on the disk.
+  //
+  // MUTANT, measured red on the assertion below that restarts BEFORE anything is deleted: make the
+  // constructor's disk scan depend on the retired file being present (`if (!there(file)) return;`) — "an
+  // absent index means no sessions", which is the old defect exactly, and it is one line. It has to be that
+  // assertion: the restart after the delete leaves a `retired.json` behind, so the mutant survives there.
   const f = await fixture();
   try {
-    const a = await f.mkws("alpha");
-    const b = await f.mkws("beta");
-    f.reg.create(a);
-    f.reg.create(b);
+    const dir = await f.mkws("panel");
+    const reg = f.in(dir);
+    const made = ["first-request", "second-request", "third-request"].map((text) => {
+      const r = reg.create();
+      if (!r.ok) throw new Error(r.reason);
+      // NAMED, because that is what the page does with the first message and what a row shows: one small
+      // file inside the folder, which the next start reads instead of a row in an index.
+      assertEquals(reg.nameFrom(r.sess.id, text), text, "the row is named from its own request");
+      return r.sess.id;
+    });
+    const [kept1, doomed, kept2] = made;
 
-    const restart = f.fresh();
+    // **AND IT IS THE LIST BEFORE ANYTHING IS DELETED.** At this point the workdir holds the three folders
+    // and NO `retired.json` at all — nothing has been deleted — which is the state the guard mutant cannot
+    // answer, and the ordinary state of a directory a person has been working in.
     assertEquals(
-      restart.list().map((r) => r.path),
-      [a, b],
-      "a second Registry over the same index lists the same workspaces",
+      f.fresh(dir).list().map((r) => r.id).sort(),
+      [...made].sort(),
+      "the three are listed off their folders, with no other file in the workdir",
     );
-    // AS A SET, because the ORDER differs between the two: a fresh registry seeds its closed-group order
-    // from the last write to each conversation (all zero here), so ties come back in index order. The
-    // claim being pinned is the ids, which are STORED rather than derived again at every read.
+
+    // THE FILE THAT USED TO BE THE LIST, written here so it can be deleted below. Nothing reads it.
+    const oldIndex = join(f.home, ".loom", "loombot", "sessions.json");
+    await Deno.mkdir(join(oldIndex, ".."), { recursive: true });
+    await Deno.writeTextFile(oldIndex, JSON.stringify({ sessions: [], retired: [] }));
+
+    assertEquals((await reg.delete(doomed)).ok, true, "one of the three is deleted");
+
+    // **NO INDEX FILE AT ALL** — the old one is deleted, and nothing took its place in the workdir.
+    await Deno.remove(oldIndex);
     assertEquals(
-      [...restart.list()].map((r) => r.id).sort(),
-      [...f.reg.list()].map((r) => r.id).sort(),
-      "under the SAME ids: they are STORED, not derived again at every read",
+      existsSync(join(dir, ".loom", "sessions.json")),
+      false,
+      "and there is no list file to lose: the sessions are folders",
     );
-    for (const id of f.reg.list().map((r) => r.id)) {
-      assert(/^\d{8}T\d{6}/.test(id), "and an id is a compact timestamp: " + id);
+    await reg.closeAll();
+
+    const after = f.fresh(dir);
+    assertEquals(
+      after.list().map((r) => r.id).sort(),
+      [kept1, kept2].sort(),
+      "the panel lists the two that are still on disk, off the folders alone",
+    );
+    // **AND `loom --resume` AGREES WITH IT, WITH NO CHANGE AT ALL**, because both read one rule: the folders
+    // under `.loom/sessions/` that hold a conversation. `listSessions` is the CLI's own list (the picker and
+    // the bare `--resume`), so an id the panel shows is an id the terminal can open, and a folder the panel
+    // skips is one the CLI skips too.
+    assertEquals(
+      listSessions(dir).map((i) => i.id).sort(),
+      sessionFolders(dir).sort(),
+      "the CLI's list is the panel's list: the folders that hold a conversation",
+    );
+    // AND THE DISPLAY COLUMN COMES FROM THE FOLDER TOO: the name is the `session.json` beside the
+    // conversation, so no row is blank.
+    assertEquals(after.list().find((r) => r.id === kept1)?.title, "first-request");
+    assertEquals(after.list().find((r) => r.id === kept2)?.title, "third-request");
+
+    // **THE DELETED ID IS DEAD**, written to the workdir's own retired file: no session is ever issued it
+    // again, so a tab still open on it gets a 404 rather than somebody else's agent.
+    assertEquals(
+      readRetiredFile(retiredPath(dir), dir),
+      [doomed],
+      "the deleted id is in `<workdir>/.loom/sessions/retired.json`",
+    );
+    const back = after.create();
+    if (!back.ok) throw new Error(back.reason);
+    assert(back.sess.id !== doomed, "and a session created afterwards is not given it");
+
+    // A SEEDED COLLISION is the only way an id could come back: the retired file holding the stamp of the
+    // second a `create` is about to derive must push that create to a suffixed id. Looped because the stamp
+    // is to the second and a slow iteration would otherwise test nothing.
+    for (let i = 0; i < 3; i++) {
+      const seeded = stamp();
+      await Deno.writeTextFile(
+        retiredPath(dir),
+        JSON.stringify({ retired: [seeded, doomed] }),
+      );
+      const reread = f.fresh(dir);
+      const bump = reread.create();
+      if (!bump.ok) throw new Error(bump.reason);
+      assert(
+        bump.sess.id !== seeded,
+        "a retired id is bumped past, never handed out: " + bump.sess.id,
+      );
+      assert(bump.sess.id !== doomed, "and neither is a deleted one");
     }
-
-    const corrupt = join(f.home, "corrupt.json");
-    await Deno.writeTextFile(corrupt, "{ this is not json");
-    const refused = assertThrows(
-      () => f.fresh(corrupt),
-      Error,
-      "is not the session index this loombot reads",
-    );
-    assertStringIncludes(refused.message, corrupt, "and the message names the file");
-
-    // A BARE ARRAY OF PATHS was the spelling from before ids were stored, and it was READ once (the registry
-    // derived an id for every row and wrote the file back). That reader is gone: it is refused by name too.
-    const bare = join(f.home, "bare.json");
-    await Deno.writeTextFile(bare, JSON.stringify([a, 7, null]));
-    assertStringIncludes(
-      assertThrows(() => f.fresh(bare), Error, "is not the session index this loombot reads")
-        .message,
-      "a bare array",
-    );
-
-    assertEquals(
-      f.fresh(join(f.home, "nope", "missing.json")).list(),
-      [],
-      "a missing index is an empty list too — this is the first run of loombot",
-    );
   } finally {
     await f.cleanup();
   }
@@ -382,24 +450,25 @@ Deno.test("registry: the conversation is the SESSION's own file, and the agent i
   const f = await fixture();
   try {
     const repo = await f.mkws("repo");
-    const r = f.reg.create(repo);
+    const reg = f.in(repo);
+    const r = reg.create();
     if (!r.ok) throw new Error(r.reason);
     assertEquals(
-      f.reg.conversationFile(r.sess),
+      reg.conversationFile(r.sess),
       convoPath(repo, r.sess.id),
       "one spelling, inside the directory the session works in",
     );
     // Not merely equal to a constant: it is what the CLI resolves in that directory, which is the claim
     // that makes loombot and `loom --session loombot` two front ends on ONE conversation.
     assertEquals(
-      f.reg.conversationFile(r.sess),
+      reg.conversationFile(r.sess),
       sessionPath(r.sess.id, repo),
       "and the CLI resolves --session <id> in that directory to the same file",
     );
 
     // A conversation already there, written by the CLI writer at that path, before anything is opened.
     appendSession(convoPath(repo, r.sess.id), HIST);
-    const row = f.reg.list().find((x) => x.id === r.sess.id);
+    const row = reg.list().find((x) => x.id === r.sess.id);
     assert(row, "the workspace is listed");
     assertEquals(
       row.turns,
@@ -408,13 +477,13 @@ Deno.test("registry: the conversation is the SESSION's own file, and the agent i
     );
     assertEquals(row.title, "REMEMBER-ME-FROM-DISK", "titled by the request in THIS session");
     assertStringIncludes(
-      JSON.stringify(f.reg.items(r.sess.id)),
+      JSON.stringify(reg.items(r.sess.id)),
       "REMEMBER-ME-FROM-DISK",
       "and a session nobody has opened projects its file",
     );
 
-    const live = await f.reg.open(r.sess.id);
-    const shown = JSON.stringify(f.reg.items(r.sess.id));
+    const live = await reg.open(r.sess.id);
+    const shown = JSON.stringify(reg.items(r.sess.id));
     assertStringIncludes(shown, "REMEMBER-ME-FROM-DISK", "the OPENED session holds the history");
     assertStringIncludes(shown, "I-ANSWERED-EARLIER", "both sides of it");
     assert(
@@ -430,8 +499,8 @@ Deno.test("registry: the conversation is the SESSION's own file, and the agent i
 
     // A turn, and the file grows AT THAT PATH AND NOWHERE ELSE.
     const was = size(convoPath(repo, r.sess.id));
-    await turn(f.reg, r.sess.id, "a-brand-new-turn");
-    await f.reg.close(r.sess.id);
+    await turn(reg, r.sess.id, "a-brand-new-turn");
+    await reg.close(r.sess.id);
     assert(
       size(convoPath(repo, r.sess.id)) > was,
       "the turn landed in the file that already held the history",
@@ -468,9 +537,10 @@ Deno.test("registry: a session is opened with the WEB front end — told to the 
   const f = await fixture();
   try {
     const repo = await f.mkws("fe");
-    const r = f.reg.create(repo);
+    const reg = f.in(repo);
+    const r = reg.create();
     if (!r.ok) throw new Error(r.reason);
-    const s = await f.reg.open(r.sess.id);
+    const s = await reg.open(r.sess.id);
     const rec = JSON.parse(Deno.readTextFileSync(join(s.runDir, "run.json")));
     assertEquals(rec.frontEnd, "web");
     assertStringIncludes(s.start().transcript[0].content as string, FRONT_END_LINE.web);
@@ -492,9 +562,10 @@ Deno.test("registry: a session names the REGISTRY's home library — never the p
       "the fixture's home must differ from the process's to prove anything",
     );
     const repo = await f.mkws("homed");
-    const r = f.reg.create(repo);
+    const reg = f.in(repo);
+    const r = reg.create();
     if (!r.ok) throw new Error(r.reason);
-    const s = await f.reg.open(r.sess.id);
+    const s = await reg.open(r.sess.id);
     const system = s.start().transcript[0].content as string;
     assertStringIncludes(
       system,
@@ -521,9 +592,10 @@ Deno.test("registry: the agent workdir IS the session's directory, never the one
   const f = await fixture();
   try {
     const repo = await f.mkws("granted");
-    const r = f.reg.create(repo);
+    const reg = f.in(repo);
+    const r = reg.create();
     if (!r.ok) throw new Error(r.reason);
-    const s = await f.reg.open(r.sess.id);
+    const s = await reg.open(r.sess.id);
     assertEquals(
       s.rollout.root?.workdir,
       repo,
@@ -532,7 +604,7 @@ Deno.test("registry: the agent workdir IS the session's directory, never the one
     assert(s.rollout.root?.workdir !== f.decoy, "and never the one the caller spelled");
 
     // The greeting is where the agent is TOLD what it has, so those two cannot disagree on screen either.
-    const greeting = JSON.stringify(f.reg.items(r.sess.id));
+    const greeting = JSON.stringify(reg.items(r.sess.id));
     assertStringIncludes(
       greeting,
       "Welcome to loom.",
@@ -541,8 +613,8 @@ Deno.test("registry: the agent workdir IS the session's directory, never the one
     assertStringIncludes(greeting, repo, "and the greeting names the workspace as the workdir");
     assert(!greeting.includes(f.decoy), "not the caller directory");
 
-    await turn(f.reg, r.sess.id, "write-something");
-    await f.reg.close(r.sess.id);
+    await turn(reg, r.sess.id, "write-something");
+    await reg.close(r.sess.id);
     assertEquals(filesUnder(f.decoy), [], "nothing was written in the directory the caller named");
     assert(
       size(convoPath(repo, r.sess.id)) > 0,
@@ -552,31 +624,26 @@ Deno.test("registry: the agent workdir IS the session's directory, never the one
     await f.cleanup();
   }
 });
-Deno.test("registry: delete drops the row, rewrites the index, and ARCHIVES the conversation", async () => {
-  // **WHAT REPLACED `forget` AND `clear`** (2026-10-01). Forget left the row off the panel and the conversation where
-  // it was, because a workspace WAS a directory: opening the folder again brought the history back. A
-  // session is CREATED rather than opened, so a dropped row would never come back — and the transcripts are
-  // cheap, so the honest verb archives: `<dir>/.loom/sessions/<id>/conversation.jsonl` becomes
-  // `deleted-<stamp>.jsonl` beside itself, nothing is left at the live path, and the run folders nothing is
-  // holding open are pruned.
+Deno.test("registry: delete drops the row, retires its id on disk, and ARCHIVES the conversation", async () => {
+  // `clear` used to be here, and it went with the model: emptying a conversation in place was the only way to
+  // begin something new while ONE agent owned a directory.
   //
-  // WOULD BREAK: an index not rewritten (the row is back after a restart, so the delete only hid it for one
-  // process); the archive written OVER the conversation (a delete that loses the record); the id handed back
-  // to a session created afterwards (a tab left open on the deleted id would reconnect to somebody else's
-  // agent, which is the whole reason ids are retired).
+  // WOULD BREAK: the id written to the retired file AFTER the conversation is archived (a crash in between
+  // leaves a dead id reusable, which is a tab reconnecting to somebody else's agent); the archive written OVER
+  // the conversation (a delete that loses the record); the id handed back to a session created afterwards.
   const f = await fixture();
   try {
-    const gone = await f.mkws("keeper");
-    const stay = await f.mkws("stayer");
-    const keeper = f.reg.create(gone);
-    const stayer = f.reg.create(stay);
+    const dir = await f.mkws("work");
+    const reg = f.in(dir);
+    const keeper = reg.create();
+    const stayer = reg.create();
     if (!keeper.ok || !stayer.ok) throw new Error("both must be creatable");
-    await turn(f.reg, keeper.sess.id, "do-not-lose-this");
-    const file = convoPath(gone, keeper.sess.id);
+    await turn(reg, keeper.sess.id, "do-not-lose-this");
+    const file = convoPath(dir, keeper.sess.id);
     const bytes = size(file);
     assert(bytes > 0, "the turn was saved");
 
-    const r = await f.reg.delete(keeper.sess.id);
+    const r = await reg.delete(keeper.sess.id);
     assertEquals(r.ok, true, "delete reports that it removed a row");
     assert(r.archived, "and says where the archive went");
     assertEquals(
@@ -596,43 +663,42 @@ Deno.test("registry: delete drops the row, rewrites the index, and ARCHIVES the 
     );
     assertEquals(existsSync(file), false, "and no conversation left at the live path");
 
-    assertEquals(f.reg.sessions.has(keeper.sess.id), false, "the row is gone");
+    assertEquals(reg.sessions.has(keeper.sess.id), false, "the row is gone");
     assertEquals(
-      f.reg.list().map((x) => x.id),
+      reg.list().map((x) => x.id),
       [stayer.sess.id],
       "and the panel keeps the other one",
     );
+    // **THE TWO HALVES OF A DELETE, BOTH ON DISK.** The id is retired in the workdir's own file, and the
+    // folder stops being a session because the conversation it held is now an archive — which is the rule the
+    // next start reads, so no roll call of rows has to be kept anywhere.
     assertEquals(
-      indexPaths(f.indexFile),
-      [stay],
-      "the index was rewritten, not merely edited in memory",
+      readRetiredFile(retiredPath(dir), dir),
+      [keeper.sess.id],
+      "the id is retired, on disk",
+    );
+    assertEquals(sessionFolders(dir), [stayer.sess.id], "and the folder is no longer a session");
+    assertEquals(
+      f.fresh(dir).list().map((x) => x.id),
+      [stayer.sess.id],
+      "measured through a restart, which is the only thing the folders are for",
     );
     assertEquals(
-      f.fresh().list().map((x) => x.path),
-      [stay],
-      "measured through a restart, which is the only thing the index is for",
-    );
-    assertEquals(
-      (await f.reg.delete(keeper.sess.id)).ok,
+      (await reg.delete(keeper.sess.id)).ok,
       false,
       "deleting what is not a row is false, not a throw",
     );
 
     // **THE ID IS NOT HANDED BACK** — the difference between a retired id and a freed one, and what keeps a
     // tab still open on the deleted session from reconnecting to a session somebody started after it.
-    const back = f.reg.create(gone);
+    const back = reg.create();
     if (!back.ok) throw new Error(back.reason);
+    assert(back.sess.id !== keeper.sess.id, "a new session gets an id of its own");
+    // UNNAMED rather than "(nothing said yet)": with LAZY CREATION a session always comes into existence with
+    // a request in it, so the only row that can have no name is one whose transcript is empty — this one.
+    assertEquals(reg.list().find((x) => x.id === back.sess.id)?.title, "(unnamed)");
     assert(
-      back.sess.id !== keeper.sess.id,
-      "a new session in that directory gets an id of its own",
-    );
-    // UNNAMED rather than "(nothing said yet)": with LAZY CREATION a session always comes into existence
-    // with a request in it, so the only row that can have no name is one whose transcript is empty — which
-    // is this one, made by hand and never typed into. The old string described a session that could exist
-    // before anybody had said anything, and that state is gone.
-    assertEquals(f.reg.list().find((x) => x.id === back.sess.id)?.title, "(unnamed)");
-    assert(
-      !JSON.stringify(f.reg.items(back.sess.id)).includes("do-not-lose-this"),
+      !JSON.stringify(reg.items(back.sess.id)).includes("do-not-lose-this"),
       "and the deleted conversation does not come back with it",
     );
   } finally {
@@ -653,20 +719,21 @@ Deno.test("registry: delete STOPS a running agent, and prunes what an archived s
   const f = await fixture();
   try {
     const repo = await f.mkws("deletable");
-    const made = f.reg.create(repo);
+    const reg = f.in(repo);
+    const made = reg.create();
     if (!made.ok) throw new Error(made.reason);
-    await turn(f.reg, made.sess.id, "said-before-the-delete");
+    await turn(reg, made.sess.id, "said-before-the-delete");
     const file = convoPath(repo, made.sess.id);
     assertStringIncludes(await Deno.readTextFile(file), "said-before-the-delete");
-    const live = f.reg.sessions.get(made.sess.id)?.agent;
+    const live = reg.sessions.get(made.sess.id)?.agent;
     assert(live, "the session is LIVE when delete is called");
 
-    const r = await f.reg.delete(made.sess.id);
+    const r = await reg.delete(made.sess.id);
     assertEquals(r.ok, true);
     assert(r.archived, "delete says where the history went");
     assertStringIncludes(await Deno.readTextFile(r.archived), "said-before-the-delete");
     assertEquals(existsSync(file), false, "the conversation is archived, not left live");
-    assertEquals(f.reg.sessions.has(made.sess.id), false, "and the row is gone");
+    assertEquals(reg.sessions.has(made.sess.id), false, "and the row is gone");
     assert(live.rollout.root?.terminal, "the agent that was running is stopped");
 
     const left = filesUnder(join(repo, ".loom", "sessions", made.sess.id));
@@ -676,16 +743,20 @@ Deno.test("registry: delete STOPS a running agent, and prunes what an archived s
     );
 
     assertEquals(
-      (await f.reg.delete("never-opened")).ok,
+      (await reg.delete("never-opened")).ok,
       false,
       "deleting a non-session is refused",
     );
-    const virgin = await f.mkws("nothing-said");
-    const blank = f.reg.create(virgin);
+    const blank = reg.create();
     if (!blank.ok) throw new Error(blank.reason);
-    const empty = await f.reg.delete(blank.sess.id);
-    assertEquals(empty.ok, true, "deleting a session with no conversation is not an error");
-    assertEquals(empty.archived, undefined, "there being nothing to archive");
+    const empty = await reg.delete(blank.sess.id);
+    assertEquals(empty.ok, true, "deleting a session nobody ever typed into is not an error");
+    // **THE FOLDER HOLDS A CONVERSATION FROM THE MOMENT THE SESSION EXISTS** (2026-11-08), because that
+    // file is what makes the folder a session on the next start — so the delete archives it, empty, rather
+    // than finding nothing to keep. What changed is that "no conversation FILE" is no longer a state a
+    // session can be in.
+    assert(empty.archived, "the empty conversation is archived like any other");
+    assertEquals(size(empty.archived), 0, "and the archive is empty, which is all there was");
   } finally {
     await f.cleanup();
   }
@@ -698,17 +769,16 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
   // WorkerStatus, off the root worker) from one that is only a row ("closed").
   const f = await fixture();
   try {
-    const inHome = join(f.home, "work", "labelled");
-    await Deno.mkdir(inHome, { recursive: true });
-    const outside = await f.mkws("outside");
-    const labelled = f.reg.create(inHome);
-    const other = f.reg.create(outside);
+    const dir = await f.mkws("labelled");
+    const reg = f.in(dir);
+    const labelled = reg.create();
+    const other = reg.create();
     if (!labelled.ok || !other.ok) throw new Error("both must be creatable");
-    appendSession(convoPath(inHome, labelled.sess.id), HIST);
+    appendSession(convoPath(dir, labelled.sess.id), HIST);
     // WHO WROTE IT labels the row — the field, never the text. A person's "[loom] …" is a request; loom's
     // own notice after it is not, even though its text carries no prefix at all. Read both ways: from the
     // file (`listSessions`) while closed, and from the LIVE transcript (`lastRequest`) once open below.
-    appendSession(convoPath(outside, other.sess.id), [
+    appendSession(convoPath(dir, other.sess.id), [
       { role: "user", from: "human", content: "[loom] THE-OTHER-REQUEST" },
       {
         role: "user",
@@ -721,7 +791,7 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
     // used to read the process-global HOME on every call — and `deno test --parallel` runs several test FILES
     // in one process, so a neighbour moving HOME between this call and the assertion failed it (measured on
     // the /dirs route: 3 in 5 runs), and this test re-pinned HOME around every list() to survive.
-    const rows = () => f.reg.list();
+    const rows = () => reg.list();
     const pick = (id: string) => {
       const row = rows().find((x) => x.id === id);
       assert(row, "listed: " + id);
@@ -732,8 +802,12 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
     // row of one loombot carries the same directory and a label for it told nobody anything. What is left
     // is `path`, absolute, where the delete confirmation says the archive goes — and the created-at time
     // on the row, which is what tells two similar rows apart now (loombot_panel_test.ts measures that).
-    assertEquals(pick(labelled.sess.id).path, inHome);
-    assertEquals(pick(other.sess.id).path, outside);
+    assertEquals(pick(labelled.sess.id).path, dir);
+    assertEquals(
+      pick(other.sess.id).path,
+      dir,
+      "and so does the other row: one loombot, one directory, which is why it is not drawn",
+    );
     // THE WORD IS `closed` AND IT IS THE ROW'S OWN: a session with no worker has no state to be in
     // (`loombot/state.ts` `stateOf`), so the row says so from `open` rather than claiming `idle` for a
     // conversation nothing is listening to (card t20261104-060017-0253).
@@ -756,7 +830,7 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
     );
     assertEquals(pick(other.sess.id).title, "[loom] THE-OTHER-REQUEST");
 
-    await f.reg.open(labelled.sess.id);
+    await reg.open(labelled.sess.id);
     const live = pick(labelled.sess.id);
     assertEquals(live.open, true);
     // A LOADED, IDLE WORKSPACE IS `idle`: the state is one of four words now (`state.ts`), and the root's own
@@ -773,15 +847,15 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
     assertEquals(pick(other.sess.id).state, "closed", "opening one session does not load another");
     assertEquals(pick(other.sess.id).turns, 1, "nor change what the other row says");
 
-    await f.reg.open(other.sess.id);
+    await reg.open(other.sess.id);
     assertEquals(
       pick(other.sess.id).title,
       "[loom] THE-OTHER-REQUEST",
       "the LIVE title reads the field too",
     );
-    await f.reg.close(other.sess.id);
+    await reg.close(other.sess.id);
 
-    await f.reg.close(labelled.sess.id);
+    await reg.close(labelled.sess.id);
     assertEquals(
       pick(labelled.sess.id).state,
       "closed",
@@ -846,7 +920,9 @@ async function heldStart(opts: { fail?: boolean } = {}) {
   let entered = false;
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
+    // THE WORKDIR IS THE DIRECTORY THIS TEST MADE, so the session it creates is a folder under it and the
+    // `processesMentioning(dir)` check below is looking at the right tree.
+    workdir: dir,
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
@@ -868,7 +944,7 @@ async function heldStart(opts: { fail?: boolean } = {}) {
       return s;
     },
   });
-  const r = reg.create(dir);
+  const r = reg.create();
   assert(r.ok);
   return {
     reg,
@@ -998,21 +1074,22 @@ Deno.test("registry: an unconverted conversation is REFUSED on the page and on o
   const f = await fixture();
   try {
     const old = await f.mkws("old");
-    const made = f.reg.create(old);
+    const reg = f.in(old);
+    const made = reg.create();
     if (!made.ok) throw new Error(made.reason);
     await Deno.mkdir(join(convoPath(old, made.sess.id), ".."), { recursive: true });
     await Deno.writeTextFile(
       convoPath(old, made.sess.id),
       JSON.stringify({ role: "user", content: "hi" }) + "\n",
     );
-    const items = f.reg.items(made.sess.id);
+    const items = reg.items(made.sess.id);
     assertEquals(items.map((i) => i.kind), ["notice"]);
     const said = JSON.stringify(items);
     assertStringIncludes(said, "OLD format");
     assert(!said.includes("deno task"), "names no command that is gone");
     assertStringIncludes(said, convoPath(old, made.sess.id));
     let err = "";
-    await f.reg.open(made.sess.id).catch((e) => (err = String(e)));
+    await reg.open(made.sess.id).catch((e) => (err = String(e)));
     assertStringIncludes(err, "OLD format", "open refuses too, with the same words");
     // Refused means NOT TOUCHED: the file is byte-identical, as the message promises.
     assertEquals(
@@ -1033,15 +1110,16 @@ Deno.test("registry: closing a session WRITES its traces — on a stop and at sh
   // WOULD BREAK: passing `undefined` again (the mutant) — both files are absent after either close.
   const f = await fixture();
   try {
+    const dir = await f.mkws("traces");
+    const reg = f.in(dir);
     for (const [name, how] of [["stopped", "stop"], ["shutdown", "closeAll"]] as const) {
-      const repo = await f.mkws(name);
-      const made = f.reg.create(repo);
+      const made = reg.create();
       if (!made.ok) throw new Error(made.reason);
-      await turn(f.reg, made.sess.id, "said-in-" + name);
-      const s = await f.reg.open(made.sess.id);
+      await turn(reg, made.sess.id, "said-in-" + name);
+      const s = await reg.open(made.sess.id);
       const run = s.runDir;
-      if (how === "stop") await f.reg.close(made.sess.id);
-      else await f.reg.closeAll();
+      if (how === "stop") await reg.close(made.sess.id);
+      else await reg.closeAll();
       const trace = join(run, "root", "trace", "trace.jsonl");
       assert(existsSync(join(run, "meta.json")), how + ": the run meta.json is written");
       assert(existsSync(trace), how + ": the root trace is written");

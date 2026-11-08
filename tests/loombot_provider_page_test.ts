@@ -87,7 +87,6 @@ async function withServer(
   const agent = loombotAgent();
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "sessions.json"),
     workdir: home,
     // THE SAME WIRING main USES, and this is the point: the provider is resolved per session, at creation.
     // NO `flag` AND NO `provider`: loombot's own command line has no --provider any more (2026-10-05), so the

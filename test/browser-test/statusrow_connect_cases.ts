@@ -119,7 +119,6 @@ const parsed = parseLoombotArgv([]);
 if (parsed.kind !== "ok") throw new Error("argv: " + JSON.stringify(parsed));
 const reg = new Registry({
   home,
-  indexFile: join(home, ".loom", "loombot", "sessions.json"),
   workdir: home,
   sessionOptions: sessionOptionsFor(parsed.args.agent, { home }),
 });

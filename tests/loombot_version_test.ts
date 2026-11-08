@@ -11,7 +11,6 @@
 // deployment step that installs the route (docs/client-split-step2.md, 2d). A test that pretended otherwise would be
 // asserting the address it dialled.
 import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
 import type { AgentFlags } from "../loom/flags.ts";
 import { Registry } from "../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../loombot/serve.ts";
@@ -30,7 +29,6 @@ async function withServer(body: (base: string) => Promise<void>): Promise<void> 
   const home = await scratchDir("loombot-version-");
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "sessions.json"),
     workdir: home,
     sessionOptions: sessionOptionsFor(loombotAgent(), { home }),
   });

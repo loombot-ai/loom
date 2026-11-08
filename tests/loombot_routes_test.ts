@@ -1,12 +1,13 @@
 // loombot over HTTP, against a real server on a real port — the routes the redesign added, and the ones it
-// changed shape. NEW 2026-09-22 with d11f5de: a workspace is a directory you POST, ids are derived from the
-// path, and an app lives inside the workspace whose agent wrote it, so its URL carries the workspace.
+// changed shape. NEW 2026-09-22 with d11f5de; the path and the derived id went on 2026-10-01, and since
+// 2026-11-08 a session is a FOLDER under the daemon's own workdir, which is what lists it.
 //
 // Through `fetch` rather than by calling the handler: the route regexes, the method checks and the status
 // codes are the thing under test, and none of them is exercised by calling `Registry` directly.
 //
-// HOME is a temp directory here and every Registry is handed an indexFile under a temp dir — GET /dirs reads
-// HOME, and production would otherwise write this machine's sessions into ~/.loom/loombot/sessions.json.
+// HOME is a temp directory here and every WORKDIR is one too: a session is a folder under
+// `<workdir>/.loom/sessions/`, so a registry handed the real HOME would write this machine's sessions into a
+// person's panel — and would LIST them, which is the half that used to be a file's job.
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import {
   assert,
@@ -17,7 +18,7 @@ import {
 } from "@std/assert";
 import { join } from "@std/path";
 import { existsSync } from "@std/fs";
-import { readIndex, Registry } from "../loombot/registry.ts";
+import { Registry, sessionFolders } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { SEND_IDS_REMEMBERED } from "../loombot/routes.ts";
 import { appendSession, loadSession } from "../loom/sessions.ts";
@@ -57,7 +58,6 @@ interface Ctx {
   home: string;
   /** The temp root HOME sits under — OUTSIDE home, which is now only useful for testing the confinement. */
   root: string;
-  indexFile: string;
   mkws: (rel: string) => Promise<string>;
 }
 
@@ -74,10 +74,8 @@ async function withServer(
     script,
     JSON.stringify(Array.from({ length: 20 }, () => ({ final: "ACK" }))),
   );
-  const indexFile = join(home, ".loom", "loombot", "sessions.json");
   const reg = new Registry({
     home,
-    indexFile,
     // THE LOOMBOT WORKDIR: what every session this registry adopts works in, and the boundary the picker
     // used to be confined to. Handed here rather than by a path on the wire, which is the change.
     workdir: home,
@@ -104,7 +102,6 @@ async function withServer(
       reg,
       home,
       root,
-      indexFile,
       // Under HOME, because that is where a session's directory can be: the picker and POST /apis/sessions are confined
       // to home (Xiaohu, 2026-09-22), so a fixture outside it would be testing a path the product refuses.
       mkws: async (rel: string) => {
@@ -296,10 +293,8 @@ Deno.test("routes: the page names the directory a session works in, and /dirs is
   const root = await scratchDir("loombot_routes_picker_");
   const home = join(root, "home");
   await Deno.mkdir(join(home, "work", "api"), { recursive: true });
-  const indexFile = join(home, ".loom", "loombot", "sessions.json");
   const reg = new Registry({
     home,
-    indexFile,
     // THE WORKDIR: what a session works in, and the one thing the page states.
     workdir: home,
     sessionOptions: () => ({
@@ -378,7 +373,14 @@ Deno.test("routes: POST /a/<id>/delete takes the row, ARCHIVES the conversation,
       0,
       "off the panel",
     );
-    assertEquals(readIndex(c.indexFile), [], "and out of the index");
+    // **AND OUT OF THE LIST, WHICH IS THE FOLDER**: a session is a folder holding a conversation, and the
+    // delete archived that conversation — so the next start does not list it, and there is no list file that
+    // has to agree with anything.
+    assertEquals(
+      sessionFolders(c.home),
+      [],
+      "and out of the list, because the folder no longer holds a conversation",
+    );
 
     const again = await post(c.base, "/a/" + encodeURIComponent(id) + "/delete");
     assertEquals(again.status, 404, "a row that is not there is a 404, so the page can say so");
@@ -1592,8 +1594,7 @@ Deno.test("serve: a server that has SHUT DOWN takes its push timer with it, so t
       [
         "import { Registry } from " + JSON.stringify(reg) + ";",
         "import { serveRegistry } from " + JSON.stringify(srv) + ";",
-        "const reg = new Registry({ indexFile: " + JSON.stringify(join(dir, "i.json")) +
-        '  , sessionOptions: () => { throw new Error("never opened"); } });',
+        'const reg = new Registry({ sessionOptions: () => { throw new Error("never opened"); } });',
         "const server = serveRegistry(reg, 0, { scope: " +
         JSON.stringify(dir) + " });",
         "await server.shutdown();",
@@ -1653,7 +1654,6 @@ Deno.test("serve: a server that has SHUT DOWN takes its push timer with it, so t
 interface Fx {
   root: string;
   home: string;
-  indexFile: string;
   /** A NEW Registry over the same index — what a restarted loombot constructs. */
   fresh: () => Registry;
   mkws: (rel: string) => Promise<string>;
@@ -1669,16 +1669,13 @@ async function idFixture(): Promise<Fx> {
     script,
     JSON.stringify(Array.from({ length: 20 }, () => ({ final: "ACK" }))),
   );
-  const indexFile = join(home, ".loom", "loombot", "sessions.json");
   const made: Registry[] = [];
   return {
     root,
     home,
-    indexFile,
     fresh: () => {
       const reg = new Registry({
         home,
-        indexFile,
         // THE LOOMBOT WORKDIR: what a session works in, and the boundary the picker used to be confined to.
         workdir: home,
         sessionOptions: () => ({
@@ -1704,15 +1701,11 @@ async function idFixture(): Promise<Fx> {
   };
 }
 
-function registered(reg: Registry, dir: string): string {
-  const r = reg.create(dir);
-  if (!r.ok) throw new Error("a real directory must register: " + r.reason);
+/** A session in the fixture's one workdir, by its id — the only way a session is made in these tests. */
+function registered(reg: Registry): string {
+  const r = reg.create();
+  if (!r.ok) throw new Error("a session must be creatable: " + r.reason);
   return r.sess.id;
-}
-
-/** id -> path, as the panel of a registry lists it. */
-function ids(reg: Registry): Record<string, string> {
-  return Object.fromEntries(reg.list().map((w) => [w.id, w.path]));
 }
 
 /** One server over one registry, stopped with it — a loombot process, minus the process. */
@@ -1744,45 +1737,38 @@ async function serverOver(reg: Registry, scope: string) {
 }
 
 Deno.test("stable ids: the id is a STAMP, it survives a restart, and a deleted one is never reissued", async () => {
-  // **AN ID NAMES A SESSION, AND IT IS A COMPACT TIMESTAMP.** Nothing derives it from a path, and the
-  // directory a session works in can be the same for every row — so two sessions in one directory are told
-  // apart by the stamp rather than by a suffix on a name.
+  // **AN ID NAMES A SESSION, AND IT IS A COMPACT TIMESTAMP.** Nothing derives it from a path, and one loombot
+  // works in one directory — so two sessions there are told apart by the stamp rather than by a suffix on a
+  // directory's name.
   //
-  // **THE CHECK-AND-BUMP LOOP IS STILL THERE and this is what it protects**: within one second every
-  // minted stamp is the same base, so the second session of that second takes `-2`, and an id that was
-  // DELETED (in the retired set, on disk) is never handed back to a new session — a tab left open on a
-  // deleted session would otherwise wake a brand new agent, which is the bug this file has always been
-  // about.
+  // **THE ID IS WRITTEN DOWN TWICE, AND BOTH ARE LOAD-BEARING** (2026-11-08): the FOLDER's name is the id a
+  // restart reads, and the workdir's `retired.json` is the one thing that says an id is dead. Within one
+  // second every minted stamp is the same base, so the second session of that second takes `-2`.
   //
-  // WOULD BREAK: an id re-derived from the path (two sessions in the workdir collide), a retired set that
-  // is not read back from the index (a restart reissues the id of a deleted session), or ids that are not
-  // written down at all.
+  // WOULD BREAK: an id derived from the path (two sessions in the workdir collide), a retired set that is not
+  // read back from the workdir (a restart reissues the id of a deleted session), or a folder list that is not
+  // asked at all (a restart lists nothing).
   const f = await idFixture();
   try {
-    const one = await f.mkws("one/api"), two = await f.mkws("two/api");
     const reg = f.fresh();
-    const a1 = registered(reg, one);
-    const a2 = registered(reg, two);
+    const a1 = registered(reg);
+    const a2 = registered(reg);
     assert(/^\d{8}T\d{6}/.test(a1), "a compact timestamp, never displayed: " + a1);
     assert(a1 !== a2, "two sessions, two ids: " + a1);
-    assert(
-      !a1.startsWith("api") && !a2.startsWith("api"),
-      "and nothing about the directory they work in is in the id",
-    );
 
     // THE RETIRED ONE IS ON DISK, and it stays retired across a restart.
     assert((await reg.delete(a1)).ok);
     assertEquals(
-      ids(f.fresh()),
-      { [a2]: two },
-      "the surviving id and its path are read back, as they were",
+      f.fresh().list().map((r) => r.id),
+      [a2],
+      "the surviving session is read back off its folder",
     );
     const back = f.fresh();
-    const a3 = registered(back, one);
+    const a3 = registered(back);
     assert(a3 !== a1, "the deleted id is never reissued: " + a3);
     assertEquals(
-      ids(back)[a2],
-      two,
+      back.list().find((r) => r.id === a2)?.id,
+      a2,
       "and the row that was there keeps its own id, which is what a tab reconnects with",
     );
   } finally {
@@ -1790,83 +1776,98 @@ Deno.test("stable ids: the id is a STAMP, it survives a restart, and a deleted o
   }
 });
 
-Deno.test("stable ids: the index's ONE spelling loads with its ids, and a restart reads rather than mints", async () => {
-  // The shape `writeIndexFile` writes: each row an id and a path, and the retired ids beside them. Nothing is
-  // derived here - an id that is already written down is DATA - so a restart answers with the same ids and a
-  // tab left open on one reconnects to its own session.
+Deno.test("stable ids: the folders ARE the rows, and the retired file is read rather than minted", async () => {
+  // What a restart reads is two things, both on disk: the FOLDER NAMES under `<workdir>/.loom/sessions/` — which
+  // are the ids, so nothing here is derived — and the one FILE, `retired.json`, holding the ids that must never
+  // be handed out again. `api` and `api-2` were not made by this process at all: they are what a person (or an
+  // older loombot) left there, and the panel reads them as rows because the disk says they are sessions.
   const f = await idFixture();
   try {
-    const one = await f.mkws("one/api"), two = await f.mkws("two/api");
-    const local = await f.mkws("local");
-    await Deno.mkdir(join(f.indexFile, ".."), { recursive: true });
+    const sessions = join(f.home, ".loom", "sessions");
+    for (const id of ["api", "api-2"]) {
+      await Deno.mkdir(join(sessions, id), { recursive: true });
+      await Deno.writeTextFile(join(sessions, id, "conversation.jsonl"), "");
+    }
     await Deno.writeTextFile(
-      f.indexFile,
-      JSON.stringify(
-        {
-          sessions: [{ id: "api", path: one }, { id: "api-2", path: two }],
-          retired: [{ id: "local", path: local }],
-        },
-        null,
-        2,
-      ) + "\n",
+      join(sessions, "retired.json"),
+      JSON.stringify({ retired: ["local"] }, null, 2) + "\n",
     );
-    assertEquals(ids(f.fresh()), { api: one, "api-2": two }, "the rows load as they are written");
     assertEquals(
-      ids(f.fresh()),
-      { api: one, "api-2": two },
+      f.fresh().list().map((r) => r.id).sort(),
+      ["api", "api-2"],
+      "the rows load as the folders are named",
+    );
+    assertEquals(
+      f.fresh().list().map((r) => r.id).sort(),
+      ["api", "api-2"],
       "and a second start reads them rather than minting new ones",
     );
     // AND THE RETIRED SET CAME WITH THEM. `local` was retired when the session that worked in this directory
-    // was deleted; a new session there must not be given that id back, or a tab left open on `local` would
-    // reconnect to a brand new agent.
+    // was deleted; a new session must not be given that id back, or a tab left open on `local` would reconnect
+    // to a brand new agent.
     const reg = f.fresh();
-    const fresh = registered(reg, local);
+    const fresh = registered(reg);
     assert(fresh !== "local", "the retired id is not handed back: " + fresh);
   } finally {
     await f.cleanup();
   }
 });
 
-Deno.test("stable ids: a file in the OLD shape is REFUSED, naming the file and the shape it wants", async () => {
-  // IT WAS TOLERATED ONCE (2026-10-05), and that tolerance is DELETED (2026-11-04): a bare array of paths
-  // (before ids were stored) and an object spelling its rows `workspaces` were read as sessions and rewritten
-  // in the house spelling, and a file that would not parse came back as NO sessions at all - so a stale index
-  // was a panel that came up quietly empty. One machine, one spelling: the read now throws, the message names
-  // the file and the shape expected, and `Registry` never exists, so nothing serves a list it invented.
+Deno.test("stable ids: the retired file's ONE spelling is read, and anything else is REFUSED by name", async () => {
+  // IT WAS TOLERATED ONCE (2026-10-05), and that tolerance is DELETED (2026-11-04): a bare array, a file
+  // spelling its rows `workspaces`, or one that would not parse came back as NO retired ids — which, for an id
+  // a browser tab holds, means an id handed out twice. There is one spelling now,
+  // `{"retired":["<id>", ...]}`, and the read THROWS naming the file and the shape it wants, so `Registry`
+  // never exists and nothing serves a list it invented.
+  //
+  // THE LAST CASE IS THE `path` RULE: a retired row naming a directory that is not this workdir is REFUSED by
+  // name rather than imported or ignored. Nothing can write one any more — the file is per-workdir and `create`
+  // refuses a directory that is not it — and both silent answers are wrong: imported, it retires an id this
+  // directory never issued; ignored, an id it did issue could be handed out again.
   const f = await idFixture();
   try {
-    const one = await f.mkws("one/api");
+    const file = join(f.home, ".loom", "sessions", "retired.json");
+    const otherDir = join(f.root, "elsewhere");
     const write = async (text: string) => {
-      await Deno.mkdir(join(f.indexFile, ".."), { recursive: true });
-      await Deno.writeTextFile(f.indexFile, text);
+      await Deno.mkdir(join(file, ".."), { recursive: true });
+      await Deno.writeTextFile(file, text);
     };
     const refusal = (what: string) => {
       const threw = assertThrows(
         () => f.fresh(),
         Error,
-        "is not the session index this loombot reads",
+        "is not the retired-id file this loombot reads",
         what,
       );
-      assertStringIncludes(
-        threw.message,
-        f.indexFile,
-        "the message names the file: " + threw.message,
-      );
-      assertStringIncludes(threw.message, '"sessions"', "and the shape it wants: " + threw.message);
+      assertStringIncludes(threw.message, file, "the message names the file: " + threw.message);
+      assertStringIncludes(threw.message, '"retired"', "and the shape it wants: " + threw.message);
       return threw;
     };
 
-    // 1. THE BARE ARRAY OF PATHS: the spelling from before ids were stored.
-    await write(JSON.stringify([one]));
+    // 1. THE BARE ARRAY: ids with no spelling around them.
+    await write(JSON.stringify(["api"]));
     assertStringIncludes(refusal("a bare array").message, "a bare array");
 
-    // 2. THE `workspaces` SPELLING: the same rows, one word older.
-    await write(JSON.stringify({ workspaces: [{ id: "api", path: one }], retired: [] }));
-    assertStringIncludes(refusal("the workspaces spelling").message, "workspaces");
+    // 2. THE INDEX'S OWN SHAPE — a `sessions` array and no `retired` one — is not this file's spelling.
+    await write(JSON.stringify({ sessions: [{ id: "api", path: f.home }] }));
+    assertStringIncludes(refusal("the index's shape").message, 'no "retired" array');
 
     // 3. AND A FILE THAT IS NOT JSON AT ALL: it used to read as an empty panel.
     await write("{ not json");
     assertStringIncludes(refusal("not JSON").message, "not JSON");
+
+    // 4. A RETIRED ROW NAMING ANOTHER DIRECTORY — the file is the right shape and ONE ROW is not this
+    // workdir's, so it is the row's own refusal.
+    await write(JSON.stringify({ retired: [{ id: "api", path: otherDir }] }));
+    const wrong = assertThrows(
+      () => f.fresh(),
+      Error,
+      "is not the directory this loombot works in",
+      "another directory's id",
+    );
+    assertStringIncludes(wrong.message, "api", "the refusal names the id");
+    assertStringIncludes(wrong.message, otherDir, "and the path it was given");
+    assertStringIncludes(wrong.message, f.home, "and the directory this loombot works in");
   } finally {
     await f.cleanup();
   }
@@ -1879,14 +1880,13 @@ Deno.test("stable ids: a plain GET of a live socket path is a 426 and starts NOT
   // workspace whose page merely asked, and then Deno.upgradeWebSocket threw on a request that was no upgrade.
   const f = await idFixture();
   try {
-    const dir = await f.mkws("live/api");
     const reg = f.fresh();
     const s = await serverOver(reg, f.home);
     try {
       // **A SESSION NOBODY HAS OPENED** — which no page can make any more, since a page's first request IS
       // an opening — so this asks the registry for one, and the property survives intact: a plain GET of a
       // live socket path must not START anything.
-      const made = reg.create(dir);
+      const made = reg.create();
       if (!made.ok) throw new Error(made.reason);
       const id = made.sess.id;
       const asked = await s.get("/a/" + id + "/ws");
@@ -1963,7 +1963,6 @@ function gatedRegistry(fx: Fx) {
   let release!: () => void;
   const gate = new Promise<void>((r) => release = r);
   const reg = new Registry({
-    indexFile: fx.indexFile,
     workdir: fx.home,
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,

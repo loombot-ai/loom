@@ -84,7 +84,6 @@ Deno.test("guard: the door's stamp is the panel, and the same request off the do
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",

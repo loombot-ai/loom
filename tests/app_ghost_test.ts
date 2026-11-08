@@ -71,7 +71,6 @@ async function withRig(
   const scriptFile = join(root, "script.json");
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     // INTERACTIVE, so the root parks between steps instead of ending the run while its app MCP is up.
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
@@ -265,8 +264,7 @@ async function withAppServer(
   await Deno.writeTextFile(script, JSON.stringify([{ final: "idle" }]));
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
-    workdir: home,
+    workdir: join(root, "repo"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",

@@ -43,9 +43,10 @@ If you have a provider key in your environment, pointing the rig at it instead i
 
 ## Nothing of the person's is touched, and how to check
 
-    # A DIFFERENT WORKDIR (the device identity), A DIFFERENT HOME (the session index), A DIFFERENT PORT.
-    <rig>/work   is loombot's cwd, which IS its scope: <rig>/work/.loom/relay.json is the device key
-    <rig>/home   is HOME: <rig>/home/.loom/loombot/sessions.json is the session index
+    # A DIFFERENT WORKDIR (the device identity AND the session list), A DIFFERENT HOME, A DIFFERENT PORT.
+    <rig>/work   is loombot's cwd, which IS its scope: <rig>/work/.loom/relay.json is the device key, and
+                 <rig>/work/.loom/sessions/ is the session list — the folders ARE the sessions (2026-11-08)
+    <rig>/home   is HOME: the device table and the account credential
 
 - `--public-host` — NOT OPTIONAL, and loombot says so on its own boot line: without it every request that
   arrives through the tunnel gets a 403.

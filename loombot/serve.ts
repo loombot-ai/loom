@@ -691,22 +691,27 @@ export async function main(argv: string[]): Promise<number> {
     );
     return 2;
   }
-  // **THE SESSION LIST IS GLOBAL, AND THAT IS A MOVE** (2026-10-01). It was `<scope>/.loom/loombot/`,
-  // because a workspace list was a fact about one folder. A session list is a fact about this PERSON: one
-  // loombot serves one machine and has to be able to list a session it is not in, and two loombots — one
-  // scoped to ~/work, one to ~ — should not show two different lists. Each row records the directory its
-  // session works in, and NOTHING ELSE here is a session: the conversation stays beside the work
-  // (`<dir>/.loom/sessions/<id>/conversation.jsonl`), so DELETING this file costs the panel and nothing
-  // else, which "new session" refills.
+  // **THE SESSION LIST IS THE DISK, AND IT IS THIS DIRECTORY'S** (2026-11-08, card
+  // t20261108-160047-11f1). It used to be one machine-level file under HOME — `<scope>/.loom/loombot/`'s
+  // replacement — because a session list was held to be a fact about the person rather than about one
+  // folder. The rename of the daemon's directory under `~/.loom` priced that: the file was not at the new
+  // path, loombot found nothing, wrote an empty one, and every workspace a person had vanished with nothing
+  // able to warn him — a machine-level file is invisible to every workdir that could have held a copy. And
+  // the reason the file gave has gone: `POST /apis/sessions` takes only `{text}`, so a session exists only
+  // in this daemon's own directory. So the list is `<scope>/.loom/sessions/`: the folders that hold a
+  // conversation ARE the sessions, and there is no second copy of that fact to go missing.
   //
-  // **A FILE IN ANOTHER SHAPE IS A REFUSAL, NOT AN EMPTY PANEL** (2026-11-04). `readIndexFile` reads one
+  // WHAT IS STILL A FILE — `<scope>/.loom/sessions/retired.json` — is the one thing a folder cannot say: the
+  // ids a delete let go of, which are never reissued because a browser tab holds one in its URL, its socket
+  // and its localStorage. It lives inside the scope, so a workspace that is moved or removed takes its
+  // retired ids with it, and no rename under `~/.loom` can reach it.
+  //
+  // **A FILE IN ANOTHER SHAPE IS A REFUSAL, NOT AN EMPTY PANEL** (2026-11-04). `readRetiredFile` reads one
   // spelling and throws on any other - the path, the shape it expected, and what the file holds - so
   // `Registry` here does not build and this process exits WITHOUT binding. Nothing catches it: the previous
-  // behaviour was a tolerant read, and the tolerant read turned a stale index into a panel that came up
+  // behaviour was a tolerant read, and the tolerant read turned a stale file into a panel that came up
   // quietly empty, which is the failure nobody can see. One machine, one spelling, said out loud at boot.
-  const indexFile = join(homeDir()!, ".loom", "loombot", "sessions.json");
   const registry = new Registry({
-    indexFile,
     // THE SESSION BOUNDARY, and it is the SCOPE: the directory loombot was started in, resolved once above.
     // Every session works here — there is no per-session directory and no request can name one — and it is
     // what a session's agent gets as its read/write grant and what the new-session page states out loud.

@@ -147,10 +147,10 @@ first thing you want worked on: that message names the session and starts it, wo
 was started in. Each session gets a folder of its own, `<workdir>/.loom/sessions/<id>/conversation.jsonl`,
 so the history stays with the code it is about and moves with the repo — and **THE PARITY IS THE POINT**:
 `loom --resume <id>` in that directory opens the same conversation, so a session can start in the browser
-and continue in a terminal (or the other way round). Two front ends, one agent. The only thing loombot keeps
-for itself is the LIST of sessions, at `~/.loom/loombot/sessions.json` (global, because listing your sessions
-is not a fact about one folder); nothing in that file is a conversation, so losing it costs the panel and no
-history.
+and continue in a terminal (or the other way round). Two front ends, one agent. **THE LIST IS THE DISK**: the folders under `<workdir>/.loom/sessions/` are the
+sessions, so there is no index to go missing - a rename of `~/.loom`, or a deleted file, cannot empty the
+panel. The one fact kept in a file is the RETIRED ids (`<workdir>/.loom/sessions/retired.json`), because an
+id is never reused: a tab still open on a deleted session must get a 404 rather than somebody else's agent.
 
 ```bash
 deno task loombot            # or `loombot` once installed
@@ -206,9 +206,9 @@ in front of a process that runs shell commands is not worth its risk.
 session works there and no session chooses another — the directory you started loombot in IS the read/write
 grant of every agent it serves, resolved to a real path so a symlinked spelling cannot be smuggled past a
 comparison. There is no picker and no `--open DIR`: a session does not choose a directory, so nothing asks,
-and the new-session page states the grant once instead of offering a box for it. The session LIST is one
-global file under HOME, `~/.loom/loombot/sessions.json`, because listing your sessions is not a fact about one
-folder; each row records the directory its session works in.
+and the new-session page states the grant once instead of offering a box for it. The session LIST is the
+folders under that folder's `.loom/sessions/` - one per session - so nothing outside the workdir can empty
+the panel, and moving the folder takes its sessions AND its retired ids with it.
 
 **One instance per port, and per scope.** A second loombot on a taken port refuses and names the scope of the
 one holding it (asked over `GET /instance`, which answers loopback only), then suggests a free `--port`:
