@@ -76,6 +76,18 @@ export interface LockDeps {
     restartAtMs: number | null;
     /** One forced dial after the measurement: the network taken away and given back, with the tab never locked. */
     forcedDial: boolean;
+    /**
+     * THE NETWORK GOES AWAY WHILE THE TAB IS FROZEN, AND COMES BACK JUST BEFORE IT THAWS (card
+     * t20261031-225429-0414). This is the half a target switch cannot produce: a lid closing on a sleeping
+     * radio kills the socket underneath a renderer that is not running, so nothing sees a close, nothing
+     * re-dials, and the page comes back to sockets that are dead rather than to sockets it watched die.
+     *
+     * THE ORDER IS THE CARD'S AND IT IS NOT SYMMETRIC: offline is set AFTER the freeze (the lock's own
+     * sequence: the page stops, then the radio sleeps) and cleared BEFORE `setWebLifecycleState active`, so the
+     * page wakes into a network that is already there. Clearing it after the thaw would measure a page that
+     * briefly wakes with nowhere to dial, which is a different case.
+     */
+    offline?: boolean;
   }>;
 }
 
@@ -190,23 +202,52 @@ const READ = String.raw`(() => {
     renew: globalThis.__renewProbe || null,
     // THE CREDENTIAL'S OWN CLOCK, read from the store the page renews into. A page that stays connected is
     // never asked to renew, so this number going negative while the link still says ready IS the finding.
+    // **BOTH STORES, AND THE STATEMENT'S OWN exp** (card t20261031-194335-9947): the lease moved out of
+    // sessionStorage, which a sleeping browser DISCARDS, into localStorage under loom.client.lease:<device>,
+    // and what is stored is the WIRE STRING itself - not JSON with an exp in it. A reader that only looked in
+    // sessionStorage reported "no credential in the store" about a page holding a perfectly good one, which is
+    // the kind of rig statement that gets believed.
     lease: (() => {
       try {
-        let found = null;
-        for (let i = 0; i < sessionStorage.length; i++) {
-          const key = sessionStorage.key(i);
-          const raw = sessionStorage.getItem(key) || "";
-          let o = null;
-          try { o = JSON.parse(raw); } catch { o = null; }
-          if (o !== null && typeof o === "object" && typeof o.exp === "number") {
-            found = { key: key, exp: o.exp, msLeft: o.exp - Date.now(), clientId: String(o.clientId || "").slice(0, 12) };
-            break;
-          }
-          if (typeof o === "string" && o.indexOf("loom-client.") === 0) {
-            found = { key: key, exp: null, msLeft: null, clientId: "", statement: true };
+        const seen = [];
+        for (const store of [localStorage, sessionStorage]) {
+          for (let i = 0; i < store.length; i++) {
+            const key = store.key(i);
+            const raw = store.getItem(key) || "";
+            let found = null;
+            if (raw.indexOf("loom-client.") === 0) {
+              // loom-client.v1.<payload>.<sig> - the payload is base64url JSON, and its exp is the fact.
+              const parts = raw.split(".");
+              let exp = null;
+              try {
+                const body = parts[2].replaceAll("-", "+").replaceAll("_", "/");
+                const pad = body + "=".repeat((4 - (body.length % 4)) % 4);
+                const o = JSON.parse(atob(pad));
+                if (o && typeof o.exp === "number") exp = o.exp;
+              } catch { exp = null; }
+              found = {
+                key: key,
+                store: store === localStorage ? "localStorage" : "sessionStorage",
+                exp: exp,
+                msLeft: exp === null ? null : exp - Date.now(),
+                statement: true,
+              };
+            } else {
+              let o = null;
+              try { o = JSON.parse(raw); } catch { o = null; }
+              if (o !== null && typeof o === "object" && typeof o.exp === "number") {
+                found = {
+                  key: key,
+                  store: store === localStorage ? "localStorage" : "sessionStorage",
+                  exp: o.exp,
+                  msLeft: o.exp - Date.now(),
+                };
+              }
+            }
+            if (found !== null) seen.push(found);
           }
         }
-        return found;
+        return seen[0] ?? null;
       } catch { return null; }
     })(),
   };
@@ -507,6 +548,21 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
         }
         fired = "real target switch -> visibilityState " + JSON.stringify(hiddenRead.vis) +
           "; Page.setWebLifecycleState -> " + froze;
+        if (spec.offline === true) {
+          // THE RADIO SLEEPING UNDER A STOPPED RENDERER. Nothing in the page can see this happen: that is the
+          // point, and it is why the close-with-a-code path and this one are different measurements.
+          try {
+            await chrome.cdp.send("Network.emulateNetworkConditions", {
+              offline: true,
+              latency: 0,
+              downloadThroughput: -1,
+              uploadThroughput: -1,
+            });
+            fired += "; Network.emulateNetworkConditions offline -> taken away";
+          } catch (e) {
+            fired += "; offline emulation refused: " + (e instanceof Error ? e.message : String(e));
+          }
+        }
         notes.push("lock at " + iso(idleFrom) + " for " + (idleMs / 1000) + " s: " + fired);
         notes.push("   lease at the lock: " + leaseLine(before));
       } else {
@@ -564,6 +620,21 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
         // relay tab HIDDEN in every case longer than a few minutes — the page never got a `visibilitychange`
         // and `refreshNow`/`resumeOnVisible` never ran, so the first run measured the socket-close path only.
         let unfroze = "not attempted";
+        // THE NETWORK FIRST, THEN THE PAGE (see the case field): the tab wakes into a radio that is already on.
+        if (spec.offline === true) {
+          try {
+            await chrome.cdp.send("Network.emulateNetworkConditions", {
+              offline: false,
+              latency: 0,
+              downloadThroughput: -1,
+              uploadThroughput: -1,
+            });
+            unfroze = "the network was given back";
+          } catch (e) {
+            unfroze = "offline emulation refused on the way back: " +
+              (e instanceof Error ? e.message : String(e));
+          }
+        }
         if (otherTab !== "") await chrome.cdp.send("Target.closeTarget", { targetId: otherTab });
         try {
           await chrome.cdp.send("Page.setWebLifecycleState", { state: "active" });
@@ -741,6 +812,7 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
       name: spec.name,
       freezeMs: spec.freezeMs,
       open: spec.open,
+      offline: spec.offline === true,
       restartAtMs: spec.restartAtMs,
       fired,
       marker,
