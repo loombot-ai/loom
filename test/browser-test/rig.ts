@@ -871,9 +871,10 @@ async function main(): Promise<void> {
     // tabs and then waits up to two minutes on the page's own asking cadence.
     //
     // THE QUESTION IS THE DESIGN: "the full-map question is not loombot's to answer - the relay already knows the
-    // real socket count". So the third tab must be refused by the RELAY with 4006 and its account-page advice,
+    // real socket count". So the tab past the ceiling must be refused by the RELAY with 4006 and its account-page advice,
     // NEVER with "the device ended this session" (a terminal sentence loombot used to buy with a `drop` frame),
-    // and a slot that frees must bring the third back without a reload.
+    // and a slot that frees must bring it back without a reload. The count is `MAX_CLIENT_SOCKETS_PER_DEVICE`'s
+    // (three since 2026-11-08), so the rig admits three tabs and refuses the fourth.
     if (has("--third-tab")) {
       const third = await thirdTab({
         chrome: view,
@@ -900,12 +901,12 @@ async function main(): Promise<void> {
       });
       // THE READINGS GO INTO THE STEP'S OWN LINES, so a failed run still prints them: `third.evidence` is the
       // whole of what this case says, and `third.readings` is in the step's report when the step passes.
-      step(6.5, "three tabs on one machine: the third gets 4006 and comes back when a slot frees", [
+      step(6.5, "four tabs on one machine: the fourth gets 4006 and comes back when a slot frees", [
         ...third.evidence,
       ]);
       if (!third.ok) {
         throw new Error(
-          "the third tab did not behave: " + JSON.stringify(third.readings).slice(0, 1200),
+          "the fourth tab did not behave: " + JSON.stringify(third.readings).slice(0, 1200),
         );
       }
     }

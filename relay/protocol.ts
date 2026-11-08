@@ -1262,34 +1262,42 @@ export const CLIENT_SOCKET_PATH = "/client/ws";
 export const RELAY_SUBPROTOCOL = "loom-relay.2";
 
 /**
- * HOW MANY CLIENT SOCKETS ONE DEVICE SERVES AT ONCE: TWO, AND THE OWNER SET IT (2026-10-31, card
- * t20261031-233723-823b).
+ * HOW MANY CLIENT SOCKETS ONE DEVICE SERVES AT ONCE: THREE, AND THE OWNER SET IT IN TWO STEPS (2026-10-31, card
+ * t20261031-233723-823b, at two; 2026-11-08, card t20261108-223136-1d7c, at three).
  *
- * HIS WORDS, because the reasoning is his and the number is a decision rather than a measurement: "我们不应该限制
- * lease的数量，而是DO和每个DO可以连的socket的数量。每个账号最多四个机器（4个DO），每个DO两个active sockets。把
- * revoke lease没有意义。改成disconnect。也就是我们可以disconnect一个tab。如果socket数量满了，新的tab会连不上，
- * 会报错，提示跳回account页面。"
+ * HIS WORDS FOR THE CEILING, and only the number has moved since he said them: "我们不应该限制lease的数量，而是DO和
+ * 每个DO可以连的socket的数量... 如果socket数量满了，新的tab会连不上，会报错，提示跳回account页面。" What he was
+ * describing then was a device object with two places, beside an account of four machines.
  *
  * ONE TAB HOLDS ONE SOCKET and the conversation rides it, so this counts the TABS a person has open on one
- * machine - not credentials, not phones, and not peers. What stands here before it was `MAX_PEERS_PER_DEVICE = 4`,
+ * machine - not credentials, not phones, and not peers. What stood here before it was `MAX_PEERS_PER_DEVICE = 4`,
  * which counted exactly the same sockets under a name that made them sound like other people.
  *
- * TWO READERS AND ONE NUMBER. The edge's object refuses the third socket with `TOO_MANY_SOCKETS_CLOSE` below, and
- * its list of live sockets answers this same constant as its `limit`, so the account page prints "1 of 2" from
+ * WHAT A PERSON ACTUALLY HAS OPEN, and this is the whole argument for three: a phone in a pocket they come back to,
+ * the panel on the laptop in front of them, and one more window on either of those two. That last one is not
+ * indulgence - it is the tab opened to watch a second conversation while the first is still running, or the
+ * machine's own panel beside a client page on the same machine, which is how a person compares the two. Two counted
+ * the phone and the laptop and turned away the window they were actually working in.
+ *
+ * THREE READERS AND ONE NUMBER. The edge's object refuses the fourth socket with `TOO_MANY_SOCKETS_CLOSE` below,
+ * and its list of live sockets answers this same constant as its `limit`, so the account page prints "1 of 3" from
  * the relay's own number instead of computing a second one. `relay/dial_out.ts` - the device's OWN door, for a
  * browser dialling a machine with no relay in the way - caps its sessions by this same count.
  *
- * AND IT IS SAFE BECAUSE OF THE TAG BELOW, not because of a big number. The place that used to be lost to a
- * vanished socket is retired by the redial's own tag (a page's socket dies with no close frame, the page comes
- * back with the same tag, the object hangs the twin up before it counts places) - so two places are two LIVE
- * tabs, not two minus however many corpses.
+ * AND IT IS SAFE BECAUSE OF THE TAG BELOW, not because of a big number. The place that used to be lost to a vanished
+ * socket is retired by the redial's own tag (a page's socket dies with no close frame, the page comes back with the
+ * same tag, the object hangs the twin up before it counts places) - so three places are three LIVE tabs, not three
+ * minus however many corpses.
  *
- * WHY TWO AND NOT FOUR: a person watches one conversation and opens a second tab to look at something else. A
- * third tab is not a third conversation, it is a tab somebody forgot - and it is refused in words a person can act
- * on (close one on the account page) instead of silently evicting one of the two that were working, which is what
- * the old ceiling did all evening (card t20261031-221416-98f3 is the same evening from the page's side).
+ * WHY THREE AND NOT FOUR: three is the working set above, and the FOURTH tab is not a fourth conversation - it is a
+ * tab somebody forgot, on a page they stopped reading an hour ago, holding a place on a machine they are not
+ * looking at. It is refused in words a person can act on (close one on the account page) instead of silently
+ * evicting one of the three that were working, which is what the old ceiling did all evening (card
+ * t20261031-221416-98f3 is the same evening from the page's side). And the shape of that argument does not change
+ * with the count: wherever the line is drawn, the socket past it is the one nobody is watching, which is why the
+ * sentence names the ceiling and the door rather than choosing a tab to kill.
  */
-export const MAX_CLIENT_SOCKETS_PER_DEVICE = 2;
+export const MAX_CLIENT_SOCKETS_PER_DEVICE = 3;
 
 /**
  * WHAT PRECEDES A REDIAL'S OWN IDENTITY in the subprotocol list, and why a redial carries one at all.
@@ -1925,7 +1933,7 @@ export const DEVICE_REPLACED_CLOSE = {
 } as const;
 
 /**
- * THE CLOSE THE RELAY SENDS THE THIRD CLIENT SOCKET FOR ONE DEVICE (2026-10-31, card t20261031-233723-823b).
+ * THE CLOSE THE RELAY SENDS THE FOURTH CLIENT SOCKET FOR ONE DEVICE (2026-10-31, card t20261031-233723-823b).
  *
  * IT IS A CLOSE AND NOT A REFUSED HANDSHAKE, for the reason `NO_DEVICE_CLOSE` above is one: a WebSocket handshake
  * that is refused reaches a browser as a socket that failed, with no status, no body and no reason - so a page
@@ -1933,8 +1941,8 @@ export const DEVICE_REPLACED_CLOSE = {
  * then says this, which is the one shape a page can read.
  *
  * THE SENTENCE NAMES THE LIMIT AND THE DOOR, and the number in it IS `MAX_CLIENT_SOCKETS_PER_DEVICE` rather than a
- * second spelling of two. What it must not say is anything about the MACHINE: the machine is fine, its own socket
- * may be right there, and two tabs are talking through it while this one is turned away.
+ * second spelling of three. What it must not say is anything about the MACHINE: the machine is fine, its own
+ * socket may be right there, and three tabs are talking through it while this one is turned away.
  *
  * NOT TERMINAL, WHICH THE PAGE'S WINDOW ALREADY KNOWS HOW TO DO: `client/platform.relay.js` `leavingFor` sends
  * this code to the same window an absent machine uses, so the page asks again on that window's slow cadence and a

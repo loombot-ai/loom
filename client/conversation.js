@@ -1205,9 +1205,9 @@ let retryTimer = null;
  * this function). Both have to go through `openSocket`, because a socket built anywhere else has no handlers -
  * a page that is connected and never updates, which is worse than dead (the note on `openSocket` above).
  *
- * THE OLD ONE IS CLOSED, and not merely forgotten: the relay gives a device TWO client sockets and closes the
- * third tab (`relay/protocol.ts` `MAX_CLIENT_SOCKETS_PER_DEVICE`), so an abandoned exchange that nobody closed
- * is this tab spending the other tab's socket. Its handlers are already guarded (`s === ws`), so the close it
+ * THE OLD ONE IS CLOSED, and not merely forgotten: the relay gives a device THREE client sockets and closes the
+ * fourth tab (`relay/protocol.ts` `MAX_CLIENT_SOCKETS_PER_DEVICE`), so an abandoned exchange that nobody closed
+ * is this tab spending another tab's socket. Its handlers are already guarded (`s === ws`), so the close it
  * may answer with is a no-op.
  *
  * THE PENDING RETRY IS CANCELLED, which is what makes ONE rebuild one rebuild: a socket that closed and whose

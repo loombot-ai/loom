@@ -21,7 +21,7 @@ The two sockets are the whole data plane.
 **It does exactly four things.**
 
 1. **Accept a machine's socket** at `/d/<device>/device`, after the Worker has verified a lease.
-2. **Accept a browser's socket** at `/client/ws`, up to `MAX_CLIENT_SOCKETS_PER_DEVICE` (**2**) per device
+2. **Accept a browser's socket** at `/client/ws`, up to `MAX_CLIENT_SOCKETS_PER_DEVICE` (**3**) per device
    (commit `940b4a3`, 2026-10-31) — one number, read both by the refusal (close `4006`, section 3) and by the
    account page's own count, so the ceiling is not written twice. What it counts is a client SOCKET, one per
    tab, and not a person or a device.
@@ -119,8 +119,9 @@ binding. Card `t20261029-origin`.
   page holding nothing but a device in its path MINTS instead (`relay/peer/credential.ts` `mintTicket` ->
   `POST /devices/<id>/use`, the same handler the account page's Connect button posts to), which is what makes a
   browser whose storage was cleared need no Connect press at all.
-- **The limits are TWO FACTS, and neither is a lease count.** Four MACHINES per account (the owner's model,
-  2026-10-31) and TWO client sockets per device (`MAX_CLIENT_SOCKETS_PER_DEVICE`, refused with `4006`); the
+- **The limits are TWO FACTS, and neither is a lease count.** Three MACHINES per account (the owner set four on
+  2026-10-31 and three on 2026-11-08) and THREE client sockets per device (`MAX_CLIENT_SOCKETS_PER_DEVICE`,
+  refused with `4006`); the
   lease is not the thing anybody wants to stop — a TAB is — so the account page's action is DISCONNECT a socket
   (`4007`) rather than revoke a credential. That is why the old "one rule kept in step across two
   repositories" sentence is gone: the number that matters is the socket's, and it lives in the transport.
@@ -170,19 +171,22 @@ the RELAY's to end (see "one clock" below): the page has no clock of its own on 
 | `1000` "replaced by a newer connection" | a BROWSER's own older socket, retired by its own redial under the same tag. Not a machine's close, and unchanged                                                                                                                                                                          |
 | `1008`                                  | this connection sent faster than the relay carries — a fact about a flood, counted here, and NOT a sentence the page says (the terminal half of it was deleted with `drop`, 2026-11-03)                                                                                                   |
 
-**AND THE TWO CLOSES THAT ARE ABOUT TABS (2026-10-31, commit `940b4a3`, card `t20261031-233723-823b`).**
-`MAX_CLIENT_SOCKETS_PER_DEVICE` is **2**, and the reason it is two is the owner's rather than a measurement: a
-person watches one conversation and opens a second tab to look at something else, and a third tab is a tab
-somebody forgot rather than a third conversation. The third one is TOLD instead of silently evicting one of the
-two that were working: `TOO_MANY_SOCKETS_CLOSE` is **4006**, "this machine already has 2 client sockets open;
-close one on your account page" — the number in that sentence IS the constant, and the two things it names are
-the two a person can act on. It is a CLOSE and not a refused handshake for the reason `4003` is one: a refused
-handshake reaches a browser as a socket that failed, with no status, no body and no reason, so a page cannot word
-it — and what the sentence must not say is anything about the MACHINE, which is fine and may be talking through
-its other two tabs.
+**AND THE TWO CLOSES THAT ARE ABOUT TABS (2026-10-31, commit `940b4a3`, card `t20261031-233723-823b`; the
+count was raised to three on 2026-11-08, card `t20261108-223136-1d7c`).**
+`MAX_CLIENT_SOCKETS_PER_DEVICE` is **3**, and the number is the owner's rather than a measurement. Three is what
+a person actually has open: the phone in their pocket, the panel on the laptop in front of them, and one more
+window on either of those two — the tab opened to watch a second conversation, or the machine's own panel beside
+a client page. At two that third window was turned away; at three the socket past the line is the FOURTH tab,
+which is a tab somebody forgot rather than a fourth conversation. It is TOLD instead of silently evicting one of
+the three that were working: `TOO_MANY_SOCKETS_CLOSE` is **4006**, "this machine already has 3 client sockets
+open; close one on your account page" — the number in that sentence IS the constant, and the two things it names
+are the two a person can act on. It is a CLOSE and not a refused handshake for the reason `4003` is one: a
+refused handshake reaches a browser as a socket that failed, with no status, no body and no reason, so a page
+cannot word it — and what the sentence must not say is anything about the MACHINE, which is fine and may be
+talking through its other three tabs.
 `DISCONNECTED_CLOSE` is **4007**, "your account page disconnected this tab", and it is the act that replaced
 revoking a lease: a lease is not the thing anybody wants to stop, what is open NOW is a tab.
-**4006 IS REFUSED-BUT-NOT-TERMINAL AND 4007 IS TERMINAL, and the difference is who decided.** A third tab's
+**4006 IS REFUSED-BUT-NOT-TERMINAL AND 4007 IS TERMINAL, and the difference is who decided.** A fourth tab's
 socket is stopped like a `4005`: `relay/peer.ts` stops this socket's own redial on the code and hands the fact to
 the page's absent window (`client/platform.relay.js` `absentStep`, which reads the reason as `NO_ROOM`), so the
 tab KEEPS ASKING on that window's slow cadence (`ABSENT_RETRY_MS`, 10 s) with the same give-up budget and the
@@ -194,7 +198,7 @@ the page says the relay's own sentence and offers the one press that dials again
 **THE MACHINE HAS NO WORD ABOUT A BROWSER AT ALL (2026-11-03, card `t20261103-162746-54c1`).** `drop` is
 deleted, and with it the one close that told a person their session was over (`1008`, "the device ended this
 session"). The reason is a division of knowledge: `MAX_CLIENT_SOCKETS_PER_DEVICE` is the RELAY's count of live
-sockets, and the relay refuses the third one truthfully with `4006`; loombot learns a peer's id only when the relay
+sockets, and the relay refuses the fourth one truthfully with `4006`; loombot learns a peer's id only when the
 introduces it, and an introduction is proof the peer is live, so a second vote from loombot could only ever be a
 guess about its OWN stale memory (a lost `leave` stays in its map for the life of the link). loombot's map is now a
 ROUTING CACHE with a bound of its own - `relay/dial_out.ts` `SESSION_CACHE_BOUND`, 16, evicted oldest-first, a
@@ -442,7 +446,7 @@ What is actually open now, all of it in section 5's one non-socket answer:
 **AND THE THIRD QUESTION IS DELETED RATHER THAN ANSWERED, because the socket list answers the question under it
 (2026-10-31, commit `940b4a3`).** It asked "who is allowed to ask?" about a presence INFERENCE, and presence is
 no longer inferred: the device's object holds the list of client sockets it is serving NOW, that list answers
-`MAX_CLIENT_SOCKETS_PER_DEVICE` as its own `limit`, and the account page prints "1 of 2" from the relay's number
+`MAX_CLIENT_SOCKETS_PER_DEVICE` as its own `limit`, and the account page prints "1 of 3" from the relay's number
 with a DISCONNECT per socket — and the tab that is disconnected is told so, by the relay, with `4007`. So the
 answer to "who may ask" is that nobody has to: the only party that knows is the party that says, and what it
 says is a list a person can act on. That is the presence question answered properly, at the socket, instead of

@@ -1101,9 +1101,9 @@ export function runPage(
     }
     /**
      * THE PAGE'S OWN CLOSE, RECORDED (card t20261101-013054-4075). A page that rebuilds its exchange must let go
-     * of the one it is leaving: the relay gives a device TWO client sockets and closes the third tab
-     * (`relay/protocol.ts` `MAX_CLIENT_SOCKETS_PER_DEVICE`), so a superseded exchange left open is this tab
-     * spending another tab's socket - which is invisible unless the rig counts the closes.
+     * of the one it is leaving: the relay gives a device THREE client sockets (since 2026-11-08) and closes the
+     * fourth tab (`relay/protocol.ts` `MAX_CLIENT_SOCKETS_PER_DEVICE`), so a superseded exchange left open is this
+     * tab spending another tab's socket - which is invisible unless the rig counts the closes.
      */
     closed = false;
     close(): void {

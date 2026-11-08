@@ -925,11 +925,11 @@ const NOT_ANSWERING = "not-answering";
  * `NO_MACHINE` IS A CLAIM ABOUT THE MACHINE and `NOT_ANSWERING` is a claim about its application; neither is true
  * of a tab the relay turned away because the machine already serves its client sockets
  * (`relay/protocol.ts` `TOO_MANY_SOCKETS_CLOSE`, 4006, over `MAX_CLIENT_SOCKETS_PER_DEVICE`). The machine is
- * there, it is answering, and two other tabs are talking through it - so this word says what a person does next:
+ * there, it is answering, and three other tabs are talking through it - so this word says what a person does:
  * close one of them on the account page.
  *
  * AND IT IS THE SAME WINDOW AS THE OTHER TWO (`absentStep`): same asking, same budget, same press, and only the
- * words differ. That is what makes "the third tab is not terminal" a fact about the code rather than a promise
+ * words differ. That is what makes "the tab past the ceiling is not terminal" a fact about the code rather
  * in a comment - a socket freed on the account page brings this tab back without a reload.
  */
 const NO_ROOM = "no-room";
@@ -1046,8 +1046,8 @@ export function leavingFor(status) {
   if (status.phase === "ready" || status.phase === "joined") return null;
   if (status.why === NO_DEVICE_CLOSE.reason) return NO_MACHINE;
   if (status.why === DEVICE_UNANSWERED_CLOSE.reason) return NOT_ANSWERING;
-  // THE THIRD TAB, AND IT IS THE WINDOW'S THIRD FACT (2026-10-31): the relay took this page's lease and then said
-  // the machine already has its two client sockets. `relay/peer.ts` stops the link on this code, so the asking
+  // THE FOURTH TAB, AND IT IS THE WINDOW'S THIRD FACT (2026-10-31): the relay took this page's lease and then said
+  // the machine already has its three client sockets. `relay/peer.ts` stops the link on this code, so the asking
   // belongs to the window - which is exactly what makes this tab recover by itself once a tab is closed.
   if (status.why === TOO_MANY_SOCKETS_CLOSE.reason) return NO_ROOM;
   return null;
