@@ -46,9 +46,23 @@
  * `Network.webSocketWillSendHandshakeRequest`, and `origin.ts` admits a loopback origin when the request ALSO
  * arrived at a loopback host. So the open question is ONE VALUE: what `request.url`'s host is inside the
  * Worker under this `wrangler dev --assets` setup (the dev stack reaches the same rule through a proxy and its
- * DEV_STACK.md says the upstream sees its own port there). THE INSTRUMENT THAT ANSWERS IT: add a `note()` of
- * `origin` and `requestUrl` at `clientOriginAllowed`'s refusal and read `[relay]`'s line — that is what the
- * lane before this one did, and it is a two-line, reverted-afterwards edit in the sibling checkout.
+ * DEV_STACK.md says the upstream sees its own port there).
+ *
+ * ANSWERED 2026-11-08, with the instrument (`note()` of `origin` and `requestUrl` at `clientOriginAllowed`'s
+ * refusal, in the sibling checkout, reverted after the run):
+ *
+ *     [relay] ORIGIN DEBUG refused origin=http://relay.loombot.ai url=http://relay.loombot.ai/client/ws
+ *
+ * SO IT IS NEITHER THE BROWSER NOR THE HEADER, AND `request.url`'s HOST IS THE WHOLE ANSWER: `wrangler.toml`
+ * carries `routes = [{ pattern = "relay.loombot.ai", custom_domain = true }]`, and `wrangler dev` presents the
+ * Worker ITS OWN CONFIGURED HOST rather than the one it was dialled on. The arrival is therefore never a
+ * loopback host, so the loopback clause of `origin.ts` — the one written for exactly this, a panel somebody
+ * runs on this machine — cannot fire, and `CLIENT_ORIGINS` holds no `http://` entry.
+ *
+ * THE FIX IS THE CONFIG AND NOT THE RULE: start the Worker with `wrangler dev -c <scratch copy of the app's
+ * wrangler.toml with `routes` and `workers_dev` removed>`, the shape `tools/dev_stack.ts` already uses for the
+ * ACCOUNT ("No `routes`, no `workers_dev`: this config is never deployed"). Then the Worker's own host is the
+ * loopback address and the page's `Origin` is admitted by the clause written for it.
  */
 import { launchChrome, navigate } from "../../test/browser-test/cdp.ts";
 import { lockComesBack } from "../../test/browser-test/lock_comes_back.ts";
