@@ -104,6 +104,13 @@ export const LOOM_SKIP: readonly Skip[] = [
     path: ".loom",
     why: "a person's runtime state (sessions, traces, logs) - data, not a name, and not shipped",
   },
+  {
+    path: ".worktrees",
+    why:
+      "A LANE'S OWN CHECKOUT: a git worktree put inside the repo (measured 2026-11-08 - a lane working " +
+      "here held a whole copy of this tree, including its board/, and the gate counted 961 hits in it). " +
+      "It is never served and never committed; the lane merges the work in and the copy goes.",
+  },
   { path: "*/node_modules", why: "installed dependencies, not our text" },
   {
     path: "*/.wrangler",
@@ -141,6 +148,13 @@ export const HQ_SKIP: readonly Skip[] = [
     path: "apps/loom-relay/dist",
     why:
       "the relay worker's dry-run bundle (gitignored): compiled output, re-cut by the app's own build",
+  },
+  {
+    path: ".worktrees",
+    why:
+      "A LANE'S OWN CHECKOUT: a git worktree put inside the repo (measured 2026-11-08 - a lane working " +
+      "here held a whole copy of this tree, including its board/, and the gate counted 961 hits in it). " +
+      "It is never served and never committed; the lane merges the work in and the copy goes.",
   },
   { path: "*/node_modules", why: "installed dependencies, not our text" },
   {
