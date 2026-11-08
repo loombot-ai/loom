@@ -111,6 +111,9 @@ import { deviceFlow, readLease, renewLeaseOnFile, writeAccount } from "../loomd/
  * `LOOM_ACCOUNT_APP` names it, since the app is loom-hq's and is not in this repository. */
 const DEFAULT_ACCOUNT_REPO = Deno.env.get("LOOM_ACCOUNT_APP") ?? "";
 const WRANGLER = Deno.env.get("WRANGLER") ?? "wrangler";
+// THE TREE STOP IS THE SHARED ONE (loom/devserver.ts): `wrangler dev` is a node supervisor + esbuild +
+// workerd, and killing the workerd alone lets its parent start another on the same port — measured 2026-11-08.
+import { portFree, stopDevServer } from "../loom/devserver.ts";
 /** The local D1's name in that app's `wrangler.toml`, which `d1 execute` wants spelled out. */
 const DB = "loom-account";
 /** The development door (`apps/loom-account/src/dev.ts`), which is POST-only. */
@@ -175,25 +178,8 @@ async function keyFromStore(key: string): Promise<Stored | null> {
   };
 }
 
-/** Nothing is listening on this port. A port that ANSWERS is the trap the header names, so this is a gate. */
-async function portFree(port: number): Promise<boolean> {
-  try {
-    const conn = await Deno.connect({ hostname: "127.0.0.1", port });
-    conn.close();
-    return false;
-  } catch {
-    return true; // refused, or nothing there: either way this port is not answering.
-  }
-}
-
-async function portFreeWithin(port: number, seconds: number): Promise<boolean> {
-  for (let i = 0; i < seconds * 4; i++) {
-    if (await portFree(port)) return true;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return false;
-}
-
+// `portFree` is `loom/devserver.ts`'s: the port reading is the same gate for both rigs, and so is the tree
+// stop that has to make it true again.
 function indent(text: string, prefix: string): string {
   return text.split("\n").map((line) => prefix + line).join("\n");
 }
@@ -633,14 +619,16 @@ try {
   if (serverLog.length === 0) console.log("  | (nothing: this run started no server)");
   for (const line of serverLog.slice(-14)) console.log("  | " + line);
   if (server !== null) {
-    try {
-      new Deno.Command("pkill", { args: ["-P", String(server.pid)] }).outputSync();
-    } catch { /* nothing to kill */ }
-    server.kill("SIGTERM");
+    // AS A TREE, AND THE PORT IS THE VERDICT — `loom/devserver.ts` says why one pid is not enough
+    // (`wrangler dev`'s node supervisor respawns the workerd that binds) and why "SIGTERM was sent" is not
+    // an answer. `pkill -P` was this file's own version of the walk and it reached the supervisor's
+    // CHILDREN only, so a respawned workerd was never in the set.
+    const stopped = await stopDevServer({ pid: server.pid, port, marker: persist });
     await drain.catch(() => {});
+    for (const pid of stopped.killed) console.log("  stopped pid " + pid + " (with its tree)");
     console.log(
       "  port " + port + " is free again: " +
-        (await portFreeWithin(port, 20) ? "yes" : "NO - something is still listening on it"),
+        (stopped.portFree === true ? "yes" : "NO - something is still listening on it"),
     );
   }
   await Deno.remove(workdir, { recursive: true }).catch(() => {});

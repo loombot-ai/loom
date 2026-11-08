@@ -141,6 +141,12 @@ nothing today, and any entry that still sends you to `relay/worker/…` is sendi
 checkout), `--origin` (a stack somebody else runs), `--port`/`--persist` (the server it starts itself),
 `--workdir` (a throwaway scope - it never writes `~/.loom`). Its header says what it cannot prove; read it
 before quoting a run as evidence.
+Its `wrangler dev` teardown is `loom/devserver.ts`'s `stopDevServer`, and so is `relay/peer/dev_check.ts`'s:
+`wrangler dev` is a node supervisor + esbuild + the workerd that binds, and killing the workerd alone lets
+the supervisor start another on the same port (MEASURED 2026-11-08: 8787 still bound after two kills), so a
+one-pid teardown reports success over a port that is still answering. The function walks the tree
+PARENTS-FIRST (the opposite of `loom/proctree.ts`, and for that reason), escalates to SIGKILL, takes a
+marker for a member that has been reparented, and only answers once the port refuses a connection.
 
 ## Before calling a change here done
 

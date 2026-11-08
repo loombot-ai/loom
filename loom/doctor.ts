@@ -52,6 +52,9 @@ import { gitEnv } from "./gitenv.ts";
 import type { CheckResult } from "./runtime_check.ts";
 // The spawn record's own module — see the re-export below for why it is not defined here any more.
 import { forgetSpawn, pruneSpawnFile, readRecords, type SpawnRecord } from "./spawns.ts";
+// THE PORT READING IS THE RIGS' OWN (`loom/devserver.ts`): "this port refuses a connection" has one
+// meaning on this machine, and the transcript below is allowed to be silent but not to invent one.
+import { portFreeWithin } from "./devserver.ts";
 
 /** One `ps` line, parsed. `rssKb` is resident size, which is what makes the cost of a leak sayable. */
 export interface Proc {
@@ -451,6 +454,12 @@ async function sweep(findings: Finding[]): Promise<number[]> {
 const mb = (kb: number) => Math.round(kb / 1024) + " MB";
 const clip = (s: string, n: number) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 
+/** What a process IS CALLED, from its own argv — for the kill transcript, never for identification. */
+const nameOf = (command: string) => {
+  const first = command.trim().split(/\s+/)[0] ?? "";
+  return first.split("/").pop() || first || "(unknown)";
+};
+
 /** One entry: the numbers, then why it is suspect, then the evidence, then the command line. */
 function entry(f: Finding): string[] {
   const head = "  " + String(f.proc.pid).padStart(6) + "  " + f.kind.padEnd(26) + " " +
@@ -460,7 +469,131 @@ function entry(f: Finding): string[] {
   for (const w of f.why) out.push("          " + w);
   for (const e of f.evidence) out.push("          ours: " + e);
   out.push("          " + clip(f.proc.command, 108));
+  // THE ONE COMMAND THAT ACTUALLY WORKS, for the row that has one to offer. `pkill <name>` is what the
+  // owner tried on 2026-11-08 and it matched NOTHING: these processes are named `script`, `node` and
+  // `deno`, so a name finds every other pty and editor on the machine and not this one. So the command is
+  // the PIDS — the tree as this report just read it, every one of them — and it is the same set the `y`
+  // below sweeps, which is why the two can never disagree.
+  if (f.verdict === "orphan") {
+    out.push(
+      "          clear it:  kill -9 " + [f.proc.pid, ...f.tree.map((p) => p.pid)].join(" "),
+    );
+  }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// ASK, THEN KILL — the half the owner added the next day
+// ---------------------------------------------------------------------------------------------------
+
+/**
+ * THE ONE QUESTION `loom --doctor` ASKS, or `null` when it must ask nothing at all.
+ *
+ * Three rules are in this signature rather than in a comment, and each is a way a naive version is wrong:
+ *
+ *   - `tty` decides. A piped run is a GATE or a script (`loom --doctor` is called by the release gate),
+ *     and a question there is a process waiting for an answer nobody will type. With no terminal the
+ *     report is what it was: same bytes, nothing asked, nothing killed.
+ *   - ONLY ORPHANED IS COUNTED. PARKED is a job with a LIVE owner — the parent is still there, and killing
+ *     it would end somebody's Ctrl-Z'd session — and UNKNOWN has no marker proving it is ours. Live has an
+ *     owner by definition. So the count, the words and the memory are the ORPHANED row's, and a test holds
+ *     the question to naming nothing else.
+ *   - ONE QUESTION, and it says what it costs: how many entries, how many processes, how much memory.
+ *
+ * The words are exactly "Kill N orphaned entries (N processes, N MB) that nobody will ever reap? [y/N] ".
+ */
+export function orphanOffer(findings: Finding[], opts: { tty: boolean }): string | null {
+  if (!opts.tty) return null;
+  const orphans = findings.filter((f) => !f.inTree && f.verdict === "orphan");
+  if (orphans.length === 0) return null;
+  const procs = orphans.reduce((a, f) => a + 1 + f.tree.length, 0);
+  const cost = orphans.reduce((a, f) => a + f.rssKb, 0);
+  return "Kill " +
+    (orphans.length === 1 ? "1 orphaned entry" : orphans.length + " orphaned entries") +
+    " (" + (procs === 1 ? "1 process" : procs + " processes") + ", " + mb(cost) +
+    ") that nobody will ever reap? [y/N] ";
+}
+
+/**
+ * THE PORTS A FINDING'S TREE IS LISTENING ON, read BEFORE it is killed.
+ *
+ * `lsof` gives the listening sockets of a set of pids in one call (`-F p n` is the parseable form: a
+ * `p<pid>` record then its `n<address>` records). A machine without `lsof` gets NO port claimed, rather
+ * than one invented — the transcript is evidence, so it is allowed to be silent and not allowed to guess.
+ */
+async function listeningPorts(pids: number[]): Promise<number[]> {
+  if (pids.length === 0) return [];
+  try {
+    const out = await new Deno.Command("lsof", {
+      args: ["-nP", "-a", "-p", pids.join(","), "-iTCP", "-sTCP:LISTEN", "-Fpn"],
+      stdin: "null",
+      stdout: "piped",
+      stderr: "null",
+    }).output();
+    const ports = new Set<number>();
+    for (const line of new TextDecoder().decode(out.stdout).split("\n")) {
+      if (!line.startsWith("n")) continue;
+      const m = /:(\d+)\s*$/.exec(line);
+      if (m) ports.add(Number(m[1]));
+    }
+    return [...ports];
+  } catch {
+    return [];
+  }
+}
+
+/** Read ONE answer from the terminal: any keystroke line, echoed by the tty the caller is on. */
+async function askOnce(question: string): Promise<string> {
+  await Deno.stdout.write(new TextEncoder().encode(question));
+  const buffer = new Uint8Array(64);
+  try {
+    const n = await Deno.stdin.read(buffer);
+    return n === null ? "" : new TextDecoder().decode(buffer.subarray(0, n)).trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * KILL WHAT THE QUESTION OFFERED, and say per finding what that did.
+ *
+ * The kill is `sweep` — the same tree walk, deepest first, the same `forgetSpawn`, as the startup sweep:
+ * one implementation of "stop a finding" or two that drift.
+ *
+ * The transcript is per FINDING (pid, the name its own argv gives, the ports it was holding that no longer
+ * answer, and how many more processes went with it), because that is what a person asking "what happened"
+ * wants. A port is reported only when it was LISTENING before and is refused after: "freed 8787" is a
+ * reading, not a guess.
+ */
+async function clearOrphans(orphans: Finding[]): Promise<string> {
+  const before = new Map<number, number[]>();
+  for (const f of orphans) {
+    before.set(
+      f.proc.pid,
+      await listeningPorts([f.proc.pid, ...f.tree.map((p) => p.pid)]),
+    );
+  }
+  const killed = await sweep(orphans);
+  const said: string[] = [];
+  for (const f of orphans) {
+    const freed: number[] = [];
+    // BOUNDED, not a single reading: `sweep` sends SIGKILL and returns, and a listener answers for a few
+    // milliseconds after the signal — MEASURED: the one-shot reading said "still listening" on a port that
+    // was refused a moment later, which would have made the transcript omit a port it had just freed.
+    for (const port of before.get(f.proc.pid) ?? []) {
+      if (await portFreeWithin(port, 1)) freed.push(port);
+    }
+    said.push(
+      "  killed pid " + f.proc.pid + "  " + nameOf(f.proc.command).padEnd(10) +
+        (f.tree.length ? " and " + f.tree.length + " below it" : "") +
+        (freed.length ? "  freed port " + freed.join(", ") : ""),
+    );
+  }
+  said.unshift(
+    "loom doctor: killed " + killed.length + " process" + (killed.length === 1 ? "" : "es") +
+      " in " + orphans.length + " orphaned " + (orphans.length === 1 ? "entry" : "entries") + ":",
+  );
+  return said.join("\n");
 }
 
 /**
@@ -471,10 +604,21 @@ function entry(f: Finding): string[] {
  * ORPHANS COME FIRST AND BY COST, because the one number that justifies reading any of this is that a
  * single leaked browser check was 1,272 MB and thirteen processes.
  *
- * IT TELLS YOU, IT DOES NOT FIX. Nothing here kills what the report merely found: the orphans row says
- * which ones to sweep instead of offering to sweep them, and a parked job comes with the commands a
- * PERSON can type in the terminal that still owns it. `sweepDeadRuns` is the one sweep in this file, and
- * loom runs it on its own dead runs at startup - its comment is where that is justified.
+ * IT TELLS YOU, AND ON A TERMINAL IT OFFERS TO CLEAR THE ORPHANS (Xiaohu, 2026-11-08: the report names
+ * them, so it should be able to clear them in one press, with a question first). Three things keep that
+ * offer honest and each is a rule rather than a nicety:
+ *
+ *   - THE ROW IS UNCHANGED, so a piped run - a gate, a script, CI - prints exactly what it printed before
+ *     this existed, asks nothing and kills nothing (`orphanOffer` returns null without a terminal).
+ *   - ONLY ORPHANED IS OFFERED. PARKED has a LIVE owner (the parent that Ctrl-Z'd it), UNKNOWN has no
+ *     marker proving it is ours, and LIVE is somebody's session.
+ *   - THE COMMAND BESIDE EACH ORPHAN WORKS: it is `kill -9` on the pids the report itself read, never
+ *     `pkill <name>` - the owner tried that on these very processes and it matched NOTHING, because they
+ *     are named `script`, `node` and `deno`. See `entry()`.
+ *
+ * Everything else stays reported-not-acted: a parked job still comes with the commands a PERSON types in
+ * the terminal that owns it, and `sweepDeadRuns` is still the one sweep nobody asks for, run by loom on
+ * its own dead runs at startup - its comment is where that is justified.
  */
 
 export function render(
@@ -730,6 +874,32 @@ export async function doctorCommand(argv: string[]): Promise<number> {
       machine: notWritten,
     }),
   );
+
+  // ASK, THEN KILL (Xiaohu, 2026-11-08: "`loom --doctor` 如果检查到孤儿进程，询问要不要杀掉？回答y的话就杀").
+  // The report is printed FIRST and in full, whether or not anybody answers: the question is an offer to
+  // clear what was just listed, never a gate in front of reading it.
+  //
+  // ON A TERMINAL ONLY, and the check is on BOTH streams: with a piped stdout the question would land in a
+  // file or a gate's log, and with a piped stdin it would wait forever. `orphanOffer` owns the rest of the
+  // rule — see the three things it refuses to count.
+  const orphans = findings.filter((f) => !f.inTree && f.verdict === "orphan");
+  const offer = orphanOffer(findings, {
+    tty: Deno.stdin.isTerminal() && Deno.stdout.isTerminal(),
+  });
+  if (offer !== null) {
+    const answer = await askOnce(offer);
+    if (answer.toLowerCase() === "y") {
+      console.log(await clearOrphans(orphans));
+    } else {
+      // ANY OTHER ANSWER LEAVES THEM, and says so: a person who typed `n` (or nothing, or `yes` by
+      // mistake) has to be able to see that nothing happened.
+      console.log(
+        "loom doctor: left " + orphans.length + " orphaned " +
+          (orphans.length === 1 ? "entry" : "entries") +
+          " alone. Nothing was killed; the command beside each one clears it.",
+      );
+    }
+  }
   // THE EXIT CODE IS THE RUNTIME ROW'S ALONE (Xiaohu, 2026-10-05). A report that exited nonzero for an
   // orphan it merely FOUND would turn the release gate red on the build machine for a reason that has
   // nothing to do with the artifact, so the only failure here is "this build cannot run a repl HERE" - 1 -

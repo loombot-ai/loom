@@ -53,6 +53,9 @@
 //
 // IT KILLS WHAT IT STARTED, BY PID, AFTER READING `ps` - including Workerd, which wrangler starts as a
 // grandchild. `pkill -f` on a shared machine is how somebody else's process dies.
+// THE TREE STOP: `wrangler dev`'s node supervisor respawns the workerd that binds the port, so a one-pid
+// teardown leaves the port answering — see loom/devserver.ts.
+import { stopDevServer } from "../../loom/devserver.ts";
 import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
 import { PeerClient, peerSessions, webSocketTransport } from "../peer.ts";
 import { PeerHttp } from "../peer_http.ts";
@@ -229,6 +232,8 @@ function withOrigin(
 
 /** Every pid this run started, so nothing is killed that this run did not start. */
 const started = new Set<number>();
+/** `wrangler dev`'s own pid, kept apart: its tree is the one that respawns, so it is stopped as a tree. */
+let wranglerPid = 0;
 
 function spawn(
   what: string,
@@ -269,11 +274,27 @@ async function until(what: () => boolean | Promise<boolean>, ms: number): Promis
 }
 
 /**
- * KILL WHAT THIS RUN STARTED, by pid, after looking at `ps`. Workerd is wrangler's CHILD, so the tree is
- * walked rather than assumed: everything whose parent is one of our pids, or whose command line names the
- * temporary directory only this run made, is ours.
+ * KILL WHAT THIS RUN STARTED, by pid, after looking at `ps`.
+ *
+ * THE WRANGLER TREE GOES FIRST AND AS A TREE (`loom/devserver.ts`): `wrangler dev` is a node supervisor,
+ * an esbuild and the workerd that binds, and killing the workerd is not a stop — the supervisor starts
+ * another one on the same port, MEASURED 2026-11-08 twice on 8787 — so the port stayed bound while this
+ * rig called itself finished. The tree stop ends all of them parents-first, escalates to SIGKILL, and
+ * only answers once the port refuses a connection.
+ *
+ * The rest of this run's children (loomd, and anything else in `started`) are then killed by the same
+ * walk as before: descendants within four rounds, plus anything whose argv names this run's temp
+ * directory. Never by name — `pkill -f` on a shared machine is how somebody else's process dies.
  */
-function stopAll(): void {
+async function stopAll(): Promise<void> {
+  if (wranglerPid > 0) {
+    const stopped = await stopDevServer({ pid: wranglerPid, port: RELAY_PORT, marker: TMP });
+    for (const pid of stopped.killed) line("  killed pid " + pid + " (wrangler's tree)");
+    line(
+      "  the relay port " + RELAY_PORT + " is free again: " +
+        (stopped.portFree === true ? "yes" : "NO - something is still listening on it"),
+    );
+  }
   const ps = new Deno.Command("ps", { args: ["-axo", "pid=,ppid=,command="], stdout: "piped" })
     .outputSync();
   const rows = new TextDecoder().decode(ps.stdout).split("\n").map((one) => {
@@ -359,6 +380,7 @@ try {
     WORKER_DIR,
     { NO_COLOR: "1", CI: "1", WRANGLER_SEND_METRICS: "false" },
   );
+  wranglerPid = relay.pid;
   const relayUp = await until(
     async () => (await fetch("http://127.0.0.1:" + RELAY_PORT + "/")).status > 0,
     90_000,
@@ -611,7 +633,7 @@ try {
   if (!KEEP) {
     line("");
     line("stopping what this run started");
-    stopAll();
+    await stopAll();
   }
 }
 Deno.exit(failed.length === 0 && results.length > 0 ? 0 : 1);

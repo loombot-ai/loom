@@ -62,6 +62,8 @@ const SCRIPT = "/usr/bin/script";
  * written inside the workdir, which the caller removes. */
 const TYPESCRIPT = "typescript";
 const TTY_FILE = "tty";
+/** The supervisor that reaps this pty when the TEST process dies - see `spawnWatch` and `pty_watch.ts`. */
+const WATCHER = fromFileUrl(new URL("./pty_watch.ts", import.meta.url));
 
 /**
  * How long `close()` waits for the pty's own session to exit, and how long a SIGKILLed survivor
@@ -217,6 +219,53 @@ type PtyOptions = {
   env?: Record<string, string>;
 };
 
+/** The supervisor process this pty was handed: the pipe it is waiting on, and the process itself. */
+type Watch = {
+  child: Deno.ChildProcess;
+  stdin: WritableStreamDefaultWriter<Uint8Array>;
+};
+
+/**
+ * START THE PROCESS THAT REAPS THIS PTY IF THE TEST PROCESS DIES WITHOUT SAYING GOODBYE.
+ *
+ * `Pty.close()` is called from every caller's `finally` and covers the three ordinary ends. It covers
+ * NONE of the ends that matter most, because a `finally` is code in the process that no longer exists:
+ * `deno test` timing out, a lane killed mid-run, a Ctrl-C, a `kill -9` on the runner. MEASURED
+ * 2026-11-08 on this machine with this very fixture: SIGKILL the process that opened a pty on the real
+ * TUI and `/usr/bin/script -q <dir>/typescript` is still there with `ppid 1` three seconds later,
+ * holding the pty and the loom session behind it — five such entries, twelve processes, the oldest
+ * fourteen days old, is what `loom --doctor` was reporting.
+ *
+ * TWO MECHANISMS WERE CONSIDERED, and this is the one that cannot miss the crash:
+ *
+ *   - A PROCESS GROUP, `kill(-pgid)`, is the neat fix and this repo's own notes wanted it
+ *     (`loom/proctree.ts`). It is not available: `Deno.Command` cannot `setsid` a child, so the
+ *     child shares our group and `Deno.kill(-pid)` throws `NotFound` — signalling the group would
+ *     signal the test runner. macOS has no `setsid(1)` (MEASURED: `command not found`). And a group
+ *     still needs somebody ALIVE to send the signal, so it answers the SIGKILL case only together with
+ *     a process that outlives the runner.
+ *   - A SEPARATE SUPERVISOR whose lifetime is tied to this process BY THE KERNEL, which is this. Its
+ *     stdin is a pipe with exactly one writer — the process that opened the pty — and nothing is ever
+ *     written to it. When that process ends, by whatever route, the kernel closes its descriptors and
+ *     the supervisor's read returns end-of-file: no handler to install, no shutdown path to reach, and
+ *     the supervisor is a different process, so it is still there to act on it.
+ *
+ * The marker is the pty's own `typescript` path, which is unique to the scratch directory this pty
+ * runs in, so the supervisor never kills a pid that has merely been recycled — see `pty_watch.ts`.
+ */
+function spawnWatch(scriptPid: number, marker: string): Watch {
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ["run", "-A", "--no-config", WATCHER, String(scriptPid), marker],
+    // THE PIPE IS THE MECHANISM. `stdin: "piped"` makes this end the only writer, and this process
+    // never writes a byte: the end of the pipe is the news.
+    stdin: "piped",
+    stdout: "null",
+    stderr: "null",
+    env: childEnv({}),
+  }).spawn();
+  return { child, stdin: child.stdin.getWriter() };
+}
+
 /**
  * A real terminal, driven from outside: `script` owns the pty, we own its stdin and stdout, and an
  * xterm parser holds the screen that the escapes add up to.
@@ -224,6 +273,8 @@ type PtyOptions = {
 export class Pty {
   readonly #child: Deno.ChildProcess;
   readonly #stdin: WritableStreamDefaultWriter<Uint8Array>;
+  readonly #watch: Deno.ChildProcess;
+  readonly #watchIn: WritableStreamDefaultWriter<Uint8Array>;
   readonly #term: Emulator;
   readonly #cols: number;
   readonly #rows: number;
@@ -239,9 +290,12 @@ export class Pty {
     stdin: WritableStreamDefaultWriter<Uint8Array>,
     opts: PtyOptions,
     ttyFile: string,
+    watch: Watch,
   ) {
     this.#child = child;
     this.#stdin = stdin;
+    this.#watch = watch.child;
+    this.#watchIn = watch.stdin;
     this.#cols = opts.cols;
     this.#rows = opts.rows;
     this.#ttyFile = ttyFile;
@@ -268,10 +322,25 @@ export class Pty {
       stdout: "piped",
       stderr: "piped",
     }).spawn();
-    const pty = new Pty(child, child.stdin.getWriter(), opts, ttyFile);
-    await pty.#findTty(3);
+    // THE SUPERVISOR IS STARTED BEFORE THE PTY IS USED, so there is no window in which a test could die
+    // with a `script` wrapper nobody holds. It is a separate process for the reason `pty_watch.ts` gives.
+    const watch = spawnWatch(child.pid, ttyFile);
+    const pty = new Pty(child, child.stdin.getWriter(), opts, ttyFile, watch);
+    try {
+      await pty.#findTty(3);
+    } catch (e) {
+      // A pty whose device never appeared is a pty nobody will read or close: take both down HERE rather
+      // than leaving the caller to throw past them.
+      await pty.#abandon();
+      throw e;
+    }
     pty.#read();
     return pty;
+  }
+
+  /** The pid of the `script` wrapper — what a test asserts on when it asks who outlived the test. */
+  get pid(): number {
+    return this.#child.pid;
   }
 
   /** The device `tty` reported. Without it the line discipline cannot be read at all. */
@@ -522,6 +591,46 @@ export class Pty {
     await this.#child.status.catch(() => {});
     await this.#reading;
     await this.#waitForSession(session);
+    // LAST, and only after the pty's session is gone: a supervisor still holding its pipe would have to
+    // be content with a `script` that is already dead, and stopping it first would turn this file's
+    // careful SIGHUP teardown into a SIGKILL race.
+    await this.#stopWatch();
+  }
+
+  /**
+   * Stand the supervisor down: closing its pipe is the signal it understands, and the wait is what keeps
+   * a pty test from failing Deno's own "a child process is still running" check on the way out.
+   */
+  async #stopWatch() {
+    try {
+      await this.#watchIn.close();
+    } catch {
+      // already gone
+    }
+    const exited = await Promise.race([
+      this.#watch.status.then(() => true),
+      sleep(2000).then(() => false),
+    ]);
+    if (!exited) {
+      try {
+        this.#watch.kill("SIGKILL");
+      } catch {
+        // already gone
+      }
+    }
+    await this.#watch.status.catch(() => {});
+  }
+
+  /** A pty that never got a device: nothing will read it, so both processes are taken down here. */
+  async #abandon() {
+    try {
+      this.#child.kill("SIGKILL");
+    } catch {
+      // already gone
+    }
+    await this.#child.status.catch(() => {});
+    await this.#reading.catch(() => {});
+    await this.#stopWatch();
   }
 
   /**

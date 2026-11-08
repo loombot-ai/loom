@@ -6,9 +6,10 @@ as_of: 2026-10-19
 
 # `tests/fixtures/` — the harness the suite spawns
 
-28 files: 27 `.ts` modules plus one data fixture (`notices-stale-20260926.jsonl`, read by
-`tests/loomd_notices_test.ts`). `tests/AGENT.md` carries the map line for this directory; THIS file is the
-part the map cannot say — who actually uses each file, and which traps have already cost a night.
+35 files: 32 `.ts` modules, one data fixture (`notices-stale-20260926.jsonl`, read by
+`tests/loomd_notices_test.ts`), one `.js` stub and this file (counted 2026-11-08). `tests/AGENT.md`
+carries the map line for this directory; THIS file is the part the map cannot say — who actually uses each
+file, and which traps have already cost a night.
 
 ## A fixture here is usually SPAWNED, not imported
 
@@ -16,19 +17,22 @@ TWELVE of the twenty-six `.ts` files have **no importer anywhere in the repo** (
 `git grep -n <basename>` over the whole tree with the extension AND without it). They are children of a
 test, so no `import` edge exists and the test that uses one names it as a PATH:
 
-| fixture                                          | the spawn site                                                                              |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `aws_window_probe_a.ts`, `aws_window_probe_b.ts` | `tests/env_isolation_test.ts:204` spawns `deno test -A --no-check --parallel` over the pair |
-| `mini_mcp_server.ts`                             | `tests/mcp_test.ts:13`, `tests/run_layout_test.ts:251`                                      |
-| `half_mcp_server.ts`                             | `tests/mcp_test.ts:594`                                                                     |
-| `deaf_mcp_server.ts`                             | `tests/mcp_test.ts:513`                                                                     |
-| `pushing_mcp_server.ts`                          | `tests/mcp_notify_test.ts:6`                                                                |
-| `who_mcp_server.ts`                              | `tests/mcp_owner_test.ts:25`                                                                |
-| `fake_slack_mcp.ts`                              | `tests/channel_mcp_test.ts:34`                                                              |
-| `git_leak_probe.ts`                              | `tests/git_fixture_test.ts:37`                                                              |
-| `shutdown_closed_stdout.ts`                      | `tests/shutdown_cascade_test.ts:255`                                                        |
-| `trace_crash_run.ts`                             | `tests/run_layout_test.ts:635`                                                              |
-| `repl_close_linger.ts`                           | `tests/hang_backstop_test.ts:1666`                                                          |
+| fixture                                          | the spawn site                                                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `aws_window_probe_a.ts`, `aws_window_probe_b.ts` | `tests/env_isolation_test.ts:204` spawns `deno test -A --no-check --parallel` over the pair     |
+| `mini_mcp_server.ts`                             | `tests/mcp_test.ts:13`, `tests/run_layout_test.ts:251`                                          |
+| `half_mcp_server.ts`                             | `tests/mcp_test.ts:594`                                                                         |
+| `deaf_mcp_server.ts`                             | `tests/mcp_test.ts:513`                                                                         |
+| `pushing_mcp_server.ts`                          | `tests/mcp_notify_test.ts:6`                                                                    |
+| `who_mcp_server.ts`                              | `tests/mcp_owner_test.ts:25`                                                                    |
+| `fake_slack_mcp.ts`                              | `tests/channel_mcp_test.ts:34`                                                                  |
+| `git_leak_probe.ts`                              | `tests/git_fixture_test.ts:37`                                                                  |
+| `shutdown_closed_stdout.ts`                      | `tests/shutdown_cascade_test.ts:255`                                                            |
+| `trace_crash_run.ts`                             | `tests/run_layout_test.ts:635`                                                                  |
+| `repl_close_linger.ts`                           | `tests/hang_backstop_test.ts:1666`                                                              |
+| `pty_watch.ts`                                   | `tests/fixtures/tui_pty.ts` `spawnWatch` — a FIXTURE spawning a fixture, on purpose             |
+| `pty_subject.ts`                                 | `tests/pty_reap_test.ts` `runSubject`: a whole test process, so SIGKILL can be the subject      |
+| `respawn_dev.ts`                                 | `tests/devserver_stop_test.ts` — a fake `wrangler dev`: a supervisor that respawns its listener |
 
 **FIND A FIXTURE'S USERS BY GREPPING THE BASENAME, NOT THE PATH.** `tests/hang_backstop_test.ts:1666`
 spawns `repl_close_linger.ts` as `join(REPO, "tests", "fixtures", "repl_close_linger.ts")`, so a grep for
@@ -156,6 +160,20 @@ eats the key after it. Measured on THIS file, 2026-10-19, in three stages:
 
 Keep `:` out of a description (or quote the value), and read the block back with `parseFrontMatter`
 when in doubt. The read-back proves `name` and `description`, and nothing else.
+
+## The pty fixture's supervisor, and why a `finally` was not enough
+
+`Pty.close()` sits in every caller's `finally` and covers normal ends only. MEASURED 2026-11-08 with this
+very fixture: SIGKILL the process that opened a pty on the real TUI and `/usr/bin/script -q
+
+<dir>/typescript` is still there with `ppid 1` three seconds later, holding the pty and the loom session
+inside it — five such entries, twelve processes, the oldest fourteen days old, were what `loom --doctor`
+was reporting. So `Pty.open` now starts `pty_watch.ts`: a separate process whose stdin is a pipe with
+exactly one writer (the test process) and which kills the wrapper's tree when that pipe ends. The end of a
+pipe is the kernel closing a dead process's descriptors, so it covers SIGKILL, a timeout kill and a crash;
+a process group would be the neater fix and is unavailable (`Deno.Command` cannot `setsid`, macOS has no
+`setsid(1)`, and the child shares our group, so `kill(-pid)` would kill the test runner).
+`tests/pty_reap_test.ts` holds it, and it finds the supervisor's pid by ARGV, never by name.
 
 ## Where the long form is
 

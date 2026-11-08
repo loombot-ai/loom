@@ -3,6 +3,7 @@ import { fromFileUrl, join } from "@std/path";
 import {
   ageShort,
   classify,
+  orphanOffer,
   parsePs,
   type Proc,
   pruneSpawnFile,
@@ -483,6 +484,9 @@ async function doctorCmd(args: string[], cwd = root) {
   const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
     args: ["run", "-A", root + "loom/main.ts", "--doctor", ...args],
     cwd,
+    // STDIN IS `null` ON PURPOSE: inheriting this runner's stdin would make the doctor interactive
+    // whenever the suite is run from a terminal, and a test that asks a question it cannot answer hangs.
+    stdin: "null",
     stdout: "piped",
     stderr: "piped",
   }).output();
@@ -576,6 +580,276 @@ Deno.test("the doctor is NOT a second binary: install names two entry points and
     false,
     "the second binary is gone from the install task",
   );
+});
+
+// ── ASK, THEN KILL (2026-11-08) ───────────────────────────────────────────────────────────────────────
+
+/**
+ * A REAL ORPHAN THAT IS ALSO LISTENING, which is the finding the kill transcript has to be able to name a
+ * port for. Same spawn form as `orphan()` and for the same measured reasons, plus a `Deno.serve` so the
+ * process holds a socket: the marker is a run folder in the `eval` code, so the doctor can PROVE it is
+ * ours by argv and not by the word `deno`.
+ */
+async function orphanListening(marker: string, port: number): Promise<number> {
+  const code = "Deno.serve({hostname:'127.0.0.1',port:" + port +
+    ",onListen(){}},()=>new Response('x')); globalThis.m='" + marker + "';";
+  const out = await new Deno.Command("sh", {
+    args: ["-c", 'deno eval "' + code + '" >/dev/null 2>&1 & echo $!'],
+    stdout: "piped",
+    stderr: "null",
+  }).output();
+  const pid = Number(new TextDecoder().decode(out.stdout).trim());
+  assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
+  for (let i = 0; i < 60; i++) {
+    const p = (await snapshot()).find((x) => x.pid === pid);
+    if (p && p.ppid <= 1) return pid;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return pid;
+}
+
+/** A port nothing is listening on, so the transcript's "freed port" is this run's own. */
+async function freePort(): Promise<number> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const port = 9400 + Math.floor(Math.random() * 400);
+    try {
+      const conn = await Deno.connect({ hostname: "127.0.0.1", port });
+      conn.close();
+    } catch {
+      return port; // refused: nothing there
+    }
+  }
+  throw new Error("no free port in 9400-9800");
+}
+
+/**
+ * `loom --doctor` ON A REAL TERMINAL, because that is the one thing a pipe cannot give it: `/usr/bin/script`
+ * allocates a pty, so `Deno.stdin.isTerminal()` and `Deno.stdout.isTerminal()` are TRUE inside the child.
+ * The answer is typed only once the question is ON THE SCREEN — pre-typing into a buffer would pass against
+ * a version that printed the question after reading, which is not a question at all.
+ */
+async function doctorOnATerminal(
+  answer: string,
+): Promise<{ out: string; err: string; asked: boolean }> {
+  const child = new Deno.Command("/usr/bin/script", {
+    args: ["-q", "/dev/null", Deno.execPath(), "run", "-A", root + "loom/main.ts", "--doctor"],
+    cwd: root,
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "piped",
+  }).spawn();
+  const decoder = new TextDecoder();
+  let out = "", err = "";
+  const reading = Promise.all([
+    (async () => {
+      for await (const chunk of child.stdout) out += decoder.decode(chunk);
+    })(),
+    (async () => {
+      for await (const chunk of child.stderr) err += decoder.decode(chunk);
+    })(),
+  ]).catch(() => {});
+  const writer = child.stdin.getWriter();
+  const deadline = Date.now() + 120 * 1000;
+  while (!out.includes("[y/N]") && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  const asked = out.includes("[y/N]");
+  await writer.write(new TextEncoder().encode(answer + "\n")).catch(() => {});
+  await writer.close().catch(() => {});
+  await reading;
+  await child.status.catch(() => {});
+  return { out, err, asked };
+}
+
+/** The question line itself, off a terminal's own screen — the only line the categories rule is about. */
+const questionLine = (screen: string) =>
+  screen.split("\n").find((line) => line.includes("[y/N]")) ?? "";
+
+Deno.test("the question is ONE line about ORPHANED only: never PARKED, never UNKNOWN, never LIVE", () => {
+  // A FIXTURE OF REAL `ps` LINES, and the only place one is allowed: these three verdicts cannot be
+  // spawned into a single report safely — the parked one needs a live parent to be parked at all, and the
+  // UNKNOWN one is somebody else's browser. Every rule the question depends on is decided by `classify`,
+  // so it is decided here and the count is arithmetic over its output.
+  const ps = parsePs([
+    // the parked job: STOPPED with a live owner — reported loudly, and never offered
+    " 400     1 S    ??    01:00:00   2000 -zsh",
+    " 401   400 T  ttys002 01:00:00   3000 deno run -A /tmp/loom-run-park0/loom/main.ts",
+    // the stranger: suspect-shaped, no marker — reported as UNKNOWN, and never offered
+    " 402     1 S    ??    01:00:00   2000 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --remote-debugging-port=0",
+    // the orphan: ours by a run folder in argv, parentless, and it has a tree of one more
+    " 403     1 S    ??    01:00:00   2048 /usr/bin/script -q /tmp/loom-run-orph0/typescript /bin/sh -c stty",
+    " 404   403 S  ttys004 01:00:00   2048 deno run -A --config /x/deno.json /x/loom/main.ts --provider scripted:/tmp/loom-run-orph0/s.json",
+  ].join("\n"));
+  const findings = classify(ps, { roots: [fake("wd")], protect: [] });
+  assertEquals(
+    findings.filter((f) => f.verdict === "parked").length,
+    1,
+    "the fixture must contain a parked job, or its absence proves nothing",
+  );
+  assertEquals(findings.filter((f) => f.verdict === "unknown").length, 1, "and a stranger");
+  assertEquals(findings.filter((f) => f.verdict === "orphan").length, 1, "and one orphan");
+
+  // NOTHING IS ASKED WITHOUT A TERMINAL: a gate that ran `loom --doctor` must not wait for an answer.
+  assertEquals(orphanOffer(findings, { tty: false }), null);
+
+  // ONE QUESTION, and every number in it is the ORPHANED row's: one entry, its tree included, and the cost.
+  assertEquals(
+    orphanOffer(findings, { tty: true }),
+    "Kill 1 orphaned entry (2 processes, 4 MB) that nobody will ever reap? [y/N] ",
+    "the question must name how many entries, how many processes and how much memory",
+  );
+  const question = orphanOffer(findings, { tty: true }) ?? "";
+  for (const word of ["PARKED", "parked", "UNKNOWN", "unknown", "LIVE", "live"]) {
+    assertEquals(
+      question.includes(word),
+      false,
+      "the question may name ORPHANED and nothing else — it offered a " + word + " finding",
+    );
+  }
+  // AND NOTHING IS OFFERED WHEN THE ROW SAYS NONE, which is what makes a second run quiet.
+  assertEquals(orphanOffer(findings.filter((f) => f.verdict !== "orphan"), { tty: true }), null);
+});
+
+Deno.test("the advice under an orphan is a command that WORKS — by pid, and never `pkill <name>`", async () => {
+  // THE TRAP THE OWNER HIT: `pkill loom` matched NOTHING, because these processes are NAMED `script`,
+  // `node` and `deno` — so a name either finds somebody else's pty or finds no one. The command the report
+  // prints is therefore the PIDS, and this test runs it and watches them die.
+  const port = await freePort();
+  const pid = await orphanListening(fakeRun() + "/cdp-arch", port);
+  try {
+    const procs = await snapshot();
+    // Both streams have to be listening before a "freed port" line can be honest.
+    for (let i = 0; i < 60; i++) {
+      try {
+        const conn = await Deno.connect({ hostname: "127.0.0.1", port });
+        conn.close();
+        break;
+      } catch {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+    const findings = classify(procs, { roots: [fake("wd")], protect: [] });
+    const report = render(findings, { scanned: procs.length, roots: [fake("wd")] });
+    // ONE COMMAND UNDER THE ONE ORPHAN THIS TEST MADE — matched by pid, because a shared machine may have
+    // OTHER orphans of other runs in the same report, and that is not this test's business.
+    const advice = report.split("\n").filter((line) =>
+      line.trim().startsWith("clear it:  kill -9 " + pid)
+    );
+    assertEquals(advice.length, 1, "exactly one command, under the orphan: " + advice.join("|"));
+    assertEquals(
+      /pkill(?!\s+-f)/.test(report),
+      false,
+      "the report must never print a `pkill <name>` — it matches nothing, or somebody else's process",
+    );
+    // AND IT RUNS: the printed line is a command, not a sentence about one.
+    const line = advice[0].replace(/^\s*clear it:\s+/, "");
+    const ran = await new Deno.Command("sh", { args: ["-c", line], stdout: "null", stderr: "null" })
+      .output();
+    assertEquals(ran.code, 0, "the advice must be a command the shell accepts: " + line);
+    for (let i = 0; i < 40 && await alive(pid); i++) await new Promise((r) => setTimeout(r, 50));
+    assertEquals(await alive(pid), false, "the command the report printed did not kill pid " + pid);
+    // The port the finding held answers nothing now: the same reading the kill transcript reports.
+    let free = false;
+    for (let i = 0; i < 40 && !free; i++) {
+      try {
+        const conn = await Deno.connect({ hostname: "127.0.0.1", port });
+        conn.close();
+      } catch {
+        free = true;
+      }
+      if (!free) await new Promise((r) => setTimeout(r, 50));
+    }
+    assertEquals(free, true, "port " + port + " still answers after the printed command");
+  } finally {
+    if (await alive(pid)) reap(pid);
+  }
+});
+
+Deno.test("loom --doctor with no terminal asks NOTHING, kills NOTHING, and ends with the report", async () => {
+  const port = await freePort();
+  const marker = fakeRun() + "/cdp-arch";
+  const pid = await orphanListening(marker, port);
+  try {
+    const r = await doctorCmd([]);
+    assertEquals(r.code, 0, "a report is not an error: " + r.err);
+    assertStringIncludes(r.out, SCANNED);
+    assertStringIncludes(r.out, String(pid), "a piped report still NAMES the orphan");
+    // NOTHING IS ASKED: no question, no [y/N], and the last thing on stdout is the LIVE row — not a line
+    // of transcript that only an answered question could produce.
+    assertEquals(r.out.includes("[y/N]"), false, "a piped run must not ask: " + r.out.slice(-400));
+    assertEquals(r.out.includes("Kill "), false, "and must not offer a kill");
+    const lastRow = r.out.trimEnd().split("\n").filter((l) => l.startsWith("LIVE "));
+    assertEquals(lastRow.length, 1, "the five rows are still the whole page");
+    assertEquals(
+      r.out.trimEnd().split("\n").at(-1)?.startsWith("LIVE ") ||
+        /^\s+\d+\s+/.test(r.out.trimEnd().split("\n").at(-1) ?? ""),
+      true,
+      "nothing may be printed after the report when no question was asked",
+    );
+    // AND NOTHING DIES.
+    assertEquals(await alive(pid), true, "a piped report killed pid " + pid);
+  } finally {
+    if (await alive(pid)) reap(pid);
+  }
+});
+
+Deno.test("loom --doctor on a terminal: `y` kills what it named, and says what each finding was", async () => {
+  const port = await freePort();
+  const marker = fakeRun() + "/cdp-arch";
+  const pid = await orphanListening(marker, port);
+  try {
+    for (let i = 0; i < 60; i++) {
+      try {
+        const conn = await Deno.connect({ hostname: "127.0.0.1", port });
+        conn.close();
+        break;
+      } catch {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+    const r = await doctorOnATerminal("y");
+    assertEquals(r.asked, true, "a terminal must get the question: " + r.out.slice(-600));
+    const question = questionLine(r.out);
+    assertStringIncludes(question, "orphaned");
+    assertStringIncludes(question, "that nobody will ever reap? [y/N]");
+    for (const word of ["PARKED", "UNKNOWN", "LIVE"]) {
+      assertEquals(
+        question.includes(word),
+        false,
+        "the question named a " + word + " finding: " + question,
+      );
+    }
+    // THE TRANSCRIPT: per finding, its pid, the name its own argv gives, and the port it was holding.
+    assertStringIncludes(r.out, "killed pid " + pid);
+    assert(
+      new RegExp("killed pid " + pid + "\\s+deno\\b").test(r.out),
+      "the transcript must name the finding's own name beside its pid: " + r.out.slice(-600),
+    );
+    assertStringIncludes(r.out, "freed port " + port);
+    for (let i = 0; i < 40 && await alive(pid); i++) await new Promise((r) => setTimeout(r, 50));
+    assertEquals(await alive(pid), false, "`y` did not kill the orphan it named: pid " + pid);
+
+    // A SECOND RUN REPORTS NONE: the finding is gone, so nothing is offered and nothing is named.
+    const again = await doctorCmd([]);
+    assertEquals(again.out.includes(String(pid)), false, "a killed finding must be gone: " + pid);
+    assertEquals(again.out.includes("[y/N]"), false, "and a clean report must not ask anything");
+  } finally {
+    if (await alive(pid)) reap(pid);
+  }
+});
+
+Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and says so", async () => {
+  const port = await freePort();
+  const pid = await orphanListening(fakeRun() + "/cdp-arch", port);
+  try {
+    const r = await doctorOnATerminal("n");
+    assertEquals(r.asked, true, "the question is asked whatever the answer will be");
+    assertStringIncludes(r.out, "Nothing was killed");
+    assertEquals(await alive(pid), true, "an answer that is not `y` must kill nothing: pid " + pid);
+    assertEquals(r.out.includes("killed pid " + pid), false, "and must not claim it did");
+  } finally {
+    if (await alive(pid)) reap(pid);
+  }
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

@@ -262,8 +262,18 @@ afterwards. No test file calls `Deno.chdir` any more.
 `--check-runtime` is RETIRED and asserted absent from the whole help page by `tests/runtime_check_test.ts`).
 
 - It prints FIVE ROWS - RUNTIME, ORPHANED, PARKED, UNKNOWN, LIVE - and a sixth (LIBRARY) only when the user
-  library cannot be written. `--json`, `--kill`, `--library` and `--days` are all gone; `sweep()` stays
-  because `sweepDeadRuns` uses it, and that sweep is called at startup.
+  library cannot be written. There is still no kill FLAG (`--json`, `--kill`, `--library` and `--days` are
+  gone), and `sweep()` is now the kill of TWO callers: `sweepDeadRuns`, which loom runs at startup, and the
+  question `doctorCommand` asks at the end of a report.
+- **ON A TERMINAL, AND ONLY THERE, THE REPORT OFFERS TO CLEAR THE ORPHANED ROW** (2026-11-08, the owner:
+  `如果检查到孤儿进程，询问要不要杀掉？回答y的话就杀`). `orphanOffer` decides it and returns null without
+  a terminal, so a piped run - the release gate's own call - prints the bytes it always printed, asks
+  nothing and kills nothing. Only ORPHANED is offered: PARKED has a live owner, UNKNOWN has no marker, and
+  LIVE is somebody's session. `y` sweeps and prints per finding its pid, the name its argv gives, and the
+  ports it held that now refuse a connection; any other answer leaves them and says so.
+- **THE COMMAND BESIDE AN ORPHAN IS `kill -9` ON THE PIDS THE REPORT READ**, never `pkill <name>`: the
+  owner tried that on these processes and it matched NOTHING, because they are named `script`, `node` and
+  `deno`. `tests/doctor_test.ts` runs the printed line and watches the finding die.
 - `.loom/doctor/report.json` is written on EVERY run - the writer mkdirs the folder itself, so a machine with
   no `deno` still gets a report (with `runtime.ok:false`). `RUNTIME` is one real repl exec, and the EVIDENCE
   (`.loom/doctor/repl-ran.txt`, written by the CHILD) is what `tools/package.ts` stats, so the artifact
