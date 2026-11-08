@@ -1,4 +1,4 @@
-// The file viewer's CodeMirror half: the languages, loomd's colours, and one editor that is READ-ONLY in
+// The file viewer's CodeMirror half: the languages, loombot's colours, and one editor that is READ-ONLY in
 // view mode and editable in edit mode — so pressing Edit changes nothing about how the file looks.
 //
 // IMPORTED DYNAMICALLY, and only for a text file: `app.js` calls `import("./code.js")` the first time it
@@ -152,11 +152,11 @@ function fenced(info) {
   return l.language ?? l;
 }
 
-// ── loomd's colours, and no others ──────────────────────────────────────────────────────────────────
+// ── loombot's colours, and no others ──────────────────────────────────────────────────────────────────
 //
-// Every colour is one of loomd's published variables (/theme.css, `shared/theme.ts`), so light and dark are
-// loomd's decision and this page cannot disagree with the panel around it. `color-mix` only ever mixes a
-// loomd variable with transparency.
+// Every colour is one of loombot's published variables (/theme.css, `shared/theme.ts`), so light and dark are
+// loombot's decision and this page cannot disagree with the panel around it. `color-mix` only ever mixes a
+// loombot variable with transparency.
 const tint = (v, pct) => "color-mix(in srgb, var(" + v + ") " + pct + "%, transparent)";
 const theme = EditorView.theme({
   "&": { height: "100%", backgroundColor: "var(--bg)", color: "var(--fg)" },

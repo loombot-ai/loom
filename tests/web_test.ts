@@ -4,7 +4,7 @@
 // image is proved to DECODE. What belongs in the suite is the part that must not silently rot: the
 // projection contract, and the one behavioural difference from the terminal.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { PAGE, projectRich, welcomeItem } from "../loomd/web.ts";
+import { PAGE, projectRich, welcomeItem } from "../loombot/web.ts";
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
 import { MACHINE_SETTINGS_VIEW } from "../shared/settings_view.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
@@ -26,7 +26,7 @@ import { stored } from "../loom/worker/agent.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 // THE GAP PROBE AND THE KEYBOARD RESIZE (card t20261024-183405-a7de): the rig below, with the bar,
 // the form in it, the address search and a mutable innerHeight that a soft keyboard needs to say.
-import { runPage } from "./fixtures/loomd_page.ts";
+import { runPage } from "./fixtures/loombot_page.ts";
 
 /**
  * A PICTURE STORE THAT KEEPS WHAT IT WAS HANDED.
@@ -255,7 +255,7 @@ Deno.test("web: the parser is IN the page's one file, so the boot path has no re
   // document looked perfect. The markdown parser was that request.
   //
   // WHAT CHANGED (2026-10-15) IS WHO PUTS IT THERE. It used to be inlined at assembly time out of
-  // `loom/markdown/parse.js` by a module whose whole job that was (`loomd/web_parser_js.ts`, deleted);
+  // `loom/markdown/parse.js` by a module whose whole job that was (`loombot/web_parser_js.ts`, deleted);
   // it is an ordinary import of `client/markdown.js` now, and the BUNDLER inlines it. The property this
   // test is about is unchanged, and it is asserted on the same bytes: the code is in the page's file, and
   // there is nothing left for the boot path to fetch.
@@ -346,7 +346,7 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
     "the transport prefixes the origin to a path it is given, and derives the origin never",
   );
   // And the SCHEME follows the page, which is the other half of "one renderer serves every deployment". A
-  // `ws://` socket opened from an `https://` page is blocked as mixed content, so hardcoding it meant loomd
+  // `ws://` socket opened from an `https://` page is blocked as mixed content, so hardcoding it meant loombot
   // behind TLS — a reverse proxy, `tailscale serve`, a tunnel, which is how you reach it from a phone —
   // loaded the page, said "disconnected", and sent nothing. Pinned for the same reason as the path: the
   // failure looks like a server problem and is a renderer one.
@@ -475,7 +475,7 @@ Deno.test("web: WITHOUT a rendered image the placeholder is kept", () => {
 });
 
 Deno.test("web: a send before the socket opens is QUEUED, not dropped", () => {
-  // Measured against loomd in a k8s pod reached by port-forward: the first keystroke arrived while the
+  // Measured against loombot in a k8s pod reached by port-forward: the first keystroke arrived while the
   // socket was still CONNECTING and threw "Still in CONNECTING state", losing the message with no sign to
   // the person who typed it. Invisible on loopback, where the socket opens in about a millisecond — which
   // is exactly why it survived every local test.
@@ -681,7 +681,7 @@ Deno.test("web: the delegation line REPLACES the raw worker chatter", () => {
 });
 
 Deno.test("web: a new session is greeted, and the greeting is not the terminal's", () => {
-  // The CLI greets a new conversation (`loom/cli/mod.ts` `welcome()`); loomd did not, so a fresh session
+  // The CLI greets a new conversation (`loom/cli/mod.ts` `welcome()`); loombot did not, so a fresh session
   // rendered a blank page. This pins WHAT the web greeting says, because the interesting part is what it
   // does NOT say: half the terminal's line is keys that do not exist in a browser.
   const it = welcomeItem({
@@ -707,10 +707,10 @@ Deno.test("web: a new session is greeted, and the greeting is not the terminal's
   for (const key of ["Ctrl-J", "Ctrl-Z", "Ctrl-D"]) {
     assert(!text.includes(key), `${key} is a terminal key with no meaning in a page, got: ${text}`);
   }
-  // **There is no slash-command dispatch in loomd at all**: `serve.ts`'s socket handler passes the text
+  // **There is no slash-command dispatch in loombot at all**: `serve.ts`'s socket handler passes the text
   // straight to `session.send()`, so a `/help` typed in the browser reaches the MODEL as a question about
   // itself. Advertising it would advertise a command that does not exist.
-  assert(!text.includes("/help"), `loomd has no slash commands to offer, got: ${text}`);
+  assert(!text.includes("/help"), `loombot has no slash commands to offer, got: ${text}`);
 
   // THE AFFORDANCES ARE NAMED, NOT DESCRIBED — Enter sends, and the ⋯ menu stops a turn — and both are
   // verified against `PAGE` here rather than trusted, so the greeting cannot outlive the thing it describes.
@@ -1204,7 +1204,7 @@ Deno.test("web: the top row spans the page above both columns, and nothing about
   // CLOSED drawer cannot give -- running, stalled, failed -- and the name is one press away in the list.
   // Asserted on the RULE, inside the phone block, because hidden is what has to be true; the name stays in
   // the markup and in the page script, which is why its tooltip is what #where now carries too
-  // (loomd_panel_test.ts and web_app_test.ts own that half).
+  // (loombot_panel_test.ts and web_app_test.ts own that half).
   const phone = css.slice(css.indexOf("@media (max-width: 720px)"));
   assert(phone.length > 0, "the phone's own rules are in the sheet");
   assert(
@@ -1295,7 +1295,7 @@ Deno.test("web: the page draws a tab per app and says when a player has gone", (
   // well. MUTANT: put any of the three back in the page script and this fails.
   assert(
     /app\.player \? "up" : "down"/.test(js),
-    "the dot's two states are the channel: up with a socket to loomd, down without one",
+    "the dot's two states are the channel: up with a socket to loombot, down without one",
   );
   assert(!/"player gone"|"no player"/.test(js), "the two words are GONE, not reworded");
   assert(
@@ -1331,7 +1331,7 @@ Deno.test("web: the page draws a tab per app and says when a player has gone", (
 });
 
 Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS disabled, and no z-index appears", () => {
-  // The BEHAVIOUR of the menu is tested against a fake DOM in tests/loomd_panel_test.ts. What belongs here
+  // The BEHAVIOUR of the menu is tested against a fake DOM in tests/loombot_panel_test.ts. What belongs here
   // is what lives in the stylesheet, where no DOM test can see it.
   assertStringIncludes(
     PAGE,
@@ -1869,7 +1869,7 @@ Deno.test("web: the temporary #diag line is gone from all four places it lived i
  * here, and the only one for a size whose consumer is gone.
  */
 Deno.test("web css: the type scale is three named sizes, and the status row above the input is meta", () => {
-  // THE THREE SIZES EXIST AS VARIABLES IN THE PALETTE, so loomd's own sheets and an app that links
+  // THE THREE SIZES EXIST AS VARIABLES IN THE PALETTE, so loombot's own sheets and an app that links
   // /theme.css spend the same three -- the promise theme.ts already makes about colours.
   for (const v of ["--fs-body: 16px", "--fs-ui: 14px", "--fs-meta: 12px"]) {
     assertStringIncludes(THEME_CSS, v);
@@ -1983,7 +1983,7 @@ Deno.test("web css: every space in the page sheets is a step of the scale, or sa
     "the submit row is what had no space above it",
   );
   // ...and a button's focus ring and disabled state are decided in the primitive too, not per page - that is
-  // the other half of 'one class': a keyboard user sees the same ring on every button loomd serves.
+  // the other half of 'one class': a keyboard user sees the same ring on every button loombot serves.
   assertStringIncludes(SHELL_CSS, ".btn:focus-visible {");
   assertStringIncludes(SHELL_CSS, ".btn:disabled {");
 
@@ -2013,7 +2013,7 @@ Deno.test("web css: every space in the page sheets is a step of the scale, or sa
   const bare: string[] = [];
   const kept: string[] = [];
   const sheets: Array<[string, string]> = [["SHELL_CSS", SHELL_CSS], ["PANEL_CSS", PANEL_CSS]];
-  // WHICH SHEETS THIS SCAN READS IS A DECISION, NOT WHATEVER PAGES HAPPEN TO EXIST (2026-10-09). loomd/auth.ts
+  // WHICH SHEETS THIS SCAN READS IS A DECISION, NOT WHATEVER PAGES HAPPEN TO EXIST (2026-10-09). loombot/auth.ts
   // builds the door's sheet itself and is NOT one of these - the exclusion is written at the top of that sheet
   // and asserted below, so it is a line somebody has to change rather than a page that is quietly unguarded.
   // WHAT DECIDES IT IS THE SCALE: it is declared in the SHELL sheet's own :root (web_shell_css.ts), and the
@@ -2070,8 +2070,8 @@ Deno.test("web css: every space in the page sheets is a step of the scale, or sa
 /**
  * THE PAGE SHEET THE SPACING SCAN DOES NOT READ SAYS SO, IN ITS OWN FILE (2026-10-09).
  *
- * The scan above reads SHELL_CSS and PANEL_CSS and names them; loomd/auth.ts builds /pairing's sheet itself
- * and is the third page sheet loomd serves, so it is the one page that the scale's sheet-level rule does not
+ * The scan above reads SHELL_CSS and PANEL_CSS and names them; loombot/auth.ts builds /pairing's sheet itself
+ * and is the third page sheet loombot serves, so it is the one page that the scale's sheet-level rule does not
  * reach. That is allowed to be the answer - the door interpolates THEME_CSS and nothing else, and the scale is
  * declared in the SHELL sheet's own :root, so this sheet has no --sp-* to spend - but it has to be SAID, at the
  * top of the sheet, where the next person to touch the door's rhythm will read it. Without that, an unguarded
@@ -2083,16 +2083,16 @@ Deno.test("web css: every space in the page sheets is a step of the scale, or sa
  * declarations under it by accident. auth.ts carried one such marker (on p.err) until 2026-10-09.
  */
 Deno.test("web css: the page sheet the spacing scan skips says so, in its own file", async () => {
-  const door = await Deno.readTextFile(new URL("../loomd/auth.ts", import.meta.url));
+  const door = await Deno.readTextFile(new URL("../loombot/auth.ts", import.meta.url));
   assertStringIncludes(
     door,
     "guard reads SHELL_CSS and PANEL_CSS and NAMES them",
-    "loomd/auth.ts's sheet is the page sheet out of the scan's scope: joining the scale, or explaining why " +
+    "loombot/auth.ts's sheet is the page sheet out of the scan's scope: joining the scale, or explaining why " +
       "not, is a decision, and the door's answer belongs where the sheet is edited",
   );
   assert(
     !door.includes("sp-keep"),
-    "loomd/auth.ts must carry no marker the scan could read: nothing scans that sheet, so an exception there " +
+    "loombot/auth.ts must carry no marker the scan could read: nothing scans that sheet, so an exception there " +
       "is a claim about a test that never looks - and if the sheet is ever put ON the scale, this assertion " +
       "comes out deliberately, which is the moment to decide",
   );
@@ -2162,7 +2162,7 @@ function tagOf(html: string, id: string): string {
  * display rule outranks the user agent's own [hidden] { display:none } whatever the specificity — so
  * el.hidden = true did nothing at all, and no unit test could see it (the JS was right; the sheet was not).
  *
- * WHAT THIS HOLDS, from a real-browser measurement of every candidate on the four pages loomd serves
+ * WHAT THIS HOLDS, from a real-browser measurement of every candidate on the four pages loombot serves
  * (Chrome 2026-10-09, 1400x900 and 390x844: hidden -> computed display, per element):
  *   - an element whose own rule (or its class's) sets a display NEEDS the restatement in the sheet, and it
  *     is here by ID, not as a blanket [hidden] { display:none !important } — a blanket rule would answer for

@@ -4,7 +4,7 @@
  * The module is a wire format and two state machines, so most of its behaviour is a REFUSAL - a frame that
  * was cut in half, a frame that is not the next one, a close for a stream that is already over, a handshake
  * nonce the relay is replaying. Every refusal below is asserted by its CODE, the STREAM it names, and the
- * SCOPE that says what the caller has to tear down, because those three are what the loomd side and the
+ * SCOPE that says what the caller has to tear down, because those three are what the loombot side and the
  * Cloudflare side have to branch on; the prose is for whoever reads the log afterwards.
  *
  * THE TWO THAT ARE NOT ABOUT REFUSALS ARE THE POINT OF THE WHOLE FILE:
@@ -76,8 +76,8 @@ import {
   untagMessage,
 } from "../relay/protocol.ts";
 // THE MACHINE'S OWN LIST, imported so the two are held together rather than by eye: the relay's vocabulary IS
-// loomd's now (card t20261104-060017-0253), and a word added on one side alone is a word the edge refuses.
-import { SESSION_STATES as MACHINE_STATES } from "../loomd/state.ts";
+// loombot's now (card t20261104-060017-0253), and a word added on one side alone is a word the edge refuses.
+import { SESSION_STATES as MACHINE_STATES } from "../loombot/state.ts";
 
 const EMPTY = new Uint8Array(0);
 
@@ -1030,7 +1030,7 @@ Deno.test("peer tag: a message that cannot name its browser is refused by name, 
 Deno.test("the state frame names the session, the state and when it began - and the shape is the BYTES", () => {
   // WHAT REPLACED THE INTENT FRAME (card t20261104-060017-0253), and what came back to it on 2026-11-04: a turn's end
   // says ONE thing, once - the session, the state, when it began, and, WHEN SOMEBODY SHOULD BE TOLD, one opaque string
-  // for a banner. The string is loomd's and not the session's name: the machine decides the copy and the relay may not
+  // for a banner. The string is loombot's and not the session's name: the machine decides the copy and the relay may not
   // care which it is (contract rule `notify-path-reads-no-state-words`).
   assertEquals(encodeStateFrame.length, 1, "one argument: the state, and there is no second");
   const at = {
@@ -1057,7 +1057,7 @@ Deno.test("the state frame names the session, the state and when it began - and 
   assertEquals(
     [...SESSION_STATES],
     [...MACHINE_STATES],
-    "the relay's words are loomd's, in its order",
+    "the relay's words are loombot's, in its order",
   );
   for (const state of SESSION_STATES) {
     const quiet = { session: "s-1", state, since: 7 } as const;
@@ -1072,7 +1072,7 @@ Deno.test("the state frame names the session, the state and when it began - and 
 
 Deno.test("a banner's words are CUT at the bound, and a string of any other shape is refused", () => {
   // THE OWNER'S RULE (2026-11-04): cut it where the machine always cut it. A title a few characters too long is a
-  // notification a person should still get, so the MACHINE cuts (`loomd/state.ts` `bannerWords`) and the WIRE refuses
+  // notification a person should still get, so the MACHINE cuts (`loombot/state.ts` `bannerWords`) and the WIRE refuses
   // anything past the bound - a hard cap no writer can exceed. `MAX_NOTIFY_NAME` was this number and this reason
   // before the notify frame was deleted; both are kept.
   assertEquals(MAX_STATE_NOTIFY, 160, "the bound the notify frame used, kept with its reason");

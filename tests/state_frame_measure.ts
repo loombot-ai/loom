@@ -1,6 +1,6 @@
 // A MEASUREMENT, NOT A TEST: what one real turn puts on the wire, counted at both readers.
 //
-// It runs the SAME rig the frame-cost tests use: a real loomd on a real port, a real Registry with a scripted
+// It runs the SAME rig the frame-cost tests use: a real loombot on a real port, a real Registry with a scripted
 // provider, a real socket per reader. What it prints is the table the card asks for - and it is a script rather
 // than a `Deno.test` because it has to run against a tree that does not have the thing it measures yet.
 //
@@ -11,8 +11,8 @@
 // mark): its frames are the ones a Durable Object forwards, and each one is a billable request.
 import { join } from "@std/path";
 import { AUTH, sessionCookie } from "./authed.ts";
-import { Registry } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { Registry } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/serve.ts";
 import { appendSession } from "../loom/sessions.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
@@ -35,7 +35,7 @@ await Deno.writeTextFile(
 );
 const reg = new Registry({
   home,
-  indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+  indexFile: join(home, ".loom", "loombot", "workspaces.json"),
   workdir: home,
   sessionOptions: () => ({
     workdir: "",

@@ -58,7 +58,7 @@ async function platform(): Promise<{
  *
  * `contentBase()` is `location.pathname`, and under the relay client that is `/d/<device>/s/<id>`, so every
  * address this page builds from it begins with the device pair. It went down the tunnel still spelled
- * `/d/<device>/s/<id>/shown/<key>`, which is not an address loomd has: the fetch failed, `assetUrl` answered
+ * `/d/<device>/s/<id>/shown/<key>`, which is not an address loombot has: the fetch failed, `assetUrl` answered
  * `data:,`, and a picture became a broken glyph. The machine's own home was untouched, because there `assetUrl`
  * is the identity function.
  *
@@ -90,13 +90,13 @@ Deno.test("the machine never sees the edge's device prefix: a shown picture, an 
  * t20261024-035214-0959).
  *
  * `client/panel.js` builds every per-session verb as `/a/<id>/<verb>` — stop, rename, model, and now `open`,
- * which is the ask a switch makes for a row that says it is closed. Those are LOOMD's paths already
- * (`relay/peer/client.ts` `call`: the path is "LOOMD's ... never a path below /d/<id>"), so on the relay
+ * which is the ask a switch makes for a row that says it is closed. Those are LOOMBOT's paths already
+ * (`relay/peer/client.ts` `call`: the path is "LOOMBOT's ... never a path below /d/<id>"), so on the relay
  * they ride the tunnel as they are and the edge needs to know nothing about this route — the other half of
  * the picture and the upload above, in the other direction.
  *
  * WOULD BREAK: a rewrite that put this page's mount back on (`/s/<id>/open`), or that turned it into
- * `/d/<device>/...` — an address loomd does not have, which is exactly how a pasted picture 404ed on
+ * `/d/<device>/...` — an address loombot does not have, which is exactly how a pasted picture 404ed on
  * 2026-10-24.
  */
 Deno.test("a row's verbs are already the machine's paths: the relay carries /a/<id>/open untouched", async () => {
@@ -135,7 +135,7 @@ Deno.test("the worker's regex gives the page exactly the path the page will carr
   const address = appFrameAddress("/s/" + SESSION + "/app/board/");
   assert(address !== null);
   // THE ADDRESS THE FRAME IS ACTUALLY GIVEN, through the worker's own pattern: what comes out is the machine's
-  // spelling, which is what the tunnel answers (`loomd/routes.ts` `^/a/([^/]+)/app/([^/]+)(?:/(.*))?$`).
+  // spelling, which is what the tunnel answers (`loombot/routes.ts` `^/a/([^/]+)/app/([^/]+)(?:/(.*))?$`).
   const found = CARRIED_FRAME.exec(new URL("https://relay.test" + address).pathname);
   assert(found !== null, "the worker did not recognise the address the page builds");
   // THE FIRST CAPTURE IS THE DEVICE, which the worker keeps to put a machine path back on this origin
@@ -178,7 +178,7 @@ Deno.test("the app's OWN SOCKET is not the worker's business, and cannot be: no 
   // `/a/<s>/app/<n>/...`, so `/d/<device>/a/<s>/app/board/ws` matches it - and that costs nothing, because
   // an engine never hands a WebSocket handshake to a `fetch` handler. What the socket needs is the other two
   // ends: the EDGE admits it as the class's fourth member and forwards it to the device (`relay_worker_test.ts`
-  // arm four), and the MACHINE admits it by the page token in the page's own bytes (`loomd/routes.ts`
+  // arm four), and the MACHINE admits it by the page token in the page's own bytes (`loombot/routes.ts`
   // `registered.verdict("page", ...)`). A worker that tried to answer it would be answering a handshake it
   // cannot build.
   assertEquals(
@@ -362,7 +362,7 @@ Deno.test("a machine's answer keeps three headers and drops every other one", as
     ["content-encoding", "gzip"],
     ["content-length", "18473"],
     ["content-security-policy", "default-src 'self'"],
-    ["server", "loomd"],
+    ["server", "loombot"],
   ]);
   scope.pages.push(new FakePage("page-a", "top-level", () => answer));
   const response = await through(scope, "/d/" + DEVICE + BOARD);
@@ -488,7 +488,7 @@ Deno.test("a page with no lease is refused in a sentence, and never with a stand
 
 Deno.test("a redirect the machine answers is put back on this origin", async () => {
   const scope = worker();
-  // `loomd/routes.ts` answers a bare app path with `path + "/"` - the MACHINE's spelling. This edge routes
+  // `loombot/routes.ts` answers a bare app path with `path + "/"` - the MACHINE's spelling. This edge routes
   // `/d/<id>/...` and nothing else (`routing.ts` `routeOf`), so a frame handed `/a/<s>/app/board/` would be
   // asking for a path this origin cannot route: the edge's 404, from an answer that is right on the machine.
   scope.pages.push(
@@ -500,7 +500,7 @@ Deno.test("a redirect the machine answers is put back on this origin", async () 
     })),
   );
   // A PATH THE WORKER DOES CLAIM, carrying a Location in the MACHINE'S spelling - which is the shape any
-  // future machine redirect would have. (The bare `/d/<device>/a/<s>/app/<n>` - the one `loomd` redirects
+  // future machine redirect would have. (The bare `/d/<device>/a/<s>/app/<n>` - the one `loombot` redirects
   // today - is not claimed at all: `CARRIED_FRAME` requires the trailing slash, and the frame is always given
   // an address that has it, so that answer never reaches this function. The test below says so.)
   const response = await through(scope, "/d/" + DEVICE + BOARD + "index.html");
@@ -522,7 +522,7 @@ Deno.test("every other path on the origin is left to the network, and a POST is 
       "/settings",
       "/d/" + DEVICE + "/device",
       "/a/" + SESSION + "/apps",
-      // THE BARE APP PATH: `CARRIED_FRAME` wants the slash after the app name, so the 301 `loomd`
+      // THE BARE APP PATH: `CARRIED_FRAME` wants the slash after the app name, so the 301 `loombot`
       // answers for it is never this worker's - the frame is always given `.../board/`.
       "/d/" + DEVICE + "/a/" + SESSION + "/app/board",
     ]

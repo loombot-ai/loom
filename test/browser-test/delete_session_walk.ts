@@ -10,13 +10,13 @@
  *
  * SO THE WALK IS THE ONE HE MADE, on a LOCAL EDGE that no person is using: `apps/loom-relay/tools/dev_stack.ts`
  * in `--local` mode (real workerd, the relay's own committed code and assets built for that origin), a real
- * `loomd` of its own on a real pty in its own workdir and its own HOME, and Chrome over CDP at 390 - the
+ * `loombot` of its own on a real pty in its own workdir and its own HOME, and Chrome over CDP at 390 - the
  * owner's width. Every step records the URL and the document, and the two pages that matter are shot.
  *
  * WHAT IT DOES NOT USE: production. No account of anybody's, no machine of anybody's, no deploy.
  *
  * *** AND WHERE IT STOPS ON THIS MACHINE TODAY (measured 2026-11-06): THE DEV STACK CANNOT HOLD A DEVICE
- * SOCKET. *** It gets all the way to a real `loomd` bound to a real account and said `relay: connected`, and
+ * SOCKET. *** It gets all the way to a real `loombot` bound to a real account and said `relay: connected`, and
  * then the relay's own log says `device closed code=1006` - with the stack's front router
  * ("the relay's socket failed under a live tunnel") and without it (the page and the machine both on the
  * relay's own port, one hop removed). The stack's own suite is red in the same place:
@@ -262,8 +262,8 @@ async function main(): Promise<void> {
   const edge = "http://127.0.0.1:" + relayPort;
   console.log(`[${LABEL}] the account is ${origin}; the relay's own edge is ${edge}`);
 
-  let loomd: Deno.ChildProcess | undefined;
-  let loomdIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
+  let loombot: Deno.ChildProcess | undefined;
+  let loombotIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
   let transcript = "";
   const pump = (s: ReadableStream<Uint8Array>) => {
     (async () => {
@@ -274,7 +274,7 @@ async function main(): Promise<void> {
   /**
    * WAIT FOR A LINE, and answer true or false rather than throwing - because two steps here are allowed to
    * fail once: the account's local `wrangler dev` drops one `POST /device/token` in a few runs ("Network
-   * connection lost", measured twice on 2026-11-06), which leaves the bind half-done and loomd with no
+   * connection lost", measured twice on 2026-11-06), which leaves the bind half-done and loombot with no
    * credential. A rig that threw on the first miss would report that as a bug in the delete path.
    */
   const waitFor = async (re: RegExp, ms: number): Promise<boolean> => {
@@ -285,7 +285,7 @@ async function main(): Promise<void> {
       await sleep(250);
     }
   };
-  /** WHAT LOOMD SAID, without the dependency downloads that dominate a cold `deno run`. */
+  /** WHAT LOOMBOT SAID, without the dependency downloads that dominate a cold `deno run`. */
   const said = (): string =>
     transcript.split("\n").filter((line) => !/^(Download|\s*$)/.test(line.trim())).slice(-25).join(
       "\n",
@@ -296,7 +296,7 @@ async function main(): Promise<void> {
   const home = rig + "/home";
   await Deno.mkdir(work + "/.loom", { recursive: true });
   await Deno.mkdir(home + "/.loom", { recursive: true });
-  // THE MODEL IS NOT THIS WALK'S SUBJECT AND IS NOT STARTED: a session row is made by loomd's own
+  // THE MODEL IS NOT THIS WALK'S SUBJECT AND IS NOT STARTED: a session row is made by loombot's own
   // `POST /apis/sessions`, which creates and names the row and delivers nothing (`routes.ts`), so no agent
   // turn and no provider are needed. Only `{providers, default}` is copied out of the real config - NEVER
   // the `relay` section, which in an old home-level config is somebody's live device key.
@@ -313,7 +313,7 @@ async function main(): Promise<void> {
   const port = freePort();
   try {
     // ---- 1. THE MACHINE, on a real pty (a pipe mints no pairing code at all) -------------------------
-    loomd = new Deno.Command("script", {
+    loombot = new Deno.Command("script", {
       args: [
         "-q",
         "/dev/null",
@@ -322,7 +322,7 @@ async function main(): Promise<void> {
         "-A",
         "--config",
         REPO + "deno.json",
-        REPO + "loomd/main.ts",
+        REPO + "loombot/main.ts",
         "--port",
         String(port),
         "--public-host",
@@ -344,13 +344,13 @@ async function main(): Promise<void> {
       stdout: "piped",
       stderr: "piped",
     }).spawn();
-    loomdIn = loomd.stdin.getWriter();
-    pump(loomd.stdout);
-    pump(loomd.stderr);
-    if (!(await waitFor(/\[loomd\] workdir/, 90_000))) {
-      throw new Error("loomd never booted. It said:\n" + said());
+    loombotIn = loombot.stdin.getWriter();
+    pump(loombot.stdout);
+    pump(loombot.stderr);
+    if (!(await waitFor(/\[loombot\] workdir/, 90_000))) {
+      throw new Error("loombot never booted. It said:\n" + said());
     }
-    console.log(`[${LABEL}] loomd on 127.0.0.1:${port}, workdir ${work}`);
+    console.log(`[${LABEL}] loombot on 127.0.0.1:${port}, workdir ${work}`);
 
     // ---- 2. THE ACCOUNT, signed in to the stack's own door ------------------------------------------
     await ensureAccount(rig, ACCOUNT_EMAIL, ACCOUNT_PASSWORD);
@@ -408,14 +408,14 @@ async function main(): Promise<void> {
       what: "the panel after pairing",
       timeoutMs: 30_000,
     });
-    const loomdCookie = await cookies(`http://127.0.0.1:${port}/`);
-    if (loomdCookie === "") throw new Error("no loomd cookie in the browser");
+    const loombotCookie = await cookies(`http://127.0.0.1:${port}/`);
+    if (loombotCookie === "") throw new Error("no loombot cookie in the browser");
 
     // ---- 4. BOUND: the machine becomes a relay device of this account -------------------------------
     //
     // IT IS ALLOWED TO TAKE TWO TRIES, and that is a measurement rather than a comfort: the account's local
     // `wrangler dev` drops one `POST /device/token` in about three runs ("Network connection lost" out of
-    // wrangler's ProxyWorker, twice on 2026-11-06), and loomd's poll is what that request is. A dropped poll
+    // wrangler's ProxyWorker, twice on 2026-11-06), and loombot's poll is what that request is. A dropped poll
     // leaves the machine UNBOUND (nothing is written) with the same six digits already spent, so the second
     // attempt mints a new code - which is exactly what a person pressing Bind again would do.
     let device = "";
@@ -424,7 +424,7 @@ async function main(): Promise<void> {
       const bind = await fetch(`http://127.0.0.1:${port}/apis/account/bind`, {
         method: "POST",
         redirect: "manual",
-        headers: { cookie: loomdCookie },
+        headers: { cookie: loombotCookie },
       });
       const bindTo = bind.headers.get("location") ?? "";
       const bindSaid = await bind.text();
@@ -435,7 +435,7 @@ async function main(): Promise<void> {
         );
       }
       if (userCode === "") {
-        console.log(`[${LABEL}] loomd is already signed in; waiting for the relay`);
+        console.log(`[${LABEL}] loombot is already signed in; waiting for the relay`);
       } else {
         const approved = await fetch(origin + "/account/device/approve", {
           method: "POST",
@@ -448,7 +448,7 @@ async function main(): Promise<void> {
       bound = await waitFor(/relay: connected/, 45_000);
       if (!bound) console.log(`[${LABEL}] attempt ${attempt}: the machine is not on the relay yet`);
     }
-    if (!bound) throw new Error("the machine never reached the relay. loomd said:\n" + said());
+    if (!bound) throw new Error("the machine never reached the relay. loombot said:\n" + said());
     const section = JSON.parse(await Deno.readTextFile(work + "/.loom/relay.json")) as {
       url: string;
       deviceKey: string;
@@ -504,19 +504,19 @@ async function main(): Promise<void> {
       timeoutMs: 60_000,
     });
     if (!(await waitFor(/relay: peer=.* joined/, 90_000))) {
-      throw new Error("no peer joined the machine after Connect. loomd said:\n" + said());
+      throw new Error("no peer joined the machine after Connect. loombot said:\n" + said());
     }
     await step("1. the panel the delete starts from");
 
     // ---- 6. A SESSION, created by the machine's own route (no agent, no model) ----------------------
     const created = await fetch(`http://127.0.0.1:${port}/apis/sessions`, {
       method: "POST",
-      headers: { cookie: loomdCookie, "content-type": "application/json" },
+      headers: { cookie: loombotCookie, "content-type": "application/json" },
       body: JSON.stringify({ text: SESSION_TEXT }),
     });
     const session = await created.json() as { ok?: boolean; id?: string; reason?: string };
     if (!session.ok || !session.id) {
-      throw new Error("loomd refused a session: " + (session.reason ?? "?"));
+      throw new Error("loombot refused a session: " + (session.reason ?? "?"));
     }
     const sessionId = session.id;
     console.log(`[${LABEL}] session ${sessionId} created on the machine`);
@@ -622,14 +622,14 @@ async function main(): Promise<void> {
     );
   } finally {
     try {
-      await loomdIn?.write(new TextEncoder().encode("\u0003"));
+      await loombotIn?.write(new TextEncoder().encode("\u0003"));
     } catch { /* already gone */ }
     await Promise.race([
-      loomd?.status.catch(() => {}),
+      loombot?.status.catch(() => {}),
       sleep(15_000),
     ]);
     try {
-      loomd?.kill("SIGTERM");
+      loombot?.kill("SIGTERM");
     } catch { /* already gone */ }
     await view?.stop();
     await view?.removeProfile();

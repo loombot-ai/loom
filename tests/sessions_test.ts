@@ -34,7 +34,7 @@ import {
   UnconvertedConversationError,
 } from "../loom/provenance.ts";
 import { MAX_PER_REPLY, readSnapshot, snapshotReply } from "../loom/shown.ts";
-import { projectRich } from "../loomd/web_items.ts";
+import { projectRich } from "../loombot/web_items.ts";
 import { existsSync } from "@std/fs";
 import { NO_RESULT } from "../loom/providers/rejection.ts";
 import { UsageError } from "../loom/usage_error.ts";
@@ -739,7 +739,7 @@ function png(tag: string): Uint8Array {
 /** A workspace with a conversation file, and what `snapshotReply` logs, collected. */
 async function shownFixture() {
   const ws = await Deno.realPath(await scratchDir("loom-shown-"));
-  const file = join(ws, ".loom", "sessions", "loomd", CONVO);
+  const file = join(ws, ".loom", "sessions", "loombot", CONVO);
   const log: string[] = [];
   const take = (text: string) =>
     snapshotReply(file, text, { workdir: ws, roots: [ws] }, (l) => log.push(l));
@@ -766,7 +766,7 @@ Deno.test("shown: a reply's image is COPIED as it lands, and the copy survives d
   assertEquals(snap.type, "image/png");
   assertEquals(
     join(f.file, "..", "shown"),
-    join(f.ws, ".loom", "sessions", "loomd", "shown"),
+    join(f.ws, ".loom", "sessions", "loombot", "shown"),
     "beside the conversation",
   );
   assertEquals(
@@ -918,7 +918,7 @@ Deno.test("session: a resume after a crash mid-tool-call does not strand every l
 
 Deno.test("listSessions: one corrupt conversation is LISTED with turns 0, not a throw that hides every other", async () => {
   // A torn last line (a kill mid-append) made listSessions throw — and with it the interactive default,
-  // /resume, and loomd's workspace list, for every conversation in the workdir.
+  // /resume, and loombot's workspace list, for every conversation in the workdir.
   const workdir = await scratchDir("loom-corrupt-");
   const put = async (id: string, body: string) => {
     await Deno.mkdir(join(workdir, ".loom", "sessions", id), { recursive: true });
@@ -1017,7 +1017,7 @@ Deno.test("archiveSession (the kind a clear used): every picture the ARCHIVE ref
 
 /**
  * A BARE close() WRITES THE RUN'S FILES (round-2 D1). `Session.close` wrote `meta.json` and `prompt/` only
- * when handed a result, and loomd shipped handing none: 0 of 6 web runs had a `meta.json`. Now a close
+ * when handed a result, and loombot shipped handing none: 0 of 6 web runs had a `meta.json`. Now a close
  * without one takes the rollout's own `result()`, so no caller can forget.
  *
  * MUTANT, measured failing here: `if (result)` back around `writeTraces` — no `meta.json`.
@@ -1106,7 +1106,7 @@ Deno.test("sessions: a request carrying an image still labels the session — it
     `${dir}/conversation.jsonl`,
     msgs.map((m) => JSON.stringify(m)).join("\n") + "\n",
   );
-  // The CLOSED path (a file, via listSessions) and the LIVE one (loomd reads an open transcript) are one
+  // The CLOSED path (a file, via listSessions) and the LIVE one (loombot reads an open transcript) are one
   // function now; both are asserted so a second copy cannot drift back in.
   assertEquals(listSessions(ws).map((s) => s.last), ["why is this screenshot red"]);
   assertEquals(lastRequest(msgs), "why is this screenshot red");

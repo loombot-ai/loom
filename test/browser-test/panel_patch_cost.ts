@@ -210,7 +210,7 @@ const INSTRUMENT = `(() => {
 await Deno.mkdir(WORK, { recursive: true });
 await Deno.mkdir(HOME + "/.loom", { recursive: true });
 await Deno.mkdir(EVIDENCE, { recursive: true });
-// A PROVIDER, so loomd boots with a model configured: a session needs one to exist at all, and this rig never
+// A PROVIDER, so loombot boots with a model configured: a session needs one to exist at all, and this rig never
 // sends a message — nothing here reaches for a key.
 await Deno.writeTextFile(
   HOME + "/.loom/config.json",
@@ -244,10 +244,10 @@ const stat = (xs: number[]) => {
 };
 
 let chrome: Chrome | undefined;
-let loomd: Deno.ChildProcess | undefined;
+let loombot: Deno.ChildProcess | undefined;
 const report: Record<string, unknown> = { checkout: CHECKOUT, port: PORT, rig: RIG };
 try {
-  loomd = new Deno.Command("script", {
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -256,7 +256,7 @@ try {
       "-A",
       "--config",
       CHECKOUT + "/deno.json",
-      CHECKOUT + "/loomd/main.ts",
+      CHECKOUT + "/loombot/main.ts",
       "--port",
       String(PORT),
       "--public-host",
@@ -268,14 +268,14 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  pump(loombot.stdout);
+  pump(loombot.stderr);
   await waitLine(/Listening on/, "the listening line");
   const workdir = await waitLine(
     /workdir .* every session may read and write there/,
     "the workdir line",
   );
-  if (!workdir.includes(WORK)) throw new Error("loomd took another workdir: " + workdir);
+  if (!workdir.includes(WORK)) throw new Error("loombot took another workdir: " + workdir);
 
   chrome = await launchChrome({ profile: RIG + "/chrome", width: WIDTH, height: HEIGHT });
   await chrome.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
@@ -472,10 +472,10 @@ try {
     await chrome.stop();
     await chrome.removeProfile();
   }
-  if (loomd) {
+  if (loombot) {
     try {
-      loomd.kill("SIGTERM");
+      loombot.kill("SIGTERM");
     } catch { /* gone */ }
-    await loomd.status.catch(() => {});
+    await loombot.status.catch(() => {});
   }
 }

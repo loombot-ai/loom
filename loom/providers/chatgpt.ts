@@ -30,7 +30,7 @@
 // message and every line this file can print.
 //
 // **AND SINCE 2026-11-06 THERE IS A SECOND CALLER, WHICH CHANGED NOTHING ABOUT THAT.** The settings page
-// has to say whether this machine is signed in, so `loomd/codex_signin.ts` asks this module for the state
+// has to say whether this machine is signed in, so `loombot/codex_signin.ts` asks this module for the state
 // (`codexSignInStatus`, at the bottom of the token-file section) and gets a PLAN NAME AND AN EXPIRY back —
 // `CodexSignIn` has no token field, so the route has nothing to leak. The route `stat()`s the path to notice
 // a sign-in landing; it never opens it. The one reader is still this one, and the walk test still says so.
@@ -225,11 +225,11 @@ export function parseCodexAuth(text: string, path: string): CodexAuth {
 /**
  * **THE ONLY READER OF THE CODEX CREDENTIAL FILE.** It is read NOW rather than memoised, which is the
  * whole point of the file being an input instead of a secret we copy — and it is the only function in
- * the tree that opens it: `loomd` may `stat()` the path (`codexAuthPath`) to notice a sign-in landing,
+ * the tree that opens it: `loombot` may `stat()` the path (`codexAuthPath`) to notice a sign-in landing,
  * and may not read it. The sign-in block asks `codexSignInStatus` below, which calls THIS function and
  * projects it down to a plan and an expiry — so the page's state is a reader's answer, not a reader.
  *
- * THAT CLAIM IS A TEST, not a comment: `tests/chatgpt_provider_test.ts` walks `loom/`, `loomd/` and
+ * THAT CLAIM IS A TEST, not a comment: `tests/chatgpt_provider_test.ts` walks `loom/`, `loombot/` and
  * `shared/` and asserts that EXACTLY ONE file both names the credential (`codexAuthPath` /
  * `readCodexAuth` / `AUTH_FILE_NAME`) and calls a file-reading API. A second reader — the shape this
  * boundary would fail in — turns the suite red instead of shipping.
@@ -301,7 +301,7 @@ export interface CodexSignIn {
 }
 
 /**
- * **THE FILE'S HALF OF THE SIGN-IN STATE — AND THE ONLY THING loomd MAY ASK ABOUT THE FILE.**
+ * **THE FILE'S HALF OF THE SIGN-IN STATE — AND THE ONLY THING loombot MAY ASK ABOUT THE FILE.**
  *
  * It stats first and reads second, and the order is the boundary the card drew: a file that is not there is
  * answered as `absent` WITHOUT AN OPEN (there is nothing to open), and a file that is there is read through
@@ -312,7 +312,7 @@ export interface CodexSignIn {
  * **IT IS NO LONGER THE WHOLE ANSWER, AND THAT IS THE OWNER'S MEASUREMENT (2026-11-06).** Whether this machine
  * is signed in is `codex login status`'s verdict, not a reading of the file: the CLI knows what its own file
  * means — an `apikey` mode, a token it cannot parse, whatever a later release writes — and a state decided from
- * a shape would be wrong the day the shape changed. So `loomd/codex_signin.ts` asks the CLI FIRST, and calls
+ * a shape would be wrong the day the shape changed. So `loombot/codex_signin.ts` asks the CLI FIRST, and calls
  * this function only for the two CLAIMS a person reads (the plan, and when the token dies). Called on its own,
  * as a fallback on a machine with no CLI installed, it answers the file honestly and says which file.
  */

@@ -1,10 +1,10 @@
 # The file viewer's markdown links — before and after 2026-11-02
 
 Both defects the owner reported, measured in a real browser against the real page, and the same run again
-after the fix. The rig is `test/browser-test/viewer_links_repro.ts`; it stands up `serveRegistry` (loomd's
-own HTTP surface and routes), a session whose bridge carries loomd's app layer, the real
+after the fix. The rig is `test/browser-test/viewer_links_repro.ts`; it stands up `serveRegistry` (loombot's
+own HTTP surface and routes), a session whose bridge carries loombot's app layer, the real
 `loom/library/file-viewer/viewer_mcp.ts` registering itself the way an agent starts it, the app's own
-`index.html`/`app.js` bytes, loomd's panel page with the app in the panel's own sandbox
+`index.html`/`app.js` bytes, loombot's panel page with the app in the panel's own sandbox
 (`allow-scripts allow-forms allow-same-origin allow-downloads`), and Chrome over CDP with a REAL mouse press
 per link. Only the provider is canned (`scripted:`: mount, then show).
 

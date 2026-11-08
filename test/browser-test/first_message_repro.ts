@@ -12,7 +12,7 @@
  *
  * THE QUESTION, TURN BY TURN: a person lands on the picker, pastes a screenshot, types words and presses
  * Enter. An upload needs a session id and a session id does not exist until `POST /apis/sessions` answers — and
- * that route hands its text to the agent BEFORE it answers (`loomd/routes.ts`). So:
+ * that route hands its text to the agent BEFORE it answers (`loombot/routes.ts`). So:
  *
  *   1. what does the press actually do, in what order, and where does the page end up?
  *   2. what did the AGENT receive — words alone, or one message carrying an image block?
@@ -23,7 +23,7 @@
  * (the bundle is one function body, `client/README.md`), so the instrumentation is installed BEFORE the
  * document runs (`Page.addScriptToEvaluateOnNewDocument`). The page's requests to the machine do NOT ride
  * `fetch` — `platform.relay.js` `machineFetch` is a call on the tunnel's encrypted WebSocket — so the machine's
- * own answer is taken from the machine: loomd's session index, its `conversation.jsonl`, its `uploads/`, and
+ * own answer is taken from the machine: loombot's session index, its `conversation.jsonl`, its `uploads/`, and
  * the two paths asked of it directly with the browser's own cookie (the one-difference control). The agent's
  * side is the canned model's request bodies, recorded by `rig.ts`.
  */
@@ -37,14 +37,14 @@ export interface FirstMessageDeps {
   readonly chrome: Chrome;
   /** The relay's own origin, taken from the Connect ticket: the picker is `<origin>/client/`. */
   readonly relay: string;
-  /** `<rig>/work` — loomd's cwd, so every session's `conversation.jsonl` and `uploads/` are under it. */
+  /** `<rig>/work` — loombot's cwd, so every session's `conversation.jsonl` and `uploads/` are under it. */
   readonly work: string;
-  /** `<rig>/home` — loomd's HOME, where `sessions.json` is the index of the rows it holds. */
+  /** `<rig>/home` — loombot's HOME, where `sessions.json` is the index of the rows it holds. */
   readonly home: string;
-  /** loomd's own port, for the two paths asked of it directly. */
+  /** loombot's own port, for the two paths asked of it directly. */
   readonly port: number;
-  /** The browser's session on THAT loomd: the cookie `/apis/...` and `/a/...` are closed without. */
-  readonly loomdCookie: string;
+  /** The browser's session on THAT loombot: the cookie `/apis/...` and `/a/...` are closed without. */
+  readonly loombotCookie: string;
   readonly evidence: string;
   /** Every body the canned model has been sent: what the AGENT was given, not what the page meant to send. */
   readonly modelBodies: () => Array<Record<string, unknown>>;
@@ -238,11 +238,11 @@ export async function uploadsOnDisk(work: string): Promise<string[]> {
   return out.sort();
 }
 
-/** THE SESSIONS THIS MACHINE HOLDS RIGHT NOW, in the order loomd's own index keeps them. */
+/** THE SESSIONS THIS MACHINE HOLDS RIGHT NOW, in the order loombot's own index keeps them. */
 export async function sessionIds(home: string): Promise<string[]> {
   try {
     const index = JSON.parse(
-      await Deno.readTextFile(home + "/.loom/loomd/sessions.json"),
+      await Deno.readTextFile(home + "/.loom/loombot/sessions.json"),
     ) as { sessions?: Array<{ id?: string }> };
     return (index.sessions ?? []).map((s) => s.id ?? "?");
   } catch {
@@ -357,7 +357,7 @@ async function pressAndWatch(
  * The edge serves the bundle it was released with, so a change under `client/` is invisible to this rig until
  * somebody deploys it — which would make "measured through the deployed client" a thing nobody can check
  * BEFORE a release. CDP's `Fetch` domain answers the browser instead of the network: the DOCUMENT is still the
- * edge's own, the lease, the relay link and loomd are all real, and only the script's BYTES are this tree's.
+ * edge's own, the lease, the relay link and loombot are all real, and only the script's BYTES are this tree's.
  *
  * What it does NOT prove is that anything is deployed. That is the other half of the report: `remoteClient()`
  * builds `session.<hash>.js` from this tree, and the edge's document names one — the two names are equal
@@ -417,7 +417,7 @@ export async function serveClientFromTree(
 export async function firstMessageOnPicker(
   deps: FirstMessageDeps,
 ): Promise<FirstMessageResult> {
-  const { chrome, relay, work, home, port, loomdCookie, evidence } = deps;
+  const { chrome, relay, work, home, port, loombotCookie, evidence } = deps;
   const readings: Record<string, unknown> = {};
   const shots: string[] = [];
   await chrome.cdp.send("Page.enable", {});
@@ -467,7 +467,7 @@ export async function firstMessageOnPicker(
   const probe = async (target: string): Promise<Record<string, unknown>> => {
     const r = await fetch(`http://127.0.0.1:${port}${target}`, {
       method: "POST",
-      headers: { cookie: loomdCookie, "x-loom-name": "probe.png", "content-type": "image/png" },
+      headers: { cookie: loombotCookie, "x-loom-name": "probe.png", "content-type": "image/png" },
       body: new Uint8Array([1, 2, 3]),
     });
     const body = (await r.text()).slice(0, 200);

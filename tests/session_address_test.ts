@@ -18,7 +18,7 @@
 //      MUTANT: `addressFor` answering `platform.sessionAddress(id)` whatever it is - the switch writes an
 //      address and opens a session for nothing.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { runPage, settled, textOf } from "./fixtures/loomd_page.ts";
+import { runPage, settled, textOf } from "./fixtures/loombot_page.ts";
 
 /**
  * THE RELAY PLATFORM, imported the way `tests/relay_app_frame_test.ts` imports it: the document's globals

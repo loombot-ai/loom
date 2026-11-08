@@ -45,10 +45,10 @@ is what a reader is asked to hold, and every deletion below should take its pros
 
 ## 1. A message can arrive twice
 
-### R1 — MERGE — `loomd` has no dedupe: the page's request id is a correlation token and nothing else
+### R1 — MERGE — `loombot` has no dedupe: the page's request id is a correlation token and nothing else
 
-- `loomd/routes.ts:2883-2890` — `isSend`, then `const rid = isSend && typeof msg.id === "string" && msg.id.length <= 64 ? msg.id : ""`.
-- `loomd/routes.ts:2904`, `:2941` — `rid` appears in exactly two places, the `refused` echo and the
+- `loombot/routes.ts:2883-2890` — `isSend`, then `const rid = isSend && typeof msg.id === "string" && msg.id.length <= 64 ? msg.id : ""`.
+- `loombot/routes.ts:2904`, `:2941` — `rid` appears in exactly two places, the `refused` echo and the
   `sent` echo.
 - `client/conversation.js:2052-2055` (`newSendId`), `:2219` (the retry re-sends `{ type: "send", id: held.id, text: held.text }`),
   `:2063-2067` (`answersOurSend`, which _requires_ the id to be identical across attempts).
@@ -60,7 +60,7 @@ machine was never taught that a repeated id is a repeat. The two halves of that 
 different repositories on different days; only the page half exists.
 
 **What the single rule would be:** a bounded per-session map of recently handled ids in the send handler
-(`loomd/routes.ts:2883`), answer `{ type: "sent", id }` again and **deliver nothing** — the same entry as
+(`loombot/routes.ts:2883`), answer `{ type: "sent", id }` again and **deliver nothing** — the same entry as
 the first time. Bounded at a handful (one message is in flight at a time, `conversation.js:2960`), so this
 is one small table and one branch, not a protocol.
 
@@ -114,7 +114,7 @@ clock. With R1 in place neither rule can produce two copies, so this one can sta
   `SEND_RETRY_MS` (11 000, `:2039`). **Worst case 19 000 ms, not 15 000.** A person waiting 19 s for a
   sentence that says 15 is a small thing; a ceiling nobody re-derived after the probe was inserted is the
   shape the file viewer's card was about.
-- Nothing logs the duplicate at either end. `loomd` logs a refusal (`routes.ts:2898`) and nothing on success.
+- Nothing logs the duplicate at either end. `loombot` logs a refusal (`routes.ts:2898`) and nothing on success.
 
 **One line needed:** a counter, not a sentence — see R1's instrument. A duplicate rate is the number that
 tells the owner whether the 4 s/11 s split is right at all.
@@ -293,7 +293,7 @@ one credential could be expired and the relay's refusal was the only other answe
 
 | Where                                            | Spelling                               | Who serves it                                    |
 | ------------------------------------------------ | -------------------------------------- | ------------------------------------------------ |
-| `client/platform.js:212` `sessionAddress`        | `/a/<id>`                              | loomd                                            |
+| `client/platform.js:212` `sessionAddress`        | `/a/<id>`                              | loombot                                          |
 | `client/platform.relay.js:2446` `sessionAddress` | `/s/<id>`                              | the relay edge (`index.ts`, `/^\/s\/[^/]+\/?$/`) |
 | `client/platform.relay.js:2473` `machinePath`    | `/s/<id>` → `/a/<id>`                  | the tunnel                                       |
 | `relay/peer/sw_source.ts:99` `CARRIED`           | `/d/<device>/a/<session>/app/<name>/…` | the relay edge (`routing.ts`)                    |
@@ -449,13 +449,13 @@ migrations.
 - `relay/protocol.ts:1358` `encodeNotifyFrame` — called only from `relay/dial_out.ts:440`.
 - `relay/protocol.ts:1371` `decodeNotifyFrame` — called **only from tests** (`tests/relay_protocol_test.ts:955`,
   `:960`, `:1002`, `:1016`, `:1019`). Not even `relay/peer.ts`'s `notice()` (`:445`) uses it.
-- `relay/dial_out.ts:428-441` `DialOut.notify` — called only from `loomd/relay.ts:390`.
-- `loomd/relay.ts:116-119` `RelayHandle.notify` — the interface member and the wiring.
-- `loomd/serve.ts:879` `notify: (ask) => relay?.notify(ask) ?? false`.
-- `loomd/routes.ts:423` `readonly notify?: (ask: Decision) => boolean;` and `:441` `notify: () => false`.
-  **Searched for `opts.notify`, `notify?.(` and `.notify(` across `loomd/` and `tests/`: the only two hits are
+- `relay/dial_out.ts:428-441` `DialOut.notify` — called only from `loombot/relay.ts:390`.
+- `loombot/relay.ts:116-119` `RelayHandle.notify` — the interface member and the wiring.
+- `loombot/serve.ts:879` `notify: (ask) => relay?.notify(ask) ?? false`.
+- `loombot/routes.ts:423` `readonly notify?: (ask: Decision) => boolean;` and `:441` `notify: () => false`.
+  **Searched for `opts.notify`, `notify?.(` and `.notify(` across `loombot/` and `tests/`: the only two hits are
   the definitions above.** `notifyTick` (`:984-989`) says why in one line: "THE HOSTED PATH IS A NO-OP".
-- `tests/loomd_notify_wiring_test.ts:66-69` keeps `notify: () => true` on the shape with a comment
+- `tests/loombot_notify_wiring_test.ts:66-69` keeps `notify: () => true` on the shape with a comment
   acknowledging nothing asks it ("It stays because `RelayHandle` is the link's own shape").
 
 **So: five files, one interface member, one option, one test fixture and one ~80-line protocol suite
@@ -463,7 +463,7 @@ migrations.
 frame nothing in production writes and nothing in production reads.** This is the file-viewer shape exactly:
 a whole layer kept for a premise ("the machine tells the relay, the relay wakes the phone") that died tonight.
 
-**What must NOT go with it:** `loomd/notify.ts`, `loomd/push.ts`, `loomd/push_api.ts`, `loomd/push_spike.ts`.
+**What must NOT go with it:** `loombot/notify.ts`, `loombot/push.ts`, `loombot/push_api.ts`, `loombot/push_spike.ts`.
 The machine's **own** key still signs its own pushes (`routes.ts:989` `pushStore.enabled`, `:1009-1034`
 `pushTo`), and `/apis/push/key` is live (`push_api.ts:30`, called from `client/panel.js:4232`). The removal
 was of the _relay's_ half only.
@@ -482,13 +482,13 @@ today" in the document, and it is 1 page + 2 routes.
 
 The card lists it among tonight's leftovers. It is not: it guards the **page-visibility heartbeat** deleted on
 2026-10-28 (`t20261028-041748-2963`), which is a different mechanism, and it is still live and still worth
-its lines (`loomd/notify.ts` must not grow a `QUIET_TTL_MS` back; `client/conversation.js` must keep its
+its lines (`loombot/notify.ts` must not grow a `QUIET_TTL_MS` back; `client/conversation.js` must keep its
 report event-driven).
 
 **The one dead line inside it:** `tests/notify_no_heartbeat_test.ts:36-41` puts `client/platform.relay.js` in
 `PAGE_SOURCES`, and then asserts it contains none of `NOTIFY_BEAT_MS`, `visibleBeat`, `reportVisibility`,
 `type: "visible"`. Those names only ever existed in `conversation.js` and `panel.js`; the relay page never
-reported visibility to anyone (it cannot — it has no session socket to loomd). One filename removed from a
+reported visibility to anyone (it cannot — it has no session socket to loombot). One filename removed from a
 four-item list.
 
 ---
@@ -521,7 +521,7 @@ Trivial, and listed only so the reader can see that this document counts things 
 
 ## 7. What is NOT a finding (with the count that says so)
 
-- **`loomd/push.ts` (≈350), `push_api.ts`, `push_spike.ts` (≈900)** — reachable from `routes.ts:960` and
+- **`loombot/push.ts` (≈350), `push_api.ts`, `push_spike.ts` (≈900)** — reachable from `routes.ts:960` and
   `:2094`, and the self-hosted push still fires (`:1009-1034`). **3 files, ~1 400 lines, all alive.**
 - **`relay/peer/dev_check.ts` (527 lines)** — a dev rig, deliberately type-checked (`tools/check_tree.ts:45`,
   `tests/check_tree_test.ts:5`). Not tests, not dead.
@@ -554,13 +554,13 @@ Worst case to the sentence: **19 000 ms** (4 000 + 4 000 + 11 000) — R4. Then 
 there are three independent ways to get two copies, all of which end in the same place:
 
 1. **The ack was lost, the frame was delivered.** `retryTheSend` re-sends the same message **under the same
-   id** (`conversation.js:2219`), and `loomd/routes.ts:2890` reads that id only to echo it. Two turns. — R1.
+   id** (`conversation.js:2219`), and `loombot/routes.ts:2890` reads that id only to echo it. Two turns. — R1.
 2. **The frame never left.** `giveUpOnSend` says "still in the box" without clearing `pending`, the next
    `onOpen` flushes it (`:1834`), and the person's new Enter carries a **new** id. Two turns, two ids. — R2.
 3. **The socket died with the frame on it.** `onClose` drops `sending` (`:1768-1769`) and hands the words
    back; the first copy is already in the machine's queue and the next Enter is a new id. — R3.
 
-**Where the single rule belongs:** in `loomd/routes.ts:2883`'s send handler, not on the page. The page cannot
+**Where the single rule belongs:** in `loombot/routes.ts:2883`'s send handler, not on the page. The page cannot
 know whether a frame arrived, a reload forgets anything the page remembers, and the page has three
 recovery rules already. One small table of recently handled ids per session, replaying the `sent` entry and
 delivering nothing, makes all three paths above harmless — and makes `retryTheSend`'s same-id design (which is
@@ -612,7 +612,7 @@ of the two happened, and that a reload costs nothing else. — R10, R11.
 2. **Whether the three disconnects were deploys.** _Instrument:_ `wrangler deployments list` timestamps
    against the times in `__peer.why` / `__dial`. Both are already recorded; nobody has put them side by side.
 3. **Which of R1's three duplicate routes produced the owner's two copies.** _Instrument:_ the repeat-`rid`
-   counter at `loomd/routes.ts:2890` (one line), or a transcript query for two user messages with the same
+   counter at `loombot/routes.ts:2890` (one line), or a transcript query for two user messages with the same
    text inside 20 s. R2's route would show **two different ids**; R1's would show **one id twice**.
 4. **Whether 75 000 ms (`peer/client.ts:165`) has ever mattered.** _Instrument:_ `__peer.why` reading
    `code=…` ~75 s after a silence, which would mean the client concluded before the wire did. Not observed
@@ -625,7 +625,7 @@ of the two happened, and that a reload costs nothing else. — R10, R11.
 The card asks for the inventory first and deletions one at a time, each with a green gate and a measured
 before/after. This is the order, chosen by user cost and by what unblocks the rest:
 
-1. **R1 — the dedupe in `loomd`.** Not a deletion; the one addition in this document, and the only one that
+1. **R1 — the dedupe in `loombot`.** Not a deletion; the one addition in this document, and the only one that
    stops a person reading a message twice. Measure: duplicates per session before and after, from the counter
    in R4. Everything in §1 is harmless once this exists.
 2. **R10 + R11 — the refusal sentence splits.** Measure: how often the two reasons occur, from the `why=`
@@ -634,7 +634,7 @@ before/after. This is the order, chosen by user cost and by what unblocks the re
    `[[migrations]]` v2/v3 and drops two bindings, three routes and 1 448 lines. Measure: `wrangler tail`
    showing no `/push-test/*` or `/push-spike/*` request for a week before, which is the honest precondition.
 4. **R21 — the notify frame's five files.** Gate: the ~80-line protocol suite goes with it, and
-   `tests/loomd_notify_wiring_test.ts:66-69`'s fixture line goes back to a hole in the shape (which is what
+   `tests/loombot_notify_wiring_test.ts:66-69`'s fixture line goes back to a hole in the shape (which is what
    the comment says it is avoiding — worth one sentence in the commit).
 5. **R5 + R6 — the five redial machines, collapsed to one supervisor.** This is the biggest reader win and the
    riskiest change, which is why it is last: it should follow R1 so that a mistake in it cannot also lose a

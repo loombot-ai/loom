@@ -167,7 +167,7 @@ const stopped = (p: Proc) => /^[Tt]/.test(p.state);
 /** What it is, for a reader. Cosmetic — nothing is claimed or killed on the strength of this. */
 function kindOf(cmd: string): string {
   if (/loom\/main\.ts/.test(cmd)) return "loom session";
-  if (/loomd\/main\.ts/.test(cmd)) return "loomd";
+  if (/loombot\/main\.ts/.test(cmd)) return "loombot";
   if (/loom\/repl\/js_repl\.ts/.test(cmd)) return "repl";
   if (/--remote-debugging-port/.test(cmd)) return "Chrome (CDP browser check)";
   if (/Google Chrome|Chromium/.test(cmd)) return "Chrome helper";

@@ -1,7 +1,7 @@
 # The app frame's sandbox attribute: what it was, what it buys, what it cost
 
 Measured 2026-11-06 by `test/browser-test/frame_sandbox_console.ts` — headless Chrome (Chrome for Testing),
-the real panel document from the committed artifact, a real app page under loomd's real page contract
+the real panel document from the committed artifact, a real app page under loombot's real page contract
 (`appPageSnippet`), and the stack the owner's console named: `drawTabs → refreshTabs → restoreOpenApps →
 mountApp → makeFrame`.
 

@@ -1,23 +1,23 @@
-// loomd registry: ONE AGENT PER WORKSPACE, where a workspace is a DIRECTORY.
+// loombot registry: ONE AGENT PER WORKSPACE, where a workspace is a DIRECTORY.
 //
 // `Registry` takes {indexFile, sessionOptions}: a workspace IS a directory, so renaming one means MOVING it
 // (a shell job) and deleting one ARCHIVES a conversation rather than destroying it. There are no typed ids.
 //
 // The properties under test are the ones the redesign turns on: the id comes from the path, the agent WORKDIR
 // is the workspace (that is the capability grant), and the conversation is always
-// <dir>/.loom/sessions/loomd/conversation.jsonl — the same file `loom --session loomd` in that directory
+// <dir>/.loom/sessions/loombot/conversation.jsonl — the same file `loom --session loombot` in that directory
 // opens. Browser-level behaviour is the Playwright script in `~/.loom/library/web-ui-testing`; the HTTP routes
-// are `loomd_routes_test.ts`.
+// are `loombot_routes_test.ts`.
 //
 // TWO SAFETY RULES THIS FILE FOLLOWS, and they are not ceremony. HOME is a temp directory for the whole file,
 // and every Registry is handed an explicit indexFile under a temp dir. Production reads
-// ~/.loom/loomd/workspaces.json, so a suite that let that default through would register this machine repos
+// ~/.loom/loombot/workspaces.json, so a suite that let that default through would register this machine repos
 // into a person panel — and a test run against the real HOME has cost a live process tree here before.
 import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
 import { existsSync } from "@std/fs";
-import { readIndex, Registry } from "../loomd/registry.ts";
+import { readIndex, Registry } from "../loombot/registry.ts";
 import { Session } from "../loom/session.ts";
 import { appendSession, listSessions, sessionPath } from "../loom/sessions.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -48,15 +48,15 @@ interface Fixture {
   decoy: string;
   /** A directory to open as a workspace, made under `root`. */
   mkws: (rel: string) => Promise<string>;
-  /** A second Registry over the same index — the "restart loomd" case. */
+  /** A second Registry over the same index — the "restart loombot" case. */
   fresh: (indexFile?: string) => Registry;
   cleanup: () => Promise<void>;
 }
 
 async function fixture(): Promise<Fixture> {
-  const root = await scratchDir("loomd_ws_");
+  const root = await scratchDir("loombot_ws_");
   const home = join(root, "home");
-  const decoy = join(root, "loomd-cwd");
+  const decoy = join(root, "loombot-cwd");
   await Deno.mkdir(home, { recursive: true });
   await Deno.mkdir(decoy, { recursive: true });
   const script = join(root, "s.json");
@@ -64,7 +64,7 @@ async function fixture(): Promise<Fixture> {
     script,
     JSON.stringify(Array.from({ length: 40 }, () => ({ final: "ACK" }))),
   );
-  const indexFile = join(home, ".loom", "loomd", "sessions.json");
+  const indexFile = join(home, ".loom", "loombot", "sessions.json");
   const made: Registry[] = [];
   const make = (file: string) => {
     const reg = new Registry({
@@ -128,7 +128,7 @@ function filesUnder(dir: string, base = dir): string[] {
  * The one spelling of a session's conversation, written out by hand so the test does not ask the code.
  *
  * `<dir>/.loom/sessions/<id>/conversation.jsonl` — the FOLDER IS THE SESSION'S ID, which is what lets two
- * sessions work in one directory. It was `<dir>/.loom/sessions/loomd/`, one name shared by every directory.
+ * sessions work in one directory. It was `<dir>/.loom/sessions/loombot/`, one name shared by every directory.
  */
 function convoPath(dir: string, id: string): string {
   return join(dir, ".loom", "sessions", id, "conversation.jsonl");
@@ -143,7 +143,7 @@ function size(path: string): number {
 }
 
 /** The registered paths as the index file holds them — the PERSISTED list, not the in-memory one. */
-/** The paths the index holds, in order — read by loomd's own reader, since the file also carries ids. */
+/** The paths the index holds, in order — read by loombot's own reader, since the file also carries ids. */
 function indexPaths(file: string): unknown {
   return readIndex(file);
 }
@@ -178,7 +178,7 @@ Deno.test("registry: create makes a NEW session every time, in the directory it 
     const first = f.reg.create(api);
     if (!first.ok) throw new Error("a real directory must be creatable in: " + first.reason);
     // **THE ID IS A COMPACT TIMESTAMP, NOT THE DIRECTORY'S NAME** (2026-10-01). It had to change: with ONE
-    // loomd workdir every session in a process would have been handed the same slug, and the panel would
+    // loombot workdir every session in a process would have been handed the same slug, and the panel would
     // have read `loom`, `loom-2`, `loom-3`. A stamp is unique by construction, orderable, never reissued,
     // and it is what the run folders already carry — and it is never DISPLAYED, so its readability is not
     // a question anybody has to answer.
@@ -232,8 +232,8 @@ Deno.test("registry: create makes a NEW session every time, in the directory it 
   }
 });
 Deno.test("registry: a conversation in the OLD fixed folder is ADOPTED, once, by the session created there", async () => {
-  // **THE MIGRATION** (2026-10-01). Every loomd before this one wrote its transcript to a FIXED folder,
-  // `<dir>/.loom/sessions/loomd/`, because a workspace WAS a directory and there was only ever one
+  // **THE MIGRATION** (2026-10-01). Every loombot before this one wrote its transcript to a FIXED folder,
+  // `<dir>/.loom/sessions/loombot/`, because a workspace WAS a directory and there was only ever one
   // conversation in it. The folder is the session id now, so a session created in a directory that still has
   // the old one RENAMES it in place (`migrateTranscript`) — the id is what `loom --session <id>` resolves, so
   // a history left at the old spelling would be invisible: the row would be greeted as a brand new
@@ -245,7 +245,7 @@ Deno.test("registry: a conversation in the OLD fixed folder is ADOPTED, once, by
   const f = await fixture();
   try {
     const repo = await f.mkws("legacy");
-    const old = join(repo, ".loom", "sessions", "loomd");
+    const old = join(repo, ".loom", "sessions", "loombot");
     appendSession(join(old, "conversation.jsonl"), HIST);
     assert(
       existsSync(join(old, "conversation.jsonl")),
@@ -311,7 +311,7 @@ Deno.test("registry: a missing path and a FILE are refused with the reason, and 
 
 Deno.test("registry: the index is PERSISTENCE, and a file it cannot read STOPS the start", async () => {
   // WOULD BREAK, first half: the list of directories you have opened would live only in the process, so a
-  // restart of loomd empties the panel and every workspace has to be found and opened again.
+  // restart of loombot empties the panel and every workspace has to be found and opened again.
   //
   // Second half is A REFUSAL, and it replaced a deliberate tolerance (2026-11-04). The tolerance read a
   // corrupt index as "no sessions", and that came up as a panel that was quietly empty — which is exactly the
@@ -347,7 +347,7 @@ Deno.test("registry: the index is PERSISTENCE, and a file it cannot read STOPS t
     const refused = assertThrows(
       () => f.fresh(corrupt),
       Error,
-      "is not the session index this loomd reads",
+      "is not the session index this loombot reads",
     );
     assertStringIncludes(refused.message, corrupt, "and the message names the file");
 
@@ -356,14 +356,15 @@ Deno.test("registry: the index is PERSISTENCE, and a file it cannot read STOPS t
     const bare = join(f.home, "bare.json");
     await Deno.writeTextFile(bare, JSON.stringify([a, 7, null]));
     assertStringIncludes(
-      assertThrows(() => f.fresh(bare), Error, "is not the session index this loomd reads").message,
+      assertThrows(() => f.fresh(bare), Error, "is not the session index this loombot reads")
+        .message,
       "a bare array",
     );
 
     assertEquals(
       f.fresh(join(f.home, "nope", "missing.json")).list(),
       [],
-      "a missing index is an empty list too — this is the first run of loomd",
+      "a missing index is an empty list too — this is the first run of loombot",
     );
   } finally {
     await f.cleanup();
@@ -389,7 +390,7 @@ Deno.test("registry: the conversation is the SESSION's own file, and the agent i
       "one spelling, inside the directory the session works in",
     );
     // Not merely equal to a constant: it is what the CLI resolves in that directory, which is the claim
-    // that makes loomd and `loom --session loomd` two front ends on ONE conversation.
+    // that makes loombot and `loom --session loombot` two front ends on ONE conversation.
     assertEquals(
       f.reg.conversationFile(r.sess),
       sessionPath(r.sess.id, repo),
@@ -479,8 +480,8 @@ Deno.test("registry: a session is opened with the WEB front end — told to the 
 });
 
 Deno.test("registry: a session names the REGISTRY's home library — never the process's HOME", async () => {
-  // tracking:a-test-leaks-its-temporary-home. Every loomd test used to point the PROCESS's HOME at its temp
-  // dir, and `deno test --parallel` shares one process: loomd_notices_test was measured red 1 in 10 fast-lane
+  // tracking:a-test-leaks-its-temporary-home. Every loombot test used to point the PROCESS's HOME at its temp
+  // dir, and `deno test --parallel` shares one process: loombot_notices_test was measured red 1 in 10 fast-lane
   // runs on main with app_register's temp home in its system prompt. Now the registry is handed its home and
   // every session it opens names `<home>/.loom/library` (and grants it) from that, while HOME stays put.
   // MUTANT: `home: given.home` in Registry.start (the session falls back to the process's HOME) — red here.
@@ -508,9 +509,9 @@ Deno.test("registry: a session names the REGISTRY's home library — never the p
   }
 });
 
-Deno.test("registry: the agent workdir IS the session's directory, never the one loomd started in", async () => {
+Deno.test("registry: the agent workdir IS the session's directory, never the one loombot started in", async () => {
   // THE CAPABILITY GRANT. `workdir` is read and write scope and it is what the prompt tells the agent it
-  // has, so handing over loomd own cwd — `~` in production — would give an agent opened for ~/work/api the
+  // has, so handing over loombot own cwd — `~` in production — would give an agent opened for ~/work/api the
   // whole of home to write in. The fixture spells a decoy directory for exactly the reason `serve.ts`
   // spells "": the workspace must win over whatever the caller said.
   //
@@ -727,14 +728,14 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
       return row;
     };
 
-    // NO `where` ANY MORE, and the absence is the change: the boundary is the LOOMD WORKDIR, so every
-    // row of one loomd carries the same directory and a label for it told nobody anything. What is left
+    // NO `where` ANY MORE, and the absence is the change: the boundary is the LOOMBOT WORKDIR, so every
+    // row of one loombot carries the same directory and a label for it told nobody anything. What is left
     // is `path`, absolute, where the delete confirmation says the archive goes — and the created-at time
-    // on the row, which is what tells two similar rows apart now (loomd_panel_test.ts measures that).
+    // on the row, which is what tells two similar rows apart now (loombot_panel_test.ts measures that).
     assertEquals(pick(labelled.sess.id).path, inHome);
     assertEquals(pick(other.sess.id).path, outside);
     // THE WORD IS `closed` AND IT IS THE ROW'S OWN: a session with no worker has no state to be in
-    // (`loomd/state.ts` `stateOf`), so the row says so from `open` rather than claiming `idle` for a
+    // (`loombot/state.ts` `stateOf`), so the row says so from `open` rather than claiming `idle` for a
     // conversation nothing is listening to (card t20261104-060017-0253).
     assertEquals(
       pick(labelled.sess.id).state,
@@ -796,7 +797,7 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
 // THE START WINDOW. `start()` awaits `Session.open` and only THEN puts the session on the workspace, so a
 // stop or a delete arriving in between used to see no session, do nothing, and let the start attach a live
 // one a moment later. Under `delete` that session is on an object no longer in `sessions`: unreachable by any
-// route and skipped by `closeAll`, so its processes outlive loomd. The window is held open with the
+// route and skipped by `closeAll`, so its processes outlive loombot. The window is held open with the
 // `openSession` seam — a gate, not a sleep — and the delete test asks the OS, not the registry: the orphan is
 // by definition missing from the registry's own books, so `list()` would pass with the bug present.
 // ---------------------------------------------------------------------------------------------------------
@@ -831,7 +832,7 @@ function alive(pid: number): boolean {
  * The script makes the agent's first turn a `repl_run`: a turn is what gives it a PROCESS to leak.
  */
 async function heldStart(opts: { fail?: boolean } = {}) {
-  const root = await scratchDir("loomd_startwin_");
+  const root = await scratchDir("loombot_startwin_");
   const home = join(root, "home");
   const dir = join(root, "ws");
   await Deno.mkdir(home, { recursive: true });
@@ -845,7 +846,7 @@ async function heldStart(opts: { fail?: boolean } = {}) {
   let entered = false;
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
@@ -991,7 +992,7 @@ Deno.test("registry: a delete during a start that FAILS succeeds, and the failur
 });
 
 Deno.test("registry: an unconverted conversation is REFUSED on the page and on open, saying what the file is", async () => {
-  // When this ships every existing conversation predates the `from` field. loomd must neither draw it
+  // When this ships every existing conversation predates the `from` field. loombot must neither draw it
   // (guessing authorship from text is the bug) nor die over it: the closed row's history is ONE notice
   // naming the file and what it is, and opening it fails with the same words instead of a blank agent.
   const f = await fixture();
@@ -1025,9 +1026,9 @@ Deno.test("registry: an unconverted conversation is REFUSED on the page and on o
 
 Deno.test("registry: closing a session WRITES its traces — on a stop and at shutdown", async () => {
   // tracking:session-review-2026-09 item 1. `teardown` called `s.close(undefined, record)`, and
-  // `Session.close` writes traces only when given a result — so no loomd close ever wrote `meta.json`,
+  // `Session.close` writes traces only when given a result — so no loombot close ever wrote `meta.json`,
   // `root/trace/trace.jsonl` or a sub-agent's trace. Measured on this machine: 116 of 118 sub-agent
-  // folders under loomd's sessions have no trace.
+  // folders under loombot's sessions have no trace.
   //
   // WOULD BREAK: passing `undefined` again (the mutant) — both files are absent after either close.
   const f = await fixture();

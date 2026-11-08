@@ -32,13 +32,13 @@
  * "no answer from the machine"), and a second one 20 s later as the control.
  *
  * AND THE STALENESS, WHICH IS THE OWNER'S SECOND SENTENCE. While the tab is frozen the MACHINE'S session list is
- * CHANGED behind its back (one row created through loomd's own door, `hold: true` so nothing is delivered), and
+ * CHANGED behind its back (one row created through loombot's own door, `hold: true` so nothing is delivered), and
  * the panel's `#wslist` is watched for that row. The time from the return to that row appearing is the "fresh
  * rows" number; if it never appears the staleness is UNBOUNDED, and `panel.js` `panelRead`'s `catch` is why it
  * looks live while it is not ("a failed read leaves the last good panel on screen").
  *
  * WHAT IS REAL AND WHAT IS NOT: real Chrome over CDP, a real document at the relay's origin, the relay's own
- * production socket, a loomd from this checkout. The MACHINE RESTART IS A SIGNAL (`SIGTERM`, pid recorded), not
+ * production socket, a loombot from this checkout. The MACHINE RESTART IS A SIGNAL (`SIGTERM`, pid recorded), not
  * a closed tab. The one thing EMULATED is the duration: the lock is compressed only in the sense that the rig
  * drives the same two mechanisms at once and waits the real minutes.
  */
@@ -51,10 +51,10 @@ export interface LockDeps {
   relay: string;
   session: string;
   evidence: string;
-  /** loomd's own local port — the door the session-list mutation goes through, never the tab's. */
+  /** loombot's own local port — the door the session-list mutation goes through, never the tab's. */
   port: number;
-  /** The browser's session on this loomd, read LIVE at the moment the mutation needs it. */
-  loomdCookie: () => Promise<string>;
+  /** The browser's session on this loombot, read LIVE at the moment the mutation needs it. */
+  loombotCookie: () => Promise<string>;
   /** SIGTERM the machine and say which pid got it. */
   killMachine: () => Promise<string>;
   /** Bring it back on the same workdir (same device key) and say when its own line said so. */
@@ -464,12 +464,12 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
     };
   }
 
-  /** THE LIST CHANGED BEHIND THE TAB'S BACK, through loomd's own door. */
+  /** THE LIST CHANGED BEHIND THE TAB'S BACK, through loombot's own door. */
   async function mutateList(marker: string): Promise<string> {
     try {
       const r = await fetch("http://127.0.0.1:" + deps.port + "/apis/sessions", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: await deps.loomdCookie() },
+        headers: { "content-type": "application/json", cookie: await deps.loombotCookie() },
         body: JSON.stringify({ text: marker, hold: true }),
       });
       return "POST /apis/sessions -> " + r.status + " (the row is named " + marker + ")";

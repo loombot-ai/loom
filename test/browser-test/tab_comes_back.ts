@@ -15,7 +15,7 @@
  * WHAT IS REAL AND WHAT IS NOT:
  *
  *   real  Chrome over CDP, a real document at the relay's origin, the relay's own production socket, a
- *         loomd from this checkout on a real pty in its own workdir, and the page's own bytes (the
+ *         loombot from this checkout on a real pty in its own workdir, and the page's own bytes (the
  *         caller substitutes this tree's bundle for the deployed one — that is what makes a fix measurable
  *         before it is deployed).
  *   not   the HIDING. Chrome will not throttle a tab a rig can reach, so "the tab went to the background"

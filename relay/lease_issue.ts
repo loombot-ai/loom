@@ -14,7 +14,7 @@
 //     deno run -A relay/lease_issue.ts --key ~/.loom/relay-lease.jwk --account xiaohu --device <32 hex> --days 30
 //
 // WHAT IT PRINTS GOES IN THIS WORKDIR'S OWN LEASE FILE, `<scope>/.loom/lease.json` - the one file
-// `loomd/account.ts` `readLease` reads, carrying the stack it belongs to as a field:
+// `loombot/account.ts` `readLease` reads, carrying the stack it belongs to as a field:
 //
 //     <scope>/.loom/lease.json:  { "origin": "https://loombot.ai", "lease": "<the line above>" }
 //

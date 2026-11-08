@@ -2,7 +2,7 @@
 //
 // The harness is loaded once; every repl is a fresh `deno run` of `js_repl.ts`. Spawned from the file on
 // disk, a repl started after a merge ran the NEW child against the OLD in-memory harness — which is why a
-// wire change had to wait for a loomd restart (97 commits held on `next`, 2026-09-25). `replChild`
+// wire change had to wait for a loombot restart (97 commits held on `next`, 2026-09-25). `replChild`
 // (`loom/repl/repl.ts`) snapshots the child's local graph at harness start and spawns from the copy.
 //
 // The evidence, against a TEMP COPY of the sources (never the real tree): a harness process is started,

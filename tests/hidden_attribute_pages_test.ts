@@ -33,7 +33,7 @@
  *   #loom-banner (div)   phone  none       none            none             NONE
  *
  * ... and the banner's SECOND LIFE, which was the INDIRECT path this card was about: installPage() created it
- * again after document.write had replaced the document with the panel's, so there it was a div on LOOMD's own
+ * again after document.write had replaced the document with the panel's, so there it was a div on LOOMBOT's own
  * page -- measured on /a/s1 with the div appended exactly as that code appended it:
  *
  *   #loom-banner (div)   conv   none       none            none             NONE   [plain]

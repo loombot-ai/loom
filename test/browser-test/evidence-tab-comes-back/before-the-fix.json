@@ -100,7 +100,7 @@
         "probe": null
       },
       "samples": 153,
-      "machineLine": "[loomd] relay: connected"
+      "machineLine": "[loombot] relay: connected"
     },
     {
       "name": "B-short-hide",
@@ -184,7 +184,7 @@
         "probe": null
       },
       "samples": 151,
-      "machineLine": "[loomd] relay: connected"
+      "machineLine": "[loombot] relay: connected"
     }
   ]
 }

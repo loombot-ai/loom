@@ -7,7 +7,7 @@ as_of: 2026-10-22
 # The one markdown parser
 
 Three outputs walk this tree and **none of them parses**: the TUI (`loom/cli/markdown.ts`, ANSI), the file
-viewer (`loom/library/file-viewer/render.ts`, escaped HTML) and loomd's page (`client/markdown.js`, DOM
+viewer (`loom/library/file-viewer/render.ts`, escaped HTML) and loombot's page (`client/markdown.js`, DOM
 nodes). Change the tree here, or change what one output does with it — never give an output its own reading
 of the source.
 

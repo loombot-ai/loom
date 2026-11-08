@@ -573,8 +573,8 @@ Deno.test("the doctor is NOT a second binary: install names two entry points and
   const deno = await Deno.readTextFile(root + "deno.json");
   const task = JSON.parse(deno).tasks.install as string;
   assertStringIncludes(task, "-n loom loom/main.ts");
-  assertStringIncludes(task, "-n loomd loomd/main.ts");
-  assertStringIncludes(task, "installed: loom, loomd");
+  assertStringIncludes(task, "-n loombot loombot/main.ts");
+  assertStringIncludes(task, "installed: loom, loombot");
   assertEquals(
     task.includes("loom-doctor"),
     false,

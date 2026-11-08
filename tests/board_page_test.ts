@@ -524,7 +524,7 @@ const app = {
   up: "pending" as Up,
   why: "the connection dropped",
   /** A STATUS FAILURE instead of an answer: `503` for an app nobody answered, `404` for one that is GONE.
-   * A 404 arrives from loomd as PLAIN TEXT (`no such app: <name>`) and a 503 as JSON, so the rig sends it
+   * A 404 arrives from loombot as PLAIN TEXT (`no such app: <name>`) and a 503 as JSON, so the rig sends it
    * the same way and a page that read the wrong one fails here. */
   status: 0,
   /** What the next read answers, on top of the board frame: `showing`, `records`, anything a test varies. */
@@ -2024,9 +2024,9 @@ Deno.test("board page: a search the app could not answer is SAID, never drawn as
 
 // ── THE CHANNEL SAYS WHAT HAPPENED ────────────────────────────────────────────────────────────────────
 //
-// THE DEFECT THESE FOUR TESTS EXIST FOR, measured on a phone against a live loomd (2026-10-21): the page
+// THE DEFECT THESE FOUR TESTS EXIST FOR, measured on a phone against a live loombot (2026-10-21): the page
 // drew its chrome — "Tasks", Refresh, Close, the search box — and under them NOTHING. No cards, no error,
-// no "connecting". A wrong or missing `window.loomApp.token`, a loomd that never spliced one in and a
+// no "connecting". A wrong or missing `window.loomApp.token`, a loombot that never spliced one in and a
 // worker that is not registered all arrive at that one picture, which is indistinguishable from a board
 // with nothing on it. A socket may fail; the page may not be SILENT about it. So what is pinned here is
 // that each state is SAID, in words, where a person is looking — and that a closed socket is redialled by
@@ -2102,7 +2102,7 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
     "and the list is not a failure's, because there is a board on it",
   );
 
-  // AND IT ASKS AGAIN BY ITSELF, ON A LADDER THAT DOUBLES UP TO A CEILING — never hammering loomd.
+  // AND IT ASKS AGAIN BY ITSELF, ON A LADDER THAT DOUBLES UP TO A CEILING — never hammering loombot.
   for (const wait of [1000, 2000, 4000, 8000, 15000, 15000]) {
     assertEquals(p.clock.nextIn(), wait, "the next read waits " + wait + "ms");
     const before = p.attempts();
@@ -2135,7 +2135,7 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
 
 // ── THE FOUR STATES, TOLD APART BY WHAT A PERSON READS ───────────────────────────────────────────────
 //
-// **A 404 AND A 503 ARE NOT THE SAME FACT, AND THE PAGE MUST NOT DRAW THEM ALIKE.** `loomd/routes.ts`
+// **A 404 AND A 503 ARE NOT THE SAME FACT, AND THE PAGE MUST NOT DRAW THEM ALIKE.** `loombot/routes.ts`
 // answers `404 no such app: <name>` when the app is not registered — which is what `stopWorker`, a crash and
 // the session ending all leave — and `503` when there is a registration but nobody answered the event. The
 // first is the app being OVER; the second is a channel that is not answering, and only that one retries.
@@ -2341,7 +2341,7 @@ Deno.test("board page: an unknown part name, and a push with no names, both mean
     "an unknown part name must be read, or a newer app goes unnoticed: " +
       JSON.stringify(p.asked()),
   );
-  // AND A PUSH THAT NAMES NONE — an app written before parts, or a loomd that carries none — is read too,
+  // AND A PUSH THAT NAMES NONE — an app written before parts, or a loombot that carries none — is read too,
   // which is exactly what every page did before any of this existed.
   const afterUnknown = p.attempts();
   await p.changed();

@@ -186,7 +186,7 @@ function asList(value: any): string[] {
 
 /**
  * THE SERVER'S OWN CLOCK, WITH ITS OFFSET, AND NOBODY CONVERTS IT (Xiaohu, 2026-10-24): "the cards can store
- * the loomd server's local time plus the timezone instead of UTC, so they are easy to read - do not overdo it,
+ * the loombot server's local time plus the timezone instead of UTC, so they are easy to read - do not overdo it,
  * no per-reader timezone switching. Static is enough."
  *
  * SO THIS IS `2026-10-24T11:15:00+08:00`, not `...Z`. Both are ISO 8601 and both parse identically; the

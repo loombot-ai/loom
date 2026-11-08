@@ -9,7 +9,7 @@
  * reached through the relay, `127.0.0.1` is the phone, so pressing Download did nothing at all (Xiaohu's
  * phone, 2026-10-28). The app channel is CARRIED by the relay — `relay/peer/sw_source.ts` `CARRIED_FRAME`
  * carries `/d/<device>/a/<session>/app/<name>/...` — so a page asking its own `__event` reaches this file
- * from anywhere, with no loomd change and no second mechanism.
+ * from anywhere, with no loombot change and no second mechanism.
  *
  * **THE LOOPBACK ROUTE IS DELETED RATHER THAN KEPT BESIDE IT**, and that is a decision, not an oversight:
  * it could only ever serve a browser on the machine the server runs on, and the app's own channel serves

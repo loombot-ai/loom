@@ -311,7 +311,7 @@ export interface AttachmentLimits {
   mediaPerRequest?: number | null;
 }
 
-/** "4.19 MB" — decimal megabytes, the unit providers state their limits in. Also loomd's upload refusal. */
+/** "4.19 MB" — decimal megabytes, the unit providers state their limits in. Also loombot's upload refusal. */
 export function mb(n: number): string {
   return (n / 1e6).toFixed(2).replace(/[.]?0+$/, "") + " MB";
 }

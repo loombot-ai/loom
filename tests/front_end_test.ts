@@ -63,7 +63,7 @@ Deno.test("front end: ABSENT is byte-identical to the prompt without the option,
       );
     }
     assert(!absent.includes(WEB) && !absent.includes(TERMINAL));
-    assert(!/front end|loomd web page|in a terminal on this machine/.test(absent));
+    assert(!/front end|loombot web page|in a terminal on this machine/.test(absent));
   }
 });
 
@@ -163,7 +163,7 @@ Deno.test("resume notice: web -> terminal says so, ONCE, and it reaches the conv
     assertEquals(n.length, 1);
     assertStringIncludes(
       text(n[0]),
-      "[loom] resumed in a terminal; this conversation was last open in the loomd web page.",
+      "[loom] resumed in a terminal; this conversation was last open in the loombot web page.",
     );
     // It is the LAST thing the root is resumed with, after the history and before anything new.
     const root = r.session.start();
@@ -190,7 +190,7 @@ Deno.test("resume notice: terminal -> web says so the other way round", async ()
     assertEquals(n.length, 1);
     assertStringIncludes(
       text(n[0]),
-      "[loom] resumed in the loomd web page; this conversation was last open in a terminal.",
+      "[loom] resumed in the loombot web page; this conversation was last open in a terminal.",
     );
   } finally {
     await r.done();

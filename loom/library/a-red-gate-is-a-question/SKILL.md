@@ -20,7 +20,7 @@ Each number was taken as information, and each re-run was framed as care: _I sho
 cleaner conditions_, _I should make sure it is not a concurrency artefact_. The actual root, when somebody
 finally read a failure, was one line:
 
-    tests/fixtures/loomd_page.ts:344   `return { ..., base: base, ... }`
+    tests/fixtures/loombot_page.ts:344   `return { ..., base: base, ... }`
     - a name deleted from the client that the page fixture still asked for, so EVERY page test threw
       `ReferenceError` and 41 of the failures were that same line.
 

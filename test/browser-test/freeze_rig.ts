@@ -12,7 +12,7 @@
  *   3. BACK        `offline:false`, then `setWebLifecycleState({state:"active"})` - the card's order.
  *
  * WHAT IS REAL HERE: a real `wrangler dev` relay worker (the Durable Object, the admission, the socket), a real
- * `loomd` on a real pty in its own workdir and its own HOME, a real headless Chrome on the relay client's own
+ * `loombot` on a real pty in its own workdir and its own HOME, a real headless Chrome on the relay client's own
  * document AND ITS OWN BUNDLE - `tools/client_build.ts` `remoteClient()` builds the page from THIS tree, so a
  * change to `client/` is on the page under test with no deploy and no substitution.
  *
@@ -28,15 +28,15 @@
  * and the deps. One measurement, two homes: the production one needs the account, this one does not.
  *
  *   deno run -A --config <repo>/deno.json test/browser-test/freeze_rig.ts \
- *     [--relay-port 8791] [--loomd-port 7913] [--keep] [--evidence <dir>] \
+ *     [--relay-port 8791] [--loombot-port 7913] [--keep] [--evidence <dir>] \
  *     [--cases "name:lockSecs[:restartAfterSec][:offline][:open],..."]
  *
  * The default case is the card's shape: 30 s frozen with the network gone, then back.
  *
  * ═══════════ WHERE IT STANDS (2026-11-08) — READ THIS BEFORE TRUSTING A RUN ═══════════
  *
- * THE STACK COMES UP AND IS MEASURED WORKING: the relay worker answers, loomd dials it (`relay: connected`,
- * `device connected`, one 101 on /d/<id>/device), the browser pairs to loomd on a real pty code, a session is
+ * THE STACK COMES UP AND IS MEASURED WORKING: the relay worker answers, loombot dials it (`relay: connected`,
+ * `device connected`, one 101 on /d/<id>/device), the browser pairs to loombot on a real pty code, a session is
  * created with `hold` (so no model is needed), and the client lease the rig signed is read back off the page's
  * own storage ("expires in 28726.9 s"). THE PAGE'S OWN DIAL IS WHAT IS MISSING: `GET /client/ws` is answered
  * 403 and the relay logs `refused FOREIGN_ORIGIN`, so `__peer.phase` never leaves `waiting` and every socket
@@ -86,7 +86,7 @@ const TMP = (Deno.env.get("TMPDIR") ?? "/tmp") + "/loom-freeze-rig-" + Date.now(
 const RIG = TMP;
 const EVIDENCE = flag("evidence") ?? RIG + "/evidence";
 const RELAY_PORT = Number(flag("relay-port") ?? 8791);
-const LOOMD_PORT = Number(flag("loomd-port") ?? 7913);
+const LOOMBOT_PORT = Number(flag("loombot-port") ?? 7913);
 const KEEP = Deno.args.includes("--keep");
 /** The account this rig stands in for: nothing listens there, and with a seeded lease nothing is asked. */
 const ACCOUNT_AT = "http://127.0.0.1:1";
@@ -202,9 +202,9 @@ await Deno.mkdir(HOME + "/.loom", { recursive: true });
  * A MACHINE THAT CAN OPEN A SESSION AT ALL, BECAUSE `hold` IS NOT ENOUGH (MEASURED 2026-11-08).
  *
  * The rig used to create its session with `hold: true` and configure no model, on the argument that a
- * session with no turn needs none. It does: `GET /a/<id>/ws` is answered by loomd's `registry.open`
- * before the upgrade, and with no model that throws ("loomd: no session can start - no model is
- * configured", `loomd/serve.ts`) - so the CONVERSATION socket is `500` and closes 1006, on a fresh load,
+ * session with no turn needs none. It does: `GET /a/<id>/ws` is answered by loombot's `registry.open`
+ * before the upgrade, and with no model that throws ("loombot: no session can start - no model is
+ * configured", `loombot/serve.ts`) - so the CONVERSATION socket is `500` and closes 1006, on a fresh load,
  * every time, and `#status` can never leave `connecting…`. Five runs of this rig measured that 500 and
  * read it as the card's bug. It is the rig's own missing model.
  *
@@ -244,7 +244,7 @@ function base64url(bytes: Uint8Array): string {
   );
 }
 
-// THE LOOMD'S WORDS ARE THE ONLY PLACE `relay: connected` AND THE PAIRING CODE EXIST, so they are kept.
+// THE LOOMBOT'S WORDS ARE THE ONLY PLACE `relay: connected` AND THE PAIRING CODE EXIST, so they are kept.
 let transcript = "";
 const pump = (stream: ReadableStream<Uint8Array>): void => {
   const decoder = new TextDecoder();
@@ -266,7 +266,7 @@ async function waitFor(re: RegExp, why: string, ms: number): Promise<string> {
     if (at >= 0) return transcript.slice(at, at + 220).split("\n")[0];
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error("waited " + ms + " ms for " + why + "; loomd said: " + transcript.slice(-1200));
+  throw new Error("waited " + ms + " ms for " + why + "; loombot said: " + transcript.slice(-1200));
 }
 
 const workerConfig = await scratchWorkerConfig();
@@ -299,12 +299,12 @@ const relay = new Deno.Command("wrangler", {
 pump(relay.stdout);
 pump(relay.stderr);
 
-let loomd: Deno.ChildProcess | undefined;
-let loomdIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
+let loombot: Deno.ChildProcess | undefined;
+let loombotIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
 let chrome: Awaited<ReturnType<typeof launchChrome>> | undefined;
 
-const spawnLoomd = (): void => {
-  loomd = new Deno.Command("script", {
+const spawnLoombot = (): void => {
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -313,9 +313,9 @@ const spawnLoomd = (): void => {
       "-A",
       "--config",
       REPO + "deno.json",
-      REPO + "loomd/main.ts",
+      REPO + "loombot/main.ts",
       "--port",
-      String(LOOMD_PORT),
+      String(LOOMBOT_PORT),
     ],
     cwd: SCOPE,
     env: { ...Deno.env.toObject(), HOME, NO_COLOR: "1", ACCOUNT_ORIGIN: ACCOUNT_AT },
@@ -323,16 +323,16 @@ const spawnLoomd = (): void => {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  loomdIn = loomd.stdin.getWriter();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  loombotIn = loombot.stdin.getWriter();
+  pump(loombot.stdout);
+  pump(loombot.stderr);
 };
 
-const stopLoomd = async (): Promise<void> => {
-  const held = loomd;
+const stopLoombot = async (): Promise<void> => {
+  const held = loombot;
   if (!held) return;
   try {
-    await loomdIn?.write(new TextEncoder().encode("\u0003"));
+    await loombotIn?.write(new TextEncoder().encode("\u0003"));
   } catch { /* its stdin is already gone */ }
   const gone = await Promise.race([
     held.status.then(() => true),
@@ -344,8 +344,8 @@ const stopLoomd = async (): Promise<void> => {
     } catch { /* already gone */ }
   }
   await held.status.catch(() => {});
-  loomd = undefined;
-  loomdIn = undefined;
+  loombot = undefined;
+  loombotIn = undefined;
 };
 
 // ── the run ────────────────────────────────────────────────────────────────────────────────────────────
@@ -357,10 +357,10 @@ try {
   if (!relayUp) throw new Error("wrangler dev never came up: " + transcript.slice(-800));
   say("the relay answers");
 
-  spawnLoomd();
+  spawnLoombot();
   await waitFor(/Listening on/, "the listening line", 120_000);
-  await waitFor(/relay: connected/, "loomd's relay: connected", 120_000);
-  say("loomd is up and dialled into the relay");
+  await waitFor(/relay: connected/, "loombot's relay: connected", 120_000);
+  say("loombot is up and dialled into the relay");
 
   chrome = await launchChrome();
   await chrome.cdp.send("Network.enable", {});
@@ -377,8 +377,8 @@ try {
     });
   });
 
-  // THE BROWSER PAIRED TO THIS LOOMD, so `POST /apis/sessions` (the staleness mutation) is answered.
-  await navigate(chrome, "http://127.0.0.1:" + LOOMD_PORT + "/pairing", { timeoutMs: 60_000 });
+  // THE BROWSER PAIRED TO THIS LOOMBOT, so `POST /apis/sessions` (the staleness mutation) is answered.
+  await navigate(chrome, "http://127.0.0.1:" + LOOMBOT_PORT + "/pairing", { timeoutMs: 60_000 });
   const codeLine = await waitFor(/code \d{6}/, "the pairing code on the pty", 30_000);
   const code = codeLine.match(/code (\d{6})/)?.[1];
   if (!code) throw new Error("no six digits in: " + codeLine);
@@ -397,20 +397,20 @@ try {
     what: "the panel after pairing",
     timeoutMs: 30_000,
   });
-  say("the browser is paired to this loomd");
+  say("the browser is paired to this loombot");
 
-  const loomdCookie = async (): Promise<string> => {
+  const loombotCookie = async (): Promise<string> => {
     const r = await chrome!.cdp.send("Network.getCookies", {
-      urls: ["http://127.0.0.1:" + LOOMD_PORT + "/"],
+      urls: ["http://127.0.0.1:" + LOOMBOT_PORT + "/"],
     });
     const jar = (r.result as { cookies?: Array<{ name: string; value: string }> })?.cookies ?? [];
     return jar.map((c) => c.name + "=" + c.value).join("; ");
   };
 
   // ONE SESSION, WITH NO TURN: `hold` names the row and delivers nothing, so no model and no provider.
-  const created = await fetch("http://127.0.0.1:" + LOOMD_PORT + "/apis/sessions", {
+  const created = await fetch("http://127.0.0.1:" + LOOMBOT_PORT + "/apis/sessions", {
     method: "POST",
-    headers: { "content-type": "application/json", cookie: await loomdCookie() },
+    headers: { "content-type": "application/json", cookie: await loombotCookie() },
     body: JSON.stringify({ text: "freeze rig", hold: true }),
   });
   const made = await created.json() as { ok?: boolean; id?: string; reason?: string };
@@ -434,16 +434,16 @@ try {
     relay: "http://127.0.0.1:" + RELAY_PORT + "/d/" + DEVICE,
     session,
     evidence: EVIDENCE,
-    port: LOOMD_PORT,
-    loomdCookie,
+    port: LOOMBOT_PORT,
+    loombotCookie,
     killMachine: async () => {
-      const pid = loomd?.pid ?? -1;
-      await stopLoomd();
+      const pid = loombot?.pid ?? -1;
+      await stopLoombot();
       return "pid " + String(pid) + " ended with ^C (SIGINT through the pty)";
     },
     startMachine: async () => {
-      spawnLoomd();
-      return await waitFor(/relay: connected/, "a restarted loomd's relay: connected", 120_000);
+      spawnLoombot();
+      return await waitFor(/relay: connected/, "a restarted loombot's relay: connected", 120_000);
     },
     repairPairing: () => Promise.resolve("the local rig has no account to re-pair"),
     cases: CASES,
@@ -459,7 +459,7 @@ try {
     .catch(() => {});
   say("handshakes: " + JSON.stringify(handshakes.slice(0, 2)));
   console.log(
-    "── BOTH ENDS, the last 6000 bytes (relay first, loomd after) ──\n" + transcript.slice(-6000),
+    "── BOTH ENDS, the last 6000 bytes (relay first, loombot after) ──\n" + transcript.slice(-6000),
   );
 } finally {
   // BOTH ENDS ARE LOGGED AND KEPT: a reproduction whose relay said why and nobody wrote it down is one
@@ -471,7 +471,7 @@ try {
       await chrome.removeProfile();
     }
   } catch { /* already gone */ }
-  await stopLoomd().catch(() => {});
+  await stopLoombot().catch(() => {});
   try {
     await stopDevServer({ pid: relay.pid, port: RELAY_PORT, marker: RIG });
   } catch { /* already gone */ }

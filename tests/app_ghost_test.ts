@@ -2,9 +2,9 @@
  * THE GHOST REGISTRATION (card t20261026-194612-b639) — the two halves, MEASURED.
  *
  * Captured live on 2026-10-26 at 19:39: the viewer MCP was SIGTERM'd mid-life, its unregister POST lost
- * the race with its own exit, and loomd kept the registration. Every re-registration after that was
+ * the race with its own exit, and loombot kept the registration. Every re-registration after that was
  * refused — "cannot register app viewer: it is already registered by MCP server ..." — including from a
- * FRESH process, because the APP's name is what was held and not the server's. The only cure was a loomd
+ * FRESH process, because the APP's name is what was held and not the server's. The only cure was a loombot
  * restart, which is the one thing an app must never need (ruling 2: an app lives exactly as long as its
  * MCP).
  *
@@ -13,7 +13,7 @@
  *   1. THE SHUTDOWN ORDER — an intentional stop (SIGTERM, stdin closed, a rule's close) AWAITS its
  *      unregister POST, with a 2s bound, BEFORE the process exits. The graceful ending leaves nothing
  *      behind, so there is no ghost to reap in the ordinary case.
- *   2. THE REAP — loomd drops a registration whose server's app socket has closed, once the bound has
+ *   2. THE REAP — loombot drops a registration whose server's app socket has closed, once the bound has
  *      passed and nothing has re-registered or dialled back. And a fresh server of the same owner takes a
  *      DEAD registration over at once rather than waiting for the bound, because a restart is a person
  *      waiting for a tab.
@@ -24,8 +24,8 @@
  */
 import { assertEquals, assertNotEquals, assertThrows } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
-import { Registry } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { Registry } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AppCaller, AppRegistered } from "../loom/worker/types.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
@@ -58,7 +58,7 @@ interface Rig {
   tail(): string;
 }
 
-/** loomd, a workspace and a SESSION whose turns are scripted — everything real but the model. */
+/** loombot, a workspace and a SESSION whose turns are scripted — everything real but the model. */
 async function withRig(
   steps: (c: { dir: string; id: string; host: string }) => Step[],
   fn: (r: Rig) => Promise<void>,
@@ -71,7 +71,7 @@ async function withRig(
   const scriptFile = join(root, "script.json");
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     // INTERACTIVE, so the root parks between steps instead of ending the run while its app MCP is up.
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
@@ -181,7 +181,7 @@ async function alive(pid: number): Promise<boolean> {
   return out.code === 0;
 }
 
-Deno.test("a SIGTERM'd app's name is free at once: a fresh server registers, no loomd restart", async () => {
+Deno.test("a SIGTERM'd app's name is free at once: a fresh server registers, no loombot restart", async () => {
   await withRig(
     (c) => [
       js(mountCode(c.dir, APP)),
@@ -223,9 +223,9 @@ Deno.test("a SIGTERM'd app's name is free at once: a fresh server registers, no 
 
 // ── THE REAP, WITHOUT A MODEL OR AN MCP ──────────────────────────────────────────────────────────────
 //
-// The two tests below are loomd's half of the card, and they need none of the harness: a registration is
+// The two tests below are loombot's half of the card, and they need none of the harness: a registration is
 // the app layer's (`POST /app/register` reaches it through the bridge), and the app's own socket is a real
-// WebSocket at the route loomd serves. So the fixture is loomd, a workspace and a socket — which is also
+// WebSocket at the route loombot serves. So the fixture is loombot, a workspace and a socket — which is also
 // what makes the BOUND testable: `appReapMs` is 250ms here rather than ten seconds.
 
 interface Tab {
@@ -265,7 +265,7 @@ async function withAppServer(
   await Deno.writeTextFile(script, JSON.stringify([{ final: "idle" }]));
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     workdir: home,
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
@@ -331,8 +331,8 @@ function pause(ms: number): Promise<void> {
  * server's registration is NEVER dropped, however long the bound is left to run.
  *
  * The corpse is made the way the deployed one was: the server's socket goes and nothing re-registers. What
- * the harness does about it is the point — here it does NOTHING, which is the state loomd was found in: the
- * registration is loomd's own memory and the process that would have corrected it is gone.
+ * the harness does about it is the point — here it does NOTHING, which is the state loombot was found in: the
+ * registration is loombot's own memory and the process that would have corrected it is gone.
  */
 Deno.test("the reap: a dead server's registration goes inside the bound, a live one is never touched", async () => {
   const BOUND = 250;
@@ -353,7 +353,7 @@ Deno.test("the reap: a dead server's registration goes inside the bound, a live 
     // THE SERVER GOES — the socket closes and nobody re-registers, which is the ghost.
     ws.close();
     await until(
-      "loomd to see the registration as a corpse",
+      "loombot to see the registration as a corpse",
       () => c.corpse(APP),
       async () => "still live: " + JSON.stringify(await c.tabs()),
     );
@@ -362,7 +362,7 @@ Deno.test("the reap: a dead server's registration goes inside the bound, a live 
       async () => (await c.tabs())[APP] === undefined,
       async () => "still there: " + JSON.stringify(await c.tabs()),
     );
-    // AND THE NAME IS FREE: the same app, a fresh server, no error and no loomd restart.
+    // AND THE NAME IS FREE: the same app, a fresh server, no error and no loombot restart.
     const fresh = c.register(APP, "srv-b", { "index.html": "<h1>v2</h1>" });
     assertEquals(fresh.name, APP);
     assertEquals((await c.tabs())[APP]?.version, 1, "a corpse left nothing to carry forward");
@@ -474,7 +474,7 @@ Deno.test("a dead server's late unregister cannot delete the server that replace
  * "Live the whole time" is nearly vacuous: nothing ever armed a timer, so nothing could fire. The shape
  * that can drop a live registration is the one the channel produces on purpose — the socket closes and
  * the server DIALS STRAIGHT BACK IN (`channel.ts`: a clean close redials at once) — and it is exactly how
- * a loomd restart or a reset connection looks from loomd's side. So: the socket goes, loomd arms the
+ * a loombot restart or a reset connection looks from loombot's side. So: the socket goes, loombot arms the
  * reap, the server comes back inside the bound, and the registration must still be there when the bound
  * expires.
  *
@@ -487,8 +487,8 @@ Deno.test("a server that redials inside the bound keeps its registration", async
     const reg = c.register(APP, "srv-a", { "index.html": "<h1>v1</h1>" });
     const first = await playerOn(c, reg.player);
     first.close();
-    // LOOMD HAS SEEN IT GO — the reap is armed — and only then does the server come back.
-    await until("loomd to have seen the socket go", () => c.corpse(APP));
+    // LOOMBOT HAS SEEN IT GO — the reap is armed — and only then does the server come back.
+    await until("loombot to have seen the socket go", () => c.corpse(APP));
     const again = await playerOn(c, reg.player);
     // THE BOUND PASSES WITH THE SERVER CONNECTED: nothing may be reaped.
     await pause(BOUND * 4);

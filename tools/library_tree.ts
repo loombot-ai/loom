@@ -90,7 +90,7 @@ async function holdsEntry(dir: string): Promise<string[]> {
 
 /**
  * The baseline's home: BESIDE THE LIBRARY IT DESCRIBES, following `--library` - a COPY is a legitimate
- * subject (the loomd batch was rehearsed on one, with `--baseline <copy>.tsv`). So the rule is one
+ * subject (the loombot batch was rehearsed on one, with `--baseline <copy>.tsv`). So the rule is one
  * line: the snapshot of a library is its sibling, `<the library's parent>/library-tree.tsv`; for the
  * default library that is `~/.loom/library-tree.tsv`. Nothing a run does by default lands in a
  * checkout.

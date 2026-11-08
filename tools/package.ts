@@ -30,7 +30,7 @@
  * WHAT IT PRODUCES, in `dist/`:
  *
  *     loom-bundle-<version>.tar.gz   THE SHIPPED FILE: both programs, the files they read at run time,
- *                                    bin/loom and bin/loomd, and DENO_VERSION
+ *                                    bin/loom and bin/loombot, and DENO_VERSION
  *     SHA256SUMS                     one line per file above - the bytes a reader downloads
  *     bundle/                        the stage: what the tarball holds inside its top directory
  *
@@ -48,7 +48,7 @@
  *
  * VERIFICATION IS PART OF THE BUILD. The tarball is unpacked into a temp directory and RUN through its
  * own launcher before this exits 0: `--version`, the system library counted against the checkout, every
- * shipped `*_mcp.ts` program started, a `loomd` boot that must answer 401 on `/`, `--doctor`'s RUNTIME row
+ * shipped `*_mcp.ts` program started, a `loombot` boot that must answer 401 on `/`, `--doctor`'s RUNTIME row
  * (a real repl exec) with its evidence file, and a PATH with no `deno` on it, where the launcher must
  * refuse and name the version. `--no-verify` is for the unusual case; a build nobody ran is not a release.
  *
@@ -77,7 +77,7 @@ export type Entry = { name: string; source: string };
  */
 export const ENTRIES: readonly Entry[] = [
   { name: "loom", source: "loom/main.ts" },
-  { name: "loomd", source: "loomd/main.ts" },
+  { name: "loombot", source: "loombot/main.ts" },
 ];
 
 /**
@@ -203,7 +203,7 @@ export function denoVersionRefusal(running: string, pin: string): string | null 
 }
 
 /**
- * THE LAUNCHER A BUNDLE SHIPS WITH: `<root>/bin/loom` and `<root>/bin/loomd`, one sh script, staged
+ * THE LAUNCHER A BUNDLE SHIPS WITH: `<root>/bin/loom` and `<root>/bin/loombot`, one sh script, staged
  * twice. It is the only place a bundle's runtime is decided - it reads DENO_VERSION beside itself and
  * refuses anything else - and install.sh writes two two-line scripts that exec it, so the logic exists
  * once. It resolves its own directory through symlinks, so it works from an unpacked tarball, from a
@@ -242,7 +242,7 @@ export const PACK_DIR = ".pack";
  * the bytes that are DOWNLOADED, which is the .tar.gz and not its members. Windows has no tar in the box
  * and is not a platform this release targets, so tar.gz is a format every platform it does target reads.
  *
- * `loom-bundle-` rather than `loom-` because the file holds BOTH programs: a tarball that held loomd
+ * `loom-bundle-` rather than `loom-` because the file holds BOTH programs: a tarball that held loombot
  * under a name that says loom would be a file whose name is wrong about half of itself.
  */
 export function tarballName(version: string): string {
@@ -274,8 +274,8 @@ export const CHILD_BUNDLE = "loom/repl/js_repl.js";
  * (`loom/worker/compactor.ts`) and the repl child (`loom/repl/repl.ts`). **AND THE LIBRARY'S OWN
  * PROGRAMS** - the MCP servers an agent launches as a child `deno run` - whose imports cross OUT of
  * `loom/library/` and into the harness, which is how `loom/markdown/parse.js` and `loom/proctree.ts` came
- * to be missing from every door at once. loomd's pages are NOT read at run
- * time: their markup, script and style are in `loomd/page_assets.json`, which the bundle holds as a module. A file missing here is not an error at build time and not at
+ * to be missing from every door at once. loombot's pages are NOT read at run
+ * time: their markup, script and style are in `loombot/page_assets.json`, which the bundle holds as a module. A file missing here is not an error at build time and not at
  * `--version`: it is the first turn that needs it, which is why `verifyLibrary`, `verifyRepl` and
  * `verifyReplCheck` run the artifact. (`relay/peer_page.ts` read one more file through the root and was
  * reached from neither entry point, so it was never carried; the phone page's layer was deleted on
@@ -726,17 +726,17 @@ async function mcpPrograms(root: string): Promise<string[]> {
 }
 
 /**
- * LOOMD, BOOTED FROM THE BINARY AND ASKED FOR `/`.
+ * LOOMBOT, BOOTED FROM THE BINARY AND ASKED FOR `/`.
  *
  * The one check that says the daemon is a server and not a file that runs: it binds a socket, it serves,
  * and it refuses an unauthenticated request with its own 401. `--version` exiting 0 would not have noticed
  * a broken route table, an unbound port or a crash on startup.
  *
- * The scope is a TEMP DIRECTORY, never the checkout: loomd reads and writes HOME (`~/.loom/loomd/` for the
+ * The scope is a TEMP DIRECTORY, never the checkout: loombot reads and writes HOME (`~/.loom/loombot/` for the
  * session index, `<scope>/.loom/` for the workdir's own relay, lease and device table) and leaves a run dir
  * under TMPDIR, and a packaging task must not write into the repo it was run in.
  */
-async function verifyLoomdBoot(
+async function verifyLoombotBoot(
   bin: string,
   label: string,
   env?: Record<string, string>,
@@ -748,7 +748,7 @@ async function verifyLoomdBoot(
       "--port",
       String(port),
     ],
-    // THE SCOPE IS THE CWD, and the model comes out of this HOME's config file: a loomd flag list holds
+    // THE SCOPE IS THE CWD, and the model comes out of this HOME's config file: a loombot flag list holds
     // neither. The temp dir is also what keeps the run out of the repo it was started in.
     cwd: scope,
     env,
@@ -825,7 +825,7 @@ type Options = {
  * bundle on the Deno it finds on PATH; `--version` is the version the file is NAMED for; `loom --doctor`
  * passes its RUNTIME row and writes the repl's evidence file (a real repl exec, one process, no model);
  * the system library the bundle sees is the checkout's own count; every shipped `*_mcp.ts` program
- * starts; `loomd` boots and answers 401 on `/`; and with NO deno on PATH the launcher refuses, ON
+ * starts; `loombot` boots and answers 401 on `/`; and with NO deno on PATH the launcher refuses, ON
  * STDERR, naming the version the bundle is pinned to - which is the one sentence a user with no runtime
  * must be handed.
  *
@@ -907,8 +907,8 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
 
     // 3. the daemon: booted from the release's own launcher and asked for `/`, which must be a 401.
     // This was asked of a compiled artifact until 2026-10-22; it is asked here now because a booted
-    // loomd is the one thing a `--version` check cannot notice, and the bundle is the only door left.
-    notes.push(await verifyLoomdBoot(join(root, BIN_DIR, "loomd"), p.file, { PATH: path }));
+    // loombot is the one thing a `--version` check cannot notice, and the bundle is the only door left.
+    notes.push(await verifyLoombotBoot(join(root, BIN_DIR, "loombot"), p.file, { PATH: path }));
 
     // 4. the refusal a user with no runtime must read: no deno on PATH, and the launcher says so.
     const no = await run(bin, ["--version"], work, { PATH: await pathWithoutDeno() });
@@ -1038,7 +1038,7 @@ async function main(): Promise<number> {
       "  verify:   " +
         (opts.verify
           ? "the tarball unpacked and run through its own launcher (--version, the library, every" +
-            " shipped program, --doctor, a loomd boot, and the refusal with no deno on PATH)"
+            " shipped program, --doctor, a loombot boot, and the refusal with no deno on PATH)"
           : "SKIPPED (--no-verify)"),
     );
     return 0;
@@ -1108,7 +1108,7 @@ async function main(): Promise<number> {
   console.log(
     "\npackaged and verified: " + p.file +
       " - unpacked and run through its own launcher, including a real repl exec, every shipped" +
-      " program started, a loomd boot on a free port, and the refusal a machine with no deno gets.",
+      " program started, a loombot boot on a free port, and the refusal a machine with no deno gets.",
   );
   return 0;
 }

@@ -22,7 +22,7 @@
 // and there is nothing to find.
 //
 // THE VALUE IS `https://loombot.ai` AND NOTHING HERE SAYS SO. The default is the BUILD's
-// (`tools/client_build.ts`, from the environment, falling back to the address `loomd/account.ts` declares
+// (`tools/client_build.ts`, from the environment, falling back to the address `loombot/account.ts` declares
 // as this machine's default account) - it is the document on disk that holds it, and it is the document
 // that answers "which account does this page talk to?" on the wire.
 //

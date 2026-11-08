@@ -93,15 +93,15 @@ export const UNOWNED = "(harness)";
 /**
  * Why an app cannot be registered in this run, spelled ONCE and in full.
  *
- * It is the answer to the question `--loomd-addr` was proposed for: a terminal session has no browser,
+ * It is the answer to the question `--loombot-addr` was proposed for: a terminal session has no browser,
  * no page and nothing holding assets, so there is no address to pass it and no UI for it to publish. A
- * run WITH a UI is one loomd opened, and loomd installs the layer when it opens the session
- * (`loomd/registry.ts`). Refused with 409 — understood, and declined because of what this run IS.
+ * run WITH a UI is one loombot opened, and loombot installs the layer when it opens the session
+ * (`loombot/registry.ts`). Refused with 409 — understood, and declined because of what this run IS.
  */
 export const NO_APP_LAYER =
-  "no app layer in this run: nothing here can serve a UI. An app registers with loomd, which holds the " +
+  "no app layer in this run: nothing here can serve a UI. An app registers with loombot, which holds the " +
   "assets and serves the page, and this session was not opened by one — so there is no browser for an " +
-  "app to appear in. Run the workspace under loomd and start this server again.";
+  "app to appear in. Run the workspace under loombot and start this server again.";
 
 export class ToolBridge {
   /**
@@ -214,12 +214,12 @@ export class ToolBridge {
 
   /**
    * How `/app/*` reaches whatever can hold an app's UI — installed by `Session` from the run's options,
-   * which in practice means loomd and nothing else.
+   * which in practice means loombot and nothing else.
    *
    * The same INDIRECTION as `mcp` above, for the same reason: the bridge routes and authenticates, and
    * the thing that holds the assets is not in this file's world at all. Unset is the ordinary state of a
    * terminal run and of every test that builds a bare `Rollout`, and it makes the routes refuse rather
-   * than throw — see `NO_APP_LAYER`, which is the sentence a `--loomd-addr` flag would have replaced.
+   * than throw — see `NO_APP_LAYER`, which is the sentence a `--loombot-addr` flag would have replaced.
    */
   app?: AppLayer;
 
@@ -338,7 +338,7 @@ export class ToolBridge {
         }
         // AN APP HANDS OVER ITS UI. The two routes a loom app calls, and the reason it needs no port, no
         // workspace id and no credential path: everything it could not know comes back in the response,
-        // and everything loomd needs to know about WHO is asking is `asServer`/`caller` above rather than
+        // and everything loombot needs to know about WHO is asking is `asServer`/`caller` above rather than
         // a field in the body. Same optional-layer shape as `/mcp/*`, same 409 when there is none.
         case "/app/register": {
           if (!this.app) return Response.json({ ok: false, error: NO_APP_LAYER }, { status: 409 });
@@ -350,7 +350,7 @@ export class ToolBridge {
             // truthy accident — must read as "no". The default is off for every app that never says it.
             reveal: body.reveal === true,
             // THE TAB LABEL, passed through as sent: the layer is what checks it (checkTitle in
-            // loomd/apps.ts) and refuses a non-string or an over-long one with a sentence.
+            // loombot/apps.ts) and refuses a non-string or an over-long one with a sentence.
             title: body.title as string | undefined,
           };
           // The layer THROWS on a bad name or a payload past the cap, and the catch below turns that into

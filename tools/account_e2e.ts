@@ -4,7 +4,7 @@
  * `loom-hq/apps/loom-account`: the standalone `loombot-ai/account` checkout was this app's first home and is
  * superseded (it has no `clients.ts`, and its own README says nothing was ever deployed from it).
  *
- * WHAT IT PROVES that no unit test can: loomd's own client (`loomd/account.ts`) talking to the REAL account
+ * WHAT IT PROVES that no unit test can: loombot's own client (`loombot/account.ts`) talking to the REAL account
  * service in workerd, over the shapes the service actually serves - the code it mints, the poll that answers
  * "not yet" until somebody approves, the session it issues, and the lease it signs. The lease is then checked
  * by the RELAY'S verifier, which also checks the device id, so this is the join between the two services.
@@ -100,12 +100,12 @@
  *     section moved out of `~/.loom/config.json` into `<scope>/.loom/relay.json`. This rig names ONE
  *     directory for all three (`--workdir`), which is also what keeps it out of a person's `~/.loom`.
  */
-import { b64urlDecode, b64urlEncode } from "../loomd/b64.ts";
+import { b64urlDecode, b64urlEncode } from "../loombot/b64.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { newLeaseKey } from "../relay/lease_issue.ts";
 import { verifyLease } from "../relay/lease.ts";
 import { relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
-import { deviceFlow, readLease, renewLeaseOnFile, writeAccount } from "../loomd/account.ts";
+import { deviceFlow, readLease, renewLeaseOnFile, writeAccount } from "../loombot/account.ts";
 
 /** The account app this rig drives, and the default for `--account` when the flag is absent:
  * `LOOM_ACCOUNT_APP` names it, since the app is loom-hq's and is not in this repository. */
@@ -534,7 +534,7 @@ try {
   }
   console.log("  the door's session cookie is held; neither it nor the password is ever printed");
 
-  console.log("=== 4. THE MACHINE LOGS IN: loomd's client asks, a person approves");
+  console.log("=== 4. THE MACHINE LOGS IN: loombot's client asks, a person approves");
   const shown: string[] = [];
   const flow = deviceFlow({
     origin: ORIGIN,
@@ -563,7 +563,7 @@ try {
   const session = await flow;
   const id = await deviceIdOfKey(b64urlDecode(DEVICE_KEY));
   if (session.deviceId !== id) {
-    throw new Error("the id loomd claims is not the one the relay derives");
+    throw new Error("the id loombot claims is not the one the relay derives");
   }
   console.log("  the machine holds a session and claims id " + id);
 

@@ -34,7 +34,7 @@
 // relay's own build - and the stub's answer is one global the test moves (`tests/fixtures/platform_link_stub.js`,
 // `globalThis.__link`). Everything else the page touches is the real thing.
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
+import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loombot_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
 
 interface Link {
@@ -296,7 +296,7 @@ Deno.test(
  * THE SEAM HAS TWO SIDES AND BOTH MUST ANSWER EVERY NAME THE PAGE ASKS FOR (cards a642 / c1de).
  *
  * `client/conversation.js` imports `./platform.js`, and WHICH FILE THAT IS is decided by a build
- * (`tools/client_build.ts` `PLATFORM_SEAM`): loomd gets `platform.js`, the relay gets `platform.relay.js`.
+ * (`tools/client_build.ts` `PLATFORM_SEAM`): loombot gets `platform.js`, the relay gets `platform.relay.js`.
  * So a name the page calls through `platform` has to exist in BOTH, and a missing one is not a compile error
  * anywhere - the relay's build warns (`import-is-undefined`) and, if nobody reads the warning, the page calls
  * `undefined` at the moment a person is waiting for a message to go out.
@@ -339,7 +339,7 @@ Deno.test("client: every name the page asks the platform for is exported by BOTH
  *
  * THE OWNER'S REPORT, intermittent and only on a slow link: the message IS in the transcript, and the sentence
  * beside the box said it had never been sent. One of the ways that happens is structural rather than slow: the
- * ack is written to the ONE socket the frame arrived on (`loomd/routes.ts`), so when the page swaps its own
+ * ack is written to the ONE socket the frame arrived on (`loombot/routes.ts`), so when the page swaps its own
  * exchange -- `replaceSocket`, which the link coming up calls when the socket it holds was riding the
  * connection that died -- the answer has nowhere to land, and the close the swap causes is DELIVERED TO NOBODY
  * (`openSocket` guards every handler with `s === ws`). `onClose` is the one place that re-sends a frame that

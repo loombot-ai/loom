@@ -78,7 +78,7 @@ export class Undisplayable extends Error {
 
 /**
  * THE SIZE CAP, on what is carried to the page and on what is saved. A text file travels over the app
- * socket, not in the registration, so it does not compete with the bundle for loomd's 16 MiB — the cap is
+ * socket, not in the registration, so it does not compete with the bundle for loombot's 16 MiB — the cap is
  * about editing: CodeMirror is comfortable well past this, a human editing a 2 MB file by hand is rare, and
  * a log or a minified bundle that size is not something to edit here. Past it the file is NOT rendered at
  * all: `Undisplayable`, which the page answers with the DOWNLOAD frame (card t20261028-002834-882a).
@@ -403,8 +403,8 @@ interface Inlined {
  * an `<img src="data:…">`, read out of the WORKSPACE through `resolveInWorkspace` — the same realpath gate
  * a markdown LINK goes through (t20261009-201706-c56d).
  *
- * WHY IT HAS TO BE THE SERVER. The page is served by loomd, so a relative `src` is a request to LOOMD for
- * /a/<ws>/app/<name>/pic.png, and loomd has never heard of the picture: it is a file in the WORKSPACE —
+ * WHY IT HAS TO BE THE SERVER. The page is served by loombot, so a relative `src` is a request to LOOMBOT for
+ * /a/<ws>/app/<name>/pic.png, and loombot has never heard of the picture: it is a file in the WORKSPACE —
  * neither an app asset nor a route. The page cannot fetch it either (it holds no path and has no route of
  * its own), and the browser has no third way to ask. The html IS what reaches the page, so a picture
  * travels inside it as a data: URL or it does not travel — and a data: URL needs no request at all.

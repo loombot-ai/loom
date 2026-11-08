@@ -1,13 +1,13 @@
 // **AN APP REGISTERS ITSELF** — the mechanism, end to end, with nothing faked but the model.
 //
 // `tracking:apps-register-themselves`, Xiaohu 2026-09-24: "Loom app is a special mcp. When the mcp start,
-// it takes the loomd url as input. the loom app mcp will register itself to loomd. This way, loomd does not
+// it takes the loombot url as input. the loom app mcp will register itself to loombot. This way, loombot does not
 // need to scan the .loom/apps folder. Since it is a mcp, it can be anywhere."
 //
 // What is real here, and why each one had to be:
 //
 //   `serveRegistry` with a real token, a real workspace, a real cookie    the route, not a mimic
-//   a real `Session` whose bridge holds loomd own app layer               the relay, in one process
+//   a real `Session` whose bridge holds loombot own app layer               the relay, in one process
 //   `startWorker.mcp(...)` from repl code inside a turn                   "the agent starts it" is the claim
 //   the SHIPPED `app_mcp.ts`, started with NO --socket and NO --token-file  the library entry, as an agent uses it
 //   a Deno WebSocket carrying the session cookie                         the browser, with no browser
@@ -19,7 +19,7 @@
 //   3. a re-registration replaces the assets, and bumps the version ONLY when the bytes changed (ruling 3)
 //   4. stopping the MCP removes the app (ruling 2)
 //   5. two agents may hold one NAME and neither can see, serve or drop the other (ruling 4)
-//   6. a run with no app layer refuses, and the refusal says why (the answer to --loomd-addr)
+//   6. a run with no app layer refuses, and the refusal says why (the answer to --loombot-addr)
 import {
   assert,
   assertEquals,
@@ -29,12 +29,12 @@ import {
 } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { until } from "./poll.ts";
-import { Registry } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { Registry } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/serve.ts";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
-import { MAX_APP_BYTES, MAX_APP_FILES, RegisteredApps, servedId } from "../loomd/registered.ts";
-import { MAX_APP_TITLE } from "../loomd/apps.ts";
+import { MAX_APP_BYTES, MAX_APP_FILES, RegisteredApps, servedId } from "../loombot/registered.ts";
+import { MAX_APP_TITLE } from "../loombot/apps.ts";
 import { NO_APP_LAYER } from "../loom/worker/bridge.ts";
 import type { AppCaller } from "../loom/worker/types.ts";
 import { AUTH, authedFetch } from "./authed.ts";
@@ -76,9 +76,9 @@ interface Tab {
   /** Whether the app's own server is connected. `viewers` is gone with the browser sockets. */
   player: boolean;
   version?: number;
-  /** The BYTES' identity (`loomd/registered.ts`), quoted: equal across a restart iff the bytes are equal. */
+  /** The BYTES' identity (`loombot/registered.ts`), quoted: equal across a restart iff the bytes are equal. */
   etag?: string;
-  /** loomd's reveal COUNT for the app (`loomd/registered.ts`): registrations that asked to be shown. */
+  /** loombot's reveal COUNT for the app (`loombot/registered.ts`): registrations that asked to be shown. */
   reveal?: number;
   agent?: string;
   registered?: boolean;
@@ -99,7 +99,7 @@ interface Rig {
 }
 
 /**
- * loomd, a workspace, and a session whose turns are scripted — everything real but the model.
+ * loombot, a workspace, and a session whose turns are scripted — everything real but the model.
  *
  * `steps` is a FUNCTION of the workspace, because the code an agent runs names paths this rig invents; and
  * `before` runs while the session is still closed, which is how a test lays down files the first turn will
@@ -119,7 +119,7 @@ async function withRig(
   const scriptFile = join(root, "script.json");
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     // INTERACTIVE, so the root parks between steps instead of ending the run while its app MCP is up.
     // `workdir` and `sessionFile` are the Registry to override — that is the point of opening through it.
     sessionOptions: () => ({
@@ -138,7 +138,7 @@ async function withRig(
   const port = (server.addr as Deno.NetAddr).port;
   const host = "127.0.0.1:" + port;
   await Deno.writeTextFile(scriptFile, JSON.stringify(steps({ dir, id, host })));
-  // THE SESSION IS OPENED THE WAY loomd OPENS ONE — through the Registry, which is what installs the app
+  // THE SESSION IS OPENED THE WAY loombot OPENS ONE — through the Registry, which is what installs the app
   // layer for this workspace. Built by hand with `Session.open` it would have no layer, and every
   // registration below would meet `NO_APP_LAYER`: that path is the LAST test in this file, on purpose.
   const session = await registry.open(id);
@@ -207,7 +207,7 @@ async function withRig(
 /**
  * The app SOURCE, written where nothing will ever scan it.
  *
- * `appsrc/` is not `.loom/apps/<name>` and is not special in any way — which IS the claim: loomd learns of
+ * `appsrc/` is not `.loom/apps/<name>` and is not special in any way — which IS the claim: loombot learns of
  * these files because the MCP server hands them over, and for no other reason. `rules.ts` is the channel's
  * own code and must NOT travel with the assets, which the test asserts by asking for it over HTTP.
  */
@@ -306,7 +306,7 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
       assertEquals(tabs[APP].id, APP, "the root agent app is served under its bare name");
       assertEquals(tabs[APP].registered, true);
       assertEquals(tabs[APP].version, 1, "the first registration is version 1");
-      // STARTING THE APP IS ASKING TO SEE IT: the first registration carries the reveal flag, so a loomd page
+      // STARTING THE APP IS ASKING TO SEE IT: the first registration carries the reveal flag, so a loombot page
       // open on this workspace mounts the panel with no click (drawTabs acts on this count moving). MUTANT:
       // startup's publishNow without {reveal} and this is 0.
       assertEquals(tabs[APP].reveal, 1, "the start reveals, once");
@@ -392,7 +392,7 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
       // AND ITS ASSETS GO WITH IT: a page that reloads now gets nothing, rather than a live-looking app.
       assertEquals((await r.asset(APP)).status, 404);
 
-      // ── 5. A RESTART OF THE SAME APP asks to be seen again, and loomd counts afresh ───────────────
+      // ── 5. A RESTART OF THE SAME APP asks to be seen again, and loombot counts afresh ───────────────
       // The old registration went with the old server, so the new first registration is reveal 1 and
       // version 1 — NOT 3. What a page that watched the first life does with that is the page's rule.
       r.session.send("bring the tally back");
@@ -433,7 +433,7 @@ async function withRoutes(
   await Deno.mkdir(dir, { recursive: true });
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
@@ -494,7 +494,7 @@ Deno.test("two agents may register one NAME, and neither sees, serves nor drops 
         "/index.html",
       SCOPE,
     );
-    // CONTAINS, not equals: the served page is the app's own bytes plus loomd's one line, and the token
+    // CONTAINS, not equals: the served page is the app's own bytes plus loombot's one line, and the token
     // each registration minted is injected into the page IT serves — which is why neither can carry the
     // other's. That difference is asserted where it belongs, in `tests/app_page_token_test.ts`.
     assertStringIncludes(await one.text(), "ROOT");
@@ -580,7 +580,7 @@ Deno.test("renaming a running app is publish({title}): same URL, same version, t
       assertStringIncludes(
         r.saw(),
         "Budget planner",
-        "the publish result tells the agent what loomd stored",
+        "the publish result tells the agent what loombot stored",
       );
       // THE STICKY HALF: a plain publish keeps the title — and, since 2026-10-25, it keeps the VERSION
       // too (card t20261025-051703-9964). Neither registration changed a byte, and a version move reloads
@@ -595,7 +595,7 @@ Deno.test("renaming a running app is publish({title}): same URL, same version, t
       // because nothing it draws has changed.
       const again = (await r.tabs())[APP];
       assertEquals([again.title, again.version], ["Budget planner", 1]);
-      // A BAD TITLE is loomd's refusal, carried back as a failed publish, and nothing changed.
+      // A BAD TITLE is loombot's refusal, carried back as a failed publish, and nothing changed.
       r.session.send("try a bad one");
       await r.said("STEP4:");
       assertStringIncludes(r.saw(), "title must be a string");
@@ -700,7 +700,7 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
     assertEquals([back.title, back.version], [undefined, 4]);
 
     // THE RESTART (ruling 2) — the property the version CANNOT have, and the reason the strip carries the
-    // tag: loomd keeps no memory, so the next life re-registers with `had === undefined` and the count
+    // tag: loombot keeps no memory, so the next life re-registers with `had === undefined` and the count
     // starts over at 1. One process cannot restart itself, so this is modelled the only way that leaves
     // no memory either: the server's stop takes the registration, and the app registers again. THE BYTES
     // ARE LIFE ONE'S, so the tag must be too — this equality is what a page's frame check stands on when
@@ -853,7 +853,7 @@ Deno.test("what the app layer refuses, and why each refusal says what it says", 
 /**
  * A RUN WITH NO APP LAYER, which is every `loom` in a terminal.
  *
- * This is the whole answer to the question the design started from — "should we add --loomd-addr to loom
+ * This is the whole answer to the question the design started from — "should we add --loombot-addr to loom
  * session?" — and the answer is that there is nothing to address: a terminal session has no browser, so it
  * cannot publish a UI and says so. The Session here is built DIRECTLY rather than through a Registry, which
  * is exactly what makes it layerless.

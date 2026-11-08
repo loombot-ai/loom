@@ -12,9 +12,9 @@
 //
 //   IT CANNOT SEE THE HEADERS OF AN APP FILE CARRIED OVER THE TUNNEL, and no observer outside the two ends can:
 //   that hop is end-to-end sealed (the frame nonce comes from the counter, `relay/protocol.ts`; ChaCha20-Poly1305
-//   in `relay/peer_crypto.ts`). The phone's own request head and loomd's answer head are INSIDE those frames.
+//   in `relay/peer_crypto.ts`). The phone's own request head and loombot's answer head are INSIDE those frames.
 //   That is a property of the design, not a gap in this file. The observable proxy for "the tunnel is intact" is
-//   that the real client works and its frame byte counts match what loomd said it sent - which is what the second
+//   that the real client works and its frame byte counts match what loombot said it sent - which is what the second
 //   half of this file would do, in a browser, with a client credential minted by Connect.
 //
 // NOT IN THE DEFAULT SUITE, exactly like `tests/live/anthropic.ts` (Xiaohu, 2026-10-13: these run when they are
@@ -22,12 +22,12 @@
 //
 //   LOOM_LIVE_RELAY=1 deno task test:live:tunnel    (or: deno test -A tests/live/relay_asset_headers.ts)
 //
-// The device id: from LOOM_DEVICE_ID if set, else derived from the relay section of a loomd config this machine
+// The device id: from LOOM_DEVICE_ID if set, else derived from the relay section of a loombot config this machine
 // actually has. With neither, every test is reported ignored and a line on stderr says why - never a red that
 // means "not configured".
 import { assert, assertEquals } from "@std/assert";
 import { deviceIdOfKey } from "../../relay/admission.ts";
-import { b64urlDecode } from "../../loomd/b64.ts";
+import { b64urlDecode } from "../../loombot/b64.ts";
 
 const LIVE = Deno.env.get("LOOM_LIVE_RELAY") === "1";
 const ORIGIN = Deno.env.get("LOOM_LIVE_RELAY_ORIGIN") ?? "https://loombot.ai";
@@ -52,7 +52,7 @@ async function deviceId(): Promise<string | null> {
     } catch { /* keep looking */ }
   }
   console.error(
-    "relay_asset_headers: no device id - set LOOM_DEVICE_ID, or run where a loomd config names one. Ignoring.",
+    "relay_asset_headers: no device id - set LOOM_DEVICE_ID, or run where a loombot config names one. Ignoring.",
   );
   return null;
 }

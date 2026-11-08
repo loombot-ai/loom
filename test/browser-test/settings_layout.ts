@@ -1,7 +1,7 @@
 #!/usr/bin/env -S deno run -A
 /**
  * THE SETTINGS SHEET'S PROSE, MEASURED IN A REAL BROWSER AT 390x844 AND 1280x900 (the owner, 2026-10-31:
- * "优化一下loomd的setting页面。也是字太多，不清晰。").
+ * "优化一下loombot的setting页面。也是字太多，不清晰。").
  *
  * WHAT THIS ANSWERS, and it is the account page's four numbers carried to this sheet: the sheet's total
  * height, the number of rendered lines of prose ABOVE its first control, the lines of prose in each
@@ -15,7 +15,7 @@
  *
  * THE CONTROLS ARE EXERCISED, because "a control still works" is not a rule that can be read off a
  * stylesheet: the model list's edit and default verbs, the traces switch, the devices list, the daemon's
- * stop (asked, not pressed - pressing it ends loomd and this rig with it) and the sheet's own close.
+ * stop (asked, not pressed - pressing it ends loombot and this rig with it) and the sheet's own close.
  *
  * NOTHING OF THE OWNER'S IS TOUCHED: own port, own workdir, own HOME, a pairing code off a pty. Two
  * providers are configured so the model list has something to choose BETWEEN, which is what makes the
@@ -317,9 +317,9 @@ await Deno.writeTextFile(
 
 const shots: string[] = [];
 let chrome: Chrome | undefined;
-let loomd: Deno.ChildProcess | undefined;
+let loombot: Deno.ChildProcess | undefined;
 try {
-  loomd = new Deno.Command("script", {
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -328,7 +328,7 @@ try {
       "-A",
       "--config",
       CHECKOUT + "/deno.json",
-      CHECKOUT + "/loomd/main.ts",
+      CHECKOUT + "/loombot/main.ts",
       "--port",
       String(PORT),
       "--public-host",
@@ -340,10 +340,10 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  pump(loombot.stdout);
+  pump(loombot.stderr);
   await waitLine(/Listening on/, "the listening line");
-  report.loomd = `loomd/main.ts on port ${PORT}, from ${CHECKOUT}`;
+  report.loombot = `loombot/main.ts on port ${PORT}, from ${CHECKOUT}`;
 
   chrome = await launchChrome({ profile: RIG + "/chrome", width: 390, height: 844 });
   await chrome.cdp.send("Page.enable", {});
@@ -627,7 +627,7 @@ try {
   );
 
   // 4. THE DAEMON: its note and its control. The press is the one that cannot be undone here - the confirm
-  // is recorded and answered NO, because a rig that stops its own loomd has measured nothing after that.
+  // is recorded and answered NO, because a rig that stops its own loombot has measured nothing after that.
   acted.daemonNote = await evaluate<string>(
     chrome,
     `(document.getElementById("provdaemonnote") || {}).textContent || ""`,
@@ -711,7 +711,7 @@ try {
     await chrome?.stop();
   } catch { /* gone */ }
   try {
-    loomd?.kill("SIGKILL");
+    loombot?.kill("SIGKILL");
   } catch { /* gone */ }
 }
 

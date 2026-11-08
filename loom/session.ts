@@ -66,7 +66,7 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
   maxTokens?: number;
   // No `maxContext` here: it is inherited from `RolloutOptions` above, where it is required and
   // positive. Restating it as optional is what let a Session be opened with no window — which is
-  // how `loomd` shipped sessions that never compacted (audit item 9).
+  // how `loombot` shipped sessions that never compacted (audit item 9).
   /**
    * A durable conversation (`sessions.ts`). One path does both jobs: the root's transcript
    * is appended here after every handoff, **and** an existing file is resumed — so a driver
@@ -78,21 +78,21 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
    * What can PUBLISH a UI in this run — the thing an app MCP registers itself with.
    *
    * Session-only, like `sessionFile`, because it is a fact about the SURROUNDINGS rather than about the
-   * rollout: loomd passes one when it opens a session (`loomd/registry.ts`), and a terminal run leaves
+   * rollout: loombot passes one when it opens a session (`loombot/registry.ts`), and a terminal run leaves
    * it unset so `/app/register` refuses with `NO_APP_LAYER`. There is no flag and no address here on
-   * purpose (`tracking:apps-register-themselves` ruling 4): an app never learns loomd's port, and the
-   * relay is a function call in the process loomd already is.
+   * purpose (`tracking:apps-register-themselves` ruling 4): an app never learns loombot's port, and the
+   * relay is a function call in the process loombot already is.
    */
   apps?: AppLayer;
   /**
    * Which front end the ROOT agent talks to its person through — told to it in one line of its system
    * prompt (`FRONT_END_LINE`, `worker/system_prompt.ts`).
    *
-   * Session-only for the same reason as `apps`: a fact about the SURROUNDINGS. loomd passes `"web"`
-   * (`loomd/registry.ts`), an interactive `loom` passes `"terminal"` (`main.ts`), and task mode, tests and
+   * Session-only for the same reason as `apps`: a fact about the SURROUNDINGS. loombot passes `"web"`
+   * (`loombot/registry.ts`), an interactive `loom` passes `"terminal"` (`main.ts`), and task mode, tests and
    * harbor pass nothing — absent is a prompt byte-identical to one from before this existed. It reaches the
    * ROOT only (`Rollout.start`); a sub-agent's person is its parent. No URL or port (ruling 4 of
-   * `tracking:apps-register-themselves`), and loomd's bind address is not what a remote person uses.
+   * `tracking:apps-register-themselves`), and loombot's bind address is not what a remote person uses.
    *
    * Recorded in the run's run.json, and a resume whose previous run recorded the OTHER one appends one
    * harness notice saying so (`frontEndNotice`).
@@ -119,7 +119,7 @@ export function frontEndNotice(
   was: FrontEnd | undefined,
 ): ChatMessage | undefined {
   if (!now || !was || now === was) return undefined;
-  const where = (fe: FrontEnd) => fe === "web" ? "the loomd web page" : "a terminal";
+  const where = (fe: FrontEnd) => fe === "web" ? "the loombot web page" : "a terminal";
   const text = `[loom] resumed in ${where(now)}; this conversation was last open in ${where(was)}.`;
   return {
     role: "user",
@@ -296,7 +296,7 @@ export class Session {
   /**
    * THE MODEL THIS SESSION RUNS ON, as the resolved spec (`NAME:MODEL[@URL]`).
    *
-   * THE SAME STRING ON BOTH DOORS, which is the only reason a page and a terminal may both name it: `loomd`
+   * THE SAME STRING ON BOTH DOORS, which is the only reason a page and a terminal may both name it: `loombot`
    * builds these options from `SpecChoice.spec` (`serve.ts`, sessionOptionsFor) and the CLI assigns
    * `args.provider = chosen.choice.spec` (`main.ts`) before it builds them. So "the model this session is on"
    * is one string, not two — the trap this accessor exists to close.
@@ -593,7 +593,7 @@ export class Session {
     };
     // How `/app/*` reaches something that can serve a page. Passed straight through rather than wrapped:
     // the layer's whole job is state the Session does not hold, and the identity the routes need is
-    // assembled by the bridge from the token that was presented. Unset for every run but a loomd one.
+    // assembled by the bridge from the token that was presented. Unset for every run but a loombot one.
     rollout.bridge.app = opts.apps;
     // NOTHING is started here, and nothing is DISCOVERED either: there is no declared set to scan for.
     // A server exists for this run exactly when the agent named its command — `startWorker.mcp` — so a
@@ -638,7 +638,7 @@ export class Session {
    * A SIBLING OF `library/` under the person's loom folder, so "where did my data go" has one answer for
    * every app on this machine rather than one per workdir. `home.ts` decides whose home; with NO home there
    * is no personal root at all (the same rule the library roots follow), and an app that declared durable
-   * data is then told NOTHING rather than handed a guessed path — loomd refuses to start without HOME and the
+   * data is then told NOTHING rather than handed a guessed path — loombot refuses to start without HOME and the
    * CLI says so once, so this is a corner, not a policy.
    *
    * Named by the MOUNT's name, which is the app's identity everywhere else too (its MCP namespace, its tab,
@@ -1033,7 +1033,7 @@ export class Session {
   /**
    * A SERVER IS GONE: its credential stops working, and every app it registered goes with it.
    *
-   * Ruling 2 of `tracking:apps-register-themselves` in one method — "loomd should remove the app once the
+   * Ruling 2 of `tracking:apps-register-themselves` in one method — "loombot should remove the app once the
    * app mcp is stopped" — and it is called from both endings, the explicit `stopWorker` and the cascade
    * when the owning agent finishes. Keyed by the PAIR (owner, server), which is why the credential is per
    * connection: an agent holding two app MCPs must not have one stop drop the other's tab.
@@ -1110,14 +1110,14 @@ export class Session {
 
   /**
    * What an attachment to this session may be at all — the session's provider's limits, fixed at
-   * `Session.open`. Read by a loomd paste, which can arrive before the root exists.
+   * `Session.open`. Read by a loombot paste, which can arrive before the root exists.
    */
   get attachmentLimits(): AttachmentLimits {
     return this.rollout.attachmentLimits;
   }
 
   /**
-   * The one image budget (`--max-inline-imgs`) — as CONFIGURED, fixed at `Session.open`. Read by a loomd
+   * The one image budget (`--max-inline-imgs`) — as CONFIGURED, fixed at `Session.open`. Read by a loombot
    * paste and send, which can arrive before the root exists: reading it off the root, with a default when
    * there was none, ignored the flag for the first send (round-2 D2, round 1's item-14 shape).
    */
@@ -1151,7 +1151,7 @@ export class Session {
    * ADOPT A NEW WINDOW WHEN THE MODEL UNDER THIS SESSION CHANGES (Xiaohu, 2026-10-15).
    *
    * The window lives beside the MODEL in the config entry, so it can change under a running session.
-   * loomd already hands the new `maxContext` to every worker at its next turn (`adoptModelAtNextTurn`),
+   * loombot already hands the new `maxContext` to every worker at its next turn (`adoptModelAtNextTurn`),
    * and until this method existed the session kept the number it was OPENED with - so the status row
    * drew `ctx <used>/<old window>` while compaction ran inside the new one: two windows in one session,
    * and neither renderer said so. Read here, by the same code that hands it down, so the two cannot
@@ -1165,7 +1165,7 @@ export class Session {
   }
 
   /**
-   * Every connected server's NAME, whoever owns it — for the status row (`main.ts`) and `loomd`'s
+   * Every connected server's NAME, whoever owns it — for the status row (`main.ts`) and `loombot`'s
    * registry, neither of which knows about workers.
    *
    * Flat, and therefore ambiguous now that the registry is per agent: two agents may each hold a
@@ -1176,7 +1176,7 @@ export class Session {
    * The owner-qualified shape it was deferred to is STILL UNBUILT, and the deferral has expired: it was
    * to be the naming step of the apps refactor, which landed on 2026-09-22 (`2affed9`) without touching
    * this. So this is a known ambiguity, not a pending one — and the way to resolve it is a second getter
-   * beside this one, because both consumers here (`main.ts`'s banner, `loomd`'s greeting) want exactly
+   * beside this one, because both consumers here (`main.ts`'s banner, `loombot`'s greeting) want exactly
    * the flat list they read today.
    */
   get mountedServers(): string[] {
@@ -1219,7 +1219,7 @@ export class Session {
 
   /**
    * EMPTY THIS CONVERSATION WITHOUT ENDING THE RUN: the agent stays where it is — its repls, its
-   * children, its mounts with it — and the file starts again from nothing. loomd's `/clear`
+   * children, its mounts with it — and the file starts again from nothing. loombot's `/clear`
    * (`Registry.clear`), which used to have to stop the agent in order to empty a conversation, so the
    * person clearing one got a dead row to start over instead of a fresh conversation to type into.
    *
@@ -1251,7 +1251,7 @@ export class Session {
 
   /**
    * One user turn. Revives the root if it is parked. `blocks` are the images a person pasted with it
-   * (loomd's composer), already built through `imageBlock`: they ride the SAME input message as the text.
+   * (loombot's composer), already built through `imageBlock`: they ride the SAME input message as the text.
    */
   send(text: string, blocks: ContentBlock[] = []): void {
     (this.#root ?? this.start()).send(text, "user", "user", blocks);
@@ -1389,7 +1389,7 @@ export class Session {
    * close. What close adds is what a turn cannot know — the run's `meta.json`, each agent's `meta.json`
    * and `prompt/` — plus whatever the last turn left unsaved. ALWAYS (round-2 D1, option (b)): a `result`
    * passed in is used — `main.ts` passes `run()`'s, which knows whether the TTL fired — and without one the
-   * rollout's own `result()` is, so no caller can forget and write nothing. That was the mode: loomd shipped
+   * rollout's own `result()` is, so no caller can forget and write nothing. That was the mode: loombot shipped
    * passing none, and 0 of 6 web runs had a `meta.json`.
    *
    * Runs ONCE however many times it is called — see `#closing`. The first call does the work and
@@ -1474,7 +1474,7 @@ export class Session {
 
   /**
    * THE STOP-TIME PRUNE of this conversation's older runs (`prune_runs.ts` has the rule). A session that
-   * STOPS is when it runs - a loom quit, and loomd closing each session at shutdown - bounded by
+   * STOPS is when it runs - a loom quit, and loombot closing each session at shutdown - bounded by
    * STOP_PRUNE_BUDGET_MS and never fatal: every decision is read off the disk, so whatever this skips or is
    * cut short on, the next clean stop catches up.
    */

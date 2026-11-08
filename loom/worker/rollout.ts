@@ -166,7 +166,7 @@ export interface RolloutOptions {
    * Required rather than optional because an absent window used to mean NEVER COMPACT, decided by
    * `?? 0` deep inside the agent — so a rollout built by anything but the CLI ran until the provider
    * refused its context and died there (audit item 9, `tracking:modes-in-loom`; it
-   * was really happening in `loomd`). A caller with no opinion passes `DEFAULT_MAX_CONTEXT`, which
+   * was really happening in `loombot`). A caller with no opinion passes `DEFAULT_MAX_CONTEXT`, which
    * is a window, not a switch. 0 is refused by the constructor: there is no never-compact mode.
    */
   maxContext: number;
@@ -209,7 +209,7 @@ export interface RolloutOptions {
   allowSh?: boolean;
   /**
    * WHETHER THIS HOST IS A RELEASE — resolved ONCE by `resolveProd` in the shared flag mapping
-   * (`flags.ts`), and read by LOOMD alone: `serve.ts` hands it to `serveRegistry` as `prod`, which decides
+   * (`flags.ts`), and read by LOOMBOT alone: `serve.ts` hands it to `serveRegistry` as `prod`, which decides
    * the page half the daemon serves (`page_assets.ts`, `closeable`) and whether the dev-only `/apis/close`
    * route is registered at all (`routes.ts`). Two jobs, one answer, one reading of `LOOM_PROD` — a second
    * reading is two answers the day they disagree.
@@ -472,7 +472,7 @@ export const DEFAULT_TTL_SEC = 3600;
  * of such a window and left the arithmetic to whoever remembered to redo it.
  *
  * **Here rather than in `main.ts`, where it used to live because the CLI was its only reader.** It is
- * now the value every door that may omit the number supplies — the CLI, `loomd`, a test fixture — and
+ * now the value every door that may omit the number supplies — the CLI, `loombot`, a test fixture — and
  * a default per door is exactly how compaction came to be silently off in one of them. Being a
  * default for OMISSION and never a fallback for 0 is what keeps "not stated" and "turned off" from
  * being the same thing again.
@@ -596,7 +596,7 @@ export class Rollout {
     // AND PROVED WRITABLE, once, here rather than at each write: the prompt tells the agent to keep what
     // it learns in that directory, and a destination the sandbox refuses is the one failure
     // `libraryContext` exists to prevent. `main.ts` prints this line and stops; a programmatic caller
-    // reads it off the Rollout, which is where the check has to live for loomd and the gym to get it too.
+    // reads it off the Rollout, which is where the check has to live for loombot and the gym to get it too.
     const ensured = ensureUserLibrary(this.#userLib);
     this.libraryError = ensured.ok ? undefined : ensured.message;
 
@@ -752,7 +752,7 @@ export class Rollout {
    * agent code — which is what lets an MCP image become a path it can `read()`. */
   /**
    * The limits an attachment to the ROOT is held to: the root's provider's (`Provider.attachmentLimits`).
-   * It exists from construction, before `start()` makes a root, which is what a loomd paste reads — and a
+   * It exists from construction, before `start()` makes a root, which is what a loombot paste reads — and a
    * paste only ever goes to the root. A sub-agent on another provider is held to ITS provider's, which
    * `AgentWorker` reads off its own `provider` (`sendScope().limits`, its repls' `attachmentLimits`).
    */
@@ -806,8 +806,8 @@ export class Rollout {
   readonly #retiredTraces: AgentTrace[] = [];
   /**
    * The AGENTS among the purged, by name — what `#retired` keeps as bare numbers, kept with who spent them.
-   * loomd's agent card lists every agent of the run, ended ones included, so a purge must not make a
-   * finished child's cache rate vanish from it (`loomd/agent_stats.ts`). Agents only: a shell worker makes
+   * loombot's agent card lists every agent of the run, ended ones included, so a purge must not make a
+   * finished child's cache rate vanish from it (`loombot/agent_stats.ts`). Agents only: a shell worker makes
    * no provider calls and has no rate to show.
    */
   readonly retiredAgents: {

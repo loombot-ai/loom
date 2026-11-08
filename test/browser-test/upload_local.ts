@@ -1,11 +1,11 @@
 #!/usr/bin/env -S deno run -A
 /**
- * WHAT A PASTED IMAGE DOES BEFORE IT IS SENT, measured in a real browser against a loomd of THIS checkout
+ * WHAT A PASTED IMAGE DOES BEFORE IT IS SENT, measured in a real browser against a loombot of THIS checkout
  * (card t20261022-030939-c6a3).
  *
  * `upload_repro.ts` beside this file drives the DEPLOYED client through the relay, which is the right rig for
  * a fault that only the edge shows - and the wrong one for a CLIENT edit, because the edge serves its own
- * committed bundle and never sees a local one. This is the other half: loomd on its own port, own workdir and
+ * committed bundle and never sees a local one. This is the other half: loombot on its own port, own workdir and
  * own HOME (the rule test/browser-test/AGENT.md states), a CANNED model, and the session page of the tree
  * under test driven in headless Chrome over CDP. No relay, no account, no production, nothing bound.
  *
@@ -314,8 +314,8 @@ const say = (s: string) => {
   return s;
 };
 
-let loomd: Deno.ChildProcess | undefined;
-let loomdIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
+let loombot: Deno.ChildProcess | undefined;
+let loombotIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
 let chrome: Chrome | undefined;
 let cloud: ReturnType<typeof startCannedModel> | undefined;
 
@@ -343,7 +343,7 @@ try {
     ) + "\n",
   );
 
-  loomd = new Deno.Command("script", {
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -352,7 +352,7 @@ try {
       "-A",
       "--config",
       CHECKOUT + "/deno.json",
-      CHECKOUT + "/loomd/main.ts",
+      CHECKOUT + "/loombot/main.ts",
       "--port",
       String(PORT),
       "--public-host",
@@ -364,23 +364,23 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  loomdIn = loomd.stdin.getWriter();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  loombotIn = loombot.stdin.getWriter();
+  pump(loombot.stdout);
+  pump(loombot.stderr);
   await waitLine(/Listening on/, "the listening line", 180_000);
   const workdirLine = await waitLine(
     /workdir .* every session may read and write there/,
     "the workdir line",
     20_000,
   );
-  if (!workdirLine.includes(WORK)) throw new Error("loomd took another workdir: " + workdirLine);
-  say("loomd: " + workdirLine.trim());
+  if (!workdirLine.includes(WORK)) throw new Error("loombot took another workdir: " + workdirLine);
+  say("loombot: " + workdirLine.trim());
 
   chrome = await launchChrome({ profile: RIG + "/chrome" });
   await chrome.cdp.send("Page.enable", {});
   await chrome.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
 
-  // ── THE DOOR, on loopback: the code is read off the pty loomd was started under.
+  // ── THE DOOR, on loopback: the code is read off the pty loombot was started under.
   await navigate(chrome, `http://127.0.0.1:${PORT}/pairing`);
   const codeLine = await waitLine(/phone login: code \d{6}/, "the pairing code", 30_000);
   const code = codeLine.match(/code (\d{6})/)?.[1];
@@ -404,7 +404,7 @@ try {
   const cookie =
     ((jar.result as { cookies?: Array<{ name: string; value: string }> })?.cookies ?? [])
       .map((c) => c.name + "=" + c.value).join("; ");
-  if (cookie === "") throw new Error("no loomd cookie in the browser");
+  if (cookie === "") throw new Error("no loombot cookie in the browser");
 
   const created = await fetch(`http://127.0.0.1:${PORT}/apis/sessions`, {
     method: "POST",
@@ -412,7 +412,7 @@ try {
     body: JSON.stringify({ text: "a session for the pasted-image rig" }),
   });
   const s = await created.json() as { ok?: boolean; id?: string; reason?: string };
-  if (!s.ok || !s.id) throw new Error("loomd refused a session: " + (s.reason ?? "?"));
+  if (!s.ok || !s.id) throw new Error("loombot refused a session: " + (s.reason ?? "?"));
   report.session = s.id;
 
   const pageUrl = `http://127.0.0.1:${PORT}/a/${encodeURIComponent(s.id)}`;
@@ -621,22 +621,22 @@ try {
   say("   ON DISK AT THE END: " + JSON.stringify(readings.diskAtEnd));
 } catch (e) {
   report.error = e instanceof Error ? e.stack ?? e.message : String(e);
-  report.loomdTail = lines.slice(-30);
+  report.loombotTail = lines.slice(-30);
 } finally {
   try {
-    await loomdIn?.write(new TextEncoder().encode("\u0003"));
+    await loombotIn?.write(new TextEncoder().encode("\u0003"));
   } catch { /* gone */ }
-  if (loomd) {
+  if (loombot) {
     const gone = await Promise.race([
-      loomd.status.then(() => true),
+      loombot.status.then(() => true),
       new Promise<boolean>((r) => setTimeout(() => r(false), 10_000)),
     ]);
     if (!gone) {
       try {
-        loomd.kill("SIGTERM");
+        loombot.kill("SIGTERM");
       } catch { /* gone */ }
     }
-    await loomd.status.catch(() => {});
+    await loombot.status.catch(() => {});
   }
   cloud?.stop();
   await chrome?.stop();
@@ -644,7 +644,7 @@ try {
   await Deno.writeTextFile(out, JSON.stringify(report, null, 1));
   console.log(
     JSON.stringify(
-      { report: out, error: report.error, said, loomdTail: report.loomdTail },
+      { report: out, error: report.error, said, loombotTail: report.loombotTail },
       null,
       1,
     ),

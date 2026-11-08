@@ -3,8 +3,8 @@
   "port": 50104,
   "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261028T222550/tmp/loom-settings-header-rig-71aae478e576455",
   "viewport": "390x844",
-  "workdir": "[loomd] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261028T222550/tmp/loom-settings-header-rig-71aae478e576455/work — every session may read and write there, and no session chooses another",
-  "loomd": "loomd/main.ts on port 50104, from /Users/xxie/Workspace/loom/.loom/worktrees/settings-header/test/browser-test/../..",
+  "workdir": "[loombot] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261028T222550/tmp/loom-settings-header-rig-71aae478e576455/work — every session may read and write there, and no session chooses another",
+  "loombot": "loombot/main.ts on port 50104, from /Users/xxie/Workspace/loom/.loom/worktrees/settings-header/test/browser-test/../..",
   "shutAtRest": {
     "url": "http://127.0.0.1:50104/",
     "scheme": "light",

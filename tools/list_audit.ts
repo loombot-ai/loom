@@ -23,7 +23,7 @@
 //     union written in two places is reported too.
 //
 // WHAT IT CANNOT DO, AND WHY THAT IS THE LEDGER'S JOB. A scanner cannot tell one fact from two sentences
-// that use the same word: `loomd/auth.ts` lists the words sign and verify for one protocol and
+// that use the same word: `loombot/auth.ts` lists the words sign and verify for one protocol and
 // `relay/lease_issue.ts` lists the same two for another, and nothing makes them agree. So the scanner
 // REPORTS and the LEDGER JUDGES. Every candidate with two or more PRODUCTION places (a place outside
 // tests/, fixtures/, examples/ and gym/) must have a row saying either that the copies now DERIVE from one
@@ -395,12 +395,12 @@ export const LEDGER: Record<string, Judgment> = {
   "duplicate: idle, parked, busy, closed": {
     verdict: "distinct",
     why:
-      "TWO LAYERS, ONE VOCABULARY, AND THE PIN IS A TEST RATHER THAN AN IMPORT. `loomd/state.ts` " +
+      "TWO LAYERS, ONE VOCABULARY, AND THE PIN IS A TEST RATHER THAN AN IMPORT. `loombot/state.ts` " +
       "`SESSION_STATES` is what the machine decides (card t20261104-060017-0253) and `relay/protocol.ts` " +
       "`SESSION_STATES` is what the WIRE accepts - four words since 2026-11-04, `closed` being the fourth; the two " +
       "cannot import each other in the direction that " +
       "matters, because `relay/protocol.ts` is bundled into a Worker that must carry no daemon and " +
-      "`loomd/state.ts` imports worker types. So they are two declarations and the agreement is enforced: " +
+      "`loombot/state.ts` imports worker types. So they are two declarations and the agreement is enforced: " +
       "`tests/relay_protocol_test.ts` compares the two lists in order and by name, and a word added to one " +
       "side alone fails there (`a state word the machine does not have is refused`).",
   },
@@ -439,8 +439,8 @@ export const LEDGER: Record<string, Judgment> = {
   "duplicate: maxContext, maxTokens": {
     verdict: "derived",
     why:
-      "TOKEN_FIELDS (loom/providers/config.ts) is read by that file's reader and by loomd's provider " +
-      "sheet (loomd/provider_api.ts), the two doors that write the same entry.",
+      "TOKEN_FIELDS (loom/providers/config.ts) is read by that file's reader and by loombot's provider " +
+      "sheet (loombot/provider_api.ts), the two doors that write the same entry.",
   },
   "duplicate: SKILL.md, MEMORY.md": {
     verdict: "derived",
@@ -507,9 +507,9 @@ export const LEDGER: Record<string, Judgment> = {
   "duplicate: help, repl-sh": {
     verdict: "distinct",
     why:
-      "loom/flags.ts:67 is loom's own flag table and loomd/serve.ts:289 is loomd's: two programs that " +
+      "loom/flags.ts:67 is loom's own flag table and loombot/serve.ts:289 is loombot's: two programs that " +
       'each declare the flags they accept, and serve.ts:295 says so in as many words ("`loom/flags.ts` ' +
-      'carries the same line for the same reason"). A flag loom has and loomd does not is the normal ' +
+      'carries the same line for the same reason"). A flag loom has and loombot does not is the normal ' +
       "state of two CLIs, so there is no list here to share.",
   },
   "duplicate: SIGTERM, SIGINT": {
@@ -528,7 +528,7 @@ export const LEDGER: Record<string, Judgment> = {
       "offers the model; there is no loom-side list under it to derive from.",
   },
   // "duplicate: sign, verify" WAS HERE, and it is DELETED rather than reworded (2026-10-31): the pair
-  // had two production places, the daemon's Web Push key (`loomd/push.ts`, self-hosted and deleted with
+  // had two production places, the daemon's Web Push key (`loombot/push.ts`, self-hosted and deleted with
   // card t20261031-234829-f74e) and relay/lease_issue.ts's Ed25519 pair. With the daemon's key gone, one
   // place is left and one place cannot drift against itself - so there is no question here to answer, and
   // a ledger row claiming two would be the stale kind this file exists to fail on.

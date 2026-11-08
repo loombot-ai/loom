@@ -409,7 +409,7 @@ export interface FrontMatterScan {
  *
  * RECURSIVE, because a root is a tree: a folder holding an entry file is an entry ("a category's own
  * `SKILL.md` names its children") and is still descended into, since an entry may hold another beside it —
- * `~/.loom/library/loomd/` is both. Hidden directories are skipped (`.git`, an editor's junk) and so are the
+ * `~/.loom/library/loombot/` is both. Hidden directories are skipped (`.git`, an editor's junk) and so are the
  * names in `NOT_ENTRIES`; NOTHING ELSE IS PRUNED, because a name this walk skipped is a name an entry could
  * hide behind.
  *

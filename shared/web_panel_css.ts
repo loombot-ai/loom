@@ -1,4 +1,4 @@
-// The workspace panel's CSS, one string for every page loomd serves.
+// The workspace panel's CSS, one string for every page loombot serves.
 //
 // Its own file for the reason the doc comment below gives — one implementation, because two would drift —
 // plus the rule that keeps the split safe: ONE template literal per file and NOTHING after it. A stray
@@ -6,7 +6,7 @@
 // only thing it can swallow is itself, and TypeScript reports the fault in THIS file. When PANEL_CSS,
 // PANEL_JS and the page all shared web.ts, the same stray character produced errors in unrelated files.
 /**
- * The WORKSPACE PANEL, on every page loomd serves: the conversation page, the picker at / and /settings.
+ * The WORKSPACE PANEL, on every page loombot serves: the conversation page, the picker at / and /settings.
  * ALL OF THOSE ARE ONE DOCUMENT NOW (2026-10-22, card t20261022-043219-09eb -- / was a page of its own until
  * it was measured dropping a pasted picture), which is why this lives here as a string and why the markup it
  * dresses is one string too: panelHtml, in web_page_html.ts.
@@ -43,7 +43,7 @@ export const PANEL_CSS = `
    2026-10-05): a hand-invented 7 top / 8 sides / 6 bottom, now 8px all round - the same shape, a pixel or two
    rounder. Putting the padding back on .wsrow brings the reported bug straight
    back, and moving .acts inside the anchor would make the row swallow the action clicks — both are pinned in
-   tests/loomd_panel_test.ts. */
+   tests/loombot_panel_test.ts. */
 .wsrow { padding:0; margin-bottom:var(--sp-1); border:1px solid transparent; border-radius:6px }
 .wsrow:hover { border-color:var(--line-hover) }
 .wsrow.here { background:var(--you-bg); border-color:var(--line-hover) }
@@ -68,7 +68,7 @@ export const PANEL_CSS = `
 .dot.thinking, .dot.running { background:var(--busy) }
 .dot.waiting { background:var(--notice) }
 /* A LIVE agent parked by a failed turn — amber like 'waiting', not the green of 'idle': the row's word says
-   which of the two it is, and 'idle' was the lie this replaces (loomd/registry.ts stalled()). */
+   which of the two it is, and 'idle' was the lie this replaces (loombot/registry.ts stalled()). */
 .dot.stalled { background:var(--notice) }
 .dot.stopped, .dot.failed { background:var(--danger-fg) }
 /* THE LIFECYCLE CONTROLS, one strip per row. Small and dim on purpose: they are secondary to the row's own
@@ -282,12 +282,12 @@ export const PANEL_CSS = `
   cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
 .modelacts button:hover { color:var(--fg); border-color:var(--line-hover) }
 /* NO MEDIA QUERY IN THIS STRING, deliberately. The width-specific half of the panel -- a column on a
-   desktop, a drawer on a phone -- is in SHELL_CSS (loomd/web.ts), beside #top, #scrim and the column
+   desktop, a drawer on a phone -- is in SHELL_CSS (loombot/web.ts), beside #top, #scrim and the column
    offsets it depends on: the panel is a fixed box rooted at --tabsh, and a breakpoint in this file could
    only describe it as something else.
    ONE WAY INTO THE LIST, and no second one: #menu is it, a drawer on a phone and a column on a desktop, so
    every page reaches the same list the same way and no two pages can come to disagree about what a workspace
-   is. tests/loomd_panel_test.ts pins the absence of anything else -- a banner,
+   is. tests/loombot_panel_test.ts pins the absence of anything else -- a banner,
    or an attribute on the panel saying whether it is open -- in both this stylesheet and the markup. */
 
 /* THE MODEL'S DOOR, in the panel because a first-run user has no session to press: its label is the state
@@ -458,7 +458,7 @@ export const PANEL_CSS = `
    alone: it is a child of a column on the spacing scale, which is what stops it sitting flush against the
    element above it. */
 .provadd { align-self:flex-start }
-/* THE CODE IS PRINTED BY LOOMD'S OWN TERMINAL, so there is no pairing box to style: a rule for #pairbox or
+/* THE CODE IS PRINTED BY LOOMBOT'S OWN TERMINAL, so there is no pairing box to style: a rule for #pairbox or
    .paircode would style markup no page has, and could only be revived by a lie. */
 
 /* ==================================================================================================

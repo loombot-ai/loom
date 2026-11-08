@@ -2,15 +2,15 @@
  * **A MARKDOWN LINK IN THE FILE VIEWER, PRESSED IN A REAL BROWSER** — the two defects of 2026-11-02:
  * an external URL that cannot be opened, and a link that is not drawn as one.
  *
- * WHAT IS REAL HERE, and it is everything except the model: `serveRegistry` (loomd's own HTTP surface, its
- * own routes, its own auth), a session opened THROUGH the registry so its bridge carries loomd's app
+ * WHAT IS REAL HERE, and it is everything except the model: `serveRegistry` (loombot's own HTTP surface, its
+ * own routes, its own auth), a session opened THROUGH the registry so its bridge carries loombot's app
  * layer, the real `viewer_mcp.ts` registering itself the way an agent starts it, the app's own
- * `index.html`/`app.js` bytes, loomd's panel page (`/a/<id>`) with the app in the panel's sandboxed frame,
+ * `index.html`/`app.js` bytes, loombot's panel page (`/a/<id>`) with the app in the panel's sandboxed frame,
  * and Chrome over CDP with a REAL mouse press per link. WHAT IS FAKE: the provider, which is
  * `scripted:` — `mount` then `show`, so the file is on the page without a model turn.
  *
- * WHY NOT THE OWNER'S RUNNING loomd: `/a/<id>/app/<viewer>/` at 127.0.0.1:7777 answers 401 to any browser
- * that holds no device session, and a session is minted only by pairing (a code printed on loomd's own
+ * WHY NOT THE OWNER'S RUNNING loombot: `/a/<id>/app/<viewer>/` at 127.0.0.1:7777 answers 401 to any browser
+ * that holds no device session, and a session is minted only by pairing (a code printed on loombot's own
  * terminal). The server code, routes and page bytes below are that same build; what differs is the port
  * and the device table.
  *
@@ -22,8 +22,8 @@
  */
 import { join } from "@std/path";
 import { AUTH, authedFetch, sessionCookie } from "../../tests/authed.ts";
-import { Registry } from "../../loomd/registry.ts";
-import { serveRegistry } from "../../loomd/serve.ts";
+import { Registry } from "../../loombot/registry.ts";
+import { serveRegistry } from "../../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../../loom/worker/rollout.ts";
 import {
   evaluate,
@@ -102,7 +102,7 @@ async function main(): Promise<void> {
   const scriptFile = join(above, "script.json");
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",

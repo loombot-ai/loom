@@ -13,7 +13,7 @@
 //            (`idle` is not news, 2026-10-09)
 //   closed   the agent stopped underneath the page: the row says `closed` rather than drawing nothing
 //
-// WHAT IS REAL: a real loomd (serveRegistry is what loomd's main wires), the sessions through the real
+// WHAT IS REAL: a real loombot (serveRegistry is what loombot's main wires), the sessions through the real
 // POST /apis/sessions route, the frames routes.ts actually sends, the page's own document and its built
 // bundle, Chrome over CDP. FIXTURE: the model (`scripted:` answers at once) and therefore the token counts -
 // and the parked record, whose TEXT is a real interrupt captured on 2026-09-26 with only `at` set to now.
@@ -22,9 +22,9 @@ const OUT = Deno.args[1];
 const CDP_PORT = Number(Deno.args[2] ?? 9581);
 const WIDTH = Number(Deno.args[3] ?? 1280);
 const chrome = await import("file://" + TREE + "/loom/library/browser-for-online-tasks/chrome.ts");
-const { Registry } = await import("file://" + TREE + "/loomd/registry.ts");
-const { parseLoomdArgv, serveRegistry, sessionOptionsFor } = await import(
-  "file://" + TREE + "/loomd/serve.ts"
+const { Registry } = await import("file://" + TREE + "/loombot/registry.ts");
+const { parseLoombotArgv, serveRegistry, sessionOptionsFor } = await import(
+  "file://" + TREE + "/loombot/serve.ts"
 );
 const { writeConfig } = await import("file://" + TREE + "/loom/providers/config.ts");
 const { AUTH, sessionCookie } = await import("file://" + TREE + "/tests/authed.ts");
@@ -115,11 +115,11 @@ writeConfig(
   { default: "one", providers: { one: { protocol: "scripted", model: scriptPath } } },
   { home },
 );
-const parsed = parseLoomdArgv([]);
+const parsed = parseLoombotArgv([]);
 if (parsed.kind !== "ok") throw new Error("argv: " + JSON.stringify(parsed));
 const reg = new Registry({
   home,
-  indexFile: join(home, ".loom", "loomd", "sessions.json"),
+  indexFile: join(home, ".loom", "loombot", "sessions.json"),
   workdir: home,
   sessionOptions: sessionOptionsFor(parsed.args.agent, { home }),
 });

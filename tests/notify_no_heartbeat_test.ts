@@ -12,13 +12,13 @@
  * NAMES THE HEARTBEAT WAS MADE OF, on both sides, and what is required is the ONE mechanism that replaced it.
  */
 import { assert, assertEquals } from "@std/assert";
-import * as states from "../loomd/state.ts";
+import * as states from "../loombot/state.ts";
 
 const read = (path: string) => Deno.readTextFile(new URL("../" + path, import.meta.url));
 
 /**
  * THE CODE WITHOUT ITS COMMENTS, because a deletion deserves a tombstone and a tombstone names what it buried. The
- * rule this file enforces is about what RUNS: `loomd/state.ts` may say `QUIET_TTL_MS` in a sentence explaining why
+ * rule this file enforces is about what RUNS: `loombot/state.ts` may say `QUIET_TTL_MS` in a sentence explaining why
  * it is gone, and must not have it in a line that executes.
  *
  * A block comment is one from its opener to its closer, and a line comment runs to the end of its
@@ -40,9 +40,9 @@ const PAGE_SOURCES = [
   "client/platform.relay.js",
 ];
 const DAEMON_SOURCES = [
-  "loomd/state.ts",
-  "loomd/routes.ts",
-  "loomd/serve.ts",
+  "loombot/state.ts",
+  "loombot/routes.ts",
+  "loombot/serve.ts",
 ];
 
 Deno.test("the quiet rule and its heartbeat are gone from the machine", async () => {

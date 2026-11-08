@@ -2,20 +2,20 @@
 /**
  * THE CHATGPT SIGN-IN BLOCK, IN A REAL BROWSER, AT A PHONE'S WIDTH (2026-11-06).
  *
- * WHY THIS FILE EXISTS: the form's five states are facts about a FILE on the machine that runs loomd, and the
+ * WHY THIS FILE EXISTS: the form's five states are facts about a FILE on the machine that runs loombot, and the
  * owner reads this page on a phone. Nothing but a browser can show that the block fits, that the press is drawn
  * only where it can do something, or that the credential fields really go away - a fake DOM agrees with
  * whatever the script says, and CSS text is not evidence.
  *
- * WHAT IS REAL: a `loomd` of THIS checkout, on a real pty, in its own workdir and its own HOME, paired through
+ * WHAT IS REAL: a `loombot` of THIS checkout, on a real pty, in its own workdir and its own HOME, paired through
  * the six digits it prints; Chrome over CDP at 390x844 (device metrics, `mobile: true`); the model form itself.
  * WHAT IS NOT: the credential file. The rig WRITES `$CODEX_HOME/auth.json` where Codex CLI would, and puts a
- * `codex` on the child's PATH that is a shell script sleeping twenty seconds - so the press is real (loomd
+ * `codex` on the child's PATH that is a shell script sleeping twenty seconds - so the press is real (loombot
  * spawns a process), and no browser flow to chatgpt.com is ever opened.
  *
  *   deno run -A test/browser-test/codex_signin_local.ts --rig <scratch> --evidence <dir> [--port 7801]
  *
- * THE FIVE STATES ARE ALL REACHED HERE, and the last one needs a second loomd: `codex` is found on the PATH by
+ * THE FIVE STATES ARE ALL REACHED HERE, and the last one needs a second loombot: `codex` is found on the PATH by
  * `which()`, so "not on this machine's PATH" is only true of a process whose PATH does not have it. That second
  * run reuses the same HOME and port, so the browser's cookie survives the restart.
  */
@@ -49,7 +49,7 @@ const AUTH = CODEX + "/auth.json";
 /**
  * **A CODEX_HOME TO READ INSTEAD OF THE FIXTURE** (`--codex-home ~/.codex`), and `--only-ready` to stop after
  * the one state a REAL sign-in is in. That is how the block is photographed against the owner's own file:
- * loomd reads it (the CLI judges it, this module reads its two claims) and the page shows a plan and a date.
+ * loombot reads it (the CLI judges it, this module reads its two claims) and the page shows a plan and a date.
  * NOTHING IS COPIED: the rig points at that directory and never writes it. */
 const REAL_CODEX_HOME = flag("--codex-home");
 const ONLY_READY = args.includes("--only-ready");
@@ -93,7 +93,7 @@ function authJson(o: { exp: number; plan?: string }): string {
   });
 }
 
-// ── the loomd, on a pty (a pipe prints no pairing code: `loomd/pair_code.ts`) ────────────────────────────
+// ── the loombot, on a pty (a pipe prints no pairing code: `loombot/pair_code.ts`) ────────────────────────────
 const lines: string[] = [];
 function pump(stream: ReadableStream<Uint8Array>): void {
   const dec = new TextDecoder();
@@ -116,7 +116,7 @@ function pump(stream: ReadableStream<Uint8Array>): void {
 }
 async function waitLine(re: RegExp, why: string, ms = 120_000, from = 0): Promise<string> {
   // `from` IS THE SECOND PAIRING'S FRIEND: the first run's six digits are still in `lines`, and a scan from
-  // the beginning answers with a code the restarted loomd has never heard of.
+  // the beginning answers with a code the restarted loombot has never heard of.
   const deadline = Date.now() + ms;
   for (;;) {
     for (const l of lines.slice(from)) if (re.test(l)) return l;
@@ -126,7 +126,7 @@ async function waitLine(re: RegExp, why: string, ms = 120_000, from = 0): Promis
     await new Promise((r) => setTimeout(r, 100));
   }
 }
-function startLoomd(path: string) {
+function startLoombot(path: string) {
   const child = new Deno.Command("script", {
     args: [
       "-q",
@@ -136,7 +136,7 @@ function startLoomd(path: string) {
       "-A",
       "--config",
       CHECKOUT + "/deno.json",
-      CHECKOUT + "/loomd/main.ts",
+      CHECKOUT + "/loombot/main.ts",
       "--port",
       String(PORT),
       "--public-host",
@@ -162,10 +162,10 @@ function startLoomd(path: string) {
 /**
  * STOP IT THE WAY A PERSON DOES ON A PTY: Ctrl-C on the stdin, which `script` forwards to the foreground
  * process group. A SIGTERM to the `script` WRAPPER leaves the deno inside it holding the port - measured here:
- * the second loomd then answered `net::ERR_CONNECTION_REFUSED` because nothing was listening on the address
+ * the second loombot then answered `net::ERR_CONNECTION_REFUSED` because nothing was listening on the address
  * the browser still had, and its own bind had failed.
  */
-async function stopLoomd(child: Deno.ChildProcess): Promise<void> {
+async function stopLoombot(child: Deno.ChildProcess): Promise<void> {
   try {
     const w = child.stdin.getWriter();
     await w.write(new TextEncoder().encode("\u0003"));
@@ -173,14 +173,14 @@ async function stopLoomd(child: Deno.ChildProcess): Promise<void> {
   } catch { /* gone */ }
   await child.status.catch(() => {});
   // THE LOG GOES WITH IT: `waitLine` scans what has arrived, and the first run's "Listening on" answered for
-  // a second loomd that had not started yet - measured, and it read as a browser that could not connect.
+  // a second loombot that had not started yet - measured, and it read as a browser that could not connect.
   lines.length = 0;
   // AND THE PORT HAS TO BE THE NEW ONE'S, not the old one's ghost.
   for (let i = 0; i < 100; i++) {
     if (!(await open())) return;
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error("the port " + PORT + " never came free after the loomd stopped");
+  throw new Error("the port " + PORT + " never came free after the loombot stopped");
 }
 
 /** Is anything listening on the rig's port? */
@@ -312,7 +312,7 @@ await Deno.mkdir(CODEX, { recursive: true });
 await Deno.mkdir(BIN, { recursive: true });
 await Deno.mkdir(EVIDENCE, { recursive: true });
 // **THE CHILD'S PATH HAS NO /usr/local/bin** (it is `BIN` plus the system directories), and that is what makes
-// the LAST state reachable without a second loomd, a restart or a second pairing: deleting the fake `codex`
+// the LAST state reachable without a second loombot, a restart or a second pairing: deleting the fake `codex`
 // leaves the machine with no `codex` anywhere, which is the state where the block says so and draws no press.
 const REAL_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 // **AND `login status` IS ANSWERED BY THE REAL CLI**, by absolute path - so the four file-states are decided by
@@ -348,11 +348,11 @@ const report: Record<string, unknown> = {
 };
 const states: Record<string, unknown> = {};
 let chrome: Chrome | undefined;
-let loomd: Deno.ChildProcess | undefined;
+let loombot: Deno.ChildProcess | undefined;
 try {
-  loomd = startLoomd(BIN + ":" + REAL_PATH);
+  loombot = startLoombot(BIN + ":" + REAL_PATH);
   await waitLine(/Listening on/, "the listening line");
-  report.loomd = "pid " + loomd.pid;
+  report.loombot = "pid " + loombot.pid;
 
   chrome = await launchChrome({
     profile: RIG + "/chrome",
@@ -480,7 +480,7 @@ try {
   // ── 6. NO `codex` ON THE PATH: nothing is signed in, and nothing here could start a sign-in - so the block
   // says so in one sentence and draws NO press. `which()` is asked on every read, so deleting the one `codex`
   // the child can see IS the state; the daemon, the session, the sheet and the page stay exactly as they are.
-  // (A restart was tried first and is the wrong instrument: a second loomd has a second device table and a
+  // (A restart was tried first and is the wrong instrument: a second loombot has a second device table and a
   // second session, and three runs went on re-pairing instead of on the block.)
   await Deno.remove(AUTH).catch(() => {});
   await Deno.remove(BIN + "/codex");
@@ -509,12 +509,12 @@ try {
   try {
     await chrome?.removeProfile();
   } catch { /* the rig's own tree removes it */ }
-  if (loomd) await stopLoomd(loomd);
+  if (loombot) await stopLoombot(loombot);
 }
 console.log(JSON.stringify({ evidence: EVIDENCE, states: Object.keys(states) }, null, 2));
 
 /**
- * **PAIRING, ONCE PER loomd.** A browser session is minted by the daemon that answered, so a RESTARTED loomd
+ * **PAIRING, ONCE PER loombot.** A browser session is minted by the daemon that answered, so a RESTARTED loombot
  * (the run with no `codex` on its PATH) asks for the six digits again - measured here: the second run's
  * `GET /apis/provider/codex` came back 401, `authedFetch` tried to renew, and the block sat on "checking the
  * sign-in…". The digits are printed on the pty when `/pairing` is requested, so this reads them off the

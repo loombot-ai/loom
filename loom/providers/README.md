@@ -315,7 +315,7 @@ chips and four key-shaped fields). `chatgpt` is in `PROVIDER_OFFERED_PROTOCOLS`,
 `baseUrl` and `keyEnv` with one block, because a subscription has neither: it is the token Codex CLI wrote.
 What made offering it safe is that the block ANSWERS BEFORE ANYBODY SAVES —
 
-- `GET /apis/provider/codex` (`loomd/codex_signin.ts`) answers one of five states: **absent**,
+- `GET /apis/provider/codex` (`loombot/codex_signin.ts`) answers one of five states: **absent**,
   **signing-in**, **ready** (the plan and when the token expires, both from the file's claims and never a
   token byte), **expired**, **refused** (what is wrong, in a sentence). **THE ORACLE IS `codex login
   status`**, not a reading of the file — measured 2026-11-06 on this machine: it writes to STDERR, exit 0
@@ -325,7 +325,7 @@ What made offering it safe is that the block ANSWERS BEFORE ANYBODY SAVES —
   answer that is right by definition. The file itself is read only for the two CLAIMS, and only when the
   CLI says ChatGPT;
 - `POST` to the same path runs **`codex login`** as a process — argv, no shell, single-flight, and bounded
-  at five minutes. While it runs, loomd `stat()`s the path and nothing else: it notices the sign-in LANDING
+  at five minutes. While it runs, loombot `stat()`s the path and nothing else: it notices the sign-in LANDING
   by the file's mtime, and only then reads the claims, through this module's one reader
   (`codexSignInStatus` → `readCodexAuth`). `tests/chatgpt_provider_test.ts` walks the tree to keep the
   reader single and `tests/codex_login_test.ts` counts the opens;
@@ -340,7 +340,7 @@ not on the first request.
 `codex login` has no refresh subcommand — its subcommands are `status` and `help`, and its options are
 `--with-api-key` / `--with-access-token`, both of which READ stdin. The CLI renews a token by DOING WORK: a
 real call refreshes it and writes the file back itself. So a "background refresh" is `codex exec` with the
-smallest possible prompt, run by loomd at the moment `exp` has passed, single-flight — and it must be
+smallest possible prompt, run by loombot at the moment `exp` has passed, single-flight — and it must be
 MEASURED FIRST whether `codex exec --ephemeral` writes the file back: a variant that does not would leave the
 file holding a spent token, which is exactly the failure the "no refresh" section above exists to avoid.
 Until that is measured, the block says `expired` and the press is one tap away. **NOT BUILT IN THIS CARD.**

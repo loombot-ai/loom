@@ -9,7 +9,7 @@ keeps**, and of **how many places write each one**. A fact with two writers is a
 the two will disagree exactly where nobody is looking — which is what the flash tonight was.
 
 **How to read the citations.** Line numbers are those of `fed19b8` (this commit's parent), measured in a
-worktree of it. This commit deletes 8 lines at `loomd/routes.ts:254`, so a `routes.ts` citation at or above
+worktree of it. This commit deletes 8 lines at `loombot/routes.ts:254`, so a `routes.ts` citation at or above
 262 sits 8 lines higher in this commit's tree. Nothing else moves.
 
 **The tree was LIVE while this was measured.** On 2026-10-27/28 another session had an uncommitted edit to
@@ -20,16 +20,16 @@ nuisance to the measurement — it is row B7 of the table, happening in real tim
 
 ## 0. The count, first
 
-| what                                      | lines  |
-| ----------------------------------------- | ------ |
-| `loomd/apps.ts` (vocabulary, no state)    | 182    |
-| `loomd/registered.ts` (the registrations) | 692    |
-| `loomd/app_channel.ts` (the app's socket) | 190    |
-| `loomd/routes.ts`, the app routes + reap  | ~300   |
-| `client/conversation.js`, frames + menu   | ~450   |
-| tests: `app_*`, `web_app_*`               | ~3,700 |
+| what                                        | lines  |
+| ------------------------------------------- | ------ |
+| `loombot/apps.ts` (vocabulary, no state)    | 182    |
+| `loombot/registered.ts` (the registrations) | 692    |
+| `loombot/app_channel.ts` (the app's socket) | 190    |
+| `loombot/routes.ts`, the app routes + reap  | ~300   |
+| `client/conversation.js`, frames + menu     | ~450   |
+| tests: `app_*`, `web_app_*`                 | ~3,700 |
 
-**Size is not the problem, and saying so is the honest answer to the worry.** 1,364 lines of loomd app code
+**Size is not the problem, and saying so is the honest answer to the worry.** 1,364 lines of loombot app code
 and ~450 of client is small for what it does (an app registers, is served from memory, is framed, is
 reaped). What the tables below show is that **five facts are written by between two and six places each**,
 and that is where every bug in this area has come from.
@@ -49,8 +49,8 @@ now".
 | A1 | `rec.etag` — the pool's record                   | `conversation.js:490` (born from the strip), `:185` (moved by a strip)                                  | `:184` (compares), `:518` (spells a repair address)            |
 | A2 | `rec.version`                                    | `conversation.js:490`, `:186`, `:197`                                                                   | `:196` (compares), `:517` (spells a repair address)            |
 | A3 | `rec.repaired` — "the address I last tried"      | `conversation.js:520`                                                                                   | `:519`                                                         |
-| A4 | the SERVED document's ETag                       | `loomd/routes.ts:2492` (`etagOf` of the page with the contract spliced in)                              | the browser cache; `routes.ts:2498` (if-none-match)            |
-| A5 | the MANIFEST's `etag`                            | `loomd/registered.ts:507` (`appEtagOf`, `:127`)                                                         | `routes.ts:906` → the strip → A1                               |
+| A4 | the SERVED document's ETag                       | `loombot/routes.ts:2492` (`etagOf` of the page with the contract spliced in)                            | the browser cache; `routes.ts:2498` (if-none-match)            |
+| A5 | the MANIFEST's `etag`                            | `loombot/registered.ts:507` (`appEtagOf`, `:127`)                                                       | `routes.ts:906` → the strip → A1                               |
 | A6 | `window.loomApp.built` — the tag inside the page | `routes.ts:261` — **DEAD: it sits inside the block comment opened at `:253`**                           | **none** — `frameIsHome`'s comparison was deleted at `fed19b8` |
 | —  | the one assigner                                 | `conversation.js:501` `pointFrame` (callers: `:190`, `:198`, `:521` via `:217`/`:1355`, `:710`, `:715`) | —                                                              |
 
@@ -85,7 +85,7 @@ that introduced it until today. Two consequences worth stating plainly:
 assigner; no other site may re-point a frame on a byte claim._ What it deletes:
 
 - A6 entirely — **done in this commit** (see §5).
-- A2 as a _wire_ field: `version` is a fallback for "an older loomd or an edge bundle that has no `etag`"
+- A2 as a _wire_ field: `version` is a fallback for "an older loombot or an edge bundle that has no `etag`"
   (`:194-199`). Keep the fallback, delete the second decision: one predicate, `bytesMoved(rec, strip)`,
   used by both branches, instead of two comparisons 12 lines apart.
 - A3's spelling: `repairFrame` rebuilds the address from `rec.version` **and** `rec.etag` (`:517-518`), a
@@ -144,7 +144,7 @@ unfolded" dies with it.
 
 Two different questions are answered here, and the code answers each more than once.
 
-**Membership of the registration table** (`loomd/registered.ts:323` `#byWs`):
+**Membership of the registration table** (`loombot/registered.ts:323` `#byWs`):
 
 | #  | writer                                             | line                |
 | -- | -------------------------------------------------- | ------------------- |
@@ -163,7 +163,7 @@ at all.)
 
 | #   | record                                     | writers (file:line)                                           | readers (file:line)                                       |
 | --- | ------------------------------------------ | ------------------------------------------------------------- | --------------------------------------------------------- |
-| C6  | `appPeers` — the app's own socket set      | `loomd/routes.ts:1431` (open), `:1442` (close)                | `app_channel.ts:173` `appPlayer`, `routes.ts:1550` `live` |
+| C6  | `appPeers` — the app's own socket set      | `loombot/routes.ts:1431` (open), `:1442` (close)              | `app_channel.ts:173` `appPlayer`, `routes.ts:1550` `live` |
 | C7  | `appGoneAt` — when the last socket closed  | `routes.ts:1448` (set), `:1435` (a redial clears it), `:1530` | `routes.ts:1551` → `corpse` (`registered.ts:587`)         |
 | C8  | `reg.at` — when this registration was made | `registered.ts:520` — **one writer, ever**                    | `registered.ts:590` — **one reader** (`corpse`)           |
 | C9  | `reaps` — the timers                       | `routes.ts:1541`, cleared `:1513`, `:1436`, `:3181`           | the reap itself (`:1524-1539`)                            |
@@ -194,18 +194,18 @@ The card said four numbers describe a change and one is probably doing another's
 | D1 | `version` | "how many distinct sets of bytes has this app had **in this process's life**?"         | `registered.ts:494` (only; bytes-only since `t20261025-051703-9964`)                    | `routes.ts:899` → strip → `conversation.js:196` (fallback reload), `:707` (a new frame's birth), `:517` (repair address) |
 | D2 | `etag`    | "are these THE SAME BYTES, and does the same tag mean the same bytes in another life?" | `registered.ts:507` (`appEtagOf`); **plus** `routes.ts:2492`, the served page's own tag | `routes.ts:906` → strip → `conversation.js:184` (the reload rule), `:518` (repair address); `routes.ts:2498` (304)       |
 | D3 | `reveal`  | "how many times has a HUMAN asked to be shown this app?" — a serial, never cleared     | `registered.ts:511` — **one writer**                                                    | `routes.ts:910` → `conversation.js:233-252` (`revealSeen`, the per-page high-water mark)                                 |
-| D4 | `rev`     | "which of the APP'S OWN data states is this?"                                          | **the app itself** (its own frame, `routes.ts:1479`)                                    | the app's own page (`conversation.js:1366-1369` → `detail.rev`) — **loomd never stores or compares it**                  |
+| D4 | `rev`     | "which of the APP'S OWN data states is this?"                                          | **the app itself** (its own frame, `routes.ts:1479`)                                    | the app's own page (`conversation.js:1366-1369` → `detail.rev`) — **loombot never stores or compares it**                |
 
 **Which two could be ONE: D1 and D2.** They answer one question ("did the bytes move?") and D2 answers it
 strictly better — it survives a restart, which D1's direction cannot (`routes.ts:900-905` says so itself).
-D1's only remaining jobs are (i) the fallback when a page is served by a bundle older than the loomd that
+D1's only remaining jobs are (i) the fallback when a page is served by a bundle older than the loombot that
 answers it, and (ii) an address fragment in `repairFrame`. (ii) is **D1 doing D2's job** — a version number
 spelled into a cache-busting URL whose whole point is byte identity.
 
 What that deletes: `version` from the projection and from the pool record, with the fallback moved into the
 strip reader (`bytesMoved(rec, strip)` comparing tags, and only when a tag is absent, versions). It does NOT
 delete `reveal` (a genuinely different question, and the only serial in the system) and it does NOT delete
-`rev` — but it should **rename** `rev` in the app channel, because `loomd/registry.ts:1253` already mints a
+`rev` — but it should **rename** `rev` in the app channel, because `loombot/registry.ts:1253` already mints a
 `rev` for SESSION rows and the two are unrelated numbers travelling in the same wire vocabulary. One of them
 will eventually be read for the other's job; today the only thing preventing it is that they travel on
 different events.
@@ -224,7 +224,7 @@ Two vocabularies, and the code uses both words for both things.
 | E2 | its MCP stopped                     | `registered.ts:613` ← `loom/session.ts:1056` (four call sites: `:979`, `:1002`, `:1104`)                 |
 | E3 | the reap, `APP_REAP_MS` = 10 s      | `routes.ts:1521-1542` (armed `:1449`, cancelled `:1436`)                                                 |
 | E4 | a fresh server taking a CORPSE over | `registered.ts:466` + `corpse:583`                                                                       |
-| E5 | the session went                    | `registered.ts:629` ← `loomd/registry.ts:1479`                                                           |
+| E5 | the session went                    | `registered.ts:629` ← `loombot/registry.ts:1479`                                                         |
 
 **"Closed" = NOT ON SCREEN (the frame goes, the app runs on):**
 
@@ -258,10 +258,10 @@ catch a mistake. The product is what orders the list: **do the top of it first, 
 | rank | consolidation                             | bugs it would have prevented (evidence in the tree)                                                                                                                                                                                                                        | risk                                                                                                                                                           | product  |
 | ---- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | 1    | (b) ONE record of "what is in front"      | 3 recorded: the wrong-visit mount "about one run in three" (`conversation.js:310-316`, card 31f0); the folded panel restoring unfolded (B7, being fixed in the tree today); the reveal-vs-switch baseline (`:228`, `:3151`). It is also the fact with the MOST writers — 5 | **LOW** — client only, and `tests/web_app_test.ts` pins the surface: 67 tests green across the five files this card names                                      | **high** |
-| 2    | (c) ONE membership writer, ONE `remove()` | the ghost registration (card b639 — a SIGTERM'd server's name held until a loomd restart, three nights); every "which closer wins" question between E1 and E5                                                                                                              | **MEDIUM-HIGH** — `tests/app_ghost_test.ts` pins the reap and takeover timings and `app_register_test.ts` the refusals, which is what makes it safe to attempt | **high** |
+| 2    | (c) ONE membership writer, ONE `remove()` | the ghost registration (card b639 — a SIGTERM'd server's name held until a loombot restart, three nights); every "which closer wins" question between E1 and E5                                                                                                            | **MEDIUM-HIGH** — `tests/app_ghost_test.ts` pins the reap and takeover timings and `app_register_test.ts` the refusals, which is what makes it safe to attempt | **high** |
 | 3    | (e) ONE `mayRemove()` predicate           | the same b639 class from the other end: "may this registration go?" is answered in four bodies, and the reap asks a fifth time (`corpse`)                                                                                                                                  | MEDIUM — same tests as rank 2; this is rank 2's vocabulary, so it is cheap once that lands                                                                     | med-high |
 | 4    | (a) ONE decider that the bytes moved      | the re-show reload (tonight's flash) once its real mechanism is measured — the surviving path is `openApp:679` → `home === false`, NOT the tag; plus the `?v=`/`?e=` double spelling of one address (`repairFrame:517-518`)                                                | **LOW** — `pointFrame` is already the only assigner and each reload rule is covered by a named test                                                            | med      |
-| 5    | (d) D1 folded into D2 on the wire         | one recorded (a byte-identical republish reloaded a board out from under a reader, card 9964) — already fixed by making `version` bytes-only, so what is left is small                                                                                                     | LOW, and low payoff too: the `etag`-absent fallback has a real reason (an edge bundle older than the loomd that answers it)                                    | low      |
+| 5    | (d) D1 folded into D2 on the wire         | one recorded (a byte-identical republish reloaded a board out from under a reader, card 9964) — already fixed by making `version` bytes-only, so what is left is small                                                                                                     | LOW, and low payoff too: the `etag`-absent fallback has a real reason (an edge bundle older than the loombot that answers it)                                  | low      |
 
 **Rank 1 is the recommendation for the next pass.** It is the fact with the most writers, the most recorded
 bugs, the smallest blast radius and the best gate — and the fix already exists in the working tree in
@@ -325,10 +325,10 @@ checkable by counting. The two that were NOT cheap, and are therefore worth keep
 
 ```
 # the dead splice: is the tag INSIDE the comment the page emits?
-deno eval -A 'import {appPageSnippet} from "./loomd/routes.ts";
+deno eval -A 'import {appPageSnippet} from "./loombot/routes.ts";
   const s = appPageSnippet("T"); const at = s.indexOf("loomApp.built");
   const b = s.slice(0, at); console.log(at, b.lastIndexOf("/*"), b.lastIndexOf("*/"));'
 
 # the five deleters of one Map, and their guards
-grep -n 'mine\.delete\|#byWs\.delete' loomd/registered.ts
+grep -n 'mine\.delete\|#byWs\.delete' loombot/registered.ts
 ```

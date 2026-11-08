@@ -137,25 +137,25 @@ await startWorker.mcp("api", "https://host/mcp"); // remote: Streamable HTTP, th
 
 A skill that needs a server carries that line, which is what tells the agent it exists.
 
-## loomd — the same agents, in a browser
+## loombot — the same agents, in a browser
 
-`loom` is one conversation in your terminal; **`loomd` is many, served over HTTP** — and it is the only
+`loom` is one conversation in your terminal; **`loombot` is many, served over HTTP** — and it is the only
 served surface, so managing agents never needs the terminal.
 
-**A SESSION IS STARTED FROM THE PAGE, AND ITS HISTORY LIVES WITH THE CODE.** Open loomd's page and send the
-first thing you want worked on: that message names the session and starts it, working in the directory loomd
+**A SESSION IS STARTED FROM THE PAGE, AND ITS HISTORY LIVES WITH THE CODE.** Open loombot's page and send the
+first thing you want worked on: that message names the session and starts it, working in the directory loombot
 was started in. Each session gets a folder of its own, `<workdir>/.loom/sessions/<id>/conversation.jsonl`,
 so the history stays with the code it is about and moves with the repo — and **THE PARITY IS THE POINT**:
 `loom --resume <id>` in that directory opens the same conversation, so a session can start in the browser
-and continue in a terminal (or the other way round). Two front ends, one agent. The only thing loomd keeps
-for itself is the LIST of sessions, at `~/.loom/loomd/sessions.json` (global, because listing your sessions
+and continue in a terminal (or the other way round). Two front ends, one agent. The only thing loombot keeps
+for itself is the LIST of sessions, at `~/.loom/loombot/sessions.json` (global, because listing your sessions
 is not a fact about one folder); nothing in that file is a conversation, so losing it costs the panel and no
 history.
 
 ```bash
-deno task loomd            # or `loomd` once installed
+deno task loombot            # or `loombot` once installed
 #   --port N                 default 7777
-#   --public-host NAME       a name this loomd answers to besides loopback: a tunnel's hostname
+#   --public-host NAME       a name this loombot answers to besides loopback: a tunnel's hostname
 #   --add-dir DIR            READ AND WRITE for every agent, in every session; repeatable
 #   --max-processes N        live subprocesses an agent tree may have at once (default 24)
 #   --max-inline-imgs N      images pasted into one turn (default 4)
@@ -166,33 +166,33 @@ deno task loomd            # or `loomd` once installed
 **THAT IS THE WHOLE OF IT** (plus `--help` and `--version`), and each one is there for the same reason: it
 is a GRANT or a CAPABILITY, and nothing else is in a position to give it — a browser session cannot widen
 its own process budget, and a page cannot grant itself a directory. `--add-dir` is resolved at startup
-against the directory loomd was started in and refused if it is not there, because it grants READ AND WRITE
+against the directory loombot was started in and refused if it is not there, because it grants READ AND WRITE
 in every session; what each path resolved to is printed on the way up.
 
-**REACHING IT FROM ANOTHER MACHINE IS A DEPLOYMENT, NOT A FLAG.** loomd listens on loopback and terminates
+**REACHING IT FROM ANOTHER MACHINE IS A DEPLOYMENT, NOT A FLAG.** loombot listens on loopback and terminates
 no TLS of its own, so it is reached by putting a terminator in front of that port — a tailnet, a Cloudflare
-tunnel, Caddy on a domain of yours — and telling loomd the name you will type with `--public-host`, which is
+tunnel, Caddy on a domain of yours — and telling loombot the name you will type with `--public-host`, which is
 what its `Host` check needs: without it, a request that arrives through the tunnel is refused BY NAME, with
 the flag to add. **The port itself is never published**, because whoever gets past the door runs an agent
-with the permissions loomd was started with — `loomd --help` says that in one sentence.
+with the permissions loombot was started with — `loombot --help` says that in one sentence.
 
-**EVERYTHING ELSE HAS A HOME THAT IS NOT A COMMAND LINE**, and loomd says so, by name, when you type it:
-the model and the provider are configured in the panel on this loomd's own page (it writes
+**EVERYTHING ELSE HAS A HOME THAT IS NOT A COMMAND LINE**, and loombot says so, by name, when you type it:
+the model and the provider are configured in the panel on this loombot's own page (it writes
 `~/.loom/config.json`, and a save takes effect for the NEXT session with no restart), the context WINDOW is
 a property of the MODEL and lives in its entry in that same file, the SCOPE is the directory you started
-loomd in (`WorkingDirectory=` from a service manager), and the DEVICES that may enter are a file
+loombot in (`WorkingDirectory=` from a service manager), and the DEVICES that may enter are a file
 (`~/.loom/devices.json`, mode 0600, public keys only — there is no secret on this machine to steal). There
-is no `--` separator either: **loomd and loom are two launchers**, and loomd does not start loom.
+is no `--` separator either: **loombot and loom are two launchers**, and loombot does not start loom.
 
 **THE CREDENTIAL IS A DEVICE, NOT A TOKEN, AND THERE IS NOTHING TO TYPE.** A browser generates a keypair
-locally and hands loomd only the PUBLIC half (`~/.loom/devices.json`); what it carries afterwards is an
+locally and hands loombot only the PUBLIC half (`~/.loom/devices.json`); what it carries afterwards is an
 opaque session id whose sha256 sits in a table in memory, and the device signs for a new one when it
-expires. So the way in is the door at `/pairing`, opened with a **six-digit code loomd prints in its own
+expires. So the way in is the door at `/pairing`, opened with a **six-digit code loombot prints in its own
 terminal** — five minutes, one use, three wrong tries — and the device table, not a password, is what the
 settings page lists and revokes from. The session cookie is `HttpOnly; SameSite=Lax; Path=/`, with a
-**fifteen-minute `Max-Age`** and `Secure` when the request arrived over https, and a restart of loomd ends
+**fifteen-minute `Max-Age`** and `Secure` when the request arrived over https, and a restart of loombot ends
 every session: the browser signs for a new one with nobody present, so what a short cookie costs is a
-signature, not a login. loomd prints its address on stderr and **no code** — a code is printed when somebody
+signature, not a login. loombot prints its address on stderr and **no code** — a code is printed when somebody
 opens `/pairing`, and only where a terminal is watching, so from a service manager, a pipe or a `> file`
 there is none. An unauthenticated request for a PAGE is redirected to that door; a `fetch`, a JSON client
 and the WebSocket upgrade keep a plain **401**, because none of them can fill in a form and a redirect they
@@ -201,20 +201,20 @@ address bar, the history, the `Referer` of every link on the page and any access
 is also no unauthenticated mode — `--no-token` was deleted, because a flag that turns off the only barrier
 in front of a process that runs shell commands is not worth its risk.
 
-**A LOOMD IS A DAEMON FOR THE FOLDER YOU START IT IN.** That folder is the **scope**, and it is not a flag:
-`cd ~/work && loomd` serves `~/work`, and from a service manager it is that unit's `WorkingDirectory=`. Every
-session works there and no session chooses another — the directory you started loomd in IS the read/write
+**A LOOMBOT IS A DAEMON FOR THE FOLDER YOU START IT IN.** That folder is the **scope**, and it is not a flag:
+`cd ~/work && loombot` serves `~/work`, and from a service manager it is that unit's `WorkingDirectory=`. Every
+session works there and no session chooses another — the directory you started loombot in IS the read/write
 grant of every agent it serves, resolved to a real path so a symlinked spelling cannot be smuggled past a
 comparison. There is no picker and no `--open DIR`: a session does not choose a directory, so nothing asks,
 and the new-session page states the grant once instead of offering a box for it. The session LIST is one
-global file under HOME, `~/.loom/loomd/sessions.json`, because listing your sessions is not a fact about one
+global file under HOME, `~/.loom/loombot/sessions.json`, because listing your sessions is not a fact about one
 folder; each row records the directory its session works in.
 
-**One instance per port, and per scope.** A second loomd on a taken port refuses and names the scope of the
+**One instance per port, and per scope.** A second loombot on a taken port refuses and names the scope of the
 one holding it (asked over `GET /instance`, which answers loopback only), then suggests a free `--port`:
 auto-moving would print an address that is then wrong in your bookmark. And because browsers do **not**
 scope cookies by port, the session cookie is NAMED for its instance — `loom_session_<hash of scope>` — so
-two loomds on 127.0.0.1 neither authenticate nor log each other out.
+two loombots on 127.0.0.1 neither authenticate nor log each other out.
 
 In the page: with no workspace chosen, `/` is the **welcome AND the picker** — one line of what loom is,
 and under it the directory browser, which is server-side because a browser hands a page file names rather
@@ -245,7 +245,7 @@ loom/                     session.ts (interface-agnostic), mcp.ts, traces.ts, se
   worker/                 types, input_queue, output, worker, agent, shell, rollout, bridge
   repl/                   repl.ts, proc.ts, js_repl.ts — the code session
   providers/              types, scripted, openai, bedrock, anthropic, aws_creds, retry, factory
-loomd/                    main.ts (binary), serve.ts (HTTP), registry.ts (workspaces),
+loombot/                    main.ts (binary), serve.ts (HTTP), registry.ts (workspaces),
                           web.ts (renderer), auth.ts (token + cookie),
                           notify.ts + push.ts (the machine's own push: the decision layer and
                           the config/send), push_web.ts (RFC 8291 + 8292 over WebCrypto)

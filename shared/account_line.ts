@@ -25,7 +25,7 @@
 export interface AccountView {
   /**
    * This machine holds an account FOR THE ACTIVE STACK: the workdir's own `<scope>/.loom/account.json` reads
-   * back as one only while the origin it carries is the environment's (`loomd/account.ts`). This named
+   * back as one only while the origin it carries is the environment's (`loombot/account.ts`). This named
    * `~/.loom/accounts/<stack>.json` until 2026-10-20, a directory nothing has been written to since
    * 2026-10-18.
    */
@@ -40,19 +40,19 @@ export interface AccountView {
    * than inventing an id to fill the gap.
    */
   readonly account?: string | undefined;
-  /** Whether the relay is dialing right now -- the other half of "remote access" (`loomd/serve.ts`'s box). */
+  /** Whether the relay is dialing right now -- the other half of "remote access" (`loombot/serve.ts`'s box). */
   readonly relayOn: boolean;
   /**
    * THE TUNNEL'S OWN STATE, AND SINCE WHEN (2026-11-06), when the caller knows it. Absent means "not known", and
    * `relayOn` is then the whole answer, exactly as it was before this field existed.
    *
    * WHY IT EXISTS: a link that is reconnecting and a link that has given up both drew as "off", and the person
-   * looking at that row was the person who then restarted loomd by hand. Three words are enough to tell them
+   * looking at that row was the person who then restarted loombot by hand. Three words are enough to tell them
    * apart, and the instant is what makes "reconnecting" a claim rather than a hope.
    */
   readonly relayLink?: RelayLinkView | undefined;
   /**
-   * WHICH MACHINE THIS PAGE IS SHOWING, when the page's own server knows it. `loomd` serves its own pages
+   * WHICH MACHINE THIS PAGE IS SHOWING, when the page's own server knows it. `loombot` serves its own pages
    * and knows its own hostname, so the HOME page can carry this without a request. A page built ONCE for
    * every machine (`tools/client_build.ts`) leaves it out and the client fills it in - so it is optional,
    * and absent means the sentence keeps the shape it had before this field existed.
@@ -65,7 +65,7 @@ export interface AccountView {
  *
  * THEY ARE THE PANEL'S WORDS AND NOT THE LINK'S STATES (`relay/protocol.ts` `ConnectionState`), because this
  * module is rendered by the edge's built document too and may not drag the wire into a browser bundle: the
- * mapping from `idle|dialing|live|waiting|stopped` to these three lives in `loomd/serve.ts`, which is the one
+ * mapping from `idle|dialing|live|waiting|stopped` to these three lives in `loombot/serve.ts`, which is the one
  * place that knows both.
  */
 export interface RelayLinkView {
@@ -185,7 +185,7 @@ export function accountLine(o: {
     (o.signedIn ? "bound to loom" + (account === "" ? "" : ": " + account) : "not bound to loom") +
     (machine === "" ? "" : " on " + machine) + " \u00b7 " + state;
   return '\u003cp class="acctrow" id="acctline" title="' + title + '">' +
-    // THE HOST IS A SPAN THE SERVER MAY LEAVE EMPTY: loomd draws it (it knows its own hostname) and the
+    // THE HOST IS A SPAN THE SERVER MAY LEAVE EMPTY: loombot draws it (it knows its own hostname) and the
     // edge's document is built once for every machine, so `client/panel.js` fills it from `/apis/instance`.
     '<span class="accthost">' + shortHost(machine) + "</span>" +
     '<span class="dot ' + dot + '" role="img" aria-label="' + state +
@@ -197,7 +197,7 @@ export function accountLine(o: {
 
 /**
  * THE ACCOUNT PAGE'S ADDRESS, from the origin and nothing else: the one place either home knows where the
- * account service is (`loomd/account.ts` `accountOrigin` on the machine, the document's `LOOM_ACCOUNT_ORIGIN`
+ * account service is (`loombot/account.ts` `accountOrigin` on the machine, the document's `LOOM_ACCOUNT_ORIGIN`
  * line on the edge), with its trailing slashes counted once rather than twice. An origin nobody supplied
  * leaves the href root-relative - `/account`, which is precise for a page served FROM the account's own
  * origin and is the same answer the settings sheet's traces link gives (`settings_view.ts`).

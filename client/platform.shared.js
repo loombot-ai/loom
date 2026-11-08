@@ -44,10 +44,10 @@ export function sessionSegment(id) {
  * THE URL A CONVERSATION SOCKET IS OPENED AT, FOR THE ADDRESS THE DOCUMENT CAME FROM.
  *
  * `path` IS THE CALLER'S, and the two homes pass different ones on purpose: the local page asks for its own
- * mount (`contentBase() + "/ws"`, which loomd serves), the relay page asks for the MACHINE path of the same
+ * mount (`contentBase() + "/ws"`, which loombot serves), the relay page asks for the MACHINE path of the same
  * request (`machinePath(path)`, because the relay is not the machine). What must NOT differ is the address the
  * browser is handed, and its one trap is the scheme: a `ws://` socket opened from an `https://` page is
- * blocked as mixed content, so a loomd behind TLS (a reverse proxy, tailscale serve, a Cloudflare tunnel -
+ * blocked as mixed content, so a loombot behind TLS (a reverse proxy, tailscale serve, a Cloudflare tunnel -
  * how a phone reaches one) would load the page and then never connect. The scheme follows the PAGE, in both
  * homes, from this one line.
  */

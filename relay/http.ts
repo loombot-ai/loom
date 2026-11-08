@@ -1,4 +1,4 @@
-// WHAT THE BYTES INSIDE A STREAM MEAN, on loomd's side of the relay: one stream is one HTTP exchange.
+// WHAT THE BYTES INSIDE A STREAM MEAN, on loombot's side of the relay: one stream is one HTTP exchange.
 //
 // A frame is opaque to the relay, and `protocol.ts` deliberately says nothing about the bytes a stream
 // carries - that is this file. The peer (a page on the phone) opens a stream and the FIRST data frame on it
@@ -37,14 +37,14 @@ export class HeadError extends Error {
   }
 }
 
-/** The request half of one exchange: what a phone asked this loomd for. */
+/** The request half of one exchange: what a phone asked this loombot for. */
 export interface RequestHead {
   readonly method: string;
   readonly target: string;
   readonly headers: Readonly<Record<string, string>>;
 }
 
-/** The answer half: what loomd's own door returned. */
+/** The answer half: what loombot's own door returned. */
 export interface ResponseHead {
   readonly status: number;
   readonly headers: Readonly<Record<string, string>>;

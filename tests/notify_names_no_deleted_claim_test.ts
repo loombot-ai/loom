@@ -13,13 +13,13 @@ const read = (path: string) => Deno.readTextFile(new URL("../" + path, import.me
 
 /** The files a session's STATE passes through on THIS machine: the decision, the tick, and the frame it goes out on. */
 const STATE_PATH = [
-  "loomd/state.ts",
-  "loomd/routes.ts",
+  "loombot/state.ts",
+  "loombot/routes.ts",
   "relay/dial_out.ts",
 ];
 
 Deno.test("nothing on the state path claims the relay reads a visibility bit", async () => {
-  // WHAT IT SAID, AND WHAT IS TRUE: `loomd/routes.ts` described the relay's question as "is a browser socket
+  // WHAT IT SAID, AND WHAT IS TRUE: `loombot/routes.ts` described the relay's question as "is a browser socket
   // attached, and does it say it is visible" - the frame the page sent and the object stored, both deleted. The
   // relay's question is about ONE MESSAGE: did the page acknowledge the number on the tail of this turn
   // (`apps/loom-relay/notify_gate.ts`). A sentence naming the deleted claim teaches the next reader that a stored

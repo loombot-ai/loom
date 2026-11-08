@@ -162,7 +162,7 @@ export class FakeTransport implements RelayTransport {
   /**
    * THE LISTENERS EACH SOCKET WAS HANDED, keyed by the socket.
    *
-   * THIS IS WHAT THE REAL TRANSPORT DOES: `loomd/relay.ts` sets `ws.onclose` per dial, so a close frame is
+   * THIS IS WHAT THE REAL TRANSPORT DOES: `loombot/relay.ts` sets `ws.onclose` per dial, so a close frame is
    * always the closing SOCKET's news and never a slot shared by every socket this end has ever had. A fake
    * that kept one slot could not produce the failure the per-socket map exists for - a socket this end has
    * already given up on reporting its own end a moment later, onto a link that is now somebody else's
@@ -205,7 +205,7 @@ export class FakeTransport implements RelayTransport {
    *
    * `DEVICE_REPLACED_CLOSE` is the code the relay sends the machine's OLD socket the instant a newer one
    * replaces it, and it therefore arrives here AFTER the new socket is live: the ordering that made a waking
-   * loomd park itself for good.
+   * loombot park itself for good.
    */
   dropConn(conn: FakeConn, code?: number, reason?: string): void {
     conn.closed = true;

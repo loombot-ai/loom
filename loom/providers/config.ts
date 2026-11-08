@@ -4,7 +4,7 @@
 //
 // WHAT IT IS FOR, in the order the friction shows up:
 //
-//   1. A DEFAULT, so `loom` and (from milestone 2) `loomd` need no flag. `--provider` still wins.
+//   1. A DEFAULT, so `loom` and (from milestone 2) `loombot` need no flag. `--provider` still wins.
 //   2. NAMES, so one machine can hold several providers (`local`, `work`, `gpu-box`) and a spec is
 //      `NAME:MODEL` rather than a protocol spelled out again on every command line.
 //   3. THE KEY, AS A NAME AND NEVER AS A VALUE (Xiaohu, 2026-10-05): an entry NAMES the variable its key is
@@ -66,7 +66,7 @@ export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
  * THE PROTOCOLS A MENU MAY OFFER, WHICH IS NOT THE SAME LIST AS THE ONE A FILE MAY HOLD (Xiaohu, 2026-10-05).
  *
  * `PROVIDER_PROTOCOLS` above is what an entry's `protocol` field may SAY. It is what `factory.ts` builds
- * and what `loomd`'s save validates, and it is WIDER than this list: a protocol that is legal in a file is
+ * and what `loombot`'s save validates, and it is WIDER than this list: a protocol that is legal in a file is
  * not the same thing as one a person should be handed.
  *
  * OFFERED, and each for its own reason:
@@ -87,7 +87,7 @@ export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
  * it was excluded because its endpoint is not documented for third parties, so the form would have been
  * offering a row whose first call could fail on a shape OpenAI changes without notice - and the only thing a
  * person could do about that was read the README first. What replaced the exclusion is BETTER THAN A WARNING:
- * the form now asks this MACHINE whether it is signed in (`loomd/codex_signin.ts`) and draws one of five
+ * the form now asks this MACHINE whether it is signed in (`loombot/codex_signin.ts`) and draws one of five
  * states with ONE press behind the three that a sign-in fixes. So the row cannot be offered into a call that
  * was never going to work: what a person sees before saving is the state of their own sign-in, and what the
  * endpoint does with it is then the first turn's business, exactly as it is in Codex CLI itself. The
@@ -271,8 +271,8 @@ export const PROTOCOL_SERVICES: Record<ProviderProtocol, readonly ServicePreset[
  */
 /**
  * THE TWO NUMBERS an entry may carry - the window compaction works against, and one turn's cap - NAMED
- * ONCE, because TWO DOORS write this field pair: this file's reader, and loomd's provider sheet
- * (`loomd/provider_api.ts`), which validates a POST body before it is written here. A third number added
+ * ONCE, because TWO DOORS write this field pair: this file's reader, and loombot's provider sheet
+ * (`loombot/provider_api.ts`), which validates a POST body before it is written here. A third number added
  * at one door and not the other is a number the other door silently drops.
  */
 export const TOKEN_FIELDS = ["maxContext", "maxTokens"] as const;
@@ -319,11 +319,11 @@ export interface ProviderEntry {
  *
  * IT IS A CONFIG VALUE AND NOT A FLAG, and the reason is where the fact comes from: the trigger is that
  * an account knows this machine, which is a standing fact about the machine rather than something the
- * person starting loomd decides. There is no --relay anywhere and there must not be - a second spelling
+ * person starting loombot decides. There is no --relay anywhere and there must not be - a second spelling
  * of it would be a second source of truth about who this machine answers to.
  *
  * `deviceKey` is the machine's own key: the value a paired phone pins, and the half that makes the inner
- * session loomd's rather than the account's. Public by construction, so it is not a secret; when proof of
+ * session loombot's rather than the account's. Public by construction, so it is not a secret; when proof of
  * possession lands it becomes the public half of a keypair.
  */
 export interface RelayConfig {
@@ -336,12 +336,12 @@ export interface RelayConfig {
 export interface LoomConfig {
   /**
    * THE ENTRY THIS MACHINE RUNS, used when `--provider` is absent. Read as a SPEC's NAME part either
-   * way: `"work"` (the entry alone, model from the entry) and `"work:MODEL@URL"` (the shape loomd's
+   * way: `"work"` (the entry alone, model from the entry) and `"work:MODEL@URL"` (the shape loombot's
    * page writes, and the shape every file written before 2026-10-05 holds) both mean the entry `work`.
    * The model comes from `--model`, else the entry, else the spec's own model half.
    *
    * THE FLAG IS STRICTER THAN THE FILE: `--provider` takes the NAME and nothing else. The file keeps
-   * the wider spelling because loomd writes it and reads it back (its page shows the model it names),
+   * the wider spelling because loombot writes it and reads it back (its page shows the model it names),
    * and one file both doors read is worth more than one spelling.
    */
   default?: string;
@@ -397,7 +397,7 @@ export function emptyConfig(): LoomConfig {
  *
  * `undefined` rather than an invented path, for the reason `../home.ts` gives for `homeDir`: a guessed home
  * decides which directory gets written to and read from, and "there is no config" is a thing the caller can
- * say out loud. Resolved with `homeOf`, so a caller (a test, loomd) hands in the home it means rather than
+ * say out loud. Resolved with `homeOf`, so a caller (a test, loombot) hands in the home it means rather than
  * moving the process-wide `HOME` - `deno test --parallel` runs every file in ONE process.
  */
 export function configPath(home?: HomeArg): string | undefined {
@@ -419,7 +419,7 @@ const RELAY_KEY = /^[A-Za-z0-9_-]{43}$/;
  * THE RELAY SECTION, CHECKED. A half-written one is refused rather than half-honoured: a machine that names
  * a relay but no key would dial, hand over a hello no phone could pin, and look connected while useless.
  *
- * **EXPORTED BECAUSE THERE IS NOW A WRITER THAT COMPOSES ONE** (2026-10-19). `loomd/account.ts`
+ * **EXPORTED BECAUSE THERE IS NOW A WRITER THAT COMPOSES ONE** (2026-10-19). `loombot/account.ts`
  * `relaySectionFor` builds a section out of a key it just minted and a `RELAY_ORIGIN` somebody typed, and
  * it runs that through HERE before writing it. That is the whole reason this is not private: a writer that
  * could write what this reader refuses would leave a file on disk that throws on the next read, and one
@@ -457,8 +457,8 @@ export function parseRelay(raw: unknown, path: string): RelayConfig {
 /**
  * THE RELAY SECTION OF A WORKDIR: `<scope>/.loom/relay.json` (card t20261018-201256-0912).
  *
- * ONE WORKDIR, ONE DEVICE. loomd's session side is already per workdir (`serve.ts` builds the index from the
- * scope); the identity used not to be, and `deviceIdOfKey` derives the device id from the KEY, so two loomds
+ * ONE WORKDIR, ONE DEVICE. loombot's session side is already per workdir (`serve.ts` builds the index from the
+ * scope); the identity used not to be, and `deviceIdOfKey` derives the device id from the KEY, so two loombots
  * under one HOME were ONE device - and a relay holds one slot per device, so the second dial replaced the
  * first: `socket closed: code=1000 reason='replaced by a newer connection'`, measured 2026-10-18.
  *
@@ -469,14 +469,14 @@ export function parseRelay(raw: unknown, path: string): RelayConfig {
  * nothing ever tests), which is also what makes a rollback a copy.
  *
  * **AND NOTHING HERE CREATES ONE EITHER** (2026-10-19). A workdir that has never bound must be able to GET
- * an identity, and that is `loomd/account.ts` `relaySectionFor` - reached from exactly two places, the
+ * an identity, and that is `loombot/account.ts` `relaySectionFor` - reached from exactly two places, the
  * panel's Bind POST and `loom account login`, each of them a person pressing something. The DIAL path is
  * unchanged and unconditional: `relayConfigOf` still answers null for a workdir with no file, so an absent
- * section still dials nothing, and a boot still mints nothing. A loomd that minted at boot would give
+ * section still dials nothing, and a boot still mints nothing. A loombot that minted at boot would give
  * every directory on the machine a device, and a relay holds ONE SLOT PER DEVICE.
  *
  * THE LEASE IS NOT HERE. It carries the device id it was issued to (`usableLease` checks that), so it belongs
- * to the same workdir and lives beside this file as `<scope>/.loom/lease.json` (`loomd/account.ts`). A section
+ * to the same workdir and lives beside this file as `<scope>/.loom/lease.json` (`loombot/account.ts`). A section
  * written here holds url and deviceKey and nothing else.
  */
 export function relayPathOf(scope: string): string {
@@ -733,7 +733,7 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
       path,
       at + ".key",
       "a key VALUE is not stored in this file any more: name the variable in keyEnv and put the key in " +
-        "loomd's environment (systemd Environment=, launchctl, or the shell that starts loomd), then delete " +
+        "loombot's environment (systemd Environment=, launchctl, or the shell that starts loombot), then delete " +
         "this field",
     );
   }
@@ -837,7 +837,7 @@ export function readConfig(opts: { home?: HomeArg } = {}): LoomConfig {
 }
 
 /**
- * READ, THEN REGISTER - the one call a process makes at start-up (`loom/main.ts`, `loomd/serve.ts`).
+ * READ, THEN REGISTER - the one call a process makes at start-up (`loom/main.ts`, `loombot/serve.ts`).
  *
  * The registration is the half that cannot be skipped: a `keyEnv` name in this file is a variable the agent
  * must not inherit, and no static list knows it. `readConfig` stays pure and this door has the side effect,
@@ -972,7 +972,7 @@ function specHalves(spec: string): { model: string; baseUrl: string } {
 type SpecSource = "flag" | "config" | "env";
 
 export interface SpecChoice {
-  /** What `factory.ts` receives: `NAME:MODEL[@URL]` - the string loomd's page also writes as `default`. */
+  /** What `factory.ts` receives: `NAME:MODEL[@URL]` - the string loombot's page also writes as `default`. */
   spec: string;
   source: SpecSource;
   /** The entry's name, or a built-in protocol (a file's `default` may name one). */
@@ -999,11 +999,11 @@ interface ResolveOpts {
    * (Xiaohu, 2026-10-05).
    *
    * `noProviderMessage` and `noModelMessage` below both fix the trouble by naming a flag -
-   * `--provider is required`, `pass --model MODEL_ID` - which is TRUE FOR `loom` and FALSE FOR `loomd`:
-   * loomd's command line has no such flags any more and refuses them BY NAME (`loomd/serve.ts`). A person
+   * `--provider is required`, `pass --model MODEL_ID` - which is TRUE FOR `loom` and FALSE FOR `loombot`:
+   * loombot's command line has no such flags any more and refuses them BY NAME (`loombot/serve.ts`). A person
    * who has just started the daemon reads this message first, so it is the worst possible place to send
-   * them to a flag that answers "gone". The loomd door passes its own words
-   * (`loomd/serve.ts` `noModelAtLoomd`); a caller that passes nothing - `loom`, `loom providers`, the
+   * them to a flag that answers "gone". The loombot door passes its own words
+   * (`loombot/serve.ts` `noModelAtLoombot`); a caller that passes nothing - `loom`, `loom providers`, the
    * panel's own state - gets the message the CLI owes.
    *
    * `name` is present only for the second case: the entry this machine runs exists and carries no model.
@@ -1018,7 +1018,7 @@ interface ResolveOpts {
  *      `NAME:MODEL[@URL]` spelling: it is GONE rather than deprecated, because nothing has been released
  *      and a second spelling is a second thing to keep true.
  *   2. the file's `default` - read by its NAME part, so both `"work"` and `"work:MODEL@URL"` mean the
- *      entry `work`. The wider spelling is read HERE and nowhere else: loomd's page writes it and reads it
+ *      entry `work`. The wider spelling is read HERE and nowhere else: loombot's page writes it and reads it
  *      back, and one file both doors read is worth more than one spelling.
  *   3. `OPENAI_API_KEY` (+ `OPENAI_BASE_URL`, + `--model`) - the de-facto triple, for a machine with no
  *      file at all, reported as what it is: the key came from the environment and no entry exists yet.
@@ -1062,17 +1062,17 @@ function withEntry(
 }
 
 /**
- * THE DOOR `loomd` USES (`serve.ts`, `provider_api.ts`): the `--provider` value, else the file's
+ * THE DOOR `loombot` USES (`serve.ts`, `provider_api.ts`): the `--provider` value, else the file's
  * `default`. A wrapper rather than a second implementation, so the two doors cannot come to disagree
  * about which one wins.
  *
  * NO ENVIRONMENT PATH HERE, deliberately: the de-facto triple is a fact about a RUN someone typed, and a
  * server that quietly adopted a secret out of its own environment would be answering for sessions nobody
- * pointed at it. loomd's other two sources are the file and its page.
+ * pointed at it. loombot's other two sources are the file and its page.
  *
  * `noModel` IS THE DOOR'S OWN WORDS for "there is nothing to run on" (`ResolveOpts`): the shared messages
- * teach `--provider` and `--model`, which loomd refuses by name, so the server passes
- * `loomd/serve.ts`'s `noModelAtLoomd` and a caller with no flag to teach passes nothing.
+ * teach `--provider` and `--model`, which loombot refuses by name, so the server passes
+ * `loombot/serve.ts`'s `noModelAtLoombot` and a caller with no flag to teach passes nothing.
  */
 export function resolveSpec(
   opts: { flag?: string; config: LoomConfig; path?: string; noModel?: ResolveOpts["noModel"] },
@@ -1159,7 +1159,7 @@ function fromFlag(flag: string, opts: ResolveOpts): SpecResult {
  * WAY
  * TO PASS A KEY HERE - that is a rule rather than an omission, and it must not grow one: argv is
  * world-readable (on Linux every process on the machine can read `/proc/<pid>/cmdline`, and every `ps`
- * snapshot prints it), which is exactly why loomd's master key became a FILE. The key comes from the
+ * snapshot prints it), which is exactly why loombot's master key became a FILE. The key comes from the
  * PROTOCOL'S OWN variable - `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, the AWS chain for bedrock, none at
  * all for scripted - which the adapter reads for itself in `factory.ts` `inner()`.
  *
@@ -1193,11 +1193,11 @@ function fromDefault(def: string, opts: ResolveOpts): SpecResult {
     const baseUrl = halves.baseUrl || undefined;
     return { ok: true, choice: chosen(name, undefined, "config", model, baseUrl) };
   }
-  // THE FILE IS READ MORE WIDELY THAN THE FLAG, on purpose and in ONE direction: loomd's page writes
+  // THE FILE IS READ MORE WIDELY THAN THE FLAG, on purpose and in ONE direction: loombot's page writes
   // `"default": "<entry>:<model>@<url>"` (it is how the row it just saved shows its own model), so a
   // default WITH a colon is read as an ENTRY name with the model in the spec - the NAME is looked up as an
   // entry FIRST, because that is what a file means. The FLAG refuses exactly this, so the one-off form
-  // stays unambiguous; and loomd is expected to move to the bare name (its `defaultSpec`), at which point
+  // stays unambiguous; and loombot is expected to move to the bare name (its `defaultSpec`), at which point
   // this branch is only the reader's tolerance for an older file.
   return {
     ok: false,
@@ -1314,7 +1314,7 @@ export function noModelMessage(name: string, inFile: boolean, path?: string): st
 /**
  * THE MESSAGE WHEN NOTHING CHOSE A PROVIDER, and its whole job is to teach every way to fix it.
  *
- * `--provider is required` STAYS VERBATIM as the opening phrase: it is the phrase the docs and loomd's
+ * `--provider is required` STAYS VERBATIM as the opening phrase: it is the phrase the docs and loombot's
  * own teaching half quote, and it is still true - a flag, a default, or the environment is required.
  *
  * WHAT LEFT IT: the five `PROTOCOL:MODEL[@URL]` forms. They are refused on the flag now, so listing them
@@ -1640,10 +1640,10 @@ export async function providersReport(
     "  default  " + choice.choice.spec +
       (protocol ? "   (" + defaultName + ", protocol " + protocol + ")" : ""),
   );
-  // NOT "loomd does not read this file yet" ANY MORE (2026-10-02, milestone 2): loomd resolves a session's
+  // NOT "loombot does not read this file yet" ANY MORE (2026-10-02, milestone 2): loombot resolves a session's
   // provider from here when `--provider` is absent, and its page (milestone 3) is a second writer of it.
   lines.push(
-    "  loom and loomd both take this when --provider is absent; the page at / writes it from the sheet the",
+    "  loom and loombot both take this when --provider is absent; the page at / writes it from the sheet the",
   );
   lines.push("  panel opens when nothing is configured.");
   return { lines, code: 0 };

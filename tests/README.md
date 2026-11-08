@@ -26,17 +26,17 @@ idle machine, paste the number in, or a guard test fails — went with `tools/la
 SLOW is a CLOCK, not compilation: sleeping, spawning, retrying. That is why nothing here records a
 duration, and why `tests/test_changed_test.ts` can assert the selection instead of a timing.
 
-## The 2026-10-10 split of `loomd_disk_history_and_push_test.ts`
+## The 2026-10-10 split of `loombot_disk_history_and_push_test.ts`
 
 That file is gone, and the sentence in its header — `Separate causes, one report, so they are pinned
 together` — is retired with it. It had grown to 4736 lines and 80 `Deno.test` in two worlds that shared
 nothing but a preamble: its first 1052 lines (13 tests) were the disk half of the 2026-09-21 report
-(registry projection, the push loop, panel order, the page route, against a real loomd), and the rest
+(registry projection, the push loop, panel order, the page route, against a real loombot), and the rest
 was the fake-DOM page suite — markdown, images, tabs, the composer — which the name (`_and_push`)
 described 6 of. It is now five test files over two fixtures, 80 tests unchanged:
-`loomd_disk_history_test.ts` (13), `web_conversation_test.ts` (16), `web_markdown_test.ts` (19),
-`web_app_test.ts` (19), `web_status_test.ts` (13), with `fixtures/loomd_page.ts` (the fake DOM and the
-13 helpers that were scattered among the web tests) and `fixtures/loomd_registry.ts` (`fixture`,
+`loombot_disk_history_test.ts` (13), `web_conversation_test.ts` (16), `web_markdown_test.ts` (19),
+`web_app_test.ts` (19), `web_status_test.ts` (13), with `fixtures/loombot_page.ts` (the fake DOM and the
+13 helpers that were scattered among the web tests) and `fixtures/loombot_registry.ts` (`fixture`,
 `withServer`, `SCOPE`, the CLI-written conversations).
 
 **The file itself is gone now (2026-10-10).** The split COPIED rather than moved, so it stayed on with 80
@@ -54,14 +54,14 @@ an arrow, and nothing there opens a tab`.)
 show the reach of anything; the probe below was run in a CLONE whose `origin/main` IS its own HEAD, with
 exactly one file changed. A page-only change (`client/panel.js`) selected 10 test files and 226
 tests, the whole 80-test file among them; after the split the same probe selects 13 files and 213 tests —
-the nine page tests, the four `web_*_test.ts`, and NOT `loomd_disk_history_test.ts`. A registry-only
+the nine page tests, the four `web_*_test.ts`, and NOT `loombot_disk_history_test.ts`. A registry-only
 change selects 380 tests before and 342 after.
 
-**The rule that makes that hold.** `loomd/web.ts` is a BARREL: it re-exports `WebItem` and
-`projectRich` (which live in `loomd/web_items.ts`) ALONGSIDE `PANEL_JS`, `PAGE` and the CSS. Importing a
+**The rule that makes that hold.** `loombot/web.ts` is a BARREL: it re-exports `WebItem` and
+`projectRich` (which live in `loombot/web_items.ts`) ALONGSIDE `PANEL_JS`, `PAGE` and the CSS. Importing a
 TYPE through the barrel put a test file on the import graph of the page script — which is how the disk
-tests were being selected by a page change at all — so the disk half and `fixtures/loomd_registry.ts`
-take `WebItem` from `loomd/web_items.ts`. A shared fixture is placed by the same reasoning: a name the
+tests were being selected by a page change at all — so the disk half and `fixtures/loombot_registry.ts`
+take `WebItem` from `loombot/web_items.ts`. A shared fixture is placed by the same reasoning: a name the
 disk tests need must not come from a module that reaches the page.
 
 | File                                                                                                                                          | What it covers                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -109,7 +109,7 @@ most of the tree is not in that run):
   on our own surface that no deployment can answer false. It greens a BROWSER API (`document`, `visualViewport`,
   `addEventListener`), an optional capability our own source declares (`removeItem?`, a door with no `press` - the
   proof is re-read every run), and a probe whose comment names the deployment AND whose operand a test mentions.
-  `--explain` prints every probe in `client/`, `relay/`, `loomd/` with the file and line the verdict came from.
+  `--explain` prints every probe in `client/`, `relay/`, `loombot/` with the file and line the verdict came from.
 - **`deno task coverage`** (`tools/coverage.ts`, the whole suite) reports, per file, the lines the suite never
   executed, the BRANCH ARMS first - an arm lcov's `BRDA` says was taken zero times, or the body of an arm whose
   header ran - with error/refusal paths counted apart from them, and `probe-arm` on an arm whose header line is a

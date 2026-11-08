@@ -9,8 +9,8 @@
  * spellings are one string — and the last form can never fire alone, because a URL that carries the code
  * carries the DIGITS; it is listed so the requirement is readable, not relied on.
  *
- * A MODULE OF ITS OWN (2026-10-09) because THREE test files assert it (`loomd_pair_code_test.ts`,
- * `loomd_pairing_test.ts`, `pairing_enroll_test.ts`): importing one `_test.ts` from another would REGISTER
+ * A MODULE OF ITS OWN (2026-10-09) because THREE test files assert it (`loombot_pair_code_test.ts`,
+ * `loombot_pairing_test.ts`, `pairing_enroll_test.ts`): importing one `_test.ts` from another would REGISTER
  * that file's tests in the importing run — the same tests executed twice, from a file that says nothing
  * about them — and a copy per file is the drift this repo spends its comments preventing.
  *
@@ -26,7 +26,7 @@
  * is read by whatever holds the BYTES — curl, a proxy, a log — not by a renderer, so a code inside a comment
  * is a code in a response. Stripping existed only to excuse the two markup shapes above.
  */
-import { b64urlEncode } from "../loomd/b64.ts";
+import { b64urlEncode } from "../loombot/b64.ts";
 
 /** THE FOUR FORMS, computed from one code: the one place they are built rather than written out. */
 export function codeForms(code: string): string[] {

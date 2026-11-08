@@ -14,7 +14,7 @@
  *      the new one — and the page is SHORTER by exactly the band the crumb used to sit in;
  *   5. the same holds with `prefers-color-scheme: dark`, which is the second screenshot.
  *
- * WHAT IS REAL: Chrome, a real origin, the app's own `index.html`/`app.js`/`code.js`/bundle and loomd's own
+ * WHAT IS REAL: Chrome, a real origin, the app's own `index.html`/`app.js`/`code.js`/bundle and loombot's own
  * `theme.css` (from `shared/theme.ts`). WHAT IS FAKE: the app server — a `Deno.serve` that answers
  * `__event` with one markdown `show` frame that carries a chain. The OLD page is served from the commit
  * this branch was cut from (`git show <base>:...`), so "nothing else moved" is a comparison, not a claim.
@@ -108,7 +108,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     }
     return json(200, { action: "ack", data: {} });
   }
-  // THE PAGE ITSELF: `/a/<session>/app/<name>/` — loomd's own shape, and the only URL that serves html.
+  // THE PAGE ITSELF: `/a/<session>/app/<name>/` — loombot's own shape, and the only URL that serves html.
   if (/\/a\/[^/]+\/app\/[^/]+\/?$/.test(path)) {
     return new Response(page["index.html"], {
       headers: { "content-type": "text/html; charset=utf-8" },
@@ -122,7 +122,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       return new Response(page[name], { headers: { "content-type": type } });
     }
   }
-  // loomd serves its palette here; `shared/theme.ts` is that sheet, so both schemes are the real ones.
+  // loombot serves its palette here; `shared/theme.ts` is that sheet, so both schemes are the real ones.
   if (path === "/theme.css") {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }

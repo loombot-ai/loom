@@ -1,7 +1,7 @@
-// THE HAND-RUN END-TO-END: a REAL relay worker, a REAL loomd, and the phone's own client carrying a real HTTP
+// THE HAND-RUN END-TO-END: a REAL relay worker, a REAL loombot, and the phone's own client carrying a real HTTP
 // exchange over the streams. Three processes, one port each, no account and no deploy.
 //
-//     deno run -A relay/peer/dev_check.ts [--port 8789] [--loomd-port 7911] [--keep]
+//     deno run -A relay/peer/dev_check.ts [--port 8789] [--loombot-port 7911] [--keep]
 //
 // WHERE THE WORKER IS, BECAUSE IT IS NOT IN THIS REPOSITORY ANY MORE (2026-10-17, commit `40e65a4`): the
 // Worker, its `wrangler.toml` and its assets moved to `loom-hq/apps/loom-relay`, so this rig spawns
@@ -15,7 +15,7 @@
 // `t20261019-114111-50c8`).
 //
 // AND A GREEN HERE SPANS TWO CHECKOUTS, which is the boundary to know before trusting one: the PEER half
-// (this file's imports) and `loomd/main.ts` are read from THIS tree, while the Worker half - and, through
+// (this file's imports) and `loombot/main.ts` are read from THIS tree, while the Worker half - and, through
 // the sibling's generated `wire_source.ts`, `loom/relay/{protocol,admission,lease}.ts` - is read from
 // whatever the sibling's own mapping resolves `loom/` to: `~/Workspace/loom`, the MAIN checkout,
 // never this worktree. A change to the wire is not under test here until that mapping is pointed at it
@@ -32,14 +32,14 @@
 // WHAT IT PROVES, and what it does not, because the difference is the whole point of running it:
 //
 //   - PROVEN: the phone's client (the same `PeerClient` + `PeerHttp` the page bundle ships) dials a real
-//     relay over a real socket, the real loomd dials out to the same relay, the device's hello crosses, the
-//     inner session is established with the pinned key, an HTTP exchange is opened as a stream and LOOMD'S OWN
-//     SERVER answers it - through the edge's routing (`loom-hq/apps/loom-relay/routing.ts`), the relay's pin, `loomd/relay.ts`'s door, and
-//     `loopbackDoor`'s handback into loomd's own port. Every link in that sentence is a real process.
+//     relay over a real socket, the real loombot dials out to the same relay, the device's hello crosses, the
+//     inner session is established with the pinned key, an HTTP exchange is opened as a stream and LOOMBOT'S OWN
+//     SERVER answers it - through the edge's routing (`loom-hq/apps/loom-relay/routing.ts`), the relay's pin, `loombot/relay.ts`'s door, and
+//     `loopbackDoor`'s handback into loombot's own port. Every link in that sentence is a real process.
 //   - PROVEN TOO, and it is what the raw dials at the end are for: the relay's EDGE admits a SOCKET path on a
 //     live client lease and refuses the same path on one that has run out. That is the SECOND READING of a
 //     client lease's sentence - "it may open a socket on this device" beside "it may relay from this device"
-//     (Phase 1 of `loom-hq/docs/pairing-account-binding-and-the-client-channel.md`). What it does NOT prove is loomd's
+//     (Phase 1 of `loom-hq/docs/pairing-account-binding-and-the-client-channel.md`). What it does NOT prove is loombot's
 //     end of that socket: the socket does not exist there yet, and Phase 3 owes it an admission of its own.
 //     The same arms, in the fast suite and with every failure mode, are in `tests/relay_worker_test.ts`.
 //   - PROVEN WITH THEM, and it is the ruling being obeyed rather than a reading: a path BELOW the device that
@@ -94,22 +94,22 @@ function flagNumber(name: string, fallback: number): number {
 const PANEL_ORIGIN = "https://relay.loombot.ai";
 
 const RELAY_PORT = flagNumber("port", 8789);
-const LOOMD_PORT = flagNumber("loomd-port", 7911);
+const LOOMBOT_PORT = flagNumber("loombot-port", 7911);
 const KEEP = Deno.args.includes("--keep");
 // The id is the key's: the relay refuses a device whose id is not made from what it presents.
 const KEY_BYTES = new Uint8Array(32).fill(7);
 const ID = await deviceIdOfKey(KEY_BYTES);
 const TMP = (Deno.env.get("TMPDIR") ?? "/tmp") + "/loom-peer-devcheck-" + Date.now().toString(36);
 const HOME = TMP + "/home";
-// LOOMD'S SCOPE IS THE DIRECTORY IT IS STARTED IN - there is no --scope flag (`loomd/serve.ts`) - and the
+// LOOMBOT'S SCOPE IS THE DIRECTORY IT IS STARTED IN - there is no --scope flag (`loombot/serve.ts`) - and the
 // workdir, not the machine, is the unit that holds a relay identity since 2026-10-18 (card
 // t20261018-201256-0912): `<scope>/.loom/relay.json` and `<scope>/.loom/lease.json`. So the rig starts
-// loomd in a scratch workdir of its own under TMP rather than in THIS checkout, where a section would
+// loombot in a scratch workdir of its own under TMP rather than in THIS checkout, where a section would
 // hijack whatever identity that directory already has. See the block that writes them, below.
 const SCOPE = TMP + "/workdir";
 // THE ACCOUNT ORIGIN THE LEASE ON FILE IS LABELLED WITH. `accountOrigin()` is `ACCOUNT_ORIGIN` and
-// defaults to https://loombot.ai; the rig reads the SAME variable and hands loomd the same value, because a
-// lease whose `origin` is not the stack loomd is on is not read at all (`account.ts` `readLeaseFile`).
+// defaults to https://loombot.ai; the rig reads the SAME variable and hands loombot the same value, because a
+// lease whose `origin` is not the stack loombot is on is not read at all (`account.ts` `readLeaseFile`).
 const ACCOUNT_AT = (Deno.env.get("ACCOUNT_ORIGIN") ?? "https://loombot.ai").replace(/\/+$/, "");
 // THE WORKER IS NOT IN THIS REPOSITORY ANY MORE, and this is where that is DECIDED rather than assumed:
 // `relay/worker/` was deleted on 2026-10-17 (commit 40e65a4, "REPO-PLAN") with the Worker that moved to
@@ -125,7 +125,7 @@ const deviceKey = base64url(KEY_BYTES);
 // it makes one key, hands the Worker only the public half, and signs both kinds of statement with it - which is
 // the fact the two local processes are proving one against the other.
 const LEASE_KEY = await newLeaseKey();
-/** The machine's own statement, exactly as `POST /lease` would issue one. loomd will not dial without it. */
+/** The machine's own statement, exactly as `POST /lease` would issue one. loombot will not dial without it. */
 const MACHINE_LEASE = await signLease(LEASE_KEY.jwk, {
   account: "rig",
   deviceId: ID,
@@ -147,8 +147,8 @@ async function phoneLease(ms: number): Promise<string> {
   });
 }
 const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + ID;
-// The host a relayed request carries is the relay's, and loomd declares it from its own `relay.url`
-// (`loomd/serve.ts`): here that is the local rig's address, where the deployed one is loombot.ai.
+// The host a relayed request carries is the relay's, and loombot declares it from its own `relay.url`
+// (`loombot/serve.ts`): here that is the local rig's address, where the deployed one is loombot.ai.
 const NAME = "127.0.0.1:" + RELAY_PORT;
 
 function base64url(bytes: Uint8Array): string {
@@ -181,7 +181,7 @@ async function dial(
       "sec-websocket-protocol": protocols.join(", "),
     };
     // THE PAGE'S OWN ORIGIN, WHICH IS WHAT A BROWSER SENDS AND WHAT THE EDGE NOW REQUIRES OF A CLIENT DIAL
-    // (`PANEL_ORIGIN` above) - OR NONE AT ALL, which is what `loomd` sends and what one arm below needs: a
+    // (`PANEL_ORIGIN` above) - OR NONE AT ALL, which is what `loombot` sends and what one arm below needs: a
     // header that is ABSENT and a header that is empty are the same answer at the edge, so only the absent one
     // is worth dialling.
     if (origin !== null) headers["origin"] = origin;
@@ -282,7 +282,7 @@ async function until(what: () => boolean | Promise<boolean>, ms: number): Promis
  * rig called itself finished. The tree stop ends all of them parents-first, escalates to SIGKILL, and
  * only answers once the port refuses a connection.
  *
- * The rest of this run's children (loomd, and anything else in `started`) are then killed by the same
+ * The rest of this run's children (loombot, and anything else in `started`) are then killed by the same
  * walk as before: descendants within four rounds, plus anything whose argv names this run's temp
  * directory. Never by name — `pkill -f` on a shared machine is how somebody else's process dies.
  */
@@ -344,11 +344,11 @@ try {
 
   // THE IDENTITY IS THE WORKDIR'S, AND THIS IS THE SECOND FACT THAT MOVED UNDER THIS RIG (2026-10-18,
   // card t20261018-201256-0912). It wrote `~/.loom/config.json` with a `relay` section until 2026-10-20,
-  // and NOTHING reads one: the section loomd dials on is `<scope>/.loom/relay.json` and the lease beside
+  // and NOTHING reads one: the section loombot dials on is `<scope>/.loom/relay.json` and the lease beside
   // it is `<scope>/.loom/lease.json`. The cost of not knowing is exactly the shape this whole card is
   // about - the rig started, both children came up, the phone's socket was admitted by the real Worker
   // (`GET /d/<id>/panel 101`) and then waited for a hello that could not come (`waiting for the device's
-  // hello`, `device gone`), because loomd had no section to dial with. One green check, one red one, and
+  // hello`, `device gone`), because loombot had no section to dial with. One green check, one red one, and
   // the red one was the rig's own fixture rather than the relay.
   await Deno.mkdir(SCOPE + "/.loom", { recursive: true });
   await Deno.writeTextFile(
@@ -388,30 +388,30 @@ try {
   check("the relay worker comes up", relayUp, "wrangler dev on " + RELAY_PORT);
   if (!relayUp) throw new Error("wrangler dev never came up: " + relay.output.join("").slice(-800));
 
-  // LOOMD IS STARTED IN THE SCRATCH SCOPE, AND THE CONFIG IS NAMED OUTRIGHT: the scope is its cwd, and a
+  // LOOMBOT IS STARTED IN THE SCRATCH SCOPE, AND THE CONFIG IS NAMED OUTRIGHT: the scope is its cwd, and a
   // cwd outside this checkout has no `deno.json` above it to resolve the import map from.
-  line("loomd : deno run -A loomd/main.ts --port " + LOOMD_PORT + " (scope=" + SCOPE + ")");
-  const loomd = spawn(
-    "loomd",
+  line("loombot : deno run -A loombot/main.ts --port " + LOOMBOT_PORT + " (scope=" + SCOPE + ")");
+  const loombot = spawn(
+    "loombot",
     Deno.execPath(),
     [
       "run",
       "-A",
       "--config",
       REPO + "deno.json",
-      REPO + "loomd/main.ts",
+      REPO + "loombot/main.ts",
       "--port",
-      String(LOOMD_PORT),
+      String(LOOMBOT_PORT),
     ],
     SCOPE,
     { HOME, NO_COLOR: "1", ACCOUNT_ORIGIN: ACCOUNT_AT },
   );
-  const loomdUp = await until(
-    async () => (await fetch("http://127.0.0.1:" + LOOMD_PORT + "/")).status > 0,
+  const loombotUp = await until(
+    async () => (await fetch("http://127.0.0.1:" + LOOMBOT_PORT + "/")).status > 0,
     60_000,
   );
-  check("loomd comes up with a relay section in its config", loomdUp, "port " + LOOMD_PORT);
-  if (!loomdUp) throw new Error("loomd never came up: " + loomd.output.join("").slice(-1200));
+  check("loombot comes up with a relay section in its config", loombotUp, "port " + LOOMBOT_PORT);
+  if (!loombotUp) throw new Error("loombot never came up: " + loombot.output.join("").slice(-1200));
   home.already = true;
 
   // THE PHONE PINS THE DEVICE BY ID, NOT BY KEY, and that is not a detail: the id comes from the client lease
@@ -454,12 +454,12 @@ try {
   const ready = await until(() => client.ready, 30_000);
   const status = client.status();
   check(
-    "the phone handshakes with the real loomd through the real relay",
+    "the phone handshakes with the real loombot through the real relay",
     ready,
     "phase=" + status.phase + " why=" + String(status.why),
   );
   if (ready) {
-    // THE DEVICE'S OWN PAGE, served by loomd's own server, over a stream the relay carried. LOOMD REDIRECTS ITS
+    // THE DEVICE'S OWN PAGE, served by loombot's own server, over a stream the relay carried. LOOMBOT REDIRECTS ITS
     // ROOT (`/` is not a page there), so the one hop is followed here rather than asserted as a 200 - which is
     // what the rig used to do, and it had gone stale in exactly that way.
     let answer = await tunnel.request({
@@ -477,7 +477,7 @@ try {
       body = await new Response(answer.body).text();
     }
     check(
-      "loomd's own server answers over the tunnel",
+      "loombot's own server answers over the tunnel",
       answer.status === 200 && (answer.headers["content-type"] ?? "").includes("text/html"),
       "status=" + answer.status + " type=" + String(answer.headers["content-type"]) + " bytes=" +
         body.length,
@@ -516,10 +516,10 @@ try {
     // `tests/relay_worker_test.ts` pins the decision in the fast suite, and this is the same decision taken
     // by real workerd over a real socket.
     //
-    // WHAT A 101 HERE DOES NOT SAY: `/a/<session>/ws` is the shape loomd answers a session's socket at
-    // (`loomd/routes.ts:1989`), and the socket this design wants does not exist at loomd's end yet (Phase 3
+    // WHAT A 101 HERE DOES NOT SAY: `/a/<session>/ws` is the shape loombot answers a session's socket at
+    // (`loombot/routes.ts:1989`), and the socket this design wants does not exist at loombot's end yet (Phase 3
     // owes it an admission of its own). This dial is the RELAY'S edge answer and says nothing about that
-    // door: it proves the relay let the connection through, not that loomd would answer it.
+    // door: it proves the relay let the connection through, not that loombot would answer it.
     const socketShut = await dial("/d/" + ID + "/a/session1/ws", clientLeaseProtocols(staleLease));
     check(
       "a SOCKET path on a lease that has run out is REFUSED, exactly as the panel path is",
@@ -544,7 +544,7 @@ try {
       clientLeaseProtocols(await phoneLease(60_000)),
     );
     check(
-      "a LOOMD path OUTSIDE the class is REFUSED with a live lease - /stop is not the client's to dial",
+      "a LOOMBOT path OUTSIDE the class is REFUSED with a live lease - /stop is not the client's to dial",
       stopped === 403,
       "status=" + stopped,
     );
@@ -566,7 +566,7 @@ try {
       "status=" + stolen,
     );
     // AND NO ORIGIN AT ALL IS REFUSED TOO, on the other member of the class: a client dial is a BROWSER's dial,
-    // and a page cannot leave the header out. `loomd` is the end that legitimately sends none, and its door is
+    // and a page cannot leave the header out. `loombot` is the end that legitimately sends none, and its door is
     // the one below.
     const anonymous = await dial(
       "/d/" + ID + "/a/session1/ws",
@@ -590,12 +590,14 @@ try {
       machine === 101,
       "status=" + machine,
     );
-    const loomdUp = await fetch("http://127.0.0.1:" + LOOMD_PORT + "/").then((one) => one.status)
+    const loombotUp = await fetch("http://127.0.0.1:" + LOOMBOT_PORT + "/").then((one) =>
+      one.status
+    )
       .catch(() => 0);
     check(
-      "and loomd itself answers on its own port, which is what the machine renewing looks like here",
-      loomdUp > 0,
-      "GET http://127.0.0.1:" + LOOMD_PORT + "/ -> " + loomdUp,
+      "and loombot itself answers on its own port, which is what the machine renewing looks like here",
+      loombotUp > 0,
+      "GET http://127.0.0.1:" + LOOMBOT_PORT + "/ -> " + loombotUp,
     );
   }
 
@@ -611,7 +613,7 @@ try {
 
   if (KEEP) {
     line("");
-    line("KEPT RUNNING: relay " + RELAY_PORT + ", loomd " + LOOMD_PORT + ", HOME " + HOME);
+    line("KEPT RUNNING: relay " + RELAY_PORT + ", loombot " + LOOMBOT_PORT + ", HOME " + HOME);
     line("  the phone's pairing line:");
     line(
       "  the phone's way in is the account page's \"Use on this device\" button: this rig has no account,",

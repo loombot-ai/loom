@@ -2,10 +2,10 @@
  * THE FILE VIEWER APP, MOUNTED — the test `loom/library/file-viewer/` shipped without.
  *
  * The app was committed with its own report saying "the app has never been mounted against a real
- * loomd": `render.ts` had been checked by hand in a repl and nothing else had been exercised at all. So
+ * loombot": `render.ts` had been checked by hand in a repl and nothing else had been exercised at all. So
  * this file is not a unit test of the renderer (that would re-check the one thing that WAS checked) — it
  * is the app standing in its real place: a real `serveRegistry`, a session opened THROUGH the registry so
- * its bridge carries loomd's app layer, the server started the way an agent starts it, and the bytes read
+ * its bridge carries loombot's app layer, the server started the way an agent starts it, and the bytes read
  * back over HTTP from the route a browser would use.
  *
  * **The "browser" here is ONE `fetch`, not Chrome** — the same fiction `tests/app_e2e_test.ts` names in its
@@ -28,7 +28,7 @@
  *   4. a PDF arrives byte-identical, typed application/pdf, in a registration WITHOUT the bundle
  *   5. what IS still a refusal refuses completely, and the page keeps exactly what it had
  *   6. a file it cannot display answers a DOWNLOAD frame, and the route hands over its bytes
- *   7. the page's COLOURS are loomd's, linked from /theme.css, with no palette of its own
+ *   7. the page's COLOURS are loombot's, linked from /theme.css, with no palette of its own
  *   8. the PDF element is an <iframe>, the panel says when it cannot render, and no CodeMirror loads
  *
  * WHAT THIS CAUGHT, once. The server counted a file's lines as `text.split("\n").length`, one MORE than
@@ -36,10 +36,10 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
-import { Registry } from "../loomd/registry.ts";
+import { Registry } from "../loombot/registry.ts";
 import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
-import { serveRegistry } from "../loomd/serve.ts";
-import { PAGE } from "../loomd/web.ts";
+import { serveRegistry } from "../loombot/serve.ts";
+import { PAGE } from "../loombot/web.ts";
 import { SESSION_SRC } from "./page_script.ts";
 import type { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -52,7 +52,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  * **THERE IS NO PAGE CREDENTIAL ANY MORE** (card t20261024-022904-fb60), and this is where the function
  * that read one out of the served page used to be. A token was minted per registration to admit the page's
  * SOCKET; a page has no socket, its requests are same-origin and carry the session cookie like every other
- * request a browser makes, and loomd splices nothing into an app's bytes for one. The injection that is
+ * request a browser makes, and loombot splices nothing into an app's bytes for one. The injection that is
  * left carries `loom/app-changed` and the panel's dismiss, and nothing a test could hand a socket.
  */
 
@@ -61,7 +61,7 @@ const SCOPE = "/app-viewer-test";
 const APP = "viewer";
 /** The SYSTEM library entry: its server is what the agent mounts, and the subject of this file. */
 const LIB = fromFileUrl(new URL("../loom/library/file-viewer/", import.meta.url));
-/** A FILE NAME LONGER THAN A TAB LABEL: loomd's cap is 64 characters (`apps.ts`, `MAX_APP_TITLE`),
+/** A FILE NAME LONGER THAN A TAB LABEL: loombot's cap is 64 characters (`apps.ts`, `MAX_APP_TITLE`),
  * and this is the task card that exposed it -- 2026-10-09 the viewer asked to register this name and the
  * registration was REFUSED, so the file would not open at all. */
 const LONG_NAME = "t20261005-071959-2715-user-management-and-login-three-jobs-and-none-of.md";
@@ -157,7 +157,7 @@ const ONE_PDF: Uint8Array = (() => {
   return out;
 })();
 
-/** 3 MiB, which is over BOTH the app's own budget and loomd's 2 MiB registration cap. */
+/** 3 MiB, which is over BOTH the app's own budget and loombot's 2 MiB registration cap. */
 function hugePdf(): Uint8Array {
   const bytes = new Uint8Array(3 * 1024 * 1024).fill(0x20);
   bytes.set(enc.encode("%PDF-1.7\n"), 0);
@@ -186,7 +186,7 @@ async function fixtures(dir: string, above: string): Promise<void> {
   await Deno.writeTextFile(join(above, "outside.md"), "# not in the workspace\n");
 }
 
-// ── the rig: loomd, a workspace, and a session whose turns are scripted ───────────────────────────────
+// ── the rig: loombot, a workspace, and a session whose turns are scripted ───────────────────────────────
 
 /**
  * A PAGE, with no browser and no socket: `ask` is the `fetch` its own `app.js` makes, and what comes back
@@ -203,7 +203,7 @@ interface Tab {
   player: boolean;
   viewers: number;
   version?: number;
-  /** loomd's count of how many times this app asked to be put in front of the human. */
+  /** loombot's count of how many times this app asked to be put in front of the human. */
   reveal?: number;
 }
 
@@ -272,7 +272,7 @@ interface Rig {
 /**
  * Everything real but the model, stood up once per claim.
  *
- * THE SESSION IS OPENED THROUGH THE REGISTRY, which is the only path that installs loomd's app layer on
+ * THE SESSION IS OPENED THROUGH THE REGISTRY, which is the only path that installs loombot's app layer on
  * its bridge: built by hand with `Session.open` the mount below dies with `NO_APP_LAYER`, because there is
  * nobody to register with (`tests/app_register_test.ts` asserts that refusal). `addDirs` carries the
  * library entry so the agent's repl may reach the server it is asked to start, and `rolloutTtlSec` keeps
@@ -292,7 +292,7 @@ async function withRig(
   const scriptFile = join(above, "script.json");
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
@@ -359,7 +359,7 @@ async function withRig(
     browser: () => {
       // A PAGE IS ONE `fetch` NOW: `POST __event` under the app's own address, carried by the session
       // cookie every request from a browser carries. NO TOKEN, NO `?cred`, NO SOCKET — there is nothing
-      // for a page to hold open and nothing for loomd to splice into its bytes to admit it.
+      // for a page to hold open and nothing for loombot to splice into its bytes to admit it.
       //
       // THE PAGE'S OWN NAME rides on every request (`data.page`, `viewer_mcp.ts` `dirtyPages` keys
       // unsaved-ness by it). One constant here, because this rig is one page.
@@ -496,7 +496,7 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
 
       // ── the security half of this claim, asserted DIRECTLY ──
       // A viewer renders files out of a repo into a page that holds the session cookie, so a `<script>`
-      // in a document is a script in loomd's own origin. `render.ts` escapes raw HTML rather than passing
+      // in a document is a script in loombot's own origin. `render.ts` escapes raw HTML rather than passing
       // it through; both halves are asserted, because the escaped form appearing says nothing about
       // whether the live form appeared as well.
       assertStringIncludes(html, "&lt;script&gt;alert(1)&lt;/script&gt;");
@@ -535,7 +535,7 @@ Deno.test("app viewer: source arrives as its exact TEXT and hash, editable, with
       // off-by-one once, when the server rendered the gutter; CodeMirror draws it now).
       assertEquals(cur.lines, TINY_LINES, "the count the page prints is the file's own line count");
       // HIGHLIGHTING IS THE PAGE'S: code.js and the vendored bundle are this app's own assets, served by
-      // loomd as JavaScript (a module the page imports), not something fetched from anywhere else.
+      // loombot as JavaScript (a module the page imports), not something fetched from anywhere else.
       for (const f of ["code.js", "codemirror.js"]) {
         const res = await r.asset(f);
         assertEquals(res.status, 200, f);
@@ -570,8 +570,8 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       );
       assertEquals(tabs[APP].version, 1);
       // AND IT IS NOT A REVEAL. The boot registration is the tab appearing with an empty page, which nobody
-      // asked to look at — so the count loomd keeps for "the human asked to see this" is still 0 and no open
-      // panel moves (loomd/web.ts drawTabs, loom/worker/types.ts AppRegistration.reveal).
+      // asked to look at — so the count loombot keeps for "the human asked to see this" is still 0 and no open
+      // panel moves (loombot/web.ts drawTabs, loom/worker/types.ts AppRegistration.reveal).
       assertEquals(tabs[APP].reveal, 0, "starting an app is not somebody asking to see a file");
 
       const b = await r.browser();
@@ -605,7 +605,7 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       // would notice first if it broke, because the symptom is a tab that goes blank and comes back.
       tabs = await r.tabs();
       // A TEXT FILE IS NOT IN THE REGISTRATION — it travels in the frame — so a show re-registers the SAME
-      // bytes under a new title (`tiny.ts`), which loomd treats as a RENAME and keeps the version:
+      // bytes under a new title (`tiny.ts`), which loombot treats as a RENAME and keeps the version:
       // the open panel is relabelled, NOT reloaded, which is what lets an edit survive the next show.
       assertEquals(
         tabs[APP].version,
@@ -614,7 +614,7 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       );
       assertEquals((tabs[APP] as Tab & { title?: string }).title, "tiny.ts");
       // ONE REVEAL PER SHOW, through the real chain: the viewer sets the flag on the push, the bridge reads
-      // it off the body, loomd adds it to this app's tally and the /apps projection carries it. Two shows,
+      // it off the body, loombot adds it to this app's tally and the /apps projection carries it. Two shows,
       // two reveals, and the boot registration contributed none — which is what lets a page open itself for
       // a file somebody asked for without opening for every app that merely pushed new bytes.
       assertEquals(tabs[APP].reveal, 2, "show({path}) IS the human asking, and each one says so");
@@ -640,7 +640,7 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       // app somebody was reading. The notice itself is DELETED for every app (2026-10-20).
       //
       // **AND THE DEPARTURE IS NO LONGER A SIGNAL AT ALL** (card t20261024-022904-fb60). It used to be: a
-      // page held a socket, so the last one closing was an event loomd could see, and it closed the player
+      // page held a socket, so the last one closing was an event loombot could see, and it closed the player
       // with a reason the app read (`channel.ts` set `watching` false and dialled straight back in). A page
       // has no socket now, so there is nothing to close, nothing to report and NOTHING TO WAKE — which is
       // the whole of what this half of the test can still assert, and it is asserted rather than assumed.
@@ -665,7 +665,7 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
 
 // ── 4. PDF ────────────────────────────────────────────────────────────────────────────────────────────
 
-Deno.test("app viewer: a PDF is carried byte-identical, and loomd's header now says application/pdf", async () => {
+Deno.test("app viewer: a PDF is carried byte-identical, and loombot's header now says application/pdf", async () => {
   await withRig(
     (c) => [
       js(mount(c.dir)),
@@ -683,7 +683,7 @@ Deno.test("app viewer: a PDF is carried byte-identical, and loomd's header now s
       assertEquals(cur.bytes, ONE_PDF.length);
       assertEquals(cur.lines, 0, "nothing here parses a PDF, so there are no lines to count");
       assertEquals([cur.editable, cur.text], [false, ""], "a PDF has no edit mode");
-      // A PDF IS an asset, so its registration's bytes changed: loomd's version moved.
+      // A PDF IS an asset, so its registration's bytes changed: loombot's version moved.
       assertEquals(cur.version, 2);
       // AND THE BUNDLE IS NOT IN IT: a PDF is registered in the page without CodeMirror, so the 735 KB
       // cannot be loaded for it even by accident — and the PDF gets that room under the 2 MiB cap.
@@ -705,20 +705,20 @@ Deno.test("app viewer: a PDF is carried byte-identical, and loomd's header now s
       assertEquals(new TextDecoder().decode(got.subarray(0, 5)), "%PDF-", "still a PDF at byte 0");
 
       // ── THE AGREEMENT, WHICH USED TO BE A GAP ──
-      // Both sides now say PDF. The app knows it from the file and says so in its descriptor; loomd types
-      // an asset from its EXTENSION (`contentType` in `loomd/apps.ts`) and, since the commit that closed
+      // Both sides now say PDF. The app knows it from the file and says so in its descriptor; loombot types
+      // an asset from its EXTENSION (`contentType` in `loombot/apps.ts`) and, since the commit that closed
       // this, has a `pdf` entry. Before it, the route answered `application/octet-stream` and Chrome
       // DOWNLOADED the file instead of rendering it, so `page/app.js` fetched the bytes and handed its
       // <embed> a `blob:` URL built from the type it already knew.
       //
       // These two assertions are why that workaround could be deleted safely, and they are what stops it
-      // coming back: remove `pdf` from loomd's table and the header assertion fails HERE, naming the
+      // coming back: remove `pdf` from loombot's table and the header assertion fails HERE, naming the
       // cause, rather than showing up as a browser silently downloading a file six months from now.
       assertEquals(cur.mime, "application/pdf", "what the APP knows, in its own descriptor");
       assertEquals(
         res.headers.get("content-type"),
         "application/pdf",
-        "what LOOMD says, from the extension — the two agree, so no blob: URL is needed",
+        "what LOOMBOT says, from the extension — the two agree, so no blob: URL is needed",
       );
       // AND THE WORKAROUND IS GONE, asserted so it cannot creep back: the page points its <embed> at the
       // asset URL like everything else, with no fetch and no object URL to revoke.
@@ -788,12 +788,12 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
 
       // ── and NOTHING HALF-HAPPENED, which is the bug worth catching ──
       // A refusal that still re-registers leaves the human looking at a page that is not the file they
-      // asked for and not the file they had. The version is loomd's count of registrations, so it moving
+      // asked for and not the file they had. The version is loombot's count of registrations, so it moving
       // at all here means one happened.
       assertEquals(
         (await r.tabs())[APP].version,
         before.version,
-        "a refusal registers NOTHING, so loomd's version must not move",
+        "a refusal registers NOTHING, so loombot's version must not move",
       );
       assertEquals(
         snap(await r.current()),
@@ -932,25 +932,25 @@ Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame — a t
 /**
  * An app must not GUESS the theme, and this is the claim that stops it.
  *
- * Xiaohu opened his first file on 2026-09-24 and got a DARK page inside a light loomd. Both surfaces
+ * Xiaohu opened his first file on 2026-09-24 and got a DARK page inside a light loombot. Both surfaces
  * followed the system and they still disagreed, because a framed document does not see the system: Firefox
  * gives a nested document the EMBEDDER'S used colour scheme as its preference (Media Queries 5), and
- * loomd's panel declared itself dark-only in a stray line under its own "dark light". Measured in the
+ * loombot's panel declared itself dark-only in a stray line under its own "dark light". Measured in the
  * Firefox on this laptop, OS in light mode: panel light, frame dark, the app's own dark hex codes exactly.
  * Chromium does not propagate the preference at all, which is why reading the two stylesheets could not
  * reproduce it.
  *
- * So the fix is not a better guess, it is no guess: loomd publishes its variables at /theme.css and the app
+ * So the fix is not a better guess, it is no guess: loombot publishes its variables at /theme.css and the app
  * LINKS them. What is asserted here is the property, not the pixels — that there is exactly one palette in
  * the system, that the route carrying it is reachable the way a page reaches it, and that the names the app
- * spends are the names loomd defines. The last one is the one that earns its keep: rename a variable in
+ * spends are the names loombot defines. The last one is the one that earns its keep: rename a variable in
  * shared/theme.ts and this fails, instead of every app quietly losing its colours.
  *
  * THE STANDALONE TAB is covered by construction rather than by a second test: the href is ABSOLUTE and the
- * route sits above the cookie guard, so the same one line works for a page loomd frames and a page a human
+ * route sits above the cookie guard, so the same one line works for a page loombot frames and a page a human
  * opens from the URL show() returned. Both are asserted below — no cookie, and with one.
  */
-Deno.test("app viewer: the page wears loomd's palette, published once and linked, never guessed", async () => {
+Deno.test("app viewer: the page wears loombot's palette, published once and linked, never guessed", async () => {
   await withRig(
     (c) => [
       js(mount(c.dir)),
@@ -959,12 +959,12 @@ Deno.test("app viewer: the page wears loomd's palette, published once and linked
     async (r) => {
       await r.said("MOUNTED");
 
-      // ── what loomd SERVES as the app's page ──
+      // ── what loombot SERVES as the app's page ──
       const page = await (await r.asset("")).text();
       assertStringIncludes(
         page,
         '<link rel="stylesheet" href="/theme.css"',
-        "the one line that opts an app into loomd's palette",
+        "the one line that opts an app into loombot's palette",
       );
       assert(
         !page.includes("prefers-color-scheme"),
@@ -990,7 +990,7 @@ Deno.test("app viewer: the page wears loomd's palette, published once and linked
       assertEquals(withCookie.status, 200, "and a logged-in browser gets the same route");
       assertEquals(await withCookie.text(), THEME_CSS);
 
-      // ── the NAMES the app spends are the names loomd defines ──
+      // ── the NAMES the app spends are the names loombot defines ──
       const used = [...new Set([...page.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]))].sort();
       assert(
         used.length >= 8,
@@ -999,13 +999,13 @@ Deno.test("app viewer: the page wears loomd's palette, published once and linked
       assertEquals(
         used.filter((v) => !THEME_VARS.includes(v)),
         [],
-        "every variable the app uses is one loomd publishes (shared/theme.ts), so a rename there fails " +
+        "every variable the app uses is one loombot publishes (shared/theme.ts), so a rename there fails " +
           "HERE rather than un-theming every app: " + JSON.stringify(THEME_VARS),
       );
 
       // EVERY PUBLISHED NAME IS PUBLISHED TWICE — once in the dark default and once in the light
       // override. Without this line the mutation that matters most survives: renaming a variable in ONE of
-      // loomd's two blocks leaves THEME_VARS (a union of both) unchanged, while every page that spends it
+      // loombot's two blocks leaves THEME_VARS (a union of both) unchanged, while every page that spends it
       // shows a dark colour in light mode. Measured — that mutant passed until this assertion existed.
       const cut = THEME_CSS.indexOf("@media");
       const names = (css: string) =>
@@ -1017,7 +1017,7 @@ Deno.test("app viewer: the page wears loomd's palette, published once and linked
           "one scheme only",
       );
 
-      // ── and loomd's own three pages are built from the same string, none of them dark-only ──
+      // ── and loombot's own three pages are built from the same string, none of them dark-only ──
       const panel = await (await authedFetch("http://" + r.host + "/a/" + r.id, SCOPE))
         .text();
       const home = await (await authedFetch("http://" + r.host + "/", SCOPE)).text();
@@ -1325,9 +1325,9 @@ const PDF_CUR = {
 };
 
 /**
- * WHY THIS TEST EXISTS: "it seems that, file viewer does not work for pdf files" (2026-09-24, in loomd's
+ * WHY THIS TEST EXISTS: "it seems that, file viewer does not work for pdf files" (2026-09-24, in loombot's
  * PANEL). The bytes were right and the header was right — claim 4 above had already pinned both — and the
- * page still showed nothing, because loomd frames an app with
+ * page still showed nothing, because loombot frames an app with
  *
  *     <iframe id="appframe" title="app" sandbox="allow-scripts allow-forms allow-same-origin">
  *
@@ -1336,7 +1336,7 @@ const PDF_CUR = {
  * an empty box and logged `Failed to load '...' as a plugin, because the frame into which the plugin is
  * loading is sandboxed` — a console line no human reads, which is why the report quoted no error.
  *
- * MEASURED 2026-09-24, Chrome 153 and Firefox 152, this app's real bytes behind loomd's real frame markup
+ * MEASURED 2026-09-24, Chrome 153 and Firefox 152, this app's real bytes behind loombot's real frame markup
  * and the `application/pdf` header claim 4 pins:
  *
  *     element     Chrome in panel        Firefox in panel   either, standalone tab
@@ -1351,7 +1351,7 @@ const PDF_CUR = {
  *      a link: a press on an `href` in a frame navigates the FRAME, so a link to open in a tab is a dead
  *      control there
  *   3. IN A TAB the caveat stays off, because there the PDF renders
- *   4. THE PREMISE, read off loomd's own page: the app frame carries no sandbox (2026-11-06), so the page
+ *   4. THE PREMISE, read off loombot's own page: the app frame carries no sandbox (2026-11-06), so the page
  *      cannot lean on the browser to refuse a plugin — the <iframe> is the page's own choice, and the
  *      caveat is a statement about what a frame renders rather than about what a sandbox blocks. Change
  *      the element and this fails, which is the moment to re-measure rather than leave the page
@@ -1368,7 +1368,7 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
       const page = await (await r.asset("")).text();
       const pageJs = await (await r.asset("app.js")).text();
 
-      // ── 1. the element, in the markup loomd serves ──
+      // ── 1. the element, in the markup loombot serves ──
       assertStringIncludes(
         page,
         '<iframe id="pdf"',
@@ -1388,14 +1388,14 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
       // ── 2. the caveat, IN THE PANEL: the script is run, not grepped ──
       const framed = await runPage(pageJs, {
         framed: true,
-        // The `?v=` is loomd's: `openApp` re-points the frame at the app whenever its version bumps.
+        // The `?v=` is loombot's: `openApp` re-points the frame at the app whenever its version bumps.
         href: "http://127.0.0.1:7791/a/ws1/app/viewer/?v=3",
         cur: PDF_CUR,
       });
       assertEquals(
         framed.el("pdf").attrs.src,
         "doc.pdf?v=3",
-        "the asset itself, whose header loomd types as application/pdf — no blob: URL",
+        "the asset itself, whose header loombot types as application/pdf — no blob: URL",
       );
       assert(framed.el("pdf").classes.has("on"), "and the element is shown");
       assertEquals(
@@ -1428,7 +1428,7 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
       assertEquals(
         framed.el("hinturl").textContent,
         "http://127.0.0.1:7791/a/ws1/app/viewer/",
-        "with this page's URL to open in a tab, and WITHOUT loomd's ?v= on the end of it",
+        "with this page's URL to open in a tab, and WITHOUT loombot's ?v= on the end of it",
       );
 
       // ── 3. the same page in its own TAB: no caveat, because there it renders ──
@@ -1468,7 +1468,7 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
         "and the PDF is navigated away: dropping an <iframe>'s src leaves the old document loaded",
       );
 
-      // ── 4. the premise, from loomd's own page ──
+      // ── 4. the premise, from loombot's own page ──
       // THE FRAME CARRIES NO SANDBOX SINCE 2026-11-06 (client/conversation.js makeFrame; the reason, and the
       // four measurements behind it, are in shared/web_page_html.ts). This claim was written while the
       // frame was sandboxed, and the sandbox WAS why a plugin could not load in it — so the premise moves
@@ -1484,7 +1484,7 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
       // dropped, and a rule that a WORD may not appear in a comment gets deleted rather than obeyed.
       assert(
         !/sandbox=/.test(PAGE.replace(/<!--[\s\S]*?-->/g, "")),
-        "and the document loomd serves carries no sandbox attribute of its own",
+        "and the document loombot serves carries no sandbox attribute of its own",
       );
     },
   );
@@ -1507,7 +1507,7 @@ Deno.test("app viewer: a file whose NAME is longer than a tab label still opens,
       const tab = (await r.tabs())[APP] as Tab & { title?: string };
       assertEquals(tab.version, 1, "the boot registration, renamed by the show of a text file");
       assertEquals(tab.player, true, "the show still reached the page: the file is on it");
-      // THE LABEL IS THE CUT, NOT THE REFUSAL: loomd refuses a title over its cap, so a viewer that
+      // THE LABEL IS THE CUT, NOT THE REFUSAL: loombot refuses a title over its cap, so a viewer that
       // handed over the whole name would not register at all -- and the file would not open.
       assertEquals(
         tab.title,
@@ -1516,7 +1516,7 @@ Deno.test("app viewer: a file whose NAME is longer than a tab label still opens,
       );
       assert(
         (tab.title ?? "").length <= 64,
-        "what was registered must fit the cap loomd enforces",
+        "what was registered must fit the cap loombot enforces",
       );
       assertEquals(
         (await r.current()).display,
@@ -1534,7 +1534,7 @@ Deno.test("app viewer: a file whose NAME is longer than a tab label still opens,
 // ── 9. A LINK IN THE PAGE ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * A CLICK ON A MARKDOWN LINK, from the server's side, over the real loomd (card t20261009-184950-2ba3).
+ * A CLICK ON A MARKDOWN LINK, from the server's side, over the real loombot (card t20261009-184950-2ba3).
  *
  * `render.ts` draws no href at all, so a click arrives as an `open` frame carrying THE HREF AS IT WAS DRAWN
  * and nothing else. Everything a path could get wrong is decided HERE, in one place: the href resolves
@@ -1697,7 +1697,7 @@ Deno.test("viewer page: a table's prose is the body's size, and its container is
  * `position: sticky; z-index: 2` since it was written, which is why the same menu is fine there.
  *
  * THE NUMBER BELONGS TO THE HEADER AND NOT TO THE PANEL, which is what makes this test a POLICY rather than
- * a preference: loomd's page asserts that nothing reaching IT sets z-index (`tests/web_test.ts`), and the
+ * a preference: loombot's page asserts that nothing reaching IT sets z-index (`tests/web_test.ts`), and the
  * panel is shared by three menus. So the assertions below are: exactly one rule here carries a z-index and it
  * is the header's; the panel carries none; and the header is POSITIONED, because a number on a static box is
  * a number about nothing.
@@ -1713,7 +1713,7 @@ Deno.test("viewer page: the header is the stacking context that keeps the menu's
     zindexed.map((r) => r.sel),
     ["header"],
     "the ONE z-index on this page is the header's: a number on the panel would be a second opinion about a " +
-      "menu three pages share, and loomd's own page forbids exactly that",
+      "menu three pages share, and loombot's own page forbids exactly that",
   );
   const header = rules.find((r) => r.sel === "header")!;
   assertStringIncludes(
@@ -1903,10 +1903,10 @@ Deno.test("viewer page: the crumb is one rule in both views, and Back is one mov
  * script, and the browser measurement above is what says the css and the tab really happen.
  */
 Deno.test("viewer page: a link is drawn as a link, and a url is opened by the PANEL", async () => {
-  // 1. THE LINK LOOK, from the page's own sheet: the app has no stylesheet of loomd's but the palette.
+  // 1. THE LINK LOOK, from the page's own sheet: the app has no stylesheet of loombot's but the palette.
   const html = await Deno.readTextFile(LIB + "page/index.html");
   const css = html.slice(html.indexOf("#view.md a {"), html.indexOf("#view.md a[data-href="));
-  assertStringIncludes(css, "color: var(--you)", "a link takes loomd's own link colour");
+  assertStringIncludes(css, "color: var(--you)", "a link takes loombot's own link colour");
   assertStringIncludes(css, "text-decoration: underline", "and the underline prose does not have");
   assertStringIncludes(css, "cursor: pointer", "and stays pressable");
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# THE LAUNCHER A BUNDLE SHIPS WITH - `<root>/bin/loom` and `<root>/bin/loomd`, and the only shell in the
+# THE LAUNCHER A BUNDLE SHIPS WITH - `<root>/bin/loom` and `<root>/bin/loombot`, and the only shell in the
 # shipped path.
 #
 # WHAT IT IS FOR. `deno task install` writes two ~165-byte launchers into ~/.deno/bin, each running
@@ -26,7 +26,7 @@
 # launcher passes and the same one a compiled artifact bakes in at build time, so all three doors have the
 # same posture. (A narrower release is a real proposal, not something one door may decide alone.)
 #
-# WHERE THINGS ARE. `<root>` is the directory above this one: `loom.js`, `loomd.js`, DENO_VERSION, and the
+# WHERE THINGS ARE. `<root>` is the directory above this one: `loom.js`, `loombot.js`, DENO_VERSION, and the
 # files the bundle reads at run time at the paths it expects (`loom/library`, `loom/worker/compactor.md`,
 # `loom/repl/js_repl.js` - tools/package.ts RUNTIME_FILES). One file serves both programs: the program is
 # the name it was invoked as. An installed launcher in ~/.local/bin or ~/.deno/bin is two lines that exec
@@ -35,12 +35,12 @@
 set -eu
 
 # WHICH PROGRAM: the name this was invoked as, taken from $0 BEFORE any symlink is followed (so a link
-# called `loomd` runs loomd, whatever it points at).
+# called `loombot` runs loombot, whatever it points at).
 name=${0##*/}
 case $name in
-  loom|loomd) ;;
+  loom|loombot) ;;
   *)
-    printf 'loom: this launcher was invoked as "%s", and it runs the two programs it ships: loom and loomd.\n  Call it by one of those names (a symlink called "loom" or "loomd" is fine), or run the bundle\n  directly:  deno run --allow-all --no-config <root>/<name>.js\n' "$name" >&2
+    printf 'loom: this launcher was invoked as "%s", and it runs the two programs it ships: loom and loombot.\n  Call it by one of those names (a symlink called "loom" or "loombot" is fine), or run the bundle\n  directly:  deno run --allow-all --no-config <root>/<name>.js\n' "$name" >&2
     exit 2
     ;;
 esac

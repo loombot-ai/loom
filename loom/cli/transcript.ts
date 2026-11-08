@@ -53,7 +53,7 @@ export const WIDTH = 100;
  * The text `project` reads a message as — an image block included, as the literal "(image)", and a
  * document as its format, "(pdf)".
  *
- * EXPORTED because `loomd/web.ts` has to ask the same question this answers: its projection pairs
+ * EXPORTED because `loombot/web.ts` has to ask the same question this answers: its projection pairs
  * `project`'s items back to the messages they came from, and the pairing drifts unless "does this
  * message say anything" is decided by the same function in both. A second copy of the rule was what
  * made an image render against the wrong item (see `projectRich`).
@@ -76,7 +76,7 @@ export function textOf(content: unknown): string {
  * `<100 chars>… (+3 lines)` and is at most `WIDTH` plus that short suffix.
  *
  * ONE place, and that is the point — this is inside `project`, and both renderers are built on it: the TUI
- * draws from it, and `loomd/web.ts` keeps "`project`'s already-collapsed text" for machinery. Capping in
+ * draws from it, and `loombot/web.ts` keeps "`project`'s already-collapsed text" for machinery. Capping in
  * either renderer would have fixed one and left the other.
  */
 function oneLine(s: string): string {
@@ -151,9 +151,9 @@ export function project(messages: ChatMessage[]): Item[] {
  *
  * ONE WALK, so the items and their sources cannot disagree. `sources[k]` is the messages item `k` was built from: the one message of a `you` or `agent` item, and the
  * tool results and harness messages of a `machine` item (a tool CALL is a line with no message of its own).
- * It is what lets a richer renderer (`loomd/web_items.ts`) draw an item's images from its OWN messages
+ * It is what lets a richer renderer (`loombot/web_items.ts`) draw an item's images from its OWN messages
  * without re-deriving which messages those are — a second copy of these rules drifted three times — and
- * what places a harness notice among the items by TIME (each message carries `at`; `loomd/web_items.ts`).
+ * what places a harness notice among the items by TIME (each message carries `at`; `loombot/web_items.ts`).
  *
  * (It used to return `ends` too — per item, how many non-system messages had been read — as the anchor for
  * notices. A compaction rewrites the transcript shorter, so an index anchor from before one pointed past

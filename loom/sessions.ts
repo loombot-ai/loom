@@ -110,7 +110,7 @@ export function runDir(sessionFile: string | undefined, workdir: string): string
  * The creation instant encoded in an auto-assigned id, or undefined for a hand-named file.
  *
  * EXPORTED because it is how a ROW gets a created-at time without a second field anywhere: the id IS the
- * creation stamp (`newId`, and loomd's own stamp-and-bump in `registry.ts`), so the identity a person needs
+ * creation stamp (`newId`, and loombot's own stamp-and-bump in `registry.ts`), so the identity a person needs
  * to tell two similar rows apart is already in the string the session is addressed by.
  */
 export function idTime(name: string): number | undefined {
@@ -133,7 +133,7 @@ function exists(path: string): boolean {
 /**
  * THE COMPACT TIMESTAMP — `20261001T035309` — that ids, archives and run folders are named from.
  *
- * EXPORTED because loomd names session ids with it too (`registry.ts`): one spelling of one idea, and a
+ * EXPORTED because loombot names session ids with it too (`registry.ts`): one spelling of one idea, and a
  * second copy of a date format is exactly the kind of drift nobody notices until two ids of the same
  * session disagree.
  */
@@ -151,7 +151,7 @@ function newId(): string {
  * (a compact timestamp, the conversation FOLDER) while the NAME describes (a short phrase a person reads
  * in a list). Two sessions may share a name, and that is the truth rather than a collision.
  *
- * IT LIVES HERE, BESIDE THE CONVERSATION, because the mechanism is SHARED: loomd renders the name for a
+ * IT LIVES HERE, BESIDE THE CONVERSATION, because the mechanism is SHARED: loombot renders the name for a
  * panel row and loom says which session it resumed, and both read the same rule and the same stored
  * value. Two front ends with two ideas of what a session is called is the drift this file exists to
  * prevent.
@@ -241,7 +241,7 @@ export function deriveName(request: string): string {
  * no second lookup — the folder IS the id, and both front ends can reach it from the path they already have.
  *
  * A conversation named by a PATH (`--resume ./notes.jsonl`) gets `notes.json` next to it. That is the same
- * rule, and it is the reason a name travels with the file rather than with a directory loomd happens to know.
+ * rule, and it is the reason a name travels with the file rather than with a directory loombot happens to know.
  */
 function nameFile(conversationFile: string): string {
   return join(conversationFile, "..", NAME_FILE);
@@ -279,7 +279,7 @@ export function writeName(conversationFile: string, n: SessionName): void {
 }
 
 /**
- * THE NAME FOR A SESSION. One function, so loomd's row and loom's resume notice cannot disagree.
+ * THE NAME FOR A SESSION. One function, so loombot's row and loom's resume notice cannot disagree.
  *
  * The rules, in the order they settle the answer:
  *
@@ -293,9 +293,9 @@ export function writeName(conversationFile: string, n: SessionName): void {
  *
  * It MATERIALIZES the derived name — writes it, with `from: "derived"` — the first time it is read, because
  * the stored field has to record where the name came from from day one. Only when the value or the source
- * would CHANGE, so a poll in loomd rewrites nothing, and never over a `user` name.
+ * would CHANGE, so a poll in loombot rewrites nothing, and never over a `user` name.
  *
- * `msgs` is the caller's already-loaded transcript when it has one (loomd's `list()` walks every session
+ * `msgs` is the caller's already-loaded transcript when it has one (loombot's `list()` walks every session
  * four times a second and must not read each file twice); without it the conversation is read here, and a
  * file that cannot be read leaves the stored name alone.
  */
@@ -463,7 +463,7 @@ export function listSessions(workdir: string): SessionInfo[] {
       msgs = loadSession(path);
     } catch (e) {
       // Corrupt (a torn last line from a kill mid-append, say): listed with turns 0, as the doc above
-      // promises. A throw here took the whole list down — the interactive default, /resume, and loomd's
+      // promises. A throw here took the whole list down — the interactive default, /resume, and loombot's
       // session rows — over one file.
       if (e instanceof UnconvertedConversationError) unconverted = true;
     }
@@ -477,7 +477,7 @@ export function listSessions(workdir: string): SessionInfo[] {
       turns: requestCount(msgs),
       last: unconverted
         ? UNCONVERTED_LABEL
-        // The last request you made — ONE rule, shared with loomd's live rows (`lastRequest`).
+        // The last request you made — ONE rule, shared with loombot's live rows (`lastRequest`).
         : lastRequest(msgs),
       // THE NAME, from the same messages this just read: `sessionName` gets them rather than reading the
       // file a second time, and it writes the derived name out the first time it is asked (see there).
@@ -728,7 +728,7 @@ export function trim(msgs: ChatMessage[]): ChatMessage[] {
  * folder, and the archive's path comes back. `undefined` when there was nothing on disk to move.
  *
  * ONE CALLER SINCE 2026-10-01: deleting a session takes it off the panel for good (`kind: "deleted"`, from
- * loomd). It used to have a second — `/clear`, which emptied a conversation you were still in — and that
+ * loombot). It used to have a second — `/clear`, which emptied a conversation you were still in — and that
  * verb is gone from both front ends, because a session is CREATED rather than emptied. The `kind` argument
  * stays: the archive's name is what a person reads on disk to see why a conversation ended.
  *

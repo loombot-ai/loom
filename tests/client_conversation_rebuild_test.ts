@@ -31,7 +31,7 @@
 // platform fires it on every path that brings a link up is `tests/client_resume_redial_test.ts`'s subject,
 // against `client/platform.relay.js` with a real relay under it.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
+import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loombot_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
 
 /** The stub's one switch, made on first use (`tests/fixtures/platform_link_stub.js`). */

@@ -1,7 +1,7 @@
 /**
  * PRUNING A CONVERSATION'S RUN FOLDERS, AT STOP (Xiaohu, 2026-09-25; tracking:on-disk-layout).
  *
- * WHEN: when a session over a conversation STOPS - a loom session closing, and loomd closing each
+ * WHEN: when a session over a conversation STOPS - a loom session closing, and loombot closing each
  * session at shutdown (both go through Session.close) - and, for the SCRATCH ONLY, when one STARTS
  * (`sweepRunScratch`, from `Session.open`). The RUN-FOLDER prune stays stop-only: it judges a
  * conversation that a fresh start may not have yet. Best-effort: each half has its own budget
@@ -17,7 +17,7 @@
  *      of the one message marked about.kind "compaction". A conversation that never compacted (or whose
  *      marker names nothing in this folder) keeps EVERY run by this rule.
  *   4. "live"    its run.json (written at run START) names a pid that is alive and is not younger than
- *      the run - two processes can hold one conversation at once (loomd and a TUI, measured), so another
+ *      the run - two processes can hold one conversation at once (loombot and a TUI, measured), so another
  *      live process's current run can look old. A run with no run.json predates it: rules 1-3 only.
  * Only the root's compactions count: a sub-agent's archives live inside its run and go with it.
  *
@@ -57,7 +57,7 @@ import type { FrontEnd } from "./worker/system_prompt.ts";
 export const KEEP_NEWEST = 10;
 export const KEEP_DAYS = 14;
 /**
- * How long a stop may spend pruning. The worst case measured: a temp copy of loomd's real conversation
+ * How long a stop may spend pruning. The worst case measured: a temp copy of loombot's real conversation
  * (31 runs, 54 MB) dated 30 days ahead, so 21 runs go in one stop - 136 ms in five of five runs, not cut
  * short. A stop with nothing to prune: 3-4 ms.
  */
@@ -216,7 +216,7 @@ const CONVO = "conversation.jsonl";
  * THE SESSION FOLDER a path belongs to, or undefined when the path is not in the folder layout.
  *
  * `<dir>/.loom/sessions/<session>/<file>.jsonl`, where the file need not be `conversation.jsonl`: a
- * session whose conversation was ARCHIVED — deleted through loomd, or cleared — has a
+ * session whose conversation was ARCHIVED — deleted through loombot, or cleared — has a
  * `deleted-<stamp>.jsonl` where the conversation was, and its run folders are still that session's to
  * sweep. This read `conversation.jsonl` and nothing else, which made an archived session's runs
  * unreachable by any caller and left them on disk for good.
@@ -489,7 +489,7 @@ export async function pruneRuns(
     }
     if (keep.length === 0) {
       const rec = readRunStart(run);
-      // AN ARCHIVED SESSION AND THIS PROCESS. The run.json of a session deleted through loomd names
+      // AN ARCHIVED SESSION AND THIS PROCESS. The run.json of a session deleted through loombot names
       // THIS process's pid — that is what a harness is — so rule 4 would keep every run of the very
       // session this call exists to sweep, for good. The rule is about a process that might still be
       // WRITING the run; the one that called this stopped the session first, so it is not that. Any

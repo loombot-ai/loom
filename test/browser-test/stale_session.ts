@@ -9,7 +9,7 @@
  *   GET /a/20261015T170910/ws     401    <- onClose
  *
  * THE SESSION WAS THREE WEEKS OLD and the machine no longer had it; the 401s were the GUARD, refusing a
- * cookie that had run out (fifteen minutes of idleness, and every loomd restart, because that table is
+ * cookie that had run out (fifteen minutes of idleness, and every loombot restart, because that table is
  * memory). This rig reproduces BOTH in one press and measures what the page does about them:
  *
  *   1. a page on a LIVE session with its socket up, so the sidebar was drawn by a machine that answered;
@@ -80,8 +80,8 @@ await Deno.writeTextFile(
   JSON.stringify({ default: real.default ?? "rig", providers }, null, 2),
 );
 
-// ── 1. THE MACHINE, on a real pty: a loomd whose stdout is a pipe mints NO pairing code at all, which reads
-// exactly like a broken door (`loomd/pair_code.ts` `PAIR_CODE_NEEDS_TTY`).
+// ── 1. THE MACHINE, on a real pty: a loombot whose stdout is a pipe mints NO pairing code at all, which reads
+// exactly like a broken door (`loombot/pair_code.ts` `PAIR_CODE_NEEDS_TTY`).
 let transcript = "";
 const dec = new TextDecoder();
 function pump(stream: ReadableStream<Uint8Array>): void {
@@ -100,11 +100,11 @@ async function waitFor(re: RegExp, what: string, timeoutMs: number): Promise<str
     "the pty never printed " + what + ". Its last words: " + JSON.stringify(transcript.slice(-600)),
   );
 }
-let loomd: Deno.ChildProcess | undefined;
-let loomdIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
+let loombot: Deno.ChildProcess | undefined;
+let loombotIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
 /** START IT ON THIS WORKDIR AND THIS HOME, which is what makes a restart the SAME machine. */
-const startLoomd = (): void => {
-  loomd = new Deno.Command("script", {
+const startLoombot = (): void => {
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -113,7 +113,7 @@ const startLoomd = (): void => {
       "-A",
       "--config",
       REPO + "deno.json",
-      REPO + "loomd/main.ts",
+      REPO + "loombot/main.ts",
       "--port",
       String(port),
       "--public-host",
@@ -125,16 +125,16 @@ const startLoomd = (): void => {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  loomdIn = loomd.stdin.getWriter();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  loombotIn = loombot.stdin.getWriter();
+  pump(loombot.stdout);
+  pump(loombot.stderr);
 };
 /** THE ^C A PERSON GIVES IT -- the same signal, so its workers and its trace flush go the same way. */
-const stopLoomd = async (): Promise<void> => {
-  const held = loomd;
+const stopLoombot = async (): Promise<void> => {
+  const held = loombot;
   if (!held) return;
   try {
-    await loomdIn?.write(new TextEncoder().encode("\u0003"));
+    await loombotIn?.write(new TextEncoder().encode("\u0003"));
   } catch { /* its stdin is already gone */ }
   const gone = await Promise.race([
     held.status.then(() => true),
@@ -146,27 +146,27 @@ const stopLoomd = async (): Promise<void> => {
     } catch { /* already gone */ }
   }
   await held.status.catch(() => {});
-  loomd = undefined;
-  loomdIn = undefined;
+  loombot = undefined;
+  loombotIn = undefined;
 };
 /** Up and answering: a GET of `/` is a 401 until somebody pairs, and that is the door being served. */
-const loomdUp = async (): Promise<void> => {
+const loombotUp = async (): Promise<void> => {
   for (let i = 0;; i++) {
     try {
       const r = await fetch(ORIGIN + "/", { redirect: "manual" });
       await r.body?.cancel();
       if (r.status === 401 || r.status === 303) return;
     } catch { /* not up yet */ }
-    if (i > 160) throw new Error("loomd never answered on " + ORIGIN);
+    if (i > 160) throw new Error("loombot never answered on " + ORIGIN);
     await sleep(250);
   }
 };
-startLoomd();
+startLoombot();
 const width = Number(flag("--width") ?? 1280);
 let chrome: Awaited<ReturnType<typeof launchChrome>> | undefined;
 try {
   // THE MACHINE ANSWERS BEFORE ANY BROWSER ARRIVES.
-  await loomdUp();
+  await loombotUp();
 
   chrome = await launchChrome({ width, height: 900 });
   await chrome.cdp.send("Log.enable");
@@ -213,15 +213,15 @@ try {
   });
   say("paired: the code came off a real pty and the browser landed on the panel");
 
-  /** The browser's own session on this loomd, as a `cookie` header this rig can send. */
-  const loomdCookie = async (): Promise<string> => {
+  /** The browser's own session on this loombot, as a `cookie` header this rig can send. */
+  const loombotCookie = async (): Promise<string> => {
     const r = await $.cdp.send("Network.getCookies", { urls: [ORIGIN + "/"] });
     const held = ((r.result ?? {}) as { cookies?: { name: string; value: string }[] }).cookies ??
       [];
     const one = held.find((c) => c.name.startsWith("loom_session"));
     if (!one) {
       throw new Error(
-        "the browser holds no loomd session after pairing: " +
+        "the browser holds no loombot session after pairing: " +
           JSON.stringify(held.map((c) => c.name)),
       );
     }
@@ -235,11 +235,11 @@ try {
       body: JSON.stringify({ text, hold: true }),
     });
     const j = await r.json() as { ok?: boolean; id?: string; reason?: string };
-    if (!j.ok || !j.id) throw new Error("loomd refused a session: " + JSON.stringify(j));
+    if (!j.ok || !j.id) throw new Error("loombot refused a session: " + JSON.stringify(j));
     return j.id;
   };
 
-  const cookie = await loomdCookie();
+  const cookie = await loombotCookie();
   const A = await newSession(cookie, "the one he left open");
   const B = await newSession(cookie, "the one he is on");
   say("two sessions: A=" + A + " (the stale one), B=" + B + " (the page he is on)");
@@ -289,9 +289,9 @@ try {
       await probe("/a/20261015T170910/apps"),
   );
   say("GET /a/" + B + "/ws    (plain GET, live)            -> " + await probe("/a/" + B + "/ws"));
-  await stopLoomd();
-  startLoomd();
-  await loomdUp();
+  await stopLoombot();
+  startLoombot();
+  await loombotUp();
   say("restarted the machine (its cookie table is memory, so the tab's cookie is dead too)");
   const stillIndexed = await fetch(ORIGIN + "/a/" + A + "/apps", { headers: { cookie } });
   say("GET /a/" + A + "/apps with the OLD cookie -> " + stillIndexed.status);
@@ -371,7 +371,7 @@ try {
 } finally {
   await chrome?.stop();
   await chrome?.removeProfile();
-  await stopLoomd();
+  await stopLoombot();
   if (has("--keep")) console.log("rig kept at " + rig);
   else await Deno.remove(rig, { recursive: true }).catch(() => {});
 }

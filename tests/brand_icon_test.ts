@@ -155,28 +155,28 @@ Deno.test("the encoding is the cheaper of the two, and this is what keeps it tha
   assertEquals(link.length, 532, "the number the report gives: a <link> of 532 bytes");
 });
 
-Deno.test("the home-screen icon is the landing page's file, loomd declares no apple-touch-icon, and there is no PNG pipeline", async () => {
+Deno.test("the home-screen icon is the landing page's file, loombot declares no apple-touch-icon, and there is no PNG pipeline", async () => {
   // NO apple-touch-icon IS DECLARED, and this is the measurement behind that: Safari prefers a DECLARED
   // apple-touch-icon for the TAB as well as the home screen, so declaring one made
-  // every loomd page wear that raster instead of the SVG the icon file answers the scheme with. iOS reads
+  // every loombot page wear that raster instead of the SVG the icon file answers the scheme with. iOS reads
   // /apple-touch-icon.png at the root BY CONVENTION, so iOS is unaffected. Xiaohu's two-tab screenshot
   // (2026-10-16) shows BOTH tabs as the tile - which is what a declaration buys.
   assert(
     !ICON_LINKS.includes('rel="apple-touch-icon"'),
-    "loomd must not declare an apple-touch-icon: Safari then draws that raster in the tab too",
+    "loombot must not declare an apple-touch-icon: Safari then draws that raster in the tab too",
   );
   // The URL constant stays: the landing page still deploys that file, and iOS still reads it by convention.
-  // What must NOT happen is loomd DECLARING it - asserted just above.
+  // What must NOT happen is loombot DECLARING it - asserted just above.
   assertEquals(
     APPLE_TOUCH_URL,
     "https://loombot.ai/apple-touch-icon.png",
     "the URL the landing-icon line deploys at",
   );
-  // No raster anywhere in what loomd ships: the source's own copy is asserted to have no base64 image in it, and
+  // No raster anywhere in what loombot ships: the source's own copy is asserted to have no base64 image in it, and
   // the artifact a PNG pipeline would need is asserted to be gone rather than merely unreferenced.
   assert(!/iVBORw0KGgo|\/9j\//.test(LOOMBOT_SVG), "an SVG, not a raster");
   assert(!ICON_LINKS.includes("data:image/png"), "no PNG travels in a head");
-  for (const gone of ["loomd/icon_pngs.json", "tools/icon_build.ts"]) {
+  for (const gone of ["loombot/icon_pngs.json", "tools/icon_build.ts"]) {
     let there = true;
     try {
       await read(gone);
@@ -189,13 +189,13 @@ Deno.test("the home-screen icon is the landing page's file, loomd declares no ap
 
 Deno.test("the three heads carry the same icon line, and they carry it from one place", async () => {
   // TWO HEADS, AND THAT IS THE WHOLE TREE NOW: the page at `/`, `/a/<id>` and the three settings addresses is
-  // one file, and the door's pairing page is the other. It was three until 2026-10-23 - `loomd/settings_page.ts`
+  // one file, and the door's pairing page is the other. It was three until 2026-10-23 - `loombot/settings_page.ts`
   // built a head of its own for a settings PAGE that the sheet replaced (card t20261022-t20261023-024629-d583),
   // and four before that. A page that forgot the icon would still WORK - the browser asks for /favicon.ico by
-  // itself and loomd answers its 204 - so the miss would be invisible, which is what this test is for.
+  // itself and loombot answers its 204 - so the miss would be invisible, which is what this test is for.
   const heads: Record<string, string> = {
     "shared/web_page_html.ts": "the page at /, /a/<id> and the three settings addresses",
-    "loomd/auth.ts": "the door's pairing page",
+    "loombot/auth.ts": "the door's pairing page",
   };
   for (const [path, what] of Object.entries(heads)) {
     const src = await read(path);
@@ -204,7 +204,7 @@ Deno.test("the three heads carry the same icon line, and they carry it from one 
     // `interactive-widget`). They now BUILD it through `document_shell.ts`, so what is asserted here changed
     // with them: the page must NOT name the icon itself and must NOT carry a charset of its own - both of
     // those would mean it had grown a head back. `tests/document_shell_test.ts` is the other half of this:
-    // it searches the whole of loomd/ for a stray <meta charset. Two tests, one rule.
+    // it searches the whole of loombot/ for a stray <meta charset. Two tests, one rule.
     assert(
       src.includes("documentShell(") || src.includes("head("),
       what + " no longer builds its head through document_shell.ts",
@@ -262,7 +262,7 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
   }
   // The door's pairing page has no top row at all: it is one code and one button, and the mark there would
   // be the only thing on it.
-  const door = await read("loomd/auth.ts");
+  const door = await read("loombot/auth.ts");
   assertEquals(door.includes("${menuMark()}"), false, "the pairing page keeps its own shape");
 });
 

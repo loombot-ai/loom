@@ -65,7 +65,7 @@ import { chipRecord, delBlob, getBlob, loadable, looksOf, putBlob, takenChips } 
 // session, so the only thing that distinguishes this tab is its address.
 // HERE (the id this page is about, and "new" on the page with no session yet) is in PANEL_JS, because the
 // draft slot is keyed on it and BOTH pages key a draft: one derivation, so the two pages cannot disagree.
-// ONE TAB PER APP, AND THE STRIP IS PUSHED, NOT POLLED (2026-10-19, card t20261019-213042-a6d0): loomd
+// ONE TAB PER APP, AND THE STRIP IS PUSHED, NOT POLLED (2026-10-19, card t20261019-213042-a6d0): loombot
 // sends `{"event":"apps"}` on the socket this page already holds and `refreshTabs` is what reads it, so a
 // tab appears as the app registers rather than a tick later. A PUSH IS ONLY USABLE THROUGH A SOCKET THE
 // PAGE ALREADY HOLDS: through any other one it fails silently, which is why the strip waits for this
@@ -81,22 +81,22 @@ function tabEl(app) {
   var id = app.id || app.name;
   appLabels[id] = app;
   // GONE means: this app's CHANNEL IS DOWN. One state, one colour, and no words beside it -- the words
-  // that were here, "player gone" and "no player", named loomd's own bookkeeping, and "player" is loom's
+  // that were here, "player gone" and "no player", named loombot's own bookkeeping, and "player" is loom's
   // name for the process playing the app: on a tab it means nothing to the person reading it (Xiaohu,
   // 2026-10-20: he does not see what they mean, and a broken connection showing orange is enough).
   a.className = "tab" + (app.player ? "" : " gone");
   tabEls[id] = a;
   a.href = contentBase() + "/app/" + encodeURIComponent(id);
   var dot = document.createElement("span");
-  // TWO STATES, AND BOTH ARE THE CHANNEL'S: up while the app's own server has a socket to loomd, down when
+  // TWO STATES, AND BOTH ARE THE CHANNEL'S: up while the app's own server has a socket to loombot, down when
   // it has not. There is no third about the AUDIENCE, and since 2026-10-24 (card t20261024-022904-fb60)
   // there is no audience to ask about: a page is a request that arrives and is answered, so `viewers` is
-  // gone from loomd's payload rather than left at a number that could only ever be 0.
+  // gone from loombot's payload rather than left at a number that could only ever be 0.
   dot.className = "dot " + (app.player ? "up" : "down");
   var name = document.createElement("span");
   // WHOSE app, but only when it is not obvious: two tabs both reading "tally" with nothing to tell them
   // apart is worse than a slightly longer label.
-  // THE TITLE WHEN THERE IS ONE, the name when not: a title is the app's own label for itself (loomd
+  // THE TITLE WHEN THERE IS ONE, the name when not: a title is the app's own label for itself (loombot
   // registration, display only). textContent, as everything a registration carries: it is never markup.
   name.textContent = labelOf(app) + (app.agent && id !== app.name ? " (" + app.agent + ")" : "");
   // AND THE COUNT LEFT THE TOOLTIP TOO (2026-10-20). It was in the label until Xiaohu asked for a colour
@@ -173,8 +173,8 @@ function drawTabs(apps) {
   // Left to a reload it would be the human who noticed, and only if they thought to press it.
   //
   // THE BYTES DECIDE, NOT THE VERSION'S DIRECTION (card t20261025-201529-5968). The strip carries each
-  // app's ETag -- loomd's identity of the manifest's bytes -- and a frame whose app's tag has CHANGED is
-  // re-pointed, whichever way the version moved: loomd keeps no memory across a restart (ruling 2), so the
+  // app's ETag -- loombot's identity of the manifest's bytes -- and a frame whose app's tag has CHANGED is
+  // re-pointed, whichever way the version moved: loombot keeps no memory across a restart (ruling 2), so the
   // next life counts from 1 again and an upward move can miss a real change just as a downward one can
   // carry it. Equal bytes give an equal tag across a restart, so unchanged bytes reload nothing. And ONE
   // reload, decided here: a genuine re-registration moves the version AND the tag, and this branch fires
@@ -198,7 +198,7 @@ function drawTabs(apps) {
       }
       return;
     }
-    // AN ANSWER WITH NO ETAG is an older loomd, or an edge still serving the bundle it was released with:
+    // AN ANSWER WITH NO ETAG is an older loombot, or an edge still serving the bundle it was released with:
     // the version's direction, exactly as before this card, blind spot and all.
     if (l.version > rec.version) {
       rec.version = l.version;
@@ -224,11 +224,11 @@ function drawTabs(apps) {
     if (!frameIsHome(rec)) repairFrame(rec);
   });
   // THE REVEAL: an app that pushed with the reveal flag set is MOUNTED here, whether or not this browser
-  // ever clicked its tab. "The human asked to see this" is something only the APP knows -- loomd cannot
+  // ever clicked its tab. "The human asked to see this" is something only the APP knows -- loombot cannot
   // tell it from an agent pushing state on its own -- so the app says so on the push
   // (loom/worker/types.ts, AppRegistration.reveal) and this is the only place that acts on it.
   //
-  // A HIGH-WATER MARK PER APP, because the flag rides on a registration loomd never clears: what makes a
+  // A HIGH-WATER MARK PER APP, because the flag rides on a registration loombot never clears: what makes a
   // reveal an EVENT is the count moving while this page was watching. The FIRST strip of a visit only
   // takes a baseline, deliberately: a page loaded long after somebody asked for a file must not open it,
   // and neither may the app a session was last seen with. A VISIT STARTS FOLDED (card
@@ -238,7 +238,7 @@ function drawTabs(apps) {
   // LAST IN THIS FUNCTION, after fold-when-gone and reload-on-new-bytes: a reveal is the decision about
   // what is on screen, so it has the final say over both.
   var reveal = null;
-  // A RESTART IS A START. loomd drops a registration with its server and counts the next life from zero, so
+  // A RESTART IS A START. loombot drops a registration with its server and counts the next life from zero, so
   // a mark kept from the first life (2, say) would swallow the restart's 1 and every reveal after it up to
   // the old count. Two ways a new life shows itself here, and both reset the mark: the app LEFT the strip
   // (forgotten below, so it comes back as never-seen), or the count went DOWN between two redraws -- a
@@ -403,7 +403,7 @@ var visitApp = Object.create(null);
 // `visitApp`: a load sets nothing, because a visit begins on the conversation.
 var pendingApp = null;
 // THE REVEAL HIGH-WATER MARK: served id -> the reveal count this page has already acted on. Per PAGE and
-// not per app, because "has this browser seen that reveal" is a fact about this browser; loomd only counts.
+// not per app, because "has this browser seen that reveal" is a fact about this browser; loombot only counts.
 var revealSeen = {};
 // Whether a strip has been drawn at all. The first one is a baseline and never reveals -- see drawTabs.
 var drewStrip = false;
@@ -475,7 +475,7 @@ function foldApp() {
 function appUrl(id) {
   // Trailing slash on purpose -- /app/<id> is a 301 to /app/<id>/, and a redirect inside a frame is a
   // wasted round trip on every open.
-  // THE PAGE'S OWN MOUNT, so a prefixed page keeps its device: `base` is `/a/<id>` where loomd serves
+  // THE PAGE'S OWN MOUNT, so a prefixed page keeps its device: `base` is `/a/<id>` where loombot serves
   // this page and `/d/<device>/a/<id>` where the edge does, and the app frame is a frame of THIS page.
   return contentBase() + "/app/" + encodeURIComponent(id) + "/";
 }
@@ -517,7 +517,7 @@ function frameOf(key) {
 //                        comes back instantly, and how the board keeps the row it was reading
 //   its own data fetch   ONE fetch to `__event` under the app's own address is the whole wire an app talks
 //                        over. 200 today; an opaque origin makes it a CORS request with `Origin: null`, and
-//                        loomd serves no Access-Control-Allow-Origin, so it is a TypeError
+//                        loombot serves no Access-Control-Allow-Origin, so it is a TypeError
 //   this panel's reads    frameIsHome below reads `contentWindow.location.pathname`, which is a
 //                        SecurityError across an opaque frame -- and the tab that is the way home is built
 //                        on that read
@@ -605,7 +605,7 @@ function evictFrame(key) {
 
 // THE MEMORY CAP. A seventh open evicts the least-recently-shown display -- never the one on screen,
 // which was just touched and is therefore last in the map. (Ordered by ATTENTION, not open-time: the one
-// LRU loomd ever ran taught that lesson -- loomd/registry.ts -- and this cap pays it forward.)
+// LRU loombot ever ran taught that lesson -- loombot/registry.ts -- and this cap pays it forward.)
 function lruTrim() {
   while (framePool.size > APP_FRAME_CAP) {
     var oldest = framePool.keys().next().value;
@@ -624,7 +624,7 @@ function lruTrim() {
 // state machine: nothing is pushed, nothing is remembered between clicks, and there is no marker to keep in
 // step with a document this page does not own.
 //
-// An app is served by loomd and is therefore SAME-ORIGIN, which is what makes this readable at all. The
+// An app is served by loombot and is therefore SAME-ORIGIN, which is what makes this readable at all. The
 // other case is not an error to swallow: reading a location on ANOTHER origin THROWS, and a document from
 // another origin is exactly a frame that is not the app we put here.
 function frameIsHome(rec) {
@@ -647,12 +647,12 @@ function frameIsHome(rec) {
     var here = String(w.location.pathname).replace(/\/+$/, "");
     var tail = "/app/" + encodeURIComponent(rec.name);
     if (!(here === rec.home.replace(/\/+$/, "") || here.slice(-tail.length) === tail)) return false;
-    // **AND IT HAS TO BE THE APP'S PAGE, NOT A BODY loomd SENT IN ITS PLACE** (card t20261027-145404-6a9e).
+    // **AND IT HAS TO BE THE APP'S PAGE, NOT A BODY loombot SENT IN ITS PLACE** (card t20261027-145404-6a9e).
     // With the app gone, a request for its address is answered "no such app" AT THAT ADDRESS — same
     // pathname, a text body, no page — so the check above cannot tell the two apart, and THIS is the frame
     // Xiaohu saw: nothing at all, not even the navigation bar, because the viewer's header and menu are
     // markup inside a document that never arrived. Every app page has the page contract spliced into it
-    // (`loomd/routes.ts` appPageSnippet), and its first line defines `window.loomApp`; an error body
+    // (`loombot/routes.ts` appPageSnippet), and its first line defines `window.loomApp`; an error body
     // defines nothing. So the absence of that one mark is the honest answer to "is there a document here",
     // and it is the same question the walked-off case asks.
     if (!w.loomApp) return false;
@@ -661,8 +661,8 @@ function frameIsHome(rec) {
     // holding an older document for the same address makes the two books disagree, and nothing else could
     // see it: equal bytes give an equal tag, so the strip's reload rule fires and finds nothing to do,
     // while the document in the frame is a page from before the handlers a person is pressing. The page
-    // reports the tag it was built from (`loomApp.built`, spliced by loomd), so the question is asked of
-    // the DOCUMENT. Absent on either side is an older loomd, or a page served before this existed, and then
+    // reports the tag it was built from (`loomApp.built`, spliced by loombot), so the question is asked of
+    // the DOCUMENT. Absent on either side is an older loombot, or a page served before this existed, and then
     // the marker above is the whole answer -- the panel does not invent a mismatch it cannot prove.
     // **THE TAG IS NOT THIS FUNCTION'S TO JUDGE** (card t20261028-?, Xiaohu 2026-10-27: hiding the panel
     // and opening it again FLASHED, while switching between apps did not). Market: the strip owns "the app's
@@ -756,7 +756,7 @@ function openApp(id) {
   // that already means "show me this app", and a frame that is not the app is the one thing a person
   // looking at the panel would click it about. The BROWSER can undo such a navigation -- a frame navigation
   // is one joint-history entry, so top-level history.back() brings the app back (measured, 6176) -- but the
-  // panel offers no Back and, until this, no reload either: a way out was a second browser tab -- loomd's own
+  // panel offers no Back and, until this, no reload either: a way out was a second browser tab -- loombot's own
   // ↗ item until it was deleted (2026-10-24), and still a cmd-click on a tab row -- and this same click is
   // now the whole of it.
   if (same && rec && home && appShowing()) return;
@@ -950,12 +950,12 @@ addEventListener("pointerdown", (e) => {
 // listener INSIDE the frame until 2026-10-02, through the frame's own contentDocument -- which works only while the
 // frame is SAME-ORIGIN, and same-origin is exactly what an app stops being the day it is PUBLISHED: served
 // by its own origin, contentDocument is null, and this page has no business listening in there anyway. The
-// page loomd serves has one line spliced into it (loomd/routes.ts, appPageSnippet) which posts
+// page loombot serves has one line spliced into it (loombot/routes.ts, appPageSnippet) which posts
 // {type:"loom/panel-dismiss"} to its parent on a pointer down, so the same press arrives here as a MESSAGE.
 //
 // VALIDATED ON RECEIPT, ON BOTH HALVES, and neither is decoration: any window can post to this one, so the
 // SOURCE must be this frame's own window and the ORIGIN must be the one the app is served from. Today that
-// is this page's origin -- loomd serves the bytes -- and the day a published app is served from its own, it
+// is this page's origin -- loombot serves the bytes -- and the day a published app is served from its own, it
 // is the registration's origin instead: one comparison, in this one place, which is where that change
 // belongs (tracked).
 //
@@ -982,7 +982,7 @@ addEventListener("message", (e) => {
   // cannot go through its app — the channel is down, or the app is durable and answers `detached` — and
   // THE HALF IT CANNOT DO IS THIS PAGE'S: deregister that frame (a real unload, so its document and state
   // go) and, if it was the one on screen, fold the panel. The app KEEPS RUNNING and its TAB STAYS: the
-  // strip is loomd's view of what is registered, and a click on it re-opens the app as a fresh frame,
+  // strip is loombot's view of what is registered, and a click on it re-opens the app as a fresh frame,
   // which repaints from its own kept read (rule 8). One handler, every app: the page contract posts it.
   if (d && d.type === "loom/app-close") {
     var closedKey = null;
@@ -1101,7 +1101,7 @@ if (appClose) {
 //
 // ONE ASSIGNMENT, AND NOTHING ABOUT THE SESSION LIST IN IT. Reading the rows here -- "show it when there are
 // none" -- is the one thing that would turn the greeting into an empty state, which is exactly what it is not:
-// it is the page, and the list is the sidebar. `tests/loomd_routes_test.ts` asserts it at zero rows and at
+// it is the page, and the list is the sidebar. `tests/loombot_routes_test.ts` asserts it at zero rows and at
 // twenty for that reason, and `tests/web_conversation_test.ts` asserts this line both ways.
 var welcomeEl = document.getElementById("welcome");
 if (welcomeEl) welcomeEl.hidden = HERE !== "new";
@@ -1127,9 +1127,9 @@ refreshTabs();
 // forward, which is why the fix has to be "ask less often" and not "ask for less".
 //
 // NOTHING HAD TO BE BUILT TO CARRY THE REPLACEMENT: **this page already holds a socket**, and the server has
-// been able to nudge a page on it since the client channel was written: loomd says `{"event":"sessions"}` when
+// been able to nudge a page on it since the client channel was written: loombot says `{"event":"sessions"}` when
 // the session list moves and `{"event":"apps"}` when this session's app strip moves, to any page socket that
-// has ASKED to be told (`loomd/routes.ts` `pushClients`, and the `watch` frame this page sends as its socket
+// has ASKED to be told (`loombot/routes.ts` `pushClients`, and the `watch` frame this page sends as its socket
 // opens, below). When nothing changes NOTHING crosses the tunnel, and the object hibernates exactly as it does
 // with no page open at all.
 //
@@ -1229,7 +1229,7 @@ function replaceSocket() {
   // answer from the machine" fifteen seconds later about a message that had in fact landed.
   //
   // PUT BACK ON THE NEW EXCHANGE, not the old one: the socket just built is still CONNECTING, so the frame goes
-  // into `pending` and `onOpen` carries it, under the id it already has -- which `loomd`'s `alreadySent` makes
+  // into `pending` and `onOpen` carries it, under the id it already has -- which `loombot`'s `alreadySent` makes
   // a repeat answered again and delivered once. It is a no-op for a frame that never left, so an ordinary
   // reconnect still queues exactly one copy.
   putTheFrameBack(sending);
@@ -1501,7 +1501,7 @@ var shownNow = [];
 let tookUnsent;
 // **A STATE FRAME CAN ARRIVE DEFLATED, AND ONLY EVER BECAUSE THIS PAGE SAID IT COULD READ ONE** (2026-10-24,
 // card `f41b`). The machine sends JSON to every peer that did not say so, which is what lets this page and a
-// loomd a generation behind it meet: the announcement is the hello this page already sends on every open
+// loombot a generation behind it meet: the announcement is the hello this page already sends on every open
 // (`watch`, `onOpen`), and an old machine reads that frame for the one word it knows and ignores the rest.
 //
 // The decode is a THIRD shape of the same frame, not a second path: a binary message used to mean only the app
@@ -1529,7 +1529,7 @@ function onFrame(ev) {
 }
 
 /**
- * WHAT A BINARY FRAME SAYS, as text: gzip in, JSON out (`loomd/compress.ts` `gzipText`).
+ * WHAT A BINARY FRAME SAYS, as text: gzip in, JSON out (`loombot/compress.ts` `gzipText`).
  *
  * A Blob, an ArrayBuffer and a typed array are all possible and which one arrives is not this page's decision:
  * the browser's own WebSocket hands over a Blob by default, and so does the relay's page socket
@@ -1557,17 +1557,17 @@ function frameText(data) {
   const msg = JSON.parse(data);
   // **A SESSION'S STATE, AS THE MACHINE SAYS IT** (card t20261104-060017-0253). One control frame per
   // transition — `{"peer":"state","session":…,"state":"idle|parked|busy","since":<ms>}` — and the ONLY place a
-  // status comes from now: `loomd/routes.ts` no longer puts a word in a row or in a conversation frame, so that
+  // status comes from now: `loombot/routes.ts` no longer puts a word in a row or in a conversation frame, so that
   // a status flip stops re-sending either. The panel learns it here and draws one dot; this page, when the
   // session is the one it is showing, redraws its own status line and its Interrupt item from the same bytes.
   //
   // IT IS ALSO WHAT THE RELAY FORWARDS TO A PAGE IT REACHED FIRST, which is why a relayed page receives it on a
-  // socket loomd never writes to: the frame is the relay's to deliver there, and the two are the same bytes.
+  // socket loombot never writes to: the frame is the relay's to deliver there, and the two are the same bytes.
   if (msg.peer === "state") {
     panelApplyState(msg);
     if (msg.session !== HERE) return;
     // THE WORD A CONNECT IS ANSWERED WITH (card t20261107-033909-4884). The machine sends this session's
-    // state as a SNAPSHOT when the socket opens and when the page asks (`loomd/routes.ts` `stateSnapshot`),
+    // state as a SNAPSHOT when the socket opens and when the page asks (`loombot/routes.ts` `stateSnapshot`),
     // because a transition is only ever sent on a CHANGE - so a page that arrived after the change would
     // otherwise wait for one that may never come. The word is therefore drawn here even when NO
     // conversation frame has landed yet: `lastStatusMsg` is null until one does, and waiting for it is
@@ -1586,7 +1586,7 @@ function frameText(data) {
   // falls past these two and is ignored.
   //
   // A page that is NOT on a session gets only the first of them: the client socket has no strip behind it
-  // (`loomd/routes.ts` `pushClients` says why), so `apps` never arrives and nothing here has to ask whether
+  // (`loombot/routes.ts` `pushClients` says why), so `apps` never arrives and nothing here has to ask whether
   // this page has one.
   // **A `sessions` FRAME CARRIES ITS ROWS NOW, AND THAT IS THE WHOLE COST ARGUMENT** (2026-10-22, card
   // t20261022-t20261023-031657-add6). This used to be `refreshPanel(HERE)` for every nudge — a read of the
@@ -1597,7 +1597,7 @@ function frameText(data) {
   //
   // AND IT ALWAYS CARRIES THEM (2026-10-30). This used to answer a frame with NO rows by re-reading the whole
   // list, because a machine older than the page sent the bare name - and the page is served by the machine, so
-  // the only way to meet one older than it was to have not restarted either. `loomd/routes.ts` `pushClients`
+  // the only way to meet one older than it was to have not restarted either. `loombot/routes.ts` `pushClients`
   // is the only sender and its frame always has `rows` (and `gone` when something left), so a frame with
   // neither is not a state this page can be in. `panelApplyFrame` treats a missing list as empty, which is
   // what an older machine's bare name now is: nothing to apply, and no read.
@@ -1771,7 +1771,7 @@ function frameText(data) {
     //
     // PARKED FIRST, IN ITS OWN COLOUR, AND JUST THE WORD. The page said nothing at all here while every turn
     // was being refused (Xiaohu, 2026-09-25), and "nothing" reads as "fine" — so it TAKES THE WORD SLOT,
-    // where the root's own answer is "idle", and registry (loomd/registry.ts stalled) exists because "idle"
+    // where the root's own answer is "idle", and registry (loombot/registry.ts stalled) exists because "idle"
     // alone was the lie.
     //
     // IT TAKES THE STATE, NOT THE REASON. The row is the ONE line that stays on screen, so a TRUNCATED copy
@@ -1814,11 +1814,11 @@ function frameText(data) {
  * MACHINE is doing rather than about numbers.
  *
  * FOUR STATES AND ONE SILENCE: `parked` and `busy` say what is happening, `closed` says there is no agent for
- * this session any more (`loomd/state.ts`: "nobody started it, or it was stopped: there is no agent"), and
+ * this session any more (`loombot/state.ts`: "nobody started it, or it was stopped: there is no agent"), and
  * `idle` says NOTHING - idling is not news, which is the 2026-10-09 decision this line has carried since.
  *
  * `closed` USED TO BE SILENT AS WELL, and that is the hole card t20261107-033909-4884 came through: the frame
- * for a session with no live agent carries no agent count either and a context of 0 (`loomd/routes.ts`
+ * for a session with no live agent carries no agent count either and a context of 0 (`loombot/routes.ts`
  * `frameTail`), so a word that said nothing as well left the row with three empty parts - and a row with
  * nothing to say used to be no row at all.
  *
@@ -1841,7 +1841,7 @@ function wordFor(at) {
  *
  *   1. `onOpen` WROTE "" HERE. Every reconnect - a laptop lid, a phone coming back to the tab, a tunnel
  *      re-dialling - threw the word away, and the word is refilled by a `peer:state` frame, which is sent
- *      ONCE PER TRANSITION (`loomd/state.ts` SessionStates: the first observation is a baseline and sends
+ *      ONCE PER TRANSITION (`loombot/state.ts` SessionStates: the first observation is a baseline and sends
  *      nothing). So a session that is PARKED and stays parked never sent another one, and the word was gone
  *      until a reload re-read the row.
  *   2. A `sessions` FRAME carries this session's row, state and all (`panelRowState`), and the row above the
@@ -1933,7 +1933,7 @@ function noticeText(text) {
 // (2026-09-28). Every transcript timestamp the page draws goes through here; the status row keeps ago().
 // The year only when it is not this year, so the common case stays short.
 function stamp(at) {
-  // NO INSTANT, NO STAMP: `at` is optional on a harness notice (loomd/web_items.ts), and new Date(undefined)
+  // NO INSTANT, NO STAMP: `at` is optional on a harness notice (loombot/web_items.ts), and new Date(undefined)
   // is Invalid Date - which the page would print as those two words. An empty stamp is the absence said.
   if (typeof at !== "number" || !isFinite(at) || at <= 0) return "";
   const d = new Date(at), n = new Date();
@@ -1944,18 +1944,18 @@ function stamp(at) {
   return d.toLocaleDateString(undefined, opts) + " " + time;
 }
 /**
- * THE AGENT COUNT beside the context reading, and the card under it. Everything here is loomd's own
- * aggregate (loomd/agent_stats.ts): the frame carries it, this only draws it, and nothing is derived from
+ * THE AGENT COUNT beside the context reading, and the card under it. Everything here is loombot's own
+ * aggregate (loombot/agent_stats.ts): the frame carries it, this only draws it, and nothing is derived from
  * the transcript.
  *
  * The count is LIVE agents: the root plus every sub-agent at any depth that has not ended. The card lists
  * the root and every live agent, then the most recently ended few -- drawn in the "ended" class, the grey
- * that says this one has stopped -- so a finished child's rate stays. It is NOT the whole history: loomd
+ * that says this one has stopped -- so a finished child's rate stays. It is NOT the whole history: loombot
  * caps the ended rows (agent_stats.ts, ENDED_AGENTS_SHOWN) and counts what it left out, which is one row
  * at the bottom saying "and 9 ended earlier". (Xiaohu, 2026-10-05: the popup had 16 rows, 13 of them
  * ended, under a footer reading "4 agents" -- the run's history drawn as if it were state.)
  *
- * CACHE HIT RATE, as loomd defines it: tokens read from the cache divided by ALL input tokens of that
+ * CACHE HIT RATE, as loombot defines it: tokens read from the cache divided by ALL input tokens of that
  * agent's requests (cache reads + cache writes + uncached input), summed over the run first. Token-
  * weighted, not an average of per-request percentages. null is a provider that reported no cache fields
  * and is drawn as a dash, never as 0%. The compaction line is the same rate over every compactor fork's
@@ -2012,7 +2012,7 @@ function drawAgents(ag, st, stalled, model) {
     agentCard.appendChild(scell);
     agentCard.appendChild(cell(rate(a.cache), (dim + " rate").trim()));
   }
-  // THE ROWS THE CARD DOES NOT DRAW. The cap is loomd's (agent_stats.ts) and this is the one row that
+  // THE ROWS THE CARD DOES NOT DRAW. The cap is loombot's (agent_stats.ts) and this is the one row that
   // accounts for it: without it a long history would read as a run that only ever had a few agents, and
   // the count beside the context reading is live agents and says nothing about the rest. The number is
   // the payload's, not counted here -- the card never walks the transcript for anything.
@@ -2049,13 +2049,13 @@ function drawAgents(ag, st, stalled, model) {
  * same from the sofa.
  */
 let backoff = 1000;
-// FORGOTTEN IS FOR GOOD. Before retrying, the page ASKS: a plain GET of its own socket path, which loomd
+// FORGOTTEN IS FOR GOOD. Before retrying, the page ASKS: a plain GET of its own socket path, which loombot
 // answers 404 for a session it no longer holds and 426 for one it does, starting nothing either way
 // (routes.ts). Ids are never reused, so a 404 cannot come right later, and retrying it forever behind
 // "disconnected" was a tab that never said why. Anything else — a server that is down for a restart, a 426,
 // a 401 — is retried exactly as before: only the one answer that means gone ends the loop.
 // Stopping needs no flag: no retry is scheduled, so no socket is built, so nothing closes again.
-// A close with 4404 is loomd saying it outright — the session was DELETED while this tab was on it
+// A close with 4404 is loombot saying it outright — the session was DELETED while this tab was on it
 // (routes.ts, the delete route) — so there is nothing to ask.
 function onClose(e) {
   // STOP TOO. It is enabled by the last frame's busy, and a dead socket leaves that frame standing: the
@@ -2101,7 +2101,7 @@ function onClose(e) {
   // AND THE ANSWER IS READ AS WHAT IT SAYS ABOUT THE SESSION (`refusalKind`), not as a single status: 404 is
   // gone, 403 is a browser this machine will not serve, and both END the retrying. Everything else — a 426,
   // a 5xx, a wire that failed — is a machine that is merely not answering yet, and is retried exactly as it
-  // always was. That half must not regress: a loomd restart is the ordinary way to see it.
+  // always was. That half must not regress: a loombot restart is the ordinary way to see it.
   authedFetch(new URL(ws.url).pathname, { cache: "no-store" }).then(
     function (r) {
       // A NULL IS THE PAGE ON ITS WAY TO THE DOOR (`authedFetch` has sent it there): nothing to dial.
@@ -2184,7 +2184,7 @@ function retry() {
   backoff = Math.min(backoff * 2, 15000);
 }
 // **Anything sent before the socket opens is QUEUED, not dropped.** On loopback the socket is open within a
-// millisecond and this never mattered; over a real network — measured against loomd in a k8s pod, reached by
+// millisecond and this never mattered; over a real network — measured against loombot in a k8s pod, reached by
 // port-forward — the first keystroke arrived while the socket was still CONNECTING and threw
 // "Failed to execute 'send' on 'WebSocket': Still in CONNECTING state", losing the message silently.
 const pending = [];
@@ -2206,7 +2206,7 @@ function wsSend(obj) {
 }
 // **An INTERRUPT is never queued.** It means "stop the turn I am looking at", which exists only on the
 // socket it was aimed at: queued across a reconnect, it would be flushed into whatever turn the NEXT
-// session is running -- possibly a restarted loomd's first -- and stop that as "interrupted by you".
+// session is running -- possibly a restarted loombot's first -- and stop that as "interrupted by you".
 // So it is sent on an open socket or dropped, and Stop is disabled while there is none (onClose).
 function sendNow(obj) {
   if (ws.readyState !== WebSocket.OPEN) return false;
@@ -2217,7 +2217,7 @@ function sendNow(obj) {
  * ═══ ONE MESSAGE, ONE FRAME, ONE ANSWER TO ITS LOSS (card t20261028-195314-f5bf, findings R2 and R3) ═══
  *
  * THE REPORT: "no answer from the machine -- your message is still in the box, and Enter sends it again",
- * and then the message arrives twice. R1 (`5de0cd5`, `loomd/routes.ts` `alreadySent`) made a REPEAT UNDER THE
+ * and then the message arrives twice. R1 (`5de0cd5`, `loombot/routes.ts` `alreadySent`) made a REPEAT UNDER THE
  * SAME ID harmless -- the machine answers it again and delivers nothing -- so the duplicate that is left is
  * the page minting a SECOND id for one press. That had two routes, and both were a second writer for one fact:
  *
@@ -2275,8 +2275,8 @@ function onOpen() {
   // Reset on a SUCCESSFUL open, not on the attempt: a flapping connection must not walk the delay back to
   // one second every time it half-connects.
   backoff = 1000;
-  // **THE PAGE ASKS TO BE NUDGED, ON EVERY OPEN** (2026-10-19, card t20261019-213042-a6d0). loomd does not
-  // push the session list at a conversation socket that has not asked (`loomd/routes.ts`, the `watch` branch
+  // **THE PAGE ASKS TO BE NUDGED, ON EVERY OPEN** (2026-10-19, card t20261019-213042-a6d0). loombot does not
+  // push the session list at a conversation socket that has not asked (`loombot/routes.ts`, the `watch` branch
   // in that socket's own handler), which is what keeps every other reader of this socket — a test, a client
   // that predates this — seeing exactly the frames it saw before. Asking twice is harmless: a socket is in
   // the set once, and the answer to `watch` is nothing at all; the two reads below are the answer.
@@ -2303,8 +2303,8 @@ function onOpen() {
 
    THE MACHINE IS TOLD NOTHING, AND NO WORKER IS TOLD ANYTHING EITHER.
 
-   The shape before this had the page report "I am being looked at" to loomd over the session socket, on three
-   events AND EVERY TEN SECONDS, and loomd kept the report for a TTL and suppressed the notification - a
+   The shape before this had the page report "I am being looked at" to loombot over the session socket, on three
+   events AND EVERY TEN SECONDS, and loombot kept the report for a TTL and suppressed the notification - a
    heartbeat on both sides. Xiaohu, 2026-10-28: 'suppressing messages is the service worker's job, not a
    heartbeat's. Delete every heartbeat, front and back. Only the session that is on the open page is
    suppressed.'
@@ -2444,7 +2444,7 @@ var goingUp = false;
  * and two remain, each answering one question a person can ask about their own message.
  *
  * `SEND_DEADLINE_MS` IS "HAS IT GONE QUIET?" -- the send's own wait on the wire. The ack is a LOCAL act with
- * no model time in it: loomd opens the session's agent if it is not running (the one slow part -- a process
+ * no model time in it: loombot opens the session's agent if it is not running (the one slow part -- a process
  * spawn), hands it the message and answers on the same socket. Measured on loopback, `send` out to `sent`
  * back, in 10-30 ms; a page on the relay adds a round trip, a few hundred. Four seconds is a hundred times
  * that. When it runs out the page does not give up: it ASKS the link (`sendTimedOut`), which is the one thing
@@ -2502,7 +2502,7 @@ function newSendId() {
 
 /**
  * IS THIS ANSWER TO THE MESSAGE IN FLIGHT? By `id` when the server echoes one -- everything since
- * 2026-10-22 -- and by the words when it does not, which is a loomd older than the page: the edge client is
+ * 2026-10-22 -- and by the words when it does not, which is a loombot older than the page: the edge client is
  * DEPLOYED SEPARATELY from the machine it talks to, so a page can meet a daemon that has never heard of an
  * id, and a page that refused its answers would hang on the first send.
  */
@@ -2652,7 +2652,7 @@ function giveUpOnSend() {
  * `{"type":"sent", id}` -- and only while `sending` still holds that press: `if (!sending) return false;`. The
  * other proof, the machine's own copy of the words in `msg.items` / `msg.queued`, was DRAWN and never read as
  * an answer to anything: nothing in the state handler looked at `sending` at all. So a send whose ack was lost
- * -- the ack is written to the ONE socket the frame arrived on (`loomd/routes.ts`), while the transcript is
+ * -- the ack is written to the ONE socket the frame arrived on (`loombot/routes.ts`), while the transcript is
  * pushed to every socket of the session on a 250 ms loop -- left the page holding an id no arriving frame
  * could match, and the ceiling then said a thing the transcript beside it contradicted. The ack is also lost
  * outright when the page swaps its own exchange (`replaceSocket`): the close that swap causes is delivered to
@@ -2669,7 +2669,7 @@ function giveUpOnSend() {
  * is in flight, and after a give-up the words are cleared only when they are still the ones that were sent.
  *
  * THE ONE CASE THIS CANNOT TELL APART, said rather than pretended away: TWO TABS ON ONE SESSION, the same
- * words, in the same moment. An entry carries no id and no client tag (`loomd/web_items.ts` `WebItem` is
+ * words, in the same moment. An entry carries no id and no client tag (`loombot/web_items.ts` `WebItem` is
  * `kind` and `blocks`, and nothing about the send that made it), so tab A's arrival is indistinguishable from
  * tab B's own. The failure direction is the safe one -- the sentence goes, and the words ARE in the transcript,
  * once, from one of the two presses -- and closing it properly means carrying a send id on the item, which is
@@ -2816,7 +2816,7 @@ function uploadUrl(id) {
  * read as JSON and nothing else, so a TEXT answer was thrown away entire and the one sentence the page had
  * left - "did not get a readable answer from the machine" - was true about the page and mute about the
  * machine. The answer this card is about is the guard's `401 text/plain`, and it NAMES its own reason
- * ("Open /pairing in a browser and type the six-digit code loomd printed in its terminal"): the status and
+ * ("Open /pairing in a browser and type the six-digit code loombot printed in its terminal"): the status and
  * the first line say which branch answered, which is what the reason word `why=upload-answer` exists for.
  *
  * `said` is empty when the answer WAS JSON and simply refused without an `error` of its own - a JSON body
@@ -2840,11 +2840,11 @@ function unreadableAnswer(name, status, said) {
  * upload goes out through `platform.machineFetch` instead (it must: both homes rewrite its path), so it was
  * the ONE request that failed where every other request quietly recovered.
  *
- * MEASURED AGAINST A REAL LOOMD (2026-10-27, the card above): the same POST to `/a/<id>/upload` answers 200
+ * MEASURED AGAINST A REAL LOOMBOT (2026-10-27, the card above): the same POST to `/a/<id>/upload` answers 200
  * with a fresh cookie and `401 text/plain` with a stale one, and no file is staged - while the composer said
  * "did not get a readable answer from the machine (why=upload-answer)" about bytes the machine never
  * looked at. THE STATE IS NOT EXOTIC: a session's expiry is ABSOLUTE fifteen minutes (`sessions.ts`
- * `SESSION_TTL_MS`, and `verify` never extends it) and the session table lives in memory, so every loomd
+ * `SESSION_TTL_MS`, and `verify` never extends it) and the session table lives in memory, so every loombot
  * restart puts every open page in it. A page that is being touched recovers within its own tick; on a phone
  * that has been away, the press after unlocking is the FIRST request out - which made it the press that
  * failed.
@@ -3251,10 +3251,10 @@ loadChips();
  * A page with no session in it is what the RELAY CLIENT serves at /client/ and at its own root (the edge
  * 307s / to /client/), so `HERE` is "new" and the socket this page holds is the edge's CLIENT socket, not
  * a conversation's. Measured in a real browser on the deployed client: the box was CLEARED, the frame left
- * on an open socket, and nothing came back -- no session in loomd's scope, no row in the sidebar, no error
+ * on an open socket, and nothing came back -- no session in loombot's scope, no row in the sidebar, no error
  * and no navigation. The words were gone and nothing on the screen disagreed.
  *
- * WHO DROPS IT, exactly: the frame goes out through `wsSend` (below) and arrives at `loomd/routes.ts`
+ * WHO DROPS IT, exactly: the frame goes out through `wsSend` (below) and arrives at `loombot/routes.ts`
  * `CLIENT_WS`, whose handler is `socket.onmessage = () => {}` -- that socket takes no message at all by
  * design ("a client's ACTIONS are requests with an answer, carried as streams"), so it is ignored rather
  * than parsed, and nothing is sent back to say so.
@@ -3277,7 +3277,7 @@ var starting = false;
  *
  * A page with no session in it is what the RELAY CLIENT serves at `/client/` and at its own root (the edge
  * 307s `/` to `/client/`), so `HERE` is "new" and the socket this page holds is the edge's CLIENT socket, not
- * a conversation's: `wsSend` would arrive at `loomd/routes.ts` CLIENT_WS, whose handler is
+ * a conversation's: `wsSend` would arrive at `loombot/routes.ts` CLIENT_WS, whose handler is
  * `socket.onmessage = () => {}`. (On the machine this page does not exist at all — the picker there is
  * `client/pages/home.js` — which is why the fault could only ever be measured through the edge.)
  *
@@ -3289,7 +3289,7 @@ var starting = false;
  * a SECOND session with the same words.
  *
  * SO THE ROW AND THE MESSAGE ARE TWO EVENTS: the route creates the row and names it and delivers nothing
- * (`loomd/routes.ts`), the pictures are uploaded under that row's own address, and the message is written
+ * (`loombot/routes.ts`), the pictures are uploaded under that row's own address, and the message is written
  * down (`holdFirst`) for the conversation page that is about to open — which sends it as the ORDINARY frame,
  * words and ids together, one turn, exactly like every later message. A first message with nothing attached
  * never touches any of it: one request, one turn, no added wait.
@@ -3737,7 +3737,7 @@ setSessionGo(switchTo);
 // handshake. The rest was the round trip that fills the sidebar -- and the belief this card was filed on
 // ("the first paint is server-side, the document ships with the session list") is FALSE of the edge: its
 // document is 6,844 bytes, `grep -c PANEL_BOOT` is 0 and `#wslist` is empty in the bytes, so on the edge the
-// rows can only ever come from that read. It IS server-side on loomd's own home, where the same switch is
+// rows can only ever come from that read. It IS server-side on loombot's own home, where the same switch is
 // 52-111 ms because `panelBootLine` put the rows in the HTML.
 //
 // SO THE PAGE DOES THE THREE THINGS THAT ARE ACTUALLY NEEDED, in this order, and nothing else:
@@ -3934,7 +3934,7 @@ function switchTo(id, push) {
   drawTabs([]);
   pendingApp = nextApp;
   // AND THE ARRIVING STRIP TAKES A BASELINE, NOT A REVEAL. `drawTabs([])` has just set `drewStrip`, and a
-  // reveal count is loomd's own and never cleared -- so an app started with "somebody asked to see me"
+  // reveal count is loombot's own and never cleared -- so an app started with "somebody asked to see me"
   // arrives carrying it, and acting on that mounts the app into a session the person has only just
   // arrived at. That is the bug this card is about (see `visitApp`); a count that moves after this strip
   // is an ask made DURING the visit, and it mounts exactly as it always did.

@@ -3,7 +3,7 @@
  *
  * WHAT WAS MISSING, because every assertion below is an answer to it: `loom/trace_sink.ts` carried a segment
  * to the account service, gated on `<workdir>/.loom/consent.json`, and NOTHING in the product wrote that
- * record. This file holds the three pieces that changed that: the route (`loomd/consent_api.ts`), the
+ * record. This file holds the three pieces that changed that: the route (`loombot/consent_api.ts`), the
  * settings sheet's section and its first picture (`shared/settings_view.ts`), and the one projection both
  * read a record through - so a document and a route cannot disagree about what a workdir's file says.
  *
@@ -16,10 +16,10 @@
  *               own sentence on the screen, which names the file and the field.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { consentApi, consentView } from "../loomd/consent_api.ts";
+import { consentApi, consentView } from "../loombot/consent_api.ts";
 import { consentPathOf, readConsentSection } from "../loom/providers/config.ts";
 import { CONSENT_ACCOUNT_SLOT, CONSENT_DEFAULT, consentState } from "../shared/settings_view.ts";
-import { servedPage } from "../loomd/page_assets.ts";
+import { servedPage } from "../loombot/page_assets.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A workdir of its own per test: consent is per workdir, and a test that shared one would be proving
@@ -29,14 +29,14 @@ async function scope(): Promise<string> {
 }
 
 function post(body: unknown): Request {
-  return new Request("http://loomd.test/apis/consent", {
+  return new Request("http://loombot.test/apis/consent", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 }
 
-const get = () => new Request("http://loomd.test/apis/consent");
+const get = () => new Request("http://loombot.test/apis/consent");
 
 Deno.test("consent: a workdir with NO record reads as OFF, and says it has never been on", async () => {
   const dir = await scope();
@@ -162,7 +162,7 @@ Deno.test("consent: a body that is not one switch is a 400, and anything but GET
       assertEquals((await res!.json()).ok, false);
     }
     const notOurs = await consentApi(
-      new Request("http://loomd.test/apis/consent", { method: "DELETE" }),
+      new Request("http://loombot.test/apis/consent", { method: "DELETE" }),
       dir,
     );
     assertEquals(notOurs, null, "a method this route does not answer must fall through to the 404");

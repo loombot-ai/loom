@@ -1,7 +1,7 @@
 #!/usr/bin/env -S deno run -A
 /**
  * **A VISIT BEGINS ON THE CONVERSATION** — card t20261025-022128-31f0, measured on BOTH HOMES in a real
- * browser: loomd's own `/a/<id>`, and the relay's `/s/<id>`, which is the page a phone actually runs.
+ * browser: loombot's own `/a/<id>`, and the relay's `/s/<id>`, which is the page a phone actually runs.
  *
  * Xiaohu, 2026-10-24: "opening a session often lands him on the BOARD app frame instead of the
  * conversation." THE ONE SENTENCE THIS MEASURES: DURABLE STATE IS WHAT THE APP KNOWS; SURFACE STATE IS WHAT
@@ -28,7 +28,7 @@
  *
  * THE TRAP THIS FILE EXISTS TO AVOID. "The frame was open" and "the app was remembered" were ONE key
  * (`loom.app.<session>`) and three separate things could mount it: the load (`pendingApp`), a switch
- * (`switchTo`), and the reveal — an app's own "somebody asked to see me", which loomd counts and never
+ * (`switchTo`), and the reveal — an app's own "somebody asked to see me", which loombot counts and never
  * clears. A rig that only reloads one door passes against a client that fixed one of the three; that is why
  * A and F both read a document whose strip ALREADY holds an app that has been revealed (the rig's app is
  * started with `reveal: true`), and why D arrives at a session whose app was revealed in an earlier visit.
@@ -37,7 +37,7 @@ import { type Chrome, evaluate, navigate, pressSelector, screenshot, until } fro
 // THE EDGE SERVES THE BUNDLE IT WAS RELEASED WITH, so the relay home has to be given THIS TREE's client
 // bytes or it measures a client nobody changed (measured: the deployed one still opens the app on arrival,
 // 6 checks red, on a tree whose own home was green). CDP substitutes the script; the document, the lease,
-// the tunnel and loomd are all real.
+// the tunnel and loombot are all real.
 import { serveClientFromTree } from "./first_message_repro.ts";
 
 export interface FrameVisitDeps {
@@ -54,7 +54,7 @@ export interface FrameVisitDeps {
   readonly other: string;
   /** This checkout, for the client bytes the relay home is given in place of the deployed bundle. */
   readonly tree: string;
-  /** The session's app registrations, straight from loomd: their `reveal` counts are loomd's, never cleared. */
+  /** The session's app registrations, straight from loombot: their `reveal` counts are loombot's, never cleared. */
   readonly apps: () => Promise<Array<Record<string, unknown>>>;
   readonly evidence: string;
 }
@@ -320,7 +320,7 @@ async function oneHome(
   //
   // SAMPLED OVER THREE SECONDS, and not read once: "folded" and "folded, then opened a moment later" are
   // different findings, and a single reading at the wrong instant reports the second as the first. The
-  // timeline says which, and the app's own reveal count (loomd's, never cleared) says whether it was the
+  // timeline says which, and the app's own reveal count (loombot's, never cleared) says whether it was the
   // app ASKING to be shown during this visit — which is a reveal, and correct — or the panel restoring a
   // frame, which is the bug this card is about.
   await hideThePanel();

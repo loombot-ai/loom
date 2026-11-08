@@ -6,8 +6,8 @@
          default 980 px layout viewport and SCALES the page down to fit, so every `max-width` in here binds
          against 980 rather than against the screen (reported 2026-09-30: 46rem of prose with big margins
          on both sides, and everything small), and every `@media` below is evaluated against 980 too —
-         which quietly made the phone rule for `.md` dead on a real phone. Same line loomd's own page
-         carries (loomd/web.ts). -->
+         which quietly made the phone rule for `.md` dead on a real phone. Same line loombot's own page
+         carries (loombot/web.ts). -->
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>viewer — a loom app</title>
     <!--
@@ -23,21 +23,21 @@
       the source. CodeMirror (page/code.js + codemirror.js) is imported only when a text file is shown.
     -->
     <!--
-      THE PALETTE IS LOOMD'S, and this is the whole of how an app gets it: one link element, served by the
-      daemon at /theme.css out of loomd/theme.ts. Same origin as this page's own assets, so it works both
+      THE PALETTE IS LOOMBOT'S, and this is the whole of how an app gets it: one link element, served by the
+      daemon at /theme.css out of loombot/theme.ts. Same origin as this page's own assets, so it works both
       inside the panel's iframe and in a standalone tab opened from the URL show() hands back.
 
       DO NOT ADD A palette, a hex code, or a media query that asks the browser which theme it is in. This
       page had all three, with
-      light as its default while loomd's default is dark, and the two disagreed the first time a human
+      light as its default while loombot's default is dark, and the two disagreed the first time a human
       looked at them together: Firefox tells a framed document that its preferred scheme is the EMBEDDER'S
       used scheme, so the frame went dark inside a light panel. An app that guesses will sometimes guess
       differently from the panel around it; a variable it INHERITS cannot. tests/app_viewer_test.ts fails
-      if a palette comes back here, and fails if loomd renames a variable this page uses.
+      if a palette comes back here, and fails if loombot renames a variable this page uses.
     -->
     <link rel="stylesheet" href="/theme.css" />
     <style>
-    /* Every colour below is one of loomd's published variables (loomd/theme.ts). The fallbacks on body are
+    /* Every colour below is one of loombot's published variables (loombot/theme.ts). The fallbacks on body are
        the system colours, so an app page that somehow loads without the stylesheet is a plain readable
        document rather than black on black. */
     * {
@@ -70,7 +70,7 @@
          here and nothing caught it. The board's header has carried `position: sticky; z-index: 2` from the
          day it was written, which is why the same menu is fine there.
          THE NUMBER BELONGS TO THE HEADER, NOT TO THE PANEL: every control in this header, and any menu it
-         grows later, is then above the document, and the panel keeps the theme's no-z-index rule (loomd's
+         grows later, is then above the document, and the panel keeps the theme's no-z-index rule (loombot's
          page asserts that policy over its own sheet). `relative` rather than the board's `sticky`, because
          this header scrolls away with the reading area on purpose, and 1 is enough: nothing else on this page
          is a stacking context. */
@@ -174,14 +174,14 @@
        same drift the button's own radius had before that was collected. What is left is this page's own
        LAYOUT: margin-left:auto is how THIS header reaches the right edge (the board does it with a heading
        that takes the slack), and it is auto rather than a number because auto is ALIGNMENT: a number here
-       would be spacing nothing would ever look at again (the line loomd's own spacing audit draws for its
+       would be spacing nothing would ever look at again (the line loombot's own spacing audit draws for its
        sheets). */
     #actions {
       margin-left: auto;
       flex: 0 0 auto;
       align-self: center;
     }
-    /* THE UNSAVED MARKER: a dot beside the title, in loomd's notice colour. The tab title carries a star. */
+    /* THE UNSAVED MARKER: a dot beside the title, in loombot's notice colour. The tab title carries a star. */
     #mark {
       color: var(--notice);
       flex: 0 0 1ch;
@@ -267,7 +267,7 @@
     }
     /* THE BAND A FRAME'S OWN SENTENCE ABOUT THE FILE GOES TO — a file this viewer cannot render says so
        here, in the server's words (it was the truncation banner until 2026-10-28; the band is the same and
-       it is now the ONLY thing that uses it). loomd's own word for this colour is --notice, and it is
+       it is now the ONLY thing that uses it). loombot's own word for this colour is --notice, and it is
        themed there, which is why there is no second rule for dark here any more. */
     #notice {
       display: none;
@@ -421,7 +421,7 @@
        zooms a focused entry below 16px and does not restore the scale when focus leaves, so on a phone this
        page zoomed the moment somebody tapped Edit. The bundle sets no font-size anywhere (it inherits), so
        without this line the entry sat at this page's own base, 14px: measured in Chrome, 390x844 and
-       1400x900, before and after. `--fs-body` is the shared name (loomd/theme.ts, 'what you read and TYPE')
+       1400x900, before and after. `--fs-body` is the shared name (loombot/theme.ts, 'what you read and TYPE')
        and it is spent here rather than the number written again -- this page already links /theme.css.
        NOT the whole page: this is the entry a person TYPES into, which is what the iOS rule is about. The
        READING body beside it (.md) is text to read, and since 2026-10-09 it spends the same --fs-body --
@@ -464,14 +464,14 @@
        the column -- a LEFT-ALIGNED cap is a left margin with the whole right half left empty, which is
        what the panel looked like on a desktop (reported 2026-09-30). On a phone the cap goes altogether,
        because 900px is wider than the screen and was never doing anything there; the panel's own padding
-       was all that stood between the prose and the edge. Same 720px line loomd draws for "this is a
-       phone" (loomd/web.ts). It reads 900px because that is the shell's lane, not a column of this
+       was all that stood between the prose and the edge. Same 720px line loombot draws for "this is a
+       phone" (loombot/web.ts). It reads 900px because that is the shell's lane, not a column of this
        page's own -- see the note on `.md` below.
 
        THE READING BODY IS var(--fs-body): THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT (2026-10-09,
        card t20261009-222533-ac85). This rule used to name a size of its own -- 15px -- and it was the one
        place on this page that did. The text you READ here sits beside the shell's conversation, which
-       loomd/web_shell_css.ts sizes with  body { font-size: var(--fs-body) }  (16px, loomd/theme.ts, the
+       loombot/web_shell_css.ts sizes with  body { font-size: var(--fs-body) }  (16px, loombot/theme.ts, the
        audited tier for what you read and TYPE) -- so the prose was 1px under the conversation it is read
        next to. Xiaohu asked which of the two was right; the shell's is, and the size is now spent as the
        NAME rather than the number, the way #editor above spends it. The heading scale BELOW is expressive
@@ -480,7 +480,7 @@
        ~/.loom/library/measuring-an-app-pages-layout-in-chrome. */
     .md {
       /* THE SHELL'S LANE, NOT A NUMBER OF THIS PAGE'S OWN (2026-10-15, Xiaohu: the viewer reads
-         narrower than the conversation beside it). loomd/theme.ts names it `--lane: 900px`, and web_shell_css.ts spends it
+         narrower than the conversation beside it). loombot/theme.ts names it `--lane: 900px`, and web_shell_css.ts spends it
          on its content lane (.inner, #row, #chips, #composermsg, #statusrow) and this page spent
          `46rem` -- about 736px -- which is the ONE place here that named a width of its own, exactly
          the shape the `--fs-body` note below records for the font size. The shell's number is the
@@ -504,7 +504,7 @@
        the comment in app.js), and a browser colours `:link` only, so with no rule of its own the anchor
        inherited the body's colour with no underline and its `cursor: pointer` was the only sign it could be
        pressed. MEASURED in headless Chrome against this page: anchor and body both rgb(26, 29, 36),
-       `text-decoration-line: none`. `--you` is loomd's own link colour (shared/web_shell_css.ts: `a { color:
+       `text-decoration-line: none`. `--you` is loombot's own link colour (shared/web_shell_css.ts: `a { color:
        var(--you) }`), published by /theme.css like every other colour here.
        A URL carries a real href (render.ts) and takes the same look: one rule for both kinds, because a
        person reading a file should not have to know how the page opens it.
@@ -651,8 +651,8 @@
     <div id="bar" role="alert"></div>
     <div id="notice"></div>
     <!--
-      THE PANEL CANNOT ALWAYS RENDER A PDF, and this line is the honest version of that. loomd frames an
-      app with sandbox="allow-scripts allow-forms allow-same-origin" (loomd/web.ts), and a sandboxed
+      THE PANEL CANNOT ALWAYS RENDER A PDF, and this line is the honest version of that. loombot frames an
+      app with sandbox="allow-scripts allow-forms allow-same-origin" (loombot/web.ts), and a sandboxed
       browsing context has the sandboxed-plugins flag set, with no token in the HTML spec that unsets it.
       Chrome's PDF viewer IS a plugin (PDFium via MimeHandlerView), so inside the panel it draws an empty
       box and logs "Failed to load ... as a plugin, because the frame into which the plugin is loading is

@@ -122,7 +122,7 @@
         "probe": null
       },
       "samples": 46,
-      "machineLine": "[loomd] relay: connected"
+      "machineLine": "[loombot] relay: connected"
     },
     {
       "name": "B-short-hide",
@@ -219,7 +219,7 @@
         "probe": null
       },
       "samples": 49,
-      "machineLine": "[loomd] relay: connected"
+      "machineLine": "[loombot] relay: connected"
     }
   ],
   "pairing": "the restarted machine signed the browser in with the device key it already held"

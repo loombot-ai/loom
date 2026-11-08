@@ -142,7 +142,7 @@ Deno.test("project: an image block is named, not dropped", () => {
   }]);
   assertEquals(kinds(items), ["you"]);
   assertEquals((items[0] as { text: string }).text, "look(image)");
-  // A PASTED PDF (loomd's composer) is named by its format the same way, so the terminal — which cannot
+  // A PASTED PDF (loombot's composer) is named by its format the same way, so the terminal — which cannot
   // paste — still says a file went with the message. MUTANT: drop the document arm of `textOf`. Fails here.
   const pdf = project([{
     role: "user",
@@ -334,7 +334,7 @@ Deno.test("store: a result's meta survives the merge into a growing run, and a l
 });
 
 Deno.test("projectWithSources: each item names the messages it was built from (modes round 2)", () => {
-  // `loomd/web_items.ts` draws an item's images from these, instead of re-deriving `project`'s rules —
+  // `loombot/web_items.ts` draws an item's images from these, instead of re-deriving `project`'s rules —
   // a second copy that drifted three times. A tool CALL is a line with no message of its own.
   const you: ChatMessage = { role: "user", content: "go" };
   const reply: ChatMessage = {

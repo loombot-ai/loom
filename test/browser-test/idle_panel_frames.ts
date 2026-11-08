@@ -28,8 +28,8 @@
  * it cannot see would read 0 for everything; this one reads the card's own number - ~314 an hour, one every
  * ~11.5 s - the moment the clock the card describes is in the page. HOW TO REPEAT IT: append
  * `setInterval(function(){fetch("/apis/sessions")},11500)` to `scripts.session.dev.text` AND
- * `.release.text` in `loomd/page_assets.json` (the page loomd SERVES is that artifact, not `client/`), run
- * this rig, then put the file back (`git checkout -- loomd/page_assets.json`).
+ * `.release.text` in `loombot/page_assets.json` (the page loombot SERVES is that artifact, not `client/`), run
+ * this rig, then put the file back (`git checkout -- loombot/page_assets.json`).
  *
  * AND THE PHONE CASE (`--phone`): the tab is backgrounded by a REAL target switch and frozen with
  * `Page.setWebLifecycleState`, a session is created behind its back, and it is brought back. Measured: 0 asks
@@ -58,8 +58,8 @@ const url = (p: string): string => "file://" + TREE + "/" + p;
 const t0 = Date.now();
 const log = (...a: unknown[]): void => console.log("[idle]", ...a);
 
-const { Registry } = await import(url("loomd/registry.ts"));
-const { serveRegistry } = await import(url("loomd/serve.ts"));
+const { Registry } = await import(url("loombot/registry.ts"));
+const { serveRegistry } = await import(url("loombot/serve.ts"));
 const { AUTH, sessionCookie } = await import(url("tests/authed.ts"));
 const { DEFAULT_MAX_CONTEXT } = await import(url("loom/worker/rollout.ts"));
 const { join } = await import("@std/path");
@@ -80,7 +80,7 @@ await Deno.writeTextFile(
 );
 const reg = new Registry({
   home,
-  indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+  indexFile: join(home, ".loom", "loombot", "workspaces.json"),
   workdir: home,
   sessionOptions: () => ({
     workdir: "",

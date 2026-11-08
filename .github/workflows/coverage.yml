@@ -27,7 +27,7 @@ on:
     paths:
       - client/**
       - relay/**
-      - loomd/**
+      - loombot/**
       - loom/**
       - tests/**
       - tools/**

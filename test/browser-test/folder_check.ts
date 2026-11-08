@@ -1,5 +1,5 @@
 // THE HOUSE BROWSER RIG FOR THE FILE VIEWER AND THE BOARD — real Chrome, the REAL page bytes, a REAL
-// touch on a phone viewport, and the page-contract snippet spliced into the page exactly as loomd serves
+// touch on a phone viewport, and the page-contract snippet spliced into the page exactly as loombot serves
 // it. Card t20261027-025619-fb7e: one phone screenshot stacked a folder's listing under a file's facts,
 // another showed a dead Close, a third showed a 10px crumb sliver, and the old rig was green through all
 // of them because it only ever clicked a FRESH page at desktop width.
@@ -31,7 +31,7 @@
 // browser would; a same-frame answer looks exactly like a dead tap; a warm module cache hides the await a
 // real repaint has; and a fake frame whose `display` is an absolute path cannot catch a server-side leak.
 import { evaluate, launchChrome, navigate, press, screenshot, until } from "./cdp.ts";
-import { appPageSnippet } from "../../loomd/routes.ts";
+import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
 const VIEWER = new URL("../../loom/library/file-viewer/page/", import.meta.url).pathname;
@@ -81,7 +81,7 @@ const rootListing = {
     "a folder is not a file — the rows below open, and a file in the folder is the thing to read or edit",
   entries: [
     entry("client", ROOT + "/client", true),
-    entry("loomd", ROOT + "/loomd", true),
+    entry("loombot", ROOT + "/loombot", true),
     entry("shared", ROOT + "/shared", true),
     entry("CHANGELOG.md", ROOT + "/CHANGELOG.md", false, 8700),
     entry("panel.js", ROOT + "/panel.js", false, 41000),
@@ -273,7 +273,7 @@ const boardFrame = {
   showing: null,
 };
 
-// ── the stand-in loomd + the app servers ────────────────────────────────────────────────────────────
+// ── the stand-in loombot + the app servers ────────────────────────────────────────────────────────────
 let current: unknown = rootListing;
 /**
  * How many READS fail next — `ready`/`reload` only, and that precision is the trap this rig paid for:
@@ -329,12 +329,12 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     asks.push({ app, event: body.event, path });
     if (refuseReads > 0 && (body.event === "ready" || body.event === "reload")) {
       refuseReads -= 1;
-      return json(503, { reason: "the rig is standing in for a restarting loomd" });
+      return json(503, { reason: "the rig is standing in for a restarting loombot" });
     }
     if (app === "board") {
       if (body.event === "close") {
         return closeMode === "refuse"
-          ? json(503, { reason: "the rig is standing in for a restarting loomd" })
+          ? json(503, { reason: "the rig is standing in for a restarting loombot" })
           : json(200, { action: "detached", data: { reason: "the Close button" } });
       }
       return json(200, { action: "board", data: boardFrame });
@@ -365,7 +365,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     }
     if (body.event === "close") {
       return closeMode === "refuse"
-        ? json(503, { reason: "the rig is standing in for a restarting loomd" })
+        ? json(503, { reason: "the rig is standing in for a restarting loombot" })
         : json(200, { action: "detached", data: { reason: "the Close button" } });
     }
     if (body.event === "ready" || body.event === "reload") {

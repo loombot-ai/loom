@@ -48,7 +48,7 @@ const BIG = { input: 200_000, output: 10 };
 const REL = "root/trace/history-1.jsonl";
 const AT = "2026-10-19T02:11:03.842Z";
 
-/** The credential loomd writes, in the one file `credentialPathOf` names — inside THIS workdir. */
+/** The credential loombot writes, in the one file `credentialPathOf` names — inside THIS workdir. */
 async function writeCredential(workdir: string, origin: string): Promise<void> {
   const path = credentialPathOf(workdir);
   await Deno.mkdir(dirname(path), { recursive: true });
@@ -265,7 +265,7 @@ Deno.test("every spelling of the session flag reaches a run folder whose key the
   }
 
   // AND THE SHAPE WITH NO CONVERSATION FILE AT ALL — `runDir(undefined, …)`, the shape the finding names.
-  // No door passes `undefined` today (`main.ts` always resolves a session file, `loomd` always passes
+  // No door passes `undefined` today (`main.ts` always resolves a session file, `loombot` always passes
   // `conversationFile`), which is why the property above is asserted over the spellings that ARE reachable
   // as well as this one: the card's question is what happens when a door starts producing it.
   const bare = runDir(undefined, workdir);

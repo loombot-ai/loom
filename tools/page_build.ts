@@ -1,4 +1,4 @@
-// HOW A PAGE'S SCRIPT AND STYLE GET FROM THE CODE THAT AUTHORS THEM TO THE FILES loomd SERVES.
+// HOW A PAGE'S SCRIPT AND STYLE GET FROM THE CODE THAT AUTHORS THEM TO THE FILES loombot SERVES.
 //
 //     deno run -A tools/page_build.ts
 //
@@ -20,14 +20,14 @@
 // **TWO PASSES, AND THE SECOND IS THE POINT.** With `bundle: true` esbuild gives the code MODULE semantics,
 // and `minify: true` over that renames a page's TOP-LEVEL names -- which this tree has decided to keep: a
 // test that runs a script and calls `drawPanel` by name, and a person reading a stack trace, are both
-// better served by names that are still there (`tests/loomd_page_assets_test.ts` asserts three of them).
+// better served by names that are still there (`tests/loombot_page_assets_test.ts` asserts three of them).
 // So the build bundles with the names INTACT and then minifies the result AS A PLAIN SCRIPT, where a
 // top-level name is not a module's to rename. Measured on the session page, release: 81,280 bytes this
 // way, 80,584 the way the same code was minified inside its string, and 69,704 with esbuild's own
 // identifier mangling -- which is what the names cost, and it is 1% rather than 14%.
 //
-// LIVES IN tools/, NOT loomd/, because esbuild is a BUILD_ONLY import (`tools/package.ts`): nothing under
-// `loom/`, `loomd/` or `relay/` may import it, and the system tree is asserted free of it.
+// LIVES IN tools/, NOT loombot/, because esbuild is a BUILD_ONLY import (`tools/package.ts`): nothing under
+// `loom/`, `loombot/` or `relay/` may import it, and the system tree is asserted free of it.
 import * as esbuild from "esbuild";
 import { dirname, resolve } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
@@ -38,19 +38,19 @@ import {
   type PageAssets,
   type PageKind,
   type Skeleton,
-} from "../loomd/page_assets.ts";
+} from "../loombot/page_assets.ts";
 // THE ONE LIBRARY A PAGE LOADS BESIDE ITS OWN SCRIPT, built into the artifact as a file of its own: it is
-// read here (this module is the only build-time half) and served by `loomd/page_assets.ts`, which says
+// read here (this module is the only build-time half) and served by `loombot/page_assets.ts`, which says
 // which page loads it. Carried VERBATIM -- see `KATEX_JS` in that module for why.
-import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
+import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
 // THE TWO CONSTANTS THE CLIENT'S OWN CODE IS BUILT WITH, read from the modules that declare them so the
 // page and the server cannot disagree: the signed message's prefix (`device_auth.ts`, the one place it is
 // declared) and the door the device signs in at (`auth.ts`, `PAIRING_PREFIX`).
-import { PAIRING_PREFIX } from "../loomd/auth.ts";
-import { DEVICE_SIG_PREFIX } from "../loomd/device_auth.ts";
+import { PAIRING_PREFIX } from "../loombot/auth.ts";
+import { DEVICE_SIG_PREFIX } from "../loombot/device_auth.ts";
 
 /** Where the artifact is written, relative to the repo root. */
-export const ARTIFACT_PATH = new URL("../loomd/page_assets.json", import.meta.url);
+export const ARTIFACT_PATH = new URL("../loombot/page_assets.json", import.meta.url);
 
 /** THE ONE DOCUMENT AS AUTHORED. `PageKind` has one member, and this map is how a second one would arrive:
  * its markup beside this line, its entry point in `ENTRIES`, and nothing else. */
@@ -124,7 +124,7 @@ export function withoutComments(markup: string): string {
  */
 function skeleton(parts: SplitDocument, kind: string): Skeleton {
   const markup = parts.head + parts.between + parts.tail;
-  if (markup.includes("loomd-dev-only")) {
+  if (markup.includes("loombot-dev-only")) {
     throw new Error(kind + ": a dev-only region in the markup cannot be cut per request");
   }
   return {
@@ -217,7 +217,7 @@ export interface BundleOptions {
    * from, and only in this build.
    *
    * The client is ONE source and TWO builds (`docs/client-split.md`): `panel.js` imports `./platform.js`
-   * and never asks which home it is in. loomd's build leaves it alone and gets the local platform; the
+   * and never asks which home it is in. loombot's build leaves it alone and gets the local platform; the
    * edge's build points it at `./platform.relay.js`, which is the only file that may reach the relay.
    * THIS is the mechanism - not a substitution pass, which is what the retired remote half needed.
    *
@@ -322,7 +322,7 @@ export async function minifyStyle(source: string): Promise<string> {
 /**
  * THE DOOR'S OWN HALF, AS TEXT A DOCUMENT CAN CARRY, for the one page that cannot fetch it: /pairing is
  * answered before a session exists, and every file under /assets is behind the same door as the pages
- * (`tests/loomd_page_assets_test.ts` checks the 401), so the pairing page's script is INLINE and must be.
+ * (`tests/loombot_page_assets_test.ts` checks the 401), so the pairing page's script is INLINE and must be.
  *
  * THE EXPORT STATEMENT IS DROPPED, because these bytes are not a module of their own: they are the top of
  * the pairing page's one `<script type="module">`, and the page's own code follows them in that module, so
@@ -422,12 +422,12 @@ if (import.meta.main) {
   const libs = Object.entries(assets.libs).map(([name, l]) => name + " " + l.asset.text.length);
   const inline = Object.entries(assets.inline).map(([name, a]) => name + " " + a.text.length);
   console.log(
-    "loomd/page_assets.json: css " + assets.css.text.length + ", js (release/dev) " +
+    "loombot/page_assets.json: css " + assets.css.text.length + ", js (release/dev) " +
       sizes.join(", ") + ", libs " + libs.join(", ") + ", inline " + inline.join(", "),
   );
   // AND IT WRITES THE FILE, WHICH IT DID NOT UNTIL 2026-10-17.
   //
-  // This is the artifact loomd SERVES, and the test that guards it says `loomd/page_assets.json is stale:
+  // This is the artifact loombot SERVES, and the test that guards it says `loombot/page_assets.json is stale:
   // run `deno run -A tools/page_build.ts`` when it is. That instruction was WRONG: this block only printed,
   // so the file had been hand-written since it was last in step - git history has commits called 'page assets:
   // rebuilt after the merge' with nothing in the tree that could rebuild it. A refusal that names a command

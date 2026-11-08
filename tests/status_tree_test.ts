@@ -9,7 +9,7 @@ import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { AgentWorker } from "../loom/worker/agent.ts";
 import type { AssistantTurn, ChatMessage, Provider } from "../loom/providers/types.ts";
 import type { Worker } from "../loom/worker/worker.ts";
-import { agentStats, cacheRate } from "../loomd/agent_stats.ts";
+import { agentStats, cacheRate } from "../loombot/agent_stats.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -409,7 +409,7 @@ Deno.test("status: a live provider call wins the word, even while a repl is mid-
 });
 
 // ---------------------------------------------------------------------------------------------------
-// THE AGENT COUNT AND ITS CACHE CARD — the projection loomd pushes (`loomd/agent_stats.ts`): the arithmetic,
+// THE AGENT COUNT AND ITS CACHE CARD — the projection loombot pushes (`loombot/agent_stats.ts`): the arithmetic,
 // and the count moving through a REAL rollout when a sub-agent starts, ends and is purged. Here rather than
 // in a file of its own because it is the same kind of projection as the status row above, and a new file
 // would cost the fast lane a compile it has no headroom for.

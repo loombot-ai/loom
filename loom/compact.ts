@@ -78,7 +78,7 @@ function isSelfContained(transcript: ChatMessage[], i: number): boolean {
  * 25% tail at 600k is 150k of old turns carried verbatim and re-read on every request until the next
  * compaction. So the budget is min(0.25 x window, 50k tokens): unchanged at 200k (25% IS 50k), and at 600k
  * the landing drops from ~27% to ~11% of the window (1M: ~26% to ~6%). Replayed on 20 real compactions in
- * this machine's traces (open-decisions-2026-09-28 item 2(d)), at the loomd root's 600k window:
+ * this machine's traces (open-decisions-2026-09-28 item 2(d)), at the loombot root's 600k window:
  *
  *     uncapped  keeps ~243 messages / ~150k tokens   next compaction ~159 turns away, mean context ~291k
  *     capped    keeps  ~91 messages /  ~50k tokens   next compaction ~221 turns away, mean context ~241k
@@ -184,7 +184,7 @@ export function summaryMessage(text: string, archivePath: string): ChatMessage {
     // Who wrote it, as a field: the text's `[loom]` is for the model (`../provenance.ts`).
     from: "loom",
     about: { kind: "compaction" },
-    // WHEN, because the page has to place this among the messages and the notices (`loomd/web_items.ts`) -
+    // WHEN, because the page has to place this among the messages and the notices (`loombot/web_items.ts`) -
     // and because that moment is the floor under which a notice describes a turn nobody can see any more.
     // Its sibling `quarantine` message has carried this stamp all along (`worker/agent.ts`); this one did
     // not, so the page had no date for the compaction at all.

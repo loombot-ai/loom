@@ -3124,7 +3124,7 @@ Deno.test("quit: a wedged sub-agent does not stop the session being torn down", 
 
 Deno.test("/jobs: the model is ONE line for the whole tree, not one per worker", async () => {
   // Xiaohu, 2026-10-11: "CLI worker tree也可以加，不过也是一行，因为每个session都用同一个模型." The model is
-  // resolved per SESSION (loomd/serve.ts sessionOptionsFor, and loom/main.ts resolves the CLI to the same
+  // resolved per SESSION (loombot/serve.ts sessionOptionsFor, and loom/main.ts resolves the CLI to the same
   // string), so however many workers a run has, one line names what they all run on. The command pushes it
   // before `walk` recurses, which is what makes it one line by construction rather than by counting.
   //
@@ -4337,9 +4337,9 @@ Deno.test('prod mode: only "1" enables it, silence is a checkout and a bundle is
   );
   // NOTHING set, A BUNDLE: A RELEASE (card t20261029-013212-1c76). This is the rule the published 0.3.2 went
   // without: silence read as "no decision" and nothing on an installed machine sets `LOOM_PROD`, so it served
-  // the dev page, TERMINATE LOOMD and all. `bundled` is passed explicitly because THIS process runs out of
-  // the checkout, where `BUNDLED` (`loom/root.ts`) is false; `true` is what `<root>/loomd.js` under
-  // `bin/loomd` answers, and `tests/bundle_release_test.ts` asserts it again on the staged artifact.
+  // the dev page, TERMINATE LOOMBOT and all. `bundled` is passed explicitly because THIS process runs out of
+  // the checkout, where `BUNDLED` (`loom/root.ts`) is false; `true` is what `<root>/loombot.js` under
+  // `bin/loombot` answers, and `tests/bundle_release_test.ts` asserts it again on the staged artifact.
   assertEquals(
     resolveProd(undefined, true),
     true,
@@ -4349,7 +4349,7 @@ Deno.test('prod mode: only "1" enables it, silence is a checkout and a bundle is
   assertEquals(
     resolveProd("0", true),
     false,
-    "LOOM_PROD=0 gives an installed loomd its dev control back",
+    "LOOM_PROD=0 gives an installed loombot its dev control back",
   );
   assertEquals(resolveProd("1", false), true);
   // Anything PRESENT that is not "1" is OFF. A truthiness test would turn all of these ON, which is the

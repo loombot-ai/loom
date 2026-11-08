@@ -1,7 +1,7 @@
 /**
  * The RULES half of the BOARD example — tic-tac-toe, and the honest test of this interface.
  *
- * This app was loomd's until 2026-09-22. `loomd/game.ts` refereed it inside the daemon: a `move` frame
+ * This app was loombot's until 2026-09-22. `loombot/game.ts` refereed it inside the daemon: a `move` frame
  * was applied, persisted and broadcast by the server that serves every app, so one game's rules were a
  * restriction on every app (`move` was a reserved event name) and the rules could not be read, tested or
  * changed by the agent that owned the app. The arithmetic below is that referee, ported unchanged; what is
@@ -46,7 +46,7 @@
  * produced, and `app_mcp.ts` turns that into an MCP error RESULT — the agent reads it in the same call it
  * made, corrects itself and retries in the same turn. No frame, no push, no page involvement: a refusal
  * of the AGENT'S move is nobody's business but the agent's, and a frame written while no request is
- * being answered reaches nobody (loomd turns it into "this app changed", and the action's name is
+ * being answered reaches nobody (loombot turns it into "this app changed", and the action's name is
  * delivered to no one — `app_mcp.ts`, the comment above `Handled`). This file used to answer an illegal
  * `move` with exactly such a frame and a brief that promised it would come back; the agent was told only
  * that its move had been sent. That lie is what the tool replaces.
@@ -101,7 +101,7 @@ interface Handled {
   close?: string;
 }
 
-// ── the arithmetic: ported from the deleted `loomd/game.ts`, unchanged ────────────────────────────────
+// ── the arithmetic: ported from the deleted `loombot/game.ts`, unchanged ────────────────────────────────
 
 /** Whose turn it is, DERIVED from the cells rather than stored — one fewer thing to keep consistent. */
 function turn(g: Game): Mark {

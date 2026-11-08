@@ -51,10 +51,10 @@ export interface Caps {
 /**
  * Which front end the ROOT agent talks to its person through — told in one line (`FRONT_END_LINE`).
  *
- * A fact about the SURROUNDINGS, like `SessionOptions.apps`: loomd passes `"web"`, an interactive `loom`
+ * A fact about the SURROUNDINGS, like `SessionOptions.apps`: loombot passes `"web"`, an interactive `loom`
  * passes `"terminal"`, and task mode, tests and harbor pass nothing. Only the ROOT is told — a sub-agent's
  * "person" is its parent, which briefs it if the front end matters. NO URL and NO port, on purpose
- * (`tracking:apps-register-themselves` ruling 4): an app never learns loomd's port, and loomd's bind
+ * (`tracking:apps-register-themselves` ruling 4): an app never learns loombot's port, and loombot's bind
  * address is not the address a remote person reaches it at.
  */
 export type FrontEnd = "web" | "terminal";
@@ -63,16 +63,16 @@ export type FrontEnd = "web" | "terminal";
  * The line itself, one per front end. Each claim was checked against the code it describes:
  *
  *   web       `![alt](path)` in a root reply is snapshotted (`loom/shown.ts`) and drawn in the page; the
- *             file viewer is the `file-viewer` library entry, which registers with loomd's app layer.
+ *             file viewer is the `file-viewer` library entry, which registers with loombot's app layer.
  *   terminal  the TUI cannot draw a picture: a markdown image in a reply prints as `!` + its alt text and
  *             path (`loom/cli/markdown.ts`, `inlineAnsi`), and an image BLOCK as the literal `(image)`
- *             (`loom/cli/transcript.ts`, `textOf`). An app needs the layer loomd passes as
+ *             (`loom/cli/transcript.ts`, `textOf`). An app needs the layer loombot passes as
  *             `SessionOptions.apps`, so in a terminal `/app/register` refuses with `NO_APP_LAYER` — which is
  *             what makes `building-a-loom-app` and `file-viewer` web-only.
  */
 export const FRONT_END_LINE: Record<FrontEnd, string> = {
   web:
-    "You are talking to a person through the loomd web page; they may not be at this machine. Show a file " +
+    "You are talking to a person through the loombot web page; they may not be at this machine. Show a file " +
     "rather than naming a path — `![alt](path)` for an image, or the file viewer.",
   terminal:
     "You are talking to a person in a terminal on this machine. A terminal cannot draw an image — " +

@@ -190,8 +190,8 @@ Deno.test("client: it dials out offering the relay's subprotocol and its token, 
   assertEquals(r.client.state, "live");
   // NO HELLO ON OPENING: a hello belongs to a browser, and nobody has joined.
   assertEquals(conn.sent.length, 0);
-  // TEXT THIS END WAS NOT TOLD TO EXPECT IS LEFT ALONE: a relay may say more than this loomd knows, and a
-  // loomd must neither act on it nor lose its link over it. A name is such a text - the relay sends none.
+  // TEXT THIS END WAS NOT TOLD TO EXPECT IS LEFT ALONE: a relay may say more than this loombot knows, and a
+  // loombot must neither act on it nor lose its link over it. A name is such a text - the relay sends none.
   const logged = r.logs.length;
   r.transport.deliver(JSON.stringify({ name: "relay.loombot.dev" }));
   assertEquals(r.client.state, "live");
@@ -490,7 +490,7 @@ Deno.test("client: A MACHINE WITH NOBODY LOOKING ASKS ONE FREE QUESTION AND NOTH
 Deno.test("client: A SOCKET THAT DIED WHILE NOBODY WAS LOOKING IS NOTICED INSIDE THE BOUND AND REDIALLED", () => {
   // THE OWNER'S SYMPTOM, AS A SEQUENCE (2026-11-06): a relay deploy replaces the Durable Object, the peer is
   // gone, no close frame arrives, and no browser is attached. Before this test's behaviour existed the machine
-  // sat on the corpse - measured on a real loomd against a frozen peer: 160 s, not one frame, no redial, both
+  // sat on the corpse - measured on a real loombot against a frozen peer: 160 s, not one frame, no redial, both
   // sockets still ESTABLISHED. A socket whose peer vanished raises no error, ever, so SILENCE is the evidence
   // and it has to be asked for.
   const r = live();
@@ -638,7 +638,7 @@ Deno.test("client: A MACHINE THAT SLEPT REDIALS ON THE FIRST TICK AFTER IT WAKES
  *
  * THIS END HAS NO SUCH LINE. One `DialOut` lives for the whole process and hands ITSELF as the event listener to
  * every dial it makes, so a socket it discarded a second ago reports its end into the listener of the socket it is
- * on NOW. With code 4004 that is `stop()` - the PARK that is right for a second loomd and wrong for a stale twin of
+ * on NOW. With code 4004 that is `stop()` - the PARK that is right for a second loombot and wrong for a stale twin of
  * this one - and a parked link never dials again. That is the flap's shape exactly: up, down, and quietly dead.
  */
 Deno.test("client: a close about the socket this end gave up on does not take the live one down", () => {
@@ -664,7 +664,7 @@ Deno.test("client: a close about the socket this end gave up on does not take th
   );
   assertEquals(r.client.peers, 1, "the browser's session went with it");
   assert(
-    !r.logs.some((line) => line.includes("another loomd has taken this machine's identity")),
+    !r.logs.some((line) => line.includes("another loombot has taken this machine's identity")),
     "the machine parked on its own stale socket's close: nothing dials after stop()",
   );
   assert(r.logs.some((line) => line.startsWith("stale:")), "the stale close was not even logged");
@@ -681,13 +681,13 @@ Deno.test("client: a close about the socket this end gave up on does not take th
 
 Deno.test("client: 4004 about the socket this end HOLDS is still a park, and nothing dials after it", () => {
   // THE OTHER HALF, AND IT IS NOT WEAKENED: the guard is about WHICH SOCKET the close is about, not about the code.
-  // Two loomds on one device key must still stop fighting (`relay/protocol.ts` DEVICE_REPLACED_CLOSE), so a 4004 on
+  // Two loombots on one device key must still stop fighting (`relay/protocol.ts` DEVICE_REPLACED_CLOSE), so a 4004 on
   // the socket this end is on remains terminal, and no amount of ticking dials again.
   const r = live();
   r.transport.drop(DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
   assertEquals(r.client.state, "stopped");
   assert(
-    r.logs.some((line) => line.includes("another loomd has taken this machine's identity")),
+    r.logs.some((line) => line.includes("another loombot has taken this machine's identity")),
     "the park happened without saying why: " + JSON.stringify(r.logs),
   );
   const dials = r.transport.dials.length;
@@ -897,7 +897,7 @@ Deno.test("dial-out: the NEXT dial offers the newest list, and the dial already 
     "the first dial offered what it was built with",
   );
   // THE WIRE AGES AND THE CALLER HANDS OVER A NEWER ONE (the lease inside the list is a signed statement with
-  // an `exp` in it, and `loomd/relay.ts` is what renews it - card t20261019-030658-bf89).
+  // an `exp` in it, and `loombot/relay.ts` is what renews it - card t20261019-030658-bf89).
   const newer = [...ADMISSION.protocols, "loom-lease.v1.newer.wire"];
   r.client.offer(newer);
   // THE DIAL ALREADY OUT IS NOT TOUCHED: an offer only decides what the NEXT one is given, which is what
@@ -978,9 +978,9 @@ Deno.test("client: a dial the transport throws on is logged by the error's name,
 });
 
 Deno.test("client: a close for a newer connection PARKS the link and says so in one line", () => {
-  // THE ONE FAILURE THE PORT CANNOT PREVENT (card t20261028-232753-abce): two loomds on DIFFERENT ports in
+  // THE ONE FAILURE THE PORT CANNOT PREVENT (card t20261028-232753-abce): two loombots on DIFFERENT ports in
   // ONE workdir share one device key, a relay holds ONE slot per device, and every dial takes the slot from
-  // the other one. The close IS the notification the newer loomd owes the older one - so the one thing the
+  // the other one. The close IS the notification the newer loombot owes the older one - so the one thing the
   // older one must not do is dial again.
   //
   // WOULD BREAK: redialling on this close (the two processes evict each other for ever, a backoff apart), a
@@ -993,7 +993,7 @@ Deno.test("client: a close for a newer connection PARKS the link and says so in 
   const said = r.logs.filter((line) => line.includes("identity"));
   assertEquals(said.length, 1, "ONE line: " + r.logs.join("\n"));
   assert(
-    said[0].includes("another loomd has taken this machine's identity"),
+    said[0].includes("another loombot has taken this machine's identity"),
     "and it says what happened, in words: " + said[0],
   );
   assert(

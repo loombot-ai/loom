@@ -5,14 +5,14 @@
  *                          [--build "<shell command>"] [--watch <path>]... [--state <path>] [--log <path>]
  *
  * **IT REGISTERS ITSELF, and there is no other way to start it.** Started by an agent
- * (`startWorker.mcp`), it finds `LOOM_BRIDGE_URL` and `LOOM_BRIDGE_TOKEN` in its environment, hands loomd
+ * (`startWorker.mcp`), it finds `LOOM_BRIDGE_URL` and `LOOM_BRIDGE_TOKEN` in its environment, hands loombot
  * the files in `--dir`, and is told back the page URL, the socket and the credential — so nothing here
- * needs loomd's port, the session id or a credential path, none of which an agent can discover
+ * needs loombot's port, the session id or a credential path, none of which an agent can discover
  * (`tracking:apps-register-themselves`).
  *
- * THERE IS NO ARGV THAT ADDRESSES A LOOMD: an app is started by an agent, receives its page URL, socket and
+ * THERE IS NO ARGV THAT ADDRESSES A LOOMBOT: an app is started by an agent, receives its page URL, socket and
  * credential FROM the registration it makes over the bridge, and is the only party that knows them. A
- * hand-assembled URL was the rigidity this design removes, and loomd serves no directory - it scans for no
+ * hand-assembled URL was the rigidity this design removes, and loombot serves no directory - it scans for no
  * apps - so a socket pointing at one would answer for an app that does not exist.
  *
  * It holds the app's PLAYER socket open and splits the traffic on it in two:
@@ -62,7 +62,7 @@
  *     memory is how a limit becomes 10 in the page and 12 in the channel.
  *
  * The cost, stated so it is a decision and not an oversight: the server runs code from the app
- * directory. Anything that can write that directory can already write the page this server hands to loomd,
+ * directory. Anything that can write that directory can already write the page this server hands to loombot,
  * so this widens nothing — it is one set, not two.
  *
  * ## An app with NOTHING to decide: no rules module, and every event REFUSED
@@ -87,7 +87,7 @@
  * the agent's workdir under `startWorker.mcp` — not `--dir`) before EVERY registration: the first one and
  * every `publish`. Its output goes to the app log. It is all-or-nothing, like the registration itself: a
  * non-zero exit at startup fails the start; on `publish` it returns a failure carrying the last 40 lines
- * and loomd keeps serving the PREVIOUS version, because nothing was registered.
+ * and loombot keeps serving the PREVIOUS version, because nothing was registered.
  *
  * `--watch <path>` (repeatable) rebuilds and republishes on a change: debounced 300ms, coalesced, and
  * serialised with `publish` through one chain, so two builds never run at once and a change DURING a
@@ -107,7 +107,7 @@
  * ## THE FIRST REGISTRATION OPENS THE PANEL; nothing later does unless asked
  *
  * Starting an app server is, nearly always, somebody wanting to SEE the app, so the startup registration
- * carries loomd's reveal flag (`RegisterOptions.reveal` in `channel.ts`): a loomd page already open on that
+ * carries loombot's reveal flag (`RegisterOptions.reveal` in `channel.ts`): a loombot page already open on that
  * SESSION mounts it in the panel with no click, and the caret stays in the composer. EVERY LATER
  * registration is sent without it — `publish`, each `--watch` cycle — because those are the agent or the
  * build pushing bytes, and a panel the human hid must stay hidden (a rule's answer to a move never
@@ -115,12 +115,12 @@
  *
  *     publish({ reveal: true })    later: bring the app to the front again, e.g. "show me the app"
  *
- * THERE IS NO WAY TO START AN APP HIDDEN (Xiaohu, 2026-10-20: whether to reveal is LOOMD's business, not the
+ * THERE IS NO WAY TO START AN APP HIDDEN (Xiaohu, 2026-10-20: whether to reveal is LOOMBOT's business, not the
  * app's and not the agent's). `--no-reveal` was the exception to this rule; it is deleted, and an argv that
  * still spells it changes nothing.
  *
  * A RESTART of the same app is a new server's first registration, so it asks again — and it is shown
- * again, on a page that watched the first life too. loomd dropped the old registration with the old
+ * again, on a page that watched the first life too. loombot dropped the old registration with the old
  * server and counts from zero; the page forgets its high-water mark for an app that left the strip or
  * whose count went down (`drawTabs` in `client/conversation.js`), so the new life's 1 is an event.
  *
@@ -132,7 +132,7 @@
  * `show` starts the app again.
  *
  * IT USED TO DEPEND ON `--durable` (card t20261025-061114-f6b7): a durable app answered `detached` and
- * stayed registered. That premise was reversed on 2026-10-27 — apps die with loomd and the agent starts
+ * stayed registered. That premise was reversed on 2026-10-27 — apps die with loombot and the agent starts
  * what it needs next — so the flag no longer changes what a page's Close does. `--durable` still says
  * what it always said ABOUT THE APP (its records outlive it; the board, the viewer) and rides the
  * registration as a fact, not a close policy.
@@ -141,7 +141,7 @@
  *
  *     send({action, data})   the agent's decision, to every browser on this app
  *     state()                what the rules currently hold
- *     publish()              re-read the assets and replace what loomd serves — the refine loop
+ *     publish()              re-read the assets and replace what loombot serves — the refine loop
  *                            ({title} renames the tab, {reveal: true} opens the panel)
  *
  * Every tool here lives in the owning agent's repl for as long as the app does. A toolbox on a
@@ -158,7 +158,7 @@
  * ## THE PROTOCOL IS NOT IN THIS FILE: `channel.ts`, beside it
  *
  * Registration, the one player socket and its `?player`, clean-close-versus-abnormal, the retry ladder
- * and the exit a loomd that stays gone ends with, the last-page call, the run-dir log and the graceful
+ * and the exit a loombot that stays gone ends with, the last-page call, the run-dir log and the graceful
  * unmount
  * are `channel.ts` — one module, because the
  * file viewer speaks the same protocol and three protocol changes in one evening each had to be made in
@@ -197,11 +197,11 @@ function flag(name: string): string | undefined {
 }
 
 /**
- * WHERE THE BROWSER ASSETS ARE: the directory whose files are handed to loomd at registration.
+ * WHERE THE BROWSER ASSETS ARE: the directory whose files are handed to loombot at registration.
  *
  * Defaults to the CWD, which is what makes "a folder dedicated to developing a loom app" work: run this
  * server in it and the app is that folder. `.loom/apps/<name>` is still a perfectly good place to keep the
- * source — point `--dir` at it — and it is now just a folder: loomd stopped scanning on 2026-09-24, so
+ * source — point `--dir` at it — and it is now just a folder: loombot stopped scanning on 2026-09-24, so
  * these bytes reach a browser because this process handed them over and for no other reason. loom has no
  * opinion about the layout ("it's the MCP's business"), so the rules below are this server's own and are
  * stated where `assets()` applies them.
@@ -243,7 +243,7 @@ const WATCH = flags("watch");
  * IT IS NOT A CLOSE POLICY ANY MORE (card t20261027-025619-fb7e): a page's Close ends the app under both,
  * because the f6b7 premise — a durable app outlives its pages — was reversed on 2026-10-27. The option
  * rides the registration (`RegisterOptions.durable` in `channel.ts`) and is carried there, never sent
- * to loomd.
+ * to loombot.
  */
 const DURABLE = Deno.args.includes("--durable");
 
@@ -273,10 +273,10 @@ const DURABLE = Deno.args.includes("--durable");
  * and a failure to create or write it is LOGGED, never fatal: an app with no persistence still works, it
  * just forgets.
  *
- * THE NAME is unchanged, and the reason it is not `state.json` is worth keeping: loomd owned
- * `<app>/state.json` while it refereed a board ("the board, written ONLY by loomd, which is what makes a lock
+ * THE NAME is unchanged, and the reason it is not `state.json` is worth keeping: loombot owned
+ * `<app>/state.json` while it refereed a board ("the board, written ONLY by loombot, which is what makes a lock
  * unnecessary"), and a channel server writing the same name made that claim false — silently in both
- * directions. The referee left loomd on 2026-09-22 (`loomd/game.ts`, deleted) and the scan went on
+ * directions. The referee left loombot on 2026-09-22 (`loombot/game.ts`, deleted) and the scan went on
  * 2026-09-24, so the collision cannot happen now; the name still says which process writes the file.
  */
 const STATE_PATH = flag("state") ??
@@ -329,7 +329,7 @@ type Rec = Record<string, unknown>;
  * said.** A frame a rule produces while a page's request is being handled is that page's ANSWER, so its
  * `action` name reaches a page that asked for it, in `handle`. A frame produced when NOBODY is waiting —
  * the agent's `workers.<app>.send(...)`, a rule answering an event that arrived with no request behind it —
- * is a PUSH: loomd turns it into "this app changed", every open page reads again, and the action NAME
+ * is a PUSH: loombot turns it into "this app changed", every open page reads again, and the action NAME
  * reaches nobody. So a push's action is a name for the re-read and never a message: state is what a page
  * learns from it, and `case "whatever_the_agent_sent":` in an `app.js` is a branch that cannot run.
  */
@@ -373,7 +373,7 @@ type State = any;
  * **AND AN ILLEGAL CALL IS THE TOOL'S ERROR** — `ok: false` with the rules' own reason. That error is a
  * RETURN VALUE of the call the agent made, so it learns in the same breath and retries in the same turn;
  * nothing is pushed to the page and no notification is written. It replaces the old shape, where an
- * `illegal` action was broadcast while no request was being answered — loomd turned it into "this app
+ * `illegal` action was broadcast while no request was being answered — loombot turned it into "this app
  * changed" and delivered it to nobody, so the agent was told only that its move had been sent.
  *
  * `run` may be async (a tool that reads a file), but the RULES stay synchronous: `event` is called
@@ -587,7 +587,7 @@ const TOOLS = [
       "compaction, or when you want to check what your last send did.",
       "It also carries `watching`: whether a page has ever spoken to this app, which is a different fact",
       "from `live` and the one an app cannot work out for itself. true once a page has, and null before",
-      "that — unknown, which is not NO. There is no false: nothing in loomd counts pages, so read true as",
+      "that — unknown, which is not NO. There is no false: nothing in loombot counts pages, so read true as",
       "'somebody has been here' and never as 'somebody is looking now'.",
     ].join(" "),
     inputSchema: { type: "object", properties: {} },
@@ -595,8 +595,8 @@ const TOOLS = [
   {
     name: "publish",
     description: [
-      "Push this app's CURRENT files to loomd, without restarting anything: read the asset directory",
-      "again, replace what loomd is serving, and bump the version so every open page reloads itself.",
+      "Push this app's CURRENT files to loombot, without restarting anything: read the asset directory",
+      "again, replace what loombot is serving, and bump the version so every open page reloads itself.",
       "This is how you refine a UI -- edit index.html or app.js, call this, look at the page. Restarting",
       "the server does the same thing, and costs the channel and its state. If the server was started",
       "with --build, the build runs first, and a failing build publishes NOTHING: the result carries the",
@@ -606,7 +606,7 @@ const TOOLS = [
       "change the open panel is relabelled without a reload. The title sticks until the next one; an empty",
       "string goes back to the name. Never restart under a new NAME to rename: that is a different app.",
       "A publish does NOT open the app's panel (starting the server did that once); pass reveal: true when",
-      "the human asked to see the app, to bring it to the front of their loomd page.",
+      "the human asked to see the app, to bring it to the front of their loombot page.",
     ].join(" "),
     inputSchema: {
       type: "object",
@@ -619,7 +619,7 @@ const TOOLS = [
         reveal: {
           type: "boolean",
           description:
-            "true: also OPEN this app in the panel of every loomd page open on the session it is registered with (no click; the caret stays in the chat). Default false: the bytes change and a hidden panel stays hidden.",
+            "true: also OPEN this app in the panel of every loombot page open on the session it is registered with (no click; the caret stays in the chat). Default false: the bytes change and a hidden panel stays hidden.",
         },
       },
     },
@@ -656,7 +656,7 @@ const bridge = bridgeFromEnv();
 
 /**
  * Extensions that travel as TEXT. Anything else goes as base64, so a png or a font needs no second
- * mechanism — though a big one wants loomd's follow-on pull-on-demand manifest rather than this body.
+ * mechanism — though a big one wants loombot's follow-on pull-on-demand manifest rather than this body.
  */
 const TEXT_EXT = new Set([
   "html",
@@ -719,8 +719,8 @@ async function assets(dir: string): Promise<Manifest> {
 // ── the channel: `channel.ts` owns the protocol, this file owns the app ──────────────────────────────
 
 /**
- * THE ONE CHANNEL, and everything loomd-facing is the module's: registration, the socket and its
- * `?player`, a clean 1000 versus the retry ladder and the exit a loomd that stays gone ends with, the
+ * THE ONE CHANNEL, and everything loombot-facing is the module's: registration, the socket and its
+ * `?player`, a clean 1000 versus the retry ladder and the exit a loombot that stays gone ends with, the
  * idle facts, the log, the graceful unmount.
  *
  * THE TWO THINGS THIS FILE STILL DECIDES, which is why they are arguments and not the module's
@@ -958,7 +958,7 @@ let lastPublish: Rec | null = null;
  * Build (if `--build`), then register — ALL OR NOTHING, and serialised.
  *
  * Every registration goes through here: the first, every `publish`, every watch cycle. A failed build
- * throws BEFORE `register`, so loomd is never handed a half-built directory and keeps serving what it
+ * throws BEFORE `register`, so loombot is never handed a half-built directory and keeps serving what it
  * had. The chain is what makes "never two builds at once" true across the two callers: a `publish`
  * during a watch cycle waits for it rather than racing it into the same output directory.
  */
@@ -1119,15 +1119,15 @@ async function handle(msg: any): Promise<void> {
         JSON.stringify({
           app: APP,
           live: ch.live(),
-          // HAS A PAGE EVER SPOKEN — which `live` cannot answer: the socket to loomd stays up (and redials
+          // HAS A PAGE EVER SPOKEN — which `live` cannot answer: the socket to loombot stays up (and redials
           // in milliseconds) while nobody is on the page. null = nothing to go on yet, not NO, and there is
-          // no FALSE: loomd counts no pages, so nothing can say the last one went.
+          // no FALSE: loombot counts no pages, so nothing can say the last one went.
           watching: ch.watching() ?? null,
           // A static app has no rules: every event it is sent is refused, and none will ever wake you.
           static: isStatic,
           build: BUILD ?? null,
           watch: WATCH,
-          // THE CLOSE SEMANTICS THIS APP RUNS UNDER. A loomd that goes away ends this app with it — the
+          // THE CLOSE SEMANTICS THIS APP RUNS UNDER. A loombot that goes away ends this app with it — the
           // channel logs the reason, tells the agent and exits (Xiaohu's ruling, 2026-10-27) — so a
           // `live: false` that lasts is a process on its way out, not a state to wait out.
           durable: ch.durable(),
@@ -1140,8 +1140,8 @@ async function handle(msg: any): Promise<void> {
       // No "you have nothing to publish" branch any more: this server cannot have started without
       // registering (see main), so there is always a registration whose bytes this replaces.
       try {
-        // A TITLE is passed through untouched: loomd checks it (a string, trimmed, at most 64) and a refusal
-        // comes back below as "publish failed" with loomd's own sentence.
+        // A TITLE is passed through untouched: loombot checks it (a string, trimmed, at most 64) and a refusal
+        // comes back below as "publish failed" with loombot's own sentence.
         // REVEAL ONLY WHEN ASKED, and only the literal true: a publish is the refine loop by default, and
         // the refine loop must not reopen a panel the human hid.
         const opts: RegisterOptions = { reveal: args.reveal === true, durable: DURABLE };
@@ -1159,7 +1159,7 @@ async function handle(msg: any): Promise<void> {
           }),
         );
       } catch (e) {
-        // NOTHING CHANGED, and saying so is the point: loomd validates the whole manifest before it swaps
+        // NOTHING CHANGED, and saying so is the point: loombot validates the whole manifest before it swaps
         // anything, so a refusal leaves the version that was serving exactly as it was.
         return toolResult(
           id,
@@ -1295,7 +1295,7 @@ async function shutdown(why: string): Promise<void> {
  * unregisters so the tab leaves the strip, flushes the state and exits.
  *
  * **A PAGE'S CLOSE ENDS THE APP, DURABLE OR NOT** (card t20261027-025619-fb7e, Xiaohu reversing the f6b7
- * premise on 2026-10-27: apps die with loomd, and the agent starts what it needs next). The old branch
+ * premise on 2026-10-27: apps die with loombot, and the agent starts what it needs next). The old branch
  * answered `detached` — "the honest answer to end the app", which was NO — and left the server registered;
  * measured twice on his phone as a Close button that did nothing. The `detached` frame keeps its honest
  * job (a page that lost its server is told so) and is no longer a refusal of this button.
@@ -1314,7 +1314,7 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) {
 // ── main ─────────────────────────────────────────────────────────────────────────────────────────────
 
 // **THERE IS ONE WAY TO BE STARTED: by an agent, with the bridge in the environment.** Nothing on a command
-// line names a loomd or a `.player`: the bridge says where to register and what credential to use, and loomd
+// line names a loombot or a `.player`: the bridge says where to register and what credential to use, and loombot
 // scans nothing.
 if (!bridge.url || !bridge.token) {
   logLine(
@@ -1335,13 +1335,13 @@ try {
   Deno.exit(2);
 }
 // REGISTERED BEFORE THE HANDSHAKE, so the app exists the moment the agent's `startWorker.mcp` returns —
-// and so that a refusal (the size cap, a name loomd will not serve, no index.html) kills the mount rather
+// and so that a refusal (the size cap, a name loombot will not serve, no index.html) kills the mount rather
 // than leaving a server whose page never appears. The reason is on stderr as well as in the log, because
 // stderr is what loom keeps at `<agent>/mcp/<server>/stderr` for exactly this.
 // With `--build`, the build runs first and a failing one fails the start the same way.
 try {
   // THE ONE REGISTRATION THAT ASKS TO BE SEEN, and since 2026-10-20 the ONLY way to start an app: whether
-  // to open the panel is LOOMD's business, not the app's and not the agent's ("THE FIRST REGISTRATION OPENS
+  // to open the panel is LOOMBOT's business, not the app's and not the agent's ("THE FIRST REGISTRATION OPENS
   // THE PANEL" in the header, and `loom/worker/types.ts` `AppRegistration.reveal` for the rule itself). The
   // `--no-reveal` exception that used to sit here is deleted; a start always asks.
   await publishNow("startup", { reveal: true, durable: DURABLE });

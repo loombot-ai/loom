@@ -15,8 +15,8 @@
 // opened. A record nobody can parse is not a consent either, and this NEVER THROWS: a run must not die of a
 // config file, and there is nothing to report to somebody who never opted in.
 //
-// THE CREDENTIAL IS THE MACHINE'S OWN DEVICE SESSION, in the file loomd already keeps it in —
-// `<workdir>/.loom/account.json` (`loomd/account.ts` `accountPathOf`, the same file read the same way). There
+// THE CREDENTIAL IS THE MACHINE'S OWN DEVICE SESSION, in the file loombot already keeps it in —
+// `<workdir>/.loom/account.json` (`loombot/account.ts` `accountPathOf`, the same file read the same way). There
 // is no second credential, no key of our own and no environment variable: a machine that has never been
 // paired has no usable credential, and the sink SAYS SO BY NAME (`no-credential`) rather than guessing an
 // endpoint or sending anything anonymous. THE ORIGIN TRAVELS IN THE CREDENTIAL, because the file was written
@@ -60,7 +60,7 @@ const LOOM_DIR = ".loom";
 /**
  * THE MACHINE'S CREDENTIAL, AND THE ONE PATH IT LIVES AT.
  *
- * It is `loomd/account.ts`'s `accountPathOf` — the same file, the same name, the same 0600 bytes — read here
+ * It is `loombot/account.ts`'s `accountPathOf` — the same file, the same name, the same 0600 bytes — read here
  * for the reason it exists: a machine that can reach the account service has exactly one credential, and a
  * second one read from a second place would be a second answer to "who is this machine". The path is
  * asserted in `tests/trace_sink_test.ts`, so the two files cannot drift apart in silence.

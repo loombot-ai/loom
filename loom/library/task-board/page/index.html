@@ -41,7 +41,7 @@
            it cannot reach the app" in app.js for the four states — measured on a phone, where the page
            once drew its chrome and NOTHING under it.
 
-      LOOMD'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loomd/theme.ts).
+      LOOMBOT'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loombot/theme.ts).
       An app that writes its own hex codes, or asks the browser which theme it is in, will sometimes
       disagree with the panel around it — that is a measured bug, not a hypothetical one. Link, spend
       variables, and the app cannot disagree.
@@ -87,7 +87,7 @@
       min-width: 0;
     }
     /* THE STRIP'S OWN SPACING IS NOT HERE: display:flex and the gap between the two buttons come from
-       .loom-icons, in loomd/theme.ts (linked above). It used to be a declaration on this page -- as it was
+       .loom-icons, in loombot/theme.ts (linked above). It used to be a declaration on this page -- as it was
        on the viewer's, with a DIFFERENT number (0.4rem), which is how two buttons of the same size came to
        sit in two strips that were visibly not the same strip (reported 2026-10-09, measured in a real
        browser). What is left is the one thing the BOARD decides about its own strip: it does not grow --
@@ -120,7 +120,7 @@
        focus leaves, so on a phone the whole page zoomed on the one control this page is asked to use
        (web_shell_css.ts carries the argument, and the shell's own fields all answer it). `font: inherit` --
        what this rule said until then -- put the box at this page's own base, 15px, because the box sets no
-       size of its own. `--fs-body` IS that 16px (loomd/theme.ts: one of the three audited sizes, 'what you
+       size of its own. `--fs-body` IS that 16px (loombot/theme.ts: one of the three audited sizes, 'what you
        read and TYPE'), and this page already links /theme.css: the name is spent here rather than the number
        written again. Measured in Chrome on the served page: 15px before, 16px after, at 390x844 and at
        1400x900 (tests/app_input_size_test.ts holds the rule). */
@@ -481,7 +481,7 @@
       <p id="note"></p>
       <!-- THE ADDRESS OF THIS PAGE, which is also the address of the card that is showing: filled by
            app.js from `location`, and TEXT rather than anything clickable — it is a thing to copy. A person
-           in loomd's panel has no other way to get it: the app runs in a frame, and a frame has no address
+           in loombot's panel has no other way to get it: the app runs in a frame, and a frame has no address
            bar. -->
       <p id="addr"></p>
     </header>

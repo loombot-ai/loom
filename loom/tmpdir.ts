@@ -36,7 +36,7 @@
  *    There were 259 abandoned `loom-run-*` dirs in the temp root when this was written, and an unrelated
  *    `find` over that folder took 12 s because of the big one.
  *
- * **WHAT MAKES A DIR STALE, and why it is safe.** Several loomd workspaces and several `loom` CLIs run at
+ * **WHAT MAKES A DIR STALE, and why it is safe.** Several loombot workspaces and several `loom` CLIs run at
  * once on this machine, so "old" alone would delete a live run's scratch dir out from under it. Two routes,
  * and neither uses the name alone (`doctor.ts` rule 2, rule 3 — a run folder outlives its run, so its
  * existence proves nothing):
@@ -47,7 +47,7 @@
  *
  *   UNMARKED: no owner file, so nothing can be proved and AGE is the only evidence — `UNMARKED_MIN_AGE_MS`,
  *   a WEEK. Every dir this build makes is marked, so an unmarked one was made by an older build (or died
- *   between the mkdir and the mark), and that case is exactly where age is least trustworthy: a loomd
+ *   between the mkdir and the mark), and that case is exactly where age is least trustworthy: a loombot
  *   session from last week's build with no repl running has an EMPTY run dir, nothing naming it in any argv,
  *   and a creation-time mtime — measured, there were 11 of those on this machine while this was written. A
  *   week costs the sweep nothing (its real targets are marked from this commit on) and is longer than any
@@ -189,7 +189,7 @@ export function handOffRemoval(path: string): boolean {
         stderr: "null",
       }).spawn();
       // NOTHING WAITS FOR IT, and `unref` is what makes that true of the event loop as well: without it a
-      // test — or a `loomd` that is not quitting yet — would be held open by a process it does not need.
+      // test — or a `loombot` that is not quitting yet — would be held open by a process it does not need.
       child.unref();
       return true;
     } catch { /* not here, or not startable: the next candidate, then the caller's report */ }
@@ -410,7 +410,7 @@ export const START_SWEEP_BUDGET_MS = 300;
  * The sweep as a START does it: awaited up to `budgetMs`, then left running, and incapable of being fatal.
  *
  * Startup is the only place this can happen — a SIGKILLed run runs no handler. `log` gets the removal
- * lines and is optional, because the CLI is a full-screen ink app a moment from now; `loomd` passes one,
+ * lines and is optional, because the CLI is a full-screen ink app a moment from now; `loombot` passes one,
  * its stderr being its log. `warn` gets AT MOST ONE line, and only when something failed: why it failed
  * (`failureLine`). Before or after the budget, whichever the failure lands in — a failure is the one thing
  * a start must not swallow, since a dir it cannot remove is a dir it will fail on at every start.

@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
-import { Registry } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { Registry } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, authedFetch, authedSocket, opened } from "./authed.ts";
 import { happensWithin } from "./poll.ts";
@@ -10,13 +10,13 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 /**
  * **AN APP'S DATA IS ONE `fetch`, AND THIS IS THE SEAM** (card t20261024-022904-fb60).
  *
- * An app has no socket of its own: the page POSTs `{event, data}` to `/a/<id>/app/<name>/__event`, loomd
+ * An app has no socket of its own: the page POSTs `{event, data}` to `/a/<id>/app/<name>/__event`, loombot
  * asks the app's SERVER over the player socket it already holds, and the answer is the app's own frame —
  * the same `{action, data}` a socket used to carry. Three things are asserted here, and each is a way the
  * seam can be wrong that no app can see:
  *
- *   1. THE ANSWER COMES BACK to the request that asked, and the correlation id loomd minted is NOT in it:
- *      an app's page must not learn a field that is loomd's own business.
+ *   1. THE ANSWER COMES BACK to the request that asked, and the correlation id loombot minted is NOT in it:
+ *      an app's page must not learn a field that is loombot's own business.
  *   2. A PUSH IS NOT AN ANSWER. The app's server pushes (`tools.<app>.send(...)`) with nothing waiting for
  *      it; that must reach the page as "re-read" and never be handed to a request as if it were a reply.
  *   3. NO PLAYER IS A SENTENCE, not a wait: a page that asks an app that is not running is told so at once.
@@ -44,7 +44,7 @@ async function withServer(
   await Deno.writeTextFile(script, JSON.stringify([{ final: "idle" }]));
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     workdir: home,
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
@@ -114,12 +114,12 @@ Deno.test("an app's event is one POST, and the answer is the frame the app's ser
     const player = await playerOn(base, token);
     // THE APP'S SIDE, as `app_mcp.ts` writes it: the request arrives with `reply`, and every frame produced
     // while answering it carries that id back (`channel.ts` `toBrowsers`). Echoed here by hand, because this
-    // test is about LOOMD's half and a real rules module would put `app_mcp` between the two.
+    // test is about LOOMBOT's half and a real rules module would put `app_mcp` between the two.
     const answered = (async () => {
       const asked = await nextFrame(player);
       assertEquals(asked.event, "refresh");
       assertEquals(asked.data, { why: "because" });
-      assert(typeof asked.reply === "string" && asked.reply !== "", "loomd minted no reply id");
+      assert(typeof asked.reply === "string" && asked.reply !== "", "loombot minted no reply id");
       player.send(JSON.stringify({
         action: "board",
         data: { records: 3 },
@@ -131,7 +131,7 @@ Deno.test("an app's event is one POST, and the answer is the frame the app's ser
     const frame = await res.json();
     assertEquals(res.status, 200);
     assertEquals(frame, { action: "board", data: { records: 3 } });
-    // **`reply` IS LOOMD'S OWN FIELD AND STOPS HERE.** A page that saw it could only use it to build a
+    // **`reply` IS LOOMBOT'S OWN FIELD AND STOPS HERE.** A page that saw it could only use it to build a
     // second protocol on top of one request/one answer.
     assert(!("reply" in frame), "the correlation id leaked into the page's frame");
     await answered;
@@ -231,7 +231,7 @@ Deno.test("`__event` cannot be registered as a file, so it can never be shadowed
 });
 
 /**
- * **A PUSH CARRIES THE APP'S NUMBER AND THE PARTS IT NAMED, AND LOOMD COMPARES NEITHER** (card
+ * **A PUSH CARRIES THE APP'S NUMBER AND THE PARTS IT NAMED, AND LOOMBOT COMPARES NEITHER** (card
  * t20261024-061052-2740).
  *
  * `parts` says WHAT changed and `rev` says WHETHER a page has already handled it. Both are the app's own
@@ -242,7 +242,7 @@ Deno.test("`__event` cannot be registered as a file, so it can never be shadowed
  * number its own answer carried), so a middle that also dropped pushes would be a second place the same
  * decision is made — and, with no comparison here, nothing this process can get out of step with.
  */
-Deno.test("a push carries the app's parts and revision, and loomd relays both untouched", async () => {
+Deno.test("a push carries the app's parts and revision, and loombot relays both untouched", async () => {
   await withServer(async (base, app, port, id) => {
     const token = app(base, APP);
     const player = await playerOn(base, token);
@@ -276,7 +276,7 @@ Deno.test("a push carries the app's parts and revision, and loomd relays both un
 });
 
 /**
- * **THE ANSWER CARRIES THE NUMBER AND THE NAMES, AND ONLY `reply` IS LOOMD'S** (card
+ * **THE ANSWER CARRIES THE NUMBER AND THE NAMES, AND ONLY `reply` IS LOOMBOT'S** (card
  * t20261024-061052-2740).
  *
  * The answer is the ONLY way a page can learn which state it now holds, and that is what makes a save cost
@@ -284,7 +284,7 @@ Deno.test("a push carries the app's parts and revision, and loomd relays both un
  * follows the same change is not newer and costs it nothing. The parts come through for the same reason —
  * the asking page draws them too.
  *
- * And it is the line between two ids: `reply` is loomd's and stops here, `rev` is the app's and goes
+ * And it is the line between two ids: `reply` is loombot's and stops here, `rev` is the app's and goes
  * through untouched, because a page is the only thing that can compare it.
  */
 Deno.test("an answer carries the app's revision and parts through, and still loses `reply`", async () => {

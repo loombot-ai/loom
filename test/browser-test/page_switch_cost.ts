@@ -71,7 +71,7 @@ const ROUNDS = Number(flag("--rounds") ?? 3);
 const say = (s: string): void => console.log("[page-switch] " + s);
 
 /* ---------------------------------------------------------------------------------------------------
- * THE TRANSCRIPT: loomd's own words, with the pairing code replaced. The same shape as rig.ts's.
+ * THE TRANSCRIPT: loombot's own words, with the pairing code replaced. The same shape as rig.ts's.
  * ------------------------------------------------------------------------------------------------- */
 class Transcript {
   readonly raw: string[] = [];
@@ -89,7 +89,7 @@ class Transcript {
       if (Date.now() > deadline) {
         throw new Error(
           "waited " + Math.round(ms / 1000) + "s for " + why +
-            ", and loomd never said it. Last lines:\n  " + this.clean.slice(-12).join("\n  "),
+            ", and loombot never said it. Last lines:\n  " + this.clean.slice(-12).join("\n  "),
         );
       }
       await new Promise((r) => setTimeout(r, 100));
@@ -510,8 +510,8 @@ async function switchTo(
 }
 
 let chrome: Chrome | undefined;
-let loomd: Deno.ChildProcess | undefined;
-let loomdIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
+let loombot: Deno.ChildProcess | undefined;
+let loombotIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
 const transcript = new Transcript();
 const report: Record<string, unknown> = {
   tag: TAG,
@@ -529,7 +529,7 @@ try {
   await Deno.mkdir(HOME + "/.loom", { recursive: true });
   await Deno.mkdir(EVIDENCE, { recursive: true });
 
-  // A PROVIDER, so loomd boots with a model configured: a session needs one to exist at all. The endpoint is
+  // A PROVIDER, so loombot boots with a model configured: a session needs one to exist at all. The endpoint is
   // deliberately dead (port 9): nothing here sends a message, because what is measured is a page, not a turn.
   await Deno.writeTextFile(
     HOME + "/.loom/config.json",
@@ -550,8 +550,8 @@ try {
     ) + "\n",
   );
 
-  // ── 1. A loomd ON A REAL PTY, own workdir, own HOME, own DENO_DIR.
-  loomd = new Deno.Command("script", {
+  // ── 1. A loombot ON A REAL PTY, own workdir, own HOME, own DENO_DIR.
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -560,7 +560,7 @@ try {
       "-A",
       "--config",
       CHECKOUT + "/deno.json",
-      CHECKOUT + "/loomd/main.ts",
+      CHECKOUT + "/loombot/main.ts",
       "--port",
       String(PORT),
       "--public-host",
@@ -572,13 +572,13 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  loomdIn = loomd.stdin.getWriter();
-  pump(loomd.stdout, transcript);
-  pump(loomd.stderr, transcript);
+  loombotIn = loombot.stdin.getWriter();
+  pump(loombot.stdout, transcript);
+  pump(loombot.stderr, transcript);
   await transcript.wait(/Listening on/, "the listening line", 120_000);
   const workdirLine = await transcript.wait(/workdir .* every session/, "the workdir line");
-  if (!workdirLine.includes(WORK)) throw new Error("loomd took another workdir: " + workdirLine);
-  say("loomd up on " + PORT + ", workdir " + WORK);
+  if (!workdirLine.includes(WORK)) throw new Error("loombot took another workdir: " + workdirLine);
+  say("loombot up on " + PORT + ", workdir " + WORK);
 
   // ── 2. THE TEST USER, AGAINST PRODUCTION.
   const store = await devLogin(REAL_HOME + "/.loom.dev.vars");
@@ -636,9 +636,9 @@ try {
   });
   const jar = (cookieMsg.result as { cookies?: Array<{ name: string; value: string }> }).cookies ??
     [];
-  const loomdCookie = jar.map((c) => c.name + "=" + c.value).join("; ");
-  if (loomdCookie === "") {
-    throw new Error("no loomd session cookie in the browser, so the API is closed");
+  const loombotCookie = jar.map((c) => c.name + "=" + c.value).join("; ");
+  if (loombotCookie === "") {
+    throw new Error("no loombot session cookie in the browser, so the API is closed");
   }
   say("paired");
 
@@ -648,7 +648,7 @@ try {
   for (let i = 0; i < SESSIONS; i++) {
     const r = await fetch("http://127.0.0.1:" + PORT + "/apis/sessions", {
       method: "POST",
-      headers: { cookie: loomdCookie, "content-type": "application/json" },
+      headers: { cookie: loombotCookie, "content-type": "application/json" },
       body: JSON.stringify({ text: "session " + (i + 1) + " of the page-switch measurement" }),
     });
     const body = await r.json().catch(() => ({})) as { id?: string };
@@ -690,8 +690,8 @@ try {
     });
     approvedBy = "POST /account/device/approve with the browser's own cookie -> " + r.status;
   }
-  await transcript.wait(/account: bound device/, "loomd's bound line", 60_000);
-  await transcript.wait(/relay: connected/, "loomd's relay: connected", 90_000);
+  await transcript.wait(/account: bound device/, "loombot's bound line", 60_000);
+  await transcript.wait(/relay: connected/, "loombot's relay: connected", 90_000);
   const section = JSON.parse(await Deno.readTextFile(WORK + "/.loom/relay.json")) as {
     url: string;
   };
@@ -1006,7 +1006,7 @@ try {
 
   const out = EVIDENCE + "/page-switch-" + TAG + ".json";
   await Deno.writeTextFile(out, JSON.stringify(report, null, 2) + "\n");
-  await Deno.writeTextFile(EVIDENCE + "/loomd-" + TAG + ".log", transcript.text());
+  await Deno.writeTextFile(EVIDENCE + "/loombot-" + TAG + ".log", transcript.text());
   say("report: " + out);
 
   // ── TEARDOWN, in the order AGENT.md insists on: unbind AS THE DEVICE, then ^C on the pty.
@@ -1014,7 +1014,7 @@ try {
   try {
     await fetch("http://127.0.0.1:" + PORT + "/apis/account/unbind", {
       method: "POST",
-      headers: { cookie: loomdCookie },
+      headers: { cookie: loombotCookie },
     });
     say("unbound through the panel's own route");
   } catch (e) {
@@ -1050,7 +1050,9 @@ try {
 } catch (e) {
   report.error = String(e instanceof Error ? e.stack ?? e.message : e);
   say("FAILED: " + report.error);
-  await Deno.writeTextFile(EVIDENCE + "/loomd-" + TAG + ".log", transcript.text()).catch(() => {});
+  await Deno.writeTextFile(EVIDENCE + "/loombot-" + TAG + ".log", transcript.text()).catch(
+    () => {},
+  );
   await Deno.writeTextFile(
     EVIDENCE + "/page-switch-" + TAG + ".json",
     JSON.stringify(report, null, 2),
@@ -1061,19 +1063,19 @@ try {
     await chrome.stop();
     await chrome.removeProfile();
   }
-  if (loomd) {
+  if (loombot) {
     try {
-      if (loomdIn) await loomdIn.write(new Uint8Array([3]));
-      await Promise.race([loomd.status, new Promise((r) => setTimeout(r, 15_000))]);
+      if (loombotIn) await loombotIn.write(new Uint8Array([3]));
+      await Promise.race([loombot.status, new Promise((r) => setTimeout(r, 15_000))]);
     } catch {
       /* already gone */
     }
     try {
-      loomd.kill("SIGTERM");
+      loombot.kill("SIGTERM");
     } catch {
       /* already gone */
     }
-    await loomd.status.catch(() => {});
+    await loombot.status.catch(() => {});
   }
   if (!has("--keep") && chrome) await Deno.remove(RIG, { recursive: true }).catch(() => {});
   if (report.error) Deno.exit(1);

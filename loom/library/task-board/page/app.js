@@ -41,7 +41,7 @@
 //     `showing` and never its store — the state is the truth, and this is a second place the same fact
 //     can be read. What writing one is allowed to BE (measured) is the "the address" section below.
 //   * WHEN TO RE-READ IS THE PAGE'S TO SAY. The panel holds the session socket, so it is the one that knows
-//     something changed: it posts ONE message into this frame, the line loomd splices into every app page
+//     something changed: it posts ONE message into this frame, the line loombot splices into every app page
 //     turns it into a `loom/app-changed` DOCUMENT EVENT, and this page reads again. No data, no id, no app
 //     name and no protocol — the frame already knows what it is showing.
 //   * AND WHAT THE PAGE SAYS WHEN IT CANNOT REACH THE APP IS PART OF THAT CONTRACT. A request can fail; a
@@ -62,19 +62,19 @@ const el = (id) => document.getElementById(id);
  * IT THROWS A SENTENCE AND NEVER A BARE NETWORK ERROR, because everything it can fail with ends up in front
  * of a person: "Failed to fetch" is what a console says, and `#channel` owes a reader the reason in words.
  *
- * A 503 IS NOT A DEAD APP. loomd answers 503 when NOTHING answered the event — no app server is connected
+ * A 503 IS NOT A DEAD APP. loombot answers 503 when NOTHING answered the event — no app server is connected
  * to that channel, or the one that is did not answer before its deadline — so the sentence it carries is
  * passed through rather than replaced by this page's guess. A DECISION is not a 503: the app answers every
  * request it took at once with `ack` (`channel.ts` `answering`), and the agent's answer arrives as a
  * re-read.
  *
- * AND THE ERROR KEEPS THE STATUS, because a 404 is a DIFFERENT FACT from all of that: loomd has no such app
+ * AND THE ERROR KEEPS THE STATUS, because a 404 is a DIFFERENT FACT from all of that: loombot has no such app
  * any more, so that is the app being OVER rather than a channel that will come back (`unreachable` below).
  */
 async function ask(event, data = {}) {
   let res;
   // THE SHARED LAYER (card t20261027-145404-6a9e): `loomApp.fetch` is `fetch` plus one renewal and one
-  // retry for the session cookie that expired while the page sat open. A page opened outside loomd keeps
+  // retry for the session cookie that expired while the page sat open. A page opened outside loombot keeps
   // plain `fetch`, because there is nothing there to renew.
   const post = typeof globalThis.loomApp?.fetch === "function" ? globalThis.loomApp.fetch : fetch;
   try {
@@ -203,7 +203,7 @@ const expanded = new Map();
 const KEPT_VERSION = 1;
 /**
  * A CEILING ON WHAT ONE APP MAY KEEP, in characters of JSON. `localStorage` is ONE budget for the whole
- * origin — loomd's own page keeps a person's unsent draft in it — so a read too big to be worth that is not
+ * origin — loombot's own page keeps a person's unsent draft in it — so a read too big to be worth that is not
  * written at all, and the page behaves exactly as it did before this existed. A 259-card board's rows
  * measure about 90 KB, so this is room for a board several times the largest one that exists.
  */
@@ -212,7 +212,7 @@ const KEPT_MAX = 512 * 1024;
  * THE ONE IDENTITY A PAGE CAN READ FOR ITSELF, and the same one the file viewer's draft key already uses
  * (`file-viewer/page/app.js` `draftKey`): nothing is spliced into these bytes, and the address is the one
  * fact that survives a page being served from somewhere else. The app name keeps its `@agent` suffix —
- * two agents may register one name (`loomd/registered.ts` `servedId`), and their boards are two boards.
+ * two agents may register one name (`loombot/registered.ts` `servedId`), and their boards are two boards.
  */
 const MINE = /\/a\/([^/]+)\/app\/([^/]+)/.exec(location.pathname);
 const KEEP = MINE === null
@@ -888,10 +888,10 @@ function renderDetail() {
 
   // WHAT A LINK VALUE MAY DO ON THIS PAGE, and this is the whole of it: nothing that touches `location`.
   //
-  // The board is served into loomd's app panel, which is an
+  // The board is served into loombot's app panel, which is an
   // <iframe sandbox="allow-scripts allow-forms allow-same-origin"> — and the report of 2026-10-09
   // (t20261009-182107-6176) is what that costs: a CARD ID in `links` passed `safeUrl()` as a relative URL,
-  // so a click sent the frame to /a/<session>/app/board/<id>, loomd answered the app's 404 ("no <file> in
+  // so a click sent the frame to /a/<session>/app/board/<id>, loombot answered the app's 404 ("no <file> in
   // app <name>"), and the board, its rows and every control were gone with no way back.
   //
   // MEASURED in headless Chrome on 2026-10-09, against a frame with exactly this sandbox attribute:
@@ -904,7 +904,7 @@ function renderDetail() {
   //   * `mailto:` did not navigate the frame either, but that is the OS's protocol handler answering a
   //     headless browser rather than a promise, so it is text here too.
   //   * history.back() DID restore the app (a frame navigation is one joint-history entry), but nothing
-  //     in the panel goes back: loomd's tab strip does not reload a frame it already has (openApp,
+  //     in the panel goes back: loombot's tab strip does not reload a frame it already has (openApp,
   //     web_page_js.ts), which is the "no way back" as it was reported.
   //
   // SO every link value is drawn as TEXT — selectable, copyable, inert. The ONE click that stays in the
@@ -1125,7 +1125,7 @@ document.addEventListener("pointerdown", (e) => {
   if (t === menu || (t && menu.contains && menu.contains(t))) return;
   menu.open = false;
 }, true);
-// AND ESCAPE, which the element does not answer either. It is read HERE rather than in loomd's escape stack
+// AND ESCAPE, which the element does not answer either. It is read HERE rather than in loombot's escape stack
 // (client/panel.js escLayers): this is a separate document, and that stack belongs to the page around it.
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && menu.open) menu.open = false;
@@ -1152,7 +1152,7 @@ function requestClose() {
 }
 
 /**
- * THE LOCAL HALF OF A CLOSE — the page contract's verb, and the ONE place this page calls it: loomd
+ * THE LOCAL HALF OF A CLOSE — the page contract's verb, and the ONE place this page calls it: loombot
  * splices `loomApp.close` into every app page. It tells the panel to deregister this frame and fold, and
  * answers whether there was a panel to tell. A standalone tab has none, and the sentence is then the
  * whole of what the press produces.
@@ -1300,7 +1300,7 @@ function handle(action, data) {
     // THE PAGE'S CLOSE, DECLINED BY THE APP (the durable board, card t20261025-061114-f6b7): the server
     // answers the request with this frame and ends nothing. THE PAGE STILL CLOSES LOCALLY (card
     // t20261027-025619-fb7e): the frame is deregistered and the panel folds through the page contract's
-    // one verb (`loomApp.close`, spliced in by loomd), so the button works whatever the app decides. The
+    // one verb (`loomApp.close`, spliced in by loombot), so the button works whatever the app decides. The
     // sentence says what this page CANNOT do, never what it can.
     closeLocally();
     note("this page is detached — it cannot edit or save; Close folded the panel here");
@@ -1319,7 +1319,7 @@ function handle(action, data) {
 
 // ── the channel, and what the page says while it cannot reach the app ────────────────────────────────
 //
-// THE DEFECT THIS SECTION EXISTS FOR, measured on a phone against a live loomd (2026-10-21): the page drew
+// THE DEFECT THIS SECTION EXISTS FOR, measured on a phone against a live loombot (2026-10-21): the page drew
 // its chrome — "Tasks", Refresh, Close, the search box — and under them NOTHING. No cards, no error, no
 // "connecting", reported as "the app still does not display". A request can fail; a page may not be SILENT
 // about it. So the channel is a STATE, and it is drawn in TWO places — the header's own line (#channel) and
@@ -1341,7 +1341,7 @@ function handle(action, data) {
 // what it last read, which is still TRUE, until somebody asks it something. What it must never do is look
 // like a board that was read and found empty.
 //
-// THE RETRY IS THIS PAGE'S OWN. The delay doubles up to LAST_RETRY_MS (a page that hammered loomd would be
+// THE RETRY IS THIS PAGE'S OWN. The delay doubles up to LAST_RETRY_MS (a page that hammered loombot would be
 // somebody else's outage), and it starts over — the ladder AND the read — when the network comes back
 // (`online`) or the person comes back to the tab (`visibilitychange`). A background tab gets no read at all:
 // iOS suspends one mid-request, and the wake event is what brings it back.
@@ -1475,7 +1475,7 @@ function answered(frame) {
 }
 
 /** WHAT A REQUEST SAYS WHEN THE APP IS GONE — the words in the terminal sentence, and the one thing a page
- * can say without knowing what loomd put in a body it sends as plain text. */
+ * can say without knowing what loombot put in a body it sends as plain text. */
 const GONE = "its server is gone";
 
 /**
@@ -1485,8 +1485,8 @@ const GONE = "its server is gone";
 function unreachable(e) {
   if (channel === "over") return;
   // **A 404 IS THE APP BEING OVER, AND NOTHING ELSE IS.** `startWorker`/`stopWorker`, a crash and the
-  // session ending all leave loomd with no registration, and it answers the next request `404 no such app`
-  // (`loomd/routes.ts`). No socket is there to be pushed a farewell down, so this failing request is the
+  // session ending all leave loombot with no registration, and it answers the next request `404 no such app`
+  // (`loombot/routes.ts`). No socket is there to be pushed a farewell down, so this failing request is the
   // ONLY witness a page has — and it is TERMINAL: nothing is listening, nothing will be until the app is
   // started again, and a retry would be a page arguing with a fact. A 503 or a failed connection is the
   // other half of the same test: nobody answered THIS time, so the page keeps asking (`dropped`).
@@ -1652,7 +1652,7 @@ function read() {
 
 /**
  * THE PAGE SAYS WHEN TO RE-READ — the ONE document event the injected line turns the panel's message into
- * (`loomd/routes.ts` `appPageSnippet`, validated on both halves). Nothing is parsed, nothing is trusted.
+ * (`loombot/routes.ts` `appPageSnippet`, validated on both halves). Nothing is parsed, nothing is trusted.
  *
  * **AND IT READS ONLY WHAT IT DRAWS.** The names are the app's parts (rule 7, above): the agent moving a
  * task from open to done names `list`, this page with a card open is not drawing `list`, so the notice

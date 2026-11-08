@@ -10,9 +10,9 @@
  *
  * A guard would have to fail on those 31 — and most of them must STAY absent:
  *
- *   - FIXTURE NAMES. `tests/a.ts`, `tests/.wsreal.ts`, `docs/a.md`, `loom/tiny.ts`, `loomd/.ts` are written
+ *   - FIXTURE NAMES. `tests/a.ts`, `tests/.wsreal.ts`, `docs/a.md`, `loom/tiny.ts`, `loombot/.ts` are written
  *     into a temp dir by the test that names them, which is why they are absent from the tree and correct.
- *   - DATED RECORDS. `loomd/game.ts`, `loomd/master_key.ts`, `tools/lanes.ts`, `tests/game_test.ts` are
+ *   - DATED RECORDS. `loombot/game.ts`, `loombot/master_key.ts`, `tools/lanes.ts`, `tests/game_test.ts` are
  *     `deleted 2026-10-01` in prose; `client/remote.js`, `relay/peer/main.ts`, `relay/peer_page.ts` and the
  *     `docs/tracking/` entries are records of what was true on a date. The tree's own idiom for these is a
  *     citation that names the COMMIT (loom/worker/worker.ts:214) — the path is history, not a claim.
@@ -36,12 +36,12 @@
 import { fromFileUrl } from "@std/path";
 
 /**
- * A tree-looking path. THE LOOKBEHIND IS THE WHOLE TRICK: without `/` in it, `~/.loom/loomd/x.json` and
- * `loom-hq/docs/x.md` match the tree path `loomd/x.json` / `docs/x.md` and the report fills with foreign
+ * A tree-looking path. THE LOOKBEHIND IS THE WHOLE TRICK: without `/` in it, `~/.loom/loombot/x.json` and
+ * `loom-hq/docs/x.md` match the tree path `loombot/x.json` / `docs/x.md` and the report fills with foreign
  * paths (3 of the 80 "absent" paths in the first sweep were exactly that, in ~8 sites).
  */
 const PATH_RX =
-  /(?<![.\w/-])((?:relay|loomd|client|shared|loom|tools|tests|docs|servers)\/[A-Za-z0-9_@./-]*\.(?:ts|tsx|js|json|md|toml|html|css))(?![A-Za-z0-9_])/g;
+  /(?<![.\w/-])((?:relay|loombot|client|shared|loom|tools|tests|docs|servers)\/[A-Za-z0-9_@./-]*\.(?:ts|tsx|js|json|md|toml|html|css))(?![A-Za-z0-9_])/g;
 
 /** Directory names that are never walked: not the repository's source. */
 const SKIP_ALWAYS = new Set([".git", "node_modules"]);

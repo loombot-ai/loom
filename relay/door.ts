@@ -1,11 +1,11 @@
-// WHAT A STREAM IS FOR, on loomd's side: one HTTP exchange, served by loomd's own door.
+// WHAT A STREAM IS FOR, on loombot's side: one HTTP exchange, served by loombot's own door.
 //
 // THE AUTHORISATION RULES DO NOT CHANGE, and that is the shape of this file rather than a promise about
 // it. A relayed request is not answered by a second implementation of the routes; it is handed to the SAME
 // server, over loopback, exactly as a request from a phone on a tunnel is. So the cookie guard, the device
 // check, the pairing door and every route behave identically, and the only new thing is how the bytes got
 // here. `loom-hq/docs/remote-access.md` 7.10 calls the relay "another door with a proxy marker on it"; the marker
-// in this slice is the relay's own host, which loomd declares to itself from its configured `relay.url`
+// in this slice is the relay's own host, which loombot declares to itself from its configured `relay.url`
 // (`serve.ts`) - because `auth.ts` already accepts a DECLARED name in an Origin.
 //
 // A REQUEST IS BUFFERED AND A RESPONSE IS NOT. The peer closes its half when its body ends, so the request
@@ -19,7 +19,7 @@
 // half-close per direction - the question was only whether the door would treat an upgraded connection as a
 // stream that never ends and PUMP it. What it must not do is apply the request/response rules to that
 // stream: an upgrade has no body, so there is no half-close to wait for before dialling, and a close on it
-// is a half-close toward loomd rather than the end of an answer. This is the half of the product that has
+// is a half-close toward loombot rather than the end of an answer. This is the half of the product that has
 // to work on a phone.
 import {
   decodeRequestHead,
@@ -38,7 +38,7 @@ const DEC = new TextDecoder();
 export const MAX_REQUEST_BYTES = 8 << 20;
 
 /**
- * HOW MUCH A TUNNEL MAY HOLD TOWARD LOOMD WHILE LOOMD IS NOT READING.
+ * HOW MUCH A TUNNEL MAY HOLD TOWARD LOOMBOT WHILE LOOMBOT IS NOT READING.
  *
  * `DoorTunnel.write` is called from the stream's synchronous frame handler, so a peer that floods while the
  * loopback server is slow grows a queue with nothing to stop it. Past this the tunnel refuses, and the
@@ -58,8 +58,8 @@ export interface DoorRequest {
   readonly body: Uint8Array;
   /**
    * Aborted when nobody is waiting for the answer any more: the peer reset the stream, or its whole session
-   * ended. Without it a request loomd is still answering (a streamed reply that is idle between chunks)
-   * would hold its loopback connection open for as long as loomd cared to keep it.
+   * ended. Without it a request loombot is still answering (a streamed reply that is idle between chunks)
+   * would hold its loopback connection open for as long as loombot cared to keep it.
    */
   readonly signal?: AbortSignal;
 }
@@ -72,11 +72,11 @@ export interface DoorRequest {
  * reset the stream, and a boolean is a decision rather than an exception to interpret.
  */
 export interface DoorTunnel {
-  /** Bytes from loomd's own server, until it ends. Never queues: one chunk is in flight at a time. */
+  /** Bytes from loombot's own server, until it ends. Never queues: one chunk is in flight at a time. */
   readonly incoming: AsyncIterable<Uint8Array>;
-  /** One chunk toward loomd's own server. `false` means the tunnel is dead and the stream must be reset. */
+  /** One chunk toward loombot's own server. `false` means the tunnel is dead and the stream must be reset. */
   write(bytes: Uint8Array): boolean;
-  /** This half is done: no more bytes from the peer, and loomd may still be answering. */
+  /** This half is done: no more bytes from the peer, and loombot may still be answering. */
   end(): void;
   /** Give the whole connection up, both directions, at once. */
   reset(): void;
@@ -86,13 +86,13 @@ export interface DoorResponse {
   readonly head: ResponseHead;
   readonly body: AsyncIterable<Uint8Array> | Uint8Array;
   /**
-   * Present when the request was UPGRADED and loomd's own server answered 101. `body` is then empty and
+   * Present when the request was UPGRADED and loombot's own server answered 101. `body` is then empty and
    * the two directions are the tunnel's.
    */
   readonly tunnel?: DoorTunnel;
 }
 
-/** What loomd's own door looks like from here: a request in, a streaming answer out. */
+/** What loombot's own door looks like from here: a request in, a streaming answer out. */
 export type Door = (request: DoorRequest) => Promise<DoorResponse>;
 
 /** The loopback socket an upgrade becomes. `Deno.Conn` satisfies it; a test hands its own. */
@@ -166,7 +166,7 @@ function closeQuietly(conn: UpgradeConn): void {
  *
  * AN UPGRADE IS DIALED AT ITS HEAD, not at a close. The peer will never close its half - a live WebSocket
  * has no "end of request" - so waiting for one would be waiting forever; the head IS the request and the
- * first data frame is where the request ends. From the 101 on, `data` is RAW BYTES toward loomd and the
+ * first data frame is where the request ends. From the 101 on, `data` is RAW BYTES toward loombot and the
  * pump is raw bytes back, and a close is a half-close rather than the end of a body.
  */
 export class StreamDoor implements SessionHandler {
@@ -256,7 +256,7 @@ export class StreamDoor implements SessionHandler {
     if (entry === undefined) return;
     if (entry.upgrading) {
       // A CLOSE ON AN UPGRADED STREAM IS A HALF-CLOSE, never "the body ended": there is no body to serve
-      // again, and the peer may still be reading what loomd sends back.
+      // again, and the peer may still be reading what loombot sends back.
       entry.peerClosed = true;
       if (entry.tunnel !== null) entry.tunnel.end();
       return;
@@ -304,7 +304,7 @@ export class StreamDoor implements SessionHandler {
   }
 
   /**
-   * THE DIAL AND THE HANDSHAKE. If loomd declines the upgrade, the answer is a NORMAL response - head,
+   * THE DIAL AND THE HANDSHAKE. If loombot declines the upgrade, the answer is a NORMAL response - head,
    * body, this end's close - and not a stream left live against a socket that never switched protocols.
    */
   private async serveUpgrade(streamId: number, entry: Pending): Promise<void> {
@@ -348,11 +348,11 @@ export class StreamDoor implements SessionHandler {
   }
 
   /**
-   * LOOMD TO THE PEER, once the upgrade is live.
+   * LOOMBOT TO THE PEER, once the upgrade is live.
    *
    * ONE CHUNK IS READ AT A TIME AND THE READ IS AWAITED, so this direction holds NO queue of its own: the
    * socket's own window is the backpressure, and a peer that reads slowly cannot make this process buffer
-   * what loomd has already sent. When the socket ends - loomd closed it, or the far side of the WebSocket
+   * what loombot has already sent. When the socket ends - loombot closed it, or the far side of the WebSocket
    * did - this end's half closes with it, promptly, instead of leaving a live stream pointed at a socket
    * that is gone.
    */
@@ -414,10 +414,10 @@ export class StreamDoor implements SessionHandler {
 }
 
 /**
- * WHAT THIS DOOR PUTS ON EVERY REQUEST IT CARRIES, and the one thing that tells loomd's own server which
+ * WHAT THIS DOOR PUTS ON EVERY REQUEST IT CARRIES, and the one thing that tells loombot's own server which
  * door a request came in by.
  *
- * THE TWO DOORS ARE THE SAME SOCKET. A browser on this machine connects to loomd's port directly; a phone's
+ * THE TWO DOORS ARE THE SAME SOCKET. A browser on this machine connects to loombot's port directly; a phone's
  * request arrives down the relay link and this module dials loopback and speaks HTTP to the SAME port, from
  * the SAME peer address, with the same headers. Nothing in the request says which of the two it was - and
  * the relay adds no proxy header, because a relayed request never touches a proxy: it is a client of this
@@ -425,7 +425,7 @@ export class StreamDoor implements SessionHandler {
  * path is the machine and EVERY other path is a phone's, admitted only with an account-signed client lease
  * for this device.
  *
- * SO THE DOOR STAMPS IT, from a value loomd minted at boot and wrote nowhere (`loomd/serve.ts`): any header
+ * SO THE DOOR STAMPS IT, from a value loombot minted at boot and wrote nowhere (`loombot/serve.ts`): any header
  * of this name that ARRIVED is dropped first, so a peer cannot carry one in, and the guard COMPARES the
  * value (`auth.ts` `viaRelay`, `sameSecret`) instead of reading it. A local process cannot guess it, a
  * phone cannot send it, and a request without it is exactly what every request has always been.
@@ -452,8 +452,8 @@ function stamped(head: RequestHead, stamp: TunnelStamp | undefined): RequestHead
 }
 
 /**
- * LOOMD'S OWN DOOR, AS SEEN FROM A STREAM: the request goes back over loopback into the server that is
- * already running, so the answer is the one this loomd would have given a tunnel.
+ * LOOMBOT'S OWN DOOR, AS SEEN FROM A STREAM: the request goes back over loopback into the server that is
+ * already running, so the answer is the one this loombot would have given a tunnel.
  *
  * HOP-BY-HOP HEADERS ARE DROPPED IN BOTH DIRECTIONS, for an ordinary request: this end delimits a body
  * with the half-close, not with a length, so a carried `content-length` or `transfer-encoding` would
@@ -466,9 +466,9 @@ function stamped(head: RequestHead, stamp: TunnelStamp | undefined): RequestHead
 export interface LoopbackDoorOptions {
   hostname?: string;
   fetch?: typeof fetch;
-  /** How the upgrade path reaches loomd's own port; `Deno.connect` otherwise. A test hands its own. */
+  /** How the upgrade path reaches loombot's own port; `Deno.connect` otherwise. A test hands its own. */
   connect?: (hostname: string, port: number) => Promise<UpgradeConn>;
-  /** How much a tunnel may hold toward loomd while loomd is not reading. */
+  /** How much a tunnel may hold toward loombot while loombot is not reading. */
   maxTunnelBytes?: number;
   /**
    * The header this door puts on every request it carries, from this process's own boot secret - the
@@ -499,7 +499,7 @@ export function loopbackDoor(port: number, opts: LoopbackDoorOptions = {}): Door
     // 'accept-encoding: gzip, br' of its own accord, and it hands back the body ALREADY DECODED while KEEPING
     // the 'content-encoding' header: a 77-byte gzip answer arrived as its 4,800 plain bytes, still labelled
     // 'gzip'. Forwarded, that is a body the phone's browser would try to inflate and fail on - the whole page
-    // gone, over a header that was true on some other wire. So loomd is asked for identity: what the tunnel
+    // gone, over a header that was true on some other wire. So loombot is asked for identity: what the tunnel
     // carries is exactly what this end's half-close delimits, which is the same argument that drops the
     // hop-by-hop content-length beside it.
     const init: RequestInit = {
@@ -557,7 +557,7 @@ async function dialUpgrade(o: DialUpgradeOptions, head: RequestHead): Promise<Do
 function upgradeRequest(head: RequestHead, authority: string): Uint8Array {
   const lines = [head.method + " " + head.target + " HTTP/1.1"];
   // THE HOST IS THE SOCKET THE DOOR DIALLED, as it is on the `fetch` path: an HTTP/1.1 request has to have
-  // one, and loomd's name check reads it - leaving it out only works while the peer's Origin happens to be a
+  // one, and loombot's name check reads it - leaving it out only works while the peer's Origin happens to be a
   // declared name.
   if (!Object.keys(head.headers).some((name) => name.toLowerCase() === "host")) {
     lines.push("host: " + authority);
@@ -692,7 +692,7 @@ class WireReader {
 /**
  * A LIVE TUNNEL: the two directions, and the ONE queue in this file.
  *
- * TOWARD LOOMD is a queue, because `write` is synchronous and the socket is not: chunks are enqueued and a
+ * TOWARD LOOMBOT is a queue, because `write` is synchronous and the socket is not: chunks are enqueued and a
  * single flush awaits the socket's own writer, which is where the real backpressure lives. The queue is
  * BOUNDED - past `maxTunnelBytes` `write` returns false and the caller resets the stream, so a slow reader
  * cannot make this process hold memory without limit and cannot silently lose a byte either.
@@ -743,7 +743,7 @@ function tunnelFor(
     },
     end() {
       if (dead) return;
-      // `Deno.Conn.closeWrite` is ASYNC and rejects when loomd already closed the socket - which is what a
+      // `Deno.Conn.closeWrite` is ASYNC and rejects when loombot already closed the socket - which is what a
       // server does right after answering a WebSocket close - so the rejection is the same "already gone".
       try {
         Promise.resolve(conn.closeWrite()).catch(() => {

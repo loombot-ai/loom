@@ -1,4 +1,4 @@
-// THE START-TIME CLEANUP, measured from the outside: `loom` and `loomd` sweep the temp dirs of runs that are
+// THE START-TIME CLEANUP, measured from the outside: `loom` and `loombot` sweep the temp dirs of runs that are
 // over (`loom/tmpdir.ts`), and a start now WAITS for that sweep up to `START_SWEEP_BUDGET_MS` (C4 in
 // `tracking:on-disk-layout`). Fired and not awaited, it never finished in a task run: a dead
 // run's dir survived three task starts in a row (P5). And a sweep that FAILS says why, once, on stderr and in
@@ -313,7 +313,7 @@ Deno.test("start sweep: a failure that lands AFTER the interactive UI is up is d
   }
 });
 
-Deno.test("start notes: with no UI attached a note is stderr (task mode, loomd)", () => {
+Deno.test("start notes: with no UI attached a note is stderr (task mode, loombot)", () => {
   const stderr: string[] = [];
   const notes = startNotes((line) => stderr.push(line));
   notes.note("[loom] start-time cleanup could not remove X: denied");

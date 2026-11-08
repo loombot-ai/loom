@@ -5,7 +5,7 @@
  * generic document - `loombot RELAY` / `Nothing is served at this path.` / `A machine's address on this relay is
  * the one your account showed you when you paired it`."
  *
- * SO THIS WALKS IT: a real session on the rig's own loomd, opened at its own address on the REAL relay, with
+ * SO THIS WALKS IT: a real session on the rig's own loombot, opened at its own address on the REAL relay, with
  * the row's own `dots` and then its `delete` pressed, and the address and the document recorded before and
  * after. The window is set to 390x844 - his phone - with `Emulation.setDeviceMetricsOverride`, and the panel
  * is a DRAWER at that width, so the drawer is opened to reach the row and the same drawer is what the second
@@ -22,9 +22,9 @@ export interface DeleteWalkDeps {
   /** The relay's own origin, off the Connect ticket: a session page is `<relay>/d/<device>/s/<id>`. */
   readonly relay: string;
   readonly device: string;
-  /** The rig's loomd, for creating the session this walk deletes. */
+  /** The rig's loombot, for creating the session this walk deletes. */
   readonly port: number;
-  readonly loomdCookie: string;
+  readonly loombotCookie: string;
   readonly evidence: string;
 }
 
@@ -46,7 +46,7 @@ interface Page {
 }
 
 export async function deleteSessionOnRelay(deps: DeleteWalkDeps): Promise<DeleteWalkResult> {
-  const { chrome, relay, device, port, loomdCookie, evidence } = deps;
+  const { chrome, relay, device, port, loombotCookie, evidence } = deps;
   const evidenceLines: string[] = [];
   const readings: Record<string, unknown> = { relay, device };
   const shots: string[] = [];
@@ -81,18 +81,18 @@ export async function deleteSessionOnRelay(deps: DeleteWalkDeps): Promise<Delete
   readings.innerWidth = await evaluate<number>(chrome, "innerWidth");
 
   // A SESSION, created by the machine's own route and nothing delivered to it: `POST /apis/sessions` makes the
-  // row and names it (`loomd/routes.ts`), so no agent, no model and no turn is involved in what follows.
+  // row and names it (`loombot/routes.ts`), so no agent, no model and no turn is involved in what follows.
   const stamp = String(Date.now()).slice(-6);
   const created = await fetch(`http://127.0.0.1:${port}/apis/sessions`, {
     method: "POST",
-    headers: { cookie: loomdCookie, "content-type": "application/json" },
+    headers: { cookie: loombotCookie, "content-type": "application/json" },
     body: JSON.stringify({ text: "delete walk " + stamp }),
   });
   const session = await created.json() as { ok?: boolean; id?: string; reason?: string };
   if (!session.ok || !session.id) {
     return {
       ok: false,
-      evidence: ["loomd refused a session: " + (session.reason ?? "?")],
+      evidence: ["loombot refused a session: " + (session.reason ?? "?")],
       readings,
     };
   }

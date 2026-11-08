@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { until } from "./poll.ts";
 import { fromFileUrl, join } from "@std/path";
-import { Registry } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { Registry } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/serve.ts";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
@@ -15,7 +15,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 /**
  * THE END-TO-END TEST FOR LOOM APPS — both halves, no fakes.
  *
- * `tests/app_mcp_test.ts` proves the channel server against a FAKE loomd route, and
+ * `tests/app_mcp_test.ts` proves the channel server against a FAKE loombot route, and
  * `tests/app_route_test.ts` proves the route against a fake player (a bare socket that answers nothing).
  * Everything about loom apps was tested in halves. This is the file that says the halves MEET, and it
  * replaces nothing: each half's own suite is still where a fault in that half is localised.
@@ -23,7 +23,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  * What is real here, and why each one had to be:
  *
  *   `serveRegistry` with a real token, a real workspace, a real session cookie   the route, not a mimic
- *   a session opened THROUGH THE REGISTRY, so its bridge carries loomd's app layer   registration, not a mimic
+ *   a session opened THROUGH THE REGISTRY, so its bridge carries loombot's app layer   registration, not a mimic
  *   `startWorker.mcp(...)` from repl code inside a turn                             "the agent starts it" is half the claim
  *   a Deno WebSocket carrying the session cookie                                 the browser, with no browser
  *   the real `?player` verification, constant-time, above the auth guard         a wrong token is a plain 401
@@ -31,7 +31,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  * THE SEVEN STEPS (`tracking:loom-apps-as-mcp`, last section; step 1 rewritten 2026-09-24 when the scan
  * was deleted — `tracking:apps-register-themselves`):
  *
- *   1. an agent WRITES the app's files and the SERVER hands them to loomd; no directory is scanned and no
+ *   1. an agent WRITES the app's files and the SERVER hands them to loombot; no directory is scanned and no
  *      `.player` file exists anywhere
  *   2. it MOUNTS the app MCP, which registers and connects as `?player` with the credential it was given
  *   3. a Deno socket joins as a BROWSER, with the session cookie
@@ -50,16 +50,16 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  * Neither was found by a test, and the first one was hit four times in twenty minutes by a human taking
  * screenshots:
  *
- *   A BROWSER LEAVES AND ANOTHER ARRIVES   the third test below. loomd closes the player socket when the
+ *   A BROWSER LEAVES AND ANOTHER ARRIVES   the third test below. loombot closes the player socket when the
  *                                          last browser goes, and the channel now dials back in, so the
  *                                          human who comes back finds the app they left — and the agent
  *                                          still has a socket to be told about it on. The old behaviour
  *                                          passed every other assertion in both suites.
- *   TWO WRITERS ON ONE FILE                it had them: loomd refereed a board into `<app>/state.json`
+ *   TWO WRITERS ON ONE FILE                it had them: loombot refereed a board into `<app>/state.json`
  *                                          while the channel held its own state, and step 6 below
  *                                          provoked both at once. The referee moved out to a library
  *                                          example on 2026-09-22, so what that block asserts now is the
- *                                          absence: loomd writes no state at all, and a `move` frame is
+ *                                          absence: loombot writes no state at all, and a `move` frame is
  *                                          RELAYED to the app’s own rules.
  */
 
@@ -103,9 +103,9 @@ Deno.test("mechanical latency: a loaded machine's warm-up passes, a click routed
   assert(!mechanicalLatency(Array(10).fill(600)).ok, "the typical click is not milliseconds");
 });
 /**
- * The SCOPE these servers run in. Since 2026-09-23 a loomd is a daemon for one folder: `serveRegistry`
+ * The SCOPE these servers run in. Since 2026-09-23 a loombot is a daemon for one folder: `serveRegistry`
  * takes it, the picker is confined to it, and the session cookie’s NAME carries a hash of it so two
- * instances on one host cannot overwrite each other’s sessions (loomd/auth.ts `cookieName`).
+ * instances on one host cannot overwrite each other’s sessions (loombot/auth.ts `cookieName`).
  *
  * A FIXED string rather than the per-call temp root: this rig registers its workspace through `Registry`
  * and never reaches the picker, so the scope is here only to name the cookie, and one constant is what the
@@ -170,7 +170,7 @@ interface Rig {
   rollout: Session["rollout"];
 }
 
-/** Everything real, stood up once: loomd, a workspace, a session whose turns are scripted. */
+/** Everything real, stood up once: loombot, a workspace, a session whose turns are scripted. */
 async function withRig(
   script: (c: { port: number; id: string; dir: string }) => Step[],
   fn: (r: Rig) => Promise<void>,
@@ -182,14 +182,14 @@ async function withRig(
   const dir = join(root, "workspace");
   await Deno.mkdir(dir, { recursive: true });
   const scriptFile = join(root, "script.json");
-  // **THE SESSION IS OPENED THROUGH THE REGISTRY, which is what installs loomd's app layer on its bridge.**
+  // **THE SESSION IS OPENED THROUGH THE REGISTRY, which is what installs loombot's app layer on its bridge.**
   // Built by hand with `Session.open` — as this rig did until 2026-09-24 — it has no layer, and the mount
   // below dies with `NO_APP_LAYER` because there is nobody to register with. That is the one structural
   // change the scan's deletion forced on this file: registration is now the only way an app exists, so the
-  // rig has to be the shape loomd really uses (`tests/app_register_test.ts` asserts the layerless refusal).
+  // rig has to be the shape loombot really uses (`tests/app_register_test.ts` asserts the layerless refusal).
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
@@ -306,7 +306,7 @@ async function withRig(
  * The code the agent runs to write its app's files: three of them, with ordinary file writes.
  *
  * It still writes them into `.loom/apps/<name>`, and that is now a CHOICE rather than a contract: the
- * directory is a fine place to keep an app's source and loomd stopped looking in it on 2026-09-24. What
+ * directory is a fine place to keep an app's source and loombot stopped looking in it on 2026-09-24. What
  * makes these bytes reachable is the server handing them over at startup (`--dir`, below).
  */
 function writeApp(): string {
@@ -347,7 +347,7 @@ function startWorkerCode(c: { dir: string }): string {
   ].join("\n");
 }
 
-Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it through real loomd", async () => {
+Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it through real loombot", async () => {
   await withRig(
     (c) => [
       // TURN 1, from the task: the agent writes the app DIRECTORY.
@@ -417,7 +417,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
         "the app's own server is the one participant on its channel",
       );
       // AND THE CREDENTIAL IT PLAYED WITH IS STILL ON NOBODY'S DISK. Asserted AFTER the socket was admitted,
-      // not just after the files were written: loomd minted it into memory and handed it back over the
+      // not just after the files were written: loombot minted it into memory and handed it back over the
       // bridge (`registered.ts`), so a `.player` appearing here would mean something had started persisting
       // a secret again. MUTANT: have `app_mcp.ts` write `player` to `<dir>/.player` after registering — as
       // it did until 2026-09-24 — and this fails while every other assertion stays green.
@@ -430,7 +430,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
 
       // ── STEP 3: a Deno socket joins as a BROWSER, with the session cookie ──
       const b = await r.browser();
-      // NOTHING ARRIVES UNASKED. loomd greeted every socket with the built-in referee's board until the
+      // NOTHING ARRIVES UNASKED. loombot greeted every socket with the built-in referee's board until the
       // referee moved out (2026-09-22); it holds no app state now, so the first frame a page ever sees is
       // the answer to its own `hello` — which is what the next three lines assert.
       // NOTHING ARRIVES UNASKED, and this is the whole of the new transport: the page asks and the answer IS
@@ -522,8 +522,8 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       assertEquals(redraw.action, "state");
       assertEquals(redraw.data, { count: 10, limit: 25, raises: 1, verdict: "granted" });
       // ...and the CHANNEL agrees with the page, which is what `rules.action` is for. The file is the
-      // channel's OWN: loomd owned `state.json` in every app directory while it refereed a board ("the
-      // board, written ONLY by loomd"), and the two of them sharing it is bug 2.
+      // channel's OWN: loombot owned `state.json` in every app directory while it refereed a board ("the
+      // board, written ONLY by loombot"), and the two of them sharing it is bug 2.
       const appDir = join(r.dir, ".loom", "apps", APP);
       // WHERE STATE GOES, and it is not the app's own directory: it is under the RUN's own `TMPDIR`, which
       // `loom/session.ts` points INSIDE the run directory since 2026-10-01 —
@@ -547,14 +547,14 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
         ["app.js", "index.html", "rules.ts"],
         "the three files the agent wrote, and nothing generated among them",
       );
-      // ONE WRITER IN THE APP DIRECTORY, and it is the channel. loomd used to write `state.json` here as it
+      // ONE WRITER IN THE APP DIRECTORY, and it is the channel. loombot used to write `state.json` here as it
       // refereed a board — two writers on one directory, which the old version of this block provoked on
-      // purpose by sending a `move` frame while the channel was live. The referee is gone (`loomd/game.ts`,
-      // deleted 2026-09-22) and since the scan went with `.player` on 2026-09-24 loomd does not read or
+      // purpose by sending a `move` frame while the channel was live. The referee is gone (`loombot/game.ts`,
+      // deleted 2026-09-22) and since the scan went with `.player` on 2026-09-24 loombot does not read or
       // write this directory AT ALL; an unhandled event is RELAYED to the channel instead of answered here.
       const beforeMove = b.got.length;
       b.send("move", { square: "B2" });
-      // `move` was a RESERVED event name while loomd owned it; it is an ordinary unknown event now, which
+      // `move` was a RESERVED event name while loombot owned it; it is an ordinary unknown event now, which
       // the app’s own rules refuse. That the daemon does not answer it is the whole point.
       const relayed = await b.next(
         "the app’s rules to answer a formerly-reserved event",
@@ -563,12 +563,12 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       );
       assert(
         String(b.got[relayed].frame.data.reason).includes("move"),
-        "the RULES refused it, not loomd: " + JSON.stringify(b.got[relayed].frame),
+        "the RULES refused it, not loombot: " + JSON.stringify(b.got[relayed].frame),
       );
       assertEquals(
         await Deno.stat(join(appDir, "state.json")).then(() => true).catch(() => false),
         false,
-        "loomd wrote no board file: nothing in this process knows what a board is any more",
+        "loombot wrote no board file: nothing in this process knows what a board is any more",
       );
       assertEquals(
         JSON.parse(await Deno.readTextFile(statePath)),
@@ -582,7 +582,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // **THE FAREWELL IS NOT A FRAME ANY MORE, AND ITS REASON IS THE ONE SENTENCE THIS STEP LOSES** (card
       // t20261024-022904-fb60). `player_left` was written to the page's socket by the channel as it went; a
       // page has no socket, so what a page meets is a request that cannot be answered — a 503 carrying
-      // loomd's own words (`app_channel.ts` `appCall`), which is exactly the "the app is not answering" line
+      // loombot's own words (`app_channel.ts` `appCall`), which is exactly the "the app is not answering" line
       // every page in this library draws. "unmounted" never reaches a page now. What survives is the claim
       // the old assertion was making: the page is TOLD, at once, and not left waiting.
       const left = await b.ask("hello");
@@ -617,7 +617,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       await reload.body?.cancel();
       // CLEANLY, and driven by the UNMOUNT rather than by anything dying. The close CODE and REASON
       // (`{code: 1000, reason: "player unmounted"}`) are asserted in `tests/app_mcp_test.ts`, against a
-      // fake route, because they are what the PLAYER's peer sees and loomd exposes them to no client at
+      // fake route, because they are what the PLAYER's peer sees and loombot exposes them to no client at
       // all — the tab route can only say that the player is gone. What this end can add is WHY it went:
       // the server's own log, which a crash or a SIGKILL could not have written.
       const log = await Deno.readTextFile(
@@ -632,24 +632,24 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
 });
 
 /**
- * A BROWSER LEAVES, A SECOND ONE ARRIVES, AND THE APP STILL WORKS — through real loomd.
+ * A BROWSER LEAVES, A SECOND ONE ARRIVES, AND THE APP STILL WORKS — through real loombot.
  *
  * This is the test whose absence shipped bug 1. Everything about the departure was asserted (the sockets
- * loomd closes, the clean 1000, the `reason`) and nothing asserted the RETURN, so a channel that answered
+ * loombot closes, the clean 1000, the `reason`) and nothing asserted the RETURN, so a channel that answered
  * the departure by dying passed both suites while the app was dead in the browser: a working-looking page
  * whose clicks reached nobody, with no socket left to tell the agent so. The human found it by closing
  * Chrome four times.
  *
- * What makes it end-to-end rather than a unit case: the player socket here is closed by REAL loomd, for
+ * What makes it end-to-end rather than a unit case: the player socket here is closed by REAL loombot, for
  * the real reason, and the proof that the channel came back is the TAB ROUTE — `player: true` with
  * `player: true`, read from the same peer set the queue sends on. A fake route can show the reconnect; only
- * loomd can show that loomd admitted it. (`viewers: 0` used to be the second half of that sentence; there
+ * loombot can show that loombot admitted it. (`viewers: 0` used to be the second half of that sentence; there
  * is no browser to count since 2026-10-24 — card t20261024-022904-fb60.)
  *
  * Four claims, and the agent is a real agent in all of them:
  *
  *   1. the departure PUSHES NOTHING AT IT — the notice that used to is deleted (2026-10-20, and no shipped
- *      app had ever asked for it) — while the channel stays up and says so to loomd;
+ *      app had ever asked for it) — while the channel stays up and says so to loombot;
  *   2. it may LEAVE THE APP MOUNTED — `mount.del` is the only teardown, and a tool call still answers;
  *   3. the returning browser gets the state it left, and its clicks are still mechanical (no push);
  *   4. a decision from the SECOND browser still reaches the agent, and its answer still reaches the page.
@@ -715,7 +715,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       // stops asking. What the departure claim survives AS is the rest of this test — the channel is still
       // up, nothing was pushed, and the browser that comes back gets the state it left.
 
-      // ── CLAIM 1: THE CHANNEL SURVIVED, and loomd itself is what says so: a player, no viewers ──
+      // ── CLAIM 1: THE CHANNEL SURVIVED, and loombot itself is what says so: a player, no viewers ──
       let after = await r.tabs();
       await until(
         "the tab route to show the channel still up",
@@ -805,7 +805,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
  * NO NOTICE ON A DEPARTURE, END TO END: nothing is pushed at the agent when the last browser leaves, and
  * its context does not grow by anything at all.
  *
- * **This is the test for the design that replaced a debounce — and then the notice.** loomd's panel shows
+ * **This is the test for the design that replaced a debounce — and then the notice.** loombot's panel shows
  * ONE app at a time, so a switch between two app tabs closes the previous app's socket, and every close
  * woke the owning agent. Three reached one agent in one evening: a human reading files in the viewer
  * while a sub-agent played a board in another tab, each notification a turn spent to learn that somebody
@@ -814,7 +814,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
  * deleted outright on 2026-10-20, once it was measured that no shipped app had ever turned it on.
  *
  * What makes this end-to-end rather than a unit case is that NOTHING along the real path invents a
- * notification — the panel files a note, real loomd closes the player with it, the real channel server
+ * notification — the panel files a note, real loombot closes the player with it, the real channel server
  * reads it and says nothing, and a real agent's context does not grow.
  *
  * THE HALF THAT IS NOT OPTIONAL, asserted here too, because "do not tell my agent" must not become "go
@@ -862,7 +862,7 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
       await b.next("the redraw for the bump", (f) => f.data?.count === 1, from);
       const contextBefore = r.root.transcript.length;
       assertEquals(r.pushes(), [], "nothing has woken it yet");
-      // The panel files its note — a cause loomd CAN name — and the tab goes.
+      // The panel files its note — a cause loombot CAN name — and the tab goes.
       // (the panel's leaving note is deleted with its route — see the test above, and a page that goes away
       // is a page that stops asking: there is no socket left to close)
 
@@ -901,7 +901,7 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
       r.session.send("is anybody looking at the app?");
       await r.said("ASKED:");
       const said = r.saw();
-      // **AND `WATCHING` IS NO LONGER SOMETHING THIS PROCESS CAN TELL IT.** It went false when loomd closed
+      // **AND `WATCHING` IS NO LONGER SOMETHING THIS PROCESS CAN TELL IT.** It went false when loombot closed
       // the player socket because the last browser left; there are no browser sockets, so there is no last
       // one and no close (card t20261024-022904-fb60). What the field still means is what it says — a page
       // HAS spoken to this app — and it answers TRUE for ever after the first one. The half that is gone is

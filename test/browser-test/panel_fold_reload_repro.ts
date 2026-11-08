@@ -4,7 +4,7 @@
  * refreshes the page, and the app is on screen again ("it comes back every time on the relay client and
  * never on the local one"). THIS RIG IS THE REPRODUCTION AND NOTHING ELSE.
  *
- * THE SEQUENCE, on the REAL panel page (`loomd/page_assets.ts` `servedPage`) in a real Chrome, with the
+ * THE SEQUENCE, on the REAL panel page (`loombot/page_assets.ts` `servedPage`) in a real Chrome, with the
  * REAL viewer page as the app:
  *   1. an app is registered, and a real `show(file)` puts it on screen and drawing that file;
  *   2. a person presses the row's Apps button, then Hide (`#appclose` -> `foldApp`) — two REAL presses with
@@ -42,7 +42,7 @@
  *      `reveal` unchanged at 1 — and the instrument's `ons` log put it on screen at the FIRST `/apps` read
  *      of the new document, before a single announcement had arrived. That is `restoreOpenApps` calling
  *      `openApp`, which mounts AND shows; it cannot be the reveal rule, which a first strip cannot fire.
- *      **AND IT WAS INVISIBLE ON THE LOCAL CLIENT**, because `loomd/page_assets.json` had not been rebuilt
+ *      **AND IT WAS INVISIBLE ON THE LOCAL CLIENT**, because `loombot/page_assets.json` had not been rebuilt
  *      since before the open-apps feature landed: the served bundle had no `loom.apps` string in it at all,
  *      so a local refresh could not reproduce what the relay — running a fresh build — did every time.
  *   2. THE DEAD DRAW. A markdown frame whose `code.js` is refused read: title "CHANGELOG.md", crumb "loom",
@@ -54,8 +54,8 @@
  * Exits non-zero when a claim is false. Chrome, like the rest of this directory, so it is NOT `deno test`.
  */
 import { evaluate, launchChrome, navigate, pressSelector, screenshot, until } from "./cdp.ts";
-import { assetResponse, servedPage } from "../../loomd/page_assets.ts";
-import { appPageSnippet } from "../../loomd/routes.ts";
+import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
+import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
 const args = Deno.args;
@@ -82,7 +82,7 @@ const listing = {
   noEdit: "a folder is not a file",
   entries: [
     entry("client", ROOT + "/client", true),
-    entry("loomd", ROOT + "/loomd", true),
+    entry("loombot", ROOT + "/loombot", true),
     entry("CHANGELOG.md", ROOT + "/CHANGELOG.md", false, 8700),
   ],
   note: "",

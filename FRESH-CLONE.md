@@ -71,7 +71,7 @@ gitleaks detect --source . --log-opts="--all"  # every ref's history
 
 Both come back clean. `.gitleaks.toml` holds the judgment for every hit the unconfigured scan found:
 the RFC 6455 sample nonce, the admission golden vector derived from a fixed test key, a sequential-hex
-dummy, and dead tokens that a rig's own loomd minted on 127.0.0.1. gitleaks 8.30 measured; install with
+dummy, and dead tokens that a rig's own loombot minted on 127.0.0.1. gitleaks 8.30 measured; install with
 `brew install gitleaks`.
 
 ## The browser rigs
@@ -89,7 +89,7 @@ deno run -A test/browser-test/panel_patch_cost.ts
 
 Measured on the acceptance clone: `picker_local.ts` from the clone with the operator's established
 HOME runs the whole flow — pairing, paste, session start, upload, `EVIDENCE …/report.json` written
-(2026-10-25). **WITH A BRAND-NEW EMPTY $HOME the same rig hangs before its first output**: loomd serves
+(2026-10-25). **WITH A BRAND-NEW EMPTY $HOME the same rig hangs before its first output**: loombot serves
 `/pairing` (200), Chrome shows the page, and the pairing code never reaches the rig — reproduced 4/4,
 on the main tree's code as well as the clone's, so it predates this pass (the rig's import graph is
 `cdp.ts` alone, which this pass did not touch; `deno task test:all` in the same neutral HOME is

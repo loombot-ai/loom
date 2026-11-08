@@ -8,11 +8,11 @@
  * destroying the previous app's document and loading the target from scratch. So a switch was a reload
  * AND a refetch. The fix keeps one iframe per open app and swaps which one is displayed.
  *
- * WHAT IS REAL HERE: Chrome, the page loomd actually serves (`servedPage` over the committed artifact,
+ * WHAT IS REAL HERE: Chrome, the page loombot actually serves (`servedPage` over the committed artifact,
  * its own `assetResponse` for the bytes), the real task-board page and its app.js out of the repo as two
  * of the apps, and a real origin. WHAT IS FAKE: the app server — the same shape of fake
  * `board_keeps_its_read.ts` uses — and the session socket, which is one WebSocket the rig holds so it can
- * push `{event:"app"}` the way loomd does. No loomd is started; the panel's own page script is what is
+ * push `{event:"app"}` the way loombot does. No loombot is started; the panel's own page script is what is
  * under test, driven through its own tab handler.
  *
  * THE EIGHT CLAIMS, in the order the script makes them:
@@ -36,7 +36,7 @@
  *      NEW document that fetches again;
  *   8. A GENUINE RE-REGISTRATION -- count, bytes and tag moving together -- reloads ONE frame, marked by
  *      the tag it moved to, and every other frame keeps the document it was reading;
- *   9. THE FAST RESTART (card t20261025-201529-5968): loomd back with the count reset BELOW the frame
+ *   9. THE FAST RESTART (card t20261025-201529-5968): loombot back with the count reset BELOW the frame
  *      and the bytes changed -- the frame still re-points, which the old upward-only check could not do;
  *   10. THE RESTART THAT TOUCHED NOTHING: the count falls, the tag does not, and no frame reloads;
  *   11. A VERSION MOVE WITHOUT A TAG CHANGE (a rename's shape) reloads nothing: the bytes decide.
@@ -51,11 +51,11 @@
  * this directory.
  */
 import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
-import { assetResponse, servedPage } from "../../loomd/page_assets.ts";
-// THE LINE LOOMD SPLICES into every app page it serves — the page's whole half of the app contract
+import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
+// THE LINE LOOMBOT SPLICES into every app page it serves — the page's whole half of the app contract
 // (pointerdown -> panel-dismiss, and the panel's postMessage turned into a loom/app-changed DOCUMENT
 // event). The rig serves the real one, so the page under test is under the real contract.
-import { appPageSnippet } from "../../loomd/routes.ts";
+import { appPageSnippet } from "../../loombot/routes.ts";
 
 const args = Deno.args;
 const evidenceAt = args.indexOf("--evidence");
@@ -95,7 +95,7 @@ const versions: Record<string, number> = {};
 /** WHAT THE RIG SERVES AS "THE APP'S BYTES": a generation per app. A re-registration that changed the
  * bytes bumps it, and the page the rig serves is baked at that generation, so "which bytes is this frame
  * on" is readable from the frame itself. The strip's etag is the generation's quoted hex, standing in for
- * the SHA-256 loomd computes over a manifest (loomd/registered.ts `appEtagOf`): changed bytes, changed
+ * the SHA-256 loombot computes over a manifest (loombot/registered.ts `appEtagOf`): changed bytes, changed
  * tag; unchanged bytes, unchanged tag. */
 const gens: Record<string, number> = {};
 const etagOf = (name: string) => '"' + (gens[name] ?? 0).toString(16).padStart(8, "0") + '"';
@@ -122,7 +122,7 @@ const t0 = Date.now();
 const showing: Record<string, string | null> = {};
 /** The first row's title, MUTATED under the hidden-frame claim so the re-read has something new to draw. */
 let firstRowTitle = "The claim test fails one run in eight";
-/** The session socket, held so the rig can push `{event:"app"}` the way loomd does. */
+/** The session socket, held so the rig can push `{event:"app"}` the way loombot does. */
 let sessionSocket: WebSocket | null = null;
 
 function json(status: number, body: unknown): Response {
@@ -662,7 +662,7 @@ try {
   await screenshot(chrome, evidence + "/version-move-one-frame.png");
 
   // ── 9. THE FAST RESTART (card t20261025-201529-5968): THE COUNT STARTS OVER BELOW THE FRAME ─────
-  // loomd keeps no memory (ruling 2), so the next life re-registers and counts from 1: a version-1 strip
+  // loombot keeps no memory (ruling 2), so the next life re-registers and counts from 1: a version-1 strip
   // arrives under a frame whose record stands at 2, WITH the bytes changed (generation 2, tag moved).
   // The old upward-only check read 1 > 2 as false and stranded the frame on the old bytes; the tag cannot.
   versions["board-a"] = 1;
@@ -731,7 +731,7 @@ try {
     { what: "D's new document" },
   );
   const s10a = await state();
-  // AND NOW THE RESET: a new life of loomd, the same bytes -- version 1 under a frame standing at 4, and
+  // AND NOW THE RESET: a new life of loombot, the same bytes -- version 1 under a frame standing at 4, and
   // the tag equal. Equal bytes reload nothing, whichever way the count moved. THE STAMP is the assertion
   // that bites: a re-point under the same tag would still load a new document, and the stamp would move.
   versions["app-d"] = 1;

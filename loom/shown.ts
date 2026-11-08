@@ -9,7 +9,7 @@
 // text is never rewritten: it keeps the path the agent wrote, and the message's own `shown` field maps it
 // to the copy.
 //
-// **Beside the CONVERSATION, not the run.** A conversation outlives every run that writes it (a loomd
+// **Beside the CONVERSATION, not the run.** A conversation outlives every run that writes it (a loombot
 // restart is a new run over the same file), so the pictures share its lifetime — and the lifetime of its
 // `/clear` archives, whose messages carry the same `shown` maps. So `clearSession` KEEPS `shown/` (C2 in
 // `tracking:on-disk-layout`: it used to remove it, and left an archive pointing at
@@ -158,7 +158,7 @@ function snapshot(
  * It is its own entry point because a picture does not only reach a conversation as a PATH. A pasted image
  * and an image from `attach()` both arrive as a BLOCK that already carries the bytes (`repl.ts` builds
  * `{type, media_type, data, path}`), and the frame that carries that block to a browser has to name a file
- * to fetch rather than carry megabytes of base64 — on every frame, for ever (`loomd/web_items.ts`). By the
+ * to fetch rather than carry megabytes of base64 — on every frame, for ever (`loombot/web_items.ts`). By the
  * time a page draws a RESUMED conversation the block's own path can be gone, so the bytes are the only
  * copy there is.
  *

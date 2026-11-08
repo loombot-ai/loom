@@ -1,4 +1,4 @@
-// loomd's page script, as the fake-DOM tests run it.
+// loombot's page script, as the fake-DOM tests run it.
 //
 // **THE CODE IS REAL MODULES NOW** (`client/`), bundled by the same builder that writes what is served
 // (`tools/page_build.ts`), and these are the two bundles a page test drives: the session page's whole
@@ -11,11 +11,11 @@
 //
 // `devOnly: true` IS THE SUPERSET: the dev-only control is IN these bytes, so a test of it runs, and no
 // test can pass here on a name the dev daemon would not have. What is served to a RELEASE is a different
-// question, asked of the artifact itself by `tests/loomd_page_assets_test.ts`.
-import { ENTRIES } from "../loomd/page_assets.ts";
+// question, asked of the artifact itself by `tests/loombot_page_assets_test.ts`.
+import { ENTRIES } from "../loombot/page_assets.ts";
 // THE PAGE-TO-MODULE WALK THE GATE USES, so a source concatenation here cannot disagree with what the
 // build bundles and the gate checks: one list of entry points, one walk.
-import { pageModules } from "../loomd/page_script_names.ts";
+import { pageModules } from "../loombot/page_script_names.ts";
 import { clientBundle, withoutExports } from "../tools/page_build.ts";
 
 /** A client entry point, named the way `ENTRIES` names it, as an absolute path from this file. */
@@ -85,7 +85,7 @@ function sources(entryPoint: string): string {
 
 /**
  * THE PAGE'S MARKUP AND ITS SCRIPT SOURCE, which are two different objects now: the document carries an
- * EMPTY `<script>` element (a seam `loomd/page_assets.ts` turns into a `<script src>`), so a test that
+ * EMPTY `<script>` element (a seam `loombot/page_assets.ts` turns into a `<script src>`), so a test that
  * wants the code reads `SESSION_JS`.
  */
 export const PAGE_SCRIPT = /<script type="module">([\s\S]*?)<\/script>/;
@@ -110,7 +110,7 @@ export function withoutImports(body: string): string {
 /**
  * THE SCRIPT A SERVED DOCUMENT RUNS, WHEREVER IT LIVES: every script element's body in document order, with
  * a `src` fetched through `get`. A direct request is served the page's script as a separate file
- * (`loomd/page_assets.ts`), so a test that wants "what the browser runs" has to do what the browser does and
+ * (`loombot/page_assets.ts`), so a test that wants "what the browser runs" has to do what the browser does and
  * follow the link; the boot values come first, in their own element, as they do for a browser.
  */
 export async function servedScript(

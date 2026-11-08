@@ -86,7 +86,7 @@ const HEIGHT = Number(flag("--height") ?? 844);
 const say = (s: string): void => console.log("[renewal] " + s);
 
 /* ---------------------------------------------------------------------------------------------------
- * THE TRANSCRIPT: loomd's own words, with the pairing code replaced. The same shape as rig.ts's.
+ * THE TRANSCRIPT: loombot's own words, with the pairing code replaced. The same shape as rig.ts's.
  * ------------------------------------------------------------------------------------------------- */
 class Transcript {
   readonly raw: string[] = [];
@@ -295,7 +295,7 @@ function cookieDetectorExpression(accountOrigin: string): string {
  * THE RUN
  * ------------------------------------------------------------------------------------------------- */
 let chrome: Chrome | undefined;
-let loomd: Deno.ChildProcess | undefined;
+let loombot: Deno.ChildProcess | undefined;
 const transcript = new Transcript();
 
 /** Every navigation the page made, main frame only: the evidence that it did or did not leave. */
@@ -353,7 +353,7 @@ try {
   await Deno.mkdir(HOME + "/.loom", { recursive: true });
   await Deno.mkdir(EVIDENCE, { recursive: true });
 
-  // A PROVIDER, so loomd boots with a model configured: a session needs one to exist at all. The endpoint is
+  // A PROVIDER, so loombot boots with a model configured: a session needs one to exist at all. The endpoint is
   // deliberately dead (port 9): nothing here sends a message, because what is measured is a renewal, not a turn.
   await Deno.writeTextFile(
     HOME + "/.loom/config.json",
@@ -374,8 +374,8 @@ try {
     ) + "\n",
   );
 
-  /* ── 1. A loomd ON A REAL PTY, own workdir, own HOME, own DENO_DIR. ─────────────────────────────── */
-  loomd = new Deno.Command("script", {
+  /* ── 1. A loombot ON A REAL PTY, own workdir, own HOME, own DENO_DIR. ─────────────────────────────── */
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -384,7 +384,7 @@ try {
       "-A",
       "--config",
       CHECKOUT + "/deno.json",
-      CHECKOUT + "/loomd/main.ts",
+      CHECKOUT + "/loombot/main.ts",
       "--port",
       String(PORT),
       "--public-host",
@@ -396,12 +396,12 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  pump(loomd.stdout, transcript);
-  pump(loomd.stderr, transcript);
+  pump(loombot.stdout, transcript);
+  pump(loombot.stderr, transcript);
   await transcript.wait(/Listening on/, "the listening line", 120_000);
   const workdirLine = await transcript.wait(/workdir .* every session/, "the workdir line");
-  if (!workdirLine.includes(WORK)) throw new Error("loomd took another workdir: " + workdirLine);
-  say("loomd up on " + PORT + ", workdir " + WORK);
+  if (!workdirLine.includes(WORK)) throw new Error("loombot took another workdir: " + workdirLine);
+  say("loombot up on " + PORT + ", workdir " + WORK);
 
   /* ── 2. THE TEST USER, AGAINST PRODUCTION, AND THE COOKIE'S OWN ATTRIBUTES. ─────────────────────── */
   const password = await devLogin(REAL_HOME + "/.loom.dev.vars");
@@ -532,13 +532,13 @@ try {
   const jar = (await chrome.cdp.send("Network.getCookies", {
     urls: ["http://127.0.0.1:" + PORT + "/"],
   })).result as { cookies?: Array<{ name: string; value: string }> };
-  const loomdCookie = (jar.cookies ?? []).map((c) => c.name + "=" + c.value).join("; ");
-  if (loomdCookie === "") {
-    throw new Error("no loomd session cookie in the browser, so the API is closed");
+  const loombotCookie = (jar.cookies ?? []).map((c) => c.name + "=" + c.value).join("; ");
+  if (loombotCookie === "") {
+    throw new Error("no loombot session cookie in the browser, so the API is closed");
   }
   const opened = await fetch("http://127.0.0.1:" + PORT + "/apis/sessions", {
     method: "POST",
-    headers: { cookie: loomdCookie, "content-type": "application/json" },
+    headers: { cookie: loombotCookie, "content-type": "application/json" },
     body: JSON.stringify({ text: "the lease renewal probe" }),
   });
   if (!opened.ok) throw new Error("POST /apis/sessions answered " + opened.status);
@@ -562,8 +562,8 @@ try {
     throw new Error("no ?user_code= on the approval page");
   }
   if (approval.form) await pressSelector(chrome, 'form[action="/account/device/approve"] button');
-  await transcript.wait(/account: bound device/, "loomd's bound line", 60_000);
-  await transcript.wait(/relay: connected/, "loomd's relay: connected", 90_000);
+  await transcript.wait(/account: bound device/, "loombot's bound line", 60_000);
+  await transcript.wait(/relay: connected/, "loombot's relay: connected", 90_000);
   const section = JSON.parse(await Deno.readTextFile(WORK + "/.loom/relay.json")) as {
     url: string;
   };
@@ -908,7 +908,7 @@ try {
   say("FAILED: " + report.error);
 } finally {
   try {
-    await Deno.writeTextFile(EVIDENCE + "/loomd.log", transcript.clean.join("\n"));
+    await Deno.writeTextFile(EVIDENCE + "/loombot.log", transcript.clean.join("\n"));
   } catch { /* the evidence dir may be the thing that failed */ }
 
   // UNBIND, so the test account is where it was: this run's machine row goes, and the rig's device with it.
@@ -946,8 +946,8 @@ try {
     if (chrome !== undefined) await chrome.stop();
   } catch { /* already gone */ }
   try {
-    loomd?.kill("SIGKILL");
-    await loomd?.status;
+    loombot?.kill("SIGKILL");
+    await loombot?.status;
   } catch { /* already gone */ }
   await Deno.writeTextFile(EVIDENCE + "/report.json", JSON.stringify(report, null, 1) + "\n").catch(
     () => 0,

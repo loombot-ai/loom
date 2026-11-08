@@ -6,9 +6,9 @@
 //   WS  /a/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
 //   GET /a/20261015T170910/ws     401    <- onClose
 //
-// The session was three weeks old and loomd no longer had it (a 404, spelled `no such session: <id>`); the
+// The session was three weeks old and loombot no longer had it (a 404, spelled `no such session: <id>`); the
 // 401s were the GUARD answering a cookie that had run out — which happens after fifteen minutes of idleness
-// and after every loomd restart, because that table is memory. So two answers arrived in one event and the
+// and after every loombot restart, because that table is memory. So two answers arrived in one event and the
 // page handled neither: `refreshTabs` dropped a non-list answer on the floor (no strip, no drop), and
 // `onClose` asked its question with the raw `platform.send`, met the 401, and RETRIED it for ever.
 //
@@ -35,7 +35,7 @@
 //   - `restoreOpenApps` before the refusal is read (or `drawTabs` called for a refusal): test 4 fails -- a
 //     tab and a frame come back for a session the machine has not got.
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { panelRowEl, runPage, settled } from "./fixtures/loomd_page.ts";
+import { panelRowEl, runPage, settled } from "./fixtures/loombot_page.ts";
 
 const row = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -51,7 +51,7 @@ const row = (id: string, title: string, extra: Record<string, unknown> = {}) => 
   ...extra,
 });
 
-/** The machine's own 404 for an id it does not hold, in the shape and the words `loomd/routes.ts` answers. */
+/** The machine's own 404 for an id it does not hold, in the shape and the words `loombot/routes.ts` answers. */
 const noSuchSession = (id: string) => ({
   status: 404,
   body: JSON.stringify({ ok: false, reason: "no such session: " + id }),
@@ -133,7 +133,7 @@ Deno.test("web: the socket's own question meets the guard's 401, is RENEWED, and
     timers,
     device: { id: "aa65045a", key: key.privateKey },
     // THE MACHINE ANSWERING TWICE: the guard first (a cookie that ran out), and then -- with the renewed
-    // cookie -- the session's own answer, which is that loomd has no such session.
+    // cookie -- the session's own answer, which is that loombot has no such session.
     probe: (n) => (n === 1 ? 401 : 404),
   });
   await settled();
@@ -169,7 +169,7 @@ Deno.test("web: a session this browser may NOT reach is its own sentence, and th
   const store = new Map<string, string>([
     ["loom.apps.api", JSON.stringify({ v: 2, apps: [], opened: null })],
   ]);
-  // ① THE SOCKET'S QUESTION, REFUSED BY THE DOOR (the name this page asked under is not one loomd answers).
+  // ① THE SOCKET'S QUESTION, REFUSED BY THE DOOR (the name this page asked under is not one loombot answers).
   const page = runPage({ here: "api", store, probe: 403 });
   await settled();
   const timers: (() => void)[] = [];
@@ -204,7 +204,7 @@ Deno.test("web: a session this browser may NOT reach is its own sentence, and th
 Deno.test("web: a reload does not resurrect a tab for a session the machine refuses", async () => {
   // THE RESTORE IS VERIFIED BEFORE IT IS DRAWN: `restoreOpenApps` only ever sees a list, and a refusal is
   // not one -- so nothing is mounted, and the saved key goes rather than waiting for an id that cannot come
-  // back (ids are retired, `loomd/registry.ts` `adopt`).
+  // back (ids are retired, `loombot/registry.ts` `adopt`).
   const store = new Map<string, string>([
     ["loom.apps.gone", JSON.stringify({ v: 2, apps: ["viewer"], opened: "viewer" })],
   ]);

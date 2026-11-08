@@ -2,15 +2,15 @@
 // composer (drafts, IME composition, kill-word). The real page script runs against the fake DOM.
 //
 // SPLIT 2026-10-10 (board t20261009-223009-ad45): the conversation quarter of the web half of
-// `loomd_disk_history_and_push_test.ts`. It also holds the one test the disk half could not keep —
+// `loombot_disk_history_and_push_test.ts`. It also holds the one test the disk half could not keep —
 // 'serve: a message sent MID-TURN is pushed as queued at once, and moves into the log at its drain' —
 // because it asserts the page draws the queued thumbnail, so it needs this file's harness AND a real
-// loomd (`withServer`). That split is by what a test NEEDS, not by the word its name starts with.
+// loombot (`withServer`). That split is by what a test NEEDS, not by the word its name starts with.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
 import { authedFetch, authedSocket, opened } from "./authed.ts";
-import { type WebItem } from "../loomd/web_items.ts";
+import { type WebItem } from "../loombot/web_items.ts";
 import {
   buttonIn,
   byTag,
@@ -21,8 +21,8 @@ import {
   runPage,
   settled,
   textOf,
-} from "./fixtures/loomd_page.ts";
-import { drawnCount, HOLD, SCOPE, withServer } from "./fixtures/loomd_registry.ts";
+} from "./fixtures/loombot_page.ts";
+import { drawnCount, HOLD, SCOPE, withServer } from "./fixtures/loombot_registry.ts";
 import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /**
@@ -30,11 +30,11 @@ import { removeScratchAtEnd } from "./fixtures/scratch.ts";
  * `f41b`).
  *
  * THE PAGE ANNOUNCES THE CAPABILITY AND THE MACHINE ACTS ON IT, which is the whole reason a binary frame can
- * reach this socket: `onOpen` sends `{type:"watch", inflate:true}`, so a loomd that predates the field reads
+ * reach this socket: `onOpen` sends `{type:"watch", inflate:true}`, so a loombot that predates the field reads
  * the frame it always read and answers JSON, and an old PAGE never sends the field at all. Both are checked
  * here - the announcement on the first open, and the decode behind it.
  *
- * MUTANT: drop the `inflate` field from the `watch` frame. Then no loomd ever compresses, and the first
+ * MUTANT: drop the `inflate` field from the `watch` frame. Then no loombot ever compresses, and the first
  * assertion below fails on the wire.
  * MUTANT: let `onFrame` `JSON.parse(String(ev.data))` a Blob. `[object Blob]` is not JSON, the throw lands in a
  * promise nobody sees, and the page draws nothing while saying nothing.
@@ -216,7 +216,7 @@ Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves
 });
 
 /**
- * A TAB ON A DELETED SESSION IS TOLD SO, and stops. Ids are never reused (loomd/registry.ts `adopt`), so a
+ * A TAB ON A DELETED SESSION IS TOLD SO, and stops. Ids are never reused (loombot/registry.ts `adopt`), so a
  * socket path that 404s is gone for good; before this the page said "disconnected — retrying…" forever,
  * backing off to 15s, over a session that was never coming back. So a closed socket first ASKS, with a plain
  * fetch of its own path, and only a 404 ends the retrying — a server that is down (a restart) or one that
@@ -264,7 +264,7 @@ Deno.test("web: a socket that closes on a DELETED session says so and stops retr
     assertEquals(p.sockets(), 2, "and firing it builds a new socket: " + probe);
   }
 
-  // CLOSED BY A FORGET: loomd closes the socket with 4404 (routes.ts), and the page needs to ask nothing.
+  // CLOSED BY A FORGET: loombot closes the socket with 4404 (routes.ts), and the page needs to ask nothing.
   // MUTANT: onClose ignoring the code — it probes, and here the probe says 426, so it retries.
   const told: (() => void)[] = [];
   const t = runPage({ here: "api", probe: 426, timers: told });
@@ -377,7 +377,7 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
   assert(!nodes.status.textContent.includes("parked"), "nothing is wrong yet");
   assertStringIncludes(textOf(nodes.agentcard), "idle");
 
-  // VERBATIM, "[loom] " and all: that is how the record stores it (loomd/notices.ts), because the marker is
+  // VERBATIM, "[loom] " and all: that is how the record stores it (loombot/notices.ts), because the marker is
   // what tells the MODEL who is speaking. The page strips it — a row drawn in loom's colour saying "parked"
   // does not need it, and a real browser read "parked — [loom] provider error: …" before this.
   const text =
@@ -440,7 +440,7 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
  *
  * THE RECORD, AND IT IS THE SHAPE ON THE OWNER'S DISK. A session whose last turn failed days ago has: a
  * notice in its transcript stamped with that instant (notices.jsonl), and NO state frame - the machine
- * states a transition ONCE, to the pages open at the time, and after a loomd restart `SessionStates` makes
+ * states a transition ONCE, to the pages open at the time, and after a loombot restart `SessionStates` makes
  * its first observation of a session a BASELINE and sends nothing at all. So what this page can read is the
  * row from GET /apis/sessions, and a row carries `state: "parked"` - a WORD - with no `since` in it.
  *
@@ -521,7 +521,7 @@ Deno.test("web: a HARNESS notice is drawn as loom speaking, with the time it arr
   assertStringIncludes(textOf(drawn), "5 documents in a request");
   // The text sits in a `.para` ELEMENT, not a bare text node: the lane markers are
   // `:first-child::before` rules and CSS structural pseudo-classes do not count text nodes, so a bare one
-  // would silently lose the marker (recorded in ~/.loom/library/loomd-page-in-real-chrome).
+  // would silently lose the marker (recorded in ~/.loom/library/loombot-page-in-real-chrome).
   const inner = drawn.children[0];
   assertEquals(inner.className, "inner");
   assertEquals(inner.children[0].className, "para");
@@ -568,7 +568,7 @@ Deno.test("web: a notice from ANOTHER DAY is stamped with its date, and one from
  *
  * The 2026-09-28 report behind that rule: wsSend QUEUES a frame while the socket is not open and flushes it
  * on the next open -- right for a message, wrong for an interrupt, which means 'stop the turn I am
- * looking at': replayed after a reconnect to a restarted loomd, it stops the NEW session's first turn as
+ * looking at': replayed after a reconnect to a restarted loombot, it stops the NEW session's first turn as
  * 'interrupted by you'. And the old Stop stayed enabled across a disconnect, because only a frame set it.
  *
  * MUTANTS, each confirmed to fail here: turnStopButton's 'b.disabled = !panelTurn.busy()' made false (idle
@@ -763,7 +763,7 @@ Deno.test("web: words handed back as unsent go into the draft once, ahead of wha
 /**
  * THE DRAFT, PER WORKSPACE. Xiaohu, 2026-09-23: "the input box content of one workspace will be gone once I
  * switch to another workspace and back. Please fix this so that my type for each workdir is not lost when
- * switch workspace on loomd."
+ * switch workspace on loombot."
  *
  * Three page LOADS sharing one storage, because that is what switching workspace is -- every workspace is
  * its own URL, so the textarea is a new empty element each time. A single runPage cannot show any of this.
@@ -800,7 +800,7 @@ Deno.test("web input: a draft survives a workspace switch, and every workspace k
  *
  * The page at / has no session, so it keys its draft on a name no session can have ("loom.draft.new", an id
  * being a run stamp). A conversation must restore only ITS own slot: the other direction, that a session's
- * draft is not poured into the picker, is in `loomd_panel_test.ts`, where the picker's own script is what
+ * draft is not poured into the picker, is in `loombot_panel_test.ts`, where the picker's own script is what
  * runs.
  *
  * MUTANT: key the draft on one shared slot and both assertions here fail -- which is the bug Xiaohu reported on
@@ -849,7 +849,7 @@ Deno.test("web input: a SENT message is not a draft, and a killed word stays kil
   assertEquals(store.get("loom.draft.alpha"), "foo ");
 });
 Deno.test("web input: Enter that COMMITS an IME composition does not send", () => {
-  // Found in the loomd review (2026-09-25), in headless Chrome over CDP: with a composition open
+  // Found in the loombot review (2026-09-25), in headless Chrome over CDP: with a composition open
   // (`Input.imeSetComposition` "nihao"), Enter arrived as key "Enter", keyCode 229, isComposing true — and
   // the page sent the half-composed text to the agent. Pinyin, kana and hangul all commit with Enter.
   //
@@ -1303,7 +1303,7 @@ Deno.test("web: a press on a CLOSED row asks the machine to start it once, and a
 
 /**
  * THE PAGE ASKS FOR THE NUDGES ON THE SOCKET IT ALREADY HOLDS, and on every open of it: no second socket, no
- * new path, no new admission (`loomd/routes.ts`, the `watch` branch in the conversation socket's own
+ * new path, no new admission (`loombot/routes.ts`, the `watch` branch in the conversation socket's own
  * handler). Asking is what keeps every other reader of that socket — a client that predates this, and every
  * test that collects its frames — seeing exactly the frames it saw before.
  */
@@ -1312,7 +1312,7 @@ Deno.test("web: the page asks its own socket to watch, once per open", () => {
   page.openSocket();
   // AND NOTHING ELSE. The visibility report that used to ride this open is GONE from the page and from the machine
   // (card t20261028-041748-2963): which session a page is showing is told to the SERVICE WORKER, on load, on
-  // `visibilitychange` and on a session switch - never to loomd, and never on a timer. A frame here would be a
+  // `visibilitychange` and on a session switch - never to loombot, and never on a timer. A frame here would be a
   // heartbeat back, so the assertion is exact rather than a subset.
   assertEquals(
     page.sent.map((s) => JSON.parse(s).type),
@@ -1412,7 +1412,7 @@ Deno.test("web: the welcome is the picker's, and the session list never decides 
   // MUTANT, confirmed to fail here (2026-10-22): `welcomeEl.hidden = false` unconditionally -- the assignment
   // that stops asking what page this is -- and the THIRD arm goes red. THE OTHER MUTANT IS PROVED ONE LEVEL
   // UP, on purpose: "show it only when there are no sessions" reads the session rows, and this line cannot see
-  // them (they arrive from a fetch a tick later), so `tests/loomd_routes_test.ts` "the welcome is on the picker
+  // them (they arrive from a fetch a tick later), so `tests/loombot_routes_test.ts` "the welcome is on the picker
   // ALWAYS" is where that edit is caught -- it fails at "with 3 sessions" when `servedPage` drops the block for
   // a machine that has rows, and passes with none.
   const rows = [
@@ -1451,16 +1451,16 @@ Deno.test("web: the welcome is the picker's, and the session list never decides 
  *
  * THE CARD'S CLAIM, IN ITS OWN WORDS: "the panel reads its session list every ~11.5 s and that read is what
  * wakes the object ~314 times an hour, per open page, whether or not anything changed". Measured against a real
- * loomd in a real browser, an idle page asks NOTHING (see `test/browser-test/idle_panel_frames.ts`). This test
+ * loombot in a real browser, an idle page asks NOTHING (see `test/browser-test/idle_panel_frames.ts`). This test
  * is the property that keeps that true, and the two ways round it are named as mutants below.
  *
  * WHAT AN HOUR OF AN IDLE PAGE IS, exactly: every frame a machine sends while nothing a person did changed
- * anything - a `state` control frame (one per transition, `loomd/routes.ts` `sendState`), a `sessions` frame
+ * anything - a `state` control frame (one per transition, `loombot/routes.ts` `sendState`), a `sessions` frame
  * carrying the rows that moved (`pushClients`), this session's `apps` strip, and the words a later deploy adds
  * that this page has never heard of. One hour is sixty rounds; what a round costs is what an hour costs, and
  * no assertion here reads a wall clock.
  *
- * `reads` is the rig's own count of `GET /apis/sessions` (`tests/fixtures/loomd_page.ts`), so "asks nothing" is
+ * `reads` is the rig's own count of `GET /apis/sessions` (`tests/fixtures/loombot_page.ts`), so "asks nothing" is
  * counted rather than implied. `clock()` is the timer slot the page's own `setInterval` lands in, and it is
  * null: this page installs none, because the refresh is a frame, a link and a look - never a clock.
  *

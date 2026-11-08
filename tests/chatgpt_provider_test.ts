@@ -11,7 +11,7 @@
 //     the path only → red);
 //   - an expired token is refused BEFORE the request (mutation: delete the `exp` check → the fake server
 //     sees a request and the test goes red);
-//   - the request loomd builds — the body, the headers, the flat tool schema, the function_call/
+//   - the request loombot builds — the body, the headers, the flat tool schema, the function_call/
 //     function_call_output pairing (mutation: send the chat-completions `{type, function}` tool wrapper, or
 //     a `tool` message instead of a `function_call_output` item → red);
 //   - the streaming parse: text deltas, a tool call assembled from its argument deltas, usage
@@ -358,7 +358,7 @@ Deno.test("the transcript becomes `instructions` + a flat item list, with a tool
   });
 });
 
-Deno.test("the request loomd builds: the endpoint, the headers and the body, as the reference client shapes them", async () => {
+Deno.test("the request loombot builds: the endpoint, the headers and the body, as the reference client shapes them", async () => {
   // MUTATION: any of the four things this test asserts — the path, the bearer header, `store: false`, the
   // flat tool schema — is a 400 or a 401 from the real endpoint, which is why they are pinned here.
   const authPath = await signedIn();
@@ -626,11 +626,11 @@ Deno.test("chatgpt is a protocol a FILE may hold AND a FORM offers, with no serv
   // **THIS TEST SAID THE OPPOSITE FOR ONE DAY, AND THE REASON IT CHANGED IS THE CARD'S OWN ARGUMENT.**
   // `chatgpt` was excluded because putting the row on the form would offer a model whose first call could
   // fail against an endpoint nobody promises. What made that acceptable is not a change of mind about the
-  // endpoint: it is that the form now ANSWERS ABOUT THE SIGN-IN FIRST (`loomd/codex_signin.ts`, and the
+  // endpoint: it is that the form now ANSWERS ABOUT THE SIGN-IN FIRST (`loombot/codex_signin.ts`, and the
   // block `client/panel.js` swaps in for chatgpt's two credential fields). So the row cannot be offered into
   // a call that was never going to work - a person sees "not signed in" and a press BEFORE they save, which
   // is the state Codex CLI itself would be in. MUTATION: take the sign-in block out of the form and this row
-  // goes back to being a lie, which `tests/loomd_provider_page_test.ts` holds from the other side.
+  // goes back to being a lie, which `tests/loombot_provider_page_test.ts` holds from the other side.
   assert(
     (PROVIDER_PROTOCOLS as readonly string[]).includes("chatgpt"),
     "an entry's `protocol` may say chatgpt",
@@ -686,9 +686,9 @@ Deno.test("exactly ONE file in the product tree reads the codex credential file"
   // later would look exactly like the first.
   //
   // So the rule is stated the way a reader would break it: A FILE THAT BOTH NAMES THE CREDENTIAL and READS
-  // FROM THE FILESYSTEM. `loomd` earned the first half on 2026-11-06 (`codex_signin.ts` `stat()`s the path
+  // FROM THE FILESYSTEM. `loombot` earned the first half on 2026-11-06 (`codex_signin.ts` `stat()`s the path
   // to notice the file landing, and asks `codexSignInStatus` for the claims) and must never earn the second.
-  // MUTATION: add `Deno.readTextFileSync(codexAuthPath())` to any second module — `loomd/codex_signin.ts` is
+  // MUTATION: add `Deno.readTextFileSync(codexAuthPath())` to any second module — `loombot/codex_signin.ts` is
   // the tempting one, to answer the plan without a round trip into the adapter, and `config.ts` is the other,
   // to report the plan in `loom providers` — and this test names it.
   //
@@ -702,7 +702,7 @@ Deno.test("exactly ONE file in the product tree reads the codex credential file"
   // next reader through while still reading green.
   const READS = /Deno\.(readTextFile|readTextFileSync|readFile|readFileSync|open|openSync)\s*\(/;
   const readers: string[] = [];
-  for (const dir of ["loom", "loomd", "shared"]) {
+  for (const dir of ["loom", "loombot", "shared"]) {
     // A root this checkout does not have is not a failure of the rule.
     const walk = async (rel: string): Promise<void> => {
       const found: Deno.DirEntry[] = [];
@@ -733,24 +733,24 @@ Deno.test("exactly ONE file in the product tree reads the codex credential file"
 
 Deno.test("the sign-in block NAMES the credential and OPENS nothing: its claims come from the one reader", async () => {
   // **THE COMPANION RULE TO THE WALK ABOVE, FOR THE MODULE THAT WAS ADDED AGAINST IT** (2026-11-06).
-  // `loomd/codex_signin.ts` is the sign-in block's route: it `stat()`s the path to notice a sign-in landing,
+  // `loombot/codex_signin.ts` is the sign-in block's route: it `stat()`s the path to notice a sign-in landing,
   // and it asks `codexSignInStatus` - which lives beside the ONE reader, in this file's own module - for the
   // plan and the expiry. So it must name no token field and call no file-reading API of its own, and that is
   // asserted on its SOURCE rather than promised in a comment. MUTATION: give it `auth.accessToken` to report
   // a token's length, or `Deno.readFileSync(path)` to "just check it is valid JSON", and this goes red by name.
-  const src = await Deno.readTextFile(new URL("../loomd/codex_signin.ts", import.meta.url));
+  const src = await Deno.readTextFile(new URL("../loombot/codex_signin.ts", import.meta.url));
   for (
     const forbidden of ["accessToken", "access_token", "refreshToken", "refresh_token", "id_token"]
   ) {
     assert(
       !src.includes(forbidden),
-      "loomd/codex_signin.ts names " + forbidden +
+      "loombot/codex_signin.ts names " + forbidden +
         ": the block shows a plan and an expiry, never a token",
     );
   }
   assert(
     !/Deno\.(readTextFile|readTextFileSync|readFile|readFileSync|open|openSync)\s*\(/.test(src),
-    "loomd/codex_signin.ts opens a file: the watch is metadata, and the claims belong to readCodexAuth",
+    "loombot/codex_signin.ts opens a file: the watch is metadata, and the claims belong to readCodexAuth",
   );
   // AND IT IS THE MODULE THIS FILE IS ABOUT: a scan of a path that does not exist would pass for the same
   // reason a rule over nothing always does.

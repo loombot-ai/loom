@@ -1,7 +1,7 @@
 // THE PAGE'S OWN SCRIPT, RUN FOR REAL (2026-10-05).
 //
 // The page generates a P-256 key, sends only the public half, and signs a nonce - and none of that is
-// observable from the server's side alone. So this file extracts the script loomd actually serves and runs it
+// observable from the server's side alone. So this file extracts the script loombot actually serves and runs it
 // against a fake DOM, a fake IndexedDB and a fake fetch, with DENO'S REAL WebCrypto: the key generation and
 // the signature are genuine, and the strongest assertion here is that the SERVER'S OWN VERIFIER accepts the
 // signature the PAGE made (bytes, encoding and hash included).
@@ -12,16 +12,16 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { AUTH } from "./authed.ts";
 import { join } from "@std/path";
-import { Registry } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/serve.ts";
-import { b64urlDecode, b64urlEncode } from "../loomd/b64.ts";
-import { verifyDeviceSignature } from "../loomd/device_auth.ts";
+import { Registry } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/serve.ts";
+import { b64urlDecode, b64urlEncode } from "../loombot/b64.ts";
+import { verifyDeviceSignature } from "../loombot/device_auth.ts";
 import { PAGE_SCRIPT, withoutImports } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * THE PAGE EXACTLY AS LOOMD SERVES IT, read off the real server rather than copied from the source.
+ * THE PAGE EXACTLY AS LOOMBOT SERVES IT, read off the real server rather than copied from the source.
  *
  * `path` IS WHICH ARRIVAL IT IS, and it decides one thing in the script: whether the door showed a code for
  * this request (`routes.ts` `pairDoor`). The bare `/pairing` is a PERSON at the door and gets one; a
@@ -29,12 +29,12 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  * sign-in fails.
  */
 async function servedPage(path = "/pairing"): Promise<string> {
-  const root = await scratchDir("loomd_page_");
+  const root = await scratchDir("loombot_page_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
@@ -254,7 +254,7 @@ Deno.test("page: it has no import, and the signed-message prefix is the SERVER'S
   // spelling of that module's own `const` (it lowers a top-level one), which is why the match allows either.
   assertMatch(
     script,
-    /(?:const|var) PREFIX = "loomd-device-v1";/,
+    /(?:const|var) PREFIX = "loombot-device-v1";/,
     "built from device_auth.ts, so the two cannot drift",
   );
   assertStringIncludes(script, "crypto.subtle", "the page checks its own context");
@@ -421,7 +421,7 @@ Deno.test("page: only a BACK into this page asks for a code, and the resume is n
 
 // THE OTHER HALF OF THE FLASH: hiding the ask must not hide it from the person who needs it.
 Deno.test("page: a resume that comes back refused puts the ask up, sentence and box together", async () => {
-  // A stored device loomd no longer knows is the ordinary case - a revoked phone, a restarted table - and it
+  // A stored device loombot no longer knows is the ordinary case - a revoked phone, a restarted table - and it
   // is exactly where the instruction is owed: the script's answer is "type the code", and both halves of that
   // have to arrive with it, because askForCode is the only thing that puts either of them up.
   // MUTANT: take askForCode out of the end of main() and this fails.
@@ -444,7 +444,7 @@ Deno.test("page: a resume that comes back refused puts the ask up, sentence and 
   assertEquals(d.get("ask").hidden, false, "the sentence is up: a code is the next move now");
   assertEquals(d.row().hidden, false, "with the box and the button");
   assertEquals(d.digits().focused, true, "and the caret in it");
-  assertEquals(d.note().textContent, "This device is not paired with that loomd any more.");
+  assertEquals(d.note().textContent, "This device is not paired with that loombot any more.");
 });
 
 Deno.test("page: an insecure origin is SAID OUT LOUD, and nothing is attempted", async () => {
@@ -457,12 +457,12 @@ Deno.test("page: an insecure origin is SAID OUT LOUD, and nothing is attempted",
   run(script, envFor(d, store, fn, {}));
   await until(() => d.note().textContent !== "");
   // THE SENTENCE ITSELF CHANGED (2026-10-05, the UI pass): it said "Pairing needs a secure context: open this
-  // page over https, or on the machine loomd runs on." — a spec term at a person who only wants in. What this
+  // page over https, or on the machine loombot runs on." — a spec term at a person who only wants in. What this
   // pair pins is unchanged: the page says out loud that THIS origin cannot pair, and names the one that can.
   assertStringIncludes(d.note().textContent, "only works over https", "it names the problem");
   assertStringIncludes(
     d.note().textContent,
-    "or on the machine loomd runs on",
+    "or on the machine loombot runs on",
     "and what to do about it",
   );
   assertEquals(d.row().hidden, true, "and offers nothing that cannot work");
@@ -473,7 +473,7 @@ Deno.test("page: a refused code is shown to the person, and nothing is kept", as
   const script = await servedScript();
   const d = dom();
   const store = new Map<string, unknown>();
-  // THE SENTENCE THE SHIPPED DOOR SENDS (`REFUSED`, loomd/auth.ts) - and it says "code", not "token": a code
+  // THE SENTENCE THE SHIPPED DOOR SENDS (`REFUSED`, loombot/auth.ts) - and it says "code", not "token": a code
   // is what this page takes, and the token door was gone before this fixture still said token (2026-10-05).
   const { fn } = fetcher(() => ({ status: 401, value: { error: "That code was not accepted." } }));
   run(script, envFor(d, store, fn));
@@ -492,7 +492,7 @@ Deno.test("page: a refused code is shown to the person, and nothing is kept", as
 
 // A THROTTLED CODE IS NOT A REFUSED ONE (2026-10-05).
 //
-// The throttle (`loginRefusal`, loomd/auth.ts) answers 429 in `text/plain` with a `retry-after`, and the
+// The throttle (`loginRefusal`, loombot/auth.ts) answers 429 in `text/plain` with a `retry-after`, and the
 // page's `post()` could read only `ok` and a parsed JSON body: `res.json()` THROWS on that answer, so
 // `value` stayed null and the fallback told a person whose code was CORRECT "That code was not accepted." - a
 // false statement about a code the server never looked at, and with no next step in it. What the page owes
@@ -615,7 +615,7 @@ Deno.test("page: a key the door REFUSES asks for a code too, after the refusal",
     "it tried the key, was refused, and then asked for a code",
   );
   assertEquals(d.row().hidden, false, "the box is up");
-  assertEquals(d.note().textContent, "This device is not paired with that loomd any more.");
+  assertEquals(d.note().textContent, "This device is not paired with that loombot any more.");
 });
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.

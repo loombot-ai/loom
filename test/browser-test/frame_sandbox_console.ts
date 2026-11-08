@@ -8,7 +8,7 @@
  *    its sandboxing."   makeFrame  client/panel.js  (mountApp <- restoreOpenApps <- drawTabs <- refreshTabs)
  *
  * So this rig drives exactly that stack — the real panel document from the COMMITTED artifact, a real app
- * page under loomd's real page contract, mounted by `restoreOpenApps` after a reload — captures the
+ * page under loombot's real page contract, mounted by `restoreOpenApps` after a reload — captures the
  * browser's console, and asserts two things on the same capture code:
  *
  *   1. THE SHIPPED PAGE IS CLEAN: no `security` entry, and no frame in the pool carries a sandbox attribute.
@@ -33,10 +33,10 @@ const BEFORE = (() => {
   return i >= 0 ? Deno.args[i + 1] : null;
 })();
 const assets = BEFORE
-  ? await import("file://" + BEFORE + "/loomd/page_assets.ts")
-  : await import("../../loomd/page_assets.ts");
-const { assetResponse, servedPage } = assets as typeof import("../../loomd/page_assets.ts");
-import { appPageSnippet } from "../../loomd/routes.ts";
+  ? await import("file://" + BEFORE + "/loombot/page_assets.ts")
+  : await import("../../loombot/page_assets.ts");
+const { assetResponse, servedPage } = assets as typeof import("../../loombot/page_assets.ts");
+import { appPageSnippet } from "../../loombot/routes.ts";
 
 const args = Deno.args;
 const evAt = args.indexOf("--evidence");
@@ -99,7 +99,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen() {} }, (re
   if (path === "/a/" + HERE) {
     return new Response(servedPage({ rows: [], provider: null, closeable: false }), {
       // A SESSION COOKIE, because one of the cells is whether an app can read it: the panel is what sets it
-      // (it is loomd's own origin), so the frame that is same-origin has it and an opaque frame does not.
+      // (it is loombot's own origin), so the frame that is same-origin has it and an opaque frame does not.
       headers: { "content-type": "text/html; charset=utf-8", "set-cookie": "sid=abc; Path=/" },
     });
   }

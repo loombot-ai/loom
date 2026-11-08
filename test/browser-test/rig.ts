@@ -4,7 +4,7 @@
  *
  *   deno run -A test/browser-test/rig.ts [--port 7791] [--rig <dir>] [--keep] [--evidence <dir>]
  *
- * What it stands up, and why each step is needed, is in `AGENT.md` beside this file. In one breath: a loomd
+ * What it stands up, and why each step is needed, is in `AGENT.md` beside this file. In one breath: a loombot
  * of its OWN on a REAL pty in a scratch workdir with a scratch HOME; a browser paired to it; the test user
  * signed in to PRODUCTION; that machine bound to the account and dialled into `relay.loombot.ai`; a session
  * created on it; the relay client connected through the account's Connect; an app registered on that session
@@ -12,19 +12,19 @@
  *
  * NOTHING OF THE PERSON'S IS TOUCHED, and this is the property to check before believing any other one:
  *
- *   - `<rig>/work` is loomd's cwd, which IS its scope (`<scope>/.loom/relay.json` and `lease.json`): a fresh
+ *   - `<rig>/work` is loombot's cwd, which IS its scope (`<scope>/.loom/relay.json` and `lease.json`): a fresh
  *     directory, so a fresh device key, so a fresh machine row on the account and no eviction of the live one.
- *   - `<rig>/home` is loomd's HOME: the session index (`~/.loom/loomd/sessions.json`), the device table and
+ *   - `<rig>/home` is loombot's HOME: the session index (`~/.loom/loombot/sessions.json`), the device table and
  *     the account credential all live under HOME, so this is the second half of the isolation. Only
  *     `{providers, default}` is copied into it — NOT the `relay` section, which in an old home-level config
  *     is somebody's live device key.
  *   - `--port` must be free, and the rig refuses rather than sharing one.
  *
  * THE MODEL IS CANNED, AND THAT IS THE ONE FAKE. An app is registered by an MCP server an AGENT starts
- * (`loomd/registered.ts`: "loomd does not discover apps"), so a session has to exist and an agent has to act
+ * (`loombot/registered.ts`: "loombot does not discover apps"), so a session has to exist and an agent has to act
  * in it — which needs a provider. `startCannedModel` below is an OpenAI-compatible endpoint that answers the
  * first request with ONE tool call (`startWorker.mcp` on the library's `app_mcp.ts`) and every request after
- * it with a sentence. Real loomd, real relay, real Chrome, real app frame; a puppet where the model would be.
+ * it with a sentence. Real loombot, real relay, real Chrome, real app frame; a puppet where the model would be.
  */
 import {
   type Chrome,
@@ -61,7 +61,7 @@ import { thirdTab } from "./third_tab.ts";
 // THE TAB THAT WAS LOCKED AWAY (the owner, 2026-10-29): a lock longer than the client lease, with both sockets
 // and the panel's staleness measured. `--lock-comes-back` runs it.
 import { lockComesBack } from "./lock_comes_back.ts";
-// THE REAL MODULE CACHE, so the rig's loomd does not build a second copy of it (see `DENO_CACHE` below).
+// THE REAL MODULE CACHE, so the rig's loombot does not build a second copy of it (see `DENO_CACHE` below).
 import { denoCacheDir } from "../../tests/spawned.ts";
 
 const DENO = Deno.execPath();
@@ -69,8 +69,8 @@ const DENO = Deno.execPath();
  * **THE DENO CACHE IS NOT PART OF THE ISOLATION, AND COPYING IT WAS THE LARGEST THING IN A RIG.**
  *
  * `HOME: home` below is right: the session index, the device table and the account credential all live
- * under HOME, so a rig with the person's HOME would edit the person's loomd. But Deno derives its module
- * cache from HOME as well, so a loomd inside a scratch HOME re-downloads and re-compiles the whole npm tree
+ * under HOME, so a rig with the person's HOME would edit the person's loombot. But Deno derives its module
+ * cache from HOME as well, so a loombot inside a scratch HOME re-downloads and re-compiles the whole npm tree
  * INSIDE THE RIG. Measured 2026-10-22, with the rig's own HOME and `deno run -A loom/main.ts --help`:
  *
  *     HOME=<scratch>                 114,428 KB   14,567 files   3,706 ms
@@ -107,7 +107,7 @@ function say(step: string, text: string): void {
 }
 
 /**
- * LOOMD'S OWN WORDS, KEPT IN TWO COLUMNS: `raw` is what the process said, `clean` is what this run may leave
+ * LOOMBOT'S OWN WORDS, KEPT IN TWO COLUMNS: `raw` is what the process said, `clean` is what this run may leave
  * on disk.
  *
  * **A PAIRING CODE IS A CREDENTIAL AND A LOG FILE IS FOREVER.** Six digits on the pty are a five-minute way
@@ -127,7 +127,7 @@ class Transcript {
    * WAIT FOR A LINE THE TRANSCRIPT DOES NOT ALREADY HOLD: everything after index `mark`.
    *
    * `wait` above scans from the first line, which is right for a machine that has said each thing once and
-   * wrong for one that has been RESTARTED inside the run: a second loomd says `relay: connected` again, and a
+   * wrong for one that has been RESTARTED inside the run: a second loombot says `relay: connected` again, and a
    * search from the top matches the FIRST one and returns before the second has even started.
    */
   async waitFrom(mark: number, re: RegExp, why: string, ms = 60_000): Promise<string> {
@@ -136,7 +136,9 @@ class Transcript {
       for (const line of this.raw.slice(mark)) if (re.test(line)) return line;
       if (Date.now() > deadline) {
         throw new Error(
-          `waited ${Math.round(ms / 1000)}s for ${why}, and loomd never said it. Last lines:\n  ` +
+          `waited ${
+            Math.round(ms / 1000)
+          }s for ${why}, and loombot never said it. Last lines:\n  ` +
             this.clean.slice(-12).join("\n  "),
         );
       }
@@ -150,7 +152,9 @@ class Transcript {
       for (const line of this.raw) if (re.test(line)) return line;
       if (Date.now() > deadline) {
         throw new Error(
-          `waited ${Math.round(ms / 1000)}s for ${why}, and loomd never said it. Last lines:\n  ` +
+          `waited ${
+            Math.round(ms / 1000)
+          }s for ${why}, and loombot never said it. Last lines:\n  ` +
             this.clean.slice(-12).join("\n  "),
         );
       }
@@ -192,7 +196,7 @@ function pump(stream: ReadableStream<Uint8Array>, into: Transcript): () => void 
   };
 }
 
-/** A port nothing is listening on, checked rather than assumed: an answering port is a DIFFERENT loomd. */
+/** A port nothing is listening on, checked rather than assumed: an answering port is a DIFFERENT loombot. */
 async function portFree(port: number): Promise<boolean> {
   try {
     const conn = await Deno.connect({ hostname: "127.0.0.1", port });
@@ -424,11 +428,11 @@ interface Step {
 
 /**
  * WHAT THE TEARDOWN MEASURED, so the run can report the account's answer instead of assuming it. `gone` is
- * the only one that is a verdict: loomd's own 409 used to say "the account has no machine of this id any
+ * the only one that is a verdict: loombot's own 409 used to say "the account has no machine of this id any
  * more" while the row was still there (card t20261021-185514-a6a4), so the panel's word is not evidence.
  */
 interface Teardown {
-  /** loomd's Unbind answer: the status, or why it was not attempted. */
+  /** loombot's Unbind answer: the status, or why it was not attempted. */
   unbind: string;
   /** The account's live machine ids after it, or null when the list could not be read. */
   liveAfter: string[] | null;
@@ -459,7 +463,7 @@ async function main(): Promise<void> {
   // ── 0. THE GROUND: a port of our own, a config with providers and NO relay section, and a HOME of our own.
   if (!await portFree(port)) {
     throw new Error(
-      `port ${port} already answers — another loomd is on it, and this rig will not share one. Pick --port.`,
+      `port ${port} already answers — another loombot is on it, and this rig will not share one. Pick --port.`,
     );
   }
   const realConfig = JSON.parse(
@@ -468,17 +472,17 @@ async function main(): Promise<void> {
   if (!realConfig.providers || Object.keys(realConfig.providers).length === 0) {
     throw new Error(
       realHome +
-        "/.loom/config.json carries no providers, so a session could not start on this rig's loomd",
+        "/.loom/config.json carries no providers, so a session could not start on this rig's loombot",
     );
   }
 
   let chrome: Chrome | undefined;
-  let loomd: Deno.ChildProcess | undefined;
+  let loombot: Deno.ChildProcess | undefined;
   // THE PTY'S INPUT SIDE, KEPT: a `WritableStream` has no `write`, and the ^C this rig stops with is bytes
   // on this writer rather than a signal to `script`.
-  let loomdIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
-  /** The browser's session on the rig's loomd, once it has one: the teardown's Unbind needs it. */
-  let loomdCookieValue = "";
+  let loombotIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
+  /** The browser's session on the rig's loombot, once it has one: the teardown's Unbind needs it. */
+  let loombotCookieValue = "";
   /** The test user's account session and the rig's own device id: what the teardown revokes with. */
   let accountCookie = "";
   let device = "";
@@ -492,15 +496,15 @@ async function main(): Promise<void> {
    *
    * Step 1 started it inline and the teardown stopped it inline, which was enough while a run had one machine
    * and one life. A case about a tab that OUTLIVES its machine needs it back INSIDE the run — on the same
-   * workdir, so the same device key and the same row on the account, because a second loomd would be a second
+   * workdir, so the same device key and the same row on the account, because a second loombot would be a second
    * device and would measure nothing about this one.
    *
-   * **`script` IS THE PTY.** A pipe is not a terminal, and a loomd whose stdout is not a terminal mints no
-   * code at all (`loomd/pair_code.ts` `PAIR_CODE_NEEDS_TTY`), so the pairing step needs it; and its lines are
+   * **`script` IS THE PTY.** A pipe is not a terminal, and a loombot whose stdout is not a terminal mints no
+   * code at all (`loombot/pair_code.ts` `PAIR_CODE_NEEDS_TTY`), so the pairing step needs it; and its lines are
    * where `relay: connected` is read from.
    */
-  const spawnLoomd = (): void => {
-    loomd = new Deno.Command("script", {
+  const spawnLoombot = (): void => {
+    loombot = new Deno.Command("script", {
       args: [
         "-q",
         "/dev/null",
@@ -509,10 +513,10 @@ async function main(): Promise<void> {
         "-A",
         "--config",
         REPO + "deno.json",
-        REPO + "loomd/main.ts",
+        REPO + "loombot/main.ts",
         "--port",
         String(port),
-        // NOT OPTIONAL: without it loomd refuses every request that arrives through the tunnel.
+        // NOT OPTIONAL: without it loombot refuses every request that arrives through the tunnel.
         "--public-host",
         `127.0.0.1:${port}`,
       ],
@@ -529,17 +533,17 @@ async function main(): Promise<void> {
       stdout: "piped",
       stderr: "piped",
     }).spawn();
-    loomdIn = loomd.stdin.getWriter();
-    pump(loomd.stdout, transcript);
-    pump(loomd.stderr, transcript);
+    loombotIn = loombot.stdin.getWriter();
+    pump(loombot.stdout, transcript);
+    pump(loombot.stderr, transcript);
   };
 
   /** THE ^C A PERSON GIVES IT, then the patience the teardown has always had, and nothing else changes. */
-  const stopLoomd = async (): Promise<void> => {
-    const held = loomd;
+  const stopLoombot = async (): Promise<void> => {
+    const held = loombot;
     if (!held) return;
     try {
-      await loomdIn?.write(new TextEncoder().encode("\u0003"));
+      await loombotIn?.write(new TextEncoder().encode("\u0003"));
     } catch { /* its stdin is already gone */ }
     const gone = await Promise.race([
       held.status.then(() => true),
@@ -551,8 +555,8 @@ async function main(): Promise<void> {
       } catch { /* already gone */ }
     }
     await held.status.catch(() => {});
-    loomd = undefined;
-    loomdIn = undefined;
+    loombot = undefined;
+    loombotIn = undefined;
   };
 
   /**
@@ -579,7 +583,7 @@ async function main(): Promise<void> {
   };
 
   const teardown = async (): Promise<Teardown> => {
-    // **THE TIDY STOP IS A CTRL-C, NOT A KILL.** loomd flushes traces and cascades its own worker tree on
+    // **THE TIDY STOP IS A CTRL-C, NOT A KILL.** loombot flushes traces and cascades its own worker tree on
     // SIGINT; what it gets here is the ^C byte written to the pty, which is the same signal a person's
     // press produces. A SIGKILL would leave the relay socket and every spawned agent behind.
     const measured: Teardown = {
@@ -589,18 +593,18 @@ async function main(): Promise<void> {
       leftBehind: false,
     };
     // **UNBIND FIRST, OR THE TEST ACCOUNT GAINS A MACHINE ROW PER RUN.** This is an account act (it revokes
-    // the device on the server), so it has to happen while the browser's session on this loomd is still live
+    // the device on the server), so it has to happen while the browser's session on this loombot is still live
     // and the account is still reachable. Best-effort on purpose: a teardown that fails is worse than an
     // unbind that could not be sent, and the failure is printed either way.
     //
-    // AND IT IS THE ACT UNDER TEST, NOT A FORMALITY: loomd's Unbind asks the account to revoke this machine
+    // AND IT IS THE ACT UNDER TEST, NOT A FORMALITY: loombot's Unbind asks the account to revoke this machine
     // with the machine's OWN device session, and the row going away is the whole of what a working Unbind
     // means. Card t20261021-185514-a6a4 is what happens when it is only assumed - seven rows, one per run.
-    if (loomd && loomdCookieValue !== "") {
+    if (loombot && loombotCookieValue !== "") {
       try {
         const r = await fetch(`http://127.0.0.1:${port}/apis/account/unbind`, {
           method: "POST",
-          headers: { cookie: loomdCookieValue },
+          headers: { cookie: loombotCookieValue },
           redirect: "manual",
         });
         const said = (await r.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(
@@ -608,14 +612,14 @@ async function main(): Promise<void> {
           300,
         );
         measured.unbind = String(r.status);
-        console.log(`[rig teardown] loomd unbind → ${r.status} ${said}`);
+        console.log(`[rig teardown] loombot unbind → ${r.status} ${said}`);
       } catch (e) {
         measured.unbind = "threw: " + message(e);
-        console.log("[rig teardown] loomd unbind failed: " + message(e));
+        console.log("[rig teardown] loombot unbind failed: " + message(e));
       }
     }
     // **AND THEN THE ONLY ANSWER THAT COUNTS: THE ACCOUNT'S OWN LIST.** The panel's word is not evidence - the
-    // bug this rig found was loomd answering `409 the account has no machine of this id any more` while
+    // bug this rig found was loombot answering `409 the account has no machine of this id any more` while
     // leaving the row on the list - so what is asked here is whether THIS device is off that account's live
     // list. A row still there FAILS the run (and is reported), and is then removed here as a safety net: the
     // account's list is production, and a failing run must not leak a row into it.
@@ -631,7 +635,7 @@ async function main(): Promise<void> {
           measured.leftBehind = true;
           console.error(
             `[rig teardown] THE UNBIND LEFT ${device} ON THE ACCOUNT'S LIST ` +
-              `(${measured.liveAfter.length} live) — loomd's unbind answered ${measured.unbind}`,
+              `(${measured.liveAfter.length} live) — loombot's unbind answered ${measured.unbind}`,
           );
           // THE SAME CALL THE ACCOUNT PAGE'S OWN BUTTON MAKES. It is the safety net, not the act under test.
           const r = await fetch(`${ORIGIN}/devices/${encodeURIComponent(device)}/revoke`, {
@@ -644,14 +648,14 @@ async function main(): Promise<void> {
         console.log("[rig teardown] could not read the account's machine list: " + message(e));
       }
     }
-    await stopLoomd();
+    await stopLoombot();
     cloud?.stop();
     await chrome?.stop();
     return measured;
   };
 
   try {
-    // ── 1. A LOOMD ON A REAL PTY, in its own workdir and its own HOME.
+    // ── 1. A LOOMBOT ON A REAL PTY, in its own workdir and its own HOME.
     const wroteConfig = { providers: realConfig.providers, default: realConfig.default };
     await Deno.writeTextFile(
       home + "/.loom/config.json",
@@ -676,9 +680,9 @@ async function main(): Promise<void> {
     cfg.default = "rig";
     await Deno.writeTextFile(home + "/.loom/config.json", JSON.stringify(cfg, null, 1) + "\n");
 
-    // THE PTY, THE WORKDIR AND THE ISOLATED HOME ARE ALL IN `spawnLoomd` ABOVE, because the machine has to be
+    // THE PTY, THE WORKDIR AND THE ISOLATED HOME ARE ALL IN `spawnLoombot` ABOVE, because the machine has to be
     // startable a second time in the same run (see the tab-comes-back case below).
-    spawnLoomd();
+    spawnLoombot();
 
     await transcript.wait(/Listening on/, "the listening line", 120_000);
     const workdirLine = await transcript.wait(
@@ -688,12 +692,12 @@ async function main(): Promise<void> {
     );
     if (!workdirLine.includes(work)) {
       throw new Error(
-        "loomd took a DIFFERENT workdir than the rig's (" + workdirLine +
+        "loombot took a DIFFERENT workdir than the rig's (" + workdirLine +
           "), so its device key and its " +
           "lease would be somebody else's. Nothing further is safe to run.",
       );
     }
-    // AND THE PROOF THAT THE MACHINE IS NEW: a fresh workdir has no relay section, so this loomd derives its
+    // AND THE PROOF THAT THE MACHINE IS NEW: a fresh workdir has no relay section, so this loombot derives its
     // own device key and cannot evict the live one.
     let fresh = true;
     try {
@@ -703,7 +707,7 @@ async function main(): Promise<void> {
     if (!fresh) {
       throw new Error(work + "/.loom/relay.json already exists — that is not a fresh workdir");
     }
-    step(1, "loomd on a real pty, own workdir + own HOME", [
+    step(1, "loombot on a real pty, own workdir + own HOME", [
       workdirLine.trim(),
       `port ${port}, HOME ${home}, no .loom/relay.json (a new device)`,
     ]);
@@ -764,7 +768,7 @@ async function main(): Promise<void> {
       `the account lists ${liveBefore.length} live machine(s) before this run`,
     ]);
 
-    // ── 3. PAIR THE BROWSER TO THIS LOOMD: the pty prints the code, the page types it.
+    // ── 3. PAIR THE BROWSER TO THIS LOOMBOT: the pty prints the code, the page types it.
     await navigate(view, `http://127.0.0.1:${port}/pairing`);
     const codeLine = await transcript.wait(
       /phone login: code \d{6}/,
@@ -839,8 +843,8 @@ async function main(): Promise<void> {
       approvedBy =
         `POST ${ORIGIN}/account/device/approve with the browser's own cookie → ${r.status}`;
     }
-    await transcript.wait(/account: bound device/, "loomd's bound line", 60_000);
-    await transcript.wait(/relay: connected/, "loomd's relay: connected", 90_000);
+    await transcript.wait(/account: bound device/, "loombot's bound line", 60_000);
+    await transcript.wait(/relay: connected/, "loombot's relay: connected", 90_000);
     const section = JSON.parse(await Deno.readTextFile(work + "/.loom/relay.json")) as {
       url: string;
     };
@@ -859,15 +863,15 @@ async function main(): Promise<void> {
       `work/.loom/relay.json device ${device}, work/.loom/account.json + lease.json written`,
       `work/.loom/lease.json renewed against ${ORIGIN}`,
       `the account lists ${afterBind.length} live machine(s), ${device} among them`,
-      "loomd said `relay: connected`",
+      "loombot said `relay: connected`",
     ]);
 
     // ── 4a. THE THIRD TAB ON ONE MACHINE (card t20261103-162746-54c1). Opt-in, because it opens two more real
     // tabs and then waits up to two minutes on the page's own asking cadence.
     //
-    // THE QUESTION IS THE DESIGN: "the full-map question is not loomd's to answer - the relay already knows the
+    // THE QUESTION IS THE DESIGN: "the full-map question is not loombot's to answer - the relay already knows the
     // real socket count". So the third tab must be refused by the RELAY with 4006 and its account-page advice,
-    // NEVER with "the device ended this session" (a terminal sentence loomd used to buy with a `drop` frame),
+    // NEVER with "the device ended this session" (a terminal sentence loombot used to buy with a `drop` frame),
     // and a slot that frees must bring the third back without a reload.
     if (has("--third-tab")) {
       const third = await thirdTab({
@@ -905,28 +909,28 @@ async function main(): Promise<void> {
       }
     }
 
-    // ── 5. CATCH UP: a session on this loomd, and an app registered on it.
+    // ── 5. CATCH UP: a session on this loombot, and an app registered on it.
     //
     // A session is created by sending a request, and this is what the picker page's composer does. The agent
     // in it is answered by the canned model, whose first turn starts the library's app server — which is the
-    // ONLY way an app exists (loomd does not scan for them).
-    loomdCookieValue = await (async () => {
+    // ONLY way an app exists (loombot does not scan for them).
+    loombotCookieValue = await (async () => {
       const r = await view.cdp.send("Network.getCookies", { urls: [`http://127.0.0.1:${port}/`] });
       const jar = (r.result as { cookies?: Array<{ name: string; value: string }> })?.cookies ?? [];
       return jar.map((c) => c.name + "=" + c.value).join("; ");
     })();
-    const loomdCookie = loomdCookieValue;
-    if (loomdCookie === "") {
-      throw new Error("no loomd session cookie in the browser, so the API is closed to us");
+    const loombotCookie = loombotCookieValue;
+    if (loombotCookie === "") {
+      throw new Error("no loombot session cookie in the browser, so the API is closed to us");
     }
     const created = await fetch(`http://127.0.0.1:${port}/apis/sessions`, {
       method: "POST",
-      headers: { cookie: loomdCookie, "content-type": "application/json" },
+      headers: { cookie: loombotCookie, "content-type": "application/json" },
       body: JSON.stringify({ text: "start the rig app" }),
     });
     const session = await created.json() as { ok?: boolean; id?: string; reason?: string };
     if (!session.ok || !session.id) {
-      throw new Error("loomd refused a session: " + (session.reason ?? "?"));
+      throw new Error("loombot refused a session: " + (session.reason ?? "?"));
     }
     const sessionId = session.id;
     // **AND THE FIRST MESSAGE IS SENT THE WAY A PAGE SENDS ONE** (2026-10-22, card t20261022-043219-09eb).
@@ -934,11 +938,11 @@ async function main(): Promise<void> {
     // picture — so the turn that registers the app is started on the session's own socket, with the cookie the
     // browser already holds. Waiting for an app after only the POST waits for a turn nobody asked for: measured
     // here, `the canned model was asked 0 time(s)`.
-    await sendFirstMessage(port, loomdCookie, sessionId, "start the rig app");
+    await sendFirstMessage(port, loombotCookie, sessionId, "start the rig app");
     let apps: Array<{ name: string }> = [];
     for (let i = 0; i < 120; i++) {
       const got = await fetch(`http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/apps`, {
-        headers: { cookie: loomdCookie },
+        headers: { cookie: loombotCookie },
       });
       const body = await got.json().catch(() => ({})) as { apps?: Array<{ name: string }> };
       if (body.apps && body.apps.length > 0) {
@@ -950,7 +954,7 @@ async function main(): Promise<void> {
     if (apps.length === 0) {
       throw new Error(
         "the session exists but no app registered on it. The canned model was asked " +
-          `${cloud.requests} time(s); loomd's own lines are in ${evidence}/loomd.log`,
+          `${cloud.requests} time(s); loombot's own lines are in ${evidence}/loombot.log`,
       );
     }
     step(5, "a session with a registered app", [
@@ -972,7 +976,7 @@ async function main(): Promise<void> {
     await transcript.wait(/relay: peer=.* joined/, "a peer joining the device", 90_000);
     step(6, "connected through the relay", [
       `Connect → ${use.status} → ${ticketUrl.replace(/ticket=[^&]+/, "ticket=…")}`,
-      "loomd said `relay: peer=… joined` — the browser is on the device",
+      "loombot said `relay: peer=… joined` — the browser is on the device",
     ]);
 
     // ── 6b. A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S PICKER (card t20261022-043219-09eb). Opt-in,
@@ -998,7 +1002,7 @@ async function main(): Promise<void> {
         work,
         home,
         port,
-        loomdCookie: loomdCookieValue,
+        loombotCookie: loombotCookieValue,
         evidence,
         modelBodies: () => cloud?.bodies() ?? [],
       });
@@ -1043,7 +1047,7 @@ async function main(): Promise<void> {
       timeoutMs: 60_000,
     });
     // THE STRIP HAS TO HAVE THE APP IN IT FIRST, and that is a statement about the TUNNEL rather than about
-    // the page: the strip is drawn from loomd's own `/a/<session>/apps`, fetched by this page through the
+    // the page: the strip is drawn from loombot's own `/a/<session>/apps`, fetched by this page through the
     // relay. `body[data-apps="some"]` is that fetch having answered with something.
     await until(
       view,
@@ -1051,7 +1055,7 @@ async function main(): Promise<void> {
       { what: "the app strip to hold an app", timeoutMs: 45_000 },
     );
     // **THE APP DOES NOT OPEN ITSELF ON A PAGE THAT ARRIVES LATE.** `app_mcp` registers with `reveal: true`
-    // and loomd opens the panel for the FIRST registration — but only on a page that was already watching
+    // and loombot opens the panel for the FIRST registration — but only on a page that was already watching
     // that session when it happened. This page came afterwards, so the press is the rig's own: the first row
     // of `#tabs`, which is the control `openApp` is bound to (the `#appmenubtn` menu holds the app's
     // "open in tab"/"close", not its list).
@@ -1103,30 +1107,30 @@ async function main(): Promise<void> {
     const shot = evidence + "/app-panel.png";
     const bytes = await screenshot(view, shot);
     // AND THE SAME PATH ASKED OF THE MACHINE ITSELF, which is the half a `blob:` URL cannot show: the
-    // app's page at `/a/<session>/app/<name>/` on loomd's own port, with the token spliced into the bytes.
+    // app's page at `/a/<session>/app/<name>/` on loombot's own port, with the token spliced into the bytes.
     const machinePath = `/a/${encodeURIComponent(sessionId)}/app/rig/`;
     const direct = await fetch(`http://127.0.0.1:${port}${machinePath}`, {
-      headers: { cookie: loomdCookieValue },
+      headers: { cookie: loombotCookieValue },
     });
     const directBody = await direct.text();
     const spliced = /loomApp\s*=/.test(directBody);
     step(7, "the app panel open, an app's own page in the frame", [
       `the machine serves ${machinePath} → ${direct.status}, ` +
-      `${spliced ? "with the token spliced" : "WITH NO TOKEN (not a loomd-served app page)"}`,
+      `${spliced ? "with the token spliced" : "WITH NO TOKEN (not a loombot-served app page)"}`,
       `the page fetched those bytes over its own tunnel socket and handed the frame ` +
       `${frameInfo.src.slice(0, 46)}… (a blob: URL — NOT a path, which is the trap)`,
       `the app's own words in the frame: "${frameInfo.text.slice(0, 60)}…"`,
-      `the token loomd spliced: ${frameInfo.token}`,
+      `the token loombot spliced: ${frameInfo.token}`,
       `screenshot ${shot} (${bytes} bytes)`,
     ]);
 
     // ── 7a. THE TAB THAT WAS ALREADY OPEN (card t20261029-022715-5649). Opt-in, because it kills the machine
     // twice and waits for it twice — a minute of measurement rather than a step of the app panel's run. It runs
-    // AFTER step 7 because it RESTARTS loomd, and a restarted loomd has no apps registered (the agent that
+    // AFTER step 7 because it RESTARTS loombot, and a restarted loombot has no apps registered (the agent that
     // registered them is gone): the app panel's step has to be measured on the machine that has them.
     //
     // THE QUESTION IT ASKS IS THE OWNER'S: "现在我经常会去一个已经打开的tab会连不上，需要我刷新". The tab is
-    // real, the socket is the relay's, the machine is this rig's own loomd — and the only thing faked is the
+    // real, the socket is the relay's, the machine is this rig's own loombot — and the only thing faked is the
     // hiding (see `tab_comes_back.ts`, which says exactly what it emulates and what it does not).
     let tabComesBackReadings: Record<string, unknown> | null = null;
     if (has("--tab-comes-back")) {
@@ -1145,10 +1149,10 @@ async function main(): Promise<void> {
         session: sessionId,
         device,
         evidence,
-        stopMachine: stopLoomd,
+        stopMachine: stopLoombot,
         repairPairing: async () => {
           // THE BROWSER'S SESSION IN THE MACHINE IS IN MEMORY, so the one this run paired with died with the
-          // first loomd. One navigate to the pairing page is the door a person uses; the machine already holds a
+          // first loombot. One navigate to the pairing page is the door a person uses; the machine already holds a
           // device key, so it usually signs the browser in without a code.
           const cookies = async (): Promise<string> => {
             const r = await view.cdp.send("Network.getCookies", {
@@ -1174,37 +1178,37 @@ async function main(): Promise<void> {
           await view.cdp.send("Network.clearBrowserCookies", {});
           await navigate(view, `http://127.0.0.1:${port}/pairing`, { timeoutMs: 30_000 });
           if (await landed()) {
-            loomdCookieValue = await cookies();
+            loombotCookieValue = await cookies();
             return "the restarted machine signed the browser in with the device key it already held";
           }
           const mark = transcript.raw.length;
           const line = await transcript.waitFrom(
             mark,
             /phone login: code \d{6}/,
-            "the restarted loomd's pairing code",
+            "the restarted loombot's pairing code",
             30_000,
           );
           const code = line.match(/code (\d{6})/)?.[1] ?? "";
           if (code === "") {
-            throw new Error("the restarted loomd printed no six-digit code: " + line);
+            throw new Error("the restarted loombot printed no six-digit code: " + line);
           }
           await fill(view, "#digits", code);
           await pressSelector(view, "#go");
           if (!await landed()) {
             throw new Error("the pairing page refused the restarted machine's code");
           }
-          loomdCookieValue = await cookies();
+          loombotCookieValue = await cookies();
           return "re-paired with the restarted machine, code ······, and its cookie is the one the teardown uses";
         },
         startMachine: async () => {
-          // THE LINE MUST BE A NEW ONE: a restarted loomd says `relay: connected` again, and a search from the
+          // THE LINE MUST BE A NEW ONE: a restarted loombot says `relay: connected` again, and a search from the
           // top of the transcript would match the first machine's line and return before this one started.
           const mark = transcript.raw.length;
-          spawnLoomd();
+          spawnLoombot();
           return await transcript.waitFrom(
             mark,
             /relay: connected/,
-            "a restarted loomd's relay: connected",
+            "a restarted loombot's relay: connected",
             120_000,
           );
         },
@@ -1265,10 +1269,10 @@ async function main(): Promise<void> {
         session: sessionId,
         evidence,
         port,
-        // READ LIVE, FROM THE BROWSER, AT THE MOMENT THE MUTATION NEEDS IT: loomd's door session is minutes
+        // READ LIVE, FROM THE BROWSER, AT THE MOMENT THE MUTATION NEEDS IT: loombot's door session is minutes
         // long and the value captured at pairing was answering 401 twenty minutes later, which silently turned
         // a staleness measurement into no measurement at all (measured 2026-10-29, cases long + restart).
-        loomdCookie: async () => {
+        loombotCookie: async () => {
           const r = await view.cdp.send("Network.getCookies", {
             urls: [`http://127.0.0.1:${port}/`],
           });
@@ -1278,19 +1282,19 @@ async function main(): Promise<void> {
         },
         // THE MACHINE IS ENDED WITH A SIGNAL AND ITS PID IS RECORDED. ^C through the pty is what a person's
         // restart is and it is the only form that takes the `script` child with it (a SIGTERM to the wrapper
-        // can leave deno dialled in, and two loomds on one device key replace each other at the relay).
+        // can leave deno dialled in, and two loombots on one device key replace each other at the relay).
         killMachine: async () => {
-          const pid = loomd?.pid ?? -1;
-          await stopLoomd();
+          const pid = loombot?.pid ?? -1;
+          await stopLoombot();
           return "pid " + String(pid) + " ended with ^C (SIGINT through the pty)";
         },
         startMachine: async () => {
           const mark = transcript.raw.length;
-          spawnLoomd();
+          spawnLoombot();
           return await transcript.waitFrom(
             mark,
             /relay: connected/,
-            "a restarted loomd's relay: connected",
+            "a restarted loombot's relay: connected",
             120_000,
           );
         },
@@ -1318,26 +1322,26 @@ async function main(): Promise<void> {
           await view.cdp.send("Network.clearBrowserCookies", {});
           await navigate(view, `http://127.0.0.1:${port}/pairing`, { timeoutMs: 30_000 });
           if (await landed()) {
-            loomdCookieValue = await cookies();
+            loombotCookieValue = await cookies();
             return "the restarted machine signed the browser in with the device key it already held";
           }
           const mark = transcript.raw.length;
           const line = await transcript.waitFrom(
             mark,
             /phone login: code \d{6}/,
-            "the restarted loomd's pairing code",
+            "the restarted loombot's pairing code",
             30_000,
           );
           const code = line.match(/code (\d{6})/)?.[1] ?? "";
           if (code === "") {
-            throw new Error("the restarted loomd printed no six-digit code: " + line);
+            throw new Error("the restarted loombot printed no six-digit code: " + line);
           }
           await fill(view, "#digits", code);
           await pressSelector(view, "#go");
           if (!await landed()) {
             throw new Error("the pairing page refused the restarted machine's code");
           }
-          loomdCookieValue = await cookies();
+          loombotCookieValue = await cookies();
           return "re-paired with the restarted machine (code ······)";
         },
         cases: lockCases,
@@ -1364,7 +1368,7 @@ async function main(): Promise<void> {
         chrome: view,
         sessionId,
         port,
-        loomdCookie: loomdCookieValue,
+        loombotCookie: loombotCookieValue,
         evidence,
         rig,
       });
@@ -1429,7 +1433,7 @@ async function main(): Promise<void> {
       const other = await (async () => {
         const r = await fetch(`http://127.0.0.1:${port}/apis/sessions`, {
           method: "POST",
-          headers: { cookie: loomdCookieValue, "content-type": "application/json" },
+          headers: { cookie: loombotCookieValue, "content-type": "application/json" },
           body: JSON.stringify({ text: "a second session: the row to switch away to" }),
         });
         const body = await r.json().catch(() => ({})) as { ok?: boolean; id?: string };
@@ -1449,7 +1453,7 @@ async function main(): Promise<void> {
           const r = await fetch(
             `http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/apps`,
             {
-              headers: { cookie: loomdCookieValue },
+              headers: { cookie: loombotCookieValue },
             },
           );
           const body = await r.json().catch(() => ({})) as {
@@ -1493,7 +1497,7 @@ async function main(): Promise<void> {
         relay: relayOrigin,
         device,
         port,
-        loomdCookie: loomdCookieValue,
+        loombotCookie: loombotCookieValue,
         evidence,
       });
       deleteSession = walk.readings;
@@ -1513,7 +1517,7 @@ async function main(): Promise<void> {
       );
     }
 
-    await Deno.writeTextFile(evidence + "/loomd.log", transcript.text());
+    await Deno.writeTextFile(evidence + "/loombot.log", transcript.text());
     await Deno.writeTextFile(
       evidence + "/report.json",
       JSON.stringify(
@@ -1545,7 +1549,7 @@ async function main(): Promise<void> {
       ),
     );
     console.log("\nEVIDENCE " + shot);
-    console.log("EVIDENCE " + evidence + "/loomd.log");
+    console.log("EVIDENCE " + evidence + "/loombot.log");
     console.log("EVIDENCE " + evidence + "/report.json");
   } catch (e) {
     // **A FAILED RUN LEAVES ITS WORK BEHIND.** The whole point of the log is the run that went wrong, so the
@@ -1563,13 +1567,13 @@ async function main(): Promise<void> {
         console.error("[rig] a picture of it: " + evidence + "/failure.png");
       } catch { /* the browser is gone too; the log is what is left */ }
     }
-    await Deno.writeTextFile(evidence + "/loomd.log", transcript.text()).catch(() => {});
+    await Deno.writeTextFile(evidence + "/loombot.log", transcript.text()).catch(() => {});
     await Deno.writeTextFile(
       evidence + "/report.json",
       JSON.stringify({ port, rig, steps, failed: message(e) }, null, 2),
     ).catch(() => {});
     console.error("\n[rig] FAILED: " + message(e));
-    console.error("[rig] loomd's own words: " + evidence + "/loomd.log");
+    console.error("[rig] loombot's own words: " + evidence + "/loombot.log");
     console.error("[rig] rig kept at: " + rig);
     await teardown();
     if (chrome) {
@@ -1601,7 +1605,7 @@ async function main(): Promise<void> {
     ok: torn.gone === true,
     evidence: [
       before,
-      `POST /apis/account/unbind on the rig's own loomd → ${torn.unbind}`,
+      `POST /apis/account/unbind on the rig's own loombot → ${torn.unbind}`,
       after,
       ...(torn.leftBehind
         ? [
@@ -1615,7 +1619,7 @@ async function main(): Promise<void> {
     "8/8 unbound AS THE DEVICE: the machine left the account's list",
     torn.gone === true
       ? `ok — ${device} is off the list, ${torn.liveAfter?.length ?? "?"} live`
-      : `FAILED — the account still lists ${device} (loomd's unbind answered ${torn.unbind})`,
+      : `FAILED — the account still lists ${device} (loombot's unbind answered ${torn.unbind})`,
   );
   // AND THE REPORT IS REWRITTEN, because step 8 happens after the file was first written: one that stopped
   // at step 7 would be a report that never says whether the row went away.

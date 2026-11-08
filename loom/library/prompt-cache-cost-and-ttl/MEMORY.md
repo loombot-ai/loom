@@ -95,6 +95,6 @@ So the stride prefix (to message 16) was first written at 5m as a tail (R8), mar
 
 Note: this doc cites a workdir library entry `loom-prompt-cache` (with `ttl_sim.mjs` and `ttl_live_check.mjs`) that no longer exists under either live root - the ONE-user-library model retired the workdir root on 2026-10-05 (`loom-one-library-model`).
 
-The cache HIT percentage on loomd's agent table is a DIFFERENT number from every cost figure above - its
+The cache HIT percentage on loombot's agent table is a DIFFERENT number from every cost figure above - its
 formula, and why images make it fall without anything being lost, is the entry `cache-hit-percent-and-images`
 (2026-10-11).

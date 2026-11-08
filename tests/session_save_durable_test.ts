@@ -26,7 +26,7 @@ const CONVO = "conversation.jsonl";
  *
  * `Deno.cwd()` is a PROCESS global, and `deno test --parallel` runs every file of the suite in ONE
  * process (one isolate per file), so a neighbouring file's `Deno.chdir()` moves what this one reads —
- * and two files really do chdir (`tests/search_test.ts`, `tests/loomd_loom_args_test.ts`). Measured
+ * and two files really do chdir (`tests/search_test.ts`, `tests/loombot_loom_args_test.ts`). Measured
  * 2026-10-17: a neighbour holding a foreign cwd for 8 seconds made the child below exit 1 with `Module
  * not found file://…/loom/main.ts`, because the path had been joined onto the NEIGHBOUR's temp
  * directory. A path spelled from `import.meta.url` cannot be moved by anything.

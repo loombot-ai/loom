@@ -23,7 +23,7 @@ cost a night here:
 - **A repo path spelled from `Deno.cwd()` is a claim about whichever file moved the cwd last.** Spell it from
   `import.meta.url`. Measured 2026-10-19: **no test file calls `Deno.chdir` any more** - `search_test.ts` was
   the last reader and now hands the directory to `makeSearch(dateNow, () => d)`, and
-  `loomd_loom_args_test.ts` takes a `cwd` argument (`parseLoomdArgv(argv, cwd)`).
+  `loombot_loom_args_test.ts` takes a `cwd` argument (`parseLoombotArgv(argv, cwd)`).
 - **An assertion about an absolute machine number measures the neighbours.** A process table, a free port, a
   resource count, a wall-clock bound - say whether the number is the criterion or a hang detector.
 - **A page rig that does not stub `localStorage` is using DENO'S REAL ONE, and it persists across runs.**
@@ -50,9 +50,9 @@ reaches a `scratchDir` call without that last line, and prints the files and lin
 - **THE TYPE STEP IS THE WHOLE TREE (2026-10-19, card t20261019-101809-592b), and that replaced ONE entry
   point.** It was `deno check relay/peer/dev_check.ts`, with `deno test` loading what its test files
   import: measured that night, **54 of the tree's 440 `.ts`/`.tsx` files were reached by NEITHER** —
-  `loomd/main.ts` (the daemon's binary), `loom/repl/js_repl.ts` (what every repl child runs), the twelve
+  `loombot/main.ts` (the daemon's binary), `loom/repl/js_repl.ts` (what every repl child runs), the twelve
   `tests/fixtures/*.ts` a test SPAWNS rather than imports, the MCP servers, the hand-run tools, and every
-  module reached only through an `import type`. `deno check loomd/main.ts` was green that day, so nothing
+  module reached only through an `import type`. `deno check loombot/main.ts` was green that day, so nothing
   was broken; the hole was that nothing would have said so. `tools/check_tree.ts` now hands EVERY file to
   `deno check` as a ROOT, in one invocation (439 files, 10.9 s measured warm) — so a file cannot hide behind
   reachability, which is the shape that let `tests/fixtures/relay_worker_fakes.ts` sit there with a TS2307.
@@ -133,20 +133,20 @@ And the log-reading rule, because it cost hours: **`deno test` puts the failure 
   survives (`new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };")`), `devOnly: true`
   is the superset, and `SESSION_SRC` is the modules concatenated for a test that reads a name rather than runs
   it. THERE WERE THREE (`HOME_JS`/`HOME_SRC`) until 2026-10-22: `/` is the session document with no session in
-  it, so a test that drove the picker drives `SESSION_JS` at `path: "/"` (`tests/fixtures/loomd_page.ts`).
+  it, so a test that drove the picker drives `SESSION_JS` at `path: "/"` (`tests/fixtures/loombot_page.ts`).
 - **The page scripts are real modules under `client/` and `shared/` now** (`client/panel.js`,
   `client/pages/session.js`, `shared/theme.ts`, `shared/web_page_html.ts`, `shared/web_shell_css.ts`,
-  `shared/brand_icon.ts`). `loomd/web_panel_js.ts`, `loomd/web_page_html.ts`, `loomd/web_shell_css.ts`,
-  `loomd/web_panel_css.ts`, `loomd/theme.ts` and `loomd/brand_icon.ts` were DELETED (1263ef1, 5655738).
+  `shared/brand_icon.ts`). `loombot/web_panel_js.ts`, `loombot/web_page_html.ts`, `loombot/web_shell_css.ts`,
+  `loombot/web_panel_css.ts`, `loombot/theme.ts` and `loombot/brand_icon.ts` were DELETED (1263ef1, 5655738).
   **The personal library's browser probes that import those paths are broken as written** (`panel-probe.ts`,
-  `probe.ts`, `hiddenprobe.ts` - checked 2026-10-19). `tests/loomd_page_assets_test.ts` compares the committed
-  `loomd/page_assets.json` byte for byte against a fresh build, so a page edit without `deno task pages:build`
+  `probe.ts`, `hiddenprobe.ts` - checked 2026-10-19). `tests/loombot_page_assets_test.ts` compares the committed
+  `loombot/page_assets.json` byte for byte against a fresh build, so a page edit without `deno task pages:build`
   fails the suite.
 - `tests/fixtures/` (27 modules) is the shared harness: `authed.ts` (`AUTH`, `sessionCookie`,
   `enrollDeviceAt(scope)`, `signIn`), `spawned.ts` (`childEnv`), `poll.ts`, `page_script.ts`, `env_window.ts`,
   `scratch.ts` (`scratchDir` + the `removeScratchAtEnd()` line every file that makes temp dirs ends with —
   one suite run left 972 of them behind),
-  `git_fixture.ts`, `loomd_page.ts` + `loomd_registry.ts` (the fake DOM and the registry fixture),
+  `git_fixture.ts`, `loombot_page.ts` + `loombot_registry.ts` (the fake DOM and the registry fixture),
   `css_size.ts` (the type scale), `pair_code_guard.ts`.
 - **A `_test.ts` imported by another test file REGISTERS that file's tests in the importing run.** A shared
   helper belongs in a plain module beside them, never inside a `_test.ts`.
@@ -200,7 +200,7 @@ by name). A guard whose subject is missing FAILS LOUDLY - never a silent skip, w
   `tests/relay_page_bundle_test.ts` and `tests/relay_peer_page_test.ts` are gone, as are
   `tests/relay_mux_test.ts`, `tests/relay_worker_test.ts` and `tests/relay_subresources_test.ts`.
 - The page rigs and the panel's DOM contract are mid-move with the `client/` split - check
-  `tests/page_script.ts` before trusting a rig name, and `loomd/page_boot.ts` for the server-side boot line.
+  `tests/page_script.ts` before trusting a rig name, and `loombot/page_boot.ts` for the server-side boot line.
 
 ## Where the long form is
 
@@ -218,7 +218,7 @@ tree, not against another entry: `a-flaky-test-may-be-telling-the-truth` and `te
 `js_repl.ts` line numbers drifted by 1-15), `one-process-cwd-breaks-tests-in-the-suite` (its subject is FIXED -
 `search_test.ts` no longer moves the cwd), `suite-flakes-that-are-not-inter-file` (both of its failures are
 fixed - the TMPDIR one canonicalizes both sides, the key one is a window), `the-lease-test-vector-is-a-published-key`
-(two of the three files it names are deleted), `loomd-panel-rig`, `probe-the-loomd-panel-in-chrome` and
-`measuring-an-app-pages-layout-in-chrome` (their rigs import `loomd/` paths that no longer exist),
-`loomd-page-icons-and-the-loombot-mark` (the mark is 1795 bytes in loom-hq now, not the 706 this tree's
+(two of the three files it names are deleted), `loombot-panel-rig`, `probe-the-loombot-panel-in-chrome` and
+`measuring-an-app-pages-layout-in-chrome` (their rigs import `loombot/` paths that no longer exist),
+`loombot-page-icons-and-the-loombot-mark` (the mark is 1795 bytes in loom-hq now, not the 706 this tree's
 `shared/brand_icon.ts:5` still records), and every entry that names `deno task fast` or `DENO_JOBS=2`.

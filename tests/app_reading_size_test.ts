@@ -26,7 +26,7 @@
  * 1.70 of the body, h2 1.44 -> 1.35, inline code 13.5 -> 14.4px, and the fence stayed 13px, so it is now
  * 0.8125 of the body where it was 0.867.
  *
- * WHAT IT GIVES UP, said out loud: only the page loomd ships is read, and only a selector tests/css_size.ts
+ * WHAT IT GIVES UP, said out loud: only the page loombot ships is read, and only a selector tests/css_size.ts
  * can model -- a size reached by a descendant or attribute selector on the reading body would be invisible
  * here, the same limit the file beside it names.
  */

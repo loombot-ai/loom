@@ -5,7 +5,7 @@
 // a REQUEST head (`{v:1,kind:"request",method,target,headers}`), the body follows as ordinary data frames, and
 // this end's half-close is where the body ends. The device answers in the same shape: a RESPONSE head, then
 // the body, then its own close. So the bytes are the ones the door already knows how to read, and the page
-// that comes out the far end is loomd's own door answering.
+// that comes out the far end is loombot's own door answering.
 //
 // WHY THE BODY IS CHUNKED AND THE CHUNK IS SMALL. `MAX_PAYLOAD_BYTES` is 1 MiB and `encodeFrame` refuses a
 // longer payload rather than splitting it, so SOMEBODY has to split - and this is the only place that knows

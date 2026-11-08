@@ -196,7 +196,7 @@ afterwards. No test file calls `Deno.chdir` any more.
 ## The library loader, and the three names that make a file an entry
 
 - `loom/entry_files.ts` is the ONE list: `ENTRY_FILES = ["SKILL.md", "MEMORY.md", "AGENT.md"]`. `AGENT.md`
-  sits BESIDE the code it is about (`loomd/AGENT.md`); the other two sit in a folder of their own under a
+  sits BESIDE the code it is about (`loombot/AGENT.md`); the other two sit in a folder of their own under a
   library root. A file that is an entry to `search` is one to the listing and to the doctor.
 - **`listEntries(dir)` reads ONE level** (`library.ts:198`): a folder IS a skill exactly when it holds a
   `SKILL.md`. An entry nested inside a folder of its own is invisible in every prompt and readable only by
@@ -219,7 +219,7 @@ afterwards. No test file calls `Deno.chdir` any more.
   this machine, which fall back to a line-wise read) and the second silently truncates an unquoted
   description. Fourteen readers became one; do not add a fifteenth.
 - What a root answers is one level deep, so a filed area is invisible to `tools/library_inventory.ts`'s area
-  table - its count for an area is a RESIDUE count. The folder's own count wins (measured for `loomd/`).
+  table - its count for an area is a RESIDUE count. The folder's own count wins (measured for `loombot/`).
 
 ## The repl and its verb surface
 
@@ -308,17 +308,17 @@ afterwards. No test file calls `Deno.chdir` any more.
 - **Keys: `loom/providers/keyvars.ts` `PROVIDER_KEY_VARS` is the one list**, and
   `tests/provider_keys_test.ts` scans `loom/providers/*.ts` for `export const \w*KEY_VAR\w* = "…"` and
   requires every hit to be in it - an unlisted key is one a repl child inherits. The scrub of `LOOM_*` from
-  every child an agent runs lives in `repl/proc.ts`; it does NOT break `LOOM_PROD`, because loomd resolves
+  every child an agent runs lives in `repl/proc.ts`; it does NOT break `LOOM_PROD`, because loombot resolves
   that in its own process and hands it on as a session option.
 - `--prod` / `--no-prod` were DELETED (2026-10-02). `resolveProd(env, bundled = BUNDLED)`: `"1"` -> true,
   present-but-not-`"1"` -> false, absent -> `BUNDLED` (true in an installed bundle, `undefined` in a
-  checkout). What it decides is the RELEASE's dev control and `/apis/close` (`loomd/serve.ts`), and
+  checkout). What it decides is the RELEASE's dev control and `/apis/close` (`loombot/serve.ts`), and
   NOTHING about the prompt: the "do not disclose how you are built" section was deleted 2026-10-29, so
   a checkout and a bundle build the same system prompt (pinned in `tests/rollout_surface_test.ts`). An
   artifact default keyed on
   `Deno.build.standalone` was deleted because no artifact of that shape ships — and restored on the shape
   that does, because the silence it left was read as "checkout": a published 0.3.2 with no `LOOM_PROD`
-  served the DEV page, TERMINATE LOOMD and all (card t20261029-013212-1c76). `docs/runner.md` still
+  served the DEV page, TERMINATE LOOMBOT and all (card t20261029-013212-1c76). `docs/runner.md` still
   documents the flag.
 - **A message a person sees has a shape** (Xiaohu's rule): name the ACCEPTED form in one line, two or three
   real examples, STOP - no "used to be", no re-education, and a retired spelling only as the sentence's
@@ -359,7 +359,7 @@ suite, after a change of this kind:
   4096, judged by the worst of the paths checked) - a full disk otherwise fails 154 tests at once with one
   reason. `Deno.statfs` does not exist in Deno 2.9.7 and `timeout(1)` is not on macOS by default.
 
-- **The verb surface a change reaches is only proved by a FRESH process.** A running loomd serves its
+- **The verb surface a change reaches is only proved by a FRESH process.** A running loombot serves its
   agents with the modules IT loaded at start, so a session started through a daemon that was already up -
   including a sub-agent you spawn from your own repl - is measuring the code from before the edit. Where
   the surface is on disk: `<run>/prompt/system-*.md` and `<run>/prompt/tools-*.json`, which are NOT under
@@ -427,8 +427,8 @@ suite, after a change of this kind:
 - **The viewer is for a FILE; the board is where a CARD lives**, and picking the wrong one is the mistake
   the library entry exists for. The viewer reads the file ONCE at `show` and does NOT watch the filesystem,
   so a file edited after a `show` needs another `show`. A tab label is capped at `MAX_APP_TITLE` = **64**
-  (`loomd/apps.ts`) and loomd REFUSES rather than cuts; an app exists only while its MCP server runs, so a
-  loomd restart takes the tab strip with it. The board's `DEFAULT_DIR` is **`./tasks`**
+  (`loombot/apps.ts`) and loombot REFUSES rather than cuts; an app exists only while its MCP server runs, so a
+  loombot restart takes the tab strip with it. The board's `DEFAULT_DIR` is **`./tasks`**
   (`loom/library/task-board/tasks.ts:75`), not `./board`, and any `--board` is relative to the CHILD's cwd.
 
 ## The two nets that reclaim a process a run spawned
@@ -484,10 +484,10 @@ CORRECTED here. The entries below are all still in circulation; none of them has
   fallback to SSE - grep finds no such sentence, and `mcp.ts:51` says the SSE transport "is not spoken"; (2)
   its mode 13 is `SessionOptions.traceDir`, and **no option named `traceDir` is declared anywhere under
   `loom/` today** - the only `traceDir*` is `traceDirOf` in `layout.ts`.
-- **`writing-math-in-loom`** names `loomd/web_markdown_js.ts` as where math is typeset. **That file is
+- **`writing-math-in-loom`** names `loombot/web_markdown_js.ts` as where math is typeset. **That file is
   GONE** (the 2026-10-15 split). The delimiters are still in `loom/markdown/parse.js` (`mathSpans`,
   `mathClose`), and the typesetting is now `client/markdown.js` + `client/katex.js`, with the library bytes
-  vendored in `loomd/vendor/` and built by `loomd/web_katex_js.ts` into a SEPARATE hashed asset that the
+  vendored in `loombot/vendor/` and built by `loombot/web_katex_js.ts` into a SEPARATE hashed asset that the
   document loads BEFORE the page script. A library that fails to arrive degrades to the source text.
 - **`loom-trace-store`** is filed in this area because its body names `loom/trace_sink.ts`, but its SUBJECT is
   `loom-hq`'s `apps/loom-account/src/traces.ts` - the object store behind the account service, in the other

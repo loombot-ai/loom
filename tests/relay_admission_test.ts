@@ -1,4 +1,4 @@
-// ADMISSION: THE CREDENTIAL IS A CONTRACT BETWEEN THREE PROGRAMS (loomd computes it, a phone computes it, the
+// ADMISSION: THE CREDENTIAL IS A CONTRACT BETWEEN THREE PROGRAMS (loombot computes it, a phone computes it, the
 // relay checks it), so the first test pins its VALUES for one key. A derivation that changed quietly on one
 // side would pass every test written against that side alone and refuse every honest client in production.
 import { assert, assertEquals, assertNotEquals } from "@std/assert";

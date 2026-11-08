@@ -10,7 +10,7 @@ should be. Where this document and the code disagree, the code is right and this
 | ------------------- | -------------------------------------- | -------------------------------------------------------------------------------------- |
 | the account service | `loombot.ai` (`apps/loom-account`)     | identity, devices, pairing, subscriptions. Owns the D1. Signs leases.                  |
 | the relay           | `relay.loombot.ai` (`apps/loom-relay`) | one Worker for routing + one Durable Object per device for sockets. Holds no database. |
-| the machine         | `loomd` on the person's computer       | serves the local page, runs agents, dials OUT to the relay                             |
+| the machine         | `loombot` on the person's computer     | serves the local page, runs agents, dials OUT to the relay                             |
 | the client page     | `relay.loombot.ai/client/` today       | the panel, in a browser or an installed web app                                        |
 
 Nothing in the relay can be reached by a person as a page except `/client/` (the panel) and its assets.
@@ -161,14 +161,14 @@ the RELAY's to end (see "one clock" below): the page has no clock of its own on 
 
 **Close codes are the relay's vocabulary, and they mean things:**
 
-| code                                    | meaning                                                                                                                                                                                                                                                                                 |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `4004` `DEVICE_REPLACED_CLOSE`          | another connection claimed this device's identity (a second loomd sharing the key, or a re-dial that won a race). THE MACHINE MUST NOT REDIAL — it parks. **The code is the whole message** and the sentence beside it is for a person reading a log: nothing compares it (2026-10-29). |
-| `4002` `DEVICE_GONE_CLOSE`              | the machine went away; its browsers are retired, and each is told to dial again at once                                                                                                                                                                                                 |
-| `4003` `NO_DEVICE_CLOSE`                | no live machine for this credential — a page that arrives with NO DEVICE AT ALL is told this, and since 2026-10-29 nothing else is (see `4005`) below                                                                                                                                   |
-| `4005` `DEVICE_UNANSWERED_CLOSE`        | the machine is CONNECTED and did not answer this page's join — a live socket, an application that said nothing inside `JOIN_ANSWER_MS`. Not terminal: the machine may answer the NEXT join                                                                                              |
-| `1000` "replaced by a newer connection" | a BROWSER's own older socket, retired by its own redial under the same tag. Not a machine's close, and unchanged                                                                                                                                                                        |
-| `1008`                                  | this connection sent faster than the relay carries — a fact about a flood, counted here, and NOT a sentence the page says (the terminal half of it was deleted with `drop`, 2026-11-03)                                                                                                 |
+| code                                    | meaning                                                                                                                                                                                                                                                                                   |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `4004` `DEVICE_REPLACED_CLOSE`          | another connection claimed this device's identity (a second loombot sharing the key, or a re-dial that won a race). THE MACHINE MUST NOT REDIAL — it parks. **The code is the whole message** and the sentence beside it is for a person reading a log: nothing compares it (2026-10-29). |
+| `4002` `DEVICE_GONE_CLOSE`              | the machine went away; its browsers are retired, and each is told to dial again at once                                                                                                                                                                                                   |
+| `4003` `NO_DEVICE_CLOSE`                | no live machine for this credential — a page that arrives with NO DEVICE AT ALL is told this, and since 2026-10-29 nothing else is (see `4005`) below                                                                                                                                     |
+| `4005` `DEVICE_UNANSWERED_CLOSE`        | the machine is CONNECTED and did not answer this page's join — a live socket, an application that said nothing inside `JOIN_ANSWER_MS`. Not terminal: the machine may answer the NEXT join                                                                                                |
+| `1000` "replaced by a newer connection" | a BROWSER's own older socket, retired by its own redial under the same tag. Not a machine's close, and unchanged                                                                                                                                                                          |
+| `1008`                                  | this connection sent faster than the relay carries — a fact about a flood, counted here, and NOT a sentence the page says (the terminal half of it was deleted with `drop`, 2026-11-03)                                                                                                   |
 
 **AND THE TWO CLOSES THAT ARE ABOUT TABS (2026-10-31, commit `940b4a3`, card `t20261031-233723-823b`).**
 `MAX_CLIENT_SOCKETS_PER_DEVICE` is **2**, and the reason it is two is the owner's rather than a measurement: a
@@ -194,9 +194,9 @@ the page says the relay's own sentence and offers the one press that dials again
 **THE MACHINE HAS NO WORD ABOUT A BROWSER AT ALL (2026-11-03, card `t20261103-162746-54c1`).** `drop` is
 deleted, and with it the one close that told a person their session was over (`1008`, "the device ended this
 session"). The reason is a division of knowledge: `MAX_CLIENT_SOCKETS_PER_DEVICE` is the RELAY's count of live
-sockets, and the relay refuses the third one truthfully with `4006`; loomd learns a peer's id only when the relay
-introduces it, and an introduction is proof the peer is live, so a second vote from loomd could only ever be a
-guess about its OWN stale memory (a lost `leave` stays in its map for the life of the link). loomd's map is now a
+sockets, and the relay refuses the third one truthfully with `4006`; loombot learns a peer's id only when the relay
+introduces it, and an introduction is proof the peer is live, so a second vote from loombot could only ever be a
+guess about its OWN stale memory (a lost `leave` stays in its map for the life of the link). loombot's map is now a
 ROUTING CACHE with a bound of its own - `relay/dial_out.ts` `SESSION_CACHE_BOUND`, 16, evicted oldest-first, a
 cache's bound and never a product limit - and NO JOIN IS EVER REFUSED. The whole close vocabulary is
 `relay/protocol.ts` `CLOSE_CODES`, and exactly one entry in it is terminal: `4007`, a person's press.
@@ -219,7 +219,7 @@ pre-2026-10-30 code does not know `4004` and would redial into the machine that 
 machine is restarted IMMEDIATELY AFTER the relay is deployed — never left running across it.
 
 **AND A DEPLOY IS NOT THE DISCONNECT IT IS SOMETIMES SAID TO BE (measured 2026-10-29).** Deploying this
-Worker did NOT close a running machine's socket: `lsof` on that loomd showed the same local port to
+Worker did NOT close a running machine's socket: `lsof` on that loombot showed the same local port to
 `2606:4700:…:443` before and after, `npx wrangler deploy` reported one new version id, and `wrangler tail`
 showed that object's message events — the machine's own beat — arriving on the NEW `scriptVersion.id` seconds
 later. So the two versions do not meet for a moment at a deploy and part: an old object can be answering while
@@ -382,7 +382,7 @@ are answered by the machine. An app is fetch-first and has no socket of its own;
 transport. That is why the SW stays on the relay's origin after push leaves.
 
 **AND THE GATE FOR A NOTIFICATION IS THE DEVICE'S OWN OBJECT — BUILT 2026-11-01 (card t20261101-035251-6387).**
-The chain is `loomd -> DO -> account -> web push`, and the object is in the middle because it is THE ONLY PARTY
+The chain is `loombot -> DO -> account -> web push`, and the object is in the middle because it is THE ONLY PARTY
 THAT KNOWS WHETHER ANY BROWSER SOCKET IS ATTACHED to that device at that moment: the account does not know (it
 holds subscriptions, not sockets) and the machine cannot know (it has no list of who is watching). So a decided
 park goes up the machine's own socket as ONE `{"peer":"notify",...}` frame (`relay/protocol.ts`
@@ -398,7 +398,7 @@ the page answers `{"peer":"shown","session":…,"msg":<id>}` when — and only w
 "visible"` at the instant a message arrives, and the gate compares the id it last sent for that session with the id
 that came back: equal is silence, different or missing is DELIVER. So nothing about a screen is ever STORED, a
 frozen tab cannot silence anybody, and a previous turn's acknowledgement can never answer for this one. It is also
-why `loomd/notify.ts` `GRACE_MS` is one second rather than 6.5: the window has no suppression left to do.
+why `loombot/notify.ts` `GRACE_MS` is one second rather than 6.5: the window has no suppression left to do.
 
 BOTH COSTS ARE WRITTEN WHERE THEY ARE PAID, rather than discovered later. THE SENDER IS THE MACHINE, so a machine
 that dies immediately after parking delivers nothing (`routes.ts` `notifyRelay` names that, and names the

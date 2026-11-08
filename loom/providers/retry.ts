@@ -224,7 +224,7 @@ function fmtMs(ms: number): string {
 /**
  * The deadline's words when the SERVICE ANSWERED — with a refusal, every time, until the bound ran out.
  *
- * Found on the apex loomd session, 2026-09-28: "the request was sent and no answer came back (a slow model
+ * Found on the apex loombot session, 2026-09-28: "the request was sent and no answer came back (a slow model
  * or a lost connection)" was reported twice, six minutes each, and both halves were false. Replayed from
  * its conversation.jsonl with loom's own request builder, every attempt was ANSWERED within 1-15 s — by
  * `ServiceUnavailableException` (HTTP 503, "Bedrock is unable to process your request") — and the SDK's

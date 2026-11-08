@@ -2,15 +2,15 @@
 // and a pasted PDF, the image cap, and a refused send.
 //
 // SPLIT 2026-10-10 (board t20261009-223009-ad45): the status/images quarter of the web half of
-// `loomd_disk_history_and_push_test.ts`, over the fake DOM in `fixtures/loomd_page.ts`. One test came
+// `loombot_disk_history_and_push_test.ts`, over the fake DOM in `fixtures/loombot_page.ts`. One test came
 // over from the disk half: 'registry+web: a picture lands on the machinery that made it' reaches both
 // worlds — the registry projects the items and the page draws them — and a page file must not select
 // the disk tests, so what needs the page lives with the page.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { shownDir } from "../loom/shown.ts";
-import { PAGE } from "../loomd/web.ts";
-import { projectRich, type WebItem } from "../loomd/web_items.ts";
+import { PAGE } from "../loombot/web.ts";
+import { projectRich, type WebItem } from "../loombot/web_items.ts";
 import {
   type Armed,
   byTag,
@@ -21,8 +21,8 @@ import {
   runPage,
   settled,
   textOf,
-} from "./fixtures/loomd_page.ts";
-import { fixture, PICTURE_HIST, writeCliSession } from "./fixtures/loomd_registry.ts";
+} from "./fixtures/loombot_page.ts";
+import { fixture, PICTURE_HIST, writeCliSession } from "./fixtures/loombot_registry.ts";
 import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /**
@@ -226,7 +226,7 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
 /**
  * THE AGENT COUNT beside the ctx reading, and its card: every agent of the run, one row each (name, status,
  * cache hit), live first and ended ones marked; a dash for a provider with no cache fields; one compaction
- * line. Drawn from the frame's `agents` aggregate, which loomd computes (`loomd/agent_stats.ts`).
+ * line. Drawn from the frame's `agents` aggregate, which loombot computes (`loombot/agent_stats.ts`).
  */
 Deno.test("web status: the agent count is drawn beside ctx, and its card lists the agents it is sent", () => {
   const { deliver, nodes } = runPage();
@@ -335,7 +335,7 @@ Deno.test("web status: the agent count is drawn beside ctx, and its card lists t
 });
 
 Deno.test("web status: the card draws the rows it is sent and one row for the ended ones it is not", () => {
-  // THE PAGE HALF of the 2026-10-05 cut. The cap is loomd's (agent_stats.ts, ENDED_AGENTS_SHOWN) and the
+  // THE PAGE HALF of the 2026-10-05 cut. The cap is loombot's (agent_stats.ts, ENDED_AGENTS_SHOWN) and the
   // payload carries the number it left out; the card's whole job is to draw that as one row, so a capped
   // list does not read as a run that only ever had a few agents.
   //
@@ -738,7 +738,7 @@ Deno.test("web: a pasted image is BYTES in the draft, and is uploaded only when 
  * reason the second page was deleted is that it could not do any of it: measured in a browser first, a paste
  * on `/` produced no chip, no draft entry and `p.uploads` stayed empty while the picture went nowhere.
  *
- * MUTANT, and it is the one this card exists for: serve `loomd/home_page.ts` at `/` again and every
+ * MUTANT, and it is the one this card exists for: serve `loombot/home_page.ts` at `/` again and every
  * assertion below fails at once, because that page has no `#chips` element for the paste to land in.
  */
 Deno.test("web: the PICKER at `/` pastes a picture — a chip, a draft entry, and not one request", async () => {
@@ -946,7 +946,7 @@ Deno.test("web: the count cap is refused at the paste, the machine's refusal at 
  * t20261025-064420-a7dd). Xiaohu's composer said "not sent: the machine would not take image.png" — the
  * one sentence in the upload path with nothing in it the page could quote as a reason, reached whenever
  * the upload's answer is not a JSON refusal: the machine's route throwing (a bare 500 in text, measured
- * against a real loomd), an edge's error page, an older machine's text 404. The fallback now says what is
+ * against a real loombot), an edge's error page, an older machine's text 404. The fallback now says what is
  * known and names its branch; a link that fails names itself; and the chip stays either way, with its ×
  * and its bytes, because the next press is the retry.
  *
@@ -1008,11 +1008,11 @@ Deno.test("web: an upload answer this page cannot read, and one that never arriv
 /**
  * **THE ONE UPLOAD THIS PAGE COULD NOT RECOVER FROM** (card t20261027-042210-28cd).
  *
- * MEASURED, against a loomd started for the purpose: the same `POST /a/<id>/upload` answers `200` with a
+ * MEASURED, against a loombot started for the purpose: the same `POST /a/<id>/upload` answers `200` with a
  * JSON chip against a live session cookie and `401 text/plain` against a session that is gone - and nothing
  * is staged. The state is ordinary rather than exotic: a session expires FIFTEEN MINUTES after it was minted
  * (`sessions.ts` `SESSION_TTL_MS`; `verify` never extends it) and the session table lives in memory, so every
- * loomd restart puts every open page in it too. A page that is being touched recovers on its own tick; on a
+ * loombot restart puts every open page in it too. A page that is being touched recovers on its own tick; on a
  * phone that has been away, the press after unlocking is the FIRST request out.
  *
  * Every other request this page makes goes through `panel.js` `authedFetch`, whose whole content is "a 401 is
@@ -1133,7 +1133,7 @@ Deno.test("web: a refused send WITHOUT attachments brings back its words and no 
  * THE CONFIRMATION IS MATCHED BY THE REQUEST ID the page mints and the server echoes back (`answersOurSend`).
  * The message ECHOED back was the correlation before, and it is a correlation with no owner: two copies of
  * one message are one string. An answer with somebody else's id is not this message's, and an answer with NO
- * id — a loomd older than the page, which the edge client can meet because it is deployed separately from
+ * id — a loombot older than the page, which the edge client can meet because it is deployed separately from
  * the machine — is still matched on the words.
  *
  * MUTANTS, each measured failing here: `inp.value = ""` back in send() (the box empties before the ack);
@@ -1216,7 +1216,7 @@ Deno.test("web: the composer is disabled in flight and keeps its words; the mach
  * (client/conversation.js `onClose`). ONE RULE ANSWERS IT NOW (card t20261028-195314-f5bf, finding R3): a
  * frame that HAD left this page is put back on the wire under the id it already has, and the page keeps
  * waiting, because a close does not say whether the machine got it - only that the socket that could have
- * answered is gone. R1 (`loomd/routes.ts` `alreadySent`) is what makes the repeat harmless.
+ * answered is gone. R1 (`loombot/routes.ts` `alreadySent`) is what makes the repeat harmless.
  *
  * WHAT THIS REPLACED, and it is the duplicate the report is about: the words were handed back and the id
  * thrown away, so the next Enter minted a NEW one for a message the machine may already have taken.
@@ -1426,8 +1426,8 @@ Deno.test("web: a result's metadata is its own small row, not text inside the va
  *
  * IT WAS DRAWN HERE FOR A DAY. Xiaohu, 2026-10-10: "4 refused" is not worth a place on the status bar, and
  * there is no need for it normally - so the constant counter is the part he had off, and this test pins its
- * ABSENCE over the row the page actually builds. A refusal is read where it happens: one line on loomd's log
- * per refusal, naming the door and why (`loomd/admissions.ts`), pinned end to end in `app_page_token_test.ts`.
+ * ABSENCE over the row the page actually builds. A refusal is read where it happens: one line on loombot's log
+ * per refusal, naming the door and why (`loombot/admissions.ts`), pinned end to end in `app_page_token_test.ts`.
  *
  * THE COUNT ITSELF SURVIVES, in the frame (`routes.ts`) as a NUMBER: what reaches a browser, and a
  * screenshot of that browser, cannot be a copy of anything secret - and NOTHING DRAWS IT, which is the
@@ -1461,7 +1461,7 @@ Deno.test("web status: the refusal count the frame carries is NOT drawn on the r
  * THE MODEL IS ONE LINE FOR THE SESSION, NOT ONE PER AGENT.
  *
  * Xiaohu, 2026-10-11: "model 是整个 session 的。所以显示一行就好，不要每个 agent 显示一行". The choice is
- * resolved once per SESSION (`loomd/serve.ts` sessionOptionsFor) and every agent of a run shares it, so a
+ * resolved once per SESSION (`loombot/serve.ts` sessionOptionsFor) and every agent of a run shares it, so a
  * line per row would say the same thing N times and imply the rows could differ. It sits directly ABOVE the
  * compaction line, which is a cache-hit rate - and a hit rate is a fact about a model and its provider (the
  * prompt cache TTL and the window are theirs), so the number and the thing it is about read together.
@@ -1504,16 +1504,16 @@ Deno.test("web: the agent card names the session model ONCE, above the cache-hit
  * (card t20261107-033909-4884).
  *
  * THE OWNER'S REPORT: `为什么有时候状态栏会消失？` - the row above the composer sometimes goes away, and a
- * reload brings it back reading `2 agents · ctx 279k/600k`. Reproduced against a real loomd with this page
+ * reload brings it back reading `2 agents · ctx 279k/600k`. Reproduced against a real loombot with this page
  * (`test/browser-test/statusrow_stop_repro.ts`): the frame that empties the row is the one
- * `loomd/routes.ts frameTail` builds when the registry holds no live agent for the id - `agents` ABSENT
+ * `loombot/routes.ts frameTail` builds when the registry holds no live agent for the id - `agents` ABSENT
  * (routes.ts:1433) and `context` 0 (routes.ts:1425) - so the count hides and the reading goes, and with no
  * state frame in hand the word was "" as well. Three empty parts is exactly the state the sheet used to
  * take the row's BOX away for. The reload was the only way back because the page route REOPENS the session
  * (`/a/<id>/ws` -> `registry.open`, routes.ts:2934): one session, a fresh run, its usage read back off disk.
  *
  * SO THE FOURTH STATE IS THIS CARD'S: `closed` has been a state the machine spells since 2026-11-04
- * (`loomd/state.ts` SESSION_STATES: "nobody started it, or it was stopped: there is no agent") and the row
+ * (`loombot/state.ts` SESSION_STATES: "nobody started it, or it was stopped: there is no agent") and the row
  * said NOTHING for it. MUTANT, confirmed to fail: `wordFor` answering "" for `closed` again.
  */
 Deno.test("web status: a session with no agent says closed, and says it without a reload", () => {
@@ -1622,7 +1622,7 @@ Deno.test("web status: the count and the reading come back from the frame that f
  * `onOpen` used to write `status.textContent = ""` on EVERY open, which is how the row's word was emptied
  * by a redraw: the first paint of a page, a socket the browser re-dialled after a sleep, a tunnel coming
  * back. The word is then refilled by a `peer:state` frame - and a frame is sent ONCE PER TRANSITION
- * (`loomd/state.ts` SessionStates: the first observation is a baseline and sends nothing), so a session that
+ * (`loombot/state.ts` SessionStates: the first observation is a baseline and sends nothing), so a session that
  * is PARKED and stays parked never sends another one: the word was gone until a reload re-read the row.
  *
  * MUTANT, confirmed to fail: `status.textContent = ""` put back in `onOpen`.
@@ -1647,7 +1647,7 @@ Deno.test("web status: a reconnect keeps the word the row already had", () => {
  * A PAGE THAT LOADED AFTER THE STOP LEARNS IT FROM THE ROW, because no frame will ever say it
  * (card t20261107-033909-4884).
  *
- * `loomd/state.ts` SessionStates sends a `peer:state` frame ONCE PER TRANSITION and treats the first
+ * `loombot/state.ts` SessionStates sends a `peer:state` frame ONCE PER TRANSITION and treats the first
  * observation of a session as a BASELINE - so a page that arrives after the machine went `closed` receives
  * that frame never. The one account left is the session's own ROW, in a `sessions` frame (`panelApplyFrame`)
  * or in the full read (`drawPanel`), and both of them teach `panelStates` through `panelLearnState`. Two
@@ -1681,7 +1681,7 @@ Deno.test("web status: a page that arrives after the stop learns it from the row
 /**
  * THE STATE A CONNECT IS ANSWERED WITH ALONE DRAWS THE WORD (card t20261107-033909-4884).
  *
- * THE MACHINE'S HALF is `loomd/routes.ts` `stateSnapshot`: one `peer:"state"` frame with this session's state
+ * THE MACHINE'S HALF is `loombot/routes.ts` `stateSnapshot`: one `peer:"state"` frame with this session's state
  * at the moment the socket opened, and again when the page asks. THE PAGE'S HALF IS THIS TEST: that frame
  * and NOTHING ELSE - no conversation frame, so `lastStatusMsg` is still null - must put the word on the row.
  *

@@ -4,7 +4,7 @@
 // The brief is the artifact that was lying: it told the player that an illegal square "comes back as an
 // `illegal` action with the reason and the UNCHANGED position: read it and answer again". The agent's move
 // went out through `workers.<app>.send`, so the refusal was a frame written while NO request was being
-// answered — loomd turned it into "this app changed" and delivered it to nobody, and the tool result said
+// answered — loombot turned it into "this app changed" and delivered it to nobody, and the tool result said
 // only that the action had been sent. A player following that brief waits for a frame that never comes.
 //
 // The move is now the app's own TOOL, and an illegal move is THE TOOL'S ERROR — a return value of the call
