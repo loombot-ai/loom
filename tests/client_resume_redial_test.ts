@@ -382,13 +382,32 @@ Deno.test({
         rig.doc.visibilityState = "hidden";
         rig.doc.fire();
         const step = rig.page.resumeOnVisible();
-        assertEquals(step.act, "probe", "round " + round + ": a link that says ready is asked, not dialled at");
+        assertEquals(
+          step.act,
+          "probe",
+          "round " + round + ": a link that says ready is asked, not dialled at",
+        );
+        assertEquals(
+          rig.first.texts.at(-1),
+          "loom-alive",
+          "round " + round +
+            ": the question is the word the edge's runtime answers - a `ping` is answered on the " +
+            "MACHINE's socket only, so asking with it is four seconds of silence and a redial on a live link",
+        );
         // THE EDGE'S RUNTIME ANSWERS, which is the only answer a BROWSER socket ever gets.
         rig.first.relaySays("loom-alive-ack");
         await until(() => probe().resume?.probed === round, 2000);
         assertEquals(probe().resume?.missed, 0, "round " + round + ": the question was answered");
-        assertEquals(FakeWebSocket.made.length, 1, "round " + round + ": nobody dialled - one exchange, still");
-        assertEquals(rig.first.closeCalled, false, "round " + round + ": and the socket was never closed");
+        assertEquals(
+          FakeWebSocket.made.length,
+          1,
+          "round " + round + ": nobody dialled - one exchange, still",
+        );
+        assertEquals(
+          rig.first.closeCalled,
+          false,
+          "round " + round + ": and the socket was never closed",
+        );
       }
       assertEquals(probe().resume?.redialed, 0, "three returns, and not one redial");
       assertEquals(

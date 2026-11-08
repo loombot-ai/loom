@@ -30,6 +30,7 @@ import {
   DEVICE_UNANSWERED_CLOSE,
   DISCONNECTED_CLOSE,
   HEARTBEAT_MS,
+  LINK_ALIVE,
   NO_DEVICE_CLOSE,
   NonceWindow,
   Reconnect,
@@ -292,20 +293,48 @@ export class PeerClient implements PeerSocketEvents {
   }
 
   /**
-   * ONE LIVENESS PING, ASKED BY A PAGE THAT NEEDS THE ANSWER NOW (card t20261028-042133-a642).
+   * THE PRESENCE BEAT, AND NOT A QUESTION WITH AN ANSWER (card t20261028-042133-a642).
    *
-   * The wire already pings on a timer (`relay/protocol.ts` `HEARTBEAT_MS` 30s) and concludes death from
-   * silence (`IDLE_TIMEOUT_MS` 90s, three heartbeats) - which is right for an idle link nobody is waiting on
-   * and far too slow for a page that has just come back from a suspension. This sends the SAME text the
-   * heartbeat sends, at the moment a caller cannot wait for the timer: one message, and the caller's own
-   * deadline decides what no answer means (`client/platform.relay.js` `probeLink`).
+   * It sends the word the wire's own heartbeat sends (`relay/protocol.ts` `HEARTBEAT_MS` 30s). WHAT ANSWERS IT
+   * IS THE MACHINE'S HALF ONLY: the edge's object answers `ping` on the DEVICE socket
+   * (`apps/loom-relay/object.ts` `webSocketMessage`, the `RELAY_PING` arm before the peer id is read) and on a
+   * BROWSER socket the same word falls through `textIsControl(text, "client")` and is dropped in silence. So this
+   * is worth sending - the object stamps the page's place on every frame it hears (`spoke`), which is what keeps
+   * a live tab's slot from being released as silent - and it is NOT something to ask a question with.
    *
-   * FALSE WHEN THERE IS NOTHING TO PING: no connection is an answer in itself, and a caller that pinged into
-   * one would wait out a deadline to be told what it already knew.
+   * `alive` BELOW IS THE ONE TO ASK. Measured 2026-11-08: a page that asked THIS word and waited
+   * `LINK_PING_MS` (4 s) was told the link was dead by its own probe, on a healthy tunnel, and re-dialled - a
+   * new browser socket, a `join`, a `leave`, every time a tab came back to the screen.
    */
   ping(): boolean {
     if (this.conn === null) return false;
     this.sendText("ping");
+    return true;
+  }
+
+  /**
+   * ============ ASK THE LINK WHETHER IT IS A LINK, WITH THE WORD THE EDGE'S RUNTIME ANSWERS ============
+   *
+   * THE QUESTION `ping` CANNOT BE ASKED WITH, and the difference is one registration on the other side:
+   * `LINK_ALIVE` is answered by the edge's RUNTIME (`apps/loom-relay/object.ts` `setWebSocketAutoResponse`,
+   * 2026-11-06), so a BROWSER's question is answered by the runtime itself - no object wake, no request, no code
+   * path - while a browser's `ping` is answered by nothing at all.
+   *
+   * WHY THAT MATTERS TO A PAGE AND NOT TO A MACHINE: a machine's socket is `/device`, whose branch of
+   * `webSocketMessage` answers `ping` with `pong`. A page's socket is a BROWSER, and the only control frames
+   * that branch knows are the acknowledgement and the ping it drops. So the two ends of this wire look
+   * symmetrical and are not, and a client that asked with `ping` was asking a question nothing was going to
+   * answer.
+   *
+   * THE ANSWER IS STILL COUNTED RATHER THAN PROMISED: `alive-ack` arrives as text, so it moves `relaySaid`
+   * (`message`), which is the number a caller's deadline reads. Nothing here waits.
+   *
+   * FALSE WHEN THERE IS NOTHING TO ASK ON: no connection is an answer in itself, and a caller that asked into one
+   * would wait out a deadline to be told what it already knew.
+   */
+  alive(): boolean {
+    if (this.conn === null) return false;
+    this.sendText(LINK_ALIVE);
     return true;
   }
 

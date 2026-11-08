@@ -199,14 +199,22 @@ export class LoomClient {
   }
 
   /**
-   * ONE LIVENESS PING DOWN THE RELAY'S OWN CHANNEL, and the count that reads its answer (card
-   * t20261028-042133-a642). Both are the peer's (`relay/peer.ts` `ping` / `relaySaid`), passed through
-   * here because this class is the whole surface the page is allowed to hold: the page needs to ASK the link
-   * whether it is a link, in seconds, and the alternative it has had until now is a blind teardown or a
-   * ninety-second silence.
+   * THE PRESENCE BEAT, AND THE ONE LIVENESS QUESTION THERE IS, both passed through because this class is the
+   * whole surface the page is allowed to hold (cards t20261028-042133-a642, and 2026-11-08).
+   *
+   * THEY ARE TWO METHODS AND NOT ONE PARAMETER, because the two words are answered by two different things and
+   * only one of them on a BROWSER socket: `ping` is answered by the edge's object on the MACHINE's socket and
+   * dropped on a page's (`relay/peer.ts` `ping` says why), while `alive` is answered by the edge's RUNTIME on
+   * either (`relay/peer.ts` `alive`). A page that asks a question with the first of them concludes its link is
+   * dead four seconds later, which is the loop a phone ran for a night.
    */
   ping(): boolean {
     return this.peer.ping();
+  }
+
+  /** ONE LIVENESS QUESTION, WITH THE WORD THE EDGE'S RUNTIME ANSWERS (see `ping` above). */
+  alive(): boolean {
+    return this.peer.alive();
   }
 
   /**

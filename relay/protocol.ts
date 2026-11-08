@@ -1763,10 +1763,17 @@ export const LINK_ALIVE_ACK = "loom-alive-ack";
  */
 export function textIsControl(text: string, from: "device" | "client"): boolean {
   if (text === LINK_PING) return true;
-  // A MACHINE'S OWN LIVENESS PROBE (2026-11-06). It is the runtime's to answer and this edge's to never see; it
-  // is on this list so that a runtime that did NOT answer it (a rig, a runtime change) produces a dropped word
-  // rather than a `TEXT_NOT_CONTROL` refusal accusing a healthy machine of sending a payload.
-  if (from === "device" && text === LINK_ALIVE) return true;
+  // THE LIVENESS PROBE, FROM EITHER END (2026-11-06, and BOTH ends since 2026-11-08). It is the runtime's to
+  // answer and this edge's to never see; it is on this list so that a runtime that did NOT answer it (a rig, a
+  // runtime change, a deploy older than the registration) produces a dropped word rather than a
+  // `TEXT_NOT_CONTROL` refusal accusing a healthy peer of sending a payload.
+  //
+  // AND THE CLIENT HALF IS THE ONE THAT COST A NIGHT. A page asks this word when it has come back to a screen
+  // (`client/platform.relay.js` `probeLink`), and every return to the tab used to conclude the link was dead
+  // and re-dial: the page had been asking with `ping`, which no browser socket is answered for (measured
+  // 2026-11-08: a new browser socket, a join and a leave per visibility flip, on a healthy tunnel). ONE WORD,
+  // ANSWERED BY THE RUNTIME, IS THE WHOLE FIX.
+  if (text === LINK_ALIVE) return true;
   if (from === "client") return decodeShownFrame(text) !== null;
   if (isStateFrame(text)) return true;
   return decodePeerControl(text) !== null;

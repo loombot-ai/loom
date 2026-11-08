@@ -2012,13 +2012,27 @@ function probeProbe() {
 }
 
 /**
- * ASK THE LINK WHETHER IT IS A LINK: ONE ping, `LINK_PING_MS` to answer, and `then(alive)` EXACTLY ONCE
- * (card t20261028-042133-a642).
+ * ============ ASK THE LINK WHETHER IT IS A LINK - WITH THE ONE WORD A BROWSER SOCKET IS ANSWERED FOR ============
+ * (card t20261028-042133-a642, and the word fixed 2026-11-08 by the phone's connect/disconnect loop.)
+ *
+ * ONE QUESTION, `LINK_PING_MS` TO ANSWER, and `then(alive)` EXACTLY ONCE. What changed is the QUESTION, and it
+ * changed because the old one was never going to be answered: THIS PAGE ASKED WITH `ping`, and the edge answers
+ * `ping` on the MACHINE'S socket only (`apps/loom-relay/object.ts` `webSocketMessage`: the `RELAY_PING` arm
+ * before the peer id is read). On a BROWSER socket the same word falls through `textIsControl(text, "client")`
+ * and is dropped in silence - so `probeStep` said `dead` after four seconds, every time, on a healthy tunnel,
+ * and `resumeOnVisible` repaired a link that was never broken. MEASURED 2026-11-08 on a real browser through a
+ * real relay: one visibility flip on an idle page cost a new browser socket, a `join` and a `leave` in loomd's
+ * log, which is the report this fixes ("a new peer id every round, each attaching one session and leaving").
+ *
+ * SO IT ASKS WITH `alive` (`relay/peer.ts`), which sends `LINK_ALIVE` - the word the edge's RUNTIME answers
+ * (`setWebSocketAutoResponse`, 2026-11-06), for a browser as much as for a machine, with no object wake and no
+ * code path. `ping` is left where it belongs: the presence beat, which stamps this page's place on the object
+ * (`spoke`) and is answered by nobody.
  *
  * WHY A COUNT AND NOT A PROMISE ON THE WIRE. `relay/peer.ts` counts the text messages the relay sends
- * (`relaySaid`); a `pong` is one of them and nothing else on this wire is text, so "did it answer" is whether
- * that count moved past the value read BEFORE the ping went out - taken here, once, so a pong from a moment
- * ago cannot be mistaken for this one's answer.
+ * (`relaySaid`); the answer (`LINK_ALIVE_ACK`) is one of them, so "did it answer" is whether that count moved
+ * past the value read BEFORE the question went out - taken here, once, so an answer from a moment ago cannot be
+ * mistaken for this one's.
  *
  * THE THREE WAYS IT ENDS, and each calls `then` once:
  *   - the relay answered: `then(true)`, and the caller keeps what it holds;
@@ -2049,7 +2063,17 @@ export function probeLink(then) {
     probeProbe();
     then(alive === true);
   };
-  if (client === null || typeof client.ping !== "function" || client.ping() !== true) {
+  // THE QUESTION IS `alive`, NOT `ping` (see the note above): one word, and only one of the two is answered on a
+  // socket that is a BROWSER. The fallback is for a client built before `alive` existed - the same question, the
+  // old spelling, and the old (dead) answer - so a page and a bundle out of step still behave as they did.
+  const ask = client === null
+    ? null
+    : typeof client.alive === "function"
+    ? () => client.alive()
+    : typeof client.ping === "function"
+    ? () => client.ping()
+    : null;
+  if (ask === null || ask() !== true) {
     answer(false);
     return;
   }
