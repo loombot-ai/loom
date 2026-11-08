@@ -984,7 +984,7 @@ function leave(to) {
     globalThis.__leave = { to: to };
   } catch { /* probe only */ }
   try {
-    if (client !== null && typeof client.stop === "function") client.stop();
+    if (client !== null) client.stop();
   } catch { /* a link that refuses to close must not keep a person here */ }
   location.replace(to);
   return true;
@@ -1922,7 +1922,11 @@ let relinks = 0;
  */
 function dropRefusedClient() {
   try {
-    if (client !== null && typeof client.stop === "function") client.stop();
+    // NOT `typeof client.stop === "function"` ANY MORE (2026-11-08): `client` is only ever a `LoomClient`, whose
+    // `stop()`, `status()` and `alive()` are unconditional (`relay/peer/client.ts`), so the guard's false arm was
+    // a branch no page could reach - the tombstone shape `tools/probe_gate.ts` reds on. The `null` check stays:
+    // no client, no stop.
+    if (client !== null) client.stop();
   } catch { /* a link that refuses to close must not keep the retry from going out */ }
   client = null;
   // ============ AND THE LEDGER THAT STOPS A LINK BEING ANNOUNCED TWICE IS CLOSED HERE ============
@@ -2065,7 +2069,10 @@ export function probeLink(then) {
   };
   // THE QUESTION IS `alive`, NOT `ping` (see the note above): one word, and only one of the two is answered on a
   // socket that is a BROWSER. There is no fallback, on purpose - the page and the bundle it rides are deployed
-  // together, so a branch for an older client is a branch no request can reach.
+  // together, so a branch for an older client is a branch no request can reach. A fallback here would be a
+  // TOMBSTONE, and tools/probe_gate.ts (`deno task probes`) reds on one instead of leaving it for a person to
+  // re-read: MEASURED 2026-11-08, a `typeof client.ping === "function"` fallback cost an evening chasing a
+  // reconnect loop the fallback itself produced (card t20261108-045557-799a; deleted in 33a16e1).
   const ask = client === null ? null : () => client.alive();
   if (ask === null || ask() !== true) {
     answer(false);
@@ -2114,7 +2121,9 @@ function repairTheLink() {
  * decides nothing.
  */
 function dialingNow() {
-  if (client === null || typeof client.status !== "function") return false;
+  // `client.status` IS NOT PROBED (2026-11-08): it is `LoomClient`'s own method, unconditional like `stop` and
+  // `alive` in `relay/peer/client.ts`, so `typeof client.status !== "function"` was a branch no page could reach.
+  if (client === null) return false;
   const said = client.status();
   const phase = said !== null && typeof said === "object" ? said.phase : "";
   // AND `joined` IS THE THIRD SPELLING OF A DIAL IN FLIGHT (2026-10-29): the socket is open and the machine's
@@ -2227,7 +2236,7 @@ function stayActs() {
     },
     stop: function () {
       try {
-        if (client !== null && typeof client.stop === "function") client.stop();
+        if (client !== null) client.stop();
       } catch { /* a link that refuses to close must not keep a person here */ }
       // AND THE RENEWAL TIMER GOES WITH THE LINK: a stopped page has no connection to keep a credential for, and
       // a timer left running would ask the account for a lease and then insist on dialling the machine this page
@@ -3155,8 +3164,10 @@ export function openConversationSocket(path) {
  * just been built for.
  */
 export function ridingLiveLink(socket) {
-  return socket !== null && socket !== undefined && typeof socket.carriedOn === "function" &&
-    socket.carriedOn() === linkGen;
+  // EVERY SOCKET THIS PREDICATE IS HANDED IS BUILT BY `openConversationSocket` BELOW (2026-11-08): it assigns
+  // `socket.carriedOn` as it builds, so `typeof socket.carriedOn === "function"` was a branch no request could
+  // reach - the same tombstone shape as probeLink's dead fallback.
+  return socket !== null && socket !== undefined && socket.carriedOn() === linkGen;
 }
 
 /**

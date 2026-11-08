@@ -98,6 +98,30 @@ disk tests need must not come from a module that reaches the page.
 `retry_test.ts` was **deleted on 2026-09-14** along with `fetchWithRetry`: both SDKs retry now, and
 `providers/retry.ts` holds only the policy numbers.
 
+## Dead branches: `deno task probes` and `deno task coverage`
+
+**WE KEEP NO COMPATIBILITY FOR OUR OWN PREVIOUS VERSIONS** - the page, its bundle and the daemon ship together,
+so a probe for an older one of ours is a branch nothing can reach (`client/AGENT.md` carries the rule and the
+evening it cost). Two tools make that visible, and neither is `deno task test` (the changed-only selection -
+most of the tree is not in that run):
+
+- **`deno task probes`** (`tools/probe_gate.ts`, seconds) FAILS on a tombstone: a `typeof X.y === "function"` check
+  on our own surface that no deployment can answer false. It greens a BROWSER API (`document`, `visualViewport`,
+  `addEventListener`), an optional capability our own source declares (`removeItem?`, a door with no `press` - the
+  proof is re-read every run), and a probe whose comment names the deployment AND whose operand a test mentions.
+  `--explain` prints every probe in `client/`, `relay/`, `loomd/` with the file and line the verdict came from.
+- **`deno task coverage`** (`tools/coverage.ts`, the whole suite) reports, per file, the lines the suite never
+  executed, the BRANCH ARMS first - an arm lcov's `BRDA` says was taken zero times, or the body of an arm whose
+  header ran - with error/refusal paths counted apart from them, and `probe-arm` on an arm whose header line is a
+  `typeof` probe. That is the tombstone's signature: the guard runs, one arm never does. The full report goes to
+  `.loom/coverage/dead-branches.md`. It runs in its OWN lane on `main` (`.github/workflows/coverage.yml`) and by
+  hand, NOT as the judge: `deno test --coverage` inflates a synchronous loop 5-6x (measured 2026-11-08), and
+  three assertions here are wall-clock bounds the instrumented full run failed while the plain one passed.
+
+**A test for either must red.** `tests/probe_gate_test.ts` puts the deleted `probeLink` fallback back and watches
+the gate refuse it, and `tests/coverage_report_test.ts` pins the classification on synthetic lcov - a gate that is
+only ever green has proved nothing.
+
 ## Conventions worth knowing before adding one
 
 - **A test that cannot fail is worse than no test.** Several here exist because an earlier version

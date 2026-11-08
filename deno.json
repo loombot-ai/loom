@@ -8,7 +8,7 @@
     "dist"
   ],
   "tasks": {
-    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test:all",
+    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task probes && deno task test:all",
     "typecheck": "deno run -A tools/check_tree.ts",
     "paths:prose": "deno run -A tools/prose_paths.ts",
     "census:repl-payloads": "deno run -A tools/repl_payload_census.ts",
@@ -23,6 +23,14 @@
     "library:tree": "deno run -A tools/library_tree.ts",
     "test": "deno run -A tools/test_changed.ts",
     "test:all": "deno task disk && deno run -A tools/run_tests.ts",
+    "probes": {
+      "description": "THE TOMBSTONE GATE (tools/probe_gate.ts): a `typeof X.y === \"function\"` check on OUR OWN surface is a branch no deployment can answer false - the page, its bundle and the daemon ship together - so it fails unless our own source says the capability can be absent (an optional member, a union arm, a proof this gate re-reads) or a comment names the deployment AND a test exercises it. A check on a BROWSER API (document, visualViewport, addEventListener) is the platform differing and is green. In `deno task check`'s chain, before the suite: seconds and no network, which is why it is in the push gate and the coverage report is not. `--explain` prints every probe in client/, relay/, loomd/ with the evidence behind its kind.",
+      "command": "deno run -A tools/probe_gate.ts"
+    },
+    "coverage": {
+      "description": "THE FULL SUITE, WITH COVERAGE, AND THE LINES IT NEVER EXECUTED (tools/coverage.ts): per file, the never-executed lines, the BRANCH ARMS first (lcov `BRDA` arms taken 0 times, plus the body of an arm whose header ran), then error/refusal paths counted apart; an arm whose header line is a `typeof` capability probe is marked `probe-arm`, which is the tombstone's own signature. Writes the whole report to .loom/coverage/dead-branches.md. IT IS NOT THE JUDGING RUN: `deno test --coverage` inflates a synchronous loop 5-6x (measured 2026-11-08) and three assertions in this suite are wall-clock bounds that the instrumented full run failed while the plain one passed - so test:all stays uninstrumented and this runs in its own lane on main (.github/workflows/coverage.yml) and by hand. Not in `deno task test` either: most of the tree is not in that run. It reports; `deno task probes` is what REFUSES.",
+      "command": "deno run -A tools/coverage.ts"
+    },
     "test:live": "deno test -A tests/live/anthropic.ts tests/live/openai.ts tests/live/chatgpt.ts",
     "test:live:chatgpt": "deno test -A tests/live/chatgpt.ts",
     "test:changed": "deno run -A tools/test_changed.ts",

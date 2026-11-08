@@ -54,6 +54,58 @@ warns `Import "x" will always be undefined` for the RELAY build, and `tests/clie
 the names in its own `SEAM` list exist as exports in both files - five of them since 2026-11-01. Run the build
 after touching either platform file.
 
+## WE KEEP NO COMPATIBILITY FOR OUR OWN PREVIOUS VERSIONS (2026-11-08, card t20261108-045557-799a)
+
+**THE PAGE, ITS BUNDLE AND THE DAEMON SHIP TOGETHER.** One source is built twice (`tools/client_build.ts`,
+`tools/page_build.ts`) from the same commit and deployed in the same push, so there is no older client to fall
+back to. A probe for one is a branch nothing can reach, and it does not look like a dead branch - it looks
+exactly like a browser being asked a real question.
+
+MEASURED, AND IT COST AN EVENING: `probeLink` asked the link with `alive`, with a fallback
+`typeof client.ping === "function"` whose comment said "for a client built before `alive` existed - so a page
+and a bundle out of step still behave as they did". Nothing deploys them out of step. The fallback could only
+fire when the link was in a state `alive` does not answer, which is what sent the evening into a reconnect loop;
+deleted 2026-11-08 in 33a16e1.
+
+THE TWO KINDS ARE THE SAME NINE TOKENS IN SOURCE, and only one of them is a tombstone:
+
+    typeof document.addEventListener === "function"     // the browser differing: fine, and it is the point
+    typeof client.ping === "function"                   // our own older client: a branch no request reaches
+
+SO THE RULE, when a capability check is what you are about to write:
+
+- **A CAPABILITY OUR OWN SOURCE DECLARES UNCONDITIONALLY DOES NOT GET PROBED.** `client` is only ever a
+  `LoomClient`, whose `stop()`, `status()` and `alive()` are unconditional - so `if (client !== null)
+  client.stop();`, and let a TypeError be a bug report rather than a guess. `client/platform.relay.js` keeps the
+  five notes where those guards were deleted; do not put them back.
+- **A CAPABILITY THAT REALLY CAN BE ABSENT IS PROBED, AND THE ABSENCE IS SHOWN.** A door without a `press` (the
+  401's, the four 403s), a `CredentialStore` whose `removeItem?` is optional in the interface, a
+  `TunnelWsListener` that is either a function or a `{handleEvent}` object - all live questions, and the gate
+  takes them because our own source says the thing can be missing.
+- **A CHECK ON A BROWSER API IS NEVER A TOMBSTONE.** `document`, `window`, `navigator`, `visualViewport`, a DOM
+  element, `crypto.subtle`: real browsers differ, and telling them apart is the seam's job.
+
+THE GATES, which is why the rule is not just advice:
+
+    deno task probes      FAILS on a tombstone: a `typeof X.y === "function"` probe on our own surface with no
+                          evidence the capability can be absent (tools/probe_gate.ts). It prints every probe
+                          with the file and line its verdict came from; `--explain` prints all of them.
+    deno task coverage    the FULL suite with coverage, and every line it never executed, branch ARMS first,
+                          with an arm under a `typeof` guard marked `probe-arm` (tools/coverage.ts). Full report:
+                          .loom/coverage/dead-branches.md. It runs in its OWN lane on main
+                          (.github/workflows/coverage.yml) and by hand - never as the judge.
+
+`deno task probes` IS IN `deno task check`'s chain, so a tombstone cannot be pushed. `deno task coverage` is NOT
+the judging run, and that is measured rather than cautious: `deno test --coverage` multiplies a synchronous
+loop's cost by 5-6x (2026-11-08: a 64 KiB seal+open at 4.6-10.2 ms plain against 21-29 ms instrumented), and
+three of this suite's assertions are wall-clock bounds that the instrumented full run failed at 53-121 ms
+against a 50 ms bound while the plain run passed. The judge stays uninstrumented.
+
+The audit that wrote these (2026-11-08) found FIVE tombstones in `client/platform.relay.js`, and the one the
+card expected was not among them: three `typeof client.stop`, one `typeof client.status` (the mirrored
+`!== "function"` spelling) and one `typeof socket.carriedOn` - all deleted. Six probes stayed, each with its
+reason printed on every run.
+
 ## A relay status is a MOMENT; only a press may navigate (2026-10-25, card t20261025-022128-934f)
 
 Xiaohu restarted loomd at about 2:25. The account page he was sent to said the machine was OFFLINE; a refresh a
