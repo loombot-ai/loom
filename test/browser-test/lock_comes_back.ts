@@ -534,7 +534,13 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
       const framesFromIdle = frames.length;
       let otherTab = "";
       if (locked) {
-        const made = await chrome.cdp.send("Target.createTarget", { url: "about:blank" });
+        // THE SECOND TAB IS A REAL ONE ON THE SAME CONVERSATION, not `about:blank` (2026-11-08). The owner's
+        // report is "it happens WITH SEVERAL TABS OPEN" (card t20261031-225429-0414), and a blank tab measures
+        // only that the first tab went hidden: a second PAIR OF SOCKETS is what a relay gives a device two of
+        // (`relay/protocol.ts` MAX_CLIENT_SOCKETS_PER_DEVICE) and what the third one is closed for.
+        const made = await chrome.cdp.send("Target.createTarget", {
+          url: relay + "/s/" + encodeURIComponent(session),
+        });
         otherTab = String((made.result as { targetId?: string })?.targetId ?? "");
         await chrome.cdp.send("Target.activateTarget", { targetId: otherTab });
         await sleep(600);
