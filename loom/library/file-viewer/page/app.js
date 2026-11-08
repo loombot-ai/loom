@@ -1101,8 +1101,10 @@ function whenOf(ms) {
   return d.toLocaleDateString(undefined, opts);
 }
 
-/** ONE ROW. A folder is a row that opens its own listing (the trailing "/" says which); a file SHOWS; ".."
-    is the way out. The name is what the person reads; the size and the date are the dim half of the row.
+/** ONE ROW. A folder is a row that opens its own listing (the trailing "/" says which); a file SHOWS. There
+    is no ".." row: THE CRUMB IS THE WAY UP (card t20261108-084109 — Xiaohu, 有crumb就没必要了吧), and a second
+    control for a move the chain above already offers is the duplication he pointed at. The name is what the
+    person reads; the size and the date are the dim half of the row.
     The class is `row` and not bare `li` on purpose: a rendered markdown file has list items of its own,
     and the click that walks up from one must find no listing row behind it. */
 function listRow(n) {
@@ -1111,7 +1113,6 @@ function listRow(n) {
   li.setAttribute("data-path", n.path);
   li.setAttribute("data-name", n.name);
   if (n.dir) li.setAttribute("data-dir", "1");
-  if (n.up) li.setAttribute("data-up", "1");
   const name = document.createElement("span");
   name.textContent = n.dir ? n.name + "/" : n.name;
   li.appendChild(name);
@@ -1146,18 +1147,20 @@ const BRANCH = {
   download: drawDownload,
 };
 
-/** THE LISTING VIEW: the folder where the file's path would be, the rows, and the server's own sentences —
-    a refused walk's (`note`), a capped one's (`moreNote`) — where the rest of the entries would be.
-    Rebuilt whole, like the file view is: what is on screen is what the frame carried, nothing older. */
+/**
+ * THE LISTING VIEW: the rows, and the server's own sentences — a refused walk's (`note`), a capped one's
+ * (`moreNote`) — where the rest of the entries would be. Rebuilt whole, like the file view is: what is on
+ * screen is what the frame carried, nothing older.
+ *
+ * **THE LISTING SAYS ITS PATH ONCE, AND IT IS THE CRUMB** (card t20261108-084109). There used to be a head
+ * line under the divider printing `d.display` — "loom/cli" beneath a crumb already reading "loom / loom /
+ * cli" — and Xiaohu photographed exactly that (页面元素重复). The TITLE above says which folder this is and the
+ * crumb says where it sits, so the line restated both; what is left is what a person can act on.
+ */
 function drawListing(d) {
   const box = el("list");
   box.textContent = "";
   box.classList.add("on");
-  const head = document.createElement("p");
-  head.setAttribute("id", "listdir");
-  head.textContent = d.display;
-  head.setAttribute("title", d.path);
-  box.appendChild(head);
   const ul = document.createElement("ul");
   ul.setAttribute("id", "listrows");
   for (const n of d.entries || []) ul.appendChild(listRow(n));
@@ -1219,13 +1222,26 @@ async function draw(d, kept = false) {
   // AND THE BROWSER'S HISTORY IS TOLD THE SAME THING (card t20261105-225359-8b14, `goBack` above): a view
   // this document MOVED to is a history entry, the first view of the document REPLACES the one it arrived
   // on, and the view a Back is still landing on is not a move — the browser has already been there.
-  if (!kept && here && here !== viewMarked) {
-    if (here === returningTo) {
+  if (here && here !== viewMarked) {
+    if (kept || was === here) {
+      // NOT A MOVE, BUT STILL THE LANDING (card t20261108-081151-a766): memory repainting what a reload
+      // brought back, or the same view arriving again. The entry this document ARRIVED on must still be
+      // named with what is on screen — otherwise the first real move counts as the document's FIRST view
+      // and REPLACES it, the browser is left with no entry of its own behind that move, and the Back after
+      // it moves nothing at all while this page says it is going.
+      if (!landingMarked) {
+        recordView(here, true);
+        landingMarked = true;
+        viewMarked = here;
+      }
+    } else if (here === returningTo) {
       returningTo = "";
+      landingMarked = true;
       viewMarked = here;
-    } else if (was !== here) {
+    } else {
       if (was) past.push(was);
-      recordView(here, viewMarked === "");
+      recordView(here, !landingMarked);
+      landingMarked = true;
       viewMarked = here;
     }
   }
@@ -1569,13 +1585,32 @@ let returningTo = "";
 let viewMarked = "";
 /** Whether `history` takes entries here. A page that cannot push still walks with `past`. */
 let historyWorks = true;
+/**
+ * WHETHER THE ENTRY THIS DOCUMENT ARRIVED ON HAS BEEN NAMED (card t20261108-081151-a766). It is NOT the same
+ * question as `viewMarked === ""`: a document that boots with a KEPT READ paints it before any fetch
+ * (`paintLastRead` -> `draw(kept)`), so the view is already on screen — and recorded by nothing — when the
+ * app's own frame lands with the same path. Measured in a fresh frame document over a file: the crumb press
+ * then counted as the FIRST view, REPLACED the entry the document arrived on, and the Back after it had
+ * nowhere to go — "going back…" for ever, in a frame, where a press that moves nothing says nothing.
+ */
+let landingMarked = false;
+/**
+ * THE ENTRIES OF THIS DOCUMENT'S OWN BEHIND THE ONE IT IS ON — what a Back can actually walk. It is not
+ * `past.length`: `past` is this page's model of the walk, and a browser with nothing there answers
+ * `history.back()` with silence. That silence under a sentence saying "going back…" IS the defect.
+ */
+let walkable = 0;
 
 /** Record a view: the first one REPLACES the entry the document arrived on, every later one is pushed. */
 function recordView(at, first) {
   if (!historyWorks) return;
   try {
-    if (first) history.replaceState({ loomView: at }, "");
-    else history.pushState({ loomView: at }, "");
+    if (first) {
+      history.replaceState({ loomView: at }, "");
+      return;
+    }
+    history.pushState({ loomView: at }, "");
+    walkable++;
   } catch {
     // A browser (or a sandbox) that refuses the push keeps the walk in `past`, which is why `past` is
     // still here: what is lost is the browser's Back, and that is the address bar's business, not a press.
@@ -1591,7 +1626,11 @@ function recordView(at, first) {
 function goBack() {
   if (past.length === 0) return;
   say("going back…");
-  if (historyWorks) {
+  // ONLY WHERE THE BROWSER HAS AN ENTRY OF THIS DOCUMENT'S BEHIND THIS VIEW. It is not enough that `past`
+  // says there is one: `history.back()` with nothing there answers with SILENCE — no popstate, no draw, and
+  // the sentence this line just said stands on the screen for ever (card t20261108-081151-a766, the owner's
+  // press, measured in a frame where that silence is a no-op rather than a page change).
+  if (historyWorks && walkable > 0) {
     try {
       history.back();
       return;
@@ -1599,6 +1638,8 @@ function goBack() {
       historyWorks = false;
     }
   }
+  // THE STACK IS WHAT THIS PAGE KNOWS, so a Back the browser cannot walk is asked of the server instead —
+  // one move, the same `open_path` a popstate sends, and the screen changes.
   const was = past.pop();
   returningTo = was;
   send("open_path", { path: was, back: true });
@@ -1612,14 +1653,27 @@ function goBack() {
  */
 function walked(ev) {
   const at = ev && ev.state && typeof ev.state.loomView === "string" ? ev.state.loomView : "";
-  if (!at) return;
-  const here = cur ? String(cur.path || "") : "";
-  if (at === here) {
+  // A BACK THAT MOVES NOTHING MUST NOT LEAVE "going back…" BEHIND IT (card t20261108-081151-a766): the page
+  // said it was going, so it says nothing rather than a sentence about a move that is not happening. The
+  // owner read that sentence for a minute as "it is working".
+  if (!at) {
+    say("");
     paintMenu();
     return;
   }
-  if (past.length > 0 && past[past.length - 1] === at) past.pop();
-  else if (here) past.push(here);
+  const here = cur ? String(cur.path || "") : "";
+  if (at === here) {
+    say("");
+    paintMenu();
+    return;
+  }
+  if (past.length > 0 && past[past.length - 1] === at) {
+    past.pop();
+    walkable = Math.max(0, walkable - 1);
+  } else if (here) {
+    past.push(here);
+    walkable++;
+  }
   returningTo = at;
   send("open_path", { path: at, back: true });
   say("going back…");

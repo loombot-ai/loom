@@ -80,13 +80,17 @@ and the screen machinery went with this card, and the redesign DELETED more than
     show a FOLDER            the LISTING view: every entry with name, kind, size and date, FOLDERS FIRST
                              and sorted, capped at `LIST_ENTRIES` (200) with a sentence that states the
                              cap and the count left out — a huge directory degrades, it does not refuse
-    click a row              a file shows it; a folder opens its own listing; `..` goes up one — all ONE
-                             event (`open_path`), routed by the server's lookup
-    the `..` row            drawn by the server whenever the listing has a parent inside the workspace,
-                             and NEVER at the root: the root is the wall
+    click a row              a file shows it; a folder opens its own listing — all ONE event
+                             (`open_path`), routed by the server's lookup
+    the crumb is the way up  NO `..` ROW (card t20261108-084109): the chain above a listing is the one
+                             control for going up, and every segment but the one you are in is a click
+    a listing says its path ONCE  the TITLE names the folder, the crumb says where it sits, and there is
+                             nothing under the divider restating either (`#listdir` is GONE — Xiaohu
+                             photographed "loom/cli" beneath a crumb reading "loom / loom / cli")
     Refresh / Edit / Close   act on what is on show; a folder re-lists on Refresh and offers no Edit
-    Back / Download          Back pops the path stack (disabled when it is empty); Download is offered only
-                             by a frame that is `downloadable` — see the next section but one
+    Back / Download          Back is the BROWSER'S OWN HISTORY (see "Back is the browser's history" below),
+                             disabled when nothing is behind this view; Download is offered only by a frame
+                             that is `downloadable` — see the next section but one
 
 **A FILE OPENED FROM THE PAGE REPLACES THE ONE THE AGENT SHOWED**, and it is not a turn: nobody is told, and
 the save notice for a file opened this way is the ordinary one — it went through the same `showAbs`, so it
@@ -103,15 +107,24 @@ all: the root is the security boundary at draw time and again at lookup time.
 
 Three changes that simplify each other, and the ways they are ONE thing rather than three:
 
-**BACK IS A PATH STACK, AND PATHS ARE ALL IT HOLDS.** A frame always comes from the server, so the page
-remembers only WHERE IT WAS: every move (an agent `show`, a row, a crumb segment, a link, a Back itself)
-pushes the path it came from, and Back pops one and sends `open_path` — the same event a row sends and the
-same lookup on the server, so a path this viewer no longer remembers is refused exactly like any other stale
-click. The item is DISABLED when the stack is empty (inside a closed menu the absence of a row cannot be the
+**BACK IS THE BROWSER'S HISTORY, AND THE STACK IS THE PAGE'S MODEL OF IT** (cards t20261105-225359-8b14 and
+t20261108-081151-a766). Every move (an agent `show`, a row, a crumb segment, a link) stamps a history entry
+with `{loomView: <realpath>}` and pushes the view it came from onto `past`; a Back presses `history.back()`
+and lets `popstate` send the same `open_path` a row sends, so the menu's Back and the browser's cannot be two
+opinions. The item is DISABLED when `past` is empty (inside a closed menu the absence of a row cannot be the
 sentence — theme.ts, `.loom-menu-panel`), the SAME path drawn again is not a move (a save, a refresh, an
-agent showing one file twice), and THE LANDING DOES NOT PUSH: a stack that pushed its own return would be a
-history with a forward button nobody asked for. THE STACK LIVES WITH THE DOCUMENT — a reload is a new visit,
-so a fresh page has an empty one and Back is greyed until the person moves.
+agent showing one file twice), and THE LANDING REPLACES — it never pushes its own return.
+
+**AND THE TWO MUST AGREE, OR A BACK IS SILENT.** Measured 2026-11-08, in the panel's frame: a document that
+boots with a KEPT READ paints the file BEFORE any fetch, so `cur` is already that file when the app's own
+frame lands with the same path; the landing was recorded by nothing, the entry the document ARRIVED on stayed
+unnamed, and the crumb press after it counted as the document's FIRST view — a REPLACE. `past` then held a
+view the browser did not, `history.back()` answered with silence (no popstate, no draw), and `#status` read
+"going back…" for ever while nothing moved. Two rules came out of it: the arrival entry is STAMPED with
+whatever is on screen even when the draw is memory (`landingMarked` in `page/app.js`), and a Back only
+presses the browser when the browser HAS an entry of this document's behind it (`walkable`) — otherwise it
+asks the server, which is the walk `past` is. **A press that cannot move must not claim it is going**: every
+`popstate` that resolves to no move CLEARS `#status` instead of leaving the sentence standing.
 
 **EVERYTHING OPENS: `show` ALWAYS ANSWERS A FRAME, AND THE ANSWER IS RENDERED OR DOWNLOADABLE.** The app
 stops deciding which files are openable. A file it cannot put on the page — binary data, anything past the

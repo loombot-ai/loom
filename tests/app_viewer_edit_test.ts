@@ -1315,14 +1315,18 @@ Deno.test("viewer server: the crumb arrives with show — the folder the file si
     assertEquals([listed.kind, listed.path, listed.display], ["listing", r.ws + "/src", "src"]);
     assertEquals(
       listed.entries.map((n: Frame) => [n.name, n.dir]),
-      [["..", true], ["deep", true], ["a.ts", false]],
-      "the way out first, then the folder's entries, folders first",
+      [["deep", true], ["a.ts", false]],
+      "the folder's own entries only, folders first — NO `..` row (card t20261108-084109)",
     );
-    // …AND THE LISTING'S OWN ".." ROW OPENS THE WORKSPACE, which is the only way up from here — through
-    // the row the server drew, and never a path the page worked out.
-    const up = listed.entries.find((n: Frame) => n.up)!;
-    assertEquals(up.path, r.ws, "the parent the server chose");
-    page.send("open_path", { id: "e2", path: up.path });
+    // **THE WAY UP IS THE CRUMB**, and the map behind a click knows it: the chain ends at the folder being
+    // listed and every segment above it is a folder the next click may name. That is the move the ".." row
+    // used to carry, in the control the person already has.
+    assertEquals(
+      listed.crumbs.map((c: Frame) => c.path),
+      [r.ws, r.ws + "/src"],
+      "the listing's chain: the workspace, then the folder it lists",
+    );
+    page.send("open_path", { id: "e2", path: listed.crumbs[0].path });
     const rootListed = await page.next(
       "show",
       (g: Frame) => g.kind === "listing" && g.path === r.ws,
@@ -1330,11 +1334,11 @@ Deno.test("viewer server: the crumb arrives with show — the folder the file si
     assertEquals(
       rootListed.entries.map((n: Frame) => n.name),
       ["other", "src", "top.md"],
-      "folders first, and NO `..` — the root is the wall",
+      "folders first, and no `..` row at ANY level — the crumb is the way up",
     );
     assert(
-      !rootListed.entries.some((n: Frame) => n.up),
-      "the root listing has no way out, because there is no further up to go",
+      rootListed.entries.every((n: Frame) => n.name !== ".." && n.up === undefined),
+      "a listing draws itself, and nothing that restates the crumb",
     );
     // **A CLICK ON A FILE IS `show` DRIVEN BY THE PAGE** (`open_path`): the same frame an agent's show
     // makes, carrying `by: "page"` — and the crumb comes with it, for the folder the new file sits in.
@@ -1382,15 +1386,25 @@ Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, size
     // FOLDERS FIRST, SORTED; dotfiles and node_modules are not entries at all — the walk's own policy.
     assertEquals(
       d.entries.map((n: Frame) => [n.name, n.dir]),
-      [["..", true], ["sub", true], ["b.md", false], ["zz.txt", false]],
+      [["sub", true], ["b.md", false], ["zz.txt", false]],
       JSON.stringify(d.entries),
     );
-    // AN ENTRY CARRIES ITS FACTS, and no ".." above the workspace-relative root of THIS listing's parent…
+    // AN ENTRY CARRIES ITS FACTS…
     const file = d.entries.find((n: Frame) => n.name === "b.md")!;
     assertEquals(file.bytes, 4, "the file's own size");
     assert(typeof file.mtime === "number" && file.mtime > 0, "and its mtime");
-    // …because the listing DOES carry the way out: the parent is inside the workspace.
-    assertEquals(d.entries.filter((n: Frame) => n.up).map((n: Frame) => n.path), [r.ws]);
+    // …AND NO ".." ROW AT ANY DEPTH (card t20261108-084109): the way up is the crumb's chain, which this
+    // frame carries and the page draws; a listing that also carried a row for it was the second control.
+    assertEquals(
+      d.entries.filter((n: Frame) => n.name === ".." || n.up !== undefined).length,
+      0,
+      "no row restates the crumb",
+    );
+    assertEquals(
+      d.crumbs.map((c: Frame) => c.path),
+      [r.ws, r.ws + "/docs"],
+      "and the chain that IS the way up: the workspace, then this folder",
+    );
     assertEquals(d.editable, false, "a folder is not editable");
     assertEquals(
       d.noEdit,
@@ -3441,47 +3455,191 @@ Deno.test("viewer page: three files, Back twice — the browser's Back and the m
   assertEquals(p.el("back").disabled, true);
 });
 
+/**
+ * THE OWNER'S PRESS (card t20261108-081151-a766), FROM THE STATE HE REACHED — a document that boots with a
+ * KEPT READ (the panel closed and opened the app again, over a file), the crumb to the folder that file sits
+ * in, and then the menu's Back, whose previous view IS A FILE. That is the case he reported: Back 在上一页是
+ * 文件时无效.
+ *
+ * WHAT WAS BROKEN, and what these assertions are the shape of: memory paints the file before any fetch, so
+ * `cur` is already the file when the app's own frame lands with the same path — `was === here` recorded
+ * nothing, the entry the document ARRIVED on stayed unnamed, and the crumb press was then counted as the
+ * document's FIRST view, a REPLACE. `past` held the file and the browser did not, so `history.back()`
+ * answered with SILENCE: no popstate, no draw, and "going back…" standing on the screen for ever (the owner
+ * read that sentence for a minute as "it is working").
+ *
+ * MUTANTS RUN AT ./ AND RED (each reverted after):
+ *  1. the landing's stamp removed — `if (!landingMarked)` deleted from the `kept || was === here` branch of
+ *     `draw`: the arrival entry stays unnamed, the crumb press replaces it, `history.entries()` is
+ *     ["/w/src"] and the Back lands nowhere;
+ *  2. `recordView`'s push turned into a replace: one entry, and the same red.
+ */
+Deno.test("viewer page: a fresh document over a FILE, the crumb, then Back — the owner's press lands on the file", async () => {
+  const fileAt = (name: string) => ({
+    ...TS,
+    kind: "markdown",
+    path: "/w/src/" + name,
+    display: name,
+    text: "# " + name + "\n",
+    hash: "h-" + name,
+    html: "<h1>" + name + "</h1>",
+    crumbs: [{ name: "src", path: "/w/src" }],
+  });
+  // THE FIRST DOCUMENT reads the file, and keeps it: this is what a panel opened over a file leaves behind.
+  const first = await runPage();
+  await first.up(fileAt("a.md"));
+  assertEquals(first.el("title").textContent, "a.md");
+  // THE SECOND DOCUMENT, over the SAME store, is the panel reopened: memory's file is on the screen before
+  // any answer — and the app's own frame then arrives with the path memory already shows.
+  const p = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", first.store);
+  assertEquals(p.el("title").textContent, "a.md", "a kept read painted the file before any fetch");
+  await p.up(fileAt("a.md"));
+  assertEquals(
+    p.history.entries(),
+    ["/w/src/a.md"],
+    "the entry this document ARRIVED on names the file on show — the landing is STAMPED, not skipped",
+  );
+  // THE CRUMB to the folder the file sits in: a MOVE, so it PUSHES. (The bug: it replaced the landing.)
+  await p.answers({
+    action: "show",
+    data: listingOf("/w/src", "src", [], {
+      crumbs: [{ name: "w", path: "/w" }, { name: "src", path: "/w/src" }],
+    }),
+  });
+  await p.click("crumb");
+  assertEquals(p.lastSent("open_path")!.path, "/w/src");
+  assertEquals(
+    p.history.entries(),
+    ["/w/src/a.md", "/w/src"],
+    "the crumb pushes — the file is still an entry behind this one",
+  );
+  assertEquals(p.el("title").textContent, "src");
+  // AND THE BACK — the owner's press, previous view a FILE.
+  await p.answers({ action: "show", data: fileAt("a.md") });
+  await p.click("back");
+  assertEquals(p.el("title").textContent, "a.md", "the file is back on the screen");
+  assertEquals(p.lastSent("open_path")!.back, true, "as a BACK, one move, not a re-read");
+  assertEquals(p.history.at(), 0, "one entry back, not a second opinion");
+  assertEquals(p.el("status").textContent, "", "and the page is not still claiming it is going");
+});
+
+/**
+ * A BACK THAT MOVES NOTHING MUST NOT CLAIM IT IS GOING (card t20261108-081151-a766). The row says
+ * "going back…" and then presses the browser's Back; when the entry that lands names no view, or names the
+ * view already on the screen, NOTHING MOVES — and the sentence must go with it rather than stand under a page
+ * that is doing nothing. The popstate is fired here the way the browser fires it, because that is the event
+ * the page has to answer.
+ *
+ * MUTANT RUN AT ./ AND RED: `say("")` dropped from either early return in `walked` leaves the sentence
+ * standing, and the assertion after each one fails.
+ */
+Deno.test("viewer page: a popstate that lands nowhere clears the 'going back…' it cannot honour", async () => {
+  const fileAt = (name: string) => ({
+    ...TS,
+    kind: "markdown",
+    path: "/w/src/" + name,
+    display: name,
+    text: "# " + name + "\n",
+    hash: "h-" + name,
+    html: "<h1>" + name + "</h1>",
+    crumbs: [{ name: "src", path: "/w/src" }],
+  });
+  const p = await runPage();
+  await p.up(fileAt("a.md"));
+  await p.changed(fileAt("b.md"));
+  assertEquals(p.el("back").disabled, false, "there is a view behind this one");
+  // **A BROWSER THAT REFUSES THE PUSH** — the sandbox `recordView` already has a branch for. The page keeps
+  // its walk in `past` and asks the SERVER when the browser cannot take it, which is the state a press can
+  // be in when the answer does not come back: the sentence is on the screen and nothing has landed.
+  p.history.pushState = () => {
+    throw new Error("the sandbox refused the push");
+  };
+  await p.changed(fileAt("a.md")); // a move: past gains b.md, and the browser takes nothing
+  p.hold();
+  await p.answers({ action: "show", data: fileAt("b.md") });
+  await p.click("back");
+  assertEquals(p.el("status").textContent, "going back…", "the press says it is going");
+  assertEquals(p.el("title").textContent, "a.md", "and nothing has moved yet");
+  // THE BROWSER WALKED SOMEWHERE THIS PAGE HAS NO VIEW FOR: nothing moves, so the sentence goes.
+  p.listeners.popstate({ state: null } as unknown as Frame);
+  await p.settle();
+  assertEquals(p.el("title").textContent, "a.md", "the screen did not change");
+  assertEquals(p.el("status").textContent, "", "a move that is not happening is not announced");
+  // AND THE OTHER SHAPE OF THE SAME THING: an entry naming the view already on the screen. The sentence is
+  // said again first — over a fresh move behind it, since the last press emptied the stack — so what is
+  // asserted is that THIS popstate clears it.
+  await p.changed(fileAt("b.md"));
+  await p.click("back");
+  assertEquals(p.el("status").textContent, "going back…");
+  p.listeners.popstate({ state: { loomView: "/w/src/a.md" } } as unknown as Frame);
+  await p.settle();
+  assertEquals(p.el("title").textContent, "a.md", "still the same view");
+  assertEquals(p.el("status").textContent, "", "and still no claim that it is going");
+});
+
 // ── the two view kinds, on the page ──────────────────────────────────────────────────────────────────
 
 const LISTING_ENTRIES = [
-  { name: "..", path: "/w", dir: true, bytes: 0, mtime: 0, up: true },
   { name: "sub", path: "/w/src/sub", dir: true, bytes: 0, mtime: 1730000000000 },
   { name: "a.ts", path: "/w/src/a.ts", dir: false, bytes: 11, mtime: 1730000000000 },
 ];
 
 Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds, sizes, dates, and the way out", async () => {
   const p = await runPage();
-  await p.up(listingOf("/w/src", "src", LISTING_ENTRIES));
-  // THE FOLDER IS THE VIEW: #list is what is up, the file view is out of the way, and the heading is the
+  await p.up(
+    listingOf("/w/src", "src", LISTING_ENTRIES, {
+      crumbs: [{ name: "loom", path: "/w" }, { name: "src", path: "/w/src" }],
+    }),
+  );
+  // THE FOLDER IS THE VIEW: #list is what is up, the file view is out of the way, and the title is the
   // folder the frame names — the page works out no path of its own.
   assertEquals(p.el("list").classes.has("on"), true, "the listing view is up");
   assertEquals(p.el("view").style.display, "none", "the file view is not beside it");
-  const head = p.el("list").children[0];
-  assertEquals([head.textContent, head.getAttribute("title")], ["src", "/w/src"]);
-  const ul = p.el("list").children[1];
+  // **THE PATH IS SAID ONCE, AND IT IS THE CRUMB** (card t20261108-084109): the title says which folder this
+  // is and the crumb says where it sits, so the listing under the divider is the ROWS and nothing else — the
+  // head line that printed `d.display` ("loom/cli" under a crumb reading "loom / loom / cli") is gone.
+  assertEquals(
+    p.el("list").children.length,
+    1,
+    "the listing is its rows — no second copy of the path",
+  );
+  assertEquals(
+    p.el("list").children[0].getAttribute("id"),
+    "listrows",
+    "and the one child is the row list, not a head line",
+  );
+  const ul = p.el("list").children[0];
   assertEquals(
     ul.children.map((li) => [li.children[0].textContent, li.getAttribute("data-path")]),
     [
-      ["../", "/w"],
       ["sub/", "/w/src/sub"],
       ["a.ts", "/w/src/a.ts"],
     ],
     "the names, in frame order: the server sorted them, folders first",
   );
   // THE DIM HALF OF THE FILE'S ROW: its size, as kib says it. A folder's row has no size to show.
-  const at = ul.children[2].children[1];
+  const at = ul.children[1].children[1];
   assertEquals(at.className, "at");
   assertStringIncludes(at.textContent, "11 B");
   assertEquals(
-    ul.children[1].children[1].textContent.includes("B"),
+    ul.children[0].children[1].textContent.includes("B"),
     false,
     "a folder carries no size — its date only",
   );
   // THE KIND IS ON THE ROW: a folder carries data-dir and its trailing slash; a file carries its size and
-  // date, and no slash.
-  assertEquals(ul.children[0].getAttribute("data-up"), "1", "the way out, drawn by the server");
-  assertEquals(ul.children[1].getAttribute("data-dir"), "1");
-  assertEquals(ul.children[2].getAttribute("data-dir"), null);
+  // date, and no slash. AND NO ROW IS A "..": the crumb is the way up (card t20261108-084109).
+  assertEquals(ul.children[0].getAttribute("data-dir"), "1");
+  assertEquals(ul.children[1].getAttribute("data-dir"), null);
+  assertEquals(
+    ul.children.filter((li) => li.getAttribute("data-up") !== null).length,
+    0,
+    "no '..' row: a second control for the crumb's move is the duplication Xiaohu photographed",
+  );
+  assertEquals(
+    ul.children.filter((li) => (li.getAttribute("data-name") || "") === "..").length,
+    0,
+    "and no row is NAMED '..' either",
+  );
   // A FOLDER IS NOT A FILE: Edit is refused where the reason is visible, and Refresh re-lists.
   assertEquals(p.el("edit").disabled, true, "a folder has nothing to edit");
   assertEquals(p.el("noedit").textContent, "", "a listing explains nothing (Xiaohu, 2026-10-27)");
@@ -3490,14 +3648,25 @@ Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds
     false,
     "a listing is a read, and a read can be read again",
   );
-  // THE WAY OUT IS A ROW LIKE ANY OTHER: its click asks for the folder the server drew.
-  await p.answers({ action: "show", data: listingOf("/w", "w", []) });
-  await p.clickOn(rowOf(p, "/w"));
+  // **THE WAY UP IS THE CRUMB** (card t20261108-084109): a listing draws the chain too, the segment that
+  // names the folder being listed is INERT, and the one above it is the click the ".." row used to be — one
+  // control for one move, which is what Xiaohu asked for.
+  const segs = p.el("crumb").children.filter((c) => c.getAttribute("data-path") !== null);
   assertEquals(
-    p.lastSent("open_path")!.path,
-    "/w",
-    "the way-out row asks for the parent the server chose",
+    segs.map((s) => [s.textContent, s.getAttribute("data-path")]),
+    [["loom", "/w"]],
+    "the folder above, as a click",
   );
+  assertEquals(
+    p.el("crumb").children.filter((c) => c.getAttribute("aria-current") === "page").map((c) =>
+      c.textContent
+    ),
+    ["src"],
+    "and where you already are is not a control",
+  );
+  await p.answers({ action: "show", data: listingOf("/w", "w", []) });
+  await p.click("crumb");
+  assertEquals(p.lastSent("open_path")!.path, "/w", "and pressing it asks for that folder");
 });
 
 Deno.test("viewer page: click-through — a file row SHOWS, the crumb goes up, a folder row opens its listing", async () => {
@@ -4353,11 +4522,11 @@ Deno.test("viewer page: a kept LISTING repaints as a listing on reload — the f
   const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
   assertEquals(again.el("list").classes.has("on"), true, "the folder view is what is up");
   assertEquals(again.el("main").scrollTop, 120, "at the place the reader was");
-  const ul = again.el("list").children[1];
+  const ul = again.el("list").children[0];
   assertEquals(
     ul.children.map((li) => li.getAttribute("data-path")),
-    ["/w", "/w/src/sub", "/w/src/a.ts"],
-    "the rows the app drew, not a re-read and not a file view",
+    ["/w/src/sub", "/w/src/a.ts"],
+    "the rows the app drew, not a re-read and not a file view — and no '..' among them",
   );
   assertEquals(again.el("edit").disabled, true, "and a folder is still not a file");
 });

@@ -6,9 +6,9 @@
 //
 // What this file claims, in order:
 //
-//   1-4  show(folder) lists; rows keep name + size·mtime (dirs marked /); the head names the folder
+//   1-4  show(folder) lists; rows keep name + size·mtime (dirs marked /); the TITLE names the folder and
 //        ROOT-relative ("loom" for the root); a file view's crumb is the chain of FOLDER names, never the
-//        file; the ".." row and a crumb segment both go up. AND A LISTING HAS A CRUMB TOO, with its own
+//        file; the CRUMB is the way up (no ".." row, card t20261108-084109). A LISTING HAS A CRUMB TOO, with its own
 //        folder inert (card t20261028-002834-882a — the two views, one rule).
 //   4b-f BACK, in a real browser: the stack pops to the previous VIEW (a file from a listing, a listing
 //        from a file), the landing does not push its own return, and an empty stack is a disabled row.
@@ -99,7 +99,6 @@ const clientListing = {
   path: ROOT + "/client",
   display: "client",
   entries: [
-    { ...entry("..", ROOT, true), up: true },
     entry("panel.js", ROOT + "/client/panel.js", false, 41000),
   ],
   crumbs: crumbs("client"),
@@ -430,7 +429,11 @@ const stateOf = (D: string) =>
       const f = Array.from(rows).find((x) => !x.hasAttribute("data-dir"));
       return f && f.querySelector(".at") ? f.querySelector(".at").textContent : "";
     })(),
-    head: ($("listdir") || {}).textContent || null,
+    // THE LISTING HAS NO HEAD LINE ANY MORE (card t20261108-084109): the TITLE names the folder and the
+    // crumb says where it sits, so "which folder" is read from the title — and noHead is the claim that the
+    // second copy of the path is gone.
+    head: document.getElementById("title") ? document.getElementById("title").textContent : null,
+    noHead: !document.getElementById("listdir"),
     listOn: $("list").classList.contains("on"),
     facts: ($("facts") || {}).textContent || "",
     noedit: ($("noedit") || {}).textContent || "",
@@ -547,7 +550,7 @@ try {
   await press(desk, cClient.x, cClient.y);
   await until(
     desk,
-    "document.getElementById('listdir') && document.getElementById('listdir').textContent === 'client'",
+    "document.getElementById('title').textContent === 'client'",
     { timeoutMs: 5000 },
   );
   const s2 = await evaluate<Record<string, unknown>>(desk, stateOf("document"));
@@ -555,14 +558,17 @@ try {
     head: s2.head,
     rows: s2.rows,
     names: s2.names,
-  }, { head: "client", rows: 2, names: ["..", "panel.js"] });
-  const cUp = await evaluate<{ x: number; y: number }>(desk, centreOf("#listrows li.row[data-up]"));
+    noHead: s2.noHead,
+  }, { head: "client", rows: 1, names: ["panel.js"], noHead: true });
+  // THE WAY UP IS THE CRUMB (card t20261108-084109): there is no ".." row, so the press that goes up is the
+  // chain's first segment — the workspace.
+  const cUp = await evaluate<{ x: number; y: number }>(desk, centreOf("#crumb button"));
   await press(desk, cUp.x, cUp.y);
   await until(desk, "document.querySelectorAll('#listrows li.row').length >= 8", {
     timeoutMs: 5000,
   });
   check(
-    "2b. the .. row goes back up",
+    "2b. the crumb's top segment goes back up",
     (await evaluate<Record<string, unknown>>(desk, stateOf("document"))).head,
     "loom",
   );
@@ -652,7 +658,7 @@ try {
   await pressMenuRow(desk, "back");
   await until(
     desk,
-    "document.getElementById('listdir') && document.getElementById('listdir').textContent === 'client'",
+    "document.getElementById('title').textContent === 'client'",
     { timeoutMs: 5000 },
   );
   const b3 = await evaluate<Record<string, unknown>>(desk, stateOf("document"));
@@ -701,7 +707,7 @@ try {
   await touch(phone, t1.x, t1.y);
   await until(
     phone,
-    "document.getElementById('listdir') && document.getElementById('listdir').textContent === 'client'",
+    "document.getElementById('title').textContent === 'client'",
     { timeoutMs: 5000 },
   );
   const ph2 = await evaluate<Record<string, unknown>>(phone, stateOf("document"));
@@ -711,7 +717,7 @@ try {
   });
   const tUp = await evaluate<{ x: number; y: number }>(
     phone,
-    centreOf("#listrows li.row[data-up]"),
+    centreOf("#crumb button"),
   );
   await touch(phone, tUp.x, tUp.y);
   await until(phone, "document.querySelectorAll('#listrows li.row').length >= 8", {
@@ -804,7 +810,7 @@ try {
   await touch(stack, t3.x, t3.y);
   await until(
     stack,
-    "document.getElementById('listdir') && document.getElementById('listdir').textContent === 'client'",
+    "document.getElementById('title').textContent === 'client'",
     { timeoutMs: 5000 },
   );
   check(
