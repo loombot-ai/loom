@@ -1,6 +1,6 @@
 // nested_list_rig.ts - ONE fixture, ONE page, ONE measurement: does a list nest?
 //
-// Adapted 2026-10-22 from ~/.loom/library/loomd-page-in-real-chrome/viewer_header_rig.ts for board
+// Adapted 2026-10-22 from ~/.loom/library/loombot-page-in-real-chrome/viewer_header_rig.ts for board
 // t20261022-194318-a30f: same stand-in, same REAL viewer_mcp.ts over MCP, but a single cell and a measure
 // script about LISTS (depth, offsetLeft, list-style, which number each item is drawn with). Run it with
 // --root <tree under test> so the same page measures the before and the after:
@@ -8,15 +8,15 @@
 //   deno run -A --config <root>/deno.json nested_list_rig.ts --root <root> --workspace <fixture dir>
 //     --out <evidence dir> --phase before|after
 //
-// loomd_standin.ts - a loomd STAND-IN for the file viewer app page, so the page can be measured in a
-// real headless Chrome without a session cookie. It plays the three parts loomd plays for an app:
+// loombot_standin.ts - a loombot STAND-IN for the file viewer app page, so the page can be measured in a
+// real headless Chrome without a session cookie. It plays the three parts loombot plays for an app:
 //   POST /app/register        the registration, keeping the page bytes the server hands over
 //   GET  /a/<app>/<file>      those bytes back over HTTP, with appPageSnippet() spliced into the head
 //   the two sockets           the app server's ?player socket, and the page's ?cred socket, relayed
-// It imports appPageSnippet and THEME_CSS from the repo itself, so the page the browser gets is loomd's
+// It imports appPageSnippet and THEME_CSS from the repo itself, so the page the browser gets is loombot's
 // page and not a copy of it. The failure mode this guard exists for: a stand-in that serves the page
 // WITHOUT the snippet leaves window.loomApp undefined and the page never connects.
-import { appPageSnippet } from "file://~/Workspace/loom/loomd/routes.ts";
+import { appPageSnippet } from "file://~/Workspace/loom/loombot/routes.ts";
 import { THEME_CSS } from "file://~/Workspace/loom/shared/theme.ts";
 
 const ARGS = Deno.args;
@@ -49,7 +49,7 @@ function bytesOf(a) {
     : Uint8Array.from(atob(a.base64), (c) => c.charCodeAt(0));
 }
 
-// Mirrors loomd/routes.ts headOfPage(): the snippet goes right after the <head> open tag.
+// Mirrors loombot/routes.ts headOfPage(): the snippet goes right after the <head> open tag.
 function headOfPage(html) {
   const head = /<head\b[^>]*>/i.exec(html);
   if (head) return head.index + head[0].length;

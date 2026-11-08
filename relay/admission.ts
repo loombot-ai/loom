@@ -24,12 +24,12 @@
 // echoes `loom-relay.2` only, so the token is never sent back.
 //
 // WHAT THE RELAY LEARNS: the token, on every connection. That is no loss: the relay is the transport, it can
-// already open a session to the device at will, and what keeps it out is loomd's own login inside the tunnel,
+// already open a session to the device at will, and what keeps it out is loombot's own login inside the tunnel,
 // not this. What the token buys is that a connection which has not got it costs the relay one cheap hash and
 // wakes no Durable Object.
 import { PEER_TAG_PREFIX, RELAY_SUBPROTOCOL } from "./protocol.ts";
 
-// WEBCRYPTO AND NOTHING ELSE, which is why every function here is async. This file runs in loomd, in a phone,
+// WEBCRYPTO AND NOTHING ELSE, which is why every function here is async. This file runs in loombot, in a phone,
 // and in the relay's Worker, and the Worker is bundled by wrangler from a directory with no node_modules: an
 // npm or jsr import would not resolve there. `crypto.subtle` is in all three, and the only synchronous callers
 // that mattered (the cipher inside a session) are in other files that keep their own primitives.

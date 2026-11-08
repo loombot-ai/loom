@@ -320,7 +320,7 @@ Deno.test("an invalid maxContext is refused at the spawn, and nothing starts", a
  *
  * WHAT THIS DOES NOT YET PIN: that the NEXT turn really adopts it. That needs a turn after the handover, and
  * one `rollout.run()` is exactly one turn - the seam it needs is a start-then-run gap in the rollout fixture.
- * Until that exists, the adoption itself is verified by hand and by the loomd-level check on card a844.
+ * Until that exists, the adoption itself is verified by hand and by the loombot-level check on card a844.
  */
 Deno.test("a handover waits for the worker own turn: a parked worker keeps its model and its window", async () => {
   const a = new Fake("A", { [ROOT]: [js("return 'one'")] });

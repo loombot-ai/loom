@@ -8,7 +8,7 @@
       THE APP'S OWN PAGE, and the whole of what the acceptance is about: this document has to arrive INSIDE
       the panel's frame, over the relay's tunnel, at /a/<session>/app/<name>/ — not from the app's directory
       and not from a file:// path. Everything below is drawn by the app, so a screenshot with these words in
-      it cannot be a screenshot of loomd's own chrome.
+      it cannot be a screenshot of loombot's own chrome.
 
       It is deliberately not a channel app: no rules.ts, no socket. `app_mcp.ts` calls that a STATIC app —
       pages and assets, every browser event refused — which is the smallest thing that still proves the
@@ -77,7 +77,7 @@
     <div class="tag">RIG APP</div>
     <h1>this page came down the tunnel</h1>
     <p>
-      It is inside the panel's frame, served by a loomd of the rig's own, through <code>relay.loombot.ai</code>.
+      It is inside the panel's frame, served by a loombot of the rig's own, through <code>relay.loombot.ai</code>.
     </p>
     <dl>
       <dt>path</dt>
@@ -94,7 +94,7 @@
     <p><button id="pin" type="button">remember this</button></p>
     <script>
     // WHAT THE SERVER SPLICED BECOMES VISIBLE. `appPageSnippet` writes a token into every app page it
-    // serves, so its presence is loomd saying "this is my app page" — a plain file copy has none.
+    // serves, so its presence is loombot saying "this is my app page" — a plain file copy has none.
     document.getElementById("path").textContent = location.pathname;
     document.getElementById("frame").textContent = window.parent === window
       ? "top level"
@@ -102,7 +102,7 @@
     var tok = window.loomApp && window.loomApp.token;
     document.getElementById("token").textContent = tok
       ? "present (" + String(tok).slice(0, 6) + "…)"
-      : "absent — this is not a loomd-served page";
+      : "absent — this is not a loombot-served page";
     document.getElementById("token").className = tok ? "ok" : "no";
     document.getElementById("at").textContent = new Date().toISOString();
     // THE APP'S OWN DURABLE STATE -- what the APP knows, and the panel's business to leave alone. The person

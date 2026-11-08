@@ -1,11 +1,11 @@
 # The settings sheet, before and after the notifications section went
 
-One self-hosted loomd per run — own port, own workdir, own HOME, a pairing code off a pty — and one headless
+One self-hosted loombot per run — own port, own workdir, own HOME, a pairing code off a pty — and one headless
 Chrome at 390x844 (plus one at 1280x900), paired, then `/settings`. Nothing of the owner's is touched and no
 agent turn is run. The rig is `sheet_notify.ts`, kept in the run's scratch dir rather than here: it is a
 measurement, not a product surface.
 
-Card t20261031-234829-f74e. The owner, 2026-10-31: "loomd settings 里不再提供通知选项。loombot账户里才有通知选项。"
+Card t20261031-234829-f74e. The owner, 2026-10-31: "loombot settings 里不再提供通知选项。loombot账户里才有通知选项。"
 
 | file                                               | what it shows                                                                     |
 | -------------------------------------------------- | --------------------------------------------------------------------------------- |

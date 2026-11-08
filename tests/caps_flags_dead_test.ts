@@ -7,7 +7,7 @@
 //
 // WHY A GREP AND NOT A BEHAVIOUR TEST. Neither flag ever changed a byte a person could see: esbuild folded
 // them into the one object nothing read, and then tree-shook the object out. Measured at the deletion: the
-// committed page is BYTE-IDENTICAL before and after (`loomd/page_assets.json`, 574,387 bytes, sha256
+// committed page is BYTE-IDENTICAL before and after (`loombot/page_assets.json`, 574,387 bytes, sha256
 // 5c630debff77a0f4..., both halves), and so is the relay client's script (196,880 bytes, 480397aba47af825).
 // So there is no behaviour to assert on and a grep is the whole of what can be asked: the names are gone from
 // the places they could come BACK through - the two define maps, which are the only way a name reaches a
@@ -19,7 +19,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { remoteClient } from "../tools/client_build.ts";
 import { ARTIFACT_PATH } from "../tools/page_build.ts";
-import type { PageAssets } from "../loomd/page_assets.ts";
+import type { PageAssets } from "../loombot/page_assets.ts";
 
 /** The two names, and every one of them must be in none of the three surfaces below. */
 const DEAD = ["LOOM_CAPS_PAIRING", "LOOM_CAPS_ACCOUNT"];

@@ -25,7 +25,7 @@
  *
  * WHY A SCRIPT IN `tools/` RATHER THAN A TEST. It needs a real signed-in machine, which no test may
  * assume; and it must be runnable the minute the file appears, before anybody has decided the parser is
- * right. The one-reader rule that `tests/chatgpt_provider_test.ts` walks (`loom/`, `loomd/`, `shared/` and
+ * right. The one-reader rule that `tests/chatgpt_provider_test.ts` walks (`loom/`, `loombot/`, `shared/` and
  * exactly one reader) is about the PRODUCT's access to this file; a diagnostic that a person runs by hand
  * is a different thing, and it says so here rather than hiding it.
  */

@@ -27,7 +27,7 @@ import {
   TOUCH_MS,
   touchDevice,
   validPub,
-} from "../loomd/devices.ts";
+} from "../loombot/devices.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const AT = 1790000000000;

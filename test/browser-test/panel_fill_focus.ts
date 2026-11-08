@@ -13,8 +13,8 @@
  * unfocusable BY CLICK: focus moves on mousedown, so pressing that strip put the keyboard focus inside a
  * subtree the page had told assistive technology to ignore. Chrome refuses the hide and logs the line above.
  *
- * THE SEQUENCE THIS RIG WALKS, in a real Chrome on the REAL served document (`loomd/page_assets.ts`
- * `servedPage`, i.e. the built bundle in `loomd/page_assets.json` -- run `deno task pages:build` first or you
+ * THE SEQUENCE THIS RIG WALKS, in a real Chrome on the REAL served document (`loombot/page_assets.ts`
+ * `servedPage`, i.e. the built bundle in `loombot/page_assets.json` -- run `deno task pages:build` first or you
  * are measuring the last build):
  *
  *   1. the panel is up with one session row, at 1280x900;
@@ -51,7 +51,7 @@ import {
   screenshot,
   until,
 } from "./cdp.ts";
-import { assetResponse, servedPage } from "../../loomd/page_assets.ts";
+import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
 const args = Deno.args;
@@ -60,7 +60,7 @@ const EVIDENCE = evAt >= 0 ? args[evAt + 1] : "test/browser-test/evidence-aria-h
 await Deno.mkdir(EVIDENCE, { recursive: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** ONE ROW, in the shape the panel draws (tests/loomd_panel_test.ts `ROWS`), with an id of its own so the
+/** ONE ROW, in the shape the panel draws (tests/loombot_panel_test.ts `ROWS`), with an id of its own so the
  *  address the fill carries is a different path from the page under measurement. */
 const ROW = {
   id: "demo2",

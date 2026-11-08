@@ -86,7 +86,7 @@ export function onceOk(page: PageModule, ms = page.LINK_PING_MS + 2_000): Promis
  * IT IS A REAL FRAME RATHER THAN A FIXTURE'S IDEA OF ONE, which is the whole reason this helper exists: the page
  * cuts the relay's number off the frame and then hands the rest to the protocol's own reader, so a test that fed
  * it an invented body would be testing the refusal path instead of the acknowledgement. This goes through the
- * device's real session, seals under the real key, and arrives as exactly what loomd would have written.
+ * device's real session, seals under the real key, and arrives as exactly what loombot would have written.
  */
 export function deviceSays(ws: FakeWebSocket, text: string): void {
   const streams = ws.streams;

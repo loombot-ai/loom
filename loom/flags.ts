@@ -2,16 +2,16 @@
 // `Session` takes. No argv is read here and nothing is printed — a door calls these three functions.
 //
 // **It lives in the shared library because there are TWO doors onto the same agent.** `loom` reads its
-// own argv with `parseFlags`; `loomd` (2026-10-05) has its own short flag list, builds an object of the
-// same shape out of it, and hands that to `checkFlagValues` and `agentOptions` (`loomd/serve.ts`). So a
-// flag's MEANING lives once even though the two launchers disagree about which flags exist — and `loomd`
+// own argv with `parseFlags`; `loombot` (2026-10-05) has its own short flag list, builds an object of the
+// same shape out of it, and hands that to `checkFlagValues` and `agentOptions` (`loombot/serve.ts`). So a
+// flag's MEANING lives once even though the two launchers disagree about which flags exist — and `loombot`
 // no longer parses or forwards loom's argv at all: the separator is gone, and with it the arrangement
-// that had `--provider` and `--max-context` hand-forwarded into loomd's session options.
+// that had `--provider` and `--max-context` hand-forwarded into loombot's session options.
 //
 // So: the SPEC (`parseFlags`), the value REFUSALS every door owes (`checkFlagValues`), and the MAPPING
 // to session knobs (`agentOptions`). What is NOT here is anything a door decides for itself — the
 // workdir, the task, the session file, the mode — because those are what the doors disagree about on
-// purpose: `loom` takes them from the invocation, and loomd from the workspace that was clicked.
+// purpose: `loom` takes them from the invocation, and loombot from the workspace that was clicked.
 import { parseArgs } from "@std/cli/parse-args";
 import { resolve } from "@std/path";
 import { BUNDLED } from "./root.ts";
@@ -129,17 +129,17 @@ const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
  *     have turned all three ON. A value that is PRESENT and not `"1"` returns `false` rather than
  *     `undefined`: `LOOM_PROD=0` is a decision someone made, while only silence is "nothing happened".
  *   - **The environment wins in BOTH directions**, so a release can be debugged (`LOOM_PROD=0` on an
- *     installed loomd hands the dev-only control back) and a checkout can be made to behave like a release.
+ *     installed loombot hands the dev-only control back) and a checkout can be made to behave like a release.
  *   - **SILENCE MEANS THE BUNDLE, and a bundle IS a release.** `BUNDLED` (`loom/root.ts`) is the one test
  *     that tells the two layouts apart, and it is already load-bearing: every runtime file a program reads
- *     is found through it. An installed program is `<root>/loomd.js` run by `bin/loomd` (`tools/package.ts`
+ *     is found through it. An installed program is `<root>/loombot.js` run by `bin/loombot` (`tools/package.ts`
  *     `stageBundles`), so `BUNDLED` is true there and false in a checkout — which is the whole of the
  *     dev/release answer, decided by the SHAPE of the thing that is running rather than by a variable
  *     somebody has to remember to export.
  *
  *     **THE BUG THIS RULE REPLACES** (card t20261029-013212-1c76, measured 2026-10-29 on the PUBLISHED
- *     0.3.2 installed from `downloads.loombot.dev`): with no third rule, an installed loomd read as "no
- *     decision" and served the DEV page — TERMINATE LOOMD, its `/apis/close` route and all. The session
+ *     0.3.2 installed from `downloads.loombot.dev`): with no third rule, an installed loombot read as "no
+ *     decision" and served the DEV page — TERMINATE LOOMBOT, its `/apis/close` route and all. The session
  *     script it served was 116,480 bytes carrying the control, while the 114,862-byte release half sat
  *     unused in the same artifact. The dev/release CUT was never wrong (`tools/page_build.ts` builds both
  *     halves and the release one is clean); the answer to "is this a release?" was, and it was given by
@@ -150,7 +150,7 @@ const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
  *     shape that DOES: a `deno bundle`, whose own `import.meta.url` says it is one.
  *
  * `bundled` is a parameter rather than a direct read of `BUNDLED` so that both answers are reachable from a
- * test that is itself running out of the checkout: `resolveProd(undefined, true)` is what an installed loomd
+ * test that is itself running out of the checkout: `resolveProd(undefined, true)` is what an installed loombot
  * asks, and it must answer `true`.
  */
 export function resolveProd(
@@ -169,10 +169,10 @@ export function resolveProd(
  * Returns the message, or `undefined` when the flags are usable — so the caller owns printing and the
  * exit code, and two doors cannot come to hold different rules about the same flag. `who` is the name of
  * the binary that was typed, because the prefix is the only part of a usage error that differs between
- * `loom` and `loomd` and a reader has to know which command refused.
+ * `loom` and `loombot` and a reader has to know which command refused.
  *
  * Only flags whose bad values are the same bad values everywhere. `--provider` is NOT here: `loom`
- * requires it and says so in its own words, while `loomd` has no such flag at all any more (the model is
+ * requires it and says so in its own words, while `loombot` has no such flag at all any more (the model is
  * configured in the panel, which writes `~/.loom/config.json`), so the remedy differs and each door
  * prints its own.
  */
@@ -207,7 +207,7 @@ export function checkFlagValues(args: LoomArgs, who: string): string | undefined
   // `--max-context 0` is REFUSED, and so is a negative or a non-number, because there is no value of
   // this flag left that turns compaction off. 0 used to, by falling through `?? 0` deep inside the agent
   // — so the flag carried a mode nothing at the call site named, and any door that forgot the option got
-  // that mode by accident (audit item 9; `loomd` was shipping it). Compaction is what keeps a long run
+  // that mode by accident (audit item 9; `loombot` was shipping it). Compaction is what keeps a long run
   // alive: without it a run does not go faster, it dies at the provider's context limit, and a
   // context-length error is not transient so no retry can save the session.
   //
@@ -260,8 +260,8 @@ export function checkFlagValues(args: LoomArgs, who: string): string | undefined
  *
  * `provider` is optional HERE, and each door resolves it in the same order — this flag, else the default
  * in `~/.loom/config.json` — and then refuses in its OWN words when neither exists: `loom` cannot run
- * without a model, while `loomd` serves the page so the model can be set there (`loomd/provider_api.ts`
- * is that surface). It stopped being "optional here and required there" when loomd learned to boot
+ * without a model, while `loombot` serves the page so the model can be set there (`loombot/provider_api.ts`
+ * is that surface). It stopped being "optional here and required there" when loombot learned to boot
  * with nothing configured (2026-10-03).
  */
 export type AgentFlags =
@@ -282,15 +282,15 @@ export function agentOptions(
   args: LoomArgs,
   /**
    * THE ENTRY `--provider` (or the file's `default`) resolved to, when there is one. Optional because a
-   * door may have no entry at all (a built-in kind in the file's `default`, an unconfigured loomd) and
-   * because `loomd` calls this with the flags alone - the two numbers below then fall back exactly as
+   * door may have no entry at all (a built-in kind in the file's `default`, an unconfigured loombot) and
+   * because `loombot` calls this with the flags alone - the two numbers below then fall back exactly as
    * they did before, so nothing that did not pass an entry changes behaviour.
    */
   entry?: { maxContext?: number; maxTokens?: number },
   /**
    * WHAT A RELATIVE PATH IN THESE FLAGS RESOLVES AGAINST — an argument rather than a `Deno.cwd()`
    * read inside, so a caller that HAS the directory can hand it over instead of moving a process
-   * global. PRODUCTION PASSES NOTHING, so this is `Deno.cwd()` exactly as before; `loomd`'s parser
+   * global. PRODUCTION PASSES NOTHING, so this is `Deno.cwd()` exactly as before; `loombot`'s parser
    * passes one because `Deno.cwd()` is shared by every file of a `deno test --parallel` run (they
    * share ONE process), which left a test no way to say what a relative `--add-dir` means except by
    * chdir'ing its neighbours.

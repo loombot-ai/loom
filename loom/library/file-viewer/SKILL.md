@@ -11,12 +11,12 @@ description: "Read when someone asks to SEE or EDIT a file — or a FOLDER — o
     await workers.viewer.show({ path: "main.tex", line: 40 })           // scrolled to line 40
     await workers.viewer.show({ path: "docs" })                         // the FOLDER: its listing, click-through
 
-The tab is already there (loomd registered the page when the server started); `show` puts the file — or the
+The tab is already there (loombot registered the page when the server started); `show` puts the file — or the
 folder, as its listing — on it and REVEALS the panel, and the result line carries the URL. `show` again and
 the page swaps; `stopWorker("viewer")` and the app is gone from the tab strip, because an app lives exactly
 as long as its MCP server (`tracking:apps-register-themselves`).
 
-**For an IMAGE in your reply, skip the viewer**: `![alt](path)` is drawn full size in your lane of loomd's
+**For an IMAGE in your reply, skip the viewer**: `![alt](path)` is drawn full size in your lane of loombot's
 page, snapshotted as the reply lands. The viewer shows an image too, but it is for a file the human should
 READ or EDIT. (`read(path)` is the other direction: a file in front of YOU, never the human.)
 
@@ -47,7 +47,7 @@ there, DISABLED when it cannot act (`paint` in `page/app.js`) — and the look o
 `shared/theme.ts`'s `.loom-menu`, not a page's own: ONE border on the panel, plain rows inside it, hover and
 focus as the affordance. `tests/app_icon_test.ts` pins it, exactly as it pins `.loom-icons`.
 
-Measured in real headless Chrome on 2026-10-21 (`loom.tmpdir/tree_rig.ts`, the loomd stand-in this file's
+Measured in real headless Chrome on 2026-10-21 (`loom.tmpdir/tree_rig.ts`, the loombot stand-in this file's
 own recipe describes: the real `viewer_mcp.ts`, the real page bytes, the real `sandbox` attribute, a real
 mouse click per step): the header is **85.1px — two rows — at the 420px panel, at 1000px and top-level at
 390x844**, where the same header took THREE rows at 390 before the menu (144px of buttons is what left
@@ -249,14 +249,14 @@ Saves are atomic: a temp file in the same directory, the original's mode, then `
 ## Unsaved changes are visible, and survive the panel going away
 
 A `●` beside the path and `(unsaved)` on the fact line, while the buffer differs from the file — the page's
-own state, drawn by the page (the title and loomd's tab strip say the file's name and nothing else since
+own state, drawn by the page (the title and loombot's tab strip say the file's name and nothing else since
 2026-10-27, card 1325: nothing is reported to the server).
 
-A standalone tab asks before leaving (`beforeunload`). **The panel frame cannot ask** — loomd's iframe
+A standalone tab asks before leaving (`beforeunload`). **The panel frame cannot ask** — loombot's iframe
 sandbox has no `allow-modals` — so the page keeps a DRAFT in localStorage while dirty, and showing the file
 again offers **Restore** (in edit mode, on the base it was made against, so a file that moved since is a
 conflict you are shown) or **Discard**. The key is `app:<workspace>:viewer:draft:<path>` — the per-app
-prefix, never `loom.`, which is loomd's own (`loom-hq/docs/tracking/features/open/apps-for-non-trivial-uis.md`, G).
+prefix, never `loom.`, which is loombot's own (`loom-hq/docs/tracking/features/open/apps-for-non-trivial-uis.md`, G).
 A failed draft write is SAID on the page.
 
 ## The last read survives a reload, and the bytes have a measured ceiling
@@ -287,12 +287,12 @@ cost — plus the frame on the wire); without the keep the screen was blank for 
 
 The page is `index.html`, `app.js`, `code.js` and the vendored CodeMirror bundle. **A text file travels
 over the app channel** (`show` to the page as a change it re-reads, `save` back as one `POST __event`), so
-it never competes with the bundle for loomd's
+it never competes with the bundle for loombot's
 16 MiB `MAX_APP_BYTES`, and showing another text file re-registers only as a RENAME (the tab title): the
 panel is relabelled, not reloaded. **A PDF or an image is an asset** (the browser loads it from a URL), and
 its registration LEAVES OUT the bundle, so the file gets the whole cap bar a 64 KB page (15.94 MiB).
 **A picture INSIDE a markdown file is neither**: it rides the channel with the file, inlined into the html
-as a data: URL, because a `src` would be a request to loomd for a file it has never heard of — see "A
+as a data: URL, because a `src` would be a request to loombot for a file it has never heard of — see "A
 picture in a document is read by the SERVER" below.
 
 **CodeMirror loads only for text.** `app.js` has no static import; the first text file it is shown calls
@@ -355,16 +355,16 @@ human answered "app 上的内容没有更新". `show` is idempotent and cheap; a
     render.ts              markdown to HTML, each heading carrying the id that makes it an anchor
                            (`renderDoc` returns the html and the ids from one walk). Pure; its one import
                            is the shared parser
-    page/index.html        the shell, one <link> to loomd's palette, and the CSS that spends its variables
+    page/index.html        the shell, one <link> to loombot's palette, and the CSS that spends its variables
     page/app.js            one POST __event and its answers, the modes, dirty tracking, the draft, the
                            inline questions, PDF/image
-    page/code.js           CodeMirror: languages, loomd's colours, the one editor, fence highlighting
+    page/code.js           CodeMirror: languages, loombot's colours, the one editor, fence highlighting
     page/codemirror.js     CodeMirror 6, VENDORED: one ESM bundle, ~735 KB, versions pinned in its header
     page/codemirror.LICENSE.txt   the MIT licence of every bundled package
     vendor/                package.json + lock (exact versions), entry.js, build.sh
 
-**Why vendored, not a CDN:** an app page is served from loomd's own origin, so a CDN script would run with
-loomd's origin (and its cookie), and a CDN does not work offline. **To bump it:** edit the versions in
+**Why vendored, not a CDN:** an app page is served from loombot's own origin, so a CDN script would run with
+loombot's origin (and its cookie), and a CDN does not work offline. **To bump it:** edit the versions in
 `vendor/package.json`, `npm install --package-lock-only` there, then
 `sh loom/library/file-viewer/vendor/build.sh`.
 
@@ -417,7 +417,7 @@ mattered: the human's text, the `●` in the header, the draft in localStorage, 
 is done are all inside `page/app.js` (the page contract, rule 6). What is left to tidy up: nothing — a page
 that crashed has no stale flag anywhere.
 
-Every request carries an `id` and every answer echoes it, because loomd broadcasts a player's frame to every
+Every request carries an `id` and every answer echoes it, because loombot broadcasts a player's frame to every
 browser on the app: a second tab must not take another tab's `saved` as its own — and a tab with unsaved
 edits ignores another tab's `show`.
 
@@ -428,7 +428,7 @@ and the two kinds are the whole of this section. It is ONE decision in ONE place
 halves of the page read it.
 
 - **a PATH IN THIS WORKSPACE** is `<a data-href="..." title="...">`, **no `href` at all**. That is the fix
-  of 2026-10-09 (card t20261009-184950-2ba3), and its reason is the frame this page is served into: loomd's
+  of 2026-10-09 (card t20261009-184950-2ba3), and its reason is the frame this page is served into: loombot's
   panel is an iframe with `sandbox="allow-scripts allow-forms allow-same-origin"`, and a press on an href
   inside that frame navigates the FRAME ITSELF — MEASURED in headless Chrome against exactly that sandbox, a
   relative href and an absolute one alike — after which nothing in the panel brings the page back (the tab
@@ -483,7 +483,7 @@ A click costs NO TURN and wakes nobody: a human opening another file is a read. 
 ## A picture in a document is read by the SERVER, through the link's own gate
 
 `![alt](shot.png)` used to draw a broken image: `render.ts` emitted `<img src="shot.png">`, the page is
-served by LOOMD, so the browser asked loomd for `/a/<ws>/app/<viewer>/shot.png` — and the picture is a file
+served by LOOMBOT, so the browser asked loombot for `/a/<ws>/app/<viewer>/shot.png` — and the picture is a file
 in the WORKSPACE, which is not an app asset and not a route. The page cannot fetch it either: it holds no
 path and has no route of its own. What the page IS handed is the html, so that is where the bytes go now
 (t20261009-201706-c56d): the renderer draws a workspace-relative picture as `<img data-src="shot.png">`, a
@@ -518,7 +518,7 @@ cost IS a held process, so "nobody is looking" is exactly when its owner should 
 notify?" The argument fails three ways:
 
 - **the signal cannot be interpreted.** A tab switch, a folded panel, a reload and walking away are all zero
-  browsers. loomd names the one departure it causes itself; nothing else announces anything.
+  browsers. loombot names the one departure it causes itself; nothing else announces anything.
 - **the cost it protects is trivial** — one process of tens of MB, in a session that lasts hours, and every
   app dies with the session anyway.
 - **each notice costs you a TURN** whose most obvious action is to stop something the human is still reading.
@@ -537,8 +537,8 @@ connects."; once a page has, the sentence is silent, because there is then nothi
 — `undefined` is not "nobody", it is UNKNOWN, and the two are worth telling apart in a result you read.
 
 **AND IT USED TO HAVE A THIRD ANSWER, ". No page is open: it will show this file as soon as one is."** It
-went with the page's socket (card t20261024-022904-fb60): it was printed when loomd closed the player
-cleanly because the last browser's socket had closed, and with pages as requests loomd counts none, so no
+went with the page's socket (card t20261024-022904-fb60): it was printed when loombot closed the player
+cleanly because the last browser's socket had closed, and with pages as requests loombot counts none, so no
 state can produce it. Until 2026-10-09 the sentence was built from `toBrowsers`'s return value, which
 answers whether there was a SOCKET to push on: the channel redials, so that was silent exactly when it had
 something to say.
@@ -547,22 +547,22 @@ What you ARE still told is `notifications/app/closed` — the channel could not 
 three redials, so nothing this app shows can reach a browser. That one is unambiguous, and it names the verb
 that reclaims the process.
 
-## Its colours are LOOMD'S, and that is the whole of the theming
+## Its colours are LOOMBOT'S, and that is the whole of the theming
 
     <link rel="stylesheet" href="/theme.css">     <!-- shared/theme.ts, served above the cookie gate -->
 
 That one line is the opt-in, and this page holds **no palette, no hex code and no media query asking the
-browser which theme it is in**. It held all three until 2026-09-24, defaulting light while loomd defaults
+browser which theme it is in**. It held all three until 2026-09-24, defaulting light while loombot defaults
 dark, and Xiaohu's first file came up DARK inside a light panel. Both surfaces "followed the system" — but
 a framed document does not see the system: **Firefox gives a nested document the embedder's used colour
-scheme as its preference**, and loomd's panel was declaring itself dark-only in a stray line under its own
+scheme as its preference**, and loombot's panel was declaring itself dark-only in a stray line under its own
 `color-scheme: dark light`. Chromium propagates nothing, so the mismatch was invisible in one browser and
 instant in the other. Measured both ways with the real bytes.
 
-So an app does not guess: it links loomd's variables and spends them. The token classes map onto the four
-loomd publishes for its own code blocks — `--str`, `--kw`, `--num`, `--fn` — plus `--dim` for a comment,
+So an app does not guess: it links loombot's variables and spends them. The token classes map onto the four
+loombot publishes for its own code blocks — `--str`, `--kw`, `--num`, `--fn` — plus `--dim` for a comment,
 with `--line` for every rule and `--panel` for the gutter and code backgrounds. `tests/app_viewer_test.ts`
-fails if a palette comes back here, if the link goes, or if loomd renames a variable this page uses.
+fails if a palette comes back here, if the link goes, or if loombot renames a variable this page uses.
 
 ## Two things that are awkward, and a reader should know before editing
 
@@ -578,15 +578,15 @@ fails if a palette comes back here, if the link goes, or if loomd renames a vari
 
 ## A PDF in the panel: what renders where, measured
 
-The header and the bytes are right — `contentType` in `loomd/apps.ts` has had a `pdf` entry since
+The header and the bytes are right — `contentType` in `loombot/apps.ts` has had a `pdf` entry since
 2026-09-24, so the asset arrives as `application/pdf` and the element loads the asset URL directly. What
-is left is the SANDBOX. loomd frames an app with
+is left is the SANDBOX. loombot frames an app with
 
     <iframe id="appframe" title="app" sandbox="allow-scripts allow-forms allow-same-origin">
 
 and a sandboxed browsing context has the **sandboxed plugins flag** set. There is no token in the HTML
 spec that unsets it, and Chrome's PDF viewer is a plugin (PDFium via MimeHandlerView). Measured
-2026-09-24 with a real loomd, a real registration and a real PDF, in Chrome 153 and Firefox 152:
+2026-09-24 with a real loombot, a real registration and a real PDF, in Chrome 153 and Firefox 152:
 
 | element    | Chrome, in the panel                  | Firefox, in the panel     | either, standalone tab |
 | ---------- | ------------------------------------- | ------------------------- | ---------------------- |
@@ -611,14 +611,14 @@ take.
 
 ## Proof
 
-`tests/app_viewer_test.ts` (the app mounted on a real loomd: rendering, escaping, the rename, the PDF with
+`tests/app_viewer_test.ts` (the app mounted on a real loombot: rendering, escaping, the rename, the PDF with
 no bundle, the refusals that ARE refusals, the DOWNLOAD frame AND its route fetched byte for byte, the
 palette, and — against a fake DOM — the crumb in both views and Back's stack),
 `tests/app_viewer_edit_test.ts` (files.ts as functions —
 including the pictures a document names and the two voices of a refusal; the server against a fake bridge —
 saves, conflicts, readonly, the notice, a `#fragment` click; the page's modes against a fake DOM — including
 the scroll a `goto_anchor` makes, and that only the page that asked moves),
-and a real-Chrome session: `~/.loom/library/loomd-page-in-real-chrome/viewer_header_rig.ts` — a loomd
+and a real-Chrome session: `~/.loom/library/loombot-page-in-real-chrome/viewer_header_rig.ts` — a loombot
 stand-in (it takes the registration, keeps the page bytes handed over, splices `appPageSnippet()` in and
 relays both sockets) with the REAL viewer server spawned against it and `show` driven over MCP on its
 stdio, and Chrome driven over CDP; it writes one JSON object per cell and a PNG each, and the header's
@@ -629,7 +629,7 @@ deadline, and a page that connects AFTER a `show` draws a different header (`by:
 
 **AND THE SAME KIND OF RIG FOR THE CLICK-THROUGH, which is the one thing a compiled page cannot show**
 (the chain tests in `tests/app_viewer_edit_test.ts` prove the frames, the DOM and the whole wire — page
-fetch → loomd route → real viewer subprocess → player socket — end to end; only a browser proves that a
+fetch → loombot route → real viewer subprocess → player socket — end to end; only a browser proves that a
 CLICK lands on what a person sees). The 2026-10-21 tree rig measured the two screens this design replaced
 (a 14rem column left the file 172px of a 420px panel, which is WHY the tree became a screen; the redesign
 replaced both with one full-width view at a time). Its click-per-step recipe
@@ -645,5 +645,5 @@ written beside the rig; the numbers above are from the 2026-10-21 run, one objec
 a DISABLED Back at the end because the landing never pushes its own return), and 7e-7i press a download
 frame's Download row for real — `Browser.setDownloadBehavior` plus `Browser.downloadWillBegin`, which is
 the only evidence that a press SAVED rather than drew, and then the nine megabytes in Chrome's download
-folder are read back and compared (7h2). Its harness carries LOOMD'S sandbox string including
+folder are read back and compared (7h2). Its harness carries LOOMBOT'S sandbox string including
 `allow-downloads`, for the reason the section "Back, the download, and the crumb" states.

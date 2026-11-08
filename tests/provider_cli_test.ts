@@ -59,7 +59,7 @@ Deno.test("max-context and max-tokens: the FLAG, then the ENTRY, then the defaul
   // A window is a property of the MODEL (Xiaohu: "max-context可以放到模型配置里面统一管理。loom命令行
   // --max-context做覆盖"), and `maxTokens` is its pair. So the entry carries both, and the flag overrides
   // whichever of them for this one run. The order is asserted here because it IS the rule: every other
-  // reader (a sub-agent, a resume, loomd) picks the numbers up from the session options this builds.
+  // reader (a sub-agent, a resume, loombot) picks the numbers up from the session options this builds.
   const entry = { maxContext: 32_000, maxTokens: 4096 };
   assertEquals(sessionOptions(parseFlags([]), ctx, entry).maxContext, 32_000, "the entry's window");
   assertEquals(
@@ -82,7 +82,7 @@ Deno.test("max-context and max-tokens: the FLAG, then the ENTRY, then the defaul
     DEFAULT_MAX_CONTEXT,
     "nothing said anywhere: the default",
   );
-  // NO ENTRY AT ALL is the ordinary case for a one-off spec, a loomd with no config and every unit test:
+  // NO ENTRY AT ALL is the ordinary case for a one-off spec, a loombot with no config and every unit test:
   // it must behave exactly as it did before the entry existed.
   assertEquals(sessionOptions(parseFlags([]), ctx).maxTokens, undefined);
 });
@@ -436,7 +436,7 @@ Deno.test(
       assertEquals(named.ok && named.choice.spec, "local:llama3@http://localhost:8000/v1");
       assertEquals(named.ok && named.choice.entry?.model, "llama3");
       // AND WHERE A ONE-OFF'S KEY COMES FROM: the ADAPTER's own variable, because there is no entry to name
-      // one and `--key` does not exist - argv is world-readable, which is why loomd's own key is a file.
+      // one and `--key` does not exist - argv is world-readable, which is why loombot's own key is a file.
       // <code>scripted</code> reads none, bedrock uses the AWS chain, and the other two are these.
       assertEquals(ADAPTER_KEY_VARS.openai, "OPENAI_API_KEY");
       assertEquals(ADAPTER_KEY_VARS.anthropic, "ANTHROPIC_API_KEY");

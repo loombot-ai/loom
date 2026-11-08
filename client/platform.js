@@ -1,7 +1,7 @@
 // THE PLATFORM A CLIENT PAGE RUNS ON - AND THIS IS THE LOCAL CLIENT'S.
 //
 // There has always been exactly one client page, and the design gave it a second home (`docs/client-split.md`,
-// 2026-10-13): the same source, served by loomd as the LOCAL CLIENT in one build and by the relay as the
+// 2026-10-13): the same source, served by loombot as the LOCAL CLIENT in one build and by the relay as the
 // RELAY CLIENT in another. The seam between them is the BUILD's, chosen by `tools/client_build.ts` below:
 // this file for the LOCAL CLIENT, `client/platform.relay.js` for the RELAY CLIENT. This is that interface,
 // written down, and it is small because a MEASUREMENT says it is: the only things a page does that differ between
@@ -26,7 +26,7 @@ export function send(url, init) {
 }
 
 /**
- * WHAT CAN GET A SESSION BACK WHEN THE SERVER SAYS IT IS OVER. On this build there is an answer: loomd's
+ * WHAT CAN GET A SESSION BACK WHEN THE SERVER SAYS IT IS OVER. On this build there is an answer: loombot's
  * door signs the device in again with the key in IndexedDB, and the page carries on without a reload - the
  * thing a person reported as "the page refreshed itself" when it was done by leaving instead
  * (`device.js` has the argument). The RELAY CLIENT has no such key, so there it answers not-ok and the call
@@ -71,15 +71,15 @@ export function doorUrl() {
 }
 
 /**
- * NOTHING TO START HERE. The RELAY CLIENT's half used to connect a tunnel and hold a worker; a page loomd serves is
+ * NOTHING TO START HERE. The RELAY CLIENT's half used to connect a tunnel and hold a worker; a page loombot serves is
  * already at its server. `panel.js` calls this once, at the bottom of the file - one line, and the line that
  * tells the two builds apart.
  */
 export function startRemote() {}
 
 /**
- * NOTHING IS DELAYED HERE, AND NOTHING RUNS: the holes `whenCarried` waited for were the RELAY CLIENT's, and loomd
- * fills its own document as it serves it (`loomd/page_assets.ts` `servedPage`).
+ * NOTHING IS DELAYED HERE, AND NOTHING RUNS: the holes `whenCarried` waited for were the RELAY CLIENT's, and loombot
+ * fills its own document as it serves it (`loombot/page_assets.ts` `servedPage`).
  *
  * **THE HOOK MUST NOT FIRE, and that is not a placeholder** - it is the behaviour that was there before this
  * file existed, and the reason is in `panel.js` `provLoad`: on a page with no embedded provider state it
@@ -92,7 +92,7 @@ export function startRemote() {}
 export function whenCarried() {}
 
 /**
- * AND NOTHING HEARS AN ANSWER HERE, for the same reason: on this home nothing is ever ANNOUNCED - loomd fills
+ * AND NOTHING HEARS AN ANSWER HERE, for the same reason: on this home nothing is ever ANNOUNCED - loombot fills
  * the document as it serves it - so a hearer would be listening to a channel this build does not have. The
  * name exists because `client/panel.js` is one file built twice and imports it.
  */
@@ -155,7 +155,7 @@ export function relinkNow() {}
 export function showing() {}
 
 /**
- * NO ACCOUNT, AND THAT IS NOT A STUB: this is loomd's own page, served by the machine to itself, and the
+ * NO ACCOUNT, AND THAT IS NOT A STUB: this is loombot's own page, served by the machine to itself, and the
  * account this line names belongs to the OTHER build (see `platform.relay.js`). The edge's document is the
  * one a stranger reads, and it is the one that has to say whose machine it is.
  */
@@ -169,7 +169,7 @@ export function account() {
  *
  * THE PAGE THAT NEEDS THIS IS THE EDGE'S (`platform.relay.js`): its document is built ONCE for every
  * machine, so the machine's name is the one thing only a request can add. This one answering `null` is
- * also what keeps the panel's request count at zero, which `tests/loomd_provider_page_test.ts` counts.
+ * also what keeps the panel's request count at zero, which `tests/loombot_provider_page_test.ts` counts.
  */
 export function machineName() {
   return Promise.resolve(null);
@@ -179,10 +179,10 @@ export function machineName() {
  * THE CONVERSATION'S SOCKET, AND THIS HOME OPENS IT DIRECTLY.
  *
  * The page asks for ONE path (the panel's own base plus "/ws") and what differs between the two homes is
- * how it is REACHED: on the machine the page is same-origin with loomd, so this is the browser's own
+ * how it is REACHED: on the machine the page is same-origin with loombot, so this is the browser's own
  * WebSocket against the address the document came from. THE ADDRESS ITSELF IS NOT THIS FILE'S: `socketUrl`
  * (`client/platform.shared.js`) spells it, and the scheme follows the page there because a ws:// socket
- * opened from an https:// page is blocked as mixed content - a loomd behind TLS (a reverse proxy, tailscale
+ * opened from an https:// page is blocked as mixed content - a loombot behind TLS (a reverse proxy, tailscale
  * serve, a Cloudflare tunnel, which is how a phone reaches one) would load the page and then never connect,
  * reporting only "disconnected". The relay home passes that same function a MACHINE path instead; the
  * address is the one thing the two must not spell differently.
@@ -229,7 +229,7 @@ export function ridingLiveLink(_socket) {
  * WHERE A PICTURE IN THE TRANSCRIPT IS FETCHED FROM.
  *
  * ON THIS HOME THERE IS NOTHING TO DO: the page and the data are the same server, so the path the
- * renderer builds is one loomd already serves (the same reason `send` here is plain `fetch`). The edge
+ * renderer builds is one loombot already serves (the same reason `send` here is plain `fetch`). The edge
  * answers the other half (platform.relay.js), where that path names a machine the relay is not.
  */
 export function assetUrl(path) {
@@ -240,7 +240,7 @@ export function assetUrl(path) {
  * WHERE THIS PAGE'S OWN APP IS, for a move that leaves a settings ADDRESS (the sheet's `close` there is a
  * navigation, because the address is a place: `client/panel.js` `settingsViewClose`).
  *
- * ON THIS HOME IT IS THE ROOT, and the argument is ignored because there is nothing to compose: loomd serves
+ * ON THIS HOME IT IS THE ROOT, and the argument is ignored because there is nothing to compose: loombot serves
  * `/` and the page was reached at `/settings`, so the way back is one character. THE EDGE'S ANSWER IS ITS
  * ONE DOCUMENT UNDER THE DEVICE (`platform.relay.js`), and it takes the mount this page was served under.
  */
@@ -250,7 +250,7 @@ export function appAddress(_mount) {
 
 /**
  * WHERE A SESSION IS ADDRESSED ON THIS HOME: the machine own page. A row links here, and a browser sent
- * here gets the page loomd serves for that session - which is why this home needs no click handling at
+ * here gets the page loombot serves for that session - which is why this home needs no click handling at
  * all (the RELAY CLIENT answers /s/<id> and takes the click itself; platform.relay.js).
  */
 export function sessionAddress(id) {
@@ -271,7 +271,7 @@ export function sessionAddress(id) {
  * A REQUEST THE MACHINE ANSWERS, SENT BY THE PAGE (an upload, today).
  *
  * ON THIS HOME IT IS A PLAIN fetch: the page and the data are one server, and every path the page builds
- * is one loomd serves. The RELAY CLIENT answers the other half - there the request has to ride the tunnel
+ * is one loombot serves. The RELAY CLIENT answers the other half - there the request has to ride the tunnel
  * (platform.relay.js machineFetch), because a POST cannot be a navigation the browser is sent on.
  */
 export function machineFetch(url, init) {

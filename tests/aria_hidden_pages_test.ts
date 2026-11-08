@@ -11,12 +11,12 @@
  * thing as nothing and draws the focus nowhere, which is the bug. The way out is `inert`, which takes the
  * subtree out of the accessibility tree AND out of the tab order AND stops it taking focus -- or, where the
  * element must still be clicked, not letting it take the focus at all (the row's strip: `client/panel.js`
- * `keepFocus(fill)` and the `fill.onfocus` handoff, asserted against the drawn list in `loomd_panel_test.ts`).
+ * `keepFocus(fill)` and the `fill.onfocus` handoff, asserted against the drawn list in `loombot_panel_test.ts`).
  *
- * WHAT THIS FILE COVERS: the SERVED MARKUP -- `servedPage`, which is the one document loomd hands every page
+ * WHAT THIS FILE COVERS: the SERVED MARKUP -- `servedPage`, which is the one document loombot hands every page
  * (the session page, the picker at /, /settings and the home page are one document since 2026-10-22), with its
  * CSS and script bodies taken out because those are not markup. What the page's SCRIPT draws is not here (a
- * test cannot draw it from text): that half is `loomd_panel_test.ts`'s two tests over the real `drawPanel`,
+ * test cannot draw it from text): that half is `loombot_panel_test.ts`'s two tests over the real `drawPanel`,
  * and the end-to-end half is `test/browser-test/panel_fill_focus.ts`, in a browser, against these bytes.
  *
  * WHY THE SCANNER ALSO RUNS ON A KNOWN-BAD STRING: a scan that finds nothing because it cannot see is the
@@ -24,7 +24,7 @@
  * FOUND -- so a green here means the whole document was read, not that the reader was asleep.
  */
 import { assertEquals } from "@std/assert";
-import { servedPage } from "../loomd/page_assets.ts";
+import { servedPage } from "../loombot/page_assets.ts";
 
 /** Tags a browser never closes, so the walk must not push them. */
 const VOID = new Set([
@@ -101,7 +101,7 @@ Deno.test("served pages: no aria-hidden subtree holds anything that can take the
   const open = (search: string) =>
     new URL("../loom/library/file-viewer/page/index.html", import.meta.url).pathname + search;
   const pages: Record<string, string> = {
-    // THE DOCUMENT LOOMD SERVES, built by the same function a request goes through -- with rows, because a
+    // THE DOCUMENT LOOMBOT SERVES, built by the same function a request goes through -- with rows, because a
     // page with none of them is a state the panel's markup no longer has to be able to carry.
     "/a/s1": servedPage({
       rows: [{

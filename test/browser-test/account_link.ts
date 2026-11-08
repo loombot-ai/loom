@@ -313,7 +313,7 @@ await Deno.writeTextFile(
 );
 
 let chrome: Chrome | undefined;
-let loomd: Deno.ChildProcess | undefined;
+let loombot: Deno.ChildProcess | undefined;
 const base = `http://127.0.0.1:${PORT}`;
 
 const shot = async (name: string): Promise<string> => {
@@ -375,7 +375,7 @@ async function openDrawer(): Promise<boolean> {
 }
 
 try {
-  loomd = new Deno.Command("script", {
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -384,7 +384,7 @@ try {
       "-A",
       "--config",
       CHECKOUT + "/deno.json",
-      CHECKOUT + "/loomd/main.ts",
+      CHECKOUT + "/loombot/main.ts",
       "--port",
       String(PORT),
       "--public-host",
@@ -396,15 +396,15 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  pump(loombot.stdout);
+  pump(loombot.stderr);
   await waitLine(/Listening on/, "the listening line");
   const workdir = await waitLine(
     /workdir .* every session may read and write there/,
     "the workdir line",
   );
-  if (!workdir.includes(WORK)) throw new Error("loomd took another workdir: " + workdir);
-  report.loomd = `loomd/main.ts on ${base}, from ${CHECKOUT}`;
+  if (!workdir.includes(WORK)) throw new Error("loombot took another workdir: " + workdir);
+  report.loombot = `loombot/main.ts on ${base}, from ${CHECKOUT}`;
 
   chrome = await launchChrome({
     profile: RIG + "/chrome",
@@ -533,7 +533,7 @@ try {
   );
   // THIS MACHINE HAS NO ACCOUNT IN THE RIG, so the dot states OFF - the point of the check is that the dot
   // carries a SENTENCE rather than nothing, and that its state agrees with the class it wears. The "on" half
-  // is the unit test's (`tests/loomd_account_line_test.ts`), where a bound view needs no account service.
+  // is the unit test's (`tests/loombot_account_line_test.ts`), where a bound view needs no account service.
   check(
     /^remote access is (on|off)$/.test(String(row390.dotLabel)) &&
       (String(row390.dotLabel).endsWith("off")) === String(row390.dotClass).includes("closed"),
@@ -657,7 +657,7 @@ try {
     if (chrome) await chrome.stop();
   } catch { /* gone */ }
   try {
-    if (loomd) loomd.kill("SIGTERM");
+    if (loombot) loombot.kill("SIGTERM");
   } catch { /* gone */ }
   const reportPath = EVIDENCE + "/report.json";
   report.shots = shots;

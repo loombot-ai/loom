@@ -8,7 +8,7 @@
  *   1. a PIPE, which is what the relay is from either end's point of view - bytes in, bytes out, one message
  *      each way, and a socket that can simply end;
  *   2. a DEVICE, which is a REAL session and a REAL seam (`deviceSessions` + `RelayStreams`) rather than a
- *      fixture's idea of the protocol, so the frames and the counters are the ones loomd really sends;
+ *      fixture's idea of the protocol, so the frames and the counters are the ones loombot really sends;
  *   3. a RIG, which is the {@link PeerClient} under test wired to both, with a clock the test moves by hand.
  *
  * NOTHING HERE SLEEPS OR OPENS A SOCKET, which is what makes "the relay restarted", "the phone slept" and

@@ -2,16 +2,16 @@
 /**
  * THE THIRD TAB ON ONE MACHINE (card t20261103-162746-54c1).
  *
- * WHAT THE OWNER SAID: "the full-map question is not loomd's to answer - the relay already knows the real
+ * WHAT THE OWNER SAID: "the full-map question is not loombot's to answer - the relay already knows the real
  * socket count." The relay counts sockets and refuses the third one with 4006, whose words are retryable;
- * loomd used to answer a third join with {"peer":"drop"} when its OWN map was full, and the relay turned that
+ * loombot used to answer a third join with {"peer":"drop"} when its OWN map was full, and the relay turned that
  * into 1008 "the device ended this session" - a terminal sentence, on the glass, for a machine that was fine.
  *
  * SO THIS IS THE OWNER'S SCREEN, THREE TIMES. Three real tabs on ONE machine through the REAL relay: the third
  * is refused with 4006 and its account-page advice, NEVER with "the device ended this session"; closing one tab
  * brings the third back WITHOUT A RELOAD, because the page keeps asking on the absent window's slow cadence.
  *
- * WHAT IS REAL: Chrome over CDP, the deployed document and the deployed relay, a loomd from the checkout this
+ * WHAT IS REAL: Chrome over CDP, the deployed document and the deployed relay, a loombot from the checkout this
  * file is run from, the account's own Connect door for each tab's ticket, and every tab's own DOM. Nothing about
  * the three tabs is emulated: each is a real target with a real socket, and its close code is read off the
  * browser's own close event.
@@ -26,7 +26,7 @@ export interface ThirdTabDeps {
   relay: string;
   /** POST /account/devices/<id>/use with the account cookie, and answer the 303's location. */
   connect: () => Promise<string>;
-  /** Every line loomd has said, with the pairing code already removed. */
+  /** Every line loombot has said, with the pairing code already removed. */
   machineLines: () => string[];
   evidence: string;
 }

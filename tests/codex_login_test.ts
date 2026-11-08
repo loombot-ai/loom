@@ -31,7 +31,7 @@ import {
   type CodexSignInRoute,
   type CodexStatus,
   SIGNIN_BOUND_MS,
-} from "../loomd/codex_signin.ts";
+} from "../loombot/codex_signin.ts";
 import { AUTH_FILE_NAME } from "../loom/providers/chatgpt.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -146,9 +146,9 @@ function rig(
   return { api, asks, spawns };
 }
 
-/** The route, driven the way loomd's dispatch drives it: a Request and a URL, and the JSON it answers. */
+/** The route, driven the way loombot's dispatch drives it: a Request and a URL, and the JSON it answers. */
 async function call(api: CodexSignInRoute, method: "GET" | "POST" = "GET"): Promise<Json> {
-  const url = new URL("http://loomd.invalid/apis/provider/codex");
+  const url = new URL("http://loombot.invalid/apis/provider/codex");
   const res = await api(new Request(url, { method }), url);
   assert(res !== null, "the sign-in route answers its own path");
   return await (res as Response).json() as Json;
@@ -455,14 +455,14 @@ const FORBIDDEN_IN_HINT = [
   "~",
   ".codex",
   "codex login",
-  "loomd",
+  "loombot",
   "http",
   "CODEX_HOME",
 ];
 
 Deno.test("codex sign-in: the line of how names no file, no route and no daemon", async () => {
   // THE OWNER'S RULE FOR THIS LINE, asserted rather than trusted: what a person can DO, never how the system
-  // works - and `codex login` is not in it, because loomd runs that and the person never types it.
+  // works - and `codex login` is not in it, because loombot runs that and the person never types it.
   const { dir } = await codexHome();
   const hints: string[] = [];
   for (const r of [rig(dir), rig(dir, { which: () => null })]) {

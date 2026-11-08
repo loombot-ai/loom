@@ -14,7 +14,7 @@
 // transitive packages and lost the `•` bullets and heading styling this file already had.
 //
 // **Not a parser.** `loom/markdown/parse.js` is — the one parser shared with the file viewer and
-// loomd's page — and this file is the ANSI output that walks its tree. What the parser does not
+// loombot's page — and this file is the ANSI output that walks its tree. What the parser does not
 // read (nested blocks, reference links, setext headings) arrives as text, never as garbage.
 // Because the parser sees whole paragraphs, a code span or emphasis may cross a line here now.
 //

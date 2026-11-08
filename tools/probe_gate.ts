@@ -53,7 +53,7 @@
 import { join, relative } from "@std/path";
 
 /** The trees the rule covers: the page, the relay and the daemon - the three that ship together. */
-export const TREES: readonly string[] = ["client", "relay", "loomd"];
+export const TREES: readonly string[] = ["client", "relay", "loombot"];
 
 /** Extensions that are source here. `client/` is the built page, so it is `.js`. */
 const SOURCE_EXTENSIONS: readonly string[] = [".js", ".ts"];

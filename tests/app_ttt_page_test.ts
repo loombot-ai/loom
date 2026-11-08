@@ -154,10 +154,10 @@ const app = {
   /** `"held"` is a request that has not been answered yet, `true` an app that answers, `false` one that does
    * not — the only way a failure can reach a page that has no socket to close. */
   up: "held" as Up,
-  /** The sentence a failing request carries: the network's own words, or loomd's 503 reason. */
+  /** The sentence a failing request carries: the network's own words, or loombot's 503 reason. */
   why: "the app did not answer",
   /** A STATUS FAILURE instead of an answer: `503` for an app nobody answered, `404` for one that is GONE.
-   * `say` is the sentence loomd sent — a `reason` on a 503, and PLAIN TEXT on a 404, as it really arrives. */
+   * `say` is the sentence loombot sent — a `reason` on a 503, and PLAIN TEXT on a 404, as it really arrives. */
   status: 0,
   say: "",
   /** One event held back while the rest answer: the opponent's question, so a click can be seen to draw
@@ -214,8 +214,8 @@ function fakeFetch(url: string, init?: { body?: string }): Promise<Response> {
   return new Promise((resolve, reject) => {
     const go = () => {
       if (app.status !== 0) {
-        // LOOMD'S TWO FAILURES ARE NOT THE SAME SHAPE, and the page must not depend on them being so: a 404
-        // is `no such app: <name>` as PLAIN TEXT (`loomd/routes.ts`) and a 503 is JSON with a `reason`. A rig
+        // LOOMBOT'S TWO FAILURES ARE NOT THE SAME SHAPE, and the page must not depend on them being so: a 404
+        // is `no such app: <name>` as PLAIN TEXT (`loombot/routes.ts`) and a 503 is JSON with a `reason`. A rig
         // that gave both a JSON body would let a page that reads one pass here and fail on a real 404.
         const gone = app.status === 404;
         resolve({
@@ -388,7 +388,7 @@ Deno.test("the page: an app that has not answered says so, and an empty board ca
     "the app is not answering (the app did not answer) \u2014 retrying in 1s.",
   );
   assertEquals(p.clock.nextIn(), 1000, "and a retry is waiting, without anybody pressing anything");
-  // THE LADDER IS THE PAGE'S OWN and it backs off: a page that hammered loomd would be somebody else's
+  // THE LADDER IS THE PAGE'S OWN and it backs off: a page that hammered loombot would be somebody else's
   // outage. The words count the pending delay, so what a person reads is when it will try again.
   p.clock.tick(1000);
   await settle();
@@ -396,7 +396,7 @@ Deno.test("the page: an app that has not answered says so, and an empty board ca
   assertEquals(p.clock.nextIn(), 2000);
 });
 
-Deno.test("the page: a 503 is NOT ANSWERING — loomd's own sentence, and a retry of this page's own", async () => {
+Deno.test("the page: a 503 is NOT ANSWERING — loombot's own sentence, and a retry of this page's own", async () => {
   const p = await runPage();
   app.status = 503;
   app.say = "no player is connected to this app";
@@ -417,7 +417,7 @@ Deno.test("the page: a 404 is the app being OVER — said once, and no retry tha
   await settle();
   const drawn = p.cells();
 
-  // THE APP IS STOPPED (`stopWorker`, a crash, the session ending): loomd holds no registration, so the next
+  // THE APP IS STOPPED (`stopWorker`, a crash, the session ending): loombot holds no registration, so the next
   // request is answered `404 no such app` — and that failing request is the ONLY way a page with no socket
   // can ever hear of it. The panel's `changed` is what makes the page ask, exactly as it does for a live app.
   app.status = 404;

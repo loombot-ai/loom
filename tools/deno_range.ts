@@ -26,7 +26,7 @@
  *   3. STAGES THE REAL BUNDLES with `stageBundles` - the same call the release makes, from the same
  *      `tools/package.ts`, so this cannot drift into testing a bundle nobody ships - and adds the two
  *      things `packBundle` adds: the launcher and DENO_VERSION;
- *   4. runs `bin/loom --version` and `bin/loomd --version` THROUGH THE LAUNCHER with that runtime on
+ *   4. runs `bin/loom --version` and `bin/loombot --version` THROUGH THE LAUNCHER with that runtime on
  *      PATH: this is the shipped path, so it proves both the widened rule (the launcher accepts it) and
  *      the promise behind it (the bundle starts);
  *   5. also runs the bundle with the runtime DIRECTLY (`deno run --allow-all --no-config loom.js`), which

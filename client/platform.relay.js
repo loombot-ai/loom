@@ -201,7 +201,7 @@ function peerTag() {
  *
  * A RENEWAL IS A REQUEST TO THE ACCOUNT, made when this page's own credential is past its time - read off a
  * status callback, which arrives once a second, and off the one timer below. What must not happen is one request
- * a second, and the two ends of this one link answered that question two ways: `loomd/relay.ts` floors the
+ * a second, and the two ends of this one link answered that question two ways: `loombot/relay.ts` floors the
  * machine's asking at `LEASE_ASK_RETRY_MS`, while this page had NO FLOOR AT ALL and a guard of
  * `renewedFor !== lease` that its own SUCCESS cleared. `renewedFor` was set to the DEAD lease being replaced,
  * and a successful renewal re-enters `startRemote`, which reads a DIFFERENT lease string out of the same store
@@ -353,7 +353,7 @@ const upHeard = [];
 let linkGen = 0;
 
 /**
- * ONE REQUEST, DOWN THE TUNNEL. `client.call` takes an HTTP shape and the relay hands it to the loomd on the
+ * ONE REQUEST, DOWN THE TUNNEL. `client.call` takes an HTTP shape and the relay hands it to the loombot on the
  * other end; `toResponse` turns the answer back into a real `Response`, so the CALLER cannot tell the
  * difference between this and `fetch` - which is the whole point of the seam being here and not in the page.
  */
@@ -447,7 +447,7 @@ export function send(url, init) {
  * shapes a caller may hand over are a File/Blob (bytes from `arrayBuffer()`), a string (its UTF-8 bytes,
  * ALREADY the body it means), and anything else (json, with the content-type that says so); and
  * `content-length` is set from the bytes so the machine can refuse an oversized paste BEFORE buffering it
- * (`loomd` reads exactly that header for the pre-check).
+ * (`loombot` reads exactly that header for the pre-check).
  */
 async function outgoing(init) {
   const body = init && init.body !== undefined && init.body !== null ? init.body : null;
@@ -878,7 +878,7 @@ export function doorUrl() {
  *
  * ================ AND NO PATH NAVIGATES ON ITS OWN (2026-10-25, card t20261025-022128-934f) ================
  *
- * Xiaohu restarted loomd at about 2:25 and read the address the account page had been reached by:
+ * Xiaohu restarted loombot at about 2:25 and read the address the account page had been reached by:
  * `why=no-machine&device=0ee9507ec6d31077132cf25347d859f0`, the machine OFFLINE on that page - and a refresh a
  * moment later said ONLINE and connectable. A MOMENT WAS TREATED AS A FACT. The relay knows a machine by the
  * socket it holds, so for the seconds the machine spent reconnecting the object behind its id answered "there is
@@ -1081,7 +1081,7 @@ export function leavingFor(status) {
  *
  * THESE WERE 2 AND 2500, AND THE WINDOW THEY BOUGHT WAS FIFTEEN SECONDS. They were chosen when a read was assumed
  * to be instant; a read is a DIAL, and a dial that meets no device is not instant on this stack. MEASURED against
- * the live relay on 2026-10-28 with the test machine's loomd frozen, in Chrome, from the browser's own
+ * the live relay on 2026-10-28 with the test machine's loombot frozen, in Chrome, from the browser's own
  * `WebSocket` events: `open` at one moment, `close` 4003 exactly 2.0s later, three times over - the relay
  * accepts the socket and closes it from its own timer (`apps/loom-relay/object.ts` `clientArrives`), and the
  * browser reports that close when it does. So two re-reads 2.5s apart was 2x(2.0s + 2.5s) = nine seconds of
@@ -2029,7 +2029,7 @@ function probeProbe() {
  * before the peer id is read). On a BROWSER socket the same word falls through `textIsControl(text, "client")`
  * and is dropped in silence - so `probeStep` said `dead` after four seconds, every time, on a healthy tunnel,
  * and `resumeOnVisible` repaired a link that was never broken. MEASURED 2026-11-08 on a real browser through a
- * real relay: one visibility flip on an idle page cost a new browser socket, a `join` and a `leave` in loomd's
+ * real relay: one visibility flip on an idle page cost a new browser socket, a `join` and a `leave` in loombot's
  * log, which is the report this fixes ("a new peer id every round, each attaching one session and leaving").
  *
  * SO IT ASKS WITH `alive` (`relay/peer.ts`), which sends `LINK_ALIVE` - the word the edge's RUNTIME answers
@@ -2885,7 +2885,7 @@ function telling(fn, what) {
 
 /**
  * WHAT THIS PAGE OWES A CALLER THAT ARRIVED BEFORE THE TUNNEL DID. The LOCAL CLIENT runs it immediately,
- * because loomd has already filled its document; here the holes are real and this is what fills them.
+ * because loombot has already filled its document; here the holes are real and this is what fills them.
  */
 export function whenCarried(fn) {
   if (carried !== null) {
@@ -3038,7 +3038,7 @@ function acknowledgeShown(msg) {
  * it: a NON-loopback caller gets the hostname and the version and NO directory, which is why this page can
  * name the machine it is looking at without ever being told a path on it.
  *
- * IT GOES THROUGH `send`, so it is a real request to the loomd at the other end, admitted by the relay on
+ * IT GOES THROUGH `send`, so it is a real request to the loombot at the other end, admitted by the relay on
  * the lease this tab is carrying - the same door every other request from this page uses.
  *
  * NULL IS THE HONEST ANSWER when there is none: a machine that does not answer, or an older one, leaves the
@@ -3076,12 +3076,12 @@ export function machineName() {
  * ONE EXCHANGE ON THE LINK THE PAGE ALREADY HOLDS. `relay/peer_ws.ts` is that client - RFC 6455's client
  * half (the key and accept, masking, fragmentation, control frames, the close handshake) with
  * `PeerHttp.request` underneath - and this file supplies the four things it takes: a request that goes down
- * the tunnel, no cookie (the LEASE is this page's credential; loomd admits the socket on its door's own
+ * the tunnel, no cookie (the LEASE is this page's credential; loombot admits the socket on its door's own
  * mark, `relay/door.ts` `viaRelay`), the page's origin, and `crypto.getRandomValues`.
  *
  * THE PATH NEEDS NO TRANSLATION, AND THAT IS THE DESIGN RATHER THAN A COINCIDENCE: the RELAY CLIENT dials
- * `/client/ws` at the relay, where the edge admits it on the lease, and it asks the SAME path of loomd once
- * the request is inside the tunnel (`loomd/routes.ts` `CLIENT_WS`, which names the path "one path at two
+ * `/client/ws` at the relay, where the edge admits it on the lease, and it asks the SAME path of loombot once
+ * the request is inside the tunnel (`loombot/routes.ts` `CLIENT_WS`, which names the path "one path at two
  * layers" and has a test pinning the two constants together).
  *
  * A SOCKET OPENED BEFORE THE LINK IS UP WAITS, which is the state every page starts in - the panel draws
@@ -3142,7 +3142,7 @@ export function openConversationSocket(path) {
   });
   // THE URL IS ABSOLUTE AND IT CARRIES THE PAGE OWN NAME, because relay/peer_ws.ts is a WebSocket
   // CLIENT: it parses with new URL and refuses any scheme that is not ws:/wss:. Only the PATH of it
-  // crosses - the tunnel carries a request to LOOMD, so the host here names the relay for the URL
+  // crosses - the tunnel carries a request to LOOMBOT, so the host here names the relay for the URL
   // sake and is never dialled - and the SCHEME follows the page, which is the one rule this file shares with
   // the local home and therefore must not spell itself (`client/platform.shared.js` `socketUrl`): a ws://
   // socket from an https:// page is blocked as mixed content.
@@ -3431,7 +3431,7 @@ export function sessionAddress(id) {
   // really answers that, because `/s/<anything>` is the client DOCUMENT and the machine is what says whether
   // a session exists (library: `relay-s-address-is-a-page-not-a-key`; pinned in loom-hq
   // `apps/loom-hq/tests/relay_session_address_test.ts`). Refusing the ADDRESS at the edge would be a second
-  // answer to a question loomd already answers, so the SPELLING is refused here, at the one place that makes
+  // answer to a question loombot already answers, so the SPELLING is refused here, at the one place that makes
   // it: a browser navigating to `/s/undefined` was a page asking for the address of nothing.
   //
   // THE ANSWER IS THE EMPTY STRING, which is not an address at all - every caller checks it before it puts
@@ -3467,12 +3467,12 @@ export function machinePath(path) {
   // **ANY SESSION'S ADDRESS, NOT ONLY THIS PAGE'S** (2026-10-22, card t20261022-043219-09eb). The rule used to
   // be "rewrite the page's own session", which is every path a SESSION page asks for — but the picker uploads a
   // picture under the row it has just made, and that row is not the page it is standing on: the request would
-  // have gone down the tunnel still spelled `/s/<id>/upload`, which is an address loomd does not have.
+  // have gone down the tunnel still spelled `/s/<id>/upload`, which is an address loombot does not have.
   //
   // **AND THE EDGE'S DEVICE PREFIX COMES OFF FIRST** (2026-10-24, card t20261023-235935-762c). The relay client
   // is served under `/d/<device>`, and `contentBase()` is `location.pathname`, so every address this page builds
   // from it — a picture's `/shown/<key>`, an upload, an app frame — begins with that pair. It was sent down the
-  // tunnel still spelled `/d/<device>/s/<id>/shown/<key>`, which is not an address loomd has, so the fetch
+  // tunnel still spelled `/d/<device>/s/<id>/shown/<key>`, which is not an address loombot has, so the fetch
   // failed and a picture became a broken glyph. THIS is the one place that knows which paths belong to the
   // MACHINE (the comment above says so), so the prefix comes off here rather than at each of the three callers.
   //

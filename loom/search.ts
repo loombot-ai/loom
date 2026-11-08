@@ -415,7 +415,7 @@ function byPath(a: string, b: string): number {
 
 // ── library entries: recognised by the FILE, wherever it lives ─────────────────
 // THREE NAMES, ONE MEANING: an entry is a file whose NAME says it is one, wherever it lives. `AGENT.md`
-// is the one that sits beside the code it is about (`loomd/AGENT.md`), so the reader is already in the
+// is the one that sits beside the code it is about (`loombot/AGENT.md`), so the reader is already in the
 // directory - the alternative was a library 350 entries wide that nobody in that directory suspects.
 import { ENTRY_FILE_SET as ENTRY_FILES } from "./entry_files.ts";
 interface Doc {

@@ -2,7 +2,7 @@
  * ONE STREAM IS ONE HTTP EXCHANGE, FROM THE PHONE'S SIDE - against a REAL door on the other end.
  *
  * The device here is not a fixture's idea of the protocol: it is `deviceSessions` + `RelayStreams` +
- * `StreamDoor`, which is exactly what loomd runs (`loomd/relay.ts` wires those three together), with the
+ * `StreamDoor`, which is exactly what loombot runs (`loombot/relay.ts` wires those three together), with the
  * loopback `fetch` replaced by a scripted `Door`. So a test that passes here is a test about the two ends
  * agreeing, and the three that matter most are the three ways a phone's request fails:
  *

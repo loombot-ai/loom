@@ -527,7 +527,7 @@ Deno.test("client: a refusal HOURS into a working page still reaches the page's 
 });
 // ============ AN ABSENT MACHINE IS A MOMENT, NOT A FACT (card t20261025-022128-934f) ============
 //
-// Xiaohu restarted loomd at about 2:25. The relay knows a machine by the socket it holds, so for the seconds the
+// Xiaohu restarted loombot at about 2:25. The relay knows a machine by the socket it holds, so for the seconds the
 // machine spent reconnecting its object answered "there is no machine here", the page's status callback called
 // `leave(NO_MACHINE)`, and the account page he was sent to said the machine was OFFLINE. A refresh a moment later
 // said ONLINE and connectable. THE NUMBERS IN THESE TESTS ARE THAT WINDOW, and each one kills a mutant:

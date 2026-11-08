@@ -17,7 +17,7 @@
 // page opens itself; an `<iframe src>` is a browser navigation
 // with no header to attach one to, and the design carries no cookie at all. So an edge admitting
 // `/d/<id>/a/<session>/app/<name>/` could decide on the PATH ALONE - and the bytes it would then hand a
-// stranger carry the page token loomd splices into them (`loomd/routes.ts` `appPageSnippet`), which is what
+// stranger carry the page token loombot splices into them (`loombot/routes.ts` `appPageSnippet`), which is what
 // admits the app's own socket. A worker inside the page is the one place a credential can be attached to
 // EVERY request a frame makes, INCLUDING the root-absolute `/theme.css` that no path prefix can cover, and
 // the page already holds the credentialed transport. What is measurable about the alternative is in the
@@ -49,12 +49,12 @@
 // anything at all, and `cache-control`/`etag` are the machine's own freshness policy, which this worker has
 // no business improving on. The rest is dropped BY CONSTRUCTION rather than by luck: a `set-cookie` from the
 // machine would be set on the RELAY's origin and would be a credential of the relay's, not of the machine
-// (loomd sends one today on its pairing route - a POST - and none on an app page: measured, `auth.ts:954` is
-// the only `set-cookie` in loomd), `content-encoding` cannot be right here because the door asks the machine
+// (loombot sends one today on its pairing route - a POST - and none on an app page: measured, `auth.ts:954` is
+// the only `set-cookie` in loombot), `content-encoding` cannot be right here because the door asks the machine
 // for `identity` and already handed this end plain bytes, `content-length` describes a body that is rebuilt
 // in this scope, and a `content-security-policy` written for the machine's origin would refuse the relay's
 // own socket in the frame. `location` IS kept, REWRITTEN onto this origin: the machine answers a bare app
-// path with a 301 to `path + "/"` (`loomd/routes.ts`), and `/a/...` is not a path this edge routes at all -
+// path with a 301 to `path + "/"` (`loombot/routes.ts`), and `/a/...` is not a path this edge routes at all -
 // so the frame would be sent to the edge's 404 by an answer that is correct on the machine.
 //
 // AND WHAT THIS WORKER IS NOT: THERE IS NO NOTIFICATION IN IT (2026-10-28, card t20261028-172947-31f9). Its
@@ -70,7 +70,7 @@ export const SERVICE_WORKER_PATH = "/sw.js";
 /**
  * THE ADDRESS THIS WORKER ANSWERS FOR, and the two captures are the DEVICE (which this worker must keep, to
  * put a machine path back on this origin) and the MACHINE'S OWN PATH, which is what the page then asks the
- * tunnel for. `/d/<device>` is the relay's routing prefix and everything after it is loomd's spelling. One
+ * tunnel for. `/d/<device>` is the relay's routing prefix and everything after it is loombot's spelling. One
  * regex, here, so the address the client builds (`client/platform.relay.js` `appFrameAddress`) and the shape
  * the worker accepts cannot drift apart: `tests/relay_app_frame_test.ts` holds both, and
  * `tests/relay_sw_source_test.ts` RUNS the worker below against this pattern.
@@ -368,7 +368,7 @@ function carriedResponse(device, answer) {
 }
 
 /**
- * A REDIRECT'S PATH, PUT BACK ON THIS ORIGIN. \'loomd/routes.ts\' answers a bare app path with a 301 to
+ * A REDIRECT'S PATH, PUT BACK ON THIS ORIGIN. \'loombot/routes.ts\' answers a bare app path with a 301 to
  * \'path + "/"\' - the machine's own spelling, which this edge does not route at all (\'routeOf\' reads
  * \'/d/<id>\' and nothing else), so a frame given that Location would land on the edge's 404. A relative
  * Location is left alone: it resolves against the frame's own address, which already carries the prefix.

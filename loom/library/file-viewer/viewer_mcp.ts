@@ -7,7 +7,7 @@
  *                               [--save-notice-ms <n>] [--no-save-notice]
  *
  * **It registers itself, like every loom app** (`tracking:apps-register-themselves`): started by an agent
- * with `startWorker.mcp`, it finds `LOOM_BRIDGE_URL`/`LOOM_BRIDGE_TOKEN` in its environment, hands loomd
+ * with `startWorker.mcp`, it finds `LOOM_BRIDGE_URL`/`LOOM_BRIDGE_TOKEN` in its environment, hands loombot
  * the page, and is told back the page URL, the socket and the credential that socket wants. The channel
  * protocol is `../building-a-loom-app/channel.ts` (`tracking:one-channel-two-apps`) — mount the viewer from
  * the library where it stands, or take that file with it.
@@ -25,8 +25,8 @@
  *
  * The page — index.html, app.js, code.js and the vendored CodeMirror bundle — is the registration. A TEXT
  * file travels in the ANSWER: the frame a page's own request is answered with, `show` and `save` both, so
- * it never competes with the bundle for loomd's 16 MiB, and showing another text file re-registers only as
- * a RENAME (the tab title), which keeps loomd's version and does not reload the panel. A PDF or an image cannot travel that way — the
+ * it never competes with the bundle for loombot's 16 MiB, and showing another text file re-registers only as
+ * a RENAME (the tab title), which keeps loombot's version and does not reload the panel. A PDF or an image cannot travel that way — the
  * browser loads it from a URL — so it IS an asset, and a registration carrying one LEAVES OUT the bundle:
  * a PDF page never loads CodeMirror, and the PDF gets the whole cap bar the small page.
  *
@@ -196,15 +196,15 @@ captureConsole(logLine);
 const SAVE_NOTICE = !Deno.args.includes("--no-save-notice");
 const SAVE_NOTICE_MS = Number(flag("save-notice-ms") ?? 3000);
 
-// ── the caps, which are loomd's and are stated here so a refusal can name them ────────────────────────
+// ── the caps, which are loombot's and are stated here so a refusal can name them ────────────────────────
 //
-// Duplicated from `loomd/registered.ts` on purpose: an app is an MCP server that may be running against a
-// loomd it does not import, so this is this server's BELIEF about the limit, used to refuse early with a
-// sentence that names a size. loomd enforces the real one.
+// Duplicated from `loombot/registered.ts` on purpose: an app is an MCP server that may be running against a
+// loombot it does not import, so this is this server's BELIEF about the limit, used to refuse early with a
+// sentence that names a size. loombot enforces the real one.
 /**
- * *** THIS IS NOT `loomd/registered.ts`'s `MAX_APP_BYTES`, AND BOTH WERE CALLED THAT UNTIL 2026-10-20 - WHICH
+ * *** THIS IS NOT `loombot/registered.ts`'s `MAX_APP_BYTES`, AND BOTH WERE CALLED THAT UNTIL 2026-10-20 - WHICH
  * IS HOW ONE MESSAGE CAME TO PRINT "2097152 bytes (16 MiB)" AND ONE TEST CAME TO PROVE THIS APP WOULD MOUNT
- * A PAGE EIGHT TIMES OVER ITS OWN LIMIT. *** loomd's holds a whole registration and is 16 MiB; this one is the
+ * A PAGE EIGHT TIMES OVER ITS OWN LIMIT. *** loombot's holds a whole registration and is 16 MiB; this one is the
  * page the viewer will mount, and it is what `BUDGET` and the mount-time check below are derived from. The
  * name now says whose it is so the collision cannot come back.
  */
@@ -484,7 +484,7 @@ function crumbChain(abs: string, self = false): { name: string; path: string }[]
  * same walk, so a `#fragment` and an `id` can never be two spellings of one rule (`render.ts`).
  *
  * THE PICTURES IT NAMES ARE FILLED IN HERE, because the page cannot read the workspace: a relative `src`
- * sent to the browser is a request to LOOMD, which has never heard of a file that lives in the workspace
+ * sent to the browser is a request to LOOMBOT, which has never heard of a file that lives in the workspace
  * (`inlineImages`). Done once per read, so every frame of this file carries the same html.
  */
 async function markdownOf(abs: string, text: string): Promise<{ html: string; ids: string[] }> {
@@ -591,7 +591,7 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
     ...rest,
     path: cur.abs,
     display: cur.path,
-    // loomd's version of the registration this frame describes: a PDF's src carries it, so showing
+    // loombot's version of the registration this frame describes: a PDF's src carries it, so showing
     // another PDF navigates the <iframe> (the same src would not).
     version: ch.version(),
     editable: (cur.kind === "code" || cur.kind === "markdown") && !cur.noEdit,
@@ -661,7 +661,7 @@ function listingFrame(cur: Current, extra: Record<string, unknown> = {}): Record
 /**
  * PUT A FOLDER ON THE PAGE — the twin of `showAbs`, one caller per door and no third (the agent's
  * `show`, a click in the page, a link that names a folder). The registration is the same page bytes, so
- * showing a folder is a RENAME at loomd (no version move, no reload), the parts move, and the answer is
+ * showing a folder is a RENAME at loombot (no version move, no reload), the parts move, and the answer is
  * the listing frame every page draws.
  */
 async function showListing(abs: string, opts: { by: string }): Promise<string> {
@@ -696,15 +696,15 @@ async function showListing(abs: string, opts: { by: string }): Promise<string> {
  * ONE place (t20261009-193432-d5f1).
  *
  * It used to be `toBrowsers`'s return value, which answers a DIFFERENT question: was there a socket to
- * loomd to push on. The channel redials, so that false is a fact about the SOCKET and nothing about a
+ * loombot to push on. The channel redials, so that false is a fact about the SOCKET and nothing about a
  * browser — the sentence was quiet when nobody was looking (socket up, no page: exactly the case it
  * exists for) and loud when a page was watching a channel that had blinked. `watching()` is the one answer
  * now, and it has TWO: a page has spoken, or nothing ever has — which is UNKNOWN, and is said as itself
  * rather than as "nobody" (the same two `state()` reports, `app_mcp.ts`).
  *
  * **"NO PAGE IS OPEN" IS GONE WITH THE STATE THAT SAID IT** (card t20261024-022904-fb60). A page used to
- * hold a socket, so loomd saw the last one leave and closed the player with a 1000 the channel read as
- * "nobody is looking"; a page is a request now and loomd counts none, so nothing can ever say the last one
+ * hold a socket, so loombot saw the last one leave and closed the player with a 1000 the channel read as
+ * "nobody is looking"; a page is a request now and loombot counts none, so nothing can ever say the last one
  * went. A sentence for that state could only ever be printed for a state that cannot happen.
  */
 function pageNote(seen: true | undefined): string {
@@ -801,7 +801,7 @@ const ch = channel({
   // ever. Nothing refuses now, so nothing needs backing up.
   // The channel's own endings — the dial ladder and the re-registration ladder it hands over to — write
   // the channel's own sentences, which name the recovery and the verb, so nothing is overridden here.
-  // The channel's own endings — the dial ladder, and the exit a loomd that stays gone ends with — write
+  // The channel's own endings — the dial ladder, and the exit a loombot that stays gone ends with — write
   // the channel's own sentences, which name what happened and the verb, so nothing is overridden here.
 });
 const { reply, send, toolResult } = ch;
@@ -831,14 +831,14 @@ const moved = (...which: string[]): void => {
 /**
  * THE TAB LABEL: just the file, `main.tex` — no `*`: the page's buffer is the page's own and is reported
  * nowhere (2026-10-27, card 1325). Not
- * `viewer • main.tex` any more (unified-panels (c), 2026-09-27): loomd labels a tab `title || name` at every
+ * `viewer • main.tex` any more (unified-panels (c), 2026-09-27): loombot labels a tab `title || name` at every
  * width and names the app in the tab's tooltip, so the prefix only cost width -- most of a phone's tab. An
  * empty viewer has no file, so its label is its name.
  */
 /**
- * A TAB LABEL IS 64 CHARACTERS, AND THAT CAP IS LOOMD'S, NOT OURS (`loomd/apps.ts`, `MAX_APP_TITLE`).
+ * A TAB LABEL IS 64 CHARACTERS, AND THAT CAP IS LOOMBOT'S, NOT OURS (`loombot/apps.ts`, `MAX_APP_TITLE`).
  * The strip is what a long label wrecks -- one tab reading a paragraph pushes every other app off it --
- * and loomd REFUSES a longer title rather than cutting it, because a label that came back shorter than
+ * and loombot REFUSES a longer title rather than cutting it, because a label that came back shorter than
  * the app asked for looks like a bug in the strip. The label here is the FILE'S OWN NAME, so a long one
  * is ordinary and the cut is ours to make: on 2026-10-09 that refusal was the whole symptom, since
  * `show` on a task card whose file name is 72 characters failed to register and the file would not open.
@@ -905,7 +905,7 @@ function register(reveal: boolean): Promise<void> {
   regTail = next.catch(() => {});
   return next;
 }
-/** A RENAME: same bytes, new title, so loomd keeps the version and the open panel is not reloaded. */
+/** A RENAME: same bytes, new title, so loombot keeps the version and the open panel is not reloaded. */
 function retitle(): void {
   register(false).catch((e) => logLine("retitle failed:", why(e)));
 }
@@ -1082,7 +1082,7 @@ async function onFrame(text: string): Promise<void> {
   if (name === "close") {
     // **THE HUMAN PRESSED CLOSE, AND CLOSE ENDS THE VIEWER** (card t20261027-025619-fb7e): the f6b7
     // premise — a durable app outlives its pages, so the page was answered `detached` and the server
-    // stayed — was reversed by Xiaohu on 2026-10-27 ("apps die with loomd, and the agent starts what it
+    // stayed — was reversed by Xiaohu on 2026-10-27 ("apps die with loombot, and the agent starts what it
     // needs next"), after pressing a Close that did nothing twice. The ask is a REAL request now: the
     // viewer takes the graceful path — the agent is told (`notifications/app/closed`, by "user"), the
     // page gets its farewell, the tab leaves the strip, exit 0 — which is the same path `stopWorker`
@@ -1104,7 +1104,7 @@ async function onFrame(text: string): Promise<void> {
     // t20261028-010039-c7a2). A frame cannot carry a file, and a URL on 127.0.0.1 is the BROWSER's machine
     // — on a phone reached through the relay that is the phone, which is why pressing Download there did
     // nothing at all. So the page asks HERE, one chunk at a time, and the answer rides back on the request
-    // that asked it: the same carriage as every other event this app answers, nothing for loomd to learn,
+    // that asked it: the same carriage as every other event this app answers, nothing for loombot to learn,
     // and no listener to keep alive (`download.ts`).
     const token = typeof data.token === "string" ? data.token : "";
     const offset = typeof data.offset === "number" ? data.offset : Number(data.offset ?? 0);
@@ -1223,7 +1223,7 @@ async function showAbs(
   try {
     await register(true);
   } catch (e) {
-    // NOTHING CHANGED — loomd validates before it swaps, so put back what was on show and say so.
+    // NOTHING CHANGED — loombot validates before it swaps, so put back what was on show and say so.
     current = was;
     urlAsset = wasAsset;
     throw new Refused("could not show " + path + ": " + why(e) + " — nothing changed.");
@@ -1286,7 +1286,7 @@ const SCHEME = /^[A-Za-z][A-Za-z0-9+.\-]*:/;
  *   ELSE       a URL or a `mailto:`: REFUSED. The sentence says what IS so -- a URL is not a file in this
  *              workspace, this viewer opens files, and the URL can be copied from the file's own source --
  *              and promises no way out, because there is none to promise: `render.ts` draws no href at all,
- *              since a click on one inside loomd's sandboxed panel takes the frame away and the panel has no
+ *              since a click on one inside loombot's sandboxed panel takes the frame away and the panel has no
  *              back.
  *
  * The ids are checked HERE and not in the page for the same reason the path of a link is resolved here:
@@ -1415,7 +1415,7 @@ if (import.meta.main) {
     Deno.exit(2);
   }
   // REGISTERED BEFORE THE HANDSHAKE, so the tab exists the moment the agent's mount returns — and so that
-  // a refusal (a name loomd will not serve, a page over the cap) kills the mount instead of leaving a
+  // a refusal (a name loombot will not serve, a page over the cap) kills the mount instead of leaving a
   // server whose page never appears.
   try {
     if (PAGE_BYTES > VIEWER_MAX_APP_BYTES - RESERVE) {

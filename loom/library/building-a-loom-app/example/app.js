@@ -15,7 +15,7 @@
 // What this file must NOT do: enforce the limit itself. Not because it could not, but because there
 // would then be two copies of the rule — one here and one in rules.ts — and the day they disagree the
 // page shows a number the channel refuses. One owner per rule, and the owner is rules.ts because it is
-// also the thing whose state the channel server persists (channel-state.json — state.json is loomd's
+// also the thing whose state the channel server persists (channel-state.json — state.json is loombot's
 // board file, and two writers on it corrupt each other silently).
 
 // THE ENDPOINT, and this is the whole of the page's half of the app contract (SKILL.md, "The page contract").
@@ -200,7 +200,7 @@ async function ask(event, data = {}) {
     throw new Error((e && e.message) || "the app did not answer");
   }
   if (!res.ok) {
-    // LOOMD'S OWN SENTENCE IS PASSED THROUGH rather than replaced by this page's guess: a 503 carries a
+    // LOOMBOT'S OWN SENTENCE IS PASSED THROUGH rather than replaced by this page's guess: a 503 carries a
     // `reason` naming the actual cause ("no player is connected to this app"), and a 404 is `no such app:
     // <name>` as PLAIN TEXT — so a body that is not JSON is nothing to add, not a failure of its own.
     let why = "";
@@ -236,7 +236,7 @@ function send(event, data = {}) {
 //   over           a 404. TERMINAL: the app is not slow, it is gone. No retry, and one move offered.
 //
 // **A 404 IS THE APP BEING OVER, AND A 503 IS NOT.** `stopWorker`, a crash and a session that ended leave
-// loomd with no registration, and the next request is answered `404 no such app` (`loomd/routes.ts`). No
+// loombot with no registration, and the next request is answered `404 no such app` (`loombot/routes.ts`). No
 // socket is there to be pushed a farewell down, so this failing request is the ONLY witness a page has — and
 // it is terminal: nothing is listening, and nothing will be until the app is started again, so a retry would
 // be a page arguing with a fact. A 503 is the other fact: the app is STILL registered and nobody answered
@@ -262,7 +262,7 @@ function unreachable(err) {
  * THE APP IS OVER — one sentence and one move, and NOTHING scheduled: a retry that cannot land is a page
  * telling a person to wait for something that is not coming.
  *
- * The sentence is FIXED rather than the error's message, because loomd's 404 body is plain text (`no such
+ * The sentence is FIXED rather than the error's message, because loombot's 404 body is plain text (`no such
  * app: <name>`) and a page cannot read a reason out of it: the status is the whole of the fact, and `no
  * such app` is what it says. A 503's reason IS readable, and `dropped` passes that one through.
  */
@@ -278,7 +278,7 @@ function gone() {
 
 /**
  * NOT ANSWERING YET — a 503 or a failed connection, in its own words, and ASKED AGAIN on this page's own
- * ladder: the delay doubles up to LAST_RETRY_MS, because a page that hammered loomd would be somebody else's
+ * ladder: the delay doubles up to LAST_RETRY_MS, because a page that hammered loombot would be somebody else's
  * outage. Nothing here waits for a person to press something.
  */
 function dropped(err) {
@@ -335,5 +335,5 @@ document.addEventListener("loom/app-changed", () => {
 // anything is asked, and the read below is what replaces it.
 paintLastRead();
 // A reloaded page must not have to be told what the state is by a model: `hello` is mechanical, so this is
-// one round trip. loomd sends nothing on its own — it holds no app state, and has stopped pretending to.
+// one round trip. loombot sends nothing on its own — it holds no app state, and has stopped pretending to.
 read();

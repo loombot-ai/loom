@@ -73,18 +73,18 @@ Deno.test("peer crypto: the browser's AEAD is the device's, byte for byte", () =
     const aad = bytes(seed * 13, seed * 3);
     const plaintext = bytes(seed * 17, length);
     const ours = mine.seal(key, nonce, aad, plaintext);
-    const loomd = theirs.seal(key, nonce, aad, plaintext);
-    assertEquals(hex(ours), hex(loomd), "length " + length + ": the two seals differ");
+    const loombot = theirs.seal(key, nonce, aad, plaintext);
+    assertEquals(hex(ours), hex(loombot), "length " + length + ": the two seals differ");
     assertEquals(ours.length, length + 16, "a sealed frame is the plaintext plus its tag");
     assertEquals(
       dec(theirs.open(key, nonce, aad, ours)),
       dec(plaintext),
-      "loomd opens what the phone sealed",
+      "loombot opens what the phone sealed",
     );
     assertEquals(
-      dec(mine.open(key, nonce, aad, loomd)),
+      dec(mine.open(key, nonce, aad, loombot)),
       dec(plaintext),
-      "the phone opens what loomd sealed",
+      "the phone opens what loombot sealed",
     );
   }
 });
@@ -128,7 +128,7 @@ Deno.test("peer crypto: a wrong key, a wrong nonce, a moved AAD and a cut tag ar
   );
 });
 
-Deno.test("peer crypto: the key comes from the SAME bytes on both ends, and HKDF agrees with loomd's", () => {
+Deno.test("peer crypto: the key comes from the SAME bytes on both ends, and HKDF agrees with loombot's", () => {
   const deviceKey = bytes(21, 32);
   const hello = deviceSessions({
     aead: runtimeAead(),
@@ -142,9 +142,9 @@ Deno.test("peer crypto: the key comes from the SAME bytes on both ends, and HKDF
   assertEquals(
     hex(browserKeyFromTranscript(arrived)),
     hex(hkdfKey(arrived)),
-    "the phone and loomd derived different keys from one hello",
+    "the phone and loombot derived different keys from one hello",
   );
-  // And the separator is the one loomd uses, checked against node's own HKDF rather than against nothing.
+  // And the separator is the one loombot uses, checked against node's own HKDF rather than against nothing.
   assertEquals(
     hex(browserKeyFromTranscript(arrived)),
     hex(

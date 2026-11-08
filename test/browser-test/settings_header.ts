@@ -22,7 +22,7 @@
  *   5. AND THE STRIP COMES BACK when the sheet closes — the same hit test answers the strip's own button.
  *
  * NOTHING OF THE OWNER'S IS TOUCHED: own port, own workdir, own HOME, a pairing code off a pty (a pipe prints
- * none, by design — `loomd/pair_code.ts`), and a provider in the rig's own config so the sheet arrives SHUT (a
+ * none, by design — `loombot/pair_code.ts`), and a provider in the rig's own config so the sheet arrives SHUT (a
  * machine with no model ships it open, which is a different picture). No agent turn is run.
  *
  *   deno run -A test/browser-test/settings_header.ts
@@ -345,9 +345,9 @@ await Deno.writeTextFile(
 
 const shots: string[] = [];
 let chrome: Chrome | undefined;
-let loomd: Deno.ChildProcess | undefined;
+let loombot: Deno.ChildProcess | undefined;
 try {
-  loomd = new Deno.Command("script", {
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -356,7 +356,7 @@ try {
       "-A",
       "--config",
       CHECKOUT + "/deno.json",
-      CHECKOUT + "/loomd/main.ts",
+      CHECKOUT + "/loombot/main.ts",
       "--port",
       String(PORT),
       "--public-host",
@@ -368,16 +368,16 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  pump(loombot.stdout);
+  pump(loombot.stderr);
   await waitLine(/Listening on/, "the listening line");
   const workdir = await waitLine(
     /workdir .* every session may read and write there/,
     "the workdir line",
   );
-  if (!workdir.includes(WORK)) throw new Error("loomd took another workdir: " + workdir);
+  if (!workdir.includes(WORK)) throw new Error("loombot took another workdir: " + workdir);
   report.workdir = workdir.trim();
-  report.loomd = `loomd/main.ts on port ${PORT}, from ${CHECKOUT}`;
+  report.loombot = `loombot/main.ts on port ${PORT}, from ${CHECKOUT}`;
 
   chrome = await launchChrome({ profile: RIG + "/chrome", width: WIDTH, height: HEIGHT });
   await chrome.cdp.send("Page.enable", {});
@@ -683,8 +683,8 @@ try {
   }
 } finally {
   try {
-    await loomd?.stdin.getWriter().write(new TextEncoder().encode("\u0003"));
+    await loombot?.stdin.getWriter().write(new TextEncoder().encode("\u0003"));
   } catch { /* gone */ }
-  await loomd?.status.catch(() => {});
+  await loombot?.status.catch(() => {});
   await chrome?.stop();
 }

@@ -7,8 +7,8 @@
 // check - it ran once, in one shell, on one tree. This runs in the gate.
 //
 // WHY IT MATTERS BEYOND TIDINESS. Those files are what the edge in `loom-hq` re-exports through ONE
-// generated file (`apps/loom-relay/wire_source.ts`), and what `loomd` implements. An import added to one of
-// them that reaches into `loomd/`, `client/` or `tools/` makes the edge's bundle depend on a machine's
+// generated file (`apps/loom-relay/wire_source.ts`), and what `loombot` implements. An import added to one of
+// them that reaches into `loombot/`, `client/` or `tools/` makes the edge's bundle depend on a machine's
 // program, and the failure would appear at DEPLOY time in the other repository.
 //
 // HOW: `deno info --json` per file, and every module in ITS graph must be under `relay/`. Sixteen processes,
@@ -83,7 +83,7 @@ Deno.test("the interface: every file it names is still there, and nothing was qu
   }
   // THE SET IS THE DECISION, SO A NEW TOP-LEVEL FILE IS A QUESTION RATHER THAN AN ACCIDENT: it is either in
   // the interface (add it here, and its closure is checked) or it is the machine's own program (put it
-  // under loomd/ or relay/peer/, which is where this repository's own code lives).
+  // under loombot/ or relay/peer/, which is where this repository's own code lives).
   assertEquals(
     found.sort(),
     [...INTERFACE].sort(),

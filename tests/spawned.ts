@@ -260,7 +260,7 @@ export function childEnv(env: Record<string, string>): Record<string, string> {
     // the environment of every other — and a child takes a COPY at spawn, so it keeps a window long
     // after it closed. That is the same argument the endpoint above is named for.
     //   - ""  is OFF for `LOOM_PROD` (`resolveProd`, loom/flags.ts: only `"1"` enables it). It is the
-    //     pin `tests/loomd_close_test.ts:98` already spells for its own children.
+    //     pin `tests/loombot_close_test.ts:98` already spells for its own children.
     //   - ""  is the SHIPPED 5s grace for `LOOM_QUIT_GRACE_MS` (`quitGraceMs()` reads "" as unset), so
     //     this pins the default without spelling the number a second time.
     // MEASURED 2026-10-17, before these two lines: with a neighbour file holding `LOOM_PROD=1` and
@@ -320,8 +320,8 @@ export function denoCacheDir(
  * SYNCHRONOUS, because a spawn helper is: `Deno.Command(...).spawn()` wants its argv now, and an `await`
  * in the middle of assembling one is how one test file ends up with two shapes of the same helper.
  *
- * **A LOOMD TEST IGNORES THE RETURNED ARGV.** loomd has no `--provider` flag any more (the model is
- * configured in the panel, and the panel writes this same file), so the loomd tests call this for the
+ * **A LOOMBOT TEST IGNORES THE RETURNED ARGV.** loombot has no `--provider` flag any more (the model is
+ * configured in the panel, and the panel writes this same file), so the loombot tests call this for the
  * FILE and spawn with their own flags; `loom` still takes the name, which is what the return is for.
  */
 export function scriptedProvider(

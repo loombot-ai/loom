@@ -11,7 +11,7 @@
 // it starts a timer at all, which no page here does any more.
 //
 // THE BOOT VALUES ARE NOT DECLARED HERE: `PANEL_BOOT` and `PROVIDER_BOOT` are written into the document
-// AHEAD of this script (`loomd/page_boot.ts`, `page_assets.ts` `servedPage`), and a file that declared
+// AHEAD of this script (`loombot/page_boot.ts`, `page_assets.ts` `servedPage`), and a file that declared
 // them would overwrite what the page wrote. `boot.ts` is where they are read.
 // deno-lint-ignore-file no-var no-inner-declarations
 // (client/README.md: why these two are off here, and why every other rule is on.)
@@ -555,7 +555,7 @@ function renameTarget() {
  * BLANK AREA. Pressing the gap between the field and the buttons now moves focus to BODY, which the old
  * keepFocus(scrim) did not allow -- worth knowing, and not worth the field being dead to the mouse. If that
  * gap ever does matter, the guard to prefer is `e.target === box` (cancel everything EXCEPT the field): the
- * two assertions in tests/loomd_panel_test.ts send both targets and hold either way.
+ * two assertions in tests/loombot_panel_test.ts send both targets and hold either way.
  */
 export function renameScrimMousedown(e) {
   var scrim = panelRenameEls && panelRenameEls.scrim;
@@ -1064,7 +1064,7 @@ function panelSheet(w) {
   // null and so offers none. Present but DISABLED while no turn runs, like the button it replaced, so the
   // menu keeps its shape and a keyboard user finds the item where it always is.
   if (panelTurn && w.id === panelCurrentSeen) sheet.appendChild(turnStopButton());
-  // CLOSE LOOMD, BESIDE INTERRUPT AND ON THE SAME TERMS: panelTurn is the conversation page's own
+  // CLOSE LOOMBOT, BESIDE INTERRUPT AND ON THE SAME TERMS: panelTurn is the conversation page's own
   // socket, so this is drawn on the page that is OF a session, on the row that page is showing -- the
   // one place the ⋯ menu already offers 'a turn', and the pair reads as the two controls that end
   // something RUNNING: this turn, and the daemon that is serving it. On the pages and rows where
@@ -1178,7 +1178,7 @@ function turnStopButton() {
  * cut out of the page a server without the route serves (stripDevOnly, in page_boot.ts), so a release
  * has neither the control nor these words.
  *
- * LABELLED WHAT IT DOES (2026-11-06, card t20261106-071225-ebf0): it read `Terminate loomd`, which names the
+ * LABELLED WHAT IT DOES (2026-11-06, card t20261106-071225-ebf0): it read `Terminate loombot`, which names the
  * program to a customer in a word none of them use, so it is `Stop loom` now. What it does is what it always
  * did -- it is a CLOSE and not a restart: nothing inside restarts anything, and what
  * brings it back is outside it -- a shell loop, launchd, systemd (loom-hq/docs/runner.md carries the one-liner).
@@ -1201,7 +1201,7 @@ function closeDaemonItem() {
     "Stops loom on this machine, and everything it is running: every session it serves, every job it " +
     "started, and the turn in flight. Conversations are kept, and this address is where you come back to " +
     "once loom is running again -- which nothing here does.";
-  b.setAttribute("data-focus", "loomd close");
+  b.setAttribute("data-focus", "loombot close");
   b.onmousedown = function (e) {
     e.preventDefault();
   };
@@ -1211,7 +1211,7 @@ function closeDaemonItem() {
     panelMenuFor = null;
     fetch("/apis/close", { method: "POST" }).then(function (res) {
       if (!res.ok && res.status !== 401) {
-        panelMsg("could not close loomd (" + res.status + ")", true);
+        panelMsg("could not close loombot (" + res.status + ")", true);
       }
     }, function () {
       // NO ANSWER AT ALL, which is what a close looks like from here: the process went down under the
@@ -1226,7 +1226,7 @@ function closeDaemonItem() {
  * dialog drawn here would be a third modal to maintain.
  *
  * IT NAMES THE THREE KINDS OF THING THAT DIE, and WHERE YOU COME BACK: a button that kills the server
- * which served it is otherwise a mystery, and the answer -- this same URL, once loomd is running again --
+ * which served it is otherwise a mystery, and the answer -- this same URL, once loombot is running again --
  * is not derivable from the control. STARTING IT AGAIN IS NOT THIS PAGE'S JOB (loom-hq/docs/runner.md).
  */
 function closeWarning() {
@@ -1252,7 +1252,7 @@ function daemonBind() {
   if (!box) return;
   box.textContent = "";
   // THE PARAGRAPH ABOVE THE PRESS IS GONE (2026-11-06, card t20261106-071225-ebf0): it said "This page is
-  // served by loomd. Stopping it ends every session it is serving...", which is a sentence about the plumbing
+  // served by loombot. Stopping it ends every session it is serving...", which is a sentence about the plumbing
   // on a page whose subject is the machine, and it named the daemon twice. What it was explaining is said
   // where the decision is taken - `closeWarning`, at the press - and the press is now called what it does.
   // `#provdaemonnote` stays in both documents' markup (the served-bytes census counts it) and stays hidden.
@@ -1282,7 +1282,7 @@ function panelRow(w, here) {
   var dot = document.createElement("span");
   var word = panelWord(w);
   // PARKED BECAUSE THE LAST TURN FAILED: not the green 'idle' dot. The word beside it says which, so the
-  // amber is shared with 'waiting' without either being ambiguous (loomd/registry.ts stalled()).
+  // amber is shared with 'waiting' without either being ambiguous (loombot/registry.ts stalled()).
   // AND `opening` WHILE IT IS BEING STARTED, dot and word together: a hollow `closed` dot beside the word
   // 'opening' would be the same contradiction in a smaller size.
   dot.className = "dot " + (word || panelStatus(w).dot);
@@ -1296,7 +1296,7 @@ function panelRow(w, here) {
   // text-overflow:ellipsis and painted as a bare "...").
   name.appendChild(document.createTextNode(w.title));
   // THE LAST REQUEST ON THE TOOLTIP: what this session is doing NOW. The tooltip held the DIRECTORY, which
-  // with ONE loomd workdir is the same string on every row and therefore worth nothing.
+  // with ONE loombot workdir is the same string on every row and therefore worth nothing.
   name.title = w.last || w.title;
   var st = document.createElement("span");
   st.className = "st";
@@ -1310,7 +1310,7 @@ function panelRow(w, here) {
   var about = document.createElement("div");
   about.className = "about";
   // LAST ACTIVITY, THEN WHEN IT BEGAN — the second one because a name is not unique and the directory,
-  // which used to tell two rows apart, is the same on every row of one loomd and is not shown any more.
+  // which used to tell two rows apart, is the same on every row of one loombot and is not shown any more.
   // since() is when it last DID something; began() is when it started, and that is the stable identity.
   about.textContent = (w.turns ? (w.turns === 1 ? "1 turn · " : w.turns + " turns · ") : "") +
     since(w.at) + " · began " + began(w.created);
@@ -1528,7 +1528,7 @@ menuLayer("session", function () {
  *
  * AND IT IS ONE OF TWO CLOSERS, NOT THE ONLY ONE (card t20261021-063446-f637). A click in THIS document never
  * fires when the press lands in the APP's frame -- a separate document -- so the app page posts a dismiss
- * message instead (loomd/routes.ts appPageSnippet, client/conversation.js) and that has to reach THIS menu
+ * message instead (loombot/routes.ts appPageSnippet, client/conversation.js) and that has to reach THIS menu
  * too, which is what shutMenu() is for. The press itself stays a CLICK rather than a pointerdown on purpose:
  * a pointerdown closer would destroy the trigger the press was aimed at (drawPanel rebuilds every row), and
  * pressing another row's dots would stop being the switch it is.
@@ -1658,7 +1658,7 @@ function panelLearnState(row) {
  * frame (`panelApplyFrame`). Both hand every row to this function, so "which of these two is newer" is
  * answered once, in one place, for both.
  *
- * A TIMESTAMP COULD NOT ANSWER IT, and that is why the row carries a COUNTER (`loomd/registry.ts` `rev` says
+ * A TIMESTAMP COULD NOT ANSWER IT, and that is why the row carries a COUNTER (`loombot/registry.ts` `rev` says
  * the same from the other end): two changes inside one millisecond tie, and the case that matters is a
  * snapshot fetch in flight while a frame arrives — the page then holds two accounts of one row with nothing
  * to decide between them.
@@ -1749,7 +1749,7 @@ var panelStates = {};
  *   parked                            NO INSTANT AT ALL
  *
  * A ROW CARRIES THE WORD AND NEVER THE INSTANT (panelLearnState says why: `since` lives in a frame, which
- * says a transition once), so a page opened after the transition - and every page after a loomd restart,
+ * says a transition once), so a page opened after the transition - and every page after a loombot restart,
  * where the state tracker's first observation is a baseline and sends no frame at all - has the word and
  * no time. That absence used to be stored as since = 0 and measured from 1970: the owner opened an old
  * session on 2026-11-06 and read "parked · waiting for 498327h". A session with no recorded time now says
@@ -1864,7 +1864,7 @@ export function panelApplyState(frame) {
  *
  * The machine sends the instant a state began ONCE, per transition, and the page turns it into "waiting for 4m" when
  * it draws. A timer that re-drew the sentence every minute would be the 3-second poll this tree deleted, under
- * another name — `tests/loomd_panel_test.ts` asserts a served page starts NO interval — and the passage of time is
+ * another name — `tests/loombot_panel_test.ts` asserts a served page starts NO interval — and the passage of time is
  * not a change anybody has to be told about: the number is right at the next nudge, the next read and the next
  * return to the tab, which is when a person is looking at it again anyway.
  */
@@ -2101,7 +2101,7 @@ export function panelRedrawRow(id) {
  * A START THAT WAS REFUSED, SAID WHERE A PERSON IS LOOKING (card t20261024-181820-e632).
  *
  * `panelOpen`'s answer is the row the press was promised, and a machine that answers with anything else —
- * a route the running loomd does not have, a session it cannot start, a wire that failed — used to leave
+ * a route the running loombot does not have, a session it cannot start, a wire that failed — used to leave
  * the row where the press found it: pressed, boxed, and mute. The machine's words go into BOTH slots
  * `panelMsgDoor` writes, TEXT ONLY (no door here — the machine's sentence is the whole of it): the
  * composer's line, which is the slot a phone has on screen (`#panelmsg` is inside the drawer, shut), and
@@ -2133,7 +2133,7 @@ function panelOpenSaid(id, text) {
  * (Xiaohu, 2026-09-25): the route is idempotent anyway, and a page that does not ask cannot be wrong.
  * The same line is what makes the machine's own home the harmless case rather than a special one — there
  * the document that was loaded has already opened the session, so this is a second `open()` of a running
- * one: the row it already is, and no stamp (`loomd/registry.ts` `startedAt`).
+ * one: the row it already is, and no stamp (`loombot/registry.ts` `startedAt`).
  *
  * CALLED FROM `switchTo` AND NOWHERE ELSE. A press that loads a document needs none of this — the server
  * starts the session as it serves the page — and a row this page has never seen is not the page's to
@@ -2142,11 +2142,11 @@ function panelOpenSaid(id, text) {
  * THE REFUSAL IS SAID (card t20261024-181820-e632), never swallowed: a machine that answers anything but
  * the row — a route it does not have, a session it cannot start, a wire that fails — is spoken where the
  * person reads (`panelOpenSaid`), and the row goes back to what the machine last said it is. The one
- * sentence the page writes itself is the 404 the machine did not spell: an OLDER loomd answers the bare
- * word `not found` (the old fallthrough, loomd/routes.ts) where the route's own 404 says
+ * sentence the page writes itself is the 404 the machine did not spell: an OLDER loombot answers the bare
+ * word `not found` (the old fallthrough, loombot/routes.ts) where the route's own 404 says
  * `no such session: <id>`. The page and the machine deploy in two acts — the bundle at the edge, the
  * daemon a process somebody started and restarts when they please — so a machine older than this page is
- * a PERMANENT world to speak into, and that sentence actuates: update loomd on the machine.
+ * a PERMANENT world to speak into, and that sentence actuates: update loombot on the machine.
  */
 export async function panelOpen(id) {
   if (!id || id === "new" || panelOpening === id) return;
@@ -2168,18 +2168,18 @@ export async function panelOpen(id) {
     if (res !== null) {
       if (!res.ok) {
         // THE MACHINE'S OWN WORDS: every refusal this route answers is a TEXT body that names itself
-        // (loomd/routes.ts — "no such session", "cannot open", the 403 name and origin refusals). The body
+        // (loombot/routes.ts — "no such session", "cannot open", the 403 name and origin refusals). The body
         // is the sentence; the page adds none of its own but the one case the body cannot name.
         said = (await res.text().catch(function () {
           return "";
         })).replace(/\s+/g, " ").trim();
-        // **A 404 THE MACHINE DID NOT SPELL IS AN OLDER MACHINE.** A loomd without this route falls through
+        // **A 404 THE MACHINE DID NOT SPELL IS AN OLDER MACHINE.** A loombot without this route falls through
         // to the generic 404, whose body is the bare word `not found`; the route's own 404 says
-        // `no such session: <id>` (loomd/routes.ts). The status code cannot tell the two apart; the body can.
+        // `no such session: <id>` (loombot/routes.ts). The status code cannot tell the two apart; the body can.
         if (res.status === 404 && said === "not found") {
           said =
-            "this machine answered 'not found' for the start route — it is running an older loomd; " +
-            "update loomd on the machine (restart it) and press again";
+            "this machine answered 'not found' for the start route — it is running an older loombot; " +
+            "update loombot on the machine (restart it) and press again";
         }
       } else {
         var got = await res.json().catch(function () {
@@ -2209,7 +2209,7 @@ export async function panelOpen(id) {
  * A 401 IS NOT A LOGOUT, AND A PAGE THAT RE-READS ITS LIST MUST NOT RELOAD ITSELF (2026-10-06, when
  * the panel's three-second poll was what met it).
  *
- * The session cookie is a Max-Age - fifteen minutes, loomd/auth.ts - and this read is a fetch() whose
+ * The session cookie is a Max-Age - fifteen minutes, loombot/auth.ts - and this read is a fetch() whose
  * Accept header is a bare star, so the guard answers a 401 rather than a 303 to the door: a form is
  * useless to a fetch (auth.ts, wantsHtml). Until now that 401 was answered with a navigation to the door
  * - a FULL PAGE LOAD, on a page nobody had asked to reload. The door then signed the device back in
@@ -2277,12 +2277,12 @@ export async function authedFetch(url, init) {
  *   WS  /a/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
  *   GET /a/20261015T170910/ws     401    <- onClose
  *
- * THE SESSION WAS THREE WEEKS OLD and loomd no longer had it, which is ONE fact; the 401s were ANOTHER, and
+ * THE SESSION WAS THREE WEEKS OLD and loombot no longer had it, which is ONE fact; the 401s were ANOTHER, and
  * telling them apart is the whole of the code below. A session this machine does not have answers 404 and
- * says so (`loomd/routes.ts`: `/a/<id>/apps` and `/a/<id>/ws` both answer `no such session: <id>`). A 401 is
- * never about a session at all: it is the GUARD (`loomd/auth.ts`), which answers it when the browser's cookie
+ * says so (`loombot/routes.ts`: `/a/<id>/apps` and `/a/<id>/ws` both answer `no such session: <id>`). A 401 is
+ * never about a session at all: it is the GUARD (`loombot/auth.ts`), which answers it when the browser's cookie
  * is not a live one -- and that cookie is dead after fifteen minutes of idleness (`SESSION_TTL_MS`) and after
- * EVERY loomd restart, because loomd's cookie table is memory. A 403 is the third thing: the door refused the
+ * EVERY loombot restart, because loombot's cookie table is memory. A 403 is the third thing: the door refused the
  * NAME the request was made under (`originAndHostRefusal`), or the edge refused this browser for that device.
  *
  * SO NEITHER THE TAB NOR THE COOKIE WAS HANDLED, and the three console lines are what that looks like.
@@ -2320,9 +2320,9 @@ export var SESSION_SAID = {
  * A STATUS, READ AS WHAT IT SAYS ABOUT A SESSION -- or `null` when it says nothing about one.
  *
  * THE SPLIT IS THE SERVER'S, NOT THIS PAGE'S, which is why this is a table and not a guess: 404 is
- * `hasSession` saying no (`loomd/routes.ts`), 401 is the guard saying not-you, 403 is the door refusing the
+ * `hasSession` saying no (`loombot/routes.ts`), 401 is the guard saying not-you, 403 is the door refusing the
  * name. Everything else -- 426 (a live socket, asked a plain GET), 5xx, a wire that failed -- is not an
- * answer about the session, and a page that read it as one would drop a tab over a loomd restart.
+ * answer about the session, and a page that read it as one would drop a tab over a loombot restart.
  */
 export function refusalKind(status) {
   if (status === 404) return SESSION_GONE;
@@ -2334,7 +2334,7 @@ export function refusalKind(status) {
  * THE SESSIONS THIS PAGE HAS BEEN TOLD ARE GONE, for the rest of this visit.
  *
  * A REFUSAL IS AN ANSWER AND NOT A STATE TO RE-ASK: an id is retired rather than handed on
- * (`loomd/registry.ts` `adopt`), so a 404 cannot come right later, and the page that asks again is the page
+ * (`loombot/registry.ts` `adopt`), so a 404 cannot come right later, and the page that asks again is the page
  * that makes one request per switch and one more per redraw for ever. `switchTo` reads this before it asks or
  * dials, `onClose` before it probes or retries, and `drawPanel` so a read still listing the id cannot put the
  * row back.
@@ -2390,7 +2390,7 @@ function panelSays(text) {
  * (2026-10-22, card t20261022-t20261023-031657-add6).
  *
  * THIS IS NOT ABOUT THE SOCKET'S NUDGES, and the distinction is the whole reason it is five lines: a
- * `sessions` frame now carries the row and its `rev` (`loomd/routes.ts`), so a status change costs zero
+ * `sessions` frame now carries the row and its `rev` (`loombot/routes.ts`), so a status change costs zero
  * reads. What arrives here unmetered is the page asking for ITSELF: rename, delete and model-save each end
  * in a re-read, and a person tidying up their list makes several of those inside a second -- three reads
  * of the whole list, three redraws of every row, for a screen that only ever shows the last one. Plus the
@@ -2523,7 +2523,7 @@ export function panelFirstPaint(currentId) {
  * it. The SERVICES (below) are the other half of the same idea: the datalist under the baseUrl box is keyed
  * by protocol, and choosing one fills BOTH boxes.
  *
- * THE FIVE ROUTES IT TALKS TO are page-agnostic ('loomd/provider_api.ts'), and 'delete' is the one that
+ * THE FIVE ROUTES IT TALKS TO are page-agnostic ('loombot/provider_api.ts'), and 'delete' is the one that
  * removes an entry - the default with it when the default named it. Three rules are visible in what this
  * code does NOT do, which is the only place a page can hold them: it never renders a key (the state carries
  * SET / NOT SET and a source, and nothing else), it CLEARS the field the moment a key has been sent, and it
@@ -2677,7 +2677,7 @@ var PROV_MODEL_HINT = {
   chatgpt: "the model id Codex CLI runs, e.g. gpt-5.1-codex",
 };
 /** THE WINDOW'S DEFAULT AS THE SERVER STATED IT, or '' when the answer did not carry one (a rig, an older
- * loomd) - a case the page answers in WORDS rather than by inventing a number. Inventing one is the failure
+ * loombot) - a case the page answers in WORDS rather than by inventing a number. Inventing one is the failure
  * mode this whole state field exists to prevent: the form would show a figure the session does not use. */
 function provWindowDefault() {
   var d = provState && provState.defaults ? provState.defaults.maxContext : null;
@@ -3118,7 +3118,7 @@ function provUsePressed(name) {
  * page already uses for its other destructive controls (deleting a session, and the control at the bottom of
  * this section in a dev checkout - WHICH IS NOT NAMED HERE ON PURPOSE: a release strips that control from
  * these bytes by its own words, and a mention in a comment is enough to put the name back on the page.
- * Measured: one such comment cost tests/loomd_close_test.ts its 'in prod there is NO control' assertion). One
+ * Measured: one such comment cost tests/loombot_close_test.ts its 'in prod there is NO control' assertion). One
  * short line, naming the row - and when the row is the one new sessions run on, saying the extra thing that
  * costs: there is no model until one is added.
  */
@@ -3352,14 +3352,14 @@ function provProtocolBits() {
   box.hidden = false;
 }
 // ==================================================================================================
-// THE CHATGPT SIGN-IN BLOCK: ONE LINE FROM loomd, AND ONE PRESS.
+// THE CHATGPT SIGN-IN BLOCK: ONE LINE FROM loombot, AND ONE PRESS.
 //
 // WHAT IT IS NOT: a credential form. A ChatGPT plan arrives as the OAuth token Codex CLI wrote at
 // `~/.codex/auth.json`, so there is nothing here to paste, nothing to name and nothing to reveal - the same
 // rule the key box follows (a NAME, never a value) taken one step further, because there is not even a name.
 //
 // WHAT IT IS: the answer to one question a person can act on - is THIS MACHINE signed in - and the one press
-// that fixes it when it is not. Both halves belong to loomd (`loomd/codex_signin.ts`): the page cannot read a
+// that fixes it when it is not. Both halves belong to loombot (`loombot/codex_signin.ts`): the page cannot read a
 // file on the machine that runs the sessions, and it cannot start a process there either. So every word in
 // the block is the server's, printed verbatim, and the page's whole job is to decide what to SHOW.
 //
@@ -3377,11 +3377,11 @@ var PROV_CODEX_EVERY_MS = 3000;
 var PROV_CODEX_TICKS = 101;
 /**
  * THE BLOCK, DRAWN FROM THE LAST ANSWER: the state's line, the one line of how when the answer carries one
- * (`hint`, which is loomd's for the same reason `said` is), and one press. `press` is the SERVER's word
+ * (`hint`, which is loombot's for the same reason `said` is), and one press. `press` is the SERVER's word
  * rather than a rule re-derived here - a page that decided for itself which states are pressable would be a
  * second place for that rule to be wrong, and it is exactly the kind of sentence this file prints rather than
  * composes. The same goes for WHICH states get a line of how: two states have a question and the rest are
- * answers, and that is a fact about the five states, which live in `loomd/codex_signin.ts`.
+ * answers, and that is a fact about the five states, which live in `loombot/codex_signin.ts`.
  */
 function provCodexDraw() {
   var bit = provCodex;
@@ -3394,8 +3394,8 @@ function provCodexDraw() {
     return;
   }
   provNote("provcodexstate", String(bit.said || ""), bit.state === "refused");
-  // **THE HOW, IN THE SERVER'S WORDS TOO** (`loomd/codex_signin.ts` `hintFor`): which states get a line is a
-  // rule about the five states, and the states are loomd's - so this prints what arrived and hides itself when
+  // **THE HOW, IN THE SERVER'S WORDS TOO** (`loombot/codex_signin.ts` `hintFor`): which states get a line is a
+  // rule about the five states, and the states are loombot's - so this prints what arrived and hides itself when
   // nothing did (`provNote` empties and hides on an empty string). One exception to the state line's styling
   // and not to its source: a refusal is bad news and turns the state line red, while this line is an
   // instruction either way, so it keeps the plain .provnote.
@@ -3408,7 +3408,7 @@ function provCodexUnwatch() {
   clearInterval(provCodexTimer);
   provCodexTimer = 0;
 }
-/** Ask loomd again, and draw the answer for the protocol that is on screen - and only for that one. */
+/** Ask loombot again, and draw the answer for the protocol that is on screen - and only for that one. */
 async function provCodexRefresh() {
   var got = null;
   try {
@@ -3450,10 +3450,10 @@ function provCodexWatch() {
   }, PROV_CODEX_EVERY_MS);
 }
 /**
- * **THE ONE PRESS: `Sign in with Codex`.** It STARTS A PROCESS on the machine loomd runs on - `codex login`,
+ * **THE ONE PRESS: `Sign in with Codex`.** It STARTS A PROCESS on the machine loombot runs on - `codex login`,
  * which opens the browser flow - so what comes back is the state rather than an answer about a token, and the
  * block is drawn from it. A second press while one runs does nothing twice over: the press is not drawn, and
- * the route is single-flight (`loomd/codex_signin.ts`) for the case where it is pressed anyway.
+ * the route is single-flight (`loombot/codex_signin.ts`) for the case where it is pressed anyway.
  */
 async function provCodexStart() {
   if (provCodex && provCodex.state === "signing-in") return;
@@ -3462,13 +3462,13 @@ async function provCodexStart() {
   // NO BODY AND NO LINE OF ITS OWN: the route takes nothing, and this call's failures belong in the block.
   var got = await provPost("/apis/provider/codex", null, null);
   if (!got) {
-    provNote("provcodexstate", "loomd did not answer", true);
+    provNote("provcodexstate", "loombot did not answer", true);
     return;
   }
   if (!got.ok) {
     // THE PROCESS ITSELF COULD NOT START (a permission, or a binary that vanished since the PATH check). The
     // route says why, and that sentence is the block's line - there is no sixth state to invent.
-    provNote("provcodexstate", String(got.reason || "loomd refused it"), true);
+    provNote("provcodexstate", String(got.reason || "loombot refused it"), true);
     return;
   }
   provCodex = got;
@@ -3565,7 +3565,8 @@ function drawProvider(state) {
     "provkeystate",
     state.key && state.key.set
       ? "key set — " + state.key.where + (keyVar ? " (" + keyVar + ")" : "")
-      : "no key set yet" + (keyVar ? " — start loomd with " + keyVar + " in its environment" : ""),
+      : "no key set yet" +
+        (keyVar ? " — start loombot with " + keyVar + " in its environment" : ""),
     false,
   );
   // A DRAW IS A FRESH FORM, unless the form is OPEN: what somebody has typed into an open form stays 'theirs',
@@ -3592,7 +3593,7 @@ function drawProvider(state) {
 /**
  * `at` is WHERE THIS CALL'S OWN FAILURES ARE SAID: the LIST'S line (#provmsg) by default, the FORM'S
  * (#provcheck) when the press was the form's, and nothing at all (null) when the caller is going to say it
- * itself - which is what a guarded caller needs, because 'loomd did not answer' for an editor that has
+ * itself - which is what a guarded caller needs, because 'loombot did not answer' for an editor that has
  * since closed is the same leak in a smaller size.
  */
 async function provPost(path, body, at) {
@@ -3607,7 +3608,7 @@ async function provPost(path, body, at) {
       },
     );
   } catch {
-    if (at !== null) provNote(at || "provmsg", "loomd did not answer", true);
+    if (at !== null) provNote(at || "provmsg", "loombot did not answer", true);
     return null;
   }
   if (res === null) return null;
@@ -3753,14 +3754,14 @@ async function provSave() {
   // doing two jobs. The call is now about the ENTRY THIS SAVE WROTE (provider_api.ts `save`), so reading it
   // here would say 'saved beta — new sessions still run on beta' under a machine that runs alpha: the same
   // lie, moved to the other half of the sentence. `got.state.running` is the resolver's own answer, so each
-  // half is about what it says it is about. No state (an older loomd, a rig) means no claim about what runs.
+  // half is about what it says it is about. No state (an older loombot, a rig) means no claim about what runs.
   var live = got.state && got.state.running ? got.state.running.spec : null;
   var runs = live
     ? (movesDefault ? " — new sessions run on " + live : " — new sessions still run on " + live)
     : "";
   // **AND THE LIVE CALL A SAVE ENDS WITH CHECKS THE ENTRY IT JUST WROTE** - the same rule the verify button got
   // on 2026-10-16, one route over - so the word belongs to the entry named first, and `got.spec` is that entry's
-  // spec. THE ATTRIBUTION STAYS for an answer that is NOT about it: an older loomd, whose save still ends on
+  // spec. THE ATTRIBUTION STAYS for an answer that is NOT about it: an older loombot, whose save still ends on
   // the file's default, must not have this entry credited with that one's words - which is exactly what it
   // used to do, and what a person read as 'beta answered'.
   // A rig's answer may carry no spec at all - then there is nothing to attribute the answer to but the entry
@@ -3790,7 +3791,7 @@ async function provVerify() {
   // clear it (shared/settings_view.ts says the same thing beside the element).
   var tick = ++provCheckTick;
   provNote("provcheck", "verifying…", false);
-  // null says this call reports its OWN failures: 'loomd did not answer' is only true of the editor that is
+  // null says this call reports its OWN failures: 'loombot did not answer' is only true of the editor that is
   // still on screen, so it is said below, behind the guard, rather than inside provPost.
   var got = await provPost("/apis/provider/verify", {
     name: provValue("provname"),
@@ -3803,7 +3804,7 @@ async function provVerify() {
   // showing it is precisely the leak - so it is DROPPED here, before it can touch a single element.
   if (tick !== provCheckTick) return;
   if (!got) {
-    provNote("provcheck", "loomd did not answer", true);
+    provNote("provcheck", "loombot did not answer", true);
     return;
   }
   var lines = got.lines && got.lines.length ? " — " + got.lines.join(" ") : "";
@@ -3824,14 +3825,14 @@ async function provVerify() {
 /**
  * THE PAGE'S OWN LOAD, once: paint the answer the server embedded, then confirm it against the server.
  *
- * NOT ON A CLOCK, unlike the session list -- that one is re-read when loomd says it moved. The
+ * NOT ON A CLOCK, unlike the session list -- that one is re-read when loombot says it moved. The
  * configuration is not something that changes under you, and the one thing that changes it is a save on
  * THIS page, which redraws from its own answer.
  */
 function provLoad() {
   if (!providerBoot) {
     // **A PAGE WITH NO EMBEDDED STATE HAS NOTHING TO REPORT, AND NOTHING TO ASK.** `PROVIDER_BOOT` is written
-    // into the document by LOOMD (`loomd/page_boot.ts` -> `page_assets.ts` `servedPage`) for EVERY page it
+    // into the document by LOOMBOT (`loombot/page_boot.ts` -> `page_assets.ts` `servedPage`) for EVERY page it
     // serves, so an empty hole here means this machine has no provider configured rather than that nobody
     // filled it in. It USED to mean nobody had: the edge served this same sketch with the hole empty and the
     // page asked the machine for `GET /apis/provider` as soon as a worker carried it, because a root-absolute
@@ -3848,7 +3849,7 @@ function provLoad() {
   // **THE FIRST RUN IS NOTHING THIS SCRIPT DOES ANY MORE** (card t20261022-t20261023-024629-d583). It used
   // to NAVIGATE: an answer with no saved entry and nothing resolving is a machine that cannot start a
   // session, so the page sent the browser to /settings - which was a page then, and is THIS document now,
-  // served already OPEN from this same state (`provider_api.ts` `NO_MODEL_YET` -> `loomd/page_assets.ts`
+  // served already OPEN from this same state (`provider_api.ts` `NO_MODEL_YET` -> `loombot/page_assets.ts`
   // `servedPage` -> `shared/settings_view.ts` `VIEW_STATE_SLOT`). The empty state is therefore the first
   // picture even with this file not running, and a script that navigated would be a second, racing answer
   // to a question the document has already settled.
@@ -3881,7 +3882,7 @@ function provRefresh() {
  *
  * It was the desktop half of pairing: 'show a code' POSTed /pair and drew what came back -- the server's
  * QR SVG, the digits and the address. The 2026-10-05 deletion (d679ecb) took POST /pair away with the
- * rest of the server half (a code is minted on loomd's own terminal now, pair_code.ts, and NO route
+ * rest of the server half (a code is minted on loombot's own terminal now, pair_code.ts, and NO route
  * shows one), so the fetch made here could only ever be answered with a refusal: the success half was
  * unreachable code.
  *
@@ -4016,7 +4017,7 @@ provLoad();
 // `#settingsview`, a sheet inside the one document, fed by the routes this file already calls. Two ways to
 // change one setting, and which one you got depended on where you were sitting.
 //
-// XIAOHU'S CALL: unify DOWN, the sheet wins everywhere. loomd answers `/settings` with the bytes `/` gets,
+// XIAOHU'S CALL: unify DOWN, the sheet wins everywhere. loombot answers `/settings` with the bytes `/` gets,
 // the markup is inserted into the one document by `tools/page_build.ts` (`shared/settings_view.ts`
 // MACHINE_SETTINGS_VIEW), and this block is what opens it. ON BOTH HOMES, so there is no `define` left for
 // the bundler to cut and no second build of this file to keep in step: what still differs by home is
@@ -4045,8 +4046,8 @@ const settingsViewEl = document.getElementById("settingsview");
 // the machine, a sheet on the edge - is gone, so a press costs no navigation and no socket.
 //
 // THE PATH IS AN ARRIVAL, and it is the same rule on both homes because both serve THIS document at
-// `/settings`: loomd answers `/settings`, `/settings/models` and `/settings/devices` with the bytes `/`
-// gets (`loomd/routes.ts`), and the edge routes by device id. A person who pasted, bookmarked or was sent
+// `/settings`: loombot answers `/settings`, `/settings/models` and `/settings/devices` with the bytes `/`
+// gets (`loombot/routes.ts`), and the edge routes by device id. A person who pasted, bookmarked or was sent
 // one of those addresses must land on the settings SHEET rather than on the app with the settings shut,
 // because a place that opens nothing is the whole reason this sheet exists.
 function settingsWanted() {
@@ -4255,7 +4256,7 @@ settingsFromAddress();
 // THE DEVICE LIST'S THREE NAMES, DECLARED OUT HERE AND ASSIGNED INSIDE THE BRANCH BELOW.
 //
 // They are the page's INTERFACE to this section, and the interface was not guessed: the fake-DOM rig that
-// drives this page (`tests/loomd_devices_panel_test.ts`) reaches for exactly these three
+// drives this page (`tests/loombot_devices_panel_test.ts`) reaches for exactly these three
 // (`return { drawDevices, devRevoke, devRevokeAll }`), so a name that moves without them moves out of the
 // page's contract. Everything else in the section is internal and captured by closure.
 //
@@ -4292,13 +4293,13 @@ if (LOOM_CAPS_DEVICES) {
    * (settings_page.ts), which is the point of them: a person whose script never runs still reads what revoking
    * does and does not do, and this script only ever adds the list and the buttons.
    *
-   * THE THREE ROUTES IT TALKS TO are page-agnostic (loomd/devices_api.ts): GET /apis/devices once at load, and the
+   * THE THREE ROUTES IT TALKS TO are page-agnostic (loombot/devices_api.ts): GET /apis/devices once at load, and the
    * two writes. EVERY ANSWER TO A WRITE CARRIES THE NEW LIST, so nothing here guesses what is left - it draws
    * the state the server has just built, and that is the same projection the load gets.
    *
    * NOT ON A CLOCK, and not embedded either. The list changes when somebody acts ON THIS PAGE, and every act
    * redraws from its own answer; a phone pairing in another tab is a reason to reload, not a reason to ask
-   * loomd for the same table forty times a minute. (The model's state IS embedded because a machine with
+   * loombot for the same table forty times a minute. (The model's state IS embedded because a machine with
    * nothing configured has to open a form on first paint without waiting; an empty device list is a sentence,
    * so there is no such state to win here.)
    *
@@ -4425,7 +4426,7 @@ if (LOOM_CAPS_DEVICES) {
     var rows = state.devices || [];
     for (var i = 0; i < rows.length; i++) list.appendChild(devRow(rows[i]));
     // THE EMPTY STATE SAYS WHERE THE FIRST DEVICE COMES FROM rather than only that there are none: this page
-    // is where somebody lands to find out how pairing works, and the code is printed by loomd's own terminal
+    // is where somebody lands to find out how pairing works, and the code is printed by loombot's own terminal
     // (there is no route that shows one - pair_code.ts).
     provNote(
       "devempty",
@@ -4505,7 +4506,7 @@ if (LOOM_CAPS_DEVICES) {
         },
       );
     } catch {
-      provNote("devmsg", "loomd did not answer", true);
+      provNote("devmsg", "loombot did not answer", true);
       return null;
     }
     // THE PAGE IS LEAVING FOR THE DOOR: authedFetch answered null, so there is nothing to read and
@@ -4587,7 +4588,7 @@ if (LOOM_CAPS_DEVICES) {
   devWhenOpen = devRefresh;
   /**
    * ASK ONCE, and say so when the ask fails. A failure is NOT drawn as an empty list: 'this machine has never
-   * paired with anything' and 'loomd did not answer' are different facts, and the first one is the version a
+   * paired with anything' and 'loombot did not answer' are different facts, and the first one is the version a
    * person would act on.
    */
   function devRefresh() {
@@ -4599,7 +4600,7 @@ if (LOOM_CAPS_DEVICES) {
     }).then(function (state) {
       if (state) drawDevices(state);
     }).catch(function () {
-      provNote("devmsg", "loomd did not answer - reload the page to ask again", true);
+      provNote("devmsg", "loombot did not answer - reload the page to ask again", true);
     });
   }
   var devRevokeAllButton = document.getElementById("devrevokeall");
@@ -4723,12 +4724,14 @@ function consentSet(on) {
     consentPaint(got);
     if (got.ok !== true && consentWarn) {
       consentWarn.hidden = false;
-      consentWarn.textContent = typeof got.reason === "string" ? got.reason : "loomd refused that";
+      consentWarn.textContent = typeof got.reason === "string"
+        ? got.reason
+        : "loombot refused that";
     }
   }).catch(function () {
     if (consentWarn) {
       consentWarn.hidden = false;
-      consentWarn.textContent = "loomd did not answer - the switch is as it was";
+      consentWarn.textContent = "loombot did not answer - the switch is as it was";
     }
     if (consentBox) {
       consentBox.checked = on !== true;
@@ -4877,7 +4880,7 @@ function closesDrawer(root) {
         // 'new session…' in the sidebar WHILE ON the session it opens: the page reloaded, reconnected its
         // socket and rebuilt the transcript, for a page that was already in front of him - the slowest
         // possible way to do nothing. The page marks the current entry itself: `class="… current"` and
-        // `aria-disabled="true"` (loomd/home_page.ts), which until now was only a look. It is the fact:
+        // `aria-disabled="true"` (loombot/home_page.ts), which until now was only a look. It is the fact:
         // pressing the page you are on closes the drawer and sends no request.
         if (n.classList && n.classList.contains("current")) {
           setDrawer(false);
@@ -5098,10 +5101,10 @@ export function contentBase() {
  * and the PANEL's own mount on a page that is not.
  *
  * WHY IT IS NOT JUST `contentBase()` (2026-11-06, card t20261106-151811-c2ab, the owner's own reading of the
- * local /settings page): the three settings addresses are NOT documents of their own - `loomd/routes.ts`
+ * local /settings page): the three settings addresses are NOT documents of their own - `loombot/routes.ts`
  * answers `/settings`, `/settings/models` and `/settings/devices` with `page()`, the same bytes `/` gets - so
  * `contentBase()` there is `/settings`, the page asked for `/settings/ws`, and nothing in the server answers
- * that. `loomd/routes.ts` registers `/ws` for the page at `/` and `/a/<id>/ws` for a session, and nothing
+ * that. `loombot/routes.ts` registers `/ws` for the page at `/` and `/a/<id>/ws` for a session, and nothing
  * else; the relay's asset layer answers the same 404. It reached nobody as a 404 though: `conversation.js`
  * reads ONE 404 from its own socket as a deletion, so a machine that had never created a session printed
  * 'this session was deleted - start a new one from the panel' to the person who had just installed it.
@@ -5191,7 +5194,7 @@ export var HERE = (function () {
   var path = pagePath(p);
   // TWO SPELLINGS OF A SESSION ADDRESS, AND THE PAGE READS BOTH. /a/<id> is the machine own (the machine
   // serves the page at the address the data lives at); /s/<id> is the RELAY, which retired /a/<id> and so
-  // gives a session an address of its own - one path at two layers, the shape loomd/routes.ts CLIENT_WS
+  // gives a session an address of its own - one path at two layers, the shape loombot/routes.ts CLIENT_WS
   // already uses for a socket. Both are three characters and then the id, hence one slice.
   var isSession = path.indexOf("/a/") === 0 || path.indexOf("/s/") === 0;
   return isSession ? decodeURIComponent(path.slice(3)) : "new";
@@ -5242,7 +5245,7 @@ export var atBottom = true;
 // -- which is what they always meant, now that the thing they are read from is the thing that moves.
 //
 // **AND THE WINDOW IS NOT A SECOND POSSIBILITY ANY MORE, WHICH IS WHAT THE SHELL BUYS.** These four used to
-// ask WHICH window scrolls: served by loomd the reader scrolled the document, and a relay shell that put
+// ask WHICH window scrolls: served by loombot the reader scrolled the document, and a relay shell that put
 // this page in a frame as tall as its CONTENT made the PARENT the window that scrolled -- nothing inside
 // such a frame ever scrolls, its innerHeight is the whole frame rather than the window the reader is
 // looking through, and a scrollTo taken inside it moves nobody, so atBottom could never leave its initial
@@ -5662,11 +5665,11 @@ export function autoGrow() {
 }
 
 // 'oninput', not addEventListener, because every other handler on this page is assigned the same way
-// (onkeydown, onclick, onmessage) — and the DOM fake in tests/fixtures/loomd_page.ts runs this
+// (onkeydown, onclick, onmessage) — and the DOM fake in tests/fixtures/loombot_page.ts runs this
 // script for real, so an API the fake lacks fails the suite rather than the browser.
 // THE DRAFT SURVIVES A WORKSPACE SWITCH. Asked for by Xiaohu 2026-09-23: "the input box content of one
 // workspace will be gone once I switch to another workspace and back. Please fix this so that my type for
-// each workdir is not lost when switch workspace on loomd."
+// each workdir is not lost when switch workspace on loombot."
 //
 // Switching SESSION keeps the box now (2026-10-22, card t20261021-041736-11b3): a switch inside the document
 // saves this slot, calls `setHere` (which re-derives it) and restores the new one. It WAS a NAVIGATION when
@@ -5725,13 +5728,13 @@ startRemote();
  * THE ACCOUNT LINE, FILLED WHERE THE ACCOUNT IS: the build wrote it with no account in it (one document
  * serves every machine - `tools/client_build.ts` `edgeView`), and only the PLATFORM knows whether this build
  * has one to put there. So the page asks its platform and does not know the difference; the LOCAL CLIENT's hook does
- * nothing because loomd's own page has no account to name, and the RELAY CLIENT resolves the lease it is carrying.
+ * nothing because loombot's own page has no account to name, and the RELAY CLIENT resolves the lease it is carrying.
  */
 /**
  * THE ACCOUNT ROW'S MACHINE NAME, FILLED WHERE ONLY A REQUEST CAN ANSWER IT (2026-10-29).
  *
  * The server draws the row it can (`shared/account_line.ts` `accountLine`): this machine's own page knows
- * its hostname, so loomd writes `<span class="accthost">Xiaohus-MacBook-Air</span>` into the bytes. The
+ * its hostname, so loombot writes `<span class="accthost">Xiaohus-MacBook-Air</span>` into the bytes. The
  * EDGE's document is built ONCE for every machine, so its host span is EMPTY, and this is what fills it -
  * `/apis/instance`, the one route both homes reach (directly here, through the tunnel there).
  *

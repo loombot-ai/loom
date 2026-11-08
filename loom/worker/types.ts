@@ -88,7 +88,7 @@ export interface McpLayer {
 
 /**
  * One app's assets, as its MCP hands them OVER: a file name relative to the app's own root, and its
- * contents. Not a path anywhere — loomd HOLDS the bytes (`tracking:apps-register-themselves` ruling 1),
+ * contents. Not a path anywhere — loombot HOLDS the bytes (`tracking:apps-register-themselves` ruling 1),
  * which is what makes the page and the server behind it one unit instead of two things that drift.
  *
  * A plain string is UTF-8 text, which is the whole of what a v1 app is (three small files, 7.7 KB and
@@ -105,7 +105,7 @@ export interface AppRegistration {
   /**
    * REVEAL: put this app in front of the human NOW, in the panel, without waiting for a click.
    *
-   * OFF BY DEFAULT and set per REGISTRATION, which is the whole design: loomd cannot tell "the human asked
+   * OFF BY DEFAULT and set per REGISTRATION, which is the whole design: loombot cannot tell "the human asked
    * for this" from "the agent decided to push state" — a board app registers on every move — so the only
    * place that knows is the app, at the moment it acts on a request. The file viewer sets it on every
    * `show({path})`, because that call IS the human asking. `app_mcp.ts` (every agent-built app and both
@@ -117,7 +117,7 @@ export interface AppRegistration {
   /**
    * THE LABEL THE TAB SHOWS, instead of the name — display only. The NAME stays the id and the URL, so
    * renaming an app is re-registering under the SAME name with a new title: same URL, and an open panel is
-   * not reloaded when the bytes did not change (loomd/registered.ts). Trimmed, at most 64 characters
+   * not reloaded when the bytes did not change (loombot/registered.ts). Trimmed, at most 64 characters
    * (MAX_APP_TITLE), refused if it is not a string; absent or blank means the tab shows the name.
    */
   title?: string;
@@ -125,7 +125,7 @@ export interface AppRegistration {
 
 /**
  * What comes BACK — every fact the app could not have known, which is the whole point of registering
- * rather than being told a port and an id (`--loomd-addr`, refused).
+ * rather than being told a port and an id (`--loombot-addr`, refused).
  */
 export interface AppRegistered {
   /** The name as registered, which is what a human reads. */
@@ -136,10 +136,10 @@ export interface AppRegistered {
    * so the served id carries the agent when the owner is not the root.
    */
   id: string;
-  /** The title as loomd stored it (trimmed), when there is one. */
+  /** The title as loombot stored it (trimmed), when there is one. */
   title?: string;
   /** Bumped on every re-registration that is not a pure rename, so a page can tell NEW ASSETS from a
-   * reconnect. The same bytes under a new title keep it (loomd/registered.ts). */
+   * reconnect. The same bytes under a new title keep it (loombot/registered.ts). */
   version: number;
   /** The page, absolute. */
   url: string;
@@ -167,7 +167,7 @@ export interface AppCaller {
  * What a run that can PUBLISH a UI installs on the bridge. Exactly the shape `McpLayer` has and for the
  * same reason: the bridge routes and authenticates, and something else owns the state.
  *
- * loomd installs one (it has a browser, a port and a page); a terminal session does not, and the routes
+ * loombot installs one (it has a browser, a port and a page); a terminal session does not, and the routes
  * then REFUSE. That refusal is the answer to "how does a terminal session publish a UI" — it does not.
  */
 export interface AppLayer {

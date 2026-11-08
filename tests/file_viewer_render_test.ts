@@ -14,7 +14,7 @@ const P = (s: string) => "<p>" + s + "</p>";
 
 /**
  * A MARKDOWN LINK AS THIS RENDERER DRAWS IT: an `a` with NO href, the url offered in `data-href`, and the
- * page's own `title` — which says what IS so about a URL instead of offering a way out of loomd's panel
+ * page's own `title` — which says what IS so about a URL instead of offering a way out of loombot's panel
  * frame (the ↗ "Open in Tab" that used to be that way out was deleted on 2026-10-24: a tab is the one
  * place an app cannot work at the edge). Written once here so the shape has one spelling; `DEAD` is the
  * same anchor for a url the allowlist refused, drawn as the text it can only be. The two titles are
@@ -272,7 +272,7 @@ Deno.test("file viewer: the HTML output escapes every string the tree holds, and
 
 Deno.test("file viewer: an image is an <img>, and a WORKSPACE one waits for the server to fill it in", () => {
   // A RELATIVE PICTURE CARRIES `data-src` AND NO `src` (t20261009-201706-c56d). A `src` here is a request
-  // to LOOMD — /a/<ws>/app/<name>/shot.png — which has never heard of a file in the workspace, so it was a
+  // to LOOMBOT — /a/<ws>/app/<name>/shot.png — which has never heard of a file in the workspace, so it was a
   // 404 in the middle of the rendered page. `data-src` is a url no browser follows; the SERVER replaces it
   // with the bytes, as a data: URL, before the page is handed this html (files.ts `inlineImages`).
   assertEquals(
@@ -284,7 +284,7 @@ Deno.test("file viewer: an image is an <img>, and a WORKSPACE one waits for the 
     markdownHtml("![](https://e.com/p.png)"),
     P('<img alt="" src="https://e.com/p.png" />'),
   );
-  // …and so do the two that name THIS origin rather than the workspace, which is loomd's and not a file.
+  // …and so do the two that name THIS origin rather than the workspace, which is loombot's and not a file.
   for (const other of ["/abs.png", "//e.com/p.png"]) {
     assertEquals(
       markdownHtml("![x](" + other + ")"),
@@ -310,7 +310,7 @@ Deno.test("file viewer: an image is an <img>, and a WORKSPACE one waits for the 
 /**
  * A URL THE BROWSER READS AS javascript: LOSES ITS href, however it is spelled. The WHATWG parser strips a
  * leading C0 control, so `\x01javascript:alert(1)` IS a javascript: URL (`new URL(...)` says so below), and
- * the old denylist-after-trim() emitted it verbatim into an href on loomd's origin.
+ * the old denylist-after-trim() emitted it verbatim into an href on loombot's origin.
  */
 Deno.test("file viewer: a scheme hidden behind a C0 control or a tab is still refused", () => {
   for (

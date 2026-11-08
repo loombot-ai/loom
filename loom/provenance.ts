@@ -83,7 +83,7 @@ export function isHuman(m: ChatMessage): boolean {
 /**
  * The last request in a transcript — what the conversation is ABOUT, and the label a session row shows.
  *
- * ONE rule for both readers: `listSessions` (a closed session, from its file) and loomd's registry (an open
+ * ONE rule for both readers: `listSessions` (a closed session, from its file) and loombot's registry (an open
  * one, from the live transcript). They were two copies until 2026-09-25, and both tested
  * `typeof content === "string"` — so when image sends made a human message with an attachment content
  * BLOCKS (`render` in `worker/agent.ts`), both skipped it and labelled the session with an OLDER request.

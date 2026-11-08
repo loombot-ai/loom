@@ -2,7 +2,7 @@
 // its own "Where the design docs are" paragraph says "Everything this README links to is in this tree".
 //
 // MADE UNTRUE ON 2026-10-10, BY US. The deployment guide was written into this repository
-// (`docs/deploy.md`) and linked from the loomd section; the guide turned out to belong with the rest of the
+// (`docs/deploy.md`) and linked from the loombot section; the guide turned out to belong with the rest of the
 // documents, which live in another repository - so the file left the tree and the link stayed, pointing at
 // nothing. NOTHING READ IT, which is the same defect as documenting a flag that was deleted: a paragraph
 // about a file that is not there and a link to a file that is not there are one disease, and the cure is

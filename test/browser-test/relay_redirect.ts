@@ -10,7 +10,7 @@
  * credential, and (his correction) for "a credential accepted and the machine genuinely absent". Then, on
  * 2026-10-25, the other half arrived with the evidence: HIS OWN PAGE read `why=no-machine&device=0ee9507e...`,
  * said the machine was OFFLINE, and a refresh a moment later said ONLINE. The relay knows a machine by the socket
- * it holds, and he had restarted loomd seconds earlier - so the page had turned a moment into a fact, and the
+ * it holds, and he had restarted loombot seconds earlier - so the page had turned a moment into a fact, and the
  * redirect was the instrument of it.
  *
  * SO NOTHING NAVIGATES ON ITS OWN ANY MORE, and this file is written to the page that shipped instead:
@@ -26,7 +26,7 @@
  *   6  connected, socket KILLED and left dead -> the control for run 5: the sentence and the press DO arrive,
  *                                                and the page still has not moved; the press is what moves it.
  *
- * WHAT RUNS 5 AND 6 DO AND DO NOT PROVE. The device socket here is NOT a loomd: the handshake past the admission
+ * WHAT RUNS 5 AND 6 DO AND DO NOT PROVE. The device socket here is NOT a loombot: the handshake past the admission
  * does not complete, so a machine that comes back takes the page to `handshaking`, not `ready` (run 4's note says
  * the same). That is enough for what this file is about, because the fact the page acts on is the RELAY's - "is
  * there a device socket for this credential" - and it is the relay that answers it. The step from `handshaking`
@@ -141,7 +141,7 @@ async function ticketFor(
 }
 
 /**
- * A device's socket on the relay, exactly as a loomd offers it: its admission token and its machine lease.
+ * A device's socket on the relay, exactly as a loombot offers it: its admission token and its machine lease.
  *
  * THE HANDLE COMES BACK WITH THE ANSWER, and that is what runs 5 and 6 are made of: the window is a machine that
  * goes away, and the only way to make one go away is to close this socket. A rig that dropped the handle could
@@ -250,7 +250,7 @@ async function main(): Promise<void> {
 
     // A MACHINE'S ID IS THE HASH OF ITS OWN DEVICE KEY (`relay/admission.ts`), and the relay checks that the
     // token, the lease and the path all name the SAME id - so the id is derived here and handed to the account,
-    // which is exactly what a real loomd does when it asks for six digits.
+    // which is exactly what a real loombot does when it asks for six digits.
     const stoppedKey = crypto.getRandomValues(new Uint8Array(32));
     const healthyKey = crypto.getRandomValues(new Uint8Array(32));
     // TWO DEVICES, because the runs must differ in ONE thing: the same ticket path, the same page, and a device
@@ -383,7 +383,7 @@ async function main(): Promise<void> {
 
     // ---- 5: THE WINDOW. The machine goes away for a moment and comes back: NOTHING happens ---------------
     //
-    // THIS IS XIAOHU'S 2:25. The socket is closed the way a loomd's is when it restarts, the page redials and
+    // THIS IS XIAOHU'S 2:25. The socket is closed the way a loombot's is when it restarts, the page redials and
     // meets "there is no machine here", and the socket is back before the window is spent - so there is no event
     // to report, and the page must report none: no sentence, no control, no navigation.
     const before = (await readPage(tab)).landed;

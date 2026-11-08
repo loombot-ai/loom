@@ -26,7 +26,7 @@
 // **There is no main.jsonl, and no <id>-<name>.jsonl.** The old layout was recursive on one side and
 // flat on the other: logs nested by agent while traces sat at the run root with the hierarchy encoded
 // in filenames, so reading one agent's conversation beside its own logs meant translating
-// "agent-loomd-login-w-6" (a directory) into "w-6-loomd-login.jsonl" (a file somewhere else) by hand.
+// "agent-loombot-login-w-6" (a directory) into "w-6-loombot-login.jsonl" (a file somewhere else) by hand.
 // Nothing reads the old shape any more and there is no fallback (Xiaohu: old runs do not have to stay
 // readable) — one layout, no conditionals.
 //

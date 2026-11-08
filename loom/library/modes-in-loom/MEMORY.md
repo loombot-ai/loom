@@ -14,9 +14,9 @@ A MODE, per the standard set for this audit: one entry point that behaves qualit
 
 The 12 are below in report order = ranked order, most worth unifying first. Numbers 10-12 are ESSENTIAL and are ranked last deliberately rather than omitted. Mode 3 has since been re-judged ESSENTIAL on the evidence of its own fix (see "Fixed and removed from this list"), so the standing split is 7 accidental and 5 essential: mode 9 was MOSTLY ESSENTIAL with one accidental edge, that edge is deleted (`1d64ba4`), and soft vs hard — what remains of it — was essential all along. Being ESSENTIAL is not a reason to leave an item alone: 11 was fixed WITHOUT removing its two behaviours — the three names became one pair — and 10 was fixed outright.
 
-**Re-audit on `next`, 2026-09-25 (HEAD `b53625a`).** The Method section was re-run over `loom/` and, this time, `loomd/` as well — the daemon has grown to 6,602 lines and several of the new candidates live there. Every item below was re-read in its current file and is cited by FILE AND SYMBOL rather than by line, because every line number this audit was filed with has moved at least once. What changed:
+**Re-audit on `next`, 2026-09-25 (HEAD `b53625a`).** The Method section was re-run over `loom/` and, this time, `loombot/` as well — the daemon has grown to 6,602 lines and several of the new candidates live there. Every item below was re-read in its current file and is cited by FILE AND SYMBOL rather than by line, because every line number this audit was filed with has moved at least once. What changed:
 
-- **All eleven fixes still hold.** Each removed identifier is still gone from `loom/` and `loomd/` (table in "Fixed and removed"), and each replacement is where its entry says it is.
+- **All eleven fixes still hold.** Each removed identifier is still gone from `loom/` and `loombot/` (table in "Fixed and removed"), and each replacement is where its entry says it is.
 - **Mode 12 (`allowSh`) is still ESSENTIAL**, with more readers than it was filed with: seven read sites, not five. The first count missed `startWorker.shell` and the repl's `sh` binding. The binding reads the GRANT (`Deno.permissions.querySync`), not the flag, which strengthens the one property the entry praised.
 - **The rest of the candidates the stack added are NOT modes**, and each has its reason under "Deliberately excluded": MCP `data` from structuredContent or parsed text, image-only sends, the snapshot caps, the `from` field, the one-line stdin init, and `LOOM_PROD`. Two of them turned up defects that are not modes. They are filed in [simplification-opportunities.md](simplification-opportunities.md), whose ranking covers duplication in general: the session label ignores a request that carries an image (repro there), and `ChatMessage` is `Record<string, any>`, which is why nothing caught it.
 
@@ -75,7 +75,7 @@ if (Deno.permissions.querySync({ name: "run" }).state === "granted") g.sh = sh;
 
 **The one thing worth noting** — it is a REPEATED mode, in the sense the brief asks about: seven readers of one switch (five when first filed), each deciding a different consequence, none of them adjacent. The mitigation already in place is that the prompt and the grant are derived from the same value, so they cannot disagree.
 
-**Blast radius** — seven read sites in six files. `allowSh` appears in `tests/rollout_surface_test.ts`, `tests/rollout_e2e_agent_test.ts`, `tests/mcp_test.ts`, `tests/rollout_batch_shell_test.ts`, `tests/loomd_loom_args_test.ts` and `tests/run_layout_test.ts` (plus `tests/rollout_fixtures.ts` and `tests/README.md`), so the split is thoroughly pinned. Still not worth touching.
+**Blast radius** — seven read sites in six files. `allowSh` appears in `tests/rollout_surface_test.ts`, `tests/rollout_e2e_agent_test.ts`, `tests/mcp_test.ts`, `tests/rollout_batch_shell_test.ts`, `tests/loombot_loom_args_test.ts` and `tests/run_layout_test.ts` (plus `tests/rollout_fixtures.ts` and `tests/README.md`), so the split is thoroughly pinned. Still not worth touching.
 
 ---
 
@@ -85,7 +85,7 @@ Eleven items are gone because they are FIXED on main, not because they were reco
 the numbering gaps are not read as omissions — and note the numbering of everything else is unchanged, so
 "mode 7" still means what it meant.
 
-**Re-verified on `next`, 2026-09-25 (HEAD `b53625a`).** Each fix was checked for two things: that what it removed is still absent (by `grep -rn` over `loom/` and `loomd/`), and that its replacement is still where the entry says. The records below quote line numbers as of their own commits. The current anchors are these:
+**Re-verified on `next`, 2026-09-25 (HEAD `b53625a`).** Each fix was checked for two things: that what it removed is still absent (by `grep -rn` over `loom/` and `loombot/`), and that its replacement is still where the entry says. The records below quote line numbers as of their own commits. The current anchors are these:
 
 | #    | removed — still absent?                                                                                                   | replacement, where it is now                                                                                                                                                                            |
 | ---- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -278,7 +278,7 @@ the numbering gaps are not read as omissions — and note the numbering of every
         `#maybeCompact` opened with `const max = this.init.maxContext ?? 0; if (!max) return;`, so
         whether a run compacted AT ALL was decided by an option three layers up at whatever door built
         the rollout — and the default was the dangerous answer. This entry called that an accidental EDGE
-        on an essential mode. It was live: `loomd`'s `sessionOptions` named `workdir`, `provider`, `task`
+        on an essential mode. It was live: `loombot`'s `sessionOptions` named `workdir`, `provider`, `task`
         and `mode`, so every workspace session the daemon opened ran with no compaction at all, growing
         until the provider refused the request — and a context-length error is not transient, so retry
         cannot help and the session is what is lost.
@@ -306,7 +306,7 @@ the numbering gaps are not read as omissions — and note the numbering of every
         judgement of them stands. Only (a) went.
 
         WHAT THE TYPE CHANGE TOUCHED, which is the most interesting thing the fix produced: 86 sites the
-        compiler found — 84 in tests, plus `loomd/serve.ts` (the live defect) and
+        compiler found — 84 in tests, plus `loombot/serve.ts` (the live defect) and
         `tools/shutdown_profile.ts` — and FOUR it could not, all `new Rollout({...} as any)` in tests
         whose fixture provider does not implement `Provider`. The cast hid a missing REQUIRED field, and
         only the constructor's runtime refusal caught them: four failures in a suite that had just
@@ -341,7 +341,7 @@ the numbering gaps are not read as omissions — and note the numbering of every
         The MODE STAYS, which is what makes this entry unlike the others: a person at a keyboard and an
         unattended trial genuinely want different lifetimes, different error recovery and different
         output channels. What was accidental was the vocabulary — `interactive: boolean` at the CLI, in
-        `RolloutOptions`, `Session` and loomd; `endOnIdle: !interactive` at the worker, which is where
+        `RolloutOptions`, `Session` and loombot; `endOnIdle: !interactive` at the worker, which is where
         the decisions actually READ it; and "one-shot" in 36 code comments and 15 doc lines. Xiaohu's
         call, 2026-09-22: keep both modes, unify the names — interactive mode and task mode.
 
@@ -412,24 +412,24 @@ These came out of the sweep and are NOT modes by the standard set. Listed so the
 - NEW **The snapshot caps** (`MAX_PER_REPLY = 16`, `MAX_BYTES`, `loom/shown.ts`) — a bound, like `STALL_MS`: past it, an image reference stays literal markdown, and the reason goes to the log. No flag, deliberately, and nothing reaches the model either way.
 - NEW **The `from` field** (`Author`, `isAuthored`, `loom/provenance.ts`) — a MODE REMOVED: authorship used to be inferred from a `[loom]` text prefix, and is now a field. The loader REFUSES a conversation without it (`UnconvertedConversationError`, naming `deno task convert-conversations`) rather than falling back to the prefix, which is the non-mode answer. Worth noting, but not a mode: two fields in the codebase are called `from` with unrelated types, `Message.from: WorkerId | "user"` (the SENDER, `loom/worker/types.ts`) and the stored message's `from: "human" | "agent" | "tool" | "loom"` (the AUTHOR). `stored()` in `agent.ts` builds the second from a message carrying the first.
 - NEW **The one-line stdin init** (`Proc.#hello`, `loom/repl/proc.ts`; `connect`, `loom/repl/js/wire.ts`) — a mode REMOVED: configuration used to arrive partly in env vars that every grandchild inherited. Now there is one channel, one JSON line and then EOF. `setChildLimits` treats a malformed `limits` as none, so the child does not pre-check a `read()`, and the harness still refuses the payload (`Repl.#overLimit`). That is two layers enforcing one rule, and the outcome is the same.
-- NEW **`LOOM_PROD`** (`resolveProd`, `loom/flags.ts`) — borderline, excluded, and SMALLER since 2026-10-29: it no longer adds a prompt paragraph (the "do not disclose how you are built" section was deleted with the wiring that fed it, `loom/worker/system_prompt.ts`, `loom/worker/rollout.ts`), so what is left is one answer loomd reads twice — the release half of the page (`loomd/page_assets.ts`) and whether the dev-only `/apis/close` is registered at all (`loomd/routes.ts`). Only the exact string `"1"` enables it, silence means `BUNDLED`, and the CLI's `--prod` flag retired 2026-10-02, so the variable is the only channel (`flags.ts`); `tests/rollout_surface_test.ts` pins both rules by name. It is a deployment's config channel, like `NO_COLOR`, not a behaviour a caller has to guess.
+- NEW **`LOOM_PROD`** (`resolveProd`, `loom/flags.ts`) — borderline, excluded, and SMALLER since 2026-10-29: it no longer adds a prompt paragraph (the "do not disclose how you are built" section was deleted with the wiring that fed it, `loom/worker/system_prompt.ts`, `loom/worker/rollout.ts`), so what is left is one answer loombot reads twice — the release half of the page (`loombot/page_assets.ts`) and whether the dev-only `/apis/close` is registered at all (`loombot/routes.ts`). Only the exact string `"1"` enables it, silence means `BUNDLED`, and the CLI's `--prod` flag retired 2026-10-02, so the variable is the only channel (`flags.ts`); `tests/rollout_surface_test.ts` pins both rules by name. It is a deployment's config channel, like `NO_COLOR`, not a behaviour a caller has to guess.
 
 ## Method
 
 Greps over `loom/**` excluding `tests/`, `gym/`, `tools/`, `docs/`: optional-parameter signatures, `: boolean` fields and parameters, `=== undefined` / `!== undefined` presence tests, `Deno.env.get`, `??` / `||` defaults, and comments matching fall back / fallback / legacy / kept because / unless / only when. Every entry above was then read in its own file with its surrounding comment. Call-site and test counts come from `grep -rn` over `loom/` and `tests/`, excluding `.loom/worktrees/`. The first pass was cut at HEAD `dbc76aa`.
 
-**Re-run on `next` at `b53625a`, 2026-09-25**, over `loom/` (excluding `loom/library/`, whose `.ts` files are shipped skill code rather than loom) and, new this time, over `loomd/`. The exact patterns, with `grep -rnE --include='*.ts' --include='*.tsx' --include='*.js'`:
+**Re-run on `next` at `b53625a`, 2026-09-25**, over `loom/` (excluding `loom/library/`, whose `.ts` files are shipped skill code rather than loom) and, new this time, over `loombot/`. The exact patterns, with `grep -rnE --include='*.ts' --include='*.tsx' --include='*.js'`:
 
-    : boolean                                                       loom 95   loomd 18
-    (function|async|^\s*(#|[a-z])\w*\().*\w\?:                      loom 45   loomd  4   optional params
-    [!=]== undefined                                                loom 80   loomd  4
-    Deno\.env\.get                                                  loom  8   loomd  3   (lines)
-    \?\?                                                            loom 289  loomd 69
-    (//|\*).*(fall ?back|legacy|kept because|unless|only when)       loom 87   loomd 16
+    : boolean                                                       loom 95   loombot 18
+    (function|async|^\s*(#|[a-z])\w*\().*\w\?:                      loom 45   loombot  4   optional params
+    [!=]== undefined                                                loom 80   loombot  4
+    Deno\.env\.get                                                  loom  8   loombot  3   (lines)
+    \?\?                                                            loom 289  loombot 69
+    (//|\*).*(fall ?back|legacy|kept because|unless|only when)       loom 87   loombot 16
 
 The first pass did not record its patterns, so these numbers are not comparable one-for-one with its 60 / 20 / 24 / 8 / 33. The growth is real in direction: `loom/` excluding the library is 21,858 lines now. Two sweeps were added for the new candidates, and both feed the simplification doc as well:
 
-- **Option fields nobody passes**: every optional field of an `*Options` / `*Init` / `*Opts` / `*Spec` / `*Config` type in `loom/` and `loomd/`, with its set sites counted in production and in `tests/` + `tools/` + `gym/`. This found the test-only seams listed in the simplification doc.
+- **Option fields nobody passes**: every optional field of an `*Options` / `*Init` / `*Opts` / `*Spec` / `*Config` type in `loom/` and `loombot/`, with its set sites counted in production and in `tests/` + `tools/` + `gym/`. This found the test-only seams listed in the simplification doc.
 - **Exports only tests reach**: every `export` of a production file, with references counted in its own file, in other production files, and in tests. Two exports are referenced only by tests: `recordSpawn` in `loom/doctor.ts`, and `THEME_VARS` in `shared/theme.ts`.
 
 Every surviving and excluded entry was then read in place, and each claim about behaviour was checked against the code rather than the comment above it.

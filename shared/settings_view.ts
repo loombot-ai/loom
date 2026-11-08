@@ -1,13 +1,13 @@
 // THE SETTINGS VIEW'S MARKUP, IN ONE PLACE, AND THE ONE THING THAT CARRIES IT.
 //
 // ONE SOURCE, ONE HOME, SINCE 2026-10-23 (card t20261022-t20261023-024629-d583). This file used to argue
-// about TWO homes - a PAGE loomd served at /settings and a VIEW the relay client carried in its one
+// about TWO homes - a PAGE loombot served at /settings and a VIEW the relay client carried in its one
 // document - and the difference was one nobody chose: the same machine showed the model two ways depending
 // on whether you were sitting at it or reaching it from a phone, and the page cost a document navigation,
 // a second bundle and a socket replay to reach a form that the other half of the product already had.
 //
 // XIAOHU'S CALL: unify DOWN, the sheet wins everywhere. So `/settings` is now the SAME DOCUMENT as `/`
-// (loomd/routes.ts answers all four addresses with one page), the model control is an anchor to the
+// (loombot/routes.ts answers all four addresses with one page), the model control is an anchor to the
 // `#settings` fragment on both homes, and this markup is what opens.
 //
 // WHAT THE SECTIONS COST, because the markup is in EVERY document whether the sheet is open or not
@@ -16,7 +16,7 @@
 // bundle, so the edge's document does not carry them). `tests/settings_sheet_test.ts` measures both.
 //
 // THE COMMENTS BELOW ARE SERVED TO NOBODY: `withoutComments` strips HTML comments from markup as it is
-// built (`tools/page_build.ts`), on both paths - loomd's skeleton, and the relay view this build inserts.
+// built (`tools/page_build.ts`), on both paths - loombot's skeleton, and the relay view this build inserts.
 
 // THE MARK IS THE SHARED DRAWING AND NOT A COPY OF IT (2026-10-28): the sheet's header paints the one glyph
 // this repository owns, from `shared/brand_icon.ts` - the same module the head's `ICON_LINKS`, the top row's
@@ -109,7 +109,7 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 <!-- ONE BOX, AND ONE LINE UNDER IT (Xiaohu, 2026-10-05). The key is a NAME: its value lives in the
      environment of the process that runs a session - never in this file - so there is nothing here to paste,
      nothing to reveal, and no second way of saying where a key comes from. The line says whether a key is set
-     and where from, or that none is set yet and which variable to start loomd with; the script fills it from
+     and where from, or that none is set yet and which variable to start loombot with; the script fills it from
      the state the route already answers with. -->
 <p id="provkeystate" class="provnote"></p>
 </div>
@@ -128,7 +128,7 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
      "not signed in" says what is true and nothing about what to do with it, and a person reading it does not
      necessarily know that pressing the button opens a browser, or that the line above is where the answer
      lands. So one short line, and on a machine with no codex at all the ONE command that installs it.
-     THE WORDS ARE loomd's like every other word in this block (loomd/codex_signin.ts, hintFor), because
+     THE WORDS ARE loombot's like every other word in this block (loombot/codex_signin.ts, hintFor), because
      which states get a line is a rule about the five states and the states are the server's; the element is
      empty and hidden until one of them arrives, so there is nothing here to read on ready or expired.
      NO LABEL AND NO GLOSS: it says what a person can do, never how any of this works. -->
@@ -169,7 +169,7 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 </section>`;
 
 /**
- * THE MACHINE'S OWN CONTROL, IN A PLACE OF ITS OWN (Xiaohu, 2026-10-05): stopping loomd is a fact about the
+ * THE MACHINE'S OWN CONTROL, IN A PLACE OF ITS OWN (Xiaohu, 2026-10-05): stopping loombot is a fact about the
  * DAEMON, not about the model and not about any session, so it is neither in the model form nor among the
  * session rows. The line above the button says what pressing it does - filled by the same script that fills
  * the button, in a DEV checkout only, so a release ships an invisible empty pair (stripDevOnly): a
@@ -233,7 +233,7 @@ export const DEVICE_SECTION = `<section id="settingsdevices">
      went behind a <details> on the owner's 2026-10-31 "字太多" complaint, and after that nothing on a screen
      read it again. What survives is the one fact a person pressing revoke must not get wrong, in the open, in
      one sentence - signing out is not switching a machine off, and the way back is a new code.
-     THE id="devwhat" STAYS: the served-bytes census (tests/loomd_devices_panel_test.ts, tests/loomd_routes_test.ts)
+     THE id="devwhat" STAYS: the served-bytes census (tests/loombot_devices_panel_test.ts, tests/loombot_routes_test.ts)
      counts the ids the request fills, and a token would make this sentence invisible to that census. -->
 <p id="devwhat" class="provnote">Revoking signs that browser out. It can pair again with a new code.</p>
 <p id="devmsg" class="provnote" role="status"></p>
@@ -259,7 +259,7 @@ export const DEVICE_SECTION = `<section id="settingsdevices">
  * other, and a person reading "stop using my traces" as "stop storing them" is owed that difference.
  *
  * **THE STATE IS IN THE SERVED BYTES.** The block is RENDERED (`consentState`) rather than left as a hole,
- * for a reason that is a test rather than a taste: `tests/loomd_page_assets_test.ts` compares the ids in
+ * for a reason that is a test rather than a taste: `tests/loombot_page_assets_test.ts` compares the ids in
  * what the daemon serves against the ids in the authored page, so the authored page has to carry every
  * element the request fills - a token would make the switch's own ids invisible to that census.
  *
@@ -275,7 +275,7 @@ export const DEVICE_SECTION = `<section id="settingsdevices">
  */
 export const CONSENT_DEFAULT = consentState({ state: "unread" });
 /** Where the account service is, for the one link this section carries: filled per request on the machine
- * (`loomd/page_assets.ts`) and at build time by the edge (`tools/client_build.ts`), because on the edge it
+ * (`loombot/page_assets.ts`) and at build time by the edge (`tools/client_build.ts`), because on the edge it
  * comes from the document (`LOOM_ACCOUNT_ORIGIN`) and on the machine from its account line. Nothing here
  * hard-codes an origin. */
 export const CONSENT_ACCOUNT_SLOT = "{{settings-consent-account}}";
@@ -387,7 +387,7 @@ ${CONSENT_DEFAULT}
  * arrived, still reads "No model is configured yet". With one configured it is shut, which is what the
  * script's own `#settings` fragment does on a press.
  *
- * A SLOT RATHER THAN TWO STRINGS because the artifact holds this markup ONCE: `loomd/page_assets.ts`
+ * A SLOT RATHER THAN TWO STRINGS because the artifact holds this markup ONCE: `loombot/page_assets.ts`
  * `servedPage` fills it per request (`viewState`), and the relay build fills it shut at build time
  * (`tools/client_build.ts`) - one template, two moments, no chance of the two spellings of the card
  * disagreeing about .shut.
@@ -436,7 +436,7 @@ export const VIEW_HEADER = `<header id="viewhead" class="viewhead">
 </header>`;
 
 /**
- * THE CARD, with the sections a HOME can act on. `machine` is the machine's own document - the one loomd
+ * THE CARD, with the sections a HOME can act on. `machine` is the machine's own document - the one loombot
  * serves - and it carries the daemon's pair and the device list as well as the model. The edge's document
  * asks for the model alone, because revoking a device is the machine's act and this client holds no
  * credential that could authorise one (`LOOM_CAPS_DEVICES`, `shared/account_line.ts`).
@@ -474,11 +474,11 @@ ${o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION : ""}</div>
  * **THERE IS NO NOTIFICATIONS SECTION, IN ANY MODE** (the owner, 2026-10-31, restating the card's
  * acceptance so it cannot be read the other way).
  *
- *   "loomd settings 里不再提供通知选项。loombot账户里才有通知选项。"
+ *   "loombot settings 里不再提供通知选项。loombot账户里才有通知选项。"
  *
  * Not a toggle, not a disabled toggle, and not a paragraph saying where the feature went: the sheet says
  * NOTHING about notifications. What used to be here was a switch, the machine's own VAPID key behind it
- * (`loomd/push.ts`) and the two routes that read and minted it - deleted because "没有账户、没有loombot的
+ * (`loombot/push.ts`) and the two routes that read and minted it - deleted because "没有账户、没有loombot的
  * 那种机器不需要推。推送通知只有loombot user才有。", and a sentence about it would be a second way of
  * saying what the panel already says on every page.
  *

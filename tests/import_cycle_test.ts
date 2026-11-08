@@ -1,7 +1,7 @@
 // THE VALUE-IMPORT GRAPH OF `loom/` MUST BE ACYCLIC.
 //
 // WHY (2026-10-15, Xiaohu: the COMPILED `loom` printed NOTHING in a terminal, while `--doctor`, task mode
-// and `loomd` were all fine). `loom/cli/tui.tsx` imported `dim`/`paint`/`spaced` from `./mod.ts`, and
+// and `loombot` were all fine). `loom/cli/tui.tsx` imported `dim`/`paint`/`spaced` from `./mod.ts`, and
 // `mod.ts` re-exports `chat` from `./tui.tsx` -- a cycle in VALUE imports. A source run is unharmed: the
 // Deno loader resolves it, which is why every run in this repo was fine. A release binary hangs forever at
 // that module's instantiation and emits not one byte, because the bundler resolves the cycle differently:

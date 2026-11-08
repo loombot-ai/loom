@@ -2,7 +2,7 @@
  * ONE ICON BUTTON, DEFINED ONCE — the palette's lesson applied to a piece of chrome.
  *
  * `shared/theme.ts` exists because the palette was copied four times and one copy disagreed, so a shipped
- * app drew a dark viewer inside a light loomd. The icon button then did the same thing more quietly: two
+ * app drew a dark viewer inside a light loombot. The icon button then did the same thing more quietly: two
  * shipped app pages each carried their own 40 x 40 / 20 px / stroked-glyph rules, and a third copy was
  * written by hand before anyone looked (2026-10-09). Nothing about that fails a test -- the pages simply
  * drift apart a pixel and a stroke weight at a time.
@@ -78,7 +78,7 @@ Deno.test("theme: no app page carries its own copy of the icon button", async ()
  * Every spacing declaration a sheet makes in a rule that NAMES one of `names` -- a name being the strip's own
  * id or class, so ".icons" does not fire on ".icons2". "gap" AND "margin" are the two the fault is made of;
  * 0 and auto are let through, because the absence of space and ALIGNMENT are not rhythm (the same line
- * loomd's own spacing audit draws in web_test.ts).
+ * loombot's own spacing audit draws in web_test.ts).
  */
 function spacingOnStrip(
   sheet: string,
@@ -123,7 +123,7 @@ Deno.test("theme: the icon strip's gap is defined HERE, once", () => {
 /**
  * **THE APP MENU, AND IT IS THE SAME DISCIPLINE ONE PIECE OF CHROME LATER** (card t20261020-181818-5573).
  * The viewer's header had four buttons; they became ONE menu button whose panel holds Back, Refresh, Edit and
- * Close. loomd's own two menus then disagreed about what a panel IS — the Apps menu is one rounded box with
+ * Close. loombot's own two menus then disagreed about what a panel IS — the Apps menu is one rounded box with
  * plain rows, the agent menu draws every row as its own bordered box — and a third, written on its own, would
  * have picked one at random. So the look is here, and what is pinned is the DECISION rather than the pixels:
  * ONE border on the panel, PLAIN ROWS inside it (a bordered row inside a bordered panel is a box in a box, and
@@ -168,7 +168,7 @@ Deno.test("theme: the app menu's panel is defined HERE, once, and a page names i
   // A ROW MAY NOT DRAW A BOX OF ITS OWN — IT TAKES ONE AWAY. `border: 0` is the point ("plain rows"): a page's
   // own `header button` rule gives every button a border, and the panel's rows must not inherit it. Any OTHER
   // border declaration on a row is the fault: a bordered row inside a bordered panel is what makes a
-  // four-item menu read as four buttons (loomd's own agent menu, 2026-10-20). `border-radius` is not the
+  // four-item menu read as four buttons (loombot's own agent menu, 2026-10-20). `border-radius` is not the
   // fault — it rounds the HOVER HIGHLIGHT, which without it pokes out of the panel's rounded corners.
   assertEquals(
     [...panel.matchAll(/(?:^|[;\s])border:\s*([^;]+);/g)].map((m) => m[1].trim()),
@@ -222,7 +222,7 @@ Deno.test("theme: the app menu's panel is defined HERE, once, and a page names i
  *
  * WHAT IT GIVES UP, said out loud: a page could still space its icon buttons with a margin on the BUTTONS, or
  * by wrapping one in an element; an app that links /theme.css may write any gap it likes, and only the two
- * pages loomd ships are read here; and a strip reached by a selector that does not name it (say
+ * pages loombot ships are read here; and a strip reached by a selector that does not name it (say
  * "header > span:nth-child(3)") is not read at all. Each of those is a new, deliberate act -- what happened
  * twice was a declaration copied from the page next door.
  */

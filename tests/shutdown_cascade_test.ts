@@ -13,7 +13,7 @@
  *   a shutdown. `ProcScan.sawPid` exists to read the snapshot that is already there.
  * - A pid the report calls KILLED is dead, checked with a signal rather than believed.
  * - A closed stdout does not break the shutdown, in a child process with genuinely cancelled pipes —
- *   which is what a detached loomd is, and the only case here that cannot be simulated in-process.
+ *   which is what a detached loombot is, and the only case here that cannot be simulated in-process.
  */
 import {
   assert,
@@ -280,7 +280,7 @@ Deno.test("shutdown: a CLOSED stdout does not break the shutdown, and the file k
       stderr: "piped",
     }).spawn();
     // CANCELLED, not read: the child now has two dead pipes and every write to them raises EPIPE, which is
-    // exactly what a loomd started with `&` and a closed terminal has.
+    // exactly what a loombot started with `&` and a closed terminal has.
     await child.stdout.cancel();
     await child.stderr.cancel();
     const status = await child.status;
@@ -288,13 +288,13 @@ Deno.test("shutdown: a CLOSED stdout does not break the shutdown, and the file k
     const text = await Deno.readTextFile(log);
     assertStringIncludes(
       text,
-      "[loomd] stopping 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers",
+      "[loombot] stopping 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers",
     );
-    assertStringIncludes(text, "[loomd]   shell worker detached — pid ");
+    assertStringIncludes(text, "[loombot]   shell worker detached — pid ");
     assertStringIncludes(text, "killed in ");
     assertStringIncludes(
       text,
-      "[loomd] stopped 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers — 1 process killed",
+      "[loombot] stopped 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers — 1 process killed",
     );
     // NON-VACUOUS: the writes really did fail. Without this the test would pass just as well against a
     // terminal that was never closed, which is the version of this test that proves nothing.
@@ -671,7 +671,7 @@ Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background
  * SIGKILLed run removes nothing either, and there were 259 abandoned `loom-run-*` dirs in the temp root when
  * this was written — one of them the 3.86M-file one, costing an unrelated `find` over that folder 12s.
  *
- * The whole risk of a sweep is deleting the scratch dir of a run that is still using it, and several loomd
+ * The whole risk of a sweep is deleting the scratch dir of a run that is still using it, and several loombot
  * workspaces and several `loom` CLIs run here at once. So this pins the REFUSALS as hard as the removals —
  * every dir below is old enough and named right, and only two of them may go (`loom/tmpdir.ts` argues each).
  */
@@ -738,7 +738,7 @@ Deno.test("startup sweep: stale run temp dirs go, and a live run's dir is untouc
     for (const gone of [dead, legacy]) {
       assertEquals(await exists(gone), false, gone + " survived the sweep");
     }
-    // What a person would see in a loomd log — the path, the age, and why it was fair game.
+    // What a person would see in a loombot log — the path, the age, and why it was fair game.
     assertEquals(swept.lines.length, 2);
     assertStringIncludes(swept.lines[0], "swept a stale run temp dir: " + dead);
     assertStringIncludes(swept.lines[0], "owner pid " + DEAD + " is gone");

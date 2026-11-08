@@ -159,7 +159,7 @@ there at the first sample; row 6 demands `#composermsg` start with "no machine i
 went away". Both rows encode the pre-2026-10-28 behaviour. `client/AGENT.md` now records this.
 
 **What this rig cannot reach, and what therefore remains unmeasured against these bytes.** The dev stack's
-device socket is not a loomd, so the handshake past admission never completes and a present machine sits at
+device socket is not a loombot, so the handshake past admission never completes and a present machine sits at
 `handshaking` - never `ready`. The gate's three named rows (a fresh Chrome to `#wslist` rows and a `ready`
 link; the frozen device's sentence at 75 s; the phone viewport's hide/show resume) are properties of the page
 served by `relay.loombot.ai`, and this branch was neither pushed nor deployed, so those rows were NOT run
@@ -168,20 +168,20 @@ bytes. They are the residual risk, and the deploy that carries this branch is wh
 
 ## 7. Gates
 
-| Gate                                                                                                                                 | Result                                                                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `deno task typecheck`                                                                                                                | exit 0                                                                                                                                     |
-| `deno fmt --check`                                                                                                                   | 647 files clean                                                                                                                            |
-| `deno lint`                                                                                                                          | 9 problems, all in `loom/library/task-board/page/app.js`, which this branch does not touch - **the same 9 on `main`**                      |
-| `tests/client_*.ts` + `tests/relay_peer_client_test.ts` + `relay_peer_test.ts` + `relay_protocol_test.ts` + `relay_dial_out_test.ts` | **132 passed, 0 failed**                                                                                                                   |
-| `deno task test` (everything)                                                                                                        | **2700 passed, 4 failed, 5 ignored** - and all four fail identically on `main` (below)                                                     |
-| `deno task pages:build`                                                                                                              | run; `loomd/page_assets.json` is byte-identical (the LOCAL client builds from `platform.js`; this branch touches only `platform.relay.js`) |
-| the relay client build (`tools/client_build.ts`)                                                                                     | builds; no "Import will always be undefined" warning, which is the check `client/AGENT.md` names for the two-platform seam                 |
+| Gate                                                                                                                                 | Result                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deno task typecheck`                                                                                                                | exit 0                                                                                                                                       |
+| `deno fmt --check`                                                                                                                   | 647 files clean                                                                                                                              |
+| `deno lint`                                                                                                                          | 9 problems, all in `loom/library/task-board/page/app.js`, which this branch does not touch - **the same 9 on `main`**                        |
+| `tests/client_*.ts` + `tests/relay_peer_client_test.ts` + `relay_peer_test.ts` + `relay_protocol_test.ts` + `relay_dial_out_test.ts` | **132 passed, 0 failed**                                                                                                                     |
+| `deno task test` (everything)                                                                                                        | **2700 passed, 4 failed, 5 ignored** - and all four fail identically on `main` (below)                                                       |
+| `deno task pages:build`                                                                                                              | run; `loombot/page_assets.json` is byte-identical (the LOCAL client builds from `platform.js`; this branch touches only `platform.relay.js`) |
+| the relay client build (`tools/client_build.ts`)                                                                                     | builds; no "Import will always be undefined" warning, which is the check `client/AGENT.md` names for the two-platform seam                   |
 
 **The four full-suite failures are not this branch's, and each was checked against `main` rather than assumed.**
 `tests/list_audit_test.ts`: `deno run -A tools/list_audit.ts` prints a byte-identical report on main and here - 10
 duplicated lists, 19 ledger rows, the same `FAILED`; the only diff is the checkout path and main's 533 vs 531 `.ts`
-files, because another lane added two. `tests/loomd_provider_page_test.ts` twice: the same two tests and the same
+files, because another lane added two. `tests/loombot_provider_page_test.ts` twice: the same two tests and the same
 `45 passed | 3 failed` when run on main at `5be30c4`. `tests/library_front_matter_guard_test.ts`: it names
 `~/.loom/library/lost-ack-in-a-real-browser/SKILL.md`, another lane's entry in the PERSONAL library, which every
 worktree shares and so fails identically everywhere.

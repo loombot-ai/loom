@@ -270,7 +270,7 @@ async function createEntry(
   // (an endpoint without http://, a variable name with a dash) is refused with the field named.
   parseEntry(name, entry, path);
   config.providers[name] = entry;
-  // THE FILE'S `default` IS THE BARE NAME - what `--provider` takes, and what `loomd`'s page writes too
+  // THE FILE'S `default` IS THE BARE NAME - what `--provider` takes, and what `loombot`'s page writes too
   // now that the model and the endpoint live in the ENTRY. A colon in the FILE means the one-off
   // `NAME:MODEL@URL` an older file carries, which `config.ts` `fromDefault` still reads.
   config.default = name;

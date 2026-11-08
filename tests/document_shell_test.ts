@@ -1,5 +1,5 @@
 /**
- * THE HEAD EXISTS ONCE. `loomd` serves three pages - the session page (`shared/web_page_html.ts` PAGE, which
+ * THE HEAD EXISTS ONCE. `loombot` serves three pages - the session page (`shared/web_page_html.ts` PAGE, which
  * is also `/` and a client's picker), the settings page and the door's pairing page (`auth.ts`) - and until 2026-10-16
  * three of them built the head as a byte-identical copy and the fourth (`auth.ts`) had drifted: no `lang`,
  * and no `interactive-widget=resizes-content`, so the pairing page was the one page whose input bar the
@@ -35,7 +35,7 @@ Deno.test("document_shell: the head is one string, and it carries the language a
   );
   assert(
     !h.includes('rel="apple-touch-icon"'),
-    "loomd must NOT declare an apple-touch-icon: Safari draws that raster in the TAB as well, which is the " +
+    "loombot must NOT declare an apple-touch-icon: Safari draws that raster in the TAB as well, which is the " +
       "white square measured on 2026-10-16. iOS reads /apple-touch-icon.png by convention without a declaration.",
   );
 });
@@ -71,7 +71,7 @@ Deno.test("document_shell: the title is the ONLY thing that varies between two h
 Deno.test("document_shell: no file outside document_shell.ts writes a head of its own", async () => {
   const root = new URL("..", import.meta.url).pathname;
   const offenders: string[] = [];
-  for await (const e of walk(root + "loomd")) {
+  for await (const e of walk(root + "loombot")) {
     if (!e.endsWith(".ts") || e.endsWith("document_shell.ts")) continue;
     const text = await Deno.readTextFile(e);
     if (text.includes("<meta charset=")) offenders.push(e.slice(root.length));
@@ -87,7 +87,7 @@ Deno.test("document_shell: no file outside document_shell.ts writes a head of it
 Deno.test("document_shell: the tail is written ONCE, and a body that writes its own is refused", async () => {
   // THE 14 BYTES (2026-10-19, card t20261019-091518-e8a3). `PAGE` and `settingsPage()` each ended their
   // own body with a `</body></html>` on top of the one this function appends, so TWO of the four pages
-  // ended `</script></body></html></body></html>`: the bytes reached `loomd/page_assets.json` and,
+  // ended `</script></body></html></body></html>`: the bytes reached `loombot/page_assets.json` and,
   // through `PAGE`, the relay client's committed document. A browser repairs a doubled tail, so nothing
   // failed and nothing in the tree said so. THIS IS THE ASSERTION THAT WOULD HAVE FAILED.
   const countOf = (s: string, needle: string) => s.split(needle).length - 1;
@@ -110,11 +110,11 @@ Deno.test("document_shell: the tail is written ONCE, and a body that writes its 
   // THE FOURTH DOCUMENT WRITES ITS OWN TAIL: `auth.ts` is `head()` plus a body of its own, and its page
   // function is not exported, so it is checked at its source. It is also the one page `documentShell`'s
   // refusal cannot reach, which is why this is here and not only there.
-  const auth = await Deno.readTextFile(new URL("../loomd/auth.ts", import.meta.url));
+  const auth = await Deno.readTextFile(new URL("../loombot/auth.ts", import.meta.url));
   assertEquals(
     countOf(auth, "</body></html>"),
     1,
-    "loomd/auth.ts closes the pairing page's document a number of times other than once",
+    "loombot/auth.ts closes the pairing page's document a number of times other than once",
   );
 });
 async function* walk(dir: string): AsyncGenerator<string> {

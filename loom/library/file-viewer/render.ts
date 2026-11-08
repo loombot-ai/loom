@@ -17,7 +17,7 @@
  * This file held a ~200-line regex highlighter until the text editor merged into the viewer (2026-09-25).
  *
  * **One import: the shared markdown parser** (`loom/markdown/parse.js`, by relative path — Xiaohu,
- * 2026-09-25). The TUI and loomd's page walk the same tree; this file is its HTML output.
+ * 2026-09-25). The TUI and loombot's page walk the same tree; this file is its HTML output.
  */
 import { type Block, type Inline, type ListItem, parse, plainText } from "../../markdown/parse.js";
 
@@ -51,11 +51,11 @@ function safeUrl(raw: string): string {
 // this renders files from a repo into a page that holds a session cookie — and a link's url goes through
 // `safeUrl`. A soft line break is a space, as the browser would draw one anyway. A picture's url does
 // too, and a WORKSPACE-relative one is handed on in `data-src` for the server to fill in, because a src
-// here is a request to loomd, which serves this app and knows nothing about the workspace (files.ts).
+// here is a request to loombot, which serves this app and knows nothing about the workspace (files.ts).
 
 /**
  * A PATH INSIDE THE WORKSPACE, which is the only kind of picture the SERVER can fill in (`data-src`). An
- * absolute url is the browser's own to fetch, a `//host/x` and a `/x` are another origin's or loomd's
+ * absolute url is the browser's own to fetch, a `//host/x` and a `/x` are another origin's or loombot's
  * own, and a scheme is not a path at all — `safeUrl` has already emptied the ones nothing may follow.
  */
 const workspacePath = (url: string): boolean =>
@@ -67,7 +67,7 @@ const workspacePath = (url: string): boolean =>
  *
  * It is the complement of `workspacePath` FOR A LINK, and the two differ in exactly one place: a link that
  * starts with `/` names a file from the workspace root (`viewer_mcp.ts` `openLink` reads it that way) and an
- * image with the same spelling would be loomd's own route — so the image rule is narrower on purpose and
+ * image with the same spelling would be loombot's own route — so the image rule is narrower on purpose and
  * this one is what a link is decided by.
  */
 const externalUrl = (url: string): boolean =>
@@ -104,8 +104,8 @@ function inlineHtml(nodes: Inline[]): string {
     else if (n.type === "math") out += "<code>" + escapeHtml(n.raw) + "</code>";
     else if (n.type === "code") out += "<code>" + escapeHtml(n.text) + "</code>";
     else if (n.type === "image") {
-      // A RELATIVE PICTURE CARRIES NO `src` (t20261009-201706-c56d). The page is served by loomd, so a
-      // relative src is a request to LOOMD — /a/<ws>/app/<name>/shot.png — and loomd has never heard of
+      // A RELATIVE PICTURE CARRIES NO `src` (t20261009-201706-c56d). The page is served by loombot, so a
+      // relative src is a request to LOOMBOT — /a/<ws>/app/<name>/shot.png — and loombot has never heard of
       // the picture: it is a file in the WORKSPACE, which is not an app asset and not a route. So the url
       // travels in `data-src` and the SERVER fills it in from the workspace before the page is handed the
       // html (files.ts `inlineImages`), as a data: URL that needs no request at all. An absolute url is
@@ -121,7 +121,7 @@ function inlineHtml(nodes: Inline[]): string {
       // refusal.
       //
       //   A WORKSPACE PATH  an `a` with NO `href`, the url in `data-href`. This html is put into a page
-      //                     running inside loomd's app panel -- an iframe with `sandbox="allow-scripts
+      //                     running inside loombot's app panel -- an iframe with `sandbox="allow-scripts
       //                     allow-forms allow-same-origin"` -- where an href press is a ONE-WAY TRIP:
       //                     MEASURED in headless Chrome against exactly that sandbox, a RELATIVE href and an
       //                     ABSOLUTE one alike navigate the FRAME itself, and the panel has no back

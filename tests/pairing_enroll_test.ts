@@ -11,16 +11,16 @@
 //   - an unreadable table refuses every device and still lets the master key in (`loom-hq/docs/remote-access.md` 7.7).
 
 import { assertEquals, assertMatch, assertNotMatch } from "@std/assert";
-import { DeviceRepo, devicesPath } from "../loomd/devices.ts";
+import { DeviceRepo, devicesPath } from "../loombot/devices.ts";
 import { join } from "@std/path";
-import { Registry } from "../loomd/registry.ts";
-import { NonceTable, SessionTable } from "../loomd/sessions.ts";
-import { b64urlEncode } from "../loomd/b64.ts";
+import { Registry } from "../loombot/registry.ts";
+import { NonceTable, SessionTable } from "../loombot/sessions.ts";
+import { b64urlEncode } from "../loombot/b64.ts";
 import { noCodeIn } from "./pair_code_guard.ts";
-import { signedBytes } from "../loomd/device_auth.ts";
-import { cookieName, noteLoginSuccess } from "../loomd/auth.ts";
-import { PairCode } from "../loomd/pair_code.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { signedBytes } from "../loombot/device_auth.ts";
+import { cookieName, noteLoginSuccess } from "../loombot/auth.ts";
+import { PairCode } from "../loombot/pair_code.ts";
+import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -73,7 +73,7 @@ async function withServer(
   fn: (w: World) => Promise<void>,
   opts: { devices?: (path: string) => Promise<DeviceRepo> } = {},
 ): Promise<void> {
-  const root = await scratchDir("loomd_enroll_");
+  const root = await scratchDir("loombot_enroll_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const codes = new PairCode({});
@@ -85,7 +85,7 @@ async function withServer(
   const nonces = new NonceTable();
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
@@ -162,7 +162,7 @@ Deno.test("enroll: the session cookie is Path=/ - a cookie scoped to the door ne
 
     // AND `Secure` FOLLOWS THE REQUEST, rather than being hardcoded either way: always-on would break
     // loopback (a Secure cookie is not stored over http at all), and always-off would hand a session cookie to
-    // anyone on the path of an https deployment. The signal is the proxy header loomd already trusts for
+    // anyone on the path of an https deployment. The signal is the proxy header loombot already trusts for
     // nothing else, so this asserts the mechanism and not a guess about it.
     const overTls = await req(w.base, "/pairing/enroll", {
       ...post({ code: w.codes.mint().code, pub: (await device()).pub }),
@@ -204,7 +204,7 @@ Deno.test("enroll: an unusable public key is refused, and the code does not surv
     ]);
     const jwkText = JSON.stringify(await crypto.subtle.exportKey("jwk", jwk.publicKey));
     const bad = await req(w.base, "/pairing/enroll", post({ code: live.code, pub: jwkText }));
-    assertEquals(bad.status, 500, "loomd will not record what it cannot use");
+    assertEquals(bad.status, 500, "loombot will not record what it cannot use");
     assertEquals(bad.headers.get("set-cookie"), null, "and no session came of it");
     assertEquals(w.devices.list().length, 0);
     // THE CODE IS GONE ANYWAY, and that is the invariant rather than an oversight: presenting a code spends it,
@@ -236,7 +236,7 @@ Deno.test("session: a device signs a challenge and gets a NEW cookie, with nobod
 });
 
 Deno.test("the door: no answer of the three exchanges - enroll, challenge, session - carries the code", async () => {
-  // THE HALF OF THE INVARIANT `loomd_pair_code_test.ts` CANNOT WALK: there the three exchanges answer 405 (that
+  // THE HALF OF THE INVARIANT `loombot_pair_code_test.ts` CANNOT WALK: there the three exchanges answer 405 (that
   // server has enrolled nobody), so their ANSWERS are only reachable here, where they carry state - a device
   // id, a nonce, a session. Same claim, over the responses there is something in.
   //

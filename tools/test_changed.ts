@@ -25,7 +25,7 @@
  *     files themselves — type-checked with `deno check` whenever the selection to run does not already
  *     cover them (card `t20261010-012311-810c`).
  * Dropping type edges instead would leave "a type changed and nothing ran": the blind spot this file's
- * dispatch exists to avoid. The reason a type edge was ever a problem is a BARREL — `loomd/web.ts`
+ * dispatch exists to avoid. The reason a type edge was ever a problem is a BARREL — `loombot/web.ts`
  * re-exports `WebItem` (a type) beside the page's scripts, so importing only the type joined a caller to
  * the page's whole graph, and a one-byte change to a page script selected tests that never load it.
  *
@@ -357,12 +357,12 @@ function typeOnly(bindings: string): boolean {
  * The RELATIVE specifiers a module names — static imports, re-exports (`export ... from`), and a literal
  * `import("...")` — each with its KIND.
  *
- * A module can name the same specifier TWICE with different kinds, and `loomd/web.ts` does exactly that
+ * A module can name the same specifier TWICE with different kinds, and `loombot/web.ts` does exactly that
  * (`export { projectRich } ... from "./web_items.ts"` beside `export type { WebItem } ... from it`). A
  * VALUE naming WINS: that module IS loaded, whatever else is said about it.
  *
  * Patterns rather than a real parser, and the third one is deliberate: a DYNAMIC import with a literal
- * specifier is a real edge — `await import("../loomd/serve.ts")` in a test reaches that module — while a
+ * specifier is a real edge — `await import("../loombot/serve.ts")` in a test reaches that module — while a
  * COMPUTED one (`await import(LIB + "/page/code.js")`) is an edge in no static graph, and is named in the
  * header's limits. Bare specifiers are dropped: `@std/assert` and `npm:...` are resolved by the import map,
  * so they say nothing about which FILE changed.
@@ -648,7 +648,7 @@ export const KNOWN_ROOTS = [
   "client",
   "shared",
   "relay",
-  "loomd",
+  "loombot",
   "cli",
 ];
 
@@ -676,8 +676,8 @@ export const SUPPORT_MAP: Record<string, string[]> = {
   // Read at run time by `new URL("./fixtures/notices-stale-20260926.jsonl", import.meta.url)` — the
   // interrupted-notice record two suites replay. Exported by nothing, imported by nothing, invisible here.
   "tests/fixtures/notices-stale-20260926.jsonl": [
-    "tests/loomd_notices_test.ts",
-    "tests/loomd_state_snapshot_test.ts",
+    "tests/loombot_notices_test.ts",
+    "tests/loombot_state_snapshot_test.ts",
   ],
   // esbuild's `onResolve` alias inside `tests/page_script.ts`'s `SESSION_LINK_STUB_JS` — a STRING handed to
   // the bundler, so no import statement names it. The four suites that run a page built with that stub.

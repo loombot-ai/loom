@@ -172,30 +172,30 @@ async function usage(files: FileRec[]) {
   };
 }
 
-/** Trace coverage: which agent folders have a trace, and which loomd runs a meta.json. */
+/** Trace coverage: which agent folders have a trace, and which loombot runs a meta.json. */
 function coverage(files: FileRec[]) {
   const dirs = new Set<string>();
   const traced = new Set<string>();
-  const loomdRuns = new Set<string>();
-  const loomdMeta = new Set<string>();
+  const loombotRuns = new Set<string>();
+  const loombotMeta = new Set<string>();
   for (const f of files) {
     const sub = f.path.match(/^(.*\/agents\/[^/]+)\/(log|repl|trace)\//);
     if (sub) dirs.add(sub[1]);
     const tr = f.path.match(/^(.*\/agents\/[^/]+)\/trace\/trace\.jsonl$/);
     if (tr) traced.add(tr[1]);
-    const run = f.path.match(/^(.*\/sessions\/loomd\/run-[^/]+)\//);
-    if (run) loomdRuns.add(run[1]);
-    const meta = f.path.match(/^(.*\/sessions\/loomd\/run-[^/]+)\/meta\.json$/);
-    if (meta) loomdMeta.add(meta[1]);
+    const run = f.path.match(/^(.*\/sessions\/loombot\/run-[^/]+)\//);
+    if (run) loombotRuns.add(run[1]);
+    const meta = f.path.match(/^(.*\/sessions\/loombot\/run-[^/]+)\/meta\.json$/);
+    if (meta) loombotMeta.add(meta[1]);
   }
-  const loomdSub = [...dirs].filter((d) => d.includes("/apis/sessions/loomd/"));
+  const loombotSub = [...dirs].filter((d) => d.includes("/apis/sessions/loombot/"));
   return {
     subAgentFolders: dirs.size,
     subAgentTraced: traced.size,
-    loomdSubAgentFolders: loomdSub.length,
-    loomdSubAgentTraced: loomdSub.filter((d) => traced.has(d)).length,
-    loomdRuns: loomdRuns.size,
-    loomdRunsWithMeta: loomdMeta.size,
+    loombotSubAgentFolders: loombotSub.length,
+    loombotSubAgentTraced: loombotSub.filter((d) => traced.has(d)).length,
+    loombotRuns: loombotRuns.size,
+    loombotRunsWithMeta: loombotMeta.size,
   };
 }
 

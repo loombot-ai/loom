@@ -6,7 +6,7 @@
  * is a full-screen ink app. A raw `console.error` then lands in the middle of a frame. So a note goes:
  *
  * - to the SCREEN once one is attached (`toScreen`, given the TUI store's `notice`, so ink draws it the way
- *   it draws the driver's own lines), and to stderr only while there is none: task mode and loomd never
+ *   it draws the driver's own lines), and to stderr only while there is none: task mode and loombot never
  *   attach one, and in interactive mode everything before the UI loads is before anything is drawn;
  * - to the RUN'S LOG (`root/log/handoff.log`) as well, once there is a run (`toRunLog`); a line that lands
  *   earlier is held and written when it is attached.

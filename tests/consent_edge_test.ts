@@ -8,10 +8,10 @@
  *
  * THE TWO HALVES OF A PHONE'S REQUEST ARE SEPARATE FACTS and this file asserts both:
  *   1. ADMISSION. `relay/door.ts` stamps a request that arrived over this machine's link with the mark the
- *      process minted at boot (`loomd/auth.ts` `viaRelay`), and `routes.ts` admits a marked request without a
+ *      process minted at boot (`loombot/auth.ts` `viaRelay`), and `routes.ts` admits a marked request without a
  *      session - the edge already checked the client's lease. So `GET`/`POST /apis/consent` with the MARK and
  *      NO COOKIE must be answered, and the same request with neither must be a 401.
- *   2. THE DOCUMENT. A page served to that phone is rendered PER REQUEST by this loomd, so the sheet's
+ *   2. THE DOCUMENT. A page served to that phone is rendered PER REQUEST by this loombot, so the sheet's
  *      traces section states this workdir's record in the bytes - the workdir, the switch, the time and the
  *      account's own address. (The EDGE's own document cannot: it is built once for every phone. That is the
  *      `CONSENT_DEFAULT` "unread" state, and `client/panel.js` replaces it with this answer down the tunnel.)
@@ -21,9 +21,9 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { VIA_RELAY_HEADER } from "../loomd/auth.ts";
-import { Registry } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { VIA_RELAY_HEADER } from "../loombot/auth.ts";
+import { Registry } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { type Door, loopbackDoor } from "../relay/door.ts";
 import { consentPathOf, readConsentSection } from "../loom/providers/config.ts";
@@ -44,12 +44,12 @@ async function doorBody(body: AsyncIterable<Uint8Array> | Uint8Array): Promise<s
 }
 
 Deno.test("consent from the edge: a phone reaches the route with the door's mark, and no cookie", async () => {
-  const root = await scratchDir("loomd_consent_relay_");
+  const root = await scratchDir("loombot_consent_relay_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "sessions.json"),
+    indexFile: join(home, ".loom", "loombot", "sessions.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: home,

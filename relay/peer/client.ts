@@ -15,8 +15,8 @@
 //      the code that still names it that way) - and the
 //      DEVICE IS NOT IN IT. The lease names the machine, and the handshake below is what makes that name a
 //      fact rather than a claim.
-//   2. THE PATHS IT ASKS FOR. A client's calls are LOOMD's OWN (`/apis/sessions`, `/apis/provider`), never a `/d/<id>`
-//      path: the tunnel's prefix is the RELAY's, and loomd answers rooted at itself. That is the whole
+//   2. THE PATHS IT ASKS FOR. A client's calls are LOOMBOT's OWN (`/apis/sessions`, `/apis/provider`), never a `/d/<id>`
+//      path: the tunnel's prefix is the RELAY's, and loombot answers rooted at itself. That is the whole
 //      reason the session below is a stream rather than a fetch.
 //
 // WHAT ADMITS IT: the lease, offered on the handshake (`clientLeaseProtocols`) and compared at the relay's
@@ -259,7 +259,7 @@ export class LoomClient {
 
   /**
    * ONE EXCHANGE AS THE CALLER SPELLS IT, for the one caller that owns its own request: the client's page
-   * opens LOOMD's event socket THROUGH this session. A browser WebSocket cannot be pointed at a relay stream,
+   * opens LOOMBOT's event socket THROUGH this session. A browser WebSocket cannot be pointed at a relay stream,
    * so `peer_ws.ts` turns one into ONE UPGRADE EXCHANGE on this tunnel - the handshake, the masking and the
    * framing are the phone's own code - and what it needs back is exactly this: the tunnel, as it is.
    *
@@ -271,7 +271,7 @@ export class LoomClient {
   }
 
   /**
-   * ONE CALL, ONE ANSWER, and the path is LOOMD's (`/apis/sessions`, `/apis/provider`, `/a/<id>/rename`, `/apis/close`) -
+   * ONE CALL, ONE ANSWER, and the path is LOOMBOT's (`/apis/sessions`, `/apis/provider`, `/a/<id>/rename`, `/apis/close`) -
    * never a path below `/d/<id>`, which is the tunnel's shape and not a route the machine has.
    */
   async call(
@@ -283,7 +283,7 @@ export class LoomClient {
     // THE BODY IS BYTES AND THE CALLER'S HEADERS RIDE ALONG (2026-10-18). This used to
     // `JSON.stringify(body)` whatever it was handed, which turned a pasted File into `{}` - two bytes,
     // which the machine refused for looking like nothing - and it took no headers at all, so a paste's
-    // file name never arrived (loomd's label fell back to "the pasted file"). A caller that
+    // file name never arrived (loombot's label fell back to "the pasted file"). A caller that
     // MEANS json serialises at its own call site (`json` below): bytes are bytes, and only the caller
     // knows what its body is.
     return await this.tunnel.request({

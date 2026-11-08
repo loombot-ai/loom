@@ -357,7 +357,7 @@ Deno.test(
 
 // ============ THE LOOP A PHONE RAN AND THE SUITE COULD NOT SEE (2026-11-08) ============
 //
-// THE REPORT: a relay-client page open on a phone showed, in loomd's log, "a new peer id every round, each
+// THE REPORT: a relay-client page open on a phone showed, in loombot's log, "a new peer id every round, each
 // attaching ONE session and leaving immediately, forever" - with the tunnel healthy and nobody touching the page.
 // A new peer id is a NEW RELAY SOCKET, so the page was dialling; and the page dials on a return to the screen
 // (`resumeOnVisible` -> `probeLink` -> dead -> `redialNow`).
@@ -904,7 +904,7 @@ async function settleTheJoin(page: ResumePage, from: number): Promise<void> {
 /**
  * ============ ONE UP-TRANSITION DOES NOT KILL THE EXCHANGE IT BUILT (2026-11-07, the owner's loop) ============
  *
- * THE REPORT, from loomd's own log: a page connecting and disconnecting by itself, a NEW browser id every round,
+ * THE REPORT, from loombot's own log: a page connecting and disconnecting by itself, a NEW browser id every round,
  * with nobody touching it - and, from the same night, a message that was delivered while the page said "no answer
  * from the machine". The audit that led here is `client/conversation.js`'s subscription beside
  * `client/platform.relay.js` `ridingLiveLink`: a link-up the page's exchange is not riding replaces it.

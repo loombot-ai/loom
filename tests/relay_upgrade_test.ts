@@ -1,7 +1,7 @@
 /**
  * THE UPGRADE OVER A RELAY STREAM, and why the tests are shaped around the four things that bite.
  *
- * Slice two handed a relayed REQUEST back to loomd's own server with `fetch`, and a fetch cannot upgrade -
+ * Slice two handed a relayed REQUEST back to loombot's own server with `fetch`, and a fetch cannot upgrade -
  * no `RequestInit` field hands you the socket - so the panel's live WebSocket, the half of the product that
  * has to work on a phone, was the one thing the bridge did not carry. This file is the door's raw path: the
  * handshake forwarded over a real socket to the same loopback port, then bytes both ways.
@@ -13,13 +13,13 @@
  *   2. one side dying mid-stream must CLOSE the other, promptly, and the relay must not hold the door
  *      open - asserted from both directions;
  *   3. the half-close rules must NOT be applied to an upgraded stream as a request/response body - the
- *      peer's close is a FIN toward loomd and not the end of an answer, and the head dials immediately;
- *   4. backpressure: the door's ONE queue (toward loomd) is bounded and a byte is not dropped before it,
+ *      peer's close is a FIN toward loombot and not the end of an answer, and the head dials immediately;
+ *   4. backpressure: the door's ONE queue (toward loombot) is bounded and a byte is not dropped before it,
  *      while the other direction has no queue at all. Measured with a socket the test blocks on, never by
  *      sleeping.
  *
- * The socket underneath is a FAKE here on purpose: `tests/loomd_relay_upgrade_test.ts` is the end-to-end
- * one, against a real loomd on a real port with a real WebSocket client. Neither alone would show it.
+ * The socket underneath is a FAKE here on purpose: `tests/loombot_relay_upgrade_test.ts` is the end-to-end
+ * one, against a real loombot on a real port with a real WebSocket client. Neither alone would show it.
  */
 import { assert, assertEquals } from "@std/assert";
 import { type Door, loopbackDoor, StreamDoor, type UpgradeConn } from "../relay/door.ts";
@@ -238,7 +238,7 @@ Deno.test("upgrade: the handshake crosses the door and a frame flows in both dir
   assertEquals(heads[0].status, 101);
   assertEquals(heads[0].headers["sec-websocket-accept"], ACCEPT);
 
-  // PHONE -> LOOMD: a data frame after the head is a BYTE, not a request body.
+  // PHONE -> LOOMBOT: a data frame after the head is a BYTE, not a request body.
   stream.write(ENC.encode("from-the-phone"));
   await until(
     "the phone's bytes to reach the loopback socket",
@@ -246,11 +246,11 @@ Deno.test("upgrade: the handshake crosses the door and a frame flows in both dir
   );
   assertEquals(u.dials(), 1, "a data frame on an upgraded stream must not dial again");
 
-  // LOOMD -> PHONE.
-  u.up.answer("from-loomd");
+  // LOOMBOT -> PHONE.
+  u.up.answer("from-loombot");
   await until(
-    "loomd's bytes to reach the phone",
-    () => tunnelBytes(peer, stream.id) === "from-loomd",
+    "loombot's bytes to reach the phone",
+    () => tunnelBytes(peer, stream.id) === "from-loombot",
   );
 
   // AND THE SERVER'S SOCKET ENDING CLOSES THE PHONE'S STREAM.
@@ -286,7 +286,7 @@ Deno.test("upgrade: a 101 that does not arrive is a normal refusal, not a hung s
   assertEquals(u.dials(), 1);
 });
 
-Deno.test("upgrade: the peer's half-close is a half-close, and loomd's EOF closes the peer", async () => {
+Deno.test("upgrade: the peer's half-close is a half-close, and loombot's EOF closes the peer", async () => {
   const u = upstream();
   u.up.answer(OK_101);
   const handler = u.handler();
@@ -295,11 +295,11 @@ Deno.test("upgrade: the peer's half-close is a half-close, and loomd's EOF close
   stream.write(encodeRequestHead(UPGRADE_HEAD));
   await handler.idle();
 
-  // THE PHONE CLOSES ITS HALF. On an upgraded stream that is a FIN toward loomd - NOT "the request body
+  // THE PHONE CLOSES ITS HALF. On an upgraded stream that is a FIN toward loombot - NOT "the request body
   // ended", which would make the door serve the same head a second time.
   stream.end();
   await until("the FIN to reach the loopback socket", () => u.up.fin);
-  // LOOMD MAY STILL BE ANSWERING, and the answer still arrives on the same stream.
+  // LOOMBOT MAY STILL BE ANSWERING, and the answer still arrives on the same stream.
   u.up.answer("late-answer");
   await until(
     "the late answer to reach the phone",
@@ -327,7 +327,7 @@ Deno.test("upgrade: a peer that dies mid-stream gives the loopback socket up at 
     () => tunnelBytes(peer, stream.id) === "still-open",
   );
 
-  // THE PHONE'S SOCKET DIES - a reset, not a close. The relay must not hold loomd's socket open.
+  // THE PHONE'S SOCKET DIES - a reset, not a close. The relay must not hold loombot's socket open.
   stream.reset();
   await until("the loopback socket to be given up", () => u.up.closed);
 });
@@ -387,8 +387,8 @@ Deno.test("upgrade: a byte sent before the 101 is held, not dropped", async () =
   await until("the early bytes to reach the socket", () => u.up.sent === "raced-the-handshake");
 });
 
-Deno.test("upgrade: the queue toward loomd is bounded, and a byte is not dropped before it", async () => {
-  // LOOMD IS NOT READING: every write to the socket blocks on this gate, which the test opens by hand.
+Deno.test("upgrade: the queue toward loombot is bounded, and a byte is not dropped before it", async () => {
+  // LOOMBOT IS NOT READING: every write to the socket blocks on this gate, which the test opens by hand.
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
 
@@ -399,7 +399,7 @@ Deno.test("upgrade: the queue toward loomd is bounded, and a byte is not dropped
   const stream = peer.open();
   stream.write(encodeRequestHead(UPGRADE_HEAD));
   await handler.idle();
-  // LOOMD STOPS READING ONLY NOW: the handshake itself must get through, then the socket goes quiet.
+  // LOOMBOT STOPS READING ONLY NOW: the handshake itself must get through, then the socket goes quiet.
   u.up.gate = gate;
 
   // THE FIRST CHUNK IS HANDED TO THE SOCKET, so it has left the queue and the socket holds it.
@@ -439,7 +439,7 @@ Deno.test("upgrade: the queue toward loomd is bounded, and a byte is not dropped
   await until("every held byte to reach the socket", () => roomy.up.sent === "12345678123456789");
 });
 
-Deno.test("upgrade: loomd's bytes are written straight through, one frame per chunk, in order", async () => {
+Deno.test("upgrade: loombot's bytes are written straight through, one frame per chunk, in order", async () => {
   const u = upstream();
   // THE FRAMES RIDE THE SAME PACKET AS THE 101: the leftover after the head is the tunnel's first chunk.
   u.up.answer(OK_101 + "first");
@@ -485,11 +485,11 @@ Deno.test("upgrade: a secret in an upgraded request cannot appear in a log line"
     },
   }));
   stream.write(ENC.encode("SECRET-PAYLOAD-IN-A-FRAME"));
-  u.up.answer("SECRET-PAYLOAD-FROM-LOOMD");
-  // Await it, so the loomd-to-peer pump has RUN before the log is read: a leak there must be visible.
+  u.up.answer("SECRET-PAYLOAD-FROM-LOOMBOT");
+  // Await it, so the loombot-to-peer pump has RUN before the log is read: a leak there must be visible.
   await until(
-    "loomd's payload to reach the phone",
-    () => tunnelBytes(peer, stream.id) === "SECRET-PAYLOAD-FROM-LOOMD",
+    "loombot's payload to reach the phone",
+    () => tunnelBytes(peer, stream.id) === "SECRET-PAYLOAD-FROM-LOOMBOT",
   );
   // AND A REFUSAL, so the log is exercised rather than merely empty: a head that is not a request head.
   const bad = peer.open();

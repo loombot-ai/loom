@@ -1,17 +1,17 @@
 // THE SHARED APP-PAGE LAYER'S ANSWER TO A 401 (card t20261027-145404-6a9e).
 //
 // Xiaohu's phone: the viewer's taps were dead, and the page said nothing. The cause was not WebKit and not
-// the DOM: loomd's session cookie has an ABSOLUTE life (`sessions.ts` `SESSION_TTL_MS`, 15 minutes), and
+// the DOM: loombot's session cookie has an ABSOLUTE life (`sessions.ts` `SESSION_TTL_MS`, 15 minutes), and
 // after it every `__event` POST an app page makes comes back `401 text/plain` — with no renewal, no retry
 // and no sentence, so every press did nothing until the page was reloaded (a reload goes through the door
 // and gets a fresh cookie). Measured on his phone with the page's own tap counter: `down 1 · click 1 ·
 // li.row`, so the press arrived and the request it started was refused.
 //
-// WHAT THIS FILE RUNS: the REAL bytes loomd splices into every app page (`loomd/routes.ts`
+// WHAT THIS FILE RUNS: the REAL bytes loombot splices into every app page (`loombot/routes.ts`
 // `appPageSnippet`), against a fake window, a fake parent and a fake `fetch`. Nothing here restates the
 // snippet — if the shipped line loses its renewal, these tests go red.
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { appPageSnippet } from "../loomd/routes.ts";
+import { appPageSnippet } from "../loombot/routes.ts";
 
 /** THE SCRIPT OUT OF THE SPLICED HTML, which is what a browser would run. */
 function snippetBody(): string {
@@ -184,7 +184,7 @@ Deno.test("app page: a page in its OWN TAB cannot renew, and answers false inste
   assertEquals(env.calls.length, 1, "one request, no hang and no retry");
 });
 
-Deno.test("app page: the line loomd splices still carries the contract AND the renewal (6a9e)", () => {
+Deno.test("app page: the line loombot splices still carries the contract AND the renewal (6a9e)", () => {
   const html = appPageSnippet();
   assertStringIncludes(html, 'data-loom="page-contract"', "the line is still the page contract");
   assertStringIncludes(html, "window.loomApp.renew", "the renewal is part of it now");
@@ -194,9 +194,9 @@ Deno.test("app page: the line loomd splices still carries the contract AND the r
   assertStringIncludes(html, "loom/app-close", "and the local close");
 });
 
-Deno.test("app page: the page reports WHICH BYTES it was built from, when loomd tells it (6a9e)", () => {
+Deno.test("app page: the page reports WHICH BYTES it was built from, when loombot tells it (6a9e)", () => {
   // THE INVARIANT THIS SERVES: what a frame displays must be the bytes its tag names. A document served
-  // WITHOUT a tag (a rig, an older loomd) says nothing, and the panel then believes its own record — which
+  // WITHOUT a tag (a rig, an older loombot) says nothing, and the panel then believes its own record — which
   // is the fallback, not the rule.
   assertStringIncludes(appPageSnippet(), 'window.loomApp.built = "";', "no tag, nothing claimed");
   const html = appPageSnippet('"abc123"');

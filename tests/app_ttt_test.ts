@@ -10,11 +10,11 @@ import {
 /**
  * The BOARD example's rules: `loom/library/building-a-loom-app/example-ttt/rules.ts`.
  *
- * **This file is where loomd's referee went.** Until 2026-09-22 a board lived in `loomd/game.ts` and the
+ * **This file is where loombot's referee went.** Until 2026-09-22 a board lived in `loombot/game.ts` and the
  * daemon applied `move` frames itself; `tests/app_route_test.ts` asserted that, and those assertions are
  * here now — a move that round-trips, an illegal move refused, a win found, a bigger board with a longer
  * line. What is NOT here is the routing: a frame reaching a peer is still that file’s subject, and it
- * tests it against a generic app, because loomd no longer knows what a board is.
+ * tests it against a generic app, because loombot no longer knows what a board is.
  *
  * **Unit-level on purpose.** The mechanics are pure functions of a position, so a socket would add a
  * process and two timeouts to every assertion and prove nothing more; what needs a live channel is the
@@ -133,7 +133,7 @@ Deno.test("ttt rules: an illegal move is refused instantly, with a reason, and t
 });
 
 // THE FOUR AXES, each one a direction `runLength` walks: a win check that forgot one would pass a row-only
-// test and lose real games. Ported from the deleted `tests/game_test.ts`, which asserted it against loomd.
+// test and lose real games. Ported from the deleted `tests/game_test.ts`, which asserted it against loombot.
 Deno.test("ttt rules: a win is found on every axis", () => {
   const wins: [string[], string][] = [
     [["A1", "A2", "B1", "B2", "C1"], "row"],
@@ -303,7 +303,7 @@ Deno.test("ttt rules: the agent’s answer is folded in — and validated by the
 });
 
 Deno.test("ttt rules: gomoku is two numbers — 15x15, win 5, and no other code differs", () => {
-  // The claim the deleted `loomd/game.ts` made with a `game.json` file and a loomd route: the same rules
+  // The claim the deleted `loombot/game.ts` made with a `game.json` file and a loombot route: the same rules
   // serve a bigger board with a longer line. It is now two arguments, and this is its proof.
   let g = newGame(15, 5);
   assertEquals(g.cells.length, 225);

@@ -1,7 +1,7 @@
 // WHAT A RELAY URL SAYS ABOUT WHICH DEVICE IT IS FOR, and whether the key in hand is that device's.
 //
 // A device's id is a function of its key (`relay/admission.ts`), and the id is also written in the URL a
-// person copies into loomd's config and into the phone. Those two are typed by hand, so they can disagree,
+// person copies into loombot's config and into the phone. Those two are typed by hand, so they can disagree,
 // and a relay that refuses the stranger this makes answers 403 - which the WebSocket API reports only as
 // close code 1006. This is the one place that can say what is wrong in words, so both ends ask it BEFORE
 // they dial.
@@ -15,11 +15,11 @@ import { deviceIdOfKey } from "./admission.ts";
 
 /**
  * THE DEVICE A PATH BELOW `/d/` NAMES, or null when the path is not one: `/d/<device>`, `/d/<device>/upload/x`.
- * The one routing key the relay, the tunnel and loomd's own markup all agree on, and the reader behind
+ * The one routing key the relay, the tunnel and loombot's own markup all agree on, and the reader behind
  * `pathBelowDevice` and `deviceIdInUrl` below. It lives here, beside the other reader of the path form,
  * because BOTH ends of the tunnel need it: the socket's side takes the prefix off an ADDRESS before the
  * request crosses (`relay/peer_ws.ts`, since a socket never passes through a fetch), and the relay reads the
- * id back out of one (`idMismatch`, `loomd/relay.ts`). WHAT IT REPLACED: the old client's page read its own
+ * id back out of one (`idMismatch`, `loombot/relay.ts`). WHAT IT REPLACED: the old client's page read its own
  * address through a copy of this function, and both the page and the copy went on 2026-10-17.
  */
 export function deviceInPath(pathname: string): string | null {
@@ -31,8 +31,8 @@ export function deviceInPath(pathname: string): string | null {
 }
 
 /**
- * WHAT THE MACHINE CALLS THE SAME ADDRESS: loomd has NO handling of `/d/<device>` at all (measured - not one
- * mention of the prefix in `loomd/`), so the prefix read out of the address is taken off before the request
+ * WHAT THE MACHINE CALLS THE SAME ADDRESS: loombot has NO handling of `/d/<device>` at all (measured - not one
+ * mention of the prefix in `loombot/`), so the prefix read out of the address is taken off before the request
  * crosses the tunnel. `/` is what a path that IS the device becomes, because that address names no page of
  * its own. A path that names no device is returned unchanged, so this is safe to apply to any address.
  */

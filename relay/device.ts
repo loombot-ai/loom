@@ -2,7 +2,7 @@
 //
 // `Session` needs three things from its caller and this is where they come from: a nonce the DEVICE made,
 // this machine's device key, and an ephemeral. The nonce is the load-bearing one - `loom-hq/docs/remote-access.md`
-// 7.10 says in as many words that it must be given at the inner layer by loomd and NOT sent by the relay,
+// 7.10 says in as many words that it must be given at the inner layer by loombot and NOT sent by the relay,
 // because a relay that chose it could replay it somewhere else. So it is made from the injected `random`
 // and there is no parameter, anywhere, by which a value off the wire could become one.
 //

@@ -5,13 +5,13 @@
 // the curve) and a hand-made fixture would hide exactly that.
 
 import { assertEquals } from "@std/assert";
-import { b64urlDecode, b64urlEncode } from "../loomd/b64.ts";
+import { b64urlDecode, b64urlEncode } from "../loombot/b64.ts";
 import {
   DEVICE_SIG_PREFIX,
   signedBytes,
   signedMessage,
   verifyDeviceSignature,
-} from "../loomd/device_auth.ts";
+} from "../loombot/device_auth.ts";
 
 const ID = "3f9a2c1e";
 
@@ -38,12 +38,12 @@ async function keypair(curve = "P-256", hash = "SHA-256", extractable = true) {
 }
 
 Deno.test("a device signature: the exact bytes are the contract, so they are pinned here", () => {
-  assertEquals(DEVICE_SIG_PREFIX, "loomd-device-v1");
-  assertEquals(signedMessage("3f9a2c1e", "abc-_"), "loomd-device-v1:3f9a2c1e:abc-_");
+  assertEquals(DEVICE_SIG_PREFIX, "loombot-device-v1");
+  assertEquals(signedMessage("3f9a2c1e", "abc-_"), "loombot-device-v1:3f9a2c1e:abc-_");
   const bytes = signedBytes("3f9a2c1e", "abc-_");
   assertEquals(
     bytes,
-    new TextEncoder().encode("loomd-device-v1:3f9a2c1e:abc-_"),
+    new TextEncoder().encode("loombot-device-v1:3f9a2c1e:abc-_"),
     "UTF-8 of the message, nothing else",
   );
   for (const b of bytes) {

@@ -761,7 +761,7 @@ export abstract class Worker {
    * A no-op here, and that is the point: only an agent has a transcript to hand over, so only an agent
    * overrides it. `shell` and `mcp` workers have nothing that a person's traces would ever hold.
    *
-   * IT IS NOT A SHUTDOWN HOOK. `kill -9`, a crash, a sleeping machine and a loomd that is killed are
+   * IT IS NOT A SHUTDOWN HOOK. `kill -9`, a crash, a sleeping machine and a loombot that is killed are
    * moments with NO seam — nothing is uploaded there, and that tail is simply not in the account. That
    * is a decision and not an oversight: delaying a real ending to send bytes trades the ending for the
    * upload, which is the wrong way round.

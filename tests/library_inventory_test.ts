@@ -17,7 +17,12 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 async function repo(): Promise<string> {
   const dir = await scratchDir("inv-repo-");
   for (
-    const f of ["relay/peer/main.ts", "loomd/web.ts", "tests/one_test.ts", "tools/hooks/pre-commit"]
+    const f of [
+      "relay/peer/main.ts",
+      "loombot/web.ts",
+      "tests/one_test.ts",
+      "tools/hooks/pre-commit",
+    ]
   ) {
     await Deno.mkdir(dir + "/" + f.split("/").slice(0, -1).join("/"), { recursive: true });
     await Deno.writeTextFile(dir + "/" + f, "// the thing\n");
@@ -43,8 +48,13 @@ Deno.test("inventory: a FILED entry is an entry, and the loader does not reach i
       "It cites `relay/peer/main.ts`.",
     );
     // A CATEGORY: its own entry file AND an entry of its own — the shape a filed area takes.
-    await entry(lib, "cat", "name: cat\ndescription: the area", "It cites `loomd/web.ts`.");
-    await entry(lib, "cat/member", "name: member\ndescription: filed", "It cites `loomd/web.ts`.");
+    await entry(lib, "cat", "name: cat\ndescription: the area", "It cites `loombot/web.ts`.");
+    await entry(
+      lib,
+      "cat/member",
+      "name: member\ndescription: filed",
+      "It cites `loombot/web.ts`.",
+    );
     // A plain folder of files: not an entry, and not descended into.
     await Deno.mkdir(lib + "/loose", { recursive: true });
     await Deno.writeTextFile(lib + "/loose/notes.md", "not an entry\n");
@@ -55,7 +65,7 @@ Deno.test("inventory: a FILED entry is an entry, and the loader does not reach i
     // NAMED BY ITS PATH, so a filed entry cannot collide with a root entry of the same folder name.
     const member = inv.entries.find((e) => e.name === "cat/member")!;
     assertEquals(member.folder, "member");
-    assertEquals(member.home, "loomd/");
+    assertEquals(member.home, "loombot/");
     // THE LOADER'S OWN ANSWER, not a second opinion about depth: `listEntries` is one level, so it reads
     // the two root entries and cannot reach the filed one.
     assertEquals(inv.entries.filter((e) => e.readByLoader).map((e) => e.name), ["cat", "flat"]);
@@ -75,8 +85,8 @@ Deno.test("inventory: a citation the repo no longer has does NOT move the entry 
     await entry(
       lib,
       "filed-elsewhere",
-      "name: filed-elsewhere\ndescription: notices in `loomd/web_panel_js.ts`",
-      "See `loomd/web_panel_js.ts` for the notice, and `tests/one_test.ts` for the pin.",
+      "name: filed-elsewhere\ndescription: notices in `loombot/web_panel_js.ts`",
+      "See `loombot/web_panel_js.ts` for the notice, and `tests/one_test.ts` for the pin.",
     );
     // Only dead citations: it is still in the area it names, and it is still UNJUDGED (a gone path is not
     // evidence that the entry is about this repo, so it cannot become a verdict).
@@ -89,21 +99,25 @@ Deno.test("inventory: a citation the repo no longer has does NOT move the entry 
 
     const inv = await inventory(lib, at);
     const filed = inv.entries.find((e) => e.name === "filed-elsewhere")!;
-    assertEquals(filed.home, "loomd/", "the area is the one the entry's own first citation names");
+    assertEquals(
+      filed.home,
+      "loombot/",
+      "the area is the one the entry's own first citation names",
+    );
     assertEquals(filed.homeFrom, "its own front matter");
     assertEquals(filed.homeGone, true);
     // TWO citations of it: the description line and the body — the entry says it twice.
-    assertEquals(filed.cited[0].token, "loomd/web_panel_js.ts");
+    assertEquals(filed.cited[0].token, "loombot/web_panel_js.ts");
     assertEquals(filed.cited[0].at, "SKILL.md:3", "the front matter is read first");
     assertEquals(filed.gone.map((g) => g.token), [
-      "loomd/web_panel_js.ts",
-      "loomd/web_panel_js.ts",
+      "loombot/web_panel_js.ts",
+      "loombot/web_panel_js.ts",
     ]);
-    assertEquals(filed.homeAt, "loomd/web_panel_js.ts (SKILL.md:3)");
+    assertEquals(filed.homeAt, "loombot/web_panel_js.ts (SKILL.md:3)");
     assertEquals(filed.verdict, "path", "a LIVE citation still decides the verdict");
     assertEquals(filed.why.startsWith("tests/one_test.ts"), true);
 
-    // The text avoids this repo's own PART_NAMES (`loomd` is one): naming one would make the entry a
+    // The text avoids this repo's own PART_NAMES (`loombot` is one): naming one would make the entry a
     // `name` entry, which is a different question from the one asked here.
     const only = inv.entries.find((e) => e.name === "only-gone")!;
     assertEquals(only.home, "client/");
@@ -192,7 +206,7 @@ Deno.test("report: what an entry is LISTED as is per file, and the folder is not
   const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
-    // The real case: the folder is `loomd-panel-notices`, its SKILL.md is listed under another name, and
+    // The real case: the folder is `loombot-panel-notices`, its SKILL.md is listed under another name, and
     // its MEMORY.md under the folder's own — so "which name is it listed as?" has two answers.
     await entry(
       lib,
@@ -207,7 +221,7 @@ Deno.test("report: what an entry is LISTED as is per file, and the folder is not
       "It cites `relay/peer/main.ts`.",
       "MEMORY.md",
     );
-    await entry(lib, "cat2", "name: cat2\ndescription: the area", "It cites `loomd/web.ts`.");
+    await entry(lib, "cat2", "name: cat2\ndescription: the area", "It cites `loombot/web.ts`.");
 
     const inv = await inventory(lib, at);
     const e = inv.entries.find((x) => x.name === "cat2/folder-name")!;

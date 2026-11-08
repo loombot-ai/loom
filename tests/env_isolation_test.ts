@@ -3,7 +3,7 @@
  *
  * Both were in `tests/lanes_guard_test.ts`, deleted with the lanes (2026-10-01) — and NEITHER is about
  * timing. `deno test --parallel` runs every test FILE in ONE process with ONE environment, so a HOME that
- * one file moves in-process is the HOME every sibling reads at that moment. Measured on main: `loomd_notices_test`
+ * one file moves in-process is the HOME every sibling reads at that moment. Measured on main: `loombot_notices_test`
  * red with another file's temp home in its system prompt, `channel_mcp_test` SKIPPED in 10 of 10 runs (it
  * reads HOME at import), and a 37-file subset red in 57s with `stream_differential` and `document_cap`
  * signing for each other's endpoint. The lanes' timing table is what went; these two are what the table was
@@ -31,7 +31,7 @@ function repoRoot(): string {
 Deno.test("no test moves HOME in-process: the code under test is HANDED its home", async () => {
   // `--parallel` runs every test FILE in ONE process with ONE environment, so a HOME a file moves in-process
   // is the HOME every sibling file reads at that moment. Measured on main (2026-09-29,
-  // tracking:a-test-leaks-its-temporary-home): loomd_notices_test red with another file's temp home in its
+  // tracking:a-test-leaks-its-temporary-home): loombot_notices_test red with another file's temp home in its
   // system prompt, and channel_mcp_test SKIPPED in 10 of 10 runs (it reads HOME at import), and
   // before that global_update (a write granted to another directory) and the /dirs route (a label under the
   // wrong home). `homeInProcess` pinned DENO_DIR for the window, which cured the cache half of the damage

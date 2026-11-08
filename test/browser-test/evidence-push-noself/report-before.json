@@ -3,8 +3,8 @@
   "checkout": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/w0",
   "port": 51643,
   "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-sheet-before-9842de1cc4e25c8",
-  "loomd": "loomd/main.ts from /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/w0 on port 51643",
-  "workdir": "[loomd] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-sheet-before-9842de1cc4e25c8/work — every session may read and write there, and no session chooses another",
+  "loombot": "loombot/main.ts from /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/w0 on port 51643",
+  "workdir": "[loombot] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-sheet-before-9842de1cc4e25c8/work — every session may read and write there, and no session chooses another",
   "read": {
     "sheetClass": "viewscrim",
     "sections": [

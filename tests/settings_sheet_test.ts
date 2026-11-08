@@ -30,7 +30,7 @@
  *
  * WHY A RIG AND NOT A BROWSER: a browser is where the deployed page is proved, while this is what a future
  * edit to `client/panel.js` is held to without a network. The harness is the devices panel rig's, one file
- * over (`tests/loomd_devices_panel_test.ts`): the same fake DOM, the same `new Function`, because PANEL_JS is
+ * over (`tests/loombot_devices_panel_test.ts`): the same fake DOM, the same `new Function`, because PANEL_JS is
  * a string the type checker never compiles.
  */
 import { assert, assertEquals } from "@std/assert";
@@ -244,7 +244,7 @@ function rig(startHash: string, startPath = "/client/") {
         asked.push(url);
         // A REQUEST THAT NEVER ANSWERS: this file is about the view's own state, and a rig whose fetches
         // resolve would be asserting the provider section's drawing as well - which
-        // `tests/loomd_provider_page_test.ts` already does, on the page that section was written for.
+        // `tests/loombot_provider_page_test.ts` already does, on the page that section was written for.
         return new Promise(() => {});
       },
       where,
@@ -383,7 +383,7 @@ Deno.test("the settings sheet: the settings ADDRESS opens it, and close there is
   // transcript on screen). What a page with no conversation module behind it - or with no session to name -
   // does is HERE, and it is the app's own address: pushed, not navigated.
   //
-  // **AND THAT ADDRESS DIFFERS BY HOME** (`platform.appAddress`): the machine's app is `/` - loomd serves the
+  // **AND THAT ADDRESS DIFFERS BY HOME** (`platform.appAddress`): the machine's app is `/` - loombot serves the
   // picker there and the settings address is one character away - while the edge's is its one document at
   // `/client/`, under the device the page was served for. This rig bundles the LOCAL platform unless told
   // otherwise, so `/` is the machine's answer; the case below is the edge's.
@@ -402,7 +402,7 @@ Deno.test("the settings sheet: the settings ADDRESS opens it, and close there is
 Deno.test("the settings sheet: a page with no embedded state says so, and does not invent one", () => {
   const r = rig("");
   r.run();
-  // **THE SLOT IS NOT LOOMD'S SENTENCE.** On loomd this paragraph is written from the state the server
+  // **THE SLOT IS NOT LOOMBOT'S SENTENCE.** On loombot this paragraph is written from the state the server
   // EMBEDDED, so "No model is configured yet - choose a protocol and a model below, then Save" is a fact about
   // that machine. On this home the relay holds no model list at all: it is STATELESS, and a list it wrote into
   // these bytes would be one it invented. So the slot says what the PAGE knows until an answer arrives, and
@@ -414,7 +414,7 @@ Deno.test("the settings sheet: a page with no embedded state says so, and does n
   );
   assert(
     slot.indexOf("No model is configured yet") !== 0,
-    "loomd's sentence is in the relay client's bytes: " + slot,
+    "loombot's sentence is in the relay client's bytes: " + slot,
   );
   // AND THE DOOR'S LABEL IS THE SAME FACT ON EVERY PAGE. The markup draws 'add model' - the words for a
   // machine with nothing configured - and this page has not read the machine.
@@ -499,13 +499,13 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
 });
 
 Deno.test("the settings sheet says NOTHING about notifications, in either document", () => {
-  // **NO SECTION, IN ANY MODE** (the owner, 2026-10-31, restating it: "loomd settings 里不再提供通知
+  // **NO SECTION, IN ANY MODE** (the owner, 2026-10-31, restating it: "loombot settings 里不再提供通知
   // 选项。loombot账户里才有通知选项。"). Not a toggle, not a disabled toggle, and NOT a paragraph
   // saying where the feature went: the row, the key format, the socket hand-over and the two routes
-  // are deleted with `loomd/push.ts`, and a machine with no account has nothing to switch.
+  // are deleted with `loombot/push.ts`, and a machine with no account has nothing to switch.
   //
   // THE SIGNPOST IS THE ACCOUNT ROW, which is in the panel on every page and is not this sheet's
-  // business: `tests/loomd_account_line_test.ts` owns it, and this test owns the ABSENCE.
+  // business: `tests/loombot_account_line_test.ts` owns it, and this test owns the ABSENCE.
   for (
     const [what, html] of [
       ["the machine's document", MACHINE_SETTINGS_VIEW],

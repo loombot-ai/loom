@@ -1,8 +1,8 @@
-import { b64urlEncode } from "../loomd/b64.ts";
-import { DeviceRepo, devicesPath } from "../loomd/devices.ts";
-import { SessionTable } from "../loomd/sessions.ts";
-import { cookieName } from "../loomd/auth.ts";
-import { signedBytes } from "../loomd/device_auth.ts";
+import { b64urlEncode } from "../loombot/b64.ts";
+import { DeviceRepo, devicesPath } from "../loombot/devices.ts";
+import { SessionTable } from "../loombot/sessions.ts";
+import { cookieName } from "../loombot/auth.ts";
+import { signedBytes } from "../loombot/device_auth.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
@@ -21,7 +21,7 @@ import { scratchDir } from "./fixtures/scratch.ts";
  *   - the device table backs onto a real file in a temp directory, because that is what the production path
  *     does and a test that skipped the file would not exercise `DeviceRepo`'s fail-closed reading.
  */
-const ROOT = await scratchDir("loomd_authed_");
+const ROOT = await scratchDir("loombot_authed_");
 const DEVICES = await DeviceRepo.open(devicesPath(ROOT));
 export const SESSIONS = new SessionTable();
 export const AUTH = { devices: DEVICES, sessions: SESSIONS };
@@ -104,13 +104,13 @@ export function opened(ws: WebSocket, ms = 5_000): Promise<void> {
  * A DEVICE THAT CAN SIGN IN TO A SERVER THIS PROCESS DID NOT START (2026-10-05).
  *
  * Every `authedFetch` above works because the server was handed the SAME table objects (`{ ...AUTH }`). A
- * spawned loomd (`tests/loomd_close_test.ts`, `tests/loomd_scope_test.ts`) has its own, and there is exactly
+ * spawned loombot (`tests/loombot_close_test.ts`, `tests/loombot_scope_test.ts`) has its own, and there is exactly
  * one way in that needs nobody at the keyboard: THE DEVICE FILE. So a test that needs to be authenticated
  * against a child process writes our public key into that process's table BEFORE it starts (`serve.ts` reads
  * `devicesPath(home)`), and then signs a challenge for a session - the flow `loom-hq/docs/remote-access.md` 7.4d
  * describes, exercised rather than assumed.
  *
- * The pairing CODE cannot do this: it is printed to a terminal, and a spawned loomd has none.
+ * The pairing CODE cannot do this: it is printed to a terminal, and a spawned loombot has none.
  */
 export async function enrollDeviceAt(scope: string): Promise<string> {
   const repo = await DeviceRepo.open(devicesPath(scope));

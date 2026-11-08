@@ -1,7 +1,7 @@
 /**
  * A SHUTDOWN WITH NO TERMINAL — the case that happens in production and never in a test nobody wrote.
  *
- * loomd is usually started detached, so by the time someone stops it stdout and stderr are closed pipes
+ * loombot is usually started detached, so by the time someone stops it stdout and stderr are closed pipes
  * and every write throws (EPIPE, or `BadResource` on a handle that was closed outright). A throw inside
  * teardown is the bug `loom/teardown.ts` exists to prevent, so this spawns the real thing: the parent
  * CANCELS both pipes, then tells this process to shut down, and then asserts that it exited 0 and that the
@@ -54,7 +54,7 @@ rollout.workers.set(shell.id, shell);
 await new Promise((r) => setTimeout(r, 400));
 const report = new ShutdownReport();
 const record = report.run("detached-run", "detached-run");
-const out = new ShutdownOut("[loomd] ", [
+const out = new ShutdownOut("[loombot] ", [
   streamSink(Deno.stdout),
   streamSink(Deno.stderr),
   fileSink(logPath),

@@ -625,7 +625,7 @@ Deno.test({
 /**
  * A SERVICE THAT KEEPS REFUSING is named by the deadline, not blamed on the network or the model.
  *
- * The apex loomd session, 2026-09-28: "the request was sent and no answer came back (a slow model or a
+ * The apex loombot session, 2026-09-28: "the request was sent and no answer came back (a slow model or a
  * lost connection)", twice, six minutes each. Replayed, every attempt was answered in seconds by a 503
  * `ServiceUnavailableException`, which the SDK retried silently until the first-event bound fired. Here
  * the fake refuses every request the same way, and the message must carry the refusal and its count.

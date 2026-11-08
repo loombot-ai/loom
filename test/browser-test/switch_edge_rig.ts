@@ -189,7 +189,7 @@ await send("Runtime.enable");
 await send("Log.enable");
 
 // THE EXCHANGE IS FAKED AT THE TRANSPORT, BEFORE THE PAGE RUNS: `platform.js` builds the socket with `new
-// WebSocket(...)`, so replacing the constructor gives the rig every frame the page would get from loomd - and
+// WebSocket(...)`, so replacing the constructor gives the rig every frame the page would get from loombot - and
 // the page's own onopen/onmessage/close handling is the shipped code. `arm` fires a socket's open when the
 // rig asks (a real socket opens after the handlers are in place), `push` delivers one frame as JSON.
 const INSTRUMENT = `

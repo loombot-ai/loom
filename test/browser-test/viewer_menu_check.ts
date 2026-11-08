@@ -1,21 +1,21 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE VIEWER'S MENU AND ITS BACK, MEASURED IN A REAL BROWSER ON A REAL LOOMD (card t20261105-225359-8b14,
+ * THE VIEWER'S MENU AND ITS BACK, MEASURED IN A REAL BROWSER ON A REAL LOOMBOT (card t20261105-225359-8b14,
  * filed by the owner with a screenshot: the \`⋯\` panel cut off, and Back doing nothing when the last thing
  * was a file).
  *
  *     deno run -A test/browser-test/viewer_menu_check.ts [--port 7801] [--rig <dir>] [--evidence <dir>]
  *
- * WHY A LOOMD OF ITS OWN RATHER THAN THE PERSON'S: the app page is served BY A REGISTRATION — loomd holds the
- * bytes the viewer's MCP server handed it (loomd/registered.ts) — and an app page is behind the device cookie,
+ * WHY A LOOMBOT OF ITS OWN RATHER THAN THE PERSON'S: the app page is served BY A REGISTRATION — loombot holds the
+ * bytes the viewer's MCP server handed it (loombot/registered.ts) — and an app page is behind the device cookie,
  * so reaching the owner's daemon means typing six digits printed on HIS terminal. This rig does the real
- * thing instead: a loomd from this checkout on a REAL PTY in its own workdir and its own HOME, a browser that
+ * thing instead: a loombot from this checkout on a REAL PTY in its own workdir and its own HOME, a browser that
  * PAIRS with it (the code comes off the pty, exactly as \`test/browser-test/rig.ts\` does it), a session whose
  * agent starts the REAL \`viewer_mcp.ts\` through one canned model turn, and then the page at
  * \`/a/<session>/app/viewer/\` — the same bytes, the same sandboxed frame, the same theme sheet.
  *
  * THE ONE FAKE IS THE MODEL (an OpenAI-shaped endpoint answering one \`repl_run\` and then a sentence), and it
- * is not optional: an app exists only when an agent starts an MCP server (loomd/registered.ts — loomd stopped
+ * is not optional: an app exists only when an agent starts an MCP server (loombot/registered.ts — loombot stopped
  * scanning a folder on 2026-09-24).
  *
  * WHAT IT CLAIMS, each with a measured rect rather than a class name:
@@ -30,7 +30,7 @@
  *      presses left the page on \`walk-c.md\`, because a previous FILE was not a path the app would open.
  *   D  THE BROWSER'S OWN BACK IS THE SAME MOVE: a real \`Page.navigateToHistoryEntry\` to the entry behind the
  *      current one lands on the same file, because the page's history IS the browser's.
- *   E  THE SAME TWO FACTS INSIDE LOOMD'S OWN PANEL FRAME (420px wide, sandboxed): the panel's rect, every row
+ *   E  THE SAME TWO FACTS INSIDE LOOMBOT'S OWN PANEL FRAME (420px wide, sandboxed): the panel's rect, every row
  *      topmost, and Back from a file landing on the previous file.
  *
  * The traps this file was built through, kept because they cost the time: a rect taken in the SAME TURN as a
@@ -171,7 +171,7 @@ function startCannedModel(code: string): { port: number; stop: () => void } {
   return { port: (server.addr as Deno.NetAddr).port, stop: () => void server.shutdown() };
 }
 
-// ── loomd's own words, in two columns: RAW is read and never kept, CLEAN has the pairing code masked ──────
+// ── loombot's own words, in two columns: RAW is read and never kept, CLEAN has the pairing code masked ──────
 const RAW: string[] = [];
 const CLEAN: string[] = [];
 function addLine(line: string): void {
@@ -255,14 +255,14 @@ await Deno.writeTextFile(
   ) + "\n",
 );
 
-let loomd: Deno.ChildProcess | undefined;
-let loomdIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
+let loombot: Deno.ChildProcess | undefined;
+let loombotIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
 let chrome: Chrome | undefined;
 const pageUrl: { at: string } = { at: "" };
 
 try {
-  // ── a loomd on a real pty, its own workdir and its own HOME ─────────────────────────────────────
-  loomd = new Deno.Command("script", {
+  // ── a loombot on a real pty, its own workdir and its own HOME ─────────────────────────────────────
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -271,7 +271,7 @@ try {
       "-A",
       "--config",
       REPO + "deno.json",
-      REPO + "loomd/main.ts",
+      REPO + "loombot/main.ts",
       "--port",
       String(PORT),
     ],
@@ -287,16 +287,16 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  loomdIn = loomd.stdin.getWriter();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  loombotIn = loombot.stdin.getWriter();
+  pump(loombot.stdout);
+  pump(loombot.stderr);
   await loomSays(/Listening on/, "the listening line", 120_000);
   const workdir = await loomSays(
     /workdir .* every session may read and write there/,
     "the workdir line",
     30_000,
   );
-  if (!workdir.includes(WORK)) throw new Error("loomd took a different workdir: " + workdir);
+  if (!workdir.includes(WORK)) throw new Error("loombot took a different workdir: " + workdir);
 
   // ── the browser pairs with the code off the pty ────────────────────────────────────────────────
   const view = await launchChrome({ width: 1280, height: 900 });
@@ -332,7 +332,7 @@ try {
   const id = session.id;
   const deadline = Date.now() + 240_000;
   // **AN APP IS TWO ARRIVALS, AND BOTH HAVE TO HAVE LANDED**: the BYTES (the page route answers as soon as
-  // the registration is in) and the PLAYER SOCKET (the app's own connection to loomd, which answers a page's
+  // the registration is in) and the PLAYER SOCKET (the app's own connection to loombot, which answers a page's
   // request). Waiting for the name alone navigated the browser into a window where the page's first request
   // hung on "connecting to the viewer's server…" — measured 2026-11-05, two runs of five. "player":true in
   // the apps answer is that second arrival, and it is what this wait is for.
@@ -623,7 +623,7 @@ try {
     { landed, historyBefore: beforeBrowser.index, state: await state() },
   );
 
-  // ── E: THE SAME TWO FACTS IN LOOMD'S OWN PANEL FRAME ──────────────────────────────────────────
+  // ── E: THE SAME TWO FACTS IN LOOMBOT'S OWN PANEL FRAME ──────────────────────────────────────────
   await viewport(1280, 800, "light");
   await navigate(view, BASE + "/a/" + encodeURIComponent(id));
   await until(view, "!!document.getElementById('appmenubtn')", {
@@ -696,7 +696,7 @@ try {
   await shot("panel-frame-menu.png");
   cell(
     "E",
-    "the same panel inside loomd's own sandboxed frame, 420px wide: inside the frame, every row on top",
+    "the same panel inside loombot's own sandboxed frame, 420px wide: inside the frame, every row on top",
     fm.inside && fm.everyRowOnTop,
     fm as unknown as Record<string, unknown>,
   );
@@ -704,7 +704,7 @@ try {
   await Deno.writeTextFile(
     EVIDENCE + "report.json",
     JSON.stringify(
-      { cells: CELLS, pageUrl: pageUrl.at, port: PORT, session: id, loomd: CLEAN.slice(-40) },
+      { cells: CELLS, pageUrl: pageUrl.at, port: PORT, session: id, loombot: CLEAN.slice(-40) },
       null,
       2,
     ) + "\n",
@@ -720,22 +720,22 @@ try {
     await screenshot(chrome!, EVIDENCE + "failure.png");
   } catch { /* no browser left */ }
   cell("!", "the run did not finish: " + (e instanceof Error ? e.message : String(e)), false, {
-    loomd: CLEAN.slice(-14),
+    loombot: CLEAN.slice(-14),
     page: where,
   });
   await Deno.writeTextFile(
     EVIDENCE + "report.json",
-    JSON.stringify({ cells: CELLS, loomd: CLEAN.slice(-40) }, null, 2) + "\n",
+    JSON.stringify({ cells: CELLS, loombot: CLEAN.slice(-40) }, null, 2) + "\n",
   );
 } finally {
   try {
-    await loomdIn?.write(new TextEncoder().encode("\u0003"));
+    await loombotIn?.write(new TextEncoder().encode("\u0003"));
   } catch { /* gone */ }
   try {
-    await loomd?.status;
+    await loombot?.status;
   } catch { /* gone */ }
   try {
-    loomd?.kill("SIGTERM");
+    loombot?.kill("SIGTERM");
   } catch { /* gone */ }
   cloud.stop();
   await chrome?.stop();

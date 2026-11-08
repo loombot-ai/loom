@@ -1,10 +1,10 @@
 /**
- * LOOMD'S PALETTE, in ONE place, and the stylesheet every other surface gets it from.
+ * LOOMBOT'S PALETTE, in ONE place, and the stylesheet every other surface gets it from.
  *
  * IT WAS COPIED THREE TIMES (the panel in web.ts, the home page in serve.ts, the door in auth.ts)
  * and a fourth time, with its own hex codes and its own guess at the theme, in a shipped APP. Three of
- * those copies agreed by luck; the app's did not, and Xiaohu got a dark file viewer inside a light loomd.
- * So the palette lives here, is INLINED into loomd's own pages, and is SERVED at /theme.css so an app
+ * those copies agreed by luck; the app's did not, and Xiaohu got a dark file viewer inside a light loombot.
+ * So the palette lives here, is INLINED into loombot's own pages, and is SERVED at /theme.css so an app
  * opts in with one line:
  *
  *     <link rel="stylesheet" href="/theme.css">
@@ -18,19 +18,19 @@
  * WHY AN APP MUST NOT GUESS, measured 2026-09-24 in the Firefox on this laptop with the OS in LIGHT mode:
  * a nested document's preferred colour scheme is its EMBEDDER'S USED colour scheme (Media Queries 5), so
  * the panel's iframe asked Firefox for prefers-color-scheme and was told DARK while the panel around it
- * was light. loomd had brought that on itself with a stray :root { color-scheme: dark } fifty lines under
+ * was light. loombot had brought that on itself with a stray :root { color-scheme: dark } fifty lines under
  * its own color-scheme: dark light -- one declaration saying the page is dark-only while the rules above
  * it painted it light. That line is gone (and its twin in serve.ts with it), which is the whole colour
  * change in this commit: no hex moved. Chromium does not propagate the preference at all, which is why
  * the mismatch could not be reproduced from the code in one browser and reproduced instantly in another.
  *
- * So: loomd declares the scheme honestly, once, here; every surface inherits both the declaration and the
+ * So: loombot declares the scheme honestly, once, here; every surface inherits both the declaration and the
  * variables from this string; and an app that links it CANNOT disagree with the panel, in either browser.
  * Do not add a toggle or a stored preference -- see the note on the drawer's state in client/panel.js
  * (nothing about it is persisted, deliberately).
  */
 export const THEME_CSS =
-  `/* loomd's palette -- one source of truth, shared/theme.ts. Served at /theme.css for apps to link. */
+  `/* loombot's palette -- one source of truth, shared/theme.ts. Served at /theme.css for apps to link. */
 :root {
   color-scheme: dark light;
   /* THE CONTENT LANE: one number, spent by .inner, #row, #chips, #composermsg/#startmsg and #statusrow in
@@ -62,7 +62,7 @@ export const THEME_CSS =
   /* THREE SIZES FOR TEXT, audited 2026-09-01 (web_shell_css.ts carries the reasoning): 16px is what you READ
      and TYPE, 14px is the chrome you OPERATE, 12px is deliberately de-emphasised. In the palette because it
      belongs to the same promise the colours make -- an app that links this sheet CANNOT disagree with the
-     panel around it, which is how one shipped app once painted itself dark inside a light loomd.
+     panel around it, which is how one shipped app once painted itself dark inside a light loombot.
 
      2026-10-05: a FOURTH name (--fs-readout, 21px) existed here for exactly one day, for the pairing code's
      readout - the element it styled was deleted with the pairing panel (POST /pair, the QR, 'show a code',
@@ -151,8 +151,8 @@ export const THEME_CSS =
 
    The markup it expects is a button carrying this class and holding ONE 24x24 svg whose paths are stroked:
    that is what makes the glyph the same everywhere. Written in prose rather than as a tag, on purpose --
-   this sheet is INLINED into loomd's own pages, so a real element in here would become dead markup inside
-   those pages' own style element, shipped to every one of them and read by none. What a loomd response is
+   this sheet is INLINED into loombot's own pages, so a real element in here would become dead markup inside
+   those pages' own style element, shipped to every one of them and read by none. What a loombot response is
    held to says NOTHING about drawing: the live PAIRING CODE appears in no usable form in anything a caller
    can read, and that is the whole rule (noCodeIn, tests/pair_code_guard.ts). An svg in a response WAS
    refused once, as a proxy for "no QR carrying a code" -- and there has been no QR since 2026-10-05
@@ -189,14 +189,14 @@ export const THEME_CSS =
   pointer-events: none;
 }
 /* THE APP MENU: a SET OF ACTIONS BEHIND ONE BUTTON, and it is here for the same reason the strip above is.
-   A page about to grow a menu had four buttons in its header; loomd's own two menus then disagreed with each
+   A page about to grow a menu had four buttons in its header; loombot's own two menus then disagreed with each
    other about what a panel looks like (the Apps menu: one rounded box with plain rows; the agent menu: every
    row its own bordered box), and the third would have picked one at random. So the PANEL is settled here:
    ONE border on the panel, PLAIN ROWS inside it, and hover/focus as the affordance. A bordered row inside a
    bordered panel is a box in a box, and it makes a four-item menu read as four buttons.
 
    THREE MENUS WEAR IT NOW, AND THAT IS THE POINT (the card filed 2026-10-21: three dropdowns, three designs,
-   opened side by side in one browser). The app page's own header menu, loomd's Apps switcher in the top row,
+   opened side by side in one browser). The app page's own header menu, loombot's Apps switcher in the top row,
    and the AGENT MENU on a workspace row: one card, ONE ROW, one spacing scale (this one -- an app page has no
    --sp rhythm to spend, so a number written here is that number everywhere), ONE way of marking the entry you
    are already on ([aria-current], below) and one separator. A fourth menu added tomorrow names
@@ -205,7 +205,7 @@ export const THEME_CSS =
 
    **NO CARD ID IN THIS FILE, AND NO OTHER RUN OF SIX DIGITS.** This sheet is inlined into the pairing page,
    and a response that carries six digits in a row is refused as possibly carrying the live pairing code
-   (tests/loomd_pair_code_test.ts, noCodeShapeIn). A card id begins with its date as EIGHT digits run
+   (tests/loombot_pair_code_test.ts, noCodeShapeIn). A card id begins with its date as EIGHT digits run
    together, before the first hyphen, so naming one here turns three tests red -- and the failure reads as a
    security failure rather than as a comment. Write "the card filed on <date>" instead.
 
@@ -229,7 +229,7 @@ export const THEME_CSS =
   border-color: var(--line-hover);
 }
 /* THE CARD. NO z-index, and that is a decision rather than an omission: it is a POSITIONED box, so it
-   already paints over the in-flow content of whatever it is dropped into, and the two loomd pages that
+   already paints over the in-flow content of whatever it is dropped into, and the two loombot pages that
    carry one now (this sheet is inlined into them) reason from "no z-index anywhere on this page" --
    document order and position decide, and tests/web_test.ts counts the zeroes. On an app page it is inside
    a positioned header, which is the stacking context that keeps it on top there. */
@@ -320,7 +320,7 @@ export const THEME_CSS =
 }
 /* **A TABLE IN THE PANEL SCROLLS IN A CONTAINER OF ITS OWN, AND THIS IS THE ONE SHEET THAT SAYS SO**
    No card id here, deliberately: this sheet is INSIDE the /pairing page's bytes, and that page's test refuses
-   any six-digit run in it -- a code has that shape (tests/loomd_pair_code_test.ts, its noCodeShapeIn). The
+   any six-digit run in it -- a code has that shape (tests/loombot_pair_code_test.ts, its noCodeShapeIn). The
   work
    this answers: a table in the panel read bigger than the page and was cut off at its right edge, 2026-11-08.
    A table is drawn at its natural width, so a wide one runs past the column
@@ -330,7 +330,7 @@ export const THEME_CSS =
    block's width, so the columns compress and no scrollbar ever appears -- a fix that looks like one.
 
    WHY HERE AND NOT IN web_shell_css.ts, where it shipped first: this string is the ONE sheet every panel
-   document has. loomd's own session page interpolates it into SHELL_CSS, and an app page in the panel --
+   document has. loombot's own session page interpolates it into SHELL_CSS, and an app page in the panel --
    the file viewer, the board -- is its own document and links it at /theme.css. The rule shipped in the
    session's sheet alone, so the panel's rendered markdown got no wrapper at all and a phone showed a
    table whose cells ran past the panel's edge with nothing to scroll (measured, 390x844: a 620px table
@@ -379,11 +379,11 @@ export const THEME_VARS: readonly string[] = [
 ].sort();
 
 /**
- * GET /theme.css -- the palette as a stylesheet, for a page loomd does not itself render.
+ * GET /theme.css -- the palette as a stylesheet, for a page loombot does not itself render.
  *
  * no-store for the same reason an app's own assets are no-store (see the app route in serve.ts): the
  * bytes change under a page that is already open, and a browser serving a cached palette against a
- * restarted loomd is a bug nobody would think to look for.
+ * restarted loombot is a bug nobody would think to look for.
  */
 export function themeResponse(): Response {
   return new Response(THEME_CSS, {

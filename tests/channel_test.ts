@@ -19,21 +19,21 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  * **THIS TEST COULD NOT EXIST BEFORE, and that is the point of the extraction.** `app_mcp.ts` is a PROGRAM
  * — it parses argv, imports a rules module and reads stdin at top level — so the only way to reach its
  * channel was to spawn it with a rules file, an app directory and a state path, and then infer the
- * protocol from what came out of its stdout. Here the channel is a VALUE: the socket is real, loomd is a
+ * protocol from what came out of its stdout. Here the channel is a VALUE: the socket is real, loombot is a
  * fake route on loopback, and the MCP stream is a collector rather than a process's stdout.
  *
  * What the three tests pin, in the module's own vocabulary:
  *
- *   a CLEAN close      1000 is loomd saying the last browser left. Dial straight back in, CALL the caller
- *                      at that moment, and write loomd's `reason` into the log VERBATIM. Nothing goes to
+ *   a CLEAN close      1000 is loombot saying the last browser left. Dial straight back in, CALL the caller
+ *                      at that moment, and write loombot's `reason` into the log VERBATIM. Nothing goes to
  *                      the agent: the notice that used to is deleted, and no shipped app had asked for it.
  *   the OPT-IN          a channel that passes no hook comes back anyway, which is the half that is not
  *                      optional, and is not woken either way.
- *   an ABNORMAL close  anything else is loomd going away: the bounded ladder, and then `app/closed`.
+ *   an ABNORMAL close  anything else is loombot going away: the bounded ladder, and then `app/closed`.
  *
- * The fake route is deliberately not loomd: what it must get right is the SHAPE — a registration that
+ * The fake route is deliberately not loombot: what it must get right is the SHAPE — a registration that
  * hands back a socket and a credential, a `?player` it checks, and a player socket it can close with a
- * code of its choosing. loomd tells no client how a peer's socket ended, so only a route you control can
+ * code of its choosing. loombot tells no client how a peer's socket ended, so only a route you control can
  * tell a clean 1000 from a process that vanished, and that distinction is what this module turns on.
  */
 
@@ -43,7 +43,7 @@ interface Fake {
   port: number;
   /** Every socket that authenticated as the player, in order. A redial is a second entry. */
   players: WebSocket[];
-  /** Handshakes turned away with a plain 401 — a wrong credential, or a loomd that is not there. */
+  /** Handshakes turned away with a plain 401 — a wrong credential, or a loombot that is not there. */
   refused: number;
   /**
    * The credential the CURRENT registration handed back — what the player route accepts. A new
@@ -56,7 +56,7 @@ interface Fake {
     files: string[];
     title?: string;
     reveal: boolean;
-    /** Always false: `durable` is carried by the channel and never travels to loomd. */
+    /** Always false: `durable` is carried by the channel and never travels to loombot. */
     durable: boolean;
   }[];
   /**
@@ -67,17 +67,17 @@ interface Fake {
   registerAttempts: number;
   /**
    * The status every `POST /app/register` answers with. 200 is a bridge that is up; anything else is
-   * a loomd (or its bridge) that is not answering properly — the retryable half of a restart.
+   * a loombot (or its bridge) that is not answering properly — the retryable half of a restart.
    */
   registerStatus: number;
-  /** False: the route answers 401 to everything, which is what a loomd that went away looks like. */
+  /** False: the route answers 401 to everything, which is what a loombot that went away looks like. */
   up: boolean;
   /** How each player socket ended, as the ROUTE saw it — the unmount's own close code included. */
   closes: { code: number; reason: string }[];
   closePlayers(code: number, reason: string): void;
   /**
    * A frame as a BROWSER sends it — down the player socket, which is the only path a page has. `reply` is
-   * loomd's correlation id for a page's `fetch` (`app_channel.ts` `appCall`), and it is echoed back on
+   * loombot's correlation id for a page's `fetch` (`app_channel.ts` `appCall`), and it is echoed back on
    * everything the app says while handling that frame.
    */
   frame(event: string, data?: Record<string, unknown>, reply?: string): void;
@@ -101,7 +101,7 @@ interface Fake {
 }
 
 /** The bridge and the app route on one loopback port: `POST /app/register`, then `GET .../ws?player=`. */
-function fakeLoomd(credential: string): Fake {
+function fakeLoombot(credential: string): Fake {
   const f = {
     port: 0,
     players: [],
@@ -125,7 +125,7 @@ function fakeLoomd(credential: string): Fake {
       if (u.pathname === "/app/register" && req.method === "POST") {
         f.registerAttempts++;
         if (f.registerStatus !== 200) {
-          // A LOOMD THAT DOES NOT ANSWER PROPERLY: every dial is refused, and the ladder that follows
+          // A LOOMBOT THAT DOES NOT ANSWER PROPERLY: every dial is refused, and the ladder that follows
           // ends the app.
           return new Response("unavailable", { status: f.registerStatus });
         }
@@ -147,7 +147,7 @@ function fakeLoomd(credential: string): Fake {
           reveal: body.reveal === true,
           durable: body.durable === true,
         });
-        // A REGISTRATION IS BACK, SO THE ROUTE IS SERVING AGAIN — the shape of a loomd that came back
+        // A REGISTRATION IS BACK, SO THE ROUTE IS SERVING AGAIN — the shape of a loombot that came back
         // mid-recovery: the bridge answers, and the player route accepts the new credential it minted.
         f.up = true;
         f.player = f.player === ""
@@ -230,7 +230,7 @@ interface Rig {
 }
 
 /**
- * A registered, connected channel on a fake loomd.
+ * A registered, connected channel on a fake loombot.
  *
  * @param extra any channel-init override a test needs — an `exit` recorder, most of all.
  *              THERE IS NO CALLER HOOK TO PASS ANY MORE. The departure used to be handed to the caller —
@@ -242,7 +242,7 @@ async function rig(
 ): Promise<Rig> {
   const dir = await scratchDir("loom-channel-");
   const credential = "c0ffee" + Math.random().toString(16).slice(2);
-  const fake = fakeLoomd(credential);
+  const fake = fakeLoombot(credential);
   await until("the fake route to listen", () => fake.port > 0, () => "never bound");
   const out = collector();
   const ch = channel({
@@ -262,7 +262,7 @@ async function rig(
     durable: false,
   }]);
   // The three things a channel could not have worked out for itself, and it was TOLD all three.
-  assertEquals(reg.player, credential, "the credential is loomd's, minted per registration");
+  assertEquals(reg.player, credential, "the credential is loombot's, minted per registration");
   assertEquals(reg.version, 1);
   assert(reg.page.endsWith("/app/" + APP + "/"), reg.page);
   ch.connect();
@@ -298,14 +298,14 @@ async function rig(
  * channel that took 1000 as "do not dial back in" sat there dead, so the next page load got a
  * working-LOOKING app whose clicks reached nobody.
  *
- * **IT IS NOT A DEPARTURE ANY MORE** (card t20261024-022904-fb60). loomd closed the player with this code
- * when the last browser's socket went; pages are requests now, loomd keeps no count of them and closes no
+ * **IT IS NOT A DEPARTURE ANY MORE** (card t20261024-022904-fb60). loombot closed the player with this code
+ * when the last browser's socket went; pages are requests now, loombot keeps no count of them and closes no
  * app socket at all — so this is the code for a close the channel did not cause, and `watching` is left
  * exactly as it was, because a close is no evidence about who is on a page.
  *
  * AND NOTHING ELSE HAPPENS AT THAT MOMENT: no notification goes to the agent (NO shipped app ever asked for
  * one), and nothing is called back into the app — a page's state gates nothing (SKILL.md, the page contract,
- * rule 6). So what is left of a close is the log line, which carries loomd's `reason` VERBATIM: it is the
+ * rule 6). So what is left of a close is the log line, which carries loombot's `reason` VERBATIM: it is the
  * record of an event nothing else reports.
  */
 Deno.test("channel: a CLEAN close is one line in the log, and it dials back in", async () => {
@@ -315,11 +315,11 @@ Deno.test("channel: a CLEAN close is one line in the log, and it dials back in",
     await until("the redial", () => r.fake.players.length === 2, r.out.raw);
     await until("the channel to be live on the new socket", () => r.ch.live(), r.out.raw);
 
-    // THE REASON IS IN THE LOG, in loomd's own words.
+    // THE REASON IS IN THE LOG, in loombot's own words.
     const log = await r.log();
     assert(
       log.includes("the player socket closed cleanly (the panel switched to another app)"),
-      "loomd's words, verbatim, where a human looks: " + log,
+      "loombot's words, verbatim, where a human looks: " + log,
     );
     // AND THE CLOSE SAYS NOTHING ABOUT A PAGE: `watching` is still the UNKNOWN it was — no page has spoken,
     // and nothing can speak for one that has gone.
@@ -350,10 +350,10 @@ Deno.test("channel: a CLEAN close is one line in the log, and it dials back in",
 /**
  * HAS A PAGE EVER SPOKEN — the fact an app cannot work out for itself, and the one `live()` cannot answer.
  *
- * `live` is about the socket to loomd, and that stays UP while nobody is on the page: the channel redials
+ * `live` is about the socket to loombot, and that stays UP while nobody is on the page: the channel redials
  * within milliseconds of any close it did not cause (the test above). `watching` has TWO answers and no
  * third (card t20261024-022904-fb60) — a page's REQUEST is the only word there is, and it is positive only.
- * loomd used to announce departures by closing the player with a 1000; with pages as requests it has no
+ * loombot used to announce departures by closing the player with a 1000; with pages as requests it has no
  * departure to announce, so nothing can say FALSE, and before the first request the answer is `undefined`:
  * UNKNOWN, which is not the same as NO.
  */
@@ -363,7 +363,7 @@ Deno.test("channel: `watching` is a page's word, unknown until one speaks — an
     assertEquals(r.ch.watching(), undefined, "nothing has spoken to this channel");
     r.fake.frame("hello");
     await until("the page's frame to arrive", () => r.ch.watching() === true, r.out.raw);
-    // AND A CLOSE DOES NOT TAKE IT BACK: this is the code loomd used to send on the last browser leaving,
+    // AND A CLOSE DOES NOT TAKE IT BACK: this is the code loombot used to send on the last browser leaving,
     // and it says nothing now. The channel dials straight back in, so `live()` is true again as well.
     r.fake.closePlayers(1000, "no viewers left");
     await until(
@@ -388,7 +388,7 @@ Deno.test("channel: `watching` is a page's word, unknown until one speaks — an
  * and playing a game in another, each one a turn spent to learn that somebody changed tabs. What the close
  * that used to carry that news produces now is ONE LINE IN THE LOG, and the app comes back on its own.
  *
- * The log line with loomd's reason VERBATIM is the whole of what a caller is told, and it is asserted here
+ * The log line with loombot's reason VERBATIM is the whole of what a caller is told, and it is asserted here
  * and in the clean-close test above.
  */
 Deno.test("channel: a clean close is reported in the log, hands the app nothing, and the channel comes back", async () => {
@@ -410,7 +410,7 @@ Deno.test("channel: a clean close is reported in the log, hands the app nothing,
     const log = await r.log();
     assert(
       log.includes("the player socket closed cleanly (the panel switched to another app)"),
-      "the fact is still REPORTED, with loomd's reason, where a human looks: " + log,
+      "the fact is still REPORTED, with loombot's reason, where a human looks: " + log,
     );
     // A RETURNING PAGE FINDS A LIVE APP: the departure closed nothing and the redial is already done.
     r.fake.frame("hello");
@@ -421,17 +421,17 @@ Deno.test("channel: a clean close is reported in the log, hands the app nothing,
 });
 
 /**
- * ANYTHING BUT 1000 IS loomd GOING AWAY, and the ladder that follows is the DIAL half only: three
- * attempts at 250/500/1000ms — riding out a loomd that is restarting — and then THE APP CLOSES WITH
- * LOOMD (Xiaohu's ruling, card t20261027-030142-88f8, reversing f6b7's re-registration ladder): a
- * registration lives in loomd's memory and nowhere else, so a loomd that came back could not serve the
+ * ANYTHING BUT 1000 IS loombot GOING AWAY, and the ladder that follows is the DIAL half only: three
+ * attempts at 250/500/1000ms — riding out a loombot that is restarting — and then THE APP CLOSES WITH
+ * LOOMBOT (Xiaohu's ruling, card t20261027-030142-88f8, reversing f6b7's re-registration ladder): a
+ * registration lives in loombot's memory and nowhere else, so a loombot that came back could not serve the
  * old one, and a process that re-registered anyway would be a page on a strip nobody can see.
  *
  * The fake models the death faithfully: `up = false` refuses every dial (the plain 401 a wrong
  * `?player` is), and nothing brings the route back in this test.
  */
 Deno.test(
-  "channel: a loomd that stays gone ends the app — the process exits cleanly, with the reason named",
+  "channel: a loombot that stays gone ends the app — the process exits cleanly, with the reason named",
   async () => {
     const exits: number[] = [];
     const r = await rig({ exit: (code) => exits.push(code) });
@@ -439,7 +439,7 @@ Deno.test(
       await until("the first player socket", () => r.fake.players.length === 1, r.out.raw);
       r.fake.up = false;
       const t0 = Date.now();
-      r.fake.closePlayers(1011, "loomd went away");
+      r.fake.closePlayers(1011, "loombot went away");
       await until(
         "the process to end",
         () => exits.length === 1,
@@ -468,16 +468,16 @@ Deno.test(
       assertEquals(params.app, APP);
       assertEquals(params.by, "channel", "one shape for every app/closed: who ended it");
       const text = String(params.text);
-      assert(text.includes("loomd is gone"), "it says what happened: " + text);
+      assert(text.includes("loombot is gone"), "it says what happened: " + text);
       assert(text.includes("Starting it again"), "and the verb: " + text);
       assert(!r.ch.live(), "there is no socket, and the agent is not told there is");
-      // THE REASON IS IN THE LOG, in the ruling's own words, with loomd's own words beside them.
+      // THE REASON IS IN THE LOG, in the ruling's own words, with loombot's own words beside them.
       const log = await r.log();
       assert(
-        log.includes("loomd is gone; this app closes with it"),
+        log.includes("loombot is gone; this app closes with it"),
         "the named reason, where a human looks: " + log,
       );
-      assert(log.includes("loomd went away"), "with loomd's own words verbatim: " + log);
+      assert(log.includes("loombot went away"), "with loombot's own words verbatim: " + log);
     } finally {
       await r.stop();
     }
@@ -485,7 +485,7 @@ Deno.test(
 );
 
 /**
- * THE DISTINCTION THE RULING DRAWS (card t20261027-030142-88f8): a loomd that goes away ends the app,
+ * THE DISTINCTION THE RULING DRAWS (card t20261027-030142-88f8): a loombot that goes away ends the app,
  * but the app's OWN unmount must never read as one. The unmount round-trip is the graceful path —
  * farewell, close 1000, the tail — and the process ends because the CALLER ends it, not because a
  * socket close looked like a death. MUTANT: the death exit firing on the unmount's own close.
@@ -516,7 +516,7 @@ Deno.test("channel: an intentional unmount does not end the app as a death", asy
 
 /**
  * THE LADDER RESETS WHEN A DIAL SUCCEEDS. It carried the attempt count across a successful open, so a
- * channel that rode out one loomd restart on its third dial had NO retries left for the next one: the
+ * channel that rode out one loombot restart on its third dial had NO retries left for the next one: the
  * second abnormal close would have ended the app at once, without dialling at all.
  */
 Deno.test("channel: a second outage gets the whole ladder, and one that outlasts it ends the app", async () => {
@@ -524,9 +524,9 @@ Deno.test("channel: a second outage gets the whole ladder, and one that outlasts
   const r = await rig({ exit: (code) => exits.push(code) });
   try {
     await until("the first player socket", () => r.fake.players.length === 1, () => r.out.raw());
-    // Outage one: refused twice, then loomd is back for the third dial.
+    // Outage one: refused twice, then loombot is back for the third dial.
     r.fake.up = false;
-    r.fake.closePlayers(1011, "loomd restarting");
+    r.fake.closePlayers(1011, "loombot restarting");
     await until(
       "two refused dials",
       () => r.fake.refused === 2,
@@ -544,7 +544,7 @@ Deno.test("channel: a second outage gets the whole ladder, and one that outlasts
     // Outage two: a fresh ladder AND the ending — an episode that ends in a socket resets the ladder,
     // so the second outage dialled its own full ladder before the process ended.
     r.fake.up = false;
-    r.fake.closePlayers(1011, "loomd restarting again");
+    r.fake.closePlayers(1011, "loombot restarting again");
     await until(
       "the process to end",
       () => exits.length === 1,
@@ -567,7 +567,7 @@ Deno.test("channel: a second outage gets the whole ladder, and one that outlasts
 /**
  * THE BOUND, and what the ending says: MAX_RETRIES dials at the backoff's pace, then ONE `app/closed
  * {by: "channel"}` whose text says what happened and names the verb — and then the process ENDS. A
- * loomd that will not take the socket back must not be dialled for ever, and the agent that reads the
+ * loombot that will not take the socket back must not be dialled for ever, and the agent that reads the
  * notice must be able to act on it without the log.
  */
 Deno.test("channel: the dial ladder is bounded, and the ending is said exactly once", async () => {
@@ -575,11 +575,11 @@ Deno.test("channel: the dial ladder is bounded, and the ending is said exactly o
   const r = await rig({ exit: (code) => exits.push(code) });
   try {
     await until("the first player socket", () => r.fake.players.length === 1, r.out.raw);
-    // A LOOMD THAT NEVER COMES BACK: the route refuses every dial and the bridge answers nothing usable.
+    // A LOOMBOT THAT NEVER COMES BACK: the route refuses every dial and the bridge answers nothing usable.
     r.fake.up = false;
     r.fake.registerStatus = 503;
     const t0 = Date.now();
-    r.fake.closePlayers(1011, "loomd went away for good");
+    r.fake.closePlayers(1011, "loombot went away for good");
     await until(
       "the process to end",
       () => exits.length === 1,
@@ -604,7 +604,7 @@ Deno.test("channel: the dial ladder is bounded, and the ending is said exactly o
     assertEquals(params.by, "channel", "one shape for every app/closed: who ended it");
     assertEquals(r.fake.registrations.length, 1, "none of them were accepted");
     const text = String(params.text);
-    assert(text.includes("loomd is gone"), "it says what happened: " + text);
+    assert(text.includes("loombot is gone"), "it says what happened: " + text);
     assert(text.includes("Starting it again"), "and the verb: " + text);
     assert(!r.ch.live(), "there is no socket, and the agent is not told there is");
     // AND IT REALLY STOPPED. A further dial would arrive after this window if the ladder kept going,
@@ -612,7 +612,7 @@ Deno.test("channel: the dial ladder is bounded, and the ending is said exactly o
     const refusedThen = r.fake.refused;
     const notesThen = r.out.notes().length;
     await sleep(400);
-    assertEquals(r.fake.refused, refusedThen, "it kept dialling a loomd that is gone");
+    assertEquals(r.fake.refused, refusedThen, "it kept dialling a loombot that is gone");
     assertEquals(r.out.notes().length, notesThen, "and it said so exactly once: " + r.out.raw());
   } finally {
     await r.stop();
@@ -622,10 +622,10 @@ Deno.test("channel: the dial ladder is bounded, and the ending is said exactly o
 /**
  * THE DURABLE FLAG IS THE CALLER'S, CARRIED STICKY, AND NEVER SENT: once a registration says it, the
  * channel answers `durable()` true for the app's life — the close semantics must not change under a
- * page that is already open — and no `POST /app/register` ever carries it, because loomd has nothing
+ * page that is already open — and no `POST /app/register` ever carries it, because loombot has nothing
  * to do with it (the tab leaves the strip only when the app unregisters or its server dies).
  */
-Deno.test("channel: durable is sticky once said, and it is not sent to loomd", async () => {
+Deno.test("channel: durable is sticky once said, and it is not sent to loombot", async () => {
   const r = await rig();
   try {
     await r.ch.register({ durable: true });
@@ -738,11 +738,11 @@ Deno.test("channel: close() notifies WHY first, says goodbye to the page, unregi
 /**
  * ── THE FETCH SEAM, ON THE CHANNEL'S SIDE ──────────────────────────────────────────────────────────────
  *
- * A page is fetch-first (card t20261024-022904-fb60): it POSTs an event to loomd, loomd asks the app over
+ * A page is fetch-first (card t20261024-022904-fb60): it POSTs an event to loombot, loombot asks the app over
  * this player socket with a correlation id, and the frame the app sends back IS the HTTP answer. Two rules
- * make that work, and both are here rather than in loomd:
+ * make that work, and both are here rather than in loombot:
  *
- *   1. everything the app writes while answering carries `reply`, so loomd can match it to the request;
+ *   1. everything the app writes while answering carries `reply`, so loombot can match it to the request;
  *      a frame written with nothing waiting (a `send`, a push) carries none.
  *   2. a request is ALWAYS answered — a rule that produces no frame at all (state only, which is what the
  *      board's `showing` is) gets `ack`, or the page would wait ten seconds to be told the app failed.
@@ -750,7 +750,7 @@ Deno.test("channel: close() notifies WHY first, says goodbye to the page, unregi
 Deno.test("channel: a request's answer carries its `reply`, and a push carries none", async () => {
   const r = await rig();
   try {
-    // THE APP'S SIDE IS THE TEST'S: every frame this handler writes is what loomd would answer with.
+    // THE APP'S SIDE IS THE TEST'S: every frame this handler writes is what loombot would answer with.
     // `onFrame` is absent from this rig, so the handler is installed here instead — the channel's own
     // `toBrowsers` is what is under test, not a rules module.
     r.ch.toBrowsers("push", { n: 1 });
@@ -850,19 +850,19 @@ Deno.test("channel: every frame carries the revision and the named parts, and ne
 });
 
 /**
- * **THE SHUTDOWN ORDER** (card t20261026-194612-b639): an intentional ending TELLS LOOMD, and does not
- * resolve until loomd has answered.
+ * **THE SHUTDOWN ORDER** (card t20261026-194612-b639): an intentional ending TELLS LOOMBOT, and does not
+ * resolve until loombot has answered.
  *
  * This is the half that needs no reaper: a graceful stop that finishes its own paperwork cannot leave a
  * registration behind. It used to be `close`'s alone — `close` posted and nobody awaited it, and every
  * OTHER ending (`app_mcp`'s SIGTERM, its stdin closing, `viewer_mcp`'s both) called `unmount` and exited
- * without posting at all, which is the ghost the card was written from: loomd kept the app, and the app's
- * name was refused to every later server until loomd restarted.
+ * without posting at all, which is the ghost the card was written from: loombot kept the app, and the app's
+ * name was refused to every later server until loombot restarted.
  *
  * MUTANT: `void fetch(...)` in `unmount` (the shape `close` had) and this fails twice over — the record
  * is not written when the delay expires, and the elapsed time says the caller did not wait.
  */
-Deno.test("channel: an intentional ending unregisters, and waits for loomd's answer", async () => {
+Deno.test("channel: an intentional ending unregisters, and waits for loombot's answer", async () => {
   const r = await rig();
   try {
     await until("the first player socket", () => r.fake.players.length === 1, () => r.out.raw());
@@ -873,7 +873,7 @@ Deno.test("channel: an intentional ending unregisters, and waits for loomd's ans
     assertEquals(
       r.fake.unregistered.map((u) => u.name),
       [APP],
-      "the unmount resolved without telling loomd the app is gone: " + r.out.raw(),
+      "the unmount resolved without telling loombot the app is gone: " + r.out.raw(),
     );
     assert(
       Date.now() - at >= 120,

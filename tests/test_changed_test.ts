@@ -216,7 +216,7 @@ Deno.test("the tasks: `test` is the selection, `test:all` is the whole suite, `c
   // t20261019-101809-592b). The step used to name a file no test imports - `relay/peer/main.ts` first
   // (deleted once nothing reached it, card t20261019-072258-74fb), then `relay/peer/dev_check.ts` - and
   // the reading that night was that naming entries one at a time had missed 54 of the tree's 440
-  // `.ts`/`.tsx` files: reached by NEITHER the check nor any test's import graph, `loomd/main.ts` (the
+  // `.ts`/`.tsx` files: reached by NEITHER the check nor any test's import graph, `loombot/main.ts` (the
   // daemon's own binary) among them. So the step is no longer a list of entries and there is nothing to name
   // here: `tools/check_tree.ts` hands EVERY file to `deno check` as a root, and the only files left out
   // are the ones it excludes BY NAME WITH A REASON. Those are asserted in `tests/check_tree_test.ts` - each
@@ -310,7 +310,7 @@ Deno.test("an edge has a KIND: import type, export type, the inline form, and a 
     assertEquals(kind.get(v), "value", v + " LOADS something, and must be a value edge");
   }
   // ONE specifier, named twice with different kinds: the VALUE naming wins, because that module IS
-  // loaded. This is `loomd/web.ts` exactly, which re-exports a function and a type from one file.
+  // loaded. This is `loombot/web.ts` exactly, which re-exports a function and a type from one file.
   assertEquals(kind.get("./n.ts"), "value", "./n.ts is loaded by its second import");
   // and the older reader of this scan still sees every edge, either kind.
   assertEquals(importSpecifiers(src).length, 14);
@@ -318,8 +318,8 @@ Deno.test("an edge has a KIND: import type, export type, the inline form, and a 
 
 Deno.test("a TYPE edge is real HERE: loom/providers/types.ts is named as a type and LOADED by nobody", () => {
   assert(
-    isTypeEdge(GRAPH, "loomd/web_items.ts", "loomd/notices.ts"),
-    "loomd/web_items.ts no longer names ./notices.ts as a type: pick another pair",
+    isTypeEdge(GRAPH, "loombot/web_items.ts", "loombot/notices.ts"),
+    "loombot/web_items.ts no longer names ./notices.ts as a type: pick another pair",
   );
   const all = selectTests(["loom/providers/types.ts"], GRAPH, TESTS);
   assert(
@@ -333,12 +333,12 @@ Deno.test("a TYPE edge is real HERE: loom/providers/types.ts is named as a type 
   );
   // THE VALUE WALK IS A SUBSET of the walk over every edge — nothing is IN the set to run that the whole
   // graph did not reach, which is what says a type edge was CLASSIFIED rather than dropped. Measured on
-  // loomd/notices.ts, which both walks reach, so the check is not vacuous.
-  const both = selectTests(["loomd/notices.ts"], GRAPH, TESTS);
-  const loaded = selectTests(["loomd/notices.ts"], GRAPH, TESTS, "value");
+  // loombot/notices.ts, which both walks reach, so the check is not vacuous.
+  const both = selectTests(["loombot/notices.ts"], GRAPH, TESTS);
+  const loaded = selectTests(["loombot/notices.ts"], GRAPH, TESTS, "value");
   assert(
     loaded.length > 0 && loaded.length < both.length,
-    "loomd/notices.ts is reached " + loaded.length + " way(s) by value and " + both.length +
+    "loombot/notices.ts is reached " + loaded.length + " way(s) by value and " + both.length +
       " in all: pick another",
   );
   assertEquals(

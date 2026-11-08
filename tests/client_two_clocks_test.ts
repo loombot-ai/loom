@@ -31,7 +31,7 @@ import {
   runPage,
   settled,
   textOf,
-} from "./fixtures/loomd_page.ts";
+} from "./fixtures/loombot_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
 
 interface Link {

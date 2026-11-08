@@ -216,7 +216,7 @@ interface OpenCtx {
 /**
  * Flags -> `SessionOptions`: the shared mapping, plus the four things only THIS door knows.
  *
- * Every knob a flag decides is in `agentOptions` (`loom/flags.ts`), which `loomd` spreads too — so a new
+ * Every knob a flag decides is in `agentOptions` (`loom/flags.ts`), which `loombot` spreads too — so a new
  * flag is added once and both doors have it. What is left here is the invocation: where the agent works,
  * what it was asked, which file the conversation lives in, and whether this is a conversation at all.
  */
@@ -325,7 +325,7 @@ type Args = LoomArgs;
 async function main(): Promise<number> {
   // ANSWERED BEFORE THE PARSE, and before anything else can fail: `--version` must work on a machine
   // with no HOME, no provider and no terminal, which is the state a release artifact is first run in.
-  // It is not a declared flag in `flags.ts` because that spec is shared with `loomd`, where a flag
+  // It is not a declared flag in `flags.ts` because that spec is shared with `loombot`, where a flag
   // nobody maps would be accepted and dropped.
   if (Deno.args.includes("--version")) {
     console.log(VERSION);
@@ -480,7 +480,7 @@ async function main(): Promise<number> {
 
   // The VALUE refusals — `--task-ttl 0`, and a `--max-context` that is not a window — live in
   // `flags.ts` beside the spec, with the reason each is refused rather than clamped. Both doors call
-  // this, so `loomd` cannot come to accept a window `loom` refuses; only the `loom:` prefix is ours.
+  // this, so `loombot` cannot come to accept a window `loom` refuses; only the `loom:` prefix is ours.
   const badValue = checkFlagValues(args, "loom");
   if (badValue) {
     console.error(badValue);
@@ -493,8 +493,8 @@ async function main(): Promise<number> {
   // write - and a machine with NO HOME has no user library at all, which is the same failure rather than a
   // milder one. ONE line, naming the path (or the missing variable), the reason and the flag; then out.
   // Exit 1 rather than 2: nothing about the COMMAND is wrong - the machine cannot do what the command asks
-  // - which is the same distinction `loom-hq/docs/runner.md` draws everywhere else. loomd refuses the same way
-  // (`loomd/serve.ts`): a server guessing a home is a different risk, not a smaller one.
+  // - which is the same distinction `loom-hq/docs/runner.md` draws everywhere else. loombot refuses the same way
+  // (`loombot/serve.ts`): a server guessing a home is a different risk, not a smaller one.
   const userLib = userLibrary(args.library, homeDir());
   const libOk = ensureUserLibrary(userLib);
   if (!libOk.ok) {
@@ -546,7 +546,7 @@ async function main(): Promise<number> {
   // never finished in a task run: `Deno.exit` came ~0.4 s later and a dead run's dir survived three task
   // starts in a row (`tracking:on-disk-layout`, P5). What is left past the budget still
   // dies with the process, so a huge sweep costs a start 300 ms, not its length. The REMOVAL lines are
-  // silent here on purpose — `loom` is a full-screen ink app a moment from now; `loomd` passes a log, its
+  // silent here on purpose — `loom` is a full-screen ink app a moment from now; `loombot` passes a log, its
   // stderr being its log (`loom/tmpdir.ts`). A FAILURE is not silent (`startNote`, above).
   try {
     const { sweepStaleRunDirsAtStart } = await import("./tmpdir.ts");

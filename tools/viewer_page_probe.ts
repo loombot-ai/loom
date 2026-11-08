@@ -14,7 +14,7 @@
  *   with --include      registers 5 page files (index.html, app.js, code.js, codemirror.js and the
  *                       CodeMirror LICENSE) whose sha256 match the checkout byte for byte
  *
- * HOW IT CHECKS IT. It compiles the viewer twice, then plays the LOOMD SIDE of the app protocol for each
+ * HOW IT CHECKS IT. It compiles the viewer twice, then plays the LOOMBOT SIDE of the app protocol for each
  * binary: `POST /app/register` (channel.ts) collects the page the server hands over, and the page is then
  * FETCHED OVER HTTP from the URL that registration named - so what is verified is the bytes a browser
  * would get, not a length printed by the thing under test. Every page file is hashed against its copy in
@@ -72,7 +72,7 @@ async function compileViewer(out: string, include: boolean): Promise<string> {
 }
 
 /**
- * Run one binary against a sink that plays loomd: it takes the registration, then SERVES what was
+ * Run one binary against a sink that plays loombot: it takes the registration, then SERVES what was
  * registered so the page can be fetched the way a browser fetches it.
  */
 async function attempt(bin: string, out: string): Promise<Attempt> {

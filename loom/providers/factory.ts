@@ -79,7 +79,7 @@ export async function makeProvider(
  * spec falls through to the prefix dispatch, where an entry's name is not a protocol and the answer is a
  * refusal.
  *
- * `loomd`'s verify is the caller that needs the other half: what it checks is the entry the FORM is showing,
+ * `loombot`'s verify is the caller that needs the other half: what it checks is the entry the FORM is showing,
  * and that entry is handed over here instead of looked up. Everything after the lookup is the same code and
  * the same refusals, so the key, the endpoint and the AWS target of a form-built entry resolve exactly as a
  * saved one's do.

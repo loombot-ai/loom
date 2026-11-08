@@ -85,7 +85,7 @@ const bigFrame = () => ({
 /**
  * THE APP, as far as the page can tell — its whole state is this ONE WORD, and the ONE frame it has on
  * show. `answer` replies with the frame; `hold` takes the request and answers nothing (which is what "the
- * request is still in flight" means to a page); `gone` is a 503 with nobody behind it, loomd's own words
+ * request is still in flight" means to a page); `gone` is a 503 with nobody behind it, loombot's own words
  * for a channel that has no server.
  */
 let mode: "answer" | "hold" | "gone" = "answer";
@@ -115,7 +115,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       });
     }
     if (mode === "gone") {
-      // LOOMD'S OWN WORDS for an event nobody answered: a 503 is a channel that is not answering YET.
+      // LOOMBOT'S OWN WORDS for an event nobody answered: a 503 is a channel that is not answering YET.
       return json(503, { ok: false, reason: "no player is connected to this app" });
     }
     const event = String(sent.event ?? "");
@@ -138,7 +138,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     }
   }
   if (path === "/theme.css") {
-    // loomd serves its palette here; this rig is about what the page DOES, so an empty sheet will do and
+    // loombot serves its palette here; this rig is about what the page DOES, so an empty sheet will do and
     // the page's own Canvas fallbacks keep it readable.
     return new Response("", { headers: { "content-type": "text/css" } });
   }
@@ -261,7 +261,7 @@ try {
   });
   const failed = await evaluate<Record<string, unknown>>(chrome, lookJs(KEY));
   check(
-    "4. the failure is in words, with loomd's reason",
+    "4. the failure is in words, with loombot's reason",
     String(failed.status).includes("no player is connected to this app"),
     true,
   );

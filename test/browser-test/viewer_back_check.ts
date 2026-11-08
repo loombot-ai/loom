@@ -9,7 +9,7 @@
 //
 //     open a folder -> open a file in it -> press the crumb back to the folder -> press the menu's Back
 //
-// and this rig measures THAT, in real Chrome, at 390x844 and 1280x800, TOP-LEVEL and inside loomd's own
+// and this rig measures THAT, in real Chrome, at 390x844 and 1280x800, TOP-LEVEL and inside loombot's own
 // sandboxed panel frame (the panel is where the owner reads, and a frame's history is not a page's).
 //
 // WHAT IT RECORDS AT EVERY STEP, because the card asks for these numbers rather than for an opinion:
@@ -137,7 +137,7 @@ function startCannedModel(code: string): { port: number; stop: () => void } {
   return { port: (server.addr as Deno.NetAddr).port, stop: () => void server.shutdown() };
 }
 
-// ── loomd's own words: RAW is read and never kept, CLEAN has the pairing code masked ───────────────────
+// ── loombot's own words: RAW is read and never kept, CLEAN has the pairing code masked ───────────────────
 const RAW: string[] = [];
 const CLEAN: string[] = [];
 function addLine(line: string): void {
@@ -295,7 +295,7 @@ const RECORDER = [
   "})();",
 ].join("\n");
 
-// ── WHERE THE WALK IS HAPPENING: the page's own document, or loomd's sandboxed frame inside it ────────
+// ── WHERE THE WALK IS HAPPENING: the page's own document, or loombot's sandboxed frame inside it ────────
 interface Where {
   docExpr: string;
   winExpr: string;
@@ -819,12 +819,12 @@ await Deno.writeTextFile(
   ) + "\n",
 );
 
-let loomd: Deno.ChildProcess | undefined;
-let loomdIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
+let loombot: Deno.ChildProcess | undefined;
+let loombotIn: WritableStreamDefaultWriter<Uint8Array> | undefined;
 let chrome: Chrome | undefined;
 
 try {
-  loomd = new Deno.Command("script", {
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -833,7 +833,7 @@ try {
       "-A",
       "--config",
       REPO + "deno.json",
-      REPO + "loomd/main.ts",
+      REPO + "loombot/main.ts",
       "--port",
       String(PORT),
     ],
@@ -843,16 +843,16 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  loomdIn = loomd.stdin.getWriter();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  loombotIn = loombot.stdin.getWriter();
+  pump(loombot.stdout);
+  pump(loombot.stderr);
   await loomSays(/Listening on/, "the listening line", 120_000);
   const workdir = await loomSays(
     /workdir .* every session may read and write there/,
     "the workdir line",
     30_000,
   );
-  if (!workdir.includes(WORK)) throw new Error("loomd took a different workdir: " + workdir);
+  if (!workdir.includes(WORK)) throw new Error("loombot took a different workdir: " + workdir);
 
   const view = await launchChrome({ width: 1280, height: 900 });
   chrome = view;
@@ -981,7 +981,7 @@ try {
     );
   }
 
-  // ── B: THE SAME WALK INSIDE LOOMD'S OWN PANEL FRAME ───────────────────────────────────────────────
+  // ── B: THE SAME WALK INSIDE LOOMBOT'S OWN PANEL FRAME ───────────────────────────────────────────────
   for (const [w, h] of [[1280, 800], [390, 844]] as Array<[number, number]>) {
     await setWidth(w, h);
     await openPanel();
@@ -1053,7 +1053,7 @@ try {
         pageUrl,
         port: PORT,
         session: id,
-        loomd: CLEAN.slice(-40),
+        loombot: CLEAN.slice(-40),
       },
       null,
       2,
@@ -1069,7 +1069,7 @@ try {
     await screenshot(chrome!, EVIDENCE + "failure.png");
   } catch { /* no browser left */ }
   cell("!", "the run did not finish: " + (e instanceof Error ? e.message : String(e)), false, {
-    loomd: CLEAN.slice(-14),
+    loombot: CLEAN.slice(-14),
     page,
   });
   await Deno.writeTextFile(
@@ -1079,7 +1079,7 @@ try {
         cells: CELLS,
         steps: STEPS,
         captures: (watcher?.all() ?? []).map((c) => ({ fn: c.fn, line: c.line, ...(c.at ?? {}) })),
-        loomd: CLEAN.slice(-40),
+        loombot: CLEAN.slice(-40),
       },
       null,
       2,
@@ -1087,11 +1087,11 @@ try {
   );
 } finally {
   try {
-    await loomdIn?.write(new TextEncoder().encode("\u0003"));
-    await loomd?.status;
+    await loombotIn?.write(new TextEncoder().encode("\u0003"));
+    await loombot?.status;
   } catch { /* gone */ }
   try {
-    loomd?.kill("SIGTERM");
+    loombot?.kill("SIGTERM");
   } catch { /* gone */ }
   cloud.stop();
   await chrome?.stop();

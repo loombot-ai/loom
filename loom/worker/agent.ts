@@ -650,7 +650,7 @@ export class AgentWorker extends Worker {
    * at the hard mark that awaits the compactor — 180s measured on 2026-09-25. A message sent then was
    * drained and invisible for the whole wait. And a loop that ends between the drain and the append (a
    * stop, a crash) never appends at all, so what is left here is exactly what was never read, which is
-   * what loomd hands back to the composer. Holds the queue's own items; their shape is not this field's.
+   * what loombot hands back to the composer. Holds the queue's own items; their shape is not this field's.
    */
   #taken: Message[] = [];
 
@@ -666,7 +666,7 @@ export class AgentWorker extends Worker {
    *
    * It exists for a screen. A message sent mid-turn waits here until my next turn boundary, which for
    * a long turn is minutes, and in that window it is in neither the input box nor the transcript
-   * (loomd drew it nowhere). Rendered through `render` rather than exposing the raw queue items, so a
+   * (loombot drew it nowhere). Rendered through `render` rather than exposing the raw queue items, so a
    * change to what an input carries changes both sides of the drain together, and the queued copy and
    * the transcript copy project to the same item. Filtered with the same principal rule the interrupt
    * path uses: a repl result or a child's handoff is not somebody's words waiting to be read.
@@ -733,7 +733,7 @@ export class AgentWorker extends Worker {
   #provider: Provider;
   /**
    * A model chosen for the NEXT turn boundary, not yet adopted: `spec` plus the window compaction is a
-   * fraction of. Set by the owner (loomd, from a session choice); adopted in `#adoptPendingModel`, which the
+   * fraction of. Set by the owner (loombot, from a session choice); adopted in `#adoptPendingModel`, which the
    * turn loop calls before its first provider call - the one place where nothing is in flight.
    */
   #pendingModel?: { spec: string; maxContext: number };
@@ -1115,7 +1115,7 @@ export class AgentWorker extends Worker {
   /**
    * EMPTY THIS CONVERSATION, in place: the transcript keeps its system prompt and nothing else.
    *
-   * For loomd's `/clear`, which used to STOP the agent in order to empty a conversation
+   * For loombot's `/clear`, which used to STOP the agent in order to empty a conversation
    * (`Registry.clear`): a person clearing a conversation they are finished with wants a fresh one to
    * type into, not a dead row to start over. Everything else about the worker stays exactly where it
    * is — its repls, its children, its mounts — which is what makes the next message cost nothing.
@@ -1130,14 +1130,14 @@ export class AgentWorker extends Worker {
    * CHARGED, and clearing a conversation refunds nothing. Everything that DESCRIBES the transcript goes
    * with it — the high-water mark compaction reasons about, the compaction bookkeeping, the last
    * refusal. The FILE is the caller's half of this (`Session.resetConversation` moves the saver's
-   * watermark; loomd archives the conversation itself), so nothing here writes it.
+   * watermark; loombot archives the conversation itself), so nothing here writes it.
    */
   resetConversation(): boolean {
     const s = this.status;
     if (s === "running" || s === "thinking" || s === "waiting") return false;
     if (this.#inFlight) return false;
     // IN PLACE, like `#applyPending`'s splice: the field is readonly and other readers hold this same
-    // array (the trace writer, the session writer, loomd's item projection).
+    // array (the trace writer, the session writer, loombot's item projection).
     const system = this.transcript[0];
     this.transcript.length = 0;
     if (system) this.transcript.push(system);
@@ -1900,7 +1900,7 @@ export class AgentWorker extends Worker {
     // `idle` only if `#compact` did not reach `ready` (no safe cut, or no archive).
     //
     // The `catch` is HERE, where the run starts, so its promise can never reject unobserved. On the SOFT
-    // path nothing awaits it, and an unhandled rejection ends the Deno process — in loomd, the process holding
+    // path nothing awaits it, and an unhandled rejection ends the Deno process — in loombot, the process holding
     // EVERY workspace. `#compact` catches its own failures; this is the backstop for one it does not (a throw
     // in the cut arithmetic), and it logs rather than failing the turn: the transcript is untouched.
     this.#compaction = { is: "running" };
@@ -2150,7 +2150,7 @@ export class AgentWorker extends Worker {
    * the LAST write to the file it sends, the object it made cannot change afterwards. An archive is the
    * stronger case - written once, never appended to, so its object can never change at all.
    *
-   * GRACEFUL ENDS ONLY. A `kill -9`, a crash, a sleeping machine and a loomd that is killed are moments
+   * GRACEFUL ENDS ONLY. A `kill -9`, a crash, a sleeping machine and a loombot that is killed are moments
    * with NO seam: nothing is uploaded there and that tail is simply absent from the account.
    */
   protected override async endOfRun(): Promise<void> {
@@ -2435,7 +2435,7 @@ export class AgentWorker extends Worker {
       // (`deno_cli.ts`): a compiled loom with no Deno CLI on PATH, where no repl will ever exist, so a
       // tool result saying so invites the model to call again while the run ends 0 having done nothing.
       // It is a fault of the installation, so it fails the worker: the CLI exits 1 with one line and
-      // loomd logs it and parks the workspace. Everything else - the budget, a name already taken - is
+      // loombot logs it and parks the workspace. Everything else - the budget, a name already taken - is
       // genuinely an answer to this call and stays one.
       if (e instanceof ReplUnavailableError) throw e;
       return reply(`[loom] ${e instanceof Error ? e.message : String(e)}`);

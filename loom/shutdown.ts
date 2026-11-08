@@ -1,7 +1,7 @@
 /**
  * WHAT A SHUTDOWN KILLED, said ONCE — the record a human needs when they hit Ctrl-C.
  *
- * Xiaohu, 2026-09-24: "when we stop loomd, can we log what is being terminated to the screen to give more
+ * Xiaohu, 2026-09-24: "when we stop loombot, can we log what is being terminated to the screen to give more
  * visibility what is going on?" Before this a quit was SILENT unless something failed — `settleAll` reports
  * rejections and nothing else — so a person who stopped a daemon with a wedged sub-agent could not tell
  * whether it was being killed or being waited on.
@@ -18,7 +18,7 @@
  * quit. Nothing gains a parameter, no call order changes, and a `stopWorker()` that makes its own scan
  * carries no recorder and so records nothing — which is right, that is not a shutdown.
  *
- * **THIS FILE MUST NOT BE ABLE TO BREAK A TEARDOWN.** loomd is often started detached, where stdout and
+ * **THIS FILE MUST NOT BE ABLE TO BREAK A TEARDOWN.** loombot is often started detached, where stdout and
  * stderr are closed pipes and a write throws EPIPE (or `BadResource` on a handle someone closed). A throw
  * out of teardown is the exact bug `settleAll` exists to prevent, so every write is wrapped per SINK and
  * a failing sink is counted rather than thrown — and there is more than one sink, so the record survives
@@ -293,7 +293,7 @@ export class ShutdownReport {
    * A recorder for one run, plus the run node the tree hangs off.
    *
    * Run-scoped rather than one ambient recorder, because ids (`w-1`, `default`) are only unique inside a
-   * run and loomd closes several: two runs sharing one namespace would graft one run's repls onto
+   * run and loombot closes several: two runs sharing one namespace would graft one run's repls onto
    * another's agent.
    */
   run(id: string, name: string): RunRecord {
@@ -542,7 +542,7 @@ export type Sink = (line: string) => void;
 /**
  * Every line to every sink, and A SINK THAT THROWS IS NOT MY CALLER'S PROBLEM.
  *
- * This is the closed-stdout case, which happens in production (a detached loomd) and never in a test
+ * This is the closed-stdout case, which happens in production (a detached loombot) and never in a test
  * nobody wrote: a write to a closed pipe throws, and a throw here would propagate out of a signal handler
  * mid-teardown. So each sink is wrapped on its own — one broken sink must not cost the others the line —
  * and the failures are COUNTED, so `dropped` can be asserted instead of inferred.
@@ -612,7 +612,7 @@ export function fileSink(path: string): Sink {
 const STALL_MS = 2000;
 
 /**
- * Announce, tear down, report — the whole shape, in one place so loomd and a test run the same code.
+ * Announce, tear down, report — the whole shape, in one place so loombot and a test run the same code.
  *
  * **A WEDGED WORKER MUST NOT STALL THE REPORT.** The tree prints when the cascade settles, and if the
  * cascade takes longer than `stallMs` an interim tree prints first, marking the open entries DID NOT

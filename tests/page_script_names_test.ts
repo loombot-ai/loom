@@ -5,12 +5,12 @@
 // string that `/` does not inline, both shipped with every static gate green. What is asserted here is the
 // rule the codebase states in prose -- a name a string USES must be declared in that string, declared by an
 // EARLIER string on the same page, or be a DOM global -- over the pages built by their own builders
-// (loomd/page_script_names.ts, where the mapping and the rule are explained).
+// (loombot/page_script_names.ts, where the mapping and the rule are explained).
 //
 // The numbers are printed, not inferred: a green run says how many strings, how many declared names and how
 // many cross-string references it measured, because a check that measured nothing also passes.
 import { assert, assertEquals } from "@std/assert";
-import { checkPageScripts, formatFindings, formatReport } from "../loomd/page_script_names.ts";
+import { checkPageScripts, formatFindings, formatReport } from "../loombot/page_script_names.ts";
 
 Deno.test("the inline page scripts: every name they use is one their page has", async () => {
   const report = await checkPageScripts();

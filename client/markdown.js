@@ -16,9 +16,9 @@
 // delimited, `mathInto` below hands THAT STRING to KaTeX, and what reaches the DOM is KATEX'S OWN OUTPUT:
 // with `output: "mathml"` the browser renders it itself, and it arrives through `DOMParser` -- an INERT
 // document, no script run and no resource loaded -- and never through innerHTML. The library is a FILE OF
-// ITS OWN that the document loads ahead of this script (`loomd/web_katex_js.ts`); `katex.js` is where
+// ITS OWN that the document loads ahead of this script (`loombot/web_katex_js.ts`); `katex.js` is where
 // that name is read, and the import below is what makes the dependency visible to the bundler and to
-// `loomd/page_script_names.ts`.
+// `loombot/page_script_names.ts`.
 // deno-lint-ignore-file no-var no-inner-declarations
 // (client/README.md: why these two are off here, and why every other rule is on.)
 import { parse } from "../loom/markdown/parse.js";
@@ -441,7 +441,7 @@ function inlineInto(el, nodes) {
       var pic = document.createElement("img");
       pic.className = "shown";
       // THE PICTURE IS ASKED FOR THROUGH THE PLATFORM: WHERE it is depends on the home - on the machine
-      // this is a path loomd serves itself, and through the relay the same path is one the relay does NOT
+      // this is a path loombot serves itself, and through the relay the same path is one the relay does NOT
       // have, so the bytes have to come down the tunnel (platform.relay.js assetUrl). A blank goes in
       // first, so no browser request is ever made for the un-mapped path (measured 2026-10-18: it 404ed
       // at the relay, and the log said so).
@@ -620,7 +620,7 @@ var shownNow = {};
  * now: a reply's `![alt](path)` here, and an image BLOCK in the transcript (`conversation.js`) -- which
  * used to carry the bytes inline and now carries this same content-hash name
  * (card t20261023-035736-5d77). One function so the two cannot disagree about where a picture lives, and
- * so the platform's answer (on the machine the path is loomd's own; through the relay the bytes come down
+ * so the platform's answer (on the machine the path is loombot's own; through the relay the bytes come down
  * the tunnel, `platform.relay.js` `assetUrl`) is asked in one place.
  */
 export function shownUrl(name) {

@@ -15,7 +15,7 @@
 // `apps/loom-relay/build.ts`, from a `remoteClient()` call), which is also where they are committed.
 import * as esbuild from "esbuild";
 import { clientBundle, hashOf, minifyStyle, splitDocument, withoutComments } from "./page_build.ts";
-import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
+import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
 import { denoBundle } from "../relay/peer/build.ts";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
@@ -28,9 +28,9 @@ import {
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 // THE DOCUMENT'S ACCOUNT SLOT AND THE DEPLOYMENT THAT FILLS IT (`relay/peer/account_origin.ts`).
 import { accountOriginLine } from "../relay/peer/account_origin.ts";
-// THE ADDRESS THIS DOCUMENT IS BUILT FOR, READ FROM THE MODULE THAT DECLARES IT (`loomd/account.ts`), so
+// THE ADDRESS THIS DOCUMENT IS BUILT FOR, READ FROM THE MODULE THAT DECLARES IT (`loombot/account.ts`), so
 // the build and a machine on this host cannot disagree about which account is production's.
-import { DEFAULT_ACCOUNT_ORIGIN } from "../loomd/account.ts";
+import { DEFAULT_ACCOUNT_ORIGIN } from "../loombot/account.ts";
 
 /**
  * THE ONE ENTRY, AND BOTH CLIENTS SHARE IT: the build, not the page, decides where it runs.
@@ -65,11 +65,11 @@ const REMOTE_CAPS: Record<string, string> = {
  * nothing).
  *
  * THE ENVIRONMENT WINS, for the same reason and in the same shape as the relay's address: a build that
- * is not production's needs a document that names the account it will actually talk to, and `loomd` reads
+ * is not production's needs a document that names the account it will actually talk to, and `loombot` reads
  * `ACCOUNT_ORIGIN` for the same decision. One value, two spellings, and the second one is here because a
  * BUILD is not a process at the machine (the variable is read once, by whoever runs the build).
  *
- * THE DEFAULT IS READ FROM `loomd/account.ts` RATHER THAN RETYPED: that module declares it as where this
+ * THE DEFAULT IS READ FROM `loombot/account.ts` RATHER THAN RETYPED: that module declares it as where this
  * machine signs in unless the environment names another service, and a second copy of the address here is
  * how a build and a daemon would come to disagree about which account production IS.
  */
@@ -82,7 +82,7 @@ const BUILT_ACCOUNT_ORIGIN = (Deno.env.get("LOOM_ACCOUNT_ORIGIN") ?? DEFAULT_ACC
  * THE PLATFORM SEAM: WHICH IMPLEMENTATION OF THE ONE PAGE A BUILD GETS.
  *
  * `client/panel.js` is the whole client - every control, every row, the composer, the menus - and it is
- * ONE source for BOTH homes: `loomd` serves the LOCAL CLIENT to a browser at the machine, and the relay in `loom-hq`
+ * ONE source for BOTH homes: `loombot` serves the LOCAL CLIENT to a browser at the machine, and the relay in `loom-hq`
  * builds the RELAY CLIENT into the document it serves to a person's phone. What differs between the two is five facts
  * about the world (`send`, `account`, `machineName`, `startRemote`, `doorUrl`) and they
  * live in `client/platform.js` and `client/platform.relay.js`.
@@ -170,7 +170,7 @@ export interface RemoteFile {
 /**
  * A LIBRARY THE DOCUMENT NAMES, which is a `RemoteFile` that also knows which repo file it came from.
  *
- * THE LOCAL CLIENT HAS THE SAME FACTS and builds the same file (`loomd/page_assets.ts` `LibAsset`,
+ * THE LOCAL CLIENT HAS THE SAME FACTS and builds the same file (`loombot/page_assets.ts` `LibAsset`,
  * `tools/page_build.ts` `renderAssets`): KaTeX is a file of its own, its URL is hashed from its own bytes,
  * and the session page's document names it AHEAD of the page's own script. The RELAY CLIENT differed in
  * exactly one way -- nobody built that file for it -- and that difference is the whole of "mathematics
@@ -251,7 +251,7 @@ export async function remoteClient(
   }
   // THE ACCOUNT LINE IS THE ONE HOLE A DOCUMENT HAS, AND THIS BUILD FILLS IT AS THE RELAY CLIENT (`ACCOUNT_SLOT`,
   // `shared/account_line.ts`). `onRelay: true` is the existing parameter for exactly this: the RELAY CLIENT that
-  // came down the tunnel is not a machine sitting at loomd, so it is never shown Bind or Unbind - the
+  // came down the tunnel is not a machine sitting at loombot, so it is never shown Bind or Unbind - the
   // machine unbinds, a client closes the page (`accountBlock` argues it where the bytes are built).
   //
   // THE DESIGN'S 本地裁掉账户 UI, read precisely: the LOCAL CLIENT gates the DEVICE LIST out with
@@ -324,8 +324,8 @@ export async function remoteClient(
   // session switch transferred ~90 KB and decoded 262 KB, and 247 KB of that 262 was the script and the
   // sheet - each of them byte-identical to the one before it. A file whose NAME carries the hash of its
   // own bytes cannot change under its URL, so it can be served `immutable` for a year and cost a
-  // navigation nothing after the first. `loomd` has done exactly this for its own pages since 2026-10-14
-  // (`loomd/page_assets.ts` `ASSET_PREFIX`), and the maths library does it on this edge since
+  // navigation nothing after the first. `loombot` has done exactly this for its own pages since 2026-10-14
+  // (`loombot/page_assets.ts` `ASSET_PREFIX`), and the maths library does it on this edge since
   // 2026-10-19 - this is the same rule applied to the two biggest files, not a second answer.
   //
   // THE STYLE IS MINIFIED HERE NOW, WHICH IT WAS NOT: the local build's pages go through `minifyStyle`

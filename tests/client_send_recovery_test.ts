@@ -3,7 +3,7 @@
 //
 // XIAOHU'S REPORT: "no answer from the machine -- your message is still in the box, and Enter sends it
 // again", and then the message arrives twice. R1 (`5de0cd5`) made a RE-SEND UNDER THE SAME ID harmless:
-// loomd answers a repeated id again and delivers nothing. What R1 cannot reach is the page minting a
+// loombot answers a repeated id again and delivers nothing. What R1 cannot reach is the page minting a
 // SECOND id for one press, and that had two routes:
 //
 //   R2  `giveUpOnSend` said "still in the box" and left the frame in `pending`, so the next `onOpen`
@@ -25,7 +25,7 @@
 //   - put the frame back on EVERY close without asking whether it left -> case 3's "no frame" and case 2's
 //     "one frame" red (a copy that never left would be queued twice).
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
+import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loombot_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
 
 interface Link {
@@ -69,7 +69,7 @@ Deno.test(
     fn: async () => {
       // R3, THE SHAPE IT ACTUALLY HAPPENS IN: the message left on a socket that was a link, the edge was
       // redeployed under it, and the answer can never come on the socket that died. The id is the one thing
-      // that must survive: it is what `answersOurSend` is waiting for and what loomd dedupes by.
+      // that must survive: it is what `answersOurSend` is waiting for and what loombot dedupes by.
       const { p, timers } = openPage();
       const l = link();
       l.dead = false;

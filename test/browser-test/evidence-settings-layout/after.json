@@ -3,7 +3,7 @@
   "checkout": "/Users/xxie/Workspace/loom/test/browser-test/../..",
   "port": 57202,
   "rig": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7",
-  "loomd": "loomd/main.ts on port 57202, from /Users/xxie/Workspace/loom/test/browser-test/../..",
+  "loombot": "loombot/main.ts on port 57202, from /Users/xxie/Workspace/loom/test/browser-test/../..",
   "sizes": {
     "390x844": {
       "door": {
@@ -51,7 +51,7 @@
             "id": "provdaemonnote",
             "section": "settingsdaemon",
             "lines": 3,
-            "text": "This page is served by loomd. Stopping it ends every session it is serving - the conversat"
+            "text": "This page is served by loombot. Stopping it ends every session it is serving - the conversat"
           },
           {
             "id": "",
@@ -87,7 +87,7 @@
           }
         ],
         "firstControl": "button.provrowpick",
-        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loomd\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
+        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loombot. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loombot\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
         "viewport": "390x844",
         "screenshot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-light.png",
         "bytes": 57348,
@@ -135,7 +135,7 @@
             "id": "provdaemonnote",
             "section": "settingsdaemon",
             "lines": 3,
-            "text": "This page is served by loomd. Stopping it ends every session it is serving - the conversat"
+            "text": "This page is served by loombot. Stopping it ends every session it is serving - the conversat"
           },
           {
             "id": "",
@@ -171,7 +171,7 @@
           }
         ],
         "firstControl": "button.provrowpick",
-        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loomd\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
+        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loombot. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loombot\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
         "viewport": "390x844",
         "screenshot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-390x844-dark.png",
         "bytes": 55533,
@@ -225,7 +225,7 @@
             "id": "provdaemonnote",
             "section": "settingsdaemon",
             "lines": 2,
-            "text": "This page is served by loomd. Stopping it ends every session it is serving - the conversat"
+            "text": "This page is served by loombot. Stopping it ends every session it is serving - the conversat"
           },
           {
             "id": "",
@@ -261,7 +261,7 @@
           }
         ],
         "firstControl": "button.provrowpick",
-        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loomd\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
+        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loombot. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loombot\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
         "viewport": "1280x900",
         "screenshot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-light.png",
         "bytes": 74175,
@@ -309,7 +309,7 @@
             "id": "provdaemonnote",
             "section": "settingsdaemon",
             "lines": 2,
-            "text": "This page is served by loomd. Stopping it ends every session it is serving - the conversat"
+            "text": "This page is served by loombot. Stopping it ends every session it is serving - the conversat"
           },
           {
             "id": "",
@@ -345,7 +345,7 @@
           }
         ],
         "firstControl": "button.provrowpick",
-        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loomd\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
+        "innerText": "SETTINGS\nclose\nmodel\n\nconfigured models\n\nalt\nanthropic · rig-alt-canned · http://127.0.0.1:57202/v1 · window 200000 (the default)\ndefault\nedit\ndelete\nrig\nDEFAULT\nopenai · rig-canned · http://127.0.0.1:57202/v1 · window 200000\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261031T222343/tmp/loom-settings-layout-rig-cbfea3e866430da7/work\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\n\nThis page is served by loombot. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.\n\nTerminate loombot\ndevices\n\npaired with this machine\n\nMac · Chrome\nTHIS DEVICE\npaired 18:57 · last used just now · seen from 127.0.0.1\nrevoke\nrevoke all\nwhat revoking does, and does not do",
         "viewport": "1280x900",
         "screenshot": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-layout/after-1280x900-dark.png",
         "bytes": 72264,
@@ -387,13 +387,13 @@
     ],
     "consentPerVisible": true,
     "devWhatVisible": true,
-    "daemonNote": "This page is served by loomd. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.",
+    "daemonNote": "This page is served by loombot. Stopping it ends every session it is serving - the conversations stay on disk, and nothing here starts it again.",
     "daemonHidden": false,
-    "daemonButton": "Terminate loomd",
+    "daemonButton": "Terminate loombot",
     "daemonHit": "BUTTON.act",
     "daemonAsked": [
       "Revoke EVERY device?\n\nEvery device this machine accepts stop",
-      "Terminate loomd?\n\nEVERYTHING IT IS RUNNING DIES WITH IT: eve"
+      "Terminate loombot?\n\nEVERYTHING IT IS RUNNING DIES WITH IT: eve"
     ],
     "sheetStillOpenable": true,
     "revokeRowHit": "BUTTON.btn",

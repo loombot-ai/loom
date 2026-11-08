@@ -349,7 +349,7 @@ Deno.test("precedence: THE COLON IS THE DISCRIMINATOR — a bare name is an ENTR
     !habit.message.includes("SILICONFLOW"),
     "the refusal must not name a service: the VALUE is what is wrong here, not a vendor",
   );
-  // THE FILE IS READ MORE WIDELY THAN THE FLAG, in ONE direction, and this is the half loomd depends on:
+  // THE FILE IS READ MORE WIDELY THAN THE FLAG, in ONE direction, and this is the half loombot depends on:
   // its page writes `"default": "<entry>:<model>@<url>"` (it is how the row it just saved remembers its own
   // model), so a default WITH a colon resolves the ENTRY, with the spec's model as an override. The page
   // should move to the bare name; until it does, a file it wrote must still resolve - and an asymmetry
@@ -621,7 +621,7 @@ Deno.test("a configured entry with no baseUrl is refused by NAME, before any tur
   });
 });
 
-Deno.test("loomd resolves a session's MODEL from the file, and names the FILE when there is none", async () => {
+Deno.test("loombot resolves a session's MODEL from the file, and names the FILE when there is none", async () => {
   // **THE OTHER DOOR, AND THE WHOLE OF ITS ANSWER** (milestone 2; the flag's removal 2026-10-05): the file's
   // `default`, else nothing at all - and "nothing at all" is NOT a refusal to boot any more. What is asserted
   // here is what `serve.ts` `sessionProvider` answers, with its own HOME, because that is the function a
@@ -629,7 +629,7 @@ Deno.test("loomd resolves a session's MODEL from the file, and names the FILE wh
   // so "where does the model come from" has one answer and nothing that could beat it. The message for the
   // empty case is `resolveSpec`'s own, so every way out of it is taught in one place (a second message here
   // would paraphrase it and drift).
-  const { sessionProvider } = await import("../loomd/serve.ts");
+  const { sessionProvider } = await import("../loombot/serve.ts");
   await withHome(async (home) => {
     try {
       // NOTHING CONFIGURED: a session cannot start, and the message says how to fix it. The file it names
@@ -637,8 +637,8 @@ Deno.test("loomd resolves a session's MODEL from the file, and names the FILE wh
       //
       // **AND IT NAMES NO FLAG** (Xiaohu, 2026-10-05). `--provider is required` is `loom`'s half of the
       // story - it is `resolveSpec`'s own default, pinned directly above and through the binary in
-      // `tests/main_test.ts` - while LOOMD REFUSES that flag by name, and THIS is the first message a fresh
-      // loomd shows anybody. A first answer that sends a person to a flag that answers "gone" is the one
+      // `tests/main_test.ts` - while LOOMBOT REFUSES that flag by name, and THIS is the first message a fresh
+      // loombot shows anybody. A first answer that sends a person to a flag that answers "gone" is the one
       // thing this message must not do.
       const empty = assertThrows(() => sessionProvider({ home }), UsageError);
       assertStringIncludes(empty.message, "no model is configured");
@@ -647,9 +647,9 @@ Deno.test("loomd resolves a session's MODEL from the file, and names the FILE wh
       assertEquals(
         empty.message.includes("--provider"),
         false,
-        "no gone flag in the loomd refusal",
+        "no gone flag in the loombot refusal",
       );
-      assertEquals(empty.message.includes("--model"), false, "nor the other one loomd refuses");
+      assertEquals(empty.message.includes("--model"), false, "nor the other one loombot refuses");
       assertStringIncludes(empty.message, "open /settings, press 'add model'");
       assertStringIncludes(empty.message, "with no restart", "the fix, rather than homework");
 
@@ -725,7 +725,7 @@ Deno.test("the protocols a form may OFFER are the offered list, and every protoc
 });
 
 Deno.test("PROTOCOL_INFO: every protocol has ONE line, and the endpoints and variables are the protocols' own", () => {
-  // THE MENU'S ONE SOURCE (`config.ts` `PROTOCOL_INFO`, read by the wizard and by loomd's page): a protocol with
+  // THE MENU'S ONE SOURCE (`config.ts` `PROTOCOL_INFO`, read by the wizard and by loombot's page): a protocol with
   // no line is a row that cannot be drawn, and a line that is two lines is a menu that breaks its shape.
   assertEquals(Object.keys(PROTOCOL_INFO).sort(), [...PROVIDER_PROTOCOLS].sort());
   for (const protocol of PROVIDER_PROTOCOLS) {

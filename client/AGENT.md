@@ -1,6 +1,6 @@
 ---
 name: client
-description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loomd serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the five facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loomd's boot line, the settings view is ONE SHEET on both homes (it was a page locally until 2026-10-23), katex travels as a hashed file the edge serves, and a relay STATUS is a moment rather than a fact (only a press may navigate) - and what to run before calling a change here done.
+description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loombot serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the five facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loombot's boot line, the settings view is ONE SHEET on both homes (it was a page locally until 2026-10-23), katex travels as a hashed file the edge serves, and a relay STATUS is a moment rather than a fact (only a press may navigate) - and what to run before calling a change here done.
 as_of: 2026-10-28
 ---
 
@@ -18,7 +18,7 @@ differs is the platform: `tools/client_build.ts` `PLATFORM_SEAM` answers `./plat
 `./platform.relay.js` through an `onResolve` plugin (esbuild's `alias` matches package names, not relative
 paths). Nothing in `panel.js` asks which build it got, and that is the design (`docs/client-split.md` §14).
 
-- **the LOCAL CLIENT** - `tools/page_build.ts`, committed to `loomd/page_assets.json`, served by loomd at
+- **the LOCAL CLIENT** - `tools/page_build.ts`, committed to `loombot/page_assets.json`, served by loombot at
   `/`, `/a/<id>`, `/settings` and `/pairing`. It reaches no relay.
 - **the RELAY CLIENT** - `tools/client_build.ts`, built into `loom-hq/apps/loom-relay/assets/client/index.html`,
   served by the edge. It reaches the machine through the relay on a client lease.
@@ -121,7 +121,7 @@ reason printed on every run.
 
 ## A relay status is a MOMENT; only a press may navigate (2026-10-25, card t20261025-022128-934f)
 
-Xiaohu restarted loomd at about 2:25. The account page he was sent to said the machine was OFFLINE; a refresh a
+Xiaohu restarted loombot at about 2:25. The account page he was sent to said the machine was OFFLINE; a refresh a
 moment later said ONLINE and connectable. The relay knows a machine by the socket it holds, so for those seconds
 its answer was "there is no machine here" — and `client/platform.relay.js`'s status callback answered it with
 `leave(NO_MACHINE)`, a `location.replace` over a machine that was reconnecting. The page was not wrong about what
@@ -141,7 +141,7 @@ it had been told; it was wrong to treat one report as a fact.
   ever closes.
 - **`ready` IS THE ONLY THING THAT GIVES THE WINDOW BACK, AND A HELD SOCKET `hold`S IT.** Both halves are
   measurements of the same mistake. `handshaking` used to give the whole window back, on the argument that the
-  relay admits a page's socket only when a device is attached — true, and the admission happens BEFORE loomd's
+  relay admits a page's socket only when a device is attached — true, and the admission happens BEFORE loombot's
   hello. But it is ALSO the phase of every dial before its answer: with no device at all the relay accepts, says
   `NO_DEVICE_CLOSE` and closes two seconds later, so every read the window made came back as `handshaking`, gave
   the count away, and started a new window on the close — three closes a second, `#composermsg` empty, no sentence
@@ -237,8 +237,8 @@ in `conversation.js`, whose per-session setup is top-level code today.
 
 ## The empty sidebar after a switch is the seam's oldest difference
 
-Locally, loomd writes the rows into the document as it serves it - `var PANEL_BOOT = [...]`
-(`loomd/page_boot.ts` `panelBootLine` from `registry.list()`, called at `loomd/page_assets.ts:309`), and
+Locally, loombot writes the rows into the document as it serves it - `var PANEL_BOOT = [...]`
+(`loombot/page_boot.ts` `panelBootLine` from `registry.list()`, called at `loombot/page_assets.ts:309`), and
 `panelFirstPaint` draws them before anything is fetched. The relay's document is ONE asset built AHEAD of
 time, so it carries no `PANEL_BOOT`: `boot.js` reads `undefined` -> `null`, `panelFirstPaint` returns
 without drawing (`panel.js:1421`), and the rows arrive with the first read - measured 2.6 s after a load
@@ -248,13 +248,13 @@ throughout. Do not read that as "the read is slow": the first read is the first 
 ## The seam's live differences - each one is a bug waiting for its next reader
 
 1. **THE SETTINGS VIEW IS ONE SHEET, ON BOTH HOMES** (card t20261022-t20261023-024629-d583). It
-   used to DIFFER by home - a page loomd served at `/settings` locally and `#settingsview` on the relay, gated
+   used to DIFFER by home - a page loombot served at `/settings` locally and `#settingsview` on the relay, gated
    by the build-time constant `LOOM_SETTINGS_VIEW` - and that difference was nobody's decision: the same
    machine showed the model two ways depending on where you were sitting, and on the machine a press was a
    DOCUMENT NAVIGATION (the conversation's socket died with the page). Xiaohu: unify DOWN, the sheet wins
    everywhere. So:
    - **THE MECHANISM is the same on both**: `#settingsview`, inserted into the one document by the build
-     (`shared/settings_view.ts`; `tools/page_build.ts` for loomd, `tools/client_build.ts` for the edge), opened
+     (`shared/settings_view.ts`; `tools/page_build.ts` for loombot, `tools/client_build.ts` for the edge), opened
      by `client/panel.js` when the fragment is `#settings` OR the path is a settings address
      (`settingsWanted`). A press is an in-page move on both homes, and Back, reload, a bookmark and cmd-click
      all keep working.
@@ -271,7 +271,7 @@ throughout. Do not read that as "the read is slow": the first read is the first 
 2. **KATEX IS NAMED BESIDE THE RELAY'S DOCUMENT AND SERVED BY THE EDGE (ef88, fixed 2026-10-19).** It used
    to be in NEITHER the document nor the bundle: `client/katex.js` is
    `typeof katex === "undefined" ? null : katex`, the local document loads the vendored library as its own
-   file (`loomd/web_katex_js.ts`, the artifact's `libs.katex`) and the relay's declared nothing - so every
+   file (`loombot/web_katex_js.ts`, the artifact's `libs.katex`) and the relay's declared nothing - so every
    formula arrived as its own LaTeX source. The relay build now writes
    `katex.<hash of its bytes>.js` beside the document (`tools/client_build.ts` `remoteLib`) and the edge
    answers that path (`CLIENT_LIB_PATH`); the document stays `no-cache` and the hashed file is
@@ -294,7 +294,7 @@ that no test can stand in for. What a change here has to keep:
   into IndexedDB under a key the page mints, the draft keeps that key beside the words, and the thumbnail is
   `URL.createObjectURL` of the bytes: no request at all.
 - **THE SIZE AND TYPE REFUSALS ARE SAID AT THE SEND**, not at the paste, because at the paste there is no server
-  to ask (`loomd/uploads.ts` states the same fact from its side). The count cap stays at the paste: it is this
+  to ask (`loombot/uploads.ts` states the same fact from its side). The count cap stays at the paste: it is this
   page's own arithmetic.
 - **`sent` DELETES THE BYTES, `refused` KEEPS THEM.** A refusal means the person may press send again, and the
   ids stay on the chips, so pressing it twice does not put the same megabytes up twice.
@@ -308,21 +308,21 @@ that no test can stand in for. What a change here has to keep:
   never bytes), and the conversation page sends it as the ordinary frame when its socket opens (`sendHeld`). A
   press after a refusal REUSES the row this page made (`loom.creating`), which is why three presses in a row
   make one session. `handOver` survives for one case only: a machine that answers WITHOUT `held` is an older
-  loomd that already delivered the text, and there the pictures still go to the composer.
+  loombot that already delivered the text, and there the pictures still go to the composer.
 - **THE UPLOAD ANSWERED A 401 BY SIGNING THE BROWSER IN AGAIN, AND IT DID NOT** (2026-10-27, card
   `t20261027-042210-28cd`). Every other request this page makes leaves through `panel.js` `authedFetch`,
   whose whole content is "a 401 is a session that has run out: renew and ask once more"; the upload goes out
   through `platform.machineFetch` and so was the ONE request that failed where the rest recovered. Measured
-  against a loomd started for it: the same `POST /a/<id>/upload` answers `200` with a JSON chip against a
+  against a loombot started for it: the same `POST /a/<id>/upload` answers `200` with a JSON chip against a
   live cookie and `401 text/plain` against a stale one, staging nothing — and the composer said "did not get
   a readable answer from the machine (why=upload-answer)" about bytes the machine never looked at. The state
-  is ordinary: `SESSION_TTL_MS` is FIFTEEN MINUTES and absolute (`loomd/sessions.ts` `verify` never extends
-  it), and the session table is in memory, so every loomd restart puts every open page in it. `uploadFetch`
+  is ordinary: `SESSION_TTL_MS` is FIFTEEN MINUTES and absolute (`loombot/sessions.ts` `verify` never extends
+  it), and the session table is in memory, so every loombot restart puts every open page in it. `uploadFetch`
   is the fix and its two halves are both the rule: renew once and re-ask, and when there is nothing to renew,
   say the machine's own words — the NOT-JSON answer is read as text now (`unreadableAnswer`), so a status and
   the first line of the body are what a person quotes back.
 - **MEASURE IT IN A BROWSER, NOT IN THE RIG IN `tests/`**, for the readings that matter:
-  `deno run -A test/browser-test/upload_local.ts --checkout <tree> --rig <dir>` runs a loomd of that tree in its
+  `deno run -A test/browser-test/upload_local.ts --checkout <tree> --rig <dir>` runs a loombot of that tree in its
   own workdir and HOME and drives the real page over CDP — the paste, the draft, a refresh, the send and the two
   refusals, with the disk checked for an orphaned upload at each step.
 
@@ -364,9 +364,9 @@ inside a second - the ordinary case - is never announced.
   scroll listener. `tests/web_test.ts` (`the shell is a grid:`) pins the four CSS properties with three
   mutants, and `test/browser-test/composer_jump_rig.ts` measures the real page's bytes in headless Chrome —
   both tables, before and after, are in `test/browser-test/evidence-composer-jump/`. Run it before changing
-  the layout, and read the library's `loomd/composer-cannot-move-in-a-grid-shell` for the traps.
-- **`deno task pages:build` after ANY edit under `client/`.** `tests/loomd_page_assets_test.ts` compares
-  the committed `loomd/page_assets.json` byte for byte against a fresh build, so an edit that is not
+  the layout, and read the library's `loombot/composer-cannot-move-in-a-grid-shell` for the traps.
+- **`deno task pages:build` after ANY edit under `client/`.** `tests/loombot_page_assets_test.ts` compares
+  the committed `loombot/page_assets.json` byte for byte against a fresh build, so an edit that is not
   followed by a build fails the suite. Never hand-edit that JSON, or the relay's document.
 - **`deno fmt` the file you touched, whatever its extension.** The pre-commit hook covers `*.ts *.tsx
   *.md *.json` only, so a `.js` here commits clean and the pre-push then refuses the push on

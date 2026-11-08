@@ -3,9 +3,9 @@
 // model output, machine and notice lanes).
 //
 // SPLIT 2026-10-10 (board t20261009-223009-ad45): the markdown quarter of the web half of
-// `loomd_disk_history_and_push_test.ts`. The parser is BUNDLED into the page's script (`client/markdown.js`
+// `loombot_disk_history_and_push_test.ts`. The parser is BUNDLED into the page's script (`client/markdown.js`
 // imports it; `tools/page_build.ts` bundles it), so these drive it through the fake DOM in
-// `fixtures/loomd_page.ts` rather than importing the parser directly.
+// `fixtures/loombot_page.ts` rather than importing the parser directly.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { EMPHASIS_EXAMPLES } from "./fixtures/commonmark_emphasis.ts";
 import {
@@ -17,12 +17,12 @@ import {
   renderAs,
   renderMd,
   textOf,
-} from "./fixtures/loomd_page.ts";
+} from "./fixtures/loombot_page.ts";
 
 /**
  * MARKDOWN, through the real page script against the DOM fake.
  *
- * Xiaohu reported that a table "looks bad" in loomd while rendering properly in the CLI. It did: the web
+ * Xiaohu reported that a table "looks bad" in loombot while rendering properly in the CLI. It did: the web
  * renderer handled fenced code and inline code and NOTHING else, so a table arrived as literal pipes. This
  * covers the twelve constructs `loom/cli/markdown.ts` renders, now that the page can use regexes at all.
  *
@@ -242,9 +242,9 @@ Deno.test("web markdown: emphasis never reaches inside code or a url, and spaced
  *
  * Reported by Xiaohu 2026-09-24, as a list item whose bold wrapped a code span containing a star:
  *
- *     - **`grep notifyWhenIdle loomd/*.ts`** finds one *comment* and no code.
+ *     - **`grep notifyWhenIdle loombot/*.ts`** finds one *comment* and no code.
  *
- * It rendered with no bold, a stray leading star, and `loomd/.ts` -- the star INSIDE the code span deleted.
+ * It rendered with no bold, a stray leading star, and `loombot/.ts` -- the star INSIDE the code span deleted.
  * The old single scan's bold branch could not cross that star ([^*]), so `**` never matched at the item's
  * first star; one character later the ITALIC branch did, opening to the LEFT of the code span and closing on
  * the star inside it, and leftmost matching handed emphasis a code span it had swallowed. `inlineInto` now
@@ -269,8 +269,8 @@ Deno.test("web markdown: a code span binds tighter than emphasis, across a table
   const cases: [string, string, string][] = [
     [
       "the reported case: bold wrapping a code span whose content holds a star",
-      "- **" + B + "grep notifyWhenIdle loomd/*.ts" + B + "** finds one *comment* and no code.",
-      'div(div(ul(li(strong(code("grep notifyWhenIdle loomd/*.ts"))" finds one "em("comment")" and no code."))))',
+      "- **" + B + "grep notifyWhenIdle loombot/*.ts" + B + "** finds one *comment* and no code.",
+      'div(div(ul(li(strong(code("grep notifyWhenIdle loombot/*.ts"))" finds one "em("comment")" and no code."))))',
     ],
     ["bold", "**bold**", 'div(div(div(strong("bold"))))'],
     ["italic", "*italic*", 'div(div(div(em("italic"))))'],

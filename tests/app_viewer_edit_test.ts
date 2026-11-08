@@ -2,7 +2,7 @@
  * THE FILE VIEWER'S EDIT HALF (`loom/library/file-viewer/`): its file rules as functions, its server as a
  * process — spawned the way loom mounts it, against a fake bridge-and-route on loopback (the shape
  * `tests/app_mcp_test.ts` uses), with a Deno WebSocket as the page — and its PAGE's modes against a fake
- * DOM. (`tests/app_viewer_test.ts` is the other half: the viewer mounted on a real loomd.)
+ * DOM. (`tests/app_viewer_test.ts` is the other half: the viewer mounted on a real loombot.)
  *
  * The text editor was its own library entry until 2026-09-25, when Xiaohu merged it into the viewer: "user
  * clicks Edit to go to edit mode, clicks Save to go back to viewer mode, and the agent is notified
@@ -54,9 +54,9 @@ import {
 } from "../loom/library/file-viewer/files.ts";
 import { markdownHtml } from "../loom/library/file-viewer/render.ts";
 import { VIEWER_MAX_APP_BYTES as MAX_APP_BYTES } from "../loom/library/file-viewer/viewer_mcp.ts";
-import { appPlayer } from "../loomd/app_channel.ts";
-import { Registry } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { appPlayer } from "../loombot/app_channel.ts";
+import { Registry } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { sleep, until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
@@ -151,7 +151,7 @@ Deno.test("viewer files: a refusal carries both voices, and the human's tells th
 
 /**
  * A PICTURE IN A DOCUMENT IS READ THROUGH THE SAME GATE A LINK IS (t20261009-201706-c56d). A relative
- * `src` sent to the browser is a request to LOOMD for a file in the workspace, which loomd has never heard
+ * `src` sent to the browser is a request to LOOMBOT for a file in the workspace, which loombot has never heard
  * of — its answer was a 404 in the middle of the page — and the page has no route to ask through. So the
  * html the page is handed is where the bytes go, as a data: URL, and what cannot be read as a picture is
  * SAID in the tag rather than left as another broken image.
@@ -611,7 +611,7 @@ function fakeRoute(token: string, regDelayMs = 0) {
       socket.onclose = () => {
         const wasBrowser = browsers.delete(socket);
         players.delete(socket);
-        // THE LAST BROWSER LEFT: loomd closes the player cleanly, and the channel dials straight back in.
+        // THE LAST BROWSER LEFT: loombot closes the player cleanly, and the channel dials straight back in.
         if (wasBrowser && browsers.size === 0) {
           for (const p of players) {
             if (p.readyState === WebSocket.OPEN) p.close(1000, "no viewers left");
@@ -1100,8 +1100,8 @@ Deno.test("viewer server: 'nobody is looking' comes from watching(), not from wh
     const second = await r.call({ path: "a.md" });
     assert(!second.text.includes("No page"), second.text);
     // AND A PAGE GOING AWAY CHANGES NOTHING (card t20261024-022904-fb60). It used to become ". No page is
-    // open: it will show this file as soon as one is." — loomd closed the player with a 1000 because the
-    // last browser's socket had closed. Pages are requests now and loomd counts none, so there is no
+    // open: it will show this file as soon as one is." — loombot closed the player with a 1000 because the
+    // last browser's socket had closed. Pages are requests now and loombot counts none, so there is no
     // departure to see and no state that could print that sentence. THE WAITING IS THE ASSERTION: two
     // reads over 600ms, and neither may take the sentence back.
     await page.close();
@@ -1478,7 +1478,7 @@ Deno.test("viewer server: a broken link is refused in the human's voice, and the
 /** What `page/app.js` touches of an element, and nothing more. */
 /**
  * **A PAGE'S CLOSE ENDS THE VIEWER** (card t20261027-025619-fb7e): Xiaohu reversed the f6b7 premise on
- * 2026-10-27 — apps die with loomd, and the agent starts what it needs next — after pressing a Close that
+ * 2026-10-27 — apps die with loombot, and the agent starts what it needs next — after pressing a Close that
  * did nothing. The ask is a REAL request now: the viewer takes the graceful path (`ch.close`: the agent
  * is told WHY with `notifications/app/closed {by:"user"}`, the page gets its farewell, the tab
  * unregisters, exit 0) — the same path `stopWorker` takes. The next `show` starts it again. The page's
@@ -1670,7 +1670,7 @@ const app = {
   up: "pending" as Up,
   why: "the viewer's server is not answering",
   /** A STATUS FAILURE instead of an answer: `503` for an app nobody answered, `404` for one that is GONE.
-   * A 404 arrives from loomd as PLAIN TEXT (`no such app: <name>`) and a 503 as JSON, which is why the rig
+   * A 404 arrives from loombot as PLAIN TEXT (`no such app: <name>`) and a 503 as JSON, which is why the rig
    * sends it the same way. */
   status: 0,
   /** What the app has ON SHOW: the frame a read answers with. */
@@ -1693,7 +1693,7 @@ let held: { event: string; settle: (frame: Record<string, unknown>) => void }[] 
  * THE FRAME THIS APP ANSWERS `event` WITH — the SAME frames `viewer_mcp.ts` writes, with `rev` on every
  * one of them when the app keeps a revision at all. `channel.ts` stamps it on every frame in the real
  * thing, so a test that sets `app.rev` is a test of a viewer whose app counts, and one that leaves it
- * null is the compatibility case (an app, or a loomd, from before the field existed).
+ * null is the compatibility case (an app, or a loombot, from before the field existed).
  */
 function answerFor(event: string, data: Record<string, unknown>): Record<string, unknown> {
   if (app.next !== null) {
@@ -1828,7 +1828,7 @@ async function runPage(
       open frame is, and the whole of what the kept read has to survive. */
   keepStore: Map<string, string> | null = null,
   /** THE WIRE THE PAGE ASKS ON: the fake app by default. The chain tests below hand the page a REAL
-      fetch instead — an authed POST to loomd's own __event route, answered by the real viewer
+      fetch instead — an authed POST to loombot's own __event route, answered by the real viewer
       subprocess — which is what makes the chain between the two halves testable at all. */
   wire: (url: string, init?: { body?: string }) => Promise<Response> = fakeFetch,
 ) {
@@ -2067,7 +2067,7 @@ async function runPage(
      * another page's reload all reach this page as — the app's state moved, and the frame re-reads.
      *
      * `rev` is the number the change carries: pass none and the event carries the app's own, which is what
-     * the panel does for a real change; pass `null` deliberately to be a loomd that keeps no revision.
+     * the panel does for a real change; pass `null` deliberately to be a loombot that keeps no revision.
      */
     async changed(show?: unknown, parts?: string[], rev?: number | null) {
       // AN APP THAT IS DOWN STAYS DOWN: the change is still announced, and the read it causes is the one
@@ -2269,7 +2269,7 @@ Deno.test("viewer page: view is the default; Edit makes the SAME editor editable
   assertEquals([p.el("mark").textContent, p.document.title], ["●", "viewer • a.ts*"]);
   assert(p.body.classes.has("dirty"));
   assertEquals(p.lastSent("dirty"), undefined, "nothing is reported to the server per keystroke");
-  // THE DRAFT, under the per-app prefix — never loomd's own `loom.` — beside the kept read, which
+  // THE DRAFT, under the per-app prefix — never loombot's own `loom.` — beside the kept read, which
   // is the page's other resident (card t20261025-061113-3784).
   assertEquals([...p.store.keys()].sort(), [
     "app:w1:viewer:draft:/w/src/a.ts",
@@ -2968,7 +2968,7 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
   // **ANOTHER PAGE'S ANSWER CANNOT ARRIVE HERE ANY MORE** (card t20261024-022904-fb60), and that is the one
   // thing this test loses. It used to push a `goto_anchor` carrying a request id it had not sent, and assert
   // that nothing moved — a page sifting frames off a shared socket. There is no shared socket: an answer is
-  // delivered to the request that asked (loomd tags it with `reply` and strips it again), which
+  // delivered to the request that asked (loombot tags it with `reply` and strips it again), which
   // `tests/app_fetch_route_test.ts` asserts at the seam. Nothing replaced it HERE because there is nothing
   // here to replace — the filtering is no longer this page's job, which is the point.
   //
@@ -3137,7 +3137,7 @@ Deno.test("viewer page: an app that stops answering is RETRIED, so a re-register
 
 // ── THE FOUR STATES, TOLD APART BY WHAT A PERSON READS ───────────────────────────────────────────────
 //
-// **A 404 AND A 503 ARE NOT THE SAME FACT, AND THE PAGE MUST NOT DRAW THEM ALIKE.** `loomd/routes.ts`
+// **A 404 AND A 503 ARE NOT THE SAME FACT, AND THE PAGE MUST NOT DRAW THEM ALIKE.** `loombot/routes.ts`
 // answers `404 no such app: <name>` when the app is not registered — which is what `stopWorker`, a crash and
 // the session ending all leave — and `503` when there is a registration but nobody answered the event. The
 // first is the app being OVER (nothing will ANSWER until it is started again); the second is a channel
@@ -3860,7 +3860,7 @@ Deno.test("viewer page: a change NEWER than the read in flight is read once more
 /**
  * **AN APP THAT KEEPS NO REVISION BEHAVES EXACTLY AS IT DID** (acceptance 4) — the field is an
  * optimization and must never be a requirement. `app.rev = null` is a viewer whose server counts nothing,
- * and a `changed()` with no number is a loomd older than this: every change is a read, which is the
+ * and a `changed()` with no number is a loombot older than this: every change is a read, which is the
  * behaviour this whole change replaced.
  */
 Deno.test("viewer page: with no revision at all, every change is a read, as before", async () => {
@@ -3873,7 +3873,8 @@ Deno.test("viewer page: with no revision at all, every change is a read, as befo
   assertEquals(
     reads(),
     3,
-    "an app (or a loomd) with no number must cost a read per change: " + JSON.stringify(p.asked()),
+    "an app (or a loombot) with no number must cost a read per change: " +
+      JSON.stringify(p.asked()),
   );
 });
 
@@ -3974,7 +3975,7 @@ Deno.test("viewer page: the kept read is ONE KEY PER APP AND SESSION — another
     (await runPage("http://127.0.0.1:1/a/w2/app/viewer/", mine.store)).ed.text,
     "let b = 2;\n",
   );
-  // AND TWO AGENTS' APPS OF ONE NAME ARE TWO READS: loomd serves the second as `viewer@bee`, and one
+  // AND TWO AGENTS' APPS OF ONE NAME ARE TWO READS: loombot serves the second as `viewer@bee`, and one
   // agent's viewer painted into another agent's page would be the same fault with an uglier face — a
   // kept read has no hash to check itself against, which is why the key keeps the suffix the draft
   // key strips.
@@ -4121,8 +4122,8 @@ async function withChain(
     beat: () => Promise<void>;
   }) => Promise<void>,
   /**
-   * WHICH CARRIAGE THE PAGE COMES THROUGH. `false` is the laptop: the page is served by loomd and asks
-   * loomd. `true` is Xiaohu's phone: the page's address is a RELAYED one (`/d/<device>/a/<sess>/app/<name>/`)
+   * WHICH CARRIAGE THE PAGE COMES THROUGH. `false` is the laptop: the page is served by loombot and asks
+   * loombot. `true` is Xiaohu's phone: the page's address is a RELAYED one (`/d/<device>/a/<sess>/app/<name>/`)
    * and the ONLY thing it can reach is what the relay's worker carries — `CARRIED_FRAME`, the real pattern
    * out of `relay/peer/sw_source.ts`. Everything it resolves itself REFUSES, exactly as 127.0.0.1 does on
    * a phone; that refusal is the whole point of the mode (card t20261028-010039-c7a2).
@@ -4136,7 +4137,7 @@ async function withChain(
   await Deno.writeTextFile(script, JSON.stringify([{ final: "idle" }]));
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     workdir: home,
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
@@ -4271,7 +4272,7 @@ async function withChain(
     //
     // BOTH are asserted as "the app is gone", because both are the SAME promise to a page: a kill that
     // says nothing and a stop that says so itself must leave nothing behind. (Which one fired is pinned
-    // where the order is: `tests/channel_test.ts` "waits for loomd's answer", and the reap in
+    // where the order is: `tests/channel_test.ts` "waits for loombot's answer", and the reap in
     // `tests/app_ghost_test.ts`.)
     const byTheApp = !registered();
     const dropped = registry.registered.serverGone(sess, CHAIN_WHO);
@@ -4290,19 +4291,19 @@ async function withChain(
   const answers: { event: string; status: number; body: unknown }[] = [];
   const PAGE = "http://127.0.0.1:" + port + "/a/" + sess + "/app/" + APP + "/";
   /**
-   * THE PHONE'S ADDRESS: a relayed page is served at the EDGE, not by loomd (`/d/<device>/a/<session>/…`,
+   * THE PHONE'S ADDRESS: a relayed page is served at the EDGE, not by loombot (`/d/<device>/a/<session>/…`,
    * the shape the relay's worker carries). Nothing else about this rig changes with it — which is the
    * point: an app page's address is relative precisely so that both places are the same page.
    */
   const RELAYED = "http://relay.test/d/dev9" + new URL(PAGE).pathname;
   const href = relay ? RELAYED : PAGE;
   /**
-   * WHERE ONE REQUEST REALLY GOES. On the laptop it is loomd itself, at whatever address the page used.
+   * WHERE ONE REQUEST REALLY GOES. On the laptop it is loombot itself, at whatever address the page used.
    *
    * ON THE PHONE IT IS ONE ADDRESS AND NO OTHER: the page can reach what the relay's worker CARRIES
    * (`CARRIED_FRAME`, imported from `relay/peer/sw_source.ts` so this rig cannot drift from the edge), and
    * a request for anything else is a NETWORK REFUSAL — which is exactly what `http://127.0.0.1:<port>/…` is
-   * on a phone, since the phone runs no loomd. That refusal is what makes this rig evidence: a page that
+   * on a phone, since the phone runs no loombot. That refusal is what makes this rig evidence: a page that
    * went back to naming a loopback URL would fail here and pass on the laptop (card t20261028-010039-c7a2).
    */
   const carried = (url: string): string => {
@@ -4403,7 +4404,7 @@ async function withChain(
   }
 }
 
-// ── the chain tests: the page's fetch, loomd's route, the viewer's server, end to end ────────────────
+// ── the chain tests: the page's fetch, loombot's route, the viewer's server, end to end ────────────────
 //
 // THE CHANNEL A CLICK RIDES, END TO END (card t20261026-024522-fd4a; the redesign it now rides is card
 // t20261026-023551-35ae). Every test above fakes ONE end: the page tests hand app.js a fake app, the
@@ -4412,7 +4413,7 @@ async function withChain(
 // plumbing:
 //
 //     the REAL page — app.js in the fake DOM above, but its `fetch` is REAL: an authed POST to
-//       /a/<sess>/app/viewer/__event, the route loomd really serves (serveRegistry + appCall: the real
+//       /a/<sess>/app/viewer/__event, the route loombot really serves (serveRegistry + appCall: the real
 //       correlation id, the real 404 and 503 shapes),
 //       down the player socket to
 //     the REAL viewer_mcp.ts — a subprocess registered through a MINI-BRIDGE that translates
@@ -4687,7 +4688,7 @@ Deno.test("viewer page: Download asks for the bytes in chunks and hands the brow
  * edge — and it is faithful in the one thing that matters. The page's address is relayed
  * (`/d/<device>/a/<sess>/app/<name>/`), the ONLY request that leaves it is one the relay's worker CARRIES
  * (`CARRIED_FRAME`, imported from `relay/peer/sw_source.ts`), and anything else is a NETWORK REFUSAL —
- * exactly what `http://127.0.0.1:<port>/d/<token>` is on a phone, which runs no loomd. So a page that went
+ * exactly what `http://127.0.0.1:<port>/d/<token>` is on a phone, which runs no loombot. So a page that went
  * back to naming a loopback URL cannot pass this test, and the bytes are compared to the file on disk.
  *
  * SEVERAL MB AND A SHORT LAST CHUNK, on purpose: 5 MiB + 123 bytes is eleven answers, ten full and one of

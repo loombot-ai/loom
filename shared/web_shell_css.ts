@@ -13,7 +13,7 @@ import { PANEL_CSS } from "../shared/web_panel_css.ts";
 
 /**
  * THE ONE SHEET: the theme, the workspace panel, the chrome and each page's own rules, in one string that
- * EVERY page loomd serves interpolates.
+ * EVERY page loombot serves interpolates.
  *
  * **Why one.** `/` and `/a/<id>` are two pages of ONE design, and until 2026-09-30 they were two designs:
  * the home page had its own sheet with its own `main { margin-left:248px; max-width:760px }`, and the same
@@ -151,7 +151,7 @@ ${THEME_CSS}
    toolbar that comes with it. With the body overflow:hidden there is nothing for the browser to collapse
    against, and the only scroll container in the document is #log.
 
-   AND THIS IS THE ONE DOCUMENT THAT IS A SHELL. The pairing door (loomd/auth.ts) builds its own sheet and
+   AND THIS IS THE ONE DOCUMENT THAT IS A SHELL. The pairing door (loombot/auth.ts) builds its own sheet and
    is not this page. Every other box is out of flow and takes no row: the fixed #panel, #app and #scrim, and
    the two popups (#appmenu, .viewscrim). */
 html { height:100%; overflow:hidden; overscroll-behavior:none }
@@ -410,7 +410,7 @@ button:disabled { opacity:.45; cursor:default }
 #agentcard .head { color:var(--dim2) }
 #agentcard .compaction { grid-column:1 / -1; border-top:1px solid var(--line); margin-top:var(--sp-1); padding-top:var(--sp-1);
   color:var(--dim2); white-space:normal }
-/* THE ROWS THE CARD DOES NOT DRAW (loomd/agent_stats.ts caps the ended ones, ENDED_AGENTS_SHOWN): one grey
+/* THE ROWS THE CARD DOES NOT DRAW (loombot/agent_stats.ts caps the ended ones, ENDED_AGENTS_SHOWN): one grey
    sentence for the rest of the run. It spans the grid like the compaction line and carries no rule of its
    own -- it belongs to the ended rows above it rather than opening a section after them. */
 #agentcard .earlier { grid-column:1 / -1; color:var(--dim2); white-space:normal }
@@ -420,7 +420,7 @@ button:disabled { opacity:.45; cursor:default }
    does not draw; it spans the grid like that one and introduces nothing of its own. */
 #agentcard .model { grid-column:1 / -1; color:var(--dim2); white-space:normal }
 /* THE APP TABS: one per app registered with this workspace, above the transcript that produced them. An
-   app is an MCP server that hands loomd its bytes, so a tab means a process is running behind it -- never
+   app is an MCP server that hands loombot its bytes, so a tab means a process is running behind it -- never
    a directory somebody made. Plain links,
    because that is what a tab is here — loom OFFERS an app and the person clicks it, so a tab that could not
    be middle-clicked into its own window would be a button pretending to be a link. The colours are the
@@ -622,7 +622,7 @@ body[data-app="on"] #bar { margin-right:var(--appw-eff) }
 .tab.gone { color:var(--notice) }
    unreachable, and it comes back on its own when a page dials in again. */
 .tab.gone { border-color:var(--notice); color:var(--notice) }
-/* THE TWO STATES A TAB'S DOT HAS, and they are the CHANNEL's: up while the app has a socket to loomd, down
+/* THE TWO STATES A TAB'S DOT HAS, and they are the CHANNEL's: up while the app has a socket to loombot, down
    when it has not. Whether anyone is LOOKING is not a third state and is not drawn at all (Xiaohu,
    2026-10-20) -- the fact stays in the payload, where the redial and the app's own last-page call read it.
    Named here rather than in the panel's dot vocabulary on purpose: .dot.idle, .dot.stopped and .dot.closed
@@ -648,7 +648,7 @@ ${PANEL_CSS}
    gap), the value #log above reserves for the same column. Below 720px it is the phone's padding, in the
    media query with #log's.
    THE PAGE'S OWN RULES follow, and they are in this sheet for the reason the string is one: a page-local
-   block is a second place --panel, --line and the type scale get decided, and tests/loomd_panel_test.ts
+   block is a second place --panel, --line and the type scale get decided, and tests/loombot_panel_test.ts
    pins that both pages ship this sheet byte for byte. */
 /* sp-keep: the 264px is that same panel-plus-gap column, the value #log reserves above. */
 main { padding:var(--sp-5) var(--sp-4) var(--sp-5) 264px }

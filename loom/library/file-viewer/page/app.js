@@ -108,7 +108,7 @@ let inflight = null;
 //   * THE VIEW IS KEPT WITH THE READ — which screen is up, and how far down the reader was.
 //
 // THE SIZE IS THE DECISION THE MEASUREMENT MADE: `localStorage` is ONE budget of about 5 MB of
-// characters for the whole origin (loomd's own page keeps a person's unsent draft in it; so do the
+// characters for the whole origin (loombot's own page keeps a person's unsent draft in it; so do the
 // drafts below), and the read is BYTES. Measured with the real `files.ts` and `render.ts`: a source
 // file at the server's own ceiling keeps to a record of 2,098,213 characters, a 457 KB markdown
 // document to 1,532,672 with its rendering, one level of a directory tree to 2,772. So the ceiling is
@@ -120,7 +120,7 @@ const KEPT_VERSION = 1;
 /** THE CEILING, in characters of JSON — the server's own file ceiling (`files.ts` `MAX_FILE_BYTES`). */
 const KEPT_MAX = 2 * 1024 * 1024;
 /** THE ONE KEY A READ IS KEPT UNDER, from the address the page was served at. No address (this page
-    opened outside loomd), no keep: a read has nothing to be right about without one. */
+    opened outside loombot), no keep: a read has nothing to be right about without one. */
 const APPRAW = where ? decodeURIComponent(where[2]) : "viewer";
 const KEEP = where === null ? null : "app:" + WS + ":" + APPRAW + ":read";
 /** THE STATE VERSION OF THE LAST FRAME THAT ARRIVED (`answered`) — what `keepRead` labels a read with.
@@ -419,13 +419,13 @@ globalThis.loomViewer = {
 //   * THE ADDRESS IS RELATIVE: `__event`, under this document's own directory. The page is at
 //     `/a/<session>/app/<name>/` on the machine and at `/d/<device>/a/<session>/app/<name>/` at the edge
 //     (a published app is served by a service worker there), and a relative URL is the same one in both. No
-//     host, no port, no session id, no app name, no device — and NO TOKEN: loomd splices nothing into this
+//     host, no port, no session id, no app name, no device — and NO TOKEN: loombot splices nothing into this
 //     page any more, because there is no socket left for a token to admit.
 //   * ONE REQUEST, ONE ANSWER. `ask()` posts `{event, data}` and resolves with the app's own frame. A
 //     request that cannot be answered fails with a SENTENCE rather than a bare "Failed to fetch", because
 //     everything it can fail with is about to be read by a person.
 //   * WHEN TO RE-READ IS THE PAGE'S TO SAY. The panel holds the session socket, so it is what learns that
-//     this app changed: it posts ONE message into this frame, the line loomd splices into every app page
+//     this app changed: it posts ONE message into this frame, the line loombot splices into every app page
 //     turns it into a `loom/app-changed` DOCUMENT EVENT, and this page reads again. No data, no id, no app
 //     name and no protocol — the frame already knows what it is — and ONE NUMBER, `detail.rev`: the app's
 //     state version. This page remembers the number of every answer it draws and skips a change whose
@@ -443,7 +443,7 @@ globalThis.loomViewer = {
 const ENDPOINT = "__event";
 /**
  * THIS PAGE'S NAME, once per load, on every request. It is NOT a correlation id — an answer comes back to
- * the request that asked it, and needs no id to find its way home (loomd mints `reply` for that and
+ * the request that asked it, and needs no id to find its way home (loombot mints `reply` for that and
  * strips it before a page sees the frame) — it is the name a page gives ITSELF, so a server that ever
  * wants to know which page is asking can. Since 2026-10-27 no server state is keyed on it (the per-page
  * dirty flag is gone), and it costs one field on a request.
@@ -457,16 +457,16 @@ const PAGE_ID = "pg-" + Date.now().toString(36) + "-" + Math.random().toString(3
  * "Failed to fetch" is what a console says, and `#status` owes a reader the reason in words. A refused
  * request carries the server's own sentence (`{ok:false, reason}`); nothing is invented over it.
  *
- * AND THE ERROR KEEPS THE STATUS, because a 404 is a DIFFERENT FACT from a 503: loomd has no such app any
+ * AND THE ERROR KEEPS THE STATUS, because a 404 is a DIFFERENT FACT from a 503: loombot has no such app any
  * more, so that is the app being OVER rather than a channel that will come back. `unreachable` below is
  * where the two are told apart.
  */
 async function ask(event, data = {}) {
   let res;
-  // **THE SHARED LAYER, WHEN THERE IS ONE** (card t20261027-145404-6a9e): loomd splices
+  // **THE SHARED LAYER, WHEN THERE IS ONE** (card t20261027-145404-6a9e): loombot splices
   // `loomApp.fetch` into every app page it serves, and that half adds ONE renewal and ONE retry when the
   // session cookie has run out — which is the fifteen-minute window in which every press in this page used
-  // to die in silence. This page keeps its own `fetch` for a page opened outside loomd (a file:// copy, a
+  // to die in silence. This page keeps its own `fetch` for a page opened outside loombot (a file:// copy, a
   // rig), where there is nothing to renew and nothing to ask.
   const post = typeof globalThis.loomApp?.fetch === "function" ? globalThis.loomApp.fetch : fetch;
   try {
@@ -521,7 +521,7 @@ const send = (event, data = {}) => {
 
 // ── the channel: what the page says while it cannot reach its app ────────────────────────────────────
 //
-// THE DEFECT THIS SECTION EXISTS FOR (2026-10-21, a phone against a live loomd): the page drew its chrome
+// THE DEFECT THIS SECTION EXISTS FOR (2026-10-21, a phone against a live loombot): the page drew its chrome
 // and under it nothing — no file, no error, no "connecting". A request can fail; a page may not be SILENT
 // about it. So the channel is a STATE, drawn in the one place a person is already reading, `#status`:
 //
@@ -537,7 +537,7 @@ const send = (event, data = {}) => {
 //                 one move that helps — and it keeps an unsaved buffer where it is.
 //
 // THE RETRY IS THIS PAGE'S OWN, and what it retries is the READ, which is the only move a page without a
-// socket has: the delay doubles up to LAST_RETRY_MS (a page that hammered loomd would be somebody else's
+// socket has: the delay doubles up to LAST_RETRY_MS (a page that hammered loombot would be somebody else's
 // outage), it starts over when the network comes back (`online`) or the person comes back to the tab
 // (`visibilitychange`), and a BACKGROUND tab asks nothing at all — iOS suspends one mid-request, and the
 // wake event is what brings it back.
@@ -634,7 +634,7 @@ function answered(frame) {
 }
 
 /** WHAT A REQUEST SAYS WHEN THE APP IS GONE — the words in the terminal sentence, and the one thing a page
- * can say without knowing what loomd put in a body it sends as plain text. */
+ * can say without knowing what loombot put in a body it sends as plain text. */
 const GONE = "its server is gone";
 
 /**
@@ -649,8 +649,8 @@ function unreachable(e) {
   inflight = null;
   if (channel === "over") return;
   // **A 404 IS THE APP BEING OVER, AND NOTHING ELSE IS.** `startWorker`/`stopWorker`, a crash and the
-  // session ending all leave loomd with no registration, and it answers the next request `404 no such app`
-  // (`loomd/routes.ts`). No socket is there to be pushed a farewell down, so this failing request is the
+  // session ending all leave loombot with no registration, and it answers the next request `404 no such app`
+  // (`loombot/routes.ts`). No socket is there to be pushed a farewell down, so this failing request is the
   // ONLY witness a page has — and it is TERMINAL: nothing is listening, nothing will be until the app is
   // started again, and a retry would be a page arguing with a fact. A 503 or a failed connection is the
   // other half of the same test: nobody answered THIS time, so the page keeps asking (`dropped`).
@@ -747,7 +747,7 @@ function wake() {
  *
  *   * A NAME THIS PAGE DOES NOT KNOW is a change. It may be a part of an app newer than this page, and the
  *     page cannot tell that from a part it simply does not draw — so it reads. That costs a request.
- *   * A PUSH THAT NAMES NOTHING (no `parts` at all) is the same: the app, or a loomd older than this,
+ *   * A PUSH THAT NAMES NOTHING (no `parts` at all) is the same: the app, or a loombot older than this,
  *     did not say which part changed, so everything this page draws is read. That is exactly what every
  *     page did before names existed.
  *   * A NAME IT KNOWS AND IS NOT DRAWING is the one case that costs nothing — and it is the case the
@@ -828,7 +828,7 @@ function read() {
 document.addEventListener("loom/app-changed", (e) => {
   if (channel === "over") {
     // THE CHANNEL RE-COVERS ITSELF (card t20261025-061114-f6b7: the dial ladder hands over to a
-    // re-registration ladder, and an app outlives any loomd life), so the `over` this page said in the
+    // re-registration ladder, and an app outlives any loombot life), so the `over` this page said in the
     // restart window is often already stale when the next announcement lands. ONE read, here: the page
     // looks again instead of staying deaf to an app that returned (card t20261026-024522-fd4a — the
     // change-blind page was the whole of the dead clicks). The buffer still gates the read as everywhere
@@ -901,7 +901,7 @@ globalThis.addEventListener("online", wake);
  *
  * THERE IS NO "IS THIS OURS" TEST ANY MORE, and that absence is the correlation: an answer comes back to
  * the REQUEST that asked it (`channel.ts` tags every frame written while a frame is being handled, and
- * loomd strips the id before a page sees it), so a frame in this function is this page's by construction.
+ * loombot strips the id before a page sees it), so a frame in this function is this page's by construction.
  * Where the old test mattered — a second tab's `saved`, a `goto_anchor` meant for another page — those
  * frames are not delivered here at all now: they answer THAT page's request.
  */
@@ -980,13 +980,13 @@ function handle(action, data) {
     if (d.from === "open_path") return read();
     return;
   }
-  // `app_replaced` (loomd swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was
-  // loomd's own count of registrations; the show frame describing the swap follows as a re-read.
+  // `app_replaced` (loombot swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was
+  // loombot's own count of registrations; the show frame describing the swap follows as a re-read.
   if (action === "detached") {
     // THE PAGE'S CLOSE, DECLINED BY THE APP (the durable viewer, card t20261025-061114-f6b7): the server
     // answers the request with this frame and ends nothing. THE PAGE STILL CLOSES LOCALLY (card
     // t20261027-025619-fb7e): the frame is deregistered and the panel folds through the page contract's
-    // one verb (`loomApp.close`, spliced in by loomd), so the button works whatever the app decides.
+    // one verb (`loomApp.close`, spliced in by loombot), so the button works whatever the app decides.
     // The sentence says what this page CANNOT do, never what it can.
     closeLocally();
     say("this page is detached — it cannot edit or save; Close folded the panel here", "");
@@ -1287,7 +1287,7 @@ function drawUrl(d) {
     img.classList.add("on");
     return;
   }
-  // THE ELEMENT IS AN <iframe>, WHICH IS NOT COSMETIC. In loomd's panel this document is inside a
+  // THE ELEMENT IS AN <iframe>, WHICH IS NOT COSMETIC. In loombot's panel this document is inside a
   // sandboxed frame, and a sandboxed browsing context may not load PLUGINS — which is what Chrome's PDF
   // viewer is. Measured 2026-09-24, Chrome 153 and Firefox 152, panel and standalone tab:
   //
@@ -1927,7 +1927,7 @@ document.addEventListener("pointerdown", (e) => {
   if (t === menu || (t && menu.contains && menu.contains(t))) return;
   menu.open = false;
 }, true);
-// AND ESCAPE, which the element does not answer either. Read HERE rather than in loomd's escape stack: this
+// AND ESCAPE, which the element does not answer either. Read HERE rather than in loombot's escape stack: this
 // is a separate document, and that stack belongs to the page around it.
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && menu.open) menu.open = false;
@@ -1971,7 +1971,7 @@ function requestClose() {
 
 /**
  * THE LOCAL HALF OF A CLOSE — the page contract's verb, and the ONE place this page calls it (card
- * t20261027-025619-fb7e). loomd splices `loomApp.close` into every app page: it tells the panel to
+ * t20261027-025619-fb7e). loombot splices `loomApp.close` into every app page: it tells the panel to
  * deregister this frame and fold, and answers whether there was a panel to tell. In a STANDALONE tab there
  * is none, so the sentence is what the press produces — and nothing pretends otherwise.
  */
@@ -1993,7 +1993,7 @@ addEventListener("keydown", (e) => {
 // ── a click on a markdown link ───────────────────────────────────────────────────────────────────────
 //
 // A WORKSPACE PATH IS NOT AN ANCHOR. `render.ts` draws one as an `a` with NO href and the url in `data-href`,
-// because this page runs inside the panel of loomd — a sandboxed iframe — where a press on an href navigates
+// because this page runs inside the panel of loombot — a sandboxed iframe — where a press on an href navigates
 // the FRAME ITSELF, relative and absolute alike, and nothing in the panel brings it back (MEASURED in
 // headless Chrome: loom/library/loom-app-frame-navigation/MEMORY.md, and this app's SKILL.md).
 //
@@ -2141,8 +2141,8 @@ addEventListener("beforeunload", (e) => {
 // closed tab has nothing to report. THE DRAFT STAYS in localStorage and is offered on the next show —
 // that is the page's whole memory of unsaved work, and it needs no goodbye.
 
-// THE PER-APP PREFIX, app:<workspace>:<app name>: — loomd's own keys live under `loom.` in this same
-// origin, and one keyspace means an app could break the human's draft in loomd itself
+// THE PER-APP PREFIX, app:<workspace>:<app name>: — loombot's own keys live under `loom.` in this same
+// origin, and one keyspace means an app could break the human's draft in loombot itself
 // (tracking:apps-for-non-trivial-uis, gap G).
 const draftKey = (path) => "app:" + WS + ":" + APP + ":draft:" + path;
 let draftTimer = 0;

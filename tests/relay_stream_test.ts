@@ -6,7 +6,7 @@
  * CLIENT's frame layer did not lose it: the AEAD here records every seal, a hostile peer replays and
  * reorders frames, and the assertion is that the ledger of sealed nonces has no repeats.
  *
- * The rest is the loomd side of the stream protocol, exercised end to end without a socket: a peer opens a
+ * The rest is the loombot side of the stream protocol, exercised end to end without a socket: a peer opens a
  * stream, its bytes are a request head and a body, the door answers, and the answer streams back in order.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -243,7 +243,7 @@ Deno.test("door: a peer that closes without a head is reset rather than answered
   assertEquals(peer.heard.filter((h) => h.type === "reset").length, 1);
 });
 
-Deno.test("door: a relayed request goes to loomd's own door over loopback, without hop-by-hop headers", async () => {
+Deno.test("door: a relayed request goes to loombot's own door over loopback, without hop-by-hop headers", async () => {
   const calls: { url: string; init: RequestInit }[] = [];
   const fakeFetch = ((url: string | URL | Request, init?: RequestInit) => {
     calls.push({ url: String(url), init: init ?? {} });

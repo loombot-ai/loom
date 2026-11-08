@@ -4,10 +4,10 @@
  *
  * THE OTHER HALF OF `first_message_repro.ts`. That file drives the RELAY client at the edge, where the picker
  * is `client/pages/session.js` (the conversation module, with the chips and the upload phase) reached at
- * `/client/`. This one drives the MACHINE's own picker — `/` on a loomd of THIS checkout.
+ * `/client/`. This one drives the MACHINE's own picker — `/` on a loombot of THIS checkout.
  *
  * **THE TWO WERE DIFFERENT DOCUMENTS UNTIL 2026-10-22, AND THIS FILE IS WHY THEY ARE NOT.** Measured here
- * first: `/` was `loomd/home_page.ts` running `client/pages/home.js`, with no `#chips` element and no paste
+ * first: `/` was `loombot/home_page.ts` running `client/pages/home.js`, with no `#chips` element and no paste
  * handler, so a screenshot pasted on it went nowhere while the same machine's session page (`/a/<id>`) took
  * the same paste and sent text and picture as ONE message. `/` is now that same session document with no
  * session in it, so the three readings below are readings of ONE page:
@@ -256,7 +256,7 @@ async function uploadsOnDisk(): Promise<string[]> {
 
 async function sessionIds(): Promise<string[]> {
   try {
-    const index = JSON.parse(await Deno.readTextFile(HOME + "/.loom/loomd/sessions.json")) as {
+    const index = JSON.parse(await Deno.readTextFile(HOME + "/.loom/loombot/sessions.json")) as {
       sessions?: Array<{ id?: string }>;
     };
     return (index.sessions ?? []).map((s) => s.id ?? "?");
@@ -337,9 +337,9 @@ await Deno.writeTextFile(
 );
 
 let chrome: Chrome | undefined;
-let loomd: Deno.ChildProcess | undefined;
+let loombot: Deno.ChildProcess | undefined;
 try {
-  loomd = new Deno.Command("script", {
+  loombot = new Deno.Command("script", {
     args: [
       "-q",
       "/dev/null",
@@ -348,7 +348,7 @@ try {
       "-A",
       "--config",
       CHECKOUT + "/deno.json",
-      CHECKOUT + "/loomd/main.ts",
+      CHECKOUT + "/loombot/main.ts",
       "--port",
       String(PORT),
       "--public-host",
@@ -360,14 +360,14 @@ try {
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  pump(loomd.stdout);
-  pump(loomd.stderr);
+  pump(loombot.stdout);
+  pump(loombot.stderr);
   await waitLine(/Listening on/, "the listening line");
   const workdir = await waitLine(
     /workdir .* every session may read and write there/,
     "the workdir line",
   );
-  if (!workdir.includes(WORK)) throw new Error("loomd took another workdir: " + workdir);
+  if (!workdir.includes(WORK)) throw new Error("loombot took another workdir: " + workdir);
   report.workdir = workdir.trim();
 
   chrome = await launchChrome({ profile: RIG + "/chrome" });
@@ -523,9 +523,9 @@ try {
   console.log("EVIDENCE " + EVIDENCE + "/report.json");
 } finally {
   try {
-    await loomd?.stdin.getWriter().write(new TextEncoder().encode("\u0003"));
+    await loombot?.stdin.getWriter().write(new TextEncoder().encode("\u0003"));
   } catch { /* gone */ }
-  await loomd?.status.catch(() => {});
+  await loombot?.status.catch(() => {});
   cloud.stop();
   await chrome?.stop();
 }

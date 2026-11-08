@@ -2,8 +2,8 @@
 
 **Diagnosis first, then the fix — the two commits under this branch.** Everything above §7 was measured
 before anything was changed; §7 describes what the fix is, and the last section is the same measurements
-taken after it. The only product files touched are `client/panel.js`, `tests/loomd_panel_test.ts` and the
-regenerated `loomd/page_assets.json`; `shared/` was not edited. This directory is inside the worktree
+taken after it. The only product files touched are `client/panel.js`, `tests/loombot_panel_test.ts` and the
+regenerated `loombot/page_assets.json`; `shared/` was not edited. This directory is inside the worktree
 `loom-rename-mouse` (branch `rename-field-mouse`, from `f6e66f2`), so it is committed with the card.
 
 ## Verdict
@@ -174,7 +174,7 @@ never a container something can be typed into** — every other caller in the tr
 
 ## The test, and its two halves
 
-`tests/loomd_panel_test.ts`, in the existing "a press on the scrim is not a way out" block. Its old assertion
+`tests/loombot_panel_test.ts`, in the existing "a press on the scrim is not a way out" block. Its old assertion
 sent `{ preventDefault }` with **no `target`**, which cannot tell the two presses apart; it now sends what a
 browser sends:
 
@@ -189,8 +189,8 @@ browser sends:
     error: AssertionError: and a press in the FIELD is NOT cancelled: the caret lands where it was pressed, and a drag selects
 
 **Green with it:** `ok | 27 passed | 0 failed`, and with the artifact and bundle tests, `ok | 38 passed`.
-`deno lint`, `deno fmt --check` and `tools/check_tree.ts` are clean; `loomd/page_assets.json` is regenerated
-(`deno run -A tools/page_build.ts`), because `tests/loomd_page_assets_test.ts` fails on a stale one.
+`deno lint`, `deno fmt --check` and `tools/check_tree.ts` are clean; `loombot/page_assets.json` is regenerated
+(`deno run -A tools/page_build.ts`), because `tests/loombot_page_assets_test.ts` fails on a stale one.
 
 ## The same dialog, in the real browser, after the fix — `fix.json`
 

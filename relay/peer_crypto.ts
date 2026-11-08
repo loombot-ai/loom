@@ -4,14 +4,14 @@
 // `seal`/`acceptHello` - and the whole of the nonce discipline (which counter this end is up to, which
 // handshake nonces it has seen) is state that a synchronous method updates. WebCrypto has ChaCha20-Poly1305
 // and SHA-256, but it is ASYNC ONLY, so `crypto.subtle` cannot satisfy the interface the protocol injects.
-// On loomd's side `node:crypto` can and `crypto.ts` uses it; a browser has no synchronous primitive at all.
+// On loombot's side `node:crypto` can and `crypto.ts` uses it; a browser has no synchronous primitive at all.
 //
 // SO THE CHOICE IS: an audited JavaScript implementation, or ASYNC FRAMES. Async would mean the peer's frame
 // path could not use `Session` - the one place that owns "a counter off the wire never becomes a nonce this
 // end seals under" - and would have to reimplement it. That is the thing `protocol.ts` is written to make
 // impossible, so the peer keeps the synchronous path and takes the primitives from @noble, which is audited,
 // pure JavaScript FOR EXACTLY THIS REASON (WebCrypto's asynchrony), and byte-for-byte the same primitive:
-// `tests/relay_peer_crypto_test.ts` compares it against `node:crypto` - the implementation loomd itself
+// `tests/relay_peer_crypto_test.ts` compares it against `node:crypto` - the implementation loombot itself
 // runs - on RFC 8439's vectors AND on random inputs, and drives a real `Session` at each end.
 //
 // A HANDSHAKE TRANSCRIPT IS IN HERE, so the two derivations must agree exactly: the device derives the key

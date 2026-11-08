@@ -1,11 +1,11 @@
 // A WEBSOCKET CLIENT THAT SPEAKS OVER A TUNNEL STREAM, so the page a phone draws can keep calling
-// `new WebSocket("/ws")` and have it come out of loomd's own socket route on the far side of the relay.
+// `new WebSocket("/ws")` and have it come out of loombot's own socket route on the far side of the relay.
 //
 // THE MECHANISM IS ONE EXCHANGE ON THE TRANSPORT THAT ALREADY EXISTS. A browser WebSocket cannot be pointed at
 // a relay stream, so this file is the browser's WebSocket reimplemented on top of `PeerHttp.request`: the
 // handshake is an ordinary upgrade request whose BODY is an iterable this file controls, and the answer is a
-// 101 whose body carries loomd's raw frames. Every chunk pushed into the request body is raw bytes toward
-// loomd; the door (`relay/door.ts`) dials loomd at the head and relays bytes both ways from then on. This
+// 101 whose body carries loombot's raw frames. Every chunk pushed into the request body is raw bytes toward
+// loombot; the door (`relay/door.ts`) dials loombot at the head and relays bytes both ways from then on. This
 // file therefore owns the part RFC 6455 gives a client - the key and accept, masking, fragmentation, control
 // frames, the close handshake - and nothing about the relay itself.
 //
@@ -251,7 +251,7 @@ class FrameReader {
 
 /**
  * THE REQUEST BODY, AS AN ITERABLE THIS FILE FEEDS. `PeerHttp` reads it with `for await` and writes each chunk
- * to the stream, so `push` is "bytes toward loomd" and `end` is this end's half-close.
+ * to the stream, so `push` is "bytes toward loombot" and `end` is this end's half-close.
  */
 class Outbox implements AsyncIterable<Uint8Array> {
   private readonly queue: Uint8Array[] = [];
@@ -386,7 +386,7 @@ class Socket implements TunnelWebSocket {
     }
     // THE PREFIX IS TAKEN OFF HERE, at the one point every socket passes through (a page's socket and a
     // frame's socket both come through this class), because a SOCKET NEVER PASSES THROUGH THE SERVICE
-    // WORKER - and that is where `pathBelowDevice` takes `/d/<device>/` off a fetch. loomd has no handling
+    // WORKER - and that is where `pathBelowDevice` takes `/d/<device>/` off a fetch. loombot has no handling
     // of the prefix at all, so a device-scoped socket reached it as `/d/<id>/a/<session>/app/<name>/ws` and
     // 404ed while the SAME address as a fetch worked. A path naming no device is returned unchanged.
     void this.connect(pathBelowDevice(parsed.pathname) + parsed.search, asked);

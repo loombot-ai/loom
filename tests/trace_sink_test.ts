@@ -61,7 +61,7 @@ async function fixture(): Promise<{ workdir: string; run: string; file: string }
   return { workdir, run, file: join(run, REL) };
 }
 
-/** The credential loomd writes: `loomd/account.ts` `AccountFile`, in the file `accountPathOf` names. */
+/** The credential loombot writes: `loombot/account.ts` `AccountFile`, in the file `accountPathOf` names. */
 async function writeCredential(
   workdir: string,
   o: { origin: string; account?: string; deviceId?: string; session?: string; extra?: string },
@@ -82,7 +82,7 @@ const NO_NET = { net: false, read: true, write: true, env: true, sys: true, run:
 
 Deno.test("the credential is this machine's own file, and the account (else the device) is the owner", async () => {
   const { workdir } = await fixture();
-  // THE PATH IS `loomd/account.ts`'s `accountPathOf`: a second credential read from a second place would be
+  // THE PATH IS `loombot/account.ts`'s `accountPathOf`: a second credential read from a second place would be
   // a second answer to "who is this machine", so the two files being the same file is asserted here.
   assertEquals(credentialPathOf(workdir), join(workdir, ".loom", "account.json"));
 
@@ -684,7 +684,7 @@ const ROOT_SPEC = "chain:root";
  * The same four things, each from the product rather than restated here: a scratch workdir, the session
  * file `session.ts` computes `runDir` from, the `run.json` `writeRunStart` writes (what `runFolderOf`
  * reads to decide a path is a segment at all), and a consent record WITH A TIME plus the credential
- * `loomd` writes — both in THIS workdir, so `~/.loom/consent.json` is never read or written.
+ * `loombot` writes — both in THIS workdir, so `~/.loom/consent.json` is never read or written.
  */
 async function machine(
   o: { origin: string; account?: string; consent?: boolean },

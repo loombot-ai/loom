@@ -9,7 +9,7 @@
  *
  * ## This file is the server, and it writes no server
  *
- * An app IS an MCP server that registers its page with loomd, and that server already exists:
+ * An app IS an MCP server that registers its page with loombot, and that server already exists:
  * `building-a-loom-app/app_mcp.ts`. So this entry IMPORTS IT WHERE IT STANDS rather than copying it —
  * and copying is the trap, not the fast path: `app_mcp.ts` imports `./channel.ts` beside itself (the
  * app-channel protocol, shared with the file viewer, which is the other app that mounts it), so a copy
@@ -37,7 +37,7 @@
  *
  * The page WRITES NO RECORD: it draws, searches and shows details, and every read goes through `rules.ts`
  * into `tasks.ts`. Claiming a task and changing its state stay with the agent (`tasks.ts`, as a tool),
- * which is the repo's own lesson — loomd refereed a board once and two writers corrupted one state file
+ * which is the repo's own lesson — loombot refereed a board once and two writers corrupted one state file
  * in silence. `board/` is the only store of the RECORDS: no index, no cache, nothing under `TMPDIR` but
  * the channel's own state file — and that file now holds exactly one fact, WHICH TASK THE PAGE IS SHOWING
  * (`rules.ts`), because an action is never replayed to a page that connects later and the state is the
@@ -48,7 +48,7 @@
  * Close button does NOT (this entry starts the app durable, card t20261025-061114-f6b7): it detaches
  * that page — the page is told — and the server stays registered for the next open of the tab.
  *
- * Start it BY HAND and there is no loomd to register with, so app_mcp.ts prints its usage line and
+ * Start it BY HAND and there is no loombot to register with, so app_mcp.ts prints its usage line and
  * exits 2 — an app is started by an agent, which is what puts the bridge in the environment.
  */
 const HERE = decodeURIComponent(new URL(".", import.meta.url).pathname);
@@ -58,7 +58,7 @@ if (!has("dir")) defaults.push("--dir", HERE + "page");
 if (!has("app")) defaults.push("--app", "board");
 if (!has("rules")) defaults.push("--rules", HERE + "rules.ts");
 // **A FIXTURE, NOT A SESSION TOY** (card t20261025-061114-f6b7): the board's records are on disk and
-// outlive every page and every loomd life, so a page's Close DETACHES that page and ends nothing —
+// outlive every page and every loombot life, so a page's Close DETACHES that page and ends nothing —
 // the server stays registered, the tab stays in the strip, and the next open needs nobody. See the
 // close-semantics section in `app_mcp.ts`'s header; the agent's own close still ends it.
 if (!has("durable")) defaults.push("--durable");

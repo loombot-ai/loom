@@ -1,6 +1,6 @@
-// THE DIAL-OUT: loomd's connection TO the relay, and the whole of loomd's side of it.
+// THE DIAL-OUT: loombot's connection TO the relay, and the whole of loombot's side of it.
 //
-// THE SHAPE, from `loom-hq/docs/relay.md` 2: loomd dials OUT and holds one connection open, so it needs no public
+// THE SHAPE, from `loom-hq/docs/relay.md` 2: loombot dials OUT and holds one connection open, so it needs no public
 // IP and no inbound port; the relay forwards frames from a phone down the connection that is already there.
 // The device is reached at the relay's one host with its id in the path (`loom-hq/apps/loom-relay/routing.ts`), and
 // that address is a config value (`relay.url`); the relay sends this end no name.
@@ -78,9 +78,9 @@ export const SESSION_CACHE_BOUND = 16;
  * THE RELAY'S OWN CODE FOR "A NEWER CONNECTION TOOK THIS DEVICE'S SLOT", AND THE ONE CLOSE THIS END PARKS ON.
  *
  * A relay holds ONE slot per device, and a device id is derived from the KEY (`deviceIdOfKey`), so two
- * loomds sharing one device key take each other's place: whoever dials last owns the slot, and the one that
+ * loombots sharing one device key take each other's place: whoever dials last owns the slot, and the one that
  * was there is closed with `DEVICE_REPLACED_CLOSE`. That is the one failure the port cannot prevent - two
- * loomds on DIFFERENT ports in ONE workdir still share the key - and the close is the whole of the
+ * loombots on DIFFERENT ports in ONE workdir still share the key - and the close is the whole of the
  * notification (`closed` below acts on it).
  *
  * IT IS THE CODE AND NOT THE SENTENCE (2026-10-29), AND SINCE 2026-10-30 IT IS THE CODE ALONE. This used to be
@@ -121,7 +121,7 @@ export interface RelaySocketEvents {
 }
 
 /**
- * HOW THE LINK IS MADE. A WebSocket in loomd, a scripted pipe in a test, and this file knows neither: it
+ * HOW THE LINK IS MADE. A WebSocket in loombot, a scripted pipe in a test, and this file knows neither: it
  * calls `dial` once per attempt and is told what happened.
  *
  * `protocols` is what the dial must OFFER in Sec-WebSocket-Protocol: the relay's wire and the token that
@@ -268,7 +268,7 @@ export class DialOut {
   /**
    * HOW LONG THE CURRENT STATE HAS LASTED, on this link's own guarded clock - which is the number a caller that
    * wants to PRINT a time needs, because `since` is a monotonic counter and not an epoch. A panel subtracts this
-   * from its own wall clock and gets the instant the state began; `loomd/serve.ts` is that caller.
+   * from its own wall clock and gets the instant the state began; `loombot/serve.ts` is that caller.
    */
   get stateAgeMs(): number {
     return this.clock.read() - this.reconnect.since;
@@ -286,7 +286,7 @@ export class DialOut {
    * derived from a key that does not change while this process runs, while THE LEASE INSIDE IT IS A SIGNED
    * STATEMENT WITH AN `exp` IN IT. So a link that outlives its lease must be able to hand over a newer wire -
    * otherwise every redial after that instant offers one the relay refuses, forever, in a log line that names
-   * no reason (`loomd/relay.ts` `ask` is what renews it; this is what puts the newer wire on the next dial).
+   * no reason (`loombot/relay.ts` `ask` is what renews it; this is what puts the newer wire on the next dial).
    *
    * A DIAL ALREADY OUT KEEPS THE LIST IT OFFERED: the handshake is the transport's business and this only
    * changes what the NEXT one is given. That is what makes it safe to call at any moment, in any state.
@@ -358,9 +358,9 @@ export class DialOut {
     // *** THE SOCKET'S OWN EXISTENCE IS ASKED ABOUT WHOEVER IS LOOKING (2026-11-06). *** This is FIRST, before
     // anything about sessions, because the failure it catches has nothing to do with a browser: a relay deploy
     // replaces the Durable Object, the peer is gone, no close frame arrives, and a socket whose peer vanished
-    // raises no error, ever. Measured on a real loomd against a frozen peer with nobody attached: 160 s, not one
+    // raises no error, ever. Measured on a real loombot against a frozen peer with nobody attached: 160 s, not one
     // frame sent, no redial, both sockets still ESTABLISHED - and the owner's machine sat in exactly that state
-    // until he restarted loomd himself.
+    // until he restarted loombot himself.
     //
     // THE WORD IS `LINK_ALIVE` AND NOT `LINK_PING`, and the difference is the whole cost argument: the edge's
     // RUNTIME answers it (`setWebSocketAutoResponse`) without waking the object and without a billable request,
@@ -542,15 +542,15 @@ export class DialOut {
     this.dialNow = 0;
     this.endSessions();
     // **THE ONE CLOSE THAT IS NOT A FAILURE TO WAIT OUT** (Xiaohu, 2026-10-28: "notify the first device to
-    // stop before the replace, and the new loomd takes over the old one - nothing else has to happen"). The
+    // stop before the replace, and the new loombot takes over the old one - nothing else has to happen"). The
     // relay ALREADY notifies the first device: this close IS the notification. What was wrong is that this
-    // end treated it like any other close and REDIALLED, so two loomds sharing one device key took the slot
+    // end treated it like any other close and REDIALLED, so two loombots sharing one device key took the slot
     // back from each other for ever, a backoff apart, while the log said "replaced by a newer connection"
     // until somebody read it.
     //
     // SO IT IS PARKED RATHER THAN RETRIED, and parked with `stop()` rather than by holding a flag: a stopped
     // link is one nothing dials from (`tick` does nothing, `connect` refuses), which is exactly what the
-    // newer loomd needs - it owns the identity from here and nothing else has to happen. THE LOCAL SERVER
+    // newer loombot needs - it owns the identity from here and nothing else has to happen. THE LOCAL SERVER
     // AND ITS SESSIONS ARE NOT TOUCHED: they are not what was replaced, and a browser on this machine is
     // still being served. This link comes back the way any link does - the panel's Sign in, or a restart -
     // and there is ONE line, because there is one thing to know.
@@ -559,7 +559,7 @@ export class DialOut {
     // gets edited. There is no second pair: a `1000` - whatever words accompany it - is "normal closure",
     // waited out and dialled again, because a relay that restarts still has to come back.
     if (code === DEVICE_REPLACED_CLOSE.code) {
-      this.log("another loomd has taken this machine's identity; this one is no longer relaying");
+      this.log("another loombot has taken this machine's identity; this one is no longer relaying");
       this.stop();
       return;
     }
@@ -776,7 +776,7 @@ export class DialOut {
    * are handed to this machine's own pages and to this socket: a string rather than a structure is what makes
    * "one fact said once" checkable instead of a convention. Nothing here decides whether anybody should be
    * TOLD - that is the relay's gate on its own sockets (`loom-hq/apps/loom-relay/notify_gate.ts`) - and
-   * nothing here decides what the state IS, which `loomd/state.ts` answered before this call.
+   * nothing here decides what the state IS, which `loombot/state.ts` answered before this call.
    *
    * `false` WHEN THERE IS NO LINK, which is a fact the caller logs rather than retries: the person who was not
    * told about a turn that finished a second ago is a person looking at the page they were already looking at.

@@ -2,12 +2,12 @@
 //
 // THE REPORT: he deleted a session, and the page that followed was the relay's generic document - "Nothing is
 // served at this path". The cause was one address: `client/panel.js` navigated to `/` after deleting the
-// session the page was showing, and `/` is a machine's home on loomd's own host and NOBODY'S on the edge,
+// session the page was showing, and `/` is a machine's home on loombot's own host and NOBODY'S on the edge,
 // where the panel is at `/d/<device>/` and the root is deliberately not in `run_worker_first`.
 //
 // WHY THIS TEST IS OVER BYTES RATHER THAN OVER A PRESSED BUTTON, said plainly because the difference matters.
 // On the MACHINE's build `platform.appAddress` answers `/` - so the machine's own end-to-end test
-// (`tests/loomd_panel_test.ts`, "deleting the session you are in goes home") is green before AND after this
+// (`tests/loombot_panel_test.ts`, "deleting the session you are in goes home") is green before AND after this
 // fix, and cannot see the bug at all. The relay's build is where `/` is wrong, and the only way to that
 // build is the bundle the edge serves: `remoteClient()` is the same builder the relay's `build.ts` runs. So
 // the RULE - the page's own home comes from the platform, never from a literal - is pinned on both bundles,

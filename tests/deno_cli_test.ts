@@ -23,7 +23,7 @@ Deno.test("denoCommand: this process's own Deno, which is what a bundle is run b
 });
 
 Deno.test("ReplUnavailableError: a distinct name, because two surfaces dispatch on it", () => {
-  // `main.ts` prints one line and exits 1 for it, and `loomd` logs it and stalls the panel - both by
+  // `main.ts` prints one line and exits 1 for it, and `loombot` logs it and stalls the panel - both by
   // recognising it among ordinary faults, so the NAME is part of the contract.
   assertEquals(new ReplUnavailableError("x").name, "ReplUnavailableError");
 });

@@ -69,7 +69,7 @@ Deno.test("probe gate 01: the tree is green, and the ten capability probes are n
   assertEquals(
     tombstones(probes).map((p) => p.file + ":" + p.operand),
     [],
-    "no tombstone in client/, relay/, loomd/",
+    "no tombstone in client/, relay/, loombot/",
   );
 
   const kindOf = (operand: string) =>

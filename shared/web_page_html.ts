@@ -5,7 +5,7 @@
 // and a stray backtick or ${ in it ends the string and makes everything after it unparseable. Split out of
 // web.ts on 2026-09-30. WHAT THIS FILE NO LONGER HOLDS (2026-10-15) is the page's SCRIPT: the client's code
 // is real modules under client/, and this document carries an empty `<script>` element that
-// `loomd/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
+// `loombot/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 import { menuMark, navMark } from "../shared/brand_icon.ts";
@@ -16,7 +16,7 @@ import { documentShell } from "../shared/document_shell.ts";
 // the artifact and written into the document AHEAD of this script by `page_assets.ts` (its `BEFORE`, which
 // says why the order is load-bearing). The math branch in PAGE_JS reads the global that file defines.
 //
-// THE SIZE OF WHAT MOVED, re-measured 2026-10-15 from `loomd/page_assets.json`: `libs.katex.asset.text` is
+// THE SIZE OF WHAT MOVED, re-measured 2026-10-15 from `loombot/page_assets.json`: `libs.katex.asset.text` is
 // 273,596 characters and `scripts.session.release.text` is 81,625 — the library is more than three times
 // the page's own code, and it is no longer in the URL that code changes. The move itself, from the same
 // artifact (`scripts.session.release.text`): 341,056 bytes at `ddda062^` with the library in it, 80,584 at
@@ -24,7 +24,7 @@ import { documentShell } from "../shared/document_shell.ts";
 
 /** The page as authored. No framework: a second renderer should not need a toolchain to write one. */
 /**
- * The page loomd serves for one SESSION, at `/a/<id>`.
+ * The page loombot serves for one SESSION, at `/a/<id>`.
  *
  * ONE string for every session, and exported rather than duplicated: a second copy of the renderer is a
  * second account of a conversation, and the two would drift. (It was also the page `loom --serve` mounted
@@ -45,7 +45,7 @@ import { documentShell } from "../shared/document_shell.ts";
 // escaped either, since the backslash would survive. So the one line that needed them, the WebSocket URL, is
 // plain concatenation now.
 /**
- * THE PANEL, one definition for every page loomd serves.
+ * THE PANEL, one definition for every page loombot serves.
  *
  * The session list on `/` and the list on `/a/<id>` are THE SAME LIST, so its markup is defined once
  * rather than twice. That is the argument `PANEL_CSS` and `PANEL_JS` beside it already rest on, one level
@@ -139,7 +139,7 @@ export const PAGE = documentShell({
      new session should go to the home page, and it should show the welcome message whether or not there are
      other sessions"). / on a machine and the edge's /client/ are ONE document with no session in it, so the
      greeting belongs where that document draws its new-session state and not in a second page — which is
-     where these three pieces came from (loomd/home_page.ts, deleted at 4ddf8db).
+     where these three pieces came from (loombot/home_page.ts, deleted at 4ddf8db).
 
      THE MARK, THE H1 AND THE LEDE, and nothing else. #grant and #startmsg are gone on purpose (the workdir
      sentence moved to GET /apis/instance), and the greyed new-session row is gone because the list is live
@@ -151,7 +151,7 @@ export const PAGE = documentShell({
      /client/ and /s/<id> (tools/client_build.ts) and so cannot tell a picker request from a session's: the
      difference is the PATH, which is what says the document is a picker. AND IT IS NOT AN EMPTY STATE —
      nothing about the session list reaches this element, so it is here with zero rows and with twenty, and
-     tests/loomd_routes_test.ts asserts it at both counts so a later tidy-up cannot make it conditional.
+     tests/loombot_routes_test.ts asserts it at both counts so a later tidy-up cannot make it conditional.
      #welcome carries no author display rule, so the user agent's own [hidden] { display:none } is the whole
      of what hides it (tests/hidden_attribute_pages_test.ts says why that is worth a note). -->
 <div id="welcome" hidden><div class="inner"><section class="welcome">
@@ -179,7 +179,7 @@ export const PAGE = documentShell({
        decision and the separators between them are CSS, so a part with nothing to say leaves no dot behind.
        A FOURTH PART WAS HERE FOR A DAY: the app socket's refusal count, in an element of its own. Xiaohu had
        it taken off the row on 2026-10-10 - there is no need for "4 refused" on the bar - and a refusal is
-       read where it happens instead: one line on loomd's log per refusal (loomd/admissions.ts), while the
+       read where it happens instead: one line on loombot's log per refusal (loombot/admissions.ts), while the
        count itself still crosses in the frame (routes.ts), which is where that number belongs. -->
   <div id="statusrow"><div id="status">loading…</div><div id="agents" tabindex="0" aria-describedby="agentcard"
     hidden><span id="agentcount"></span><div id="agentcard" role="tooltip"></div></div><div id="ctx"></div></div>
@@ -236,7 +236,7 @@ export const PAGE = documentShell({
         document.cookie      "sid=abc" readable inside the frame today; a SecurityError without it
         localStorage         the page contract's storage-backed read (rule 8); a SecurityError without it
         its own data fetch   200 today for the one fetch to __event under the app's address; an opaque
-                             origin makes it a CORS request with Origin: null, and loomd serves no
+                             origin makes it a CORS request with Origin: null, and loombot serves no
                              Access-Control-Allow-Origin, so it is a TypeError
         this panel's reads    frameIsHome in conversation.js reads contentWindow.location.pathname; a
                              SecurityError across an opaque frame, and the tab that is the way home is
@@ -244,7 +244,7 @@ export const PAGE = documentShell({
 
       Replacing those four is a postMessage handshake per capability plus CORS on every app route -- the app
       platform rewritten, not a flag flipped. So an app frame is FIRST-PARTY CONTENT: its bytes were handed
-      to loomd by an MCP server this session's own agent started, and there is no isolation between it and
+      to loombot by an MCP server this session's own agent started, and there is no isolation between it and
       this page, by design. What IS load-bearing, and is unaffected: an app is a separate DOCUMENT, so
       model-authored markup never enters this one and can never reach the transcript renderer (web_test.ts
       fails the build if this page ever builds markup from model output).
@@ -297,11 +297,11 @@ export const PAGE = documentShell({
 ${panelHtml('<a class="open" href="/">new session…</a>')}
 <!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a
      module under client/ (client/pages/session.js); the build bundles it into /assets/<name>.<hash>.js,
-     and loomd/page_assets.ts replaces this element with a script src that keeps these attributes.
+     and loombot/page_assets.ts replaces this element with a script src that keeps these attributes.
      tools/page_build.ts REFUSES a document that has a script of its own, so this can only ever be the
      empty one: the panel, the composer and this page's own lines are that module's business.
      AND THE TAIL IS NOT HERE EITHER: documentShell closes the body and the document, and a second
-     </body></html> on this line is what shipped 14 doubled bytes into loomd/page_assets.json and,
+     </body></html> on this line is what shipped 14 doubled bytes into loombot/page_assets.json and,
      through this same PAGE, the relay client's committed document, until 2026-10-19. documentShell
      now REFUSES a body that writes one. (NO BACKTICKS ABOVE: this comment is inside the page's own
      template literal, where one ends the string and makes the rest unparseable.) -->

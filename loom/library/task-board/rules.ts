@@ -432,7 +432,7 @@ export function remember(id: unknown, state: BoardState, dir: string = BOARD): B
  * back goes one of two ways, and the SUBSTRATE decides which, not the rule: a frame produced while a
  * page's request is being handled carries that request's `reply` id and reaches ONLY the page that asked
  * (`channel.ts` `toBrowsers`, `app_mcp.ts` `onFrame`), and a frame nothing is waiting for is a PUSH, which
- * loomd turns into "this app changed" and every open page reads again. Everything this function returns is
+ * loombot turns into "this app changed" and every open page reads again. Everything this function returns is
  * written inside `onFrame`, so NOTHING RETURNED HERE CAN MOVE ANOTHER PAGE — an action included. The push
  * is the agent's act: `workers.board.select({id})` and `workers.board.refresh()` are declared in `tools`
  * below, their run adopts state, and every open page reads again.

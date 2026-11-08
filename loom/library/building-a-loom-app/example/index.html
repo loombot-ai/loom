@@ -6,7 +6,7 @@
     <!--
       The MODEL-FACING example of a loom app page. Two things about it are worth copying:
 
-      1. It is ONE request and no socket. The page is served by loomd at /a/<id>/app/<name>/ out of the
+      1. It is ONE request and no socket. The page is served by loombot at /a/<id>/app/<name>/ out of the
          bytes its MCP server registered, and everything it says or is told goes to that same path +
          "__event": one `POST`, answered by the frame it draws. No ?player: the browser presents the
          signed session cookie it already has, and the ?player token is the PLAYER's alone (the MCP
@@ -15,7 +15,7 @@
          same code path. A page with two ways to draw itself has two ways to be wrong.
     -->
     <!--
-      LOOMD'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loomd/theme.ts) and
+      LOOMBOT'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loombot/theme.ts) and
       every colour below is one of them. An app that writes its own hex codes, or asks the browser which
       theme it is in, will sometimes disagree with the panel around it — that is a measured bug, not a
       hypothetical one (see the file-viewer entry and tests/app_viewer_test.ts). Link, spend variables, and

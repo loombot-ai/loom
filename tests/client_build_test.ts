@@ -4,7 +4,7 @@
  * WHY THIS TEST EXISTS. The relay client's document and the machine's own page are built from the SAME
  * `client/` modules and render markdown with the SAME renderer, and one line of that renderer reads a free
  * global: `client/katex.js` is `typeof katex === "undefined" ? null : katex`. The machine's page declares it
- * (`loomd/page_assets.ts` `BEFORE`: a file of its own, ahead of the page's script). The relay's build did
+ * (`loombot/page_assets.ts` `BEFORE`: a file of its own, ahead of the page's script). The relay's build did
  * NOT, and nothing said so -- the document was well-formed, its bundle contained `mathInto` and
  * `renderToString`, and every formula arrived on screen as its own LaTeX source. Measured on the DEPLOYED
  * client in a real browser 2026-10-19 (card t20261019-055040-ef88): `.katex` 0, `<math>` 0, the money test
@@ -13,7 +13,7 @@
  * AND IT GUARDS THE SETTINGS VIEW TOO (card t20261019-055724-c662): this build makes ONE document, that
  * document carries the view the model control opens in place of a settings page this edge cannot serve, the
  * view's markup is the SAME bytes the machine's own settings page serves, and the device controls are not
- * in either the document or the bundle - which is how "the relay client cannot kick loomd's paired devices"
+ * in either the document or the bundle - which is how "the relay client cannot kick loombot's paired devices"
  * is a fact rather than a promise.
  *
  * AND SINCE 2026-10-19 IT GUARDS THE SPLIT ITSELF (card t20261019-050119-d344), which is the largest
@@ -28,7 +28,7 @@
  *
  * SO THE ASSERTIONS ARE ABOUT A NAME AND A PLACE, not about a library that happens to exist somewhere:
  *
- *   the bytes     are KaTeX's own, byte for byte the ones `loomd/web_katex_js.ts` builds
+ *   the bytes     are KaTeX's own, byte for byte the ones `loombot/web_katex_js.ts` builds
  *   the name      is the hash of those bytes, so the file and the URL cannot disagree about what it is
  *   the URL       is BESIDE the document, in the directory the edge serves
  *   the place     is BEFORE the page's own script, which is a module and runs after the document is parsed
@@ -43,11 +43,11 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { CLIENT_ASSET_PREFIX, remoteClient } from "../tools/client_build.ts";
 import { hashOf, withoutComments } from "../tools/page_build.ts";
 import { MODEL_SECTION } from "../shared/settings_view.ts";
-import { KATEX_JS, KATEX_PATH } from "../loomd/web_katex_js.ts";
+import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
 // THE ADDRESS THE RELAY DOCUMENT IS BUILT FOR, read from the module that declares it, so the grep below
 // and the build cannot disagree about which origin has to be absent from the hashed files.
-import { DEFAULT_ACCOUNT_ORIGIN } from "../loomd/account.ts";
-import ARTIFACT from "../loomd/page_assets.json" with { type: "json" };
+import { DEFAULT_ACCOUNT_ORIGIN } from "../loombot/account.ts";
+import ARTIFACT from "../loombot/page_assets.json" with { type: "json" };
 
 /** How many times a needle occurs: the idiom `splitDocument` counts with, so two checks count alike. */
 const countOf = (s: string, needle: string) => s.split(needle).length - 1;
@@ -56,7 +56,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   const built = await remoteClient();
   const doc = built.documents.session;
   // THE DOCUMENT ENDS ONCE IN THIS BUILD TOO (2026-10-19, card t20261019-091518-e8a3): `PAGE` is the one
-  // source both builds read, so the doubled tail that reached `loomd/page_assets.json` reached
+  // source both builds read, so the doubled tail that reached `loombot/page_assets.json` reached
   // `apps/loom-relay/assets/client/index.html` with it, and `loom-hq` COMMITS that file. There is no copy
   // of it in this repo and `loom-hq` is a second repository, so the document THIS build produces is the
   // only thing on this side that can pin it -- which is exactly what the assertion below is for.
@@ -74,7 +74,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   assertEquals(
     lib.text,
     KATEX_JS,
-    "the relay client's library is not the bytes loomd/web_katex_js.ts builds",
+    "the relay client's library is not the bytes loombot/web_katex_js.ts builds",
   );
   assertStringIncludes(lib.text, "__domTree", "the library's own bytes are in that file");
 
@@ -92,7 +92,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   );
 
   // THE PLACE: after the document's own markup, before the page's script, which is a module -- so a classic
-  // script written first has always run first (`loomd/page_assets.ts` `BEFORE` argues it at length).
+  // script written first has always run first (`loombot/page_assets.ts` `BEFORE` argues it at length).
   assertStringIncludes(
     doc,
     '<script src="' + lib.url + '"></script>',

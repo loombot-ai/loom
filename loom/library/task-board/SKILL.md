@@ -251,7 +251,7 @@ An agent can put ONE PAGE in front of a board, out of the same entry:
     ]);
 
 `board_mcp.ts` is the app's server and writes none of it: an app IS an MCP server that registers its
-page with loomd, and that server already exists. So this entry IMPORTS
+page with loombot, and that server already exists. So this entry IMPORTS
 `../building-a-loom-app/app_mcp.ts` WHERE IT STANDS — copying it would leave the `./channel.ts` it imports beside itself dangling — and adds
 this entry's own layout as DEFAULTS: `--dir <entry>/page`, `--app board`, `--rules <entry>/rules.ts`. A
 flag already on argv wins, which is what makes the call above the whole command.
@@ -260,7 +260,7 @@ flag already on argv wins, which is what makes the call above the whole command.
 agent's: it reads the board by importing `tasks.ts` BESIDE IT — one parser, no second implementation of
 the record format anywhere in a browser — and answers `ready`, `reload` and `refresh` with every record
 in one action. There is no event that writes a RECORD. Claiming a task and changing its state stay with
-the agent (`claim`/`release`/`update` above), which is also the repo's own lesson: loomd refereed a board
+the agent (`claim`/`release`/`update` above), which is also the repo's own lesson: loombot refereed a board
 once, and two writers corrupted one state file in silence.
 
 **The one thing it remembers is WHICH TASK IS SHOWING**, and that is what makes the panel follow the app
@@ -295,7 +295,7 @@ change, and only a code change has any business reloading the page.
 **THE PAGE HAS NO SOCKET, AND BOTH OF THOSE REACH IT AS A RE-READ** (card t20261024-022904-fb60).
 The page asks its own app one question at a time — `POST __event` under its own address — and the answer is
 the frame it draws. So `select` is not a frame the page receives: the tool folds it into STATE
-(`remember` — the same fold a page's own `showing` takes), loomd tells the panel the app said something, the
+(`remember` — the same fold a page's own `showing` takes), loombot tells the panel the app said something, the
 panel posts one message into the frame, and the page reads again — the same `board` frame, now carrying the
 new `showing`. `refresh` is the same shape, and it is why neither of them is a code change. One consequence
 to know rather than discover: an id that is NOT on the board is `select`'s ERROR, said to the agent that
@@ -308,8 +308,8 @@ LATE, reloads, or is swapped back into the panel opens the same task rather than
 is not on the board is not remembered: the id is checked against `board/` when the app is told, from either
 side. `state()` answers the other half of "has anyone been looking" too — `watching` is `true` once a page
 has spoken to the app and `null` before that, and there is no `false` (card t20261024-022904-fb60: a page
-is a request, loomd counts no pages, and the close that used to say the last one left went with the page's
-socket). `live` is the different fact: it is about the socket to loomd, and that stays up while nobody is
+is a request, loombot counts no pages, and the close that used to say the last one left went with the page's
+socket). `live` is the different fact: it is about the socket to loombot, and that stays up while nobody is
 watching.
 
 **A CLICK IN ONE PAGE DOES NOT MOVE ANOTHER PAGE**, and that is a decision rather than an omission (card
@@ -365,11 +365,11 @@ it is independent of the bytes on the wire, and two changes in one commit cannot
 of its current query — never a corpus nobody asked for.
 
 **A LINK IN A RECORD IS TEXT, AND A CLICK THAT NAVIGATES HAS NO WAY BACK.** The board is served into
-loomd's app panel — a sandboxed frame — and a link there is not an ordinary link. Measured in headless
+loombot's app panel — a sandboxed frame — and a link there is not an ordinary link. Measured in headless
 Chrome on 2026-10-09, against a frame with that exact `sandbox` attribute: a RELATIVE href pressed inside
 the frame navigates the FRAME ITSELF, and so does an ABSOLUTE `http(s)` URL (an absolute URL is not the
 safe half of this); `target="_blank"` opens nothing at all, because the sandbox has no `allow-popups`; and
-loomd's tab strip does not reload a frame it already has, so the panel offers no way back. So the page
+loombot's tab strip does not reload a frame it already has, so the panel offers no way back. So the page
 draws every link value as TEXT a reader can copy, and the ONE value it makes clickable is a value that
 names a task on the board: that opens the task's detail in the page, through the same path
 `action: "select"` takes, and touches no location. Nothing on the page follows a URL: the panel's **↗**

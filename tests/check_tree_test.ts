@@ -3,8 +3,8 @@
 //
 // Why they exist (card t20261019-101809-592b, measured 2026-10-19): the gate type-checked ONE entry point
 // (`deno check relay/peer/dev_check.ts`) and `deno test` loads what its 189 test files import, so **54 of
-// the tree's 440 `.ts`/`.tsx` files were reached by NEITHER** — `loomd/main.ts`, the daemon's own binary,
-// among them. Nothing was broken that night (`deno check loomd/main.ts` was green); the hole was that
+// the tree's 440 `.ts`/`.tsx` files were reached by NEITHER** — `loombot/main.ts`, the daemon's own binary,
+// among them. Nothing was broken that night (`deno check loombot/main.ts` was green); the hole was that
 // nothing WOULD have said so, which is the same hole that let `tests/fixtures/relay_worker_fakes.ts` sit
 // there with a `TS2307` on a path in no tree.
 //

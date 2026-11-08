@@ -16,7 +16,7 @@
 //   - drop the open from the press: every page.opens assertion fails — the address must not move without
 //     the row being read.
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { El, panelRowEl, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
+import { El, panelRowEl, runPage, settled, textOf } from "./fixtures/loombot_page.ts";
 
 const row = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -116,9 +116,9 @@ Deno.test("web: a start the machine REFUSES is said in the machine's own words, 
 });
 
 Deno.test("web: an OLDER machine that 404s the route is named as version skew, and a spelled 404 keeps the machine's words", async () => {
-  // TWO 404s, TWO SENTENCES. "not found" is the generic fallthrough a loomd WITHOUT the route answers —
+  // TWO 404s, TWO SENTENCES. "not found" is the generic fallthrough a loombot WITHOUT the route answers —
   // the page at the edge is newer than the daemon on the machine, and the two deploy in separate acts, so
-  // that world is permanent; its sentence actuates: update loomd on the machine. "no such session: <id>"
+  // that world is permanent; its sentence actuates: update loombot on the machine. "no such session: <id>"
   // is the route's own 404, and the machine's words are the whole of it. A page that cannot tell them
   // apart says one wrong thing or the other.
   const { page, pressed } = harness({
@@ -133,12 +133,12 @@ Deno.test("web: an OLDER machine that 404s the route is named as version skew, a
   const skew = page.nodes.composermsg.textContent;
   assertStringIncludes(
     skew,
-    "older loomd",
+    "older loombot",
     "the skew is NAMED, not a bare echo: " + JSON.stringify(skew),
   );
   assertStringIncludes(
     skew,
-    "update loomd on the machine",
+    "update loombot on the machine",
     "and the sentence actuates: the press to make",
   );
   assertEquals(skew.includes("could not start the lexer"), true, "it still names the press");

@@ -89,7 +89,7 @@
       ]
     },
     {
-      "claim": "4. the failure is in words, with loomd's reason",
+      "claim": "4. the failure is in words, with loombot's reason",
       "ok": true,
       "saw": true,
       "want": true

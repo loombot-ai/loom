@@ -2,8 +2,8 @@
 //
 // The harness is loaded once and lives in memory; every repl is a NEW `deno run` of `js_repl.ts`. Spawned
 // from the file on disk, a repl started after a merge ran the MERGED child against the harness that was
-// loaded before it — two versions of one wire in one process, in every workspace a loomd serves. That
-// skew is why a wire change used to wait for a loomd restart (97 commits on a side branch, 2026-09-25).
+// loaded before it — two versions of one wire in one process, in every workspace a loombot serves. That
+// skew is why a wire change used to wait for a loombot restart (97 commits on a side branch, 2026-09-25).
 //
 // So a harness copies the child's LOCAL module graph once, at its start, and spawns every repl from the
 // copy. Remote deps need no copy: they are pinned by the lockfile (copied too) and cached by version in

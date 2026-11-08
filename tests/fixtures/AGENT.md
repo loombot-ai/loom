@@ -7,7 +7,7 @@ as_of: 2026-10-19
 # `tests/fixtures/` — the harness the suite spawns
 
 35 files: 32 `.ts` modules, one data fixture (`notices-stale-20260926.jsonl`, read by
-`tests/loomd_notices_test.ts`), one `.js` stub and this file (counted 2026-11-08). `tests/AGENT.md`
+`tests/loombot_notices_test.ts`), one `.js` stub and this file (counted 2026-11-08). `tests/AGENT.md`
 carries the map line for this directory; THIS file is the part the map cannot say — who actually uses each
 file, and which traps have already cost a night.
 
@@ -66,13 +66,13 @@ moved to; the check is `deno check <the file itself>`.
   named for `Deno.pid` AND the resource, with a heartbeat and `STALE_MS` 60s (`env_window.ts:36`).
   `fake_rejecting_providers.ts:348` calls `takeEnvWindow("aws", "withFakeAws")` inside its own promise
   chain. Do not write your own in a fixture's module scope: that is the bug, not the cure.
-- **A fake that DISCARDS a field a real object has fails inside the page.** `loomd_page.ts:652-661`
+- **A fake that DISCARDS a field a real object has fails inside the page.** `loombot_page.ts:652-661`
   (`FakeWS.url`) exists because `client/conversation.js` reads `new URL(ws.url).pathname`; the failure it
   caused named a socket's URL in a test about deleted sessions.
 - **The fake DOM dispatches NOTHING when a document is written.** `document.open()`/`write()`/`close()`
   resets the scroll position and a browser reports that as a scroll event — the fake DOM does not, so the
   rig fires it by hand (`second.body.scrollHeight = …; second.scrollY(0); second.win("scroll")`). There are
-  TWO fake DOMs: `loomd_page.ts` and the inline one in `tests/web_app_test.ts` / `tests/loomd_panel_test.ts`.
+  TWO fake DOMs: `loombot_page.ts` and the inline one in `tests/web_app_test.ts` / `tests/loombot_panel_test.ts`.
 - **A teardown must wait for the CHILD, not its wrapper.** `tui_pty.ts` allocates the pty with macOS
   `script -q …`, so the process the test holds is `script` while the child is loom: `close()` returned in
   1-2 ms with the child still running, and the caller's next statement — `Deno.remove(dir, {recursive:true})`
@@ -109,7 +109,7 @@ importers. Ask which copy has a CALLER before touching either, and never write i
   **`deno test -A tests/env_isolation_test.ts`** after touching anything that writes `Deno.env` (it spawns
   the `aws_window_probe` pair).
 - **If the fixture drives the SERVED page** (that is, you changed something under `client/`):
-  `deno task pages:build` and commit `loomd/page_assets.json` — `tests/loomd_page_assets_test.ts` rebuilds
+  `deno task pages:build` and commit `loombot/page_assets.json` — `tests/loombot_page_assets_test.ts` rebuilds
   and compares it byte for byte.
 - `deno fmt --check tests/fixtures && deno lint tests/fixtures`.
 
@@ -125,9 +125,9 @@ Each was checked against the tree, not against another entry.
   (still asserted literally by `tests/mcp_test.ts:150`), code-point vs code-unit escaping, and Deno's
   ~200 ms slower child startup moving a delta assertion. LEFT, as a technique.
 - **`rewrite-scroll-event-vs-atbottom` — REFUTED in address, one line salvaged.** Its addresses are all
-  gone: `loomd/web_panel_js.ts` (DELETED; the guard lives in `client/panel.js:3486-3494`),
+  gone: `loombot/web_panel_js.ts` (DELETED; the guard lives in `client/panel.js:3486-3494`),
   `relay/peer/main.ts` (DELETED 2026-10-19, which takes the whole `document.open()`-rewrite half with it),
-  `tests/loomd_disk_history_and_push_test.ts` (does not exist), and commit `0a03903` (not an object in this
+  `tests/loombot_disk_history_and_push_test.ts` (does not exist), and commit `0a03903` (not an object in this
   repo — the branch was never pushed). The surviving line is in the traps above.
 - **`a-file-nothing-imports-passes-every-gate` and `relay-worker-decisions` LEFT THIS AREA TONIGHT, and that
   is the count.** Both had `tests/fixtures/relay_worker_fakes.ts` as their FIRST path token; `9a46327`
@@ -143,7 +143,7 @@ Each was checked against the tree, not against another entry.
 - **`deno-parallel-test-isolates` — MOVED, with its address corrected**: the lock it describes as living in
   `fake_rejecting_providers.ts` (`takeWindow`/`release`) is now `env_window.ts`'s `takeEnvWindow`, which that
   file's own header says was extracted "so there is ONE implementation".
-- **`loom-page-tests` — MOVED for its fixture half** (`loomd_page.ts`'s `runPage` and `FakeWS.url`). The
+- **`loom-page-tests` — MOVED for its fixture half** (`loombot_page.ts`'s `runPage` and `FakeWS.url`). The
   three bundles it tabulates are `tests/page_script.ts`'s subject and are already in `tests/AGENT.md`.
 
 ## If you edit THIS file, or any other front matter in the tree

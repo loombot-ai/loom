@@ -413,20 +413,20 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   container cannot deny subprocesses to the agent's repl while still letting loom spawn its own
   (every repl is one), so shell denial is loom's to do and network denial is not. Every repl now gets
   an unrestricted `--allow-net`.
-- **A generated UI is an MCP SERVER that REGISTERS itself, and loomd REFEREES NOTHING.** An agent builds an
+- **A generated UI is an MCP SERVER that REGISTERS itself, and loombot REFEREES NOTHING.** An agent builds an
   app by writing `index.html`, `app.js` and `rules.ts` wherever it likes and starting the channel server
   over them (`startWorker.mcp`, `loom/library/building-a-loom-app/app_mcp.ts --dir <those files>`); the
-  server hands loomd the bytes over the bridge credential it already has and is told back the page URL, the
-  PLAYER socket and the credential that socket wants. loomd serves the page at `/a/<id>/app/<name>` —
+  server hands loombot the bytes over the bridge credential it already has and is told back the page URL, the
+  PLAYER socket and the credential that socket wants. loombot serves the page at `/a/<id>/app/<name>` —
   `<name>@<agent>` for a sub-agent's — and the app's own server holds the one socket there,
   `/a/<id>/app/<name>/ws?player=…`. A PAGE has no socket: its data is one `POST …/__event`, answered by the
-  frame it draws. The app exists exactly as long as that server does: `stopWorker` and the tab goes. **loomd SCANNED `<workspace>/.loom/apps/<name>/` for apps
+  frame it draws. The app exists exactly as long as that server does: `stopWorker` and the tab goes. **loombot SCANNED `<workspace>/.loom/apps/<name>/` for apps
   until 2026-09-24 and that path is deleted** (Xiaohu: "delete the scan"; `tracking:apps-register-themselves`
   in `loom-hq/docs/tracking/features/merged/`): a directory has no process behind it, so it rendered a live-looking
   page that answered nothing, and two answers to "what apps exist" is one too many. The directory is still a
-  perfectly good place to KEEP an app's source — the MCP reads it at startup — it is just not how loomd
+  perfectly good place to KEEP an app's source — the MCP reads it at startup — it is just not how loombot
   learns of one. There is still no `{type:"ui"}` message and no UI protocol to learn: the assets travel in
-  the registration an MCP server makes anyway. What loomd does with a frame is ANSWER or RE-READ — a page's
+  the registration an MCP server makes anyway. What loombot does with a frame is ANSWER or RE-READ — a page's
   `POST __event` becomes `{event, data, reply}` on the app's player socket, the app's frame carrying that
   `reply` is that page's answer, and a frame carrying none is a push, which every open page is told about as
   one "this app changed" so it reads again. It reads `reply`, `parts` and `rev` and nothing else — `event`
@@ -435,13 +435,13 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   (`loom/library/building-a-loom-app/`): what is mechanical is answered there in about a millisecond and no
   model is woken, and what is judgement becomes one notification. That is what keeps an illegal move
   instant without putting rules in model-authored `app.js`.
-- **loomd refereed tic-tac-toe until 2026-09-22, and the deletion is the lesson.** `loomd/game.ts` applied
+- **loombot refereed tic-tac-toe until 2026-09-22, and the deletion is the lesson.** `loombot/game.ts` applied
   `move` frames, wrote `<app>/state.json` and broadcast the new board, so one app's rules sat in the daemon:
   `move` was a reserved event name for every other app, the board's filename was reserved too (two writers,
   silent corruption), and the rules could not be read, tested or changed by the agent that owned the app.
   The board is now a second library example — `loom/library/building-a-loom-app/example-ttt/`, with its own
   test in `tests/app_ttt_test.ts` — and `size`/`win` are two numbers in its state rather than a `game.json`
-  loomd validated: 3/3 is tic-tac-toe, 15/5 is gomoku, and no other code differs. What loomd keeps is what
+  loombot validated: 3/3 is tic-tac-toe, 15/5 is gomoku, and no other code differs. What loombot keeps is what
   is generic: the bytes it was handed, the tab strip, the player credential it mints per registration, and
   the relay.
 

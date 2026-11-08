@@ -1,8 +1,8 @@
 /**
  * `channel.ts`: THE APP CHANNEL, written once.
  *
- * An app's channel is everything that happens between a loom app's MCP server and loomd — and it is the
- * same in every app, because loomd is the same. It was implemented TWICE (`app_mcp.ts`, the rules engine;
+ * An app's channel is everything that happens between a loom app's MCP server and loombot — and it is the
+ * same in every app, because loombot is the same. It was implemented TWICE (`app_mcp.ts`, the rules engine;
  * `viewer_mcp.ts`, the file viewer) and the cost was paid per PROTOCOL CHANGE rather than per app: the
  * reconnect-on-clean-close fix, the `say why the socket closed` plumbing and the announcement when the
  * last browser left each had to be made in two files in one evening (`tracking:one-channel-two-apps`,
@@ -11,7 +11,7 @@
  *
  * ## What is IN, and it is exactly what both copies duplicated
  *
- *     registration with loomd         `POST /app/register` — what it wants, and what re-registering means
+ *     registration with loombot         `POST /app/register` — what it wants, and what re-registering means
  *     the one socket, and `?player`   the credential registration handed back; a wrong one is a plain 401
  *     the page's credential           GONE WITH THE PAGE'S SOCKET (card t20261024-022904-fb60): a page is
  *                                     one `POST __event` on its session cookie. THE PAGE CONTRACT below.
@@ -19,8 +19,8 @@
  *     whether anyone is LOOKING       a page's request says yes, and NOTHING ever says no — `watching()`,
  *                                     which `live()` cannot answer and `state()` reports as null first
 
- *     the retry / backoff ladder      three dials — they ride out a socket that died under a loomd that
- *                                     is STILL THERE — then the app CLOSES WITH LOOMD: one log line,
+ *     the retry / backoff ladder      three dials — they ride out a socket that died under a loombot that
+ *                                     is STILL THERE — then the app CLOSES WITH LOOMBOT: one log line,
  *                                     one `app/closed`, exit(0). Xiaohu's ruling (card
  *                                     t20261027-030142-88f8) reverses f6b7's re-registration ladder:
  *                                     a restart takes the registration and the tab with it, so a
@@ -46,7 +46,7 @@
  * redials, and THAT IS ALL THAT HAPPENS THERE. The caller used to be CALLED at that moment — the parameter
  * named `notifyWhenIdle` — and the call is deleted (2026-10-20) with the refusal it existed to back up; a
  * page's state gates nothing, see `building-a-loom-app/SKILL.md`, the page contract, rule 6. The asset
- * manifest is the caller's too — walking a directory is `app_mcp`'s layout convention, not loomd's.
+ * manifest is the caller's too — walking a directory is `app_mcp`'s layout convention, not loombot's.
  *
  * ## THE PAGE CONTRACT — how an app's page talks to this channel, which is NOT over this socket
  *
@@ -55,7 +55,7 @@
  * page draws, and `loom/app-changed` as the page's cue to read again. A page has NO SOCKET, so the two rules
  * that used to be written in every `app.js` — derive the socket from protocol+host, present the injected
  * page token as `?cred=` — are DELETED rather than documented: there is no socket to derive and no token
- * spliced into the bytes. `loomd/routes.ts` `appPageSnippet` still injects ONE line, for the two jobs a page
+ * spliced into the bytes. `loombot/routes.ts` `appPageSnippet` still injects ONE line, for the two jobs a page
  * cannot do for itself (the panel dismiss, and `loom/app-changed` as a document event).
  *
  * What is left of the old page half, and is now the only thing an app must get right about it:
@@ -66,14 +66,14 @@
  *     when a publisher serves them from somewhere else.
  *   * THE CREDENTIAL IS THE SESSION COOKIE, and a page does nothing to present it. That is the one place
  *     this differs from publishing's original worry: a page served from another origin is served by
- *     something that must admit it, and loomd never sees that request at all.
+ *     something that must admit it, and loombot never sees that request at all.
  *   * THERE IS NO REDIAL, because there is no connection to drop: a re-read is one request, its failure is
  *     the page's `dead` state, and the next click or the next `loom/app-changed` is the retry. The ladder
  *     this module runs for the PLAYER socket (`MAX_RETRIES`) is the channel's own business and no page
  *     implements any part of it.
  *
- * A page also must not reach into `parent` or loomd's document: that compiles while the frame is
- * same-origin and stops compiling the day it is not. The one thing that needs the parent — shutting loomd's
+ * A page also must not reach into `parent` or loombot's document: that compiles while the frame is
+ * same-origin and stops compiling the day it is not. The one thing that needs the parent — shutting loombot's
  * app menu when the person clicks inside the page — is done by the injected line, which posts
 
  * Everything here is closures over one channel's state, so a caller may destructure
@@ -173,7 +173,7 @@ export function bridgeFromEnv(): Bridge {
  * THE APP IS OVER, and `by` says who ended it. ONE method and ONE shape for every app, so an agent reads
  * the same sentence whichever app it started (`tracking:closing-an-app`):
  *
- *     by: "channel"   loomd went away and the retries ran out. The process is still running, holding
+ *     by: "channel"   loombot went away and the retries ran out. The process is still running, holding
  *                     nothing, so the agent is told unconditionally — not opt-in, because it is the end.
  *     by: "user"      a PERSON pressed the app's own close control (`close()` below). Sent BEFORE the exit.
  *     by: "agent"     the agent asked the app to end itself (an `app_mcp` rule answering its action).
@@ -212,13 +212,13 @@ interface CloseOptions {
   flush?: () => Promise<unknown>;
 }
 
-/** Options on one registration: what loomd is told beyond the app's name and its bytes. */
+/** Options on one registration: what loombot is told beyond the app's name and its bytes. */
 export interface RegisterOptions {
   /**
    * PUT THIS IN FRONT OF THE HUMAN NOW — and FALSE by default, which is the half that matters.
    *
-   * loomd counts reveals per app and a page acts on the count MOVING (`loomd/registered.ts`,
-   * `loomd/web.ts` `drawTabs`, `loom/worker/types.ts` `AppRegistration.reveal`), so this is the one bit
+   * loombot counts reveals per app and a page acts on the count MOVING (`loombot/registered.ts`,
+   * `loombot/web.ts` `drawTabs`, `loom/worker/types.ts` `AppRegistration.reveal`), so this is the one bit
    * that distinguishes an agent pushing new bytes from a PERSON having asked to see something. An app that
    * re-registers on every move must not open the panel; an app answering "show me this file" must.
    * The channel carries the flag and has no opinion about when it is true — that is the caller's.
@@ -233,7 +233,7 @@ export interface RegisterOptions {
    * THE TAB LABEL — display only; the app NAME stays the id and the URL. STICKY: a title given here is
    * sent on every later registration too, until another replaces it (`""` goes back to the name), so an
    * app that re-registers on every move does not lose it. Renaming an app is THIS, never a new name: the
-   * same bytes under a new title keep loomd's version, so an open panel is relabelled and not reloaded.
+   * same bytes under a new title keep loombot's version, so an open panel is relabelled and not reloaded.
    */
   title?: string;
   /**
@@ -242,12 +242,12 @@ export interface RegisterOptions {
    * of the process. **IT IS NOT A CLOSE POLICY** (card t20261027-025619-fb7e): until 2026-10-27 an app
    * registering `durable: true` answered a page's Close with `detached` and stayed registered — the f6b7
    * premise that a durable app outlives its pages. Xiaohu reversed that premise on 2026-10-27 (apps die
-   * with loomd, and the agent starts what it needs next), so a page's Close ends the app under both
+   * with loombot, and the agent starts what it needs next), so a page's Close ends the app under both
    * kinds, through the caller's own close decision (`app_mcp.ts` `closeApp`, the viewer's `close`
    * event). The flag stays because it is still a true fact about the app, and `state().durable` is
    * where an agent reads it.
    *
-   * CARRIED BY THE CHANNEL, NOT SENT TO LOOMD: nothing there behaves differently. The tab leaves the
+   * CARRIED BY THE CHANNEL, NOT SENT TO LOOMBOT: nothing there behaves differently. The tab leaves the
    * strip only when the app unregisters or its server dies (ruling 2), and that is true either way.
    *
    * STICKY, like the title: once true, a later registration cannot unset it.
@@ -255,10 +255,10 @@ export interface RegisterOptions {
   durable?: boolean;
 }
 
-/** What loomd handed back, and what a caller could not have worked out for itself. */
+/** What loombot handed back, and what a caller could not have worked out for itself. */
 export interface Registration {
   id: string;
-  /** The tab label loomd stored (trimmed), when there is one. */
+  /** The tab label loombot stored (trimmed), when there is one. */
   title?: string;
   version: number;
   /** The page URL, so a human can open it without asking anybody. */
@@ -268,8 +268,8 @@ export interface Registration {
 }
 
 /**
- * The default wording of an `app/closed`. For `channel`: loomd is gone, the app closed with it, and the
- * verb is starting it again once loomd is back. For `user`/`agent`: who closed it and why, and that there
+ * The default wording of an `app/closed`. For `channel`: loombot is gone, the app closed with it, and the
+ * verb is starting it again once loombot is back. For `user`/`agent`: who closed it and why, and that there
  * is nothing left to stop — the tab is gone and the server exits right after this line; starting it again
  * is the only verb.
  */
@@ -280,24 +280,24 @@ export function closedText(f: ClosedFacts): string {
       "): its tab is gone and its server exits now, so there is nothing to stop. Start it " +
       "again if it is wanted.";
   }
-  return 'app "' + f.app + '": loomd is gone and this app closes with it (' + f.reason +
-    "). Starting it again once loomd is back is the verb — startWorker.mcp with the same command.";
+  return 'app "' + f.app + '": loombot is gone and this app closes with it (' + f.reason +
+    "). Starting it again once loombot is back is the verb — startWorker.mcp with the same command.";
 }
 
 /**
- * THREE, not for ever: a process dialling a loomd that is not answering is precisely the thing that outlives
- * interest in the app. When they run out, the app CLOSES WITH LOOMD (`bridgeGone` below) — Xiaohu's
- * ruling, 2026-10-27 (card t20261027-030142-88f8): a loomd restart takes the MCP and the app with it, so
+ * THREE, not for ever: a process dialling a loombot that is not answering is precisely the thing that outlives
+ * interest in the app. When they run out, the app CLOSES WITH LOOMBOT (`bridgeGone` below) — Xiaohu's
+ * ruling, 2026-10-27 (card t20261027-030142-88f8): a loombot restart takes the MCP and the app with it, so
  * nothing survives one by re-registering any more.
  *
  * **WHAT THREE DIALS CAN AND CANNOT DO, because "should they be longer?" is the obvious next question
- * (2026-10-10).** They ride out a socket that died under a loomd that is STILL THERE — an abnormal drop of
- * a connection whose registration is alive. They cannot, by themselves, bring an app back from a loomd
+ * (2026-10-10).** They ride out a socket that died under a loombot that is STILL THERE — an abnormal drop of
+ * a connection whose registration is alive. They cannot, by themselves, bring an app back from a loombot
  * that was REPLACED — and nothing else here tries either: this socket redials with the credential
  * `/app/register` handed back, and a registration lives in that process's memory and nowhere else
- * (`loomd/registered.ts`: the player credential and the page token "die with the registration"). The
+ * (`loombot/registered.ts`: the player credential and the page token "die with the registration"). The
  * re-registration ladder that used to follow (f6b7, card t20261025-061114-f6b7) is DELETED: it re-mounted
- * an app on a loomd that had forgotten it, on a strip the restart had already emptied. An unbounded dial
+ * an app on a loombot that had forgotten it, on a strip the restart had already emptied. An unbounded dial
  * ladder would buy nothing instead: it would keep a process alive for a conversation nobody is having,
  * which is the thing this comment has always been about.
  */
@@ -310,18 +310,18 @@ export const HANDSHAKE_MS = 5_000;
 /**
  * **HOW LONG AN ENDING WAITS FOR ITS UNREGISTER POST** (card t20261026-194612-b639).
  *
- * The order of a stop is the whole of this constant: the POST has to LAND before `Deno.exit`, or loomd
- * keeps a registration whose server is gone and the app's name is held by a corpse until loomd restarts.
+ * The order of a stop is the whole of this constant: the POST has to LAND before `Deno.exit`, or loombot
+ * keeps a registration whose server is gone and the app's name is held by a corpse until loombot restarts.
  * It used to be fire-and-forget — `close()` posted and nobody waited, and the SIGTERM path did not post at
  * all — which is exactly what was captured on 2026-10-26 at 19:39: the viewer's own log said "shutting
  * down", the registry kept the app, and every re-registration after it was refused.
  *
  * Two seconds bounds a race with a teardown that must not hang: loopback answers in single-digit
  * milliseconds, and it is under the SDK's own 2s first rung between ending stdin and SIGTERM, so this
- * wait is normally invisible and a broken loomd costs a stop two seconds rather than the app's name.
+ * wait is normally invisible and a broken loombot costs a stop two seconds rather than the app's name.
  */
 export const UNREGISTER_GIVE_UP_MS = 2_000;
-/** 250ms, 500ms, 1s: long enough for a loomd that is restarting, short enough that nobody waits. */
+/** 250ms, 500ms, 1s: long enough for a loombot that is restarting, short enough that nobody waits. */
 export function backoffMs(attempt: number): number {
   return 250 * Math.pow(2, attempt);
 }
@@ -336,7 +336,7 @@ export interface ChannelInit {
   /**
    * The app's browser assets, READ AGAIN on every registration — boot, and every re-publish. A function
    * rather than a value because that is what re-registering MEANS: the caller decides what the bytes are
-   * (a directory walk, a rendered view held in memory) and loomd swaps them atomically.
+   * (a directory walk, a rendered view held in memory) and loombot swaps them atomically.
    */
   files: () => Manifest | Promise<Manifest>;
   /** One frame from a browser, raw. What it means is the caller's whole business. */
@@ -360,7 +360,7 @@ export interface ChannelInit {
   maxRetries?: number;
   handshakeMs?: number;
   /**
-   * How the channel ends the process — `close()`, and the exit a loomd that stays gone ends with
+   * How the channel ends the process — `close()`, and the exit a loombot that stays gone ends with
    * (`bridgeGone`). Defaults to `Deno.exit`; a test passes a recorder.
    */
   exit?: (code: number) => void;
@@ -373,28 +373,28 @@ export interface ChannelInit {
 export interface Channel {
   readonly app: string;
   /**
-   * HAND THE APP TO loomd and take back the page URL, the socket and the credential.
+   * HAND THE APP TO loombot and take back the page URL, the socket and the credential.
    *
    * Called at boot, and AGAIN for every re-publish: a running app replaces its own bytes without the
-   * channel going anywhere (loomd swaps the assets atomically, bumps the version and tells every open
+   * channel going anywhere (loombot swaps the assets atomically, bumps the version and tells every open
    * page). A re-registration mints a fresh player credential, which the next `connect()` uses — so the old
    * one is revoked by this call and by nothing else.
    *
-   * THROWS if loomd refuses (the size cap, a name it will not serve, no index.html). Nothing changed when
-   * it does: loomd validates the whole manifest before it swaps anything.
+   * THROWS if loombot refuses (the size cap, a name it will not serve, no index.html). Nothing changed when
+   * it does: loombot validates the whole manifest before it swaps anything.
    */
   register(opts?: RegisterOptions): Promise<Registration>;
   /** Open the player socket, and keep it open for the life of the process. Safe to call twice. */
   connect(): void;
-  /** Is there a socket to loomd right now? What every `live` field an agent reads comes from. */
+  /** Is there a socket to loombot right now? What every `live` field an agent reads comes from. */
   live(): boolean;
   /**
    * HAS A BROWSER EVER SPOKEN TO THIS APP? `undefined` until one has, then TRUE — and FALSE is not one of
-   * the answers (card t20261024-022904-fb60). A page is a request, loomd keeps no count of them, and the
+   * the answers (card t20261024-022904-fb60). A page is a request, loombot keeps no count of them, and the
    * clean close that used to say "the last one left" went with the page's own socket; the type says
    * `true | undefined` so an assignment that says otherwise cannot compile.
    *
-   * `live()` cannot answer this one, and the two facts are different: the socket to loomd stays up (and
+   * `live()` cannot answer this one, and the two facts are different: the socket to loombot stays up (and
    * redials within milliseconds) while nobody at all is on the page. A page's FIRST REQUEST is the only
    * signal there is, and it is positive only — so read TRUE as "somebody has been here", never as
    * "somebody is reading this now".
@@ -410,7 +410,7 @@ export interface Channel {
    *
    * WHAT A PAGE GETS FROM IT IS NOT THE FRAME. A frame written while a page's request is being answered is
    * that page's ANSWER; a frame nothing is waiting for — a rule's `actions`, the agent's `send` — is a
-   * PUSH, and loomd turns it into "this app changed", which makes every open page read again. So an action
+   * PUSH, and loombot turns it into "this app changed", which makes every open page read again. So an action
    * name reaches a page only in an answer it asked for, and a page that never asked never sees one.
    */
   toBrowsers(action: string, data?: Rec): boolean;
@@ -454,8 +454,8 @@ export interface Channel {
    *
    * **AND IT UNREGISTERS** (card t20261026-194612-b639), bounded by `UNREGISTER_GIVE_UP_MS`, as the last
    * thing it does. That is the fix for the ghost registration: `app_mcp`'s SIGTERM path and its
-   * stdin-closed path both end HERE and nowhere else, and they used to exit without telling loomd while
-   * `close` — the one caller a human asks for — did the telling. The registration is loomd's memory of the
+   * stdin-closed path both end HERE and nowhere else, and they used to exit without telling loombot while
+   * `close` — the one caller a human asks for — did the telling. The registration is loombot's memory of the
    * app, and the process that would have corrected it is the one going away.
    */
   unmount(why: string): Promise<void>;
@@ -477,7 +477,7 @@ export interface Channel {
    * passes rather than in the one caller a human pressed — see that doc.)
    *
    * A failed unregister is logged and the exit goes ahead: the process ending takes the app with it anyway,
-   * and a close button that leaves the process running because loomd hiccuped is worse. Idempotent: a
+   * and a close button that leaves the process running because loombot hiccuped is worse. Idempotent: a
    * second call returns the first's promise.
    */
   close(reason: string, opts?: CloseOptions): Promise<void>;
@@ -555,7 +555,7 @@ export function channel(init: ChannelInit): Channel {
    * EVERY FRAME THIS APP SENDS TO A PAGE. `false` means there is no page to send it to.
    *
    * **AND WHILE A REQUEST IS BEING ANSWERED, THE ANSWER CARRIES ITS ID BACK.** An app is fetch-first: a page
-   * POSTs an event to loomd (`/a/<id>/app/<name>/__event`) and loomd asks this server over the player
+   * POSTs an event to loombot (`/a/<id>/app/<name>/__event`) and loombot asks this server over the player
    * socket, so the only thing that can carry the answer is the frame this function writes. `replying` is
    * that id, set around ONE frame's handling and cleared after it - so `reply` appears on exactly the frames
    * produced while answering, and a push (`tools.<app>.send(...)`, a rule asking the agent) carries none and
@@ -563,7 +563,7 @@ export function channel(init: ChannelInit): Channel {
    *
    * IT IS SET HERE AND NOT IN AN APP'S `rules.ts`, on purpose: a rule answers with `actions` and with
    * `toBrowsers` calls, and asking every app to thread an id it never sees would be a protocol in every app
-   * at once. loomd asks one app at a time (`app_channel.ts` `appCall`), which is what makes one context
+   * at once. loombot asks one app at a time (`app_channel.ts` `appCall`), which is what makes one context
    * enough.
    */
   function toBrowsers(action: string, data: Rec = {}): boolean {
@@ -655,7 +655,7 @@ export function channel(init: ChannelInit): Channel {
   let answeredThisFrame = false;
 
   /**
-   * ONE FRAME IN, ANSWERED UNDER ITS OWN ID. `reply` is loomd's correlation for a fetch that is waiting:
+   * ONE FRAME IN, ANSWERED UNDER ITS OWN ID. `reply` is loombot's correlation for a fetch that is waiting:
    * parsed here, in scope for the whole of the handler, and never passed on - an app's `event()` sees the
    * same `{event, data}` it always did.
    */
@@ -674,7 +674,7 @@ export function channel(init: ChannelInit): Channel {
       // **EVERY REQUEST IS ANSWERED, EVEN WHEN THE APP HAS NOTHING TO SAY.** A rule that returns only
       // `{state}` — `showing` on the task board is exactly that — produces no frame at all, and before
       // fetch-first that cost nothing: nobody was waiting. A request IS waiting now, so silence would hold
-      // it until loomd gave up (`app_channel.ts` `APP_CALL_MS`) and then tell the page the app had failed,
+      // it until loombot gave up (`app_channel.ts` `APP_CALL_MS`) and then tell the page the app had failed,
       // for an event the app had taken perfectly. `ack` says "taken, and nothing to add", and a page draws
       // nothing for it.
       if (asked !== null && !answeredThisFrame && ws && ws.readyState === WebSocket.OPEN) {
@@ -743,7 +743,7 @@ export function channel(init: ChannelInit): Channel {
   /**
    * Open the player socket.
    *
-   * The credential is whatever REGISTRATION handed back: minted by loomd per registration, held in memory
+   * The credential is whatever REGISTRATION handed back: minted by loombot per registration, held in memory
    * and written nowhere. The way to revoke it is to stop the server, which takes the app with it.
    */
   function connect(attempt = 0): void {
@@ -794,16 +794,16 @@ export function channel(init: ChannelInit): Channel {
         // it: four stop-and-restart cycles in twenty minutes, one per tab that was closed. An idle socket
         // costs nothing; a dead app that looks alive costs the user everything.
         //
-        // WHAT A CLEAN 1000 USED TO MEAN, and no longer does (card t20261024-022904-fb60): it was loomd
-        // saying THE LAST BROWSER LEFT. A page held a socket then, so loomd saw the last one close and
-        // closed the player with it (`loomd/serve.ts`: "no viewers left"); a page is a request now and
-        // loomd keeps no count of them, so it closes no app socket and nothing sends this code. The redial
+        // WHAT A CLEAN 1000 USED TO MEAN, and no longer does (card t20261024-022904-fb60): it was loombot
+        // saying THE LAST BROWSER LEFT. A page held a socket then, so loombot saw the last one close and
+        // closed the player with it (`loombot/serve.ts`: "no viewers left"); a page is a request now and
+        // loombot keeps no count of them, so it closes no app socket and nothing sends this code. The redial
         // stays because it is still right for a close nothing here asked for — and `watching` is left
         // alone, because a close is no evidence about who is on the page.
         //
-        // THE LADDER STAYS, for the case it was written for: an ABNORMAL close is loomd going away or
+        // THE LADDER STAYS, for the case it was written for: an ABNORMAL close is loombot going away or
         // restarting, where the route may not be there yet. When the ladder runs out the app closes with
-        // loomd (`bridgeGone`) — it does not outlive the restart (Xiaohu's ruling, 2026-10-27).
+        // loombot (`bridgeGone`) — it does not outlive the restart (Xiaohu's ruling, 2026-10-27).
         if (ev.code === 1000) {
           // NOTHING IS ASKED OF THE CALLER HERE, and nothing is told to one. This line read
           // `announceIdle = wantsIdle()` (the value decided whether `notifications/app/idle` was pushed
@@ -831,12 +831,12 @@ export function channel(init: ChannelInit): Channel {
     });
   }
 
-  /** A few retries, then END THE PROCESS: a loomd that will not take the socket back is gone. */
+  /** A few retries, then END THE PROCESS: a loombot that will not take the socket back is gone. */
   function retry(attempt: number, why: string): void {
     if (stopping) return;
     if (attempt >= maxRetries) {
       // THE LADDER RAN OUT, and a dial that cannot open on a channel whose credential was valid at
-      // registration is the signature of a loomd that is gone — replaced under this process, or down.
+      // registration is the signature of a loombot that is gone — replaced under this process, or down.
       // Xiaohu's ruling (card t20261027-030142-88f8) is that the app closes with it rather than trying
       // to come back: the registration it would need died with the restart, and an app that
       // re-registered anyway would be a page on a strip nobody can see.
@@ -849,16 +849,16 @@ export function channel(init: ChannelInit): Channel {
   }
 
   /**
-   * THE END OF THE LADDER, AND OF THE PROCESS: loomd is gone, and this app closes with it. Xiaohu's
+   * THE END OF THE LADDER, AND OF THE PROCESS: loombot is gone, and this app closes with it. Xiaohu's
    * ruling (card t20261027-030142-88f8) reverses f6b7's re-registration ladder, which tried to bring an
-   * app back from a loomd that was replaced and could not win: a registration lives in loomd's memory
-   * and nowhere else (`loomd/registered.ts`), so a restart takes the registration and the tab with it,
-   * and a process that outlived one was re-mounting a page on a strip nobody can see — 'loomd restarts
+   * app back from a loombot that was replaced and could not win: a registration lives in loombot's memory
+   * and nowhere else (`loombot/registered.ts`), so a restart takes the registration and the tab with it,
+   * and a process that outlived one was re-mounting a page on a strip nobody can see — 'loombot restarts
    * and the MCP is gone with it, the app disappears'.
    *
    * **NOT AN INTENTIONAL UNMOUNT.** `stopping` is the app's own ending — the agent's stop (stdin
    * closed), a rule's close, a test's `unmount` — and `retry` never reaches here once it is set; that
-   * path keeps its farewell, its unregister and its exit. This is the OTHER ending: loomd went away
+   * path keeps its farewell, its unregister and its exit. This is the OTHER ending: loombot went away
    * under a live app, and nothing round-tripped.
    *
    * THE ORDER, the same discipline `close()` runs on: the reason is LOGGED and the agent is NOTIFIED
@@ -867,7 +867,7 @@ export function channel(init: ChannelInit): Channel {
    */
   async function bridgeGone(why: string): Promise<void> {
     if (stopping) return;
-    log("loomd is gone; this app closes with it (" + why + ")");
+    log("loombot is gone; this app closes with it (" + why + ")");
     const facts: ClosedFacts = { app, by: "channel", browsers: 0, reason: why };
     notify(NOTIFY_CLOSED, { ...facts, text: closedWords(facts) });
     await tail();
@@ -896,7 +896,7 @@ export function channel(init: ChannelInit): Channel {
         //
         // What every OTHER ending leaves is a request that FAILS: `startWorker`/`stopWorker`, a crash and
         // a session ending all unregister the app, so the next `POST __event` is answered `404 no such
-        // app` (`loomd/routes.ts`) and a page must draw `over` for it. Retrying that 404 is a page arguing
+        // app` (`loombot/routes.ts`) and a page must draw `over` for it. Retrying that 404 is a page arguing
         // with a fact, which is why the 503 — nobody answered at all — is the only retryable one.
         toBrowsers("player_left", { app, reason: why });
         const gone = new Promise<void>((resolve) => {
@@ -912,7 +912,7 @@ export function channel(init: ChannelInit): Channel {
         await gone;
       }
       // **THE REGISTRY IS TOLD, AND THE POST IS AWAITED** (card t20261026-194612-b639). A stop that only
-      // told the PAGE leaves loomd holding the registration, because the process is about to end and
+      // told the PAGE leaves loombot holding the registration, because the process is about to end and
       // nothing else will ever say this app is gone: the harness may not have a record of it (it arrived
       // from a server somebody started), and a name held by a corpse is an app that can never be started
       // again under it. Bounded by `UNREGISTER_GIVE_UP_MS`, and the LAST thing this function does, so no
@@ -925,11 +925,11 @@ export function channel(init: ChannelInit): Channel {
   }
 
   /**
-   * ONE POST, ONCE PER LIFE: tell loomd this app is gone, bounded, and never throw.
+   * ONE POST, ONCE PER LIFE: tell loombot this app is gone, bounded, and never throw.
    *
    * Why once: a SIGTERM during a stop arrives while `unmount` is still running (`app_mcp` swallows it —
    * `quiesce` answers false for a teardown already under way), and a second POST would be a second
-   * deletion for a name a new server may by then be serving. `unregister` in `loomd/registered.ts`
+   * deletion for a name a new server may by then be serving. `unregister` in `loombot/registered.ts`
    * refuses to drop a registration that is not this server's, and this is the other half of that: one
    * server says it once.
    */
@@ -949,8 +949,8 @@ export function channel(init: ChannelInit): Channel {
         else log("unregistered app=" + app);
       } catch (e) {
         // A FAILED UNREGISTER IS LOGGED AND THE EXIT GOES AHEAD: the process ending takes the app with it,
-        // and loomd reaps what is left within `APP_REAP_MS` of this socket closing. A stop that refused to
-        // end because loomd hiccuped would be worse.
+        // and loombot reaps what is left within `APP_REAP_MS` of this socket closing. A stop that refused to
+        // end because loombot hiccuped would be worse.
         log("unregister failed:", e instanceof Error ? e.message : String(e));
       }
     })();

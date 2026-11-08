@@ -154,7 +154,7 @@ Deno.test("client: no close the protocol can send stops this page for good - exc
   // THE LIST IS `relay/protocol.ts` `CLOSE_CODES`, READ RATHER THAN WRITTEN HERE, and that is the whole point: a
   // close added there is a close this test reads, and one deleted there cannot be quietly kept alive by a stale
   // copy in a test. `SESSION_ENDED` - {1008, "the device ended this session"} - was the entry whose sentence was
-  // TERMINAL, and it had one producer: a `drop` frame from the machine, sent when loomd's own session map was
+  // TERMINAL, and it had one producer: a `drop` frame from the machine, sent when loombot's own session map was
   // full (card t20261103-162746-54c1). Frame, constant and page branch are deleted together, because a page that
   // stops on a FAULT can never come back by itself - which is what the owner saw on a third tab.
   for (const close of CLOSE_CODES) {

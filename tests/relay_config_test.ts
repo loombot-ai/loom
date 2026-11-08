@@ -10,7 +10,7 @@
  *
  * **AND WHAT A WORKDIR THAT HAS NONE CAN DO ABOUT IT** (2026-10-19). Nothing on the DIAL path ever makes a
  * section - a workdir that never bound still relays nothing - while the two paths a PERSON takes (the
- * panel's Bind POST and `loom account login`) call `loomd/account.ts` `relaySectionFor`, which mints exactly
+ * panel's Bind POST and `loom account login`) call `loombot/account.ts` `relaySectionFor`, which mints exactly
  * one when the workdir has none. A key cannot be typed: it is 32 random bytes and the id is derived from it.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
@@ -24,9 +24,9 @@ import {
   writeConfig,
   writeRelaySection,
 } from "../loom/providers/config.ts";
-import { b64urlDecode, b64urlEncode } from "../loomd/b64.ts";
-import { DEFAULT_RELAY_ORIGIN, relayOrigin, relaySectionFor } from "../loomd/account.ts";
-import { relayConfigOf } from "../loomd/relay.ts";
+import { b64urlDecode, b64urlEncode } from "../loombot/b64.ts";
+import { DEFAULT_RELAY_ORIGIN, relayOrigin, relaySectionFor } from "../loombot/account.ts";
+import { relayConfigOf } from "../loombot/relay.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { deviceIdInUrl, idMismatch } from "../relay/device_url.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
@@ -104,7 +104,7 @@ Deno.test("relay: a workdir that is not registered with one has no relay to dial
 
 /**
  * THE `lease` SLOT IS NOT A FIELD OF THIS SECTION ANY MORE (2026-11-04). It was the machine's one
- * entitlement slot; `loomd/account.ts` `readLease` stopped falling back to it on 2026-10-18, and the parser
+ * entitlement slot; `loombot/account.ts` `readLease` stopped falling back to it on 2026-10-18, and the parser
  * went on ACCEPTING it - a field a person could paste a lease into and believe. It is refused now as an
  * unknown field, BY NAME, with the two fields the section does take. Absence is still the normal state: a
  * machine with no subscription relays nothing and says nothing.
@@ -130,7 +130,7 @@ Deno.test("relay: a `lease` in the section is REFUSED by name, and the section i
 /**
  * **THE SECTION WRITTEN FROM NOTHING**, which is the state the bug was reported from (2026-10-19): a
  * workdir that had never bound, so there was no `<scope>/.loom/relay.json` at all - and the only sentence
- * loomd had for it told the person to add a 43-character secret that only the machine can make. This test
+ * loombot had for it told the person to add a 43-character secret that only the machine can make. This test
  * begins with no file, mints through the ONE function the panel's Bind and `loom account login` both call,
  * and pins what ends up on disk: the 43 characters, at 0600, with an address whose path names the id the
  * key derives - the form BOTH ends read (`relay/device_url.ts`).
@@ -217,7 +217,7 @@ Deno.test("relay: a file that will not parse is refused, and is NOT replaced by 
 
 /**
  * **WHICH RELAY A WORKDIR IS POINTED AT IS THE ENVIRONMENT**, the same shape as `ACCOUNT_ORIGIN`
- * (`loomd/account.ts` holds both addresses side by side, and both readers trim a trailing slash). The window
+ * (`loombot/account.ts` holds both addresses side by side, and both readers trim a trailing slash). The window
  * is `withEnvWindow` because `deno test --parallel` runs every FILE of a run in ONE process with ONE
  * environment, so a bare `Deno.env.set` here is a value a sibling reads (tests/env_isolation_test.ts).
  */

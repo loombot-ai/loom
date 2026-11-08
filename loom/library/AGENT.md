@@ -287,7 +287,7 @@ subject that is still in this checkout.
   protocol, and its positive control is still the right cure.
 - `file-viewer` — KEEP. `viewer_mcp.ts`, `render.ts`, `files.ts` and `page/` are all here, `NOTIFY_WHEN_IDLE`
   survives only as the history the entry tells, and the rig it cites
-  (`~/.loom/library/loomd-page-in-real-chrome/viewer_header_rig.ts`) is still on disk.
+  (`~/.loom/library/loombot-page-in-real-chrome/viewer_header_rig.ts`) is still on disk.
 - `forcing-compaction` — KEEP, still exactly true: `SOFT = 0.7` / `HARD = 0.9` / `MIN_GROWTH = 12`
   (`loom/worker/agent.ts:426-436`), `SUMMARY_MAX_FRACTION = 0.5` (`loom/compact.ts:203`), `purpose ===
   "compaction"` answered without a step (`loom/providers/scripted.ts:38`), `--provider` / `--max-context` /

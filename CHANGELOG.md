@@ -6,7 +6,7 @@ A patch release: four things a person sitting at the panel would have noticed, a
 
 **THE TUNNEL PROVES ITSELF ALIVE, AND COMES BACK WITHOUT BEING ASKED.** A relay deploy replaces the object
 that terminates the machine's socket, and from the machine's side that does not look like an error — the link
-just goes quiet, the page stays up, and nothing arrives to say the tunnel died. loomd now asks a question the
+just goes quiet, the page stays up, and nothing arrives to say the tunnel died. loombot now asks a question the
 relay's own runtime answers for free, one after 15 s of quiet, and three unanswered is a corpse at 45 s, so a
 socket the relay no longer has is redialled instead of waiting for the next thing somebody types (`1cbc4d3`).
 A link that is carrying anything is never probed, so this costs nothing while you are working.
@@ -28,8 +28,8 @@ A link that is carrying anything is never probed, so this costs nothing while yo
 page is allowed to do without asking.
 
 **A RELEASE NOW SERVES THE RELEASE PAGE.** 0.3.2 shipped a bundle that read as a checkout, because nothing
-set `LOOM_PROD` and the flag's third rule did not exist: an installed loomd served the DEV half of its own
-page — a working **Terminate loomd** button and a paragraph about what dies. A bundle is now a release by
+set `LOOM_PROD` and the flag's third rule did not exist: an installed loombot served the DEV half of its own
+page — a working **Terminate loombot** button and a paragraph about what dies. A bundle is now a release by
 its own construction (`2b85f76`), every way a page differs between a checkout and a bundle is written down
 and asserted (`5a70c08`), and the system prompt is the same bytes in both (`641177d`).
 `tests/bundle_release_test.ts` asks it of the ARTIFACT rather than of the source.
@@ -42,13 +42,13 @@ NOT happened is an answer — there was no subscription to try it on, so a stub 
 shape is the evidence. One command settles it the day there is one: `deno task test:live:chatgpt`.
 "Add model" learns it: one chip, one block that says who you are, one press that runs `codex login`.
 
-- **Notifications are the ACCOUNT's business, not the daemon's** (`726c78b`): loomd sends up an INTENT on
+- **Notifications are the ACCOUNT's business, not the daemon's** (`726c78b`): loombot sends up an INTENT on
   the session's state — a turn that ended, or one that failed — and the relay's object gates it on live
   sockets. A finished turn pushes nobody.
 - **A session's state is one control frame** (`2a46857`), and a switch is a new document, so its transcript
   lands at the bottom (`4b0d46a`).
 - **Two client sockets per device, and the action is DISCONNECT a tab** (`6a0a431`).
-- **`drop` is deleted** (`c5123bb`): a peer the relay introduced is live, so loomd has no word for ending a
+- **`drop` is deleted** (`c5123bb`): a peer the relay introduced is live, so loombot has no word for ending a
   browser's session, and the terminal-1008 sentence went with the frame that produced it.
 - **The asking has a budget** (`20178fb`) and it says "failed to connect"; **a connected machine that did not
   answer says so** in its own sentence instead of looking like a dead one (`67adfe9`).
@@ -77,7 +77,7 @@ and later): `/push/key` and `/push/wake` answer 404 on the live relay, the servi
 app-fetch carriage, and the two push spikes were deleted with a migration (v4). Nothing in this release
 stands in for them; the notification moved to loombot.ai and ships in a later release.
 
-- **The machine answers a repeated send id instead of delivering the message twice.** loomd keeps the last
+- **The machine answers a repeated send id instead of delivering the message twice.** loombot keeps the last
   eight ids per session, so the page's retry — the same message under the same id — is answered again and
   delivered once.
 - **One recovery rule for a lost ack.** A frame that left is re-sent under its own id; a frame that never
@@ -114,7 +114,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   16 MiB), with the app's own socket measured at 32 MiB carried. Tests: `tests/app_viewer_edit_test.ts`
   drives the chunk protocol against the real server (2*CHUNK+7 non-UTF-8 bytes, a boundary past a chunk, an
   empty file, undeclared and withdrawn tokens) and drives a RELAYED page — the edge's real `CARRIED_FRAME`,
-  everything else a network refusal, as 127.0.0.1 is on a phone — through a real loomd to the file's own
+  everything else a network refusal, as 127.0.0.1 is on a phone — through a real loombot to the file's own
   bytes on disk (5 MiB + 123, eleven answers); the page's own unit test presses the row and compares the
   Blob to the file, and refuses an answer whose base64 does not decode to the length it states;
   `test/browser-test/folder_check.ts` saves NINE MEGABYTES in real Chrome inside the panel's own sandbox and
@@ -124,11 +124,11 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
 - **The upload answered the guard's 401 instead of renewing, so a stale session was a picture that never
   landed** (card `t20261027-042210-28cd`). Xiaohu's screenshots failed with "did not get a readable answer
   from the machine -- press send again (why=upload-answer)" and `<run>/uploads/` stayed empty. MEASURED on a
-  loomd started for the purpose: `POST /a/<id>/upload` with a live session cookie answers `200` with the
+  loombot started for the purpose: `POST /a/<id>/upload` with a live session cookie answers `200` with the
   chip and stages the file, and the same POST with a cookie that names a session the machine no longer has
-  answers `401 text/plain` ("Open /pairing in a browser and type the six-digit code loomd printed in its
+  answers `401 text/plain` ("Open /pairing in a browser and type the six-digit code loombot printed in its
   terminal") and stages nothing. The state is ordinary: `SESSION_TTL_MS` is fifteen minutes and ABSOLUTE
-  (`sessions.ts` `verify` never extends it) and the session table is in memory, so every loomd restart puts
+  (`sessions.ts` `verify` never extends it) and the session table is in memory, so every loombot restart puts
   every open page in it; on a phone that has been away, the press after unlocking is the first request out.
   The EDGE was measured too and is not the branch: the same POST down a real tunnel (a real relay worker and
   a client lease, the route `relay/peer/dev_check.ts` drives) answers `200` — `/s/<id>/upload` is a
@@ -143,37 +143,37 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   chip rides the frame; without one the composer quotes `401 unauthorized` and `(HTTP 401)`. Mutant:
   `uploadFetch` returning the 401 instead of re-asking turns the test red.
 
-- **An app closes with loomd: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).- **An app closes with loomd: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).
-  Xiaohu's ruling reverses app-revive - 'loomd重启就mcp就没了，app也消失': a loomd restart takes the
+- **An app closes with loombot: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).- **An app closes with loombot: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).
+  Xiaohu's ruling reverses app-revive - 'loombot重启就mcp就没了，app也消失': a loombot restart takes the
   registration, the tab and the panel with it, so the process f6b7's re-registration ladder kept alive
   was re-mounting a page on a strip nobody can see. In the shared channel layer
   (`loom/library/building-a-loom-app/channel.ts`, which `app_mcp`, `viewer_mcp` and `board_mcp` all
   mount) the re-registration ladder is DELETED - `reregister()`, `giveUp()`, `MAX_REGISTERS`,
   `REGISTER_RETRY_MS`, the `maxRegisters`/`registerRetryMs` init options and the
   `recovered()`/`lastRecovery()` state, with the `state` tool's two recovery fields in `app_mcp`. When
-  the dial ladder runs out - three dials, KEPT, because they ride out a socket that died under a loomd
-  that is still there - `bridgeGone()` logs 'loomd is gone; this app closes with it (<why>)', tells the
-  agent one `notifications/app/closed {by: "channel"}` whose verb is starting the app again once loomd
+  the dial ladder runs out - three dials, KEPT, because they ride out a socket that died under a loombot
+  that is still there - `bridgeGone()` logs 'loombot is gone; this app closes with it (<why>)', tells the
+  agent one `notifications/app/closed {by: "channel"}` whose verb is starting the app again once loombot
   is back, flushes the tail and exits 0. THE DISTINCTION THE RULING DRAWS: an intentional unmount
   round-trip (the agent's stop, a rule's close - anything that set `stopping`) keeps its graceful path
   and never reaches the death exit, so a self-unmount cannot be mistaken for bridge death. Tests: the
-  two re-registration tests are inverted (a loomd that stays gone ends the app within the dial ladder's
+  two re-registration tests are inverted (a loombot that stays gone ends the app within the dial ladder's
   bound, exit 0, the reason named in the log and the notice, and NOTHING re-registered; the ending is
   said exactly once and then the process stops), a new test pins that an intentional unmount does not
   death-exit, and the second-outage test keeps the reset property and now ends on the second outage.
 
-- **A ghost registration cannot outlive its server: an ending tells loomd before it exits, and loomd
+- **A ghost registration cannot outlive its server: an ending tells loombot before it exits, and loombot
   reaps what a killed process leaves** (card `t20261026-194612-b639`). Captured live on 2026-10-26:
-  the viewer MCP was SIGTERM'd mid-life, its unregister never landed, and loomd kept the registration —
+  the viewer MCP was SIGTERM'd mid-life, its unregister never landed, and loombot kept the registration —
   so every re-registration after it, INCLUDING from a fresh process, was refused with "cannot register
   app viewer: it is already registered by MCP server ...". The app's name was held by a corpse and the
-  only cure was a loomd restart, which ruling 2 (an app lives exactly as long as its MCP) is supposed to
+  only cure was a loombot restart, which ruling 2 (an app lives exactly as long as its MCP) is supposed to
   make impossible. TWO HALVES, because either one alone leaves a door open. (1) THE SHUTDOWN ORDER
   (`loom/library/building-a-loom-app/channel.ts`): `unmount` posts `/app/unregister` itself, bounded at
   `UNREGISTER_GIVE_UP_MS` (2s), as the last thing it does, and `close` reuses it — it was the other way
   round, `close` posting and awaiting nothing while every other ending (`app_mcp`'s SIGTERM, its stdin
-  closing, `viewer_mcp`'s both) exited without posting at all. (2) THE REAP (`loomd/routes.ts`,
-  `loomd/registered.ts`): the harness's `serverGone` is somebody else's bookkeeping, so loomd now reads
+  closing, `viewer_mcp`'s both) exited without posting at all. (2) THE REAP (`loombot/routes.ts`,
+  `loombot/registered.ts`): the harness's `serverGone` is somebody else's bookkeeping, so loombot now reads
   the evidence it has — when an app's last player socket closes it arms `APP_REAP_MS` (10s, unref'd) and
   drops what is still registered if nothing reconnects, `RegisteredApps.corpse` answering the narrow
   question (a socket that existed and went, nothing connected now, no re-registration since) — and a
@@ -225,7 +225,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   sentence, and `tests/test_changed_test.ts` pins that the step has a wrapper at all.
 
 - **A machine that was away for a MOMENT is no longer reported as a machine that is gone** (card
-  `t20261025-022128-934f`). Xiaohu restarted loomd at about 2:25 and read the address the account page had been
+  `t20261025-022128-934f`). Xiaohu restarted loombot at about 2:25 and read the address the account page had been
   reached by: `why=no-machine&device=0ee9507ec6d31077132cf25347d859f0`, the machine OFFLINE on that page — and a
   refresh a moment later said ONLINE and connectable. The relay knows a machine by the socket it holds, so for the
   seconds the machine spent reconnecting its object answered "there is no machine here", the relay client's status
@@ -241,7 +241,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   and not a status**, which is the dev stack's own finding: after `NO_DEVICE_CLOSE` the peer stops and the page's
   ticker repeats the same frozen answer once a second, so a window that counted statuses counted three reads in two
   seconds and said the sentence before its first re-dial; and `handshaking` counts as the machine being back,
-  because the relay admits the page's socket before loomd's hello arrives (a window waiting only for `ready` said
+  because the relay admits the page's socket before loombot's hello arrives (a window waiting only for `ready` said
   the sentence over a machine already there). Bounded twice, against the 2026-10-18 forever-page: the count, and
   `ABSENT_DEADLINE_MS` for a window that no answer ever closes. **MEASURED IN CHROME against
   `deno task devstack --local`** (`test/browser-test/relay_redirect.ts`, 7 of 7): the four states all STAY and say
@@ -282,7 +282,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   an optional line number; the board is the task list... but if a TASK's status changes, does that change also
   force the front end to switch what it is showing?"). `CLIENT_EVENT_APP` is now
   `{event:"app", app, parts:["list"], rev:12}`, and every frame an app writes to a page carries the same two
-  fields — answers and `ack`s included (`loomd/routes.ts`, `channel.ts` `named`/`touched`). `parts` is WHAT
+  fields — answers and `ack`s included (`loombot/routes.ts`, `channel.ts` `named`/`touched`). `parts` is WHAT
   changed, in the app's own vocabulary (`file`, `tree`, `cursor`, `shown` for the viewer; `list`, `card`,
   `shown` for the board); `rev` is one monotonic number per app, moved where the app's state is assigned and
   never on a request, so the answer to a page's own save makes the push that echoes it free — **a save whose
@@ -292,11 +292,11 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   is reading — `tests/board_page_test.ts` changes a listed task's state under an open card and asserts the
   card stays, and asks nothing of the server. **A NAME CAN ONLY EVER SAVE A READ**: a page reads the parts it
   is DRAWING among those named, and an unknown name — or a push naming none — means READ EVERYTHING, so a
-  forgotten name, a wrong name and an older loomd each cost a request and none can cost an update
+  forgotten name, a wrong name and an older loombot each cost a request and none can cost an update
   (`loom/library/building-a-loom-app/SKILL.md`, the page contract, rule 7, which also states what the number
   CANNOT do: one number cannot certify which parts a page holds). Both directions are backward compatible and
-  tested: an app that names nothing sends neither field, and a page in front of a loomd that carries neither
-  reads on every notice. `loomd/app_channel.ts` keeps nothing — the dedupe is the page's, because the page is
+  tested: an app that names nothing sends neither field, and a page in front of a loombot that carries neither
+  reads on every notice. `loombot/app_channel.ts` keeps nothing — the dedupe is the page's, because the page is
   the only thing that knows what it has drawn.
 
 - **A refusal says WHICH of the account's four it was, and stops taking the page away** (card
@@ -324,7 +324,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   `t20261024-022904-fb60`, Xiaohu: "I want simple and efficient"). The service worker at the edge already
   carries an app's HTML, CSS and `app.js` under `/d/<device>/a/<session>/app/<name>/`, so the app's DATA now
   takes that same carriage instead of the socket that had none: the page POSTs `{event, data}` to
-  `__event` under its own address (`loomd/routes.ts`, resolved by `app_channel.ts` `appCall` — one request at
+  `__event` under its own address (`loombot/routes.ts`, resolved by `app_channel.ts` `appCall` — one request at
   a time per app, correlated by a `reply` id that `channel.ts` puts on every frame produced while answering,
   and stripped before the page sees it). A frame from an app with nothing waiting for it is a PUSH: it reaches
   the page that holds the frame as ONE word (`CLIENT_EVENT_APP`), the page posts
@@ -338,9 +338,9 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   own page test) is the rest of the card, and the injected token, redial and frame-decode jobs in
   `appPageSnippet` are deleted with the last of them.
 
-- **Unbind revokes again: loomd was asking a path the account service does not own** (card
+- **Unbind revokes again: loombot was asking a path the account service does not own** (card
   `t20261021-185514-a6a4`). `revokeSelf` posted to `<account>/apis/devices/<id>/revoke` — commit `99f7d23`
-  moved every one of LOOMD'S OWN actions under `/apis` and swept an EXTERNAL URL up with them — so the POST
+  moved every one of LOOMBOT'S OWN actions under `/apis` and swept an EXTERNAL URL up with them — so the POST
   landed on the web site, which answers a page path with **405 and an empty body**. Nothing was ever revoked:
   seven rig runs left seven machine rows on the test account, each reported as `409 the account has no machine
   of this id any more`. The path is the account's `/devices/<id>/revoke` again, and the no-such-machine answer
@@ -402,7 +402,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   the relay's root and a one-time ticket, and the root was a 404: the link opened nothing. The root is now a
   307 to `/client/`, the page spends the ticket with the account, and the lease it gets back is what the tab
   keeps. Measured end to end by `relay/worker/credential_check.ts` - a real browser, a real relay, a real
-  account, a real loomd, 42 checks.
+  account, a real loombot, 42 checks.
 
 - **The client lease loses `clientId`.** A field required by the format and read by nothing that decides
   anything. A lease that still carries it is refused AT THE READER, so an un-updated account is refused
@@ -414,10 +414,10 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   before `Isolate::Dispose` joins V8's concurrent-optimization jobs), and the flag takes it to zero.
 
 - **One module both pages compile in** (`ui/`, 186 lines importing nothing): the tokens and the three renders
-  the client page and loomd's own panel actually share. A component takes WHAT A SESSION IS and never takes
+  the client page and loombot's own panel actually share. A component takes WHAT A SESSION IS and never takes
   WHERE IT CAME FROM - which is checkable, and is what makes it a library rather than a second client.
 
-- **`loomd`'s own page LIVES**, and the design now says so. Eight of the fourteen routes once listed as
+- **`loombot`'s own page LIVES**, and the design now says so. Eight of the fourteen routes once listed as
   'dying with the old page' are its chrome, and it does not die.
 
 - And a pass over twenty-seven stale comments and dead code that four read-only audits found: a live refusal
@@ -432,7 +432,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   `./mod.ts`, which re-exports `chat` from `./tui.tsx`. A source run is unharmed (the Deno loader resolves
   it, which is why nobody saw this), and the release pipeline resolves it differently: the binary stopped at
   that module's instantiation, wrote not one byte, and created no session — while `--doctor`, task mode and
-  `loomd` stayed fine, which is what made it hard to read. Measured by building the release locally and
+  `loombot` stayed fine, which is what made it hard to read. Measured by building the release locally and
   giving the binary a pty: **85 bytes of output before, 395 after** (the source run emits 397, and both print
   the welcome and draw the frame). The fix moves the item-look functions into a leaf, `loom/cli/paint.ts`,
   and `mod.ts` re-exports them, so no caller moved.
@@ -449,7 +449,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   handler would have to run on every path that restores state — a drag, an open, a restored session — and
   would still miss one; a clamp in the sheet cannot be forgotten by a caller.
 
-- **One content lane: `--lane` in `loomd/theme.ts`, instead of `900px` written out nine times.** The same
+- **One content lane: `--lane` in `loombot/theme.ts`, instead of `900px` written out nine times.** The same
   value now drives `.inner`, `#row`, `#chips`, `#composermsg`/`#startmsg` and `#statusrow`, and it is
   defined in BOTH colour schemes (`app_viewer_test.ts` holds every published name to appearing in each).
   The file viewer, which is its own document in the app frame and cannot read the variable, spends the same
@@ -463,7 +463,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   `root: "system" | "global"`.
 
 - **`docs/release.md` names a fourth blind spot: the interactive path of a compiled binary.** `package`
-  verifies `--version`, `--doctor`, a real repl exec and a `loomd` boot on every artifact — and none of those
+  verifies `--version`, `--doctor`, a real repl exec and a `loombot` boot on every artifact — and none of those
   loads the TUI, which is how the cycle above shipped through 0.2.0 to 0.2.4 — measured on the 0.2.0 binary as well.
 
 ## 0.2.4 — 2026-10-15
@@ -484,11 +484,11 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   assertions that contradicted each other, which is what made the pre-push gate red twice. It now asserts per
   branch, keeps the strong case unchanged, and passes 8/8 five times.
 
-- **loomd's panel says which account it is bound to, and can leave it: `Bind to loom`,
+- **loombot's panel says which account it is bound to, and can leave it: `Bind to loom`,
   `bound to loom: <account>`, `Unbind`.** `Sign out` left that line, because the lease is per USER - signing
   out from one workspace would affect every workspace of that user - so it belongs to the account page, which
-  already has it. The account is read from the credential (the service already answered it and loomd was
-  discarding it), or from the lease for a credential written by an older loomd, and it is FILTERED rather than
+  already has it. The account is read from the credential (the service already answered it and loombot was
+  discarding it), or from the lease for a credential written by an older loombot, and it is FILTERED rather than
   escaped, like the device id beside it. `Unbind` is deliberately not best effort: forgetting a credential is
   local, but unbinding is an account act, so a refusal is the account's own 409 and nothing changes.
 
@@ -534,23 +534,23 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   lease. Both live per origin now (`~/.loom/accounts/<scheme>-<host>[-<port>].json` and `.lease.json`, 0600),
   each checked against the origin it names on every read, and the active stack is read from the environment
   — once per server, default `https://loombot.ai` — rather than inferred from a file. The `--origin` flag
-  is gone from `loomd/account.ts`; the CLI reads the same value. Legacy slots are read-only and adopted
+  is gone from `loombot/account.ts`; the CLI reads the same value. Legacy slots are read-only and adopted
   only for the origin they name.
 
 ## 0.2.0 — 2026-10-11
 
 - **The transcript's dimmed lines dim with a colour now, so the top row covers them again.** Scroll the
-  transcript under loomd's top row and a result's meta line used to float ACROSS it while ordinary text was
+  transcript under loombot's top row and a result's meta line used to float ACROSS it while ordinary text was
   covered — heard most on a phone. The row is `position:fixed` and FIRST in the body, and the page declares
   no z-index anywhere (a test pins that zero), so it covers normal flow by document order alone; an `opacity`
   below 1 is a STACKING CONTEXT and paints over it instead. The three rules that can sit inside the log — a
   result's meta line, a notice's age, a queued item's line — now dim with `color-mix` against the page's own
-  background, which is the same pixels over an opaque background (`loomd/web_shell_css.ts`), and a regression
+  background, which is the same pixels over an opaque background (`loombot/web_shell_css.ts`), and a regression
   test refuses `opacity` in the transcript from here on.
 
-- **The tab wears the mark, and the menu button does too.** loomd's pages had no icon at all: a browser drew
+- **The tab wears the mark, and the menu button does too.** loombot's pages had no icon at all: a browser drew
   its blank-document glyph and a phone's home screen had nothing to add. The icon is an inline `data:` URI
-  built from one constant (`loomd/brand_icon.ts`) and spliced into all four page heads, so there is no PNG
+  built from one constant (`loombot/brand_icon.ts`) and spliced into all four page heads, so there is no PNG
   pipeline to keep in step; `apple-touch-icon` points at `https://loombot.ai/apple-touch-icon.png`, and the
   ☰ in the menu button became the same mark, whose 16px ceiling is measured (at 18px the badge bites the
   caret). The two status-row sentences that meant the same thing — the first connect and a dropped socket
@@ -558,11 +558,11 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   been open, which is what a phone saw the most.
 
 - **The relay's shell acts on a failed script, not on silence — a page that asks for nothing is not a dead
-  page.** An unpaired loomd page left open drifted into a false "the page is gone" notice after eight quiet
+  page.** An unpaired loombot page left open drifted into a false "the page is gone" notice after eight quiet
   beats and was reloaded, because the shell read silence as evidence; a page waiting to be paired sends
   nothing, by design. `Tunnel.lostScript` now records a script frame that could not be forwarded, and the
   notice and the reload need BOTH that and the silence, so a page sitting quietly stays as it is. The shell is
-  served by the relay worker, so this took effect without restarting loomd.
+  served by the relay worker, so this took effect without restarting loombot.
 
 - **`install.sh` installs the release the bucket points at, and publishing proves the bytes arrived.** The
   installer's version was a hard-coded default, so a release that forgot to edit it would hand every new
@@ -577,13 +577,13 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   closed. Reload when loom is back." on the first dropped socket — heard most on a phone, where iOS silently
   kills a backgrounded page's socket, and gone again after "switch to another app and back", which reloads
   the frame and dials once. The PAGE half of the channel had no retry of its own (the process half has had
-  one all along, \`channel.ts\`); it has one now, written into the one line loomd splices into every app page
-  it serves (\`loomd/routes.ts\`, \`appPageSnippet\` job 3), so every app gets it at once and no app's
+  one all along, \`channel.ts\`); it has one now, written into the one line loombot splices into every app page
+  it serves (\`loombot/routes.ts\`, \`appPageSnippet\` job 3), so every app gets it at once and no app's
   \`app.js\` changed for it: a bounded ladder of six dials over about a minute, no dialling at all while the
   tab is hidden, a dial at once when the person comes back or the network returns, and — only once the whole
   ladder has failed — the app's own close handler runs, which is where that sentence belongs. What an app
   sees changed with it: \`open\` fires on EVERY dial that succeeds, and \`close\` means the host has stopped
-  trying (\`loom/library/building-a-loom-app/channel.ts\`, \`SKILL.md\`). A loomd that was REPLACED is not this
+  trying (\`loom/library/building-a-loom-app/channel.ts\`, \`SKILL.md\`). A loombot that was REPLACED is not this
   case and no retry can be: a registration and both of its credentials live in that process's memory and its
   shutdown tears every agent's servers down, so there is nothing left to dial at — the agent is told
   (\`app/closed\`) and mounts the app again, which is a new registration and a fresh page.
@@ -592,7 +592,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   longer close it, and neither one drops what is typed: this dialog holds an edit that is stored nowhere, and
   the phone argument that first put the scrim on the list runs the other way — a thumb lands outside a dialog
   constantly, so a scrim press is the most likely ACCIDENTAL dismiss rather than the safety net it was read as.
-  Save and Cancel behave exactly as before (`loomd/web_panel_js.ts`), and a press on the scrim still cannot
+  Save and Cancel behave exactly as before (`loombot/web_panel_js.ts`), and a press on the scrim still cannot
   move the caret out of the field. This is that one dialog: the panel's own pointer-down dismiss, and the
   chrome's Escape for the drawer, are untouched.
 
@@ -605,7 +605,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   `<workdir>/.loom/doctor/repl-ran.txt` and the machine-readable form of the report to
   `<workdir>/.loom/doctor/report.json`, on every run, which is why it takes no other flag; `--check-runtime`
   is an unknown option now, and a release carries two artifacts instead of three.
-- **`loomd --help` is a page you can read**: 114 lines of argument became 19 — a synopsis, one line per flag
+- **`loombot --help` is a page you can read**: 114 lines of argument became 19 — a synopsis, one line per flag
   with no reasoning in it, and one pointer at `docs/runner.md` and `docs/remote-access.md`, where the why
   lives (a flag's own refusal still says where the thing it named went).
 
@@ -642,14 +642,14 @@ The first release. Nothing before this was published, so this is also the descri
 
 **Loom is a code-mode agent harness.** The agent does not call tools one at a time — it writes JavaScript into a
 persistent repl, and that is where it reads, searches, edits, runs commands and delegates. What it learns is kept
-in a library of skills and memories that ships with it and grows as it works. `loomd` is the browser UI; `loom
+in a library of skills and memories that ships with it and grows as it works. `loombot` is the browser UI; `loom
 doctor` finds processes and temp dirs that outlived their run.
 
 What is in this release:
 
 - **The repl**, with per-exec grants scoped to your workdir, and a library that holds what earlier runs learned.
 - **Sub-agents and workers** — long or parallel work in its own process, reporting back on its own.
-- **loomd**, the web UI: sessions, files, an agent card, a workspace drawer, apps. It fits a phone, and the file
+- **loombot**, the web UI: sessions, files, an agent card, a workspace drawer, apps. It fits a phone, and the file
   viewer reconnects rather than sitting grey.
 - **The doctor**, which reclaims what a killed run could not: a spawned process is recorded, so a later start can
   prove it is ours and sweep it.
@@ -678,7 +678,7 @@ Known limitations, stated rather than discovered later:
 
 - **The agent CLI needs the Deno CLI on PATH**, because every repl is a child process holding its own grants, and
   a compiled binary cannot host one itself. It says so plainly and exits nonzero when Deno is missing;
-  `--version`, `loom-doctor` and loomd's own boot work without it. (2026-10-05: the doctor is `loom --doctor`,
+  `--version`, `loom-doctor` and loombot's own boot work without it. (2026-10-05: the doctor is `loom --doctor`,
   so a download carries two binaries — see Unreleased. `loom --doctor` DOES need Deno: it answers the
   question by running a repl.)
 - **Each artifact is about 132 MB** — the V8 runtime plus the embedded library. There is no Windows artifact until

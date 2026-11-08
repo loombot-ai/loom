@@ -12,13 +12,13 @@ import { BUNDLED, rootPath } from "../loom/root.ts";
 import { BUILTIN_DIR } from "../loom/library.ts";
 import { ARTIFACT_PATH } from "../tools/page_build.ts";
 import { RUNTIME_FILES, stageBundles } from "../tools/package.ts";
-import { ASSET_PREFIX, type PageAssets } from "../loomd/page_assets.ts";
+import { ASSET_PREFIX, type PageAssets } from "../loombot/page_assets.ts";
 import { enrollDeviceAt, signIn } from "./authed.ts";
 import { childEnv, killTree } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
-/** A port the OS picks and releases: loomd TAKES a port rather than choosing one. */
+/** A port the OS picks and releases: loombot TAKES a port rather than choosing one. */
 function freePort(): number {
   const probe = Deno.listen({ port: 0 });
   const port = (probe.addr as Deno.NetAddr).port;
@@ -79,7 +79,7 @@ Deno.test("root: from a bundle it is the directory the bundle is in", async () =
   }
 });
 
-Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boots its pages", async () => {
+Deno.test("bundles: the staged loom finds its library and runs a repl; loombot boots its pages", async () => {
   const out = await scratchDir("loom-bundle-stage-");
   try {
     const staged = await stageBundles(out);
@@ -121,8 +121,8 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boo
     assertEquals(turn.code, 0, turn.err);
     assertEquals(await Deno.readTextFile(join(work, "ran.txt")), "yes");
 
-    // loomd carries its pages as a module (page_assets.json): the version answer proves the graph loaded.
-    const d = await deno(["run", "-A", join(staged.dir, "loomd.js"), "--version"], work);
+    // loombot carries its pages as a module (page_assets.json): the version answer proves the graph loaded.
+    const d = await deno(["run", "-A", join(staged.dir, "loombot.js"), "--version"], work);
     assertEquals(d.code, 0, d.err);
     // **WHAT A PERSON INSTALLS SERVES A RELEASE PAGE** (card t20261029-013212-1c76). Everything above proves
     // the bundle RUNS; this asks the one question the published 0.3.2 answered wrong. It is the artifact, a
@@ -132,14 +132,14 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boo
     // THE ENVIRONMENT IS THE PART THAT MATTERS. `childEnv` PINS `LOOM_PROD` to `""` — a decision, and `""` is
     // OFF — while the rule under test is the one for SILENCE. So the key is DELETED: an installed machine has
     // no such variable at all, which is exactly how 0.3.2 came to serve the dev page. Measured on the
-    // published 0.3.2 before the fix: 116,480 bytes of dev script carrying TERMINATE LOOMD, against the
+    // published 0.3.2 before the fix: 116,480 bytes of dev script carrying TERMINATE LOOMBOT, against the
     // 114,862-byte release half sitting unused in the same artifact.
     {
       const pageScope = join(out, "page-scope");
       const pageHome = join(out, "page-home");
       await Deno.mkdir(pageScope, { recursive: true });
       await Deno.mkdir(pageHome, { recursive: true });
-      // A spawned loomd has no terminal to print a pairing code in, so the device goes into ITS table first
+      // A spawned loombot has no terminal to print a pairing code in, so the device goes into ITS table first
       // and a session is signed for afterwards — the flow a browser runs, minus the step that needs a person.
       const deviceId = await enrollDeviceAt(pageScope);
       const env = childEnv({ HOME: pageHome });
@@ -147,7 +147,7 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boo
       const port = freePort();
       const url = (path: string) => "http://127.0.0.1:" + port + path;
       const child = new Deno.Command(Deno.execPath(), {
-        args: ["run", "-A", join(staged.dir, "loomd.js"), "--port", String(port)],
+        args: ["run", "-A", join(staged.dir, "loombot.js"), "--port", String(port)],
         cwd: pageScope,
         stdout: "piped",
         stderr: "piped",
@@ -177,7 +177,7 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boo
           } catch { /* not listening yet */ }
           await new Promise((r) => setTimeout(r, 250));
         }
-        assert(cookie !== "", "the bundled loomd never answered on " + port + ":\n" + said);
+        assert(cookie !== "", "the bundled loombot never answered on " + port + ":\n" + said);
 
         const doc = await (await fetch(url("/"), { headers: { cookie } })).text();
         const src = [...doc.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)]
@@ -207,7 +207,7 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loomd boo
             " bytes with the control in them",
         );
         // AND THE ROUTE THE CONTROL WOULD CALL: not registered at all, which is the handler's own 404 and not
-        // a 403 or a 401 (`loomd/routes.ts`: in prod the route falls through).
+        // a 403 or a 401 (`loombot/routes.ts`: in prod the route falls through).
         const closed = await fetch(url("/apis/close"), { method: "POST", headers: { cookie } });
         assertEquals(closed.status, 404, "a release registered the dev-only close route");
       } finally {

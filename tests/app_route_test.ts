@@ -1,16 +1,16 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { Registry } from "../loomd/registry.ts";
-import { etagOf } from "../loomd/registered.ts";
-import { serveRegistry } from "../loomd/serve.ts";
+import { Registry } from "../loombot/registry.ts";
+import { etagOf } from "../loombot/registered.ts";
+import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, authedFetch, authedSocket, opened } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * THE PAGE'S OWN CREDENTIAL, read out of the page loomd serves for one app.
+ * THE PAGE'S OWN CREDENTIAL, read out of the page loombot serves for one app.
  *
- * How a BROWSER gets it, and the only way a test can: loomd mints it with the registration and writes it
+ * How a BROWSER gets it, and the only way a test can: loombot mints it with the registration and writes it
  * nowhere — not in the registration response, not in a file, not in a header — so the page is where it
  * lives. Reading it out of the page is also the cheap proof that the INJECTION happened: a socket-only
  * assertion would pass on a token nothing ever delivered.
@@ -19,23 +19,23 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  * SOCKET built from this carries no cookie at all — the case a published app is in.
  */
 // **`pageToken` AND `browserOn` ARE DELETED** (card t20261024-022904-fb60), and this is where they were. They
-// read a page's credential out of the `index.html` loomd serves and opened a socket with it. A page has no
-// socket and loomd mints no credential for one: a page's data is `POST __event`, carried by the session
+// read a page's credential out of the `index.html` loombot serves and opened a socket with it. A page has no
+// socket and loombot mints no credential for one: a page's data is `POST __event`, carried by the session
 // cookie like every other request a browser makes. Nothing in this file opens a socket but the app's own
 // server, and `playerOn` below is the whole of that.
 
 /**
  * The token this file's server runs with, and the cookie its clients present.
  *
- * loomd has no unauthenticated mode since 2026-09-22 — `serveRegistry` throws on an empty token, which is
+ * loombot has no unauthenticated mode since 2026-09-22 — `serveRegistry` throws on an empty token, which is
  * what this used to pass. Deno's `WebSocket` DOES send a cookie — the options bag in its second argument,
  * measured on Deno 2.9.6 — so the sockets below go through `tests/authed.ts` and carry the token cookie the
  * way a browser does from its jar. That file records the 181-line proxy the opposite belief cost.
  */
 /**
- * The SCOPE these servers run in. Since 2026-09-23 a loomd is a daemon for one folder: `serveRegistry`
+ * The SCOPE these servers run in. Since 2026-09-23 a loombot is a daemon for one folder: `serveRegistry`
  * takes it, the picker is confined to it, and the session cookie’s NAME carries a hash of it so two
- * instances on one host cannot overwrite each other’s sessions (loomd/auth.ts `cookieName`).
+ * instances on one host cannot overwrite each other’s sessions (loombot/auth.ts `cookieName`).
  *
  * A FIXED string rather than the per-call temp root: these tests register workspaces through `Registry`
  * directly and never reach the picker, so nothing here stats it — what the client and the server have to do
@@ -44,18 +44,18 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 const SCOPE = "/app-route-test";
 
 // The seam this crosses: route -> auth -> peer set -> relay. A real WebSocket against a real server, with
-// no browser and no model, because everything this file asserts is loomd’s own and none of it is an app’s.
+// no browser and no model, because everything this file asserts is loombot’s own and none of it is an app’s.
 //
 // **THE FIXTURE IS A REGISTRATION NOW, and that is the second deletion this file records.** Every app below
 // used to be `mkdir .loom/apps/<name>` plus an `AppStore.ensurePlayer` that minted a `.player` file at 0600,
-// because loomd SCANNED that directory to find apps and read that file to admit a player. The scan is gone
+// because loombot SCANNED that directory to find apps and read that file to admit a player. The scan is gone
 // (2026-09-24, `tracking:apps-register-themselves`, Xiaohu: "delete the scan"): an app is an MCP server that
-// hands loomd its bytes, so `app(base, name)` below registers one the way the bridge does and hands back the
-// credential loomd MINTED — and the route reads no directory at all. What the routes do with an app is
+// hands loombot its bytes, so `app(base, name)` below registers one the way the bridge does and hands back the
+// credential loombot MINTED — and the route reads no directory at all. What the routes do with an app is
 // unchanged, which is why these tests are the same tests.
 //
-// **IT USED TO ASSERT A REFEREE, and that is the deletion this file records.** loomd refereed one app until
-// 2026-09-22: `loomd/game.ts` applied a `move` frame, wrote `state.json` and broadcast the new board, so a
+// **IT USED TO ASSERT A REFEREE, and that is the deletion this file records.** loombot refereed one app until
+// 2026-09-22: `loombot/game.ts` applied a `move` frame, wrote `state.json` and broadcast the new board, so a
 // dozen tests here played tic-tac-toe through the route. The board is now an ordinary loom app whose rules
 // ship as a library example, and its mechanics are asserted where they live
 // (`tests/app_ttt_test.ts` — a move round-trips, an illegal move is refused, a win is found, a 15x15 board
@@ -63,7 +63,7 @@ const SCOPE = "/app-route-test";
 // files, the peer set, the credential, the tab strip, and the relay between a browser and the player.
 //
 // So the app in these tests is DELIBERATELY not a game. Its events are `ping` and `wave` and nothing in
-// loomd reads them, which is the property under test: a frame is carried, not understood.
+// loombot reads them, which is the property under test: a frame is carried, not understood.
 
 /**
  * A server with TWO workspaces registered, `base` carrying the first one prefix, and `app` to put an app
@@ -75,13 +75,13 @@ const SCOPE = "/app-route-test";
  * routes no longer read and which two tests use to prove exactly that.
  *
  * `app(base, name, files?)` is the fixture: it registers an app with the workspace behind `base` the way
- * `ToolBridge` does for a real MCP server, and returns the player credential loomd minted for it. The
+ * `ToolBridge` does for a real MCP server, and returns the player credential loombot minted for it. The
  * caller is spelled the way the bridge spells one, and `server` is the app's own name so that two apps in
  * one workspace are two servers — registering the same name again is then the refine loop, which is what a
  * test calling `app()` twice for one app means.
  *
  * HOME is a temp directory and the index is under it: no agent is opened here, but a Registry that fell back
- * to `~/.loom/loomd/workspaces.json` would put a temp dir into a person real panel.
+ * to `~/.loom/loombot/workspaces.json` would put a temp dir into a person real panel.
  */
 type AppFn = (base: string, name: string, files?: Record<string, string>) => string;
 
@@ -100,7 +100,7 @@ async function withServer(
   // session factory, and the app store reads the WORKSPACE path.
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loomd", "workspaces.json"),
+    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
@@ -174,7 +174,7 @@ function nextFrame(ws: WebSocket, ms = 4000): Promise<Record<string, unknown>> {
 /**
  * A registered app, and the player socket on it.
  *
- * Every relay test needs both ends, and the player end needs the credential loomd minted for that
+ * Every relay test needs both ends, and the player end needs the credential loombot minted for that
  * registration — so this is spelled once. NO COOKIE on the player socket: the credential stands on its own,
  * which is the whole point of it.
  */
@@ -185,9 +185,9 @@ async function playerOn(base: string, app: AppFn, name: string): Promise<WebSock
   return ws;
 }
 
-// THE RELAY, both directions, which is all loomd does with an app frame now. The browser sends an EVENT
+// THE RELAY, both directions, which is all loombot does with an app frame now. The browser sends an EVENT
 // the daemon has never heard of and the player receives it verbatim; the player sends an ACTION — this is
-// `tools.<app>.send(...)` arriving — and every browser receives that. Nothing here is read by loomd: a
+// `tools.<app>.send(...)` arriving — and every browser receives that. Nothing here is read by loombot: a
 // relay that parsed frames would be the referee growing back.
 // ---- SEVEN TESTS ARE DELETED HERE, AND THIS IS WHAT THEY WERE (card t20261024-022904-fb60) ----------
 //
@@ -219,14 +219,14 @@ async function playerOn(base: string, app: AppFn, name: string): Promise<WebSock
 //       are same-origin and carry the session cookie like every other request a browser makes. There is no
 //       credential left for this test to present.
 
-// NOTHING IS SENT ON CONNECT, and this is the behaviour change a passing suite would otherwise hide. loomd
+// NOTHING IS SENT ON CONNECT, and this is the behaviour change a passing suite would otherwise hide. loombot
 // greeted every socket with a board while it was the referee; it now holds no app state, so a channel
 // announces itself with its own first frame and the app's own rules answer it. A daemon that volunteered a
 // frame here would be inventing state for an app it knows nothing about.
 //
 // **THE BROWSER'S HALF IS DELETED** (card t20261024-022904-fb60): there is one kind of socket on this route
 // now, the app's own server, so "a browser is greeted with silence" has no socket to be true of.
-Deno.test("app: loomd greets the player socket with nothing at all", async () => {
+Deno.test("app: loombot greets the player socket with nothing at all", async () => {
   await withServer(async (base, app) => {
     const player = await playerOn(base, app, "t3");
     const quiet = await nextFrame(player, 700).catch(() => undefined);
@@ -245,7 +245,7 @@ Deno.test("app: a file is served, and a missing one is a 404", async () => {
     const page = await authedFetch(`http://${base}/app/t3`, SCOPE);
     assertEquals(page.status, 200);
     assert((page.headers.get("content-type") ?? "").includes("text/html"));
-    // AND THE SERVED PAGE IS THE APP'S OWN MARKUP PLUS LOOMD'S ONE LINE, which is the whole of what this
+    // AND THE SERVED PAGE IS THE APP'S OWN MARKUP PLUS LOOMBOT'S ONE LINE, which is the whole of what this
     // route does to a page. `"<h1>hi</h1>"` is a FRAGMENT with no head to splice into, so the line goes
     // at the very top — the fallback such a page gets, and the parser reads it in the implicit head.
     const served = await page.text();
@@ -271,7 +271,7 @@ Deno.test("app: a file is served, and a missing one is a 404", async () => {
 });
 
 Deno.test("app: a file whose name a browser must percent-encode is still served", async () => {
-  // Found in the loomd review (2026-09-25): the route looked the REST of the path up in the manifest as the
+  // Found in the loombot review (2026-09-25): the route looked the REST of the path up in the manifest as the
   // browser sent it, still percent-encoded, while the manifest holds the name the app registered. A space
   // or a non-ASCII letter — both of which `badFileName` accepts — made a registered file a 404 to every
   // browser that asked for it.
@@ -334,8 +334,8 @@ Deno.test("app: the same app name in two workspaces is two peer sets", async () 
 
 // ---- THE OWNER CREDENTIAL -----------------------------------------------------------------------
 //
-// An app owner is an AGENT, and the only credential it could otherwise present is the loomd token — a
-// credential for every workspace loomd knows, handed to something whose whole job is one app. So loomd mints
+// An app owner is an AGENT, and the only credential it could otherwise present is the loombot token — a
+// credential for every workspace loombot knows, handed to something whose whole job is one app. So loombot mints
 // one per registration and hands it back (it was a `.player` file on disk until 2026-09-24). These drive REAL
 // sockets, because the thing that could break is the guard in front of the upgrade, and a unit test of the
 // comparison would not see it.
@@ -392,7 +392,7 @@ Deno.test("app: the player connects with the app's own token and no cookie at al
     const player = new WebSocket(`ws://${base}/app/t3/ws?player=${token}`);
     await opened(player);
     // **AND IT IS A PEER LIKE ANY OTHER, SHOWN BY A REQUEST RATHER THAN BY A GREETING** (card
-    // t20261024-022904-fb60): loomd sends nothing on open, so a socket that opened but was never added to
+    // t20261024-022904-fb60): loombot sends nothing on open, so a socket that opened but was never added to
     // the peer set would look identical without this — a page's POST is what finds it, and the answer
     // coming back is the proof that it is the one being asked.
     const heard = nextFrame(player);
@@ -476,7 +476,7 @@ Deno.test("app: ?player with NO token is refused, cookie or not", async () => {
 // MUTANT: restore either fallback in `serve.ts` (the `?player` one or the asset one) and this fails.
 Deno.test("app: a DIRECTORY under .loom/apps is not an app — no tab, no page, no channel", async () => {
   await withServer(async (base, app, dir) => {
-    // The old layout, exactly: the files an app used to be, and the credential file loomd used to mint.
+    // The old layout, exactly: the files an app used to be, and the credential file loombot used to mint.
     const old = join(dir, ".loom", "apps", "t3");
     await Deno.mkdir(old, { recursive: true });
     await Deno.writeTextFile(join(old, "index.html"), "<h1>FROM DISK</h1>");
@@ -505,7 +505,7 @@ Deno.test("app: a DIRECTORY under .loom/apps is not an app — no tab, no page, 
     app(base, "t3", { "index.html": "<h1>FROM THE REGISTRATION</h1>" });
     const served = await authedFetch(`http://${base}/app/t3/`, SCOPE);
     assertEquals(served.status, 200);
-    // The app's own markup, in its own words, with loomd's one line in front of it.
+    // The app's own markup, in its own words, with loombot's one line in front of it.
     assertStringIncludes(await served.text(), "<h1>FROM THE REGISTRATION</h1>");
   });
 });
@@ -574,7 +574,7 @@ Deno.test("app: the tab list is the registered apps, with a live player marked",
 // Every test above asks for a file BY NAME, so `/app/t3` serving index.html looked correct. A browser does
 // not ask by name: it resolves `<script src="app.js">` against the CURRENT DIRECTORY, which for
 // `/a/<id>/app/t3` is `/a/<id>/app/` — one level too high. Measured 2026-09-22 in headless Chrome against a
-// live loomd: the page rendered, app.js 404ed, and the app was dead HTML with no socket and no working
+// live loombot: the page rendered, app.js 404ed, and the app was dead HTML with no socket and no working
 // buttons. The only evidence was a console message nobody was reading.
 //
 // So this test does what the browser does — resolves the asset against the page's own URL — which is the
@@ -680,7 +680,7 @@ Deno.test("app: a republish changes the ETag of a CHANGED file only (the page ex
     );
     // MUTANT: an ETag derived from the registration's version fails both of these.
     //
-    // **THE PAGE IS THE ONE EXCEPTION, AND IT IS THE POINT** (card t20261027-145404-6a9e): loomd composes
+    // **THE PAGE IS THE ONE EXCEPTION, AND IT IS THE POINT** (card t20261027-145404-6a9e): loombot composes
     // `index.html` — the page contract, which now carries THE APP'S OWN TAG (`window.loomApp.built`) so a
     // frame can prove which bytes it was built from. So the page's served bytes DO move when the app
     // republishes, and its tag with them: one small document re-downloaded per republish, which is what

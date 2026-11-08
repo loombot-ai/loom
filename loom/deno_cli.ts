@@ -35,7 +35,7 @@
  * rethrown rather than answered where a tool result would otherwise swallow it.
  *
  * A class and not a string, because the two surfaces that must show it - `main.ts` (exit 1, one line,
- * no stack) and `loomd` (log + `stalled` on the panel) - have to recognise it among ordinary faults.
+ * no stack) and `loombot` (log + `stalled` on the panel) - have to recognise it among ordinary faults.
  */
 export class ReplUnavailableError extends Error {
   constructor(message: string) {

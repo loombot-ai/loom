@@ -25,7 +25,7 @@
  *
  * WHAT IT GIVES UP, said out loud: a text entry reached by a selector the model cannot read (a descendant, a
  * pseudo-class, an attribute) is not checked; a size in em/% is resolved against the page's base only, and
- * against nothing at all it FAILS rather than guesses; only the two pages loomd ships are read; and the
+ * against nothing at all it FAILS rather than guesses; only the two pages loombot ships are read; and the
  * viewer's editor container is declared here rather than found, because its contenteditable is created at
  * runtime — the declaration is held to the app's own code by an assertion on that code.
  */
@@ -140,7 +140,7 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
   assertEquals(
     bad,
     [],
-    "a text entry on a page loomd ships is below 16px, or sized by a number of its own. Safari on iOS zooms " +
+    "a text entry on a page loombot ships is below 16px, or sized by a number of its own. Safari on iOS zooms " +
       "a focused form control below 16px and does NOT restore the scale when focus leaves (the argument is " +
       "written out in shared/web_shell_css.ts), so the size is a promise and not a taste -- and the value " +
       "lives in shared/theme.ts (--fs-body, the audited tier for what you read and TYPE), which is what the " +

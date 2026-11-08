@@ -22,21 +22,21 @@ import {
   startupUrl,
   unauthorized,
   wantsHtml,
-} from "../loomd/auth.ts";
-import { b64urlEncode } from "../loomd/b64.ts";
+} from "../loombot/auth.ts";
+import { b64urlEncode } from "../loombot/b64.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
-import { Registry } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/serve.ts";
-import { PairCode } from "../loomd/pair_code.ts";
+import { Registry } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/serve.ts";
+import { PairCode } from "../loombot/pair_code.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * The SCOPE these servers run in, and the cookie NAME that follows from it.
  *
- * A loomd's cookie is named for its instance since 2026-09-23 — the prefix plus a hash of the scope, so
- * that two loomds on one host do not overwrite each other's sessions (loomd/auth.ts `cookieName`). These
+ * A loombot's cookie is named for its instance since 2026-09-23 — the prefix plus a hash of the scope, so
+ * that two loombots on one host do not overwrite each other's sessions (loombot/auth.ts `cookieName`). These
  * tests are about the SESSION rather than the scope, so the value is a fixed string and the name is
  * derived from it exactly as production derives it: a literal "loom_session" here would pass on the day
  * the server stopped sending that name.
@@ -128,7 +128,7 @@ Deno.test("auth: the OLD loom_token cookie is not accepted", async () => {
 });
 
 Deno.test("auth: a token or a code in the QUERY STRING is not a credential any more", async () => {
-  // CHANGED 2026-09-22 (Xiaohu): "instead of using url to pass the token, let loomd have a simple login
+  // CHANGED 2026-09-22 (Xiaohu): "instead of using url to pass the token, let loombot have a simple login
   // page". `?token=` used to be accepted once and exchanged for a cookie, Jupyter-style. It is deleted, not
   // deprecated — a secret in a URL is in the address bar, the history, the `Referer` of every link on the
   // page, `ps` output and any access log in front of us, and a one-time exchange still put it in all of them
@@ -172,17 +172,17 @@ Deno.test("auth: the startup URL is an ADDRESS, with no token in it", () => {
 
 Deno.test("auth: the SOCKET upgrade is guarded, not just the page", async () => {
   // THE TEST THIS FILE EXISTS FOR. Unit-testing `check` proves the comparison works; it does not prove the
-  // guard is WIRED before the upgrade. Measured 2026-09-17: the first wiring of loomd passed every unit
+  // guard is WIRED before the upgrade. Measured 2026-09-17: the first wiring of loombot passed every unit
   // test while every route answered 200, because the token was never handed to the server and defaulted to
   // "" — auth silently disabled. Only a real request over a real socket could see that.
-  const { serveRegistry } = await import("../loomd/serve.ts");
-  const { Registry } = await import("../loomd/registry.ts");
+  const { serveRegistry } = await import("../loombot/serve.ts");
+  const { Registry } = await import("../loombot/registry.ts");
   const dir = await scratchDir("auth_it_");
   const script = `${dir}/s.json`;
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
   // ONE AGENT PER WORKSPACE (d11f5de): the registry takes an index of opened directories, and the session
   // workdir and file come from the workspace rather than from here. The index is pointed INSIDE the temp
-  // dir — production is ~/.loom/loomd/workspaces.json, and no test may write a person panel.
+  // dir — production is ~/.loom/loombot/workspaces.json, and no test may write a person panel.
   const reg = new Registry({
     indexFile: `${dir}/index.json`,
     sessionOptions: () => ({
@@ -226,17 +226,17 @@ Deno.test("auth: the SOCKET upgrade is guarded, not just the page", async () => 
   }
 });
 
-Deno.test("auth: loomd started from its ENTRY POINT refuses a session it did not mint", async () => {
+Deno.test("auth: loombot started from its ENTRY POINT refuses a session it did not mint", async () => {
   // **WIRING, not the guard.** Calling `serveRegistry` directly proves the guard works when it has tables; it
   // cannot prove `main` starts a server that has them — and that bug is unwritable now, because there is no
   // credential argument left to forget. So what is left to prove is the direction that still has a wrong answer
   // available: a server started for real must refuse a session IT DID NOT MINT. The cookie below is minted by
-  // THIS test's table and this loomd has its own, so the refusal is two tables being different objects — which
+  // THIS test's table and this loombot has its own, so the refusal is two tables being different objects — which
   // is what "an opaque id" means at the boundary.
   const dir = await scratchDir("auth_e2e_");
   const script = `${dir}/s.json`;
   await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
-  // A port the OS picks, released before loomd binds it: loomd takes a port rather than choosing one.
+  // A port the OS picks, released before loombot binds it: loombot takes a port rather than choosing one.
   const probe = Deno.listen({ port: 0 });
   const port = (probe.addr as Deno.NetAddr).port;
   probe.close();
@@ -245,14 +245,14 @@ Deno.test("auth: loomd started from its ENTRY POINT refuses a session it did not
     args: [
       "run",
       "-A",
-      new URL("../loomd/main.ts", import.meta.url).pathname,
+      new URL("../loombot/main.ts", import.meta.url).pathname,
       "--port",
       String(port),
     ],
     stdout: "piped",
     stderr: "piped",
     // **THE CHILD'S CWD IS ITS SCOPE** (2026-09-23), so it is a temp directory here for the same reason HOME
-    // is: loomd keeps its list of opened workspaces at <scope>/.loom/loomd/workspaces.json, and a child that
+    // is: loombot keeps its list of opened workspaces at <scope>/.loom/loombot/workspaces.json, and a child that
     // inherited this test runner's cwd would write that file into the repository.
     cwd: dir,
     env: childEnv({ HOME: dir }),
@@ -269,7 +269,7 @@ Deno.test("auth: loomd started from its ENTRY POINT refuses a session it did not
         up = true;
       } catch { /* not listening yet */ }
     }
-    assert(up, "loomd came up");
+    assert(up, "loombot came up");
     for (const p of ["/", "/apis/sessions", "/a/x"]) {
       const res = await fetch(`http://127.0.0.1:${port}${p}`);
       await res.body?.cancel();
@@ -324,7 +324,7 @@ Deno.test("auth: wantsHtml is the difference between a person and a program", ()
   // handshake or a fetch is worse than a 401: the client cannot use a form, so it reports a broken server.
   //
   // MUTATION-CHECKED: making `wantsHtml` return true for the upgrade sends the WebSocket a 303 and fails
-  // the socket test in tests/loomd_pairing_test.ts.
+  // the socket test in tests/loombot_pairing_test.ts.
   assert(wantsHtml(req("http://x/", { accept: "text/html,application/xhtml+xml" })), "a browser");
   assert(!wantsHtml(req("http://x/", { accept: "*/*" })), "a fetch with no preference");
   assert(!wantsHtml(req("http://x/", { accept: "application/json" })), "a JSON client");
@@ -339,7 +339,7 @@ Deno.test("auth: next is a LOCAL PATH or it is replaced", () => {
   // An open redirect on a login form is the classic hole in one: our form, our domain, and a token typed
   // into it lands the person on somebody else's page as if it followed from logging in here.
   //
-  // MUTATION-CHECKED: returning `next` unchanged fails here and in tests/loomd_pairing_test.ts.
+  // MUTATION-CHECKED: returning `next` unchanged fails here and in tests/loombot_pairing_test.ts.
   assertEquals(safeNext("/a/repo-one"), "/a/repo-one", "a local path is kept");
   assertEquals(safeNext("/sessions?x=1"), "/sessions?x=1", "with its query");
   assertEquals(safeNext("//evil.com"), "/", "scheme-relative is a HOST, not a path");
@@ -357,12 +357,12 @@ Deno.test("auth: the name check refuses an undeclared Host and passes loopback o
   assertEquals(refused?.status, 403);
   const body = await refused!.text();
   assertStringIncludes(body, "does not answer to that name");
-  assertStringIncludes(body, "loomd listens on 127.0.0.1", "the refusal teaches the way out");
+  assertStringIncludes(body, "loombot listens on 127.0.0.1", "the refusal teaches the way out");
   assertStringIncludes(body, "--public-host");
   for (const host of ["127.0.0.1:7777", "localhost:7777", "[::1]:7777", "127.0.0.1"]) {
     assertEquals(originAndHostRefusal(req("http://127.0.0.1:7777/", { host })), undefined, host);
   }
-  // WHY --public-host EXISTS: a loomd listens on loopback, so the only way it can be told the name a tunnel
+  // WHY --public-host EXISTS: a loombot listens on loopback, so the only way it can be told the name a tunnel
   // gives it is to be told. Case-insensitive, because a hostname is.
   assertEquals(
     originAndHostRefusal(req("http://127.0.0.1:7777/", { host: "loom.tailnet.ts.net" }), [
@@ -414,7 +414,7 @@ Deno.test("auth: a present Origin must match the Host, and another port is anoth
 
 Deno.test("auth: guessing is free five times, then the door waits, and a success clears it", async () => {
   // THE THROTTLE LIVES ON THE DOOR, and the door is `POST /pairing/enroll`: the page never submits anything to
-  // `/pairing` (a POST there is a 405), so this is the only route in loomd that can be guessed at. One live
+  // `/pairing` (a POST there is a 405), so this is the only route in loombot that can be guessed at. One live
   // code, one server, and real requests — the curve is reached through the real path.
   const home = await scratchDir("auth_door_");
   const reg = new Registry({

@@ -8,17 +8,17 @@
  * CONNECTION: a page that was told its app had gone looks again when the next announcement lands. Two
  * things about an INSTANCE REPLACEMENT are outside that:
  *
- *   1. THE BYTES DID NOT CHANGE. loomd reaps a registration with its server (`registered.ts`), and the
+ *   1. THE BYTES DID NOT CHANGE. loombot reaps a registration with its server (`registered.ts`), and the
  *      next instance registers the SAME page files. The panel re-points a frame on a new ETAG
  *      (`client/conversation.js` drawTabs), so equal bytes re-point nothing — by design (the card
  *      t20261025-201529-5968 branch), and a reload is exactly what the card says did NOT happen until
  *      somebody refreshed by hand.
  *   2. THE APP'S NUMBERS RESTART. A new instance counts its `rev` from zero and its `reveal` from zero
- *      (ruling 2: loomd keeps no memory across a restart, and neither does an app). So the page's own
+ *      (ruling 2: loombot keeps no memory across a restart, and neither does an app). So the page's own
  *      HIGH-WATER MARK — `held`, the rev it has already handled — is a number from a LIFE THAT IS OVER,
  *      and every push of the new life (`rev` 1, 2, ...) compares as "not newer" and is dropped.
  *
- * WHAT THIS RIG DOES: the REAL panel page (`loomd/page_assets.ts` `servedPage`), the REAL viewer page as
+ * WHAT THIS RIG DOES: the REAL panel page (`loombot/page_assets.ts` `servedPage`), the REAL viewer page as
  * the app, and a fake app that models a viewer's own bookkeeping — a `show` that registers, moves its rev
  * and pushes, a reaping, and a FRESH INSTANCE that starts again at zero.
  *
@@ -43,7 +43,7 @@
  *
  * WHAT IT IS FOR, in one sentence: **a frame must never persist on a bad document.** The fix this rig
  * pins is `client/conversation.js`'s: `frameIsHome` asks the document whether it is an app page at all
- * (the page contract sets `window.loomApp` in every page loomd serves), and the two announcements a panel
+ * (the page contract sets `window.loomApp` in every page loombot serves), and the two announcements a panel
  * gets — the strip, and a push — re-point a frame that fails that question at `?v=&e=`. It is also why
  * the phone's dead taps were never a WebKit question: a frame sitting on an error body has no live handler
  * of any kind, so nothing a person pressed could work. Measured on Xiaohu's phone: after the frame reloaded
@@ -54,8 +54,8 @@
  * Exits non-zero if a claim is false. Chrome, like the rest of this directory, so it is NOT `deno test`.
  */
 import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
-import { assetResponse, servedPage } from "../../loomd/page_assets.ts";
-import { appPageSnippet } from "../../loomd/routes.ts";
+import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
+import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
 const args = Deno.args;
@@ -83,7 +83,7 @@ const listing = {
     "a folder is not a file — the rows below open, and a file in the folder is the thing to read",
   entries: [
     entry("client", ROOT + "/client", true),
-    entry("loomd", ROOT + "/loomd", true),
+    entry("loombot", ROOT + "/loombot", true),
     entry("CHANGELOG.md", ROOT + "/CHANGELOG.md", false, 8700),
     entry("panel.js", ROOT + "/panel.js", false, 41000),
   ],
@@ -192,7 +192,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return json(200, { rev: app.rev });
   }
   if (req.method === "POST" && path === "/rig/die") {
-    // THE REAP: loomd holds an app's name exactly as long as its server, so the registration goes with it
+    // THE REAP: loombot holds an app's name exactly as long as its server, so the registration goes with it
     // (`registered.ts` `serverGone`, and the reap loop in `routes.ts`). The pages' asks answer 404.
     app.alive = false;
     app.current = null;
@@ -262,7 +262,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
         status: 502,
       });
     }
-    // A REAPED APP ANSWERS 404 AT ITS OWN ADDRESS — the body loomd sends is the text "no such app", and
+    // A REAPED APP ANSWERS 404 AT ITS OWN ADDRESS — the body loombot sends is the text "no such app", and
     // it arrives IN the frame that was pointed at the app. That document is what has no chrome at all.
     if (!app.alive) return new Response("no such app", { status: 404 });
     if (req.method === "POST" && path.endsWith("__event")) {
@@ -586,8 +586,8 @@ try {
   // are markup INSIDE its document, so a panel with no chrome is not an empty VIEW — it is a frame whose
   // document never arrived. Here is the sequence that makes one, and it is three presses:
   //
-  //   1. the app EXITS (his Close). Its tab stays — the strip is loomd's, and a click is what re-opens it.
-  //   2. THE TAB IS PRESSED WHILE loomd HAS NO SUCH APP: the panel builds a frame and points it at the
+  //   1. the app EXITS (his Close). Its tab stays — the strip is loombot's, and a click is what re-opens it.
+  //   2. THE TAB IS PRESSED WHILE loombot HAS NO SUCH APP: the panel builds a frame and points it at the
   //      app's address, and what comes back is `404 no such app` — a text body AT THAT ADDRESS, so nothing
   //      about the frame looks wrong from out here. NO HEADER, NO MENU, NOTHING. This is the blank.
   //   3. A FRESH INSTANCE REGISTERS AND SHOWS A FILE. The strip compares VERSION and ETAG, and the app's

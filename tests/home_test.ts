@@ -1,15 +1,15 @@
 // "No HOME means no ~" (Xiaohu, 2026-09-25): one `homeDir()` (`loom/home.ts`) behind every home lookup, and
 // no fallback in any of them. Before, each guessed differently — the library and the spawn records `""`,
-// loomd's picker `"."` (its cwd) and its registry `"/"` (the machine's root) — and a guessed home decides
-// what an agent may read and write. loomd refuses to start without one; the loom CLI runs on without the
+// loombot's picker `"."` (its cwd) and its registry `"/"` (the machine's root) — and a guessed home decides
+// what an agent may read and write. loombot refuses to start without one; the loom CLI runs on without the
 // personal library and says so once.
 import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { AUTH } from "./authed.ts";
 import { fromFileUrl, join } from "@std/path";
 import { homeDir, homeOf } from "../loom/home.ts";
 import { globalDir, libraryContext } from "../loom/library.ts";
-import { sessionDir } from "../loomd/registry.ts";
-import { serveRegistry } from "../loomd/routes.ts";
+import { sessionDir } from "../loombot/registry.ts";
+import { serveRegistry } from "../loombot/routes.ts";
 import { childEnv } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -52,7 +52,7 @@ Deno.test("home: a home handed in — null (or empty) is nobody's, omitted is th
   assertEquals(globalDir(), globalDir(homeDir()));
 });
 
-Deno.test("home: loomd's registry refuses a ~ path with no HOME instead of reading it as /", () => {
+Deno.test("home: loombot's registry refuses a ~ path with no HOME instead of reading it as /", () => {
   // It used to register "/" — the whole machine — for a typed `~`.
   assertThrows(() => sessionDir("~", null), Error, "no HOME");
   assertThrows(() => sessionDir("~/work", null), Error, "no HOME");
@@ -96,21 +96,21 @@ function homeless(args: string[], cwd: string) {
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
-    // A loomd that did NOT refuse would serve for ever: bound, so that mutant fails instead of hanging.
+    // A loombot that did NOT refuse would serve for ever: bound, so that mutant fails instead of hanging.
     signal: AbortSignal.timeout(20_000),
   }).output();
 }
 
-Deno.test("home: loomd with HOME removed refuses to start — exit 2, one line saying why", async () => {
-  const dir = await scratchDir("loom-home-loomd-");
+Deno.test("home: loombot with HOME removed refuses to start — exit 2, one line saying why", async () => {
+  const dir = await scratchDir("loom-home-loombot-");
   try {
-    // A port that was free a moment ago: never Xiaohu's 7777, and a loomd that did not refuse binds it.
+    // A port that was free a moment ago: never Xiaohu's 7777, and a loombot that did not refuse binds it.
     const probe = Deno.listen({ hostname: "127.0.0.1", port: 0 });
     const port = String((probe.addr as Deno.NetAddr).port);
     probe.close();
     const out = await homeless(
       [
-        join(root, "loomd", "main.ts"),
+        join(root, "loombot", "main.ts"),
         "--port",
         port,
         // NO `--provider` and no separator any more (2026-10-05), and nothing to name here anyway: this

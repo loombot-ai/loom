@@ -19,7 +19,7 @@
  *      key-shaped: `LOOM_BRIDGE_URL` and `LOOM_BRIDGE_TOKEN`, when loom itself runs under a loom.
  *   3. EVERY NAME A CONFIG ENTRY NAMED (`keyEnv`). That name is DATA - written into `~/.loom/config.json`
  *      by a page - so no static rule can know it. `config.ts` `loadConfig` registers what it read, in `loom`
- *      and in `loomd` alike, because the door a key ARRIVES through is not the door an agent INHERITS it
+ *      and in `loombot` alike, because the door a key ARRIVES through is not the door an agent INHERITS it
  *      through; and it is asked at SPAWN time rather than snapshotted at module load.
  *
  * **THE TRADE-OFF IS DELIBERATE AND IT IS THE REASON FOR THE PATTERN: A PATTERN OVER-SCRUBS.** It will also
@@ -77,7 +77,7 @@ export const ADAPTER_KEY_VARS: Record<string, string> = {
  * `~/.loom/config.json` may name ANY variable (`"keyEnv": "MY_TEAM_KEY"`), and that name is DATA rather
  * than code: it sits in a file a page writes, it is chosen at runtime, and no rule can predict it. So the
  * config loader REGISTERS what it read (`config.ts` `loadConfig`, called at the start of both `loom` and
- * `loomd`), and `repl/proc.ts` asks at spawn time instead of holding a set of its own.
+ * `loombot`), and `repl/proc.ts` asks at spawn time instead of holding a set of its own.
  */
 const configured = new Set<string>();
 

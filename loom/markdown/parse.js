@@ -1,14 +1,14 @@
 // @ts-check
 // ONE markdown parser: text -> a tree of plain data. Three outputs walk it — ANSI for the TUI
 // (`loom/cli/markdown.ts`), an escaped HTML string for the file viewer
-// (`loom/library/file-viewer/render.ts`) and DOM nodes for loomd's page — and none of them parses.
+// (`loom/library/file-viewer/render.ts`) and DOM nodes for loombot's page — and none of them parses.
 // Design and history: tracking:one-markdown-parser-three-outputs.
 //
 // **Plain data, never markup.** Nothing here escapes, styles or builds an element; a node holds the
 // source's text and the outputs decide what it becomes. That is what lets the DOM output keep the one
 // rule that makes model output safe to draw (textContent only) in one place.
 //
-// **A real module, dependency-free, browser-runnable.** loomd serves this file byte for byte and the
+// **A real module, dependency-free, browser-runnable.** loombot serves this file byte for byte and the
 // page imports it, so it uses nothing but the language: no Deno API, no import. `@ts-check` plus JSDoc
 // is what gets it linted and type-checked like the rest of the repo.
 //
@@ -420,7 +420,7 @@ function mathClose(s, at, display) {
  *
  * **A SCAN, because as regexes they were CUBIC.** `[^)\s]+` and `[^)]*` can both take the same characters,
  * so an unclosed destination backtracks over every split of every suffix: `"[a](".repeat(2000)` — 8 KB —
- * did not finish in 25 s, and this runs on model output in the TUI, the page, and loomd itself (`shown.ts`).
+ * did not finish in 25 s, and this runs on model output in the TUI, the page, and loombot itself (`shown.ts`).
  * Nothing in the rule needs backtracking: the label ends at the FIRST `]`, the destination is the LONGEST
  * run of non-space non-`)` characters (at least one) after any run of whitespace, and the match ends at the
  * first `)` from there. Four next-index tables make each attempt O(1), so the pass is linear.
@@ -926,7 +926,7 @@ export function parse(src) {
         // branch in each of the three outputs, and it would buy the TUI nothing: a paragraph and an
         // item's own text already draw the same single line there, so the wrapper is a nested block
         // with no visible effect. What it would cost is HEIGHT -- a p inside a li carries margins in
-        // the file viewer and on loomd's page -- so the price of not wrapping is a loose list that
+        // the file viewer and on loombot's page -- so the price of not wrapping is a loose list that
         // draws shorter than GitHub's; in the TUI its items are consecutive lines and the source's
         // blank lines between them are gone (the tree carries no per-item line). The NUMBERING,
         // which is what was reported, is identical either way.

@@ -19,9 +19,9 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  *   4. the last browser leaving is a notification too — AND the channel stays up, so the browser that
  *      comes back finds a live app rather than a picture of one (the returning-browser test);
  *   5. closing the server — what `stopWorker` does — closes the socket AND tells the page first;
- *   6. the state file is the channel's own, not the `state.json` loomd once owned while it refereed.
+ *   6. the state file is the channel's own, not the `state.json` loombot once owned while it refereed.
  *
- * ## WHY THERE IS A FAKE loomd HERE, and when it can go
+ * ## WHY THERE IS A FAKE loombot HERE, and when it can go
  *
  * `fakeRoute` below is a `Deno.serve` that mimics `POST /app/register` on the bridge and
  * `GET /a/<id>/app/<name>/ws`: it hands back a socket and a credential, checks `?player` against that
@@ -35,14 +35,14 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  * **THE REAL ROUTE IS NOW TESTED, and this file still earns its place.** `tests/app_e2e_test.ts` runs this
  * server against `serveRegistry` — real `?player` verification, real broadcast, mounted by a real agent
  * with `startWorker.mcp` — so the "delete the fake" note above is answered: what stays here is what the
- * real route cannot show. The close CODE AND REASON below is the example. loomd tells no client how a
+ * real route cannot show. The close CODE AND REASON below is the example. loombot tells no client how a
  * peer's socket ended, so only a route you control can tell a clean 1000 from a process that vanished,
  * and that distinction is what this server's reconnect logic turns on.
  *
- * The fake is deliberately NOT a copy of loomd: its token compare is ordinary `===`, because the real
+ * The fake is deliberately NOT a copy of loombot: its token compare is ordinary `===`, because the real
  * one's constant-time compare is a property of the real route and claiming to test it here would be a
  * lie. What the fake must get right is the SHAPE — who hears what, and that the last browser leaving
- * closes the player socket (`loomd/serve.ts`: "no viewers left").
+ * closes the player socket (`loombot/serve.ts`: "no viewers left").
  *
  * Deno's `WebSocket` takes headers (see `tests/authed.ts`), so no browser and no proxy is needed for any
  * of this; the player socket needs no cookie at all, which is the point of the player credential.
@@ -74,7 +74,7 @@ type Frame = Record<string, any>;
 
 interface Route {
   port: number;
-  /** Every socket loomd would call a BROWSER. */
+  /** Every socket loombot would call a BROWSER. */
   browsers: Set<WebSocket>;
   players: Set<WebSocket>;
   /**
@@ -83,19 +83,19 @@ interface Route {
    * The code is not a detail: a clean 1000 with a reason is a player that shut down on purpose, and 1006
    * is a process that vanished. app_mcp's own reconnect logic still turns on that distinction — a 1000 is
    * "the last browser left", which it answers by notifying the agent and DIALLING STRAIGHT BACK IN, while
-   * anything else is loomd going away and gets bounded backoff. Recording the closes is also the only way
+   * anything else is loombot going away and gets bounded backoff. Recording the closes is also the only way
    * to tell a socket CLOSED from a socket dropped when the process exited.
    */
   playerCloses: { code: number; reason: string }[];
   /**
-   * What the route says when it closes the player because the last browser left — loomd's own words for WHY
-   * (`loomd/serve.ts`, `leavingReason`). Settable because the two cases read differently to an agent: a
+   * What the route says when it closes the player because the last browser left — loombot's own words for WHY
+   * (`loombot/serve.ts`, `leavingReason`). Settable because the two cases read differently to an agent: a
    * DELIBERATE panel switch, which the panel files a note about, and everything else, which announces
-   * nothing and arrives as what loomd observed.
+   * nothing and arrives as what loombot observed.
    */
   closeReason: string;
   refused: number;
-  /** Every registration this server made, in order — the manifest as loomd would have received it. */
+  /** Every registration this server made, in order — the manifest as loombot would have received it. */
   registered: { name: string; files: string[]; reveal: boolean }[];
   /** Every `POST /app/unregister`, by name: an app that closed ITSELF takes its tab away. */
   unregistered: string[];
@@ -103,13 +103,13 @@ interface Route {
 }
 
 /**
- * The fake route AND the fake bridge, on one loopback port. One app, one workspace: the keying loomd does
+ * The fake route AND the fake bridge, on one loopback port. One app, one workspace: the keying loombot does
  * per `<id>/<name>` is not what is under test here, and a second app would only add a map to read.
  *
  * **It answers `POST /app/register` because that is the ONLY way this server starts**
- * (`tracking:apps-register-themselves`): loomd has no directory scan and no flags to point it at one, so a
+ * (`tracking:apps-register-themselves`): loombot has no directory scan and no flags to point it at one, so a
  * fixture is "be the bridge, hand back a socket and a credential". What it returns is the shape
- * `loomd/registered.ts` returns, and `registered` records what it was handed — the manifest is asserted, not
+ * `loombot/registered.ts` returns, and `registered` records what it was handed — the manifest is asserted, not
  * assumed, because a server that registered nothing would otherwise look identical to one that registered
  * everything.
  */
@@ -142,7 +142,7 @@ function fakeRoute(token: string): Route {
           files?: Record<string, unknown>;
           reveal?: unknown;
         };
-        // REVEAL AS loomd READS IT: `=== true` (loom/worker/bridge.ts), so a truthy accident counts as no.
+        // REVEAL AS loombot READS IT: `=== true` (loom/worker/bridge.ts), so a truthy accident counts as no.
         r.registered.push({
           name: String(body.name),
           files: Object.keys(body.files ?? {}).sort(),
@@ -189,9 +189,9 @@ function fakeRoute(token: string): Route {
         if (isPlayer) r.playerCloses.push({ code: ev.code, reason: ev.reason });
         browsers.delete(socket);
         players.delete(socket);
-        // THE LAST BROWSER LEFT. loomd closes the sockets that are left, which is how the player learns
-        // that nothing is watching (`loomd/serve.ts`). The code and reason matter: app_mcp treats a clean
-        // 1000 as "no viewers" and anything else as loomd having gone away.
+        // THE LAST BROWSER LEFT. loombot closes the sockets that are left, which is how the player learns
+        // that nothing is watching (`loombot/serve.ts`). The code and reason matter: app_mcp treats a clean
+        // 1000 as "no viewers" and anything else as loombot having gone away.
         if (browsers.size === 0) {
           for (const p of players) {
             if (p.readyState === WebSocket.OPEN) p.close(1000, r.closeReason);
@@ -274,9 +274,9 @@ async function rig(
   rulesFrom: string = EXAMPLE_RULES,
 ): Promise<Rig> {
   const dir = await scratchDir("loom-app-mcp-");
-  // 32 hex characters — the credential exactly as loomd mints one, and the fake bridge hands it back in the
+  // 32 hex characters — the credential exactly as loombot mints one, and the fake bridge hands it back in the
   // registration response. It is written NOWHERE: the `.player` file this rig used to create, at 0600, went
-  // with loomd's scan on 2026-09-24, and nothing on the app's side reads a file for it any more.
+  // with loombot's scan on 2026-09-24, and nothing on the app's side reads a file for it any more.
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)))
     .map((b) => b.toString(16).padStart(2, "0")).join("");
   // The app's DIRECTORY: the SHIPPED example's rules, plus the page that travels in the registration.
@@ -394,7 +394,7 @@ async function rig(
     browser: async () => {
       // No `?player`, which is what makes it a browser. A real page also carries the signed session
       // cookie (`tests/authed.ts`); the fake route does not check it, because the cookie guard is
-      // loomd's and is tested against loomd in `tests/app_route_test.ts`.
+      // loombot's and is tested against loombot in `tests/app_route_test.ts`.
       const ws = new WebSocket("ws://127.0.0.1:" + route.port + "/a/w1/app/" + APP + "/ws");
       const b: Browser = {
         ws,
@@ -864,11 +864,11 @@ Deno.test("app_mcp: a state file it cannot write is logged, never fatal", () =>
 /**
  * `state()` SAYS WHETHER A PAGE HAS EVER SPOKEN, and that is a DIFFERENT FACT from `live`.
  *
- * An agent asking "is the human still there?" cannot get it from the socket: the socket to loomd stays up
+ * An agent asking "is the human still there?" cannot get it from the socket: the socket to loombot stays up
  * while nobody is on the page, and it redials within milliseconds of any close it did not cause. So the app
  * reports the one word there is — a page's REQUEST says someone has been there (a page announces itself
  * with `ready`) — and before it the answer is null: UNKNOWN, which is not the same as NO. **And there is no
- * FALSE** (card t20261024-022904-fb60): loomd used to say "the last browser left" by closing the player,
+ * FALSE** (card t20261024-022904-fb60): loombot used to say "the last browser left" by closing the player,
  * and it counts no pages now, so nothing can take the answer back. Asserted through the tool an agent
  * actually calls, because that tool is the whole surface this fact exists for.
  */
@@ -912,7 +912,7 @@ Deno.test("app_mcp: state() says whether a page has SPOKEN — and a page closin
  * IT REGISTERS, then plays with the credential it was handed — and nothing is written down.
  *
  * This replaces "it connects as `?player` with the file's contents", which read the `.player` file and
- * asserted its 32 hex characters and its 0600 mode. That file is gone (2026-09-24, with loomd's scan), so
+ * asserted its 32 hex characters and its 0600 mode. That file is gone (2026-09-24, with loombot's scan), so
  * the claim moves one step earlier: the server HANDED OVER a manifest, was told a credential, and used that
  * — and the negative is unchanged, because a check that admits everything would pass the positive too.
  *
@@ -955,13 +955,13 @@ Deno.test("app_mcp: it registers, plays with the credential it was handed, and w
 
 /**
  * THE REVEAL RULE (2026-09-29, Xiaohu: "when loom opens an app, it should be made visible automatically").
- * loomd counts reveals per app and an open page mounts the panel when the count MOVES
- * (`loomd/registered.ts`, `drawTabs`), so the count loomd would hold is the number of registrations that
+ * loombot counts reveals per app and an open page mounts the panel when the count MOVES
+ * (`loombot/registered.ts`, `drawTabs`), so the count loombot would hold is the number of registrations that
  * carried the flag — and that is what this reads off the fake bridge.
  *
  * START REVEALS, EXACTLY ONCE. A rule answering a move, the agent's `send`, a plain `publish` and a rename
  * are all the app changing under the human, never the human asking, so none moves the count. Only
- * `publish({reveal: true})` does — the literal true, as loomd reads it.
+ * `publish({reveal: true})` does — the literal true, as loombot reads it.
  *
  * MUTANTS, each confirmed to fail here: startup registered with `{}` (the first 1); every registration
  * revealing, i.e. `publishNow` defaulting reveal to true (still 1 after publish); publish ignoring
@@ -1013,7 +1013,7 @@ Deno.test("app_mcp: the FIRST registration reveals; rules, send and publish do n
   }));
 
 /**
- * `--no-reveal` IS DELETED (Xiaohu, 2026-10-20): whether to reveal is LOOMD's business, not the app's and
+ * `--no-reveal` IS DELETED (Xiaohu, 2026-10-20): whether to reveal is LOOMBOT's business, not the app's and
  * not the agent's, and starting an app IS asking to see it. So THE OLD MUTANT IS THE SPECIFICATION: the
  * start always reveals, and an argv that still spells the flag changes nothing. `publish({reveal: true})`
  * still works later, which is the other half of the rule.
@@ -1254,7 +1254,7 @@ Deno.test("app_mcp: the departure notice is GONE — no app declares it, and the
  * NO NOTICE ON A DEPARTURE, AND THE RECONNECT IS NOT OPTIONAL: the app is never told, and its owner never
  * spends a turn on a human changing tabs.
  *
- * **This is the defect that replaced the debounce, and then the notice itself.** loomd's panel shows ONE app
+ * **This is the defect that replaced the debounce, and then the notice itself.** loombot's panel shows ONE app
  * at a time, so switching tabs closes the previous app's socket — and every close woke the owning agent.
  * Three of them reached one agent in one evening (a human reading files in the viewer while a sub-agent
  * played a board in another tab), each one a turn spent to learn that somebody changed tabs. Xiaohu,
@@ -1262,7 +1262,7 @@ Deno.test("app_mcp: the departure notice is GONE — no app declares it, and the
  * better design than my debounce suggestion." The opt-in that answered that was deleted outright on
  * 2026-10-20, once it was measured that NO shipped app had ever turned it on: a departure produced one call
  * into the app (the parameter called `notifyWhenIdle`, whose answer nothing read) and one line in its log,
- * and nothing reached a model. **THE CALL WENT TOO** (card t20261024-022904-fb60): loomd closes no app
+ * and nothing reached a model. **THE CALL WENT TOO** (card t20261024-022904-fb60): loombot closes no app
  * socket when a page goes, so what is left of that moment is the log line — asserted below — and no hook a
  * test could count.
  *
@@ -1282,7 +1282,7 @@ Deno.test("app_mcp: a closed tab is never announced, and the channel comes back 
     );
     await b.close();
 
-    // The route closed the player, exactly as loomd does when the last browser goes...
+    // The route closed the player, exactly as loombot does when the last browser goes...
     await until(
       "the route to close the player",
       () => r.route.playerCloses.length === 1,
@@ -1323,8 +1323,8 @@ Deno.test("app_mcp: a closed tab is never announced, and the channel comes back 
  * and the app still works.
  *
  * Found by using the app, not by testing it — four unmount-and-remount cycles in twenty minutes, one per
- * closed tab. The old behaviour passed every test in this file: loomd closes the player socket when the
- * last browser goes (`loomd/serve.ts`: "no viewers left"), the server notified the agent and then sat
+ * closed tab. The old behaviour passed every test in this file: loombot closes the player socket when the
+ * last browser goes (`loombot/serve.ts`: "no viewers left"), the server notified the agent and then sat
  * there with no socket, so the next page load got a working-LOOKING app whose clicks reached nobody —
  * and the agent had no channel left to be told that on. Both halves of the failure are asserted here:
  *
@@ -1346,9 +1346,9 @@ Deno.test("app_mcp: a RETURNING browser finds a live app — state intact, mecha
     );
     await first.close();
 
-    // The route closed the player, exactly as loomd does — and the server dialled straight back in.
+    // The route closed the player, exactly as loombot does — and the server dialled straight back in.
     await until(
-      "the route to close the player, as loomd does when the last browser leaves",
+      "the route to close the player, as loombot does when the last browser leaves",
       () => r.route.playerCloses.length === 1,
       () => r.out.join("\n"),
     );
@@ -1407,17 +1407,17 @@ Deno.test("app_mcp: a RETURNING browser finds a live app — state intact, mecha
 /**
  * BUG 2: `state.json` HAD TWO WRITERS, and the corruption would have been silent.
  *
- * loomd owned `<app>/state.json` — "the board, written ONLY by loomd" — and this server used the
- * same name for the rules' state. Nothing collided only because loomd's own reader read a non-board as a
+ * loombot owned `<app>/state.json` — "the board, written ONLY by loombot" — and this server used the
+ * same name for the rules' state. Nothing collided only because loombot's own reader read a non-board as a
  * new game; an app with a channel server AND a `move` event had two writers and no warning from either.
  *
- * **loomd has written nothing in an app directory since 2026-09-22**, when its board moved out to a library
- * example (`loomd/game.ts`, deleted; `example-ttt/rules.ts`, its replacement). So the COLLISION cannot
+ * **loombot has written nothing in an app directory since 2026-09-22**, when its board moved out to a library
+ * example (`loombot/game.ts`, deleted; `example-ttt/rules.ts`, its replacement). So the COLLISION cannot
  * happen any more — and the invariant this test pins is the one that outlives it: the channel writes its
  * own state file and touches nothing else in a directory it shares with a page, an agent and whatever the
  * next feature puts there. The board below is now just a file this server has no business writing.
  */
-Deno.test("app_mcp: the channel writes its OWN state file, and never loomd's state.json", () =>
+Deno.test("app_mcp: the channel writes its OWN state file, and never loombot's state.json", () =>
   withRig(async (r) => {
     const board = JSON.stringify({
       cells: [null, null, null, null, "X", null, null, null, null],
@@ -1463,7 +1463,7 @@ Deno.test("app_mcp: the channel writes its OWN state file, and never loomd's sta
  * A CORRUPT STATE FILE MUST NOT MAKE AN UNPLAYABLE APP, and the file is written by hand often enough to
  * matter: an agent editing it, a truncated redirect, a disk that filled mid-write.
  *
- * This property came from the deleted route tests, where the file was `game.json` and loomd validated it
+ * This property came from the deleted route tests, where the file was `game.json` and loombot validated it
  * ("a malformed game.json falls back to tic-tac-toe"). The config-file-per-app it guarded is gone; the
  * guard belongs to whoever reads state at boot, which is `loadApp` here — one `.catch(() => undefined)`
  * that this test is the only thing holding in place. MUTANT: dropping that catch makes the handshake throw
@@ -1607,7 +1607,7 @@ Deno.test("app_mcp: a rule that returns `close` ends the app — notified, unreg
 
 /**
  * **A PAGE'S CLOSE ENDS THE APP, DURABLE OR NOT** (card t20261027-025619-fb7e, Xiaohu reversing the f6b7
- * premise on 2026-10-27: apps die with loomd, and the agent starts what it needs next). The same `close`
+ * premise on 2026-10-27: apps die with loombot, and the agent starts what it needs next). The same `close`
  * from the same rules, under `--durable`: the page is answered the farewell (`player_left`), the agent is
  * woken with `notifications/app/closed {by: "user"}`, the app unregisters — the tab leaves the strip —
  * and the process exits 0. `--durable` is still a FACT about the app (`state().durable`), never a close
@@ -1651,7 +1651,7 @@ Deno.test("app_mcp: on a durable app a page's Close ENDS the app (notified, unre
 // A rules module may declare tools, and `app_mcp.ts` registers them beside `send`/`state`/`publish`. The
 // reason the mechanism exists is the finding this card fixes: the board's brief told the opponent that an
 // illegal square "comes back as an `illegal` action", and it never came back — the agent's move went out
-// through `send`, so the refusal was a frame written while NO request was being answered, which loomd
+// through `send`, so the refusal was a frame written while NO request was being answered, which loombot
 // turns into "this app changed" and delivers to nobody. A TOOL has a result, and the result goes back to
 // the caller that is waiting: an illegal move is the tool's ERROR, and the agent learns in the same call.
 

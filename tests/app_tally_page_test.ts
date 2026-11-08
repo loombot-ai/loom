@@ -92,9 +92,9 @@ const app = {
   /** The sentence a failing request carries when nothing answers at all: the network's own words. */
   why: "the app did not answer",
   /**
-   * A STATUS FAILURE INSTEAD OF AN ANSWER: `404` for an app loomd has no registration for, `503` for one
-   * nobody answered. `say` is loomd's own sentence — a JSON `reason` on a 503, and PLAIN TEXT on a 404, as
-   * it really arrives (`loomd/routes.ts`). The two are the whole subject of the last two tests here.
+   * A STATUS FAILURE INSTEAD OF AN ANSWER: `404` for an app loombot has no registration for, `503` for one
+   * nobody answered. `say` is loombot's own sentence — a JSON `reason` on a 503, and PLAIN TEXT on a 404, as
+   * it really arrives (`loombot/routes.ts`). The two are the whole subject of the last two tests here.
    */
   status: 0,
   say: "",
@@ -128,7 +128,7 @@ function fakeFetch(_url: string, init?: { body?: string }): Promise<Response> {
   const name = String(sent.event);
   const data = (sent.data ?? {}) as Rec;
   app.asked.push({ event: name, data });
-  // LOOMD'S TWO FAILURES ARE NOT THE SAME SHAPE, and a page must not depend on them being so: a 404 is
+  // LOOMBOT'S TWO FAILURES ARE NOT THE SAME SHAPE, and a page must not depend on them being so: a 404 is
   // `no such app: <name>` as PLAIN TEXT, and a 503 is JSON with a `reason`. A rig that gave both a JSON body
   // would let a page that reads one pass here and fail on a real 404.
   if (app.status !== 0) {
@@ -455,7 +455,7 @@ Deno.test("the page: an illegal answer is the tool's error, and the page is not 
 // ── THE TWO WAYS A REQUEST FAILS, and the status code is the whole of the difference ─────────────────
 //
 // The page used to have ONE `catch`: it said "the app's channel is down (404)" and retried nothing. That
-// reported an app loomd has no registration for as a channel that would come back, and left a 503 — the
+// reported an app loombot has no registration for as a channel that would come back, and left a 503 — the
 // app is there and nobody answered — waiting for a person to press something. Two facts, two sentences,
 // and only one of them is worth asking again (card t20261024-125917-c0de, SKILL.md rule 5).
 Deno.test("the page: a 404 is the app being OVER — said once, and nothing is asked of it again", async () => {
@@ -466,7 +466,7 @@ Deno.test("the page: a 404 is the app being OVER — said once, and nothing is a
     "the opening read answered, so there is something on the page to keep",
   );
 
-  // THE APP IS STOPPED (`stopWorker`, a crash, the session ending): loomd holds no registration, so the next
+  // THE APP IS STOPPED (`stopWorker`, a crash, the session ending): loombot holds no registration, so the next
   // request is answered `404 no such app` — and that failing request is the ONLY way a page with no socket
   // ever hears of it. A click is one way to ask.
   app.status = 404;
@@ -506,14 +506,14 @@ Deno.test("the page: a 404 is the app being OVER — said once, and nothing is a
   assertEquals(p.count(), "0", "and the state it last read stays readable under the sentence");
 });
 
-Deno.test("the page: a 503 is a channel NOT UP YET — loomd's words, a retry it owns, and the retry re-reads", async () => {
+Deno.test("the page: a 503 is a channel NOT UP YET — loombot's words, a retry it owns, and the retry re-reads", async () => {
   const p = await runPage();
   app.status = 503;
   app.say = "no player is connected to this app";
   await p.changed();
   await settle();
 
-  // LOOMD'S REASON IS PASSED THROUGH rather than replaced by this page's guess: it names the actual cause,
+  // LOOMBOT'S REASON IS PASSED THROUGH rather than replaced by this page's guess: it names the actual cause,
   // and "the app did not answer" does not. MUTANT: a catch that says "channel down" over every failure.
   assertStringIncludes(p.note(), "(no player is connected to this app)");
   assertStringIncludes(p.note(), "the app is not answering", "a 503 is the RETRYABLE half");
@@ -530,7 +530,7 @@ Deno.test("the page: a 503 is a channel NOT UP YET — loomd's words, a retry it
 
   // TIME PASSES AND THE RETRY ASKS AGAIN — and what it asks is `hello`, a RE-READ, not the click that
   // failed: the state is the truth and one read carries all of it. It is answered with the same 503 here,
-  // so this also pins the LADDER: the second failure waits twice as long, so a page cannot hammer loomd
+  // so this also pins the LADDER: the second failure waits twice as long, so a page cannot hammer loombot
   // into somebody else's outage.
   p.clock.tick(1000);
   await settle();

@@ -9,12 +9,12 @@
     <title>tic-tac-toe — a loom app</title>
     <!--
       THE BOARD example of a loom app page, and the second one shipped: `../example/` is a tally, which is
-      arithmetic, and this is a game, which is judgement. It was loomd's built-in board until 2026-09-22,
+      arithmetic, and this is a game, which is judgement. It was loombot's built-in board until 2026-09-22,
       refereed inside the daemon; it is now an ordinary app whose rules sit in rules.ts beside this file.
 
       Three things about it are worth copying:
 
-        1. It is ONE FETCH AND NO SOCKET. The page is served by loomd at /a/<id>/app/<name>/ out of the
+        1. It is ONE FETCH AND NO SOCKET. The page is served by loombot at /a/<id>/app/<name>/ out of the
            bytes its MCP server registered, and its data is one POST to "__event" under that same address
            (SKILL.md, "An app is FETCH-FIRST and has no socket"). The address is RELATIVE and that is the
            whole point: this page is at /a/<session>/app/<name>/ on the machine and at
@@ -30,7 +30,7 @@
            never drew one are the same picture.
     -->
     <!--
-      LOOMD'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loomd/theme.ts) and
+      LOOMBOT'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loombot/theme.ts) and
       every colour below is one of them. An app that writes its own hex codes, or asks the browser which
       theme it is in, will sometimes disagree with the panel around it — that is a measured bug, not a
       hypothetical one (see the file-viewer entry and tests/app_viewer_test.ts). Link, spend variables, and

@@ -2,16 +2,16 @@
 // reveal, the apps menu, and the session list's control and drawer.
 //
 // SPLIT 2026-10-10 (board t20261009-223009-ad45): the app/chrome quarter of the web half of
-// `loomd_disk_history_and_push_test.ts`, over the fake DOM in `fixtures/loomd_page.ts`.
+// `loombot_disk_history_and_push_test.ts`, over the fake DOM in `fixtures/loombot_page.ts`.
 //
 // That file outlived the split: it kept the 80 of its 81 tests that had been COPIED rather than moved,
 // and a change to one page file selected all 81 of them. When the 80 came off it (commit `ffddc7b`) the
 // one test no other file had was left alone in it, and that test lives here now — `web top row: the apps
 // menu is the apps and Hide, no tab carries an arrow, and nothing there opens a tab` (renamed 2026-10-24
-// with the ↗ item it used to assert, card t20261024-open-in-tab) — so `loomd_disk_history_and_push_test.ts`
+// with the ↗ item it used to assert, card t20261024-open-in-tab) — so `loombot_disk_history_and_push_test.ts`
 // is deleted, and no file in this tree names a test that is not there.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { PAGE } from "../loomd/web.ts";
+import { PAGE } from "../loombot/web.ts";
 import {
   type ClickEv,
   Doc,
@@ -21,7 +21,7 @@ import {
   runPage,
   settled,
   textOf,
-} from "./fixtures/loomd_page.ts";
+} from "./fixtures/loombot_page.ts";
 
 /**
  * ONE FRAME OF THE POOL, by the app it was opened for (and, when it matters, the session): what
@@ -152,7 +152,7 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
  * t20261009-191431-65a0). 6176 closed the panel's own half of this -- our pages no longer build hrefs --
  * but an APP can still navigate ITSELF: a form submit is allowed by the sandbox, and so is any location write
  * in the app's own code. The panel assigns `src` only when the app CHANGES, so a frame that had walked off
- * could not be brought back: the only exit was loomd's ↗, in another tab. openApp now asks where the frame
+ * could not be brought back: the only exit was loombot's ↗, in another tab. openApp now asks where the frame
  * actually IS (frameIsHome) and points it at the app when it is somewhere else.
  *
  * WHAT IS MEASURED: the selected tab still does NOTHING while the frame IS the app -- ruling (b), including
@@ -189,7 +189,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   };
   /**
    * WHERE THE FRAME IS, as its own window answers: the app's URL, or anywhere else. AN APP PAGE CARRIES THE
-   * PAGE CONTRACT (`loomd/routes.ts` appPageSnippet defines `window.loomApp`), which is how the panel tells
+   * PAGE CONTRACT (`loombot/routes.ts` appPageSnippet defines `window.loomApp`), which is how the panel tells
    * a page it pointed at an app from an error body served in its place (card t20261027-145404-6a9e) — so a
    * fake that models "the frame IS the app" has to carry the mark, exactly as the served page does.
    */
@@ -224,7 +224,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   assertEquals(body.dataset.app, "on", "and it does not close the panel either");
 
   // IT WALKED AWAY: the app's own form submit or location write left the frame on a document that is not the
-  // app (the board's task-id link, before 6176, landed on loomd's 404 text this way).
+  // app (the board's task-id link, before 6176, landed on loombot's 404 text this way).
   frameAt("/a/x/app/tally/gone");
   await click();
   assertEquals(
@@ -316,7 +316,7 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
  * bytes MOVE — fires and finds nothing to do while the document in the frame is an older page: a page from
  * before the handlers a person is pressing. The record's `etag` is born from the strip and says what the APP
  * is, not what this frame LOADED, so the two books only disagree where nobody was looking. The page reports
- * the tag it was built from (`loomApp.built`, spliced by loomd, `appPageSnippet(tag)`), and the panel asks
+ * the tag it was built from (`loomApp.built`, spliced by loombot, `appPageSnippet(tag)`), and the panel asks
  * the DOCUMENT.
  */
 Deno.test("web: a re-show does NOT ask a frame to prove its bytes - the strip owns the reload (2026-10-27)", async () => {
@@ -467,10 +467,10 @@ Deno.test("web: a fold that hides nothing, and a reader who was up, are both lef
  * the user to click the view button?" The panel restored only an app this browser had opened before
  * (localStorage, and only once the read at load proved it exists), so a new app always waited for a click.
  *
- * loomd CANNOT tell "the human asked" from "the agent decided": a board app re-registers on every move and
+ * loombot CANNOT tell "the human asked" from "the agent decided": a board app re-registers on every move and
  * a sub-agent starts apps for its own reasons, so mounting on any registration or any version bump would
  * yank the panel around. The APP knows — the file viewer sets the flag on every show({path}), because that
- * call IS the human asking — so the signal rides on the push as a COUNT (loomd/registered.ts) and this page
+ * call IS the human asking — so the signal rides on the push as a COUNT (loombot/registered.ts) and this page
  * acts on the count moving while it was watching.
  */
 Deno.test("web reveal: a push that says the human asked mounts an app nobody clicked, switches from the one that was open, and survives a fold", async () => {
@@ -532,7 +532,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   );
 
   // IT SWITCHES. Asking for a file while a board is open is a real thing, so the reveal takes the panel off
-  // the app that had it — and tells loomd why, which is what makes the other app stop saying "1 viewer".
+  // the app that had it — and tells loombot why, which is what makes the other app stop saying "1 viewer".
   apps[1].reveal = 1;
   await nudge();
   assertEquals(tally()!.src, "/a/x/app/tally/");
@@ -578,7 +578,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
  *     selected -- belongs to the APP and is durable; a frame being open does not.
  *   - and the same key was the switch's handover (`switchTo` read it), so this could not be fixed in one
  *     branch: drop the load's read and the switch still restores, and the reveal still mounts an app whose
- *     "somebody asked for me" predates the visit (the count is loomd's and never cleared).
+ *     "somebody asked for me" predates the visit (the count is loombot's and never cleared).
  *
  * What replaced it is `visitApp` in `client/conversation.js`: which app each session's frame has open IN
  * THIS DOCUMENT, in memory and nowhere else. A load starts empty, a switch carries it across, a fold writes
@@ -600,7 +600,7 @@ const appOf = (name: string, extra: Record<string, unknown> = {}) => ({
   player: true,
   viewers: 0,
   version: 1,
-  // The BYTES' IDENTITY loomd now serves beside the version (card t20261025-201529-5968); absent on the
+  // The BYTES' IDENTITY loombot now serves beside the version (card t20261025-201529-5968); absent on the
   // entries of tests that pin the no-tag fallback.
   etag: undefined as string | undefined,
   reveal: 0,
@@ -639,11 +639,11 @@ function pressRow(page: Visited, id: string): boolean {
 }
 
 Deno.test("web visit: a load lands on the CONVERSATION with every frame folded, on both homes", async () => {
-  // BOTH HOMES: loomd's own `/a/<id>` and the edge's `/d/<device>/s/<id>`, which is the same document at
+  // BOTH HOMES: loombot's own `/a/<id>` and the edge's `/d/<device>/s/<id>`, which is the same document at
   // another address (`pagePath` takes the device pair off). The frame's openness is this document's
   // business on either.
   for (const path of ["/a/x", "/d/dev1/s/x"]) {
-    // THE APP THAT WAS ALREADY ASKING TO BE SEEN WHEN THE VISIT BEGAN. loomd's reveal count is its own and
+    // THE APP THAT WAS ALREADY ASKING TO BE SEEN WHEN THE VISIT BEGAN. loombot's reveal count is its own and
     // never cleared, so this is exactly what a session with a running app looks like at a reload — and the
     // other half of the phone's bug: with the load's read gone, an app carrying a stale "somebody asked for
     // me" would still mount itself.
@@ -987,7 +987,7 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
 /**
  * A TITLE IS WHAT THE TAB SAYS, and renaming does not disturb what is open. The strip shows the title, else
  * the name; the href and the frame are built from the id. A re-registration that only changed the title
- * keeps the version (loomd/registered.ts), so the frame is not reloaded. (The panel had a bar repeating the
+ * keeps the version (loombot/registered.ts), so the frame is not reloaded. (The panel had a bar repeating the
  * label, relabelled here too; it went on 2026-09-26, and the selected tab is the one place the label is.)
  *
  * MUTANT, confirmed to fail here: tabEl showing app.name (the label assertion).
@@ -1032,10 +1032,10 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
 /**
  * THE FRAME FOLLOWS ITS APP'S BYTES, NOT THE VERSION'S DIRECTION (card t20261025-201529-5968). The strip
  * carries each app's ETag beside the version, and the TAG -- not the direction -- is what a redraw reloads
- * an open frame on: loomd keeps no memory across a restart (ruling 2), so the next life counts from 1 under
+ * an open frame on: loombot keeps no memory across a restart (ruling 2), so the next life counts from 1 under
  * a frame standing on 3, and the old upward-only check stranded the frame on the old bytes. Equal bytes give
  * an equal tag across a restart, so a restart that touched nothing reloads nothing; a version move with no
- * tag change (a rename's shape) reloads nothing; and an answer with no tag at all -- an older loomd, an edge
+ * tag change (a rename's shape) reloads nothing; and an answer with no tag at all -- an older loombot, an edge
  * on the bundle it was released with -- keeps the old rule whole.
  *
  * MUTANTS, each confirmed to fail here: the reload keyed on ANY version move instead of the tag (the
@@ -1061,7 +1061,7 @@ Deno.test("web app bytes: a frame follows its app's ETag across a restart, and o
   assertEquals(viewer().srcWrites.length, 1);
   assertEquals(tally().srcWrites.length, 1);
 
-  // THE FAST RESTART WITH CHANGED BYTES: loomd came back, the app re-registered with new assets, and the
+  // THE FAST RESTART WITH CHANGED BYTES: loombot came back, the app re-registered with new assets, and the
   // count started over BELOW where the frame is standing (2 -> 1). The tag moved, so the frame moves --
   // onto the tag itself, an address no previous life can have handed it.
   apps[0].version = 1;
@@ -1106,7 +1106,7 @@ Deno.test("web app bytes: a frame follows its app's ETag across a restart, and o
   await nudge();
   assertEquals(viewer().srcWrites.length, held + 1, "and the redraw after it fires nothing");
 
-  // AN ANSWER WITH NO TAG: an older loomd. The version's direction, exactly as before this card.
+  // AN ANSWER WITH NO TAG: an older loombot. The version's direction, exactly as before this card.
   apps[0].etag = undefined;
   apps[0].version = 7;
   await nudge();
@@ -1123,7 +1123,7 @@ Deno.test("web app bytes: a frame follows its app's ETag across a restart, and o
  * viewers, can we just use a different background colour", and now "I do not see what player gone and no
  * player mean -- a broken connection showing orange is enough").
  *
- * **THE FACTS ARE UNTOUCHED AND STILL DECIDE THINGS**: `player` and `viewers` are in loomd's `/apps`
+ * **THE FACTS ARE UNTOUCHED AND STILL DECIDE THINGS**: `player` and `viewers` are in loombot's `/apps`
  * payload, the redial and the channel's last-page call read them, and this page has only stopped PRINTING
  * them. MUTANT: the status span back in (the label assertions), or a third dot class (the class ones).
  */
@@ -1145,7 +1145,7 @@ Deno.test("web tabs: one dot with two states, and a viewed app whose channel is 
   assertEquals(lost.title, "lost \u00b7 click to show", "and the count left the tooltip too");
   assertEquals(textOf(live), "live", "a live app says nothing in words either -- the dot says it");
   assertEquals(live.className, "tab", "and it is not marked as gone");
-  assertEquals(lost.children[0].className, "dot down", "no socket to loomd: orange");
+  assertEquals(lost.children[0].className, "dot down", "no socket to loombot: orange");
   assertEquals(live.children[0].className, "dot up", "a socket: the one other state there is");
   lost.onclick!({ preventDefault: () => {} });
   assertEquals(
@@ -1157,7 +1157,7 @@ Deno.test("web tabs: one dot with two states, and a viewed app whose channel is 
   assertEquals(live.getAttribute("aria-current"), null);
 });
 /**
- * A RESTART IS A START (2026-09-29). loomd drops an app's registration with its server and counts the next
+ * A RESTART IS A START (2026-09-29). loombot drops an app's registration with its server and counts the next
  * life from zero, so a page that kept the first life's high-water mark (1 or more) swallowed the restart's 1 —
  * measured in Chrome: a restarted app never opened itself on a page that had watched it before. The mark is
  * now forgotten when the app leaves the strip, and reset when the count goes DOWN between reads (a restart
@@ -1265,7 +1265,7 @@ Deno.test("web reveal: a version bump on an app nobody opened mounts nothing, an
   assertEquals(focused, []);
 
   // A REVEAL THAT HAPPENED BEFORE THIS PAGE LOADED IS NOT AN EVENT EITHER. The count is not cleared by
-  // loomd — clearing it would mean one browser consuming a reveal the other needed — so the first strip a
+  // loombot — clearing it would mean one browser consuming a reveal the other needed — so the first strip a
   // page draws takes a BASELINE. Otherwise every reload would reopen a file somebody asked for an hour ago.
   // MUTANT: drop the drewStrip guard in drawTabs. Fails here.
   const later = runPage({
@@ -1592,7 +1592,7 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
   // a capture-phase pointerdown listener through `appFrame.contentDocument`, which compiles only while the
   // frame is SAME-ORIGIN — the very thing a PUBLISHED app stops being, where contentDocument is null and the
   // app is not this page's to listen to. The app's own document posts `{type:"loom/panel-dismiss"}` (the
-  // line loomd splices into every page it serves) and this page filters it.
+  // line loombot splices into every page it serves) and this page filters it.
   //
   // EVERY WAY OF GETTING THE FILTER WRONG IS BELOW, because a dismiss that fires on any message at all is a
   // menu that shuts whenever some other window happens to post: another window's source, another origin, a
@@ -1716,7 +1716,7 @@ Deno.test("web menus: one open at a time, Escape shuts the row menu, and a press
   fire("keydown", { key: "Escape" });
   assertEquals(rowOpen(), false);
 
-  // THE PRESS INSIDE THE APP. The app's own document posts this line on a pointer down (loomd/routes.ts
+  // THE PRESS INSIDE THE APP. The app's own document posts this line on a pointer down (loombot/routes.ts
   // appPageSnippet); nothing of this page's ever fires for a press in there. And there IS an app on screen
   // to press in: the pool builds a frame only when an app is opened, so this scenario opens one.
   nodes.tabs.children[0].onclick!({ preventDefault: () => {} });
@@ -1975,7 +1975,7 @@ Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an ar
   await new Promise((r) => setTimeout(r, 0));
   const tabs = () => nodes.tabs.children;
   const arrows = () => tabs().map((t) => t.children.filter((c) => c.className === "open").length);
-  // THE FAKE EMPTIES A REMOVED ATTRIBUTE TO "" rather than null (removeAttribute, tests/fixtures/loomd_page.ts):
+  // THE FAKE EMPTIES A REMOVED ATTRIBUTE TO "" rather than null (removeAttribute, tests/fixtures/loombot_page.ts):
   // what a browser would report as null is "" here, and either way it is no URL.
   assertEquals(
     nodes.appframes.children.length,

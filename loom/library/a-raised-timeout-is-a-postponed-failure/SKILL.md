@@ -26,7 +26,7 @@ waits forever.
 
 ## The same night, three runs, three different tests
 
-    run 1   loomd_client_socket_test    'no event arrived within 5000ms'   (a client deadline on a server tick)
+    run 1   loombot_client_socket_test    'no event arrived within 5000ms'   (a client deadline on a server tick)
     run 2   app_viewer_edit_test        60002ms, 4944 polls
     run 3   rollout_e2e_agent_test      'a worker's children cannot outlive it' FAILED (5s)
 
@@ -62,7 +62,7 @@ count the files, because the useful number is how big the class is, not which me
 **One at a time, because the members do not share a mechanism.** Measured on one night, one class, three
 different causes behind three failures that all looked alike:
 
-    loomd_client_socket_test  the event was SENT ONCE and the waiter was bound after it -> gone for good
+    loombot_client_socket_test  the event was SENT ONCE and the waiter was bound after it -> gone for good
                               (fix: bind before the change; the deadline was never touched)
     app_viewer_edit_test      the label's guard DROPPED the registration: nothing was ever late - both
                               timeouts were that same drop, and the fixed wait arrives in 23ms/3 polls

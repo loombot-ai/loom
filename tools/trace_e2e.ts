@@ -20,7 +20,7 @@
 //           `npx wrangler r2 object get ... --remote`, which is not this program's to take.
 //
 // WHAT IS ARRANGED HERE, AND WHAT IS THE PRODUCT — the honest split is more than half of what this rig is for:
-//   PRODUCT   `loomd/account.ts`'s device client and credential writer; `loom/worker/rollout.ts`'s wiring
+//   PRODUCT   `loombot/account.ts`'s device client and credential writer; `loom/worker/rollout.ts`'s wiring
 //             (`#traceSink`); `loom/worker/agent.ts`'s trigger; `loom/trace_upload.ts`'s decision;
 //             `loom/trace_sink.ts`'s four verbs; the deployed account service; the real R2 bucket.
 //   ARRANGED  the approval (a person's click — done with a dev-door account session instead); the scratch
@@ -39,8 +39,8 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { runDir } from "../loom/sessions.ts";
 import { writeRunStart } from "../loom/prune_runs.ts";
 import { AccountTraceSink, routeKeyOf, traceSinkFor } from "../loom/trace_sink.ts";
-import { pollDeviceToken, requestDeviceCode, writeAccount } from "../loomd/account.ts";
-import { b64urlEncode } from "../loomd/b64.ts";
+import { pollDeviceToken, requestDeviceCode, writeAccount } from "../loombot/account.ts";
+import { b64urlEncode } from "../loombot/b64.ts";
 
 /** argv as a map, so a mode reads the options it names and nothing positional. */
 function argsOf(
@@ -89,7 +89,7 @@ interface Cred {
 
 // ── pair ────────────────────────────────────────────────────────────────────────────────────────────────
 // THE DEV DOOR, WHICH IS ARRANGED AND NOT EARNED. The product's own two halves are used unchanged
-// (`requestDeviceCode` + `pollDeviceToken`, the same pair `loomd/account.ts login` runs), and so is the
+// (`requestDeviceCode` + `pollDeviceToken`, the same pair `loombot/account.ts login` runs), and so is the
 // product's credential format (`AccountFile`, written by `writeAccount`). What is NOT the product is the
 // APPROVAL: a person types six digits into a page, and here a dev-door account session POSTs them instead.
 async function pair(origin: string, out: string, name: string): Promise<void> {

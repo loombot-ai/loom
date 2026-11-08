@@ -90,7 +90,7 @@ import { compileBody } from "./js/compile.ts";
  *
  * **An APP is not a fourth kind.** It is an MCP worker that renders a web UI, which is already how it works
  * (`tracking:loom-apps-as-mcp`), so a UI app lives at `workers.<name>` like any other and the word "app" is
- * reserved for the UI thing itself — which is what loomd's panel calls them.
+ * reserved for the UI thing itself — which is what loombot's panel calls them.
  *
  * **The verbs are GLOBAL, which is what lets `workers` hold nothing but workers.** It is also what deleted
  * `RESERVED_TOOL_NAMES` and both of its enforcement sites. The old `tools.mount` was attached over the very

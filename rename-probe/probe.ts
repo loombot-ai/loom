@@ -65,7 +65,7 @@ const stub = [
   // ONE CAPABILITY FLAG AND NOT FOUR: `LOOM_CAPS_ACCOUNT` and `LOOM_CAPS_PAIRING` were deleted on 2026-10-29
   // (neither had a reader) and `LOOM_SETTINGS_VIEW` before them, so `LOOM_CAPS_DEVICES` is the only one left
   // and the only one a page gates code on (`client/panel.js`, the device list).
-  'var LOOM_DEV_ONLY = true, LOOM_DEVICE_PREFIX = "loomd-device-v1", LOOM_DOOR = "/pairing";',
+  'var LOOM_DEV_ONLY = true, LOOM_DEVICE_PREFIX = "loombot-device-v1", LOOM_DOOR = "/pairing";',
   "var LOOM_CAPS_DEVICES = true;",
   "window.__errors = []; window.__fetch = [];",
   'window.addEventListener("error", function (e) { window.__errors.push("error: " + (e.message || e.type)); });',

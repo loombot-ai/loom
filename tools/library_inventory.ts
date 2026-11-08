@@ -6,7 +6,7 @@ import { listEntries } from "../loom/library.ts";
  * tell that the answer is not a guess.
  *
  * THE QUESTION THIS EXISTS FOR (card t20261018-191003-b4f6). The personal library is one flat directory of
- * ~370 entries, and about a quarter of them are about loom's own code — the drawing order of the loomd
+ * ~370 entries, and about a quarter of them are about loom's own code — the drawing order of the loombot
  * panel, what the test channels are, why the source scan looks the way it does. The person editing
  * `client/panel.js` does not have them and will not go looking, because a directory of 370 entries gives
  * nobody a reason to suspect it has something to say about the file in front of them. Before any of them
@@ -34,7 +34,7 @@ import { listEntries } from "../loom/library.ts";
  *             is checked by its directory). Evidence is the token with its `file:line`.
  *   basename  the entry names a BARE file name (`panel.js`, `tasks.ts`) that exists in this repo. Evidence
  *             is the name plus where it lives. Weaker than a path only because it does not say WHERE.
- *   name      no file at all, but one of this repo's own names for its parts (`repl_run`, `loomd`, the
+ *   name      no file at all, but one of this repo's own names for its parts (`repl_run`, `loombot`, the
  *             board, `deno task`). Evidence is the name with its line.
  *   read      names none of those, and was READ: the row in LEDGER below says whether it is about this
  *             repo (in) or not (out), and carries a line quoted from the entry.
@@ -50,9 +50,9 @@ import { listEntries } from "../loom/library.ts";
  * one is now:
  *
  *   DEPTH — an entry is a folder holding an entry file, at the ROOT or inside a folder that holds one of
- *   its own (a CATEGORY, which is the shape a filed area takes: `~/.loom/library/loomd/` holds its own
+ *   its own (a CATEGORY, which is the shape a filed area takes: `~/.loom/library/loombot/` holds its own
  *   SKILL.md and 43 entries that a one-level read could not see AT ALL). Each entry is named by its path
- *   under the root (`loomd/loomd-panel-notices`), so nothing that was already counted moved.
+ *   under the root (`loombot/loombot-panel-notices`), so nothing that was already counted moved.
  *   THE HOME IS THE ENTRY'S OWN CITATION — an entry's area is the first path it cites, its front matter
  *   first and then its text, WHETHER OR NOT THIS REPO STILL HAS THAT PATH. It used to be the first path
  *   that still EXISTS, which let a DELETED file move an entry to another area without a word: the fixtures
@@ -99,16 +99,16 @@ export interface Hit {
 }
 
 export interface Entry {
-  /** The folder's path under the library root: `loomd/loomd-panel-notices`, or `browser-for-online-tasks`. */
+  /** The folder's path under the library root: `loombot/loombot-panel-notices`, or `browser-for-online-tasks`. */
   name: string;
   /** The folder's own name — what somebody who went looking BY FOLDER would have typed. */
   folder: string;
   /**
    * THE NAME EACH FILE OF THIS ENTRY IS LISTED UNDER: its front-matter `name:`, or "" when it declares
    * none. Per FILE, because one folder's two files can be listed under two different names —
-   * `loomd/loomd-panel-notices` holds a SKILL.md that is listed as
-   * `driving-a-loomd-panel-verb-in-the-safari-rig` and a MEMORY.md that is listed as
-   * `loomd-panel-notices` — and a person acting on the wrong one is confidently wrong (measured
+   * `loombot/loombot-panel-notices` holds a SKILL.md that is listed as
+   * `driving-a-loombot-panel-verb-in-the-safari-rig` and a MEMORY.md that is listed as
+   * `loombot-panel-notices` — and a person acting on the wrong one is confidently wrong (measured
    * 2026-10-19: an agent concluded from the FOLDER's name that the entry did not exist).
    */
   listed: { file: string; name: string }[];
@@ -155,7 +155,7 @@ export const PART_NAMES: Record<string, string> = {
   "stopWorker": "the worker namespace",
   "workers.": "the worker namespace",
   "help(": "the repl's own help",
-  "loomd": "the daemon",
+  "loombot": "the daemon",
   "loom/library": "the system library",
   "loom.tmpdir": "the run's scratch root",
   "task-board": "the board module",
@@ -199,7 +199,7 @@ export async function repoIndex(root: string) {
  */
 export const WIDE = [
   "loom",
-  "loomd",
+  "loombot",
   "relay",
   "client",
   "shared",
@@ -323,7 +323,7 @@ async function entryFilesIn(dir: string): Promise<{ name: string; text: string }
   return files;
 }
 
-/** Where a file of this repo lives, for an entry that only names the file: `loomd/web.ts` -> `loomd/`.
+/** Where a file of this repo lives, for an entry that only names the file: `loombot/web.ts` -> `loombot/`.
  *  A file AT THE REPO ROOT is "(repo root)" and not "/": seven entries reported "/", no area matched it,
  *  and so those entries were in no area at all with nothing saying so. */
 function homeOfFileInRepo(rel: string): string {
@@ -730,7 +730,7 @@ export const LEDGER: Record<string, Row> = {
   "pick-a-test-element-by-href": {
     verdict: "in",
     why:
-      "how to address a row of THIS repo's loomd panel from WebDriver - the session list redraws on a timer.",
+      "how to address a row of THIS repo's loombot panel from WebDriver - the session list redraws on a timer.",
     quote:
       "Read before driving a loom page's panel from WebDriver by position - the session list redraws on a timer and inserts DIV.wsgap between groups, so :nth-of-type c",
   },

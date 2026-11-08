@@ -575,7 +575,7 @@ Deno.test("summaryMessage: says where the full text is, and is [loom]-prefixed",
   assertStringIncludes(text, "did stuff");
   // AND WHEN, because two readers need that moment: the page places this message among the others and the
   // notices by time, and it uses that time as the floor under the notices it may still draw
-  // (`loomd/web_items.ts`). Its sibling `quarantine` message has carried this stamp all along.
+  // (`loombot/web_items.ts`). Its sibling `quarantine` message has carried this stamp all along.
   assert(typeof m.at === "number" && m.at > 0, "the compaction carries the moment it happened");
 });
 /**
@@ -789,7 +789,7 @@ Deno.test("compaction: the DEFAULT window compacts, because no run is allowed no
   // Audit item 9. `#maybeCompact` opened with `const max = this.init.maxContext ?? 0; if (!max) return;`,
   // so whether a run compacted AT ALL was decided by an option three layers up, at whatever door built
   // the rollout — and the default was the dangerous answer. The CLI always passed a window so the CLI
-  // was fine; `loomd` passed none, and every panel session grew until the provider refused it.
+  // was fine; `loombot` passed none, and every panel session grew until the provider refused it.
   //
   // A rollout with no window is now a type error and 0 is refused (below), so the run that test would
   // have to build cannot be built. What is left worth pinning is the value the doors supply when nobody
@@ -843,7 +843,7 @@ Deno.test("compaction: a window of 0 is refused, at both doors", async () => {
       `maxContext ${bad} must be refused, not treated as a mode`,
     );
   }
-  // And at the Session door — the one the CLI and `loomd` go through. The SAME guard one layer down,
+  // And at the Session door — the one the CLI and `loombot` go through. The SAME guard one layer down,
   // reached by construction rather than re-checked here: a second check is how two doors come to
   // disagree, which is what this whole item was about.
   const script = workdir + "/script.json";
@@ -919,7 +919,7 @@ async function heldCompaction() {
 Deno.test("a message drained into a HARD compaction stays visible as queued until it is appended", async () => {
   // THE GAP: after a handoff the loop does read() and THEN #maybeCompact(), which at the hard mark awaits
   // the compactor (180s measured on 2026-09-25). The drained message was in a local variable only — out
-  // of the queue, not in the transcript — so loomd, which draws `queuedInputs` and the transcript, showed
+  // of the queue, not in the transcript — so loombot, which draws `queuedInputs` and the transcript, showed
   // it nowhere for the whole wait.
   //
   // MUTANT: clear `#taken` at the drain instead of at the append. The first assertion fails.
@@ -947,7 +947,7 @@ Deno.test("a message drained into a HARD compaction stays visible as queued unti
 });
 
 Deno.test("a root that ENDS between the drain and the append still reports the message as unread", async () => {
-  // What loomd hands back to the composer when an agent ends on its own (registry keepUnsent) is
+  // What loombot hands back to the composer when an agent ends on its own (registry keepUnsent) is
   // `queuedInputs` of the ended root. A loop that ends after draining never appends, so `#taken` being
   // left set is what keeps those words from being lost.
   //
@@ -1263,7 +1263,7 @@ Deno.test("a compaction with NO SAFE CUT returns to idle, so a later one still r
 Deno.test("a compaction that cannot ARCHIVE leaves the transcript alone, and the worker survives", async () => {
   // `traceDirOf` creates `trace/` and was called BEFORE `#compact`'s try, so a mkdir that failed (full disk,
   // a file where the folder goes, permissions) rejected the run with nothing observing it: on the SOFT path
-  // an unhandled rejection, which ends the Deno process — in loomd, every workspace at once. Provoked here
+  // an unhandled rejection, which ends the Deno process — in loombot, every workspace at once. Provoked here
   // by putting a FILE at `trace/` for exactly one compaction. What must hold: nothing unhandled, the
   // compaction says it could not archive and replaces NOTHING (a pointer to an archive that was never
   // written would be the slice lost), the state returns to idle, the worker takes its next turn, and a

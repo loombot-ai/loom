@@ -7,7 +7,7 @@
  * tabs, which is what makes a draft the tab's own.)
  *
  * The second question is SIZE. sessionStorage stores STRINGS, a pasted screenshot is bytes, and the machine
- * accepts up to `uploadCap(limits)` per file (`loomd/uploads.ts`: 3,750,000 for an image on the default
+ * accepts up to `uploadCap(limits)` per file (`loombot/uploads.ts`: 3,750,000 for an image on the default
  * provider) — so the base64 the page would have to hold is a third larger than the file.
  */
 import { evaluate, launchChrome, navigate } from "./cdp.ts";

@@ -1,6 +1,6 @@
 ---
 name: relay
-description: Read before changing anything under relay/ — the wire protocol and admission, the lease the relay verifies, loomd's dial-out and door, and the phone's end of the link; plus the half that is NOT here any more (the Worker, the phone page, four rigs), and which of these files the other repo actually re-exports.
+description: Read before changing anything under relay/ — the wire protocol and admission, the lease the relay verifies, loombot's dial-out and door, and the phone's end of the link; plus the half that is NOT here any more (the Worker, the phone page, four rigs), and which of these files the other repo actually re-exports.
 as_of: 2026-10-20
 ---
 
@@ -24,7 +24,7 @@ So a comment anywhere in this tree that cites `relay/worker/...` is a PRE-SPLIT 
 
 ## What is here
 
-`relay/*.ts` — the wire and loomd's end: `protocol.ts` (1,494 lines, the format and nothing else),
+`relay/*.ts` — the wire and loombot's end: `protocol.ts` (1,494 lines, the format and nothing else),
 `admission.ts`, `lease.ts` + `lease_issue.ts`, `crypto.ts` + `clock.ts` (what `protocol.ts` injects),
 `device.ts`, `device_url.ts`, `dial_out.ts`, `stream.ts`, `http.ts`, `door.ts`, and the phone's end —
 `peer.ts`, `peer_http.ts`, `peer_ws.ts`, `peer_crypto.ts`.
@@ -41,9 +41,9 @@ these files — `protocol.ts`, `admission.ts`, `lease.ts`. **An edit here is an 
 `tests/relay_interface_test.ts` is the rule that keeps that safe, and it is the first test to read: sixteen
 files under `relay/` whose import closure never leaves `relay/` (protocol, admission, lease, clock, crypto,
 stream, http, client, device, device_url, door, peer, peer_crypto, peer_http, peer_ws, lease_issue). Add an
-import to one of them that reaches into `loomd/`, `client/` or `tools/` and the OTHER repository's bundle
+import to one of them that reaches into `loombot/`, `client/` or `tools/` and the OTHER repository's bundle
 stops resolving — at deploy time, in a repo you are not in. That is why the module banners say what they
-say, and why a rig or a test that needs loomd belongs beside the test and not in the closure.
+say, and why a rig or a test that needs loombot belongs beside the test and not in the closure.
 
 ## The wire (`relay/protocol.ts`)
 
@@ -69,7 +69,7 @@ say, and why a rig or a test that needs loomd belongs beside the test and not in
   cannot set a header. The relay accepts ANY token hashing to the id — which is why 128 bits and not fewer.
 - The device key is NOT yet a proof of possession: `Session` derives from the hello transcript alone, and
   the hello's `ephemeral` is random bytes. It becomes the public half of a keypair when the DH lands.
-- `deviceIdOfKey(key)` is exported for both sides; `loomd/account.ts` `relaySectionFor` MINTS a key and
+- `deviceIdOfKey(key)` is exported for both sides; `loombot/account.ts` `relaySectionFor` MINTS a key and
   derives the address `<RELAY_ORIGIN>/d/<id>/device` — nobody types a device id.
 
 ## The lease (`relay/lease.ts`, `relay/lease_issue.ts`)
@@ -87,27 +87,27 @@ say, and why a rig or a test that needs loomd belongs beside the test and not in
 - **THE LIFETIMES ARE NOT IN THIS REPO.** `DEVICE_LEASE_MS` = 24 h and `CLIENT_LEASE_MS` = 15 min live in
   `loom-hq/apps/loom-account/src/lease.ts`; `git log -S DEVICE_LEASE_MS` in this repo is empty, ever. The
   renewal is also the revocation path: revocation IS "the account stops signing a new one".
-- The renewal lives in `loomd/relay.ts`, not here: it rides the ONE-SECOND interval the link already runs
+- The renewal lives in `loombot/relay.ts`, not here: it rides the ONE-SECOND interval the link already runs
   (`handle.tick()` → `client.tick()`), is gated by the wire's own `exp` so a healthy machine does no I/O,
   retries on `LEASE_ASK_RETRY_MS` = 60,000 in the failing case only, and says the answer when it CHANGES.
   **`relay/dial_out.ts` `offer(list)` is what puts a newer wire on the next dial** — a renewal without it
   changes nothing, because the offered protocols were computed once and offered forever.
 
-## loomd's end (`dial_out.ts`, `stream.ts`, `http.ts`, `door.ts`)
+## loombot's end (`dial_out.ts`, `stream.ts`, `http.ts`, `door.ts`)
 
 - `~/.loom/config.json` no longer carries the relay: a WORKDIR's `<scope>/.loom/relay.json` does, and it is
-  minted by `loomd/account.ts` `relaySectionFor` (Bind, or `loom account login`). `RELAY_ORIGIN` defaults to
+  minted by `loombot/account.ts` `relaySectionFor` (Bind, or `loom account login`). `RELAY_ORIGIN` defaults to
   `wss://relay.loombot.ai`; `relayConfigOf` mints nothing, and a workdir that never bound dials nothing.
 - One stream is one HTTP exchange. The FIRST data frame is the HEAD, JSON:
   `{v:1, kind:"request", method, target, headers}` (or `kind:"response"` with `status`); the body is data
   frames and the half-close ends it. Header values are checked by a codepoint walk (`hasControl`), not a
   regex.
 - An UPGRADE is a third kind that never ends: the head IS the whole request (a live WebSocket has no
-  end-of-request), the door dials loomd's port over a RAW socket, and a 101 becomes a byte pipe. **The 101
+  end-of-request), the door dials loombot's port over a RAW socket, and a 101 becomes a byte pipe. **The 101
   must NOT go through `forwardable`** — that filter drops `connection`/`upgrade`, which are the switch —
   while a REFUSAL is an ordinary response and does. A `close` on an upgraded stream is `closeWrite()`
   (half-close), never "the body ended"; `writer.close()` closes the whole connection.
-- Backpressure is deliberate and asymmetric: toward loomd one BOUNDED queue
+- Backpressure is deliberate and asymmetric: toward loombot one BOUNDED queue
   (`MAX_TUNNEL_QUEUE_BYTES` = 4 MiB, past which `write` returns false and the stream is RESET); toward the
   peer no queue at all — the socket's own window is it.
 - `crypto.ts` uses `node:crypto` because **`Aead.seal`/`open` are SYNCHRONOUS** and `crypto.subtle` is not;
@@ -115,8 +115,8 @@ say, and why a rig or a test that needs loomd belongs beside the test and not in
   `accept-encoding: gzip,br` by itself, DECODES the body and KEEPS the header, so a hop that forwards the
   answer's headers would hand its client plain bytes labelled gzip.
 - Relayed requests carry `x-loom-via-relay`, set by `door.ts` `stamped()` (it REMOVES any header of that
-  name that arrived) and compared by `loomd/auth.ts` `viaRelay`/`sameSecret`. A request reaching loomd with
-  an Origin must name a `publicHost` — loomd pushes the relay's public host in, and without it every
+  name that arrived) and compared by `loombot/auth.ts` `viaRelay`/`sameSecret`. A request reaching loombot with
+  an Origin must name a `publicHost` — loombot pushes the relay's public host in, and without it every
   relayed request that carries an Origin is a 403.
 
 ## The phone's end (`peer.ts`, `peer_http.ts`, `peer_ws.ts`, `peer_crypto.ts`, `relay/peer/`)
@@ -151,7 +151,7 @@ say, and why a rig or a test that needs loomd belongs beside the test and not in
         tests/relay_peer_credential_test.ts tests/relay_peer_crypto_test.ts tests/relay_peer_http_test.ts \
         tests/relay_peer_test.ts tests/relay_peer_ws_test.ts tests/relay_protocol_test.ts \
         tests/relay_settings_view_test.ts tests/relay_stream_test.ts tests/relay_upgrade_test.ts \
-        tests/loomd_relay_test.ts tests/loomd_relay_upgrade_test.ts tests/loomd_slots_relay_test.ts
+        tests/loombot_relay_test.ts tests/loombot_relay_upgrade_test.ts tests/loombot_slots_relay_test.ts
       # 185 passed | 0 failed (11s)
 
 - **`deno run -A relay/peer/dev_check.ts` RUNS, AND SPAWNS ITS WORKER IN THE OTHER CHECKOUT** (repaired
@@ -160,7 +160,7 @@ say, and why a rig or a test that needs loomd belongs beside the test and not in
   while the gate kept type-checking it). `LOOM_RELAY_APP` names the app it runs `wrangler dev` in (default
   `~/Workspace/loombot-ai/loom-hq/apps/loom-relay`, the shape `tools/account_e2e.ts` uses for the
   account); a directory that is not there FAILS naming the repository, the commit and the variable — never a
-  skip — and loomd is started in a scratch scope under TMP, because the relay identity is the WORKDIR's
+  skip — and loombot is started in a scratch scope under TMP, because the relay identity is the WORKDIR's
   (`<scope>/.loom/relay.json`) and not the machine's. 13 checks, about 14 s, exit 0. Two facts had moved
   under it, not one: the other was that identity, and with only the spawn repaired the rig ran and reddened
   on its own fixture (the phone's socket admitted, then `waiting for the device's hello`).
@@ -194,8 +194,8 @@ is merely mis-cited is still the record, and stays.
   what shipped.
 - **`the-via-relay-marker`** — its mechanism is live (`door.ts` `stamped()`, `auth.ts` `viaRelay`,
   `routes.ts` passing `onRelay`), but the search it records is over: **`GET /slots` no longer exists**
-  (`loomd/routes.ts:1233` says so in capitals, 2026-10-17) and
-  `tests/loomd_slots_relay_test.ts` ("the ROUTE is gone, and the document route still tells a phone from the
+  (`loombot/routes.ts:1233` says so in capitals, 2026-10-17) and
+  `tests/loombot_slots_relay_test.ts` ("the ROUTE is gone, and the document route still tells a phone from the
   machine") is the guard. The retired assertion it exposes — a unit test of a branch is not a test of the
   decision — is the part still worth reading.
 - **`panel-multisession-relay-shell-leak`, `relay-frame-handoff`, `relay-inert-watchdog` — RETIRED
@@ -234,10 +234,10 @@ is merely mis-cited is still the record, and stays.
   first is `loom-hq/apps/loom-relay/index.ts:293` (`:406` and `:453` are the two client-side ones), not
   `relay/worker/index.ts:100-111` — `relay/worker/` has not been in this repo since 2026-10-17 — the
   optional-secret note is that app's `workerd.ts:53-70`, and both `wrangler` lines run in `apps/loom-relay`.
-  Its stale half is not a path: it said loomd "reads the lease ONCE at startup", and since 2026-10-19 the link
-  asks for a new one on its own tick whenever the wire in hand stops being USABLE (`loomd/relay.ts`
+  Its stale half is not a path: it said loombot "reads the lease ONCE at startup", and since 2026-10-19 the link
+  asks for a new one on its own tick whenever the wire in hand stops being USABLE (`loombot/relay.ts`
   `keepLease`). That does NOT make a rotated keypair land on a running machine — a lease replaced on disk is
-  still usable by that rule — so the operational advice ("renew, then RESTART loomd") survives, and the entry
+  still usable by that rule — so the operational advice ("renew, then RESTART loombot") survives, and the entry
   now says why rather than citing a line number.
 - **A live divergence, for whoever owns the deployment**: several entries quote the deployed client
   document at 261,682 bytes. Measured today, `https://relay.loombot.ai/client/` is **200 with 6,783 bytes**,

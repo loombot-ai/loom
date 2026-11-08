@@ -19,7 +19,7 @@ commit, do not investigate the codebase, do not start other work.
 
     await startWorker.mcp("board", "deno", ["run", "-A", "<library>/app_mcp.ts", "--dir", <the app directory>])
 
-The app directory is named at the end of the message that started you. That registers the app with loomd and
+The app directory is named at the end of the message that started you. That registers the app with loombot and
 creates a tab; YOU own the server, so the app id carries your name (`example-ttt@player`) and the app lives
 exactly as long as your server. Do not stop it. Say it is up, in one line, and nothing else — the tab has
 already opened in the human's panel (the mount's report names the tools, not a URL) — a human is waiting

@@ -46,7 +46,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  *
  * Three children below are modules in this checkout, and `Deno.cwd()` is a PROCESS global: `deno test
  * --parallel` runs every file of the suite in ONE process, so a neighbouring file's `Deno.chdir()`
- * moves it (`tests/search_test.ts` and `tests/loomd_loom_args_test.ts` both chdir). Measured
+ * moves it (`tests/search_test.ts` and `tests/loombot_loom_args_test.ts` both chdir). Measured
  * 2026-10-17 in `tests/session_save_durable_test.ts`, the same bug: the child dies `Module not found
  * file://…/loom/main.ts` against the neighbour's temporary directory.
  */
@@ -1115,7 +1115,7 @@ Deno.test({
   // what makes a ceiling over it a guess about the machine — the class `tests/poll.ts` records, where
   // raising 20s to 60s postponed the same failure by nine days.
   //
-  // So the waiter is ARMED BEFORE THE EVENT CAN HAPPEN — the order the loomd socket test was fixed in — and
+  // So the waiter is ARMED BEFORE THE EVENT CAN HAPPEN — the order the loombot socket test was fixed in — and
   // what it waits for is a promise the RUN itself makes: that its third turn runs. A loopback listener is
   // opened first and the fixture's third turn CONNECTS to it and then never ends, so `accept()` IS that turn
   // arriving: nothing is sampled, and nothing can be missed. What the test is about is unchanged — a harness

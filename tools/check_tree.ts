@@ -3,10 +3,10 @@
  *
  * WHY THIS EXISTS, MEASURED (2026-10-19, card t20261019-101809-592b). The gate's type check was ONE entry
  * point — `deno check relay/peer/dev_check.ts` — and `deno test` loads what its 189 test files import. Of
- * the 440 `.ts`/`.tsx` files this tree owned that night, **54 were reached by NEITHER**: `loomd/main.ts`
+ * the 440 `.ts`/`.tsx` files this tree owned that night, **54 were reached by NEITHER**: `loombot/main.ts`
  * (the daemon's own binary), `loom/repl/js_repl.ts` (the program every repl child runs), the twelve
  * `tests/fixtures/*.ts` a test spawns rather than imports, the MCP servers, the hand-run tools, the library
- * entries `loadTools` loads, the type-only modules, and `relay/peer/client.ts`. `deno check loomd/main.ts`
+ * entries `loadTools` loads, the type-only modules, and `relay/peer/client.ts`. `deno check loombot/main.ts`
  * was GREEN that day — so nothing was broken; the hole was that nothing WOULD have said so.
  *
  * The fix is not a longer list of entry points: it is to stop asking about reachability at all. Every file

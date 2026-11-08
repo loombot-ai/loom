@@ -14,12 +14,12 @@
  *      BACK TO THE PATH IT WAS GIVEN - which on this page is `/s/<session>/upload/<id>`, an address the relay
  *      edge does not have. So the element's own `src` says which happened: `blob:` = the bytes came down the
  *      tunnel, `/s/…/upload/…` = they did not and the edge is being asked for a path it cannot serve.
- *   2. WHAT THE MACHINE WOULD SAY. The same path, asked of the rig's own loomd with its own cookie, is the
+ *   2. WHAT THE MACHINE WOULD SAY. The same path, asked of the rig's own loombot with its own cookie, is the
  *      one-difference control for the tunnel: 200 there and a failed fetch on the page means the bytes are
  *      there and something about the request is not; 404 there means the id names nothing the session can
  *      reach any more.
  *   3. WHERE THE BYTES ARE, at each moment: before the refresh, right after it, and a minute later. An
- *      upload is STAGED under `<run>/uploads/` (`loomd/uploads.ts`), so a file that vanishes names a swept
+ *      upload is STAGED under `<run>/uploads/` (`loombot/uploads.ts`), so a file that vanishes names a swept
  *      directory and a file that stays names the request.
  *
  * It drives the page the way a person does (a synthesised paste - the composer takes no file input - and a
@@ -49,7 +49,7 @@ export interface ReproDeps {
   readonly chrome: Chrome;
   readonly sessionId: string;
   readonly port: number;
-  readonly loomdCookie: string;
+  readonly loombotCookie: string;
   readonly evidence: string;
   /** The rig's own directories, where the session's run dirs (and their `uploads/`) are. */
   readonly rig: string;
@@ -254,7 +254,7 @@ export async function uploadAcrossRefresh(d: ReproDeps): Promise<ReproResult> {
   for (const id of ids) {
     const url = `http://127.0.0.1:${d.port}/a/${encodeURIComponent(d.sessionId)}/upload/${id}`;
     try {
-      const r = await fetch(url, { headers: { cookie: d.loomdCookie } });
+      const r = await fetch(url, { headers: { cookie: d.loombotCookie } });
       const bytes = new Uint8Array(await r.arrayBuffer());
       const sniff = new TextDecoder("latin1").decode(bytes.slice(0, 24));
       machine.push({

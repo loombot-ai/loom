@@ -116,7 +116,7 @@ Deno.test("package: one version, declared in deno.json, and every CLI prints THA
   // type-checks the whole graph (~1-3s), which a file in the FAST lane cannot afford to do twice. What the
   // scan catches is the thing that would go wrong - a literal version written in next to the import - and
   // the shipped tarball is checked by the packaging task at build time.
-  for (const file of ["loom/main.ts", "loomd/serve.ts"]) {
+  for (const file of ["loom/main.ts", "loombot/serve.ts"]) {
     const src = await Deno.readTextFile(join(ROOT, file));
     assertStringIncludes(
       src,
@@ -247,7 +247,7 @@ Deno.test({
   // A minute and ~170MB of artifacts, which is why it is not in the suite: the cheap tests above hold the
   // invariants, and this one is the full pipeline when someone wants it. It runs the release command
   // ITSELF rather than re-implementing it, so what it proves is that `deno task package` works -
-  // including the verification the tool does (--version, loomd booted and asked for /, the library read).
+  // including the verification the tool does (--version, loombot booted and asked for /, the library read).
   ignore: !FULL,
   async fn() {
     const out = await scratchDir("loom-package-test-");
@@ -407,7 +407,7 @@ Deno.test("package: the bundle launcher runs every Deno in its range and refuses
     // A bundle root shaped exactly like the tarball's: DENO_VERSION, <name>.js and bin/<name>.
     const bundle = join(dir, "bundle");
     const LOOM = join(bundle, BIN_DIR, "loom");
-    const LOOMD = join(bundle, BIN_DIR, "loomd");
+    const LOOMBOT = join(bundle, BIN_DIR, "loombot");
     await Deno.mkdir(join(bundle, BIN_DIR), { recursive: true });
     await Deno.writeTextFile(join(bundle, DENO_PIN_FILE), pin + "\n");
     const launcher = await Deno.readTextFile(join(ROOT, LAUNCHER));
@@ -487,10 +487,13 @@ Deno.test("package: the bundle launcher runs every Deno in its range and refuses
         "STUB-DENO run --allow-all --no-config " + join(bundle, "loom.js") + " one two",
       );
     }
-    // The same file, invoked as loomd, runs loomd: the program comes from the NAME.
+    // The same file, invoked as loombot, runs loombot: the program comes from the NAME.
     const pinRuntime = join(dir, "deno-the-pin") + ":" + shellPath;
-    const asLoomd = await launch(LOOMD, [], pinRuntime);
-    assertEquals(asLoomd.out, "STUB-DENO run --allow-all --no-config " + join(bundle, "loomd.js"));
+    const asLoombot = await launch(LOOMBOT, [], pinRuntime);
+    assertEquals(
+      asLoombot.out,
+      "STUB-DENO run --allow-all --no-config " + join(bundle, "loombot.js"),
+    );
 
     // 2. EVERY OTHER VERSION IS REFUSED, and the sentence says which RANGE this bundle needs, which
     // version was found (so a person knows whether to move their Deno or complain to us), and both ways
@@ -657,16 +660,16 @@ Deno.test("package: packBundle ships the stage inside one tar.gz, and leaves not
     const staged = join(out, "stage");
     const members = [
       "loom.js",
-      "loomd.js",
+      "loombot.js",
       DENO_PIN_FILE,
       "loom/library/entry/SKILL.md",
       BIN_DIR + "/loom",
-      BIN_DIR + "/loomd",
+      BIN_DIR + "/loombot",
     ];
     await Deno.mkdir(join(staged, "loom", "library", "entry"), { recursive: true });
     await Deno.mkdir(join(staged, BIN_DIR), { recursive: true });
     await Deno.writeTextFile(join(staged, "loom.js"), "// loom\n");
-    await Deno.writeTextFile(join(staged, "loomd.js"), "// loomd\n");
+    await Deno.writeTextFile(join(staged, "loombot.js"), "// loombot\n");
     await Deno.writeTextFile(join(staged, DENO_PIN_FILE), pin + "\n");
     await Deno.writeTextFile(join(staged, "loom", "library", "entry", "SKILL.md"), "# skill\n");
     const launcher = await Deno.readTextFile(join(ROOT, LAUNCHER));

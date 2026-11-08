@@ -58,7 +58,7 @@ Deno.test("shutdown: the opening line names the counts, every kind, zeros includ
     openingLine({ runs: 1, agents: 1, repls: 1, shells: 1, mcp: 0 }),
     "stopping 1 run, 1 agent, 1 repl, 1 shell worker, 0 MCP servers — SIGKILL, deepest first",
   );
-  // An IDLE daemon — measured against a real loomd stopped with nothing open. Five zeros followed by
+  // An IDLE daemon — measured against a real loombot stopped with nothing open. Five zeros followed by
   // "SIGKILL, deepest first" promises a kill that is not coming, which is how a line stops being believed.
   assertEquals(
     openingLine({ runs: 0, agents: 0, repls: 0, shells: 0, mcp: 0 }),
@@ -247,7 +247,7 @@ Deno.test("shutdown: a closed stdout does not break the shutdown, and the file k
     const broken: Sink = () => {
       throw new Deno.errors.BrokenPipe("EPIPE");
     };
-    const out = new ShutdownOut("[loomd] ", [broken, fileSink(log)]);
+    const out = new ShutdownOut("[loombot] ", [broken, fileSink(log)]);
     const report = new ShutdownReport();
     const run = report.run("api", "api");
     await announceShutdown({
@@ -266,12 +266,12 @@ Deno.test("shutdown: a closed stdout does not break the shutdown, and the file k
     const text = await Deno.readTextFile(log);
     assertStringIncludes(
       text,
-      "[loomd] stopping 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers",
+      "[loombot] stopping 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers",
     );
-    assertStringIncludes(text, "[loomd]   shell worker tail — pid 4242 (+1 proc) killed");
+    assertStringIncludes(text, "[loombot]   shell worker tail — pid 4242 (+1 proc) killed");
     assertStringIncludes(
       text,
-      "[loomd] stopped 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers — 2 processes killed",
+      "[loombot] stopped 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers — 2 processes killed",
     );
     // Non-vacuous: the broken sink really did refuse every line, and every line still reached the file.
     assertEquals(out.dropped, 4);

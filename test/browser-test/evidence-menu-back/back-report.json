@@ -2167,7 +2167,7 @@
   "pageUrl": "http://127.0.0.1:7875/a/20261108T091444/app/viewer/",
   "port": 7875,
   "session": "20261108T091444",
-  "loomd": [
+  "loombot": [
     "Download https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
     "Download https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-1.9.1.tgz",
     "Download https://registry.npmjs.org/forwarded/-/forwarded-0.2.0.tgz",
@@ -2199,14 +2199,14 @@
     "Download https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz",
     "Download https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz",
     "Listening on http://127.0.0.1:7875/",
-    "[loomd] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/work — every session may read and write there, and no session chooses another",
-    "[loomd] a new session runs on rig:rig-canned@http://127.0.0.1:62452/v1 (the default in /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/home/.loom/config.json)",
-    "[loomd] context window 200000 tokens — the older half is summarised before it fills",
-    "[loomd] http://127.0.0.1:7875/ — Ctrl-C to stop",
-    "[loomd] no --public-host declared — a phone reaching this through a tunnel gets a 403 until one is",
-    "[loomd] no device paired yet — a code is printed when somebody opens http://127.0.0.1:7875/pairing, which is where it is typed in",
+    "[loombot] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/work — every session may read and write there, and no session chooses another",
+    "[loombot] a new session runs on rig:rig-canned@http://127.0.0.1:62452/v1 (the default in /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/home/.loom/config.json)",
+    "[loombot] context window 200000 tokens — the older half is summarised before it fills",
+    "[loombot] http://127.0.0.1:7875/ — Ctrl-C to stop",
+    "[loombot] no --public-host declared — a phone reaching this through a tunnel gets a 403 until one is",
+    "[loombot] no device paired yet — a code is printed when somebody opens http://127.0.0.1:7875/pairing, which is where it is typed in",
     "[loom] swept a stale run temp dir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/loom-run-c8d4421fdbb36139 — 1m old, owner pid 5514 is gone",
-    "[loomd] GET /pairing: referer (none), device (no device)",
-    "[loomd] phone login: code ------ - five minutes, single use; type it at http://127.0.0.1:7875/ on this machine, or at your tunnel's address on the phone"
+    "[loombot] GET /pairing: referer (none), device (no device)",
+    "[loombot] phone login: code ------ - five minutes, single use; type it at http://127.0.0.1:7875/ on this machine, or at your tunnel's address on the phone"
   ]
 }

@@ -36,7 +36,7 @@
 //     file name, so an app shipping a file of that name cannot shadow its own data path.
 //   * WHEN TO RE-READ IS THE PAGE'S TO SAY, because nothing can be pushed at a page with no socket. The
 //     panel holds the session socket, so it is what learns this app has something to say: it posts ONE
-//     message into this frame, and the line loomd splices into every app page turns it into a
+//     message into this frame, and the line loombot splices into every app page turns it into a
 //     `loom/app-changed` DOCUMENT EVENT. No data, no id, no app name, no protocol — one read answers it,
 //     and the state is what carries the change.
 //   * AND WHAT THE PAGE SAYS WHEN IT CANNOT REACH THE APP IS PART OF THE CONTRACT. A request can fail, and
@@ -54,11 +54,11 @@ const el = (id) => document.getElementById(id);
  *
  * IT THROWS A SENTENCE AND NEVER A BARE NETWORK ERROR, because everything it can fail with ends up in
  * front of a person: "Failed to fetch" is what a console says, and `#channel` owes a reader the reason in
- * words. A 503 is not a dead app either — loomd answers it when nothing could answer the event (no app
+ * words. A 503 is not a dead app either — loombot answers it when nothing could answer the event (no app
  * server is connected), and the sentence it carries is passed through rather than replaced by this page's
  * guess.
  *
- * AND THE ERROR KEEPS THE STATUS, because a 404 is a DIFFERENT FACT from a 503: loomd has no such app any
+ * AND THE ERROR KEEPS THE STATUS, because a 404 is a DIFFERENT FACT from a 503: loombot has no such app any
  * more, so that is the app being OVER rather than a channel that will come back. `unreachable` below is
  * where the two are told apart.
  */
@@ -378,7 +378,7 @@ function handle(action, data = {}) {
 
 // ── the channel, and what this page says while it cannot reach the app ────────────────────────────────
 //
-// THE DEFECT THIS SECTION EXISTS FOR, measured on a phone against a live loomd (2026-10-21, on the task
+// THE DEFECT THIS SECTION EXISTS FOR, measured on a phone against a live loombot (2026-10-21, on the task
 // board): the page drew its chrome and under it NOTHING, which is exactly what a board with nothing on it
 // looks like — and on this page the chrome IS the board's empty grid, so a page that never reached its app
 // and a game not yet started would be the same picture. A request can fail; a page may not be SILENT
@@ -390,7 +390,7 @@ function handle(action, data = {}) {
 //   "closed"      a request failed, and the reason is in words. RETRIED, on a ladder of its own.
 //   "over"        the APP is over, and it is TERMINAL. Two ways to learn it and ONE state: the answer to
 //                 this page's own Quit (`player_left`), and a 404 to any other request — an app the AGENT
-//                 stopped, one that crashed, or a session that ended leaves no registration, so loomd
+//                 stopped, one that crashed, or a session that ended leaves no registration, so loombot
 //                 answers `404 no such app` and that is the only witness a page with no socket has. Not a
 //                 channel to retry: nothing is listening, so the sentence names the one move that helps
 //                 (start it again and reload).
@@ -400,7 +400,7 @@ function handle(action, data = {}) {
 // press, a re-read the page asked for, or its own retry. What it must never do is look like a board that
 // was read and found empty, which is why the words are on the page and not in a console.
 //
-// THE RETRY IS THIS PAGE'S OWN. The delay doubles up to LAST_RETRY_MS (a page that hammered loomd would be
+// THE RETRY IS THIS PAGE'S OWN. The delay doubles up to LAST_RETRY_MS (a page that hammered loombot would be
 // somebody else's outage), and it starts over when the network comes back (`online`) or the person comes
 // back to the tab (`visibilitychange`). A background tab gets no retry: iOS suspends one mid-request, and
 // the wake event is what brings it back.
@@ -458,7 +458,7 @@ function answered(frame) {
 }
 
 /** WHAT A REQUEST SAYS WHEN THE APP IS GONE — the words in brackets in `channelText`, and the one thing a
- * page can say without knowing what loomd put in a body it sends as plain text. */
+ * page can say without knowing what loombot put in a body it sends as plain text. */
 const GONE = "its server is gone";
 
 /**
@@ -468,8 +468,8 @@ const GONE = "its server is gone";
 function unreachable(e) {
   if (channel === "over") return;
   // **A 404 IS THE APP BEING OVER, AND NOTHING ELSE IS.** `startWorker`/`stopWorker`, a crash and the
-  // session ending all leave loomd with no registration, and it answers the next request `404 no such app`
-  // (`loomd/routes.ts`). No socket is there to be pushed a farewell down, so this failing request is the
+  // session ending all leave loombot with no registration, and it answers the next request `404 no such app`
+  // (`loombot/routes.ts`). No socket is there to be pushed a farewell down, so this failing request is the
   // ONLY witness a page has — and it is TERMINAL: nothing is listening, nothing will be until the app is
   // started again, and a retry would be a page arguing with a fact. A 503 or a failed connection is the
   // other half of the same test: nobody answered THIS time, so the page keeps asking (`dropped`).
@@ -535,7 +535,7 @@ function wake() {
 /**
  * THE PAGE SAYS WHEN TO RE-READ, and this is the whole of the listener: the panel holds the session
  * socket, so it is what learns that this app changed, and its one message arrives here as a document event
- * (`loomd/routes.ts` `appPageSnippet` turns `{type:"loom/app-changed"}` into it, validating both halves).
+ * (`loombot/routes.ts` `appPageSnippet` turns `{type:"loom/app-changed"}` into it, validating both halves).
  * Nothing is parsed, nothing is trusted, and what changed is not known — one read answers that.
  */
 document.addEventListener("loom/app-changed", () => {

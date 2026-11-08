@@ -2,7 +2,7 @@
 // what a client does when the connection under it goes away.
 //
 // THE SHAPE, because every rule below is a consequence of it (`loom-hq/docs/relay.md`, `loom-hq/docs/remote-access.md` 7.10):
-// a loomd dials OUT to a relay and holds that one connection open; a phone reaches the same relay; the relay
+// a loombot dials OUT to a relay and holds that one connection open; a phone reaches the same relay; the relay
 // pairs the two by device id and forwards frames between them. It is a pipe WE operate, and it terminates the
 // outer TLS - so it can see that two ends are talking, and how much they say, and it must be unable to read a
 // byte of what they say. Content is end-to-end encrypted above these frames; the frame layer is the part the
@@ -26,7 +26,7 @@
 //      allocated itself, in order - no value off the wire ever becomes a nonce we send with, and a counter
 //      that arrives is only ever COMPARED against the one expected. So a relay that replays, reorders or
 //      steers frames can only ever cause a REFUSAL; it cannot make either end use a nonce twice. `loom-hq/docs/remote-access.md` 7.10 is
-//      the requirement ("the re-handshake nonce must be given by loomd at the INNER layer, not sent by the
+//      the requirement ("the re-handshake nonce must be given by loombot at the INNER layer, not sent by the
 //      relay") and the handshake half of it is `NonceWindow` below.
 //
 //   4. THE HAND-SHAKE'S SHAPE, not its cryptography. The device (the long-lived side) makes the nonce and
@@ -446,7 +446,7 @@ export function debugFrame(input: Uint8Array | Frame, opts: { preview?: number }
   return line;
 }
 
-/** Which end of the link this is. The device is the long-lived side (a loomd); the peer is a phone or page. */
+/** Which end of the link this is. The device is the long-lived side (a loombot); the peer is a phone or page. */
 export type Role = "device" | "peer";
 
 /** One half of a stream: still sending, ended by a close, or abandoned by a reset. */
@@ -1432,12 +1432,12 @@ export function unnumberMessage(frame: Uint8Array): { msg: number; body: Uint8Ar
  *
  * WHAT CROSSES IS A SESSION ID, ONE OF THREE STATE WORDS AND THE INSTANT THE STATE BEGAN. No name, no title,
  * no row, no preview: those are the panel's CONTENT and they ride the binary frame the tunnel already carries
- * (`loomd/routes.ts` `frameTail`). That is why a status change no longer re-sends a content frame - and why
+ * (`loombot/routes.ts` `frameTail`). That is why a status change no longer re-sends a content frame - and why
  * this frame is bounded at `MAX_STATE_FRAME` instead of being whatever a caller handed over.
  *
  * THE THREE WORDS ARE THE PANEL'S, AND THAT IS WHAT THE STRICTNESS IS FOR. `idle` (a turn ended and nothing is
  * in flight: somebody can give the next instruction), `parked` (the last turn failed and will not retry
- * itself) and `busy` (a turn is in flight). They are `loomd/notify.ts` `SESSION_STATES`, in its order, and
+ * itself) and `busy` (a turn is in flight). They are `loombot/notify.ts` `SESSION_STATES`, in its order, and
  * `tests/relay_protocol_test.ts` holds the two lists together: the relay's vocabulary IS the machine's now,
  * so a fourth word is not something to tolerate, it is the drift this file exists to make impossible.
  *
@@ -1457,21 +1457,21 @@ export function unnumberMessage(frame: Uint8Array): { msg: number; body: Uint8Ar
  * back; and `notify`, WHEN PRESENT, as an opaque string it hands to the account and NOWHERE else - never stored,
  * never logged, never compared, never rendered as anything but a banner. The state word and `since` are the PANEL's,
  * and the relay does not read them at all: whether an interruption is worth it is the machine's decision, taken by
- * including `notify` or leaving it out (`loomd/state.ts`). The old rule's teeth were that the relay never RECEIVED
+ * including `notify` or leaving it out (`loombot/state.ts`). The old rule's teeth were that the relay never RECEIVED
  * user text; the teeth of this one are that the words have exactly one destination and no other use.
  */
 export const STATE_KIND = "state";
 
-/** The four states a session can be in, as `loomd/state.ts` `SESSION_STATES` writes them. A CLOSED SET rather than a
+/** The four states a session can be in, as `loombot/state.ts` `SESSION_STATES` writes them. A CLOSED SET rather than a
  * free field, because a free field is a place to put text. `closed` is the fourth (2026-11-04): a session nobody
  * started has a state like any other, and it is the one the panel's row draws without a frame ever having moved. */
 export const SESSION_STATES = ["idle", "parked", "busy", "closed"] as const;
 
-/** One of the three. Spelled here as well as in `loomd/notify.ts` for this file's own reason: it is the wire's
+/** One of the three. Spelled here as well as in `loombot/notify.ts` for this file's own reason: it is the wire's
  * vocabulary, and the relay layer does not import the daemon. */
 export type SessionState = (typeof SESSION_STATES)[number];
 
-/** The longest opaque id these frames may carry. loomd's ids are a compact stamp plus four hex
+/** The longest opaque id these frames may carry. loombot's ids are a compact stamp plus four hex
  * (`20261028T040757-3a1c`, 20 characters); the cap is a bound on untrusted input, not a prediction. */
 export const MAX_SESSION_ID = 64;
 
@@ -1483,7 +1483,7 @@ export const SESSION_ID_CHARS = /^[A-Za-z0-9_-]+$/;
  * THE MOST OF A BANNER'S WORDS THAT RIDES THE FRAME - `MAX_NOTIFY_NAME`'s number and `MAX_NOTIFY_NAME`'s reason.
  *
  * A banner's first half is cut to where a person still recognises it, and a frame refused for being long would be a
- * notification LOST for the sake of the tail of a title. So the MACHINE cuts (`loomd/state.ts` `bannerWords`, at the
+ * notification LOST for the sake of the tail of a title. So the MACHINE cuts (`loombot/state.ts` `bannerWords`, at the
  * one place a string is chosen) and the WIRE refuses anything past the bound: a hard cap that no writer can exceed,
  * with the cut on the side that decides the words. 160 is more than a lock screen prints and less than a paragraph.
  */
@@ -1494,10 +1494,10 @@ export const MAX_STATE_NOTIFY = 160;
  * SHOULD BE TOLD - one opaque string for a banner.
  *
  * `notify` IS OPTIONAL AND ITS ABSENCE IS THE MESSAGE: absent means no banner, present means push with those words.
- * It is loomd's string and not the session's name: the machine decides the copy (a title, a person's own name for
+ * It is loombot's string and not the session's name: the machine decides the copy (a title, a person's own name for
  * the conversation, "your laptop needs you"), and the relay neither knows nor may care which it is. That is what
  * took the question "is `parked` worth waking someone for" out of the relay: the machine answers it by including the
- * field or not (`loomd/state.ts`).
+ * field or not (`loombot/state.ts`).
  */
 export interface StateFrame {
   readonly session: string;
@@ -1900,7 +1900,7 @@ export const DEVICE_UNANSWERED_CLOSE = {
  * THE CLOSE THE RELAY SENDS A DEVICE'S SOCKET WHEN A NEWER CONNECTION HAS TAKEN ITS SLOT, and the one close in
  * this protocol a machine must NOT answer by dialling again.
  *
- * A relay holds ONE slot per device and a device id is derived from the key (`deviceIdOfKey`), so two loomds
+ * A relay holds ONE slot per device and a device id is derived from the key (`deviceIdOfKey`), so two loombots
  * sharing one key take each other's place: whoever dials last owns the slot, and the one that was there is
  * closed with exactly this. That close IS the notification the newer machine owes the older one (Xiaohu,
  * 2026-10-28), which is why the older one parks instead of redialling - a machine that redialled here took the
@@ -2217,7 +2217,7 @@ export class Reconnect {
    * THE QUESTION `keepalive()` CANNOT ASK. `keepalive()` is the PRESENCE beat: it is due while a browser is
    * attached, the relay's OBJECT answers it, and a machine nobody watches does not send it at all (card
    * t20261104-064308-d5a4). So an idle tunnel had no clock of its own - and a socket whose peer vanished raises
-   * no error, ever, so nothing concluded anything. Measured 2026-11-06 on a loomd with a frozen peer: 160 s, not
+   * no error, ever, so nothing concluded anything. Measured 2026-11-06 on a loombot with a frozen peer: 160 s, not
    * one frame sent, no redial, both sockets still ESTABLISHED.
    *
    * `probe` IS DUE when nothing has come in for `aliveMs` and no probe went out inside that same window, and the

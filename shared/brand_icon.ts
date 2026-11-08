@@ -1,4 +1,4 @@
-// THE loombot MARK: the ONE copy of it in this repository, and the TWO forms loomd makes of it.
+// THE loombot MARK: the ONE copy of it in this repository, and the TWO forms loombot makes of it.
 //
 // **THE ART IS THE OWNER'S, AND IT IS COPIED RATHER THAN REDRAWN** (Xiaohu, 2026-10-10). The source is
 // `loom-hq/apps/loombot-homepage/icons/loombot.svg` - the loombot.ai home page's own favicon and its `#mark`
@@ -8,7 +8,7 @@
 // comes out"), the one that was chosen; the other four drafts are not in this repository at all. Nothing here
 // redraws it, and nothing here may: a change to the shape is a change to loom-hq's file first.
 //
-// **ONE COPY, EVERYTHING ELSE DERIVED FROM IT.** loomd cannot read a file beside itself - a compiled loomd
+// **ONE COPY, EVERYTHING ELSE DERIVED FROM IT.** loombot cannot read a file beside itself - a compiled loombot
 // carries its module graph and not a checkout, the argument `page_assets.ts` makes for the JSON artifact it
 // reads - so the bytes are the literal at the foot of this file. Both forms below are FUNCTIONS of that one
 // string, so there is never a second copy of the drawing to keep in step: the tab's icon, the mark in the top
@@ -29,7 +29,7 @@
 //
 //     <style>@media (prefers-color-scheme: dark){svg{stroke:#ddddee}}</style>
 //
-// The light ink is loomd's OWN dark-theme body colour (`--fg`), so at night the mark is the colour of the text
+// The light ink is loombot's OWN dark-theme body colour (`--fg`), so at night the mark is the colour of the text
 // it is drawn for rather than a new one. Nothing else is added: `color-scheme: light dark` on the root is NOT
 // needed (measured: identical pixels with and without it), and neither form runs any script.
 //
@@ -61,7 +61,7 @@
 // inside an attribute.
 //
 // **THE HOME-SCREEN ICON IS NOT OURS** (Xiaohu, 2026-10-10): iOS does not read an SVG for a home screen, so a
-// PNG is needed, and loomd grows no PNG pipeline for it. The link names the landing page's own file at the
+// PNG is needed, and loombot grows no PNG pipeline for it. The link names the landing page's own file at the
 // public root. TWO REAL CONSEQUENCES: that request belongs to iOS and NOT to a page load (nothing fetches it
 // until somebody taps "Add to Home Screen"), so the no-request property above is untouched; and ON A MACHINE
 // THAT CANNOT REACH THE INTERNET the fetch fails and iOS falls back to a SCREENSHOT OF THE PAGE it was looking
@@ -145,7 +145,7 @@ export function navMark(): string {
  *
  * AND PLUS THE ONE RULE A FAVICON NEEDS AND A ROW DOES NOT: a tab strip can be dark, and a favicon is the one
  * drawing in this repository with no parent document to inherit a colour from and no page to restyle it - so
- * the switch lives INSIDE the SVG, and nowhere else can carry it. The ink it switches to is loomd's own dark
+ * the switch lives INSIDE the SVG, and nowhere else can carry it. The ink it switches to is loombot's own dark
  * theme body colour; the light strip keeps the authored one.
  */
 export function faviconSvg(): string {
@@ -167,7 +167,7 @@ export function faviconUrl(): string {
 /**
  * WHERE THE HOME-SCREEN ICON LIVES: the landing page's own root, produced and deployed by the `landing-icon`
  * line. Named here rather than typed into `ICON_LINKS` so that this file, and the test, can say where it comes
- * from - loomd serves no PNG, and this URL is the only thing in the mark's story that does not.
+ * from - loombot serves no PNG, and this URL is the only thing in the mark's story that does not.
  */
 export const APPLE_TOUCH_URL = "https://loombot.ai/apple-touch-icon.png";
 
@@ -184,7 +184,7 @@ export function menuMark(): string {
 }
 // THE ART, LAST: a file like this one is a stray backtick away from being unparseable, and a stray backtick ends
 // the string and makes everything after it dead (`shared/settings_view.ts` keeps its big literals last for the
-// same reason, and `loomd/settings_page.ts` did until it was deleted on 2026-10-23). Copy loom-hq's file byte
+// same reason, and `loombot/settings_page.ts` did until it was deleted on 2026-10-23). Copy loom-hq's file byte
 // for byte; the functions above and
 // `tests/brand_icon_test.ts` are what tell you whether you did.
 export const LOOMBOT_SVG = String
@@ -201,7 +201,7 @@ export const LOOMBOT_SVG = String
  * THE TWO LINES EVERY PAGE'S HEAD CARRIES - and this constant, rather than four copies, is the part that has
  * already bitten this repository once: there are FOUR heads (the session page, the home page, the settings page
  * and the door's pairing page), and a page that forgot them would still WORK - the browser asks for
- * /favicon.ico by itself and loomd answers that with its 204 (`routes.ts`) - so the miss would be INVISIBLE
+ * /favicon.ico by itself and loombot answers that with its 204 (`routes.ts`) - so the miss would be INVISIBLE
  * rather than loud. `tests/brand_icon_test.ts` asserts all four carry this, which is what makes a fifth page
  * think about it. There is no head CONSTRUCTOR to hang it on (each of the four builds its own head, three in
  * their own file and the door in `auth.ts`), so this is the one place the icon is named.

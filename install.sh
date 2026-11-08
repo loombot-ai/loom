@@ -1,7 +1,7 @@
 #!/bin/sh
 # loom: one script, no package manager, no root, and ONE command.
 #
-# WHAT IT INSTALLS, and it is one thing: a bundle - `loom` and `loomd` as JavaScript bundles, the files
+# WHAT IT INSTALLS, and it is one thing: a bundle - `loom` and `loombot` as JavaScript bundles, the files
 # they read at run time, the sh launcher that runs them, and the Deno version this release was built and
 # verified against. A few MB, and it runs on any machine that has that Deno.
 #
@@ -27,7 +27,7 @@
 #      more is downloaded; otherwise the pinned one is downloaded and its digest checked too.
 #   4. ONLY THEN writes anything, each piece complete or not at all: the pinned Deno by rename into
 #      `$LOOM_DENO_DIR/<version>/`, the tarball unpacked into `$LOOM_BUNDLE_DIR/<version>` through a
-#      staging directory and ONE rename, and `loom`/`loomd` into `$LOOM_INSTALL_DIR` by rename.
+#      staging directory and ONE rename, and `loom`/`loombot` into `$LOOM_INSTALL_DIR` by rename.
 #   5. and, if `$LOOM_INSTALL_DIR` is not on PATH, prints the one line that puts it there.
 #
 # WHAT A FAILED CHECK DOES: nothing is installed, and it exits non-zero. Every digest is compared before
@@ -121,7 +121,7 @@ else
 fi
 
 tmp=$(mktemp -d) || die "could not create a temporary directory"
-trap 'rm -rf "$tmp"; rm -f "$install_dir/.loom.new" "$install_dir/.loomd.new"; if [ -n "$staging" ]; then rm -rf "$staging"; fi' EXIT HUP INT TERM
+trap 'rm -rf "$tmp"; rm -f "$install_dir/.loom.new" "$install_dir/.loombot.new"; if [ -n "$staging" ]; then rm -rf "$staging"; fi' EXIT HUP INT TERM
 
 # ---- WHICH RELEASE: the escape hatch, else the bucket's pointer, else the built-in default ----------
 # THE POINTER IS HOW A NEW RELEASE REACHES AN OLD INSTALLER (t20261010-192247-b1cd). The bucket root
@@ -266,7 +266,7 @@ rm -rf "$staging"
 mkdir -p "$staging" || die "could not create $staging"
 tar -xzf "$tmp/$artifact" -C "$staging" || die "$artifact did not unpack: nothing was installed"
 [ -x "$staging/$top/bin/loom" ] || die "the unpacked bundle has no executable bin/loom: nothing was installed"
-# THIS version's directory is replaced; any OTHER version's is left alone, so a loomd that is
+# THIS version's directory is replaced; any OTHER version's is left alone, so a loombot that is
 # running keeps running, and going back is one LOOM_VERSION away.
 rm -rf "$bundle_root/${version#v}"
 mv "$staging/$top" "$bundle_root/${version#v}" || die "could not move the bundle into $bundle_root/${version#v}"
@@ -281,7 +281,7 @@ say "  unpacked      $installed"
 # launcher looks for it (LOOM_DENO) - so an installed loom does not quietly change runtime the day the
 # user's PATH does.
 mkdir -p "$install_dir" || die "could not create $install_dir"
-for name in loom loomd; do
+for name in loom loombot; do
   {
     printf '#!/bin/sh\n'
     printf '# install.sh %s: the bundle is in %s, and its launcher decides which Deno runs it.\n' "$version" "$installed"
@@ -308,7 +308,7 @@ case ":$PATH:" in
 esac
 
 say ""
-say "loom $version installed: $install_dir/loom and $install_dir/loomd"
+say "loom $version installed: $install_dir/loom and $install_dir/loombot"
 say "  the bundle is $installed, and it runs on Deno $want_deno (the version it is pinned to)"
 if [ -n "$deno_bin" ]; then
   say "  that Deno is $deno_bin, named by the launchers, so it is used whatever your PATH says"

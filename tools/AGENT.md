@@ -55,7 +55,7 @@ still discovers `tools/agent-ab/agent_ab_test.ts`, so the rest of `agent-ab/` is
 
 `deno task check`'s type step was ONE entry point (`deno check relay/peer/dev_check.ts`) and `deno test`
 loads only what its 189 test files import. Measured that night: **54 of the 440 `.ts`/`.tsx` this tree owns
-were reached by neither** - `loomd/main.ts` (the daemon's own binary), `loom/repl/js_repl.ts` (the program
+were reached by neither** - `loombot/main.ts` (the daemon's own binary), `loom/repl/js_repl.ts` (the program
 every repl child runs), the spawned fixtures, the MCP servers, the hand-run tools, the `loadTools`
 payloads. `tools/check_tree.ts` (commit `23d4280`) replaced reachability with "every file is a ROOT of one
 `deno check`": 437 roots, 9.6 s warm, ~1.5% of a 691 s gate.
@@ -89,7 +89,7 @@ payloads. `tools/check_tree.ts` (commit `23d4280`) replaced reachability with "e
 ## The release and package tools are outside the gate, and they cost disk
 
 - `deno task check` runs neither `tools/package.ts` nor `tools/release_r2.ts`: a removed CLI flag or a
-  renamed artifact survives there for weeks (it did - four flags loomd had refused for two weeks). **When a
+  renamed artifact survives there for weeks (it did - four flags loombot had refused for two weeks). **When a
   flag is removed, grep the release path too.**
 - Each release run leaves a ~718 MB `loom-release-<hex>` under the run scratch; eleven of them took this
   box to 99% full. `tools/disk_gate.ts` runs inside `deno task test:all` and REFUSES below 4 GiB free in ~1 s
@@ -123,7 +123,7 @@ named file runs that file. SINCE 2026-11-08 IT IS THE DEFAULT (card `t20261108-0
 default — the whole suite — was what three lanes kept running against instruction. So it prints, before it runs:
 the changed files, the tests chosen, and **every changed source no test reaches**; and after the run, one line:
 `N test files in the tree, M ran, K changed sources unreached`. It FALLS BACK to `test:all` and says why when
-it cannot select (no git, no baseline, a path outside `loom/ tests/ tools/ client/ shared/ relay/ loomd/ cli/`,
+it cannot select (no git, no baseline, a path outside `loom/ tests/ tools/ client/ shared/ relay/ loombot/ cli/`,
 or a change to `deno.json` / `run_tests.ts` / the tool itself). Over-selection is slow and under-selection is a
 break nobody sees, so a change to the ruler is measured in a worktree with a pristine `git show main:…` copy and
 an explicit `changed` set, and the before/after must be the same input. It under-selects by design (bare
@@ -135,7 +135,7 @@ gate before a push - and `deno task fast`, the old alias, is DELETED, not rename
 `relay/worker/**` and every rig that drove it live in `loom-hq/apps/loom-relay/` now
 (`tools/dev_stack.ts` there, `DEV_STACK.md`, its own test suite). `grep -rn relay/worker tools/` returns
 nothing today, and any entry that still sends you to `relay/worker/…` is sending you to the other repo.
-`tools/page_build.ts` writes `loomd/page_assets.json` and nothing else (`ARTIFACT_PATH`); the
+`tools/page_build.ts` writes `loombot/page_assets.json` and nothing else (`ARTIFACT_PATH`); the
 `relay/worker/remote_assets.json` an older entry names is not built here any more.
 `tools/account_e2e.ts` is the one rig that drives the ACCOUNT app across the seam: `--account` (the sibling
 checkout), `--origin` (a stack somebody else runs), `--port`/`--persist` (the server it starts itself),
@@ -165,8 +165,8 @@ marker for a member that has been reparented, and only answers once the port ref
 - `hand-run-rigs-are-not-dead-code`'s evidence column: `stream_live_check.ts` "cited in docs" and
   `viewer_page_probe.ts` "cited in docs/release.md" - no file outside `tools/` names either, with or
   without the `.ts` (2026-10-19).
-- `relay-phone-scroll-jump`: every module it names is gone - `loomd/web_page_js.ts`, `loomd/web_page_html.ts`,
-  `loomd/web_shell_css.ts`, `loomd/web_panel_css.ts` - the scroll logic lives in `client/panel.js` and
+- `relay-phone-scroll-jump`: every module it names is gone - `loombot/web_page_js.ts`, `loombot/web_page_html.ts`,
+  `loombot/web_shell_css.ts`, `loombot/web_panel_css.ts` - the scroll logic lives in `client/panel.js` and
   `shared/*.ts` now.
 - `packaging-loom-artifacts`: the `TIMINGS` line it says a new test must add lived in `tools/lanes.ts`,
   deleted 2026-10-01 with `lane:time`; there is no lane table any more.

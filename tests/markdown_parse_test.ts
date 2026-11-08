@@ -452,7 +452,7 @@ Deno.test("parse: links and images match exactly the rule, on random input", () 
 });
 
 Deno.test("parse: an unclosed link destination is linear, not cubic", () => {
-  // Each shape took more than 25 s at a few KB before the scanner; the page, the TUI and loomd (`shown.ts`)
+  // Each shape took more than 25 s at a few KB before the scanner; the page, the TUI and loombot (`shown.ts`)
   // all run this parser on model output.
   for (
     const s of [
