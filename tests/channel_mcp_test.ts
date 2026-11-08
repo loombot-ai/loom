@@ -145,7 +145,7 @@ function serve(r: Rig): Server {
       ),
     close: async () => {
       // Closing stdin is the real teardown path: the server sees EOF, exits, and its `unload` handler
-      // takes the slack-mcp tree with it. SIGKILL would orphan the stub, which is the leak SKILL.md
+      // takes the slack-mcp tree with it. SIGKILL would orphan the stub, which is the leak README.md
       // records for the worker.
       await w.close().catch(() => {});
       const done = await Promise.race([

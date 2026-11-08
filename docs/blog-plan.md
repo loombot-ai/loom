@@ -93,7 +93,7 @@ Xu, Chen, CuiZhu, Dalvi Mishra, Ming, Yu, Han, Lee, Pfister. Google Cloud AI Res
 - **Results:** GLM-5 and Gemini 3.5 Flash; two executors × two initial harnesses (incl. OpenCode). Gains up to **+11.5** on WorkBuddy-Bench, **+4.5** on JobBench and **+11.8 pp** on LAB, with more as the budget k grows. Beats Meta-Harness, the strongest baseline.
 - **What it does not discuss:** code mode, CodeAct or asynchronous execution. Its harness is a set of editable components, not a runtime.
 
-**Relation to loom:** the harnessing-level recursion is close to loom's **library**. The agent writes `SKILL.md` / `MEMORY.md` entries ("describe when to read this", `as_of` dates, and delete an entry once its subject is fixed), and later runs read them on demand. In loom this is part of the ordinary tool surface, not a separate improver loop. Harness^2 is the natural baseline and competitor for loom's self-improvement claim, and its benchmarks are the natural testbed.
+**Relation to loom:** the harnessing-level recursion is close to loom's **library**. The agent writes `README.md` / `README.md` entries ("describe when to read this", `as_of` dates, and delete an entry once its subject is fixed), and later runs read them on demand. In loom this is part of the ordinary tool surface, not a separate improver loop. Harness^2 is the natural baseline and competitor for loom's self-improvement claim, and its benchmarks are the natural testbed.
 
 ### 2.3 DeepSeek Harness, "Exploring Super-agent Design" (X Article, 1 Nov 2026)
 

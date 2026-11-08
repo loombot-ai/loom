@@ -2034,7 +2034,7 @@ Deno.test("board page: a search the app could not answer is SAID, never drawn as
 
 // **ONE TEST WAS DELETED HERE, AND THIS IS THE NOTE THAT SAYS SO.** "A page served WITHOUT a token says so,
 // and dials nothing at all" pinned a page that presented no credential: it dialled no socket, said the token
-// was missing, and pressed Refresh into that. THERE IS NO TOKEN IN THIS CONTRACT ANY MORE (`SKILL.md`, "An
+// was missing, and pressed Refresh into that. THERE IS NO TOKEN IN THIS CONTRACT ANY MORE (`README.md`, "An
 // app is FETCH-FIRST and has no socket"): the page presents nothing, posts to its own address, and is
 // admitted by the session cookie on the machine and by the door's mark down the tunnel at the edge. So the
 // refusal it described cannot happen, and no assertion of it would be about anything.

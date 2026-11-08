@@ -2,13 +2,14 @@
  * THE MECHANICAL CHECK BEFORE AND AFTER A MOVE (Xiaohu, 2026-10-18): "搬动是最容易悄悄丢东西的动作, 而
  * '丢了一条'不该靠人眼发现" — before: 368 entries at the root; after: what is left at the root PLUS what
  * each category folder holds must still be 368. And it has to catch the two ways a move goes wrong that a
- * count alone does not: an entry moved TWICE, and an entry moved HALF (SKILL.md went, MEMORY.md stayed).
+ * count alone does not: an entry moved TWICE, and an entry moved HALF (its files went different ways).
  *
  *   deno task library:tree snapshot     # record the current tree as the baseline
  *   deno task library:tree verify       # every baseline entry exists EXACTLY ONCE, with the same bytes
  *
- * WHAT COUNTS, read off `listEntries` (loom/library.ts): a folder holding `SKILL.md` or `MEMORY.md` is an
- * entry, at the root or inside a category; a folder with neither is not an entry and is not descended
+ * WHAT COUNTS, read off `listEntries` (loom/library.ts): a folder holding `README.md` (or an `AGENT.md`
+ * beside code) is an entry, at the root or inside a category; a folder with neither is not an entry and
+ * is not descended
  * into; and a CATEGORY is a root folder that holds its own entry file AND holds entries of its own. The
  * 368 is the count of ENTRY FOLDERS that are not categories, so the category folder a batch creates is
  * reported beside the number rather than inside it.
@@ -31,9 +32,16 @@
  * IT, on purpose: it is not in `deno task check`, not in the hooks and not in CI. `deno task library:tree`
  * is a hand-run door for a move (tools/AGENT.md lists it as one).
  *
- * WHY IT CATCHES A HALF MOVE: a leftover `MEMORY.md` still makes the old folder an entry, so the name
- * appears twice — 369 — and `verify` names both paths. A second move of the same entry leaves the first
- * category's folder without its member, which `verify` reports as MISSING at that path.
+ * WHY IT CATCHES A HALF MOVE: a move that left a file behind still makes the old folder an entry, so the
+ * name appears twice — 369 — and `verify` names both paths. A second move of the same entry leaves the
+ * first category's folder without its member, which `verify` reports as MISSING at that path.
+ *
+ * A HALF-`RENAME` IS A DIFFERENT FAILURE, and this tool cannot see it (2026-11-08, card
+ * t20261108-193153-57a1): when the entry file was renamed, a folder whose file was not renamed simply
+ * stopped being an entry, so the count DROPS rather than naming a duplicate - and this tool reports that
+ * as MISSING. That is why the rename has its own gates: `tools/entry_file_gate.ts` reds on the retired
+ * name, and `tests/library_entry_conservation_test.ts` asserts that every folder holding a README is
+ * found by `search`.
  */
 
 import { ENTRY_FILES } from "../loom/entry_files.ts";
@@ -215,12 +223,12 @@ export function compare(before: Tree, after: Tree): Verdict {
  * The baseline on disk: ONE LINE PER ENTRY — `name<TAB>dir<TAB>rel:hash rel:hash…`. Plain text, so the
  * repo's formatter leaves it alone, and diffable, so a move that changes what a folder holds is visible
  * in the commit rather than hidden inside a JSON blob. (Writing it as .json was the first attempt and
- * `deno fmt --check` refused it: this repo formats JSON and markdown — and formatting the SKILL.md also
+ * `deno fmt --check` refused it: this repo formats JSON and markdown — and formatting the README.md also
  * ate the `*` in `loom/markdown/*`, which is why the bytes are handed over as .txt.)
  */
 export function manifest(tree: Tree): string {
   // The header carries the numbers the entries alone cannot reproduce — the entry count and the root
-  // listing (one line per entry FILE, so a folder with a SKILL.md AND a MEMORY.md takes two) — so
+  // listing (one line per entry FILE, so a folder with a README.md AND an AGENT.md takes two) — so
   // "before" is a reading, not whatever the tree happens to say now.
   // `as_of` rides in the same header line: it is the ONE fact that makes a red readable, because a
   // verdict against a week-old baseline is the library moving on rather than a move losing something.

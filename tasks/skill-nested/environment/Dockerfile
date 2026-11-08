@@ -4,8 +4,8 @@ FROM loom-task-base:1
 
 WORKDIR /app
 RUN mkdir -p ".loom/library"
-COPY fixture/.loom__library__SKILL.md .loom/library/SKILL.md
+COPY fixture/.loom__library__README.md .loom/library/README.md
 RUN mkdir -p ".loom/library/ops"
-COPY fixture/.loom__library__ops__SKILL.md .loom/library/ops/SKILL.md
+COPY fixture/.loom__library__ops__README.md .loom/library/ops/README.md
 RUN mkdir -p ".loom/library/ops/rotation"
-COPY fixture/.loom__library__ops__rotation__SKILL.md .loom/library/ops/rotation/SKILL.md
+COPY fixture/.loom__library__ops__rotation__README.md .loom/library/ops/rotation/README.md

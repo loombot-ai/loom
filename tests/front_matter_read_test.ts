@@ -1,6 +1,6 @@
 // THE JUDGE FOR FRONT MATTER — the thing the card said was missing.
 //
-// FOUR readers read `name`/`description` out of a SKILL.md's front matter, and until 2026-10-09 nothing
+// FOUR readers read `name`/`description` out of a README.md's front matter, and until 2026-10-09 nothing
 // put them on the SAME bytes: `search` (loom/search.ts), `loom --doctor` (loom/doctor_library.ts), the
 // library listing that goes into the prompt (loom/library.ts) and the task board's own dependency-free
 // reader (loom/library/task-board/tasks.ts, which can import nothing). The first three were hand-rolled
@@ -28,7 +28,7 @@ const BLOCK = /^---\r?\n([\s\S]*?)\r?\n---/;
 /**
  * Every reader, pointed at the SAME BYTES.
  *
- * Those bytes are a SKILL.md whose third line is `description: <raw>`, plus a board record whose
+ * Those bytes are a README.md whose third line is `description: <raw>`, plus a board record whose
  * `title` carries the same `<raw>`: `description` and `title` are one field to these readers — "one
  * scalar out of the front matter" — and the board has no `description` of its own to compare, because a
  * record's title IS its one line.
@@ -54,7 +54,7 @@ async function readings(raw: string) {
       .join("\n");
     const lib = join(dir, "lib");
     await Deno.mkdir(join(lib, "e"), { recursive: true });
-    await Deno.writeTextFile(join(lib, "e", "SKILL.md"), text);
+    await Deno.writeTextFile(join(lib, "e", "README.md"), text);
 
     const board = join(dir, "board");
     await Deno.mkdir(join(board, "open"), { recursive: true });

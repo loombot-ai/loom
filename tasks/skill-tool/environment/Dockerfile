@@ -5,8 +5,8 @@ FROM loom-task-base:1
 WORKDIR /app
 COPY fixture/readings.csv readings.csv
 RUN mkdir -p ".loom/library"
-COPY fixture/.loom__library__SKILL.md .loom/library/SKILL.md
+COPY fixture/.loom__library__README.md .loom/library/README.md
 RUN mkdir -p ".loom/library/batch-score"
-COPY fixture/.loom__library__batch-score__SKILL.md .loom/library/batch-score/SKILL.md
+COPY fixture/.loom__library__batch-score__README.md .loom/library/batch-score/README.md
 RUN mkdir -p ".loom/library/batch-score"
 COPY fixture/.loom__library__batch-score__score.ts .loom/library/batch-score/score.ts

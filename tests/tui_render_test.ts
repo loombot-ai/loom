@@ -359,7 +359,7 @@ Deno.test("tui: `/prompt` breaks a long line at a SPACE, and never inside a word
     );
     const { rows: want, startOf } = display(lines, width, "word");
     // A newline the TEXT carries is not a wrap and is not this function's business — the library's own
-    // SKILL.md is hand-wrapped at ~103 columns, so its prose arrives in the prompt as several lines that
+    // README.md is hand-wrapped at ~103 columns, so its prose arrives in the prompt as several lines that
     // end mid-sentence (at spaces). Only the boundaries BETWEEN those lines are wraps.
     const textLines = new Set(startOf);
     for (let i = 0; i < want.length - 1; i++) {

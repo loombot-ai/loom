@@ -1,7 +1,8 @@
 ---
 name: repeated-work
-description: Waiting, polling, and work that has to happen more than once — which shape to use, and why waiting is usually the WRONG move when other work is pending
+description: "Read when something has to be waited on, polled, or done more than once — which shape to use, and why waiting is usually the WRONG move when other work is pending"
 keywords: heartbeat, liveness, 心跳, 存活, 轮询
+as_of: "2026-11-06"
 ---
 
 # Work that repeats, and waiting for work that has not finished

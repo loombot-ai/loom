@@ -1,4 +1,4 @@
-// Minimal Safari WebDriver helper. See MEMORY.md and SKILL.md beside this file.
+// Minimal Safari WebDriver helper. See README.md and README.md beside this file.
 // Plain JS inside a .ts file on purpose: nothing to type-strip wrongly when loadTools loads it.
 let child = null;
 let base = "";

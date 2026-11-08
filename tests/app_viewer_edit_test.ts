@@ -2448,7 +2448,7 @@ Deno.test("viewer page: a conflict OFFERS reload or overwrite; another tab's rel
  * (2026-10-20).
  *
  * The server no longer refuses the agent's `show` because this page holds unsaved work — it cannot, that is
- * a page's own state and it gates nothing (SKILL.md, the page contract, rule 6) — so the PAGE is where the
+ * a page's own state and it gates nothing (README.md, the page contract, rule 6) — so the PAGE is where the
  * buffer is defended. THREE THINGS ARE PINNED, and they are the whole of the page half: the BUFFER STAYS
  * (the app's copy of the file is on disk, so drawing it would drop what the person typed); the PAGE SAYS a
  * change is waiting; and the change OPENS when the buffer is resolved — the Save button, or Cancel — never
@@ -2781,7 +2781,7 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
  *
  * AND NOTHING ELSE ASKS EITHER (2026-10-20): the server used to answer a plain close with `close_refused`
  * when ANOTHER page was dirty, this page asked "Close anyway?", and `discard: true` was sent with the
- * answer. Both halves are deleted — a page's state never gates another page's action (SKILL.md, the page
+ * answer. Both halves are deleted — a page's state never gates another page's action (README.md, the page
  * contract, rule 6).
  *
  * **THE `close_refused` HALF OF THIS TEST CEASED TO EXIST** (card t20261024-022904-fb60), and this is what

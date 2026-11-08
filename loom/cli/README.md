@@ -26,7 +26,7 @@ So there are two levels, and the pure ones are the cheap half: `pagerKey`, `appl
 `display` and `windowTop` decide everything and are testable without a terminal. What only a
 terminal can answer — a key, raw mode, a signal, the alternate screen, whether anything was redrawn
 — has a harness now: **`.loom/library/terminal-ui/`**, which drives the real binary under a pty. Read
-its `SKILL.md` before changing anything here. It carries the five traps that have each cost a turn,
+its `README.md` before changing anything here. It carries the five traps that have each cost a turn,
 including the two that make a correct implementation look broken (`pty.fork` discards stop signals
 to an orphaned process group; the welcome banner appears ~0.36s before raw mode, so an early `\r`
 inserts a newline instead of sending).

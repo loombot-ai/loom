@@ -23,11 +23,11 @@ function probe(lib: string, beside: string): string {
     "const root = " + lib + ";",
     "const beside = " + beside + ";",
     "const out = [];",
-    "try { out.push('READ ' + (await read(root + '/proj-entry/SKILL.md')).includes('PROJECT BODY')); }",
+    "try { out.push('READ ' + (await read(root + '/proj-entry/README.md')).includes('PROJECT BODY')); }",
     // read() throws NotFound for an absent entry where readLib (removed) answered with text: both mean "not here".
     "catch (e) { out.push('READ ' + (e.name === 'NotFound' ? false : e.name)); }",
     "try { await Deno.mkdir(root + '/learned', { recursive: true });",
-    "  await Deno.writeTextFile(root + '/learned/MEMORY.md', 'x'); out.push('WROTE'); }",
+    "  await Deno.writeTextFile(root + '/learned/README.md', 'x'); out.push('WROTE'); }",
     "catch (e) { out.push('WRITE ' + e.name); }",
     "try { await Deno.writeTextFile(beside, 'x'); out.push('BESIDE WROTE'); }",
     "catch (e) { out.push('BESIDE ' + e.name); }",
@@ -58,7 +58,7 @@ const workdirRoot = ".loom/library";
  * every workdir and WRITABLE - "read only in THIS workdir" was the per-workdir root, retired with
  * it on 2026-10-05. */
 const userLibLine = (lib: string) =>
-  "- \u0060" + join(lib, "SKILL.md") + "\u0060 — read in EVERY workdir";
+  "- \u0060" + join(lib, "README.md") + "\u0060 — read in EVERY workdir";
 /** The user library of a run whose HOME the test handed it, as userLibrary() resolves it. */
 const homeLib = (home: string) => join(home, ".loom", "library");
 
@@ -87,7 +87,7 @@ Deno.test("a HUMAN run has NO workdir library — never its own, and never a pro
     const proj = await scratchDir("loom-wl-proj-");
     const projLib = join(proj, ".loom", "library");
     await Deno.mkdir(join(projLib, "proj-entry"), { recursive: true });
-    await Deno.writeTextFile(join(projLib, "proj-entry", "SKILL.md"), BODY);
+    await Deno.writeTextFile(join(projLib, "proj-entry", "README.md"), BODY);
     const wt = join(proj, ".loom", "worktrees", "wt");
     // No library of its OWN yet — the case where a walk would have found the project's instead.
     await Deno.mkdir(wt, { recursive: true });
@@ -123,7 +123,7 @@ Deno.test("a HUMAN run has NO workdir library — never its own, and never a pro
         "the personal root is what its prompt names as the library",
       );
       assert(
-        await exists(join(wt, ".loom", "library", "learned", "MEMORY.md")),
+        await exists(join(wt, ".loom", "library", "learned", "README.md")),
         "its own workdir is still writable — the grant is the workdir, not the library section",
       );
       assertEquals(await exists(join(projLib, "learned")), false, "and not in the project's");
@@ -138,7 +138,7 @@ Deno.test("a SUB-AGENT in a worktree runs on the RUN user library — the same o
     // The entry it must reach lives in the USER library — outside the workdir, a property of the RUN.
     const lib = homeLib(home);
     await Deno.mkdir(join(lib, "proj-entry"), { recursive: true });
-    await Deno.writeTextFile(join(lib, "proj-entry", "SKILL.md"), BODY);
+    await Deno.writeTextFile(join(lib, "proj-entry", "README.md"), BODY);
     const { result, rollout, workdir } = await run([
       js("await startWorker.agent('wt', '.loom/worktrees/wt', 'KID: probe'); return 'spawned';"),
       { tool: "wait", args: { seconds: 20 } },
@@ -176,7 +176,7 @@ Deno.test("a SUB-AGENT in a worktree runs on the RUN user library — the same o
       "and the child names the same roots as its parent: ONE library for the whole run",
     );
     assert(
-      await exists(join(lib, "learned", "MEMORY.md")),
+      await exists(join(lib, "learned", "README.md")),
       "what it worked out landed in the user library",
     );
     assertEquals(
@@ -193,7 +193,7 @@ Deno.test("a SUB-AGENT given an explicit loomDir names NO library — the RUN us
     // places — the run's library (read and written) and the loomDir's tree (under no root at all).
     const lib = homeLib(home);
     await Deno.mkdir(join(lib, "proj-entry"), { recursive: true });
-    await Deno.writeTextFile(join(lib, "proj-entry", "SKILL.md"), BODY);
+    await Deno.writeTextFile(join(lib, "proj-entry", "README.md"), BODY);
     const { result, rollout, workdir } = await run([
       js(
         "await startWorker.agent('b', 'projB', 'KID: probe', { loomDir: Deno.cwd() + '/projA/.loom' });" +
@@ -206,7 +206,7 @@ Deno.test("a SUB-AGENT given an explicit loomDir names NO library — the RUN us
       rollout: { home },
       rolloutTtlSec: 60,
       files: {
-        "projA/.loom/library/proj-entry/SKILL.md": BODY,
+        "projA/.loom/library/proj-entry/README.md": BODY,
         "projB/README": "another tree",
       },
       routes: {
@@ -235,7 +235,7 @@ Deno.test("a SUB-AGENT given an explicit loomDir names NO library — the RUN us
       "and the loomDir's tree is not a root: " + named.join(", "),
     );
     assert(
-      await exists(join(lib, "learned", "MEMORY.md")),
+      await exists(join(lib, "learned", "README.md")),
       "the write landed in the run's user library",
     );
     assertEquals(
@@ -253,7 +253,7 @@ Deno.test("a GRANDCHILD runs on the SAME user library — no loomDir's tree, and
   await withHome(async (home) => {
     const lib = homeLib(home);
     await Deno.mkdir(join(lib, "proj-entry"), { recursive: true });
-    await Deno.writeTextFile(join(lib, "proj-entry", "SKILL.md"), BODY);
+    await Deno.writeTextFile(join(lib, "proj-entry", "README.md"), BODY);
     const { result, rollout } = await run([
       js(
         "await startWorker.agent('kid', 'projB', 'KID: delegate', " +
@@ -266,7 +266,7 @@ Deno.test("a GRANDCHILD runs on the SAME user library — no loomDir's tree, and
       rollout: { home },
       rolloutTtlSec: 60,
       files: {
-        "projA/.loom/library/proj-entry/SKILL.md": BODY,
+        "projA/.loom/library/proj-entry/README.md": BODY,
         "projB/sub/README": "the grandchild's directory",
       },
       routes: {
@@ -429,10 +429,10 @@ Deno.test("a sub-agent's COMPACTOR is given the same loom folder, so the fork's 
   });
 });
 
-/** The `- \u0060<root>/SKILL.md\u0060 — ...` lines of a system prompt's library section: the roots it NAMES. */
+/** The `- \u0060<root>/README.md\u0060 — ...` lines of a system prompt's library section: the roots it NAMES. */
 function rootsNamed(system: string): string[] {
   const section = system.slice(system.indexOf("## Your library"));
-  return [...section.matchAll(/^- \u0060(.+)\/SKILL\.md\u0060 — /gm)].map((m) => m[1]);
+  return [...section.matchAll(/^- \u0060(.+)\/README\.md\u0060 — /gm)].map((m) => m[1]);
 }
 // deno-lint-ignore no-explicit-any
 function libProbe(transcript: any): any {
@@ -622,7 +622,7 @@ Deno.test("in: loom.libraries is the roots the prompt names — root and sub-age
     const lib = homeLib(home);
     await Deno.mkdir(join(lib, "kw-probe"), { recursive: true });
     await Deno.writeTextFile(
-      join(lib, "kw-probe", "SKILL.md"),
+      join(lib, "kw-probe", "README.md"),
       "---\nname: kw-probe\ndescription: kwprobe entry\n---\n",
     );
     const { result, rollout, workdir } = await run([
@@ -636,13 +636,14 @@ Deno.test("in: loom.libraries is the roots the prompt names — root and sub-age
       rolloutTtlSec: 60,
       files: {
         ".loom/worktrees/wt/README": "a worktree-shaped directory",
-        ".loom/library/kw-probe/SKILL.md": "---\nname: kw-probe\ndescription: kwprobe entry\n---\n",
+        ".loom/library/kw-probe/README.md":
+          "---\nname: kw-probe\ndescription: kwprobe entry\n---\n",
       },
       routes: { "KID: kw": [js(KW), { final: "kid done" }] },
     });
     const kt = transcriptOf(rollout, "wt");
-    const mine = join(lib, "kw-probe", "SKILL.md");
-    const notARoot = join(workdir, ".loom", "library", "kw-probe", "SKILL.md");
+    const mine = join(lib, "kw-probe", "README.md");
+    const notARoot = join(workdir, ".loom", "library", "kw-probe", "README.md");
     const cases = [
       // Both name the same two roots, and the entry in the USER library is under one of them.
       { who: "root", t: result.transcript },

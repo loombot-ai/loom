@@ -31,8 +31,8 @@ async function repo(): Promise<string> {
   return dir;
 }
 
-/** One entry folder, written under `dir`. `body` is the SKILL.md's text after the front matter. */
-async function entry(dir: string, name: string, fm: string, body: string, file = "SKILL.md") {
+/** One entry folder, written under `dir`. `body` is the README.md's text after the front matter. */
+async function entry(dir: string, name: string, fm: string, body: string, file = "README.md") {
   await Deno.mkdir(dir + "/" + name, { recursive: true });
   await Deno.writeTextFile(dir + "/" + name + "/" + file, "---\n" + fm + "\n---\n\n" + body);
 }
@@ -108,12 +108,12 @@ Deno.test("inventory: a citation the repo no longer has does NOT move the entry 
     assertEquals(filed.homeGone, true);
     // TWO citations of it: the description line and the body — the entry says it twice.
     assertEquals(filed.cited[0].token, "loombot/web_panel_js.ts");
-    assertEquals(filed.cited[0].at, "SKILL.md:3", "the front matter is read first");
+    assertEquals(filed.cited[0].at, "README.md:3", "the front matter is read first");
     assertEquals(filed.gone.map((g) => g.token), [
       "loombot/web_panel_js.ts",
       "loombot/web_panel_js.ts",
     ]);
-    assertEquals(filed.homeAt, "loombot/web_panel_js.ts (SKILL.md:3)");
+    assertEquals(filed.homeAt, "loombot/web_panel_js.ts (README.md:3)");
     assertEquals(filed.verdict, "path", "a LIVE citation still decides the verdict");
     assertEquals(filed.why.startsWith("tests/one_test.ts"), true);
 
@@ -206,8 +206,9 @@ Deno.test("report: what an entry is LISTED as is per file, and the folder is not
   const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
-    // The real case: the folder is `loombot-panel-notices`, its SKILL.md is listed under another name, and
-    // its MEMORY.md under the folder's own — so "which name is it listed as?" has two answers.
+    // The real case: a folder holding BOTH entry names, each file listed under a name of its own — so "which
+    // name is it listed as?" has two answers. (The pair is `README.md` + `AGENT.md` since 2026-11-08, card
+    // `t20261108-193153-57a1`; before it the fixture wrote two files under the old pair of names.)
     await entry(
       lib,
       "cat2/folder-name",
@@ -217,22 +218,22 @@ Deno.test("report: what an entry is LISTED as is per file, and the folder is not
     await entry(
       lib,
       "cat2/folder-name",
-      "name: folder-name\ndescription: the memory",
+      "name: folder-name\ndescription: the second file",
       "It cites `relay/peer/main.ts`.",
-      "MEMORY.md",
+      "AGENT.md",
     );
     await entry(lib, "cat2", "name: cat2\ndescription: the area", "It cites `loombot/web.ts`.");
 
     const inv = await inventory(lib, at);
     const e = inv.entries.find((x) => x.name === "cat2/folder-name")!;
     assertEquals(e.listed, [
-      { file: "SKILL.md", name: "driving-a-thing-in-a-rig" },
-      { file: "MEMORY.md", name: "folder-name" },
+      { file: "README.md", name: "driving-a-thing-in-a-rig" },
+      { file: "AGENT.md", name: "folder-name" },
     ]);
     const text = report(await run(lib, at));
     assert(
       text.includes("is listed as `driving-a-thing-in-a-rig`"),
-      "the SKILL.md's name is printed",
+      "the README.md's name is printed",
     );
     assert(
       text.includes("<- NOT the folder's name"),

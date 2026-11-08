@@ -29,7 +29,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 const root = fromFileUrl(import.meta.resolve("../"));
 
 /** The one entry both doors try to keep — outside the workdir, which is the whole point of the gate. */
-const entry = (home: string) => join(home, ".loom", "library", "probe", "SKILL.md");
+const entry = (home: string) => join(home, ".loom", "library", "probe", "README.md");
 
 /**
  * The agent's own code, which reports what the OS actually allowed.
@@ -41,7 +41,7 @@ function probe(home: string): string {
   return [
     "const file = " + JSON.stringify(entry(home)) + ";",
     "try {",
-    "  await Deno.mkdir(file.replace('/SKILL.md', ''), { recursive: true });",
+    "  await Deno.mkdir(file.replace('/README.md', ''), { recursive: true });",
     "  await Deno.writeTextFile(file, 'probe');",
     "  return 'WROTE';",
     "} catch (e) { return 'DENIED ' + e.constructor.name; }",
@@ -182,7 +182,7 @@ Deno.test("isolation: `--library` names THE user library - one root, not a third
     try {
       const d = await viaRollout(home, own);
       const system = flat(d.system);
-      assertStringIncludes(system, join(own, "SKILL.md"), "the named library is the one named");
+      assertStringIncludes(system, join(own, "README.md"), "the named library is the one named");
       assertStringIncludes(
         system,
         "read and written for this run's work",

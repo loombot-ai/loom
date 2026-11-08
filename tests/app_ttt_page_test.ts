@@ -7,7 +7,7 @@
 // appeared. An example that teaches a contract the daemon has already left is worse than no example, and only
 // running it can say which contract it is on.
 //
-// So the fake app here is the OTHER half of the contract: one POST in, one frame out (SKILL.md, "An app is
+// So the fake app here is the OTHER half of the contract: one POST in, one frame out (README.md, "An app is
 // FETCH-FIRST and has no socket"), and the same fixture the board's page test uses — the app's state, the
 // page's clicks, and what a person sees — with a socket nowhere in it. The assertions are about the SCREEN:
 // the cells, the verdict, the note, the channel line. Never "a frame was posted".

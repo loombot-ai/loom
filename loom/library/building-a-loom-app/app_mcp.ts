@@ -377,7 +377,7 @@ type State = any;
  * changed" and delivered it to nobody, so the agent was told only that its move had been sent.
  *
  * `run` may be async (a tool that reads a file), but the RULES stay synchronous: `event` is called
- * without `await` (see the header of SKILL.md), and that rule is unchanged.
+ * without `await` (see the header of README.md), and that rule is unchanged.
  */
 interface AppTool {
   name: string;

@@ -392,7 +392,7 @@ async function withRig(
 }
 
 /**
- * The code the agent runs to MOUNT the viewer — the spelling its SKILL.md carries, no more.
+ * The code the agent runs to MOUNT the viewer — the spelling its README.md carries, no more.
  *
  * `startWorker.mcp` refuses a command ending in `.ts`, so the command is `deno` and the server is an
  * argument. No port, no workspace id, no credential: the server learns all of that from the registration

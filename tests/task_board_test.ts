@@ -172,7 +172,7 @@ Deno.test("task board: create writes ONE file into open/, and the state is the F
       why: WHY,
       acceptance: ["five verbs and no sixth", "two concurrent claims have exactly one winner"],
       source: { who: "Xiaohu", words: "the board should live in the system library" },
-      links: ["loom/library/task-board/SKILL.md"],
+      links: ["loom/library/task-board/README.md"],
     });
     assertEquals(rec.state, "open");
     assertEquals(rec.owner, "");
@@ -200,7 +200,7 @@ Deno.test("task board: create writes ONE file into open/, and the state is the F
     assertEquals(back.why, WHY);
     assertEquals(back.acceptance.length, 2);
     assertEquals(back.source.who, "Xiaohu");
-    assertEquals(back.links, ["loom/library/task-board/SKILL.md"]);
+    assertEquals(back.links, ["loom/library/task-board/README.md"]);
     assertEquals(back.path, rec.path);
     assertEquals(back.state, "open");
     // THE STATE IS THE FOLDER, so a record moved by any means IS in its new state: nothing in the
@@ -545,7 +545,7 @@ Deno.test("task board: a hand-edited record reads back, and its state is the fol
       "  who: hand",
       '  words: "typed by hand, not by this module"',
       "links:",
-      "  - loom/library/task-board/SKILL.md",
+      "  - loom/library/task-board/README.md",
       "---",
       "",
       "## Why",
@@ -718,10 +718,10 @@ Deno.test("task board: acceptance and links take one paragraph or an array, and 
       title: "One paragraph",
       why: WHY,
       acceptance: "the board takes a single sentence, as written",
-      links: "loom/library/task-board/SKILL.md",
+      links: "loom/library/task-board/README.md",
     });
     assertEquals(one.acceptance, ["the board takes a single sentence, as written"]);
-    assertEquals(one.links, ["loom/library/task-board/SKILL.md"]);
+    assertEquals(one.links, ["loom/library/task-board/README.md"]);
 
     // SEVERAL, as an array of paragraphs, and the order is kept.
     const many = await create({
@@ -1198,7 +1198,7 @@ Deno.test("task board: a paragraph under ## Notes survives a write, verbatim, an
 // reordered field — fails here instead of in a diff somebody reads three weeks later.
 Deno.test("task board: the front matter on disk is the writer's own bytes, untouched by fmt", async () => {
   await withBoard(async (dir) => {
-    const links = ["loom/library/task-board/SKILL.md"];
+    const links = ["loom/library/task-board/README.md"];
     const tags = ["task-board", "has: colon"];
     const title = 'A title with "quotes", a colon: and a # hash';
     const words = 'a source with a "quote" in it';
@@ -1437,7 +1437,7 @@ Deno.test("task board: a record written before the field existed reads as EMPTY,
       '  who: ""',
       '  words: ""',
       "links:",
-      "  - loom/library/task-board/SKILL.md",
+      "  - loom/library/task-board/README.md",
       "---",
       "",
       "## Why",

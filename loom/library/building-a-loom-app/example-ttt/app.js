@@ -22,7 +22,7 @@
 // whose state the channel server persists (channel-state.json).
 //
 // ── THE APP IS FETCH-FIRST, AND THIS IS THE WHOLE OF THE PAGE'S HALF OF THE CONTRACT ─────────────────
-// (SKILL.md, "An app is FETCH-FIRST and has no socket". Nothing below opens a socket, and that is the
+// (README.md, "An app is FETCH-FIRST and has no socket". Nothing below opens a socket, and that is the
 // point rather than a detail: a publisher serves an app through a service worker at the edge, whose scope
 // covers this page's whole directory — HTML, CSS, `app.js` and DATA are one mechanism there. An app that
 // opens no socket cannot have a socket that does not arrive.)
@@ -139,7 +139,7 @@ let gaveUp = false;
 
 // ── the last read, kept across a reload ───────────────────────────────────────────────────────────────
 //
-// **THE PAGE CONTRACT, RULE 8** (SKILL.md; `task-board/page/app.js` has the long copy of this). This page is
+// **THE PAGE CONTRACT, RULE 8** (README.md; `task-board/page/app.js` has the long copy of this). This page is
 // reloaded by something that is not a person finishing with it — the panel reloads an open frame when the
 // app's version moves, and a restart of the MCP re-registers — and a page whose only copy of the position
 // was a variable came back as an EMPTY GRID, which is exactly what a game nobody has started looks like. So
@@ -326,7 +326,7 @@ function askOpponent(s) {
 function handle(action, data = {}) {
   switch (action) {
     // Mechanical, and the only thing that ever draws the board. A change the app pushes is APPLIED AT
-    // ONCE, and nothing this page is in the middle of doing refuses it (SKILL.md, the page contract, rule
+    // ONCE, and nothing this page is in the middle of doing refuses it (README.md, the page contract, rule
     // 6: a page's state never gates another page's action, or the agent's). This page holds nothing it
     // could lose, so there is nothing to keep while a change is waiting.
     case "state":

@@ -60,7 +60,9 @@ function fieldsOf(body: string): Record<string, string> {
  * the block parses, `frontMatterProblems` is empty, and `name` and `description` read back exactly as the
  * salvage reader read them. An unquoted colon is the only cause it repairs; anything else it reports.
  */
-function fix(path: string, body: string): { fixed: string } | { refuse: string } {
+// NO `path` PARAMETER ANY MORE: it was only ever handed to `frontMatterProblems`, whose second argument went
+// when `as_of` became a rule for every entry (card t20261108-193153-57a1).
+function fix(body: string): { fixed: string } | { refuse: string } {
   const span = BLOCK.exec(body);
   if (span === null) return { refuse: "it has no `---` block to repair" };
   const block = span[2];
@@ -115,7 +117,7 @@ function fix(path: string, body: string): { fixed: string } | { refuse: string }
     }
   }
   const after = ok ? fieldsOf(fixed) : {};
-  if (ok && frontMatterProblems(fixed, path.split("/").pop() ?? "").length === 0) {
+  if (ok && frontMatterProblems(fixed).length === 0) {
     for (const f of FRONT_MATTER_FIELDS) {
       if ((before[f] ?? "") !== (after[f] ?? "")) {
         // `as_of` was the field the trap ate, and recovering it from the indented line is the point; a
@@ -140,7 +142,7 @@ const roots = libraryRoots(BUILTIN_DIR, userLibrary(undefined));
  *
  * WHY `_removed/` EARNS A LINE (card t20261020-035139-91f8): this guard reads BOTH roots, so an entry that is
  * OUT OF CIRCULATION can still refuse a push - measured 2026-10-20, when a retired entry's bare `Was: ` in
- * `~/.loom/library/_removed/relay-phone-scroll-jump/MEMORY.md` refused a push of `loom-hq`, a repo that does
+ * `~/.loom/library/_removed/relay-phone-scroll-jump/README.md` refused a push of `loom-hq`, a repo that does
  * not contain the file. `_removed/` is skipped by the library LISTING and read by `search` and by this guard,
  * which is exactly the shape that hides: the one problem among 490 files was the one no listing shows.
  */
@@ -176,6 +178,15 @@ const fixMode = argv.includes("--fix");
 const paths = argv.filter((a) => a !== "--fix");
 
 const findings: { path: string; problems: string[] }[] = [];
+/**
+ * A `README.md` IS ALSO AN ORDINARY WORD, and this is where that costs something: since one entry file replaced
+ * the pair (card `t20261108-193153-57a1`) the pre-commit hook's "a path ending in README.md" pattern matches
+ * EVERY code README in the tree — `loom/README.md`, `tests/README.md`, a gym task's — and none of them is an entry: they
+ * carry no front matter, and no reader ever looks for one. So a file NO library root reads is judged NOT AT ALL
+ * when it is named on the command line, and a green here still means "every ENTRY was checked".
+ */
+const judged = (path: string) => roots.some((r) => inRoot(r, path));
+const ignored: string[] = [];
 if (paths.length === 0) {
   const scan = libraryFrontMatterProblems(roots);
   console.log(
@@ -184,13 +195,24 @@ if (paths.length === 0) {
   findings.push(...scan.problems);
 } else {
   for (const path of paths) {
+    if (!judged(path)) {
+      ignored.push(path);
+      continue;
+    }
     let body: string;
     try {
       body = await Deno.readTextFile(path);
     } catch {
       continue; // staged but absent from the working tree: nothing deno can read
     }
-    findings.push({ path, problems: frontMatterProblems(body, path.split("/").pop() ?? "") });
+    findings.push({ path, problems: frontMatterProblems(body) });
+  }
+  if (ignored.length > 0) {
+    console.log(
+      "entry front matter: " + ignored.length +
+        " staged `README.md` file(s) are not entries — no library" +
+        " root reads them, so they are not judged: " + ignored.join(", "),
+    );
   }
 }
 
@@ -200,13 +222,10 @@ for (const f of findings) {
   if (f.problems.length === 0) continue;
   if (fixMode) {
     const body = await Deno.readTextFile(f.path);
-    const result = fix(f.path, body);
+    const result = fix(body);
     if ("fixed" in result) {
       await Deno.writeTextFile(f.path, result.fixed);
-      const left = frontMatterProblems(
-        await Deno.readTextFile(f.path),
-        f.path.split("/").pop() ?? "",
-      );
+      const left = frontMatterProblems(await Deno.readTextFile(f.path));
       if (left.length === 0) {
         console.log("fixed:  " + f.path + " (the description is quoted now; run deno fmt on it)");
         repaired++;
@@ -233,9 +252,11 @@ if (remaining.length > 0) {
   );
   Deno.exit(1);
 }
+// THE COUNT IS WHAT WAS JUDGED, not what was named: a staged code README is passed by the hook and skipped
+// above, and a line that counted it would say "4 file(s)" for one entry.
 console.log(
   "entry front matter: ok - " +
-    (paths.length === 0 ? "every entry file read" : paths.length + " file(s)") +
+    (paths.length === 0 ? "every entry file read" : findings.length + " entry file(s)") +
     (repaired > 0 ? ", " + repaired + " repaired" : "") +
     " (deno-fmt-safe: quote a value holding a colon)",
 );

@@ -1,6 +1,7 @@
 ---
 name: briefing-a-subagent
-description: Handing work to a sub-agent — what a brief must contain to come back verified rather than plausible, and when delegating costs more than doing it yourself
+description: "Read before handing work to a sub-agent — what a brief must contain to come back verified rather than plausible, and when delegating costs more than doing it yourself"
+as_of: "2026-11-06"
 ---
 
 # Briefing a sub-agent

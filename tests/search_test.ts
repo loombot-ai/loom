@@ -1,7 +1,7 @@
 // search() — the verb (loom/search.ts). Unit tests ported from the measured prototype (exp/search-measure,
 // tools/libmeasure/search_verb_test.ts) plus the two fixes the measurement asked for: listing and matching
 // STREAM, so a search that hits its budget returns what it found; and a string that looks like grep syntax
-// and matches nothing comes back with a hint. Entries are recognised by FILE (SKILL.md/MEMORY.md with front
+// and matches nothing comes back with a hint. Entries are recognised by FILE (README.md/README.md with front
 // matter), wherever they live; `in` takes paths.
 //
 // THE CONTRACT (2026-10-19, card t20261019-055831-dbf5): EVERY match, in PATH order then LINE order (the
@@ -50,19 +50,19 @@ async function fixture(): Promise<string> {
   await w(".loom/sessions/s/trace.jsonl", "cachePositions\n");
   // Entries in a library root, and one NOT under any root: an entry is its FILE, wherever it lives.
   await w(
-    ".loom/library/stream-silences/MEMORY.md",
+    ".loom/library/stream-silences/README.md",
     "---\nname: stream-silences\ndescription: A Bedrock stream that goes silent mid-turn\n---\n# Silent streams\nbody text about stall\n",
   );
   await w(
-    ".loom/library/pdf-plugins/SKILL.md",
+    ".loom/library/pdf-plugins/README.md",
     "---\nname: pdf-plugins\ndescription: A sandboxed iframe will not load the PDF plugin\n---\n# PDF\nmentions stream once\n",
   );
   await w(
-    "docs/elsewhere/MEMORY.md",
+    "docs/elsewhere/README.md",
     "---\nname: stray-entry\ndescription: an entry outside any library root, about a stream\n---\nbody\n",
   );
   // Named like an entry but no front matter: an ordinary markdown file, searched by line.
-  await w("docs/plain/SKILL.md", "# Notes\nthe stream stalls here\n");
+  await w("docs/plain/README.md", "# Notes\nthe stream stalls here\n");
   return d;
 }
 
@@ -225,7 +225,7 @@ Deno.test("a hit's text is the line AS read() renders it: indentation kept, a lo
   });
 });
 
-Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is a ROW like any other — ranked, and its lines are its own", async () => {
+Deno.test("entries: a README.md/README.md WITH front matter is a ROW like any other — ranked, and its lines are its own", async () => {
   const d = await fixture();
   // A library root, by PATH.
   const r = await inDir(
@@ -237,7 +237,7 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is a ROW like any oth
   // (0 hit lines against 131 ranked entries) was the QUERY being read two ways — a literal against a
   // tokenized array — which is a scoring matter and has nothing to do with an entry's lines.
   assertEquals(r.files.map((f) => f.lib?.name), ["stream-silences", "pdf-plugins"]);
-  assertEquals(r.files[0].path, ".loom/library/stream-silences/MEMORY.md");
+  assertEquals(r.files[0].path, ".loom/library/stream-silences/README.md");
   assertEquals(r.files[0].lib, {
     name: "stream-silences",
     description: "A Bedrock stream that goes silent mid-turn",
@@ -245,7 +245,7 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is a ROW like any oth
   });
   assert(r.files.every((f) => f.hits.length > 0), "an entry's matching lines are its own");
   assert(r.files.every((f) => typeof f.score === "number"), "and it was ranked");
-  // The whole workdir (the default): the stray entry under docs/ is an entry too, and the SKILL.md with NO
+  // The whole workdir (the default): the stray entry under docs/ is an entry too, and the README.md with NO
   // front matter is an ordinary file — its row says `lib: null`, and unranked rows come after ranked ones.
   const all = await inDir(d, (search) => search(["stream"]));
   assertEquals(all.files.filter((f) => f.lib).map((f) => f.lib!.name).sort(), [
@@ -253,17 +253,17 @@ Deno.test("entries: a SKILL.md/MEMORY.md WITH front matter is a ROW like any oth
     "stray-entry",
     "stream-silences",
   ]);
-  assertEquals(all.files.filter((f) => !f.lib).map((f) => f.path), ["docs/plain/SKILL.md"]);
-  assertEquals(all.files.at(-1)!.path, "docs/plain/SKILL.md", "unranked rows come last");
+  assertEquals(all.files.filter((f) => !f.lib).map((f) => f.path), ["docs/plain/README.md"]);
+  assertEquals(all.files.at(-1)!.path, "docs/plain/README.md", "unranked rows come last");
   // An absolute path outside the workdir is shown absolute, ready for read().
   const other = await Deno.realPath(await scratchDir("searchroot-"));
   await Deno.mkdir(join(other, "e"));
   await Deno.writeTextFile(
-    join(other, "e", "SKILL.md"),
+    join(other, "e", "README.md"),
     "---\nname: e\ndescription: gpu host\n---\n",
   );
   const abs = await inDir(d, (search) => search(["gpu"], { in: [other, ".loom/library"] }));
-  assertEquals(abs.files.map((f) => f.path), [join(other, "e", "SKILL.md")]);
+  assertEquals(abs.files.map((f) => f.path), [join(other, "e", "README.md")]);
   // No entry files among the searched paths: every row says so the SAME way, `lib: null`.
   const code = await inDir(d, (search) => search("retry", { in: "src" }));
   assertEquals(code.files.every((f) => f.lib === null), true);
@@ -288,11 +288,11 @@ async function literalLibrary(): Promise<string> {
   // 'word'), so the mutant is measurable: without the fix, this entry is ranked and returned for a query whose
   // own words are in neither.
   await w(
-    ".loom/library/such-words/SKILL.md",
+    ".loom/library/such-words/README.md",
     "---\nname: such-words\ndescription: about such words\n---\n# Such words\ntext\n",
   );
   await w(
-    ".loom/library/quiet/SKILL.md",
+    ".loom/library/quiet/README.md",
     "---\nname: quiet\ndescription: nothing here\n---\n# quiet\n",
   );
   await w("src/a.ts", "const retry = 1;\n");
@@ -353,14 +353,14 @@ Deno.test('in takes PATHS only: an array of roots gives their entries; "library"
   const libB = await Deno.realPath(await scratchDir("searchlibB-"));
   await Deno.mkdir(join(libA, "gpu-host"));
   await Deno.writeTextFile(
-    join(libA, "gpu-host", "SKILL.md"),
+    join(libA, "gpu-host", "README.md"),
     "---\nname: gpu-host\ndescription: which host has the GPU\n---\n",
   );
   const gone = join(libB, "not-yet"); // a root the prompt names that has no folder yet
   await inDir(d, async (search) => {
     // What `in: loom.libraries` is: an array of root paths — entries found, a root not there yet reported.
     const roots = await search(["gpu", "host"], { in: [libA, gone, libB] });
-    assertEquals(roots.files.map((f) => f.path), [join(libA, "gpu-host", "SKILL.md")]);
+    assertEquals(roots.files.map((f) => f.path), [join(libA, "gpu-host", "README.md")]);
     assertEquals(roots.files[0].lib?.name, "gpu-host", "the row carries the entry's front matter");
     assertEquals(roots.missing, [gone], "a missing root is reported as the path it is");
     // Roots and a code path in one search; a root also passed twice is searched once.
@@ -380,13 +380,13 @@ Deno.test('in takes PATHS only: an array of roots gives their entries; "library"
     await Deno.mkdir(join(d, "library", "probe"), { recursive: true });
     await Deno.writeTextFile(join(d, "library", "note.ts"), "retry\n");
     await Deno.writeTextFile(
-      join(d, "library", "probe", "SKILL.md"),
+      join(d, "library", "probe", "README.md"),
       "---\nname: probe\ndescription: a folder named library\n---\n",
     );
     const folder = await search(["retry", "probe"], { in: "library" });
     assertEquals(
       folder.files.map((f) => f.path),
-      [join("library", "probe", "SKILL.md"), "library/note.ts"],
+      [join("library", "probe", "README.md"), "library/note.ts"],
       "the ranked entry first, then the code row",
     );
     assertEquals(folder.missing, undefined);
@@ -546,11 +546,14 @@ async function libTree(): Promise<string> {
     await Deno.mkdir(join(d, p, ".."), { recursive: true });
     await Deno.writeTextFile(join(d, p), s);
   };
-  await w("SKILL.md", e("root", "the root of this library"));
-  await w("a/SKILL.md", e("a", "how to do a"));
-  await w("a/MEMORY.md", e("a", "what a run learned about a"));
+  await w("README.md", e("root", "the root of this library"));
+  // A FOLDER HOLDING BOTH ENTRY NAMES: `README.md` is the entry's own file and `AGENT.md` is the second
+  // name, beside code - since the rename (card t20261108-193153-57a1) that pair is the ONLY way one folder
+  // holds two entry files, and before it this fixture wrote the same path twice and silently kept one.
+  await w("a/README.md", e("a", "how to do a"));
+  await w("a/AGENT.md", e("a", "what a run learned about a"));
   await w("a/tool.ts", "export const x = 1;\n");
-  await w("a/b/SKILL.md", e("b", "a nested entry under a"));
+  await w("a/b/README.md", e("b", "a nested entry under a"));
   await w("plain/notes.md", "# notes, no front matter\n");
   return d;
 }
@@ -560,14 +563,14 @@ Deno.test("listing: an options object ALONE lists — entries by front matter in
   const all = await inDir(d, (search) => search({}));
   // ONE array, in PATH order: an entry file carries its front matter in `lib`, every other file says null.
   assertEquals(all.files.map((f) => f.path), [
-    "SKILL.md",
-    "a/MEMORY.md",
-    "a/SKILL.md",
-    "a/b/SKILL.md",
+    "README.md",
+    "a/AGENT.md",
+    "a/README.md",
+    "a/b/README.md",
     "a/tool.ts",
     "plain/notes.md",
   ]);
-  assertEquals(all.files.find((f) => f.path === "SKILL.md")!.lib, {
+  assertEquals(all.files.find((f) => f.path === "README.md")!.lib, {
     name: "root",
     description: "the root of this library",
     asOf: "",
@@ -594,28 +597,28 @@ Deno.test("depth: 0 = the root's own files, 1 = its immediate subfolders too, de
   const names = (r: { files: { path: string; lib: unknown }[] }) =>
     r.files.filter((f) => f.lib).map((f) => f.path);
   const paths = (r: { files: { path: string }[] }) => r.files.map((f) => f.path);
-  assertEquals(names(await inDir(d, (search) => search({ depth: 0 }))), ["SKILL.md"]);
+  assertEquals(names(await inDir(d, (search) => search({ depth: 0 }))), ["README.md"]);
   assertEquals(names(await inDir(d, (search) => search({ depth: 1 }))), [
-    "SKILL.md",
-    "a/MEMORY.md",
-    "a/SKILL.md",
+    "README.md",
+    "a/AGENT.md",
+    "a/README.md",
   ]);
   assertEquals(
     paths(await inDir(d, (search) => search({ depth: 1 }))),
-    ["SKILL.md", "a/MEMORY.md", "a/SKILL.md", "a/tool.ts", "plain/notes.md"],
+    ["README.md", "a/AGENT.md", "a/README.md", "a/tool.ts", "plain/notes.md"],
     "ONE array now: entries and plain files together, in path order",
   );
   // The view readLib appended: an entry and the entries directly under it.
   const view = await inDir(d, (search) => search({ in: "a", depth: 1 }));
-  assertEquals(paths(view), ["a/MEMORY.md", "a/SKILL.md", "a/b/SKILL.md", "a/tool.ts"]);
+  assertEquals(paths(view), ["a/AGENT.md", "a/README.md", "a/b/README.md", "a/tool.ts"]);
   // A query honours depth too.
   const q0 = await inDir(d, (search) => search(["nested"], { depth: 1 }));
   assertEquals(q0.files, [], "a/b is two levels down");
   const q2 = await inDir(d, (search) => search(["nested"], { depth: 2 }));
-  assertEquals(names(q2), ["a/b/SKILL.md"]);
+  assertEquals(names(q2), ["a/b/README.md"]);
   assertEquals(
     names(await inDir(d, (search) => search(["nested"]))),
-    ["a/b/SKILL.md"],
+    ["a/b/README.md"],
     "default: unlimited",
   );
 });
@@ -631,7 +634,7 @@ Deno.test("a missing `in` path is reported, not fatal, while another exists — 
 // ── `_removed/` IS RETIRED, AND EVERY READER AGREES ───────────────────────────
 // Card t20261020-033011-31c4, closed by the cleanup pass t20261020-035954-7bd3. Measured 2026-10-19:
 // `search(["quoting inside repl code"], { in: loom.libraries })` returned `_removed/quoting-inside-repl-code/
-// MEMORY.md` as a ranked ENTRY. The LISTING missed that folder only BY DEPTH (`listEntries` prints the entry
+// README.md` as a ranked ENTRY. The LISTING missed that folder only BY DEPTH (`listEntries` prints the entry
 // files of depth-1 folders), while `entryOf` recognises an entry file at ANY depth - two readers disagreeing
 // about one folder, and the one that disagreed was the one an agent acts on. This is the guard the card asked
 // for: a fixture root holding one live entry and one retired one, asserting what search does with each.
@@ -643,11 +646,11 @@ Deno.test("search: a retired entry under `_removed/` is neither an entry nor a h
       await Deno.writeTextFile(join(d, rel), s);
     };
     await w(
-      "live-thing/MEMORY.md",
+      "live-thing/README.md",
       "---\nname: live-thing\ndescription: the one still in circulation\n---\n\nzebra-verb lives here.\n",
     );
     await w(
-      "_removed/dead-thing/MEMORY.md",
+      "_removed/dead-thing/README.md",
       "---\nname: dead-thing\ndescription: REMOVED 2026-10-20 - retired\n---\n\nzebra-verb was retired.\n",
     );
     const search = makeSearch(Date.now, () => d);
@@ -660,7 +663,7 @@ Deno.test("search: a retired entry under `_removed/` is neither an entry nor a h
       "and no line inside `_removed/` comes back in any row",
     );
     assertStringIncludes(
-      await Deno.readTextFile(join(d, "_removed", "dead-thing", "MEMORY.md")),
+      await Deno.readTextFile(join(d, "_removed", "dead-thing", "README.md")),
       "zebra-verb",
       "the word really is in the retired entry - the fixture would prove nothing otherwise",
     );
@@ -679,7 +682,7 @@ Deno.test("the same `limit` caps BOTH modes, and both say when they cut", async 
   assertEquals(all.files.length, 6, "six files, and nothing was left out");
   assertEquals(all.truncated, false);
   const cut = await inDir(d, (search) => search({ limit: 2 }));
-  assertEquals(cut.files.map((f) => f.path), ["SKILL.md", "a/MEMORY.md"], "path order, first two");
+  assertEquals(cut.files.map((f) => f.path), ["README.md", "a/AGENT.md"], "path order, first two");
   assertEquals(
     cut.truncated,
     true,

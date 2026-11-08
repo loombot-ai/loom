@@ -902,7 +902,7 @@ Deno.test("e2e: the agent can open a SYSTEM skill, which lives outside the workd
         tool: "repl_run",
         args: {
           code:
-            `const p = "${BUILTIN_DIR}reading-code/SKILL.md"; return (await Deno.readTextFile(p)).slice(0, 60);`,
+            `const p = "${BUILTIN_DIR}reading-code/README.md"; return (await Deno.readTextFile(p)).slice(0, 60);`,
         },
       },
       { final: "read it" },
@@ -911,7 +911,7 @@ Deno.test("e2e: the agent can open a SYSTEM skill, which lives outside the workd
   try {
     const res = await rollout.run();
     const system = String((res.transcript[0] as { content: string }).content);
-    assertStringIncludes(system, "SKILL.md", "the root is named");
+    assertStringIncludes(system, "README.md", "the root is named");
     // Individual skills ARE named now, which reverses what this line asserted until 2026-09-13. The
     // roots-only prompt was constant-length and never acted on: a mounted lister went uncalled in four
     // GAIA trials and a local repro. Length proportional to skill count is the price of being read.
@@ -1308,7 +1308,7 @@ Deno.test("e2e: a skill listed in the prompt can be READ straight from its path"
   // lives outside the workdir, so it is also the read-grant check.
   const workdir = await scratchDir("loom-read-e2e-");
   const code = [
-    `const body = await read(${JSON.stringify(BUILTIN_DIR + "web-research/SKILL.md")});`,
+    `const body = await read(${JSON.stringify(BUILTIN_DIR + "web-research/README.md")});`,
     'return "chars:" + body.length + " mentions-captcha:" + body.includes("CAPTCHA");',
   ].join("\n");
   const rollout = new Rollout({
@@ -1325,7 +1325,7 @@ Deno.test("e2e: a skill listed in the prompt can be READ straight from its path"
     assertMatch(seen, /chars:\d{3,} mentions-captcha:true/);
     // The listing in the prompt must name the very path the exec just opened.
     const system = String((res.transcript[0] as { content: string }).content);
-    assertStringIncludes(system, `${BUILTIN_DIR}web-research/SKILL.md`);
+    assertStringIncludes(system, `${BUILTIN_DIR}web-research/README.md`);
   } finally {
     await rollout.close();
   }

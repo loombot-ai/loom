@@ -1,6 +1,7 @@
 ---
 name: file-viewer
 description: "Read when someone asks to SEE or EDIT a file — or a FOLDER — on screen in the loom web UI (\"show me <file>\", \"let me edit <file>\") rather than in the transcript: markdown rendered, code highlighted, a PDF, an image, and a folder as its listing, click-through built in; text is editable and you hear when they save. A picture in your reply needs none of this: `![alt](path)`."
+as_of: "2026-11-08"
 ---
 
 # `viewer`: one tool, the file is on the page, and the human can edit it
@@ -218,7 +219,7 @@ stale; re-read it before you write it**, or your write undoes theirs.
 **AND NOTHING ABOUT A PAGE'S OWN STATE IS IN THAT TABLE** (2026-10-20). Your `show` is never refused because
 a page holds unsaved edits, and a Close is never refused on another page's behalf: what is open or typed in
 one page is a fact about THAT page, and it gates nothing — not another page's action, not yours
-(`building-a-loom-app/SKILL.md`, the page contract, rule 6). Two rows used to be here, and they were one
+(`building-a-loom-app/README.md`, the page contract, rule 6). Two rows used to be here, and they were one
 disease: with several pages open, one tab's buffer turned your `show` away for ALL of them, and a page that
 had crashed without saying `gone` turned it away for ever, in a sentence that told you to ask somebody who
 was not there. Nothing was being protected either — that text is also a localStorage DRAFT, offered back on
@@ -265,7 +266,7 @@ The panel reloads an open frame when the app's version moves, and an MCP restart
 reload lands while somebody is reading. The page keeps its last read in **localStorage under
 `app:<workspace>:viewer@<agent>:read`** and paints it before the first fetch, so a reload comes back as the
 file somebody was reading: the file, the screen they were on, and how far down they were (card
-t20261025-061113-3784; the rule is `building-a-loom-app/SKILL.md` rule 8, which this page is the second
+t20261025-061113-3784; the rule is `building-a-loom-app/README.md` rule 8, which this page is the second
 worked example of). A failed read never empties the screen — the failure is said in `#status` beside the
 file, which is what makes the channel sentence ("the file on screen is the last one read") true. The key
 keeps the `@agent` suffix although the draft key strips it: a draft has the base hash to check itself
@@ -433,7 +434,7 @@ halves of the page read it.
   inside that frame navigates the FRAME ITSELF — MEASURED in headless Chrome against exactly that sandbox, a
   relative href and an absolute one alike — after which nothing in the panel brings the page back (the tab
   strip does not reload a frame it already has). The measurements are in
-  `loom/library/loom-app-frame-navigation/MEMORY.md`; the task board's page was fixed the same way one card
+  `loom/library/loom-app-frame-navigation/README.md`; the task board's page was fixed the same way one card
   earlier. So the url travels in `data-href`, where no browser will ever follow it, and a CLICK is a message
   to this server (`open`, above).
 - **a URL** (`http:`, `https:`, `mailto:`) is a REAL `<a href="…" target="_blank" rel="noopener

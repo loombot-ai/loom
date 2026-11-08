@@ -560,7 +560,7 @@ Deno.test("prompt: it says a round trip costs the same whatever the code does", 
     // FILE, and the skill has the measurement — 17 turns redone). The prompt keeps the pointer.
     assertStringIncludes(flat(system), "the `software-engineering` skill's subject");
     const skill = await Deno.readTextFile(
-      new URL("../loom/library/software-engineering/SKILL.md", import.meta.url),
+      new URL("../loom/library/software-engineering/README.md", import.meta.url),
     );
     assertStringIncludes(flat(skill), "Run the whole test **file** covering what you changed");
   } finally {
@@ -595,7 +595,7 @@ Deno.test("prompt: sh is offered only where commands are allowed", async () => {
 Deno.test("prompt: a DENIED capability is never advertised, and the network is never DENIED", async () => {
   // The truthfulness rule. It had exactly one guard — the shell note below — and that guard passed
   // while the prompt happily promised `fetch` to a repl with no network. It matters more now that
-  // half the prompt is moving into a SKILL.md: a static file cannot know the grants, so anything
+  // half the prompt is moving into a README.md: a static file cannot know the grants, so anything
   // capability-dependent has to stay generated, and this is what fails if a sentence is moved that
   // should not have been.
   //
@@ -1054,7 +1054,7 @@ Deno.test("prompt: parallel work and the one-value rule are both taught", async 
   // capabilities the agent had no way to know about (concurrent execs landed silently in f52e106).
   //
   // Asserted on prompt + SCHEMAS, because the halves live in three places now: the batching advice
-  // is in the preloaded root `SKILL.md`, and the value contract moved into the `repl_run` schema —
+  // is in the preloaded root `README.md`, and the value contract moved into the `repl_run` schema —
   // where it belongs, since a schema declares what one tool does and travels with every call. What
   // the agent receives is the composition of all of it, so that is what has to carry both. This test
   // is what fails if the root stops being preloaded, or if the schema stops stating the contract.
@@ -1135,8 +1135,8 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
   assert(system.length > 0, "the build ships skills to list");
   for (const e of system) {
     // **Any entry file makes a folder an entry**, which is the library's own contract, so the names come
-    // from where the contract is declared. This loop asserted SKILL.md only, so the first shipped
-    // MEMORY.md broke a test about LISTING with a NotFound from `statSync` — a failure that named a
+    // from where the contract is declared. This loop asserted README.md only, so the first shipped
+    // README.md broke a test about LISTING with a NotFound from `statSync` — a failure that named a
     // missing file rather than the wrong assumption.
     const candidates = ENTRY_FILES.map((f) => `${BUILTIN_DIR}${e.name}/${f}`);
     const present = candidates.filter((p) => {
@@ -1162,16 +1162,21 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
 });
 
 Deno.test("prompt: the entry names are asked for BY NAME, so a changed list cannot move them", async () => {
-  // THE LINES THIS PINS WROTE `ENTRY_FILES[0]` AND `ENTRY_FILES[1]` (card t20261018-191257-a822): a
-  // positional index into a list whose MEANING is the name. Appending a fourth entry name left the index
+  // THE LINES THIS PINS ONCE WROTE `ENTRY_FILES[0]` AND `ENTRY_FILES[1]` (card t20261018-191257-a822): a
+  // positional index into a list whose MEANING is the name. Appending a third entry name left the index
   // correct - which is exactly what made it dangerous - and REORDERING the list silently changed what
-  // the sentence meant, with nothing able to tell that it once wanted MEMORY.md. The names below are
+  // the sentence meant, with nothing able to tell that it once wanted a different file. The names below are
   // therefore pinned as LITERALS: a re-index that lands on a different name fails here, rather than
   // redefining the prompt's own account of what an entry is.
+  //
+  // THE LIST IS TWO NAMES SINCE 2026-11-08 (card t20261108-193153-57a1): an entry's own file is
+  // `README.md`, and `AGENT.md` is the file beside code, read before CHANGING it. The prompt names BOTH
+  // and they are different files, which is the sharpest form of this test's own point - two constants
+  // that must never be the same one.
   const { libraryContext } = await import("../loom/library.ts");
-  const { ENTRY_FILES, MEMORY_FILE, SKILL_FILE } = await import("../loom/entry_files.ts");
-  assertEquals([SKILL_FILE, MEMORY_FILE], ["SKILL.md", "MEMORY.md"]);
-  for (const name of [SKILL_FILE, MEMORY_FILE]) {
+  const { AGENT_FILE, ENTRY_FILES, README_FILE } = await import("../loom/entry_files.ts");
+  assertEquals([README_FILE, AGENT_FILE], ["README.md", "AGENT.md"]);
+  for (const name of [README_FILE, AGENT_FILE]) {
     assert(ENTRY_FILES.includes(name), name + " must still be one of the entry files");
     assertStringIncludes(
       libraryContext(),
@@ -1180,18 +1185,16 @@ Deno.test("prompt: the entry names are asked for BY NAME, so a changed list cann
     );
   }
   // And the sentence that says WHERE to keep one - the line the card is about - renders only when a
-  // writable root exists, so it is rendered here rather than skipped. The two names in it are the ones
-  // above, by NAME, which is the whole point: `ENTRY_FILES[1]` would pass this today and move tomorrow.
+  // writable root exists, so it is rendered here rather than skipped. The name in it is the entry's own
+  // file, by NAME, which is the whole point: `ENTRY_FILES[0]` would pass this today and move tomorrow.
   const parent = await scratchDir("rollout-surface-test-");
   try {
     const withRoot = libraryContext(BUILTIN_DIR, parent + "/library");
-    for (const name of [SKILL_FILE, MEMORY_FILE]) {
-      assertStringIncludes(
-        withRoot,
-        "`<name>/" + name + "`",
-        "the keep-something line must name " + name + " by name",
-      );
-    }
+    assertStringIncludes(
+      withRoot,
+      "`<name>/" + README_FILE + "`",
+      "the keep-something line must name the entry's own file by name",
+    );
   } finally {
     await Deno.remove(parent, { recursive: true });
   }
@@ -2492,7 +2495,7 @@ Deno.test("skills: THE USER LIBRARY reaches the OS GRANT, not just the prompt", 
   // somewhere else - which is the same 2x2, one flag fewer.
   const home = await scratchDir("loom-home-");
   try {
-    const target = `${home}/.loom/library/probe/SKILL.md`;
+    const target = `${home}/.loom/library/probe/README.md`;
     const body = `try {
       await Deno.mkdir(${JSON.stringify(`${home}/.loom/library/probe`)}, {recursive: true});
       await Deno.writeTextFile(${JSON.stringify(target)}, "---\\nname: probe\\n---\\n");

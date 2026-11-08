@@ -25,7 +25,7 @@
 //     which is how a page that connects LATE or reloads opens the task the app remembers instead of the
 //     list. Nothing else is cached: `board/` stays the only store of the records, and Refresh re-reads.
 //
-// THE APP, and this is the whole of the page's half of the app contract (SKILL.md, "An app is FETCH-FIRST
+// THE APP, and this is the whole of the page's half of the app contract (README.md, "An app is FETCH-FIRST
 // AND HAS NO SOCKET"):
 //
 //   * THERE IS NO SOCKET. This page asks its OWN APP one question at a time with `fetch`, and the answer is
@@ -1562,7 +1562,7 @@ function wake() {
 
 /**
  * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE** (card t20261024-061052-2740;
- * `building-a-loom-app/SKILL.md`, THE PAGE CONTRACT, rule 7).
+ * `building-a-loom-app/README.md`, THE PAGE CONTRACT, rule 7).
  *
  * A push names the parts of the app's state that changed — `["list"]`, `["shown", "card"]` — and a page
  * reads the ones it is DRAWING among them. `KNOWN` is every part this page has heard of, `DRAWN` is what

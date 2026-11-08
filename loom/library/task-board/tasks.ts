@@ -29,7 +29,7 @@
 // exists so a failed start leaves no claim behind; the orchestrator claims in its own name only for
 // work it does itself. Four cards read `owner: loom` while four sub-agents were doing the work, and
 // a LATER run called loom read `loom` as itself — which is the failure this paragraph prevents, by
-// being a paragraph. The convention is also in this entry's SKILL.md, where an agent starting work
+// being a paragraph. The convention is also in this entry's README.md, where an agent starting work
 // reads it, and in `claim`'s own help text, where the caller is.
 
 //

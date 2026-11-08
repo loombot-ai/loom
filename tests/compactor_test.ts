@@ -311,7 +311,7 @@ Deno.test("the fork's own history is searched from the END of it, never from the
  *
  * Xiaohu's call, 2026-09-21, after the durable half cost a production summary: every invitation in this
  * prompt was being taken, expensively — a measured compaction spent 65 of its 90 seconds generating 6,094
- * characters of MEMORY.md files and then had no time left to summarise. The compactor is still an agent with
+ * characters of README.md files and then had no time left to summarise. The compactor is still an agent with
  * a repl, so nothing PREVENTS it writing a file; it is simply never asked to, and the whole budget goes to
  * the one thing that cannot be lost.
  *
@@ -324,7 +324,7 @@ Deno.test("the instruction never asks the compactor to write library entries", a
     cap: 6000,
     archive: "/w/a.jsonl",
   });
-  for (const word of ["MEMORY.md", "durable", "library", "kebab-case", "as_of"]) {
+  for (const word of ["README.md", "durable", "library", "kebab-case", "as_of"]) {
     assertEquals(
       text.includes(word),
       false,

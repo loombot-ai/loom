@@ -1907,7 +1907,7 @@ attachHelp(
 // `AsyncFunction` body sharing one `globalThis`. Real per-declaration persistence needs a source
 // transform (swc/acorn) to rewrite `const x` as an assignment.
 //
-// WHERE THE RULE IS WRITTEN DOWN: `library/SKILL.md`, under "Keeping things between repl_runs". NOT the
+// WHERE THE RULE IS WRITTEN DOWN: `library/README.md`, under "Keeping things between repl_runs". NOT the
 // `repl_run` tool description, which this comment used to claim — it says "a persistent repl" and stops
 // there, so an agent reading only the description learns that state persists without learning which
 // state. Verified in this repl: `globalThis.x` and bare `x =` both survive a later exec, a `const` from

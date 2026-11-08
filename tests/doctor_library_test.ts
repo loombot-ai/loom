@@ -44,13 +44,13 @@ function entry(
   name: string,
   fm: Record<string, string>,
   body: string,
-  file = "SKILL.md",
+  file = "README.md",
 ) {
   const head = Object.entries(fm).map(([k, v]) => k + ": " + v).join("\n");
   write(join(root, name, file), "---\n" + head + "\n---\n\n" + body + "\n");
 }
 
-Deno.test("stale memories: a cited file changed after as_of is reported with its commit; one changed before is not", async () => {
+Deno.test("stale entries: a cited file changed after as_of is reported with its commit; one changed before is not", async () => {
   const top = await citedFileRepo();
   const lib = join(top, ".loom", "library");
   const outside = tmp(); // not a git repo
@@ -59,42 +59,42 @@ Deno.test("stale memories: a cited file changed after as_of is reported with its
     "old-fact",
     { name: "old-fact", description: "d", as_of: "2026-02-01" },
     "See `src/a.ts`.",
-    "MEMORY.md",
+    "README.md",
   );
   entry(
     lib,
     "fresh-fact",
     { name: "fresh-fact", description: "d", as_of: "2026-04-01" },
     "See `src/a.ts`.",
-    "MEMORY.md",
+    "README.md",
   );
   entry(
     lib,
     "still-true",
     { name: "still-true", description: "d", as_of: "2026-02-01" },
     "See `src/b.ts`.",
-    "MEMORY.md",
+    "README.md",
   );
   entry(
     lib,
     "moved-fact",
     { name: "moved-fact", description: "d", as_of: "2026-02-01" },
     "In src/gone.ts there.",
-    "MEMORY.md",
+    "README.md",
   );
   entry(
     lib,
     "abs-fact",
     { name: "abs-fact", description: "d", as_of: "2026-02-01" },
     "At " + join(top, "src/a.ts") + " too.",
-    "MEMORY.md",
+    "README.md",
   );
   entry(
     lib,
     "nowhere",
     { name: "nowhere", description: "d", as_of: "2026-02-01" },
     "At `" + join(outside, "x.ts") + "`.",
-    "MEMORY.md",
+    "README.md",
   );
   const entries = loadEntries([{ kind: "workdir", dir: lib }]);
   const g = await checkStale(entries, { workdirRepo: await indexRepo(top, lib), scratch: /^$/ });
@@ -111,23 +111,23 @@ Deno.test("stale memories: a cited file changed after as_of is reported with its
 
 Deno.test("dates: missing, malformed, future and implausibly old as_of are reported; a sane one is not", () => {
   const lib = tmp();
-  entry(lib, "no-date", { name: "no-date", description: "d" }, "x", "MEMORY.md");
+  entry(lib, "no-date", { name: "no-date", description: "d" }, "x", "README.md");
   entry(
     lib,
     "bad-date",
     { name: "bad-date", description: "d", as_of: "last week" },
     "x",
-    "MEMORY.md",
+    "README.md",
   );
-  entry(lib, "future", { name: "future", description: "d", as_of: "2026-12-01" }, "x", "MEMORY.md");
+  entry(lib, "future", { name: "future", description: "d", as_of: "2026-12-01" }, "x", "README.md");
   entry(
     lib,
     "ancient",
     { name: "ancient", description: "d", as_of: "2025-06-09" },
     "x",
-    "MEMORY.md",
+    "README.md",
   );
-  entry(lib, "fine", { name: "fine", description: "d", as_of: "2026-09-20" }, "x", "MEMORY.md");
+  entry(lib, "fine", { name: "fine", description: "d", as_of: "2026-09-20" }, "x", "README.md");
   // A day ahead is how a UTC date looks from a machine behind it — flagged until 2026-10-02, when this
   // system library spent an evening reporting three correct entries as "in the future".
   const ahead = (() => {
@@ -140,12 +140,16 @@ Deno.test("dates: missing, malformed, future and implausibly old as_of are repor
     "ahead-by-a-day",
     { name: "ahead-by-a-day", description: "d", as_of: ahead },
     "x",
-    "MEMORY.md",
+    "README.md",
   );
-  entry(lib, "a-skill", { name: "a-skill", description: "d" }, "a SKILL needs no as_of");
+  // AN ENTRY WITH NO `as_of` IS NOW EVERY ENTRY'S PROBLEM, not one file name's (card
+  // t20261108-193153-57a1): the date is a MAINTENANCE claim and is required of all of them, so this row
+  // moved from "not flagged" to the flagged list above (`no-date`), and the case that used to say "a
+  // SKILL needs no as_of" is pinned as a SECOND undated entry being reported.
+  entry(lib, "also-no-date", { name: "also-no-date", description: "d" }, "x", "AGENT.md");
   const g = checkDates(loadEntries([{ kind: "user", dir: lib }]), NOW);
   const flagged = g.items.map((i) => i.path.split("/").at(-2)).sort();
-  assertEquals(flagged, ["ancient", "bad-date", "future", "no-date"]);
+  assertEquals(flagged, ["also-no-date", "ancient", "bad-date", "future", "no-date"]);
   assertStringIncludes(g.items.find((i) => i.path.includes("ancient"))!.reason, "implausibly old");
 });
 
@@ -239,8 +243,8 @@ Deno.test("not read lately: counts a mention in ANY tool call (read, sh cat), no
     });
   const lines = [
     call(NOW - DAY, 'await readLib("/x/.loom/library/read-by-readlib")'),
-    call(NOW - 2 * DAY, "return (await sh('cat ~/.loom/library/read-by-cat/SKILL.md')).stdout"),
-    call(NOW - 60 * DAY, 'await read(".loom/library/read-long-ago/SKILL.md")'),
+    call(NOW - 2 * DAY, "return (await sh('cat ~/.loom/library/read-by-cat/README.md')).stdout"),
+    call(NOW - 60 * DAY, 'await read(".loom/library/read-long-ago/README.md")'),
     JSON.stringify({ role: "user", at: NOW, content: "only-in-prose is a fine entry" }),
     JSON.stringify({
       role: "assistant",
@@ -280,7 +284,7 @@ Deno.test("broken references: every unresolved library mention is listed with wh
   write(
     join(top, "docs/notes.md"),
     [
-      "ok: `.loom/library/in-workdir`, `~/.loom/library/in-global/SKILL.md`, `loom/library/in-system`",
+      "ok: `.loom/library/in-workdir`, `~/.loom/library/in-global/README.md`, `loom/library/in-system`",
       "ok: `" + home + "/.loom/library/in-global`",
       "bad: `.loom/library/pdf` and `$HOME/.loom/library/gone-global`",
     ].join("\n"),
@@ -334,7 +338,7 @@ Deno.test("front matter: missing name, missing description and an over-long desc
 
 Deno.test("citedPaths: code paths and bare code files, not URLs, ratios, placeholders or library paths", () => {
   const got = citedPaths(
-    "Edit `loom/doctor.ts` and tests/x_test.ts, see compact_test.ts; not https://a.b/c, 2/3, <root>/SKILL.md, " +
+    "Edit `loom/doctor.ts` and tests/x_test.ts, see compact_test.ts; not https://a.b/c, 2/3, <root>/README.md, " +
       "~/.loom/library/foo, or loom/library/bar.",
   );
   assertEquals(got.sort(), ["compact_test.ts", "loom/doctor.ts", "tests/x_test.ts"]);

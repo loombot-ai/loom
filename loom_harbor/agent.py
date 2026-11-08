@@ -76,6 +76,8 @@ TRACE_DIR = "/logs/agent"
 # The task's servers, declared the way loom now reads them: beside a skill, inside the workdir.
 # There is no `--mcp` flag any more, and no config file at all — a server lives with the skill that needs
 # it. So Harbor's declarations become a one-skill tree whose whole content is "these exist".
+# THE FOLDER THE TASK'S SERVERS ARE WRITTEN INTO: a directory name, not an entry-file name, so the rename
+# of 2026-11-08 (card t20261108-193153-57a1) does not touch it — the file written inside it is README.md.
 TASK_SKILL = ".loom/library/task-servers"
 
 
@@ -508,13 +510,13 @@ class LoomAgent(BaseInstalledAgent):
         return model
 
     async def _declare_mcp_servers(self, environment: BaseEnvironment) -> None:
-        """Write the task's servers into the workdir as a skill, which is where loom reads them.
+        """Write the task's servers into the workdir as an entry, which is where loom reads them.
 
         Nothing is started by writing this, and nothing is DECLARED either: loom deleted
         `<entry>/mcp.json` discovery on 2026-09-17, so a config file in the workdir does nothing at
         all. The server exists for the run exactly when the agent names its command, which means the
-        SKILL TEXT is now the only channel — it has to carry the full `tools.mount.mcp(name, command,
-        args)` call, not a name to look up. A skill the agent never reads is a capability it never
+        ENTRY TEXT is now the only channel — it has to carry the full `tools.mount.mcp(name, command,
+        args)` call, not a name to look up. An entry the agent never reads is a capability it never
         gets, and that was true before; now the command is in there too, so the text is load-bearing
         rather than merely helpful.
 
@@ -552,7 +554,7 @@ class LoomAgent(BaseInstalledAgent):
             + ".\n"
         )
         # No write_file on BaseEnvironment — upload_file from a host temp file is the API.
-        for name, body in (("mcp.json", json.dumps(config, indent=2)), ("SKILL.md", skill)):
+        for name, body in (("mcp.json", json.dumps(config, indent=2)), ("README.md", skill)):
             with tempfile.NamedTemporaryFile("w", suffix=name, delete=False) as fh:
                 fh.write(body)
                 local = fh.name

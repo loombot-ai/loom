@@ -1,6 +1,6 @@
 {
   "name": "library-code: does the root library sentence still pull its weight?",
-  "description": "The 20 library + code tasks of the search-verb measurement (docs/tracking/findings/search-verb-measurement.md). Code tasks run in a detached worktree at the pinned commit, so their answers do not drift; library tasks target entries of ~/.loom/library (snapshotted at setup) and of the system root. Arm \"main\" is this checkout unchanged; arm \"no-sentence\" deletes the root SKILL.md sentence telling the agent to search the library first.",
+  "description": "The 20 library + code tasks of the search-verb measurement (docs/tracking/findings/search-verb-measurement.md). Code tasks run in a detached worktree at the pinned commit, so their answers do not drift; library tasks target entries of ~/.loom/library (snapshotted at setup) and of the system root. Arm \"main\" is this checkout unchanged; arm \"no-sentence\" deletes the root README.md sentence telling the agent to search the library first.",
   "pin": "bda20d311e7c93e3926f8443a8f60f7a0b030f52",
   "tasks": "tasks.json",
   "arms": [
@@ -12,7 +12,7 @@
       "library": {
         "edits": [
           {
-            "file": "SKILL.md",
+            "file": "README.md",
             "find": "Before your first substantive action, search the library for your task's key words and read what matches: `await search([\"word1\", \"word2\"], { in: loom.libraries })` ranks its entries. `await search(pattern, { in, context })` searches code the same way — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number; for a pipe, git history, a repl log or another checkout, use the shell.\n",
             "replace": ""
           }

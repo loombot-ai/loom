@@ -76,7 +76,7 @@ const WELL_FORMED = entry([
 Deno.test("library front matter: every entry file in both library roots parses as YAML and carries every field it declares", () => {
   const scan = libraryFrontMatterProblems(roots());
   // A WALK THAT FOUND NOTHING IS NOT A WALK THAT FOUND NO PROBLEMS. This root holds 24 entry files at the
-  // time of writing (17 SKILL.md, 6 MEMORY.md, 1 AGENT.md), so a floor under the count is what makes the
+  // time of writing (17 README.md, 6 README.md, 1 AGENT.md), so a floor under the count is what makes the
   // assertion below mean what it says. It is a floor and not an equality on purpose: adding an entry must
   // not require editing this line.
   assert(
@@ -97,8 +97,8 @@ Deno.test("library front matter: every entry file in both library roots parses a
 
 Deno.test("library front matter: red as written, still red after deno fmt indents as_of, green for a well-formed entry", async () => {
   await scratch(async (root) => {
-    const bad = join(root, "bad", "SKILL.md");
-    const good = join(root, "good", "SKILL.md");
+    const bad = join(root, "bad", "README.md");
+    const good = join(root, "good", "README.md");
     await Deno.mkdir(join(root, "bad"));
     await Deno.mkdir(join(root, "good"));
     await Deno.writeTextFile(bad, AS_WRITTEN);
@@ -157,7 +157,7 @@ Deno.test("library front matter: red as written, still red after deno fmt indent
 
     // AND THE WELL-FORMED ENTRY PASSES BOTH WAYS, byte for byte.
     assertEquals(
-      frontMatterProblems(WELL_FORMED, "SKILL.md"),
+      frontMatterProblems(WELL_FORMED),
       [],
       "a well-formed entry is not a finding",
     );
@@ -182,49 +182,63 @@ Deno.test("library front matter: red as written, still red after deno fmt indent
   });
 });
 
-Deno.test("library front matter: kind and a long description are not required, a MEMORY.md's as_of is", () => {
-  // `kind` IS NOT REQUIRED, and that is a decision: this tree's own head says the FILE NAME carries the kind
-  // and that is why there is no `kind:` field, nothing declares one (0 of 481 entry files, measured
-  // 2026-10-19) and no reader reads one - `kind` in `tools/library_inventory.ts` included.
-  assertEquals(frontMatterProblems(entry(["name: e", "description: d"]), "SKILL.md"), []);
+Deno.test("library front matter: kind and a long description are not required, and every entry's as_of is", () => {
+  // `kind` IS NOT REQUIRED, and that is a decision — a plainer one since the rename (card
+  // t20261108-193153-57a1): nothing declares one (0 of 481 entry files, measured 2026-10-19) and no reader
+  // reads one - `kind` in `tools/library_inventory.ts` included. The KIND used to live in the file name;
+  // now it lives nowhere, and `description` is what a reader selects on.
+  assertEquals(
+    frontMatterProblems(entry(["name: e", "description: d", "as_of: 2026-11-08"])),
+    [],
+  );
   // A LONG DESCRIPTION IS NOT THIS GUARD'S BUSINESS either: 500 characters is loud (it is on every listing
   // line, and `loom/doctor_library.ts` already refuses one over MAX_DESCRIPTION), and this guard is about
   // SILENT loss.
   assertEquals(
-    frontMatterProblems(entry(["name: e", "description: " + "x".repeat(500)]), "SKILL.md"),
+    frontMatterProblems(
+      entry(["name: e", "description: " + "x".repeat(500), "as_of: 2026-11-08"]),
+    ),
     [],
   );
   // A DECLARED FIELD OF ANY KIND MUST COME BACK — the rule that makes `kind` safe to add later.
   assert(
-    frontMatterProblems(entry(["name: e", "description: d", "kind: "]), "SKILL.md").some((m) =>
-      m.includes("`kind:`")
-    ),
+    frontMatterProblems(
+      entry(["name: e", "description: d", "as_of: 2026-11-08", "kind: "]),
+    )
+      .some((m) => m.includes("`kind:`")),
     "a declared-but-empty `kind` is the same failure as a declared-but-empty `as_of`",
   );
   // ONE LINE is the whole shape rule, because "a field is one line in a listing" is `front_matter.ts`'s own
   // contract and a `|` block scalar would break the listing rather than the read.
   assert(
-    frontMatterProblems(entry(["name: e", "description: |", "  two", "  lines"]), "SKILL.md")
-      .some((m) => m.includes("more than one line")),
+    frontMatterProblems(
+      entry(["name: e", "description: |", "  two", "  lines", "as_of: 2026-11-08"]),
+    ).some((m) => m.includes("more than one line")),
     "a block-scalar description is one finding",
   );
-  // `as_of` IS OPTIONAL ON A SKILL AND REQUIRED ON A MEMORY: 12 of the 17 system SKILL.md files have never
-  // had one, and every one of the 371 MEMORY.md files has - a memory IS a fact about the world, and an
-  // undated one can never be retired on evidence.
-  assertEquals(frontMatterProblems(entry(["name: e", "description: d"]), "SKILL.md"), []);
+  // `as_of` IS REQUIRED OF EVERY ENTRY (owner, 2026-11-08; card t20261108-193153-57a1): it is the date the
+  // person maintaining the entry last checked it and still agreed with it. The rule used to be
+  // "optional on one file name and required on the other", and the file names are gone - so the case that
+  // used to assert NO findings for an undated entry is now the case that asserts exactly one.
   assert(
-    frontMatterProblems(entry(["name: e", "description: d"]), "MEMORY.md").some((m) =>
-      m.includes("`as_of`")
-    ),
-    "a memory with no date is a finding",
+    frontMatterProblems(entry(["name: e", "description: d"])).some((m) => m.includes("`as_of`")),
+    "an entry with no date is a finding, whichever of the two names its file has",
+  );
+  assertEquals(
+    frontMatterProblems(entry(["name: e", "description: d", "as_of: 2026-11-08"])),
+    [],
+    "and a dated one is clean",
+  );
+  assertEquals(
+    frontMatterProblems(entry(["name: e", "description: d"])).length,
+    1,
+    "the same rule for the file beside code: the name decided nothing here any more",
   );
   // A FILE WITH NO BLOCK AT ALL is not an entry to `search` (`entryOf` returns undefined), so it is a finding
   // and the message says which reader does not see it.
   assert(
-    frontMatterProblems("# just markdown, no block", "SKILL.md").some((m) =>
-      m.includes("does not open with")
-    ),
-    "a SKILL.md with no front matter is not an entry at all",
+    frontMatterProblems("# just markdown, no block").some((m) => m.includes("does not open with")),
+    "a README.md with no front matter is not an entry at all",
   );
   // AND THE POST-FMT SHAPE, written out by hand: the indent is the fingerprint, and the finding NAMES the
   // field so the repair is obvious.
@@ -234,10 +248,10 @@ Deno.test("library front matter: kind and a long description are not required, a
     "  as_of: 2026-10-19",
   ]);
   assert(
-    frontMatterProblems(swallowed, "SKILL.md").some((m) =>
+    frontMatterProblems(swallowed).some((m) =>
       m.includes("`as_of:` is declared and comes back EMPTY")
     ),
-    "the indented key is named: " + frontMatterProblems(swallowed, "SKILL.md").join(" | "),
+    "the indented key is named: " + frontMatterProblems(swallowed).join(" | "),
   );
 });
 

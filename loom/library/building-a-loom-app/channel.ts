@@ -45,7 +45,7 @@
  * about tools and no opinion about state: it knows WHEN the last page left, reports it to the log and
  * redials, and THAT IS ALL THAT HAPPENS THERE. The caller used to be CALLED at that moment — the parameter
  * named `notifyWhenIdle` — and the call is deleted (2026-10-20) with the refusal it existed to back up; a
- * page's state gates nothing, see `building-a-loom-app/SKILL.md`, the page contract, rule 6. The asset
+ * page's state gates nothing, see `building-a-loom-app/README.md`, the page contract, rule 6. The asset
  * manifest is the caller's too — walking a directory is `app_mcp`'s layout convention, not loombot's.
  *
  * ## THE PAGE CONTRACT — how an app's page talks to this channel, which is NOT over this socket
@@ -166,7 +166,7 @@ export function bridgeFromEnv(): Bridge {
 // 2026-09-24: "why do we want the file viewer to notify?"), so a push there reaches nobody at all.
 //
 // AND NOTHING IS ASKED OF THE CALLER AT THAT MOMENT. There is no callback to hang it on, because a page's
-// state gates nothing (SKILL.md, the page contract, rule 6): a page that dies without saying `gone` leaves
+// state gates nothing (README.md, the page contract, rule 6): a page that dies without saying `gone` leaves
 // nothing the agent is turned away by, so there is nothing for a backstop to back up. What a departure
 // produces is one line in the log.
 /**
@@ -346,7 +346,7 @@ export interface ChannelInit {
    *
    * NOTHING IS ASKED OF THE CALLER WHEN A PAGE GOES, and the callback that would have been asked is gone:
    * `notifyWhenIdle` was called at that moment until 2026-10-20, when it went with the refusal it backed up
-   * (a page's state gates nothing; `building-a-loom-app/SKILL.md`, the page contract, rule 6). What is left
+   * (a page's state gates nothing; `building-a-loom-app/README.md`, the page contract, rule 6). What is left
    * of a page going is the log line in `connect()`'s close handler — nothing is called, nothing is told.
    */
   closedText?: (f: ClosedFacts) => string;
@@ -432,7 +432,7 @@ export interface Channel {
    *
    * An app that never calls it sends no names, and a page in front of it reads everything it draws on
    * every change: exactly what it did before any of this existed. See `parts` below, and
-   * `building-a-loom-app/SKILL.md`, THE PAGE CONTRACT, rule 7.
+   * `building-a-loom-app/README.md`, THE PAGE CONTRACT, rule 7.
    */
   named(...which: string[]): void;
 
@@ -604,7 +604,7 @@ export function channel(init: ChannelInit): Channel {
    *
    * AND IT IS NOT A LICENCE. One number cannot certify WHICH PARTS a page already holds, so a page that
    * finds a named part it is drawing and a newer number READS — the number collapses duplicates and
-   * echoes, and nothing more (`SKILL.md`, rule 7, says so in as many words).
+   * echoes, and nothing more (`README.md`, rule 7, says so in as many words).
    */
   let rev = Date.now();
 
@@ -622,7 +622,7 @@ export function channel(init: ChannelInit): Channel {
    * `showing` says "the pointer moved, nothing else" without a payload.
    *
    * A NAME IS A CLAIM, NOT A NUMBER, and the reader is what makes that safe: it compares the names against
-   * the parts it is DRAWING and reads the ones it does not recognise (`SKILL.md`, the page contract, rule
+   * the parts it is DRAWING and reads the ones it does not recognise (`README.md`, the page contract, rule
    * 7). So a forgotten name costs a read, a wrong name costs a read, and neither can cost an update — the
    * failure that a version cannot have and an action cannot avoid. That is the whole reason this is a list
    * of names rather than a map of counters: there is nothing to grow, and nothing to get out of step.

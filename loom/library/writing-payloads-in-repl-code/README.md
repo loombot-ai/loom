@@ -1,6 +1,7 @@
 ---
 name: writing-payloads-in-repl-code
 description: Read BEFORE writing a file, a commit message, a brief or a sub-agent message whose text holds backticks, `${...}`, quotes or a backslash — `repl_run`'s `literal` argument carries it as a TOOL ARGUMENT, so it never enters the JS literal at all. The array-of-lines rule and the read-the-anchor rule below are the FALLBACK for the verbs that take text and are NOT `repl_run` (`repl_sh`, `edit`, `board.create`, `workers.x.stdin`). Also where `shq` (tools.payload) comes from.
+as_of: "2026-10-19"
 ---
 
 # Payloads inside `repl_run`

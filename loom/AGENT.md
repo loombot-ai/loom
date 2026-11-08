@@ -193,13 +193,16 @@ afterwards. No test file calls `Deno.chdir` any more.
   finished)`. Measuring the prototype, which listed first and matched after, is what found this: on a
   whole 437k-file tree the 10 s budget ran out DURING THE WALK and the answer was `after 0 files`.
 
-## The library loader, and the three names that make a file an entry
+## The library loader, and the two names that make a file an entry
 
-- `loom/entry_files.ts` is the ONE list: `ENTRY_FILES = ["SKILL.md", "MEMORY.md", "AGENT.md"]`. `AGENT.md`
-  sits BESIDE the code it is about (`loombot/AGENT.md`); the other two sit in a folder of their own under a
-  library root. A file that is an entry to `search` is one to the listing and to the doctor.
-- **`listEntries(dir)` reads ONE level** (`library.ts:198`): a folder IS a skill exactly when it holds a
-  `SKILL.md`. An entry nested inside a folder of its own is invisible in every prompt and readable only by
+- `loom/entry_files.ts` is the ONE list: `ENTRY_FILES = ["README.md", "AGENT.md"]`. `README.md` is an entry's
+  OWN file — what it is and how to use it — in a folder of its own under a library root; `AGENT.md` sits
+  BESIDE the code it is about (`loombot/AGENT.md`) and is the file to read before CHANGING it. A file that is
+  an entry to `search` is one to the listing and to the doctor. IT WAS THREE (the two entries of the library
+  plus `AGENT.md`) until 2026-11-08 (card `t20261108-193153-57a1`): one file name replaced the pair, because
+  the type the pair asserted was sometimes a false one, and `description` is what a reader selects on.
+- **`listEntries(dir)` reads ONE level** (`library.ts:198`): a folder IS an entry exactly when it holds an
+  entry file. An entry nested inside a folder of its own is invisible in every prompt and readable only by
   somebody who already knew its path - entry folders go directly in the root.
 - **Two roots and no third**: the SYSTEM ROOT (read-only) and the USER ROOT (`--library`, default
   `~/.loom/library`, the PERSONAL ROOT). The prompt line naming the system root - "THE SYSTEM LIBRARY: loom's own tree; its
@@ -248,7 +251,7 @@ afterwards. No test file calls `Deno.chdir` any more.
   file, never by hand.
 - **`loadTools`'s report is CAPPED** (`START_REPORT_MAX` 4000, `START_REPORT_TAIL` 700 held back): one
   verbose export pushes another off the tail, and which one cannot be read off the source. Count before
-  adding prose to a spec, and let the module's `SKILL.md` name `help(tools.<ns>.<export>)` for the rest.
+  adding prose to a spec, and let the module's `README.md` name `help(tools.<ns>.<export>)` for the rest.
 - **`deno doc` derives NOTHING for a module loaded from OUTSIDE the repo tree** - the same bytes render a
   derived `readBoard` at 179 chars instead of 2317, which CHANGES which exports get dropped. A measurement of
   derived help on a scratch copy is a measurement of a different surface.
@@ -465,7 +468,7 @@ CORRECTED here. The entries below are all still in circulation; none of them has
   `repl_run`'s `literal` argument. Every still-true piece has a home that is not this entry: the census itself
   is `tools/repl_payload_census.ts` (`deno task census:repl-payloads`), whose own header carries the history
   and the counting rules, and the criterion and the numbers are in the shipped
-  `loom/library/writing-payloads-in-repl-code/SKILL.md`. An entry explaining a verb that does not exist sends
+  `loom/library/writing-payloads-in-repl-code/README.md`. An entry explaining a verb that does not exist sends
   the next agent looking for it.
 - **`loom-session-handover`** still names `deno task fast`. Corrected, not retired: its subject - what a
   session hands over - is live, and only the gate's NAME outlived its subject.

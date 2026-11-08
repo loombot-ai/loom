@@ -65,7 +65,7 @@ export const EXCLUDED: Exclusion[] = [
       "runtime-built URL, which Deno transpiles without type-checking it. Measured 2026-10-19: importing " +
       "it from a repl succeeds (`LOADED attach,close,dispose,ev,goto,launch,shot,wait`) while " +
       "`deno check loom/library/browser-for-online-tasks/chrome.ts` reports implicit-`any` errors " +
-      "(TS7034/TS7006). See MEMORY.md and SKILL.md beside it.",
+      "(TS7034/TS7006). See the README.md beside it.",
   },
   {
     path: "loom/library/browser-for-online-tasks/safari.ts",

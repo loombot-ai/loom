@@ -3,7 +3,7 @@
  * fixture the way the suite does, inside a process whose environment has been poisoned the way a `pre-push`
  * hook poisons it (`GIT_DIR`, and `GIT_INDEX_FILE`, naming a REAL repository), and prints what happened.
  * It also asks the PRODUCT to resolve the fixture's repository, because the same leak broke that too: with
- * `GIT_DIR` inherited, `repoTop()` answered for the real repo and `stale memories` then read the wrong
+ * `GIT_DIR` inherited, `repoTop()` answered for the real repo and `stale entries` then read the wrong
  * history. `tests/git_fixture_test.ts` runs this and asserts on the output.
  */
 import { join } from "@std/path";

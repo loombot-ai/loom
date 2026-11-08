@@ -1,6 +1,6 @@
 ---
 name: forcing-compaction
-description: Making loom compact deterministically — for a test, a gym sample, or reproducing a context bug. Read before trying to trigger compaction with a big transcript, which does not work.
+description: "Read before making loom compact deterministically — for a test, a gym sample, or reproducing a context bug — and before trying to trigger compaction with a big transcript, which does not work."
 keywords: 上下文, 压缩, context window
 as_of: 2026-09-27
 ---

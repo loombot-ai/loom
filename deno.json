@@ -8,7 +8,7 @@
     "dist"
   ],
   "tasks": {
-    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task probes && deno task test:all",
+    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task probes && deno run -A tools/entry_file_gate.ts && deno run -A tools/description_gate.ts && deno task test:all",
     "typecheck": "deno run -A tools/check_tree.ts",
     "paths:prose": "deno run -A tools/prose_paths.ts",
     "census:repl-payloads": "deno run -A tools/repl_payload_census.ts",

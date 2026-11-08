@@ -161,7 +161,7 @@ export async function analyzeTrial(spec: Spec, out: string, dir: string) {
     others = all.filter((n) => n !== task.target && calls.some((c) => named(c.args, n)));
     const targetDir = join(task.root === "system" ? system : snap, task.target!);
     let h1 = "";
-    for (const f of ["SKILL.md", "MEMORY.md"]) {
+    for (const f of ENTRY_FILES) {
       const txt = await Deno.readTextFile(join(targetDir, f)).catch(() => "");
       h1 ||= txt.split("\n").find((l) => l.startsWith("# ")) ?? "";
     }

@@ -13,7 +13,7 @@ file's purpose don't need a doc update. New subfolders get their own `README.md`
 parent's.
 
 **One exception: `loom/library/` needs no `README.md`.** That tree is agent-facing CONTENT, not code,
-and a file-per-line table of it is a second copy of what every `SKILL.md`'s own front matter already
+and a file-per-line table of it is a second copy of what every `README.md`'s own front matter already
 says — while the front matter is the copy the prompt is generated from, so the table is the one that
 goes stale. It had a README until 2026-09-13 and the duplication bit at once: the depth-1 listing
 change had to be written into both it and this file. Guidance for whoever adds an entry is in the
@@ -551,14 +551,19 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   `#busy` mistake in another costume. A transcript beats an event stream for this because it cannot
   disagree with what the model saw; an event stream demonstrably did, and dropped an answer.
 - **A workdir teaches the agent through the filesystem, and the harness only names the roots.** The
-  thing it teaches through is the **LIBRARY**, and an entry is a folder holding either a `SKILL.md` —
-  how to do something — or a `MEMORY.md` — something learned that a later run should know. **The file
-  name carries the kind, which is why there is no `kind:` front-matter field**: one was proposed and
-  rejected on 2026-09-15, because a skill expires too (k8s → ExampleCluster), so type predicts nothing
-  about staleness — the only thing the field was for. A date does that job instead, `as_of:`, on any
-  entry whose truth is time-bound. This was called `skills` until then; the word excluded memory,
+  thing it teaches through is the **LIBRARY**, and an entry is a folder holding a `README.md` — what it
+  is and how to use it, read by a person and by an agent. **ONE ENTRY FILE SINCE 2026-11-08** (owner; card
+  `t20261108-193153-57a1`): it used to be the SKILL file or the MEMORY file, and those two names asserted
+  a TYPE that the entries themselves blur — a procedure accretes the facts it was run against — so the name
+  sometimes asserted a false one and an agent selecting on it was misled. **`description` carries the
+  selection job now**: it must read as WHEN TO READ the entry (`tools/description_gate.ts` refuses one
+  that is merely a title), and `AGENT.md` is the other name, beside CODE, read before CHANGING it.
+  **Still no `kind:` front-matter field**: one was proposed and rejected on 2026-09-15, because a skill
+  expires too (k8s → ExampleCluster), so type predicts nothing about staleness — the only thing the field
+  was for. A date does that job instead, `as_of:`, which is REQUIRED on every entry and means "the date
+  the person who maintains this last checked it and still agreed with it". This was called `skills` until then; the word excluded memory,
   which was the objection, since they are one mechanism found the same way and read with the same
-  verb. **There is no verbatim memory section**: `.loom/MEMORY.md` used to be pasted into every prompt
+  verb. **There is no verbatim memory section**: `.loom/README.md` used to be pasted into every prompt
   on the grounds that "always relevant" distinguished it from a skill. It does not — a memory is
   chosen by reading a description, exactly like a skill — and pasting made the one unbounded thing in
   the prompt the thing nobody could see growing. There are **two roots**, and the system one is
@@ -625,7 +630,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   SYSTEM-entry case fails if the grant is dropped. **No index is generated, no front matter parsed,
   no name clash detected**: the prompt carries the two root paths, and the agent reads a root and
   follows it to whichever child it names. So the section's length does not depend on how many entries
-  exist, and adding one needs no harness change. A skill is a folder with a `SKILL.md` and whatever
+  exist, and adding one needs no harness change. A skill is a folder with a `README.md` and whatever
   it needs beside it, **including further entries** — the same rule at every level, which is why the
   top of a root is just an entry whose body points at its children. Code belongs there too: a tool
   the agent wrote lives beside the entry that explains it, and `loadTools(name, path)` is what
@@ -650,7 +655,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   against prompt text: the `cachePoint` sits after `system`, and the cached prefix is ordered tools
   → system → messages, so both live in the same cached block.
 - **The system root is PRELOADED; the prompt is therefore two halves with a rule for each.** The
-  always-on instructions live in `loom/library/SKILL.md` and are pasted into every prompt, front
+  always-on instructions live in `loom/library/README.md` and are pasted into every prompt, front
   matter stripped; `buildSystem` keeps only what a static file **cannot** be trusted with. The line
   is capability-dependence and fatality: verb existence and the capability wordings stay generated
   (a file cannot know that `--no-repl-sh` was passed, and a prompt promising `sh` to a repl without
@@ -676,7 +681,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   writes mid-session never appears in its own listing — the one listing it can be sure is relevant —
   and the section goes on asserting a set that has changed. **A prompt confidently out of date is
   worse than one that says where to look**, so those roots are named and read on demand, and a
-  root's own `SKILL.md` naming its children is what keeps them reachable rather than merely
+  root's own `README.md` naming its children is what keeps them reachable rather than merely
   unlisted. Same principle as the depth-1 cap: descriptions are pushed only where they cannot go
   stale. Listing them was tried and Xiaohu rejected it twice; `tests/library_test.ts` now pins it.
 - **Every SYSTEM entry is LISTED in the prompt, and that reverses two earlier designs.** The root's
@@ -690,7 +695,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   reading one is the `read` verb that already exists — no load, no namespace, no second decision.
   The lister module is deleted. **The listing stops at DEPTH 1**, so its length is proportional to
   top-level categories rather than to every leaf — an unbounded walk made four entries eight lines
-  and fifty a hundred, in every request, forever, and a category's own `SKILL.md` names its children
+  and fifty a hundred, in every request, forever, and a category's own `README.md` names its children
   instead ("an entry is a folder, all the way down" is what makes that reachable). Capping it is safe
   only because the listing is no longer what makes entries get read: **the root now carries a
   DIRECTIVE**, and across six framings with the listing suppressed an imperative got an entry read
@@ -703,7 +708,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   benchmarked, so guidance which is only correct inside a benchmark stays out — that belongs in this
   repo's own `.loom/library/`, which nothing uploads. "Changelogs and formatting are not scored" is
   the example that makes the line concrete: true of SWE-bench, and actively wrong advice for real
-  work. Adding one needs no harness change and no edit to the root: write `<name>/SKILL.md` with
+  work. Adding one needs no harness change and no edit to the root: write `<name>/README.md` with
   `name` and `description` front matter, where `description` is **when to read this** rather than a
   title, since it is the line an agent chooses from and the only copy of it.
 - **A run gets its own temp dir**, under the OS temp root and pointed at by `TMPDIR`, granted to
@@ -730,7 +735,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   agent's child: no `procBudget` charge, absent from `help(workers)`, never evicted — compaction is
   not a choice the agent made, so charging it to the agent's allowance would starve it exactly when a
   budget-1 worker with a repl open needs it. Bounded by a `ttlSec` of half the turn stall, the same
-  budget the direct call had. **It also writes the DURABLE half**: `MEMORY.md` entries for what the
+  budget the direct call had. **It also writes the DURABLE half**: `README.md` entries for what the
   messages established, with an index line each in the summary, because a summary keeps one
   conversation alive and records nothing for the next one. Entries come FIRST (the report ends the
   work), so a compactor that never delivers a summary still leaves them — and nothing about them may

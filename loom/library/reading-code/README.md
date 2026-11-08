@@ -1,6 +1,7 @@
 ---
 name: reading-code
-description: Understand an unfamiliar file or codebase without pulling it into context
+description: "Read before reading an unfamiliar file or codebase you do not want to pull into context"
+as_of: "2026-10-10"
 ---
 
 # Reading code without paying for it twice

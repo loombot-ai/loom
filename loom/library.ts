@@ -1,11 +1,11 @@
-import { ENTRY_FILE_SET, ENTRY_FILES, MEMORY_FILE, SKILL_FILE } from "./entry_files.ts";
+import { AGENT_FILE, ENTRY_FILE_SET, ENTRY_FILES, README_FILE } from "./entry_files.ts";
 import { parse } from "@std/yaml";
 // The LIBRARY — what a workdir teaches an agent, discovered from the filesystem.
 //
 // The harness does almost nothing here. There are TWO roots, each an entry in its own right:
 //
-//   <system>/SKILL.md          loom's own, or ASD's CANDIDATE — addressed by path, never copied
-//   ~/.loom/library/SKILL.md   the user's, across every workdir. Starts EMPTY.
+//   <system>/README.md          loom's own, or ASD's CANDIDATE — addressed by path, never copied
+//   ~/.loom/library/README.md   the user's, across every workdir. Starts EMPTY.
 //
 // **THERE IS NO PER-WORKDIR ROOT** (Xiaohu, 2026-10-01; the spec is
 // `tracking:one-library-and-sessions-instead-of-workspaces`). The library is
@@ -35,23 +35,41 @@ import { parse } from "@std/yaml";
 // what it just learned belongs to one project or to all of them — and the entry's `description` is what
 // decides whether a later run reads it at all.
 //
-// **One concept, two file names.** An entry is a folder holding either a `SKILL.md` — how to do
-// something — or a `MEMORY.md` — something learned that a later run should know. Nothing in the
-// mechanism distinguishes them: both are found the same way, listed the same way, and read with the
-// same verb, because "when to read this" is the same sentence whether the answer is a procedure or an
-// observation.
+// **ONE ENTRY FILE, AND IT IS CALLED `README.md`** (owner, 2026-11-08; card `t20261108-193153-57a1`).
+// An entry is a folder holding a `README.md`: what it is and how to USE it, read by a person and by an
+// agent, because an agent using an entry is using it. The two names this replaced asserted a TYPE in a
+// file name — this one a procedure, that one a fact — and the boundary between those two is blurred in
+// the entries themselves: a procedure accretes the facts it was run against, and a fact often arrives
+// with the procedure that proved it. So the name sometimes asserted a FALSE type, and an agent
+// selecting on it ("stuck, so read a memory; doing this, so read a skill") was misled by the very thing
+// it selected on. GitHub has one word for the file that introduces a folder, and there is no reason for
+// this library to invent a second.
 //
-// **The FILE NAME carries the kind, and that is why there is no `kind:` field.** A front-matter type
-// was proposed and rejected: Xiaohu's counter-example is that a skill expires too — "we were using k8s
-// and then migrated to ExampleCluster" — so type predicts nothing about staleness, which was the only thing
-// it was supposed to buy. The name costs nothing to maintain, shows up in `ls`, and cannot drift from
-// the file it describes.
+// **`description` CARRIES THE SELECTION JOB THE FILE NAME USED TO DO, and that is why it must read as
+// WHEN TO READ the entry** — the sentence an entry could always have written, now the only one that
+// says what kind of thing the reader is picking up. `tools/description_gate.ts` is the enforceable
+// form of it; a description that is a title is a description that selects nothing.
+//
+// **`as_of` IS REQUIRED ON EVERY ENTRY** (owner, 2026-11-08), and it is a MAINTENANCE claim: the date
+// the person who maintains the entry last checked it and still agreed with it. It used to be demanded
+// only of a fact, on the argument that a fact can go stale; the owner's answer is that a procedure goes
+// stale the same way, and a dated entry can at least be re-read on evidence. Nothing here invents a
+// date: `tools/entry_file_gate.ts` refuses an entry with none, and the migration that introduced the
+// rule filled the gaps from each file's own mtime.
+//
+// **Still no `kind:` field, and now for a plainer reason.** A front-matter type was proposed and
+// rejected before the rename: Xiaohu's counter-example is that a skill expires too — "we were using k8s
+// and then migrated to ExampleCluster" — so type predicts nothing about staleness, which was the only
+// thing it was supposed to buy. Nothing declares one and nothing reads one, so requiring one would be a
+// field with no writer and no reader.
 //
 // **No special case for the top.** A folder is an entry at every level, so the top of each tree is
 // just an entry whose body points at its children.
 //
-// **SKILLS AND MEMORY ARE ONE MECHANISM**, which is why the module and the tree are both called a LIBRARY:
-// a name that separates them says something untrue about what they are.
+// **THEY WERE ALWAYS ONE MECHANISM**, which is why the module and the tree are both called a LIBRARY —
+// and why one file name is enough. The old pair shared every part of the mechanism (found the same way,
+// listed the same way, read with the same verb) and differed only in the word, which is the whole of
+// what the rename retired.
 //
 // **The system tree is READ WHERE IT LIES.** A copy under `~/.loom/library` would be a machine-global
 // mutable directory in the middle of a prompt-optimization loop. Two consequences, and the second is the
@@ -81,25 +99,28 @@ import { frontMatter as readFrontMatter, frontMatterList } from "./front_matter.
 import { join, resolve } from "@std/path";
 import { rootPath } from "./root.ts";
 
-/** A tree's own entry, pasted (the system tree) or named (the other two). A tree explains itself as a SKILL. */
-const ROOT = SKILL_FILE;
+/**
+ * A tree's own entry, pasted (the system tree) or named the other two. A tree explains itself in the same
+ * file every entry uses — its `README.md`, which says what the tree is and how to use it.
+ */
+const ROOT = README_FILE;
 /**
  * The file names an entry may use, in the order tried.
  *
- * `SKILL.md` first because it is the commoner case, so it leads when a folder holds both.
+ * `README.md` first: it is an entry's OWN file, the one to read first, so it leads when a folder holds
+ * both. `AGENT.md` is the second and is only ever beside CODE — the file to read before CHANGING
+ * something — which is why a library root's listing rarely shows one (`loom/library/AGENT.md` is the
+ * system tree's own, about changing the tree).
  *
- * A folder holding BOTH is legitimate, and both files are read and listed. An earlier version called it
- * "an authoring mistake" and let the first match win, which silently dropped the `MEMORY.md` — from the
- * repl, indistinguishable from an entry that has no memory, so the one thing a later run was meant to
- * find was the thing that disappeared. The pairing is the natural end state of a real entry, too: a
- * procedure that has been run a few times accretes facts about the world it runs in
- * (`markdown-rendering` is a MEMORY today and will want a SKILL beside it), and "one folder is one
- * entry" is about the FOLDER being the unit of naming and discovery, which it still is — one listing
- * line, one place to look. Nothing was ever gained by hiding half of it.
+ * A folder holding BOTH is legitimate, and both are read and listed: a library folder that is also a
+ * place where code lives keeps its `AGENT.md` beside its `README.md`, and the two answer different
+ * questions ("use this" and "change this"). Neither is dropped for the other's sake — a version that
+ * let the first match win silently dropped the second file, which from the repl was indistinguishable
+ * from a folder that had never had one.
  */
-// ONE LIST, THREE NAMES (`search.ts` has the same set for a different question: which FILES are entries
-// at all). `AGENT.md` sits beside the code it is about, so it never appears in a library root's listing -
-// it is here because the TYPE has to admit every name the doctor and the search accept.
+// ONE LIST, TWO NAMES (`search.ts` has the same set for a different question: which FILES are entries at
+// all). `AGENT.md` sits beside the code it is about, so it rarely appears in a library root's listing - it
+// is here because the TYPE has to admit every name the doctor and the search accept.
 /** The personal default, as PROSE: the one place the prompt names a path it did not resolve. */
 const DEFAULT_USER_LIBRARY_NOTE = "~/.loom/library";
 
@@ -158,7 +179,7 @@ export function hasRoot(dir: string | undefined): boolean {
 }
 
 /**
- * A root's `SKILL.md`, front matter stripped, or empty.
+ * A root's `README.md`, front matter stripped, or empty.
  *
  * The front matter goes because it is metadata for a LISTING — `name` and `description` are how a
  * sibling gets chosen — and this file is not being listed, it is being pasted in. Keeping it would
@@ -215,23 +236,26 @@ function frontMatter(body: string): { name?: string; description?: string } {
  *
  *  - `name` and `description`, non-empty. They are the two fields a listing line shows.
  *  - EVERY field of `FRONT_MATTER_FIELDS` THAT THE BLOCK DECLARES must come back non-empty. `as_of` is the
- *    mechanism's casualty and how a later run dates a fact, so a declared one that vanishes is what this
- *    exists for — but it is NOT required of every entry: `as_of` belongs on a fact about the world, and
- *    measured in both roots on 2026-10-19, 12 of the 17 system `SKILL.md` files have never had one while all
- *    371 `MEMORY.md` files have. Demanding it everywhere would red the tree on files that were never
- *    malformed.
- *  - `MEMORY.md` must DECLARE `as_of`, the one place "required" is true: a memory IS a fact about the world,
- *    and an undated one can never be retired on evidence. It costs nothing today (371 of 371 have one).
+ *    mechanism's casualty — the field `deno fmt` eats when a description holds a bare `: ` — so a declared
+ *    one that vanishes is what this exists for.
+ *  - `as_of` must be DECLARED by EVERY entry (owner, 2026-11-08), the one place "required" is true. It is a
+ *    MAINTENANCE claim — the date the person who maintains the entry last checked it and still agreed with
+ *    it — so a timeless principle carries a date too, and a procedure goes stale exactly as a fact does.
+ *    Before the rename it was demanded only of the file whose name called the entry a fact; with one file
+ *    name there is no kind left to exempt. Measured on this tree 2026-11-08: 694 entry files, 24 of them
+ *    had never had one, and the migration filled those from each file's own mtime rather than inventing a
+ *    date.
  *  - the block must PARSE as YAML rather than come back through `lineFields`. This is what makes the shape
  *    above red BEFORE fmt has touched it, and it is the part the card's prescription misses: `lineFields`
  *    recovers every field from the unindented form, so a field-presence rule alone PASSES the file as
  *    written — measured, stage one below — and the very next fmt run is what turns "the salvage reader is
  *    answering" into "the field is gone".
- *  - `kind` is NOT required, and that is a decision rather than an omission. This module's own head says the
- *    FILE NAME carries the kind, which is why there is no `kind:` field; nothing declares one (measured
+ *  - `kind` is NOT required, and that is a decision rather than an omission. Nothing declares one (measured
  *    2026-10-19: 0 of the 481 entry files in both roots) and nothing reads one — `kind` in
  *    `tools/library_inventory.ts` included. A field with no writer and no reader cannot be required; a file
- *    that declares one must carry it back, which is the rule above and not a second rule.
+ *    that declares one must carry it back, which is the rule above and not a second rule. The rename did
+ *    not add one: it REMOVED the place a kind used to live (the file name), and `description` carries the
+ *    selection job instead.
  *  - `keywords` is NOT in `FRONT_MATTER_FIELDS`, and that is the same distinction: that list is the
  *    ONE-LINE fields, and `frontMatter` answers a list with the empty string — so the "declared and comes
  *    back empty" rule would red every entry that uses the field. `keywords` has its own reader
@@ -262,13 +286,14 @@ const FM_KEY = /^[ \t]*(name|description|as_of|kind)[ \t]*:/;
  * Directories no walk here descends into, BY NAME, and the list is deliberately one name long.
  *
  * `probes` is where an entry keeps the INPUTS to a measurement instead of entries, and the tree says so
- * itself (`hand-rolled-vs-the-real-thing/MEMORY.md`: the probes and their inputs are in `probes/`, moved
+ * itself (`hand-rolled-vs-the-real-thing/README.md`: the probes and their inputs are in `probes/`, moved
  * there from a session tmpdir that would have swept them). One of them is malformed ON PURPOSE —
- * `probes/probe-fm3/three/SKILL.md`, whose `description` is the exact bytes a 2026-10-09 audit quotes — and a
+ * `probes/probe-fm3/three/README.md`, whose `description` is the exact bytes a 2026-10-09 audit quotes — and a
  * guard that reds on a fixture is a guard somebody switches off. What it costs is said rather than hidden: a
- * real entry under a folder named `probes` is not read by this.
+ * real entry under a folder named `probes` is not read by this. `tools/description_gate.ts` and
+ * `tools/entry_file_gate.ts` carry the same one-name exemption, for the same reason.
  */
-const NOT_ENTRIES = new Set(["probes"]);
+export const NOT_ENTRIES: ReadonlySet<string> = new Set(["probes"]);
 
 /**
  * WHAT IS WRONG WITH AN ENTRY'S `keywords:` — one line per finding, `[]` for a field that is fine.
@@ -326,10 +351,11 @@ export function keywordProblems(name: string, keywords: readonly string[]): stri
 /**
  * What is wrong with ONE entry file's front matter, one line per finding — `[]` for an entry that is fine.
  *
- * `file` is the entry's own file name (`SKILL.md`, `MEMORY.md`, …): the only rule that reads it is
- * `MEMORY.md`'s `as_of`, and a caller prints these lines under the path they belong to.
+ * `file` is the entry's own file name (`README.md` or `AGENT.md`), kept because a caller prints these
+ * lines under the path they belong to; NO rule below reads it any more. The one that did demanded `as_of`
+ * of an entry whose old name called it a fact, and `as_of` is now required of every entry.
  */
-export function frontMatterProblems(body: string, file = ""): string[] {
+export function frontMatterProblems(body: string): string[] {
   const block = body.match(FM_BLOCK)?.[1];
   if (block === undefined) {
     return [
@@ -383,9 +409,15 @@ export function frontMatterProblems(body: string, file = ""): string[] {
       "front matter: `description` comes back on more than one line, which is not one line in a listing",
     );
   }
-  if (/^MEMORY\.md$/i.test(file) && !declared.has("as_of")) {
+  // `as_of` IS REQUIRED OF EVERY ENTRY, not of one kind of them (owner, 2026-11-08): it is the date the
+  // person who maintains the entry last checked it and still agreed with it — a MAINTENANCE claim, so a
+  // timeless principle carries a date too. The rule used to read `/^MEMORY\.md$/` and demanded it only
+  // where the old name called the entry a FACT; with the name gone there is no "kind of entry" left to
+  // exempt, and a procedure goes stale exactly as a fact does.
+  if (!declared.has("as_of")) {
     problems.push(
-      "front matter: a MEMORY.md declares no `as_of`, so a later run cannot date the fact",
+      "front matter: no `as_of`, so nothing can tell when this entry was last checked — write the date " +
+        "the person maintaining it last agreed with it (YYYY-MM-DD)",
     );
   }
   return problems;
@@ -408,7 +440,7 @@ export interface FrontMatterScan {
  * EVERY ENTRY FILE UNDER EVERY ROOT, read with the reader above and judged by `frontMatterProblems`.
  *
  * RECURSIVE, because a root is a tree: a folder holding an entry file is an entry ("a category's own
- * `SKILL.md` names its children") and is still descended into, since an entry may hold another beside it —
+ * `README.md` names its children") and is still descended into, since an entry may hold another beside it —
  * `~/.loom/library/loombot/` is both. Hidden directories are skipped (`.git`, an editor's junk) and so are the
  * names in `NOT_ENTRIES`; NOTHING ELSE IS PRUNED, because a name this walk skipped is a name an entry could
  * hide behind.
@@ -440,7 +472,7 @@ export function libraryFrontMatterProblems(roots: readonly string[]): FrontMatte
         continue; // unreadable: nothing to judge
       }
       checked.push(path);
-      const found = frontMatterProblems(body, e.name);
+      const found = frontMatterProblems(body);
       if (found.length > 0) problems.push({ path, problems: found });
     }
   };
@@ -451,14 +483,14 @@ export function libraryFrontMatterProblems(roots: readonly string[]): FrontMatte
 }
 
 /**
- * The skills DIRECTLY under `dir` — a folder IS a skill exactly when it holds a `SKILL.md`.
+ * The skills DIRECTLY under `dir` — a folder IS a skill exactly when it holds a `README.md`.
  *
  * The root itself is excluded by starting one level down: the system root is already pasted into the
  * prompt, and what the agent needs from this is the CHILDREN it has not been told about.
  *
  * **Depth 1, deliberately.** Listing every leaf makes the section grow with the TOTAL number of skills:
  * four skills is eight lines, fifty is a hundred, in every request, forever. Capped here it grows with
- * CATEGORIES instead, and a category's own `SKILL.md`
+ * CATEGORIES instead, and a category's own `README.md`
  * names its children — which is what "a skill is a folder, all the way down" was always for, and it
  * scales the way a directory scales.
  *
@@ -505,7 +537,7 @@ export function listEntries(dir: string): EntryLine[] {
  * The prompt section: the system root's text, then the library roots.
  *
  * **No `workdir` parameter for READING, and that is the tell that the memory paste is gone.** It took
- * one only to read `.loom/MEMORY.md`. A root a caller NAMED is named by a RELATIVE path when it is the
+ * one only to read `.loom/README.md`. A root a caller NAMED is named by a RELATIVE path when it is the
  * workdir's own `.loom/library` — a repl runs with `cwd=workdir`, so an absolute path would say nothing
  * extra — and by its absolute path otherwise.
  *
@@ -687,7 +719,7 @@ below come from here. Read-only.`,
   // is worse than one that says where to look.
   //
   // So the dynamic roots are NAMED and read on demand — which is what the roots list above is for, and
-  // what a root's own `SKILL.md` naming its children is for. Same split as depth-1: descriptions are
+  // what a root's own `README.md` naming its children is for. Same split as depth-1: descriptions are
   // pushed only where they cannot go stale.
   const skills = listEntries(system);
   const listing = skills.length
@@ -706,7 +738,7 @@ lists the entries inside it, scanned when you ask. For entries under the other t
   // the system root is this build's and read-only, and the user library is this run's to write in -
   // read in EVERY workdir when it is the personal default, and just here when `--library` named it.
   //
-  // The personal one used to be listed only when it already held a `SKILL.md`, which is backwards: the
+  // The personal one used to be listed only when it already held a `README.md`, which is backwards: the
   // agent could not learn the root existed until something was already in it, so the one thing it
   // needed to know in order to start a personal library was the thing withheld until it had. It also
   // described itself as "Read-only to you", making WRITABILITY the distinguishing feature — Xiaohu's
@@ -719,7 +751,7 @@ lists the entries inside it, scanned when you ask. For entries under the other t
   // gated on `hasRoot`, because a missing tree there means a build with no skills at all.
   // Guarded on the DIRECTORY being resolvable, not on the file existing: with no `HOME` (and no
   // `USERPROFILE`) `globalDir()` is undefined, and naming `join("", ROOT)` would point the agent at a bare
-  // `SKILL.md` relative to wherever it happens to be.
+  // `README.md` relative to wherever it happens to be.
   if (user !== undefined) {
     roots.push(
       named
@@ -753,19 +785,19 @@ you are working.`,
   const layout =
     "**The layout inside the library is YOUR call**: no code enforces a folder per project and nothing enumerates one — group an entry in a folder named for the project it is about when that helps, and leave it at the top level when it holds wherever you work.";
   const how = keep.length
-    ? `To keep something, add \`<name>/${ROOT}\` or \`<name>/${MEMORY_FILE}\` under a writable root — ${
+    ? `To keep something, add \`<name>/${ROOT}\` under a writable root — ${
       keep.join(", ")
-    }. ${layout} The root above says how.`
+    }. ${layout} The \
+root above says how. An entry's front matter is \`name\`, \`description\` (WHEN TO READ the entry) and \
+\`as_of\` (the date you last checked it and still agreed with it); \`keywords\` is optional.`
     : "No root above is writable in this run, so an entry you work out cannot be kept.";
 
   parts.push(
-    `## Your library\n\nAn entry is a folder holding a \`${ROOT}\` — how to do something — or a \
-\`${MEMORY_FILE}\` — something you learned that a later run should know — plus whatever it needs \
-beside it: scripts, data, sometimes further entries. A folder **is** an entry exactly when it holds \
-at least one of those two files; one without is just files. A folder may hold BOTH — a procedure that \
-has accreted facts about the world it runs in — and then both are listed and both are read.\n\n${
-      roots.join("\n")
-    }\n\n\
+    `## Your library\n\nAn entry is a folder holding a \`${ROOT}\` — what it is and how to USE it, for a \
+person AND for an agent, because an agent using an entry is using it — plus whatever it needs beside it: \
+scripts, data, sometimes further entries. A folder **is** an entry exactly when it holds that file; one \
+without is just files. \`${AGENT_FILE}\` is the other name, and it sits beside CODE rather than in a \
+library: it is the file to read before CHANGING the thing it is about.\n\n${roots.join("\n")}\n\n\
 ${how}${listing}`,
   );
   return parts.join("\n\n");

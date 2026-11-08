@@ -304,7 +304,7 @@ async function rig(
  * exactly as it was, because a close is no evidence about who is on a page.
  *
  * AND NOTHING ELSE HAPPENS AT THAT MOMENT: no notification goes to the agent (NO shipped app ever asked for
- * one), and nothing is called back into the app — a page's state gates nothing (SKILL.md, the page contract,
+ * one), and nothing is called back into the app — a page's state gates nothing (README.md, the page contract,
  * rule 6). So what is left of a close is the log line, which carries loombot's `reason` VERBATIM: it is the
  * record of an event nothing else reports.
  */

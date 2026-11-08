@@ -266,9 +266,9 @@ Deno.test("board tools: a board NOTHING can read is still the tool's ERROR, not 
   });
 });
 
-Deno.test("board tools: SKILL.md teaches the declared door, not the send door", async () => {
+Deno.test("board tools: README.md teaches the declared door, not the send door", async () => {
   const skill = await Deno.readTextFile(
-    new URL("../loom/library/task-board/SKILL.md", import.meta.url),
+    new URL("../loom/library/task-board/README.md", import.meta.url),
   );
   // THE DECLARED DOOR, TAUGHT:
   assertStringIncludes(skill, "workers.board.select({ id", "the select call is taught");
@@ -285,14 +285,14 @@ Deno.test("board tools: SKILL.md teaches the declared door, not the send door", 
     assertEquals(
       skill.includes(door),
       false,
-      "SKILL.md still teaches a board verb through generic send: " + door,
+      "README.md still teaches a board verb through generic send: " + door,
     );
   }
   // THE OLD LIE, GONE: an unknown id is the tool's error, not a sentence said on the page.
   assertEquals(
     skill.includes("said on the page and leaves the view where it was"),
     false,
-    "the sentence routing an unknown id to the page is still in SKILL.md",
+    "the sentence routing an unknown id to the page is still in README.md",
   );
   // AND THE FLIP THE ENTRY USED TO OFFER IS GONE, because it never worked: a rule's frames are ANSWERS to
   // the request that produced them, so returning an action from `showing` reaches only the page that
@@ -301,7 +301,7 @@ Deno.test("board tools: SKILL.md teaches the declared door, not the send door", 
   assertEquals(
     skill.includes("To flip it"),
     false,
-    "SKILL.md still offers the flip: an event's actions are its ANSWER, and reach only the page that asked",
+    "README.md still offers the flip: an event's actions are its ANSWER, and reach only the page that asked",
   );
   // AND THE GENERIC THREE ARE NAMED AS WHAT THEY ARE: the surface an app with NO declared tools has.
   assertStringIncludes(
@@ -311,9 +311,9 @@ Deno.test("board tools: SKILL.md teaches the declared door, not the send door", 
   );
 });
 
-Deno.test("board tools: SKILL.md's verb list is the module's verbs, count and all", async () => {
+Deno.test("board tools: README.md's verb list is the module's verbs, count and all", async () => {
   const skill = await Deno.readTextFile(
-    new URL("../loom/library/task-board/SKILL.md", import.meta.url),
+    new URL("../loom/library/task-board/README.md", import.meta.url),
   );
   // THE SETS MUST BE ONE SET, and the drift this closes is the entry's own: it said "five verbs — and
   // there is no sixth" while `tasks.ts` exported six, so `release` — the only exit a claim has — was

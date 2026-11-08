@@ -1,4 +1,4 @@
-// Chrome over CDP - no driver binary, no WebDriver flag. See MEMORY.md beside this file.
+// Chrome over CDP - no driver binary, no WebDriver flag. See README.md beside this file.
 let proc = null;
 let ws = null;
 let msgId = 0;

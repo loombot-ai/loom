@@ -47,7 +47,7 @@
  *               and NOT editable, saying why.
  *   UNSAVED     THE PAGE'S OWN (2026-10-27, card t20261027-025619-fb7e / card 1325): the page keeps the
  *               human's text, its own `dirty` flag and its own localStorage draft, says a change is
- *               waiting, and applies it at the human's pace (`building-a-loom-app/SKILL.md`, the page
+ *               waiting, and applies it at the human's pace (`building-a-loom-app/README.md`, the page
  *               contract, rule 6). THIS SERVER HOLDS NO DIRTY STATE, is told nothing per keystroke, and
  *               refuses nothing for it — the per-page flag (the tab title's `*`, the "who is holding
  *               something" sentence) was a ceremony that bought the agent a fact and cost every page a
@@ -816,7 +816,7 @@ const { reply, send, toolResult } = ch;
  *     shown    which file is on screen — the app's one fact, as the pointer is the board's
  *
  * A page reads the parts it is DRAWING among these names and nothing else, so this list is the whole
- * vocabulary between this app and its page: a name no page has ever heard of is READ (`SKILL.md`, rule 7),
+ * vocabulary between this app and its page: a name no page has ever heard of is READ (`README.md`, rule 7),
  * which is the safe direction for a page older than its app, and a name omitted from a change costs the
  * page a read rather than an update.
  *

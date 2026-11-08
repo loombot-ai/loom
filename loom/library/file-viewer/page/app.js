@@ -24,7 +24,7 @@
 // title carries no `*`, and no show is ever refused for it. What the page keeps is a DRAFT in
 // localStorage (inside the panel frame a beforeunload prompt is not allowed to appear either), and a
 // change that arrives while the human is typing here is ANNOUNCED, the read that would apply it is NOT
-// made, and the page reads and draws it when the buffer is resolved (SKILL.md, rule 6).
+// made, and the page reads and draws it when the buffer is resolved (README.md, rule 6).
 //
 // CodeMirror is loaded by `loadCode()` — a dynamic import of this app's own `code.js` — the first time a
 // text file is shown, and never for a PDF or an image.
@@ -93,7 +93,7 @@ let inflight = null;
 // moves, and a restart of the app's MCP re-registers, so the reload lands while a file is being read;
 // every byte this page held was in `cur`, so a reload was "Nothing shown yet" plus a fetch of the
 // whole frame, and a failed fetch was reported over nothing. The rule this follows is the board's
-// (building-a-loom-app/SKILL.md, the page contract, rule 8), with the differences a read of BYTES
+// (building-a-loom-app/README.md, the page contract, rule 8), with the differences a read of BYTES
 // forces — the full measurement story lives there and on the card; what the page needs is this:
 //
 //   * ONE KEY PER APP AND SESSION, from this page's own ADDRESS (`app:<session>:<app>:read`, the
@@ -739,7 +739,7 @@ function wake() {
  */
 /**
  * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE** (card t20261024-061052-2740;
- * `building-a-loom-app/SKILL.md`, THE PAGE CONTRACT, rule 7).
+ * `building-a-loom-app/README.md`, THE PAGE CONTRACT, rule 7).
  *
  * A push names the parts of the app's state that changed — `["file"]`, `["listing", "shown"]` — and a page
  * reads the ones it is DRAWING among them. `DRAWN` is that set, `KNOWN` is every part this page has ever
@@ -910,7 +910,7 @@ function handle(action, data) {
   if (action === "show") {
     // NEVER OVER UNSAVED WORK — AND NEVER REFUSED FOR IT EITHER. Which file is on show is this app's one
     // thing and every page is told about it; what such a frame may not do is replace text this page has not
-    // saved. That is the whole of the old refusal's job, done on the side that holds the text (SKILL.md,
+    // saved. That is the whole of the old refusal's job, done on the side that holds the text (README.md,
     // the page contract, rule 6): the server no longer turns the agent away, and no page turns another page
     // away.
     if (dirty && cur) {
@@ -967,7 +967,7 @@ function handle(action, data) {
   }
   // A CLEAN page's Close used to be refused back here (`close_refused`) because ANOTHER page held unsaved
   // edits, and the question was asked on this page. BOTH ARE GONE (2026-10-20): the server does not refuse
-  // the close, and a page's state never gates another page's action (SKILL.md, the page contract, rule 6).
+  // the close, and a page's state never gates another page's action (README.md, the page contract, rule 6).
   if (action === "error") {
     // THE SERVER'S REFUSAL, said where the person is looking. An open_path refusal (`from` on the frame,
     // viewer_mcp.ts) is staleness evidence — this page named a path the server no longer remembers — so
@@ -1942,7 +1942,7 @@ document.addEventListener("keydown", (e) => {
  *
  * AND NO PAGE IS ASKED ABOUT ANOTHER PAGE'S EDITS (2026-10-20). The server used to answer a plain close
  * with `close_refused`, naming the dirty file, and this page asked "Close anyway?" — one page's state
- * gating another page's action, which is the design this page is written against (SKILL.md, the page
+ * gating another page's action, which is the design this page is written against (README.md, the page
  * contract, rule 6). The text in that other page is not lost by closing: its browser keeps it as a DRAFT
  * and offers it on the next show, which is why the close simply goes — and why the file that went with it
  * is named to the AGENT, which can act on it, instead of being asked of the person closing.
@@ -1995,7 +1995,7 @@ addEventListener("keydown", (e) => {
 // A WORKSPACE PATH IS NOT AN ANCHOR. `render.ts` draws one as an `a` with NO href and the url in `data-href`,
 // because this page runs inside the panel of loombot — a sandboxed iframe — where a press on an href navigates
 // the FRAME ITSELF, relative and absolute alike, and nothing in the panel brings it back (MEASURED in
-// headless Chrome: loom/library/loom-app-frame-navigation/MEMORY.md, and this app's SKILL.md).
+// headless Chrome: loom/library/loom-app-frame-navigation/README.md, and this app's README.md).
 //
 // So a click on a PATH is a MESSAGE, not a location: this page sends the href it was DRAWN with — never a
 // path it worked out — and the server answers by showing that file, or with the sentence that says why it

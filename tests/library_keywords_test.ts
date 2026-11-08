@@ -45,7 +45,7 @@ async function libraryFixture(): Promise<string> {
   const d = await Deno.realPath(await scratchDir("keywordsfx-"));
   const w = async (folder: string, front: string, extraBody = "") => {
     await Deno.mkdir(join(d, "lib", folder), { recursive: true });
-    await Deno.writeTextFile(join(d, "lib", folder, "SKILL.md"), front + BODY + extraBody);
+    await Deno.writeTextFile(join(d, "lib", folder, "README.md"), front + BODY + extraBody);
   };
   await w("name-only", "---\nname: zebra-notes\ndescription: nothing here\n---\n");
   await w("kw-only", "---\nname: kw-only\ndescription: nothing here\nkeywords: zebra\n---\n");
@@ -133,7 +133,7 @@ Deno.test("a keyword is the ONLY thing that finds the entry: delete the line and
   );
   // THE MUTATION, performed on the fixture rather than on the source: the same entry, one line shorter. Nothing
   // else in that file says the word, so the field IS what the row needed.
-  const file = join(d, "lib", "kw-only", "SKILL.md");
+  const file = join(d, "lib", "kw-only", "README.md");
   const text = await Deno.readTextFile(file);
   await Deno.writeTextFile(file, text.replace("keywords: zebra\n", ""));
   const after = await run("zebra", { in: "lib" });
@@ -162,11 +162,11 @@ Deno.test("the guard is INTERNAL repetition only: a copy of the name and a word 
   // AND THE LOOSENING ITSELF, which is the part the owner corrected: a subject word MAY repeat the entry's own
   // PROSE. That is what the field is for — the entry the word is ABOUT says it at weight 4, so it outranks an
   // entry that merely mentions it in passing at weight 1.
-  const bodyMention =
-    "---\nname: heartbeat-watch\ndescription: a zebra fact\nkeywords: zebra, Heartbeat, 心跳\n---\n" +
+  const bodyMention = "---\nname: heartbeat-watch\ndescription: a zebra fact\nas_of: 2026-11-08\n" +
+    "keywords: zebra, Heartbeat, 心跳\n---\n" +
     "this body says zebra and heartbeat\n";
   assertEquals(
-    frontMatterProblems(bodyMention, "SKILL.md"),
+    frontMatterProblems(bodyMention),
     [],
     "a keyword the body already says is allowed",
   );
@@ -179,18 +179,18 @@ Deno.test("the guard is INTERNAL repetition only: a copy of the name and a word 
     "keywords: zebra, Heartbeat, 心跳",
     "keywords: zebra, Heartbeat, heartbeat, heartbeat-watch",
   );
-  const problems = frontMatterProblems(bad, "SKILL.md");
+  const problems = frontMatterProblems(bad);
   assertEquals(problems.length, 2, problems.join("\n"));
   assert(problems[0].toLowerCase().includes("heartbeat"), "the repeat is named: " + problems[0]);
   assert(problems[1].includes("heartbeat-watch"), "and the title copy is named: " + problems[1]);
   // MUTATION, which is what makes this a test and not a sentence: remove the two offenders ONE AT A TIME and the
   // problem goes with the word — the body mention survives both edits, because it was never the problem.
   assertEquals(
-    frontMatterProblems(bad.replace(", Heartbeat, heartbeat, heartbeat-watch", ""), "SKILL.md"),
+    frontMatterProblems(bad.replace(", Heartbeat, heartbeat, heartbeat-watch", "")),
     [],
   );
   assertEquals(
-    frontMatterProblems(bad.replace(", heartbeat-watch", ""), "SKILL.md").length,
+    frontMatterProblems(bad.replace(", heartbeat-watch", "")).length,
     1,
     "the repeat alone",
   );
@@ -219,7 +219,7 @@ Deno.test("the shipped library parses completely, and 心跳 finds the presence 
     r.files[0].hits.some((h) => h.text.startsWith("keywords:")),
     "the hit is the keywords line itself",
   );
-  // AND IT WINS: two files in this tree do contain the word in PROSE — the root `SKILL.md` and `AGENT.md` that
+  // AND IT WINS: two files in this tree do contain the word in PROSE — the root `README.md` and `AGENT.md` that
   // document the field — and the entry it belongs to outranks both, which is the whole of what a keyword buys.
   assert(
     r.files.slice(1).every((f) => (f.score ?? 0) < r.files[0].score!),

@@ -506,7 +506,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
 
       // ── STEP 6: the agent's tool folds the decision into STATE, and the page READS it ──
       await r.said("STEP6:");
-      // **A DECISION IS NOT ANSWERABLE IN A REQUEST** (SKILL.md; `channel.ts` `APP_CALL_MS`), and this is
+      // **A DECISION IS NOT ANSWERABLE IN A REQUEST** (README.md; `channel.ts` `APP_CALL_MS`), and this is
       // what that looks like from a page: `raise` was TAKEN and answered `ack` — the app had nothing to say
       // yet, because its rule handed the question to the agent. What reaches the page is the agent's
       // `verdict` call, folded by the app's own rules, and the one way a page sees new state now is to READ

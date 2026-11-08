@@ -145,7 +145,7 @@ export interface AppTool {
  * is adopted, persisted and broadcast, and only then is the call answered.
  *
  * This fold used to live in an `action(name, data, state)` export, reached through the generic `send`.
- * `action` is still the server contract for an app that declares NO tools (SKILL.md, "Writing
+ * `action` is still the server contract for an app that declares NO tools (README.md, "Writing
  * rules.ts"); an app that declares its verb folds here instead, so there is one fold, one reply, and
  * nothing for the two to drift into.
  */

@@ -18,7 +18,7 @@
 // also the thing whose state the channel server persists (channel-state.json — state.json is loombot's
 // board file, and two writers on it corrupt each other silently).
 
-// THE ENDPOINT, and this is the whole of the page's half of the app contract (SKILL.md, "The page contract").
+// THE ENDPOINT, and this is the whole of the page's half of the app contract (README.md, "The page contract").
 //
 //   * the ADDRESS comes from the page: location.pathname IS this app's address, and its data is one POST
 //     under it. Never location.origin — that is the one fact a frame with an OPAQUE origin cannot give you
@@ -38,7 +38,7 @@ const el = (id) => document.getElementById(id);
 
 // ── the last read, kept across a reload ───────────────────────────────────────────────────────────────
 //
-// **THE PAGE CONTRACT, RULE 8** (SKILL.md; `task-board/page/app.js` has the long copy of this). This page is
+// **THE PAGE CONTRACT, RULE 8** (README.md; `task-board/page/app.js` has the long copy of this). This page is
 // reloaded by something that is not a person finishing with it — the panel reloads an open frame when the
 // app's version moves, and a restart of the MCP re-registers — and a page whose only copy of the state was a
 // variable came back EMPTY and then had to ask a server before it could say anything at all. So the last

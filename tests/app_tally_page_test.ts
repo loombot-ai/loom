@@ -457,7 +457,7 @@ Deno.test("the page: an illegal answer is the tool's error, and the page is not 
 // The page used to have ONE `catch`: it said "the app's channel is down (404)" and retried nothing. That
 // reported an app loombot has no registration for as a channel that would come back, and left a 503 — the
 // app is there and nobody answered — waiting for a person to press something. Two facts, two sentences,
-// and only one of them is worth asking again (card t20261024-125917-c0de, SKILL.md rule 5).
+// and only one of them is worth asking again (card t20261024-125917-c0de, README.md rule 5).
 Deno.test("the page: a 404 is the app being OVER — said once, and nothing is asked of it again", async () => {
   const p = await runPage();
   assertEquals(
@@ -560,7 +560,7 @@ Deno.test("the example and its SKILL state the rule once: a decision is a tool w
   );
   // THE SKILL: the artifact the next app is copied from must teach the tally's decision as the tool it
   // is, and must not teach answering it through the generic `send`.
-  const skill = await Deno.readTextFile(new URL("../SKILL.md", LIB));
+  const skill = await Deno.readTextFile(new URL("../README.md", LIB));
   assert(
     skill.includes('workers.tally.verdict({ outcome: "granted", limit: 25 })'),
     "the SKILL's tool list must teach the tally's decision tool",
@@ -581,7 +581,7 @@ Deno.test("the SKILL's page contract is claimed STRONG, and this page is what ma
   // the status", and "each of the three shipped pages has a test per status" became "three of the four, the
   // tally is the one without". They are pinned HERE, beside the behaviour that makes them true, so the SKILL
   // cannot quietly go back to describing this page as the exception. MUTANT: the claim left soft.
-  const skill = await Deno.readTextFile(new URL("../SKILL.md", LIB));
+  const skill = await Deno.readTextFile(new URL("../README.md", LIB));
   assert(
     skill.includes("Both examples beside this file obey all"),
     "the SKILL must say both examples obey every rule of the page contract",

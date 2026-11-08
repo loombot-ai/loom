@@ -62,7 +62,7 @@
 // keyword: this agent's library roots are the value `loom.libraries`, passed like any array of paths
 // (tracking:search-verb, "Can the keyword go?": Haiku pass 24/30 with it vs 19/30 with the keyword); the result is
 // STRUCTURED; the engine is pure JS (rg measured and left out: as fast or slower on loom, and on a 437k-file tree
-// both are far over an interactive budget). A library ENTRY is recognised by its FILE — a SKILL.md or MEMORY.md
+// both are far over an interactive budget). A library ENTRY is recognised by its FILE — a README.md or README.md
 // with front matter — wherever it lives, not by a keyword naming a set of roots.
 //
 // It reads only through Deno's permissions, so it sees no more than `read()` can; every `in` path is resolved and
@@ -348,7 +348,7 @@ async function walk(
           // folder of retired entries produced no line while `entryOf` below recognises an entry file at
           // ANY depth and served a retired one as a ranked ENTRY. Measured 2026-10-19:
           // `search(["quoting inside repl code"], { in: loom.libraries })` returned
-          // `_removed/quoting-inside-repl-code/MEMORY.md`. An entry is read BEFORE acting, so a retired
+          // `_removed/quoting-inside-repl-code/README.md`. An entry is read BEFORE acting, so a retired
           // entry that answers a search is a confidently wrong instruction - the one thing this library's
           // own rule says an entry must never be. SO THE RULE IS ONE RULE, for every reader of the tree:
           // nothing reads `_removed/`. The way back in is a PATH - `read()` and a shell - which is what the
@@ -414,9 +414,11 @@ function byPath(a: string, b: string): number {
 }
 
 // ── library entries: recognised by the FILE, wherever it lives ─────────────────
-// THREE NAMES, ONE MEANING: an entry is a file whose NAME says it is one, wherever it lives. `AGENT.md`
-// is the one that sits beside the code it is about (`loombot/AGENT.md`), so the reader is already in the
-// directory - the alternative was a library 350 entries wide that nobody in that directory suspects.
+// TWO NAMES, ONE MEANING: an entry is a file whose NAME says it is one, wherever it lives. `README.md` is
+// an entry's own file (what it is, how to use it); `AGENT.md` is the one that sits beside the code it is
+// about (`loombot/AGENT.md`), so the reader is already in the directory - the alternative was a library
+// 350 entries wide that nobody in that directory suspects. The RANKING still uses the front matter, and
+// what a reader picks on is `description`: "when to read this".
 import { ENTRY_FILE_SET as ENTRY_FILES } from "./entry_files.ts";
 interface Doc {
   name: string;
@@ -434,10 +436,10 @@ interface Doc {
   body: string;
 }
 // Front matter is read by the ONE reader every caller shares (loom/front_matter.ts): it decides
-// whether this file IS an entry (a SKILL.md with no block is an ordinary markdown file), and @std/yaml
+// whether this file IS an entry (a README.md with no block is an ordinary markdown file), and @std/yaml
 // is behind it. Two hand-rolled readers of the same bytes had drifted apart on quoting and escapes;
 // card t20261009-204752-d54d measured it.
-/** An entry, if `p` is an entry file: named SKILL.md/MEMORY.md AND opening with front matter. */
+/** An entry, if `p` is an entry file: named README.md/README.md AND opening with front matter. */
 function entryOf(p: string, text: string): Doc | undefined {
   if (!ENTRY_FILES.has(basename(p))) return undefined;
   const fm = frontMatter(text);

@@ -1,6 +1,7 @@
 ---
 name: software-engineering
-description: Changing code you did not write — how to make a fix that holds, and verify it before saying it is done; and whether to take a git worktree, because another session is probably writing the same repo
+description: "Read before changing code you did not write — how to make a fix that holds, and verify it before saying it is done; and whether to take a git worktree, because another session is probably writing the same repo"
+as_of: "2026-10-10"
 ---
 
 # Changing code you did not write

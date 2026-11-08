@@ -51,7 +51,7 @@ import { listEntries } from "../loom/library.ts";
  *
  *   DEPTH — an entry is a folder holding an entry file, at the ROOT or inside a folder that holds one of
  *   its own (a CATEGORY, which is the shape a filed area takes: `~/.loom/library/loombot/` holds its own
- *   SKILL.md and 43 entries that a one-level read could not see AT ALL). Each entry is named by its path
+ *   README.md and 43 entries that a one-level read could not see AT ALL). Each entry is named by its path
  *   under the root (`loombot/loombot-panel-notices`), so nothing that was already counted moved.
  *   THE HOME IS THE ENTRY'S OWN CITATION — an entry's area is the first path it cites, its front matter
  *   first and then its text, WHETHER OR NOT THIS REPO STILL HAS THAT PATH. It used to be the first path
@@ -90,7 +90,7 @@ export const SOURCE_EXT = new Set([
 /** A path in the repo, or a bare file name that exists in it. */
 export interface Hit {
   token: string;
-  /** `SKILL.md:12` — where the entry says it. */
+  /** `README.md:12` — where the entry says it. */
   at: string;
   /** The line as it reads, so the classification can be checked without opening the entry. */
   line: string;
@@ -106,8 +106,8 @@ export interface Entry {
   /**
    * THE NAME EACH FILE OF THIS ENTRY IS LISTED UNDER: its front-matter `name:`, or "" when it declares
    * none. Per FILE, because one folder's two files can be listed under two different names —
-   * `loombot/loombot-panel-notices` holds a SKILL.md that is listed as
-   * `driving-a-loombot-panel-verb-in-the-safari-rig` and a MEMORY.md that is listed as
+   * `loombot/loombot-panel-notices` holds a README.md that is listed as
+   * `driving-a-loombot-panel-verb-in-the-safari-rig` and a README.md that is listed as
    * `loombot-panel-notices` — and a person acting on the wrong one is confidently wrong (measured
    * 2026-10-19: an agent concluded from the FOLDER's name that the entry did not exist).
    */
@@ -948,7 +948,7 @@ export function report(res: Result, opts: { list?: boolean } = {}): string {
   out.push("  against the repo at " + inv.repo);
   out.push(
     "  " + inv.entries.length +
-      " entries (a folder holding SKILL.md, MEMORY.md or AGENT.md — at the root, or inside a folder " +
+      " entries (a folder holding README.md, README.md or AGENT.md — at the root, or inside a folder " +
       "that holds one of its own)" +
       (inv.notEntries.length
         ? ", " + inv.notEntries.length + " folder(s) that are not entries"

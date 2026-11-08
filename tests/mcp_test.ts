@@ -698,7 +698,7 @@ Deno.test("mcp: a server mounts from a COMMAND, with no config file anywhere", a
   // It REPLACES "a server is declared BESIDE the skill that needs it", which asserted
   // `discoverMcpServers`/`mcpConfigPaths`. Those are deleted, so that behaviour is genuinely gone rather
   // than moved. What the old test really protected was that a library entry can hand an agent a server
-  // it did not know about; that survives as text in the entry's SKILL.md plus this call working.
+  // it did not know about; that survives as text in the entry's README.md plus this call working.
   const workdir = await scratchDir("loom-mcp-nocfg-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,

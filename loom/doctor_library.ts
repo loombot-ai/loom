@@ -1,4 +1,4 @@
-import { ENTRY_FILES, type EntryFileName } from "./entry_files.ts";
+import { ENTRY_FILES } from "./entry_files.ts";
 /**
  * THE LIBRARY CHECKS — what has gone stale, what is dated wrong, what is duplicated, what sits in the
  * wrong root, what nobody reads, and what points nowhere. Each returns a `Group`: the items, and why.
@@ -42,18 +42,22 @@ export interface LibRoot {
   dir: string;
 }
 
-/** One `SKILL.md` or `MEMORY.md` inside an entry folder. */
+/**
+ * One `README.md` (an entry's own file) or `AGENT.md` (beside code) inside an entry folder.
+ *
+ * IT CARRIED A `file: EntryFileName` UNTIL 2026-11-08 (card `t20261108-193153-57a1`), read by exactly one
+ * rule — "a MEMORY declares `as_of`" — and `as_of` is now required of every entry, so nothing read the name
+ * any more and the field went with the rule. A union type was there because a hand-written union went stale
+ * the moment a third name was added; there is nothing left for it to hold.
+ */
 interface EntryFile {
-  // DERIVED FROM THE LIST, not written out beside it: a hand-written union went stale the moment a third
-  // name (`AGENT.md`) was added, and the failure surfaced in a test type-check rather than at the change.
-  file: EntryFileName;
   path: string;
   body: string;
   fm: Record<string, string>;
   mtime: number;
 }
 
-/** An entry: a folder holding at least one of the two entry files. */
+/** An entry: a folder holding at least one entry file (`README.md`, or `AGENT.md` beside code). */
 export interface Entry {
   root: LibRoot;
   name: string;
@@ -75,7 +79,7 @@ type CheckId =
   | "broken-references"
   | "front-matter"
   | "dates"
-  | "stale-memories"
+  | "stale-entries"
   | "duplicates"
   | "wrong-root"
   | "not-read";
@@ -149,7 +153,7 @@ export function loadEntries(roots: LibRoot[]): Entry[] {
         try {
           const body = Deno.readTextFileSync(path);
           const mtime = Deno.statSync(path).mtime?.getTime() ?? 0;
-          files.push({ file, path, body, fm: parseFrontMatter(body), mtime });
+          files.push({ path, body, fm: parseFrontMatter(body), mtime });
         } catch { /* not this one */ }
       }
       if (files.length === 0) continue;
@@ -379,14 +383,17 @@ export function checkDates(entries: Entry[], now: number): Group {
   const ageFloor = day(now - MAX_AS_OF_AGE_DAYS * 86_400_000);
   for (const e of entries) {
     for (const f of e.files) {
-      if (f.file !== "MEMORY.md") continue;
+      // EVERY entry file, not the one whose old name called the entry a FACT (card
+      // t20261108-193153-57a1): `as_of` is required of all of them now, so the loop has no filter.
       const a = f.fm.as_of;
       if (!a) {
         items.push({
           path: f.path,
-          reason: "a MEMORY.md without as_of: nothing can tell when its facts were last true",
-          action: "add as_of: <the date the facts were last checked> (the file was last written " +
-            day(f.mtime) + ")",
+          reason:
+            "an entry without as_of: nothing can tell when it was last checked and agreed with",
+          action:
+            "add as_of: <the date you last checked this and still agreed with it> (the file " +
+            "was last written " + day(f.mtime) + ")",
         });
       } else if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || isNaN(Date.parse(a))) {
         items.push({
@@ -420,7 +427,7 @@ export function checkDates(entries: Entry[], now: number): Group {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// 1. stale memories
+// 1. stale entries
 // ---------------------------------------------------------------------------------------------------
 
 interface StaleCtx {
@@ -503,13 +510,13 @@ const CODE_PATH =
 export async function checkStale(entries: Entry[], ctx: StaleCtx): Promise<Group> {
   const items: Item[] = [];
   const cannotItems: Item[] = [];
-  const memories = entries.flatMap((e) =>
-    e.files.filter((f) => f.file === "MEMORY.md" && /^\d{4}-\d{2}-\d{2}$/.test(f.fm.as_of ?? ""))
+  const dated = entries.flatMap((e) =>
+    e.files.filter((f) => /^\d{4}-\d{2}-\d{2}$/.test(f.fm.as_of ?? ""))
       .map((f) => ({ e, f }))
   );
   let cited = 0;
   let notPaths = 0;
-  await pool(memories, 6, async ({ e, f }) => {
+  await pool(dated, 6, async ({ e, f }) => {
     const asOf = f.fm.as_of;
     const changed: string[] = [];
     const gone: string[] = [];
@@ -577,11 +584,11 @@ export async function checkStale(entries: Entry[], ctx: StaleCtx): Promise<Group
   });
   const byPath = (a: Item, b: Item) => a.path.localeCompare(b.path);
   return {
-    check: "stale-memories",
-    title: "Stale memories (a cited file changed after as_of)",
+    check: "stale-entries",
+    title: "Stale entries (a cited file changed after as_of)",
     items: [...items.sort(byPath), ...cannotItems.sort(byPath)],
     notes: [
-      memories.length + " dated memories, " + cited + " cited paths checked; " + items.length +
+      dated.length + " dated entries, " + cited + " cited paths checked; " + items.length +
       " stale, " + cannotItems.length + " with only cannot-tell citations (listed last); " +
       notPaths +
       " slash-words that are in no repo and have no code extension were not counted as paths",

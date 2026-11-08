@@ -10,7 +10,7 @@
 # then depends on a directory nobody committed.
 #
 # AND ONE STEP LIVES IN `loom` ONLY, AS OF 2026-10-19 (card t20261019-121452-8e5a): the ENTRY-FILE GATE below
-# runs `tools/entry_front_matter.ts` over the staged `SKILL.md`/`MEMORY.md`/`AGENT.md` files BEFORE the fmt
+# runs `tools/entry_front_matter.ts` over the staged `README.md`/`AGENT.md` files BEFORE the fmt
 # apply, and REFUSES rather than applying. `loom-hq` has no library tree, so the step is INERT there and
 # porting it costs nothing - but until it is ported `cmp` will say the two files differ, and this paragraph is
 # what says why. Same shape as the `*/assets/*` carve-out: the difference is a directory the other repo does
@@ -161,13 +161,13 @@ fi
 # the suite.
 #
 # INERT IN A REPO WITH NO LIBRARY TREE (loom-hq), like the assembled-assets carve-out above: with no staged
-# .../SKILL.md, .../MEMORY.md or .../AGENT.md there is nothing to run and nothing is spent.
+# .../README.md or .../AGENT.md there is nothing to run and nothing is spent.
 : >"$tmp/entries"
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   [ -f "$f" ] || continue
   case "$f" in
-    */SKILL.md | */MEMORY.md | */AGENT.md) printf '%s\000' "$f" >>"$tmp/entries" ;;
+    */README.md | */AGENT.md) printf '%s\000' "$f" >>"$tmp/entries" ;;
   esac
 done <"$tmp/staged"
 entry_n=$(tr '\000' '\n' <"$tmp/entries" | wc -l | tr -d ' ')

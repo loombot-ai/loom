@@ -10,9 +10,9 @@
  * WHAT THAT DID, in the two tests that build git fixtures with `git -C <tmpdir> init/add/commit`
  * (`tests/doctor_library_test.ts`, `tools/agent-ab/agent_ab_test.ts`): under a push they acted on the
  * WORKTREE and not on the fixture. `git add -A` REPLACED the worktree's index with the fixture's file list —
- * so the whole real tree read as untracked, plus `M loom/library/SKILL.md` and `D loom/verbs.ts` — and
+ * so the whole real tree read as untracked, plus `M loom/library/README.md` and `D loom/verbs.ts` — and
  * `git commit` put the fixture's own commits (`first`, `change a`, `drop gone`, `more`, `refs`, `x`) on its
- * branch. The gate then read the wrong history, and `stale memories: a cited file changed after as_of is
+ * branch. The gate then read the wrong history, and `stale entries: a cited file changed after as_of is
  * reported with its commit` (`tests/doctor_library_test.ts:94`) went red: the one failing case a full run
  * showed, about one run in four.
  *

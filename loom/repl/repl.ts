@@ -137,7 +137,7 @@ interface ReplOptions {
    * `~/.loom/library` by leaving it out of `writeAlso` — which does nothing when the workdir CONTAINS
    * that path, i.e. whenever loom runs in `$HOME`. Measured 2026-09-21: with `allowGlobalUpdate: false`
    * and `workdir === $HOME`, the prompt said "Read-only in this run" and the agent wrote
-   * `$HOME/.loom/library/LEAKED/SKILL.md` successfully. A flag that is silently void in one layout is
+   * `$HOME/.loom/library/LEAKED/README.md` successfully. A flag that is silently void in one layout is
    * worse than no flag, because the operator reads the prompt and believes it.
    */
   denyWrite?: string[];

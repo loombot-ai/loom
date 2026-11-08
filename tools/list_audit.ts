@@ -442,12 +442,6 @@ export const LEDGER: Record<string, Judgment> = {
       "TOKEN_FIELDS (loom/providers/config.ts) is read by that file's reader and by loombot's provider " +
       "sheet (loombot/provider_api.ts), the two doors that write the same entry.",
   },
-  "duplicate: SKILL.md, MEMORY.md": {
-    verdict: "derived",
-    why:
-      "ENTRY_FILES (loom/entry_files.ts) is the one declaration; analyze.ts, check.ts, package.ts and " +
-      "the shipped-skills assertion in rollout_surface_test.ts now iterate it instead of two names.",
-  },
   "duplicate: live, dialing": {
     verdict: "derived",
     why: "ENDABLE (relay/protocol.ts) is the pair both `disconnected` and `redialAtOnce` end a " +

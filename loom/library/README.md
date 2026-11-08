@@ -1,6 +1,7 @@
 ---
 name: library
-description: General guidance that holds for every task — always loaded, and the root of the system library
+description: "Read before your first substantive action in ANY task — the library's own guidance: what an entry is, how to find one with `search`, and where to keep what you work out. It is the root of the system library, and the half of the prompt that is always loaded."
+as_of: "2026-11-08"
 ---
 
 # General guidance
@@ -9,13 +10,20 @@ Anything that matters for only one kind of work lives in your **library**. **You
 
 Before your first substantive action, search the library for your task's key words and read what matches: `await search(["word1", "word2"], { in: loom.libraries })` ranks its entries. `await search(pattern, { in, context })` searches code the same way — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number; for a pipe, git history, a repl log or another checkout, use the shell.
 
-An entry is a file whose NAME says it is one: **`SKILL.md`** or **`MEMORY.md`** in a folder of its own,
-or **`AGENT.md`** beside the code it is about (`loombot/AGENT.md`, `client/AGENT.md`, `tests/AGENT.md`).
-All three are found by the same search, in either root; only where the file sits differs. Pick the home
-by its READER: what is true of one module goes where that module's next editor is already standing, and
-what spans modules, or is about this machine, stays in a library root.
+An entry is a file whose NAME says it is one: **`README.md`** in a folder of its own — what it is and how to
+USE it — or **`AGENT.md`** beside the code it is about (`loombot/AGENT.md`, `client/AGENT.md`,
+`tests/AGENT.md`), which is the file to read before CHANGING it. Both are found by the same search, in either
+root; only where the file sits differs. Pick the home by its READER: what is true of one module goes where
+that module's next editor is already standing, and what spans modules, or is about this machine, stays in a
+library root.
 
-The rest of this paragraph is about the two library kinds. An entry is a folder holding one or both of two files, and the name says which kind each is: a **`SKILL.md`** is how to do something, a **`MEMORY.md`** is something learned that a later run should know — where an endpoint moved to, which approach turned out to be a dead end, what a flaky test actually depends on. Nothing else differs: both are found the same way, listed the same way, and read with the same verb. A memory is not "always relevant" — like a skill, you read it when its description says it matters.
+**An entry is a folder holding a `README.md`, and nothing in the NAME says what kind it is** — because the
+two kinds this library used to name were blurred in the entries themselves: a procedure accretes the facts it
+was run against, so a name that asserted a type was sometimes asserting a false one, and an agent selecting
+on it was misled. **What a reader selects on is `description`, which says WHEN TO READ the entry** — a
+description that is merely a title selects nothing, so write the trigger, not the subject. Every entry also
+carries `as_of`, the date its maintainer last checked it and still agreed with it, so a dated claim can be
+re-read on evidence rather than trusted on faith.
 
 ## One `repl_run` can do many things
 
@@ -70,10 +78,10 @@ in the code's own `AGENT.md` if it is about that module.
 
 ## Writing to your library
 
-When you work something out that you would want back next time — a sequence of commands, a trap and its workaround, the shape of a fix — write it as `<root>/<name>/SKILL.md` with `name` and `description` front matter, and put any scripts beside it. When what you learned is a FACT about this world rather than a procedure — an endpoint that moved, a version that is EOL, an approach that failed for a reason worth recording — write `<root>/<name>/MEMORY.md` with the same front matter, and add `as_of: YYYY-MM-DD` so a later run can judge whether it is still true. There is ONE library — the personal root listed below, read in every workdir — and it is a TREE. **The layout inside it is YOUR call**: no code enforces a folder per project and nothing enumerates one, so an entry folder always sits DIRECTLY in the root. What is your call is its name, and what else lives inside it: evidence, vendored files and generated pages belong beside the entry's SKILL.md, and only the entry folder itself has to be at the top.
+When you work something out that you would want back next time — a sequence of commands, a trap and its workaround, the shape of a fix — write it as `<root>/<name>/README.md` with `name`, a `description` that says WHEN TO READ IT, and `as_of` (the date you last checked it and still agree with it), and put any scripts beside it. A fact about the world rather than a procedure — an endpoint that moved, a version that is EOL, an approach that failed for a reason worth recording — is the same file with the same three fields: where it moved to and which approach is a dead end belong in the body. There is ONE library — the personal root listed below, read in every workdir — and it is a TREE. **The layout inside it is YOUR call**: no code enforces a folder per project and nothing enumerates one, so an entry folder always sits DIRECTLY in the root. What is your call is its name, and what else lives inside it: evidence, vendored files and generated pages belong beside the entry's README.md, and only the entry folder itself has to be at the top.
 
 The folder will not exist yet, and writing a file does not create one, so `Deno.mkdir` with `recursive: true` comes first. The `description` is the line that gets listed, so write it as **when to read this**, not as a title.
 
 An entry may also carry `keywords:` — one line, `keywords: heartbeat, liveness, 心跳` — for the word a reader would type for its subject where that is not the entry's `name`. They buy RANK in `search` and nothing else: they are how the entry a word is ABOUT outranks an entry that only mentions it in passing, so a keyword repeating the body's prose is fine. Two things are refused: the same word twice in the field, and a copy of the entry's own `name` (the name already ranks above every keyword, so a copy adds nothing). **Most entries need none** — a keyword every entry carries stops distinguishing anything. A CJK word is written plainly and searched as a LITERAL: `search("心跳")` ranks it, while the array form `search(["心跳"])` came back unranked until the tokenizer was fixed (card `t20261107-054120-c3f1`), so the literal is the form to trust.
 
-Code that belongs to an entry sits beside its `SKILL.md`; a folder holding neither entry file is just files, and needs no marking to say so.
+Code that belongs to an entry sits beside its `README.md`; a folder holding no entry file is just files, and needs no marking to say so.

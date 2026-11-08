@@ -4,15 +4,15 @@ Evaluation tasks in [Harbor](https://github.com/harbor-framework/harbor)'s forma
 `harbor init --task <org>/<name>`. Harbor owns the format, the container, and the verifier phase;
 loom is an _agent_ it invokes.
 
-| Task            | What it checks                                                                                                                                                                                                                     |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `system-time`   | Writes an ISO 8601 timestamp to `note/system_time.txt`. No MCP servers — the smallest end-to-end trial.                                                                                                                            |
-| `email-summary` | Summarize unread mail, save a note, send it to yourself with the note attached. Uses the `email` MCP server with seeded state.                                                                                                     |
-| `image-codes`   | Reads a code printed inside each of two PNGs. The answer is only in the pixels — no OCR, no PIL — so a returned `attach(path)` is the sole route, which makes it the one thing code cannot substitute for.                         |
-| `skill-hop`     | The answer lives one hop down the workdir library: the root names a child, the child holds a lookup table that cannot be derived. Tests that a root gets read and followed at all.                                                 |
-| `skill-nested`  | Two hops — root → `ops/` → `ops/rotation/`. The middle skill is an index with no answer in it, so this fails for an agent that reads one level and gives up.                                                                       |
-| `skill-tool`    | A skill that ships CODE: `score.ts` beside its `SKILL.md`, reachable only via `loadTools(name, path)` → `tools.batch.scoreCsv`. The weighting is deliberately not guessable from the data, so a plausible-looking sum scores zero. |
-| `skill-pick`    | Three sibling skills whose NAMES are nearly identical (`retries-egress`/`-ingest`/`-internal`) and whose one-line descriptions are the only way to choose. Tests whether a curated index is enough.                                |
+| Task            | What it checks                                                                                                                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `system-time`   | Writes an ISO 8601 timestamp to `note/system_time.txt`. No MCP servers — the smallest end-to-end trial.                                                                                                                             |
+| `email-summary` | Summarize unread mail, save a note, send it to yourself with the note attached. Uses the `email` MCP server with seeded state.                                                                                                      |
+| `image-codes`   | Reads a code printed inside each of two PNGs. The answer is only in the pixels — no OCR, no PIL — so a returned `attach(path)` is the sole route, which makes it the one thing code cannot substitute for.                          |
+| `skill-hop`     | The answer lives one hop down the workdir library: the root names a child, the child holds a lookup table that cannot be derived. Tests that a root gets read and followed at all.                                                  |
+| `skill-nested`  | Two hops — root → `ops/` → `ops/rotation/`. The middle skill is an index with no answer in it, so this fails for an agent that reads one level and gives up.                                                                        |
+| `skill-tool`    | A skill that ships CODE: `score.ts` beside its `README.md`, reachable only via `loadTools(name, path)` → `tools.batch.scoreCsv`. The weighting is deliberately not guessable from the data, so a plausible-looking sum scores zero. |
+| `skill-pick`    | Three sibling skills whose NAMES are nearly identical (`retries-egress`/`-ingest`/`-internal`) and whose one-line descriptions are the only way to choose. Tests whether a curated index is enough.                                 |
 
 ## The `skill-*` tasks, and what they are actually measuring
 

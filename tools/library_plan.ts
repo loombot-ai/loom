@@ -1,12 +1,12 @@
 /**
  * THE LIBRARY TREE PLAN — which personal-library entry moves into which category folder, and what the
- * category's own SKILL.md says.
+ * category's own README.md says.
  *
  * WHAT A CATEGORY IS (measured from the code, not chosen): `listEntries` (`loom/library.ts`) walks ONE
  * level, and a folder holding no entry file is not descended into. So a category is a folder that HAS a
- * SKILL.md of its own, and its children are reached by the names that SKILL.md carries. A category
+ * README.md of its own, and its children are reached by the names that README.md carries. A category
  * therefore does not need one line of reader code changed — and it is the ONLY thing that appears in the
- * root listing, which is why its SKILL.md has to say why a person would open it rather than index it.
+ * root listing, which is why its README.md has to say why a person would open it rather than index it.
  *
  * THE UNIT IS "THE FOLDER A PERSON WOULD OPEN", ACROSS REPOS (Xiaohu, 2026-10-18). Two relays exist on
  * this machine - `loom/relay/` (the protocol, the peer, the door) and `loom-hq/apps/loom-relay/` (the
@@ -20,7 +20,7 @@
  * (measured 2026-10-19, after the area work landed). The committed file was 734 lines / 48,634 bytes;
  * `--write` now gives 807 lines / 56,856 bytes: PLUS 73 LINES AND 8,222 BYTES, 17 PERCENT, in one
  * commit. The growth is STRUCTURAL: a category now prints its members by rule with the citation that
- * placed each one, reads depth (so a category with a SKILL.md of its own is listed rather than hidden),
+ * placed each one, reads depth (so a category with a README.md of its own is listed rather than hidden),
  * and reports the entries it REFUSED with the description line it refused them on. So do not diff this
  * file and conclude something went wrong: run the command, then READ THE OUTPUT.
  *
@@ -110,9 +110,9 @@ export interface Category {
   repo: "loom" | "loom-hq";
   /** Who opens it. One line, for the report. */
   reader: string;
-  /** The SKILL.md `description:` — the one line the root listing shows. */
+  /** The README.md `description:` — the one line the root listing shows. */
   description: string;
-  /** The SKILL.md body's opening, before the member list. */
+  /** The README.md body's opening, before the member list. */
   intro: string;
   /** The paths of the repo that feed it by RULE (a specific path resolving into this area). */
   areas: string[];
@@ -786,7 +786,7 @@ export const NOT_THIS_CATEGORY: { name: string; folder: string; to: string; why:
 ];
 
 /**
- * THE EXACT BYTES of a category's SKILL.md, and the reason its per-child glosses are load-bearing:
+ * THE EXACT BYTES of a category's README.md, and the reason its per-child glosses are load-bearing:
  * `listEntries` does NOT descend into a category (loom/library.ts: "a category is reached through its
  * own entry file"), so the children are invisible in the root listing and this file is the ONLY place a
  * reader learns they exist. Each gloss is the child's own `description:` line, trimmed — its words, not
@@ -999,7 +999,7 @@ export function report(p: Awaited<ReturnType<typeof plan>>, opts: { list?: boole
   for (const c of cats) {
     out.push("", "== " + c.folder + " (" + c.repo + ") — " + c.reader);
     const mine = inCat(c.folder);
-    out.push('   SKILL.md description: "' + c.description + '"');
+    out.push('   README.md description: "' + c.description + '"');
     if (c.intro) out.push("   intro: " + c.intro);
     const rejected = NOT_THIS_CATEGORY.filter((v) => v.folder === c.folder);
     if (rejected.length) {
@@ -1037,14 +1037,14 @@ export function report(p: Awaited<ReturnType<typeof plan>>, opts: { list?: boole
   }
   out.push("", "WHERE THE TWO loom-hq CATEGORIES LIVE: in THIS library, named `loom-hq-…`.");
   out.push(
-    "  Not a preference: `listEntries` walks the library ROOT, so a SKILL.md in another checkout is a file",
+    "  Not a preference: `listEntries` walks the library ROOT, so a README.md in another checkout is a file",
     "  no reader ever sees. A category has to be a folder in a library root to be an entry at all, and the",
     "  name is what tells the reader which checkout it is about.",
   );
   return out.join("\n");
 }
 
-/** The bytes of one category's SKILL.md and the list of moves that would fill it. Nothing here moves
+/** The bytes of one category's README.md and the list of moves that would fill it. Nothing here moves
  * anything: this is the batch Xiaohu approves, rendered so the list and the bytes can be read first. */
 export async function batch(c: Category, p: Awaited<ReturnType<typeof plan>>, library: string) {
   const members = p.rows.filter((r) =>
@@ -1090,7 +1090,7 @@ if (import.meta.main) {
     } else console.log(bytes);
   }
   // THE MOVE ITSELF, as one guarded command rather than a list of mvs: it writes the category's own
-  // SKILL.md, renames the members in, and then RUNS THE TREE CHECK against the baseline — the before and
+  // README.md, renames the members in, and then RUNS THE TREE CHECK against the baseline — the before and
   // the after in the same breath, so "the number held" is printed by the command that moved things.
   const category = flag("--category", "");
   if (category && args.includes("--apply")) {
@@ -1107,7 +1107,7 @@ if (import.meta.main) {
     }
     console.log("moving " + b.members.length + " entries into " + dir);
     await Deno.mkdir(dir, { recursive: true });
-    await Deno.writeTextFile(dir + "/SKILL.md", b.skill);
+    await Deno.writeTextFile(dir + "/README.md", b.skill);
     for (const m of b.members) await Deno.rename(library + "/" + m.name, dir + "/" + m.name);
     // One default, in library_tree.ts: the snapshot of THIS library, taken in the same breath as the
     // move. `--apply` reads it before the rename and the same tree after, so a stale one shows up as

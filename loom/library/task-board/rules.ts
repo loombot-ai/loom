@@ -50,7 +50,7 @@
  * A RULE'S FRAME IS AN ANSWER, AND AN ANSWER HAS ONE READER — `event()`'s own comment states the rule
  * once, so it is not restated here. What is worth having here is the DECISION behind `showing` answering
  * with no action: the human's own click is the one thing that must not move anyone (t20261009-193432-d5f1;
- * the argument in full is in SKILL.md). The panel shows one app at a time, so a second page is a page
+ * the argument in full is in README.md). The panel shows one app at a time, so a second page is a page
  * somebody opened ON PURPOSE elsewhere (another device); moving one of them mid-read is an interruption
  * with no way back, while NOT moving it costs a disagreement that heals — `showing` is what the app
  * REMEMBERS, not a census of what each page draws. So `event("showing")` folds the state and returns NO
@@ -439,7 +439,7 @@ export function remember(id: unknown, state: BoardState, dir: string = BOARD): B
  *
  * `showing` is the human's own choice coming back — they opened a task, or went back to the list — and it
  * is why `state()` can be asked "which task is open in the page?" at any moment. It answers with NO
- * action, and THAT IS THE DECISION (t20261009-193432-d5f1, argued in SKILL.md): a click is that reader's,
+ * action, and THAT IS THE DECISION (t20261009-193432-d5f1, argued in README.md): a click is that reader's,
  * and moving a second tab — or another device — to the task this one clicked is an interruption with no
  * way back. Adding `actions` here would not even buy it: the frame would carry the clicking page's own
  * `reply`, so it would reach that page, which has already moved, and nobody else. So this branch names
@@ -448,7 +448,7 @@ export function remember(id: unknown, state: BoardState, dir: string = BOARD): B
 export function event(name: string, data: Rec = {}, state: BoardState = initial): Handled {
   // **A READ, AND IT MOVES NOTHING.** `ready`, `reload` and `refresh` answer with the board a page draws
   // and state nothing, so ten of them leave every number where it was — the property the whole map rests
-  // on (`building-a-loom-app/SKILL.md`, rule 7). A version that grew here would make every page's own
+  // on (`building-a-loom-app/README.md`, rule 7). A version that grew here would make every page's own
   // read look out of date and the mechanism would cost a read per read.
   if (name === "ready" || name === "reload" || name === "refresh") {
     return { actions: [{ action: "board", data: boardFrame(BOARD, state.showing) }] };

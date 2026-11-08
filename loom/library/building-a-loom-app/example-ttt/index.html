@@ -16,7 +16,7 @@
 
         1. It is ONE FETCH AND NO SOCKET. The page is served by loombot at /a/<id>/app/<name>/ out of the
            bytes its MCP server registered, and its data is one POST to "__event" under that same address
-           (SKILL.md, "An app is FETCH-FIRST and has no socket"). The address is RELATIVE and that is the
+           (README.md, "An app is FETCH-FIRST and has no socket"). The address is RELATIVE and that is the
            whole point: this page is at /a/<session>/app/<name>/ on the machine and at
            /d/<device>/a/<session>/app/<name>/ at the edge, where a service worker carries the HTML, this
            file and the answer as ONE mechanism — and is where a socket would not be carried at all.

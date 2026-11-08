@@ -17,7 +17,7 @@ const minimal = () => ({
   name: "t",
   arms: [{ name: "a" }, {
     name: "b",
-    library: { edits: [{ file: "SKILL.md", find: "x", replace: "y" }] },
+    library: { edits: [{ file: "README.md", find: "x", replace: "y" }] },
   }],
   models: { haiku: "us.anthropic.claude-haiku-4-5-20251001-v1:0" },
   tasks: [{
@@ -68,14 +68,14 @@ Deno.test("spec: every problem is reported at once", () => {
   ) assertMatch(m, new RegExp(want));
 });
 
-Deno.test("spec: both example specs load, and the library-code arm's edit matches main's root SKILL.md once", async () => {
+Deno.test("spec: both example specs load, and the library-code arm's edit matches main's root README.md once", async () => {
   const rn = await loadSpec(join(HERE, "examples/read-note/spec.json"));
   assertEquals([rn.tasks.length, rn.arms.map((a) => a.name)], [10, ["note", "no-note"]]);
   const lc = await loadSpec(join(HERE, "examples/library-code/spec.json"));
   assertEquals(lc.tasks.length, 20);
   assertEquals(lc.tasks.filter((t) => t.kind === "code").length, 10);
   const tmp = await Deno.makeTempDir();
-  await Deno.copyFile(join(REPO, "loom/library/SKILL.md"), join(tmp, "SKILL.md"));
+  await Deno.copyFile(join(REPO, "loom/library/README.md"), join(tmp, "README.md"));
   await applyEdits(tmp, lc.arms[1].library!.edits!);
   await Deno.remove(tmp, { recursive: true });
 });
@@ -162,7 +162,7 @@ Deno.test("grade: every read-note task fails on its untouched fixtures and passe
 async function gitRepo() {
   const d = await Deno.makeTempDir();
   await Deno.mkdir(join(d, "loom", "library"), { recursive: true });
-  await Deno.writeTextFile(join(d, "loom", "library", "SKILL.md"), "root\nsay grep\n");
+  await Deno.writeTextFile(join(d, "loom", "library", "README.md"), "root\nsay grep\n");
   await Deno.writeTextFile(join(d, "loom", "verbs.ts"), "a\nnote: 1\nb\n");
   const env = {
     GIT_AUTHOR_NAME: "t",
@@ -202,10 +202,10 @@ Deno.test("arms: a tree arm is git archive + patch + edits, its library edited, 
     tree: "HEAD",
     patch,
     edits: [{ file: "loom/verbs.ts", find: "note: 1\n", replace: "" }],
-    library: { edits: [{ file: "SKILL.md", find: "grep", replace: "search" }] },
+    library: { edits: [{ file: "README.md", find: "grep", replace: "search" }] },
   }, repo);
   assertEquals(await Deno.readTextFile(join(arm.tree, "loom", "verbs.ts")), "a\nB\n");
-  assertEquals(await Deno.readTextFile(join(arm.library, "SKILL.md")), "root\nsay search\n");
+  assertEquals(await Deno.readTextFile(join(arm.library, "README.md")), "root\nsay search\n");
   assertEquals(await Deno.readTextFile(join(base.tree, "loom", "verbs.ts")), "a\nnote: 1\nb\n");
   assertEquals(arm.command.slice(-1), [join(arm.tree, "loom", "main.ts")]);
   const d = await armDiff(base, arm);
@@ -297,11 +297,11 @@ Deno.test("analyze: a canned file trial and library trial give the measures, cos
   }, out);
   await Deno.mkdir(join(out, "snapshot", ".loom", "library", "my-entry"), { recursive: true });
   await Deno.writeTextFile(
-    join(out, "snapshot", ".loom", "library", "my-entry", "MEMORY.md"),
+    join(out, "snapshot", ".loom", "library", "my-entry", "README.md"),
     "# My entry\n",
   );
   await Deno.mkdir(join(out, "arms", "a", "library", "other"), { recursive: true });
-  await Deno.writeTextFile(join(out, "arms", "a", "library", "other", "SKILL.md"), "# Other\n");
+  await Deno.writeTextFile(join(out, "arms", "a", "library", "other", "README.md"), "# Other\n");
   const meta = {
     provider: "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0",
     final_text: "the answer",
@@ -321,7 +321,7 @@ Deno.test("analyze: a canned file trial and library trial give the measures, cos
   await cannedTrial(out, "t-2", { task: "lib", arm: "a", model: "haiku", n: 1 }, meta, [
     call("1", "await search(['x'])"),
     { role: "tool", tool_call_id: "1", content: "hits" },
-    call("2", "await read('/lib/my-entry/MEMORY.md'); await read('/lib/other/SKILL.md')"),
+    call("2", "await read('/lib/my-entry/README.md'); await read('/lib/other/README.md')"),
     { role: "tool", tool_call_id: "2", content: "# My entry\n" },
   ], "no note");
   const file = await analyzeTrial(spec, out, f);

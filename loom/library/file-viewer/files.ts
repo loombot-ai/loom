@@ -102,7 +102,7 @@ export const IMAGE_BUDGET = 8 * 1024 * 1024;
  * The kinds of picture an `<img>` in a document carries here, by extension. `svg` is here and NOT in
  * `viewer_mcp.ts`'s `BY_URL`: a picture in a document is drawn by an `<img>` whatever it is, while BY_URL
  * is about SHOWING that file as the app's one thing — and its `pdf` entry is the one that needs a browser
- * plugin, which is the whole of that list's story (SKILL.md, "A PDF in the panel").
+ * plugin, which is the whole of that list's story (README.md, "A PDF in the panel").
  */
 export const IMAGE_MIME: Record<string, string> = {
   png: "image/png",

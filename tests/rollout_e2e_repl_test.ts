@@ -1015,8 +1015,8 @@ Deno.test("a root granted through a symlinked path is readable and writable unde
   const mine = join(root, "mine");
   const out = join(root, "outside");
   for (const d of [dir, lib, mine, out]) await Deno.mkdir(d);
-  await Deno.writeTextFile(join(lib, "SKILL.md"), "LIBRARY-ENTRY");
-  await Deno.writeTextFile(join(mine, "MEMORY.md"), "PERSONAL");
+  await Deno.writeTextFile(join(lib, "README.md"), "LIBRARY-ENTRY");
+  await Deno.writeTextFile(join(mine, "README.md"), "PERSONAL");
   await Deno.writeTextFile(join(out, "secret.txt"), "SECRET");
   // The roots are handed over by an ALIAS, as `/var` is on macOS.
   await Deno.symlink(lib, join(root, "lib-alias"));
@@ -1043,7 +1043,7 @@ Deno.test("a root granted through a symlinked path is readable and writable unde
   try {
     const run = (code: string, id: string) => repl.run(code, id, SETTLE);
     const q = JSON.stringify;
-    for (const p of [join(libAlias, "SKILL.md"), join(lib, "SKILL.md")]) {
+    for (const p of [join(libAlias, "README.md"), join(lib, "README.md")]) {
       const r = await run("return await read(" + q(p) + ", { numbers: false });", "r-" + p);
       assertEquals(blockText(r.value), "LIBRARY-ENTRY", p + ": " + String(r.error));
       // The same path with the NUMBERED default, which is the other answer `read` can give for it: the
@@ -1052,18 +1052,18 @@ Deno.test("a root granted through a symlinked path is readable and writable unde
       assertEquals(blockText(n.value), "1: LIBRARY-ENTRY", p + ": " + String(n.error));
     }
     const e = await run(
-      "await edit(" + q(join(mineAlias, "MEMORY.md")) + ", 'PERSONAL', 'EDITED'); return 'edited';",
+      "await edit(" + q(join(mineAlias, "README.md")) + ", 'PERSONAL', 'EDITED'); return 'edited';",
       "e1",
     );
     assertEquals(blockText(e.value), "edited", String(e.error));
-    assertEquals(await Deno.readTextFile(join(mine, "MEMORY.md")), "EDITED");
+    assertEquals(await Deno.readTextFile(join(mine, "README.md")), "EDITED");
     // The read-only root is still read-only under its resolved spelling.
     const ro = await run(
-      "await edit(" + q(join(lib, "SKILL.md")) + ", 'LIBRARY', 'OWNED'); return 'edited';",
+      "await edit(" + q(join(lib, "README.md")) + ", 'LIBRARY', 'OWNED'); return 'edited';",
       "e2",
     );
     assert(ro.error, "a read-only root must stay read-only");
-    assertEquals(await Deno.readTextFile(join(lib, "SKILL.md")), "LIBRARY-ENTRY");
+    assertEquals(await Deno.readTextFile(join(lib, "README.md")), "LIBRARY-ENTRY");
     for (
       const [id, code] of [
         ["x1", "return await read(" + q(join(libAlias, "escape.txt")) + ");"],
@@ -1113,7 +1113,7 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
   await Deno.mkdir(tmp, { recursive: true });
   await Deno.writeTextFile(join(dir, "src", "a.ts"), "// nothing\nexport const needleValue = 1;\n");
   await Deno.writeTextFile(
-    join(lib, "gpu-host", "SKILL.md"),
+    join(lib, "gpu-host", "README.md"),
     "---\nname: gpu-host\ndescription: which host has the GPU\n---\n# GPU host\n",
   );
   await Deno.symlink(lib, join(root, "lib-alias"));
@@ -1168,7 +1168,7 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
       '"library" does not exist',
       'in: "library" is a path, not the roots',
     );
-    assertEquals(got.libPaths, [join(root, "lib-alias", "gpu-host", "SKILL.md")]);
+    assertEquals(got.libPaths, [join(root, "lib-alias", "gpu-host", "README.md")]);
     assertEquals(got.read, true, "the path an entry hands out is one read() accepts");
     for (
       const k of [

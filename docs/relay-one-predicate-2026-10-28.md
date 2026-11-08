@@ -183,7 +183,7 @@ bytes. They are the residual risk, and the deploy that carries this branch is wh
 duplicated lists, 19 ledger rows, the same `FAILED`; the only diff is the checkout path and main's 533 vs 531 `.ts`
 files, because another lane added two. `tests/loombot_provider_page_test.ts` twice: the same two tests and the same
 `45 passed | 3 failed` when run on main at `5be30c4`. `tests/library_front_matter_guard_test.ts`: it names
-`~/.loom/library/lost-ack-in-a-real-browser/SKILL.md`, another lane's entry in the PERSONAL library, which every
+`~/.loom/library/lost-ack-in-a-real-browser/README.md`, another lane's entry in the PERSONAL library, which every
 worktree shares and so fails identically everywhere.
 
 One test was found red and was not caused by this branch: `client_resume_redial_test.ts`'s "gone eleven

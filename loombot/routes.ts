@@ -231,7 +231,7 @@ export function appPageSnippet(tag?: string): string {
     "     a read and can never cost an update. And one number cannot certify which PARTS a page holds: a",
     "     named part it is drawing is read whenever the number is newer. An app that names nothing, and a",
     "     page that ignores all of this, behave exactly as before",
-    "     (building-a-loom-app/SKILL.md, THE PAGE CONTRACT, rule 7).",
+    "     (building-a-loom-app/README.md, THE PAGE CONTRACT, rule 7).",
     "",
     "     THE LOCAL CLOSE. `window.loomApp.close()` is the page's whole half of a Close that cannot go",
     "     through the app -- the channel is down, or the app is durable and declines with `detached`. It",
@@ -2614,7 +2614,7 @@ export function serveRegistry(
       // guess about layout: it is the file a browser loads for `/a/<id>/app/<name>/`, so it is the one
       // that has to tell the page its credential. The app's BYTES are not touched — the manifest still
       // holds exactly what arrived (ruling 1) and this copy exists only in the response — and a page
-      // reached later by navigation keeps the token in `sessionStorage` if it wants one (`SKILL.md`).
+      // reached later by navigation keeps the token in `sessionStorage` if it wants one (`README.md`).
       //
       // THE ETAG IS OF WHAT IS SERVED, not of the file it came from, or a 304 would hand back a page
       // without the token in it. That costs one digest of a page-sized buffer on the requests that

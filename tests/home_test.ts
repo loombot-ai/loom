@@ -42,7 +42,7 @@ Deno.test("home: a home handed in — null (or empty) is nobody's, omitted is th
     assertEquals(globalDir(none), undefined, "no home, no personal root");
     assert(
       !libraryContext(undefined, undefined, false).includes(
-        ".loom/library/SKILL.md` — read in EVERY",
+        ".loom/library/README.md` — read in EVERY",
       ),
       "and none is named",
     );

@@ -41,7 +41,7 @@ git check-ignore -v <a path you will edit>   # exit 0 means a worktree WILL NOT 
   **share the tree. This is the exception, and it is the only one.**
 
 Measured in one repo: `.loom/` is ignored via `.gitignore:14`, and a fresh worktree contains no
-`.loom` at all. An agent sent to audit `.loom/library/*/MEMORY.md` from a worktree finds an empty
+`.loom` at all. An agent sent to audit `.loom/library/*/README.md` from a worktree finds an empty
 directory, and then either invents a parallel copy that never merges back or concludes the entry does
 not exist. Both are worse than the interference isolation was meant to prevent. `$HOME/.loom/library`
 is an absolute path outside the repo, so a **personal** library entry stays reachable and writable

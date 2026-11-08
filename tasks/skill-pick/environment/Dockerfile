@@ -4,10 +4,10 @@ FROM loom-task-base:1
 
 WORKDIR /app
 RUN mkdir -p ".loom/library"
-COPY fixture/.loom__library__SKILL.md .loom/library/SKILL.md
+COPY fixture/.loom__library__README.md .loom/library/README.md
 RUN mkdir -p ".loom/library/retries-egress"
-COPY fixture/.loom__library__retries-egress__SKILL.md .loom/library/retries-egress/SKILL.md
+COPY fixture/.loom__library__retries-egress__README.md .loom/library/retries-egress/README.md
 RUN mkdir -p ".loom/library/retries-ingest"
-COPY fixture/.loom__library__retries-ingest__SKILL.md .loom/library/retries-ingest/SKILL.md
+COPY fixture/.loom__library__retries-ingest__README.md .loom/library/retries-ingest/README.md
 RUN mkdir -p ".loom/library/retries-internal"
-COPY fixture/.loom__library__retries-internal__SKILL.md .loom/library/retries-internal/SKILL.md
+COPY fixture/.loom__library__retries-internal__README.md .loom/library/retries-internal/README.md

@@ -1,6 +1,7 @@
 ---
 name: web-research
-description: Answering a question whose answer is on the web — which endpoints a bot can actually reach, and which silently refuse
+description: "Read before answering a question whose answer is on the web — which endpoints a bot can actually reach, and which silently refuse"
+as_of: "2026-10-10"
 ---
 
 # Researching something on the web

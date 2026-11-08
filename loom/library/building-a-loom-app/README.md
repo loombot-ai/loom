@@ -1,6 +1,7 @@
 ---
 name: building-a-loom-app
-description: "Building a loom app — a page in the browser with an agent behind it. Read BEFORE writing a generated UI or starting an app channel: an app is FETCH-FIRST and has no socket, and this says how a page reads its data, when it re-reads, what it cannot do (streaming), what belongs in the app's own rules (instant) and what is a decision worth a turn boundary."
+description: "Read BEFORE building a loom app — a page in the browser with an agent behind it — or writing a generated UI, or starting an app channel: an app is FETCH-FIRST and has no socket, and this says how a page reads its data, when it re-reads, what it cannot do (streaming), what belongs in the app's own rules (instant) and what is a decision worth a turn boundary."
+as_of: "2026-11-08"
 ---
 
 # A loom app: an MCP server that hands loombot a UI, and a rule about who answers what
@@ -831,7 +832,7 @@ deciding out loud rather than discovering:
   is an interruption nothing takes back — the panel keeps no history — while the disagreement it leaves is
   bounded and heals: the state says what the app remembers without claiming to know what every page is
   drawing, and any page that reloads or refreshes comes back in step. The board chose this; the reasoning
-  is in `task-board/SKILL.md` (2026-10-09).
+  is in `task-board/README.md` (2026-10-09).
 - **the exception is what the app IS.** If one value is the whole of what the app shows and its identity —
   the file viewer's file, whose name is the tab's label — then that value IS a thing to broadcast, and a
   page with something to lose says so instead of being redrawn (the viewer's dirty page keeps its buffer and

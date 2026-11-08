@@ -64,7 +64,7 @@ const bodyOf = (text: string) => text.slice(text.indexOf("\n---", 3) + 4);
 Deno.test("entry front matter --fix: a bare `: ` is quoted, the body is byte-identical, and a second run is a no-op", async () => {
   await scratch(async (home) => {
     const lib = join(home, ".loom", "library");
-    const path = join(lib, "demo", "SKILL.md");
+    const path = join(lib, "demo", "README.md");
     await Deno.mkdir(join(lib, "demo"), { recursive: true });
     const asWritten = entry([
       "name: demo",
@@ -73,7 +73,7 @@ Deno.test("entry front matter --fix: a bare `: ` is quoted, the body is byte-ide
     ], ["# e", "", "A body whose bytes are not this tool's business."]);
     await Deno.writeTextFile(path, asWritten);
     assert(
-      frontMatterProblems(asWritten, "SKILL.md").length > 0,
+      frontMatterProblems(asWritten).length > 0,
       "the fixture is the shape the tool exists for",
     );
 
@@ -88,7 +88,11 @@ Deno.test("entry front matter --fix: a bare `: ` is quoted, the body is byte-ide
       "this description has a colon: and that is the trap",
       "the value reads back exactly as the salvage reader read it",
     );
-    assertEquals(frontMatterProblems(repaired, "SKILL.md"), [], "the guard is green on the result");
+    assertEquals(
+      frontMatterProblems(repaired),
+      [],
+      "the guard is green on the result",
+    );
     assertEquals(
       libraryFrontMatterProblems([lib]).problems.map((p) => p.path),
       [],
@@ -113,7 +117,7 @@ Deno.test("entry front matter --fix: a bare `: ` is quoted, the body is byte-ide
 Deno.test("entry front matter --fix: the post-fmt shape is repaired too, `as_of` included", async () => {
   await scratch(async (home) => {
     const lib = join(home, ".loom", "library");
-    const path = join(lib, "swallowed", "SKILL.md");
+    const path = join(lib, "swallowed", "README.md");
     await Deno.mkdir(join(lib, "swallowed"), { recursive: true });
     // THE SHAPE `deno fmt` LEAVES (the guard test's stage two, measured): the key that follows the unquoted
     // description is INDENTED two spaces, and the salvage reader skips it - so `as_of` is gone from the read.
@@ -139,7 +143,7 @@ Deno.test("entry front matter --fix: the post-fmt shape is repaired too, `as_of`
       "the repair quotes the description AND puts the indented key back on its own line",
     );
     assertEquals(frontMatter(repaired)?.description, "this one has a colon: inside");
-    assertEquals(frontMatterProblems(repaired, "SKILL.md"), []);
+    assertEquals(frontMatterProblems(repaired), []);
     assertEquals(bodyOf(repaired), bodyOf(asWritten), "the body is still untouched");
   });
 });
@@ -147,7 +151,7 @@ Deno.test("entry front matter --fix: the post-fmt shape is repaired too, `as_of`
 Deno.test('entry front matter --fix: `"` and a trailing `\\` survive, and a NAIVE quote would not', async () => {
   await scratch(async (home) => {
     const lib = join(home, ".loom", "library");
-    const path = join(lib, "nasty", "SKILL.md");
+    const path = join(lib, "nasty", "README.md");
     await Deno.mkdir(join(lib, "nasty"), { recursive: true });
     // THE WORST CASE, and both halves of it are deliberate: a `"` ends a naively quoted scalar early, and a
     // TRAILING `\` escapes the closing quote. `JSON.stringify` is a valid YAML double-quoted scalar, escapes
@@ -164,7 +168,7 @@ Deno.test('entry front matter --fix: `"` and a trailing `\\` survive, and a NAIV
     const repaired = await Deno.readTextFile(path);
     assertEquals(out.code, 0, out.text);
     assertEquals(frontMatter(repaired)?.description, VALUE, "the escaped value reads back exactly");
-    assertEquals(frontMatterProblems(repaired, "SKILL.md"), []);
+    assertEquals(frontMatterProblems(repaired), []);
 
     // AND HERE IS WHAT THE OBVIOUS REPAIR WOULD HAVE DONE - asserted, not asserted-about. It is worth being
     // exact because the guard does NOT save you from this one: what a naive quote leaves behind is VALID
@@ -179,7 +183,7 @@ Deno.test('entry front matter --fix: `"` and a trailing `\\` survive, and a NAIV
       "a plain quote-prefix-and-suffix does NOT read back: " + JSON.stringify(frontMatter(naive)),
     );
     assertEquals(
-      frontMatterProblems(naive, "SKILL.md"),
+      frontMatterProblems(naive),
       [],
       "and this guard is blind to it - the truncated value and the phantom key it leaves are valid YAML",
     );
@@ -189,7 +193,7 @@ Deno.test('entry front matter --fix: `"` and a trailing `\\` survive, and a NAIV
 Deno.test("entry front matter --fix: a `description:` line in the BODY is not reparsed", async () => {
   await scratch(async (home) => {
     const lib = join(home, ".loom", "library");
-    const path = join(lib, "bodytrap", "SKILL.md");
+    const path = join(lib, "bodytrap", "README.md");
     await Deno.mkdir(join(lib, "bodytrap"), { recursive: true });
     // A fenced EXAMPLE in the body, at column 0, in the shape of the front matter itself. A repair that walks
     // every line of the FILE quotes this line too - and rewrites the file's own documentation.
@@ -224,7 +228,7 @@ Deno.test("entry front matter: a finding says WHICH root read it and whether it 
     // A RETIRED ENTRY, and the reason this line exists: `_removed/` is skipped by the library LISTING and read
     // by `search` and by this guard, so an entry nobody has listed for months can still refuse a push - which
     // is what happened on 2026-10-20, to a push of a repo that does not contain the file.
-    const path = join(home, ".loom", "library", "_removed", "old-thing", "MEMORY.md");
+    const path = join(home, ".loom", "library", "_removed", "old-thing", "README.md");
     await Deno.mkdir(join(home, ".loom", "library", "_removed", "old-thing"), { recursive: true });
     await Deno.writeTextFile(
       path,

@@ -72,7 +72,7 @@
  *     evidence at all about loombot.ai's secret, its database or its lease key.
  *   - IT DOES NOT MEASURE THE DOOR'S SAFETY. It answers "does this deployment hold this value", which a
  *     stranger's key also answers, and it says nothing about who else holds one. A 401 here is a fact about
- *     the value, never about the door (see the probe and `~/.loom/library/loom-dev-vars-two-stacks/MEMORY.md`).
+ *     the value, never about the door (see the probe and `~/.loom/library/loom-dev-vars-two-stacks/README.md`).
  *   - IT CHECKS A LEASE WITH THE RELAY'S VERIFIER **IMPORTED FROM THIS REPO**, not with a running relay: it
  *     proves the bytes the account signed verify under `relay/lease.ts` and name this device, and it says
  *     nothing about whether a deployed relay is up, admits this device, or serves this account. And when no

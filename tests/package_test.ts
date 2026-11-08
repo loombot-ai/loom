@@ -662,7 +662,7 @@ Deno.test("package: packBundle ships the stage inside one tar.gz, and leaves not
       "loom.js",
       "loombot.js",
       DENO_PIN_FILE,
-      "loom/library/entry/SKILL.md",
+      "loom/library/entry/README.md",
       BIN_DIR + "/loom",
       BIN_DIR + "/loombot",
     ];
@@ -671,7 +671,7 @@ Deno.test("package: packBundle ships the stage inside one tar.gz, and leaves not
     await Deno.writeTextFile(join(staged, "loom.js"), "// loom\n");
     await Deno.writeTextFile(join(staged, "loombot.js"), "// loombot\n");
     await Deno.writeTextFile(join(staged, DENO_PIN_FILE), pin + "\n");
-    await Deno.writeTextFile(join(staged, "loom", "library", "entry", "SKILL.md"), "# skill\n");
+    await Deno.writeTextFile(join(staged, "loom", "library", "entry", "README.md"), "# skill\n");
     const launcher = await Deno.readTextFile(join(ROOT, LAUNCHER));
     for (const name of LAUNCHER_NAMES) {
       await Deno.writeTextFile(join(staged, BIN_DIR, name), launcher);

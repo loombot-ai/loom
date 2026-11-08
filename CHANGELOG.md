@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+**ONE ENTRY FILE: `README.md`.** A library entry used to hold either `SKILL.md` — "how to do something" — or
+`MEMORY.md` — "something a later run should know". The boundary between those two is blurred in the entries
+themselves, so the name sometimes asserted a TYPE that was not true, and an agent selecting on it ("stuck, so
+read a MEMORY; doing this, so read a SKILL") was misled by the very thing it selected on. Both are now
+`README.md`: what the entry is and how to USE it, read by a person and by an agent. `AGENT.md` keeps its name,
+because its folder is code, not an entry — it is the file to read before CHANGING the thing it is about.
+
+**WHAT CARRIES THE SELECTION JOB NOW IS `description`, AND IT IS ENFORCED.** It already read as "when to read
+this"; a gate now refuses one that is merely a title, because with the type gone from the file name nothing
+else tells a reader what kind of thing they are picking up. `as_of` became required of EVERY entry and means
+one thing: the date the person who maintains it last checked it and still agreed with it — a maintenance claim,
+so a timeless principle carries a date too. The dates on entries that had none came from each file's own
+modification time, never invented.
+
+**NOBODY LOSES AN ENTRY.** Every reader decides "is this folder an entry?" by the file name, so a half-done
+rename would have lost entries in silence. A gate refuses the old names anywhere in either repository, and a
+test reads each library twice and asserts that every folder holding a `README.md` is still found.
+
 ## 0.3.5 — 2026-11-08
 
 The release where the machine's name becomes the product's name, its workers stop being invisible, and the

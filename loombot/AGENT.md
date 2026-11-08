@@ -287,9 +287,9 @@ agent loses its shell, a capability denied by omission.
 ## Where the long form is, and what the move into this file decided
 
 The 42 entries filed in `~/.loom/library/loombot/` are the dated evidence behind the facts above; the
-category's own index is that folder's `SKILL.md`, and its rule (deployment facts stay there, code facts
+category's own index is that folder's `README.md`, and its rule (deployment facts stay there, code facts
 come here) is why several of them were LEFT. Verified against this tree on 2026-10-19. ONE FOLDER HOLDS
-TWO ENTRIES: `loombot-panel-notices/` - its MEMORY.md is the notice rule (MOVED) and its SKILL.md is the
+TWO ENTRIES: `loombot-panel-notices/` - its README.md is the notice rule (MOVED) and its README.md is the
 Safari-rig procedure for pressing a panel verb (LEFT, a rig fact).
 
 **AND A MOVED ENTRY'S FOLDER IS NOW RETIRED** (2026-10-24): `app-page-token`,
@@ -317,9 +317,9 @@ items above), `app-page-registration-and-mobile-layout` (one fact - the page byt
 the code half is under Doors above); `two-loombots-fight-over-one-relay-device-slot` (which processes were
 up on this machine that evening, and how to tell); `the-shell-frame-and-the-readers-place` (its own head
 retracts the frame premise; the reader half moved as `reader-place-refresh-vs-rewrite`); the Safari,
-WebDriver and CDP rig LIMITS inside `loombot-panel-notices`'s SKILL.md, `first-paint-ordering-in-the-loombot-panel`
+WebDriver and CDP rig LIMITS inside `loombot-panel-notices`'s README.md, `first-paint-ordering-in-the-loombot-panel`
 and `proving-a-first-paint-is-not-the-poll` (they are facts about the rig on this machine, and they live
-with the rig entries in the library); the category's own `SKILL.md` (the area's index and its rule).
+with the rig entries in the library); the category's own `README.md` (the area's index and its rule).
 
 **REFUTED**, kept and said so - every one of these is a claim that was true when written and is false in
 this tree, each with the check that says so:

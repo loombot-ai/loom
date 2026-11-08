@@ -87,10 +87,10 @@ Deno.test("skills: the prompt names the roots AND lists every skill with its pat
   // reading it, which makes "should I look?" a question with no good answer.
   withHome((home) => {
     const ctx = contextFor();
-    assertStringIncludes(ctx, join(BUILTIN_DIR, "SKILL.md"), "the system root, by absolute path");
+    assertStringIncludes(ctx, join(BUILTIN_DIR, "README.md"), "the system root, by absolute path");
     assertStringIncludes(
       ctx,
-      join(home, ".loom", "library", "SKILL.md"),
+      join(home, ".loom", "library", "README.md"),
       "and the personal root, which IS the library since 2026-10-01",
     );
     assert(
@@ -100,10 +100,10 @@ Deno.test("skills: the prompt names the roots AND lists every skill with its pat
     assertStringIncludes(ctx, "reading-code", "every skill is named");
     assertStringIncludes(
       ctx,
-      join(BUILTIN_DIR, "reading-code", "SKILL.md"),
+      join(BUILTIN_DIR, "reading-code", "README.md"),
       "with the path to read it from, so no verb is needed to find it",
     );
-    assert(!ctx.includes("## Memory"), "no memory section without MEMORY.md");
+    assert(!ctx.includes("## Memory"), "no memory section without README.md");
   });
 });
 
@@ -114,10 +114,10 @@ Deno.test("skills: the section grows with TOP-LEVEL skills, which is the price o
   // that must still grow: every skill at the top level earns its line.
   withHome(() => {
     // Built in the SYSTEM tree, because that is the only one listed — see the writable-roots test.
-    const root = { "SKILL.md": "---\nname: skills\ndescription: root\n---\n" };
+    const root = { "README.md": "---\nname: skills\ndescription: root\n---\n" };
     const many: Record<string, string> = { ...root };
     for (let i = 0; i < 20; i++) {
-      many[`s${i}/SKILL.md`] = `---\nname: s${i}\ndescription: number ${i}\n---\n`;
+      many[`s${i}/README.md`] = `---\nname: s${i}\ndescription: number ${i}\n---\n`;
     }
     const small = contextFor(tree(root));
     const big = contextFor(tree(many));
@@ -135,18 +135,18 @@ Deno.test("skills: a CANDIDATE tree can be pointed at, and is the one named", ()
   // rollouts can carry different libraries at the same time. That last part is what the old
   // install-time copy made impossible, since it wrote one shared directory.
   withHome(() => {
-    const candidate = tree({ "SKILL.md": "---\nname: skills\ndescription: a candidate\n---\n" });
+    const candidate = tree({ "README.md": "---\nname: skills\ndescription: a candidate\n---\n" });
     const ctx = contextFor(candidate);
-    assertStringIncludes(ctx, join(candidate, "SKILL.md"), "the candidate root is named");
+    assertStringIncludes(ctx, join(candidate, "README.md"), "the candidate root is named");
     assert(
-      !ctx.includes(join(BUILTIN_DIR, "SKILL.md")),
+      !ctx.includes(join(BUILTIN_DIR, "README.md")),
       "and the build's own tree is NOT — one system root, whichever was asked for",
     );
 
     // Two candidates in the same process do not interfere: the path is an argument, not global state.
-    const other = tree({ "SKILL.md": "---\nname: skills\ndescription: another\n---\n" });
-    assertStringIncludes(contextFor(other), join(other, "SKILL.md"));
-    assertStringIncludes(contextFor(candidate), join(candidate, "SKILL.md"));
+    const other = tree({ "README.md": "---\nname: skills\ndescription: another\n---\n" });
+    assertStringIncludes(contextFor(other), join(other, "README.md"));
+    assertStringIncludes(contextFor(candidate), join(candidate, "README.md"));
   });
 });
 
@@ -204,14 +204,14 @@ Deno.test("skills: the user library is named even when it does not exist yet", (
   withHome(() => {
     assertEquals(hasRoot(globalDir(testHome)), false, "the throwaway HOME has no personal tree");
     const ctx = contextFor();
-    assertStringIncludes(ctx, join(globalDir(testHome)!, "SKILL.md"), "and it is named anyway");
+    assertStringIncludes(ctx, join(globalDir(testHome)!, "README.md"), "and it is named anyway");
     const named = contextFor(undefined, "/w/lib", true);
-    assertStringIncludes(named, "/w/lib/SKILL.md", "a named library too");
+    assertStringIncludes(named, "/w/lib/README.md", "a named library too");
     assertStringIncludes(named, "read and written for this run's work");
   });
 });
 
-Deno.test("library: a folder is an entry exactly when it holds SKILL.md or MEMORY.md", () => {
+Deno.test("library: a folder is an entry exactly when it holds README.md or README.md", () => {
   // The rule that makes a `tools/` convention unnecessary: code that is not an entry is a folder
   // holding neither file, and nothing else has to mark it. Stated in the prompt because the agent
   // writes into this tree and needs to know what it is making — and it must name BOTH files, or the
@@ -219,8 +219,8 @@ Deno.test("library: a folder is an entry exactly when it holds SKILL.md or MEMOR
   withHome(() => {
     const ctx = contextFor();
     assertStringIncludes(ctx, "A folder **is** an entry exactly when it holds");
-    assertStringIncludes(ctx, "SKILL.md", "the prompt names the skill file");
-    assertStringIncludes(ctx, "MEMORY.md", "and the memory file, or memory is unreachable");
+    assertStringIncludes(ctx, "README.md", "the prompt names the skill file");
+    assertStringIncludes(ctx, "README.md", "and the memory file, or memory is unreachable");
   });
 });
 
@@ -231,8 +231,8 @@ Deno.test("skills: no HOME means no personal root, and the run still works", () 
     assertEquals(globalDir(testHome), undefined);
     assertEquals(hasRoot(globalDir(testHome)), false, "no HOME, no personal root, no throw");
     const ctx = contextFor();
-    assertStringIncludes(ctx, join(BUILTIN_DIR, "SKILL.md"), "the system root still works");
-    assert(!ctx.includes(".loom/library/SKILL.md\n- "), "and no personal root is named");
+    assertStringIncludes(ctx, join(BUILTIN_DIR, "README.md"), "the system root still works");
+    assert(!ctx.includes(".loom/library/README.md\n- "), "and no personal root is named");
   });
 });
 
@@ -244,11 +244,11 @@ Deno.test("library: nothing to say means nothing said", () => {
   });
 });
 
-Deno.test("memory: an entry, NOT a verbatim paste — and MEMORY.md makes a folder an entry", () => {
-  // `.loom/MEMORY.md` used to be read and pasted into every prompt. That is gone: "always relevant" is
+Deno.test("memory: an entry, NOT a verbatim paste — and README.md makes a folder an entry", () => {
+  // `.loom/README.md` used to be read and pasted into every prompt. That is gone: "always relevant" is
   // not what distinguishes a memory from a skill — both are chosen by reading a description that says
   // when they matter — and pasting made the one unbounded thing in the prompt the thing nobody could
-  // see growing. So a stray `.loom/MEMORY.md` must NOT appear in the prompt.
+  // see growing. So a stray `.loom/README.md` must NOT appear in the prompt.
   withHome(() => {
     const ctx = contextFor(tree({}));
     assert(!ctx.includes("read-only on Fridays"), `memory must not be pasted: ${ctx}`);
@@ -258,23 +258,23 @@ Deno.test("memory: an entry, NOT a verbatim paste — and MEMORY.md makes a fold
   // What DOES reach the prompt is a memory ENTRY, listed exactly like a skill: same discovery, same
   // line, same `read` verb. The file name is the only thing that says which kind it is.
   const system = tree({
-    "SKILL.md": "---\nname: root\ndescription: the root\n---\nbody",
-    "endpoint/MEMORY.md":
+    "README.md": "---\nname: root\ndescription: the root\n---\nbody",
+    "endpoint/README.md":
       "---\nname: endpoint\ndescription: where the vLLM moved to\n---\nit moved",
-    "how-to/SKILL.md": "---\nname: how-to\ndescription: how to do the thing\n---\nsteps",
+    "how-to/README.md": "---\nname: how-to\ndescription: how to do the thing\n---\nsteps",
   });
   const ctx = contextFor(system);
   assertStringIncludes(
     ctx,
     "**endpoint** — where the vLLM moved to",
-    "a MEMORY.md entry is listed",
+    "a README.md entry is listed",
   );
   assertStringIncludes(
     ctx,
-    join(system, "endpoint", "MEMORY.md"),
-    "and its path is the MEMORY.md",
+    join(system, "endpoint", "README.md"),
+    "and its path is the README.md",
   );
-  assertStringIncludes(ctx, "**how-to** — how to do the thing", "beside the SKILL.md entries");
+  assertStringIncludes(ctx, "**how-to** — how to do the thing", "beside the README.md entries");
 });
 
 Deno.test("skills: the system tree that ships is a real tree, ROOT included", () => {
@@ -282,16 +282,16 @@ Deno.test("skills: the system tree that ships is a real tree, ROOT included", ()
   // an install is checked here: the root file exists and names its children, and those children are
   // where it says they are. A root pointing at a missing child would be a broken library.
   assertEquals(hasRoot(BUILTIN_DIR), true, "the build ships a root");
-  const root = Deno.readTextFileSync(join(BUILTIN_DIR, "SKILL.md"));
-  for (const child of root.matchAll(/`([a-z-]+)\/SKILL\.md`/g)) {
-    Deno.statSync(join(BUILTIN_DIR, child[1], "SKILL.md"));
+  const root = Deno.readTextFileSync(join(BUILTIN_DIR, "README.md"));
+  for (const child of root.matchAll(/`([a-z-]+)\/README\.md`/g)) {
+    Deno.statSync(join(BUILTIN_DIR, child[1], "README.md"));
   }
 });
 
 Deno.test("skills: the listing stops at depth 1, so a category costs one line and not its subtree", () => {
   // The scaling fix. An unbounded walk made the section proportional to every LEAF: four skills is
   // eight lines, fifty is a hundred, in every request, forever. Capped at depth 1 it is proportional
-  // to categories, and a category's own `SKILL.md` names its children — "a skill is a folder, all the
+  // to categories, and a category's own `README.md` names its children — "a skill is a folder, all the
   // way down" is what makes that reachable rather than lost.
   //
   // Safe only because the listing is no longer what makes skills get read: with it suppressed, an
@@ -299,10 +299,10 @@ Deno.test("skills: the listing stops at depth 1, so a category costs one line an
   // and this section's job is telling near-identical names apart.
   withHome(() => {
     const ctx = contextFor(tree({
-      "SKILL.md": "---\nname: skills\ndescription: root\n---\n",
-      "lang/SKILL.md": "---\nname: lang\ndescription: a CATEGORY of skills\n---\n",
-      "lang/rust/SKILL.md": "---\nname: rust\ndescription: a NESTED leaf\n---\n",
-      "lang/deep/deeper/SKILL.md": "---\nname: deeper\ndescription: deeper still\n---\n",
+      "README.md": "---\nname: skills\ndescription: root\n---\n",
+      "lang/README.md": "---\nname: lang\ndescription: a CATEGORY of skills\n---\n",
+      "lang/rust/README.md": "---\nname: rust\ndescription: a NESTED leaf\n---\n",
+      "lang/deep/deeper/README.md": "---\nname: deeper\ndescription: deeper still\n---\n",
     }));
     assertStringIncludes(ctx, "**lang**", "the top-level category is listed");
     assert(!ctx.includes("**rust**"), `a nested skill must NOT be listed: ${ctx}`);
@@ -342,18 +342,22 @@ Deno.test("library: a human run's section is pinned — the personal default, an
   // being something a caller could open on 2026-10-01, and the flag moves the USER root now.
   withHome((home) => {
     const system = tree({
-      "SKILL.md": "---\nname: root\ndescription: r\n---\nROOT TEXT\n",
-      "a/SKILL.md": "---\nname: a\ndescription: when a\n---\nA\n",
+      "README.md": "---\nname: root\ndescription: r\n---\nROOT TEXT\n",
+      "a/README.md": "---\nname: a\ndescription: when a\n---\nA\n",
     });
     const personal = join(home, ".loom", "library");
+    // THE ONE-FILE SENTENCE (card t20261108-193153-57a1). It used to describe two names — "how to do
+    // something" and "something a later run should know" — and the point of the rename is that ONE file is
+    // both, read by a person and by an agent. `AGENT.md` is named beside it because it is the second entry
+    // name, the one beside CODE.
     const entry =
-      "An entry is a folder holding a \u0060SKILL.md\u0060 — how to do something — or a \u0060MEMORY.md\u0060 — something you learned that a later run should know — plus whatever it needs beside it: scripts, data, sometimes further entries. A folder **is** an entry exactly when it holds at least one of those two files; one without is just files. A folder may hold BOTH — a procedure that has accreted facts about the world it runs in — and then both are listed and both are read.";
+      "An entry is a folder holding a \u0060README.md\u0060 — what it is and how to USE it, for a person AND for an agent, because an agent using an entry is using it — plus whatever it needs beside it: scripts, data, sometimes further entries. A folder **is** an entry exactly when it holds that file; one without is just files. \u0060AGENT.md\u0060 is the other name, and it sits beside CODE rather than in a library: it is the file to read before CHANGING the thing it is about.";
     const layout =
       "**The layout inside the library is YOUR call**: no code enforces a folder per project and nothing enumerates one — group an entry in a folder named for the project it is about when that helps, and leave it at the top level when it holds wherever you work.";
     // The DESTINATION sentence is the only thing that differs between the two layouts, and REACH is what
     // the whole 2026-10-05 change is about: one library everywhere, or one this run was pointed at.
     const keep = (destinations: string) =>
-      `To keep something, add \u0060<name>/SKILL.md\u0060 or \u0060<name>/MEMORY.md\u0060 under a writable root — ${destinations}. ${layout} The root above says how.`;
+      `To keep something, add \u0060<name>/README.md\u0060 under a writable root — ${destinations}. ${layout} The root above says how. An entry's front matter is \u0060name\u0060, \u0060description\u0060 (WHEN TO READ the entry) and \u0060as_of\u0060 (the date you last checked it and still agreed with it); \u0060keywords\u0060 is optional.`;
     const section = (userLine: string, destinations: string) =>
       [
         "ROOT TEXT",
@@ -362,7 +366,7 @@ Deno.test("library: a human run's section is pinned — the personal default, an
         "",
         entry,
         "",
-        "- \u0060<SYSTEM>/SKILL.md\u0060 — THE SYSTEM LIBRARY: loom's own tree; its text is above and the entries below come from here. Read-only.",
+        "- \u0060<SYSTEM>/README.md\u0060 — THE SYSTEM LIBRARY: loom's own tree; its text is above and the entries below come from here. Read-only.",
         userLine,
         "",
         keep(destinations),
@@ -372,10 +376,10 @@ Deno.test("library: a human run's section is pinned — the personal default, an
         "Read one with \u0060await read('<path>')\u0060; \u0060await search({ in: '<its folder>', depth: 1 })\u0060 lists the entries inside it, scanned when you ask. For entries under the other two roots, search that root.",
         "",
         "- **a** — when a",
-        "  \u0060<SYSTEM>/a/SKILL.md\u0060",
+        "  \u0060<SYSTEM>/a/README.md\u0060",
       ].join("\n").replaceAll("<HOME>", home).replaceAll("<SYSTEM>", system);
     const personalLine = "- \u0060" + personal +
-      "/SKILL.md\u0060 — read in EVERY workdir, for what holds wherever you are working.";
+      "/README.md\u0060 — read in EVERY workdir, for what holds wherever you are working.";
     assertEquals(
       contextFor(system),
       section(personalLine, "\u0060" + personal + "\u0060 for every workdir"),
@@ -384,7 +388,7 @@ Deno.test("library: a human run's section is pinned — the personal default, an
     assertEquals(
       contextFor(system, named, true),
       section(
-        "- \u0060" + join(named, "SKILL.md") +
+        "- \u0060" + join(named, "README.md") +
           "\u0060 — THE USER LIBRARY this run was pointed at with --library: read and written for this run's work. The system root above is read-only; this one is yours, and the machine's own ~/.loom/library is not read at all.",
         "\u0060" + named + "\u0060 for this run",
       ),
@@ -396,9 +400,9 @@ Deno.test("library: a named user library is named by ABSOLUTE path, and never by
   withHome((home) => {
     const told = join(home, "told", "lib");
     const ctx = contextFor(undefined, told, true);
-    assertStringIncludes(ctx, "- \u0060" + join(told, "SKILL.md") + "\u0060 — THE USER LIBRARY");
+    assertStringIncludes(ctx, "- \u0060" + join(told, "README.md") + "\u0060 — THE USER LIBRARY");
     assertStringIncludes(ctx, "\u0060" + told + "\u0060 for this run", "the write sentence too");
-    assert(!ctx.includes("\u0060.loom/library/SKILL.md\u0060"), "and never the relative line");
+    assert(!ctx.includes("\u0060.loom/library/README.md\u0060"), "and never the relative line");
     assert(
       !ctx.includes("\u0060.loom/library\u0060 for this run"),
       "or the relative destination",
@@ -429,10 +433,10 @@ Deno.test("library: the root's instruction is arm LS's sentence — in: loom.lib
   assert(!ctx.includes("readLib"), "readLib is not named");
 });
 
-/** The roots a prompt NAMES: the `- \u0060<root>/SKILL.md\u0060 — ...` lines of its library section. */
+/** The roots a prompt NAMES: the `- \u0060<root>/README.md\u0060 — ...` lines of its library section. */
 function rootsNamed(ctx: string): string[] {
   const section = ctx.slice(ctx.indexOf("## Your library"));
-  return [...section.matchAll(/^- \u0060(.+)\/SKILL\.md\u0060 — /gm)].map((m) => m[1]);
+  return [...section.matchAll(/^- \u0060(.+)\/README\.md\u0060 — /gm)].map((m) => m[1]);
 }
 
 // loom.libraries (the repl's value) and the prompt come from ONE function, so they name the same roots in

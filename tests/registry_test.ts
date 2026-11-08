@@ -569,7 +569,7 @@ Deno.test("registry: a session names the REGISTRY's home library — never the p
     const system = s.start().transcript[0].content as string;
     assertStringIncludes(
       system,
-      join(f.home, ".loom", "library", "SKILL.md") + "\u0060 — read in EVERY workdir",
+      join(f.home, ".loom", "library", "README.md") + "\u0060 — read in EVERY workdir",
     );
     const real = Deno.env.get("HOME");
     if (real) {

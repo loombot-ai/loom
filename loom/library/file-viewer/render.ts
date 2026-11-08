@@ -125,7 +125,7 @@ function inlineHtml(nodes: Inline[]): string {
       //                     allow-forms allow-same-origin"` -- where an href press is a ONE-WAY TRIP:
       //                     MEASURED in headless Chrome against exactly that sandbox, a RELATIVE href and an
       //                     ABSOLUTE one alike navigate the FRAME itself, and the panel has no back
-      //                     (loom/library/loom-app-frame-navigation/MEMORY.md). So the page owns the click:
+      //                     (loom/library/loom-app-frame-navigation/README.md). So the page owns the click:
       //                     it asks the server to open that file here (`open`, viewer_mcp.ts).
       //
       //   A URL             a REAL `href`, `target="_blank"` and `rel="noopener noreferrer"`: a tab of the
