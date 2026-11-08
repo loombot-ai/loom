@@ -119,7 +119,6 @@ async function withRig(
   const scriptFile = join(root, "script.json");
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     // INTERACTIVE, so the root parks between steps instead of ending the run while its app MCP is up.
     // `workdir` and `sessionFile` are the Registry to override — that is the point of opening through it.
     sessionOptions: () => ({
@@ -433,7 +432,6 @@ async function withRoutes(
   await Deno.mkdir(dir, { recursive: true });
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",

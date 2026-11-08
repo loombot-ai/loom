@@ -292,7 +292,6 @@ async function withRig(
   const scriptFile = join(above, "script.json");
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",

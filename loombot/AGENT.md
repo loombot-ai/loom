@@ -198,13 +198,19 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   other alone. The table's write order matters - `DeviceRepo.#write` writes the file FIRST and updates
   memory only on success, which is what makes `revoke` answer whether it was recorded, and what separates
   a 404 ("not live") from a 500 ("the table could not be written").
-- **The session LIST is the one thing still machine-level**: `~/.loom/loombot/sessions.json`, because a
-  session list is a fact about the person rather than about one folder. The conversation stays beside the
-  work (`<dir>/.loom/sessions/<id>/conversation.jsonl`). It has ONE spelling - `{sessions:[{id,path}],
-  retired:[...]}` - and the tolerant read is deleted (2026-11-04): the per-scope `workspaces.json` this once
-  moved up from, the bare array from before ids were stored, and the `workspaces` spelling are all REFUSED
-  now, by name. A missing file is still an empty panel (the first start); a file in another shape stops the
-  boot, which is louder than the panel that used to come up quietly empty.
+- **The session LIST IS THE DISK** (2026-11-08, card t20261108-160047-11f1): the folders under
+  `<workdir>/.loom/sessions/` that hold a `conversation.jsonl` are the sessions, read by `sessionFolders`
+  and by nothing else. There is no index to lose, so a rename under `~/.loom` or a missing file cannot
+  empty the panel - which is what the machine-level `~/.loom/loombot/sessions.json` did when the daemon's
+  directory was renamed. `create` makes the folder (with an empty conversation, which is what the scan
+  asks for); `delete` archives that conversation, so the folder stops being a session.
+- **The one file that stays is the RETIRED ids**: `<workdir>/.loom/sessions/retired.json`, holding
+  `{"retired":["<id>", ...]}` - an id is issued once and never reused because a browser tab holds one.
+  It is inside the workdir, so moving or removing a workspace takes its retired ids with it. It has ONE
+  spelling, and the read REFUSES by name: a bare array, the old index's shape, a file that is not JSON, and
+  a row whose `path` is not this workdir (nothing can write one - `create` refuses a directory that is not
+  the workdir). A file in any of those shapes stops the boot, which is louder than the panel that used to
+  come up quietly empty.
 - **`loombot/account.ts login` needs a real pty** (`if (!Deno.stdout.isTerminal()) throw ...`) - the six
   digits must not reach a log. `script -q /dev/null <cmd>` works; so does `pty.fork()`. The verb is
   `Deno.args[0]` and an unknown first word is refused BY NAME (fixed 2026-10-19).

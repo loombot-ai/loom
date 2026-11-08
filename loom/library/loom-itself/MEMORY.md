@@ -40,10 +40,12 @@ typing, and only `loombot` is reachable off the machine.
 - **A workdir** and a **library** (`~/.loom/library` by default, `--library` to move it).
 - **On disk** under `~/.loom/sessions/<scope>/`: the conversation log, the repl's log, the trace.
   That is why a session survives a page reload and a killed browser.
-- **The session INDEX is global**, at `~/.loom/loombot/sessions.json`, because listing your sessions is
-  not a fact about one directory. `~/.loom` itself did NOT move in the rename: a directory of a person's
-  data is not a name. The one directory inside it that follows the binary (`loombot/`) carries only that
-  index and the shutdown log, and nothing migrates it - the rename landed before launch.
+- **The session LIST is the DISK** (2026-11-08): a session IS a folder under `<workdir>/.loom/sessions/`,
+  and that is what the panel lists - there is no index, so no file can be empty over the list. The one file
+  kept is the RETIRED ids, `<workdir>/.loom/sessions/retired.json`, inside the workdir so a moved or removed
+  workspace takes them with it. `~/.loom` itself did NOT move in the binary's rename: a directory of a
+  person's data is not a name, and the daemon's directory inside it now carries the device table and the
+  shutdown log and nothing about which sessions exist.
 
 ## The words on the wire (so an answer does not invent one)
 

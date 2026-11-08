@@ -30,24 +30,28 @@ export const SCOPE = "/loombot-disk-history-test";
 
 export interface Fix {
   reg: Registry;
-  /** Open a directory as a workspace, the way "open workspace" does, and return what the panel calls it. */
+  /**
+   * START A SESSION, the way the page's first message does, and return what the panel calls it: an id and the
+   * workdir every session of this fixture works in. The `name` is only a label a test reads in its own
+   * output — a session has no directory to name, since 2026-11-08 the folders of one workdir ARE the list.
+   */
   open: (name: string) => Promise<{ id: string; path: string }>;
   /**
-   * A SECOND Registry over the same index file — what a RESTART of loombot is, as far as the panel is
-   * concerned: the index is the only thing loombot keeps of its own, so everything else about a row
-   * (including its place in the order) has to be recoverable from the session's own directory.
+   * A SECOND Registry over the same WORKDIR — what a RESTART of loombot is: the folders under
+   * `<workdir>/.loom/sessions/` are the whole list, so everything about a row (including its place in the
+   * order) has to be recoverable from the session's own folder.
    */
   restart: () => Registry;
   cleanup: () => Promise<void>;
 }
 
 /**
- * A temp HOME, an index file under it, and session directories made on demand.
+ * A temp HOME and a temp WORKDIR, with the sessions made on demand inside it.
  *
  * `sessionOptions` is spelled exactly as `serve.ts` spells it — no `sessionFile`, and a `workdir` that is not
- * a workspace at all. That is the point of the fixture: the registry has to resolve the conversation path and
- * the workdir from the WORKSPACE, because no caller will. And the index goes under the temp HOME, because
- * production is ~/.loom/loombot/sessions.json and no test may write a person panel.
+ * the workdir at all. That is the point of the fixture: the registry has to resolve the conversation path and
+ * the workdir from the SESSION's workdir, because no caller will. HOME is a temp directory for the same
+ * reason it always was: no test may write a person's config, devices or library.
  */
 export const SWITCHED_MAX_CONTEXT = 567_890;
 
@@ -60,7 +64,6 @@ export async function fixture(steps?: unknown[]): Promise<Fix> {
     script,
     JSON.stringify(steps ?? Array.from({ length: 20 }, () => ({ final: "ACK" }))),
   );
-  const indexFile = join(home, ".loom", "loombot", "sessions.json");
   // HONOURS `model` (Xiaohu, 2026-10-11): a session may name its own model, and `Registry.setModel` and
   // `start()` both ask through this one door with `{id, path, model}`. An arrow that ignored the argument
   // silently handed every session the machine default, which made a handover look like a no-op.
@@ -75,16 +78,16 @@ export async function fixture(steps?: unknown[]): Promise<Fix> {
     task: "",
     mode: "interactive" as const,
   });
-  const reg = new Registry({ indexFile, home, sessionOptions });
+  const reg = new Registry({ workdir: root, home, sessionOptions });
   return {
     reg,
-    restart: () => new Registry({ indexFile, home, sessionOptions }),
-    open: async (name: string) => {
-      const path = join(root, name);
-      await Deno.mkdir(path, { recursive: true });
-      const r = reg.create(path);
+    restart: () => new Registry({ workdir: root, home, sessionOptions }),
+    open: (_name: string) => {
+      // ONE WORKDIR, MANY SESSIONS: `create` makes the folder itself, and every row of this fixture carries
+      // the same `path` — which is what the panel shows without drawing it.
+      const r = reg.create();
       if (!r.ok) throw new Error(r.reason);
-      return { id: r.sess.id, path };
+      return Promise.resolve({ id: r.sess.id, path: root });
     },
     cleanup: async () => {
       await reg.closeAll();

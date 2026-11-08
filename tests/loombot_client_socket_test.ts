@@ -62,7 +62,6 @@ async function withLoombot(
   await Deno.writeTextFile(script, JSON.stringify([{ final: "idle" }]));
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     // THE LOOMBOT WORKDIR: every session this process starts works here, and it is what `POST /apis/sessions`
     // refuses to invent when it is missing.
     workdir: home,

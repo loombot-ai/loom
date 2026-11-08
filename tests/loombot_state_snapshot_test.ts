@@ -70,7 +70,6 @@ async function withSession(
   await Deno.writeTextFile(script, JSON.stringify([{ final: "Forty-one lines." }]));
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "sessions.json"),
     workdir: home,
     sessionOptions: () => ({
       workdir: "",

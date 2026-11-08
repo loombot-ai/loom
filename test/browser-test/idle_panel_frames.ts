@@ -80,7 +80,6 @@ await Deno.writeTextFile(
 );
 const reg = new Registry({
   home,
-  indexFile: join(home, ".loom", "loombot", "workspaces.json"),
   workdir: home,
   sessionOptions: () => ({
     workdir: "",

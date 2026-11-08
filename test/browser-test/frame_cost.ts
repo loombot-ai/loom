@@ -18,7 +18,8 @@
  *
  *   - `<rig>/work` is loombot's cwd, which IS its scope (`<scope>/.loom/relay.json` and `lease.json`): a fresh
  *     directory, so a fresh device key, so a fresh machine row on the account and no eviction of the live one.
- *   - `<rig>/home` is loombot's HOME: the session index (`~/.loom/loombot/sessions.json`), the device table and
+ *   - `<rig>/home` is loombot's HOME: the device table and the account credential (the session list is the
+ *     folders under `<rig>/work/.loom/sessions/` since 2026-11-08), and
  *     the account credential all live under HOME, so this is the second half of the isolation. Only
  *     `{providers, default}` is copied into it — NOT the `relay` section, which in an old home-level config
  *     is somebody's live device key.

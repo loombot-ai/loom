@@ -238,16 +238,30 @@ export async function uploadsOnDisk(work: string): Promise<string[]> {
   return out.sort();
 }
 
-/** THE SESSIONS THIS MACHINE HOLDS RIGHT NOW, in the order loombot's own index keeps them. */
-export async function sessionIds(home: string): Promise<string[]> {
+/**
+ * THE SESSIONS THIS MACHINE HOLDS RIGHT NOW: the folders under the WORKDIR's `.loom/sessions/` that hold a
+ * conversation — the same rule the panel's list applies (`loombot/registry.ts` `sessionFolders`, 2026-11-08).
+ * HOME has nothing to do with it any more: there is no index there to read, which is why a rename of
+ * `~/.loom` cannot empty this list.
+ */
+export async function sessionIds(workdir: string): Promise<string[]> {
+  const dir = workdir + "/.loom/sessions";
+  const out: string[] = [];
   try {
-    const index = JSON.parse(
-      await Deno.readTextFile(home + "/.loom/loombot/sessions.json"),
-    ) as { sessions?: Array<{ id?: string }> };
-    return (index.sessions ?? []).map((s) => s.id ?? "?");
+    for await (const e of Deno.readDir(dir)) {
+      if (!e.isDirectory) continue;
+      const convo = dir + "/" + e.name + "/conversation.jsonl";
+      try {
+        await Deno.stat(convo);
+      } catch {
+        continue;
+      }
+      out.push(e.name);
+    }
   } catch {
     return [];
   }
+  return out.sort();
 }
 
 /**
@@ -437,7 +451,7 @@ export async function firstMessageOnPicker(
   shots.push(shotPasted);
   await screenshot(chrome, shotPasted);
 
-  const signaturesBefore = await sessionIds(home);
+  const signaturesBefore = await sessionIds(work);
   readings.sessionsBefore = signaturesBefore;
   const press = await pressAndWatch(chrome, PROBE);
   readings.press = press;
@@ -448,7 +462,7 @@ export async function firstMessageOnPicker(
 
   // ── B. WHAT THE PRESS DID TO THE MACHINE: a row, a transcript, and whatever was staged.
   await new Promise((r) => setTimeout(r, 2500));
-  const afterPress = await sessionIds(home);
+  const afterPress = await sessionIds(work);
   const made = afterPress.filter((s) => !signaturesBefore.includes(s));
   readings.machine = {
     sessionsAfterPress: afterPress,
@@ -491,7 +505,7 @@ export async function firstMessageOnPicker(
   if (press.outcome.kind === "said") {
     const again = await pressAndWatch(chrome, PROBE);
     await new Promise((r) => setTimeout(r, 2500));
-    const afterAgain = await sessionIds(home);
+    const afterAgain = await sessionIds(work);
     readings.pressAgain = {
       pressed: true,
       elapsedMs: again.elapsedMs,
@@ -563,7 +577,7 @@ export async function firstMessageOnPicker(
 async function retryAfterRefusal(
   deps: { chrome: Chrome; relay: string; work: string; home: string; evidence: string },
 ): Promise<Record<string, unknown>> {
-  const { chrome, relay, work, home, evidence } = deps;
+  const { chrome, relay, work, evidence } = deps;
   // CLEAR THE STORAGE, THEN NAVIGATE — never `location.reload()` inside an evaluate: it returns before the
   // document is replaced, so the wait beside it resolves against the OLD document and the paste that follows
   // lands on a page that is being torn down (measured: "the pasted file's chip" waited 30s for a chip that the
@@ -588,19 +602,19 @@ async function retryAfterRefusal(
     { what: "an empty composer on the picker", timeoutMs: 20_000 },
   );
 
-  const before = await sessionIds(home);
+  const before = await sessionIds(work);
   const pasted = await evaluate<string>(chrome, `pasteText("rig-notes.txt")`);
   await until(chrome, HAS_CHIP, { what: "the pasted file's chip", timeoutMs: 30_000 });
   const text = "rig retry: this message survives a refusal";
 
   const first = await pressAndWatch(chrome, text);
   await new Promise((r) => setTimeout(r, 1500));
-  const afterFirst = await sessionIds(home);
+  const afterFirst = await sessionIds(work);
   const madeByFirst = afterFirst.filter((id) => !before.includes(id));
 
   const second = await pressAndWatch(chrome, text);
   await new Promise((r) => setTimeout(r, 1500));
-  const afterSecond = await sessionIds(home);
+  const afterSecond = await sessionIds(work);
   const madeBySecond = afterSecond.filter((id) => !before.includes(id));
 
   // THE FILE GOES, THE WORDS STAY, AND THE PRESS BELONGS TO THE ROW THAT IS ALREADY HOLDING THEM.
@@ -615,7 +629,7 @@ async function retryAfterRefusal(
   );
   const third = await pressAndWatch(chrome, text);
   await new Promise((r) => setTimeout(r, 3000));
-  const afterThird = await sessionIds(home);
+  const afterThird = await sessionIds(work);
   const made = afterThird.filter((id) => !before.includes(id));
   const landing = third.outcome.path ?? "";
   const id = landing.indexOf("/s/") === 0
@@ -643,7 +657,7 @@ async function retryAfterRefusal(
 async function noPictureControl(
   deps: { chrome: Chrome; relay: string; work: string; home: string; evidence: string },
 ): Promise<Record<string, unknown>> {
-  const { chrome, relay, work, home, evidence } = deps;
+  const { chrome, relay, work, evidence } = deps;
   await openPicker(chrome, relay);
   // A COMPOSER WITH NOTHING IN IT: the picture from the first half is still a chip in this page's draft, and a
   // control that carried it would be measuring the same fault twice. The key is the page's own (CHIP_KEY +
@@ -657,11 +671,11 @@ async function noPictureControl(
   );
   await new Promise((r) => setTimeout(r, 600));
   const text = "rig control: a first message with no picture at all";
-  const signaturesBefore = await sessionIds(home);
+  const signaturesBefore = await sessionIds(work);
   const press = await pressAndWatch(chrome, text);
   await new Promise((r) => setTimeout(r, 2500));
   const after = await evaluate<Record<string, unknown>>(chrome, READ);
-  const afterIndex = await sessionIds(home);
+  const afterIndex = await sessionIds(work);
   const made = afterIndex.filter((s) => !signaturesBefore.includes(s));
   const landing = press.outcome.path ?? "";
   const id = landing.indexOf("/s/") === 0

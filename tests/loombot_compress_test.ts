@@ -141,7 +141,6 @@ async function withServer(fn: (base: string, scope: string) => Promise<void>): P
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",

@@ -795,7 +795,6 @@ Deno.test("new session: the page starts one WITH the first request, and says why
   // it, the same bytes `/a/<id>` gets.
   const dir = await scratchDir("loombot-newsession-");
   const reg = new Registry({
-    indexFile: join(dir, "sessions.json"),
     // THE LOOMBOT WORKDIR: where every session this process starts will work, and the one thing the page
     // says out loud instead of asking.
     workdir: dir,
@@ -954,7 +953,6 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
   // against it — which is what a browser does by reading the name out of its jar.
   const dir = await scratchDir("loombot-panel-401-");
   const reg = new Registry({
-    indexFile: dir + "/ws.json",
     sessionOptions: () => ({
       workdir: "",
       provider: "scripted:none",
@@ -1327,7 +1325,6 @@ async function withPanel(
     JSON.stringify(Array.from({ length: 8 }, () => ({ final: "ACK" }))),
   );
   const reg = new Registry({
-    indexFile: join(scope, "index.json"),
     // THE LOOMBOT WORKDIR: every session this registry adopts works here (2026-10-01).
     workdir: scope,
     sessionOptions: () => ({
@@ -1338,12 +1335,12 @@ async function withPanel(
       mode: "interactive",
     }),
   });
-  const mk = (name: string) => {
-    const path = join(scope, name);
-    Deno.mkdirSync(path, { recursive: true });
-    const r = reg.create(path);
+  // ONE WORKDIR, so `name` is only what this file calls the session — its folder is under `scope`, which
+  // is what `ws.path` is now for every row (2026-11-08).
+  const mk = (_name: string) => {
+    const r = reg.create();
     if (!r.ok) throw new Error(r.reason);
-    return { id: r.sess.id, path };
+    return { id: r.sess.id, path: scope };
   };
   const ws = mk("api");
   const other = mk("web");
@@ -1966,7 +1963,6 @@ async function servedPages(
 ): Promise<void> {
   const scope = await scratchDir("loombot-firstpaint-");
   const reg = new Registry({
-    indexFile: join(scope, "index.json"),
     // ONE WORKDIR: every session this registry makes works here, which is why the rows below differ in
     // their NAMES and in nothing else.
     workdir: scope,
@@ -2127,7 +2123,6 @@ Deno.test("the parser's route is GONE, and the page carries its parser instead",
   // tracking:page-dies-silently-when-a-request-fails.
   const dir = await scratchDir("loombot-mdroute-");
   const reg = new Registry({
-    indexFile: join(dir, "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
@@ -2994,7 +2989,6 @@ async function withModelPanel(
   if (parsed.kind !== "ok") throw new Error("this argv must parse");
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "sessions.json"),
     workdir,
     // THE SAME WIRING main USES, which is what makes `reg.model(id)` answer what a restart would use.
     sessionOptions: sessionOptionsFor(parsed.args.agent, { home }),
