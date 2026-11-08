@@ -7,9 +7,9 @@
  *   deno task library:tree snapshot     # record the current tree as the baseline
  *   deno task library:tree verify       # every baseline entry exists EXACTLY ONCE, with the same bytes
  *
- * WHAT COUNTS, read off `listEntries` (loom/library.ts): a folder holding `README.md` (or an `AGENT.md`
- * beside code) is an entry, at the root or inside a category; a folder with neither is not an entry and
- * is not descended
+ * WHAT COUNTS, the rule `subEntries` (loom/library.ts) and `search` share: a folder holding an entry file
+ * (`README.md`, or an `AGENT.md` beside code) is an entry, at the root or inside a category; a folder with
+ * neither is not an entry and is not descended
  * into; and a CATEGORY is a root folder that holds its own entry file AND holds entries of its own. The
  * 368 is the count of ENTRY FOLDERS that are not categories, so the category folder a batch creates is
  * reported beside the number rather than inside it.
@@ -45,7 +45,7 @@
  */
 
 import { ENTRY_FILES } from "../loom/entry_files.ts";
-import { listEntries } from "../loom/library.ts";
+import { subEntries } from "../loom/library.ts";
 
 export interface TreeEntry {
   name: string;
@@ -62,7 +62,8 @@ export interface Tree {
   total: number;
   /** Root folders that hold their own entry file AND hold entry folders of their own. */
   categories: { name: string; members: number }[];
-  /** What `listEntries(library)` returns: one line per entry FILE, so a category is one line. */
+  /** What `subEntries(library)` returns: one row per entry FOLDER, so a category is one row — the number
+   *  the prompt's list of system entries has, and the number that must not change across a move. */
   rootListing: number;
   entries: TreeEntry[];
 }
@@ -135,7 +136,7 @@ export async function readTree(library: string): Promise<Tree> {
     library,
     total,
     categories,
-    rootListing: listEntries(library).length,
+    rootListing: subEntries(library).length,
     entries: entries.sort((a, b) => a.name.localeCompare(b.name)),
   };
 }

@@ -66,7 +66,7 @@ Deno.test("inventory: a FILED entry is an entry, and the loader does not reach i
     const member = inv.entries.find((e) => e.name === "cat/member")!;
     assertEquals(member.folder, "member");
     assertEquals(member.home, "loombot/");
-    // THE LOADER'S OWN ANSWER, not a second opinion about depth: `listEntries` is one level, so it reads
+    // THE LOADER'S OWN ANSWER, not a second opinion about depth: `subEntries` is one level, so it reads
     // the two root entries and cannot reach the filed one.
     assertEquals(inv.entries.filter((e) => e.readByLoader).map((e) => e.name), ["cat", "flat"]);
     assertEquals(member.readByLoader, false);

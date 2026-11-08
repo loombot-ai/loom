@@ -2,7 +2,7 @@
  * NOTHING MAY DISAPPEAR WHEN THE ENTRY FILE IS RENAMED — and the danger is SILENCE (card
  * `t20261108-193153-57a1`, concern 1 raised by the lead).
  *
- * Every reader decides "is this folder an entry?" by the FILE NAME (`search`'s `entryOf`, `listEntries`, the
+ * Every reader decides "is this folder an entry?" by the FILE NAME (`search`'s `entryOf`, `subEntries`, the
  * doctor's `loadEntries`). So a half-renamed library does not fail: the folders whose file was not renamed
  * simply stop being found, with no error and no line in any report, and the knowledge they hold is gone from
  * every listing and every ranking. That is why the migration was all-or-nothing and why this file exists as a

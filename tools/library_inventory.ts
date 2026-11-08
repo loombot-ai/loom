@@ -1,6 +1,6 @@
 import { ENTRY_FILES } from "../loom/entry_files.ts";
 import { frontMatter } from "../loom/front_matter.ts";
-import { listEntries } from "../loom/library.ts";
+import { subEntries } from "../loom/library.ts";
 /**
  * THE LIBRARY INVENTORY — which entries in the PERSONAL library are about THIS repo, and how a reader can
  * tell that the answer is not a guess.
@@ -134,7 +134,8 @@ export interface Entry {
   homeGone: boolean;
   /** The citation the home came from, `token (file:line)`, so a reader can go and check the area. */
   homeAt: string;
-  /** Does `listEntries` — the listing a prompt is built from — reach this entry? A filed one, it does not. */
+  /** Does `subEntries` — the walker the prompt's list is built from — reach this entry? A filed one, it
+   *  does not: the walk is one level. */
   readByLoader: boolean;
 }
 
@@ -311,8 +312,9 @@ export interface Inventory {
   notEntries: string[];
 }
 
-/** The entry files a folder holds, read. Empty means the folder is not an entry — and, as `listEntries`
- *  says of the same tree, is not descended into: a category is reached through its own entry file. */
+/** The entry files a folder holds, read. Empty means the folder is not an entry — and, as `subEntries`'s
+ *  one-level walk says of the same tree, it is not descended into: a category is reached through its own
+ *  entry file. FILE-level, because this tool counts and reads the files of one folder. */
 async function entryFilesIn(dir: string): Promise<{ name: string; text: string }[]> {
   const files: { name: string; text: string }[] = [];
   for (const f of ENTRY_FILES) {
@@ -336,10 +338,10 @@ export async function inventory(library: string, repo: string): Promise<Inventor
   const entries: Entry[] = [];
   const notEntries: string[] = [];
   const root = library.replace(/\/+$/, "");
-  // WHAT THE LOADER READS, ASKED OF THE LOADER. `listEntries` is the listing a prompt is built from (one
-  // level, one line per entry FILE), so "is it read by the loader?" is answered by CALLING it rather than
-  // by a second opinion about depth kept here.
-  const loader = new Set(listEntries(root).map((e) => e.path));
+  // WHAT THE LOADER READS, ASKED OF THE LOADER. `subEntries` is the ONE walker the prompt's list is built
+  // from (one level, one row per entry FOLDER), so "is it read by the loader?" is answered by CALLING it
+  // rather than by a second opinion about depth kept here.
+  const loader = new Set(subEntries(root).map((e) => e.path));
   const build = (name: string, folder: string, files: { name: string; text: string }[]): Entry => {
     const paths: Hit[] = [];
     const basenames: Hit[] = [];
@@ -411,7 +413,7 @@ export async function inventory(library: string, repo: string): Promise<Inventor
       homeFrom,
       homeGone: byHome !== undefined && byHome.how === "gone",
       homeAt: byHome ? byHome.token + " (" + byHome.at + ")" : "",
-      readByLoader: files.some((f) => loader.has(root + "/" + name + "/" + f.name)),
+      readByLoader: loader.has(root + "/" + name),
     };
   };
   for await (const e of Deno.readDir(root)) {
@@ -1006,7 +1008,7 @@ export function report(res: Result, opts: { list?: boolean } = {}): string {
   if (filed.length) {
     const reached = filed.filter((e) => e.readByLoader).length;
     out.push(
-      "  The listing a prompt is built from is `listEntries`: ONE level, one line per entry FILE. It",
+      "  The listing a prompt is built from is `subEntries`: ONE level, one row per entry FOLDER. It",
       "  reaches " + reached + " of these " + filed.length +
         ", so a filed entry is found by `search` over the root, or by `read(<root>/<path>/<file>)`.",
     );

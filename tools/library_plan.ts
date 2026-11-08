@@ -2,7 +2,7 @@
  * THE LIBRARY TREE PLAN — which personal-library entry moves into which category folder, and what the
  * category's own README.md says.
  *
- * WHAT A CATEGORY IS (measured from the code, not chosen): `listEntries` (`loom/library.ts`) walks ONE
+ * WHAT A CATEGORY IS (measured from the code, not chosen): `subEntries` (`loom/library.ts`) walks ONE
  * level, and a folder holding no entry file is not descended into. So a category is a folder that HAS a
  * README.md of its own, and its children are reached by the names that README.md carries. A category
  * therefore does not need one line of reader code changed — and it is the ONLY thing that appears in the
@@ -787,7 +787,7 @@ export const NOT_THIS_CATEGORY: { name: string; folder: string; to: string; why:
 
 /**
  * THE EXACT BYTES of a category's README.md, and the reason its per-child glosses are load-bearing:
- * `listEntries` does NOT descend into a category (loom/library.ts: "a category is reached through its
+ * `subEntries` does NOT descend into a category (loom/library.ts: "a category is reached through its
  * own entry file"), so the children are invisible in the root listing and this file is the ONLY place a
  * reader learns they exist. Each gloss is the child's own `description:` line, trimmed — its words, not
  * mine, so the file cannot claim something the entry does not say.
@@ -1037,7 +1037,7 @@ export function report(p: Awaited<ReturnType<typeof plan>>, opts: { list?: boole
   }
   out.push("", "WHERE THE TWO loom-hq CATEGORIES LIVE: in THIS library, named `loom-hq-…`.");
   out.push(
-    "  Not a preference: `listEntries` walks the library ROOT, so a README.md in another checkout is a file",
+    "  Not a preference: `subEntries` walks the library ROOT, so a README.md in another checkout is a file",
     "  no reader ever sees. A category has to be a folder in a library root to be an entry at all, and the",
     "  name is what tells the reader which checkout it is about.",
   );

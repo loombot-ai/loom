@@ -344,8 +344,8 @@ async function walk(
           if (e.name === ".git") continue;
           // `_removed/` IS THE LIBRARY'S RETIREMENT FOLDER, AND IT IS SKIPPED WHOLE (card
           // t20261020-033011-31c4, closed by the cleanup pass t20261020-035954-7bd3). It was ALREADY out of
-          // the LISTING, but only BY DEPTH: `listEntries` prints the entry files of depth-1 folders, so a
-          // folder of retired entries produced no line while `entryOf` below recognises an entry file at
+          // the LISTING, but only BY DEPTH: `subEntries` lists depth-1 FOLDERS, so a folder of retired
+          // entries produces no row while `entryOf` below recognises an entry file at
           // ANY depth and served a retired one as a ranked ENTRY. Measured 2026-10-19:
           // `search(["quoting inside repl code"], { in: loom.libraries })` returned
           // `_removed/quoting-inside-repl-code/README.md`. An entry is read BEFORE acting, so a retired

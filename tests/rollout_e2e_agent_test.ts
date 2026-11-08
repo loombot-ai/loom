@@ -1308,7 +1308,9 @@ Deno.test("e2e: a skill listed in the prompt can be READ straight from its path"
   // lives outside the workdir, so it is also the read-grant check.
   const workdir = await scratchDir("loom-read-e2e-");
   const code = [
-    `const body = await read(${JSON.stringify(BUILTIN_DIR + "web-research/README.md")});`,
+    // THE PATH THE PROMPT GIVES IS THE FOLDER (card `t20261108-222122-10d2`), and `read(<folder>)`
+    // returns the entry's own text plus what is directly under it — so this is the prompt's own call.
+    `const body = await read(${JSON.stringify(BUILTIN_DIR + "web-research")});`,
     'return "chars:" + body.length + " mentions-captcha:" + body.includes("CAPTCHA");',
   ].join("\n");
   const rollout = new Rollout({
@@ -1325,7 +1327,7 @@ Deno.test("e2e: a skill listed in the prompt can be READ straight from its path"
     assertMatch(seen, /chars:\d{3,} mentions-captcha:true/);
     // The listing in the prompt must name the very path the exec just opened.
     const system = String((res.transcript[0] as { content: string }).content);
-    assertStringIncludes(system, `${BUILTIN_DIR}web-research/README.md`);
+    assertStringIncludes(system, `${BUILTIN_DIR}web-research`);
   } finally {
     await rollout.close();
   }

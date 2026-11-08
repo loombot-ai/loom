@@ -201,9 +201,11 @@ afterwards. No test file calls `Deno.chdir` any more.
   an entry to `search` is one to the listing and to the doctor. IT WAS THREE (the two entries of the library
   plus `AGENT.md`) until 2026-11-08 (card `t20261108-193153-57a1`): one file name replaced the pair, because
   the type the pair asserted was sometimes a false one, and `description` is what a reader selects on.
-- **`listEntries(dir)` reads ONE level** (`library.ts:198`): a folder IS an entry exactly when it holds an
-  entry file. An entry nested inside a folder of its own is invisible in every prompt and readable only by
-  somebody who already knew its path - entry folders go directly in the root.
+- **`subEntries(dir)` is the ONE walker** (`library.ts:530`): a folder IS an entry exactly when it holds an
+  entry file, and it is ONE ROW however many entry files it holds - the shape the prompt's shipped-entries
+  section, `read(<folder>)` and the public library page's `In this entry` all render, from one function (card
+  `t20261108-222122-10d2`). It reads ONE level: an entry nested inside a folder of its own is invisible in
+  every prompt and readable only by somebody who already knew its path - entry folders go directly in the root.
 - **Two roots and no third**: the SYSTEM ROOT (read-only) and the USER ROOT (`--library`, default
   `~/.loom/library`, the PERSONAL ROOT). The prompt line naming the system root - "THE SYSTEM LIBRARY: loom's own tree; its
   text is above and the entries below come from here. Read-only." - is **pinned by `tests/library_test.ts`**;

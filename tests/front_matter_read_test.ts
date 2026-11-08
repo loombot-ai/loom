@@ -17,7 +17,7 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import { join } from "@std/path";
 import { parse } from "@std/yaml";
 import { parseFrontMatter } from "../loom/doctor_library.ts";
-import { listEntries } from "../loom/library.ts";
+import { subEntries } from "../loom/library.ts";
 import { create, readBoard } from "../loom/library/task-board/tasks.ts";
 import { search } from "../loom/search.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
@@ -79,7 +79,7 @@ async function readings(raw: string) {
       text,
       search: entries[0]?.lib?.description ?? "(NOT AN ENTRY)",
       doctor: parseFrontMatter(text).description ?? "(MISSING)",
-      library: listEntries(lib)[0]?.description ?? "(NOT AN ENTRY)",
+      library: subEntries(lib)[0]?.description ?? "(NOT AN ENTRY)",
       board: String(readBoard(board).records[0]?.title),
     };
   } finally {

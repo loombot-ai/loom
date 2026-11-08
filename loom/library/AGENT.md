@@ -12,16 +12,16 @@ and `loom/AGENT.md`; what is here is what a change INSIDE this tree has to know.
 
 Two readers, two different rules, and they are not the same code — get them straight before adding anything:
 
-| reader                     | what it sees here                                                                       | today                                          |
-| -------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| the PROMPT (`listEntries`) | depth 1, DIRECTORIES only, one line per entry file; the root's `README.md` pasted whole | 22 lines (re-measure; one file per folder now) |
-| the DOCTOR (`loadEntries`) | depth 1, DIRECTORIES only, counted per root into `report.json`                          | 22 entries                                     |
-| `search` (`entryOf`)       | any file named README.md or AGENT.md that OPENS WITH FRONT MATTER, at any depth         | 23 files                                       |
+| reader                                         | what it sees here                                                                                                              | today                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| the PROMPT and `read(<folder>)` (`subEntries`) | depth 1, DIRECTORIES only, ONE ROW PER ENTRY FOLDER (`path · name · description · as_of`); the root's `README.md` pasted whole | 22 rows, re-measured 2026-11-08 |
+| the DOCTOR (`loadEntries`)                     | depth 1, DIRECTORIES only, counted per root into `report.json`                                                                 | 22 entries                      |
+| `search` (`entryOf`)                           | any file named README.md or AGENT.md that OPENS WITH FRONT MATTER, at any depth                                                | 23 files                        |
 
 - **`_removed/` IS RETIRED, AND SINCE 2026-10-20 NO READER OF THIS TREE READS IT** (card
   `t20261020-033011-31c4`, closed by the cleanup pass `t20261020-035954-7bd3`). The listing always missed that
-  folder, but only BY DEPTH: `listEntries` prints the entry file of each depth-1 folder, and a folder of
-  RETIRED entries holds none at its top. `search` did not agree - `entryOf` recognises an entry file at ANY
+  folder, but only BY DEPTH: `subEntries` lists the depth-1 FOLDERS, and a folder of RETIRED entries holds no
+  entry file at its own top. `search` did not agree - `entryOf` recognises an entry file at ANY
   depth, so measured 2026-10-19 `search(["quoting inside repl code"], { in: loom.libraries })` returned
   `_removed/quoting-inside-repl-code/README.md` as a RANKED ENTRY. An entry is read BEFORE acting, so that is
   a retired instruction handed to an agent with no way to know it was retired: worse than no entry. The walk
@@ -30,7 +30,7 @@ Two readers, two different rules, and they are not the same code — get them st
   **The way back in is a PATH** - `read()` and a shell - which is what the `REMOVED <date>` tombstone in a
   retired entry's own `description` is for. Pinned by `tests/search_test.ts` ("a retired entry under
   `_removed/` is neither an entry nor a hit line").
-- **A new FOLDER here is advertised in EVERY request, forever** (`listEntries`, `loom/library.ts:215`); **a bare
+- **A new FOLDER here is advertised in EVERY request, forever** (`subEntries`, `loom/library.ts:530`); **a bare
   FILE here is not** — this file, `loom/library/AGENT.md`, appears in no prompt listing, and neither does the
   root `README.md` twice. That is why the listing is capped at depth 1: it grows with categories, not with the
   total number of entries.
@@ -240,7 +240,7 @@ So **one entry costs about 350 B of block** (its description plus its path), and
 file that is not an entry**. A deletion buys ~350 B; nothing about 22 × 830. If the block's SIZE is what
 matters, the two levers are that pasted `README.md` (its measured sentences are pinned by
 `tests/library_test.ts`, so it is a measurement, not an edit) and printing the system root once instead of
-22 absolute paths (~1.6 kB, a change to `listEntries`), neither of which is an entry.
+22 absolute FOLDER paths (~1.6 kB, a change to `subEntries`), neither of which is an entry.
 
 **Measure it in the checkout the number was taken in**: the same tree read from a worktree is 391 B larger,
 because the 22 absolute paths and the two root lines each carry 11 more characters — 18,761 B there against
@@ -251,7 +251,7 @@ verified against this checkout — the file a body cites, the symbol, the flag, 
 it, and (for the browser and web entries) this machine and a live fetch. Prose sentences that assert a
 practice were judged, not measured. **The PERSONAL root was not audited entry by entry**: 404 folders /
 **417 entry files**, and **none of them appear in the prompt block** — only the system tree is listed
-(`loom/library.ts`, `listEntries`) — so none of the block's bytes are theirs. A mechanical pass over them
+(`loom/library.ts`, `subEntries`) — so none of the block's bytes are theirs. A mechanical pass over them
 (cited loom paths that no longer exist) flagged 200 of 417, which is too noisy to be a verdict: many cite
 `loom-hq`/`relay` paths that were never in this repo. The personal entries this file already records as
 refuted have a `CORRECTED <date>` header in their OWN body, which is where a reader meets it; one of them

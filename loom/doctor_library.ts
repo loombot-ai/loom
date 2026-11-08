@@ -134,7 +134,7 @@ export function parseFrontMatter(body: string): Record<string, string> {
   return frontMatter(body) ?? {};
 }
 
-/** Depth one, like `listEntries`: a folder is an entry exactly when it holds an entry file. */
+/** Depth one, like `subEntries`: a folder is an entry exactly when it holds an entry file. */
 export function loadEntries(roots: LibRoot[]): Entry[] {
   const out: Entry[] = [];
   for (const root of roots) {

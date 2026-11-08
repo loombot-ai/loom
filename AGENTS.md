@@ -691,7 +691,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   exact obstacle the agent was failing on sat unread in its own prompt. Asked outright it used the
   lister first try, so the barrier was never capability: **an entry's worth cannot be judged before
   reading it**, which makes "should I look?" unanswerable. So `libraryContext` now emits
-  `name — description — path` per entry from front matter parsed at call time (`listEntries`), and
+  `name — description — path` per entry FOLDER from front matter parsed at call time (`subEntries`), and
   reading one is the `read` verb that already exists — no load, no namespace, no second decision.
   The lister module is deleted. **The listing stops at DEPTH 1**, so its length is proportional to
   top-level categories rather than to every leaf — an unbounded walk made four entries eight lines

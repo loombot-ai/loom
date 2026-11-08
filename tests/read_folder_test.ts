@@ -150,6 +150,33 @@ Deno.test("read(folder): ONE level, never a dump — a sub-entry's own sub-entry
   assert(!out.includes("deep"), "and nothing two levels down appears at all");
 });
 
+Deno.test("subEntries: a folder holding BOTH entry files is ONE row, and README.md names it", async () => {
+  // THE BUG THE ONE-WALKER CARD CLOSED (card `t20261108-222122-10d2`): the prompt used to count one line per
+  // entry FILE, so this folder was two lines there and one row in `read(folder)`. One folder is one entry
+  // in every surface, and the entry's OWN file is the one whose front matter names it — `AGENT.md` says how to
+  // CHANGE it, which is a second thing to know about the same entry, not a second entry.
+  const dir = await scratchDir("loom-read-folder-both-");
+  await write(join(dir, "README.md"), entry("root", "the entry at this folder", "2026-09-02"));
+  await write(join(dir, "both", "README.md"), entry("using-it", "how to use it", "2026-09-03"));
+  await write(
+    join(dir, "both", "AGENT.md"),
+    entry("changing-it", "how to change it", "2026-09-04"),
+  );
+
+  const rows = subEntries(dir);
+  assertEquals(rows.map((r) => [r.path, r.name, r.description]), [
+    [join(dir, "both"), "using-it", "how to use it"],
+  ]);
+  const out = await read(dir) as string;
+  assertEquals((out.match(/Sub-entries \(/g) ?? []).length, 1);
+  assertStringIncludes(out, "Sub-entries (1):");
+  assertStringIncludes(out, "how to use it");
+  assert(
+    !out.includes("how to change it"),
+    "mutant: a walker that takes a folder once per entry FILE prints the second description too",
+  );
+});
+
 Deno.test("subEntries: the row is the FOUR fields and nothing else, and a name falls back to the folder", async () => {
   // The row shape is what the public library page's `In this entry` renders too — `loom-hq`
   // `apps/loom-account/src/library.ts` `inThisEntry` — so a test on each side keeps the two from drifting

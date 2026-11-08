@@ -634,8 +634,8 @@ Deno.test("a missing `in` path is reported, not fatal, while another exists — 
 // ── `_removed/` IS RETIRED, AND EVERY READER AGREES ───────────────────────────
 // Card t20261020-033011-31c4, closed by the cleanup pass t20261020-035954-7bd3. Measured 2026-10-19:
 // `search(["quoting inside repl code"], { in: loom.libraries })` returned `_removed/quoting-inside-repl-code/
-// README.md` as a ranked ENTRY. The LISTING missed that folder only BY DEPTH (`listEntries` prints the entry
-// files of depth-1 folders), while `entryOf` recognises an entry file at ANY depth - two readers disagreeing
+// README.md` as a ranked ENTRY. The LISTING missed that folder only BY DEPTH (`subEntries` lists the depth-1
+// FOLDERS, and a folder of retired entries holds no entry file at its top), while `entryOf` recognises an entry file at ANY depth - two readers disagreeing
 // about one folder, and the one that disagreed was the one an agent acts on. This is the guard the card asked
 // for: a fixture root holding one live entry and one retired one, asserting what search does with each.
 Deno.test("search: a retired entry under `_removed/` is neither an entry nor a hit line", async () => {

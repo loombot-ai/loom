@@ -98,9 +98,11 @@ Deno.test("skills: the prompt names the roots AND lists every skill with its pat
       `no per-workdir root is named unless a caller names one: ${rootsNamed(ctx)}`,
     );
     assertStringIncludes(ctx, "reading-code", "every skill is named");
+    // THE LISTED PATH IS THE FOLDER since card `t20261108-222122-10d2`: `read(<folder>)` is the call,
+    // and it returns the entry's own text plus what is directly under it.
     assertStringIncludes(
       ctx,
-      join(BUILTIN_DIR, "reading-code", "README.md"),
+      join(BUILTIN_DIR, "reading-code"),
       "with the path to read it from, so no verb is needed to find it",
     );
     assert(!ctx.includes("## Memory"), "no memory section without README.md");
@@ -271,8 +273,8 @@ Deno.test("memory: an entry, NOT a verbatim paste — and README.md makes a fold
   );
   assertStringIncludes(
     ctx,
-    join(system, "endpoint", "README.md"),
-    "and its path is the README.md",
+    join(system, "endpoint"),
+    "and its path is the FOLDER — the one `read` takes",
   );
   assertStringIncludes(ctx, "**how-to** — how to do the thing", "beside the README.md entries");
 });
@@ -373,10 +375,10 @@ Deno.test("library: a human run's section is pinned — the personal default, an
         "",
         "### The entries that ship with loom",
         "",
-        "Read one with \u0060await read('<path>')\u0060; \u0060await search({ in: '<its folder>', depth: 1 })\u0060 lists the entries inside it, scanned when you ask. For entries under the other two roots, search that root.",
+        "Read one with \u0060await read('<folder>')\u0060 — the entry's own text, then the entries directly under it. \u0060await search({ in: '<folder>', depth: 1 })\u0060 lists the same rows, scanned when you ask. For entries under the other two roots, search that root.",
         "",
         "- **a** — when a",
-        "  \u0060<SYSTEM>/a/README.md\u0060",
+        "  \u0060<SYSTEM>/a\u0060",
       ].join("\n").replaceAll("<HOME>", home).replaceAll("<SYSTEM>", system);
     const personalLine = "- \u0060" + personal +
       "/README.md\u0060 — read in EVERY workdir, for what holds wherever you are working.";

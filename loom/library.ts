@@ -196,13 +196,6 @@ function readRoot(dir: string): string {
   }
 }
 
-/** One skill: what it is called, when to read it, and where its body is. */
-interface EntryLine {
-  name: string;
-  description: string;
-  path: string;
-}
-
 /**
  * `name` and `description` out of YAML front matter — the ONE reader (`frontMatter` in
  * `loom/front_matter.ts`): `@std/yaml`, plus the two things YAML does not do, finding the block and
@@ -485,57 +478,6 @@ export function libraryFrontMatterProblems(roots: readonly string[]): FrontMatte
 }
 
 /**
- * The skills DIRECTLY under `dir` — a folder IS a skill exactly when it holds a `README.md`.
- *
- * The root itself is excluded by starting one level down: the system root is already pasted into the
- * prompt, and what the agent needs from this is the CHILDREN it has not been told about.
- *
- * **Depth 1, deliberately.** Listing every leaf makes the section grow with the TOTAL number of skills:
- * four skills is eight lines, fifty is a hundred, in every request, forever. Capped here it grows with
- * CATEGORIES instead, and a category's own `README.md`
- * names its children — which is what "a skill is a folder, all the way down" was always for, and it
- * scales the way a directory scales.
- *
- * Safe to cap because the listing is no longer what makes skills get READ. Measured across six
- * framings with the listing suppressed: an imperative in the root got a skill read 3/3, its absence
- * 0/3, and rationale without one did nothing. So discovery is the root's directive; this listing's
- * remaining job is telling near-identical names apart, which needs one line each and not a whole
- * tree.
- */
-export function listEntries(dir: string): EntryLine[] {
-  if (!dir) return [];
-  const found: EntryLine[] = [];
-  let entries: Deno.DirEntry[];
-  try {
-    entries = [...Deno.readDirSync(dir)];
-  } catch {
-    return found; // absent or unreadable: an empty tree is not an error
-  }
-  for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!e.isDirectory) continue;
-    const child = join(dir, e.name);
-    // Either file name makes the folder an entry, and BOTH are listed when both exist — one line
-    // each, so a folder that has accreted a memory beside its skill advertises the memory. The
-    // folder stays the unit of naming: both lines carry the same `name`, and their paths differ only
-    // in the file, which is what tells a reader which kind each is; `read` opens either.
-    for (const file of ENTRY_FILES) {
-      const path = join(child, file);
-      let body: string;
-      try {
-        body = Deno.readTextFileSync(path);
-      } catch {
-        continue; // not this name; try the other
-      }
-      const fm = frontMatter(body);
-      found.push({ name: fm.name || e.name, description: fm.description ?? "", path });
-    }
-    // A folder with neither is not an entry and is not descended into: a category is reached through
-    // its own entry file, and a plain folder of files is the author's business to point at.
-  }
-  return found;
-}
-
-/**
  * One sub-entry — the FOUR fields a row carries, and nothing else. A child's body is never here: a row is
  * what a reader chooses BY, and a child's text is a second `read`.
  *
@@ -551,23 +493,39 @@ export interface SubEntry {
 }
 
 /**
- * THE ENTRIES DIRECTLY UNDER `dir` — the rows `read(<folder>)` prints and the library page renders under
- * "In this entry": `path · name · description · as_of`.
+ * THE ENTRIES DIRECTLY UNDER `dir` — the ONE walker: the rows `read(<folder>)` prints, the rows the
+ * prompt's `### The entries that ship with loom` section is built from, and the rows the public library
+ * page renders under "In this entry" (`path · name · description · as_of`).
  *
- * A SUB-ENTRY IS A CHILD FOLDER HOLDING A `README.md`, and that one test is the whole rule (the public
- * side's rule too): an asset folder beside an entry — `scripts/`, `fixtures/` — is not a row, and a folder
- * that holds a `README.md` IS one however little it says.
+ * IT WAS TWO FUNCTIONS, AND THAT WAS THE BUG (card `t20261108-222122-10d2`). `listEntries` answered "what
+ * is an entry in this folder" one FILE per line, for the prompt and for the tools; this one answered it one
+ * FOLDER per line, for `read(<folder>)`. Two walks, two granularities, two truths: a folder holding both
+ * `README.md` and `AGENT.md` was TWO lines in every prompt and ONE row in a folder read. `listEntries` is
+ * DELETED rather than kept as a caller: the tools that need FILE-level counts (`tools/library_tree.ts`,
+ * `tools/library_inventory.ts`) expand a folder with their own `ENTRY_FILES` loop, because that is a
+ * question about one folder's files and not a second answer to "what is an entry".
  *
- * ONE LEVEL, NEVER A TREE. A collection lists what is one step in; a deeper entry is reached by reading
- * the child, and that is also what keeps a listing from growing with the whole library instead of with the
- * one folder asked about.
+ * A SUB-ENTRY IS A CHILD FOLDER HOLDING AN ENTRY FILE (`ENTRY_FILES`) — the same rule `search`'s `entryOf`
+ * and the doctor walk by — so an asset folder beside an entry (`scripts/`, `fixtures/`) is not a row, and a
+ * folder that holds an entry file IS one however little it says. ONE ROW PER FOLDER, never two, and
+ * `README.md` — the entry's own file, first in `FOLDER_ENTRY_FILES` — is the one whose front matter names
+ * it when a folder holds `AGENT.md` as well.
+ *
+ * ONE LEVEL, NEVER A TREE. A collection lists what is one step in; a deeper entry is reached by reading the
+ * child, and that is also what keeps a listing from growing with the whole library instead of with the one
+ * folder asked about. THE PROMPT'S SECTION DEPENDS ON THAT (it is built from these rows): its length grows
+ * with the CATEGORIES under the system root, not with every leaf beneath them — a property `listEntries` was
+ * capped for too, now a property of the walker itself, where nothing can un-cap it again.
  *
  * `as_of` is read out of the CHILD's own front matter, so a sub-entry revised after its parent still dates
- * itself. The path is built from `dir` as given — pass an absolute directory and the rows are absolute,
- * strings a caller can hand straight back to `read`.
+ * itself; it is "" for a child whose front matter does not say (a README written before `as_of` was
+ * required, or one from outside this tree) rather than a row that vanishes — the row is a fact about a
+ * folder and its date is a separate fact. The PROMPT deliberately does not render it: one line each is
+ * what tells near-identical names apart, and a maintenance date is not a selection word.
  *
- * A symlink is not followed (`isDirectory` is lstat's answer, not stat's), which is the rule `search` walks
- * by: a listing is not a way out of the sandbox.
+ * The path is built from `dir` as given — pass an absolute directory and the rows are absolute, strings a
+ * caller can hand straight back to `read`. A symlink is not followed (`isDirectory` is lstat's answer, not
+ * stat's), which is the rule `search` walks by: a listing is not a way out of the sandbox.
  */
 export function subEntries(dir: string): SubEntry[] {
   if (!dir) return [];
@@ -581,12 +539,16 @@ export function subEntries(dir: string): SubEntry[] {
   for (const child of children.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!child.isDirectory || child.name.startsWith(".")) continue;
     const path = join(dir, child.name);
-    let body: string;
-    try {
-      body = Deno.readTextFileSync(join(path, README_FILE));
-    } catch {
-      continue; // no README.md: an ASSET folder, not a sub-entry
+    let body: string | undefined;
+    for (const file of ENTRY_FILES) {
+      try {
+        body = Deno.readTextFileSync(join(path, file));
+        break;
+      } catch {
+        continue; // not this name; try the next
+      }
     }
+    if (body === undefined) continue; // no entry file: an ASSET folder, not a sub-entry
     const fm = frontMatter(body);
     rows.push({
       path,
@@ -810,11 +772,26 @@ below come from here. Read-only.`,
   // So the dynamic roots are NAMED and read on demand — which is what the roots list above is for, and
   // what a root's own `README.md` naming its children is for. Same split as depth-1: descriptions are
   // pushed only where they cannot go stale.
-  const skills = listEntries(system);
-  const listing = skills.length
-    ? `\n\n### The entries that ship with loom\n\nRead one with \`await read('<path>')\`; \`await search({ in: '<its folder>', depth: 1 })\` \
-lists the entries inside it, scanned when you ask. For entries under the other two roots, search that root.\n\n${
-      skills.map((s) => `- **${s.name}** — ${s.description || "(no description)"}\n  \`${s.path}\``)
+  //
+  // ONE WALKER, AND IT IS `subEntries`: the rows below are that function's, rendered as bullets — a FOLDER
+  // path, a name, a description. The listing used to be its own walk (`listEntries`, one line per entry
+  // FILE), which is how one folder holding both entry files became two lines in every prompt while
+  // `read(<folder>)` showed it once (card `t20261108-222122-10d2`). The prompt calls the ROW function and
+  // not `read`: `read(<folder>)` is a RENDERING (numbered lines, then a `Sub-entries (N):` block), the
+  // root's own `README.md` is already pasted in whole above, and every digit of that numbering is a token a
+  // system prompt should not pay for twice.
+  //
+  // Depth is still ONE LEVEL — `subEntries` is — and that is what keeps the section's length proportional
+  // to the CATEGORIES under the system root rather than to every leaf beneath them. `as_of` is left out on
+  // purpose: this listing's job is telling near-identical names apart, which needs one line each.
+  const entries = subEntries(system);
+  const listing = entries.length
+    ? `\n\n### The entries that ship with loom\n\nRead one with \`await read('<folder>')\` — the entry's \
+own text, then the entries directly under it. \`await search({ in: '<folder>', depth: 1 })\` lists the same \
+rows, scanned when you ask. For entries under the other two roots, search that root.\n\n${
+      entries.map((s) =>
+        `- **${s.name}** — ${s.description || "(no description)"}\n  \`${s.path}\``
+      )
         .join("\n")
     }`
     : "";

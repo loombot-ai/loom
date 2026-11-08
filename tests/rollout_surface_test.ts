@@ -1126,9 +1126,11 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
   );
   // `read`, in the root AND the listing line: readLib is gone (tracking:search-verb), and the two lines once
   // named different verbs for one step. Browsing what is inside an entry is search's listing.
-  assertStringIncludes(ctx, "await read('<path>')", "reading is the verb it already has");
+  // THE PATH IS A FOLDER since card `t20261108-222122-10d2`: `read(<folder>)` returns the entry's own
+  // text and what is directly under it, so the listing names the folder and the agent has one call to make.
+  assertStringIncludes(ctx, "await read('<folder>')", "reading is the verb it already has");
   assert(!ctx.includes("readLib"), "and no removed verb is named anywhere in the library section");
-  assertStringIncludes(ctx, "await search({ in: '<its folder>', depth: 1 })");
+  assertStringIncludes(ctx, "await search({ in: '<folder>', depth: 1 })");
 
   // Every system skill is named, described, and reachable at the path given.
   const system = [...Deno.readDirSync(BUILTIN_DIR)].filter((e) => e.isDirectory);
@@ -1151,10 +1153,15 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
       present.length > 0,
       `${e.name} holds ${ENTRY_FILES.join(" or ")}, or it is not an entry`,
     );
-    for (const path of present) {
-      // A listed path that does not exist is worse than no listing.
-      assertStringIncludes(ctx, path, `${e.name} must be listed with its path`);
-    }
+    // EVERY ENTRY FOLDER IS ONE BULLET with ONE path — never one bullet per entry file — and a listed
+    // path that does not exist is worse than no listing.
+    assertStringIncludes(ctx, `${BUILTIN_DIR}${e.name}`, `${e.name} must be listed with its path`);
+    assertEquals(
+      ctx.split("\n").filter((l) => l === `- **${e.name}**` || l.startsWith(`- **${e.name}** — `))
+        .length,
+      1,
+      `${e.name} is ONE entry in the listing, however many entry files it holds`,
+    );
     assertStringIncludes(ctx, `**${e.name}**`);
   }
   // A description is the whole basis for choosing, so an empty one is a broken skill.

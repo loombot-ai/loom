@@ -1,11 +1,35 @@
-// The library's LISTINGS: `listEntries` (the prompt's list of system entries) and the browse view an agent
-// gets in a repl, `search({ in, depth: 1 })`, which replaced `readLib` on 2026-09-28 (tracking:search-verb).
-// readLib's own tests went with it; what they guarded that still matters — a DERIVED listing, both files of
-// one entry, a plain folder not being an entry — is asserted here against search, and in tests/search_test.ts.
+// The library's LISTINGS, and since card `t20261108-222122-10d2` there is ONE walker behind them:
+// `subEntries` (loom/library.ts) — a folder per row, `path · name · description · as_of`. The prompt's
+// `### The entries that ship with loom` section renders those rows as bullets, `read(<folder>)` renders
+// them as its `Sub-entries (N):` block, and the public library page renders them under "In this entry".
+//
+// IT USED TO BE TWO FUNCTIONS. `listEntries` answered "what is an entry" one FILE per line for the prompt
+// (and for `tools/library_tree`/`library_plan`), `subEntries` one FOLDER per line for `read(folder)` — two
+// walks, two granularities, and a folder holding both `README.md` and `AGENT.md` was two prompt lines and
+// one row. The test below is the one that would have caught it: it compares the PROMPT'S SECTION with
+// `subEntries`' rows, so a second walk reintroduced on either side reds it.
+//
+// The browse view an agent gets in a repl — `search({ in, depth: 1 })` — is a DIFFERENT shape (`search`'s
+// own, one row per FILE, ranked) and keeps its own test here: what they must agree on is WHO IS AN ENTRY,
+// not how many rows a listing emits.
 import { assert, assertEquals } from "@std/assert";
-import { listEntries as list } from "../loom/library.ts";
+import { join } from "@std/path";
+import { libraryContext, subEntries } from "../loom/library.ts";
+import { read } from "../loom/repl/js/fileverbs.ts";
+import { BEDROCK_LIMITS } from "../loom/providers/attachment_limits.ts";
+import { setChildLimits } from "../loom/repl/sendable.ts";
+
+// `read` refuses against the attachment limits the harness's init line sets, and a test process has no
+// init line: the same limits a rollout gets, from the one place that defines them (as
+// tests/read_folder_test.ts does).
+setChildLimits(BEDROCK_LIMITS);
 import { search } from "../loom/search.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+
+/** One entry file: the three front-matter fields a row is built from, then a body no listing may show. */
+function entry(name: string, description: string, asOf: string): string {
+  return `---\nname: ${name}\ndescription: ${description}\nas_of: ${asOf}\n---\n\nbody of ${name}\n`;
+}
 
 /** A throwaway library tree. Returns its path; caller removes it. */
 async function tree(): Promise<string> {
@@ -30,8 +54,24 @@ async function tree(): Promise<string> {
   return dir;
 }
 
+/** The bullets of the prompt's shipped-entries section, as `{ name, description, path }`. */
+function bullets(section: string): { name: string; description: string; path: string }[] {
+  const lines = section.split("\n");
+  const from = lines.findIndex((l) => l.startsWith("### The entries that ship with loom"));
+  assert(from >= 0, "the section is in the prompt");
+  const rows: { name: string; description: string; path: string }[] = [];
+  for (let i = from; i < lines.length; i++) {
+    const m = lines[i].match(/^- \*\*(.+?)\*\* — (.*)$/);
+    if (!m) continue;
+    // The path is the indented line UNDER the bullet, and it is a FOLDER: `await read('<folder>')`.
+    assertEquals(lines[i + 1].slice(0, 2), "  ", "a bullet carries its path on the next line");
+    rows.push({ name: m[1], description: m[2], path: lines[i + 1].trim().replace(/^`|`$/g, "") });
+  }
+  return rows;
+}
+
 Deno.test("search listing: DERIVED per call — mid-run writes and deletes both show up", async () => {
-  // Why readLib existed, and why its replacement must keep it: an entry written into a writable root at
+  // Why a listing read off the filesystem per call exists at all: an entry written into a writable root at
   // 09:57 on 2026-09-15 was not in that root's hand-written index until 12:22. A listing scanned per call
   // cannot be out of date.
   const dir = await tree();
@@ -55,36 +95,88 @@ Deno.test("search listing: DERIVED per call — mid-run writes and deletes both 
   }
 });
 
-Deno.test("listEntries: a folder holding both entry files is listed ONCE PER FILE, not once", async () => {
-  // The listing is how an entry is found at all, so a second entry file sitting beside an entry's own
-  // file has to appear in it. First-match-wins made one hide the other in the listing exactly as it did
-  // in the body — the same bug in the other half of the module, which is why both halves get a test.
-  //
-  // THE PAIR IS `README.md` + `AGENT.md` since 2026-11-08 (card t20261108-193153-57a1), the only pair a
-  // folder can hold now: `README.md` is the entry's own file and `AGENT.md` is the one beside code.
-  const dir = await tree();
+Deno.test("the prompt's section IS subEntries' rows: one folder one bullet, and read(folder) agrees", async () => {
+  // THE ONE-WALKER ASSERTION (card `t20261108-222122-10d2`). The prompt's list is COMPARED with
+  // `subEntries(system)` row for row, and with what `read(<folder>)` prints — the same three renderings of
+  // one function's answer. MUTANT: put a second walk back into `libraryContext` (the deleted `listEntries`,
+  // one line per entry FILE, or any walk that counts a folder once per file) and `beta` — which holds both
+  // entry files — comes back TWICE here and as `<folder>/README.md` rather than `<folder>`, so this reds.
+  const dir = await scratchDir("library-one-walker-");
   try {
+    await Deno.writeTextFile(join(dir, "README.md"), entry("root", "the root", "2026-01-01"));
+    await Deno.mkdir(join(dir, "alpha"));
     await Deno.writeTextFile(
-      `${dir}/alpha/AGENT.md`,
-      "---\nname: alpha\ndescription: what alpha taught us\n---\n\nthe second body\n",
+      join(dir, "alpha", "README.md"),
+      entry("alpha", "How to alpha", "2026-01-02"),
     );
-    const lines = list(dir).filter((e) => e.name === "alpha");
-    assertEquals(lines.length, 2, "both files must be listed");
-    // Each carries its OWN description — that is what makes two lines useful rather than noise.
-    const byFile = Object.fromEntries(lines.map((l) => [l.path.split("/").pop(), l.description]));
-    assertEquals(byFile["README.md"], "How to alpha");
-    assertEquals(byFile["AGENT.md"], "what alpha taught us");
-    // And the browse view an agent gets (search's listing, which replaced readLib) shows the memory too.
-    const view = await search({ in: dir, depth: 1 });
+    // A folder holding BOTH entry files: ONE row, named and described by its OWN file.
+    await Deno.mkdir(join(dir, "beta"));
+    await Deno.writeTextFile(
+      join(dir, "beta", "README.md"),
+      entry("beta", "What we learned", "2026-01-03"),
+    );
+    await Deno.writeTextFile(
+      join(dir, "beta", "AGENT.md"),
+      entry("beta", "how to change beta", "2026-01-04"),
+    );
+    // A plain folder of files: an ASSET folder, not an entry, in every rendering.
+    await Deno.mkdir(join(dir, "scripts"));
+    await Deno.writeTextFile(join(dir, "scripts", "helper.py"), "print(1)\n");
+
+    const rows = subEntries(dir);
+    // ONE ROW FOR THE FOLDER WITH BOTH FILES, and it is the one README.md names.
+    assertEquals(rows.map((r) => r.name), ["alpha", "beta"]);
+    assertEquals(rows.map((r) => r.path), [join(dir, "alpha"), join(dir, "beta")]);
     assert(
-      view.files.some((f) => f.lib?.description === "what alpha taught us"),
-      JSON.stringify(view),
+      rows.every((r) => r.description !== "how to change beta"),
+      "AGENT.md is not a second entry there",
+    );
+
+    const section = libraryContext(dir);
+    const listed = bullets(section);
+    assertEquals(
+      listed,
+      rows.map((r) => ({ name: r.name, description: r.description, path: r.path })),
+      "the prompt's bullets are subEntries' rows, row for row: name, description, folder path",
+    );
+    assertEquals(
+      listed.filter((r) => r.name === "beta").length,
+      1,
+      "a folder holding both entry files is ONE bullet",
+    );
+    assert(
+      listed.every((r) => !r.path.endsWith(".md")),
+      `a bullet names the FOLDER, which is what read() takes: ${JSON.stringify(listed)}`,
+    );
+    assert(
+      section.includes("`await read('<folder>')`"),
+      "and it says which verb to call with it",
+    );
+    // `as_of` is NOT in the prompt (length), while `read(<folder>)` — a rendering a reader can act on —
+    // carries it. Same rows, different rendering, which is the whole point of one walker.
+    assert(!/2026-0\d-0\d/.test(section), "as_of stays out of the prompt");
+
+    // THE SECOND SURFACE: read(<folder>) prints the same rows, path and name, in the same order.
+    const out = await read(dir) as string;
+    const block = out.slice(out.indexOf("Sub-entries ("), out.length);
+    const readRows = block.split("\n").slice(1).filter((l) => l.startsWith("  "));
+    assertEquals(readRows.length, rows.length, "read(folder) lists one row per entry folder too");
+    assertEquals(
+      readRows.map((l) => l.trim().split(" · ").slice(0, 2)),
+      rows.map((r) => [r.path, r.name]),
+      "the prompt and read(folder) agree row for row on paths and names",
+    );
+    assertEquals(
+      Object.keys(rows[0]).sort(),
+      ["as_of", "description", "name", "path"],
+      "the shape the public library page's `In this entry` renders (loom-hq, asserted there by the same four fields)",
     );
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
 });
 
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must
+// call `removeScratchAtEnd()` as the file's LAST line — the comment sits above it for that reason: one
+// `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();
