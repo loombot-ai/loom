@@ -2,10 +2,12 @@
 
 Written by the pre-open-source pass (card `t20261025-224608-2c23`, 2026-10-25). THE ACCEPTANCE: a fresh
 clone of this repository, pointed at a NEUTRAL HOME — an empty directory, no `~/.loom`, no provider keys,
-no machine leftovers — passes `deno task test`, and the self-contained browser rigs run from the clone.
+no machine leftovers — passes `deno task test:all` (the WHOLE suite: on a clone with no changes,
+`deno task test` would select nothing to run and prove nothing), and the self-contained browser rigs run from
+the clone.
 Everything below was run as written, on a fresh clone, with `HOME` set to a directory that did not exist
 an hour earlier. One open item was found and is stated where it belongs: a rig whose process HOME is a
-never-before-used directory hangs before its first output (The browser rigs, below) — `deno task test`
+never-before-used directory hangs before its first output (The browser rigs, below) — `deno task test:all`
 in the same neutral HOME is unaffected.
 
 ## What you need
@@ -13,7 +15,7 @@ in the same neutral HOME is unaffected.
 - **deno** (2.9.7 measured; 2.x current)
 - **Google Chrome** at `/Applications/Google Chrome.app` — the browser rigs launch it headless over CDP
 - **network** — dependencies resolve from npm/jsr on the first run, into the new HOME's own cache
-- **~4 GiB free on the volume** — `deno task test` starts with a disk gate that REFUSES below 4.0 GiB,
+- **~4 GiB free on the volume** — `deno task test:all` starts with a disk gate that REFUSES below 4.0 GiB,
   because a full disk turns into ~154 tests failing `No space left on device`, and the run is then spent
   on a bug that is not there. On a nearly-full volume the gate's own message offers `LOOM_TEST_MIN_FREE_MB`
   (the acceptance run below used `3500` after other work on the machine ate the margin; the first fresh
@@ -34,7 +36,7 @@ into a named failure instead of a green-looking silence. The suite's provider te
 servers — the `anthropic (HTTP 529 …)` lines in its output are the retry ladder being tested, not real calls —
 so no provider key is needed anywhere.
 
-Measured on the acceptance clone (2026-10-25): `deno task test` — **2594 passed, 0 failed, 7 ignored
+Measured on the acceptance clone (2026-10-25): `deno task test:all` — **2594 passed, 0 failed, 7 ignored
 (4m03s)**, with `HOME` pointed at a directory that had never held anything. The disk gate needs its
 floor: on this nearly-full volume the run used `LOOM_TEST_MIN_FREE_MB=3500` scoped to the disk step
 only (`LOOM_TEST_MIN_FREE_MB=3500 deno task disk && env -u LOOM_TEST_MIN_FREE_MB deno run -A
@@ -90,7 +92,7 @@ HOME runs the whole flow — pairing, paste, session start, upload, `EVIDENCE �
 (2026-10-25). **WITH A BRAND-NEW EMPTY $HOME the same rig hangs before its first output**: loomd serves
 `/pairing` (200), Chrome shows the page, and the pairing code never reaches the rig — reproduced 4/4,
 on the main tree's code as well as the clone's, so it predates this pass (the rig's import graph is
-`cdp.ts` alone, which this pass did not touch; `deno task test` in the same neutral HOME is
+`cdp.ts` alone, which this pass did not touch; `deno task test:all` in the same neutral HOME is
 unaffected). The rigs' first run in a never-before-used HOME waits silently where it should fail
 loudly — open item, and the one line between this repository and the full no-personal-state claim.
 

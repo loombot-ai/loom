@@ -16,8 +16,8 @@ anything.
 
 **It makes no promise, which is the point.** The selection optimizes the inner loop only: impact is
 approximate, since a test can break through a subprocess, a CLI invocation or a data fixture it never
-imports, and `deno.json` is not an import edge at all. `deno task test` — the full suite — is the gate,
-and it is what `deno task check` runs. A set that comes out large is run EXACTLY as it is, and said out
+imports, and `deno.json` is not an import edge at all. `deno task test:all` — the full suite — is the gate,
+and it is what `deno task check` runs (`deno task test` is the selection itself, and prints what it chose). A set that comes out large is run EXACTLY as it is, and said out
 loud.
 
 **Adding a test file costs nothing now.** There is no table to add a row to, no duration to measure and no

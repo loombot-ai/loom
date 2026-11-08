@@ -18,7 +18,9 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import {
   buildGraph,
+  changedPaths,
   deps,
+  fallbackReason,
   impact,
   importEdges,
   importSpecifiers,
@@ -29,7 +31,10 @@ import {
   reachable,
   repoRoot,
   selectTests,
+  SUPPORT_MAP,
+  supportStarts,
   testFiles,
+  unreached,
 } from "../tools/test_changed.ts";
 
 const NL = String.fromCharCode(10);
@@ -184,12 +189,19 @@ Deno.test("git output parsing: an untracked file, a modified one, and BOTH names
   ]);
 });
 
-Deno.test("the tasks: test:changed is the inner loop and check is the ONE gate - `fast` is gone", async () => {
+Deno.test("the tasks: `test` is the selection, `test:all` is the whole suite, `check` is the ONE gate", async () => {
   const cfg = JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as {
     tasks: Record<string, string>;
   };
   const tasks = cfg.tasks;
   assertEquals(tasks["test:changed"], "deno run -A tools/test_changed.ts");
+  // THE DEFAULT IS THE SELECTION, and this is the point of the card (t20261108-042014-c746): the DEFAULT
+  // outranks a sentence in a brief, so what a lane gets by typing the task with no arguments must be the
+  // cheap thing. Both names run this file — one entry point, two spellings, so they cannot drift apart.
+  assertEquals(tasks.test, "deno run -A tools/test_changed.ts");
+  // AND THE WHOLE SUITE KEEPS ITS OWN NAME, byte-identical to what `test` was before 2026-11-08: the disk
+  // gate first, then the runner's door, with no file list. This is what the push hook's gate runs.
+  assertEquals(tasks["test:all"], "deno task disk && deno run -A tools/run_tests.ts");
   // ONE GATE, NAMED `check`: fmt first, then lint, then the type checks of the entries no TEST imports (so
   // nothing else checks them), then the whole suite. Asserted as PROPERTIES rather than as the exact string:
   // this test is here to catch the gate being swapped for something SMALLER - `fast` was `check` with ONE
@@ -227,12 +239,19 @@ Deno.test("the tasks: test:changed is the inner loop and check is the ONE gate -
   // `tools/run_tests.ts` carries the flags and the args - `tests/run_tests_test.ts` pins that those
   // args are the whole suite with NO file list, which is the property this used to pin on the line itself.
   assert(
-    tasks.test.endsWith("deno run -A tools/run_tests.ts"),
-    "`test` no longer runs the suite through the runner's door: " + tasks.test,
+    tasks["test:all"].endsWith("deno run -A tools/run_tests.ts"),
+    "`test:all` no longer runs the suite through the runner's door: " + tasks["test:all"],
   );
   assert(
-    /deno task test(\s|$)/.test(tasks.check),
-    "`check` no longer runs `deno task test`, so the gate is not the gate: " + tasks.check,
+    /deno task test:all(\s|$)/.test(tasks.check),
+    "`check` no longer runs `deno task test:all`, so the gate is not the gate: " + tasks.check,
+  );
+  // AND THE GATE MUST NEVER BE THE SELECTION. This is the 2026-10-19 lesson one step further out: a gate
+  // is a full run, and a push that was judged by a selection would be a push nothing checked.
+  assert(
+    !/deno task test(\s|$)/.test(tasks.check),
+    "`check` runs `deno task test` — the SELECTION — so the push gate only sees what changed: " +
+      tasks.check,
   );
 });
 
@@ -390,7 +409,9 @@ Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", asy
   // silently runs one file at a time. Since 2026-10-24 the step runs through `tools/run_tests.ts`, whose
   // own file carries the flag and the sentence a SIGSEGV death is answered with; the pin is the one thing
   // that says the step has a WRAPPER at all, because a task line that grew a tool looks like a rename.
-  assertEquals(cfg.tasks.test, "deno task disk && deno run -A tools/run_tests.ts");
+  // SINCE 2026-11-08 THIS IS `test:all`: `test` is the SELECTION (card t20261108-042014-c746), and the
+  // whole-suite line kept its bytes under the new name, which is what this pin is about.
+  assertEquals(cfg.tasks["test:all"], "deno task disk && deno run -A tools/run_tests.ts");
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/anthropic.ts");
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/openai.ts");
   for (const f of ["tests/live/anthropic.ts", "tests/live/openai.ts"]) {
@@ -427,4 +448,114 @@ Deno.test("the type check a run already covers is SKIPPED AND NAMED, not silentl
     "a file no test reaches was not type-checked: " + JSON.stringify(q.check),
   );
   assertEquals(q.skipped.includes(lonely), false, "a file no test reaches was reported as skipped");
+});
+
+// ---------------------------------------------------------------------------------------------------
+// THE DEFAULT IS THE SELECTION (card t20261108-042014-c746). `deno task test` runs only what a change
+// can affect; the WHOLE suite keeps its own name, `test:all`, and is what the push hook's gate runs.
+//
+// THE ASSERTIONS BELOW ARE THE ONES THE CARD NAMES AS THE GATE: a known module selects its known test
+// and NOT an unrelated one, a changed test file is picked, a changed source no test reaches is
+// REPORTED rather than dropped, and the fallback fires on a path outside the known roots and on no-git.
+// ---------------------------------------------------------------------------------------------------
+
+/** A test file on ANOTHER module's graph entirely — the negative half of the known-module assertion. */
+const UNRELATED = "tests/board_page_test.ts";
+
+Deno.test("a known module selects its known test and NOT an unrelated one", () => {
+  // THE PRECONDITION FIRST. If the repo ever joins these two, the assertion below would pass for the wrong
+  // reason and this case would stop proving anything — so say so, and make the next reader pick another.
+  assert(
+    !reachable(GRAPH, [UNRELATED]).has("loom/sessions.ts"),
+    UNRELATED + " reaches loom/sessions.ts now, so it is not an unrelated test: pick another",
+  );
+  const selected = selectTests(["loom/sessions.ts"], GRAPH, TESTS);
+  assert(selected.includes(SESSIONS_TEST), "loom/sessions.ts did not select " + SESSIONS_TEST);
+  assert(
+    !selected.includes(UNRELATED),
+    "loom/sessions.ts selected " + UNRELATED + ", a test that cannot load it",
+  );
+});
+
+Deno.test("an unreachable changed source is REPORTED, not silently dropped", () => {
+  const changed = ["loom/sessions.ts", "tools/turn_latency.ts"];
+  const { all } = plan(changed, GRAPH, TESTS);
+  // A source nothing imports and no test loads is the silent gap: it must come back NAMED.
+  assertEquals(unreached(changed, all), ["tools/turn_latency.ts"]);
+  // A CHANGED TEST FILE IS NEVER A GAP: it selects itself, so naming it would be a lie about the run.
+  assertEquals(unreached([SESSIONS_TEST], plan([SESSIONS_TEST], GRAPH, TESTS).all), []);
+  // ...and neither is a support file the map expands to real suites.
+  const support = "tests/fixtures/notices-stale-20260926.jsonl";
+  assertEquals(unreached([support], all, new Set([support])), []);
+  // Same file, no map hit: then it IS a gap, and it is reported as one.
+  assertEquals(unreached([support], all), [support]);
+});
+
+Deno.test("the fallback is NAMED: a path outside the known roots, and the selection's own machinery", () => {
+  assertEquals(fallbackReason([]), null);
+  assertEquals(
+    fallbackReason(["loom/sessions.ts", "tests/fixtures/notices-stale-20260926.jsonl"]),
+    null,
+  );
+  for (
+    const path of [
+      "gym/harbor/thing_test.ts",
+      "docs/whatever.md",
+      "README.md",
+      "deno.json",
+      "tools/run_tests.ts",
+      "tools/test_changed.ts",
+    ]
+  ) {
+    const reason = fallbackReason([path]);
+    assert(reason !== null, path + " must fall back to the whole suite, and it did not");
+    assertStringIncludes(reason, path);
+  }
+});
+
+Deno.test("no git, or no baseline, falls back to the whole suite rather than selecting nothing", async () => {
+  // INJECTED, because a test cannot remove git from the machine: the probe is the seam.
+  const noGit = await changedPaths(ROOT, {
+    git: () => Promise.reject(new Error("git: command not found")),
+    base: () => Promise.resolve("origin/main"),
+  });
+  assertEquals(noGit.changed, []);
+  assert(noGit.reason !== null && /git/.test(noGit.reason), "no-git reason: " + noGit.reason);
+
+  const noBaseline = await changedPaths(ROOT, {
+    git: () => Promise.resolve(""),
+    base: () => Promise.resolve(undefined),
+  });
+  assertEquals(noBaseline.changed, []);
+  assert(
+    noBaseline.reason !== null && /baseline/.test(noBaseline.reason),
+    "no-baseline reason: " + noBaseline.reason,
+  );
+});
+
+Deno.test("the support map is SHORT, and every name in it is real", async () => {
+  const entries = Object.entries(SUPPORT_MAP);
+  assert(
+    entries.length > 0 && entries.length <= 6,
+    "the support map has " + entries.length +
+      " entries: it is meant to be a HANDFUL of files no import edge can join to their suites",
+  );
+  for (const [support, users] of entries) {
+    assert(
+      (await Deno.stat(join(ROOT, support))).isFile,
+      support + " is in the support map and is not a file",
+    );
+    assert(users.length > 0, support + " maps to no test file at all");
+    for (const u of users) {
+      assert(TESTS.includes(u), support + " names " + u + ", which is not a test file in the tree");
+    }
+    // And the map is what SELECTS them: a support file with no import edge selects nothing on its own.
+    const alone = selectTests([support], GRAPH, TESTS);
+    assertEquals(alone, [], support + " has an import edge now, so it does not need a map entry");
+    const started = supportStarts([support]).map((h) => h.start);
+    assertEquals(started.sort(), [...users].sort(), support + " does not expand to its own suites");
+    for (const t of users) {
+      assert(selectTests(started, GRAPH, TESTS).includes(t), t + " not selected");
+    }
+  }
 });

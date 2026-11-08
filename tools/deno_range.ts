@@ -32,7 +32,7 @@
  *   5. also runs the bundle with the runtime DIRECTLY (`deno run --allow-all --no-config loom.js`), which
  *      is the documented escape hatch - if the launcher is ever wrong, this says whether the bundle
  *      would have worked;
- *   6. with `--suite`, runs `deno task test` with that runtime first on PATH: the whole suite on the
+ *   6. with `--suite`, runs `deno task test:all` with that runtime first on PATH: the whole suite on the
  *      other interpreter, which is where a minor regression in an API we use actually shows up.
  *
  * WHAT IT DOES NOT DO: no `deno upgrade`, no touching the runtime you have installed, nothing written
@@ -258,7 +258,7 @@ const USAGE = [
   "  --version X.Y.Z   the version to test (default: the newest published 2.x)",
   "  --deno PATH       use a runtime already on this machine instead of downloading one",
   "  --pin             test the pinned version too, so a red run says which axis is red",
-  "  --suite           also run `deno task test` under that runtime (minutes)",
+  "  --suite           also run `deno task test:all` under that runtime (minutes)",
   "  --keep            keep the staged bundle, and say where it is",
 ].join("\n");
 
@@ -314,15 +314,17 @@ async function checkVersion(
   );
 
   // THE WHOLE SUITE ON THE OTHER INTERPRETER, opt-in because it is minutes. PATH is the mechanism:
-  // `deno task test` spawns `deno`, so putting this one first is what switches the interpreter.
+  // `deno task test:all` spawns `deno`, so putting this one first is what switches the interpreter. IT MUST BE
+  // `test:all` SINCE 2026-11-08 (card t20261108-042014-c746): `deno task test` is the SELECTION now, and asking
+  // the range question of a subset would answer a different one.
   if (suite) {
     const t = performance.now();
-    console.log("test:range: deno task test under " + version.text + " (minutes)...");
-    const all = await run("deno", ["task", "test"], { cwd: ROOT, env });
+    console.log("test:range: deno task test:all under " + version.text + " (minutes)...");
+    const all = await run("deno", ["task", "test:all"], { cwd: ROOT, env });
     const ok = all.code === 0;
     if (!ok) failures++;
     console.log(
-      (ok ? "  ok   " : "  FAIL ") + "deno task test on " + version.text + "  [" +
+      (ok ? "  ok   " : "  FAIL ") + "deno task test:all on " + version.text + "  [" +
         ((performance.now() - t) / 1000).toFixed(0) + "s]",
     );
     if (!ok) console.log((all.out + "\n" + all.err).split("\n").slice(-30).join("\n"));

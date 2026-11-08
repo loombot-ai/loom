@@ -29,11 +29,25 @@
  * re-exports `WebItem` (a type) beside the page's scripts, so importing only the type joined a caller to
  * the page's whole graph, and a one-byte change to a page script selected tests that never load it.
  *
- * IT PROMISES NOTHING, AND THAT IS THE DESIGN. Impact is approximate: a test can break through a
- * subprocess, a CLI invocation, a fixture or a shared data file it never imports, and a change to
- * `deno.json` is invisible here at all. `deno task test` — the full suite — is the gate before a push; this
- * is only a faster way to see the failure you just caused. So a set that is a large fraction of the suite
- * is RUN AS IT IS, said out loud, rather than second-guessed against a budget.
+ * IT IS THE DEFAULT NOW (2026-11-08, card `t20261108-042014-c746`), and THAT is what makes it work. An
+ * instruction not to run the full suite had to be repeated to three lanes and was still disobeyed — because
+ * the DEFAULT was the full suite, and a default outranks a sentence in a brief. So:
+ *   - `deno task test` is THIS tool: the tests a change can affect, printed before anything runs;
+ *   - `deno task test:all` is the whole suite, byte-identical to what `deno task test` was before it, and
+ *     that is what the push hook's `deno task check` runs — a push judged by a SELECTION would be a push
+ *     nothing checked, so the gate may not be this task, and `tests/test_changed_test.ts` asserts it;
+ *   - `deno task test <file>...` runs the files named, which is what `tools/run_tests.ts` tells a reader to
+ *     do for a change they are reading, and `--all` is the escape hatch for wanting the whole run on purpose.
+ *
+ * IT PROMISES NOTHING, AND THAT IS THE DESIGN. Impact is approximate: a test can break through a subprocess, a
+ * CLI invocation, a fixture or a shared data file it never imports. So a set that is a large fraction of the
+ * suite is RUN AS IT IS, said out loud, rather than second-guessed against a budget — and every changed
+ * source NO test reaches is PRINTED, because that list is the whole of what makes the selection trustworthy.
+ *
+ * WHEN IT CANNOT COMPUTE THE SELECTION IT SAYS SO AND RUNS EVERYTHING (`fallbackReason`, `changedPaths`): no
+ * git, no baseline (`origin/main` and `main` both missing), a changed path outside the roots it knows, or a
+ * change to `deno.json` / `tools/run_tests.ts` / this file — the selection's own machinery. A guess in any
+ * of those would be a verdict the tool cannot have.
  *
  * IT IS NOT A FAST LANE, AND THAT IS WHY `fast` IS GONE. The size of the selection is a property of the
  * CHANGE, not of this file: measured 2026-10-19 (card t20261019-063715-1525) a change near the middle of
@@ -50,13 +64,17 @@
  *   - a specifier that is not a LITERAL (`await import(LIB + "/x.ts")`) is not an edge;
  *   - a BARE specifier (`@std/assert`, `npm:...`, `jsr:...`, `https://`) is not followed — only RELATIVE
  *     ones, which is what resolves inside this repo without an import map;
- *   - a data file (`.json`, `.jsonl`, a fixture) is imported by nothing, so a change to one selects nothing;
+ *   - a data file (`.json`, `.jsonl`, a fixture) is imported by nothing, so a change to one selects nothing
+ *     UNLESS it is one of the `SUPPORT_MAP` entries — the two files whose readers are named by hand, and
+ *     deliberately nothing more;
  *   - and a test that reads a file at RUNTIME has no edge to it.
- * That is why the full suite stays the gate. See `tracking:one-library-and-sessions-instead-of-workspaces`
- * for why the lanes went, and `tests/test_changed_test.ts` for the assertions over this repo's own graph.
+ * That is why the full suite stays the gate (`deno task test:all`, at the push). See
+ * `tests/test_changed_test.ts` for the assertions over this repo's own graph, and for the summary line that
+ * counts what no test reaches.
  *
- * Usage: deno task test:changed [--list]
- * `--list` prints the selection and stops, without spawning `deno test`.
+ * Usage: deno task test [--list] [--all] [<test file>...]
+ * `--list` prints the selection and stops, without spawning anything.
+ * `--all` runs the whole suite — the same thing `deno task test:all` does.
  */
 import { dirname, fromFileUrl, join, relative, resolve } from "@std/path";
 
@@ -80,7 +98,7 @@ const LARGE_FRACTION = 1 / 3;
 
 const NL = String.fromCharCode(10);
 
-const USAGE = "usage: deno task test:changed [--list]";
+const USAGE = "usage: deno task test [--list] [--all] [<test file>...]";
 
 /** The repo root, from this file's location, so the task works from any cwd. */
 export function repoRoot(): string {
@@ -155,25 +173,6 @@ async function baseRef(root = repoRoot()): Promise<string | undefined> {
     if (probe.success) return ref;
   }
   return undefined;
-}
-
-/** The .ts/.tsx paths a change touches, repo-relative and sorted: uncommitted, untracked, and committed. */
-async function changedFiles(root = repoRoot()): Promise<string[]> {
-  const out = new Set<string>();
-  for (const p of parsePorcelain(await git(root, ["status", "--porcelain", "-z"]))) out.add(p);
-  const base = await baseRef(root);
-  if (base !== undefined) {
-    for (const p of parseNameList(await git(root, ["diff", "--name-only", "-z", base]))) out.add(p);
-  }
-  // A CHANGE UNDER `client/` IS A CHANGE TO THE RIG, and this is the ONE edge the import graph cannot see.
-  // (Those files are `.js` on purpose -- browser JavaScript, not typed modules -- so they are not in the
-  // `.ts`/`.tsx` set this bucket type-checks either; `client/README.md` has the measurement.)
-  // the page tests reach the client through `clientBundle({ entry: "client/pages/session.js" })` -- a STRING
-  // argument to esbuild -- so no import statement joins a test to the code it drives, and a broken
-  // `client/panel.js` would select NOTHING to run. `tests/page_script.ts` is the module every page test
-  // imports for its bundle, so naming it here puts the whole page suite back in the selection.
-  if ([...out].some((p) => p.startsWith("client/"))) out.add("tests/page_script.ts");
-  return [...out].filter((p) => SOURCE.test(p) && !NOT_OURS.test(p)).sort();
 }
 
 /** After one of these a `/` DIVIDES; a regex cannot follow a value. */
@@ -635,20 +634,286 @@ export function plan(changed: string[], graph: Graph, tests: string[]): Plan {
  * Prints the report, then CHECKS the types and RUNS the selection. Returns the first nonzero exit code, or
  * 0 when there is nothing to do.
  */
+/**
+ * WHERE THIS TOOL CAN REASON AT ALL (card `t20261108-042014-c746`). A changed path under one of these is a
+ * module an import graph can answer for; a path anywhere else — `gym/`, `docs/`, a root-level file — is a
+ * change whose test story this graph does not know, and a selection there would be a guess dressed up as a
+ * verdict. `cli/` is on the list because the card names it and there is no such directory today: a promise
+ * that costs nothing, rather than an inventory that rots.
+ */
+export const KNOWN_ROOTS = [
+  "loom",
+  "tests",
+  "tools",
+  "client",
+  "shared",
+  "relay",
+  "loomd",
+  "cli",
+];
+
+/**
+ * THE FILES WHOSE CHANGE MAKES THE SELECTION ITSELF SUSPECT. `deno.json` carries the test task, the exclude
+ * list and the import map; `tools/run_tests.ts` is the runner this tool spawns; and this file IS the scan.
+ * A change to one of them and the tool would be judging the machine it is standing in, so the fallback takes
+ * it instead of a selection nobody could trust.
+ */
+export const RUNNER_PATHS = ["deno.json", "tools/run_tests.ts", "tools/test_changed.ts"];
+
+/**
+ * THE FILES NO IMPORT EDGE JOINS TO THE TESTS THAT USE THEM — the one blind spot the whole-graph scan cannot
+ * close, so it is written down rather than left silent (card `t20261108-042014-c746`: "a small explicit map
+ * for the fixtures/support files ... keep that map SHORT and honest"). Every entry is a file a test READS AT
+ * RUN TIME, with its readers NAMED from a grep, and `tests/test_changed_test.ts` asserts all four properties
+ * of each one: the file exists, every reader is a test file in the tree, the file has NO import edge (or the
+ * entry is dead weight), and the entry selects exactly the readers it names.
+ *
+ * THE SMALLNESS IS THE FEATURE. A map that grew to cover every data file would be a second, worse import
+ * graph that nobody maintains; two entries are what this tree actually has, and the summary line after every
+ * run counts the changed sources no test reaches, so the rest cannot pass unnoticed.
+ */
+export const SUPPORT_MAP: Record<string, string[]> = {
+  // Read at run time by `new URL("./fixtures/notices-stale-20260926.jsonl", import.meta.url)` — the
+  // interrupted-notice record two suites replay. Exported by nothing, imported by nothing, invisible here.
+  "tests/fixtures/notices-stale-20260926.jsonl": [
+    "tests/loomd_notices_test.ts",
+    "tests/loomd_state_snapshot_test.ts",
+  ],
+  // esbuild's `onResolve` alias inside `tests/page_script.ts`'s `SESSION_LINK_STUB_JS` — a STRING handed to
+  // the bundler, so no import statement names it. The four suites that run a page built with that stub.
+  "tests/fixtures/platform_link_stub.js": [
+    "tests/client_conversation_rebuild_test.ts",
+    "tests/client_send_recovery_test.ts",
+    "tests/client_send_retry_test.ts",
+    "tests/client_two_clocks_test.ts",
+  ],
+};
+
+/** One support file, and the path a walk should START from to find the tests that use it. */
+export interface SupportHit {
+  support: string;
+  start: string;
+}
+
+/** The support files in a changed set, expanded into the walk's starting points. An unmapped file is absent. */
+export function supportStarts(changed: string[], map = SUPPORT_MAP): SupportHit[] {
+  const hits: SupportHit[] = [];
+  for (const support of changed) {
+    for (const start of map[support] ?? []) hits.push({ support, start });
+  }
+  return hits;
+}
+
+/**
+ * WHY THE SELECTION CANNOT BE COMPUTED — or `null` when it can. The card's four cases live in two functions
+ * on purpose: this one is about the PATHS (outside the known roots, or `deno.json` and the runner itself),
+ * and `changedPaths` owns the two about the MACHINE (no git, no baseline). Together they make the fallback a
+ * DECISION with a sentence rather than an emergent behaviour.
+ */
+export function fallbackReason(changed: string[]): string | null {
+  for (const path of changed) {
+    if (RUNNER_PATHS.includes(path)) {
+      return "`" + path +
+        "` is the selection's own machinery (the task map, the runner, or this scan)," +
+        " so this tool cannot judge the tree it is standing in";
+    }
+    if (!path.includes("/") || !KNOWN_ROOTS.includes(path.split("/")[0])) {
+      return "`" + path + "` is outside the roots this selection knows (" + KNOWN_ROOTS.join(", ") +
+        "), so no import graph here can say what it affects";
+    }
+  }
+  return null;
+}
+
+/**
+ * THE SILENT GAP, NAMED: every changed path that no test reaches.
+ *
+ * `all`'s VALUES are the changed files that selected at least one test file, and `supportReached` is the
+ * support files whose map entry selected one. Everything else in `changed` is a change this run does NOT
+ * exercise, and printing it is why the selection can be trusted at all: a tool that dropped these quietly
+ * would report a green run on a tree nobody tested.
+ */
+export function unreached(
+  changed: string[],
+  all: Map<string, string>,
+  supportReached: Set<string> = new Set(),
+): string[] {
+  const reached = new Set(all.values());
+  return changed.filter((p) => !reached.has(p) && !supportReached.has(p)).sort();
+}
+
+/** The one line a reader gets AFTER the run: what exists, what ran, and what nothing reached. */
+export function summaryLine(tests: number, ran: number, gaps: number | null): string {
+  return tests + " test files in the tree, " + ran + " ran, " +
+    (gaps === null
+      ? "changed sources unreached: NOT COMPUTED (the whole suite ran — see the reason above)"
+      : gaps + " changed sources unreached");
+}
+
+/** `err`'s own sentence, whatever `err` is. */
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** HOW THE CHANGED SET IS READ, and the seam a test needs: a test cannot uninstall git from the machine. */
+export interface GitProbe {
+  git(args: string[]): Promise<string>;
+  base(): Promise<string | undefined>;
+}
+
+/** The changed set, and — when it could not be read — WHY, which is the one thing that must never be silent. */
+export interface ChangedSet {
+  /** Every path the two git reads reported, repo-relative and sorted: unfiltered, because the fallback and the
+   * support map both need the paths an import graph cannot read (`.json`, `.js`, `.md`, `deno.json`). */
+  changed: string[];
+  /** Why the set is unknown, or null when it is known. */
+  reason: string | null;
+}
+
+/**
+ * THE CHANGED SET: uncommitted (staged AND unstaged) plus untracked, plus everything ahead of the baseline.
+ *
+ * `reason` is non-null ONLY when the set is unknowable, and then the caller runs EVERYTHING: "no git" is the
+ * machine without the command, and "no baseline" is a checkout where neither `origin/main` nor `main`
+ * resolves, so "commits ahead of origin/main" names nothing. Selecting from an empty set in either case
+ * would be the worst outcome this tool has — a green run on a tree nothing looked at.
+ */
+export async function changedPaths(root = repoRoot(), probe?: GitProbe): Promise<ChangedSet> {
+  const run = probe?.git ?? ((args: string[]) => git(root, args));
+  let status: string;
+  try {
+    status = await run(["status", "--porcelain", "-z"]);
+  } catch (err) {
+    return { changed: [], reason: "no git: " + message(err) };
+  }
+  const base = probe?.base === undefined ? await baseRef(root) : await probe.base();
+  if (base === undefined) {
+    return {
+      changed: [],
+      reason:
+        'no baseline: neither `origin/main` nor `main` resolves here, so "commits ahead of origin/main"' +
+        " names nothing",
+    };
+  }
+  const out = new Set(parsePorcelain(status));
+  try {
+    for (const p of parseNameList(await run(["diff", "--name-only", "-z", base]))) out.add(p);
+  } catch (err) {
+    return { changed: [], reason: "no git: " + message(err) };
+  }
+  return { changed: [...out].filter((p) => p !== "").sort(), reason: null };
+}
+
+/**
+ * The changed paths the IMPORT GRAPH can answer for: `.ts`/`.tsx` outside git's own directories, plus the one
+ * edge the graph cannot see.
+ *
+ * A CHANGE UNDER `client/` IS A CHANGE TO THE RIG, and this is the ONE edge a specifier scan misses. (Those
+ * files are `.js` on purpose — browser JavaScript, not typed modules — so they are not in the `.ts`/`.tsx`
+ * set this bucket type-checks either; `client/README.md` has the measurement.) The page tests reach the
+ * client through `clientBundle({ entry: "client/pages/session.js" })` — a STRING argument to esbuild — so no
+ * import statement joins a test to the code it drives, and a broken `client/panel.js` would select NOTHING to
+ * run. `tests/page_script.ts` is the module every page test imports for its bundle, so naming it here puts
+ * the whole page suite back in the selection.
+ */
+export function graphSeed(changed: string[]): string[] {
+  const out = new Set(changed.filter((p) => SOURCE.test(p) && !NOT_OURS.test(p)));
+  if (changed.some((p) => p.startsWith("client/"))) out.add("tests/page_script.ts");
+  return [...out].sort();
+}
+
+/**
+ * THE WHOLE SUITE'S OWN DOOR, and it is not a second copy of anything: `deno task test:all` is
+ * `deno task disk && deno run -A tools/run_tests.ts`, byte-identical to what `deno task test` was before
+ * 2026-11-08 — the disk gate first, then the runner's door, which carries the flags, the job count and the
+ * sentence a runner that died without failing a test gets. This tool only ever chooses WHAT to hand it.
+ *
+ * NO `--` BEFORE THE FILES: `deno task test -- <file>` runs the WHOLE suite (measured 2026-10-09, 2m33s and
+ * still going). `deno task test:all <file>` passes it through, which is what a selection is.
+ */
+async function runSuite(root: string, files: string[]): Promise<number> {
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ["task", "test:all", ...files],
+    cwd: root,
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  }).spawn();
+  const { code } = await child.status;
+  return code;
+}
+
+/** The fallback: say WHY, then run every test file there is — never a smaller set dressed as a full answer. */
+async function fallback(
+  root: string,
+  tests: number,
+  why: string,
+  list: boolean,
+): Promise<number> {
+  console.log("test: FALLING BACK to the whole suite — " + why + ".");
+  console.log(
+    "  the changed set cannot be selected for, so nothing is dropped: all " + tests +
+      " test files in the tree run.",
+  );
+  if (list) {
+    console.log(summaryLine(tests, tests, null));
+    return 0;
+  }
+  const code = await runSuite(root, []);
+  console.log(summaryLine(tests, tests, null));
+  return code;
+}
+
 async function main(): Promise<number> {
-  const unknown = Deno.args.filter((a) => a !== "--list");
+  const list = Deno.args.includes("--list");
+  const everything = Deno.args.includes("--all");
+  const unknown = Deno.args.filter((a) => a.startsWith("-") && a !== "--list" && a !== "--all");
   if (unknown.length > 0) {
     console.error(USAGE + " (unknown argument: " + unknown.join(" ") + ")");
     return 2;
   }
+  // A NAMED FILE IS AN INSTRUCTION, NOT A SELECTION: `deno task test tests/<x>_test.ts` is what
+  // `tools/run_tests.ts` tells a reader to do while reading a change, and it must keep meaning "these files".
+  const named = Deno.args.filter((a) => !a.startsWith("-"));
   const root = repoRoot();
   const tests = await testFiles(root);
+
+  if (everything) {
+    console.log(
+      "test: --all — the WHOLE suite, every one of the " + tests.length +
+        " test files in the tree.",
+    );
+    if (list) {
+      console.log(summaryLine(tests.length, tests.length, null));
+      return 0;
+    }
+    const code = await runSuite(root, []);
+    console.log(summaryLine(tests.length, tests.length, null));
+    return code;
+  }
+  if (named.length > 0) {
+    console.log(
+      "test: " + named.length + " file(s) named on the command line — no selection was made.",
+    );
+    if (list) {
+      console.log(summaryLine(tests.length, named.length, null));
+      return 0;
+    }
+    const code = await runSuite(root, named);
+    console.log(summaryLine(tests.length, named.length, null));
+    return code;
+  }
+
+  const { changed, reason } = await changedPaths(root);
+  const why = reason ?? fallbackReason(changed);
+  if (why !== null) return await fallback(root, tests.length, why, list);
+
   const graph = await buildGraph(root, tests);
-  const changed = await changedFiles(root);
+  const seed = graphSeed(changed);
 
   // THE DISPATCH, in one place (`plan`), because the two buckets are the thing worth asserting: TO RUN is
   // the walk over VALUE edges, TO CHECK is everything else the change can break.
-  const { run, all, check: planned, skipped } = plan(changed, graph, tests);
+  const { run, all, check: planned, skipped } = plan(seed, graph, tests);
   // A CHANGED PATH THAT IS GONE IS NOT A FILE TO TYPE-CHECK (2026-10-11, hit twice in one afternoon).
   // `git status` and the diff against origin/main both report a DELETED path, and `plan` is right to keep
   // it: the graph has to walk it to find the tests that still name it (`resolveSpecifier` resolves a
@@ -662,17 +927,50 @@ async function main(): Promise<number> {
   }
   const goneSet = new Set(gone);
   const toCheck = planned.filter((f) => !goneSet.has(f));
+
+  // THE SUPPORT FILES ARE WALKED SEPARATELY, because they are the files the graph cannot see: a `.jsonl`
+  // read at run time and a `.js` handed to esbuild as a STRING have no edge to follow, so their map entry
+  // names the path to START from, and the tests that reach it are the ones that use them. Merged into the
+  // same two buckets, so everything downstream — printing, counting, the summary — has one answer.
+  const supportReached = new Set<string>();
+  const testSet = new Set(tests);
+  for (const hit of supportStarts(changed)) {
+    const walk = impact([hit.start], graph, tests);
+    let reached = false;
+    for (const [file, via] of walk) {
+      if (via !== hit.start || !testSet.has(file)) continue;
+      reached = true;
+      if (!run.has(file)) run.set(file, hit.support);
+      if (!all.has(file)) all.set(file, hit.support);
+    }
+    if (reached) supportReached.add(hit.support);
+  }
+
   const toRun = [...run.keys()].sort();
   const typesOnly = [...all.keys()].filter((t) => !run.has(t));
+  const gaps = unreached(changed, all, supportReached);
+  const gapSet = new Set(gaps);
 
+  // THE SELECTION IS PRINTED BEFORE ANYTHING RUNS — the changed files, the tests chosen with the change that
+  // chose them, the files to type-check, and every changed source NO test reaches. That last list is the
+  // reason this can be trusted: it is the same sentence whether the answer is good or bad.
   console.log(
-    "test:changed: " + changed.length + " source file(s) changed -> " + toRun.length + " of " +
-      tests.length + " test file(s) to RUN" +
+    "test: " + changed.length + " changed file(s) -> " + toRun.length + " of " + tests.length +
+      " test file(s) to RUN" +
       (toCheck.length === 0 ? "" : ", " + toCheck.length + " file(s) to TYPE-CHECK"),
   );
+  for (const f of changed) {
+    console.log("  changed: " + f + (gapSet.has(f) ? "   (no test reaches it)" : ""));
+  }
   for (const f of toRun) {
     const via = run.get(f);
     console.log("  " + f + (via === f ? "   (changed itself)" : "   <- " + via));
+  }
+  if (gaps.length > 0) {
+    console.log(
+      "  UNREACHED — changed, and NO test reaches it, so this run does not exercise it:",
+    );
+    for (const f of gaps) console.log("    " + f);
   }
   const checked = new Set(toCheck);
   // SAID OUT LOUD, beside the other "why this is not in the list" lines. The type check is skipped for a
@@ -687,7 +985,7 @@ async function main(): Promise<number> {
     );
     console.log(
       "     a green run here does NOT mean these type-check" +
-        " (card t20261013-204500-c31a); `deno task test` is the gate.",
+        " (card t20261013-204500-c31a); `deno task check` is the gate.",
     );
   }
   for (const f of changed) {
@@ -698,28 +996,11 @@ async function main(): Promise<number> {
     // Not in `changed`, so `all` has a reason for it: the changed file the type edge leads back to.
     console.log("  " + f + "   types only <- " + all.get(f));
   }
-  if (toRun.length === 0 && toCheck.length > 0) {
-    console.log(
-      "  no test LOADS a changed file, so none is RUN: what the change can break is a TYPE, and the" +
-        " check below is what covers it.",
-    );
-  }
-  // A changed file NO test can reach — said per file, because "nothing selected" and "nothing was readable"
-  // look identical otherwise, and the interesting case is a NEW module nothing imports yet.
-  const loaded = reachable(graph, tests);
-  const unreached = changed.filter((f) => !loaded.has(f));
-  if (unreached.length > 0) {
-    console.log("  no test imports: " + unreached.join(", ") + " (only the full suite covers it)");
-  }
-  // SAID OUT LOUD, next to the other "why this is not in the list" lines: a path that is gone is a reason
-  // NOT to check it, and "the file is gone" and "this script could not read it" must not look the same.
-  if (gone.length > 0) {
-    console.log("  deleted, so not type-checked: " + gone.join(", "));
-  }
-  if (toRun.length === 0 && toCheck.length === 0) {
+  if (toRun.length === 0) {
+    console.log(summaryLine(tests.length, 0, gaps.length));
     console.log(
       "  nothing to run. Static impact only: a subprocess, a CLI call, a runtime-read fixture or" +
-        " deno.json is not an import edge — `deno task test` is the gate.",
+        " deno.json is not an import edge — `deno task check` is the gate.",
     );
     return 0;
   }
@@ -730,9 +1011,13 @@ async function main(): Promise<number> {
         " promises nothing, and the full suite is the gate.",
     );
   }
-  if (Deno.args.includes("--list")) return 0;
+  if (list) {
+    console.log(summaryLine(tests.length, toRun.length, gaps.length));
+    return 0;
+  }
   // THE TYPE CHECK COMES FIRST, because it is the half a selection of tests cannot cover: `deno check` is
-  // the gate's own type check (deno.json's `fast`), so this is not a second opinion about types.
+  // the gate's own type check (`deno task typecheck`, and `tools/check_tree.ts` in `check`), so this is not a
+  // second opinion about types.
   if (toCheck.length > 0) {
     console.log("  deno check, " + toCheck.length + " file(s)");
     const check = new Deno.Command(Deno.execPath(), {
@@ -743,39 +1028,15 @@ async function main(): Promise<number> {
       stderr: "inherit",
     }).spawn();
     const { code } = await check.status;
-    if (code !== 0) return code;
+    if (code !== 0) {
+      // NOT SILENT: the run never happened, so the summary says zero ran rather than letting a reader read the
+      // selection above as a result.
+      console.log(summaryLine(tests.length, 0, gaps.length));
+      return code;
+    }
   }
-  if (toRun.length === 0) return 0;
-  // THE RUNNER IS THE GATE'S OWN, not a second copy of it. `deno task test` is the ONE place the job
-  // count lives (it was `DENO_JOBS` in deno.json until 2026-10-18, when the knob was removed), so the inner
-  // the same temperature. 2 rather than 6: this box has 8 LOGICAL but 4 PHYSICAL cores, and at 6 two
-  // suites at once -- an agent's and a push hook's -- made the two load-sensitive tests
-  // (`session_save_durable_test.ts:320`, `tui_suspend_pty_test.ts:46`) fail for reasons that had nothing
-  // to do with any change. One runner at a time is still the rule; 2 is what makes an accident survivable.
-  // the same temperature. Spawning `deno test -A --parallel` here left DENO_JOBS unset, and Deno's
-  // default is one job per core — 8 on this box — so the FAST lane ran hotter than the gate it is
-  // meant to agree with (t20261006-065731-d2c9, t20261006-180255-535c). The SELECTION is what makes
-  // this lane fast; its temperature was never meant to differ.
-  //
-  // AND THE TEMPERATURE WAS WRONG IN THE OTHER DIRECTION UNTIL 2026-10-15: the count was written
-  // `DENO_JOBS=${DENO_JOBS:-6}`, and Deno's task shell does NOT expand that spelling — it set the
-  // variable to that literal STRING, which Deno cannot read as a number, so BOTH this lane and the gate
-  // ran one file at a time. That is the 9m31s a 107-file selection cost the same night, and 691 s for
-  // `deno task check` against 226 s for the same test step invoked directly. The literal is the fix.
-  //
-  // NO `--` BEFORE THE FILES: `deno task test -- <file>` runs the WHOLE suite (measured 2026-10-09,
-  // 2m33s and still going). `deno task test <file>` passes it through: 3 tests in 483ms.
-  //
-  // The DISK gate rides along: `deno task test` runs `deno task disk` first, so both the inner loop and
-  // the full gate refuse on a full disk in one line (tools/disk_gate.ts).
-  const child = new Deno.Command(Deno.execPath(), {
-    args: ["task", "test", ...toRun],
-    cwd: root,
-    stdin: "inherit",
-    stdout: "inherit",
-    stderr: "inherit",
-  }).spawn();
-  const { code } = await child.status;
+  const code = await runSuite(root, toRun);
+  console.log(summaryLine(tests.length, toRun.length, gaps.length));
   return code;
 }
 

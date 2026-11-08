@@ -18,8 +18,10 @@ through**.
 
 `deno.json` runs these, and the task name IS the documented door:
 
-    check          deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test
+    check          deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test:all
     typecheck      deno run -A tools/check_tree.ts          [--explain | --list]
+    test           tools/test_changed.ts        (the DEFAULT: only the tests a change can affect)
+    test:all       disk_gate.ts && run_tests.ts (the whole suite, and what `check` runs)
     test:changed   tools/test_changed.ts        audit:lists   tools/list_audit.ts
     test:range     tools/deno_range.ts           (the newest published 2.x: sections above, `--help`)
     paths:prose    tools/prose_paths.ts         disk          tools/disk_gate.ts
@@ -90,7 +92,7 @@ payloads. `tools/check_tree.ts` (commit `23d4280`) replaced reachability with "e
   renamed artifact survives there for weeks (it did - four flags loomd had refused for two weeks). **When a
   flag is removed, grep the release path too.**
 - Each release run leaves a ~718 MB `loom-release-<hex>` under the run scratch; eleven of them took this
-  box to 99% full. `tools/disk_gate.ts` runs inside `deno task test` and REFUSES below 4 GiB free in ~1 s
+  box to 99% full. `tools/disk_gate.ts` runs inside `deno task test:all` and REFUSES below 4 GiB free in ~1 s
   (`LOOM_TEST_MIN_FREE_MB`) - so a gate that came back suspiciously fast did not run the suite, and a red
   gate can be the disk rather than the code. Check `df -h /System/Volumes/Data` before hunting a bug.
 - Verification is only worth what its SET is worth: `release_r2` shipped a release whose `SHA256SUMS` was
@@ -113,14 +115,20 @@ readings of the same command on the same day differ (the tool's header says 1257
 absent, the entry beside it says 1279 / 32, tonight's run says **1285 / 33**) - quote the reading, with the
 command, and never the rounded memory of one.
 
-## `tools/test_changed.ts` is the inner loop, and its failures are silent
+## `tools/test_changed.ts` IS `deno task test`, and its failures are silent
 
-`deno task test:changed` selects the tests a change can REACH (value edges decide RUN, type edges decide
-CHECK); `--list` prints the set and spawns nothing. Over-selection is slow and under-selection is a break
-nobody sees, so a change to the ruler is measured in a worktree with a pristine `git show main:…` copy and
+`deno task test` (and its old name, `test:changed`) selects the tests a change can REACH (value edges decide
+RUN, type edges decide CHECK); `--list` prints the set and spawns nothing, `--all` runs the whole suite, and a
+named file runs that file. SINCE 2026-11-08 IT IS THE DEFAULT (card `t20261108-042014-c746`), because the old
+default — the whole suite — was what three lanes kept running against instruction. So it prints, before it runs:
+the changed files, the tests chosen, and **every changed source no test reaches**; and after the run, one line:
+`N test files in the tree, M ran, K changed sources unreached`. It FALLS BACK to `test:all` and says why when
+it cannot select (no git, no baseline, a path outside `loom/ tests/ tools/ client/ shared/ relay/ loomd/ cli/`,
+or a change to `deno.json` / `run_tests.ts` / the tool itself). Over-selection is slow and under-selection is a
+break nobody sees, so a change to the ruler is measured in a worktree with a pristine `git show main:…` copy and
 an explicit `changed` set, and the before/after must be the same input. It under-selects by design (bare
-specifiers, data files, `deno.json`), which is why the full suite is still the gate before a push - and
-`deno task fast`, the old alias, is DELETED, not renamed.
+specifiers, data files with no `SUPPORT_MAP` entry, `deno.json`), which is why `deno task test:all` is still the
+gate before a push - and `deno task fast`, the old alias, is DELETED, not renamed.
 
 ## The sibling repo, from here
 
@@ -138,7 +146,7 @@ before quoting a run as evidence.
 
 1. `deno fmt <file>` BEFORE `git add` - the pre-commit hook applies fmt to staged files and re-stages, and a
    hand-aligned table in a staged `.md` is what that hook rewrites.
-2. `deno task test:changed` (never the whole suite from an agent), plus the tool's own test where it has one
+2. `deno task test` (never `test:all` from an agent), plus the tool's own test where it has one
    (`tests/check_tree_test.ts`, `tests/list_audit_test.ts`, `tests/test_changed_test.ts`, `tests/disk_gate_test.ts`,
    `tests/client_build_test.ts`, `tests/package_test.ts`, `tests/trace_upload_test.ts`, `tests/smoke_test.ts`).
 3. For a hook, prove it with the stub-`deno`-on-PATH harness (four cases: non-main ref, main + 0, main +

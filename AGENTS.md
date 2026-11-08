@@ -24,13 +24,16 @@ library bullets below instead.
 ```bash
 export PATH="$HOME/.deno/bin:$PATH"
 deno task check         # fmt --check + lint + `deno check` over the whole tree + the suite; THE gate
-deno task test          # just the suite (== deno test -A); the gate before a push
-deno task test:changed  # the inner loop: only the tests your change can reach
+deno task test          # the inner loop: ONLY the tests your change can reach, printed before it runs
+deno task test:all      # the whole suite (== deno test -A); the gate before a push
+deno task test:changed  # the same tool as `test`, by its old name
 deno fmt                # format
 deno task install       # (re)install the global `loom`
 ```
 
-**`deno task test:changed` is the one to run while working, and it selects by IMPACT, not by speed.** It runs the
+**`deno task test` is the one to run while working, and it selects by IMPACT, not by speed.** (Until 2026-11-08
+the default was the WHOLE suite and this tool had its own name, `test:changed`; an instruction not to run the full
+suite had to be repeated to three lanes and was still disobeyed — a default outranks a sentence in a brief.) It runs the
 test files that can REACH what you changed: `git status` (uncommitted and untracked files included) plus
 the diff against `origin/main`, then the test files that transitively import one of them, out of a static
 import graph (`tools/test_changed.ts`). What that replaced was a table of per-file MEASURED wall times,
@@ -40,7 +43,7 @@ measurement for every new test file. An import graph is the same everywhere and 
 is not an import edge — which is why the full suite stays the gate, and why `deno task check` — the
 command `tools/hooks/pre-push` runs before a push to main — is fmt plus lint plus a `deno check` of every
 `.ts` file the tree owns (`tools/check_tree.ts`; measured 2026-10-19, the one entry point this replaced
-left 54 of the tree's 440 `.ts`/`.tsx` files reached by neither it nor any test) plus `deno task test`.
+left 54 of the tree's 440 `.ts`/`.tsx` files reached by neither it nor any test) plus `deno task test:all`.
 What makes a test SLOW is a CLOCK, not compilation: sleeping, spawning, retrying. That fact outlived the
 table, and nothing in the repo stores a duration any more.
 

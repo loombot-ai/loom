@@ -119,13 +119,15 @@ export function isHarnessFailure(result: string): boolean {
 /** Gap 1 — verification strategy: full-suite runs where a targeted one would do, and repeats. */
 export function verificationStrategy(
   calls: Call[],
-  // A WHOLE-SUITE command: `deno task test` (not `test:changed`), or `deno test -A` with no file after it —
+  // A WHOLE-SUITE command: `deno task test:all` (since 2026-11-08, card t20261108-042014-c746, when
+  // `deno task test` became the SELECTION), `deno task test` in a trace recorded BEFORE that (those traces
+  // pre-date the split and meant the whole suite), or `deno test -A` with no file after it —
   // flags and the repo's mandatory `< /dev/null` allowed, then the end of that command (or of the
   // string literal holding it, in a repl_run's `sh(...)`). The old
   // `/deno task test|deno test -A\s*$/` needed the suite at the very END of the code, so the form this
   // repo requires, `deno test -A < /dev/null`, never counted, and neither did a line followed by more.
   suitePattern =
-    /deno task test(?![:\w])|deno test -A(?:[ \t]+--[\w-]+)*[ \t]*(?:<[ \t]*\/dev\/null[ \t]*)?(?:$|[;&|)"'`])/m,
+    /deno task test(?::all)?(?![:\w])|deno test -A(?:[ \t]+--[\w-]+)*[ \t]*(?:<[ \t]*\/dev\/null[ \t]*)?(?:$|[;&|)"'`])/m,
 ) {
   const idx: number[] = [];
   calls.forEach((c, i) => {

@@ -116,6 +116,7 @@ Deno.test("gap 1 counts a whole-suite run in the form this repo requires, from e
       "cd w && deno test -A < /dev/null\necho done",
       "deno test -A --parallel",
       "deno task test",
+      "deno task test:all",
     ]
   ) {
     assertEquals(runs({ cmd: suite }), 1, "repl_sh: " + suite);

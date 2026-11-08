@@ -86,10 +86,11 @@ the reason for each. `deno task check` runs fmt, lint, a `deno check` of every `
 # Deno on PATH (one-time): curl -fsSL https://deno.land/install.sh | sh
 export PATH="$HOME/.deno/bin:$PATH"
 
-# run the test suite (repl matrix + MCP + scripted e2e over the gym)
-deno task check         # fmt --check + lint + type-check every .ts the tree owns + the suite — before committing
-deno task test          # just the suite (== deno test -A); the gate before a push
-deno task test:changed  # that selection alone, from a static import graph (tools/test_changed.ts)
+# run the tests: what your change can affect by default, the whole suite when you say so
+deno task check         # fmt --check + lint + type-check every .ts the tree owns + the whole suite — the push gate
+deno task test          # ONLY the tests your change can affect (static import graph); prints its selection
+deno task test:all      # the whole suite (== deno test -A), which is what `check` and the pre-push hook run
+deno task test:changed  # the same tool as `test`, by its old name
 
 # run the agent in the current dir with a real model. MCP servers are NOT declared anywhere:
 # the agent starts one with startWorker.mcp(name, command), and the library entry that needs

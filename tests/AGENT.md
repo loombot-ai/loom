@@ -11,7 +11,7 @@ file carries the other thing: which red is real, which number is a guess, and wh
 
 ## The one fact behind nearly every entry here: ONE process, N isolates
 
-`deno test --parallel` (what `deno task test` runs) gives each test FILE its own **isolate** and runs them all
+`deno test --parallel` (what `deno task test:all` runs) gives each test FILE its own **isolate** and runs them all
 in **one process**. So shared, and read by every sibling file: the environment, the process cwd, the pid, the
 filesystem, ports, the process table. Not shared: `globalThis` and module state. Consequences that have each
 cost a night here:
@@ -65,7 +65,7 @@ reaches a `scratchDir` call without that last line, and prints the files and lin
   now fails on any doc that still tells a reader to run it.
 - **`DENO_JOBS` IS NOT SET anywhere** (removed 2026-10-18): at 2 the gate failed the same 12 tests in 12m23s,
   at the default parallelism the SAME 12 in 4m21s. `tools/test_changed.ts:750` still says `DENO_JOBS=2 since
-  2026-10-17` in its comment - stale, and the runner it spawns (`deno task test`) is right regardless.
+  2026-10-17` in its comment - stale, and the runner it spawns (`deno task test:all`) is right regardless.
 - **A deleted test file no longer breaks the selection.** `tools/test_changed.ts` keeps the path in the import
   closure (its dependents must still be selected) and drops it from `deno check` ("deleted, so not
   type-checked"); it used to fail the whole run with `TS2307`.
