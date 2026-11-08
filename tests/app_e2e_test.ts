@@ -189,7 +189,6 @@ async function withRig(
   // rig has to be the shape loombot really uses (`tests/app_register_test.ts` asserts the layerless refusal).
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",

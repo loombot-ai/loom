@@ -100,7 +100,6 @@ async function withServer(
   // session factory, and the app store reads the WORKSPACE path.
   const registry = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",

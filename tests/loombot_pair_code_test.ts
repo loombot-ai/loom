@@ -117,7 +117,6 @@ async function withServer(
   const codes = new PairCode(opts.ttlMs === undefined ? {} : { ttlMs: opts.ttlMs });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",

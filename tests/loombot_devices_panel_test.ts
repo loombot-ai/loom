@@ -108,7 +108,6 @@ async function withServer(
   const sessions = new SessionTable();
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",

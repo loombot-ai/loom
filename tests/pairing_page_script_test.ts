@@ -34,7 +34,6 @@ async function servedPage(path = "/pairing"): Promise<string> {
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",

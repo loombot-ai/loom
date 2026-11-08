@@ -85,7 +85,6 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
   await Deno.mkdir(home, { recursive: true });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "sessions.json"),
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: home,

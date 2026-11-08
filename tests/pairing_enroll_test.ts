@@ -85,7 +85,6 @@ async function withServer(
   const nonces = new NonceTable();
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "workspaces.json"),
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",

@@ -101,7 +101,7 @@ interface Fix {
 }
 
 /**
- * A temp HOME with an index under it, and the provider spelled by the caller.
+ * A temp HOME and WORKDIR, and the provider spelled by the caller.
  *
  * `sessionOptions` is spelled as `loombot/serve.ts` spells it — no `sessionFile`, and a `workdir` that is not
  * a workspace — so the registry has to resolve both from the WORKSPACE, which is where the notices file
@@ -111,7 +111,6 @@ async function fixture(provider: string): Promise<Fix> {
   const root = await scratchDir("loombot_notices_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
-  const indexFile = join(home, ".loom", "loombot", "sessions.json");
   const sessionOptions = () => ({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: join(root, "not-a-workspace"),
@@ -119,16 +118,14 @@ async function fixture(provider: string): Promise<Fix> {
     task: "",
     mode: "interactive" as const,
   });
-  const reg = new Registry({ indexFile, home, sessionOptions });
+  const reg = new Registry({ workdir: root, home, sessionOptions });
   return {
     reg,
-    restart: () => new Registry({ indexFile, home, sessionOptions }),
-    add: async (name: string) => {
-      const path = join(root, name);
-      await Deno.mkdir(path, { recursive: true });
-      const r = reg.create(path);
+    restart: () => new Registry({ workdir: root, home, sessionOptions }),
+    add: (_name: string) => {
+      const r = reg.create();
       if (!r.ok) throw new Error(r.reason);
-      return { id: r.sess.id, path };
+      return Promise.resolve({ id: r.sess.id, path: root });
     },
     cleanup: async () => {
       await reg.closeAll();

@@ -184,7 +184,6 @@ Deno.test("auth: the SOCKET upgrade is guarded, not just the page", async () => 
   // workdir and file come from the workspace rather than from here. The index is pointed INSIDE the temp
   // dir — production is ~/.loom/loombot/workspaces.json, and no test may write a person panel.
   const reg = new Registry({
-    indexFile: `${dir}/index.json`,
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: dir,
@@ -418,7 +417,6 @@ Deno.test("auth: guessing is free five times, then the door waits, and a success
   // code, one server, and real requests — the curve is reached through the real path.
   const home = await scratchDir("auth_door_");
   const reg = new Registry({
-    indexFile: `${home}/index.json`,
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",

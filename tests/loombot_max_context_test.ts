@@ -138,7 +138,6 @@ Deno.test("loombot: a session's contextLimit comes from the ENTRY, through the w
   scriptedProvider(home, script, "test", { maxContext: 12345 });
   const reg = new Registry({
     home,
-    indexFile: join(home, ".loom", "loombot", "sessions.json"),
     workdir: root,
     // EXACTLY what `serve.ts` `main` passes, and all of it: one function, so a test cannot be reading a
     // spelling production does not use.

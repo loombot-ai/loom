@@ -254,15 +254,25 @@ async function uploadsOnDisk(): Promise<string[]> {
   return out.sort();
 }
 
+// THE LIST IS THE DISK (2026-11-08): the folders under the workdir's `.loom/sessions/` that hold a
+// conversation — there is no index under HOME to read, which is why a rename of `~/.loom` cannot empty it.
 async function sessionIds(): Promise<string[]> {
+  const dir = WORK + "/.loom/sessions";
+  const out: string[] = [];
   try {
-    const index = JSON.parse(await Deno.readTextFile(HOME + "/.loom/loombot/sessions.json")) as {
-      sessions?: Array<{ id?: string }>;
-    };
-    return (index.sessions ?? []).map((s) => s.id ?? "?");
+    for await (const e of Deno.readDir(dir)) {
+      if (!e.isDirectory) continue;
+      try {
+        await Deno.stat(dir + "/" + e.name + "/conversation.jsonl");
+      } catch {
+        continue;
+      }
+      out.push(e.name);
+    }
   } catch {
     return [];
   }
+  return out.sort();
 }
 
 async function conversation(id: string): Promise<Array<Record<string, unknown>>> {
