@@ -6,7 +6,7 @@ The release where the machine's name becomes the product's name, its workers sto
 panel stops lying about what it is doing.
 
 **TWO COMMANDS, AND THE OLD NAME IS GONE.** `loom` is the terminal entry point — one session, and it ends with
-the process. `loombot` is the page: many sessions, a second device through the relay. `loomd` no longer exists
+the process. `loombot` is the page: many sessions, a second device through the relay. The old daemon name no longer exists
 anywhere: not in the binary, not in the install path, not in a page, not in an error, not in the docs, nor on
 `loombot.ai`. A gate in the tree refuses the retired word, so it cannot come back by accident. Your runtime
 directory `~/.loom` does not move; the one folder inside it that followed the binary is now `~/.loom/loombot/`.
