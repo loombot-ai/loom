@@ -130,6 +130,18 @@ export const LOOM_SKIP: readonly Skip[] = [
  */
 export const HQ_SKIP: readonly Skip[] = [
   { path: ".git", why: "GIT HISTORY: commit messages and old blobs are the record of what was" },
+  {
+    path: "board",
+    why:
+      "BOARD RECORDS: a card is what was said and decided on a day, and several quote the owner's own " +
+      "words about this very rename - rewriting a quote to hide a word is a lie about the past, which is " +
+      "the same standing git history has. Nothing under board/ is served.",
+  },
+  {
+    path: "apps/loom-relay/dist",
+    why:
+      "the relay worker's dry-run bundle (gitignored): compiled output, re-cut by the app's own build",
+  },
   { path: "*/node_modules", why: "installed dependencies, not our text" },
   {
     path: "*/.wrangler",
