@@ -1,0 +1,2212 @@
+{
+  "cells": [
+    {
+      "n": "A390",
+      "what": "owner's walk top-level at 390x844: folder -> file -> crumb -> Back lands on the file, then the four pairs, and the landing's Back lies to nobody",
+      "ok": true,
+      "evidence": {
+        "table": [
+          {
+            "step": "0 landing: the root listing",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 3,
+            "back": "disabled",
+            "status": ""
+          },
+          {
+            "step": "1 opened the folder loom",
+            "view": "/loom",
+            "crumb": "loom / loom",
+            "past": [],
+            "len": 3,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "2 opened the folder loom/cli",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 4,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "3 opened the file keep.md",
+            "view": "/loom/cli/keep.md",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 5,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "4 the crumb, back to the folder (the owner's step)",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 6,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "5 the menu's Back",
+            "view": "/loom/cli/keep.md",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 7,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.1 Back again",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 7,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.2 Back again",
+            "view": "/loom",
+            "crumb": "loom / loom",
+            "past": [],
+            "len": 7,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.3 Back again",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 7,
+            "back": "disabled",
+            "status": ""
+          },
+          {
+            "step": "6.4 Back again",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 7,
+            "back": "disabled",
+            "status": ""
+          }
+        ],
+        "historyLog": [
+          "replaceState {\"loomView\":\"WS\"}",
+          "pushState {\"loomView\":\"WS/loom\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "pushState {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom\"}",
+          "back",
+          "popstate {\"loomView\":\"WS\"}"
+        ],
+        "backRowEnabledAtTheCrumb": true,
+        "statusAfterThePress": "",
+        "landedOnTheFile": true,
+        "tailViews": [
+          "/loom/cli",
+          "/loom",
+          "",
+          ""
+        ],
+        "tailStatuses": [
+          "",
+          "",
+          "",
+          ""
+        ],
+        "everyStepWhereItShouldBe": true,
+        "lastRowDisabled": true,
+        "lastStatusEmpty": true
+      }
+    },
+    {
+      "n": "A1280",
+      "what": "owner's walk top-level at 1280x800: folder -> file -> crumb -> Back lands on the file, then the four pairs, and the landing's Back lies to nobody",
+      "ok": true,
+      "evidence": {
+        "table": [
+          {
+            "step": "0 landing: the root listing",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 4,
+            "back": "disabled",
+            "status": ""
+          },
+          {
+            "step": "1 opened the folder loom",
+            "view": "/loom",
+            "crumb": "loom / loom",
+            "past": [],
+            "len": 4,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "2 opened the folder loom/cli",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 5,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "3 opened the file keep.md",
+            "view": "/loom/cli/keep.md",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 6,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "4 the crumb, back to the folder (the owner's step)",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 7,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "5 the menu's Back",
+            "view": "/loom/cli/keep.md",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 8,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.1 Back again",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 8,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.2 Back again",
+            "view": "/loom",
+            "crumb": "loom / loom",
+            "past": [],
+            "len": 8,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.3 Back again",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 8,
+            "back": "disabled",
+            "status": ""
+          },
+          {
+            "step": "6.4 Back again",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 8,
+            "back": "disabled",
+            "status": ""
+          }
+        ],
+        "historyLog": [
+          "replaceState {\"loomView\":\"WS\"}",
+          "pushState {\"loomView\":\"WS/loom\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "pushState {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom\"}",
+          "back",
+          "popstate {\"loomView\":\"WS\"}"
+        ],
+        "backRowEnabledAtTheCrumb": true,
+        "statusAfterThePress": "",
+        "landedOnTheFile": true,
+        "tailViews": [
+          "/loom/cli",
+          "/loom",
+          "",
+          ""
+        ],
+        "tailStatuses": [
+          "",
+          "",
+          "",
+          ""
+        ],
+        "everyStepWhereItShouldBe": true,
+        "lastRowDisabled": true,
+        "lastStatusEmpty": true
+      }
+    },
+    {
+      "n": "B1280",
+      "what": "owner's walk inside the panel frame at 1280x800: the same four pairs, a Save that adds no history entry, and a Back at the landing that lies to nobody",
+      "ok": true,
+      "evidence": {
+        "table": [
+          {
+            "step": "0 landing: the root listing",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 5,
+            "back": "disabled",
+            "status": ""
+          },
+          {
+            "step": "1 opened the folder loom",
+            "view": "/loom",
+            "crumb": "loom / loom",
+            "past": [],
+            "len": 5,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "2 opened the folder loom/cli",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 6,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "3 opened the file keep.md",
+            "view": "/loom/cli/keep.md",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 7,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "4 the crumb, back to the folder (the owner's step)",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 8,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "5 the menu's Back",
+            "view": "/loom/cli/keep.md",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 9,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.1 Back again",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 9,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.2 Back again",
+            "view": "/loom",
+            "crumb": "loom / loom",
+            "past": [],
+            "len": 9,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.3 Back again",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 9,
+            "back": "disabled",
+            "status": ""
+          },
+          {
+            "step": "6.4 Back again",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 9,
+            "back": "disabled",
+            "status": ""
+          }
+        ],
+        "historyLog": [
+          "replaceState {\"loomView\":\"WS\"}",
+          "pushState {\"loomView\":\"WS/loom\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "pushState {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom\"}",
+          "back",
+          "popstate {\"loomView\":\"WS\"}"
+        ],
+        "backRowEnabledAtTheCrumb": true,
+        "statusAfterThePress": "",
+        "landedOnTheFile": true,
+        "tailViews": [
+          "/loom/cli",
+          "/loom",
+          "",
+          ""
+        ],
+        "tailStatuses": [
+          "",
+          "",
+          "",
+          ""
+        ],
+        "everyStepWhereItShouldBe": true,
+        "lastRowDisabled": true,
+        "lastStatusEmpty": true,
+        "save": {
+          "lenBefore": 7,
+          "lenAfter": 7,
+          "logBefore": 16,
+          "logAfter": 16,
+          "saveSaid": "saved 33 bytes, 3 lines at 1:16:58 AM",
+          "modeAfterSave": "view",
+          "landedOn": "/loom/cli",
+          "statusAfterBack": "",
+          "ok": true
+        }
+      }
+    },
+    {
+      "n": "B390",
+      "what": "owner's walk inside the panel frame at 390x844: the same four pairs, a Save that adds no history entry, and a Back at the landing that lies to nobody",
+      "ok": true,
+      "evidence": {
+        "table": [
+          {
+            "step": "0 landing: the root listing",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 8,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "1 opened the folder loom",
+            "view": "/loom",
+            "crumb": "loom / loom",
+            "past": [],
+            "len": 9,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "2 opened the folder loom/cli",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 10,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "3 opened the file keep.md",
+            "view": "/loom/cli/keep.md",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 11,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "4 the crumb, back to the folder (the owner's step)",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 12,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "5 the menu's Back",
+            "view": "/loom/cli/keep.md",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 13,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.1 Back again",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 13,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.2 Back again",
+            "view": "/loom",
+            "crumb": "loom / loom",
+            "past": [],
+            "len": 13,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.3 Back again",
+            "view": "",
+            "crumb": "loom",
+            "past": [],
+            "len": 13,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "6.4 Back again",
+            "view": "/loom/cli",
+            "crumb": "loom / loom / cli",
+            "past": [],
+            "len": 13,
+            "back": "disabled",
+            "status": ""
+          }
+        ],
+        "historyLog": [
+          "replaceState {\"loomView\":\"WS/loom/cli\"}",
+          "pushState {\"loomView\":\"WS\"}",
+          "pushState {\"loomView\":\"WS/loom\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "pushState {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom\"}",
+          "back",
+          "popstate {\"loomView\":\"WS\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli\"}"
+        ],
+        "backRowEnabledAtTheCrumb": true,
+        "statusAfterThePress": "",
+        "landedOnTheFile": true,
+        "tailViews": [
+          "/loom/cli",
+          "/loom",
+          "",
+          "/loom/cli"
+        ],
+        "tailStatuses": [
+          "",
+          "",
+          "",
+          ""
+        ],
+        "everyStepWhereItShouldBe": true,
+        "lastRowDisabled": true,
+        "lastStatusEmpty": true,
+        "save": {
+          "lenBefore": 11,
+          "lenAfter": 11,
+          "logBefore": 20,
+          "logAfter": 20,
+          "saveSaid": "saved 33 bytes, 3 lines at 1:17:46 AM",
+          "modeAfterSave": "view",
+          "landedOn": "/loom/cli",
+          "statusAfterBack": "",
+          "ok": true
+        }
+      }
+    },
+    {
+      "n": "C1280",
+      "what": "a Save adds no history entry, and Back still lands on the folder",
+      "ok": true,
+      "evidence": {
+        "lenBefore": 15,
+        "lenAfter": 15,
+        "logBefore": 5,
+        "logAfter": 5,
+        "saveSaid": "saved 33 bytes, 3 lines at 1:18:24 AM",
+        "modeAfterSave": "view",
+        "landedOn": "/loom/cli",
+        "statusAfterBack": "",
+        "ok": true
+      }
+    },
+    {
+      "n": "E1280",
+      "what": "the owner's own state at 1280x800: a fresh frame document puts memory's FILE back, the crumb goes to the folder, then Back — the previous view IS a file",
+      "ok": true,
+      "evidence": {
+        "table": [
+          {
+            "step": "panel-kept-1280 the file is on show, in this document",
+            "view": "/loom/cli/keep.md",
+            "past": [],
+            "len": 19,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "panel-kept-1280 a FRESH frame document has put memory's file back",
+            "view": "/loom/cli/keep.md",
+            "past": [],
+            "len": 21,
+            "back": "disabled",
+            "status": ""
+          },
+          {
+            "step": "panel-kept-1280 the crumb, to the folder the file sits in",
+            "view": "/loom/cli",
+            "past": [],
+            "len": 21,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "panel-kept-1280 the menu's Back",
+            "view": "/loom/cli/keep.md",
+            "past": [],
+            "len": 22,
+            "back": "disabled",
+            "status": ""
+          }
+        ],
+        "lenAtKept": 21,
+        "lenAfterCrumb": 21,
+        "lenAfterBack": 22,
+        "logAtKept": [
+          "replaceState {\"loomView\":\"WS/loom/cli/keep.md\"}"
+        ],
+        "logAfterCrumb": [
+          "replaceState {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}"
+        ],
+        "log": [
+          "replaceState {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli/keep.md\"}"
+        ],
+        "landedOnTheFile": true,
+        "statusAfterThePress": "",
+        "theSentenceSurvives": false
+      }
+    },
+    {
+      "n": "E390",
+      "what": "the owner's own state at 390x844: a fresh frame document puts memory's FILE back, the crumb goes to the folder, then Back — the previous view IS a file",
+      "ok": true,
+      "evidence": {
+        "table": [
+          {
+            "step": "panel-kept-390 the file is on show, in this document",
+            "view": "/loom/cli/keep.md",
+            "past": [],
+            "len": 25,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "panel-kept-390 a FRESH frame document has put memory's file back",
+            "view": "/loom/cli/keep.md",
+            "past": [],
+            "len": 27,
+            "back": "disabled",
+            "status": ""
+          },
+          {
+            "step": "panel-kept-390 the crumb, to the folder the file sits in",
+            "view": "/loom/cli",
+            "past": [],
+            "len": 27,
+            "back": "enabled",
+            "status": ""
+          },
+          {
+            "step": "panel-kept-390 the menu's Back",
+            "view": "/loom/cli/keep.md",
+            "past": [],
+            "len": 28,
+            "back": "disabled",
+            "status": ""
+          }
+        ],
+        "lenAtKept": 27,
+        "lenAfterCrumb": 27,
+        "lenAfterBack": 28,
+        "logAtKept": [
+          "replaceState {\"loomView\":\"WS/loom/cli/keep.md\"}"
+        ],
+        "logAfterCrumb": [
+          "replaceState {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}"
+        ],
+        "log": [
+          "replaceState {\"loomView\":\"WS/loom/cli/keep.md\"}",
+          "pushState {\"loomView\":\"WS/loom/cli\"}",
+          "back",
+          "popstate {\"loomView\":\"WS/loom/cli/keep.md\"}"
+        ],
+        "landedOnTheFile": true,
+        "statusAfterThePress": "",
+        "theSentenceSurvives": false
+      }
+    },
+    {
+      "n": "D390",
+      "what": "a listing at 390x844 prints its path ONCE (in the crumb), offers no '..' row, and an empty folder still reads",
+      "ok": true,
+      "evidence": {
+        "crumb": [
+          "loom",
+          "loom",
+          "cli"
+        ],
+        "pathLine": "",
+        "listDirHead": null,
+        "upRows": 0,
+        "rowNames": [
+          "keep.md"
+        ],
+        "listText": "keep.md33 B · Nov 8",
+        "scrollW": 390,
+        "innerW": 390,
+        "empty": {
+          "crumb": [
+            "loom",
+            "empty"
+          ],
+          "rows": 0,
+          "upRows": 0,
+          "listDirHead": null,
+          "listText": ""
+        }
+      }
+    },
+    {
+      "n": "D1280",
+      "what": "a listing at 1280x800 prints its path ONCE (in the crumb), offers no '..' row, and an empty folder still reads",
+      "ok": true,
+      "evidence": {
+        "crumb": [
+          "loom",
+          "loom",
+          "cli"
+        ],
+        "pathLine": "",
+        "listDirHead": null,
+        "upRows": 0,
+        "rowNames": [
+          "keep.md"
+        ],
+        "listText": "keep.md33 B · Nov 8",
+        "scrollW": 1280,
+        "innerW": 1280,
+        "empty": {
+          "crumb": [
+            "loom",
+            "empty"
+          ],
+          "rows": 0,
+          "upRows": 0,
+          "listDirHead": null,
+          "listText": ""
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": "0 landing: the root listing",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 3,
+      "len": 3,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "1 opened the folder loom",
+      "title": "loom",
+      "crumb": [
+        "loom",
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 2,
+      "len": 3,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "2 opened the folder loom/cli",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 4,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "3 opened the file keep.md",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 5,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "4 the crumb, back to the folder (the owner's step)",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 6,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "5 the menu's Back",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 7,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "6.1 Back again",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 7,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "6.2 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom",
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 2,
+      "len": 7,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "6.3 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 3,
+      "len": 7,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "6.4 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 3,
+      "len": 7,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 0,
+      "past": [],
+      "viewMarked": null,
+      "returningTo": null,
+      "capture": null
+    },
+    {
+      "step": "0 landing: the root listing",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 3,
+      "len": 4,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "1 opened the folder loom",
+      "title": "loom",
+      "crumb": [
+        "loom",
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 2,
+      "len": 4,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "2 opened the folder loom/cli",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 5,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "3 opened the file keep.md",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 6,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "4 the crumb, back to the folder (the owner's step)",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 7,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "5 the menu's Back",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 8,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.1 Back again",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 8,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.2 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom",
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 2,
+      "len": 8,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.3 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 3,
+      "len": 8,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.4 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 3,
+      "len": 8,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 1,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "0 landing: the root listing",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 3,
+      "len": 5,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "1 opened the folder loom",
+      "title": "loom",
+      "crumb": [
+        "loom",
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 2,
+      "len": 5,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "2 opened the folder loom/cli",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 6,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "3 opened the file keep.md",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 7,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "4 the crumb, back to the folder (the owner's step)",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 8,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "5 the menu's Back",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 9,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.1 Back again",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 9,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.2 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom",
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 2,
+      "len": 9,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.3 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 3,
+      "len": 9,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.4 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 3,
+      "len": 9,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-1280 after a Save, the menu's Back",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 8,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 2,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "0 landing: the root listing",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 3,
+      "len": 8,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "1 opened the folder loom",
+      "title": "loom",
+      "crumb": [
+        "loom",
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 2,
+      "len": 9,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "2 opened the folder loom/cli",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 10,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "3 opened the file keep.md",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 11,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "4 the crumb, back to the folder (the owner's step)",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 12,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "5 the menu's Back",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 13,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.1 Back again",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 13,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.2 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom",
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 2,
+      "len": 13,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.3 Back again",
+      "title": "loom",
+      "crumb": [
+        "loom"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 3,
+      "len": 13,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "6.4 Back again",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 1,
+      "len": 13,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-390 after a Save, the menu's Back",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 12,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 3,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "top-1280 after a Save, the menu's Back",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 16,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 4,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-kept-1280 the file is on show, in this document",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 19,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 5,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-kept-1280 a FRESH frame document has put memory's file back",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 0,
+      "len": 21,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 6,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-kept-1280 the crumb, to the folder the file sits in",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 21,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 6,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-kept-1280 the menu's Back",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 0,
+      "len": 22,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 6,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-kept-390 the file is on show, in this document",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 0,
+      "len": 25,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 7,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-kept-390 a FRESH frame document has put memory's file back",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 0,
+      "len": 27,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 8,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-kept-390 the crumb, to the folder the file sits in",
+      "title": "cli",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "enabled",
+      "rows": 1,
+      "len": 27,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "draws": 8,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+        "was": "",
+        "kept": true
+      }
+    },
+    {
+      "step": "panel-kept-390 the menu's Back",
+      "title": "keep.md",
+      "crumb": [
+        "loom",
+        "loom",
+        "cli"
+      ],
+      "status": "",
+      "back": "disabled",
+      "rows": 0,
+      "len": 28,
+      "state": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "draws": 8,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "capture": {
+        "fn": "draw",
+        "line": 1232,
+        "past": [],
+        "viewMarked": "",
+        "returningTo": "",
+        "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+        "was": "",
+        "kept": true
+      }
+    }
+  ],
+  "captures": [
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "was": "",
+      "kept": true
+    },
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom",
+      "was": "",
+      "kept": true
+    },
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "was": "",
+      "kept": true
+    },
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "was": "",
+      "kept": true
+    },
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli",
+      "was": "",
+      "kept": true
+    },
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "was": "",
+      "kept": true
+    },
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "was": "",
+      "kept": true
+    },
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "was": "",
+      "kept": true
+    },
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/loom/cli/keep.md",
+      "was": "",
+      "kept": true
+    },
+    {
+      "fn": "draw",
+      "line": 1232,
+      "past": [],
+      "viewMarked": "",
+      "returningTo": "",
+      "here": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/ws/loom/empty",
+      "was": "",
+      "kept": true
+    }
+  ],
+  "pageUrl": "http://127.0.0.1:7875/a/20261108T091444/app/viewer/",
+  "port": 7875,
+  "session": "20261108T091444",
+  "loomd": [
+    "Download https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+    "Download https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-1.9.1.tgz",
+    "Download https://registry.npmjs.org/forwarded/-/forwarded-0.2.0.tgz",
+    "Download https://registry.npmjs.org/path-to-regexp/-/path-to-regexp-8.4.2.tgz",
+    "Download https://registry.npmjs.org/is-promise/-/is-promise-4.0.0.tgz",
+    "Download https://registry.npmjs.org/mime-db/-/mime-db-1.54.0.tgz",
+    "Download https://registry.npmjs.org/negotiator/-/negotiator-1.1.0.tgz",
+    "Download https://registry.npmjs.org/side-channel/-/side-channel-1.1.1.tgz",
+    "Download https://registry.npmjs.org/es-define-property/-/es-define-property-1.0.1.tgz",
+    "Download https://registry.npmjs.org/ee-first/-/ee-first-1.1.1.tgz",
+    "Download https://registry.npmjs.org/content-type/-/content-type-2.1.0.tgz",
+    "Download https://registry.npmjs.org/media-typer/-/media-typer-1.1.1.tgz",
+    "Download https://registry.npmjs.org/wrappy/-/wrappy-1.0.2.tgz",
+    "Download https://registry.npmjs.org/mimic-fn/-/mimic-fn-2.1.0.tgz",
+    "Download https://registry.npmjs.org/side-channel-weakmap/-/side-channel-weakmap-1.0.2.tgz",
+    "Download https://registry.npmjs.org/side-channel-map/-/side-channel-map-1.0.1.tgz",
+    "Download https://registry.npmjs.org/es-errors/-/es-errors-1.3.0.tgz",
+    "Download https://registry.npmjs.org/side-channel-list/-/side-channel-list-1.0.1.tgz",
+    "Download https://registry.npmjs.org/object-inspect/-/object-inspect-1.13.4.tgz",
+    "Download https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.0.tgz",
+    "Download https://registry.npmjs.org/call-bound/-/call-bound-1.0.4.tgz",
+    "Download https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz",
+    "Download https://registry.npmjs.org/es-object-atoms/-/es-object-atoms-1.1.2.tgz",
+    "Download https://registry.npmjs.org/hasown/-/hasown-2.0.4.tgz",
+    "Download https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz",
+    "Download https://registry.npmjs.org/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz",
+    "Download https://registry.npmjs.org/has-symbols/-/has-symbols-1.1.0.tgz",
+    "Download https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz",
+    "Download https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz",
+    "Download https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz",
+    "Listening on http://127.0.0.1:7875/",
+    "[loomd] workdir /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/work — every session may read and write there, and no session chooses another",
+    "[loomd] a new session runs on rig:rig-canned@http://127.0.0.1:62452/v1 (the default in /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/viewer-back-52cc1f9a210ca84d/home/.loom/config.json)",
+    "[loomd] context window 200000 tokens — the older half is summarised before it fills",
+    "[loomd] http://127.0.0.1:7875/ — Ctrl-C to stop",
+    "[loomd] no --public-host declared — a phone reaching this through a tunnel gets a 403 until one is",
+    "[loomd] no device paired yet — a code is printed when somebody opens http://127.0.0.1:7875/pairing, which is where it is typed in",
+    "[loom] swept a stale run temp dir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261108T080901/tmp/loom-run-c8d4421fdbb36139 — 1m old, owner pid 5514 is gone",
+    "[loomd] GET /pairing: referer (none), device (no device)",
+    "[loomd] phone login: code ------ - five minutes, single use; type it at http://127.0.0.1:7875/ on this machine, or at your tunnel's address on the phone"
+  ]
+}

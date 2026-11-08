@@ -374,17 +374,10 @@ const rendered = new Map<string, Rendered>();
  */
 const drawn = new Map<string, Rendered>();
 
-/** The folder of the workspace a path's parent lives in, or "" when that parent is outside it — the one
- * test behind both the ".." row and the file view's breadcrumb, in the one place. */
-function parentInside(abs: string): string {
-  const parent = dirOf(abs);
-  return parent === ROOT || parent.startsWith(ROOT + "/") ? parent : "";
-}
-
 /**
  * REBUILD THE MAP FROM WHAT IS ON SHOW — the whole security model in five lines. A listing records its
- * entries; a file records itself and EVERY SEGMENT OF ITS CRUMB, which is what a crumb click is FOR (the
- * ".." row of a listing comes in as one of that listing's entries). Nothing else is ever in the map, so a
+ * entries and the folder it is in; a file records itself and EVERY SEGMENT OF ITS CRUMB, which is what a
+ * crumb click is FOR. Nothing else is ever in the map, so a
  * click can never name a path the person was not already looking at — and nothing outside `--root` can
  * ever be in it, which is what makes the root the security boundary at draw time as well as at lookup
  * time.
@@ -392,11 +385,8 @@ function parentInside(abs: string): string {
 function renderRendered(): void {
   rendered.clear();
   if (current.kind === "listing") {
-    // THE ".." ROW IS DRAWN BY THE FRAME (`listingFrame`) AND NOT IN `entries`, so it is marked HERE:
-    // what the next click may name is what this frame puts in front of the person, and that row is one of
-    // the clicks the listing exists for.
-    const parent = parentInside(current.abs);
-    if (parent) rendered.set(parent, { dir: true });
+    // THE WAY UP IS THE CRUMB (card t20261108-084109): the ancestors below are the clicks out of a listing,
+    // and there is no ".." row to mark — a folder with no inside-work is a listing whose chain is all there is.
     for (const e of current.entries ?? []) rendered.set(e.path, { dir: e.dir });
     // AND THE CRUMB'S ANCESTORS, which a listing draws now: every one of them but the last is a click to
     // that folder. The last is where the person already is and the page makes it inert — it is in the map
@@ -641,17 +631,13 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
 
 /**
  * THE FRAME A FOLDER ON SHOW DRAWS FROM. Same shape as a file's `show` frame — kind, path, display,
- * version — with the entries where the text would be, FOLDERS FIRST and sorted (`listDir` did both), and
- * the ".." row FIRST when the folder has a parent inside the workspace: a listing you cannot walk out of
- * is a decoration. The walk's own sentence (`note`) and the cap's (`moreNote`) are the server's words,
- * drawn verbatim.
+ * version — with the entries where the text would be, FOLDERS FIRST and sorted (`listDir` did both). NO ".."
+ * ROW (card t20261108-084109): the crumb IS the way up, every ancestor segment above being a click to that
+ * folder, and a second control for one move is the duplication Xiaohu pointed at. The walk's own sentence
+ * (`note`) and the cap's (`moreNote`) are the server's words, drawn verbatim.
  */
 function listingFrame(cur: Current, extra: Record<string, unknown> = {}): Record<string, unknown> {
   const entries = [...(cur.entries ?? [])];
-  const parent = parentInside(cur.abs);
-  if (parent) {
-    entries.unshift({ name: "..", path: parent, dir: true, bytes: 0, mtime: 0, up: true });
-  }
   const more = cur.more ?? 0;
   return {
     kind: "listing",

@@ -517,15 +517,8 @@ export interface ListingEntry {
   dir: boolean;
   /** A file's size in bytes; a folder carries none (0). */
   bytes: number;
-  /** The entry's mtime, in epoch milliseconds — 0 where the page draws no date (the ".." row). */
+  /** The entry's mtime, in epoch milliseconds. */
   mtime: number;
-  /**
-   * THE ".." ROW, drawn by the SERVER when the listing is not the root itself. It is an entry like any
-   * other so that the page never works out a parent path: it sends this entry's `path` back like any
-   * other click, and the root bound in `listDir` is what says whether it may be opened. A listing you
-   * cannot walk out of is a decoration.
-   */
-  up?: boolean;
 }
 
 /**
