@@ -379,8 +379,13 @@ let linkGen = 0;
  * `send` TWICE (a request's door, and the flush `joined` wakes into a queue again), `askForLease` (the
  * renewal's own re-dial: the arm keeps the socket and asks for a dial only when there is no link left to
  * keep), `linkIsDead`, and `resumeOnVisible`. Nothing else in this file may spell `ready === true` again,
- * and `tests/client_one_rule_test.ts` holds the count at declaration-plus-five, so a sixth caller has to
- * argue itself there.
+ * and `tests/client_one_rule_test.ts` holds the count, so another caller has to argue itself there.
+ *
+ * AND TWO MORE ASK IT ABOUT A LINK A STREAM CAN RIDE (2026-11-07, card: the phone's connect/disconnect loop):
+ * `whenHandshaken` (the fork's own answer: a socket built at a link-up must not wait for the next tick of a
+ * clock when the link is already handshaken) and `handshakeAnswered` (the status handler's drain, which is the
+ * one place this page learns the handshake has landed). They are the same question the two above ask - is there
+ * a link NOW - and they exist because `joined` and `ready` are two different facts.
  *
  * `relinkNow` WAS NAMED HERE AND IT IS NOT ONE OF THEM: it asks the one act (`redialNow`) for a link, and
  * the act is what asks this predicate. A name in this list that does not call it is the same drift the
@@ -2557,6 +2562,11 @@ export function startRemote() {
         // one message later and is the same connection, not a second one.
         const linkStep = linkUpStep(linkUp, status);
         linkUp = linkStep.up;
+        // AND THE LINK THAT CAN CARRY A STREAM IS A LATER FACT THAN THE LINK THAT ANSWERED (see
+        // `whenHandshaken` above): its waiters are run the moment it is true, and dropped the moment the link
+        // leaves the up phase - the same transition at which `announce` tells the parked callers it is gone.
+        if (upNow(client)) handshakeAnswered(true);
+        else if (!linkStep.up && handshakes.length > 0) handshakeAnswered(false);
         if (linkStep.up) {
           // A CONNECTION THAT COMES UP IS A NEW ONE, SO IT GETS A NEW NUMBER BEFORE THE PAGE IS TOLD ANYTHING
           // (card t20261101-013054-4075). `announce` below drains the queue of callers waiting for a link, and
@@ -2855,6 +2865,42 @@ export function whenCarried(fn) {
 }
 
 /**
+ * ============ A LINK THAT HAS ANSWERED IS NOT YET A LINK A STREAM CAN RIDE (2026-11-07, MEASURED) ============
+ *
+ * `joined` AND `ready` ARE TWO MESSAGES, AND THE CONVERSATION'S EXCHANGE WAS BEING BUILT ON THE FIRST ONE. The
+ * relay answers this page's join (`joined`) and the machine's hello follows (`ready`), and the hello is the
+ * handshake - which a REQUEST needs: `relay/peer_http.ts` `request` refuses a link that is not handshaken, by
+ * code ("there is no handshaken link to ask on"). `openConversationSocket` asked `whenCarried` and was answered
+ * inside the `joined` announcement, so every exchange it built at a link-up was handed a link that could not
+ * carry its upgrade. MEASURED 2026-11-07 in `tests/fixtures/relay_page_rig.ts`'s rig, with the relay's real
+ * order (the ack, and the hello one message later): the socket the announcement built answered `error` and
+ * `close 1006` IN THE SAME MILLISECOND IT WAS BUILT, while `ridingLiveLink` said TRUE about it - its
+ * `rode.gen` had already recorded the new connection, so the announcement could never rebuild the exchange it
+ * had just killed, and the page was left to the retry's own second (a doubled backoff, and a frame written in
+ * that second that no ack can answer: the "no answer from the machine" report of the same night).
+ *
+ * SO THE WAIT IS FOR THE HANDSHAKE, and it is asked of the LIVE predicate (`upNow`) rather than of a flag fed by
+ * a status: a link that is already handshaken must not make a socket wait for the next tick of the page's clock.
+ */
+const handshakes = [];
+export function whenHandshaken(fn) {
+  if (upNow(client)) {
+    fn(true);
+    return;
+  }
+  handshakes.push(fn);
+}
+
+/**
+ * ANSWER THE WAITERS - `true` when the link can now carry a stream, `false` when it left instead. Called from
+ * the status handler, which is the one place this page learns either fact, and guarded so an empty queue costs
+ * nothing on the ticks that say nothing new.
+ */
+function handshakeAnswered(canCarry) {
+  for (const fn of handshakes.splice(0)) telling(fn, canCarry);
+}
+
+/**
  * THE CALLBACK THAT HEARS EVERY ANSWER, AND NOT ONLY THE FIRST (card t20261024-050844-59c9).
  *
  * `whenCarried` ABOVE IS A ONE-SHOT ON PURPOSE: it is what the page owes the callers that arrived before the
@@ -3036,8 +3082,23 @@ export function openConversationSocket(path) {
             reject(new Error(String((what && what.why) || "the link to that machine is not up")));
             return;
           }
+          // THE NUMBER IS THE CONNECTION THIS EXCHANGE WAS FORKED FROM, recorded at the fork and again where
+          // it goes down: a socket built on a link that is up is riding it from the moment it is built, which
+          // is what makes a link-up's own rebuild answer `ridingLiveLink` true instead of asking again.
           rode.gen = linkGen;
-          client.request(req).then(resolve, reject);
+          // AND A LINK THAT HAS ANSWERED IS NOT YET ONE A STREAM CAN RIDE (`whenHandshaken` above): the
+          // announcement is fired at `joined`, one message before the handshake, so an exchange built on it
+          // used to be refused at once and die in the millisecond it was born. Waiting is the difference
+          // between an exchange that opens and one that cannot, at the one moment the page cannot retry.
+          whenHandshaken(function (carrying) {
+            if (client === null || carrying !== true) {
+              reject(new Error(String((what && what.why) || "the link to that machine is not up")));
+              return;
+            }
+            // THE NUMBER IS THE CONNECTION THE EXCHANGE WENT DOWN, recorded here, where it goes down.
+            rode.gen = linkGen;
+            client.request(req).then(resolve, reject);
+          });
         });
       }),
     cookie: function () {

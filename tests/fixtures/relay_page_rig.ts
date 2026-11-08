@@ -106,6 +106,37 @@ export const SILENT: StreamHandler = { opened() {}, data() {}, closed() {}, rese
  */
 const rigRandom = countingBytes();
 
+/**
+ * ============ THE SAME DEVICE, WITH ITS HELLO WITHHELD (2026-11-07) ============
+ *
+ * `attachDevice` answers in the same call, which makes `joined` and `ready` one instant - and on the real relay
+ * they are TWO MESSAGES: the relay's own ack (`{"peer":"joined"}`, delivered here with `relaySays`), then the
+ * machine's hello, which is the handshake. Everything the page decides on the first of them cannot be measured
+ * through a device that has already said the second, so this half returns the press that says it.
+ *
+ *     const hello = attachDeviceLater(ws);
+ *     ws.relaySays(encodePeerAck());     // the page is at `joined` now, for as long as a test wants
+ *     hello();                           // and now it is handshaken
+ */
+export function attachDeviceLater(ws: FakeWebSocket): () => void {
+  const session = deviceSessions({
+    aead: runtimeAead(),
+    deriveKey: hkdfKey,
+    deviceKey: RIG_DEVICE_KEY,
+    random: rigRandom,
+  })();
+  const streams = new RelayStreams({
+    role: "device",
+    seal: session,
+    handler: SILENT,
+    send: (message) => ws.fromDevice(message),
+    fail: () => {},
+  });
+  ws.bind((bytes) => streams.frame(bytes));
+  ws.streams = streams;
+  return () => ws.fromDevice(session.hello);
+}
+
 export function attachDevice(ws: FakeWebSocket): void {
   const session = deviceSessions({
     aead: runtimeAead(),

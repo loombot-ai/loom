@@ -38,10 +38,11 @@
 // hearer is the module state of the one instance that joined.
 import { assert, assertEquals } from "@std/assert";
 import { newLeaseKey, signClientLease } from "../relay/lease_issue.ts";
-import { DEVICE_GONE_CLOSE, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
+import { DEVICE_GONE_CLOSE, encodePeerAck, NO_DEVICE_CLOSE } from "../relay/protocol.ts";
 import { browserDeviceIdOfKey } from "../relay/peer_crypto.ts";
 import {
   attachDevice,
+  attachDeviceLater,
   FakeDocument,
   FakeStore,
   FakeWebSocket,
@@ -832,3 +833,142 @@ async function settleTheJoin(page: ResumePage, from: number): Promise<void> {
   }
   await ok;
 }
+
+/**
+ * ============ ONE UP-TRANSITION DOES NOT KILL THE EXCHANGE IT BUILT (2026-11-07, the owner's loop) ============
+ *
+ * THE REPORT, from loomd's own log: a page connecting and disconnecting by itself, a NEW browser id every round,
+ * with nobody touching it - and, from the same night, a message that was delivered while the page said "no answer
+ * from the machine". The audit that led here is `client/conversation.js`'s subscription beside
+ * `client/platform.relay.js` `ridingLiveLink`: a link-up the page's exchange is not riding replaces it.
+ *
+ * THE WINDOW IS ONE MESSAGE WIDE, AND THAT IS WHY NOTHING COULD SEE IT. The relay's ack (`joined`) and the
+ * machine's hello (`ready`) are two messages, and the announcement fires on the first. An exchange built inside it
+ * asked `client.request` on a link that is not handshaken yet - `relay/peer_http.ts` refuses that BY CODE ("there
+ * is no handshaken link to ask on") - so the new socket answered `error` and `close 1006` in the millisecond it
+ * was born, while `ridingLiveLink` said TRUE about it, because its `rode.gen` had already recorded the new
+ * connection. So the announcement could never rebuild the exchange it had just killed: only `retry` could, one
+ * doubled backoff later, and a frame written in that second has no ack to receive. ONE UP-TRANSITION, ONE DEAD
+ * EXCHANGE, EVERY ROUND.
+ *
+ * WHAT IS ASSERTED, in order, because the fix is one wait:
+ *   1. an up-transition is announced ONCE (a `joined` and then a `ready` announced as two is the mutant the entry
+ *      above this one already holds);
+ *   2. it replaces the exchange AT MOST ONCE - not once per socket, and not again when the handshake lands;
+ *   3. the socket it built is NOT refused: no `error`, no `close`, before or after the handshake;
+ *   4. and it records the connection it was forked from, so `ridingLiveLink` answers true about a socket that can
+ *      in fact carry a frame.
+ *
+ * THE RIG'S ORDER IS THE RELAY'S, WHICH IS THE WHOLE POINT: `attachDeviceLater` withholds the machine's hello and
+ * `relaySays(encodePeerAck())` is the relay's own ack - the two messages, in the order the edge writes them. A rig
+ * whose device answers in the same call (`attachDevice`) makes `joined` and `ready` one instant, and could not see
+ * this at all: that is why tonight's suite was green over a loop a phone was running.
+ *
+ * MUTANT: drop the `whenHandshaken` wait in `openConversationSocket` - the rule as it stood before this fix, which
+ * records the number and asks at once - and assertion 3 reds, with `["error","close:1006"]` in its message.
+ */
+Deno.test({
+  name:
+    "client: one up-transition replaces the conversation socket once, and does not kill the socket it builds",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const rig = await joinedPage<ResumePage>("link-up-survives");
+    const p = rig.page;
+    type Exchange = {
+      carriedOn(): number | null;
+      close(): void;
+      onerror: (() => void) | null;
+      onclose: ((e: { code: number }) => void) | null;
+      onopen: (() => void) | null;
+    };
+    try {
+      await until(() => phase() === "ready", 3000);
+      await quiet();
+      // THE PAGE'S OWN SUBSCRIPTION, exactly as `client/conversation.js` writes it.
+      const ups: number[] = [];
+      const builds: { gen: number; at: string; rode: number | null; events: string[] }[] = [];
+      let held: Exchange | null = null;
+      p.onLinkUp((gen) => {
+        ups.push(gen);
+        if (p.ridingLiveLink(held as { carriedOn(): number | null })) return;
+        const s = p.openConversationSocket("/a/link-up-survives/ws") as unknown as Exchange;
+        held = s;
+        const rec = { gen, at: phase(), rode: s.carriedOn(), events: [] as string[] };
+        s.onerror = () => rec.events.push("error");
+        s.onclose = (e) => rec.events.push("close:" + e.code);
+        s.onopen = () => rec.events.push("open");
+        builds.push(rec);
+      });
+      await quiet();
+      assertEquals(
+        ups.length,
+        1,
+        "a subscriber that arrives after the link did is answered at once",
+      );
+      assertEquals(
+        builds.length,
+        1,
+        "and it builds exactly one exchange, on the connection that is up",
+      );
+      assertEquals(builds[0].rode, ups[0], "which records the connection its exchange went down");
+
+      // ONE UP-TRANSITION, IN THE RELAY'S OWN ORDER: the ack now, the machine's hello a message later.
+      const from = FakeWebSocket.made.length;
+      p.relinkNow();
+      await until(() => FakeWebSocket.made.length > from, 4000);
+      const fresh = FakeWebSocket.made[FakeWebSocket.made.length - 1];
+      await until(() => fresh.readyState === FakeWebSocket.OPEN, 4000);
+      const hello = attachDeviceLater(fresh);
+      fresh.relaySays(encodePeerAck());
+      await until(() => builds.length === 2, 4000);
+      assertEquals(
+        phase(),
+        "joined",
+        "the announcement fires at `joined`: the link has ANSWERED and is not handshaken",
+      );
+      assertEquals(ups.length, 2, "one up-transition, one announcement: " + JSON.stringify(ups));
+      assertEquals(
+        builds.length,
+        2,
+        "and one replacement, counted once: " + JSON.stringify(builds),
+      );
+      assert(builds[1].gen > builds[0].gen, "the connection that came up is a new one");
+      assertEquals(
+        builds[1].rode,
+        builds[1].gen,
+        "the exchange records the connection it was forked from",
+      );
+      assertEquals(
+        p.ridingLiveLink(held as unknown as { carriedOn(): number | null }),
+        true,
+        "so the page is told it rides the live link, and is not asked again",
+      );
+      assertEquals(
+        builds[1].events,
+        [],
+        "the socket the announcement built was refused by a link that cannot carry it: " +
+          JSON.stringify(builds[1].events),
+      );
+
+      // AND THE HANDSHAKE IS NOT A SECOND EVENT: one up-transition, one replacement, before and after it.
+      hello();
+      await until(() => phase() === "ready", 4000);
+      await quiet();
+      assertEquals(ups.length, 2, "the handshake is the same connection, not a second one");
+      assertEquals(
+        builds.length,
+        2,
+        "and the socket this link-up built was not replaced by the link-up it came from: " +
+          JSON.stringify(builds.map((b) => b.gen)),
+      );
+      assertEquals(
+        builds[1].events,
+        [],
+        "and the exchange that link-up built is still the exchange",
+      );
+    } finally {
+      rig.putBack();
+    }
+  },
+});

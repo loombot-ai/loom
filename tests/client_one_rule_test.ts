@@ -77,14 +77,23 @@ Deno.test("client: nothing reaches around the predicate, and the deleted name ha
   //   onLinkUp              a hearer arriving AFTER the link did is answered at once rather than at the next
   //                         connection - "is there a link NOW" is the same one predicate (2026-11-01, card
   //                         t20261101-013054-4075, where a page builds its socket at load and may join first)
+  //   whenHandshaken        A LINK THAT HAS ANSWERED IS NOT YET ONE A STREAM CAN RIDE (2026-11-07, the phone's
+  //                         connect/disconnect loop). A socket built inside a link-up asks this to know whether
+  //                         it must wait for the handshake or may ask at once; the alternative is the same
+  //                         question spelled as a flag fed by a status, which is one tick stale and would make
+  //                         every socket wait a second for a link that is already good.
+  //   handshakeAnswered     the status handler's drain of those waiters: the ONE place this page learns the
+  //                         handshake has landed (or that the link left instead). It is the same predicate asked
+  //                         about the link IN HAND, which is why it is not a second spelling.
   // A CALLER THAT STOPS ASKING IS A RED TOO, and the number has moved for a reason every time: it was six
   // until card t20261029-022715-5649 deleted the two that asked it about a dial the page had decided had
   // failed (the refused-dial budget and the expired handshake clock), four after 7e7aba8's one clock, five
-  // when the `joined` flush had to re-check (3616551), and seven with the link-up event (2026-11-01). No move was a
-  // number nudged to make a run green.
+  // when the `joined` flush had to re-check (3616551), seven with the link-up event (2026-11-01), and nine
+  // with the handshake wait a link-up's own socket needs (2026-11-07). No move was a number nudged to make a run
+  // green.
   assertEquals(
     (text.match(/upNow\(/g) ?? []).length,
-    7,
+    9,
     "upNow is asked from the wrong number of places: " + (text.match(/upNow\(/g) ?? []).join(","),
   );
 });
