@@ -167,17 +167,23 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   `Secure` only over https.
 - **The six-digit code is minted only while loomd's stdout IS A TERMINAL** (`pair_code.ts`; `isTerminal` is
   injected, which is how the test runs both ways). Under a service manager, a pipe or `> file` there is NO
-  code anywhere - it is not a code that went somewhere you cannot see. Opening `GET /pairing` SHOWS the live
-  code and never replaces it. A request for `/pairing` may make loomd print on this machine's terminal and
-  never into the response.
-- **AND A RESTART DOES NOT PRINT ONE** (2026-10-21, card t20261021-003315-7b45). The session table is
-  memory only, so every open browser arrives at the door as a stranger after a restart; if that were enough
-  to mint, every restart would put six digits under a boot line saying "already paired". `pair_code.ts`
-  `pairShowsCode` is the rule: a request that carries a `next` - a parameter only the guard's `toPairing`
-  and the panel's `leaveForDoor` write - on a machine whose table has a live device is shown nothing and
-  mints nothing, because its key is still in the browser and the page signs it back in. A request with NO
-  `next` is a person at the door and still gets its code, and any request at all on an unpaired machine
-  does too - which is the only way a second device ever gets paired.
+  code anywhere - it is not a code that went somewhere you cannot see. A request for `/pairing` SHOWS the
+  live code and never replaces it, and it may make loomd print on this machine's terminal and never into the
+  response. Two requests can show one: `GET /pairing` for a person at the door, and `POST /pairing/code` for
+  a browser whose own sign-in failed.
+- **AND NOTHING PRINTS ONE FOR A BROWSER THAT CAN SIGN ITSELF IN** (2026-10-21, card
+  t20261021-003315-7b45, and its 2026-11-08 correction). A restart and an idle fifteen minutes are the SAME
+  arrival: the session table is memory only and each entry is fifteen ABSOLUTE minutes (`SESSION_TTL_MS`;
+  `verify` refuses rather than extends) while the cookie's `Max-Age` is that same 900 - so every lapsed
+  browser comes back to the door looking like a stranger. Its DEVICE KEY is still in its own IndexedDB,
+  though, which is why the page can sign it back in with no input (`client/device.js` `signIn`).
+  `pair_code.ts` `pairDoor` is the rule, and it asks about THE REQUEST rather than the table: a request
+  with NO `next` is a person at the door and gets its code; one that carries a `next` - only the guard's
+  `toPairing` and the panel's `leaveForDoor` write it - gets none AND NOTHING MINTED, because the door
+  cannot tell a browser holding a key from one whose site data was wiped, and the page is the only side that
+  knows after trying. So a failed sign-in sends `POST /pairing/code` (`auth.ts` `codeRoute`), and the six
+  digits appear then - which is how the cleared-storage person still gets in. Both are tests:
+  `tests/loomd_pairing_when_paired_test.ts` and `tests/pairing_page_script_test.ts`.
 - **`/pairing` is the only name it has.** An unauthenticated BROWSER gets `303 /pairing?next=%2F`; curl, a
   script and a WebSocket upgrade get a plain `401` whose body says where the code is.
 - **ACCOUNT_ORIGIN decides the stack** (default `https://loombot.ai`, read once per server and handed on).

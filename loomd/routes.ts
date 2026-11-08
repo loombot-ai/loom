@@ -26,6 +26,7 @@ import { readSnapshot } from "../loom/shown.ts";
 import {
   challengeRoute,
   check,
+  codeRoute,
   cookieName,
   deviceOf,
   enrollRoute,
@@ -44,7 +45,7 @@ import {
 // THE PHONE'S WAY IN: the one live code, the QR, and the URL the QR carries (`pair_code.ts`). Imported HERE
 // rather than by `auth.ts`, because the PEER ADDRESS — which decides who may be shown a code — is this file's
 // to know, and a page module that read it would need it handed to it anyway.
-import { PairCode } from "./pair_code.ts";
+import { PairCode, pairDoor } from "./pair_code.ts";
 import { type Device, DeviceRepo } from "./devices.ts";
 import { NonceTable, SessionTable } from "./sessions.ts";
 // THE MODEL ON THIS MACHINE, as four routes that know nothing about a page (`provider_api.ts`): the state,
@@ -690,15 +691,22 @@ export function serveRegistry(
     /**
      * SHOW THE LIVE PAIRING CODE on the terminal this loomd was started in (`pair_code.ts` `pairBanner`).
      *
-     * `main` passes the same call its boot banner makes, so the page and the boot line cannot show two
-     * different codes: `GET /pairing` is a REASON TO SHOW ONE - a person has just opened the door on a phone,
-     * and this terminal may have scrolled past the code - and SHOWING NEVER ROTATES ANYTHING (the rule is in
-     * `pair_code.ts`; `mint()` replaces, so a request that minted would be a pairing denial of service that
-     * needs no credential at all). Omitted, a page request shows nothing, which is what most tests want.
+     * `main` passes the call its own pair store is printed by, so a request and the code a person types can
+     * never be about two different codes: `GET /pairing` is a REASON TO SHOW ONE - a person has just opened the
+     * door on a phone, and this terminal may have scrolled past the code - and SHOWING NEVER ROTATES ANYTHING
+     * (the rule is in `pair_code.ts`; `mint()` replaces, so a request that minted would be a pairing denial of
+     * service that needs no credential at all). Omitted, a page request shows nothing, which is what most
+     * tests want.
      *
      * **IT IS NOT CALLED FOR A CALLER THAT IS ALREADY PAIRED** (Xiaohu, 2026-10-06): a request carrying a
      * live device is sent into the app below, and never reaches this call. That browser is through the door
      * already, so a code shown for it is one nobody is going to type - see the route for the whole reason.
+     *
+     * **AND IT HAS TWO CALLERS, BOTH OF THEM A BROWSER AT THE DOOR** (2026-11-08): the `GET` for a person
+     * who opened the address (`pairDoor` says a request with no `next` earns one), and `POST /pairing/code`,
+     * which the page itself sends when its sign-in failed - the second caller `pair_code.ts`'s header names,
+     * and the one that keeps a browser whose session merely expired from printing a code on its way in. None
+     * of them rotates anything; a caller that is not a browser at the door is still the bug.
      */
     showPairCode?: () => void;
     /**
@@ -1750,6 +1758,13 @@ export function serveRegistry(
           return await challengeRoute(req, world);
         case "/session":
           return await sessionRoute(req, world);
+        // **THE PAGE'S OWN ASK** (2026-11-08, `auth.ts` `codeRoute`): what a browser sends when it could not
+        // sign itself in, which is the ONLY request in this flow that knows the answer the door cannot read.
+        // Under the same prefix for the same reason as the three above - it is how a caller becomes
+        // authenticated, so it cannot be behind the guard - and it needs none of `world`: no credential is
+        // presented, and what it buys is a line on this machine's terminal.
+        case "/code":
+          return codeRoute(() => opts.showPairCode?.());
         default:
           return new Response("no such pairing route\n", {
             status: 404,
@@ -1767,28 +1782,34 @@ export function serveRegistry(
       // device the request carried. `deviceOf` is the read-only lookup the guard is built on, so "which
       // device is this" has one answer in this process rather than two (`auth.ts`).
       const held = await deviceOf(req, cookie, { sessions, devices, now: Date.now() });
-      // **THE TWO FACTS A SHOWING TURNS ON, read once here** (2026-10-21, card t20261021-003315-7b45):
-      // whether this request was SENT to the door (it carries a `next`, which only the guard's `toPairing`
-      // and the panel's `leaveForDoor` write) and whether THIS MACHINE is paired - the identical predicate
-      // `serve.ts` answers the boot line `paired` with. `pairShowsCode` is the rule; see `pair_code.ts` for
-      // why a stranger after a restart is not a person asking for a code.
-      // AND THE ONE FACT THE RULE TURNS ON IS THIS BROWSER (2026-10-21, second reading of card
-      // t20261021-003315-7b45). It used to be `!sentBack || !machinePaired`, which read as two ways to
-      // earn a code and was one way to lose it: a browser sent here from a guard - the ordinary case
-      // after clearing site data - on a machine that still held ANY live device for ANY other browser
-      // got no code at all, and the person was told the machine was paired while their own browser
-      // could not connect. A `next` does not make a request less of a person's; it is what a person's
-      // request looks like after the guard. What decides is whether THIS browser can sign in, which is
-      // exactly `held` - `deviceOf` returns only a LIVE device, so `undefined` means this browser has
-      // none. The code stays safe without the old clause: `pair_code.ts` mints one for the LOCAL peer
-      // only, so a stranger on the network cannot read it.
-      const show = held === undefined;
-      // AND THE LINE SAYS SO WHEN NOTHING IS SHOWN, because a page with no code behind it is exactly the
-      // state that took an investigation: the caller is named, and so is the reason there are no digits.
-      console.error(
-        `[loomd] GET ${PAIRING_PREFIX}: ${whoAsked(req, held)}` +
-          (held === undefined && !show ? " — no code: sent here, and this machine is paired" : ""),
-      );
+      // **THE TWO FACTS A SHOWING TURNS ON, read once here** (2026-10-21, card t20261021-003315-7b45;
+      // rewritten 2026-11-08): whether this request was SENT to the door - it carries a `next`, which only
+      // the guard's `toPairing` and the panel's `leaveForDoor` write - and whether THIS BROWSER already has
+      // a device here, which is exactly `held`, because `deviceOf` answers only a LIVE one.
+      // **WHY IT IS NOT `held` ALONE** (2026-11-08, Xiaohu, twice: a code printed on a paired machine). A
+      // session cookie is `Max-Age=900` and an ABSOLUTE fifteen minutes (`sessions.ts` `SESSION_TTL_MS`, and
+      // `verify` refuses rather than extends), so a browser idle for a quarter of an hour arrives here with a
+      // cookie the table has already expired - while its DEVICE KEY sits in its own IndexedDB where no cookie
+      // expiry reaches. That browser is not a stranger: the page signs it back in with no input at all
+      // (`client/device.js` `signIn`) and lands on `next`. The six digits this branch printed on the way were
+      // the only part of that journey nobody used.
+      // AND `held` CANNOT TELL IT FROM THE PERSON WHO CLEARED SITE DATA, which is the caller the 2026-10-21
+      // correction exists to keep working. It must not try: the key never travels on a navigation, so from
+      // inside one request the two are identical. What the page knows AFTER TRYING is the answer - so a
+      // request that was SENT here is shown nothing at this point, and asks for a code itself (`/pairing/code`
+      // below) if its sign-in fails. `pairDoor` is that rule; `why` is its words for the branch it took.
+      // The code stays safe either way: `pair_code.ts` mints one for the LOCAL peer only, so a stranger on
+      // the network cannot read it.
+      const sent = url.searchParams.get("next") !== null;
+      const { show, why } = pairDoor({ browserKnown: held !== undefined, sentHere: sent });
+      // **AND THE LINE SAYS SO WHEN NOTHING IS SHOWN - AND WHICH REASON IT WAS.** A page with no code behind
+      // it is exactly the state that took an investigation, and the condition that used to stand here
+      // (`held === undefined && !show`) could never be true: `show` was `held === undefined`, so `!show` was
+      // `held !== undefined`, and the two could not hold at once. The line therefore never named a reason at
+      // all, and the words it would have used described a rule already retired. `why` is `pairDoor`'s own
+      // sentence for the branch it took, so a later reader of this log can tell a paired browser sent in from
+      // one that was sent here and has not asked yet.
+      console.error(`[loomd] GET ${PAIRING_PREFIX}: ${whoAsked(req, held)}` + why);
       // **A BROWSER THAT IS ALREADY PAIRED IS SENT IN, NOT SHOWN A CODE BOX** (Xiaohu, 2026-10-06). A live
       // device means this browser came through this door already - a stale tab, a bookmark, somebody typing
       // the address - so a box asking for six digits is pointless and the code printed behind it is worse
@@ -1809,21 +1830,25 @@ export function serveRegistry(
       // on the terminal would never survive long enough to be typed: that is the denial of service this rule
       // exists to prevent, and it needs no credential at all. It is also why this is the branch a STRANGER
       // gets: no cookie, or a cookie naming a device that is revoked or gone, is a caller with nothing - the
-      // person this line exists for.
+      // person this line exists for. A stranger that was SENT here is the one caller shown nothing at this
+      // point, for the reason above - and it is not turned away: its page asks the moment a sign-in fails.
       //
-      // NOTHING ABOUT THE RESPONSE DEPENDS ON IT. The page is the same bytes whether or not a code was shown,
-      // the code goes to a terminal rather than into the body, and a caller who is not at this machine gets
-      // nothing back it can read. The terminal check is `main`'s - this file is HANDED the call rather than
-      // reading stdout itself (`serve.ts` passes `showPairCode`), so there is one decision and one printer.
+      // **NOTHING THE CALLER CAN READ DEPENDS ON IT**, and since 2026-11-08 that has one exception, named
+      // rather than glossed: the script IS told whether a code is behind the box (`showed`), because it has to
+      // know whether to ask for one. The CODE never travels to the caller - it goes to a terminal, the body is
+      // the same markup either way, and a caller who is not at this machine gets nothing it can read. The
+      // terminal check is `main`'s - this file is HANDED the call rather than reading stdout itself
+      // (`serve.ts` passes `showPairCode`), so there is one decision and one printer.
       //
       // **AND THE PAGE IS SERVED EITHER WAY; ONLY THE SHOWING IS DECIDED** (2026-10-21, card
-      // t20261021-003315-7b45). This branch is reached by two callers that look identical from inside a
-      // single request and are not: a PERSON at the door, and a browser that was paired until this process
-      // restarted - a stranger only because the session table is memory (`sessions.ts`) and the device key
-      // never travels on a plain GET. `show` is `pairShowsCode`'s answer on the two facts read above, and
-      // for the second caller it is false: the page's own script signs the device back in and continues to
-      // `next`, so the six digits would be a five-minute way in that nobody is there to type.
-      const page = await pairingRoute(req);
+      // t20261021-003315-7b45). This branch is reached by callers that look identical from inside a single
+      // request and are not: a PERSON at the door; a browser that was paired until this process restarted (the
+      // session table is memory, `sessions.ts`); and one whose session merely expired. The last two are
+      // strangers to `held` and hold a device key. The page is the same bytes for all three, `show` is false
+      // for the two sent here, and their own script signs the device back in and continues to `next` - so the
+      // six digits would be a five-minute way in nobody is there to type. When that sign-in fails, the page
+      // asks for the code (`codeRoute`) and the digits appear then, which is the caller that does need them.
+      const page = await pairingRoute(req, show);
       if (show) opts.showPairCode?.();
       return page;
     }

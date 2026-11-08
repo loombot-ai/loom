@@ -595,8 +595,15 @@ export function isLoopback(host: string): boolean {
  * **THE CODE BOX IS `min-width:0` TO STOP IT OVERFLOWING A PHONE.** Measured in Safari at 390x844: the box ran
  * 61px past the right edge and the button was off screen (see the rule below). The font-size is untouched at
  * 20px, and must stay at or above the 16px a focused control needs so iOS does not zoom on focus.
+ *
+ * **AND IT IS TOLD WHETHER THE DOOR SHOWED A CODE, RATHER THAN GUESSING** (2026-11-08). That is the one
+ * fact the script cannot read for itself: a request the guard sent here is served WITHOUT a code, because
+ * this browser may well sign itself in (`pair_code.ts` `pairDoor`). So the server says which arrival this
+ * was, and the page asks for a code (`codeRoute` below) only when there is none behind it AND its own
+ * sign-in has failed. A page that inferred it from `next` would be a second copy of the rule - and a wrong
+ * one, since `next` is reduced to `/` before the page ever sees it.
  */
-function pairingPage(next: string): string {
+function pairingPage(next: string, codeShown: boolean): string {
   // THE DESTINATION IS THE SERVER'S, NOT THE SCRIPT'S: `safeNext` has already reduced it to a local path or
   // to the empty string, and `JSON.stringify` is what makes it one quoted value in the script below. A page
   // that read `next` from its own URL instead would be validating it with a `startsWith("/")` — which
@@ -668,6 +675,10 @@ placeholder="code" aria-label="pairing code" spellcheck="false">
 // 401 when the session's Max-Age runs out, and it must answer that without leaving the page.
 ${DEVICE_SCRIPT}
 const asked = ${JSON.stringify(next)};
+// WHETHER A CODE IS ALREADY ON THE TERMINAL FOR THIS ARRIVAL: the server's answer, not this script's guess.
+// false means the door showed none - this browser was sent here by the guard - so there is nothing behind the
+// box until it is asked for, and it is asked for only after a sign-in has failed.
+let showed = ${codeShown ? "true" : "false"};
 const row = document.getElementById("row");
 const ask = document.getElementById("ask");
 const digits = document.getElementById("digits");
@@ -696,6 +707,25 @@ function askForCode(canEnroll) {
   if (!canEnroll) return;
   row.hidden = false;
   digits.focus();
+  askDoorForCode();
+}
+/**
+ * ASK THE DOOR FOR A CODE - ONCE, AND ONLY WHEN THE DOOR DID NOT SHOW ONE (2026-11-08).
+ *
+ * This is the one request that separates "this browser can sign itself in" from "this browser cannot", and
+ * it is made HERE because the key that answers the question is in this browser's IndexedDB, where no server
+ * can see it. So the page tries FIRST (signIn, below) and asks only after that failed: a browser whose key
+ * is still good lands on next and this never runs, which is why the terminal stays untouched for it. A
+ * browser whose key is gone - cleared site data - or refused reaches this, and the six digits appear.
+ *
+ * NOTHING WAITS ON IT. The box is the person's next move and it goes up now; the digits go to a terminal
+ * this script cannot see, by the same non-rotating showing a request for the page has always got. Once only:
+ * showed is this page's record that a code is behind the box it just put up.
+ */
+function askDoorForCode() {
+  if (showed) return;
+  showed = true;
+  loomDevice.post(loomDevice.DOOR + "/code", {}).catch(() => {});
 }
 function land(next) {
   location.replace(typeof next === "string" && next.startsWith("/") ? next : "/");
@@ -803,10 +833,44 @@ function doorResponse(req: Request, body: string, status: number): Promise<Respo
  * **THIS ROUTE MUST BE REACHABLE WITHOUT AUTH**, because it is how a person becomes authenticated. It holds
  * nothing else: no listing, no workspace, nothing worth reaching unauthenticated for its own sake. The page
  * never renders a credential back, and cannot: it is never given one.
+ *
+ * ITS ONE OTHER ARGUMENT IS THE SERVER'S DECISION ABOUT A CODE (`pairDoor`, `pair_code.ts`), carried into
+ * the page so the script knows whether one is already on the terminal. The caller decides - this route
+ * cannot, and neither can the page: see `routes.ts`'s `PAIRING_PREFIX` branch for what is read to decide.
  */
-export function pairingRoute(req: Request): Promise<Response> {
+export function pairingRoute(req: Request, codeShown: boolean): Promise<Response> {
   const next = safeNext(new URL(req.url).searchParams.get("next"));
-  return doorResponse(req, pairingPage(next), 200);
+  return doorResponse(req, pairingPage(next, codeShown), 200);
+}
+
+/**
+ * `POST /pairing/code` - THE PAGE'S OWN ASK FOR A CODE, MADE ONLY AFTER A SIGN-IN THAT FAILED.
+ *
+ * THE DOOR CANNOT KNOW THE THING THAT DECIDES (`pair_code.ts` `pairDoor`): whether this browser still holds
+ * a device key is a fact in the browser's own storage, and a navigation never carries it. So the page tries
+ * to sign itself in FIRST and asks here only when that failed - which keeps the two callers apart without
+ * asking a person anything:
+ *
+ *   a browser that signed itself in   never sends this. It lands on `next`, and the terminal is untouched.
+ *   a browser that cannot             sends it once, when its key is gone or refused, and the six digits
+ *                                    appear on the terminal then.
+ *
+ * That second caller is the cleared-site-data case the door serves deliberately (card
+ * t20261021-003315-7b45): a person whose storage was wiped has no key and no cookie, arrives here by the
+ * guard's redirect, and must still get in. It is also why the door may not simply assume that every request
+ * carrying a `next` is somebody who can sign itself in.
+ *
+ * IT IS `showPairCode` AND NOTHING ELSE: showing re-prints the LIVE code and never replaces it
+ * (`pair_code.ts`), so this is the same bounded, non-rotating act a request for the page always was. The
+ * denial of service that rule prevents is a caller able to ROTATE the digits on somebody's terminal; a
+ * caller able to print the code that is already there gains nothing, and `GET /pairing` prints it anyway.
+ *
+ * NO BODY AND NOTHING IN THE ANSWER: the page has already put its box up, and the only thing it needs from
+ * here is a line on a terminal it cannot see. The status says the ask was served.
+ */
+export function codeRoute(show: () => void): Response {
+  show();
+  return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 }
 
 /** The sentence a failed attempt gets: ONE answer for a wrong code and a wrong device signature alike. */

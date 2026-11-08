@@ -23,14 +23,18 @@
 // of the three, not on the first start of a fresh machine and not for a local browser either.
 // `pairBootLine` therefore takes NO CODE STORE: a boot line that cannot mint is one that cannot print a
 // code, which is the rule as a signature rather than as a promise about today's body. `pairBanner` has
-// exactly ONE caller left — the request for the page (`serve.ts` `showPairCode`) — and a second caller
-// is the bug rather than a feature.
+// TWO callers left, and both of them are the page's own request: the `GET` for a person at the door
+// (`serve.ts` `showPairCode`), and the ask the page makes after a sign-in that FAILED (`routes.ts`
+// `POST /pairing/code`). A caller that is not the page — the start line, or any other route — is the bug
+// rather than a feature.
 //
 // **AND A SHOWING IS EARNED BY THE REQUEST, NOT BY THE ABSENCE OF A COOKIE** (2026-10-21, card
-// t20261021-003315-7b45). `pairShowsCode` below is the other half of "who may be shown one": a restart
-// empties the session table (`sessions.ts`), so every open browser arrives at the door as a stranger, and
-// the door used to answer that stranger by minting a code - under a boot line already saying this machine
-// was paired. The boot line and the door now ask the same question of the same table.
+// t20261021-003315-7b45; rewritten 2026-11-08). `pairDoor` below is the other half of "who may be shown
+// one", and it asks about THE REQUEST rather than about the device table: a restart empties the session
+// table (`sessions.ts`) exactly as fifteen idle minutes empty a cookie, so every lapsed browser arrives
+// looking like a stranger - and the door used to answer that by minting a code under a boot line already
+// saying this machine was paired. It now shows one only for a request that was NOT sent here; one that
+// WAS sent here asks for it itself, after a sign-in that failed.
 //
 // **WHERE A CODE IS SHOWN: stdout, and only when stdout is a real TERMINAL**, because stderr IS loomd's log
 // and a code in a log is a code an agent can read. `serve.ts` is the only printer, and `isTerminal` is handed
@@ -149,39 +153,57 @@ export function pairBanner(
 }
 
 /**
- * **WHETHER A REQUEST FOR THE DOOR EARNS A SHOWING — AND "HAS IT A SESSION" IS THE WRONG QUESTION**
- * (2026-10-21, card t20261021-003315-7b45).
+ * **WHETHER A GET /pairing EARNS A SHOWING — AND THE DOOR CANNOT KNOW WHO WILL SIGN ITSELF IN**
+ * (2026-10-21, card t20261021-003315-7b45, second reading; rewritten 2026-11-08).
  *
- * Xiaohu, 2026-10-21: every loomd restart printed a pairing code although the browser was already paired.
- * The cause is two halves of one feature asking different questions: the START asks THE MACHINE
- * (`serve.ts` - `devices.list().some(isLive)` - the "already paired" line, which cannot print a code at
- * all), and the DOOR asked THIS REQUEST, whose only identifier is a session cookie - and the session table
- * is MEMORY ONLY (`sessions.ts`), so a restart makes every open browser a stranger. The stranger's
- * navigation then minted and printed a code nobody was going to type, one line under a boot line saying
- * this machine was paired.
+ * THE COMPLAINT THAT STARTED THIS was six digits printed on the way through, with nobody at the machine.
+ * The cause is a session's life, read literally: the cookie is `Max-Age=900` and the table's entry is an
+ * ABSOLUTE fifteen minutes (`sessions.ts` `SESSION_TTL_MS`, and `verify` refuses rather than extends), so a
+ * browser left idle for a quarter of an hour arrives at the guard with a cookie the table has already
+ * expired. The guard answers it the way it answers any browser it does not recognise - `303
+ * /pairing?next=...` - and that browser is NOT a stranger: its device's private key is in its own IndexedDB,
+ * which no cookie expiry touches. The page's script reads that key, takes a nonce and signs itself back in
+ * with no input at all (`client/device.js` `signIn`), then lands on `next`. Every part of that works. The
+ * code printed on the way was the only thing in it nobody used.
  *
- * THE TWO FACTS, and both are needed:
+ * WHY THE DOOR CANNOT TELL THE TWO CALLERS APART, and why this is not a predicate on the device table: what
+ * decides is a key in the BROWSER's storage, and a navigation never carries it. A `GET /pairing` carries a
+ * cookie or nothing. The guard's `next` is the closest the server gets, and it is not the answer - it says
+ * some page bounced this browser here, which is equally what a browser holding a key looks like and what a
+ * person whose site data was wiped looks like. THE PAGE CAN ANSWER IT, by trying: it asks for a code
+ * (`POST /pairing/code`, `auth.ts` `codeRoute`) only after a sign-in that FAILED.
  *
- *   sentBack       the request carries `next`. NOTHING BUT THIS SERVER'S OWN TWO REDIRECTS writes that
- *                  parameter: the guard (`auth.ts` `toPairing`) sends a browser here with the path it asked
- *                  for, and the panel's `leaveForDoor` builds `doorUrl() + "?next=" + ...` the same way. A
- *                  request WITHOUT one is a person standing at the door - the address `pairAlreadyLine`
- *                  names - and that person is the whole reason a code exists.
- *   machinePaired  a live device is in the table, so this machine already has a way in. THE SAME PREDICATE,
- *                  on the same table, that the boot line answers `paired` with (`serve.ts`), so the two
- *                  halves cannot say different things about one machine.
+ * SO, the two callers:
  *
- * SO: a request that was SENT here, on a machine that is paired, is shown nothing and mints nothing. That
- * browser's key is in it, so the page signs it back in and it continues to `next` without anybody reading
- * six digits (`client/device.js` `signIn`). Everything else keeps what it had: a request from a person, and
- * ANY request on a machine with no live device - the first device still gets in through the same door.
- * `minted` is `pairBanner`'s account of what the STORE did; this decides whether it is asked at all.
+ *   a person at the door     no `next` - the address `pairAlreadyLine` names. Shown here, and minted if
+ *                            there is no live one: this is the whole reason a code exists.
+ *   sent here by the guard   nothing here and nothing minted. The page signs itself in and lands; if it
+ *                            CANNOT - no key at all, a revoked device, a throttle - it makes the one request
+ *                            that asks and the six digits appear then. That is the cleared-site-data case the
+ *                            old rule served, and it is not allowed to need anything more than a browser.
  *
- * BOTH FIELDS FAIL CLOSED WHEN FORGED: a stranger who adds `?next=/` denies THEMSELF a code, and one who
- * claims a machine is paired has said nothing about the table this process read.
+ * `why` IS THE OTHER HALF OF THE ANSWER: the words the `GET /pairing` log line ends with when nothing was
+ * shown, so a later reader of loomd's stderr can tell WHICH of the two reasons a request had. The condition
+ * that used to stand at that line (`held === undefined && !show`) could never be true, so the line said
+ * nothing about no code at all, and the words it would have said described a rule already retired.
+ *
+ * BOTH FAIL CLOSED WHEN FORGED: a stranger who adds `?next=/` denies THEMSELF the showing at the GET - and
+ * is handed a code by their own page a moment later, because a browser with no key is exactly what reaches
+ * the ask. Nothing is gained by lying about either field.
  */
-export function pairShowsCode(opts: { browserKnown: boolean }): boolean {
-  return !opts.browserKnown;
+export function pairDoor(
+  opts: { browserKnown: boolean; sentHere: boolean },
+): { show: boolean; why: string } {
+  if (opts.browserKnown) {
+    return { show: false, why: " — no code: this browser is paired, so it is sent in" };
+  }
+  if (opts.sentHere) {
+    return {
+      show: false,
+      why: " — no code yet: sent here, and the page asks for one only if it cannot sign itself in",
+    };
+  }
+  return { show: true, why: "" };
 }
 
 /**

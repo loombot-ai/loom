@@ -1073,9 +1073,12 @@ export async function main(argv: string[]): Promise<number> {
   //
   // **AND A REQUEST FOR THE PAGE IS THE ONE THING THAT PRINTS ONE** (Xiaohu, 2026-10-05): a phone opens
   // `/pairing` while somebody is standing at this machine, and the terminal may have scrolled past the code -
-  // so the page re-prints the LIVE one, and never rotates it. `pairBanner` is reached from that request and
-  // from nowhere else, which is what "no second caller" means; a second caller is the bug. What ends a code is
-  // the clock, a redemption, three wrong tries, or the process, which is what it was before any of this.
+  // so the page re-prints the LIVE one, and never rotates it. `pairBanner` is reached from that page and from
+  // nowhere else, which is what "no second caller" means; a second caller is the bug. THE PAGE IS TWO
+  // REQUESTS SINCE 2026-11-08 - the `GET` for a person at the door, and `POST /pairing/code` for a browser
+  // whose own sign-in failed (`routes.ts`, `pair_code.ts` `pairDoor`) - and neither of them rotates anything,
+  // which is the property "no second caller" was protecting. What ends a code is the clock, a redemption,
+  // three wrong tries, or the process, which is what it was before any of this.
   //
   // **STDOUT, AND ONLY WHEN THAT IS A REAL TERMINAL — WHICH IS THE SECURITY OF IT.** A code goes to stdout
   // because stderr IS loomd's log, and a code in a log is a code an agent can read: that is exactly the hole

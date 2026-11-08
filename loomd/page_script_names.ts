@@ -359,7 +359,10 @@ export async function pages(): Promise<Page[]> {
       // THE DOOR'S PAGE IS ASKED FOR PLAINLY, and that is also why this reader still reads markup: a request
       // with no accept-encoding is the one answer loomd does not encode (compress.ts), and a page's own
       // script is what this list is about.
-      html: await (await pairingRoute(new Request("http://127.0.0.1/pairing"))).text(),
+      // `true` IS A PERSON AT THE DOOR: this reader is about which NAMES the script resolves, and the one
+      // thing `codeShown` changes in it is a boolean constant. The arrival where the box goes up without an
+      // ask is the one worth reading, because it is the branch a person's own request takes.
+      html: await (await pairingRoute(new Request("http://127.0.0.1/pairing"), true)).text(),
       from: "loomd/auth.ts own script",
     },
   ];
