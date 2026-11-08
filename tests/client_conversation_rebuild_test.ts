@@ -9,7 +9,7 @@
 // WHAT IS ASSERTED HERE, in order, and each one is a clause of the card:
 //   1. the page subscribes to the link coming up ONCE, at load, and holds ONE socket;
 //   2. an event the held socket is already riding rebuilds NOTHING - one rebuild per link-up, which is what
-//      keeps a single tab from spending both of the relay's two sockets;
+//      keeps a single tab from spending one of the relay's three sockets on a link-up it was already riding;
 //   3. an event it is NOT riding rebuilds the exchange BY ITSELF, and the superseded socket is CLOSED;
 //   4. the rebuilt socket is WIRED (a frame on it is drawn) and a message sent afterwards LEAVES THE BOX -
 //      no reload, which is the whole of the card;

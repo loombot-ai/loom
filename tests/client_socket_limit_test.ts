@@ -1,14 +1,18 @@
 /**
- * A DEVICE SERVES TWO CLIENT SOCKETS, AND THE TWO THINGS THE PAGE IS TOLD ABOUT IT (2026-10-31, card
- * t20261031-233723-823b).
+ * A DEVICE SERVES THREE CLIENT SOCKETS, AND THE TWO THINGS THE PAGE IS TOLD ABOUT IT (2026-10-31, card
+ * t20261031-233723-823b; the count is three since 2026-11-08, card t20261108-223136-1d7c).
  *
  * THE OWNER'S MODEL, in his words: "我们不应该限制lease的数量，而是DO和每个DO可以连的socket的数量... 每个DO两个
  * active sockets。把revoke lease没有意义。改成disconnect。也就是我们可以disconnect一个tab。如果socket数量满了，
  * 新的tab会连不上，会报错，提示跳回account页面。"
  *
+ * WHAT SURVIVED THAT DECISION WHEN THE NUMBER MOVED TO THREE is its shape and not its count: a tab past the
+ * ceiling is REFUSED IN WORDS a person can act on rather than a working tab being silently evicted, and the
+ * socket past the line is the one nobody is watching (a tab somebody forgot) rather than a fourth conversation.
+ *
  * THE TWO CLOSES ARE DIFFERENT FACTS AND THE PAGE MUST NOT TREAT THEM ALIKE, which is what this file pins:
  *
- *   THE THIRD TAB (4006 `TOO_MANY_SOCKETS_CLOSE`) is a fact about THIS TAB while the machine is fine. It goes
+ *   THE FOURTH TAB (4006 `TOO_MANY_SOCKETS_CLOSE`) is a fact about THIS TAB while the machine is fine. It goes
  *   through the ABSENT WINDOW (`leavingFor` -> `no-room`), which asks again on a slow cadence - so the page comes
  *   back by itself when a socket is closed on the account page - and it earns the relay's sentence plus the
  *   account page as one press. It is deliberately NOT `closeStep`'s "say", because a sentence that stops the
@@ -74,10 +78,11 @@ async function platform(fresh = ""): Promise<Platform> {
 const WHERE = { device: "a".repeat(32), accountOrigin: "https://loombot.test" };
 
 Deno.test("limit: ONE number, its name says client sockets, and the refusal's sentence reads it", () => {
-  assertEquals(MAX_CLIENT_SOCKETS_PER_DEVICE, 2);
+  assertEquals(MAX_CLIENT_SOCKETS_PER_DEVICE, 3);
   assertEquals(TOO_MANY_SOCKETS_CLOSE.code, 4006);
-  // THE NUMBER IN THE SENTENCE IS THE CONSTANT AND NOT A SECOND SPELLING OF TWO: change the one and the words
-  // a person reads change with it.
+  // THE NUMBER IN THE SENTENCE IS THE CONSTANT AND NOT A SECOND SPELLING OF THREE: change the one and the words
+  // a person reads change with it - the equality below is the proof, because a hard-coded count in the reason
+  // would stop matching the string built here from the constant.
   assertEquals(
     TOO_MANY_SOCKETS_CLOSE.reason,
     "this machine already has " + MAX_CLIENT_SOCKETS_PER_DEVICE +
@@ -102,7 +107,7 @@ Deno.test("limit: ONE number, its name says client sockets, and the refusal's se
   );
 });
 
-Deno.test("client: a third tab is refused in the relay's words, on the window that asks again", async () => {
+Deno.test("client: a fourth tab is refused in the relay's words, on the window that asks again", async () => {
   const page = await platform();
   const status: Status = {
     phase: "stopped",

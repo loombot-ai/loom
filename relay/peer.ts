@@ -568,7 +568,7 @@ export class PeerClient implements PeerSocketEvents {
     }
     // THE DEVICE WENT AWAY AND THE RELAY SAYS SO: that is not this phone's link failing, and the machine is
     // back in a moment, so the redial is at once and is not counted. Any other close is a failure.
-    // THE THIRD TAB (2026-10-31, `TOO_MANY_SOCKETS_CLOSE` 4006, card t20261031-233723-823b). The relay accepted
+    // THE FOURTH TAB (2026-10-31, `TOO_MANY_SOCKETS_CLOSE` 4006, card t20261031-233723-823b). The relay accepted
     // this page's socket and then closed it with a count and a door: this machine already has its
     // `MAX_CLIENT_SOCKETS_PER_DEVICE` client sockets open, and the person can close one on the account page.
     //

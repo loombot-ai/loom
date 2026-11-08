@@ -1,21 +1,31 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE THIRD TAB ON ONE MACHINE (card t20261103-162746-54c1).
+ * THE TAB PAST THE RELAY'S CEILING ON ONE MACHINE - the fourth since 2026-11-08, the third when this was written
+ * (card t20261103-162746-54c1; the count moved to three in card t20261108-223136-1d7c).
  *
  * WHAT THE OWNER SAID: "the full-map question is not loombot's to answer - the relay already knows the real
- * socket count." The relay counts sockets and refuses the third one with 4006, whose words are retryable;
- * loombot used to answer a third join with {"peer":"drop"} when its OWN map was full, and the relay turned that
- * into 1008 "the device ended this session" - a terminal sentence, on the glass, for a machine that was fine.
+ * socket count." The relay counts sockets and refuses the one past the ceiling with 4006, whose words are
+ * retryable; loombot used to answer a surplus join with {"peer":"drop"} when its OWN map was full, and the relay
+ * turned that into 1008 "the device ended this session" - a terminal sentence, on the glass, for a machine that
+ * was fine.
  *
- * SO THIS IS THE OWNER'S SCREEN, THREE TIMES. Three real tabs on ONE machine through the REAL relay: the third
- * is refused with 4006 and its account-page advice, NEVER with "the device ended this session"; closing one tab
- * brings the third back WITHOUT A RELOAD, because the page keeps asking on the absent window's slow cadence.
+ * SO THIS IS THE OWNER'S SCREEN, FOUR TIMES. Four real tabs on ONE machine through the REAL relay, which admits
+ * the first `MAX_CLIENT_SOCKETS_PER_DEVICE` of them (three now) and refuses the next with 4006 and its
+ * account-page advice, NEVER with "the device ended this session"; closing one tab brings the refused one back
+ * WITHOUT A RELOAD, because the page keeps asking on the absent window's slow cadence. THE COUNT IS READ FROM
+ * THE WIRE'S OWN MODULE (`relay/protocol.ts`), so this rig moves with it rather than pinning a second copy.
  *
  * WHAT IS REAL: Chrome over CDP, the deployed document and the deployed relay, a loombot from the checkout this
  * file is run from, the account's own Connect door for each tab's ticket, and every tab's own DOM. Nothing about
- * the three tabs is emulated: each is a real target with a real socket, and its close code is read off the
- * browser's own close event.
+ * the tabs is emulated: each is a real target with a real socket, and its close code is read off the browser's
+ * own close event.
+ *
+ * AND THE NAME OF THE FILE IS THE OLD ONE. `third_tab.ts` is what the refused tab was called when the ceiling was
+ * two; renaming it would rename the rig's own flag (`--third-tab`) and the step that reports it, which is a
+ * separate change from moving a number.
  */
+
+import { MAX_CLIENT_SOCKETS_PER_DEVICE } from "../../relay/protocol.ts";
 
 export interface ThirdTabDeps {
   chrome: {
@@ -238,30 +248,55 @@ export async function thirdTab(deps: ThirdTabDeps): Promise<ThirdTabResult> {
         JSON.stringify(readings.machineSessionsAfterSecond),
     );
 
-    // ── 3. THE THIRD TAB. This is the card: the RELAY refuses it with 4006 and its account-page advice.
+    // ── 3. THE THIRD TAB, AND IT IS ADMITTED. The ceiling is three since 2026-11-08, so this socket is one a
+    // person is entitled to - the phone, the laptop's panel, and the one more window they actually opened. Before
+    // that card this was the tab the relay refused, and every number below moved with the constant.
     const tab3 = await openTab(deps, await deps.connect());
     tabs.push(tab3);
     const read3 = await until(
       tab3,
-      (read) =>
-        String(read.composer ?? "") !== "" ||
-        (read.sock as Array<{ code?: number | null }>).some((s) => s.code === 4006),
-      "the third tab to be told something",
+      (read) => (read.sock as Array<{ openedAt?: number | null }>).some((s) => s.openedAt != null),
+      "the third tab to open a socket at the relay",
       90_000,
     );
     readings.third = read3;
     readings.machineSessionsAfterThird = sessions(deps.machineLines());
     await shot(tab3, "03-third-tab.png");
+    evidence.push(
+      "the third tab, ADMITTED: where=" + JSON.stringify(read3.where) + ", sockets=" +
+        JSON.stringify(read3.sock),
+    );
+    evidence.push(
+      "the machine's own count with three tabs: " +
+        JSON.stringify(readings.machineSessionsAfterThird),
+    );
+
+    // ── 4. THE FOURTH TAB. This is the card: the RELAY refuses it with 4006 and its account-page advice.
+    const tab4 = await openTab(deps, await deps.connect());
+    tabs.push(tab4);
+    const read4 = await until(
+      tab4,
+      (read) =>
+        String(read.composer ?? "") !== "" ||
+        (read.sock as Array<{ code?: number | null }>).some((s) => s.code === 4006),
+      "the fourth tab to be told something",
+      90_000,
+    );
+    readings.fourth = read4;
+    readings.machineSessionsAfterFourth = sessions(deps.machineLines());
+    await shot(tab4, "04-fourth-tab.png");
     // THE WHOLE OF WHAT THE TAB SAYS, body text included: a sentence a person reads can live in the panel, in the
     // status row or in the composer line, and this case is about what a person is TOLD.
-    const thirdText = [read3.composer, read3.status, read3.where, read3.text].join(" ");
-    const sockets = (read3.sock as Array<Record<string, unknown>>) ?? [];
-    const saidRoom =
-      /close one on your account page|already has 2 client sockets/i.test(thirdText) ||
+    const fourthText = [read4.composer, read4.status, read4.where, read4.text].join(" ");
+    const sockets = (read4.sock as Array<Record<string, unknown>>) ?? [];
+    // THE NUMBER IN THE SENTENCE IS THE RELAY'S OWN CONSTANT, imported rather than spelled in a regex: a
+    // hard-coded count here is a second place the ceiling is written and the first thing to drift when it moves.
+    const saidRoom = /close one on your account page/i.test(fourthText) ||
+      fourthText.includes("already has " + MAX_CLIENT_SOCKETS_PER_DEVICE + " client sockets") ||
       sockets.some((s) => s.code === 4006);
-    const saidEnded = /ended this session/i.test(thirdText);
+    const saidEnded = /ended this session/i.test(fourthText);
     evidence.push(
-      "THE THIRD TAB, on the glass: " + JSON.stringify(String(read3.composer ?? "").slice(0, 220)),
+      "THE FOURTH TAB, on the glass: " + JSON.stringify(String(read4.composer ?? "").slice(0, 220)),
     );
     evidence.push("its own socket(s): " + JSON.stringify(sockets));
     evidence.push(
@@ -269,33 +304,33 @@ export async function thirdTab(deps: ThirdTabDeps): Promise<ThirdTabResult> {
         "; it said the session was ENDED: " + saidEnded,
     );
     evidence.push(
-      "the machine's own count with three tabs: " +
-        JSON.stringify(readings.machineSessionsAfterThird),
+      "the machine's own count with four tabs: " +
+        JSON.stringify(readings.machineSessionsAfterFourth),
     );
 
-    // ── 4. ONE OF THE TWO GOES, AND THE THIRD COMES BACK WITHOUT A RELOAD: the page keeps asking on the absent
+    // ── 5. ONE OF THE THREE GOES, AND THE FOURTH COMES BACK WITHOUT A RELOAD: the page keeps asking on the absent
     // window's slow cadence, so a slot that frees brings it back - which is what a person who closes a tab sees.
-    const keptMarker = String(read3.marker ?? "");
+    const keptMarker = String(read4.marker ?? "");
     const gone = await deps.chrome.cdp.send("Target.closeTarget", { targetId: tab2.id });
     evidence.push("the second tab closed: " + JSON.stringify(gone).slice(0, 160));
     const back = await until(
-      tab3,
+      tab4,
       // IT CAME BACK WHEN IT HOLDS A LIVE SOCKET AGAIN, opened after the relay closed the first one: the page keeps
       // asking on its own (`closeStep` says nothing for a 4006), so a slot that frees is taken by a socket this tab
       // opened WITHOUT anybody reloading it.
       (read) =>
         (read.sock as Array<{ openedAt?: number | null; closedAt?: number | null }>).some((s) =>
-          s.openedAt != null && s.closedAt == null && (s.openedAt ?? 0) > Number(read3.at)
+          s.openedAt != null && s.closedAt == null && (s.openedAt ?? 0) > Number(read4.at)
         ),
-      "the third tab to come back by itself",
+      "the fourth tab to come back by itself",
       120_000,
     );
     readings.back = back;
     readings.machineSessionsAfterClose = sessions(deps.machineLines());
-    await shot(tab3, "04-third-tab-back.png");
+    await shot(tab4, "05-fourth-tab-back.png");
     const reloaded = String(back.marker ?? "") !== keptMarker;
     evidence.push(
-      "the third tab came back by itself: where=" + JSON.stringify(back.where) +
+      "the fourth tab came back by itself: where=" + JSON.stringify(back.where) +
         ", the sentence is gone, marker " +
         (reloaded ? "CHANGED (it reloaded)" : "unchanged (no reload)"),
     );

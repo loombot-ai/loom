@@ -55,7 +55,7 @@ import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
  * HOW MANY BROWSER SESSIONS THIS END KEEPS A ROUTE FOR. A CACHE BOUND, NOT A PRODUCT LIMIT - and the
  * difference is the whole of card t20261103-162746-54c1.
  *
- * THE PRODUCT LIMIT IS THE RELAY'S AND IT IS 2 (`MAX_CLIENT_SOCKETS_PER_DEVICE`, enforced where the sockets
+ * THE PRODUCT LIMIT IS THE RELAY'S AND IT IS 3 (`MAX_CLIENT_SOCKETS_PER_DEVICE`, enforced where the sockets
  * are: `apps/loom-relay/object.ts` `browserArrives` closes a real surplus with `TOO_MANY_SOCKETS_CLOSE` 4006,
  * whose sentence is retryable and whose advice - close a tab on the account page - is the only advice that can
  * work). THIS MAP COUNTS NOTHING A PERSON CHOSE: it holds one entry per peer the relay has introduced, and an
@@ -64,12 +64,13 @@ import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
  * gone without being told it left (the relay's `leave` is one frame on a socket that may already be closing).
  *
  * SO ITS BOUND IS SET BY HOW MANY LOST `leave`s IT TAKES TO FILL, NOT BY HOW MANY BROWSERS A MACHINE SERVES.
- * 16 is eight times the relay's two: a live browser can only lose its route after EIGHT browsers have gone
- * without their `leave` arriving, where the old bound of two lost the second one. It is still small enough that
- * the map is sixteen numbers and a closure each - nothing to hold - and being wrong about it costs one browser's
- * route, never a refusal: at the bound the OLDEST entry is evicted (`evictOldest`) and the join proceeds.
+ * 16 is five times the relay's three, and a place over: a live browser can only lose its route after FIVE
+ * browsers have gone without their `leave` arriving, where the old bound of two lost the second one. It is still
+ * small enough that the map is sixteen numbers and a closure each - nothing to hold - and being wrong about it
+ * costs one browser's route, never a refusal: at the bound the OLDEST entry is evicted (`evictOldest`) and the
+ * join proceeds.
  *
- * AND IT IS NOT A NUMBER ANYBODY CAN RAISE TO GET MORE TABS: the third tab is refused by the relay with 4006, and
+ * AND IT IS NOT A NUMBER ANYBODY CAN RAISE TO GET MORE TABS: the fourth tab is refused by the relay with 4006, and
  * no value here changes that. Raising this only makes this end remember more departed browsers.
  */
 export const SESSION_CACHE_BOUND = 16;
