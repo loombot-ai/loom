@@ -1681,6 +1681,57 @@ Deno.test("viewer page: a table's prose is the body's size, and its container is
   );
 });
 
+// ── 8b. THE OPEN MENU IS ABOVE THE DOCUMENT, AND THE HEADER IS WHY ────────────────────────────────────
+
+/**
+ * **THE HEADER IS THE STACKING CONTEXT THE THEME ASSUMES** (card t20261105-225359-8b14, the owner's phone,
+ * 2026-11-08: `下拉菜单还是被盖住了` — the menu's panel over a .ts file was COVERED by the code column, with
+ * `Back` half-visible under its text).
+ *
+ * Measured in real Chrome at 390x844 and 1280x800 with render.ts on show: EVERY row of the open panel failed
+ * `document.elementFromPoint` at its own centre — the hit was a `div.cm-line` — because CodeMirror's editor
+ * is a POSITIONED box (position:relative, z-index auto) LATER IN DOCUMENT ORDER than this page's header, and
+ * `shared/theme.ts` gives `.loom-menu-panel` a position and deliberately NO z-index. The theme's own comment
+ * relies on "on an app page it is inside a positioned header, which is the stacking context that keeps it on
+ * top there"; this page's header was static, so the reliance was false here. The board's header has carried
+ * `position: sticky; z-index: 2` since it was written, which is why the same menu is fine there.
+ *
+ * THE NUMBER BELONGS TO THE HEADER AND NOT TO THE PANEL, which is what makes this test a POLICY rather than
+ * a preference: loomd's page asserts that nothing reaching IT sets z-index (`tests/web_test.ts`), and the
+ * panel is shared by three menus. So the assertions below are: exactly one rule here carries a z-index and it
+ * is the header's; the panel carries none; and the header is POSITIONED, because a number on a static box is
+ * a number about nothing.
+ */
+Deno.test("viewer page: the header is the stacking context that keeps the menu's panel above the document", async () => {
+  const html = await Deno.readTextFile(LIB + "page/index.html");
+  const at = html.indexOf("<style>");
+  const sheet = html.slice(at, html.indexOf("</style>", at));
+  const rules: Array<{ sel: string; body: string }> = [];
+  rulesIn(sheet, (sel, body) => rules.push({ sel, body }));
+  const zindexed = rules.filter((r) => /(^|[;\s])z-index\s*:/.test(r.body));
+  assertEquals(
+    zindexed.map((r) => r.sel),
+    ["header"],
+    "the ONE z-index on this page is the header's: a number on the panel would be a second opinion about a " +
+      "menu three pages share, and loomd's own page forbids exactly that",
+  );
+  const header = rules.find((r) => r.sel === "header")!;
+  assertStringIncludes(
+    header.body,
+    "position: relative",
+    "and it is positioned, because a z-index alone on a static box is a number about nothing",
+  );
+  assert(
+    /z-index:\s*1\s*;/.test(header.body),
+    "the header is above the reading area, and 1 is enough here: nothing else on this page is a stacking context",
+  );
+  assertEquals(
+    rules.filter((r) => r.sel.includes("loom-menu-panel")).map((r) => r.sel),
+    [],
+    "the menu panel's look is the shared sheet's, not this page's",
+  );
+});
+
 // ── 9. THE CRUMB IS ONE RULE, AND BACK IS A PATH STACK ────────────────────────────────────────────────
 
 /**

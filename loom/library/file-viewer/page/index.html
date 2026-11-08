@@ -58,6 +58,24 @@
     /* A size container, for the narrow-header rule below: the panel is a slice of the window. */
     header {
       container-type: inline-size;
+      /* **THE HEADER IS A STACKING CONTEXT, AND THE MENU'S PANEL DEPENDS ON BEING ONE** (card
+         t20261105-225359-8b14, the owner's phone, 2026-11-08: `下拉菜单还是被盖住了` - the menu opening OVER a
+         .ts file was COVERED by the code column, with `Back` half-visible under its text).
+         MEASURED in real Chrome at 390x844 and 1280x800 with render.ts on show: EVERY row of the open panel
+         failed `document.elementFromPoint` at its own centre - the hit was a `div.cm-line` - because
+         CodeMirror's editor is a POSITIONED box (position:relative, z-index auto) LATER IN DOCUMENT ORDER than
+         this header, while shared/theme.ts gives .loom-menu-panel a position and deliberately NO z-index. The
+         theme's own comment assumes "an app page it is inside a positioned header, which is the stacking
+         context that keeps it on top there" - this header was NOT positioned, so the assumption was false
+         here and nothing caught it. The board's header has carried `position: sticky; z-index: 2` from the
+         day it was written, which is why the same menu is fine there.
+         THE NUMBER BELONGS TO THE HEADER, NOT TO THE PANEL: every control in this header, and any menu it
+         grows later, is then above the document, and the panel keeps the theme's no-z-index rule (loomd's
+         page asserts that policy over its own sheet). `relative` rather than the board's `sticky`, because
+         this header scrolls away with the reading area on purpose, and 1 is enough: nothing else on this page
+         is a stacking context. */
+      position: relative;
+      z-index: 1;
       display: flex;
       flex-wrap: wrap;
       gap: 0.4rem 0.75rem;
