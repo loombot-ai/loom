@@ -738,10 +738,35 @@ export abstract class Worker {
     // — and it is what `releasing` already promises: the processes are gone, not merely doomed.
     // AFTER `dispose()`, so the repl that could still call a tool is dead before the tool goes.
     this.#releasing = (async () => {
+      // THE RUN IS OVER AND MY BYTES ARE FINAL — the one moment BOTH endings share, and therefore the
+      // one seam an upload may hang from: `finish()` (my loop ended, a budget spent, a crash the process
+      // survived) and `stop()` (a teardown, a TTL, a parent's `stopWorker`, a person's Stop, a session
+      // being deleted) both land here, and `#releasing` makes this run ONCE per worker. A sub-agent at
+      // any depth therefore behaves exactly like the root; depth makes no difference.
+      //
+      // A seam that throws must not take the teardown with it: `dispose()` still has to run, or the
+      // processes this worker owns outlive it. So the hook is wrapped where the failure is known to be
+      // harmless rather than caught below with everything else.
+      try {
+        await this.endOfRun();
+      } catch { /* the end is not the upload's to lose */ }
       await this.dispose(scan);
       await this.mcp?.closeAll(this, scan);
     })().catch(() => {}); // `releasing` promises the attempt is OVER, not that it succeeded
   }
+
+  /**
+   * THE LAST MOMENT MY BYTES ARE FINAL — the hook `release()` calls, once per worker.
+   *
+   * A no-op here, and that is the point: only an agent has a transcript to hand over, so only an agent
+   * overrides it. `shell` and `mcp` workers have nothing that a person's traces would ever hold.
+   *
+   * IT IS NOT A SHUTDOWN HOOK. `kill -9`, a crash, a sleeping machine and a loomd that is killed are
+   * moments with NO seam — nothing is uploaded there, and that tail is simply not in the account. That
+   * is a decision and not an oversight: delaying a real ending to send bytes trades the ending for the
+   * upload, which is the wrong way round.
+   */
+  protected async endOfRun(): Promise<void> {}
 
   /** Mark settled without a handoff (the loop ended after its last handoff).
    * Safe to call twice — resolving a settled promise is a no-op — which is what

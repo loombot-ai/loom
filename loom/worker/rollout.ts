@@ -63,6 +63,12 @@ export interface RolloutOptions {
    * resolved one (a test, or a future queue) passes it here and nothing is read twice.
    */
   traceSink?: Sink;
+  /**
+   * How long an agent's run END waits for its upload (default `END_OF_RUN_UPLOAD_MS`, 5 s). Handed to
+   * every agent of the run, because every agent at every depth ends the same way. A TEST SEAM, like
+   * `compactionTtlMs`: 5 s of wall clock is not a test.
+   */
+  endOfRunUploadMs?: number;
   /** The ROOT's provider. A sub-agent inherits it unless its spawn names another (`providerSpec`). */
   provider: Provider;
   /**
@@ -1289,6 +1295,7 @@ export class Rollout {
       firstEventMs: this.opts.firstEventMs,
       silenceMs: this.opts.silenceMs,
       compactionTtlMs: this.opts.compactionTtlMs,
+      endOfRunUploadMs: this.opts.endOfRunUploadMs,
       replMaxWaitMs: this.opts.replMaxWaitMs,
       procBudget,
       // Every agent can compact, so every agent is handed the harness's own spawner for it.
@@ -1373,6 +1380,7 @@ export class Rollout {
       firstEventMs: this.opts.firstEventMs,
       silenceMs: this.opts.silenceMs,
       compactionTtlMs: this.opts.compactionTtlMs,
+      endOfRunUploadMs: this.opts.endOfRunUploadMs,
       replMaxWaitMs: this.opts.replMaxWaitMs,
       caps: {
         allowSh: this.opts.allowSh,

@@ -54,6 +54,22 @@ import { buildSystem, type Caps, type FrontEnd } from "./system_prompt.ts";
 
 /** The compaction clock, 180 s — MEASURED, see its use in `#maybeCompact`'s fork (`ttlSec`). */
 export const COMPACTION_TTL_MS = 180_000;
+
+/**
+ * HOW LONG A RUN'S END WAITS FOR ITS LAST UPLOAD: 5 s.
+ *
+ * The compaction seam awaits its upload UNBOUNDEDLY, and says why (a compaction that dropped its object
+ * whenever the store was slow would lose exactly the archive that compaction wrote). A run's end cannot
+ * afford that, because the same await sits in front of a person's Stop and a session being deleted — and
+ * a measured session teardown is MILLISECONDS (4-35 ms per worker), so 5 s is a hundred times the tree's
+ * own cost and still under what anybody notices a quit costing.
+ *
+ * WHAT EXPIRES WITH IT. The segment, and nothing else: the trace stays on disk, the run ends, the teardown
+ * runs, and one line in the agent's `handoff.log` names the file that was not stored. The wait is bounded,
+ * not the request — a PUT already in flight is not aborted, so a slow store can still land the object
+ * after the line says the segment was missed.
+ */
+export const END_OF_RUN_UPLOAD_MS = 5_000;
 export { buildSystem, type Caps };
 
 /**
@@ -391,6 +407,11 @@ interface AgentWorkerInit extends WorkerInit {
    * file deciding where a person's traces go, and that decision is not this file's to make.
    */
   traceSink?: Sink;
+  /**
+   * How long a run's END waits for its upload (default `END_OF_RUN_UPLOAD_MS`). A TEST SEAM, like
+   * `compactionTtlMs`: 5 s of wall clock is not a test, and the compaction seam's await is unbounded.
+   */
+  endOfRunUploadMs?: number;
   /** A sub-agent's one-line spawn report of what it runs on and why its budget is what it is. */
   runsOn?: string;
   bridgeUrl: string;
@@ -2093,25 +2114,94 @@ export class AgentWorker extends Worker {
       };
     }
 
-    // THE TRIGGER, AND THE ONLY PLACE IN LOOM THAT SENDS ANYTHING. One compaction, one archive, ONE
-    // capture: `path` was written above and is FINISHED - a compaction writes it whole and never appends
-    // to it - so the segment is exactly the object an account of this run quotes. It is reached on the
-    // degraded path too (the archive written, the summary lost), because the archive is on disk either
-    // way and the archive is what gets stored. A compaction that could NOT archive returns above, so
-    // there is no state in which this runs without a finished file to name.
+    // UPLOAD POINT 1 OF 2: THE ARCHIVE. `path` was written above and is FINISHED - a compaction writes it
+    // whole and never appends to it - so the segment is exactly the object an account of this run quotes.
+    // It is reached on the degraded path too (the archive written, the summary lost), because the archive
+    // is on disk either way and the archive is what gets stored. A compaction that could NOT archive
+    // returns above, so there is no state in which this runs without a finished file to name.
     //
-    // AWAITED, AND IT CANNOT THROW: `captureSegment` catches everything, so a failure to upload cannot
-    // cost a turn its compaction. Awaiting is the honest choice while there is no queue - whether this
-    // becomes a queue or an inline upload is the transport card's decision - and firing it off without
-    // awaiting would drop objects whenever a run ends just after a compaction.
-    //
-    // NOTHING IS LOGGED WHEN UPLOADS ARE OFF: that is the default posture and there is no news in it.
-    // Whoever turned uploads ON is the one who needs to hear that nothing arrived, and why.
-    const captured = await captureSegment({
+    // AWAITED AND UNBOUNDED, deliberately - see `#upload`. Upload point 2 is a run's end
+    // (`endOfRun` below), and this one is NOT also sent the live trace: at this moment the trace is the
+    // transcript the compaction is about to REPLACE, so sending it here would put a version in the account
+    // that is superseded by the very act of sending it.
+    await this.#upload(path);
+  }
+
+  /**
+   * UPLOAD POINT 2 OF 2: THE RUN'S END, AND THE ONE THAT MAKES A SUB-AGENT VISIBLE.
+   *
+   * `Worker.release()` calls this once for every worker at every depth, so a sub-agent its parent stopped
+   * and the root whose run ended are THE SAME SEAM seen from two sides. That is what makes the rule right:
+   * a sub-agent behaves exactly like the main agent, and the main agent's Stop is simply that seam seen
+   * from above. Before this, a compaction's archive was the only thing loom ever sent, so an agent that
+   * finished a task without compacting - the usual case for a small one - uploaded NOTHING and the
+   * account showed the session with its workers invisible.
+   *
+   * THE TRACE IS SENT WHOLE, UNDER THE KEY `keyOf` ALREADY GIVES IT. `trace.jsonl` is this agent's
+   * CURRENT transcript, and a compaction REPLACES it (`traces.ts` `TraceFile.save` rewrites through a
+   * temp file and a rename whenever the compaction counter moves), so it is NOT append-only and "the range
+   * since my last upload" does not survive a compaction: the surviving tail is the same messages at
+   * different offsets. A byte range would need an accounting of a boundary the file itself does not have.
+   * Whole, the object is this agent's complete current transcript, and a second send of the same segment
+   * REPLACES it - same key, one object - instead of creating a neighbour that holds the same bytes.
+   *
+   * THE INVARIANT: an upload is a WHOLE file, sent under the key that names the segment, so the account
+   * holds one complete object per (run, agent, segment) and never half of one; and because this seam is
+   * the LAST write to the file it sends, the object it made cannot change afterwards. An archive is the
+   * stronger case - written once, never appended to, so its object can never change at all.
+   *
+   * GRACEFUL ENDS ONLY. A `kill -9`, a crash, a sleeping machine and a loomd that is killed are moments
+   * with NO seam: nothing is uploaded there and that tail is simply absent from the account.
+   */
+  protected override async endOfRun(): Promise<void> {
+    // A COMPACTION FORK IS NOT AN AGENT A PERSON HAS, and its transcript is not its own: a fork is sent the
+    // parent's WHOLE history to summarise, so uploading it would put the same conversation in the account
+    // once per compaction — measured on the degraded path, 8,945 bytes of the parent's history arriving as
+    // a fork's "trace" beside the parent's 4,076-byte archive. The code already has this declaration
+    // (`purpose`, the same field that stops a fork compacting): a fork is exempt by BEING a fork.
+    if (this.init.purpose === "compaction") return;
+    // THE FILE FIRST. The trace is the transcript, and the last turn's save can be older than the last
+    // handoff, so one call makes the file final; it appends nothing when it already is.
+    this.persistTrace();
+    const file = this.#trace.path;
+    // An agent that never took a turn has no trace file at all: nothing to send, and nothing to say.
+    try {
+      await Deno.stat(file);
+    } catch {
+      return;
+    }
+    await this.#upload(file, this.init.endOfRunUploadMs ?? END_OF_RUN_UPLOAD_MS);
+  }
+
+  /**
+   * STORE ONE SEGMENT, SAY WHAT HAPPENED, NEVER THROW.
+   *
+   * It decides nothing: consent, the segment grammar, the content rule and the key are
+   * `../segments.ts` and `../trace_upload.ts`. `captureSegment` catches everything, so a failure to
+   * upload can never cost a run its trace or its end; a throw from here would do both.
+   *
+   * `boundMs` IS THE RUN'S END'S CEILING, AND IT IS NOT A QUEUE. The compaction path passes none: the
+   * archive must not be dropped because the store was slow. At a run's end the same await is a person's
+   * Stop and a session's teardown, so it gets `END_OF_RUN_UPLOAD_MS` - and when that expires the segment
+   * is lost, the run ends anyway, and this writes the one line that names it.
+   *
+   * NOTHING IS LOGGED WHEN UPLOADS ARE OFF: that is the default posture and there is no news in it.
+   * Whoever turned uploads ON is the one who needs to hear that nothing arrived, and why.
+   */
+  async #upload(file: string, boundMs?: number): Promise<void> {
+    const capture = captureSegment({
       workdir: this.init.workdir,
-      file: path,
+      file,
       sink: this.init.traceSink,
     });
+    const captured = boundMs === undefined ? await capture : await within(capture, boundMs);
+    if (captured === null) {
+      this.logs.writeLine(
+        `[loom] trace upload: gave up after ${boundMs} ms - ${file} was not stored; the file is still ` +
+          `on disk and this ending went ahead without it`,
+      );
+      return;
+    }
     if (captured.outcome === "stored") {
       this.logs.writeLine(
         `[loom] trace upload: stored ${captured.key} (${captured.bytes} bytes)`,
@@ -2685,5 +2775,26 @@ export class AgentWorker extends Worker {
     this.#repls.clear();
     this.logs.close();
     record?.done({ ending: "closed" });
+  }
+}
+
+/**
+ * `work`, or `null` once `ms` has passed — the bounded wait a run's end gets (`AgentWorker.#upload`).
+ *
+ * It bounds the WAIT and not the request: nothing is aborted, so a PUT already in flight can still land.
+ * The timer is cleared on the way out either way, or a finished upload would hold the event loop for the
+ * rest of the ceiling — the trap `wait()` documents for its own timer.
+ */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<null>((r) => {
+        timer = setTimeout(() => r(null), ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
