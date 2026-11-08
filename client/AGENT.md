@@ -26,11 +26,24 @@ paths). Nothing in `panel.js` asks which build it got, and that is the design (`
 `platform.relay.js` IS THE ONLY FILE IN THE TREE THAT MAY REACH `relay/` (`tools/page_build.ts:212`), and
 `client/platform.js` must reach none of it: the seam is an entry substitution rather than a `define`
 because MEASURED 2026-10-14, with the branch cut by a define, the transport and `@noble` still landed in
-the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **18** names
-(`account`, `assetUrl`, `doorUrl`, `machineFetch`, `machineName`, `onSaid`, `onLinkUp`,
-`openConversationSocket`, `ridingLiveLink`, `renew`, `renewing`, `send`, `sessionAddress`, `startRemote`,
-`whenCarried`, `linkIsDead`, `probeLink`, `relinkNow`) - counted 2026-11-01; the "two things plus four" in the
-older prose is a 2026-10-17 count and it has grown five times since. **THE SEVENTEENTH WAS `capabilities`, AND IT IS
+the local build - **81,503 -> 143,800 bytes**. Both platform files export the same **21** names
+(`account`, `appAddress`, `assetUrl`, `doorUrl`, `linkIsDead`, `linkSaid`, `machineFetch`, `machineName`,
+`onLinkUp`, `onSaid`, `openConversationSocket`, `probeLink`, `relinkNow`, `renew`, `renewing`,
+`ridingLiveLink`, `send`, `sessionAddress`, `showing`, `startRemote`, `whenCarried`) - counted 2026-11-08 by
+grep over both files, and it is the number `tests/client_send_retry_test.ts`'s SEAM list is a sample of. The
+"two things plus four" in the older prose is a 2026-10-17 count and it has grown six times since; **the
+2026-11-01 count said 18 and was already three short** (`appAddress`, `linkSaid`, `showing`).
+
+**AND THE SAME SURFACE IS NOT THE SAME LOGIC, WHICH IS THE ONE THING THIS SEAM CANNOT DO FOR ITSELF.**
+NEITHER PLATFORM FILE MAY IMPORT THE OTHER: the build substitutes `./platform.js`, so that import would
+resolve a file to itself, and the stub's no-ops are bytes the relay build must not carry. So a RULE the two
+must answer alike has nowhere to live - until it lives once, in **`client/platform.shared.js`** (2026-11-08,
+card t20261107-235135-2747). Two rules were being written twice and were moved there: a session id's refusal
+(`sessionSegment`) and a conversation socket's address (`socketUrl`). What does NOT move is the two homes'
+DIFFERENCES - where a request goes, what renews a session, whether a link can be dead - because a no-op
+standing where the other home works is an honest answer, not duplication. `tests/client_platform_shared_test.ts`
+holds both halves of that line, and the shared module may import nothing from `relay/` (it is in the LOCAL
+build's graph too). **THE SEVENTEENTH WAS `capabilities`, AND IT IS
 DELETED** (2026-10-29, census `docs/dev-vs-release-2026-10-29.md` F4): both platform files exported it, no
 file in `client/` imported it, and all it carried was the `LOOM_CAPS_ACCOUNT` / `LOOM_CAPS_PAIRING` pair -
 one flag whose only reader was that export, one read nowhere at all - so the flags went with it.

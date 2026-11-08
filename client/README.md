@@ -39,17 +39,18 @@ browser end of the relay wire.
 
 ## The files
 
-| file                | what it is                                                                                                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `platform.js`       | the LOCAL CLIENT's half: `send`, `renew`, `doorUrl`, `startRemote`, `whenCarried`. loomd serves this build.                                                                 |
-| `platform.relay.js` | the RELAY CLIENT's half of the same five, over the relay's wire (`relay/peer/client.ts`, `relay/peer_ws.ts`). The relay serves this build.                                  |
-| `device.js`         | the door's own half: the keypair, the signed message, the signed request. The panel imports it; `/pairing` carries the same bytes INLINE (see below).                       |
-| `panel.js`          | the chrome every page has — the session rows, the drawer, the scrim, the Esc stack, the redraw, the model section — and the first paint.                                    |
-| `conversation.js`   | the conversation page: the composer, the transcript renderer, the socket.                                                                                                   |
-| `markdown.js`       | the markdown renderer, over `loom/markdown/parse.js`.                                                                                                                       |
-| `boot.js`           | reads `PANEL_BOOT` / `PROVIDER_BOOT`, the two values the SERVER writes into the document ahead of this script.                                                              |
-| `katex.js`          | reads the vendored KaTeX, which the document loads as its own file ahead of the page.                                                                                       |
-| `pages/session.js`  | THE ENTRY POINT - there is one document, so there is one (`ENTRIES` in `loomd/page_assets.ts`, which the builder and the gate both read). It was `{session,home,settings}`. |
+| file                 | what it is                                                                                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `platform.js`        | the LOCAL CLIENT's half: `send`, `renew`, `doorUrl`, `startRemote`, `whenCarried`. loomd serves this build.                                                                                                        |
+| `platform.shared.js` | the rules BOTH platform files must answer the same way (`sessionSegment`, `socketUrl`), so a fix cannot reach one home and leave the other. Neither platform file imports the other, and this one imports neither. |
+| `platform.relay.js`  | the RELAY CLIENT's half of the same five, over the relay's wire (`relay/peer/client.ts`, `relay/peer_ws.ts`). The relay serves this build.                                                                         |
+| `device.js`          | the door's own half: the keypair, the signed message, the signed request. The panel imports it; `/pairing` carries the same bytes INLINE (see below).                                                              |
+| `panel.js`           | the chrome every page has — the session rows, the drawer, the scrim, the Esc stack, the redraw, the model section — and the first paint.                                                                           |
+| `conversation.js`    | the conversation page: the composer, the transcript renderer, the socket.                                                                                                                                          |
+| `markdown.js`        | the markdown renderer, over `loom/markdown/parse.js`.                                                                                                                                                              |
+| `boot.js`            | reads `PANEL_BOOT` / `PROVIDER_BOOT`, the two values the SERVER writes into the document ahead of this script.                                                                                                     |
+| `katex.js`           | reads the vendored KaTeX, which the document loads as its own file ahead of the page.                                                                                                                              |
+| `pages/session.js`   | THE ENTRY POINT - there is one document, so there is one (`ENTRIES` in `loomd/page_assets.ts`, which the builder and the gate both read). It was `{session,home,settings}`.                                        |
 
 ## What is deliberately NOT here
 
