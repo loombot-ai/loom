@@ -12,6 +12,8 @@
 // SCOPE is answered here rather than in `js_repl.ts`, because this is the process the sandbox applies to:
 // `realInScope` is the `--allow-read` the runtime skips. WHAT A FILE IS is not answered here — that is
 // `classify`, so this verb and the harness backstop cannot disagree about it (2026-10-18).
+import { join } from "@std/path";
+import { FOLDER_ENTRY_FILES, subEntries } from "../../library.ts";
 import { Attachment } from "./attachment.ts";
 import {
   childLimits,
@@ -141,8 +143,12 @@ function ignoredNote(
 }
 
 /**
- * The one sentence for a path this process could not read at all — missing, a directory, or outside the
- * grant — naming the path AS THE CALLER WROTE IT, since that is the string it has to fix.
+ * The one sentence for a path this process could not read at all — missing, or outside the grant — naming
+ * the path AS THE CALLER WROTE IT, since that is the string it has to fix.
+ *
+ * A DIRECTORY used to be one of those, coming back as the runtime's own "Is a directory". It is not any
+ * more: a folder is read as the library entry at it (`readFolder`), so that answer has no path to here and
+ * the prose that named it is gone with it.
  *
  * The scope refusal arrives here as well and keeps its own words ("resolves to …, which is outside your
  * read scope"), so the whole cause is carried through rather than replaced; only its final period is
@@ -209,9 +215,19 @@ export async function read(
   // missing file, a directory and a path outside the grant all belong in the same sentence — the one that
   // names the path the caller asked for.
   let abs: string;
-  let bytes: Uint8Array;
+  let info: Deno.FileInfo;
   try {
     abs = realInScope(path, "read", "read");
+    info = await Deno.stat(abs);
+  } catch (e) {
+    throw cannotRead(path, e);
+  }
+  // A FOLDER IS A LIBRARY ENTRY, AND A FILE IS A FILE: two kinds of path, two behaviours, no flag. Reading
+  // a FILE never comes through `readFolder`, which is the property the split buys - pinned byte for byte in
+  // `tests/read_folder_test.ts`.
+  if (info.isDirectory) return await readFolder(path, abs, opts);
+  let bytes: Uint8Array;
+  try {
     bytes = await Deno.readFile(abs);
   } catch (e) {
     throw cannotRead(path, e);
@@ -270,6 +286,71 @@ export async function read(
   }
   // Not text, and a block a model reads: the file itself is the answer.
   return new Attachment(abs, ignoredNote(path, opts));
+}
+/**
+ * A FOLDER, READ AS THE LIBRARY ENTRY AT IT — the file it is read through (`FOLDER_ENTRY_FILES`), said in
+ * the FIRST line so a foreign skill folder cannot be mistaken for one of ours, then one line per entry
+ * DIRECTLY under it.
+ *
+ * THE BODY IS `read(<that file>)`, the same call and not a second copy of its rules, so what a folder
+ * returns cannot drift from what the file returns — and `from`/`to`/`numbers`/`forceTxt` address the entry
+ * file's lines exactly as they would there.
+ *
+ * A folder with no entry file but with sub-entries lists them: a collection without prose of its own is
+ * still an entry. A folder with neither is refused BY NAME, with the way to see what IS in it — `search`,
+ * because a plain listing is Deno's job and never `read`'s.
+ */
+async function readFolder(
+  path: string,
+  abs: string,
+  opts: { from?: number; to?: number; numbers?: boolean; forceTxt?: boolean },
+): Promise<string | Attachment> {
+  const rows = subEntries(abs);
+  // THE FOUR FIELDS, one row each: path · name · description · as_of. An EMPTY field is dropped rather than
+  // printed blank, so a foreign README with no front matter still shows its path and its folder name.
+  const listing = rows.map((r) =>
+    "  " + [r.path + " · " + r.name, r.description, r.as_of === "" ? "" : "as of " + r.as_of]
+      .filter((s) => s !== "")
+      .join(" · ")
+  );
+  const tail = listing.length === 0 ? [] : ["", `Sub-entries (${rows.length}):`, ...listing];
+  for (const name of FOLDER_ENTRY_FILES) {
+    const file = join(abs, name);
+    let body: string | Attachment;
+    try {
+      body = await read(file, opts);
+    } catch (e) {
+      // A name the folder does not have is the next name's turn; anything else is its own failure.
+      if (e instanceof Error && e.name === "NotFound") continue;
+      throw e;
+    }
+    const head = `read(${JSON.stringify(path)}): a folder, and its entry file is ${name}`;
+    if (typeof body === "string") return [head, body, ...tail].join("\n");
+    // Not text: the entry file itself is the answer, so what lies under it rides on the note rather than
+    // becoming text that would have to pretend to be that file.
+    const note = [
+      body.note,
+      rows.length === 0
+        ? ""
+        : `${rows.length} sub-entries under it: ${rows.map((r) => r.path).join(", ")}`,
+    ].filter(Boolean).join(" ");
+    return new Attachment(body.path, note || undefined);
+  }
+  if (rows.length > 0) {
+    return [
+      `read(${JSON.stringify(path)}): a folder, no ${
+        FOLDER_ENTRY_FILES.join(", ")
+      } in it - its ${rows.length} sub-entries:`,
+      ...listing,
+    ].join("\n");
+  }
+  throw new Error(
+    `read(${JSON.stringify(path)}): not a library entry — the folder holds none of ${
+      FOLDER_ENTRY_FILES.join(", ")
+    }, and no child folder holding a README.md either. To see what is in it, search({ in: ${
+      JSON.stringify(path)
+    } }).`,
+  );
 }
 
 // Replace `old` with `new_` in a file, and THROW unless it matched exactly once.

@@ -198,7 +198,9 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
   read: spec(
     "read",
     z.object({
-      path: z.string().describe("the file to read"),
+      path: z.string().describe(
+        "the file to read — or a FOLDER, read as the library entry at that path",
+      ),
       from: z.number().optional().describe(
         "first line — TEXT only; ignored for a document or an image",
       ),
@@ -222,7 +224,10 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "is decided by the BYTES — source code, JSON, HTML and CSV all arrive as lines whatever they " +
         "are named. A file whose bytes are an image (PNG/JPEG/GIF/WEBP) or a document a model parses " +
         "(PDF, DOC/DOCX, XLS/XLSX) comes back as an Attachment you can see. WHICH ONE YOU GET DEPENDS " +
-        "ON THE FILE, and you can override it with forceTxt.",
+        "ON THE FILE, and you can override it with forceTxt. A FOLDER is not a listing: it is read as the " +
+        "library entry at that path — its `README.md`, or its `AGENT.md`, or the skill file another " +
+        "ecosystem's folder carries — followed by one line for each entry directly under it, and a folder " +
+        "that is neither is refused as `not a library entry`.",
     ),
     {
       async: true,

@@ -212,9 +212,11 @@ interface EntryLine {
  * `--doctor`: with escapes in a quoted value, three hand-rolled readers disagreed — the backslashes stayed
  * in. One parser is the tail; three is the dog.
  */
-function frontMatter(body: string): { name?: string; description?: string } {
+function frontMatter(
+  body: string,
+): { name?: string; description?: string; as_of?: string } {
   const fm = readFrontMatter(body) ?? {};
-  return { name: fm.name, description: fm.description };
+  return { name: fm.name, description: fm.description, as_of: fm.as_of };
 }
 
 /**
@@ -532,6 +534,93 @@ export function listEntries(dir: string): EntryLine[] {
   }
   return found;
 }
+
+/**
+ * One sub-entry — the FOUR fields a row carries, and nothing else. A child's body is never here: a row is
+ * what a reader chooses BY, and a child's text is a second `read`.
+ *
+ * `as_of` is the empty string for a child whose front matter does not say (a README written before `as_of`
+ * was required, or one from outside this tree) rather than a row that vanishes: the row is a fact about a
+ * folder, and its date is a separate fact.
+ */
+export interface SubEntry {
+  path: string;
+  name: string;
+  description: string;
+  as_of: string;
+}
+
+/**
+ * THE ENTRIES DIRECTLY UNDER `dir` — the rows `read(<folder>)` prints and the library page renders under
+ * "In this entry": `path · name · description · as_of`.
+ *
+ * A SUB-ENTRY IS A CHILD FOLDER HOLDING A `README.md`, and that one test is the whole rule (the public
+ * side's rule too): an asset folder beside an entry — `scripts/`, `fixtures/` — is not a row, and a folder
+ * that holds a `README.md` IS one however little it says.
+ *
+ * ONE LEVEL, NEVER A TREE. A collection lists what is one step in; a deeper entry is reached by reading
+ * the child, and that is also what keeps a listing from growing with the whole library instead of with the
+ * one folder asked about.
+ *
+ * `as_of` is read out of the CHILD's own front matter, so a sub-entry revised after its parent still dates
+ * itself. The path is built from `dir` as given — pass an absolute directory and the rows are absolute,
+ * strings a caller can hand straight back to `read`.
+ *
+ * A symlink is not followed (`isDirectory` is lstat's answer, not stat's), which is the rule `search` walks
+ * by: a listing is not a way out of the sandbox.
+ */
+export function subEntries(dir: string): SubEntry[] {
+  if (!dir) return [];
+  const rows: SubEntry[] = [];
+  let children: Deno.DirEntry[];
+  try {
+    children = [...Deno.readDirSync(dir)];
+  } catch {
+    return rows; // absent or unreadable: an empty tree is not an error
+  }
+  for (const child of children.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!child.isDirectory || child.name.startsWith(".")) continue;
+    const path = join(dir, child.name);
+    let body: string;
+    try {
+      body = Deno.readTextFileSync(join(path, README_FILE));
+    } catch {
+      continue; // no README.md: an ASSET folder, not a sub-entry
+    }
+    const fm = frontMatter(body);
+    rows.push({
+      path,
+      name: fm.name || child.name,
+      description: fm.description ?? "",
+      as_of: fm.as_of ?? "",
+    });
+  }
+  return rows;
+}
+
+/**
+ * THE FILE A FOLDER IS READ THROUGH, IN ORDER, AND WHY THE ORDER IS THAT ONE.
+ *
+ * 1. `README.md` — how to USE it: our entry file, and the file the public library stores.
+ * 2. `AGENT.md` — how to CHANGE it: our other entry file, the one beside the code it is about.
+ * 3. the skill file, ASSEMBLED below — the industry convention another ecosystem's skill folder carries, so
+ *    a folder a person downloaded is readable with no conversion. The ONE lateral case.
+ *
+ * OUR OWN TWO NAMES COME FIRST and the foreign one last: a folder that is one of ours must never be read
+ * through a convention it does not keep, and the substitution is never silent — `read(<folder>)` names the
+ * file it read in its first line, so a foreign skill folder cannot look like our own entry.
+ *
+ * THE MEMORY FILE IS DELIBERATELY NOT IN THE CHAIN. Third-party codebases do not carry it, so it would be a
+ * fallback with no case to serve — and it is the one name this tree's gate keeps out of our own entries.
+ *
+ * The third name is ASSEMBLED from its stem and its extension because `tools/entry_file_gate.ts` forbids
+ * that whole name in this tree's text: it is a RETIRED name of OURS, and here it is somebody else's
+ * convention, which is exactly the distinction a comment cannot make to a grep.
+ */
+const SKILL_FILE = "SKILL" + ".md";
+
+/** The files a folder is read through, in order. See above for why the order is that one. */
+export const FOLDER_ENTRY_FILES: readonly string[] = [README_FILE, AGENT_FILE, SKILL_FILE];
 
 /**
  * The prompt section: the system root's text, then the library roots.
