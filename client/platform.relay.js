@@ -38,6 +38,10 @@ import {
   UNREADABLE_REFUSAL,
   writeCredential,
 } from "../relay/peer/credential.ts";
+// THE RULES THIS HOME MUST ANSWER THE SAME WAY AS THE LOCAL CLIENT. NOT FROM `./platform.js`: the build
+// substitutes that specifier with THIS FILE (`tools/client_build.ts` `PLATFORM_SEAM`), so the import would
+// resolve to this file asking for itself - and the stub's no-ops are bytes this build must not carry.
+import { sessionSegment, socketUrl } from "./platform.shared.js";
 import { tunnelWebSocket } from "../relay/peer_ws.ts";
 import {
   DEVICE_UNANSWERED_CLOSE,
@@ -3130,12 +3134,12 @@ export function openConversationSocket(path) {
   // THE URL IS ABSOLUTE AND IT CARRIES THE PAGE OWN NAME, because relay/peer_ws.ts is a WebSocket
   // CLIENT: it parses with new URL and refuses any scheme that is not ws:/wss:. Only the PATH of it
   // crosses - the tunnel carries a request to LOOMD, so the host here names the relay for the URL
-  // sake and is never dialled - and the scheme follows the page for the reason platform.js gives
-  // (a ws:// socket from an https:// page is blocked as mixed content).
-  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+  // sake and is never dialled - and the SCHEME follows the page, which is the one rule this file shares with
+  // the local home and therefore must not spell itself (`client/platform.shared.js` `socketUrl`): a ws://
+  // socket from an https:// page is blocked as mixed content.
   // THE MAPPING IS `machinePath`'S, and it is the ONE place that knows which paths belong to the machine
   // (2026-10-18): this function used to re-derive it a second time, from a regex over `location.pathname`.
-  const socket = new Carried(scheme + location.host + machinePath(path));
+  const socket = new Carried(socketUrl(machinePath(path)));
   // ASKED, NOT COPIED: the answer is not known until the exchange goes down, which is after this returns.
   socket.carriedOn = function () {
     return rode.gen;
@@ -3423,9 +3427,12 @@ export function sessionAddress(id) {
   // one in an `href` or a `history.pushState`, and it is what a caller that forgets gets, where a null would
   // concatenate into "null/upload". IT IS NOT A THROW: one of those callers is a click handler
   // (`client/conversation.js` `switchTo`), where an exception is a press that does nothing and says nothing.
-  // The machine's own home refuses in exactly this shape (`client/platform.js`), so a row behaves alike on
-  // both.
-  if (typeof id !== "string" || id === "") return "";
+  // The machine's own home refuses in exactly this shape, so a row behaves alike on both - WHICH IS WHY THE
+  // GUARD IS NOT WRITTEN HERE ANY MORE: `sessionSegment` (`client/platform.shared.js`) is the one spelling, and
+  // this function only decides what the address LOOKS like on this home. It was written twice until
+  // 2026-11-08 (card t20261107-235135-2747), and `tests/client_platform_shared_test.ts` holds the two together.
+  const segment = sessionSegment(id);
+  if (segment === "") return "";
   // AND IT CARRIES THE MACHINE, because the machine is what a page learns from its address and from nowhere
   // else (`deviceFromPanelPath`): `/d/<device>/s/<id>` is the same document, the edge answers it, and
   // `pagePath`/`machinePath` take the device pair off again for the two questions that are about the MACHINE's
@@ -3434,9 +3441,7 @@ export function sessionAddress(id) {
   const device = deviceFromPanelPath(
     (typeof location !== "undefined" && location && location.pathname) || "",
   );
-  return device === null
-    ? "/s/" + encodeURIComponent(id)
-    : "/d/" + device + "/s/" + encodeURIComponent(id);
+  return device === null ? "/s/" + segment : "/d/" + device + "/s/" + segment;
 }
 
 /**

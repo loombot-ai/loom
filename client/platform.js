@@ -13,6 +13,9 @@
 // `./platform.js` resolves to `./platform.relay.js`. NOTHING in `panel.js` asks which one it is - and that
 // is the whole point: two pages that ask are two pages that drift.
 import { loomDevice } from "./device.js";
+// THE RULES THIS HOME MUST ANSWER THE SAME WAY AS THE RELAY CLIENT (and cannot import from it: the build
+// substitutes `./platform.js`, so that import would be this file asking for itself).
+import { sessionSegment, socketUrl } from "./platform.shared.js";
 
 /**
  * ONE REQUEST. The raw transport, with no policy: `authedFetch` in `panel.js` owns the 401 rule, and it is
@@ -177,10 +180,12 @@ export function machineName() {
  *
  * The page asks for ONE path (the panel's own base plus "/ws") and what differs between the two homes is
  * how it is REACHED: on the machine the page is same-origin with loomd, so this is the browser's own
- * WebSocket against the address the document came from. The scheme follows the page, because a ws:// socket
+ * WebSocket against the address the document came from. THE ADDRESS ITSELF IS NOT THIS FILE'S: `socketUrl`
+ * (`client/platform.shared.js`) spells it, and the scheme follows the page there because a ws:// socket
  * opened from an https:// page is blocked as mixed content - a loomd behind TLS (a reverse proxy, tailscale
  * serve, a Cloudflare tunnel, which is how a phone reaches one) would load the page and then never connect,
- * reporting only "disconnected".
+ * reporting only "disconnected". The relay home passes that same function a MACHINE path instead; the
+ * address is the one thing the two must not spell differently.
  *
  * THE EDGE'S ANSWER IS THE OTHER HALF OF THIS FACT (`platform.relay.js`): there the same path is asked
  * THROUGH the peer tunnel, because the relay is not the machine. That is the whole of the difference - the
@@ -192,8 +197,7 @@ export function openConversationSocket(path) {
   // document came from. The derivation used to exist here too, as a second copy of a rule panel.js cannot
   // be imported for (panel.js imports this file and the client has no cycle) - so it lived in two places,
   // and a rule in two places is a rule that can disagree with itself.
-  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
-  return new WebSocket(scheme + location.host + path);
+  return new WebSocket(socketUrl(path));
 }
 
 /**
@@ -255,9 +259,12 @@ export function sessionAddress(id) {
   // that names no session. The answer is the empty string, checked by every caller before it becomes an
   // `href` or a `pushState`, and NOT a throw, because `switchTo` asks from inside a click handler. The RELAY
   // home refuses in the same shape and for the same reason, and with the same measured case: `/s/undefined`
-  // (`client/platform.relay.js`). `panel.js` cannot tell which build it got, so the two must answer alike.
-  if (typeof id !== "string" || id === "") return "";
-  return "/a/" + encodeURIComponent(id);
+  // (`client/platform.relay.js`). `panel.js` cannot tell which build it got, so the two must answer alike -
+  // WHICH IS WHY THE GUARD IS NOT WRITTEN HERE ANY MORE: `sessionSegment` (`client/platform.shared.js`) is
+  // the one spelling, and this function only decides what the address LOOKS like on this home.
+  const segment = sessionSegment(id);
+  if (segment === "") return "";
+  return "/a/" + segment;
 }
 
 /**

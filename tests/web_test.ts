@@ -337,8 +337,12 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
     'openConversationSocket(socketBase() + "/ws")',
     "the page derives its own socket path and hands it to the platform",
   );
+  // THE SPELLING MOVED WHEN THE RULE DID (2026-11-08, card t20261107-235135-2747): the transport's origin
+  // prefix is `client/platform.shared.js` `socketUrl` now, because the relay home spelled the same line and a
+  // fix reached one of them. The PROPERTY is what this line was always about, so it is asserted against the
+  // call rather than the expression: the page's own `path` is handed to the one function that prefixes it.
   assert(
-    /new WebSocket\(scheme \+ location\.host \+ path/.test(socket),
+    /new WebSocket\(socketUrl\(/.test(socket),
     "the transport prefixes the origin to a path it is given, and derives the origin never",
   );
   // And the SCHEME follows the page, which is the other half of "one renderer serves every deployment". A
@@ -346,8 +350,10 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
   // behind TLS — a reverse proxy, `tailscale serve`, a tunnel, which is how you reach it from a phone —
   // loaded the page, said "disconnected", and sent nothing. Pinned for the same reason as the path: the
   // failure looks like a server problem and is a renderer one.
-  assert(
-    /scheme = location\.protocol === "https:" \? "wss:\/\/" : "ws:\/\/"/.test(socket),
+  // AND THE SCHEME IS STILL THE PAGE'S, in the shared module's one line rather than this file's copy.
+  assertStringIncludes(
+    socket,
+    'location.protocol === "https:"',
     "the socket scheme must follow the page's protocol",
   );
 });

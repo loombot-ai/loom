@@ -1,0 +1,57 @@
+// THE PLATFORM'S SHARED RULES - the spelling BOTH platform files must answer the same way.
+//
+// WHY THIS FILE EXISTS, AND WHY NEITHER PLATFORM FILE IMPORTS THE OTHER. There is one page and two homes:
+// `client/platform.js` is the LOCAL CLIENT's platform, `client/platform.relay.js` is the RELAY CLIENT's, and a
+// BUILD decides which of them `./platform.js` means (`tools/client_build.ts` `PLATFORM_SEAM`, an `onResolve`
+// plugin, because esbuild's `alias` matches package names rather than relative paths). So the relay file
+// cannot import `./platform.js`: the substitution is applied before a byte is emitted, so that import would
+// resolve to the relay file ITSELF. And it would be wrong even if it resolved - the stub's no-ops are pieces
+// this build must not carry, which is the measurement the seam exists for (2026-10-14: with the branch cut by
+// a `define`, the relay transport still landed in the local build, 81,503 -> 143,800 bytes).
+//
+// WHAT IS NOT HERE IS THE POINT OF THE SPLIT, and it is most of both files. Where a request goes, what renews
+// a session, whether a link can be dead under a socket that says OPEN, whether there is an account to name:
+// those are the two homes' DIFFERENCES, and each file answers its own. A no-op in the stub standing where the
+// relay does work is not duplication - it is the local home's honest answer.
+//
+// WHAT IS HERE IS A RULE, and a rule is the thing that cannot be answered per home. Its wrong answer is not a
+// missing feature but a page that navigates to nothing, or a socket the browser refuses to open - and a rule
+// written once in each file is a rule that gets fixed in ONE of them. Both of the functions below were
+// spelled, verbatim, twice until 2026-11-08 (card t20261107-235135-2747), and
+// `tests/client_platform_shared_test.ts` now holds the two homes together on each of them.
+//
+// NOTHING HERE MAY REACH `relay/` (or any `.ts`): this module is in the LOCAL CLIENT's graph too, and that
+// graph carries no relay transport - `client/AGENT.md`, and `tools/page_build.ts` asserts the rule.
+
+/**
+ * A SESSION ID AS A PATH SEGMENT, or `""` when the id is not one (card t20261024-034422-d92f).
+ *
+ * THE EMPTY STRING IS THE REFUSAL, AND IT IS NOT AN ADDRESS: every caller checks it before the value becomes
+ * an `href` or a `history.pushState`, and it is what a caller that forgets gets - where `null` would
+ * concatenate into `"null/upload"`. It is not a throw, because one caller is a click handler
+ * (`client/conversation.js` `switchTo`) where an exception is a press that does nothing and says nothing.
+ *
+ * WHAT IT WAS BEFORE: `encodeURIComponent(id)` alone, and `encodeURIComponent(undefined)` is the STRING
+ * "undefined" - so `/a/undefined` and `/s/undefined` were minted for a page that named no session, 17 times in
+ * one day of the relay's traffic. Both homes spelled the guard, and this is the guard.
+ */
+export function sessionSegment(id) {
+  if (typeof id !== "string" || id === "") return "";
+  return encodeURIComponent(id);
+}
+
+/**
+ * THE URL A CONVERSATION SOCKET IS OPENED AT, FOR THE ADDRESS THE DOCUMENT CAME FROM.
+ *
+ * `path` IS THE CALLER'S, and the two homes pass different ones on purpose: the local page asks for its own
+ * mount (`contentBase() + "/ws"`, which loomd serves), the relay page asks for the MACHINE path of the same
+ * request (`machinePath(path)`, because the relay is not the machine). What must NOT differ is the address the
+ * browser is handed, and its one trap is the scheme: a `ws://` socket opened from an `https://` page is
+ * blocked as mixed content, so a loomd behind TLS (a reverse proxy, tailscale serve, a Cloudflare tunnel -
+ * how a phone reaches one) would load the page and then never connect. The scheme follows the PAGE, in both
+ * homes, from this one line.
+ */
+export function socketUrl(path) {
+  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+  return scheme + location.host + path;
+}
