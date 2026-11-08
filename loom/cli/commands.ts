@@ -14,6 +14,15 @@ import type { Worker } from "../worker/worker.ts";
 import { contentText } from "../content.ts";
 import { elapsed } from "./status.ts";
 import { metaLine } from "../providers/tool_meta.ts";
+import {
+  configPath,
+  type LoomConfig,
+  readConfig,
+  specForEntry,
+  specName,
+  writeConfig,
+} from "../providers/config.ts";
+import type { HomeArg } from "../home.ts";
 
 export interface Ctx {
   session: Session;
@@ -89,6 +98,14 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    name: "model",
+    help: "the provider entries in ~/.loom/config.json — /model <n|name> switches the NEXT run",
+    run: (ctx) =>
+      ctx.arg.trim()
+        ? switchModel({ spec: ctx.session.spec, arg: ctx.arg })
+        : modelReport({ spec: ctx.session.spec }),
+  },
+  {
     name: "resume",
     help: "switch to another saved conversation (arrow keys, or /resume <id|n>)",
     run: (ctx) => {
@@ -139,6 +156,145 @@ export const COMMANDS: Command[] = [
     run: () => ({ exit: true, text: "[loom] exiting…" }),
   },
 ];
+
+// ---------------------------------------------------------------------------------------------------
+// `/model` — WHICH ENTRY THE NEXT RUN IS BUILT WITH
+// ---------------------------------------------------------------------------------------------------
+//
+// NOT A LIVE SWITCH, and that is the shape of the tree rather than a limit taken here: a provider is built
+// ONCE per run (`session.ts` `makeProvider(opts.provider)`) and the spec it was built from is written into
+// that run's `run.json` (`writeRunStart`), so the string is a RECORD of what answered rather than a knob a
+// turn can turn. So a switch is the next run being built with another entry, and the one channel that
+// reaches it is the field that already decides it: `~/.loom/config.json`'s `default`, which `main.ts`
+// resolves when `--provider` is absent. No new file, no new field, no wizard: `/model` reads that file,
+// writes that field and says so.
+//
+// IT TAKES AN ENTRY'S NAME OR THE NUMBER THE LISTING PRINTED (as `/resume` does), and NOT a one-off
+// `TYPE:MODEL[@URL]` spec. `--provider` takes one because it dies with its run; `default` is this machine's
+// answer to every future run in every workdir, and a typo'd URL written there outlives the session that
+// wrote it, with no command that takes it back out.
+//
+// BOTH HALVES TAKE `home`, like `providersReport` and for the same reason: `deno test --parallel` runs every
+// file in ONE process (`providers/config.ts` says so where `configPath` is defined), so a test that moved
+// `HOME` would be moving it under every other file in the suite.
+
+/** `/model` with no argument: the entries, with this run's and the next run's marked. Nothing is written. */
+export function modelReport(opts: { spec: string; home?: HomeArg }): CommandResult {
+  const path = configPath(opts.home);
+  if (path === undefined) {
+    return { text: "[loom] no HOME is set, so there is no ~/.loom/config.json to read" };
+  }
+  let config: LoomConfig;
+  try {
+    config = readConfig({ home: opts.home });
+  } catch (e) {
+    return { text: `[loom] ${e instanceof Error ? e.message : String(e)}` };
+  }
+  const names = Object.keys(config.providers);
+  const running = specName(opts.spec);
+  const lines = [`model — ${path}`, ""];
+  if (!names.length) {
+    lines.push("  (the file names no provider — bare 'loom' in a terminal asks you to add one)");
+  } else {
+    const labels = names.map((name) => labelFor(name, config));
+    const w = Math.max(...names.map((n) => n.length));
+    const wl = Math.max(...labels.map((l) => l.length));
+    names.forEach((name, i) => {
+      const marks: string[] = [];
+      if (name === running) marks.push("in use");
+      if (config.default !== undefined && specName(config.default) === name) marks.push("default");
+      const row = `  ${String(i + 1).padStart(2)}  ${name.padEnd(w)}  ${labels[i].padEnd(wl)}`;
+      // No trailing spaces on an unmarked row: the padding is for the columns, not for the eye.
+      lines.push((marks.length ? `${row}  (${marks.join(", ")})` : row).trimEnd());
+    });
+  }
+  lines.push("");
+  lines.push(`  this run: ${opts.spec}`);
+  lines.push(
+    "  in use = the entry this run was built with · default = the one the NEXT run starts on",
+  );
+  lines.push("  /model <n|name> switches the next run; a run started with --provider ignores this");
+  return { page: lines.join("\n"), title: "model" };
+}
+
+/**
+ * `/model <n|name>`: the file's `default` becomes that entry, and the lines a person needs — which model the
+ * next run will use, and what switching costs.
+ */
+export function switchModel(opts: { spec: string; arg: string; home?: HomeArg }): CommandResult {
+  const path = configPath(opts.home);
+  if (path === undefined) {
+    return { text: "[loom] no HOME is set, so there is no ~/.loom/config.json to write" };
+  }
+  let config: LoomConfig;
+  try {
+    config = readConfig({ home: opts.home });
+  } catch (e) {
+    return { text: `[loom] ${e instanceof Error ? e.message : String(e)}` };
+  }
+  const names = Object.keys(config.providers);
+  const arg = opts.arg.trim();
+  const n = Number(arg);
+  // THE NAME FIRST, the number second: an entry actually called `2` wins over the second entry.
+  const name = names.includes(arg)
+    ? arg
+    : Number.isInteger(n) && n >= 1 && n <= names.length
+    ? names[n - 1]
+    : undefined;
+  if (name === undefined) {
+    // REFUSED BY NAME, WITH THE LIST — never a silent fall back to the default, which would leave the next
+    // run on a provider nobody asked for while the file said something else.
+    const specNote = arg.includes(":")
+      ? " /model takes an entry's name, not a TYPE:MODEL[@URL] spec: that spelling belongs to --provider," +
+        " where it dies with its run."
+      : "";
+    return {
+      text: names.length
+        ? `[loom] no provider '${arg}' in ${path}: it has ${
+          names.join(", ")
+        } — /model lists them.${specNote}`
+        : `[loom] no provider '${arg}': ${path} names none, so bare 'loom' in a terminal asks you to add one.`,
+    };
+  }
+  const label = labelFor(name, config);
+  // A default that already names this entry is not rewritten: the file is not churned to say what it says.
+  const already = config.default !== undefined && specName(config.default) === name;
+  if (!already) {
+    config.default = name;
+    try {
+      writeConfig(config, { home: opts.home });
+    } catch (e) {
+      return { text: `[loom] not switched: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+  const lines = [
+    already
+      ? `[loom] ${label} is already the default, so the next run uses it`
+      : `[loom] next run: ${label} — this one stays on ${opts.spec} until it ends`,
+  ];
+  // NO MODEL IN THE ENTRY is the one state where "next run: NAME" would be a lie, because that run refuses
+  // before it builds anything (`noModelMessage`).
+  if (config.providers[name].model === undefined) {
+    lines.push(`[loom] ${name}'s entry names no model, so that run needs --model to start`);
+  }
+  if (!already) {
+    // THE COST, in one line and said before it is paid: nothing carries over between two providers.
+    lines.push(
+      "[loom] a switch starts a cold prompt cache, so the next run's first turn is billed at full price",
+    );
+  }
+  return { text: lines.join("\n") };
+}
+
+/**
+ * What the next run would be built from, on a line a person reads: `NAME:MODEL` when the entry says which
+ * model, and the bare name when it does not — `modelFor` answers the placeholder `MODEL` there, and printing
+ * a placeholder as though it were the model a turn will use is the one lie this command cannot afford.
+ */
+function labelFor(name: string, config: LoomConfig): string {
+  const spec = specForEntry(name, config.providers[name], config);
+  return spec.endsWith(":MODEL") ? name : spec;
+}
 
 /** Generated from the table, so it cannot list a command that does not exist. */
 export function HELP(): string {

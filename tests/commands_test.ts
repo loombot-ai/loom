@@ -14,9 +14,13 @@ import {
   dispatch,
   forModel,
   HELP,
+  modelReport,
   nearest,
   parseCommand,
+  switchModel,
 } from "../loom/cli/commands.ts";
+import { configPath, readConfig, resolveSpec, writeConfig } from "../loom/providers/config.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("parseCommand: a leading space does not stop a line being a command", () => {
   // The regression. Every one of these is a command a person clearly meant.
@@ -229,3 +233,131 @@ Deno.test("/prompt: an exec's metadata shows as the `[meta]` line the model rece
   const r = await dispatch("/prompt", { session, arg: "" } as any);
   assertStringIncludes(r!.page!, '{"a":1}\n[meta] {"elapsed_ms":3,"procs_free":2}');
 });
+
+// ── `/model`: WHICH ENTRY THE NEXT RUN IS BUILT WITH ──────────────────────────────────────────────────
+//
+// A provider is built ONCE per run (`session.ts`), and the spec it was built from is written into that
+// run's `run.json`, so a switch cannot be a live mutation: it is the NEXT run being built with another
+// entry, through the one field that already decides it — `~/.loom/config.json`'s `default`, which `main.ts`
+// resolves when `--provider` is absent. Each fact below is a way the command would be worthless: LOOKING
+// writes nothing; this run's entry and the next run's are marked apart; a name the file does not have is
+// refused WITH the list; and a switch is a write of that field plus the one line that says what it costs.
+//
+// `home` is passed, not set: `deno test --parallel` runs every file in ONE process, so a test that moved
+// `HOME` would move it under every other file in the suite (`providers/config.ts`, `configPath`).
+const home = await scratchDir("loom-model-");
+
+/** Two entries, with a default that is NOT the one this run is on — the state a `--provider` run is in. */
+function twoEntries(defaultName: string): void {
+  writeConfig({
+    default: defaultName,
+    providers: {
+      work: { protocol: "openai", model: "gpt-5", baseUrl: "https://api.openai.com/v1" },
+      fast: { protocol: "anthropic", model: "claude-haiku-4-5" },
+    },
+  }, { home });
+}
+
+const RUNNING = "work:gpt-5@https://api.openai.com/v1";
+
+/** The row the listing printed for an entry: the number, the name, its spec, its marks. */
+function row(page: string, name: string): string {
+  return page.split("\n").find((l) => l.includes("  " + name + "  ")) ?? "";
+}
+
+Deno.test("model: bare /model is a REPORT, marking this run's entry and the next run's apart", () => {
+  twoEntries("fast");
+  const file = configPath(home)!;
+  const before = Deno.readTextFileSync(file);
+  const r = modelReport({ spec: RUNNING, home });
+  assert(
+    r.page && !r.text,
+    "/model with no argument is reference material: it pages, it does not append",
+  );
+  assertEquals(r.title, "model", "and the pager needs a title to head it with");
+  const page = r.page!;
+  // THE TWO MARKS ARE TWO ANSWERS. A page showing only one of them would hide exactly the state a run
+  // started with `--provider` is always in, and that state is the reason the cost line exists.
+  assertStringIncludes(row(page, "work"), "(in use)");
+  assertEquals(
+    row(page, "work").includes("(default)"),
+    false,
+    "this run is not on the file's default",
+  );
+  assertStringIncludes(row(page, "fast"), "(default)");
+  assertEquals(row(page, "fast").includes("(in use)"), false);
+  assertStringIncludes(page, "this run: " + RUNNING);
+  assertStringIncludes(page, "/model <n|name>");
+  // LOOKING CHANGES NOTHING — the whole file, byte for byte.
+  assertEquals(Deno.readTextFileSync(file), before, "a report never writes");
+  assertEquals(readConfig({ home }).default, "fast");
+});
+
+Deno.test("model: a name the file does not have is refused BY NAME, with the ones it has", () => {
+  twoEntries("fast");
+  const r = switchModel({ spec: RUNNING, arg: "wrok", home });
+  assertStringIncludes(r.text ?? "", "no provider 'wrok'");
+  assertStringIncludes(r.text ?? "", "work, fast");
+  assertEquals(r.page, undefined, "a refusal is an event, not a report");
+  // NO SILENT FALL BACK TO THE DEFAULT: the next run would otherwise be on a provider nobody asked for,
+  // while the file said something else.
+  assertEquals(readConfig({ home }).default, "fast", "a refusal writes nothing");
+
+  // A one-off `TYPE:MODEL[@URL]` spec is a run's FLAG; this field is the machine's answer to every future
+  // run in every workdir, so the spelling is refused and the reason is given.
+  const spec = switchModel({
+    spec: RUNNING,
+    arg: "openai:gpt-5@https://elsewhere.example/v1",
+    home,
+  });
+  assertStringIncludes(spec.text ?? "", "not a TYPE:MODEL[@URL] spec");
+  assertEquals(readConfig({ home }).default, "fast");
+});
+
+Deno.test("model: a switch writes the file's `default`, names the model, and says what it costs", () => {
+  twoEntries("fast");
+  // By the NUMBER the listing printed…
+  const r = switchModel({ spec: RUNNING, arg: "1", home });
+  assertStringIncludes(r.text ?? "", "next run: " + RUNNING);
+  assertStringIncludes(r.text ?? "", "this one stays on " + RUNNING);
+  assertStringIncludes(r.text ?? "", "cold prompt cache");
+  assertStringIncludes(r.text ?? "", "billed at full price");
+  assertEquals(r.page, undefined);
+
+  // THE RECORD, as far as this command is responsible for it: the field `main.ts` resolves on the next
+  // start. That the resolved spec then reaches `run.json` is `run_shape_test.ts`'s assertion, and this is
+  // the string both halves agree on.
+  assertEquals(readConfig({ home }).default, "work");
+  const choice = resolveSpec({ config: readConfig({ home }) });
+  assert(choice.ok, "the file this wrote is one the run door accepts");
+  assertEquals(
+    choice.ok ? choice.choice.spec : "",
+    RUNNING,
+    "the next run is built with this spec",
+  );
+
+  // …and by NAME, which is the spelling worth typing once you know it.
+  const back = switchModel({ spec: RUNNING, arg: "fast", home });
+  assertStringIncludes(back.text ?? "", "next run: fast:claude-haiku-4-5");
+  assertEquals(readConfig({ home }).default, "fast");
+
+  // A default that already names the entry is SAID rather than rewritten, and there is no cost to report
+  // because nothing will change.
+  const again = switchModel({ spec: RUNNING, arg: "fast", home });
+  assertStringIncludes(again.text ?? "", "is already the default");
+  assertEquals(
+    again.text!.includes("cold prompt cache"),
+    false,
+    "no switch, no cold cache to warn about",
+  );
+});
+
+Deno.test("model: /model is in the help, because the table IS the help text", () => {
+  assertStringIncludes(HELP(), "/model");
+  assert(
+    COMMANDS.some((c) => c.name === "model"),
+    "and the table is where a command exists at all",
+  );
+});
+
+removeScratchAtEnd();

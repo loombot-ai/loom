@@ -302,6 +302,15 @@ Deno.test({
       assertEquals(join(session.runDir, ".."), join(workdir, ".loom", "runs"));
       const rec = JSON.parse(await Deno.readTextFile(join(session.runDir, "run.json")));
       assertEquals(rec.pid, Deno.pid, "the record is on disk before the run does anything");
+      // THE PROVIDER IS RECORDED TOO, not only the pid: `/model`'s whole promise is that "which model
+      // answered this" stays answerable afterwards, and `session.ts` puts the spec it was built from here
+      // (`writeRunStart(run, opts.provider)`). The half above it — that `/model` writes the field that
+      // resolves to this spec — is `commands_test.ts`'s `model:` block.
+      assertEquals(
+        rec.provider,
+        "scripted:" + script,
+        "run.json names the provider the run was built with",
+      );
       // THE PROPERTY `run.json` IS FOR, stated where it is decided: a path inside this folder is a segment
       // because the folder is a run.
       assertEquals(await runFolderOf(join(session.runDir, REL)), session.runDir);

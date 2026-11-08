@@ -1457,9 +1457,14 @@ function modelFor(name: string, entry: ProviderEntry, config: LoomConfig): strin
   return specHalves(def).model || "MODEL";
 }
 
-/** What `factory.ts` would receive for this entry, built by the same function resolution uses. */
-function specFor(name: string, entry: ProviderEntry, model: string): string {
-  return specString(name, model, entry.baseUrl);
+/**
+ * THE SPEC A RUN BUILT FROM THIS ENTRY WOULD RECEIVE — the string `factory.ts` parses, and the string a run
+ * writes into its own `run.json` (`session.ts` passes it to `writeRunStart`). TWO readers: the report's line
+ * below, and the CLI's `/model`, which has to say the model the NEXT run will use without keeping a second
+ * formula for it that drifts from this one.
+ */
+export function specForEntry(name: string, entry: ProviderEntry, config: LoomConfig): string {
+  return specString(name, modelFor(name, entry, config), entry.baseUrl);
 }
 
 /** A promise, or the reason it did not answer in time - `awsCredentials()` can reach SSO and the network. */
@@ -1534,7 +1539,7 @@ async function entryLines(
   const inUse = config.default !== undefined && specName(config.default) === name;
   const lines = [
     "  " + pad(name, 14) + "protocol " + pad(entry.protocol, 12) + "spec " +
-    specFor(name, entry, modelFor(name, entry, config)) + (inUse ? "   (in use)" : ""),
+    specForEntry(name, entry, config) + (inUse ? "   (in use)" : ""),
   ];
   const indent = "  " + " ".repeat(14);
   if (entry.protocol === "bedrock") {
