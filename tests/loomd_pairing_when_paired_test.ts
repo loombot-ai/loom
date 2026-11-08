@@ -4,13 +4,17 @@
 // ask was `opts.showPairCode?.()` running for EVERY request to the door, so a stale tab, a bookmark or a person
 // who typed the address put a fresh five-minute way in on the terminal - one nobody was going to type.
 //
-// THE THREE CALLERS, and what each of them gets now (`routes.ts`, the `PAIRING_PREFIX` branch):
+// THE CALLERS, and what each of them gets now (`routes.ts`, the `PAIRING_PREFIX` branch):
 //
 //   a live device cookie   the app, by redirect: this browser came through the door already, so there is
 //                          nothing to pair and nothing to print
-//   no cookie              the page, and the showing - which is the reason the line exists at all
-//   a revoked or unknown device, treated exactly as no cookie: the server has nothing to recognise, so it is
-//   the same door as for a stranger
+//   a person who opened it no `next`, and the showing - which is the reason the line exists at all
+//   a request SENT here    the page with nothing shown and nothing minted, because this browser may still
+//                          hold a device key and sign itself back in (`client/device.js` `signIn`) - the
+//                          case after a session cookie expires, 2026-11-08. If that sign-in FAILS the page
+//                          asks for a code itself (`POST /pairing/code`) and the digits appear then, which
+//                          is what keeps the cleared-site-data caller working (t20261021-003315-7b45)
+//   a revoked or unknown device, treated as the case above: the server has nothing to recognise
 //
 // WHY THIS FILE HAS ITS OWN TABLES rather than `{ ...AUTH }` (`tests/authed.ts`): case three needs a device it
 // can REVOKE, and that file's device is shared by every suite in the run.
@@ -24,6 +28,7 @@ import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { cookieName } from "../loomd/auth.ts";
 import { b64urlEncode } from "../loomd/b64.ts";
 import { DeviceRepo, devicesPath } from "../loomd/devices.ts";
+import { signedBytes } from "../loomd/device_auth.ts";
 import { pairBanner, pairBootLine, PairCode, printPairLine } from "../loomd/pair_code.ts";
 import { Registry } from "../loomd/registry.ts";
 import { SessionTable } from "../loomd/sessions.ts";
@@ -60,6 +65,8 @@ interface Door {
   /** Revoke the one device. Any cookie already minted for it stops naming a live device. */
   revoke: () => Promise<void>;
   deviceId: string;
+  /** The fixture device's PRIVATE half, so a test can sign the way `client/device.js` `signIn` does. */
+  key: CryptoKey;
   codes: PairCode;
   shown: Shown;
 }
@@ -120,6 +127,7 @@ async function withServer(fn: (f: Door) => Promise<void>): Promise<void> {
         assert(await devices.revoke(added.device.id, Date.now()), "the fixture device was revoked");
       },
       deviceId: added.device.id,
+      key: keys.privateKey,
       codes,
       shown,
     });
@@ -233,7 +241,13 @@ Deno.test("pairing: EVERY request for the door leaves a line saying who asked â€
   // allowed either. `console.error` is swapped for the duration of two requests because the line has no sink to
   // inject: it IS the log, which is the point of it.
   //
-  // MUTANT: delete the `console.error` in the route. This fails.
+  // **AND IT SAYS WHICH OF THE TWO REASONS A REQUEST WAS SHOWN NOTHING** (2026-11-08). The condition that used
+  // to end that line (`held === undefined && !show`) could never be true, so it never named one - and a page
+  // with no code behind it is exactly the state that took an investigation. So both branches are asserted
+  // here, by the words `pair_code.ts` `pairDoor` returns for them.
+  //
+  // MUTANT: delete the `console.error` in the route. This fails. MUTANT: put the old condition back, or
+  // answer `pairDoor` with an empty `why` for either branch - the two assertions below fail on their own line.
   await withServer(async ({ base, cookie, deviceId, codes }) => {
     const said: string[] = [];
     const real = console.error;
@@ -250,12 +264,16 @@ Deno.test("pairing: EVERY request for the door leaves a line saying who asked â€
       );
       const stranger = await req(base, "/pairing", { headers: BROWSER });
       assertEquals(stranger.status, 200, "and a request with nothing, which mints the code below");
+      // AND THE ARRIVAL THE GUARD MAKES, which is the other reason for no code: sent here by the guard, so
+      // the page may sign itself in and asks only if that fails.
+      const sentHere = await req(base, "/pairing?next=%2Fsettings", { headers: BROWSER });
+      assertEquals(sentHere.status, 200);
     } finally {
       console.error = real;
     }
 
     const mine = said.filter((line) => line.includes("GET /pairing"));
-    assertEquals(mine.length, 2, `one line per request:\n${said.join("\n")}`);
+    assertEquals(mine.length, 3, `one line per request:\n${said.join("\n")}`);
     assertStringIncludes(mine[0], 'referer "http://example.invalid/a/stale-tab"');
     assertStringIncludes(
       mine[0],
@@ -267,6 +285,17 @@ Deno.test("pairing: EVERY request for the door leaves a line saying who asked â€
       "referer (none), device (no device)",
       "and a caller with nothing is named as such",
     );
+    assertStringIncludes(
+      mine[0],
+      "no code: this browser is paired",
+      "the paired request says WHICH reason it was shown nothing",
+    );
+    assertStringIncludes(
+      mine[2],
+      "no code yet:",
+      "and a request the guard sent says the other reason, not the same words",
+    );
+    assertStringIncludes(mine[2], "the page asks for one", "naming what happens next");
 
     const live = codes.live();
     assert(live !== undefined, "the second request showed a code, so there is one to look for");
@@ -278,18 +307,23 @@ Deno.test("pairing: EVERY request for the door leaves a line saying who asked â€
   });
 });
 
-Deno.test("pairing: a RESTART makes every browser a stranger â€” and that stranger is shown NO code", async () => {
-  // THE CARD (Xiaohu, 2026-10-21, t20261021-003315-7b45): every restart printed a pairing code although the
-  // browser was already paired. The session table is MEMORY ONLY (`sessions.ts`), so the browser's cookie names
-  // nothing after a restart, the guard turns it back to the door with a `next`, and the door - which asked
-  // THIS REQUEST rather than THE MACHINE - minted and printed one, one line under a boot line saying
-  // "already paired".
+Deno.test("pairing: a RESTART makes every browser a stranger â€” and the stranger gets its code by ASKING", async () => {
+  // THE CARD (Xiaohu, 2026-10-21, t20261021-003315-7b45), and the fact that made it recur (2026-11-08): a
+  // session cookie expiring and a process restarting are the SAME arrival. `sessions.ts` keeps sessions in
+  // memory and gives each fifteen ABSOLUTE minutes, and `auth.ts` `sessionCookie` writes the same span as
+  // `Max-Age`, so a browser left idle for a quarter of an hour comes back with a cookie the table has already
+  // expired. The guard turns it to the door with a `next`, and the door used to mint and print a code on the
+  // way - one line under a boot line saying "already paired".
   //
-  // THE FIXTURE IS ALREADY THAT MOMENT: `withServer` enrolls a live device and hands the server a session
-  // table nobody has minted into, which is a fresh process to the letter.
+  // IT MAY NOT SHOW ONE AND IT MUST NOT REFUSE ONE. The browser that was merely idle holds its device key and
+  // signs itself in, so those digits are ones nobody types (the test below this is that caller); the browser
+  // whose site data was wiped holds nothing and needs them - and from inside one GET the two are identical,
+  // because the key never travels on a navigation (`pair_code.ts` `pairDoor`). So the page asks, once, after
+  // a sign-in that failed, and this test's second half is that request.
   //
-  // MUTANT: call `showPairCode` for the stranger's request again, or answer `pairShowsCode` with `true`. The
-  // first half fails on all three of stdout, the log and the store.
+  // MUTANT: answer `pairDoor` with `show: true` for a request that was sent here. The first half fails on all
+  // three of stdout, the log line and the store. MUTANT: drop `case "/code"` from the switch in `routes.ts`.
+  // The second half fails - the ask 404s, and the caller that needs six digits never gets one.
   await withServer(async ({ base, codes, shown }) => {
     const boot = pairBootLine({ at: AT, isTerminal: true, paired: true });
     assertEquals(
@@ -315,41 +349,113 @@ Deno.test("pairing: a RESTART makes every browser a stranger â€” and that strang
     assertEquals(
       page.status,
       200,
-      "THE PAGE, and that is right: its script signs the device back in",
+      "THE PAGE, and that is right: this browser may still be able to sign itself in",
     );
-    assertStringIncludes(page.body, 'id="digits"');
-
-    // **THE ASSERTION THE CARD ASKS FOR.** The door and the boot line now say the same thing about the same
-    // machine: nothing to type, and nobody asked to type it.
-    // *** AND THE STRANGER IS SHOWN A CODE, WHICH IS THE 2026-10-21 CORRECTION. *** This test used to
-    // assert the opposite, and the opposite was the bug Xiaohu hit: he cleared site data, his browser
-    // became a stranger, and the door refused him a code because THE MACHINE still held a live device
-    // for another browser - so his own browser could not connect and the terminal said the machine was
-    // paired. A browser with no live device is exactly who needs six digits. What stays true is the
-    // other half: a browser whose device is still live signs itself back in and is shown nothing, which
-    // is the case the boot line and this page still agree about.
-    assertEquals(
-      shown.out.length,
-      1,
-      "a browser with no live device is shown a code, whoever else the machine holds",
+    assertStringIncludes(page.body, 'id="digits"', "the box is in the bytes, hidden");
+    assertStringIncludes(
+      page.body,
+      "let showed = false;",
+      "and THE SCRIPT IS TOLD there is no code behind it, so a failed sign-in has to ask for one",
     );
-    assertStringIncludes(shown.out[0], "", "the code reaches the terminal");
-    assertEquals(codes.live() !== undefined, true, "and it was minted, because it was shown");
 
-    // â‘¡ AND THE DOOR IS STILL A DOOR. Same machine, same empty session table, and a request nobody SENT
-    // here - which is what a person opening the address `pairAlreadyLine` names looks like. That one still
-    // mints, and it is what keeps "add another device" possible at all.
-    const asked = await req(base, "/pairing", { headers: BROWSER });
-    assertEquals(asked.status, 200);
+    // **THE FIRST ASSERTION THE CARD ASKS FOR.** Nothing on the terminal, and nothing minted: this arrival is
+    // one the page can finish by itself, and a five-minute way in that nobody asked for is worse than useless.
+    assertEquals(shown.out, [], "NOTHING reached stdout on the way in");
+    assertEquals(shown.err, [], "and the log has no code line either");
+    assertEquals(codes.live(), undefined, "nothing was minted, so there is no code anywhere yet");
+
+    // **AND THE CALLER THAT CANNOT SIGN ITSELF IN STILL GETS ONE** - the 2026-10-21 correction, which must not
+    // be weakened by any of this: a browser with no key sends this, and only after its sign-in failed.
+    const asked = await req(base, "/pairing/code", { method: "POST", headers: BROWSER });
+    assertEquals(asked.status, 204, "the ask is served");
     const live = codes.live();
-    assert(
-      live !== undefined,
-      "a request from a person mints one: that is the whole point of the page",
-    );
-    assertEquals(codeIn(shown.out[0]), live.code, "and prints it on the terminal");
+    assert(live !== undefined, "and it minted the first code, because there was none to show");
+    assertEquals(shown.out.length, 1, "the six digits reached the terminal then");
+    assertEquals(codeIn(shown.out[0]), live.code, "and it is the live one");
+
+    // A SECOND ASK SHOWS THE SAME CODE. This is the property that makes a page able to ask at all: showing
+    // never rotates, so no caller can take the digits off somebody's terminal by asking again.
+    const again = await req(base, "/pairing/code", { method: "POST", headers: BROWSER });
+    assertEquals(again.status, 204);
+    assertEquals(shown.out.length, 2);
+    assertEquals(codeIn(shown.out[1]), live.code, "the same code, re-printed");
+    assertEquals(codes.live()?.code, live.code, "and the store still holds that one");
+
+    // â‘¡ AND THE DOOR IS STILL A DOOR. Same machine, same empty session table, and a request nobody SENT here -
+    // which is what a person opening the address `pairAlreadyLine` names looks like. That one still shows at
+    // the GET, which is what keeps "add another device" possible at all.
+    const person = await req(base, "/pairing", { headers: BROWSER });
+    assertEquals(person.status, 200);
+    assertEquals(shown.out.length, 3, "a request from a person is shown one on arrival");
+    assertEquals(codeIn(shown.out[2]), live.code, "the live one, because showing never rotates");
   });
 });
 
+Deno.test("pairing: a browser whose session EXPIRED signs itself back in â€” no code, and nothing asked", async () => {
+  // XIAOHU, TWICE (2026-11-08): six digits printed on a machine that was already paired, and his model of it
+  // was right. `SESSION_TTL_MS` is fifteen ABSOLUTE minutes (`sessions.ts` `verify` refuses an expired id
+  // rather than extending it) and the cookie's `Max-Age` is the same 900 (`auth.ts` `sessionCookie`), so a
+  // browser left alone for a quarter of an hour comes back to the guard with a cookie the table has already
+  // expired - and with its DEVICE KEY still in its own IndexedDB, which no cookie expiry touches.
+  //
+  // THIS TEST RUNS THAT BROWSER'S SIDE ITSELF, with the fixture's own key, which is the only way a suite can
+  // hold the caller that caused the report. The exchange is `client/device.js` `signIn` to the byte -
+  // challenge, sign, session - and the assertions that matter are the NEGATIVES: the terminal untouched, the
+  // store empty, and nothing asked for.
+  //
+  // MUTANT: make `pairDoor` show for a request that was sent here. `shown.out` is no longer empty and this
+  // fails on that line, whatever the exchange below does.
+  await withServer(async ({ base, codes, shown, deviceId, key }) => {
+    const guarded = await req(base, "/settings", { headers: BROWSER });
+    assertEquals(guarded.status, 303, "an expired session is a browser the guard does not know");
+    const door = guarded.headers.get("location") ?? "";
+    assertEquals(door, "/pairing?next=%2Fsettings");
+
+    const page = await req(base, door, {
+      headers: { ...BROWSER, referer: "http://" + base + "/settings" },
+    });
+    assertEquals(page.status, 200);
+    assertStringIncludes(page.body, "let showed = false;");
+
+    // THE PANEL'S OWN SIGN-IN, in the three requests `client/device.js` makes of it.
+    const challenge = await req(base, "/pairing/challenge", {
+      method: "POST",
+      headers: { ...BROWSER, "content-type": "application/json" },
+      body: JSON.stringify({ id: deviceId }),
+    });
+    assertEquals(challenge.status, 200, "the stored device is still live here");
+    const nonce = JSON.parse(challenge.body).nonce;
+    const sig = b64urlEncode(
+      new Uint8Array(
+        await crypto.subtle.sign(
+          { name: "ECDSA", hash: "SHA-256" },
+          key,
+          signedBytes(deviceId, nonce),
+        ),
+      ),
+    );
+    const session = await req(base, "/pairing/session", {
+      method: "POST",
+      headers: { ...BROWSER, "content-type": "application/json" },
+      body: JSON.stringify({ id: deviceId, nonce, sig, next: "/settings" }),
+    });
+    assertEquals(
+      session.status,
+      200,
+      "the device signed itself back in with nobody touching anything",
+    );
+    const planted = (session.headers.get("set-cookie") ?? "").split(";")[0];
+    assertStringIncludes(planted, "=", "and a session was planted for it");
+
+    // AND THE PAGE IT WAS GOING TO OPENS, on that same cookie.
+    const landed = await req(base, "/settings", { headers: { ...BROWSER, cookie: planted } });
+    assertEquals(landed.status, 200, "the panel opens by itself: that is the whole journey");
+
+    assertEquals(shown.out, [], "NOTHING REACHED THE TERMINAL, which is what the report was about");
+    assertEquals(shown.err, [], "and no line about a code either");
+    assertEquals(codes.live(), undefined, "and nothing was minted, because nothing was needed");
+  });
+});
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

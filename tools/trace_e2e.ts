@@ -219,7 +219,7 @@ async function upload(origin: string, credPath: string, statePath: string): Prom
     compactions = root.compactions;
     const summary = (root.transcript[1] as { content: { text: string }[] }).content
       .map((b) => b.text).join("");
-    archive = summary.match(/(\S+(?:history|compacted)-\d+\.jsonl)/)![1];
+    archive = summary.match(/(\S+history-\d+\.jsonl)/)![1];
   } finally {
     await rollout.close();
   }

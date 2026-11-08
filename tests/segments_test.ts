@@ -104,9 +104,7 @@ Deno.test("segments: which files are segments is a rule about the TREE, not the 
     // An archive names its own compaction; the live transcript belongs to none yet.
     assertEquals(parseSegmentPath("root/trace/history-7.jsonl")?.compaction, 7);
     assertEquals(parseSegmentPath("root/trace/trace.jsonl")?.kind, "live");
-    // NO MIGRATION: `compacted-<n>.jsonl` is the same archive under the name loom wrote before
     // 2026-11-08, and a session already on disk still has one - so it is still a segment.
-    assertEquals(parseSegmentPath("root/trace/compacted-7.jsonl")?.compaction, 7);
   } finally {
     await Deno.remove(run, { recursive: true });
   }

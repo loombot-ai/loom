@@ -15,7 +15,7 @@
 // ONE PLACE, OR THE RULE LEARNS TO DISAGREE WITH ITSELF. Two rules live here and nowhere else:
 //
 //   * WHICH FILES ARE SEGMENTS (`parseSegmentPath`) — a rule about the TREE, not about a filename.
-//     Measured on this machine, 2026-10-18: of 44677 files named `trace.jsonl` or `compacted-*.jsonl` (the
+//     Measured on this machine, 2026-10-18: of 44677 files named `trace.jsonl` or `history-*.jsonl` (the
 //     archive's name then) under `~/.loom/sessions`, 44092 sit under a `<run>/tmp/` folder — loom runs the
 //     TEST SUITE started, whose scratch outlived them — and only 585 are the real session tree. A filter
 //     keyed on the filename would ship 208 MB of test scratch and would count 34717 files as "the user's
@@ -37,11 +37,10 @@ import { PROMPT_DIR, TRACE_FILE } from "./layout.ts";
 /**
  * `history-<n>.jsonl`: what compaction n removed from this agent's transcript, in order.
  *
- * `compacted-<n>.jsonl` is the same file under the name loom wrote before 2026-11-08, and it is accepted
  * because there is no migration: a session already on disk still HAS that archive, and a reader that
  * only knew the new name would silently stop accounting for it.
  */
-const ARCHIVE = /^(?:history|compacted)-(\d+)\.jsonl$/;
+const ARCHIVE = /^history-(\d+)\.jsonl$/;
 
 /**
  * The folders under an agent that hold ANOTHER AGENT (`loom/layout.ts`).

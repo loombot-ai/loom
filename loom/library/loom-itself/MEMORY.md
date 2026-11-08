@@ -1,0 +1,47 @@
+---
+name: loom-itself
+description: Read when someone asks what loom IS - its two entry points and which one they want, how a session differs from a browser tab, where the library sits, and what the pieces on the wire are called. The facts a loom agent needs to answer questions about loom without guessing.
+keywords: what is loom, loomd, loom CLI, entry points, session, self
+as_of: 2026-11-07
+---
+
+# loom, and the two ways in
+
+**`loom` and `loomd` are two ENTRY POINTS to the same harness, and they differ in exactly one
+respect: how many sessions they hold.**
+
+|                | `loom` (the CLI)                                                                      | `loomd` (the browser UI)                                               |
+| -------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| how it runs    | one process, your terminal                                                            | one process, serving a page                                            |
+| sessions       | **exactly one**, and it ends with the process                                         | **many**, each its own session with its own repl                       |
+| input          | a task (solves it and exits) or a conversation (a line is a message, Ctrl-D finishes) | the page: several sessions side by side, each with its history on disk |
+| reachable from | nowhere else - it is yours in that terminal                                           | another device, through the relay (phone, another machine)             |
+| named by       | `--provider`, `--library`, `--add-dir`, `--task-ttl`                                  | the page, plus a pairing code for a second device                      |
+
+So: **a question about one conversation in a terminal is `loom`; a question about switching between
+sessions, or reaching this machine from a phone, is `loomd`.** Neither is a subset of the other in
+capability - both run the same harness - but only `loomd` keeps sessions alive after you stop
+typing, and only `loomd` is reachable off the machine.
+
+## What one session is
+
+- **A repl** - a persistent JavaScript process the agent writes into, with `read`, `search`, `edit`,
+  `sh`, `loadTools`, `startWorker.*` in scope and nothing else.
+- **A workdir** and a **library** (`~/.loom/library` by default, `--library` to move it).
+- **On disk** under `~/.loom/sessions/<scope>/`: the conversation log, the repl's log, the trace.
+  That is why a session survives a page reload and a killed browser.
+
+## The words on the wire (so an answer does not invent one)
+
+- **relay** - `relay.loombot.ai`, a Durable Object per device; it carries bytes and never parses them.
+- **account** - `loombot.ai`, who you are, your devices, your entitlement.
+- **tunnel** - the connection `loomd` holds to the relay; the phone reaches this machine through it.
+- **pairing** - the one-time code that lets one more device in.
+
+## The honest limits to say out loud
+
+- `loom` cannot be reached from another device: there is no relay link in a CLI run.
+- `loomd`'s sessions live on THIS machine; the page on a phone is a window onto them, not a copy.
+- Two `loomd` processes sharing one `~/.loom` share one device identity, and the relay keeps ONE
+  socket per device, so the second steals the first's (`device replaced`). A test daemon must be
+  unpaired: a HOME with no `account.json`.

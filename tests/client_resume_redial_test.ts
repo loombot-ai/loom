@@ -222,8 +222,8 @@ Deno.test(
         // which is also the claim that the deleted frames did not quietly come back.
         assertEquals(
           rig.first.texts,
-          ["ping"],
-          "one ping, on the socket the page came back to",
+          ["loom-alive"],
+          "one question, on the socket the page came back to - and the word is the one a BROWSER socket is answered for",
         );
         assertEquals(rig.first.closeCalled, false, "and the socket is still kept while it asks");
         // NOBODY ANSWERS - which is what a suspended phone's socket does, and the whole report: the page was
@@ -355,10 +355,57 @@ Deno.test(
   },
 );
 
+// ============ THE LOOP A PHONE RAN AND THE SUITE COULD NOT SEE (2026-11-08) ============
+//
+// THE REPORT: a relay-client page open on a phone showed, in loomd's log, "a new peer id every round, each
+// attaching ONE session and leaving immediately, forever" - with the tunnel healthy and nobody touching the page.
+// A new peer id is a NEW RELAY SOCKET, so the page was dialling; and the page dials on a return to the screen
+// (`resumeOnVisible` -> `probeLink` -> dead -> `redialNow`).
+//
+// WHY IT WAS ALWAYS "DEAD": the page asked with `ping`, and the edge answers `ping` on the MACHINE'S socket
+// only - on a browser socket the word is dropped (see `relay/peer.ts` `alive`). So every return to the tab was
+// four seconds of silence and a torn-down link, on a tunnel that was working.
+//
+// THIS TEST IS THE COUNT THE OWNER ASKED FOR: an idle page that comes back to the screen three times performs
+// ONE exchange open, and no close at all. MUTANT: make `probeLink` ask with `ping` again (one word, in
+// `client/platform.relay.js`) and it reds at the first round with `FakeWebSocket.made` 2 and a closed socket.
+Deno.test({
+  name:
+    "client: an idle page that comes back to the screen three times opens ONE exchange and closes none",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const rig = await joinedPage<ResumePage>("resume-idle-three-returns");
+    try {
+      assertEquals(phase(), "ready", "the page is on a handshaken link to start with");
+      for (let round = 1; round <= 3; round++) {
+        rig.doc.visibilityState = "hidden";
+        rig.doc.fire();
+        const step = rig.page.resumeOnVisible();
+        assertEquals(step.act, "probe", "round " + round + ": a link that says ready is asked, not dialled at");
+        // THE EDGE'S RUNTIME ANSWERS, which is the only answer a BROWSER socket ever gets.
+        rig.first.relaySays("loom-alive-ack");
+        await until(() => probe().resume?.probed === round, 2000);
+        assertEquals(probe().resume?.missed, 0, "round " + round + ": the question was answered");
+        assertEquals(FakeWebSocket.made.length, 1, "round " + round + ": nobody dialled - one exchange, still");
+        assertEquals(rig.first.closeCalled, false, "round " + round + ": and the socket was never closed");
+      }
+      assertEquals(probe().resume?.redialed, 0, "three returns, and not one redial");
+      assertEquals(
+        rig.first.texts,
+        ["loom-alive", "loom-alive", "loom-alive"],
+        "the page asked the one word, three times, and said nothing else on its own behalf",
+      );
+    } finally {
+      rig.putBack();
+    }
+  },
+});
+
 Deno.test(
   {
     name:
-      "client: a link that ANSWERS the resume ping is kept - nothing is dialled and nothing is torn down",
+      "client: a link that ANSWERS the resume question is kept - nothing is dialled and nothing is torn down",
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
@@ -377,12 +424,13 @@ Deno.test(
         assertEquals(step.act, "probe");
         assertEquals(
           rig.first.texts,
-          ["ping"],
-          "the page asked, once, with one ping - and said nothing about a screen",
+          ["loom-alive"],
+          "the page asked, once, with the word the edge's runtime answers - and said nothing about a screen",
         );
-        // THE RELAY ANSWERS, the way its edge does: `pong`, in its own runtime, saying nothing about the
-        // machine and everything about the link.
-        rig.first.relaySays("pong");
+        // THE RELAY ANSWERS, the way its edge does: the runtime's own `loom-alive-ack`, saying nothing about the
+        // machine and everything about the link. MUTANT: answer `pong` instead (what a MACHINE's socket gets) -
+        // the page then re-dials over a link that is perfect, which is the loop this test now pins.
+        rig.first.relaySays("loom-alive-ack");
         await until(() => probe().probe?.alive === true, 2000);
         assertEquals(probe().resume?.probed, 1, "one question was asked");
         assertEquals(probe().resume?.missed, 0, "and it was answered");

@@ -20,8 +20,15 @@ import { PAGE_SCRIPT, withoutImports } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
-/** THE PAGE EXACTLY AS LOOMD SERVES IT, read off the real server rather than copied from the source. */
-async function servedPage(): Promise<string> {
+/**
+ * THE PAGE EXACTLY AS LOOMD SERVES IT, read off the real server rather than copied from the source.
+ *
+ * `path` IS WHICH ARRIVAL IT IS, and it decides one thing in the script: whether the door showed a code for
+ * this request (`routes.ts` `pairDoor`). The bare `/pairing` is a PERSON at the door and gets one; a
+ * `/pairing?next=...` is a browser the guard sent here, which gets none and asks for one itself only if its
+ * sign-in fails.
+ */
+async function servedPage(path = "/pairing"): Promise<string> {
   const root = await scratchDir("loomd_page_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
@@ -39,7 +46,7 @@ async function servedPage(): Promise<string> {
   const server = serveRegistry(reg, 0, { ...AUTH, scope: home, hostname: "127.0.0.1" });
   try {
     const port = (server.addr as Deno.NetAddr).port;
-    const res = await fetch("http://127.0.0.1:" + port + "/pairing");
+    const res = await fetch("http://127.0.0.1:" + port + path);
     return await res.text();
   } finally {
     await server.shutdown();
@@ -49,8 +56,8 @@ async function servedPage(): Promise<string> {
 }
 
 /** The page's own module script, as served: the part the fake DOM below actually runs. */
-async function servedScript(): Promise<string> {
-  const found = PAGE_SCRIPT.exec(await servedPage());
+async function servedScript(path = "/pairing"): Promise<string> {
+  const found = PAGE_SCRIPT.exec(await servedPage(path));
   if (found === null) throw new Error("the page carries no module script");
   return withoutImports(found[1]);
 }
@@ -521,6 +528,95 @@ Deno.test("page: a THROTTLED attempt says how long to wait, and never that the c
   assertEquals(d.go().disabled, false, "the button works again: a wait is not a dead end");
 });
 
+// **THE DOOR CANNOT TELL THESE TWO APART, AND THIS PAGE CAN - BY TRYING** (2026-11-08).
+//
+// A session cookie is `Max-Age=900` and an ABSOLUTE fifteen minutes (`sessions.ts` `SESSION_TTL_MS`), so a
+// browser left idle comes back to the guard with a cookie the table has already expired - while its DEVICE KEY
+// is still in its own IndexedDB, which no cookie expiry touches. The guard sends it here with a `next`, and the
+// door shows no code on the way in (`pair_code.ts` `pairDoor`), because for THAT browser the six digits would
+// be ones nobody ever types. The other browser with a `next` is the person whose site data was cleared: no
+// key, no cookie, and six digits are the only way in.
+//
+// So the page tries, and asks for a code only when the try failed. The tests below are the three arrivals, run
+// for real against the served script: a sign-in that works asks for NOTHING, and each way of failing asks for
+// exactly one code.
+//
+// MUTANT, the first test: send `codeShown: true` for a request with a `next` (`routes.ts`), and this page never
+// asks - so the cleared-storage caller is put in front of a box with no code behind it. That is the failure
+// the mutants below are written to catch from the page's own side.
+Deno.test("page: a sign-in that WORKED asks for no code at all", async () => {
+  const script = await servedScript("/pairing?next=%2Fsettings");
+  const d = dom();
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+    "sign",
+    "verify",
+  ]);
+  const store = new Map<string, unknown>([["self", { key: pair.privateKey, id: "dev-1" }]]);
+  const { fn, calls } = fetcher((path) => {
+    if (path === "/pairing/challenge") return { status: 200, value: { nonce: "bm9uY2U" } };
+    if (path === "/pairing/session") return { status: 200, value: { next: "/settings" } };
+    throw new Error("unexpected call: " + path);
+  });
+  run(script, envFor(d, store, fn));
+  await until(() => calls.length >= 2);
+  await settle();
+  assertEquals(
+    calls.map((c) => c.path),
+    ["/pairing/challenge", "/pairing/session"],
+    "the whole of it: no ask, because this browser signed itself in",
+  );
+  assertEquals(calls[1].body.next, "/settings", "and it told the door where it was going");
+  assertEquals(d.row().hiddenWrites, [], "the box was never revealed, not for a frame");
+  assertEquals(d.get("ask").hiddenWrites, [], "nor the sentence");
+});
+
+Deno.test("page: a browser with NO key asks the door for one code, and puts the box up with it", async () => {
+  // THE CLEARED-SITE-DATA CALLER (card t20261021-003315-7b45): no cookie, no key, sent here by the guard. It is
+  // the one arrival that must end with six digits on the terminal, and this is the request that makes them
+  // appear - exactly one, because a second would print the same code again for no reason.
+  // MUTANT: answer `codeShown: true` in `routes.ts` for a request with a `next`. `showed` is then true, the ask
+  // is skipped, and this fails on the calls below - with the box on screen and no code anywhere that a person
+  // can read.
+  const script = await servedScript("/pairing?next=%2Fsettings");
+  const d = dom();
+  const store = new Map<string, unknown>();
+  const { fn, calls } = fetcher((path) => {
+    if (path === "/pairing/code") return { status: 204 };
+    throw new Error("unexpected call: " + path);
+  });
+  run(script, envFor(d, store, fn));
+  await until(() => calls.length >= 1);
+  await settle();
+  assertEquals(calls.map((c) => c.path), ["/pairing/code"], "the one request that asks for a code");
+  assertEquals(d.get("ask").hidden, false, "and the instruction to type it is up");
+  assertEquals(d.row().hidden, false, "with the box, which now has digits behind it");
+  assertEquals(calls.length, 1, "ONCE: nothing asks again");
+});
+
+Deno.test("page: a key the door REFUSES asks for a code too, after the refusal", async () => {
+  // THE THIRD WAY TO FAIL, and the one a revocation makes: the key is here and the device is not live, so the
+  // try gets as far as the challenge and stops. The box must still have a code behind it.
+  // MUTANT: move `askDoorForCode()` out of `askForCode` and keep it only on the no-key path. This fails, and
+  // what a person gets is a box and a refusal sentence, with nothing to type.
+  const script = await servedScript("/pairing?next=%2Fsettings");
+  const d = dom();
+  const store = new Map<string, unknown>([["self", { key: {}, id: "dev-1" }]]);
+  const { fn, calls } = fetcher((path) => {
+    if (path === "/pairing/challenge") return { status: 401, value: { error: "no" } };
+    if (path === "/pairing/code") return { status: 204 };
+    throw new Error("unexpected call: " + path);
+  });
+  run(script, envFor(d, store, fn));
+  await until(() => calls.length >= 2);
+  await settle();
+  assertEquals(
+    calls.map((c) => c.path),
+    ["/pairing/challenge", "/pairing/code"],
+    "it tried the key, was refused, and then asked for a code",
+  );
+  assertEquals(d.row().hidden, false, "the box is up");
+  assertEquals(d.note().textContent, "This device is not paired with that loomd any more.");
+});
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

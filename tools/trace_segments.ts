@@ -169,7 +169,7 @@ async function countSkipped(
           await walk(p);
         } else if (
           e.isFile &&
-          (e.name === "trace.jsonl" || /^(?:history|compacted)-\d+\.jsonl$/.test(e.name))
+          (e.name === "trace.jsonl" || /^history-\d+\.jsonl$/.test(e.name))
         ) {
           named++;
           if (!mine.has(p)) {
