@@ -301,6 +301,11 @@ export const RUNTIME_FILES: readonly string[] = [
   // no shutdown.ts beside them.
   "loom/markdown/parse.js",
   "loom/proctree.ts",
+  // AND THE LIBRARY MCP SERVER'S ONE HARNESS FILE (2026-11-08). `mcp/library_mcp.ts` imports the front-matter
+  // reader so that its LOCAL refusal ("no name/description/as_of in share/<entry>/README.md") is the same
+  // answer as the gate's and the account's, rather than one more reading of the same block. Everything else
+  // that server needs is beside it under `loom/library/mcp/` and arrives with LIBRARY.
+  "loom/front_matter.ts",
   "loom/worker/compactor.md",
   CHILD_BUNDLE,
 ];
