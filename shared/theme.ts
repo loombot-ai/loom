@@ -348,6 +348,12 @@ export const THEME_CSS =
    that cap is a judgement about the session's 900px lane and a 248px panel would only scroll further
    under it. */
 .tablewrap { margin:0.75rem 0; max-width:100%; overflow-x:auto }
+/* **IOS SAFARI'S TEXT INFLATION IS OFF** (2026-11-08). The owner read a table in the panel on his phone
+   as the owner put it, bigger than the prose around it - and a table is exactly the block that triggers it: iOS
+   Safari inflates text by default when a block is wider than its viewport, which is what a wide table is.
+   Nothing here can reproduce it in headless Chrome, so the rule is stated rather than measured: 100% means
+   as authored, on every panel document, and it cannot make text smaller than the sheet says. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
 /* **AN INLINE CODE SPAN IS NEVER LARGER THAN THE PROSE IT SITS IN** (Xiaohu, 2026-11-08: a code fragment
    should not be bigger than the body text it sits in). It is one rule for the panel's prose EVERYWHERE
    rather than a fix inside a table cell, because the complaint is about the size a reader sees and not
