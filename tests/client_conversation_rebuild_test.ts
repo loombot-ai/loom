@@ -30,7 +30,7 @@
 // for the relay's own build), whose `onLinkUp` collects the hearers so a test can fire one. That the real
 // platform fires it on every path that brings a link up is `tests/client_resume_redial_test.ts`'s subject,
 // against `client/platform.relay.js` with a real relay under it.
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loomd_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
 
@@ -137,6 +137,96 @@ Deno.test(
     const out = sends(p);
     assertEquals(out.length, 1, "the message went out once: " + JSON.stringify(sends(p)));
     assertEquals(out[0].text, "after the rebuild", "with the words the person typed");
+  },
+);
+
+/**
+ * THE ROW MUST FOLLOW THE TRANSPORT, AND A LINK COMING BACK IS WHAT MOVES IT (card t20261031-225429-0414).
+ *
+ * THE OWNER'S REPORT: a laptop lid closed for twenty minutes, and the page comes back saying `connecting…`
+ * FOR EVER - while the sidebar keeps updating, so the transport is alive and only the conversation is
+ * missing. A person reads `#status`, so the question this test holds is the one he asked: after the lock's
+ * three moments, does that line agree with the transport, or does it only catch up on some later poll?
+ *
+ * THE THREE MOMENTS ARE THE CARD'S AND THEY ARE NOT SYMMETRIC: the tab is FROZEN first (the renderer stops
+ * dead), the network goes away UNDER it (so the exchange dies with nothing watching), and the network comes
+ * back BEFORE the tab thaws. What the page wakes to is a socket that says OPEN and is riding a connection
+ * that is gone - `relay/peer_ws.ts` stays OPEN until its stream ends - so `readyState` is not the fact and
+ * `ridingLiveLink` is.
+ *
+ * WHAT IS ASSERTED, and in this order: the close leaves the row on `connecting…` (the word the load wrote);
+ * the exchange is then dead but not closed, which is the zombie a lock leaves; the link comes back under the
+ * page and the exchange is rebuilt; and by the time that exchange has opened - one second, armed here as the
+ * page's own timer - the row is the machine's word again, with no reload and no waiting for a poll.
+ *
+ * THE MUTANT THIS EXISTS TO FAIL: `client/conversation.js` `onOpen`'s `drawWord()`. Delete it and the rebuilt
+ * exchange opens onto a page that still says `connecting…` — the owner's screenshot, exactly.
+ */
+Deno.test(
+  "web: after a lock's three moments the status row follows the transport by itself",
+  async () => {
+    const { p } = openPage();
+    const l = link();
+    l.dead = false;
+    l.alive = true;
+    // THE WORD THE ROW OWES A PERSON comes from the session's own state (`drawWord` -> `panelStateOf`), so the
+    // page is taught one the way the machine teaches it: the panel's own `sessions` frame.
+    p.deliver({
+      event: "sessions",
+      rows: [{ id: "w", name: "a session", state: "parked", since: Date.now() - 4000 }],
+    });
+    await settled();
+    const known = textOf(p.nodes.status);
+    assert(
+      known !== "connecting…",
+      "the row had the machine's word before the lock: " + JSON.stringify(known),
+    );
+
+    // ── MOMENT 1: FROZEN. The exchange's ride is gone and nothing will ever close it, so the page is frozen
+    // with a socket it must not trust. Moment 2 is the network under it, which this rig has nothing to do.
+    l.dead = true;
+    l.alive = false;
+    // ── THE CLOSE THE PAGE DOES SEE, which is what a browser reports when a socket dies *before* the freeze
+    // lands: `onClose` puts the row back to the load's word, and that is the shape the owner came back to.
+    p.closeSocket(1006);
+    await settled();
+    assertEquals(
+      textOf(p.nodes.status),
+      "connecting…",
+      "a close puts the row back to what the load said - the state the owner woke to",
+    );
+
+    // ── MOMENT 3: THE NETWORK FIRST, THEN THE THAW. The relay's link is back under a page that has not
+    // reloaded, and the exchange the page holds went down the connection that is gone.
+    l.dead = false;
+    l.alive = true;
+    l.riding = false;
+    const heard = l.upHeard as ((gen: number) => void)[];
+    heard[heard.length - 1](2);
+    await settled();
+    assertEquals(p.sockets(), 2, "the link coming back rebuilt the exchange under the page");
+
+    // ── AND THE ROW, WITHIN A SECOND - armed here as the one timer the page would own, because this rig has
+    // no wall clock. What is being asked is not "eventually": it is "before any later poll could answer".
+    // THE REBUILT EXCHANGE OPENS - the one event the page has that says the transport is carrying again -
+    // and that is what the row must follow, before any poll could answer.
+    p.openSocket();
+    // NO TIMER IS FIRED HERE, AND THAT IS THE ASSERTION: a row that catches up on the next poll is the
+    // defect the card names. What is measured is the open's own moment.
+    await settled();
+    assertEquals(
+      textOf(p.nodes.status),
+      known,
+      "the row agrees with the transport once the rebuilt exchange opens: no reload, no poll, no `connecting…`",
+    );
+
+    // ── AND THE NEXT MESSAGE LEAVES THE BOX on that exchange, which is the half a person measures.
+    p.nodes.in.value = "after the lid";
+    press(p.nodes, "Enter");
+    await settled();
+    const out = sends(p);
+    assertEquals(out.length, 1, "the message went out once: " + JSON.stringify(sends(p)));
+    assertEquals(out[0].text, "after the lid", "with the words the person typed");
   },
 );
 

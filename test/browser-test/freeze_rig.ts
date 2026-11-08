@@ -59,10 +59,20 @@
  * loopback host, so the loopback clause of `origin.ts` — the one written for exactly this, a panel somebody
  * runs on this machine — cannot fire, and `CLIENT_ORIGINS` holds no `http://` entry.
  *
- * THE FIX IS THE CONFIG AND NOT THE RULE: start the Worker with `wrangler dev -c <scratch copy of the app's
- * wrangler.toml with `routes` and `workers_dev` removed>`, the shape `tools/dev_stack.ts` already uses for the
- * ACCOUNT ("No `routes`, no `workers_dev`: this config is never deployed"). Then the Worker's own host is the
- * loopback address and the page's `Origin` is admitted by the clause written for it.
+ * THE FIX WAS THE CONFIG AND NOT THE RULE, AND IT IS IN PLACE (2026-11-08): `scratchWorkerConfig()` below
+ * writes a copy of the app's `wrangler.toml` with the `routes` block taken out and starts `wrangler dev -c`
+ * on that, the shape `loom-hq/tools/dev_stack.ts` already uses for the ACCOUNT ("No `routes`, no
+ * `workers_dev`: this config is never deployed"). Then the Worker's own host IS the loopback address, and
+ * the page's `Origin` is admitted by the clause written for it.
+ *
+ * MEASURED, one dial each way, the same wrangler and the same loopback `Origin` header:
+ *
+ *     the app's own config  ->  403, `[relay] refused FOREIGN_ORIGIN`
+ *     the scratch copy      ->  403, `[relay] refused NOT_ENTITLED`      <- the ORIGIN was admitted; only
+ *                                                                           the client lease was missing
+ *
+ * So a run that answers NOT_ENTITLED where a lease is seeded, or opens a 101, is measuring the page; a run
+ * that answers FOREIGN_ORIGIN is measuring this config mistake again and nothing else.
  */
 import { launchChrome, navigate } from "../../test/browser-test/cdp.ts";
 import { lockComesBack } from "../../test/browser-test/lock_comes_back.ts";
@@ -83,6 +93,49 @@ const ACCOUNT_AT = "http://127.0.0.1:1";
 /** WHERE THE RELAY WORKER LIVES: it left this repository on 2026-10-17 (`relay/peer/dev_check.ts`). */
 const RELAY_APP = Deno.env.get("LOOM_RELAY_APP") ??
   "/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-relay";
+
+/**
+ * THE WORKER RUNS FROM A SCRATCH COPY OF THE APP'S `wrangler.toml` WITH `routes` TAKEN OUT (2026-11-08).
+ *
+ * `wrangler dev` presents the Worker the HOST ITS CONFIG NAMES, not the one it was dialled on: with the
+ * app's own file, which carries `routes = [{ pattern = "relay.loombot.ai", custom_domain = true }]`,
+ * `request.url` inside the Worker is `http://relay.loombot.ai/...` even when the dial is loopback, so
+ * `origin.ts`'s loopback clause cannot fire and EVERY client dial is 403 FOREIGN_ORIGIN. MEASURED, one dial
+ * each way, the same wrangler, the same Worker, and the same `Origin: http://127.0.0.1:<port>` header:
+ *
+ *   the app's own config -> 403, `[relay] refused FOREIGN_ORIGIN`
+ *   this scratch copy    -> 403, `[relay] refused NOT_ENTITLED`  -- the ORIGIN WAS ADMITTED, and only the
+ *                                                                 client lease was missing
+ *
+ * `routes` is the only line taken out. Everything a local run needs is carried over untouched - the
+ * `[[durable_objects.bindings]]`, the `v1..v4` migrations that let `wrangler dev` build its object list at
+ * all, `[assets]`, `[[services]]` - and `main` and the asset directory are rewritten absolute because the
+ * copy lives in this run's own directory. THE SHAPE IS `loom-hq/tools/dev_stack.ts`'s, which has run the
+ * account this way since it was written ("No `routes`, no `workers_dev`: this config is never deployed").
+ */
+async function scratchWorkerConfig(): Promise<string> {
+  const source = await Deno.readTextFile(RELAY_APP + "/wrangler.toml");
+  const stripped = source
+    // the `routes = [ ... ]` block and nothing else: the comments above it are the argument, not the route.
+    .replace(/^routes = \[\n[\s\S]*?^\]\n/m, "")
+    .replace(/^main = "index.ts"$/m, 'main = "' + RELAY_APP + '/index.ts"')
+    .replace(/^directory = "\.\/assets"$/m, 'directory = "' + RIG + '/assets"');
+  if (/^routes =/m.test(stripped)) {
+    throw new Error(
+      "the scratch config still names a route: the Worker would present that host again",
+    );
+  }
+  const dir = RIG + "/relay-worker";
+  await Deno.mkdir(dir, { recursive: true });
+  const path = dir + "/wrangler.toml";
+  const header = [
+    "# A SCRATCH COPY, WRITTEN BY test/browser-test/freeze_rig.ts.",
+    "# `routes` is removed so the Worker presents the host it was dialled on; this file is never deployed.",
+    "",
+  ].join("\n");
+  await Deno.writeTextFile(path, header + stripped);
+  return path;
+}
 
 function flag(name: string): string | undefined {
   const at = Deno.args.indexOf("--" + name);
@@ -144,6 +197,34 @@ const SCOPE = RIG + "/work";
 const HOME = RIG + "/home";
 await Deno.mkdir(SCOPE + "/.loom", { recursive: true });
 await Deno.mkdir(HOME + "/.loom", { recursive: true });
+
+/**
+ * A MACHINE THAT CAN OPEN A SESSION AT ALL, BECAUSE `hold` IS NOT ENOUGH (MEASURED 2026-11-08).
+ *
+ * The rig used to create its session with `hold: true` and configure no model, on the argument that a
+ * session with no turn needs none. It does: `GET /a/<id>/ws` is answered by loomd's `registry.open`
+ * before the upgrade, and with no model that throws ("loomd: no session can start - no model is
+ * configured", `loomd/serve.ts`) - so the CONVERSATION socket is `500` and closes 1006, on a fresh load,
+ * every time, and `#status` can never leave `connecting…`. Five runs of this rig measured that 500 and
+ * read it as the card's bug. It is the rig's own missing model.
+ *
+ * `scripted:` is the deterministic provider the hermetic tests run on (`loom/providers/scripted.ts`), it
+ * reads a JSON script and calls nothing on the network, and it answers every turn - so a send gets a node
+ * back and the page's warm-up gate means what it says.
+ */
+const SCRIPT = RIG + "/script.json";
+await Deno.writeTextFile(
+  SCRIPT,
+  JSON.stringify([{ final: "the rig's own machine answered" }], null, 2) + "\n",
+);
+await Deno.writeTextFile(
+  HOME + "/.loom/config.json",
+  JSON.stringify(
+    { default: "rig", providers: { rig: { protocol: "scripted", model: SCRIPT } } },
+    null,
+    2,
+  ) + "\n",
+);
 const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + DEVICE;
 await Deno.writeTextFile(
   SCOPE + "/.loom/relay.json",
@@ -188,10 +269,17 @@ async function waitFor(re: RegExp, why: string, ms: number): Promise<string> {
   throw new Error("waited " + ms + " ms for " + why + "; loomd said: " + transcript.slice(-1200));
 }
 
+const workerConfig = await scratchWorkerConfig();
 say("relay: wrangler dev on 127.0.0.1:" + RELAY_PORT + " (" + DEVICE + ") serving " + assetDir);
+say(
+  "relay: config " + workerConfig +
+    " (routes removed: the Worker presents the host it is dialled on)",
+);
 const relay = new Deno.Command("wrangler", {
   args: [
     "dev",
+    "-c",
+    workerConfig,
     "--ip",
     "127.0.0.1",
     "--port",
