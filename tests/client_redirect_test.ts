@@ -287,7 +287,7 @@ Deno.test("client: the address it sends a person to names the machine, and canno
 
 // ============ THE FOUR REFUSALS ARE FOUR SENTENCES, AND NONE OF THEM NAVIGATES ============
 //
-// Card t20261024-050844-59c9. Measured on production: `POST /client/lease` answered 403 five times in four
+// Card t20261024-050844-59c9. Measured on production: `POST /apis/client/lease` answered 403 five times in four
 // hours against eighteen successes, the page went back to the account, and nothing on it - before, during or
 // after - said WHICH of the account's four refusals it was. The reason was in the body the whole time.
 
@@ -317,7 +317,7 @@ const FOUR: readonly (readonly [string, string])[] = [
 ];
 
 /**
- * A REFUSAL READ BY THE CODE THAT READS IT. `renewCredential` posts to `/client/lease` and hands the answer to
+ * A REFUSAL READ BY THE CODE THAT READS IT. `renewCredential` posts to `/apis/client/lease` and hands the answer to
  * `failureFrom`, which is where the account's `message` becomes the `why` this page draws - so this drives the
  * whole way from the body the account sends, rather than filling in a `why` the page's own test made up.
  */

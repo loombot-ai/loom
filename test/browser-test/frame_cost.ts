@@ -673,7 +673,7 @@ async function main(): Promise<void> {
   const transcript = new Transcript();
 
   /**
-   * THE ACCOUNT'S LIVE MACHINES, read with the test user's own cookie. `GET /devices` answers EVERY row the
+   * THE ACCOUNT'S LIVE MACHINES, read with the test user's own cookie. `GET /apis/devices` answers EVERY row the
    * account has ever held, each with its `revoked` flag, and the page draws only the live ones (`account`
    * `src/flow.ts` `listDevices`) - so "live" is filtered here rather than assumed to be the whole answer.
    *
@@ -682,7 +682,7 @@ async function main(): Promise<void> {
    * rather than trusting the panel's word for what happened.
    */
   const liveMachines = async (): Promise<string[]> => {
-    const r = await fetch(ORIGIN + "/devices", { headers: { cookie: accountCookie } });
+    const r = await fetch(ORIGIN + "/apis/devices", { headers: { cookie: accountCookie } });
     const body = await r.json().catch(() => ({})) as {
       devices?: Array<{ id: string; revoked?: boolean }>;
       error?: string;

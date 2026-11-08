@@ -125,7 +125,7 @@ const deviceKey = base64url(KEY_BYTES);
 // it makes one key, hands the Worker only the public half, and signs both kinds of statement with it - which is
 // the fact the two local processes are proving one against the other.
 const LEASE_KEY = await newLeaseKey();
-/** The machine's own statement, exactly as `POST /lease` would issue one. loombot will not dial without it. */
+/** The machine's own statement, exactly as `POST /apis/lease` would issue one. loombot will not dial without it. */
 const MACHINE_LEASE = await signLease(LEASE_KEY.jwk, {
   account: "rig",
   deviceId: ID,

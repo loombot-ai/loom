@@ -286,7 +286,10 @@ Deno.test("client: the repair a send's retry and the Retry press take does not p
     // names the `clientId` this browser already has, so the account revokes that row as it issues the next
     // lease and one browser keeps one slot. (The press-free MINT is the other way, and it is for a browser
     // that holds no credential at all - `tests/client_panel_address_test.ts` drives that one.)
-    assert(asked[0].endsWith("/client/lease"), "and the ask is the account's renewal: " + asked[0]);
+    assert(
+      asked[0].endsWith("/apis/client/lease"),
+      "and the ask is the account's renewal: " + asked[0],
+    );
     assertEquals(
       typeof g.__started === "number" ? g.__started : 0,
       before,

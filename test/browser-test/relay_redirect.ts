@@ -94,7 +94,7 @@ async function bindMachine(
   name: string,
   deviceId: string,
 ): Promise<string> {
-  const asked = await fetch(origin + "/device/code", {
+  const asked = await fetch(origin + "/apis/device/code", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({

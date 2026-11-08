@@ -299,7 +299,7 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
 
   await chrome.cdp.send("Page.enable");
   // THE RENEWAL IS A REAL PAGE FETCH, so the browser's own network log is where its answer is
-  // (`POST /client/lease` to the account's origin, `credentials: "include"`). It is also the answer to
+  // (`POST /apis/client/lease` to the account's origin, `credentials: "include"`). It is also the answer to
   // "which requests ride the tunnel": a read that travels the tunnel appears HERE not at all.
   const net: Array<
     { at: number; kind: string; url: string; status: number | null; cookie: string }
@@ -864,7 +864,7 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
         composer: final.composer,
         announced: final.announced,
       },
-      // THE ANSWER TO "WAS A RENEWAL MADE AT ALL": every `/client/lease` exchange this case made, with its
+      // THE ANSWER TO "WAS A RENEWAL MADE AT ALL": every `/apis/client/lease` exchange this case made, with its
       // status and the cookie that rode it. None, on a page holding an EXPIRED credential, is the finding.
       renewals,
       leaseExp,

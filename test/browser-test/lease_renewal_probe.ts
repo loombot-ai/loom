@@ -6,7 +6,7 @@
  *
  * XIAOHU, on an iPhone in Safari: "after a while the page sent him back to the loom account page and he had
  * to press connect again". The renewal's OWN ANSWER is what the page acted on, so the question is what
- * `/client/lease` actually says at that moment - and that answer cannot be waited for, because a lease is
+ * `/apis/client/lease` actually says at that moment - and that answer cannot be waited for, because a lease is
  * minutes long and a rig that waits for a clock is a rig that cannot be repeated.
  *
  * AND SINCE 2026-10-24 (card t20261024-050844-59c9) THE PAGE DOES NOT LEAVE ON THAT ANSWER AT ALL: it stays,
@@ -172,7 +172,7 @@ const INSTRUMENT = [
   "  window.fetch = function (input, init) {",
   "    const url = typeof input === 'string' ? input : ((input && input.url) || '');",
   "    const promise = orig.apply(this, arguments);",
-  "    if (String(url).indexOf('/client/lease') >= 0) {",
+  "    if (String(url).indexOf('/apis/client/lease') >= 0) {",
   "      const entry = { url: String(url), method: String((init && init.method) || 'GET'),",
   "        credentials: String((init && init.credentials) || ''), at: Date.now(),",
   "        status: null, body: null, threw: null };",
@@ -279,7 +279,7 @@ function credentialExpression(): string {
 function cookieDetectorExpression(accountOrigin: string): string {
   return [
     "(async () => {",
-    "  const res = await fetch(" + JSON.stringify(accountOrigin + "/client/lease") + ", {",
+    "  const res = await fetch(" + JSON.stringify(accountOrigin + "/apis/client/lease") + ", {",
     "    method: 'POST', credentials: 'include',",
     "    headers: { 'content-type': 'application/json' },",
     "    body: JSON.stringify({ clientId: 'ffffffffffffffffffffffffffffffff' }),",
@@ -481,7 +481,7 @@ try {
   // this is the only place the renewal's own `Cookie` header is visible.
   chrome.on("Network.requestWillBeSent", (p) => {
     const req = p.request as { url?: string; method?: string } | undefined;
-    if (!req || typeof req.url !== "string" || req.url.indexOf("/client/lease") < 0) return;
+    if (!req || typeof req.url !== "string" || req.url.indexOf("/apis/client/lease") < 0) return;
     asked.set(String(p.requestId), { url: req.url, method: req.method, at: Date.now() });
   });
   chrome.on("Network.loadingFinished", (p) => {

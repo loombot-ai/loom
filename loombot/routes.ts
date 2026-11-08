@@ -910,7 +910,7 @@ export function serveRegistry(
       await writeAccount({
         origin: o.origin,
         deviceId: got.deviceId,
-        // **THE ACCOUNT COMES FROM THE SERVICE'S OWN ANSWER** (`POST /device/token` carries it beside the
+        // **THE ACCOUNT COMES FROM THE SERVICE'S OWN ANSWER** (`POST /apis/device/token` carries it beside the
         // session), and it is kept here because THIS is the one moment in the machine's life when the account
         // is handed to it: everything the panel says afterwards - "bound to loom: <account>" - is read off
         // this file, with no call and no browser.
@@ -2322,7 +2322,7 @@ export function serveRegistry(
     }
 
     if (path === "/apis/account/unbind" && req.method === "POST") {
-      // ① THE ACCOUNT IS TOLD FIRST, AND THIS TIME ITS ANSWER IS THE ANSWER. `POST /devices/<id>/revoke` is
+      // ① THE ACCOUNT IS TOLD FIRST, AND THIS TIME ITS ANSWER IS THE ANSWER. `POST /apis/devices/<id>/revoke` is
       // the one revocation switch the service has, and it takes a MACHINE'S OWN device session as well as the
       // account's cookie (`account` `flow.ts` `revokeMachine`): a device session may revoke exactly the
       // device it is for and nothing else, which is precisely "unbind this machine". Measured against the

@@ -116,16 +116,16 @@ async function pair(origin: string, out: string, name: string): Promise<void> {
 
   const deviceKey = b64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
   const code = await requestDeviceCode({ origin, name, deviceKey });
-  say("2. POST /device/code -> device " + code.deviceId + ", six digits on the screen");
+  say("2. POST /apis/device/code -> device " + code.deviceId + ", six digits on the screen");
 
-  const approve = await fetch(origin + "/device/approve", {
+  const approve = await fetch(origin + "/apis/device/approve", {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
     body: JSON.stringify({ user_code: code.userCode }),
   });
   const approved = await approve.json().catch(() => ({})) as { account?: string; error?: string };
   say(
-    "3. POST /device/approve -> " + approve.status + " " +
+    "3. POST /apis/device/approve -> " + approve.status + " " +
       (approved.error ?? JSON.stringify(approved)),
   );
   if (!approve.ok) throw new Error("the approval was refused: " + JSON.stringify(approved));
@@ -137,7 +137,7 @@ async function pair(origin: string, out: string, name: string): Promise<void> {
     intervalMs: code.intervalMs,
   });
   say(
-    "4. POST /device/token -> a sealed device session, " + session.session.length +
+    "4. POST /apis/device/token -> a sealed device session, " + session.session.length +
       " chars, never printed",
   );
   if (session.deviceId !== code.deviceId) throw new Error("the token answer names another device");
@@ -318,7 +318,7 @@ async function remove(statePath: string): Promise<void> {
 
   // READING TWO: the listing, in the space `put` was handed.
   const listed = await sink.list("");
-  say("3. GET /traces?prefix=" + state.owner + "/ -> " + JSON.stringify(listed));
+  say("3. GET /apis/traces?prefix=" + state.owner + "/ -> " + JSON.stringify(listed));
 
   say(JSON.stringify({
     mode: "delete",

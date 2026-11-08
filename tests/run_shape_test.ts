@@ -70,12 +70,17 @@ function traceService() {
       const url = new URL(req.url);
       const auth = req.headers.get("authorization") ?? "";
       const parts = url.pathname.split("/").filter((p) => p !== "").map(decodeURIComponent);
-      if (parts[0] !== "traces") return new Response("no", { status: 404 });
-      if (parts.length === 1) {
+      // THE MACHINE PREFIX IS PART OF THE ADDRESS (2026-11-08, card t20261108-195036-075d): this stand-in serves
+      // what `apps/loom-account/src/traces.ts` serves, and those routes answer under `/apis/traces` now.
+      if (parts[0] !== "apis" || parts[1] !== "traces") {
+        return new Response("no", { status: 404 });
+      }
+      const store = parts.slice(2);
+      if (store.length === 0) {
         return json({ keys: [...objects.keys()], truncated: false, cursor: null });
       }
-      if (parts.length !== 6) return json({ error: "bad_key" }, 400);
-      const key = parts.slice(1).join("/");
+      if (store.length !== 5) return json({ error: "bad_key" }, 400);
+      const key = store.join("/");
       const bytes = req.method === "PUT"
         ? new Uint8Array(await req.arrayBuffer())
         : new Uint8Array();
@@ -195,7 +200,7 @@ Deno.test({
       assert(ledger, `${rel} is not a segment of ${run}: ${segments.map((l) => l.rel)}`);
       assertEquals(ledger.decision.store, true, ledger.decision.because);
       const puts = service.seen.filter((c) => c.method === "PUT");
-      const put = puts.find((p) => p.path === "/traces/" + routeKey);
+      const put = puts.find((p) => p.path === "/apis/traces/" + routeKey);
       assert(put, `no PUT for ${routeKey}: ${puts.map((p) => p.path)}`);
       assertEquals(put.auth, "Bearer " + SEALED, "the device session is the credential");
       // And the bytes are the range the ACCOUNT recorded, not the file: same length, same SHA-256.

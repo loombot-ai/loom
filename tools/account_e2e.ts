@@ -553,7 +553,7 @@ try {
     else await new Promise((r) => setTimeout(r, 100));
   }
   if (digits === "") throw new Error("the client never showed six digits to approve");
-  const approve = await fetch(ORIGIN + "/device/approve", {
+  const approve = await fetch(ORIGIN + "/apis/device/approve", {
     method: "POST",
     headers: { "content-type": "application/json", cookie: door.cookie },
     body: JSON.stringify({ user_code: digits }),

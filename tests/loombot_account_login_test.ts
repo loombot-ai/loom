@@ -20,7 +20,7 @@
  * WHAT IT ASSERTS, each line the answer to "how would this have gone red":
  *
  *   - the command exits 0 and prints what a person is waiting for, `… is now known as <id>` then `renewed`;
- *   - the ACCOUNT SERVICE was asked the whole conversation: `/device/code`, `/device/token`, `/lease`;
+ *   - the ACCOUNT SERVICE was asked the whole conversation: `/apis/device/code`, `/apis/device/token`, `/apis/lease`;
  *   - `readAccount({ scope })` — the reader loombot itself uses — finds the credential, so the file is where
  *     the machine looks for it and not merely somewhere on disk;
  *   - `readLease({ scope })` finds the renewal's lease: the line that already had the scope, and the tell
@@ -86,7 +86,7 @@ function fakeAccountService() {
       const url = new URL(req.url);
       const body = await req.text();
       wire.push(req.method + " " + url.pathname + " " + body);
-      if (url.pathname === "/device/code") {
+      if (url.pathname === "/apis/device/code") {
         claimed.deviceId = (JSON.parse(body) as { deviceId: string }).deviceId;
         return Response.json({
           device_code: "dc-a-test",
@@ -97,7 +97,7 @@ function fakeAccountService() {
           interval: 1,
         });
       }
-      if (url.pathname === "/device/token") {
+      if (url.pathname === "/apis/device/token") {
         // THE PERSON APPROVES IT HERE. A fake approver is a fake that answers yes, and that is the whole of
         // what this end of the flow needs.
         return Response.json({
@@ -106,7 +106,7 @@ function fakeAccountService() {
           account: "u_a_test",
         });
       }
-      if (url.pathname === "/lease") {
+      if (url.pathname === "/apis/lease") {
         // A NEW SESSION BESIDE THE LEASE, which is what the service does now and what makes the command's
         // second write (`writeAccount` from `renewLeaseOnFile`) run as well.
         return Response.json({ lease: "lease-a-test-1", device_token: "sess-second" });
@@ -190,7 +190,7 @@ Deno.test("account login: the command, on a terminal, pairs THIS workdir — the
       assertStringIncludes(printed, "renewed", "the lease step ran too: " + show());
       assertEquals(
         service.wire.map((l) => l.split(" ")[1]),
-        ["/device/code", "/device/token", "/lease"],
+        ["/apis/device/code", "/apis/device/token", "/apis/lease"],
         "the whole conversation happened, in order: " + show(),
       );
 

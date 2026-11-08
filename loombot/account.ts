@@ -138,7 +138,7 @@ export interface AccountFile {
   /**
    * The sealed device session. A credential: this file is 0600 and is never printed.
    *
-   * **A RENEWAL REPLACES IT** (2026-10-19). A device session slides, so `POST /lease` answers with a new one and
+   * **A RENEWAL REPLACES IT** (2026-10-19). A device session slides, so `POST /apis/lease` answers with a new one and
    * `renewLeaseOnFile` writes it here - the same field, a newer seal, and the copy the machine was holding is
    * not recalled by the service (which is why a failed write costs nothing: see `writeAccount`).
    */
@@ -457,10 +457,10 @@ export async function deviceFlow(opts: {
 
 /**
  * WHAT A FINISHED DEVICE FLOW HANDS BACK: the sealed session, the id the machine claimed, and **THE ACCOUNT
- * THE SERVICE SAYS THE SESSION IS FOR**. The account is in the answer already (`POST /device/token` carries
+ * THE SERVICE SAYS THE SESSION IS FOR**. The account is in the answer already (`POST /apis/device/token` carries
  * it beside the token), and it is carried out of these two functions rather than dropped because the moment a
  * machine learns who it belongs to is the moment it is bound - and there is nowhere else it can learn it from
- * without asking again: the credential is offline, and the account's `GET /devices` wants a browser's
+ * without asking again: the credential is offline, and the account's `GET /apis/devices` wants a browser's
  * session, which a machine does not have. `account` is absent only if a service does not say.
  */
 export interface DeviceLogin {
@@ -491,7 +491,7 @@ export async function requestDeviceCode(opts: {
 }): Promise<DeviceCode> {
   const doFetch = opts.fetch ?? fetch;
   const deviceId = await machineId(opts.deviceKey);
-  const ask = await doFetch(opts.origin + "/device/code", {
+  const ask = await doFetch(opts.origin + "/apis/device/code", {
     method: "POST",
     headers: { "content-type": "application/json" },
     // **THE MACHINE'S CLAIM, SENT WITH THE CODE** (`docs/client-split-step2.md` 2c): the account service
@@ -537,7 +537,7 @@ export async function pollDeviceToken(opts: {
   const tries = opts.attempts ?? 120;
   for (let i = 0; i < tries; i++) {
     await sleep(opts.intervalMs);
-    const poll = await doFetch(opts.origin + "/device/token", {
+    const poll = await doFetch(opts.origin + "/apis/device/token", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ device_code: opts.deviceCode }),
@@ -584,7 +584,7 @@ export async function renewLease(opts: {
   const doFetch = opts.fetch ?? fetch;
   let answer: Response;
   try {
-    answer = await doFetch(opts.account.origin + "/lease", {
+    answer = await doFetch(opts.account.origin + "/apis/lease", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -622,7 +622,7 @@ export async function renewLease(opts: {
 }
 
 /**
- * **TELL THE ACCOUNT THIS MACHINE IS LEAVING** - `POST /devices/<id>/revoke`, the one revocation switch the
+ * **TELL THE ACCOUNT THIS MACHINE IS LEAVING** - `POST /apis/devices/<id>/revoke`, the one revocation switch the
  * service has (`account` `flow.ts` `revokeMachine`). It is BEST EFFORT, and the answer is a REASON rather
  * than an exception: a machine that has decided to forget its session must not stay signed in because the
  * account service was unreachable, and the caller prints this line instead of propagating it.
@@ -635,7 +635,7 @@ export async function renewLease(opts: {
  * `client/*`, `device*`, `devices*`, `lease*`, `operator*`, `signin*`, and three for `traces`), so the
  * request landed on the web site, which answers a POST to a page path with **405 and an EMPTY body**. Two
  * probes, one host, one bogus id, the same POST twice: `/apis/devices/<id>/revoke` → `405`, no content-type,
- * no body; `/devices/<id>/revoke` → `401 {"error":"no_session","message":"revoking a machine needs the
+ * no body; `/apis/devices/<id>/revoke` → `401 {"error":"no_session","message":"revoking a machine needs the
  * account's own session, or that machine's own device session"}`. So every Unbind revoked nothing at the
  * account and the row stayed, and the 405 - read below as "that machine is gone" - told a person the
  * opposite of what was true.
@@ -661,7 +661,7 @@ export async function revokeSelf(opts: {
   const doFetch = opts.fetch ?? fetch;
   try {
     const answer = await doFetch(
-      opts.account.origin + "/devices/" + opts.account.deviceId + "/revoke",
+      opts.account.origin + "/apis/devices/" + opts.account.deviceId + "/revoke",
       {
         method: "POST",
         headers: {

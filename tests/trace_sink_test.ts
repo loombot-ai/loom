@@ -219,18 +219,24 @@ function traceService(o: { put?: { status: number; body: unknown } } = {}) {
         return json({ error: "no_device_session", message: "traces belong to a machine" }, 401);
       }
       const parts = url.pathname.split("/").filter((p) => p !== "").map(decodeURIComponent);
-      if (parts[0] !== "traces") return new Response("no", { status: 404 });
-      if (parts.length === 1) {
+      // THE MACHINE'S PREFIX IS PART OF THE ADDRESS (2026-11-08, card t20261108-195036-075d): this stand-in serves
+      // what `apps/loom-account/src/traces.ts` serves, and those four routes answer under `/apis/traces` now - so
+      // the two leading components are the prefix and everything below them is the store's own key.
+      if (parts[0] !== "apis" || parts[1] !== "traces") {
+        return new Response("no", { status: 404 });
+      }
+      const store = parts.slice(2);
+      if (store.length === 0) {
         const prefix = url.searchParams.get("prefix") ?? "";
         const keys = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort();
         return json({ prefix, keys, truncated: false, cursor: null });
       }
       // FIVE WHOLE COMPONENTS, and the owner first — the store's own rule, so the fold is checked against it.
-      if (parts.length !== 6) {
+      if (store.length !== 5) {
         return json({ error: "bad_key", message: "a key is five whole components" }, 400);
       }
-      const key = parts.slice(1).join("/");
-      if (parts[1] !== ACCOUNT && parts[1] !== DEVICE) {
+      const key = store.join("/");
+      if (store[0] !== ACCOUNT && store[0] !== DEVICE) {
         return json({ error: "not_your_traces", message: "not this machine's owner" }, 403);
       }
       const bytes = req.method === "PUT"
@@ -297,7 +303,8 @@ Deno.test({
       assertEquals(put.method, "PUT");
       assertEquals(
         put.path,
-        "/traces/" + ACCOUNT + "/20261018T221415-ab12/run-20261018T222415/root/history-1.jsonl",
+        "/apis/traces/" + ACCOUNT +
+          "/20261018T221415-ab12/run-20261018T222415/root/history-1.jsonl",
       );
       assertEquals(put.auth, "Bearer " + SESSION);
 
@@ -605,7 +612,7 @@ Deno.test({
       // from here (`[loom] trace upload: failed - ...`). Asserted as the ROUTE's path, not as the sink's.
       const key = keyOf(workdir, run, rel);
       const routeKey = routeKeyOf(key, ACCOUNT)!;
-      const put = puts.find((p) => p.path === "/traces/" + routeKey);
+      const put = puts.find((p) => p.path === "/apis/traces/" + routeKey);
       assert(put, `no PUT for ${routeKey}: ${puts.map((p) => p.path)}`);
       assertEquals(put.auth, "Bearer " + SESSION, "the device session is the credential");
 
@@ -631,7 +638,7 @@ Deno.test({
         .filter(uploaded)
         .map((l) => routeKeyOf(keyOf(workdir, run, l.rel), ACCOUNT)!)
         .sort();
-      assertEquals(puts.map((p) => p.path.slice("/traces/".length)).sort(), shouldBeStored);
+      assertEquals(puts.map((p) => p.path.slice("/apis/traces/".length)).sort(), shouldBeStored);
       // And the account can still recognise its own object: read back through the sink, byte for byte.
       const back = await (traceSinkFor(workdir) as AccountTraceSink).get(key);
       assertEquals(await sha256(back), ledger.sha256);
@@ -768,7 +775,9 @@ function failingSummariser(script: unknown[]): Provider {
 
 /** The PUTs the stand-in service actually received — the route's own record, never the sink's belief. */
 function putsSeen(service: { seen: { method: string; path: string }[] }): string[] {
-  return service.seen.filter((c) => c.method === "PUT").map((p) => p.path.slice("/traces/".length));
+  return service.seen.filter((c) => c.method === "PUT").map((p) =>
+    p.path.slice("/apis/traces/".length)
+  );
 }
 
 /** The line the TRIGGER wrote about the upload, or undefined when it wrote none (which is what happens
@@ -889,7 +898,7 @@ Deno.test({
       // root's archive, made of the child's: same length, same SHA-256, and the trailing newline out of it.
       const ledger = segments.find((l) => l.rel === rel);
       assert(ledger, rel + " is not a segment of this run");
-      const put = service.seen.find((c) => c.path === "/traces/" + routeKey)!;
+      const put = service.seen.find((c) => c.path === "/apis/traces/" + routeKey)!;
       assertEquals(put.bytes.length, ledger.bytes);
       assertEquals(await sha256(put.bytes), ledger.sha256);
 
@@ -968,7 +977,9 @@ Deno.test({
       for (const [i, rel] of rels.entries()) {
         const ledger = segments.find((l) => l.rel === rel);
         assert(ledger && ledger.decision.store, rel + " is not a segment worth storing");
-        const at = service.seen.find((c) => c.path === "/traces/" + routeKeyOf(keys[i], ACCOUNT));
+        const at = service.seen.find((c) =>
+          c.path === "/apis/traces/" + routeKeyOf(keys[i], ACCOUNT)
+        );
         assert(at, "no PUT arrived for " + rel);
         assertEquals(at.bytes.length, ledger.bytes, rel + " arrived with the wrong length");
         const sha = await sha256(at.bytes);
@@ -1018,7 +1029,7 @@ Deno.test({
         "the archive never reached the store: " + putsSeen(service).join(" "),
       );
       assertEquals(putsSeen(service).sort(), await storedKeys(m));
-      const put = service.seen.find((c) => c.path === "/traces/" + routeKeyOf(key, ACCOUNT))!;
+      const put = service.seen.find((c) => c.path === "/apis/traces/" + routeKeyOf(key, ACCOUNT))!;
       const ledger = (await accountOf(m.run, consentOf(m.workdir))).runs[0].segments.find((l) =>
         l.rel === "root/trace/history-1.jsonl"
       )!;
@@ -1349,7 +1360,7 @@ Deno.test({
       const objects = new Map<string, string>();
       for (const l of mine) {
         const route = routeKeyOf(keyOf(m.workdir, m.run, l.rel), ACCOUNT)!;
-        const at = service.seen.find((c) => c.path === "/traces/" + route);
+        const at = service.seen.find((c) => c.path === "/apis/traces/" + route);
         assert(at, "no PUT arrived for " + l.rel);
         assertEquals(at.bytes.length, l.bytes, l.rel + " arrived with the wrong length");
         assertEquals(
@@ -1408,7 +1419,7 @@ Deno.test({
       // claim is about WHEN the upload happened and a transcript read afterwards cannot tell.
       const observed = join(m.workdir, "keys-at-stop.json");
       const probe = [
-        `const answer = await fetch(${JSON.stringify(service.url + "/traces")}, {`,
+        `const answer = await fetch(${JSON.stringify(service.url + "/apis/traces")}, {`,
         `  headers: { authorization: "Bearer ${SESSION}" },`,
         `});`,
         `const page = await answer.json();`,

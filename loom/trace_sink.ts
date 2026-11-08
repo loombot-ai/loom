@@ -6,7 +6,7 @@
 //
 //     PUT    /traces/:owner/:session/:run/:agent/:segment    200 {key}
 //     GET    /traces/:owner/:session/:run/:agent/:segment    200 bytes | 404 no_such_segment
-//     DELETE /traces/:owner/:session/:run/:agent/:segment    200 {key,deleted:true}
+//     DELETE /apis/traces/:owner/:session/:run/:agent/:segment    200 {key,deleted:true}
 //     GET    /traces?prefix=<owner>/...                      200 {prefix,keys,truncated,cursor}
 //
 // CONSENT IS ASKED BEFORE THE CREDENTIAL IS EVEN READ, and a workdir that has not consented gets NO SINK —
@@ -330,7 +330,7 @@ export class AccountTraceSink implements Sink {
     await this.#ask(
       credential,
       "PUT",
-      "/traces/" + urlPath(this.#fold(key, credential.owner)),
+      "/apis/traces/" + urlPath(this.#fold(key, credential.owner)),
       bytes,
     );
   }
@@ -343,7 +343,7 @@ export class AccountTraceSink implements Sink {
     for (;;) {
       const query = "?prefix=" + encodeURIComponent(under) +
         (cursor === null ? "" : "&cursor=" + encodeURIComponent(cursor));
-      const answer = await this.#ask(credential, "GET", "/traces" + query);
+      const answer = await this.#ask(credential, "GET", "/apis/traces" + query);
       const page = await answer.json() as {
         readonly keys?: readonly string[];
         readonly truncated?: boolean;
@@ -367,9 +367,15 @@ export class AccountTraceSink implements Sink {
   async get(key: string): Promise<Uint8Array> {
     const credential = this.#usable();
     const folded = this.#fold(key, credential.owner);
-    const answer = await this.#ask(credential, "GET", "/traces/" + urlPath(folded), undefined, [
-      404,
-    ]);
+    const answer = await this.#ask(
+      credential,
+      "GET",
+      "/apis/traces/" + urlPath(folded),
+      undefined,
+      [
+        404,
+      ],
+    );
     if (answer.status === 404) {
       // THE CONTRACT'S OWN ERROR, and not an empty object: an absent segment is the answer a probe is
       // looking for, and it must not be readable as one that exists and holds nothing.
@@ -381,7 +387,7 @@ export class AccountTraceSink implements Sink {
   async delete(key: string): Promise<void> {
     const credential = this.#usable();
     const folded = this.#fold(key, credential.owner);
-    await this.#ask(credential, "DELETE", "/traces/" + urlPath(folded));
+    await this.#ask(credential, "DELETE", "/apis/traces/" + urlPath(folded));
   }
 
   /**

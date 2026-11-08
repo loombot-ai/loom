@@ -60,7 +60,7 @@ interface AccountSvc {
   readonly bodies: string[];
   /** The authorization header of each call, index for index with `calls`. */
   readonly auth: string[];
-  /** How many `/device/token` polls it has answered. */
+  /** How many `/apis/device/token` polls it has answered. */
   polls: number;
   shutdown: () => Promise<void>;
 }
@@ -68,7 +68,7 @@ interface AccountSvc {
 /**
  * A STAND-IN ACCOUNT SERVICE. `approveAfter` polls is what lets a test watch loombot ANSWER before anybody
  * approved anything, and its two answers are the two the REAL service gives, MEASURED AGAINST THE DEPLOYED
- * ONE ON 2026-10-15: `POST /device/token` names the account beside the token, and `POST /devices/<id>/revoke`
+ * ONE ON 2026-10-15: `POST /apis/device/token` names the account beside the token, and `POST /apis/devices/<id>/revoke`
  * takes A MACHINE'S OWN DEVICE SESSION - which may revoke exactly the device it is for (`account` `flow.ts`
  * `revokeMachine`). `refused` is the other answer the service really gives: a credential it no longer
  * accepts.
@@ -83,7 +83,7 @@ function accountService(
     deviceId: string;
     intervalSeconds?: number;
     approveAfter?: number;
-    /** The account `POST /device/token` names for this session. */
+    /** The account `POST /apis/device/token` names for this session. */
     account?: string;
     /** What its one revocation switch answers: 200 as the deployed service does, the 401 it gives a
      * credential it will not accept, or the `404 no_such_device` it gives for a machine the account no longer
@@ -104,7 +104,7 @@ function accountService(
     svc.calls.push(req.method + " " + path);
     svc.bodies.push(await req.text());
     svc.auth.push(req.headers.get("authorization") ?? "(none)");
-    if (path === "/device/code") {
+    if (path === "/apis/device/code") {
       return Response.json({
         device_code: "dc-secret",
         user_code: "482913",
@@ -112,7 +112,7 @@ function accountService(
         verification_uri: svc.base + "/device",
       });
     }
-    if (path === "/device/token") {
+    if (path === "/apis/device/token") {
       svc.polls++;
       return svc.polls < (o.approveAfter ?? 1)
         ? Response.json({ error: "authorization_pending" }, { status: 400 })
@@ -125,7 +125,7 @@ function accountService(
           account: o.account ?? ACCOUNT,
         });
     }
-    if (path === "/devices/" + o.deviceId + "/revoke") {
+    if (path === "/apis/devices/" + o.deviceId + "/revoke") {
       if ((o.revoke ?? "ok") === "refused") {
         return Response.json(
           {
@@ -338,10 +338,10 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
     // have started, because `pollDeviceToken` sleeps its interval (1s here) before its first attempt - and the
     // 303 is already back. The window is the whole claim: nothing has polled YET.
     assert(
-      !svc.calls.includes("POST /device/token"),
+      !svc.calls.includes("POST /apis/device/token"),
       "the sign-in waited for an approval before answering: " + JSON.stringify(svc.calls),
     );
-    assertEquals(svc.calls, ["POST /device/code"], "one code was minted, for this machine");
+    assertEquals(svc.calls, ["POST /apis/device/code"], "one code was minted, for this machine");
     assertStringIncludes(
       svc.bodies[0],
       '"deviceId":"' + deviceId + '"',
@@ -409,7 +409,7 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
     assertEquals(again.status, 303);
     assertEquals(again.location, "/");
     assertEquals(
-      svc.calls.filter((c) => c === "POST /device/code").length,
+      svc.calls.filter((c) => c === "POST /apis/device/code").length,
       1,
       "the account was not asked for a second code",
     );
@@ -455,9 +455,12 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
 
     // 1 THE ACCOUNT WAS TOLD, IN THE ONE FORM THIS MACHINE HAS: ITS OWN DEVICE SESSION as a bearer token.
     // That is the act under test - the service lets a device session revoke exactly the device it is for.
-    // AND THE PATH IS THE ACCOUNT SERVICE'S, WITH NO `/apis` ON IT: loombot's own routes begin with that prefix
-    // and this URL is not one of them, which is the whole of card t20261021-185514-a6a4.
-    const at = svc.calls.indexOf("POST /devices/" + deviceId + "/revoke");
+    // AND THE PATH IS THE ACCOUNT SERVICE'S, WHICH IS NOW SPELLED LIKE THIS MACHINE'S OWN (2026-11-08, card
+    // t20261108-195036-075d): both surfaces put every machine verb under `/apis/`, so the prefix no longer tells
+    // them apart - THE ORIGIN DOES (this URL is `svc.base`, the account; loombot's own `/apis/devices` and
+    // `/apis/account/bind` are on this machine's port). Card t20261021-185514-a6a4 is what made the distinction
+    // visible at all; it is the host that carries it, not the path.
+    const at = svc.calls.indexOf("POST /apis/devices/" + deviceId + "/revoke");
     assert(at >= 0, "the account was not told: " + JSON.stringify(svc.calls));
     assertEquals(svc.auth[at], "Bearer sealed-session");
 
@@ -664,7 +667,7 @@ Deno.test("panel: a workdir with no relay section at all is given one, and the b
     // made rather than with anything handed in.
     assertEquals(
       svc.calls,
-      ["POST /device/code"],
+      ["POST /apis/device/code"],
       "one code was minted, for the device this workdir now is",
     );
     assertEquals(

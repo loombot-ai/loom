@@ -87,7 +87,7 @@ Deno.test("account: the six digits are shown and never the polling secret, and a
   const fake: typeof fetch = (input, init) => {
     const url = String(input);
     posted.push(url + " " + String(init?.body ?? ""));
-    if (url.endsWith("/device/code")) {
+    if (url.endsWith("/apis/device/code")) {
       return Promise.resolve(
         new Response(
           JSON.stringify({
@@ -371,7 +371,7 @@ Deno.test("account: revoking self posts to the ACCOUNT's own path, with no /apis
   // run, is what that cost.
   assertEquals(
     seen.url,
-    "https://account.test/devices/" + "a".repeat(32) + "/revoke",
+    "https://account.test/apis/devices/" + "a".repeat(32) + "/revoke",
   );
   assertEquals(seen.method, "POST");
   assertEquals(

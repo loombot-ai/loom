@@ -122,7 +122,7 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   });
   assert(claimed.ok, "the exchange was refused");
   assertEquals(claimed.credential.lease, CREDENTIAL.lease);
-  assertEquals(fetcher1.seen[0].url, ACCOUNT + "/client/ticket");
+  assertEquals(fetcher1.seen[0].url, ACCOUNT + "/apis/client/ticket");
   // AND THE BODY CARRIES AN EMPTY `clientId`, WHICH IS A CLAIM AND NOT AN OMISSION: this tab held no credential
   // for that machine, so it has nothing to replace - and saying so is the whole wire (Xiaohu's option 2,
   // 2026-10-20, card t20261020-071636-ed90).
@@ -225,7 +225,7 @@ Deno.test("credential: the renewal is asked for BEFORE the lease runs out, and w
   });
   assert(renewed.ok);
   assertEquals(renewed.credential.exp, next.exp);
-  assertEquals(scripted.seen[0].url, ACCOUNT + "/client/lease");
+  assertEquals(scripted.seen[0].url, ACCOUNT + "/apis/client/lease");
   assertEquals(scripted.seen[0].body, { clientId: CREDENTIAL.clientId });
   assertEquals(
     scripted.seen[0].credentials,
@@ -313,7 +313,7 @@ Deno.test("credential: the mint asks the account with the cookie, and answers a 
   assert(got.ok, "the mint was refused");
   assertEquals(got.ticket, "TICKET-MINTED");
   // THE PATH IS THE ACCOUNT PAGE'S OWN CONNECT BUTTON'S (`useDevice`), not a second way to mint a client.
-  assertEquals(scripted.seen[0].url, ACCOUNT + "/devices/" + DEVICE + "/use");
+  assertEquals(scripted.seen[0].url, ACCOUNT + "/apis/devices/" + DEVICE + "/use");
   assertEquals(
     scripted.seen[0].credentials,
     "include",

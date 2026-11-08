@@ -266,7 +266,21 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "/client/",
     "the relay client's bundle does not know where its own app is",
   );
-  for (const gone of ['id="settingsdevices"', 'id="devlist"', "/apis/devices"]) {
+  // **AND THE STRING CHECK IS PROVED LIVE BEFORE IT IS BELIEVED** (2026-11-08): the bundle DOES name one
+  // devices route - the Connect press's `POST /apis/devices/<id>/use`, which mints a phone for THIS machine and
+  // is not a device control - so "no `/apis/devices`" stopped being the right question the day every machine
+  // verb moved under `/apis/` (card t20261108-195036-075d). What must not be reachable is the LIST and the KICK,
+  // and the two identifiers the section would need.
+  assert(
+    script.text.includes("/apis/devices/"),
+    "the client lost the Connect press's route, so the check below would pass over nothing",
+  );
+  assert(
+    !script.text.includes("/revoke"),
+    "the relay client's bundle carries a revoke: " +
+      script.text.slice(script.text.indexOf("/revoke") - 80, script.text.indexOf("/revoke") + 40),
+  );
+  for (const gone of ['id="settingsdevices"', 'id="devlist"', "/apis/devices/revoke"]) {
     assertEquals(
       doc.includes(gone) || script.text.includes(gone),
       false,

@@ -366,7 +366,7 @@ export async function claimTicket(opts: {
   const origin = opts.accountOrigin;
   let answer: Response;
   try {
-    answer = await opts.fetch(origin + "/client/ticket", {
+    answer = await opts.fetch(origin + "/apis/client/ticket", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ticket: opts.ticket, clientId: opts.clientId ?? "" }),
@@ -403,7 +403,7 @@ export async function renewCredential(opts: {
   const origin = opts.accountOrigin;
   let answer: Response;
   try {
-    answer = await opts.fetch(origin + "/client/lease", {
+    answer = await opts.fetch(origin + "/apis/client/lease", {
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
@@ -458,7 +458,7 @@ export async function mintTicket(opts: {
   let answer: Response;
   try {
     answer = await opts.fetch(
-      origin + "/devices/" + encodeURIComponent(opts.deviceId) + "/use",
+      origin + "/apis/devices/" + encodeURIComponent(opts.deviceId) + "/use",
       { method: "POST", credentials: "include" },
     );
   } catch (err) {

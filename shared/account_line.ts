@@ -32,7 +32,7 @@ export interface AccountView {
   readonly signedIn: boolean;
   /**
    * **WHICH ACCOUNT THIS MACHINE IS BOUND TO**, as the account service itself names it -- the `account` field
-   * of the device-flow token answer (`POST /device/token`), which is the same id the service signs into every
+   * of the device-flow token answer (`POST /apis/device/token`), which is the same id the service signs into every
    * lease it issues (`relay/lease.ts`).
    *
    * ABSENT MEANS NO NAME IS KNOWN, which is not the same as no account: a credential written before this

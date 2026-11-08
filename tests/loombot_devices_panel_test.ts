@@ -173,7 +173,7 @@ type WriteAnswer = {
   state?: ListAnswer;
 };
 
-/** GET /devices, with the BODY beside the parsed answer: an assertion about what is NOT in a JSON answer needs
+/** GET /apis/devices, with the BODY beside the parsed answer: an assertion about what is NOT in a JSON answer needs
  *  the bytes, because a parse has already forgotten them. */
 async function list(
   w: World,

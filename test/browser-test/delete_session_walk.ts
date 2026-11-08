@@ -33,7 +33,7 @@
  *
  * TWO THINGS THIS RIG FOUND AND KEEPS, because they are true of the stack rather than of this bug:
  *   - the account cannot reach the relay in `--local` mode (two `wrangler dev` processes, so the presence
- *     question is `reach: "unanswered"` and every `POST /devices/<id>/use` answers 503), which is why the
+ *     question is `reach: "unanswered"` and every `POST /apis/devices/<id>/use` answers 503), which is why the
  *     client lease below is signed with the stack's own dev key;
  *   - the account's development login is email+password since 2026-11-05 (`POST /signin`), so a stack with no
  *     account has nobody to sign in as - the back office makes one, through a `wrangler` that is pointed at
@@ -273,7 +273,7 @@ async function main(): Promise<void> {
   };
   /**
    * WAIT FOR A LINE, and answer true or false rather than throwing - because two steps here are allowed to
-   * fail once: the account's local `wrangler dev` drops one `POST /device/token` in a few runs ("Network
+   * fail once: the account's local `wrangler dev` drops one `POST /apis/device/token` in a few runs ("Network
    * connection lost", measured twice on 2026-11-06), which leaves the bind half-done and loombot with no
    * credential. A rig that threw on the first miss would report that as a bug in the delete path.
    */
@@ -370,13 +370,14 @@ async function main(): Promise<void> {
     // THE FOUR PREVIOUS RUNS' MACHINES GO, because the account caps live devices (a fifth pairing is a 403
     // "too many machines", `src/flow.ts` `tooManyDevices`) and every run binds one. This account is the rig's
     // own throwaway on the stack's local D1, so every live row on it is a previous run's.
-    const held = await (await fetch(origin + "/devices", { headers: { cookie: accountCookie } }))
-      .json().catch(() => ({})) as { devices?: Array<Record<string, unknown>> };
+    const held =
+      await (await fetch(origin + "/apis/devices", { headers: { cookie: accountCookie } }))
+        .json().catch(() => ({})) as { devices?: Array<Record<string, unknown>> };
     const live = (held.devices ?? []).filter((one) => !one.revoked);
     for (const row of live) {
       const id = String(row.deviceId ?? row.id ?? "");
       if (id === "") continue;
-      const gone = await fetch(origin + "/devices/" + encodeURIComponent(id) + "/revoke", {
+      const gone = await fetch(origin + "/apis/devices/" + encodeURIComponent(id) + "/revoke", {
         method: "POST",
         headers: { cookie: accountCookie },
       });
@@ -414,7 +415,7 @@ async function main(): Promise<void> {
     // ---- 4. BOUND: the machine becomes a relay device of this account -------------------------------
     //
     // IT IS ALLOWED TO TAKE TWO TRIES, and that is a measurement rather than a comfort: the account's local
-    // `wrangler dev` drops one `POST /device/token` in about three runs ("Network connection lost" out of
+    // `wrangler dev` drops one `POST /apis/device/token` in about three runs ("Network connection lost" out of
     // wrangler's ProxyWorker, twice on 2026-11-06), and loombot's poll is what that request is. A dropped poll
     // leaves the machine UNBOUND (nothing is written) with the same six digits already spent, so the second
     // attempt mints a new code - which is exactly what a person pressing Bind again would do.
@@ -461,8 +462,8 @@ async function main(): Promise<void> {
     // *** THIS IS THE ONE FAKE, AND IT IS FORCED BY THE STACK RATHER THAN CHOSEN. *** In `--local` mode the
     // account and the relay are TWO `wrangler dev` PROCESSES, so the relay's `env.ACCOUNT` binding is
     // "[not connected]" and - the direction this walk needs - the account cannot ask the relay whether a
-    // machine is there either. MEASURED on 2026-11-06: `POST /devices/<id>/use` answers 503 for a machine that
-    // has just said `relay: connected`, and `GET /devices` reports it as
+    // machine is there either. MEASURED on 2026-11-06: `POST /apis/devices/<id>/use` answers 503 for a machine that
+    // has just said `relay: connected`, and `GET /apis/devices` reports it as
     // `{"online":false,"reach":"unanswered","sockets":null,"sockets_asked":false}` - `reach: "unanswered"` is
     // the account saying it got no answer from the relay, not that the machine is away. On a real deployment
     // both are one Worker and the Connect press works (that is production, and it is what the owner's
