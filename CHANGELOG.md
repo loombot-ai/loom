@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.3.5 — 2026-11-08
+
+The release where the machine's name becomes the product's name, its workers stop being invisible, and the
+panel stops lying about what it is doing.
+
+**TWO COMMANDS, AND THE OLD NAME IS GONE.** `loom` is the terminal entry point — one session, and it ends with
+the process. `loombot` is the page: many sessions, a second device through the relay. `loomd` no longer exists
+anywhere: not in the binary, not in the install path, not in a page, not in an error, not in the docs, nor on
+`loombot.ai`. A gate in the tree refuses the retired word, so it cannot come back by accident. Your runtime
+directory `~/.loom` does not move; the one folder inside it that followed the binary is now `~/.loom/loombot/`.
+
+**EVERY AGENT'S TRANSCRIPT IS SAVED WHEN ITS RUN ENDS.** Before this, the only thing that ever uploaded a
+transcript was a compaction — so a subagent that finished without one left nothing behind, and the account
+showed the main session while its workers were invisible. Now an agent's run end is an upload point at every
+depth: an agent that finishes, one its parent stops, one you stop, and a session you delete. A compaction
+still uploads its archive. Nothing is uploaded twice: one file, one key, and the latest complete copy wins.
+
+**YOUR TRANSCRIPTS HAS TWO LEVELS.** The account page stopped listing sessions — it is the subscription, your
+machines, and one line that opens your transcripts, so it no longer grows with your machine's history. One
+level in: a session per row, with how much is in it. One level further: that session's records by name, each
+with a size, a download, and the same red trash the page already taught you. Records saved under the old file
+names appear with the new ones; nothing was migrated.
+
+**THE FILE VIEWER'S MENU IS ON TOP, AND BACK MOVES.** The menu was drawn under the code pane, so `Back` was
+half-covered — a stacking bug, not a clipping one. And `Back` itself could stop at `going back…` for ever: a
+document that booted from what it last showed named its arrival entry by nothing, so the first change of view
+overwrote that entry instead of adding one, and the press had nowhere to go. It now presses the browser only
+when the browser has somewhere behind it, and asks the machine otherwise. A listing no longer prints its own
+path twice, and no longer offers `../` beside the crumb that already does that.
+
+**THE DIAGRAM'S TYPE SCALES WITH ITS SHAPES.** A breakpoint raised the drawing's text at phone widths while
+the viewBox shrank the boxes, so labels spilled out of their own shapes; the type is now in user units, one
+size, no overrides. A figure's caption sits under its picture, centred on it.
+
+**AND THE MACHINE STOPS LEAVING ITS OWN PROCESSES BEHIND.** A pty test's `script` wrapper survived a killed
+test process and held the pty for ever; it is now reaped by a supervisor that cannot miss a crash. A dev server
+is stopped as a whole tree, parents first, answering only when its port refuses. And `loom doctor`, on a
+terminal, offers to kill the orphans it found — with the pids it read, never a name to pattern-match.
+
 ## 0.3.4 — 2026-11-06
 
 A patch release: four things a person sitting at the panel would have noticed, and nothing else changed.
