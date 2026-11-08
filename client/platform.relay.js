@@ -2064,15 +2064,9 @@ export function probeLink(then) {
     then(alive === true);
   };
   // THE QUESTION IS `alive`, NOT `ping` (see the note above): one word, and only one of the two is answered on a
-  // socket that is a BROWSER. The fallback is for a client built before `alive` existed - the same question, the
-  // old spelling, and the old (dead) answer - so a page and a bundle out of step still behave as they did.
-  const ask = client === null
-    ? null
-    : typeof client.alive === "function"
-    ? () => client.alive()
-    : typeof client.ping === "function"
-    ? () => client.ping()
-    : null;
+  // socket that is a BROWSER. There is no fallback, on purpose - the page and the bundle it rides are deployed
+  // together, so a branch for an older client is a branch no request can reach.
+  const ask = client === null ? null : () => client.alive();
   if (ask === null || ask() !== true) {
     answer(false);
     return;
