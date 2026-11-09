@@ -432,6 +432,25 @@ export interface SessionSummary {
    */
   chosenModel?: string;
   /**
+   * WHAT THIS SESSION IS RUNNING ON NOW, as the entry NAME a person reads - **present only while it has a
+   * worker, and absent for every other row.**
+   *
+   * THE OTHER HALF OF THE PAIR, and that is the whole of why it exists. `chosenModel` above is the pick --
+   * "the string that its NEXT start will be built with" -- and this is what `model(id)` answers off the live
+   * root. The two differ for exactly as long as a choice has not been taken up, and a dialog that marks the
+   * PICK as if it were running tells a person their session is on a model it has never called: the confusion
+   * the picker exists to prevent (card t20261109-101443-b052).
+   *
+   * ABSENT, NOT EMPTY, WHEN NOTHING IS RUNNING. `model(id)` answers "what a restart would use" for a closed
+   * session, and putting THAT in a field named running would be the same lie the other way round. Absence is
+   * what a page reads as "there is no running fact here, mark nothing".
+   *
+   * THE NAME AND NOT THE SPEC, by `modelLabel`'s rule: a picker's candidates are entry names, so this is the
+   * one form the two can be compared in. It follows a handover at a turn boundary because it is derived from
+   * `model(id)`, never from the spec the agent was built with.
+   */
+  runningModel?: string;
+  /**
    * THE STATE THIS SESSION IS IN, as one of four words: @@idle@@, @@parked@@, @@busy@@, or @@closed@@ for one
    * with no worker (card t20261104-060017-0253).
    *
@@ -1223,6 +1242,12 @@ export class Registry {
         (e instanceof Error ? e.message : String(e)) + ")";
     }
     const root = sess.agent?.rollout.root;
+    // WHAT IT IS RUNNING ON NOW - the picker's OTHER mark, and only a session with a worker has it
+    // (`runningModel` above says why absence is the honest answer for the rest, and why it is a name rather
+    // than a spec). Through `modelLabel`, which reads `model(id)`: the live root, so it follows a handover
+    // at a turn boundary, and the state frame's `model` goes through the same function (`routes.ts`
+    // `frameTail`), so a row and a frame cannot name different models for one session.
+    const runningModel = sess.agent ? this.modelLabel(sess.id) : "";
     // A LOADED session answers from its LIVE transcript; a closed one from its file. Not two accounts
     // of one conversation — the same one, read wherever it currently is: the file is written when the
     // agent saves, so the row for the conversation you are having would otherwise lag behind the
@@ -1298,6 +1323,9 @@ export class Registry {
       // THE SESSION'S OWN MODEL, when it has one, for the row's picker (`chosenModel` above says why
       // this is the stored choice and not a resolution).
       ...(sess.model ? { chosenModel: sess.model } : {}),
+      // AND WHAT IT IS ON NOW, beside it, because the two are different facts and the picker marks them
+      // as such (card t20261109-101443-b052). Absent - never resolved - when no worker holds this session.
+      ...(runningModel ? { runningModel: runningModel } : {}),
     };
   }
 

@@ -3029,8 +3029,12 @@ function modelDialog(body: ActEl) {
     note: inside.find((n) => n.className.split(" ")[0] === "modelnote"),
     /** One control per candidate: the machine default, then the configured models. */
     options: inside.filter((n) => n.tag === "button" && n.getAttribute("data-spec") !== null),
-    /** Which candidate is marked as the one this session is on. */
+    /** THE PICK: the candidate whose spec this session's next start is built with. */
     chosen: inside.filter((n) => n.className.split(" ").indexOf("chosen") >= 0),
+    /** WHAT IT IS ON NOW: absent unless the machine says a session is running (`row.runningModel`). */
+    running: inside.filter((n) => n.className.split(" ").indexOf("running") >= 0),
+    /** THE ONE LINE that explains a difference, and empty when there is nothing to explain. */
+    line: inside.find((n) => n.className.split(" ")[0] === "modelrun"),
     /** What a refused save says, with the dialog still up. */
     msg: inside.find((n) => n.className.split(" ")[0] === "modelmsg"),
     buttons: card
@@ -3039,6 +3043,43 @@ function modelDialog(body: ActEl) {
   };
 }
 
+/**
+ * THE WORD A CANDIDATE CARRIES - 'chosen', 'running', or none at all.
+ *
+ * ONE WORD PER MARK, and a candidate carries at most one: when the pick and what is running are the same
+ * model the list says so once (the owner asked for fewer words, not more), so a test that counted words here
+ * would fail a dialog that said the same thing twice.
+ */
+function markOf(o: ActEl): string {
+  const use = under(o).find((n) => n.className.split(" ")[0] === "modeloptuse");
+  return use ? use.textContent : "";
+}
+/** Words in a string, with the list separator a meta line uses ('·') skipped rather than counted. */
+function countWords(s: string): number {
+  return s.split(/\s+/).filter((w) => w !== "" && w !== "·").length;
+}
+/**
+ * THE DIALOG'S OWN WORDS, COUNTED (card t20261109-101443-b052). Concise is part of that card's acceptance --
+ * the owner asked for FEWER words -- so the count is asserted, and it is counted rather than eyeballed.
+ *
+ * WHAT IS COUNTED: everything a person reads in the card except the session's own name (the `who` line, which
+ * is the name from the row) -- the title, the sentence, the difference line, each candidate's name and its
+ * three-facts line and its one word, and the two buttons.
+ * WHAT IS NOT: `title` attributes (hover text, not words on the page) and the refusal line, which is the
+ * SERVER's sentence when it is there and empty when it is not.
+ */
+function dialogWords(card: ActEl): number {
+  const parts: ActEl[] = [under(card).find((n) => n.className.split(" ")[0] === "modeltitle")]
+    .filter(
+      (n) => !!n,
+    );
+  for (const el of under(card)) {
+    const first = el.className.split(" ")[0];
+    if (first === "modelnote" || first === "modelrun") parts.push(el);
+    if (el.tag === "button") parts.push(el);
+  }
+  return parts.reduce((n, el) => n + countWords(el.text()), 0);
+}
 /** THE MODEL FILE, where the choice lives: one line, beside the conversation. */
 function modelFileOf(c: { ws: { id: string; path: string } }): string {
   return join(c.ws.path, ".loom", "sessions", c.ws.id, "model");
@@ -3108,18 +3149,38 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     );
     // MARKED TWICE, the way the settings page marks its running row: the class draws it and a WORD says it,
     // because colour alone is not something a screen reader can hear.
-    assertStringIncludes(
-      d.chosen[0]!.text(),
-      "in force",
-      "and it says so in words as well as in colour",
+    assertEquals(markOf(d.chosen[0]!), "chosen", "and it says WHICH fact it is, in one word");
+    assertEquals(
+      d.chosen[0]!.getAttribute("aria-checked"),
+      "true",
+      "the radio's own state is the pick, which is what a screen reader hears",
     );
+    // AND NO RUNNING MARK, because this session has no agent: `registry.model(id)` would answer what a
+    // RESTART would use, and a mark drawn from that is the guess the card forbids.
+    assertEquals(d.running, [], "a session that is not running carries no running mark");
+    assertEquals(d.line!.textContent, "", "and nothing to explain");
 
-    // THE WORDS, and they are the point of the card: WHEN it lands, and that it does not move what runs now.
-    const note = d.note!.text();
-    assertStringIncludes(note, "when this session NEXT STARTS");
-    assertStringIncludes(note, "Nothing running changes now");
-    // NOT A CLAIM ABOUT EVERY AGENT: a child may carry a provider of its own (tests/subagent_provider_test.ts).
-    assertStringIncludes(note, "child agent");
+    // THE WORDS, and they are the point of the card: WHEN it lands -- ONE sentence of it.
+    assertEquals(
+      d.note!.textContent,
+      "Applies the next time this session starts.",
+      "one sentence, and it is the card's own: nothing is running, so there is no turn to name",
+    );
+    // THE MECHANISM'S THREE SENTENCES ARE GONE, and the child-agent caveat with them: it is a note about the
+    // FEATURE (a child may name its own provider, tests/subagent_provider_test.ts) and belongs with its
+    // documentation, not in a modal about one session.
+    assertEquals(
+      /child agent|Nothing running changes now|Takes effect when/.test(d.note!.textContent),
+      false,
+      "no paragraph of mechanism in the dialog",
+    );
+    // AND THE COUNT IS PART OF THE ACCEPTANCE (the owner asked for FEWER words): three candidates and the two
+    // buttons, counted -- see `dialogWords` for what is in and what is out. It was 44 before this card.
+    assertEquals(
+      dialogWords(d.card!),
+      34,
+      "the dialog's own words, counted",
+    );
 
     // PICK, THEN SAVE.
     d.options.find((o) => o.getAttribute("data-spec") === "small")!.onclick!();
@@ -3129,7 +3190,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
       "the pick is drawn before it is sent",
     );
     dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
-    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("when it next starts"));
+    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
     assertEquals(dialog().shown, false, "saving closes the dialog");
     assertEquals(await Deno.readTextFile(modelFile), "small\n", "one line beside the conversation");
     assertEquals(
@@ -3139,12 +3200,13 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     );
     assertStringIncludes(
       p.byId.get("panelmsg")!.textContent,
-      "when it next starts",
-      "the panel says when the change lands",
+      "at its next turn",
+      "the panel says when the change lands - the TURN, which is where a choice is actually adopted",
     );
 
-    // AND IT REMEMBERS: the choice is on the row, so opening the dialog again marks what this session is on.
-    // (The stored choice is the position of the picker - not a claim that a running agent is on it.)
+    // AND IT REMEMBERS: the choice is on the row, so opening the dialog again marks the PICK it now holds.
+    // (It is the position of the picker - not a claim that a running agent is on it, which is the bug this
+    // card fixed: the two are two marks now.)
     p.drawPanel(c.reg.list(), c.ws.id);
     control(() => open(), "model")!.onclick!();
     await until(() => dialog().options.length === 3);
@@ -3159,6 +3221,165 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     // NO WAIT: cancel is synchronous in the page (`runPanelVerb` model-cancel closes the dialog).
     assertEquals(dialog().shown, false, "cancel closes the dialog");
     assertEquals(await Deno.readTextFile(modelFile), "small\n", "and cancel stores nothing");
+  });
+});
+
+Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNING as two facts, and the difference in one line", async () => {
+  // THE BUG THIS CARD IS (t20261109-101443-b052). `in force` was written on the session's CHOSEN spec, so once
+  // a change had landed the dialog said the NEW pick was in force while the agent still ran the old model --
+  // the confusion the picker exists to prevent, manufactured by the picker.
+  // WOULD BREAK: a running mark drawn from `chosenModel` (it would sit on the pick and say nothing), a running
+  // mark on a session with no worker (`model(id)` answers what a restart WOULD use -- a guess), the line
+  // missing when the two differ, and the line present when they agree.
+  await withModelPanel(async (c) => {
+    const p = panelAgainst(c.base, c.cookie);
+    // A REAL AGENT, on the file's default: withModelPanel writes `default: 'big'`.
+    const agent = await c.reg.open(c.ws.id);
+    assertEquals(
+      c.reg.modelLabel(c.ws.id),
+      "big",
+      "the fixture's default is what this session is on",
+    );
+    p.drawPanel(c.reg.list(), c.ws.id);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+    const open = () => rowOf(c.ws.id);
+    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    const specs = (l: ActEl[]) => l.map((o) => o.getAttribute("data-spec"));
+
+    control(() => open(), "model")!.onclick!();
+    await until(() => dialog().options.length === 3);
+    // THE NO-CHOICE CASE, ON A RUNNING SESSION: the pick is 'the machine default' and it IS what runs, so there
+    // is ONE mark and nothing to explain -- and the mark on the ENTRY it resolves to is absent, because a pick
+    // of the default and the entry it names are one model, not two facts (`modelMarks` decides agreement for
+    // the whole list, which is what makes this true however the two are spelled).
+    assertEquals(specs(dialog().chosen), [""], "the pick is the machine default");
+    assertEquals(
+      dialog().running,
+      [],
+      "and it IS the machine default, so there is no second mark to draw",
+    );
+    assertEquals(
+      markOf(dialog().options.find((o) => o.getAttribute("data-spec") === "big")!),
+      "",
+      "the entry the default names is not marked as a second fact",
+    );
+    assertEquals(dialog().line!.textContent, "", "nothing to explain");
+    assertEquals(markOf(dialog().chosen[0]!), "chosen", "the pick says which fact it is");
+    assertEquals(
+      dialog().note!.textContent,
+      "Applies from this session's next turn.",
+      "a running session switches at its TURN, and this dialog is open over exactly that session",
+    );
+
+    // A PICK THE SESSION IS NOT ON: the marks split, and the difference is said once.
+    dialog().options.find((o) => o.getAttribute("data-spec") === "small")!.onclick!();
+    const d = dialog();
+    assertEquals(specs(d.chosen), ["small"], "the pick moved");
+    assertEquals(specs(d.running), ["big"], "and what is running did not");
+    assertEquals(markOf(d.options.find((o) => o.getAttribute("data-spec") === "small")!), "chosen");
+    assertEquals(markOf(d.options.find((o) => o.getAttribute("data-spec") === "big")!), "running");
+    assertEquals(
+      d.options.find((o) => o.getAttribute("data-spec") === "small")!.getAttribute("aria-checked"),
+      "true",
+      "the radio state is the pick's, and the running mark is not said there",
+    );
+    assertEquals(
+      d.options.find((o) => o.getAttribute("data-spec") === "big")!.getAttribute("aria-checked"),
+      "false",
+      "a running candidate that is not the pick is not the radio's state",
+    );
+    assertEquals(
+      d.line!.textContent,
+      "Running big - switches to small at its next turn.",
+      "ONE line, and it names both facts",
+    );
+
+    // SAVED: the machine holds the choice, and nothing running moved.
+    d.buttons.find((b) => b.textContent === "save model")!.onclick!();
+    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
+    assertEquals(await Deno.readTextFile(modelFileOf(c)), "small\n");
+    assertEquals(
+      c.reg.modelLabel(c.ws.id),
+      "big",
+      "a choice is not a switch: nothing running moved",
+    );
+    assertEquals(
+      agent.rollout.root?.providerSpec?.startsWith("big:"),
+      true,
+      "the live root is still on the entry it started with",
+    );
+    // AND THE ROW IS WHERE THE PAGE GOT THAT: the machine's own answer, not a resolution for a closed session.
+    const row =
+      (await (await fetch(c.base + "/apis/sessions", { headers: { cookie: c.cookie } })).json())
+        .find((r: { id: string }) => r.id === c.ws.id);
+    assertEquals(row.chosenModel, "small", "the choice travels as the choice");
+    assertEquals(
+      row.runningModel,
+      "big",
+      "and what it is on travels beside it, from the live root",
+    );
+
+    // REOPENED FROM A FRESH ROW: the two marks and the line are still the truth.
+    p.drawPanel(c.reg.list(), c.ws.id);
+    control(() => open(), "model")!.onclick!();
+    await until(() => dialog().options.length === 3);
+    assertEquals(specs(dialog().chosen), ["small"]);
+    assertEquals(specs(dialog().running), ["big"]);
+    assertEquals(dialog().line!.textContent, "Running big - switches to small at its next turn.");
+  });
+});
+
+Deno.test("panel: a running session whose choice IS what it runs carries one mark and no line", async () => {
+  // THE AGREEING CASE, and the other half of the card: one mark, no sentence. WOULD BREAK a running mark that
+  // is drawn whenever a session is running (the two marks would say one thing twice, which is the length the
+  // owner asked to remove) and a line that is drawn on a difference that is not there.
+  await withModelPanel(async (c) => {
+    const p = panelAgainst(c.base, c.cookie);
+    await c.reg.open(c.ws.id);
+    // A CHOICE THAT IS WHAT IT STARTED ON: 'big' is the file's default, so this session owns the choice and is
+    // already running it.
+    assertEquals(await c.reg.setModel(c.ws.id, "big"), { ok: true });
+    p.drawPanel(c.reg.list(), c.ws.id);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    control(() => rowOf(c.ws.id), "model")!.onclick!();
+    await until(() => dialog().options.length === 3);
+    const d = dialog();
+    assertEquals(d.chosen.map((o) => o.getAttribute("data-spec")), ["big"]);
+    assertEquals(d.running, [], "ONE mark: the pick and the running fact are one model");
+    assertEquals(markOf(d.chosen[0]!), "chosen");
+    assertEquals(d.line!.textContent, "", "and nothing to explain");
+  });
+});
+
+Deno.test("panel: a session with no worker has no running mark on any row, and the row carries no running fact", async () => {
+  // 'NEVER GUESSED' is the card's own word, and this is what it means at the source: `registry.model(id)` for a
+  // CLOSED session answers what a restart would use, so a row field named running must simply be ABSENT --
+  // and a dialog that marked it anyway would be claiming a fact about a worker that does not exist.
+  await withModelPanel(async (c) => {
+    const p = panelAgainst(c.base, c.cookie);
+    p.drawPanel(c.reg.list(), c.ws.id);
+    const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
+    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    assertEquals(
+      c.reg.list().find((r) => r.id === c.ws.id)!.runningModel,
+      undefined,
+      "the row says nothing about running, because nothing is",
+    );
+    // AND A CHOICE MADE TO A CLOSED SESSION IS THE ONE FACT THERE IS: chosen, no running mark, no line.
+    assertEquals(await c.reg.setModel(c.ws.id, "small"), { ok: true });
+    p.drawPanel(c.reg.list(), c.ws.id);
+    control(() => rowOf(c.ws.id), "model")!.onclick!();
+    await until(() => dialog().options.length === 3);
+    const d = dialog();
+    assertEquals(d.chosen.map((o) => o.getAttribute("data-spec")), ["small"]);
+    assertEquals(d.running, [], "no running mark on any row");
+    assertEquals(d.line!.textContent, "");
+    assertEquals(
+      d.note!.textContent,
+      "Applies the next time this session starts.",
+      "a closed session has no turn until it starts again",
+    );
   });
 });
 
@@ -3202,7 +3423,7 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     // not a dead end.
     dialog().options.find((o) => o.getAttribute("data-spec") === "big")!.onclick!();
     dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
-    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("when it next starts"));
+    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
     assertEquals(dialog().shown, false, "a good pick after a refusal still saves");
     assertEquals(
       await Deno.readTextFile(modelFile),

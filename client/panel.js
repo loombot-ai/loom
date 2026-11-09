@@ -371,6 +371,9 @@ async function runPanelVerb(verb, w) {
     panelModelSpec = w.chosenModel || "";
     panelModelMsg = "";
     panelModelChoices = null;
+    // AND THE DEFAULT'S NAME GOES WITH THEM: it arrives with that list, so a name left from an earlier open
+    // is a name about another machine state -- the one thing the marks may never be drawn from.
+    panelModelDefault = "";
     panelMenuFor = null;
     drawPanel(panelRowsSeen, panelCurrentSeen);
     openModelModal();
@@ -673,11 +676,30 @@ function closeRenameModal() {
  * session NEXT START). The settings page keeps being the DEFAULT for new sessions, and stays the only place
  * that changes it: nothing here writes the config file, it writes ONE session choice.
  *
- * **THE WORDS ARE THE FEATURE**, and they are in modelWords() below rather than in a commit message: a
- * person reading this dialog has to be able to tell that (a) the change lands at the NEXT START, (b) nothing
- * running moves now, and (c) this is not a claim about every agent in the tree -- a child agent may carry a
- * provider of its own (startAgent takes one, tests/subagent_provider_test.ts), so what the session model
- * decides is the ROOT, and any child that names none.
+ * **TWO MARKS AND ONE SENTENCE, AND THAT IS THE WHOLE OF THE WORDS** (card t20261109-101443-b052, and the
+ * owner's rule twice: "I want the page to stay simple, not too much text"). The candidate whose spec this
+ * session's next start is built with carries 'chosen'; the one it is ON NOW carries 'running', a fact that
+ * comes ONLY from the machine (registry.ts runningModel, absent for a session with no worker -- never the
+ * choice, never a resolution). When the two are different models, ONE line says it: "Running X - switches to
+ * Y at its next turn."; when they are the same model there is no line and one mark, because there is one fact
+ * to report; and when nothing is running there is no line at all.
+ *
+ * IT SAID 'in force' ON THE CHOICE, which was the bug: the choice is the string the NEXT start is built with
+ * (registry.ts chosenModel), so after a change had landed the dialog wrote 'in force' on the new pick while
+ * the agent still ran the old model. A dialog that manufactures the confusion it exists to prevent is worse
+ * than no dialog.
+ *
+ * **THE CHILD-AGENT CAVEAT IS DOCUMENTED HERE AND NOT IN THE DIALOG**, deliberately: it is true and it is
+ * worth knowing -- a child agent may carry a provider of its own (startWorker.agent takes one,
+ * tests/subagent_provider_test.ts), so what a session model decides is the ROOT and any child that names none
+ * -- but it is a fact about the FEATURE rather than about the one turn this dialog is over, and the modal's
+ * business is what this session will run and when.
+ *
+ * **AND THE BOUNDARY IS THE TURN, NOT A RESTART** (measured: tests/loombot_model_handover_test.ts - setModel
+ * hands the choice down the tree and adoptModelAtNextTurn takes it at the worker's next turn, so a session
+ * that never restarts still switches). That is why modelWords() says 'next turn' for a session that is
+ * running, and the card's own sentence - 'Applies the next time this session starts.' - for one that is not,
+ * where it is exactly true.
  *
  * **WHERE THE CANDIDATES COME FROM.** GET /apis/provider -- the SAME state the settings page draws its list
  * from (provider_api.ts describe(), which reads the config file on the SERVER). The page never reads
@@ -695,6 +717,14 @@ function closeRenameModal() {
 var panelModelFor = null;
 var panelModelSpec = "";
 var panelModelChoices = null;
+/**
+ * THE ENTRY NAME THE MACHINE DEFAULT RESOLVES TO, from the same GET the candidates come from
+ * (`state.running.spec`). It is what the "" candidate stands for, so the default can be COMPARED with what a
+ * session is running on like any other candidate -- without it, the one row a page cannot name would be the
+ * one row it could never mark. Empty until the answer arrives, and empty is read as "cannot compare", never
+ * as "the default is nothing".
+ */
+var panelModelDefault = "";
 var panelModelMsg = "";
 var panelModelEls = null;
 /**
@@ -709,31 +739,107 @@ function modelTarget() {
   return { id: panelModelFor, title: "" };
 }
 /**
- * WHAT THIS DIALOG IS ALLOWED TO CLAIM, in the page own words. Three sentences, each one a fact this file
- * would otherwise be tempted to overstate:
- *   - WHEN IT LANDS. Not 'changes the model', which reads as 'changes it now'.
- *   - THAT NOTHING RUNNING MOVES. An agent provider is fixed for its life, and the panel row for a running
- *     session keeps reporting what that agent was BUILT with (routes.ts pushFrame -> registry.model).
- *   - THAT IT IS NOT EVERY AGENT. A child may name a provider of its own, and this does not reach it.
+ * WHAT THIS DIALOG SAYS ABOUT WHEN THE PICK LANDS: ONE SENTENCE, and it is the whole of the mechanism
+ * (Xiaohu, 2026-11-09: "I want the page to stay simple, not too much text").
+ *
+ * IT WAS THREE SENTENCES, and two of the three were answering questions the marks already answer: that
+ * nothing running moves is now shown by the running mark and the one line under the list, and the child-agent
+ * caveat was a note about the FEATURE, which belongs in its documentation rather than in a modal about one
+ * session's next turn.
+ *
+ * **THE WORD 'TURN' AND NOT 'START', because the two cases really are different** (measured,
+ * `tests/loombot_model_handover_test.ts`: a choice made for a RUNNING session is adopted at its next turn -
+ * `setModel` hands it down, `adoptModelAtNextTurn` takes it before the first call of the turn - so a session
+ * that never restarts still switches). A dialog saying 'when this session starts again' would therefore be
+ * wrong about exactly the case it is open over. A session that is NOT running has no turn until it starts
+ * again, which is the card's own sentence, verbatim and true there.
  */
 function modelWords() {
-  return "Takes effect when this session NEXT STARTS. Nothing running changes now: a session that is " +
-    "already running keeps the model its agent was built with. A child agent that names its own provider " +
-    "is not affected.";
+  return modelRunningName()
+    ? "Applies from this session's next turn."
+    : "Applies the next time this session starts.";
+}
+
+/**
+ * WHAT THIS SESSION IS ON NOW, off the row the MACHINE drew (`registry.ts` `runningModel`): present only
+ * while a worker holds it, and ABSENT for a closed session -- whose `model(id)` is what a restart WOULD use,
+ * which is not a running fact and must never be drawn as one.
+ *
+ * Read off the row every time it is asked for, never cached here: `drawPanel` replaces `panelRowsSeen` under
+ * an open dialog, and a copy taken at open is how a mark comes to describe a session that has since stopped.
+ */
+function modelRunningName() {
+  var row = modelTarget();
+  return row && row.runningModel ? row.runningModel : "";
+}
+/**
+ * THE ENTRY NAME A CANDIDATE STANDS FOR. Every candidate but one is already a name; the "" one is the MACHINE
+ * DEFAULT, and its name is the entry the default resolves to (`panelModelDefault`, off the same GET). Empty
+ * when that answer has not arrived, which callers read as "there is no name to say".
+ */
+function modelSpecName(spec) {
+  return spec || panelModelDefault;
+}
+/**
+ * THE TWO MARKS, ONE FACT EACH.
+ *   chosen   the PICK: the string this session's next start is built with (`chosenModel`).
+ *   running  what it is ON NOW, and only when the machine says so (`runningModel`).
+ *
+ * WHEN BOTH ARE TRUE OF ONE ROW THEY ARE ONE MARK, because on that row there is ONE fact to report: the card
+ * asks for one mark and no line in the agreeing case, and two words saying the same thing is exactly the
+ * length the owner asked to remove. The word is then 'chosen', which is what the candidate is FOR -- and it
+ * happens to be what is running.
+ */
+function modelMarks(spec) {
+  var running = modelRunningName();
+  var chosen = spec === panelModelSpec;
+  // THE AGREEMENT IS DECIDED FOR THE WHOLE LIST, not per row, because two rows can name ONE model: a pick of
+  // 'the machine default' is the entry the default resolves to, so a session running that entry has agreed
+  // with its pick even though the two candidates are spelled differently. Deciding it per row would mark the
+  // default as chosen and its own entry as running -- two marks, two rows, one model.
+  var agree = !!running && modelSpecName(panelModelSpec) === running;
+  return {
+    chosen: chosen,
+    // AND A POSITION IS NOT A MODEL: the "" candidate means 'the machine default', which is a place in this
+    // list rather than a model, so it is never marked running. When the default IS what runs, that is the
+    // agreement above and the pick's own mark says it -- and when the default has moved under a running
+    // session, the row that carries the running name is the entry, which has a name to mark.
+    running: !!running && !agree && spec !== "" && spec === running,
+  };
+}
+/**
+ * THE ONE LINE, and it exists exactly when there is something to explain: this session is on one model and
+ * the pick is another.
+ *
+ * ABSENT in every other case, and the three absences are three different facts rather than one silence: not
+ * running at all (nothing is on anything), the two agreeing (nothing will change), and a pick whose name the
+ * page does not know yet (it cannot say what it would switch TO, so it says nothing rather than half a
+ * sentence). Never guessed, in any of them.
+ */
+function modelRunLine() {
+  var running = modelRunningName();
+  if (!running) return "";
+  var next = modelSpecName(panelModelSpec);
+  if (!next || next === running) return "";
+  return "Running " + running + " - switches to " + next + " at its next turn.";
 }
 /** ONE CANDIDATE. A real button, so a keyboard reaches it, and the SPEC it stands for is in data-spec. */
 function modelChoice(spec, name, meta) {
   var b = document.createElement("button");
   b.type = "button";
-  b.className = "modelopt" + (spec === panelModelSpec ? " chosen" : "");
+  // THE PICK AND WHAT IS RUNNING, in one word each: a class draws it and the word says it, because colour
+  // alone is not something a screen reader can hear (`modelMarks` says when they are one mark).
+  var marks = modelMarks(spec);
+  b.className = "modelopt" + (marks.chosen ? " chosen" : "") + (marks.running ? " running" : "");
   b.setAttribute("data-spec", spec);
   // ANNOUNCED AS A CHOICE, because that is what this list is: a screen reader hears how many candidates
-  // there are and which one is in force.
+  // there are and which one is the PICK. The running mark is not said here -- aria-checked is the radio's
+  // own state and it is the pick's -- it travels in the button's words, below.
   b.setAttribute("role", "radio");
-  b.setAttribute("aria-checked", spec === panelModelSpec ? "true" : "false");
+  b.setAttribute("aria-checked", marks.chosen ? "true" : "false");
   b.title = spec
-    ? "Run this session on " + name + " when it next starts"
-    : "Go back to the model new sessions run on, at this session next start";
+    ? "Run this session on " + name + " from its next turn"
+    : "Go back to the model new sessions run on, from this session next turn";
   var n = document.createElement("span");
   n.className = "modeloptname";
   n.textContent = name;
@@ -743,11 +849,11 @@ function modelChoice(spec, name, meta) {
   b.appendChild(n);
   b.appendChild(m);
   // MARKED TWICE, like the settings page's running row: a class draws it, and a WORD says it -- colour
-  // alone is not something a screen reader can hear.
-  if (spec === panelModelSpec) {
+  // alone is not something a screen reader can hear. ONE word, because the mark is one fact.
+  if (marks.chosen || marks.running) {
     var use = document.createElement("span");
     use.className = "modeloptuse";
-    use.textContent = "in force";
+    use.textContent = marks.running ? "running" : "chosen";
     b.appendChild(use);
   }
   // THE PICK IS HELD OUT HERE, not read back off the DOM: the list is rebuilt to move the mark, and Save
@@ -761,6 +867,8 @@ function modelChoice(spec, name, meta) {
 /** THE CANDIDATES, redrawn whenever the answer arrives or the pick moves. */
 function drawModelChoices() {
   if (!panelModelEls) return;
+  panelModelEls.note.textContent = modelWords();
+  panelModelEls.run.textContent = modelRunLine();
   var box = panelModelEls.list;
   box.textContent = "";
   box.appendChild(modelChoice(
@@ -814,6 +922,10 @@ async function loadModelChoices() {
   // AN EMPTY LIST IS A STATE AND NOT A FAILURE: a machine with nothing configured shows the machine default
   // and the sentence that says where to add one.
   panelModelChoices = (state && state.saved) || [];
+  // THE MACHINE DEFAULT'S OWN NAME, from the same answer: the "" candidate stands for an entry like any
+  // other, and this is what lets a session that runs on it be marked as running rather than left blank. The
+  // resolver spells it in `running.spec` and the name is the part before the first colon (`specEntryName`).
+  panelModelDefault = specEntryName(state && state.running ? state.running.spec : "");
   drawModelChoices();
 }
 /** THE DIALOG ITSELF, built on the first press and reused for every one after it. */
@@ -834,6 +946,10 @@ function buildModelModal() {
   who.className = "modelwho";
   var note = document.createElement("p");
   note.className = "modelnote";
+  // THE ONE LINE THAT EXPLAINS A DIFFERENCE (`modelRunLine`), under the list and empty unless there is one:
+  // `.modelrun:empty` takes no room, so a dialog with nothing to explain has no gap in it.
+  var run = document.createElement("p");
+  run.className = "modelrun";
   var list = document.createElement("div");
   list.className = "modellist";
   list.setAttribute("role", "radiogroup");
@@ -848,8 +964,7 @@ function buildModelModal() {
   save.type = "button";
   save.className = "act";
   save.textContent = "save model";
-  save.title =
-    "Stores the model this session runs on at its NEXT start. Nothing running changes now.";
+  save.title = "Stores the model this session will use from its next turn.";
   save.onclick = function () {
     runPanelVerb("model-save", null);
   };
@@ -867,20 +982,23 @@ function buildModelModal() {
   card.appendChild(who);
   card.appendChild(note);
   card.appendChild(list);
+  card.appendChild(run);
   card.appendChild(msg);
   card.appendChild(acts);
   scrim.appendChild(card);
   // NO keepFocus HERE, unlike the rename dialog: that one holds a FIELD whose caret must not be taken, while
   // this one holds BUTTONS, and cancelling mousedown on the scrim would cancel it for them too.
   document.body.appendChild(scrim);
-  return { scrim: scrim, card: card, list: list, note: note, who: who, msg: msg };
+  return { scrim: scrim, card: card, list: list, note: note, run: run, who: who, msg: msg };
 }
 /** Opens it on the row the state names, with the choice it already has and the promise it makes. */
 function openModelModal() {
   if (!panelModelEls) panelModelEls = buildModelModal();
   var row = modelTarget();
   panelModelEls.who.textContent = row.title ? "this session: " + row.title : "";
-  panelModelEls.note.textContent = modelWords();
+  // THE SENTENCE AND THE LINE ARE NOT WRITTEN HERE, and it is not tidiness: they are functions of the same two
+  // facts as the marks, so they are drawn where the marks are drawn (drawModelChoices, called below) and
+  // cannot describe a candidate list as it was one press ago.
   showModelMsg();
   panelModelEls.scrim.className = "modelscrim";
   drawModelChoices();
@@ -942,8 +1060,8 @@ async function panelModelSave(spec) {
   panelModelMsg = "";
   panelMsg(
     spec
-      ? row.title + " runs on " + spec + " when it next starts"
-      : row.title + " goes back to the model new sessions run on, at its next start",
+      ? row.title + " switches to " + spec + " at its next turn"
+      : row.title + " goes back to the model new sessions run on, from its next turn",
     false,
   );
   // AND THE ROW IS REDRAWN FROM THE SERVER, so the choice it carries is the one that was stored rather than
@@ -2615,12 +2733,23 @@ function provOnSettings() {
 function provListable() {
   return !!(provState && provState.saved && provState.saved.length);
 }
+/**
+ * THE ENTRY NAME IN A SPEC: `NAME:MODEL[@URL]` -> NAME, and the same rule as `registry.modelLabel` (the name
+ * is what a person reads and what a candidate IS; the model and the endpoint are what the settings page shows
+ * per row). The FIRST colon, because the URL after `@` carries one too. Empty stays empty.
+ *
+ * ONE PLACE IN THIS FILE, because two readers now cut a spec: the settings list's 'default' row and the model
+ * dialog's machine-default candidate, and two spellings of 'the name in a spec' is how they come to disagree.
+ */
+function specEntryName(spec) {
+  if (!spec) return "";
+  var at = spec.indexOf(":");
+  return at === -1 ? spec : spec.slice(0, at);
+}
 /** The NAME of the entry a new session would run on - the row the list marks 'default' - or null. */
 function provRunningName() {
   var spec = provState && provState.running ? provState.running.spec : null;
-  if (!spec) return null;
-  var at = spec.indexOf(":");
-  return at === -1 ? spec : spec.slice(0, at);
+  return spec ? specEntryName(spec) : null;
 }
 /**
  * WHICH HALF OF THE MODEL SECTION IS UP, from one flag and the answer.

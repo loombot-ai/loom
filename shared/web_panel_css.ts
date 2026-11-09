@@ -258,18 +258,25 @@ export const PANEL_CSS = `
 .modeltitle { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--dim) }
 .modelwho { color:var(--dim2) }
 .modelnote { margin:0; color:var(--dim2); font-size:var(--fs-meta) }
+/* THE ONE LINE THAT EXPLAINS A DIFFERENCE (modelRunLine, client/panel.js): 'Running X - switches to Y at its
+   next turn.', drawn only when there IS a difference, and taking no room when there is not. */
+.modelrun { margin:0; color:var(--dim2); font-size:var(--fs-meta) }
+.modelrun:empty { display:none }
 .modellist { display:flex; flex-direction:column; gap:var(--sp-1); max-height:40vh; overflow:auto }
 /* ONE CANDIDATE: the name, and the three facts that tell two entries apart under it. */
 .modelopt { display:flex; flex-direction:column; gap:var(--sp-1); width:100%; box-sizing:border-box;
   text-align:left; font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:6px;
   cursor:pointer; background:var(--bg); color:var(--fg); border:1px solid var(--line) }
 .modelopt:hover { border-color:var(--line-hover) }
-/* THE ONE IN FORCE, and it carries a WORD as well: a border alone is not something a screen reader can hear
-   (aria-checked is what says it there, and this is the same fact drawn). */
-/* THE ONE IN FORCE, marked twice: the tint and border draw it, and the WORD beside it says it (colour
-   alone is not something a screen reader can hear - the same rule the settings page's running row
-   follows). --panel rather than --bg, so the row reads as raised inside the card. */
+/* THE PICK, marked twice: the tint and border draw it, and the WORD beside it says it (colour alone is not
+   something a screen reader can hear - the same rule the settings page's running row follows). --panel rather
+   than --bg, so the row reads as raised inside the card. */
 .modelopt.chosen { border-color:var(--line-hover); background:var(--panel) }
+/* WHAT IS RUNNING NOW, when it is NOT the pick (card t20261109-101443-b052): drawn with a DASHED border rather
+   than the tint, because the two marks are two different facts and the one thing a person must be able to tell
+   at a glance is which row is the choice and which is the fact. Never drawn together with .chosen on one row
+   - modelMarks draws one mark when the two facts are one (client/panel.js). */
+.modelopt.running { border-style:dashed }
 .modeloptuse { color:var(--dim2); font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase }
 .modeloptmeta { color:var(--dim); font-size:var(--fs-meta) }
 .modelwait { color:var(--dim); font-size:var(--fs-meta) }
