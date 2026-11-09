@@ -26,6 +26,7 @@
  *    fails leaves the OLD credential in place, says so in one line rather than throwing (`renewLeaseOnFile`),
  *    and the service has not recalled it: the next renewal tries again.
  */
+import { SEAM } from "../relay/seam.generated.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
@@ -123,7 +124,10 @@ export async function relaySectionFor(
   if (onFile !== null) return onFile;
   const deviceKey = b64urlEncode(crypto.getRandomValues(new Uint8Array(DEVICE_KEY_BYTES)));
   const id = await machineId(deviceKey);
-  const section = parseRelay({ url: relayOrigin() + "/d/" + id + "/device", deviceKey }, path);
+  const section = parseRelay({
+    url: relayOrigin() + SEAM.DEVICE_MOUNT + id + SEAM.DEVICE_PATH,
+    deviceKey,
+  }, path);
   writeRelaySection(path, section);
   opts.log?.(
     "this workdir had no device key, so one was minted for device " + id + " (" + path + ")",

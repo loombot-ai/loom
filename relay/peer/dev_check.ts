@@ -588,7 +588,7 @@ try {
     // AND IT SENDS NO `Origin` AT ALL, WHICH IS THE POINT: Deno's WebSocket client sends none, so a check on
     // this door would refuse every machine that exists. The `null` is deliberate and this arm is the proof.
     const machine = await dial(
-      SEAM.DEVICE_MOUNT + ID + "/device",
+      SEAM.DEVICE_MOUNT + ID + SEAM.DEVICE_PATH,
       admissionProtocols(await admissionToken(KEY_BYTES), MACHINE_LEASE),
       null,
     );
