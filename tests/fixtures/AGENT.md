@@ -109,7 +109,7 @@ importers. Ask which copy has a CALLER before touching either, and never write i
   **`deno test -A tests/env_isolation_test.ts`** after touching anything that writes `Deno.env` (it spawns
   the `aws_window_probe` pair).
 - **If the fixture drives the SERVED page** (that is, you changed something under `client/`):
-  `deno task pages:build` and commit `loombot/page_assets.json` — `tests/loombot_page_assets_test.ts` rebuilds
+  `deno task build` and commit `loombot/page_assets.json` — `tests/loombot_page_assets_test.ts` rebuilds
   and compares it byte for byte.
 - `deno fmt --check tests/fixtures && deno lint tests/fixtures`.
 

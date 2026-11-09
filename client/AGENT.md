@@ -365,7 +365,7 @@ inside a second - the ordinary case - is never announced.
   mutants, and `test/browser-test/composer_jump_rig.ts` measures the real page's bytes in headless Chrome —
   both tables, before and after, are in `test/browser-test/evidence-composer-jump/`. Run it before changing
   the layout, and read the library's `loombot/composer-cannot-move-in-a-grid-shell` for the traps.
-- **`deno task pages:build` after ANY edit under `client/`.** `tests/loombot_page_assets_test.ts` compares
+- **`deno task build` after ANY edit under `client/`.** `tests/loombot_page_assets_test.ts` compares
   the committed `loombot/page_assets.json` byte for byte against a fresh build, so an edit that is not
   followed by a build fails the suite. Never hand-edit that JSON, or the relay's document.
 - **`deno fmt` the file you touched, whatever its extension.** The pre-commit hook covers `*.ts *.tsx

@@ -26,7 +26,7 @@ through**.
     test:range     tools/deno_range.ts           (the newest published 2.x: sections above, `--help`)
     paths:prose    tools/prose_paths.ts         disk          tools/disk_gate.ts
     library:plan|tree|inventory                 traces:audit|segments|upload   tools/trace_*.ts
-    census:repl-payloads  census:state-lines     pages:build   tools/page_build.ts
+    census:repl-payloads  census:state-lines     build   tools/page_build.ts
     package        tools/package.ts             release:r2    tools/release_r2.ts
     smoke, latency (tools/turn_latency.ts), hooks:install
 

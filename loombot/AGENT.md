@@ -32,7 +32,7 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   argument. A caller that needs only a TYPE can write `import type { WebItem } from "./web.ts"` and load
   nothing - while joining the page-script graph, which is what `tools/test_changed.ts` reads.
   `tests/loombot_web_barrel_test.ts` holds the line that says when to split it (card 6057).
-- **After ANY edit that reaches a page, run `deno task pages:build`** and commit `loombot/page_assets.json`.
+- **After ANY edit that reaches a page, run `deno task build`** and commit `loombot/page_assets.json`.
   `tests/loombot_page_assets_test.ts` compares the committed bytes against a fresh build; the pre-push gate
   is what usually notices, eleven minutes in. Never hand-edit that JSON. (The relay's own copy of the
   client is a SECOND artifact, built in this repo into the edge's - see `client/AGENT.md`; the old
@@ -269,7 +269,7 @@ agent loses its shell, a capability denied by omission.
 
 ## Before you call a change here done
 
-- **`deno task pages:build`** if anything you touched reaches a page, then
+- **`deno task build`** if anything you touched reaches a page, then
   `deno test -A tests/loombot_page_assets_test.ts` (the committed artifact is the bytes the sources make).
 - **`deno fmt` the file you touched, whatever its extension.** The page sources are outside `deno check`.
 - The lanes that read this directory (name the ones your change touches, never the whole suite):
@@ -353,7 +353,7 @@ this tree, each with the check that says so:
   path) is TRUE and is asserted twice in `tests/web_test.ts`.
 - **`the-page-assets-are-committed-artifacts`**, second half - `relay/worker/` does not exist in this
   tree, `relay/worker/remote_assets.json` is gone, and `tests/relay_remote_assets_test.ts` with it. The
-  loombot half (`loombot/page_assets.json`, `deno task pages:build`, the eleven-minute refused push) stands.
+  loombot half (`loombot/page_assets.json`, `deno task build`, the eleven-minute refused push) stands.
 - **`a-cross-origin-client-cannot-open-a-session-socket`** and **`loombot-door-name-check`**, line numbers
   only - both name `routes.ts` line numbers read on other commits. The SHAPE they describe is what is still
   true and is written above; the numbers are not.

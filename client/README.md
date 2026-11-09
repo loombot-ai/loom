@@ -15,7 +15,7 @@ see inside it at all. Written here instead:
 **The served bytes are built, and the artifact is committed.** Nothing here is served directly.
 
 ```sh
-deno task pages:build      # tools/page_build.ts -> loombot/page_assets.json (COMMITTED)
+deno task build      # tools/page_build.ts -> loombot/page_assets.json (COMMITTED)
 ```
 
 `tests/loombot_page_assets_test.ts` asserts the committed artifact is the bytes a fresh build produces, so an

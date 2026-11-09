@@ -482,7 +482,7 @@ CORRECTED here. The entries below are all still in circulation; none of them has
   session hands over - is live, and only the gate's NAME outlived its subject.
 
 - **`loom-session-handover`** (2026-10-01) still says to iterate with `deno task fast`. **There is no `fast`
-  task** - `deno.json` has `check`, `disk`, `test`, `test:changed`, `pages:build` and the rest, and
+  task** - `deno.json` has `check`, `disk`, `test`, `test:changed`, `build` and the rest, and
   `tests/test_changed_test.ts` now FAILS on any doc that still tells a reader to run it (`deno task fast` was
   deleted 2026-10-19 in 9814a04). Its branches, its `docs/` queue and its transcript paths are all gone with
   the single-commit republish of 2026-10-10.
