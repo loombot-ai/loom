@@ -2,9 +2,16 @@
 // path, into a store you can look at afterwards.
 //
 //   deno task traces:upload <run|session|sessions-root> --fake <dir>
+//   deno task traces:upload <run> --account                         # the ACCOUNT's own store, this machine's
 //   deno task traces:upload <path> --fake <dir> --consent on|off    # set the workdir's record first
 //   deno task traces:upload <path> --fake <dir> --list              # PROBE the store (--prefix to narrow)
 //   deno task traces:upload <path> --fake <dir> --delete <key>      # remove an object, then probe again
+//
+// `--account` IS THE RECOVERY: a run whose agents' segments never reached the account (measured 2026-11-08,
+// `t20261109-004755-88af`: a sub-agent's upload asked its own `dir` for consent, and a lane checkout has no
+// `.loom` at all) is re-uploaded from its own files by the same seam a run uses, under the same keys, with
+// nothing migrated and no record written: one command, and the objects land on the objects they were meant to
+// be. It needs what every upload needs — a consent record here and a credential in `.loom/account.json`.
 //
 // WHY IT EXISTS. Two runs of this command are the evidence that CONSENT, and nothing else, decides whether
 // anything is sent: with the workdir's consent OFF it stores nothing and completes under
@@ -20,7 +27,14 @@
 // not read.
 import { parseArgs } from "@std/cli/parse-args";
 import { join } from "@std/path";
-import { type CaptureOutcome, captureSegment, consentOf, workdirOf } from "../loom/trace_upload.ts";
+import {
+  type CaptureOutcome,
+  captureSegment,
+  consentOf,
+  type Sink,
+  workdirOf,
+} from "../loom/trace_upload.ts";
+import { credentialPathOf, traceSinkFor } from "../loom/trace_sink.ts";
 import { consentPathOf, setConsent } from "../loom/providers/config.ts";
 import { segmentRefsOf } from "../loom/segments.ts";
 import { FakeStore } from "./fake_store.ts";
@@ -39,14 +53,19 @@ function stateLine(scope: string): string {
 }
 
 const args = parseArgs(Deno.args, {
-  boolean: ["list"],
+  boolean: ["list", "account"],
   string: ["fake", "consent", "delete", "prefix"],
 });
 
 const path = args._[0];
-if (typeof path !== "string" || !path || !args.fake) {
+// EXACTLY ONE STORE, named: a fake directory or the account's own. "Whichever is configured" is the kind of
+// default that sends a person's traces somewhere they did not mean, so a missing one is a usage error.
+if (
+  typeof path !== "string" || !path || (args.fake === undefined) === (args.account !== true)
+) {
   console.error(
     "usage: deno task traces:upload <run-or-session-or-sessions-root> --fake <dir>\n" +
+      "       deno task traces:upload <run-or-session-or-sessions-root> --account\n" +
       "         [--consent on|off] [--list [--prefix p]] [--delete <key>]",
   );
   Deno.exit(2);
@@ -78,11 +97,27 @@ if (args.consent !== undefined) {
   );
 }
 
-const sink = new FakeStore(args.fake);
+// ONE SINK, TWO STORES, and the same four verbs either way (`../loom/trace_upload.ts` `Sink`): the fake writes
+// files in a directory, the account sink speaks this machine's own credential to the service it was paired with.
+// `where` is only what a reader needs to know which of them answered a listing.
+const sink: Sink = args.fake !== undefined ? new FakeStore(args.fake) : accountSink(scope);
+const where = args.fake !== undefined ? args.fake : "the account store";
+
+/** The account's sink for this scope — or the sentence saying which of the two things is missing. */
+function accountSink(at: string): Sink {
+  const made = traceSinkFor(at);
+  if (made !== undefined) return made;
+  console.error(
+    "nothing was sent: " + at + " has no consent record (uploads are " + stateLine(at) +
+      ") or holds no usable device session in " + credentialPathOf(at) +
+      ". Sign this machine in, and turn uploads on, before re-uploading.",
+  );
+  Deno.exit(2);
+}
 
 if (args.list) {
   const keys = await sink.list(args.prefix ?? "");
-  console.log("STORE  " + sink.root + "  " + keys.length + " object(s)");
+  console.log("STORE  " + where + "  " + keys.length + " object(s)");
   for (const key of keys) console.log("  " + key);
   Deno.exit(0);
 }
@@ -92,7 +127,7 @@ if (args.delete !== undefined) {
   const keys = await sink.list("");
   // THE PROBE IS THE POINT: the object is listed as ABSENT from the store, not reported as deleted by the
   // thing that deleted it.
-  console.log("STORE  " + sink.root + "  " + keys.length + " object(s)");
+  console.log("STORE  " + where + "  " + keys.length + " object(s)");
   for (const key of keys) console.log("  " + key);
   Deno.exit(keys.includes(args.delete) ? 1 : 0);
 }
@@ -124,7 +159,7 @@ for (const [outcome, n] of [...tally].sort()) {
   );
 }
 const keys = await sink.list("");
-console.log("STORE     " + sink.root + "  " + keys.length + " object(s)");
+console.log("STORE     " + where + "  " + keys.length + " object(s)");
 
 // A caller that asked for the store and got nothing needs a non-zero exit to notice: consent OFF is a
 // legitimate answer and exits 0, but a run that stored NOTHING while uploads were ON is a failure.

@@ -1003,6 +1003,8 @@ export class Rollout {
         // object either way, and the SEGMENT the card cares about — `<this agent>/trace/history-<n>.jsonl`
         // — is written and uploaded by the agent that IS compacting, one frame up.
         traceSink: this.#traceSink(),
+        // CONSENT IS THE RUN'S, not the folder this fork compacts in (`traceWorkdir` in `agent.ts`).
+        traceWorkdir: this.opts.workdir,
         workdir,
         // Inside the parent's folder even though it is not the parent's child: the tree on disk is
         // where someone reads a bad summary back, and it belongs beside the conversation it summarised.
@@ -1281,6 +1283,8 @@ export class Rollout {
       providerFor: (spec: string) => this.#providerFor(spec),
       ...common,
       traceSink: this.#traceSink(),
+      // CONSENT IS THE RUN'S, not this child's `dir` — see `traceWorkdir` in `agent.ts`.
+      traceWorkdir: this.opts.workdir,
       workdir,
       logDir,
       task: req.task ?? "",
@@ -1351,6 +1355,9 @@ export class Rollout {
       logDir: rootLogDir,
       // THE RUN'S TRACE SINK, resolved from this workdir's own consent record and credential.
       traceSink: this.#traceSink(),
+      // CONSENT IS THE RUN'S, and for the root that is the same folder — named anyway, because the two must
+      // NOT be able to disagree (`traceWorkdir` in `agent.ts`).
+      traceWorkdir: this.opts.workdir,
       // A human runs loom in the folder whose `.loom` they mean: no search, and every child inherits it.
       loomDir: join(this.opts.workdir, ".loom"),
       catalogue: this.bridge.catalogue(id),

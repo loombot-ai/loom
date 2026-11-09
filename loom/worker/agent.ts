@@ -408,6 +408,24 @@ interface AgentWorkerInit extends WorkerInit {
    */
   traceSink?: Sink;
   /**
+   * THE FOLDER WHOSE `.loom/consent.json` GOVERNS MY SEGMENTS: the RUN's workdir, not my own.
+   *
+   * MY `workdir` IS WHERE I WORK, WHICH IS NOT THE SAME QUESTION AS WHO CONSENTED. A sub-agent is spawned with
+   * a `dir` - `/Users/xxie/Workspace/loom`, a worktree under the run's tmp, a lane's checkout - and a run's
+   * ten sub-agents routinely work in three different folders. Asked of those folders, consent reads OFF (there
+   * is no `.loom/consent.json` in somebody else's checkout) and `captureSegment` answers `no-consent` SILENTLY,
+   * so every sub-agent of a consented run stored nothing while the run's own sink was built from, and its
+   * credential read out of, the folder that DID consent. Measured 2026-11-08 (`t20261109-004755-88af`): a run
+   * with twenty sub-agents answered ONE key in the store, a compaction archive, and not one of the twenty logs
+   * held a `trace upload` line - the silent branch is what made it invisible for a day.
+   *
+   * SO IT IS A FIELD RATHER THAN A LOOKUP: the sink cannot be asked (four verbs, no fifth), the run resolves
+   * both from one folder (`../worker/rollout.ts` `#traceSink`), and the pair travels together. Absent, this
+   * agent's own `workdir` is used - which is right for a hand-built agent and for the root, whose two are the
+   * same folder.
+   */
+  traceWorkdir?: string;
+  /**
    * How long a run's END waits for its upload (default `END_OF_RUN_UPLOAD_MS`). A TEST SEAM, like
    * `compactionTtlMs`: 5 s of wall clock is not a test, and the compaction seam's await is unbounded.
    */
@@ -2190,7 +2208,9 @@ export class AgentWorker extends Worker {
    */
   async #upload(file: string, boundMs?: number): Promise<void> {
     const capture = captureSegment({
-      workdir: this.init.workdir,
+      // THE RUN'S CONSENT FOLDER, which is the one its sink was built from - see `traceWorkdir`. `workdir`
+      // is where this agent WORKS, and a sub-agent's `dir` is routinely a checkout with no `.loom` at all.
+      workdir: this.init.traceWorkdir ?? this.init.workdir,
       file,
       sink: this.init.traceSink,
     });

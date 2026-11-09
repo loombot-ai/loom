@@ -738,6 +738,8 @@ async function drive(
     traceSink?: Sink;
     /** How long each agent's run END waits for its upload. Lowered by the test that watches it expire. */
     endOfRunUploadMs?: number;
+    /** How long the ROOT's last park may last before the run ends anyway — 2 minutes is not a test. */
+    quiesceGraceMs?: number;
   },
 ): Promise<{ rollout: Rollout; result: RolloutResult }> {
   const rollout = new Rollout({
@@ -750,6 +752,7 @@ async function drive(
     providerFor: o.providerFor,
     ...(o.traceSink ? { traceSink: o.traceSink } : {}),
     ...(o.endOfRunUploadMs === undefined ? {} : { endOfRunUploadMs: o.endOfRunUploadMs }),
+    ...(o.quiesceGraceMs === undefined ? {} : { quiesceGraceMs: o.quiesceGraceMs }),
   });
   try {
     const result = await rollout.run();
@@ -1499,6 +1502,189 @@ Deno.test({
   },
 });
 
+// ── THE FOLDER AN AGENT WORKS IN IS NOT THE FOLDER THAT CONSENTED (`t20261109-004755-88af`) ──────────
+//
+// Measured on 2026-11-08: a run with twenty sub-agents answered ONE key in the store — a compaction
+// archive — and not one of the twenty logs held a `trace upload` line. Every one of them had been spawned
+// with a `dir` of its own (`/Users/xxie/Workspace/loom`, `/Users/xxie/Workspace/loombot-ai/loom-hq`), and
+// `AgentWorker.#upload` asked THAT folder for consent — a lane checkout holds no `.loom/consent.json`, so
+// `captureSegment` answered `no-consent`, which `#upload` says nothing about. The whole tree vanished in
+// silence while the run's own sink was built from, and its credential read out of, the folder that HAD
+// consented.
+//
+// The two tests below are one rule at the two endings a worker has: the run's end, which stops everything
+// still alive (`Rollout.close()`), and a parent's `stopWorker` in the middle of a run.
+
+/** A folder INSIDE the run's workdir with no `.loom` of its own — the shape a lane works in (`dir:` a checkout). */
+async function laneDir(workdir: string): Promise<string> {
+  const dir = join(workdir, "lane-checkout");
+  await Deno.mkdir(dir, { recursive: true });
+  return dir;
+}
+
+Deno.test({
+  name:
+    "a run that ends stores its sub-agent's trace, even when the agent works in a folder of its own",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      const m = await machine({ origin: service.url });
+      const lane = await laneDir(m.workdir);
+      // THE PREMISE, off the module's own answer: a sink resolved from the folder the child WORKS in is
+      // `undefined`, because nobody consented there. The run's folder is the one that did.
+      assertEquals(
+        traceSinkFor(lane),
+        undefined,
+        "the lane folder has a consent record of its own",
+      );
+
+      const { result } = await drive(m, {
+        provider: new ScriptedProvider([
+          {
+            tool: "repl_run",
+            args: {
+              code: `await startWorker.agent("kid", "lane-checkout", "KID: do the work", ` +
+                `{ provider: "chain:kid" }); return "spawned"`,
+            },
+          },
+          // The child takes a turn and then parks in its own `wait`, so it is ALIVE when the run ends:
+          // what stops it is `Rollout.close()`, which is the ending every run has.
+          { tool: "wait", args: { seconds: 3 } },
+          { final: "done" },
+        ] as never),
+        providerSpec: ROOT_SPEC,
+        // THE RUN ENDS WITH THE CHILD STILL ALIVE, which is the ending every run has — and the grace is
+        // shortened because a shipped 2 minutes of wall clock is not a test (`quiesceGraceMs`).
+        quiesceGraceMs: 200,
+        providerFor: (spec: string) =>
+          spec === KID_SPEC
+            ? Promise.resolve(
+              new ScriptedProvider([{ tool: "wait", args: { seconds: 300 } }] as never) as Provider,
+            )
+            : Promise.reject(new Error("no provider for spec " + spec)),
+      });
+      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
+      assertEquals(result.exitCode, 0);
+
+      // N+1 SEGMENTS FOR A RUN WITH N SUB-AGENTS: here N = 1, so TWO objects — the root's own live trace
+      // and the child's, under the key `keyOf` already gives each of them.
+      const kidKey = routeKeyOf(
+        keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl"),
+        ACCOUNT,
+      )!;
+      const rootKey = routeKeyOf(
+        keyOf(m.workdir, m.run, "root/trace/trace.jsonl"),
+        ACCOUNT,
+      )!;
+      const stored = putsSeen(service);
+      assert(
+        stored.includes(kidKey),
+        "the sub-agent's trace never reached the store: " + stored,
+      );
+      assert(stored.includes(rootKey), "the root's own trace never reached the store: " + stored);
+
+      // AND THE SILENCE IS WHAT MADE THIS INVISIBLE FOR A DAY: the child's own log says where its bytes
+      // went, in the one line a person reads to answer "did my agent's work go anywhere".
+      assertStringIncludes(
+        await Deno.readTextFile(join(m.run, "root", "agents", KID, "log", "handoff.log")),
+        "[loom] trace upload: stored " +
+          keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl") +
+          " ",
+      );
+
+      // AND THE MECHANISM IS NAMED, not inferred from an empty store: asked with the folder the child WORKS
+      // in, the very same segment is refused `no-consent` — the ONE outcome `#upload` writes no line for,
+      // which is how a whole tree went missing for a day without one word in any log. That is why the CALLER
+      // has to hand `captureSegment` the run's folder; the seam itself is unchanged.
+      const asked = await captureSegment({
+        workdir: lane,
+        file: join(m.run, "root", "agents", KID, "trace", "trace.jsonl"),
+        run: m.run,
+        sink: traceSinkFor(m.workdir),
+      });
+      assertEquals(asked.outcome, "no-consent", asked.because);
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "a sub-agent stopped mid-run in a folder of its own is uploaded at that moment",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      const m = await machine({ origin: service.url });
+      await laneDir(m.workdir);
+      const kidKey = routeKeyOf(
+        keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl"),
+        ACCOUNT,
+      )!;
+      const rootKey = routeKeyOf(
+        keyOf(m.workdir, m.run, "root/trace/trace.jsonl"),
+        ACCOUNT,
+      )!;
+      // WHAT THE ROOT OBSERVES FROM INSIDE ITS OWN RUN: the keys the store holds the moment it has just
+      // stopped its child — written to the workdir, because "when" cannot be read off a transcript later.
+      const observed = join(m.workdir, "keys-at-stop.json");
+      const probe = [
+        `const answer = await fetch(${JSON.stringify(service.url + "/apis/traces")}, {`,
+        `  headers: { authorization: "Bearer ${SESSION}" },`,
+        `});`,
+        `const page = await answer.json();`,
+        `Deno.writeTextFileSync(${JSON.stringify(observed)}, JSON.stringify(page.keys ?? []));`,
+        `return String((page.keys ?? []).length);`,
+      ].join("\n");
+      const { result } = await drive(m, {
+        provider: new ScriptedProvider([
+          {
+            tool: "repl_run",
+            args: {
+              code:
+                `await startWorker.agent("kid", "lane-checkout", "KID: do the work", { provider: "chain:kid" }); return "spawned"`,
+            },
+          },
+          { tool: "wait", args: { seconds: 3 } },
+          {
+            tool: "repl_run",
+            args: { code: `await stopWorker("kid");\n` + probe },
+          },
+          { final: "done" },
+        ] as never),
+        providerSpec: ROOT_SPEC,
+        providerFor: (spec: string) =>
+          spec === KID_SPEC
+            ? Promise.resolve(
+              new ScriptedProvider([{ tool: "wait", args: { seconds: 300 } }] as never) as Provider,
+            )
+            : Promise.reject(new Error("no provider for spec " + spec)),
+      });
+      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
+
+      // THE CHILD HAD NOT FINISHED — what ended it was its parent — and the store already held its trace.
+      const keys = JSON.parse(await Deno.readTextFile(observed)) as string[];
+      assert(
+        keys.includes(kidKey),
+        "the child's trace was not in the store when it was stopped: " + keys,
+      );
+      assert(
+        keys.includes(rootKey) === false,
+        "the ROOT's trace was already stored, so this proves nothing about the child's own ending",
+      );
+      assertEquals(
+        putsSeen(service).filter((k) => k === kidKey).length,
+        1,
+        "the child's trace was uploaded more than once",
+      );
+    } finally {
+      await service.close();
+    }
+  },
+});
 Deno.test({
   name: "consent off: not one segment at either upload point, and not one word in the log",
   sanitizeOps: false,

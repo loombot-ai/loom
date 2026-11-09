@@ -163,6 +163,12 @@ look, because the fast one's answer sets `#answeredThisTurn`. `tests/answered_ru
   `worker/rollout.ts` `#traceSink()` and handed to the root, every sub-agent and every fork. Consent first
   (no record = OFF, an unparseable record = OFF, and the function never throws); the credential is
   `<workdir>/.loom/account.json`, read with ITS `origin`, owner = `account` else `deviceId`.
+- **CONSENT IS THE RUN'S FOLDER, not the agent's.** `Rollout` hands every agent `traceWorkdir: opts.workdir`
+  and `AgentWorker.#upload` asks THAT for consent; asked of a sub-agent's own `dir` — a lane checkout, a
+  worktree, `loom-hq` — the answer is `no-consent`, which is the ONE outcome `#upload` writes no line for.
+  Measured 2026-11-08 (`t20261109-004755-88af`): a run with 18 sub-agents answered ONE key in the store and
+  not one of the 18 logs held a `trace upload` line, while the root of the same run (whose `dir` IS the
+  workdir) uploaded normally. A lane is a _working_ directory; it is not a scope for the person's consent.
 - **A run can reach a real compaction and upload nothing**: `Rollout`'s default run root is
   `opts.logDir ?? <workdir>/.loom/logs`, so an e2e test's archive has no `run.json` above it and is
   `not-a-segment`. A test that wants the whole chain copies the three moves
