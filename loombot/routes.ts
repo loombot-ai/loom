@@ -1183,6 +1183,12 @@ export function serveRegistry(
   };
 
   const stateTick = (now: number): void => {
+    // NOBODY IS WATCHING, SO NOTHING IS OBSERVED (2026-11-09, card t20261109-144103-2ab2). This runs on the
+    // same 250 ms tick as `pushClients`, whose own first line says the rule - but it was called BEFORE that
+    // guard, so with no browser attached every session was still observed four times a second: `observationOf`
+    // reads the notices file and scans the transcript. What a connecting page needs is not these observations
+    // (its snapshot is `observationOf` taken at that moment) but the NEXT transition, which this still sends.
+    if (clients.size === 0) return;
     for (const id of registry.sessions.keys()) {
       const moved = states.step(id, observationOf(id), now);
       if (moved !== null) sendState(id, moved);
@@ -1425,7 +1431,11 @@ export function serveRegistry(
     const content = registry.frameKey(id);
     const key = content === "" ? "" : content + "|" + JSON.stringify(tail);
     const at = held.get(id);
-    if (key !== "" && at !== undefined && at.key === key) return at;
+    // AN EMPTY KEY IS A KEY (2026-11-09, card t20261109-144103-2ab2): it is what a session created and not
+    // yet spoken in has, and what a closed session with no file has - and both are frames that cannot change
+    // until the key stops being empty. Excluding it rebuilt the frame (projectRich over the transcript) on
+    // every tick, four times a second, for nothing.
+    if (at !== undefined && at.key === key) return at;
     const entry: Held = { key, frame: pushFrame(id, tail) };
     held.set(id, entry);
     return entry;
