@@ -101,6 +101,11 @@ interface ResumePage {
   openConversationSocket(path: string): { carriedOn(): number | null; close(): void };
   /** Is that socket riding the connection that is up now. The one question the page's rebuild turns on. */
   ridingLiveLink(socket: { carriedOn(): number | null }): boolean;
+  /**
+   * IS THIS PAGE'S LINK DEAD, by the one predicate its own acts use (`linkIsDead`): `true` when nothing is
+   * handshaken and no dial is in flight. It reads THIS instance's client, never the `__peer` probe global.
+   */
+  linkIsDead(gone: boolean): boolean;
   /** Put a link back, now — the repair a send's retry and the resume path both ask for. */
   relinkNow(): boolean;
 }
@@ -839,7 +844,14 @@ Deno.test(
           DEVICE_GONE_CLOSE.code,
           DEVICE_GONE_CLOSE.reason,
         );
-        await until(() => phase() === "waiting", 2000);
+        // THE PAGE'S OWN ANSWER, NOT THE PROBE GLOBAL (2026-11-09). This waited for `phase() === "waiting"`,
+        // and `phase()` reads `globalThis.__peer` - which EVERY page instance this file has loaded writes, so
+        // the value observed is the last writer's, not this page's (the note on `quiet()` below says what
+        // that costs). `linkIsDead` is asked of this page's own client and answers the same fact: `waiting`
+        // is exactly 'nothing handshaken and no dial in flight', which is the predicate `resumeStep` uses one
+        // line later to choose `redial`. MUTANT: a page that never notices the close keeps its link up, and
+        // this wait is what fails.
+        await until(() => rig.page.linkIsDead(false), 2000);
         const fromReturn = FakeWebSocket.made.length;
         const step = rig.page.resumeOnVisible();
         assertEquals(step.act, "redial", "a link the relay closed is dead, whatever a close said");
@@ -990,7 +1002,10 @@ Deno.test({
       fresh.relaySays(encodePeerAck());
       await until(() => builds.length === 2, 4000);
       assertEquals(
-        phase(),
+        // THE PHASE AT THE INSTANT OF THE ANNOUNCEMENT, which is the only reading that is this page's:
+        // `builds[1].at` is recorded inside the hearer, in the same synchronous turn as this instance's own
+        // `__peer` write (`platform.relay.js` 2537 -> 2625), so no sibling instance can have overwritten it.
+        builds[1].at,
         "joined",
         "the announcement fires at `joined`: the link has ANSWERED and is not handshaken",
       );

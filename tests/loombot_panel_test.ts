@@ -3044,8 +3044,25 @@ function modelFileOf(c: { ws: { id: string; path: string } }): string {
   return join(c.ws.path, ".loom", "sessions", c.ws.id, "model");
 }
 
-/** A tick, for the two steps of this dialog that are requests: the candidates, and the save. */
-const modelTick = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+/**
+ * THE DIALOG'S TWO REQUESTS ARE WAITED FOR BY THEIR EFFECT, NEVER BY A CLOCK (measured 2026-11-09).
+ *
+ * Opening the picker is a GET for the candidates and saving it is a POST, and this file used to follow each
+ * press with `modelTick`, a fixed 150ms sleep. That is the same bet `until` above was written to replace
+ * (`onclick` drops its promise, so there is nothing to await), and it is a bet on THIS MACHINE: the
+ * candidate list and the save's answer are two round trips, and a machine under a `--parallel` suite can
+ * take longer than 150ms over them - at which point the assertion reads the dialog as it was BEFORE the
+ * answer. That is the shape of card t20261109-094547-6ea7, where the refusal test below ('a model the
+ * server refuses') was red inside a full suite and green alone in 550ms; NOT REPRODUCED on demand (10 runs
+ * under 12 CPU spinners were green), so this removes the clock rather than a failure that was caught.
+ * Each press is now followed by `until` on the fact the next assertion needs: the candidate list drawn, the
+ * refusal's line filled in, or the panel's own 'when it next starts' line, which the page writes on the
+ * success path AFTER it closes the dialog.
+ *
+ * TWO PRESSES NEED NO WAIT AT ALL, and they are named where they happen: picking a candidate and cancelling
+ * are synchronous in `client/panel.js` (`modelChoice`'s onclick redraws, `runPanelVerb`'s model-cancel closes),
+ * so a sleep there only made the test slower.
+ */
 
 Deno.test("panel: a row MODEL item opens a picker drawn from the settings page own list, and the dialog says WHEN the change lands", async () => {
   // THE BUTTON HALF. WOULD BREAK: a candidate list the page read out of the config file itself (it has no
@@ -3066,7 +3083,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     assertEquals(dialog().scrim, undefined, "and no dialog exists until you ask for one");
 
     control(() => open(), "model")!.onclick!();
-    await modelTick();
+    await until(() => dialog().options.length === 3);
     const d = dialog();
     assertEquals(d.shown, true, "the dialog opens over the page");
     assert(
@@ -3112,7 +3129,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
       "the pick is drawn before it is sent",
     );
     dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
-    await modelTick();
+    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("when it next starts"));
     assertEquals(dialog().shown, false, "saving closes the dialog");
     assertEquals(await Deno.readTextFile(modelFile), "small\n", "one line beside the conversation");
     assertEquals(
@@ -3130,7 +3147,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     // (The stored choice is the position of the picker - not a claim that a running agent is on it.)
     p.drawPanel(c.reg.list(), c.ws.id);
     control(() => open(), "model")!.onclick!();
-    await modelTick();
+    await until(() => dialog().options.length === 3);
     assertEquals(
       dialog().chosen.map((o) => o.getAttribute("data-spec")),
       ["small"],
@@ -3139,7 +3156,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     // CANCEL WRITES NOTHING: one of the two ways out, and the one that leaves the choice alone.
     dialog().options.find((o) => o.getAttribute("data-spec") === "big")!.onclick!();
     dialog().buttons.find((b) => b.textContent === "cancel")!.onclick!();
-    await modelTick();
+    // NO WAIT: cancel is synchronous in the page (`runPanelVerb` model-cancel closes the dialog).
     assertEquals(dialog().shown, false, "cancel closes the dialog");
     assertEquals(await Deno.readTextFile(modelFile), "small\n", "and cancel stores nothing");
   });
@@ -3161,7 +3178,7 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     const modelFile = modelFileOf(c);
 
     control(() => open(), "model")!.onclick!();
-    await modelTick();
+    await until(() => dialog().options.length === 3);
     assertEquals(dialog().shown, true, "the dialog is up, holding the list it fetched");
     // THE ENTRY GOES WHILE THE DIALOG IS OPEN: what the page holds is now stale, which is the ordinary way
     // this happens.
@@ -3171,7 +3188,7 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     }, { home: c.home });
     dialog().options.find((o) => o.getAttribute("data-spec") === "small")!.onclick!();
     dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
-    await modelTick();
+    await until(() => (dialog().msg?.textContent ?? "") !== "");
     assertEquals(
       dialog().shown,
       true,
@@ -3185,7 +3202,7 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     // not a dead end.
     dialog().options.find((o) => o.getAttribute("data-spec") === "big")!.onclick!();
     dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
-    await modelTick();
+    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("when it next starts"));
     assertEquals(dialog().shown, false, "a good pick after a refusal still saves");
     assertEquals(
       await Deno.readTextFile(modelFile),
