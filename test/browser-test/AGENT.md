@@ -1,6 +1,6 @@
 ---
 name: browser-test
-description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down."
+description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the two browser rigs that need NO relay (the file viewer's and the session MODEL dialog's), what each photographs, and the one thing the model dialog's found that the fake DOM could not."
 as_of: 2026-10-21
 ---
 
@@ -352,6 +352,55 @@ the page's own link handler cancelled the save anchor's default action, so Downl
 nothing (card t20261109-172208-f444). A rig that is red every time reads as noise, so when a claim is stale
 the claim is rewritten to say what the page does NOW, with the commit that did it in the comment — never
 deleted to raise the count.
+
+## The session MODEL dialog's rig: `deno task model-dialog-rig`
+
+`model_dialog_rig.ts` is the third rig here and the one that answers a question the other two cannot: **what
+does the session model dialog look like, and does what it paints say what it means?** It stands up a real
+`Registry` + `serveRegistry` (the same two `loombot/main.ts` mounts) on port 0 with a scripted provider and
+TWO config entries, so a session can be genuinely RUNNING on one model while its stored choice is another -
+which is the state the dialog exists to describe and the state that was wrong until `132a83f`. Real sessions
+through the real routes, the real page DOCUMENT and BUNDLE loombot serves, real Chrome over CDP.
+
+    deno task model-dialog-rig                       # from the tree root; about 70 seconds
+    deno run -A test/browser-test/model_dialog_rig.ts
+
+FOUR CASES - (a) the pick agrees with what runs, (b) it differs, (c) nothing holds the session, (d) the
+machine default is the pick - each at 390x844 and 1280x900, in light and in dark: **16 PNGs into
+`test/browser-test/evidence-model-dialog/`**, and `report.json` beside them holding every reading and claim.
+They are committed, because a picture of a dialog is the only form of that claim a person can check.
+
+WHAT IT ASSERTS IN THE RENDERED DOCUMENT, not in the fake DOM: exactly one `chosen` mark and it is the spec
+the machine holds; a `running` mark ONLY in case (b), whose NAME is what `SessionSummary.runningModel`
+reports; the difference line drawn exactly once, in case (b) only, and taking no room when there is none; the
+sentence under the title, and that it is one sentence; the dialog's own word count, counted by the test's own
+rule (`tests/loombot_panel_test.ts` `dialogWords`) against a number computed from the fixture - so a paragraph
+of mechanism returning moves one and not the other; `aria-checked` on the pick alone; the card inside the
+viewport; the scheme really switched; the candidate list being the machine's own; and that no two of the 16
+PNGs are byte-identical.
+
+**WHAT THE BROWSER SHOWED THAT THE FAKE DOM COULD NOT** (measured 2026-11-09, and it is why this file exists):
+the one line that explains a difference was 12px `--dim2` - the same grey as the boilerplate sentence above
+the list - so a person found the two marks and read the line LAST, at the bottom of the card, in its quietest
+type; the line is the answer the marks leave open, so `shared/web_panel_css.ts` draws it at the body size and
+colour now (`--fs-ui`/`--fg`, a candidate name's own weight). Nothing else needed fixing: the dashed running
+border does read as a different thing from the chosen row (the chosen one is the FILLED one and the only one
+with `aria-checked`), and that was judged from the pictures rather than from the classes.
+
+Traps, each of them a lost run: **`runningModel` exists only while a worker holds the session**, so case (b)
+needs a real agent and every wait here is on that fact, never a clock; `setModel` hands the choice down and
+the agent takes it at its NEXT turn, which is what makes "runs one, chosen two" a real state rather than a
+synthetic one; **the panel is a drawer at 390 and a column at 1280**, so the row's `dots` is pressed only once
+it is inside the viewport (a press at a translated coordinate lands on whatever is under it); a MENU ITEM is
+pressed with a real mouse event, because `client/panel.js`'s `sheetYields` reads the press POINT and a
+synthetic `click()` arrives at 0,0; and the dialog is built once and reads the ROW's stored choice when it
+opens, so each case's choice is written to the machine before the page loads. And a gotcha about counting
+words: a candidate's name, meta and mark are three SPANS, so `textContent` joins them edge to edge and two
+words meeting at a boundary count as one - a rig that counts the parts separately over-counts by one per
+boundary (measured: 43 against the page's 38, five boundaries).
+
+Its fixture leaves two temp dirs behind (one `model-dialog-home-`, one short `md-` holding the scripted
+answers); `deno task orphans --kill` is not for those, they are the OS's temp and go with it.
 
 ## What I had to guess, and what the repo told me
 
