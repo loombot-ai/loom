@@ -22,6 +22,9 @@
 // THE STATE IS RENDERED, NOT SCRIPTED. A page that carried both states and a script to choose between them
 // would say something untrue until that script ran, and this line is about the one thing a person came here to
 // read. So what is served is what is so.
+import { SEAM } from "../relay/seam.generated.ts";
+
+/** The account's page, as the seam spells it (`relay/seam.ts` `ACCOUNT_PAGE_PATH`). */
 export interface AccountView {
   /**
    * This machine holds an account FOR THE ACTIVE STACK: the workdir's own `<scope>/.loom/account.json` reads
@@ -203,7 +206,7 @@ export function accountLine(o: {
  * origin and is the same answer the settings sheet's traces link gives (`settings_view.ts`).
  */
 export function accountPageHref(origin: string | undefined): string {
-  return (origin ?? "").trim().replace(/\/+$/, "") + "/account";
+  return (origin ?? "").trim().replace(/\/+$/, "") + SEAM.ACCOUNT_PAGE_PATH;
 }
 
 /**

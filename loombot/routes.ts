@@ -116,6 +116,7 @@ import { sniffImage } from "../loom/repl/sendable.ts";
 // NOTHING HERE SIGNS ANYTHING: the account holds the key, and this file only says what happened.
 import { bannerWords, type Observation, SessionStates, type Transition } from "./state.ts";
 import { encodeStateFrame } from "../relay/protocol.ts";
+import { SEAM } from "../relay/seam.generated.ts";
 
 /** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
 
@@ -3311,7 +3312,8 @@ export function serveRegistry(
     // the sidebar to keep in step. THE FOUR ADDRESSES ARE ASSERTED TO BE ONE DOCUMENT, byte for byte, in
     // tests/loombot_routes_test.ts.
     if (
-      path === "/settings" || path === "/settings/models" || path === "/settings/devices"
+      path === SEAM.SETTINGS_PATH || path === SEAM.SETTINGS_PATH + "/models" ||
+      path === SEAM.SETTINGS_PATH + "/devices"
     ) {
       return page();
     }

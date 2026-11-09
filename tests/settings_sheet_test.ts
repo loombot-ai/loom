@@ -490,10 +490,16 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // the subscribe flow (permission first, the spike's lesson), the hand-over of a subscription over
   // the session socket with its correlated answer, the write-only key POST, and the honest
   // sentences. Measured 55,595; the row is product, not a probe, so the ledger line stays.
+  // RAISED 57,000 -> 58,000 ON 2026-11-09, with the purchase named: THE SEAM'S TABLE (card
+  // t20261109-044153-2eba) - 17 paths that used to be spelled once per runtime, now read from one generated
+  // copy (`relay/seam.generated.ts`), which is +430 bytes measured against 56,936 at HEAD. The copy carries
+  // ONLY the paths this runtime crosses (`ends`), which is why `/apis/push/deliver` and `/apis/presence` are
+  // NOT in these bytes: a table for all three runtimes put them in a page that never asks for them, and that
+  // is a ledger line rather than a footnote.
   assert(
-    served.length < 57_000,
+    served.length < 58_000,
     "the panel's served bundle is " + served.length +
-      " bytes (51,800 at HEAD, of which the settings block was 1,217 and the traces " +
+      " bytes (56,936 at HEAD, of which the settings block was 1,217 and the traces " +
       "consent's own code 2,350): a third settings-sized block has arrived",
   );
 });

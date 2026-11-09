@@ -25,6 +25,8 @@ import { panelBoot, providerBoot } from "./boot.js";
 // this page fills the host in, so the rule that turns `Xiaohus-MacBook-Air.local` into a name a person
 // reads has ONE spelling - `shared/account_line.ts` - and both halves call it.
 import { shortHost } from "../shared/account_line.ts";
+// THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this. See its head.
+import { SEAM } from "../relay/seam.generated.ts";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -2607,7 +2609,7 @@ function provOnSettings() {
   // `/d/<device>/settings...` and a test against the address alone says "not settings" for every one of
   // them -- which sends a person who deletes their last entry while standing on /settings straight back
   // to /settings (pagePath, above).
-  return pagePath(path).indexOf("/settings") === 0;
+  return pagePath(path).indexOf(SEAM.SETTINGS_PATH) === 0;
 }
 /** WHETHER THERE IS ANYTHING TO LIST: the entries the answer carries, which is what the list is drawn from. */
 function provListable() {
@@ -4096,7 +4098,7 @@ function settingsViewClose() {
   // ON THE SETTINGS ADDRESS THE ADDRESS IS THE STATE, so there is no fragment to drop: the way out is the
   // app's own address, which is this same document (one asset, read at two addresses) and a move the browser
   // makes. A `close` that only shut the card would leave a settings address showing the app.
-  if (pagePath(location.pathname).indexOf("/settings") === 0) {
+  if (pagePath(location.pathname).indexOf(SEAM.SETTINGS_PATH) === 0) {
     // *** LEAVING A SETTINGS ADDRESS CHANGES THE ADDRESS AND DOES NOT NAVIGATE (2026-10-24, and it was right
     // the first time). *** `38dc045` made this a no-reload close; `31b4f78` replaced it with
     // `location.href = ...` and justified a navigation by saying the browser's Back then restores the
@@ -5116,7 +5118,7 @@ export function contentBase() {
  */
 export function socketBase() {
   var path = (typeof location !== "undefined" && location && location.pathname) || "";
-  if (pagePath(path).indexOf("/settings") !== 0) return contentBase();
+  if (pagePath(path).indexOf(SEAM.SETTINGS_PATH) !== 0) return contentBase();
   var panel = platform.appAddress(deviceMount());
   return panel.endsWith("/") ? panel.slice(0, -1) : panel;
 }
@@ -5136,7 +5138,7 @@ export function socketBase() {
  */
 export function pagePath(path) {
   var parts = path.split("/");
-  return parts[1] === "d" && parts[2] ? "/" + parts.slice(3).join("/") : path;
+  return parts[1] === SEAM.DEVICE_SEGMENT && parts[2] ? "/" + parts.slice(3).join("/") : path;
 }
 /**
  * THE DEVICE PREFIX THIS PAGE IS SERVED UNDER: `/d/<device>` under the RELAY CLIENT, and nothing at all on the
@@ -5152,7 +5154,7 @@ export function pagePath(path) {
 export function deviceMount() {
   var path = (typeof location !== "undefined" && location && location.pathname) || "";
   var parts = path.split("/");
-  return parts[1] === "d" && parts[2] ? "/d/" + parts[2] : "";
+  return parts[1] === SEAM.DEVICE_SEGMENT && parts[2] ? SEAM.DEVICE_MOUNT + parts[2] : "";
 }
 /**
  * **THE ADDRESS A NOTIFICATION OPENS** (card t20261031-213512-50fb): `/d/<device>/?session=<id>`.

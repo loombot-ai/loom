@@ -6,6 +6,7 @@
 // web.ts on 2026-09-30. WHAT THIS FILE NO LONGER HOLDS (2026-10-15) is the page's SCRIPT: the client's code
 // is real modules under client/, and this document carries an empty `<script>` element that
 // `loombot/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
+import { SEAM } from "../relay/seam.generated.ts";
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 import { menuMark, navMark } from "../shared/brand_icon.ts";
@@ -80,7 +81,7 @@ export const panelHtml = (openLink: string) => {
   // (`client/panel.js`), and a page whose script never runs still has a working link to the sheet's address.
   // It carries the same class the `new session…` link does, which is what makes the sidebar's two buttons one
   // shape at one width with one gap.
-  const model = '<a id="provbtn" class="open" href="/settings"' +
+  const model = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH + '"' +
     ' title="The model every new session runs on: press to change it"' +
     ' aria-label="The model every new session runs on">add model</a>';
   return `<div id="panel">

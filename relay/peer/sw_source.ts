@@ -64,8 +64,10 @@
 // worker at loombot.ai is a separate card. What is left below is the app carrier, which is the one job this
 // worker was load-bearing for.
 
+import { SEAM } from "../seam.generated.ts";
+
 /** WHERE THE EDGE SERVES THIS FILE FROM: the asset layer, at the origin root, so its scope is `/`. */
-export const SERVICE_WORKER_PATH = "/sw.js";
+export const SERVICE_WORKER_PATH = SEAM.SERVICE_WORKER_PATH;
 
 /**
  * THE ADDRESS THIS WORKER ANSWERS FOR, and the two captures are the DEVICE (which this worker must keep, to
@@ -75,7 +77,9 @@ export const SERVICE_WORKER_PATH = "/sw.js";
  * the worker accepts cannot drift apart: `tests/relay_app_frame_test.ts` holds both, and
  * `tests/relay_sw_source_test.ts` RUNS the worker below against this pattern.
  */
-export const CARRIED_FRAME = /^\/d\/([^/]+)(\/a\/[^/]+\/app\/[^/]+\/.*)$/;
+export const CARRIED_FRAME = new RegExp(
+  "^\\/" + SEAM.DEVICE_SEGMENT + "\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$",
+);
 
 /** How long the worker waits for a page to answer before it says so. A person is looking at the frame. */
 export const PATIENCE_MS = 20_000;
@@ -94,13 +98,13 @@ export const PATIENCE_MS = 20_000;
  */
 export const SERVICE_WORKER_SOURCE =
   `// THE PAGE'S OWN SERVICE WORKER. Written by loom (relay/peer/sw_source.ts), shipped by the edge's build
-// (apps/loom-relay/build.ts) and served at /sw.js. Do not edit this copy: edit the source.
+// (apps/loom-relay/build.ts) and served at ${SEAM.SERVICE_WORKER_PATH}. Do not edit this copy: edit the source.
 //
-// IT ANSWERS ONE SHAPE - /d/<device>/a/<session>/app/<name>/... - and it answers it by ASKING THE PAGE THAT
+// IT ANSWERS ONE SHAPE - ${SEAM.DEVICE_MOUNT}<device>/a/<session>/app/<name>/... - and it answers it by ASKING THE PAGE THAT
 // OWNS THE FRAME for the bytes, down the tunnel that page already holds. Nothing is cached, nothing is
 // decided, and no credential is stored here: a worker with no page, or a page with no lease, gets a JSON
 // refusal, which is what the frame then shows.
-const CARRIED = /^\\/d\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$/;
+const CARRIED = /^\\/${SEAM.DEVICE_SEGMENT}\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$/;
 const PATIENCE_MS = 20000;
 // WHAT A MACHINE'S ANSWER MAY KEEP. See the long note in the source (relay/peer/sw_source.ts) for why each
 // of these is here and why nothing else is: a set-cookie would be the RELAY's credential, content-encoding
@@ -374,7 +378,9 @@ function carriedResponse(device, answer) {
  * Location is left alone: it resolves against the frame's own address, which already carries the prefix.
  */
 function onThisOrigin(device, location) {
-  return location.charAt(0) === "/" ? "/d/" + device + location : location;
+  return location.charAt(0) === "/" ? ${
+    JSON.stringify(SEAM.DEVICE_MOUNT)
+  } + device + location : location;
 }
 
 /** WHAT A FRAME SHOWS WHEN NOTHING COULD CARRY IT: JSON, in a sentence - never a stand-in document. */

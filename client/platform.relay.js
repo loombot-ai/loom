@@ -24,6 +24,8 @@ import { documentAccountOrigin } from "../relay/peer/account_origin.ts";
 import { LoomClient } from "../relay/peer/client.ts";
 import { toResponse } from "../relay/peer_http.ts";
 import { SERVICE_WORKER_PATH } from "../relay/peer/sw_source.ts";
+// THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this.
+import { SEAM } from "../relay/seam.generated.ts";
 import { parseClientLease } from "../relay/lease.ts";
 import {
   claimTicket,
@@ -158,8 +160,8 @@ export function deviceHeld() {
 function stripTicket() {
   try {
     const here = new URL(location.href);
-    if (!here.searchParams.has("t")) return;
-    here.searchParams.delete("t");
+    if (!here.searchParams.has(SEAM.TICKET_PARAM)) return;
+    here.searchParams.delete(SEAM.TICKET_PARAM);
     const search = here.searchParams.toString();
     history.replaceState(null, "", here.pathname + (search === "" ? "" : "?" + search) + here.hash);
   } catch { /* a browser that refuses history keeps the address it has */ }
@@ -938,7 +940,7 @@ const NO_ROOM = "no-room";
 const OPEN_ACCOUNT_LABEL = "open the account page";
 
 /** The account's machine list: the one surface that can say which machines are online and why one is not. */
-const ACCOUNT_PAGE_PATH = "/account";
+const ACCOUNT_PAGE_PATH = SEAM.ACCOUNT_PAGE_PATH;
 
 /**
  * WHERE THIS PAGE SENDS A PERSON IT CANNOT SERVE, and the two facts it carries.
@@ -3237,7 +3239,7 @@ export function appFrameAddress(path) {
   if (device === "") return null;
   const asked = machinePath(path);
   if (!APP_PAGE.test(asked)) return null;
-  return "/d/" + encodeURIComponent(device) + asked;
+  return SEAM.DEVICE_MOUNT + encodeURIComponent(device) + asked;
 }
 
 /** The machine's own spelling of an app page and everything under it, one regex, named once. */
@@ -3452,7 +3454,7 @@ export function sessionAddress(id) {
   const device = deviceFromPanelPath(
     (typeof location !== "undefined" && location && location.pathname) || "",
   );
-  return device === null ? "/s/" + segment : "/d/" + device + "/s/" + segment;
+  return device === null ? "/s/" + segment : SEAM.DEVICE_MOUNT + device + "/s/" + segment;
 }
 
 /**

@@ -12,6 +12,7 @@
 // `relay/admission.ts` is where the id-is-a-function-of-the-key half lives). A URL that names no device in
 // its path is reported as naming none; there is no guessing an id out of the host.
 import { deviceIdOfKey } from "./admission.ts";
+import { SEAM } from "./seam.generated.ts";
 
 /**
  * THE DEVICE A PATH BELOW `/d/` NAMES, or null when the path is not one: `/d/<device>`, `/d/<device>/upload/x`.
@@ -23,7 +24,7 @@ import { deviceIdOfKey } from "./admission.ts";
  * address through a copy of this function, and both the page and the copy went on 2026-10-17.
  */
 export function deviceInPath(pathname: string): string | null {
-  if (!pathname.startsWith("/d/")) return null;
+  if (!pathname.startsWith(SEAM.DEVICE_MOUNT)) return null;
   const rest = pathname.slice(3);
   const cut = rest.indexOf("/");
   const id = cut === -1 ? rest : rest.slice(0, cut);
@@ -51,7 +52,7 @@ export function deviceIdInUrl(url: string): string | null {
   } catch {
     return null;
   }
-  if (parts.length >= 3 && parts[0] === "" && parts[1] === "d" && parts[2] !== "") {
+  if (parts.length >= 3 && parts[0] === "" && parts[1] === SEAM.DEVICE_SEGMENT && parts[2] !== "") {
     return parts[2].toLowerCase();
   }
   return null;
@@ -65,7 +66,7 @@ export function urlNaming(url: string, id: string): string {
     parts[2] = id;
     parsed.pathname = parts.join("/");
   } else {
-    parsed.pathname = "/d/" + id + "/device";
+    parsed.pathname = SEAM.DEVICE_MOUNT + id + SEAM.DEVICE_PATH;
   }
   return parsed.toString();
 }
