@@ -408,7 +408,7 @@ export const RULE_ONLY: Category[] = [
     folder: "tools",
     repo: "loom",
     reader:
-      "the person changing the build and the harness — pages:build, test_changed, package, agent-ab",
+      "the person changing the build and the harness — build, test_changed, package, agent-ab",
     description:
       "Read before changing the build or the harness — page_build, test_changed, package, the agent-ab runs.",
     intro: "",
@@ -727,7 +727,7 @@ export const NOT_THIS_CATEGORY: { name: string; folder: string; to: string; why:
     name: "library-app-pages-are-not-built",
     folder: "loombot",
     to: "library",
-    why: "an APP's own files and `deno task pages:build`",
+    why: "an APP's own files and `deno task build`",
   },
   {
     name: "loom-hq-docs-and-board",

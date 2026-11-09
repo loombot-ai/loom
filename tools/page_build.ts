@@ -278,13 +278,7 @@ export async function clientBundle(o: BundleOptions = {}): Promise<string> {
   });
   const flat = built.outputFiles[0].text;
   const code = (o.minify ?? true)
-    ? (await esbuild.transform(flat, {
-      loader: "js",
-      minify: true,
-      legalComments: "none",
-      charset: "utf8",
-      sourcefile: (o.entry ?? ENTRIES.session) + ".js",
-    })).code
+    ? await minifyScript(flat, (o.entry ?? ENTRIES.session) + ".js")
     : flat;
   if (/<\/script|<!--/i.test(code)) {
     throw new Error(
@@ -320,6 +314,127 @@ export async function minifyStyle(source: string): Promise<string> {
 }
 
 /**
+ * ONE MINIFIER FOR A PLAIN SCRIPT, because two kinds of caller want exactly these options: `clientBundle`
+ * below (after its bundle pass, which is the two-pass decision at the top of this file) and a caller that
+ * has a file which is ALREADY a plain script and must not be bundled again - an app's own `app.js` copied
+ * into a deploy (`loom-hq/apps/loombot-homepage`). The refusal is the same one a page needs: an artifact
+ * that would end the `<script>` element it goes into must not be written at all.
+ */
+export async function minifyScript(source: string, sourcefile: string): Promise<string> {
+  const out = await esbuild.transform(source, {
+    loader: "js",
+    minify: true,
+    legalComments: "none",
+    charset: "utf8",
+    sourcefile,
+  });
+  if (/<\/script|<!--/i.test(out.code)) {
+    throw new Error(sourcefile + ": a script terminator or a comment opener survived the minifier");
+  }
+  return out.code;
+}
+
+/** WHAT A BROWSER DOWNLOADS, of a text: its gzip'd length, from the platform's own compressor. */
+export async function gzipBytes(text: string): Promise<number> {
+  const gz = new Blob([new TextEncoder().encode(text)]).stream()
+    .pipeThrough(new CompressionStream("gzip"));
+  return (await new Response(gz).arrayBuffer()).byteLength;
+}
+
+/** One row of the size table a build prints: what the artifact is, its bytes, and its gzip'd bytes. */
+export interface SizeRow {
+  artifact: string;
+  bytes: number;
+  gzip: number;
+}
+
+/** THE TABLE, ALIGNED, ONE ROW PER ARTIFACT (card t20261109-053307-f3e2): bytes, then gzip. */
+export function sizeTable(rows: SizeRow[]): string {
+  const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+  const widths = rows.map((r) => thousands(r.bytes).length);
+  const byteWidth = Math.max(...widths);
+  const nameWidth = Math.max(...rows.map((r) => r.artifact.length));
+  const gzipWidth = Math.max(...rows.map((r) => thousands(r.gzip).length));
+  return rows.map((r) =>
+    "  " + r.artifact.padEnd(nameWidth) + "  " + thousands(r.bytes).padStart(byteWidth) +
+    " bytes  " + thousands(r.gzip).padStart(gzipWidth) + " gzip"
+  ).join("\n");
+}
+
+/**
+ * A MINIFIED ARTIFACT, ASSERTED RATHER THAN ASSUMED (card t20261109-053307-f3e2).
+ *
+ * WHY THIS IS NOT "THE FILE IS SMALL". A size passes by accident: a build that shipped half the code is
+ * small, and one measured against the wrong baseline is small. So there are three signatures, and the
+ * artifact has to hold all of them:
+ *
+ *   1. A PROBE IS GONE. A `probe` names a binding the SOURCE declares, and the minifier renames a LOCAL
+ *      binding - so that name in the artifact means the minifier did not run over it. The probe is checked
+ *      against the source FIRST: a check whose evidence quietly expired (the binding was renamed, so the
+ *      probe holds nothing) FAILS here instead of passing forever.
+ *   2. A MARKER IS THERE. Something the artifact must still serve - a class the page's markup uses, a name
+ *      the page's own code calls - asserted present. An empty artifact, or the wrong file read at the
+ *      right path, therefore cannot satisfy signature 1 by holding no bytes at all.
+ *   3. THE SHAPE. bytes per line. MEASURED on 2026-11-09: the session page's release script is 118,947
+ *      bytes over 32 lines (~3,700 bytes per line) and the sheet 27,110 over 2 (~13,500), while the same
+ *      code unminified is 40-80 bytes per line, one statement per line.
+ *
+ * WHAT IT DOES NOT CLAIM: TOP-LEVEL NAMES SURVIVE THIS BUILD on purpose - see the note at the top of this
+ * file, and `tests/loombot_page_assets_test.ts` asserts `function drawPanel` is still there - so a probe
+ * has to be a LOCAL. A top-level name is a marker, not a probe.
+ */
+export interface MinifySignature {
+  /** `source` is a path from the repo root, and the identifier must still be declared in it. */
+  probes: { source: string; identifier: string }[];
+  /** Strings the artifact MUST carry: the proof that the bytes read are the artifact they claim to be. */
+  markers: string[];
+  /** The floor for bytes per line. Default 1,000: no unminified artifact of this tree reaches it. */
+  bytesPerLine?: number;
+}
+
+export function assertMinified(label: string, text: string, sig: MinifySignature): void {
+  const floor = sig.bytesPerLine ?? 1000;
+  for (const probe of sig.probes) {
+    const source = Deno.readTextFileSync(new URL("../" + probe.source, import.meta.url));
+    const word = new RegExp("\\b" + probe.identifier + "\\b");
+    if (!word.test(source)) {
+      throw new Error(
+        label + ": the minification probe `" + probe.identifier + "` is no longer declared in " +
+          probe.source + ", so this check holds nothing. Name a binding that is still there - " +
+          "this assertion is not allowed to pass on expired evidence.",
+      );
+    }
+    if (word.test(text)) {
+      throw new Error(
+        label + ": `" + probe.identifier + "` survived from " + probe.source +
+          " into the artifact, so the minifier did not rename a local binding: these bytes are NOT " +
+          "minified (run `deno task build` and read why it stopped)",
+      );
+    }
+  }
+  for (const marker of sig.markers) {
+    if (!text.includes(marker)) {
+      throw new Error(
+        label + ": the artifact does not contain `" + marker +
+          "`, which it must serve - so what was " +
+          "measured is not this artifact, or it lost a byte it cannot lose",
+      );
+    }
+  }
+  const lines = text.split("\n").length;
+  const perLine = text.length / lines;
+  if (perLine < floor) {
+    throw new Error(
+      label + ": " + Math.round(perLine) + " bytes per line over " + lines +
+        " lines, below the floor of " +
+        floor +
+        " - an unminified artifact's shape (one statement per line). Nothing in this build " +
+        "forgave whitespace surviving",
+    );
+  }
+}
+
+/**
  * THE DOOR'S OWN HALF, AS TEXT A DOCUMENT CAN CARRY, for the one page that cannot fetch it: /pairing is
  * answered before a session exists, and every file under /assets is behind the same door as the pages
  * (`tests/loombot_page_assets_test.ts` checks the 401), so the pairing page's script is INLINE and must be.
@@ -340,14 +455,42 @@ export async function minifyStyle(source: string): Promise<string> {
  * rig, which runs a bundle through `new Function`.
  */
 export function withoutExports(text: string): string {
-  const stripped = text.replace(/\nexport \{[^}]*\};\s*$/, "\n");
-  if (stripped === text) throw new Error("the bundle did not export anything to strip");
-  return stripped;
+  // THREE SPELLINGS, AND EACH ONE IS A DIFFERENT THING (card t20261109-053307-f3e2):
+  //
+  //   `\nexport { a, b };`      an unminified bundle. `a` and `b` are already in the scope the page's code
+  //                            follows in, so the line is dropped.
+  //   `export{a,b};`            the same line after `minify`: no newline, no spaces. Also dropped.
+  //   `export{v as loomDevice}` the one `minify` makes when a bundle EXPORTS a binding: esbuild renames the
+  //                            binding and keeps the exported name as an alias, because an importer knows it
+  //                            by that name. Dropping this line would leave the page's code calling
+  //                            `loomDevice` with nothing bound, so the export becomes a plain binding:
+  //                            `var loomDevice=v;`.
+  //
+  // UNTIL 2026-11-09 THIS KNEW ONLY THE FIRST SPELLING, and that is why the inline half went out with the
+  // minifier OFF (3,112 bytes rather than 2,040): the strip would have thrown on minified bytes, so the
+  // minifier was switched off instead of the strip being taught. An exception a person can remove is not an
+  // exception, it is a step that forgot.
+  const found = /\n?export\s*\{([^}]*)\};?\s*$/.exec(text);
+  if (found === null) throw new Error("the bundle did not export anything to strip");
+  const rebind = (found[1].split(",") as string[])
+    .map((pair) => pair.trim())
+    .filter((pair) => /\sas\s/.test(pair))
+    .map((pair) => {
+      const [from, to] = pair.split(/\s+as\s+/);
+      return "var " + to + "=" + from + ";";
+    })
+    .join("");
+  return text.slice(0, found.index) + rebind;
 }
 
 export async function inlineDevice(): Promise<string> {
+  // MINIFIED, AND IT WAS NOT UNTIL 2026-11-09: `withoutExports` only knew the unminified `export { ... };`
+  // spelling, so these bytes went out as esbuild's pretty output (3,112 bytes, measured) to keep the strip
+  // working. With the strip taught the aliased spelling the minifier is back on, and the name the /pairing
+  // page's own code calls - `loomDevice` - is REBOUND to what the minifier called it (`var loomDevice=v;`)
+  // rather than assumed to survive.
   return withoutExports(
-    await clientBundle({ entry: "client/device.js", devOnly: false, minify: false }),
+    await clientBundle({ entry: "client/device.js", devOnly: false, minify: true }),
   );
 }
 
@@ -416,15 +559,57 @@ export function renderJson(assets: PageAssets): string {
 
 if (import.meta.main) {
   const assets = await renderAssets();
-  const sizes = Object.entries(assets.scripts).map(([kind, v]) =>
-    kind + " " + v.release.text.length + "/" + v.dev.text.length
-  );
-  const libs = Object.entries(assets.libs).map(([name, l]) => name + " " + l.asset.text.length);
-  const inline = Object.entries(assets.inline).map(([name, a]) => name + " " + a.text.length);
-  console.log(
-    "loombot/page_assets.json: css " + assets.css.text.length + ", js (release/dev) " +
-      sizes.join(", ") + ", libs " + libs.join(", ") + ", inline " + inline.join(", "),
-  );
+  // THE SIZE TABLE, AND IT IS THE BUILD'S REPORT RATHER THAN A SUMMARY (card t20261109-053307-f3e2): every
+  // artifact this build makes, its bytes, and the bytes a browser downloads after gzip. `String.length` was
+  // the old measure, which is not what goes on the wire when a page's script is not ASCII.
+  const rows: SizeRow[] = [];
+  const row = async (artifact: string, text: string) => {
+    rows.push({
+      artifact,
+      bytes: new TextEncoder().encode(text).length,
+      gzip: await gzipBytes(text),
+    });
+  };
+  await row("page css", assets.css.text);
+  for (const [kind, v] of Object.entries(assets.scripts)) {
+    await row(kind + " script (release)", v.release.text);
+    await row(kind + " script (dev)", v.dev.text);
+  }
+  await row("inline device (/pairing)", assets.inline.device.text);
+  for (const [name, lib] of Object.entries(assets.libs)) await row("lib " + name, lib.asset.text);
+  const json = renderJson(assets);
+  await row("loombot/page_assets.json", json);
+  console.log("page assets, built and minified:\n" + sizeTable(rows));
+  // AND THE MINIFICATION IS ASSERTED HERE, so a build with the minifier off cannot write the artifact at
+  // all. THE PROBES ARE LOCALS OF THE SOURCE (`shortfall`, `closedKey`, `queried`) because this tree KEEPS
+  // top-level names on purpose; the markers are the names the pages depend on.
+  assertMinified("page css", assets.css.text, {
+    probes: [],
+    markers: ["--lane: 900px", ".chipname"],
+    bytesPerLine: 2000,
+  });
+  for (const [kind, v] of Object.entries(assets.scripts)) {
+    for (const [which, a] of Object.entries(v)) {
+      assertMinified(kind + " script (" + which + ")", a.text, {
+        probes: [
+          { source: "client/panel.js", identifier: "shortfall" },
+          { source: "client/conversation.js", identifier: "closedKey" },
+        ],
+        markers: ["drawPanel", "refreshPanel"],
+        bytesPerLine: 1000,
+      });
+    }
+  }
+  assertMinified("inline device (/pairing)", assets.inline.device.text, {
+    probes: [{ source: "client/device.js", identifier: "queried" }],
+    markers: ["loomDevice"],
+  });
+  // THE ONE ARTIFACT NOT IN THAT LIST, AND IT IS THE EXCEPTION THE CARD ASKS TO BE NAMED OUT LOUD:
+  // `libs.katex` is not run through this minifier at all. It is minified upstream already, esbuild over it
+  // measured 500 bytes off 273,144, and it would strip the line that names the version - the argument is
+  // at the `libs:` line of `renderAssets` and in `loombot/web_katex_js.ts`. It is a PROBE HERE ANYWAY, in
+  // the other direction: `assertMinified` is not called on it, so nothing in this build claims it was
+  // minified by this build.
   // AND IT WRITES THE FILE, WHICH IT DID NOT UNTIL 2026-10-17.
   //
   // This is the artifact loombot SERVES, and the test that guards it says `loombot/page_assets.json is stale:
@@ -433,5 +618,5 @@ if (import.meta.main) {
   // rebuilt after the merge' with nothing in the tree that could rebuild it. A refusal that names a command
   // which cannot do what it says is worse than no refusal: it costs the person who believes it a round of
   // 'I ran it and nothing changed', and then a hand-edit of a 700 KB machine-generated file.
-  await Deno.writeTextFile(ARTIFACT_PATH, renderJson(assets));
+  await Deno.writeTextFile(ARTIFACT_PATH, json);
 }

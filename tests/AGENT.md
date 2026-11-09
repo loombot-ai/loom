@@ -140,7 +140,7 @@ And the log-reading rule, because it cost hours: **`deno test` puts the failure 
   `loombot/web_panel_css.ts`, `loombot/theme.ts` and `loombot/brand_icon.ts` were DELETED (1263ef1, 5655738).
   **The personal library's browser probes that import those paths are broken as written** (`panel-probe.ts`,
   `probe.ts`, `hiddenprobe.ts` - checked 2026-10-19). `tests/loombot_page_assets_test.ts` compares the committed
-  `loombot/page_assets.json` byte for byte against a fresh build, so a page edit without `deno task pages:build`
+  `loombot/page_assets.json` byte for byte against a fresh build, so a page edit without `deno task build`
   fails the suite.
 - `tests/fixtures/` (27 modules) is the shared harness: `authed.ts` (`AUTH`, `sessionCookie`,
   `enrollDeviceAt(scope)`, `signIn`), `spawned.ts` (`childEnv`), `poll.ts`, `page_script.ts`, `env_window.ts`,

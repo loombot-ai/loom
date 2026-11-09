@@ -14,7 +14,7 @@
  * subtree the page had told assistive technology to ignore. Chrome refuses the hide and logs the line above.
  *
  * THE SEQUENCE THIS RIG WALKS, in a real Chrome on the REAL served document (`loombot/page_assets.ts`
- * `servedPage`, i.e. the built bundle in `loombot/page_assets.json` -- run `deno task pages:build` first or you
+ * `servedPage`, i.e. the built bundle in `loombot/page_assets.json` -- run `deno task build` first or you
  * are measuring the last build):
  *
  *   1. the panel is up with one session row, at 1280x900;
