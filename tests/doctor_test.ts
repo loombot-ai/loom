@@ -75,12 +75,23 @@ async function orphan(marker: string): Promise<number> {
     .output();
   const pid = Number(new TextDecoder().decode(out.stdout).trim());
   assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
-  // The reparenting is the OS's to do, and `ps` has to see it before any verdict means anything.
-  for (let i = 0; i < 40; i++) {
-    const p = (await snapshot()).find((x) => x.pid === pid);
-    if (p && p.ppid <= 1) return pid;
-    await new Promise((r) => setTimeout(r, 50));
-  }
+  // THE REPARENTING IS THE OS'S TO DO, and it is ASSERTED rather than waited out. This loop used to give
+  // up after 2s and hand the pid back anyway, so a process that was NOT yet an orphan — or a machine that
+  // could not be read at all — became a verdict about the code under test fifty lines later (card
+  // t20261109-193121-73a8). The fact being waited for is "the parent is gone", and `until` fails with
+  // that sentence instead of leaving a later assertion to explain it.
+  await until(
+    "pid " + pid + " to be parentless (ppid <= 1)",
+    async () => {
+      const p = (await snapshot()).find((x) => x.pid === pid);
+      return !!p && p.ppid <= 1;
+    },
+    async () =>
+      "ps shows pid " + pid + " as " +
+      JSON.stringify((await snapshot()).find((x) => x.pid === pid) ?? "(absent)") +
+      " — an orphan is a process nothing will reap, so its parent must be gone before any verdict means anything",
+    { timeoutMs: 20_000, everyMs: 25 },
+  );
   return pid;
 }
 
@@ -363,11 +374,32 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
       async (user) => {
         // `user` is a child of this test: a live, non-suspect process naming the live run folder.
         assert(user.pid > 0);
-        for (let i = 0; i < 40; i++) {
-          if ((await snapshot()).some((p) => p.pid === user.pid)) break;
-          await new Promise((r) => setTimeout(r, 50));
-        }
-        const out = await sweepDeadRuns(workdir, { dir, protect: [] });
+        // ONE OBSERVATION, VERIFIED, AND HANDED TO THE SWEEP — the defect this replaces was TWO of them,
+        // neither checked (card t20261109-193121-73a8). The old loop here gave up SILENTLY after 2s, and
+        // the sweep then took its OWN `ps`, which this test never inspected: so a machine that could not
+        // be read for one instant became a verdict about the sweep, and the verdict read
+        // `{"killed":[],"lines":[]}` — the fixture had never been described to it at all. `until` asks for
+        // the same fact with a sentence when it never arrives, and passing `procs` means the sweep judges
+        // exactly the snapshot just checked, so the two cannot disagree.
+        let procs: Proc[] = [];
+        await until(
+          "the dead run's leftover, the live run's leftover and the live voucher, in ONE snapshot, " +
+            "with both leftovers parentless",
+          async () => {
+            procs = await snapshot();
+            const d = procs.find((p) => p.pid === doomed);
+            const s = procs.find((p) => p.pid === spared);
+            return !!d && d.ppid <= 1 && !!s && s.ppid <= 1 &&
+              procs.some((p) => p.pid === user.pid);
+          },
+          () =>
+            "ps sees " +
+            JSON.stringify(
+              [doomed, spared, user.pid].map((pid) => procs.find((p) => p.pid === pid) ?? null),
+            ),
+          { timeoutMs: 20_000, everyMs: 25 },
+        );
+        const out = await sweepDeadRuns(workdir, { dir, protect: [], procs });
         assert(
           out.killed.includes(doomed),
           "the leftover of a run nothing is using must be swept: " + JSON.stringify(out),
@@ -381,8 +413,11 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
           await new Promise((r) => setTimeout(r, 50));
         }
         assertEquals(await alive(doomed), false, "pid " + doomed + " survived the sweep");
+        // THE OS'S OWN ANSWER, not a rendering of the process table: "is this pid alive" is a syscall,
+        // and a snapshot that came back empty would otherwise be reported as the sweep having killed a
+        // live run (measured, card t20261109-193121-73a8). Same identity `tests/spawned.ts` uses.
         assertEquals(
-          await alive(spared),
+          pidAlive(spared),
           true,
           "pid " + spared + " was swept and should not have been",
         );
@@ -394,6 +429,54 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
     for (const d of [dead, live, dir, workdir]) {
       await Deno.remove(d, { recursive: true }).catch(() => {});
     }
+  }
+});
+
+/**
+ * A SWEEP THAT COULD NOT READ THE MACHINE SWEEPS NOTHING — and leaves a LIVE run's records alone.
+ *
+ * MEASURED BY FAULT INJECTION, card t20261109-193121-73a8. With a `ps` earlier on PATH that exits 1,
+ * `snapshot()` answered `[]` and `sweepDeadRuns` read that as "nothing on this machine is alive": it
+ * killed nothing (and `tests/doctor_test.ts:348` reported the sweep as broken), and then the
+ * record-pruning loop found no owner for ANY record and rewrote those files as if every owner were gone
+ * — a live run's pidfile, deleted by a sweep nobody had told anything. This function DELETES, so the
+ * one answer it may not invent is "there is nothing here"; an empty `ps` is never true of a machine
+ * (pid 1 is always there), so the observation is passed in as `procs: []` and the sweep must decline.
+ */
+Deno.test("a sweep that could not read the process table sweeps nothing, and leaves live records alone", async () => {
+  const workdir = fake("wd");
+  const dir = await scratchDir("loom-doctor-state-");
+  // A LIVE owner that is not this process — `sweepDeadRuns` skips its OWN pid unconditionally, so
+  // `Deno.pid` here would make the pruning assertion pass without the guard being asked anything.
+  const owner = Deno.ppid;
+  const file = join(dir, owner + ".pids");
+  try {
+    recordSpawn(owner, { workdir, marker: "unreadable_machine_probe.ts", owner, dir });
+    const before = Deno.readTextFileSync(file);
+    assertStringIncludes(
+      before,
+      "unreadable_machine_probe.ts",
+      "the fixture must have written a record",
+    );
+    const out = await sweepDeadRuns(workdir, { dir, protect: [], procs: [] });
+    assertEquals(out.killed, [], "nothing may be killed on an observation that did not happen");
+    assertEquals(
+      out.lines.length,
+      1,
+      "and the sweep must SAY it could not read the machine: " + JSON.stringify(out),
+    );
+    assertStringIncludes(
+      out.lines[0],
+      "could not read",
+      "the line has to name the cause: " + out.lines[0],
+    );
+    assertEquals(
+      Deno.readTextFileSync(file),
+      before,
+      "a live owner's record is not something an unreadable sweep may prune",
+    );
+  } finally {
+    await Deno.remove(file).catch(() => {});
   }
 });
 

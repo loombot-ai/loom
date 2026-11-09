@@ -126,8 +126,24 @@ export function parsePs(text: string): Proc[] {
   return out;
 }
 
-/** Every process on the machine. POSIX flags only, so macOS and Linux answer the same. */
-export async function snapshot(): Promise<Proc[]> {
+/**
+ * Every process on the machine — or `undefined` when the machine could not be ASKED.
+ *
+ * THE TWO ANSWERS ARE NOT THE SAME FACT, and this is the difference between a sweep that deletes on
+ * evidence and one that deletes on silence (card t20261109-193121-73a8; measured by fault injection, a
+ * `ps` on PATH that exits 1). `snapshot()` used to answer `[]` for "no ps", and every rule downstream
+ * read an empty list as a FACT about the machine: the startup sweep found nothing to sweep (and said
+ * nothing), and then PRUNED every spawn record whose owner it could not find — a live run's bookkeeping,
+ * deleted by a sweep nobody had told anything.
+ *
+ * `undefined` is the honest answer for "cannot know". There is always at least one process (pid 1), so
+ * an EMPTY listing is never the truth about a machine; it is the truth about the READING. `tmpdir.ts`
+ * already runs on this rule ("with no ps snapshot at all the sweep removes NOTHING"); the doctor's
+ * sweep does now too.
+ *
+ * POSIX flags only, so macOS and Linux answer the same.
+ */
+export async function snapshotOrNull(): Promise<Proc[] | undefined> {
   try {
     const out = await new Deno.Command("ps", {
       args: PS_ARGS,
@@ -136,10 +152,16 @@ export async function snapshot(): Promise<Proc[]> {
       stderr: "null",
     })
       .output();
-    return parsePs(new TextDecoder().decode(out.stdout));
+    const procs = parsePs(new TextDecoder().decode(out.stdout));
+    return procs.length === 0 ? undefined : procs;
   } catch {
-    return []; // no ps: the doctor reports nothing rather than guessing
+    return undefined; // no ps: the doctor reports nothing rather than guessing
   }
+}
+
+/** The snapshot, or `[]` when it could not be read — for callers that only ENUMERATE and report. */
+export async function snapshot(): Promise<Proc[]> {
+  return await snapshotOrNull() ?? [];
 }
 
 /** `[[dd-]hh:]mm:ss` to seconds. */
@@ -778,7 +800,23 @@ export async function sweepDeadRuns(
   workdir: string,
   opts?: { dir?: string; procs?: Proc[]; protect?: number[] },
 ): Promise<{ killed: number[]; lines: string[] }> {
-  const procs = opts?.procs ?? await snapshot();
+  const observed = opts?.procs ?? await snapshotOrNull();
+  // A SWEEP THAT COULD NOT READ THE MACHINE SWEEPS NOTHING (card t20261109-193121-73a8). This function
+  // DELETES, so the one answer it may not invent is "there is nothing here": with an empty process list
+  // every rule below finds no finding — and the record-pruning loop at the end then treats EVERY record
+  // as its owner being gone, which deletes a live run's pidfile. An empty `ps` is never true of a
+  // machine (pid 1 is always there), so an empty list here means the reading failed, and the honest
+  // answer is to do nothing and say so. `tmpdir.ts` has always run on this rule for the stale run dirs.
+  if (observed === undefined || observed.length === 0) {
+    return {
+      killed: [],
+      lines: [
+        "[loom] the startup sweep could not read the process table, so it swept nothing — a leftover of " +
+        "a dead run is still there; `loom --doctor` names it and prints the kill",
+      ],
+    };
+  }
+  const procs = observed;
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   const here = resolve(workdir);
   const records = readRecords(opts?.dir).filter((r) =>
