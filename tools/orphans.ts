@@ -21,7 +21,10 @@
 const PATTERNS = [
   /@cloudflare\/workerd-darwin.*workerd serve/,
   /@esbuild\/darwin.*esbuild --service/,
-  /node_modules\/wrangler\/wrangler-dist\/cli/,
+  /node_modules\/wrangler\/wrangler-dist\/cli/, // A LANE'S OWN LOAD GENERATOR: the spinners a lane pins on every core to prove a test is not fighting the
+  // clock. Measured 2026-11-09: one was still spinning 4h40m after its lane reported, and it is a `while :`
+  // shell in $TMPDIR - a shape invisible to every other check here.
+  /while :/,
 ];
 
 /** Anything younger than this is probably a build someone started a moment ago. */
