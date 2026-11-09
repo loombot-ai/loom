@@ -284,6 +284,7 @@ Status: **MVP / pre-research.**
 ## Licence
 
 Apache-2.0 — see `LICENSE`. Use it, fork it, ship it, sell it: the harness is free, including commercially.
+What sending a change means, and what a feature costs: `CONTRIBUTING.md`.
 
 Two things the licence does not cover, said here because this file is the only place that can say them:
 
