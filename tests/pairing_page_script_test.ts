@@ -13,6 +13,7 @@ import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/as
 import { AUTH } from "./authed.ts";
 import { join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
+import { DEVICE_SIG_PREFIX } from "../loombot/device_auth.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { b64urlDecode, b64urlEncode } from "../loombot/b64.ts";
 import { verifyDeviceSignature } from "../loombot/device_auth.ts";
@@ -249,12 +250,16 @@ Deno.test("page: it has no import, and the signed-message prefix is the SERVER'S
   const script = await servedScript();
   // THE PREFIX IS STILL THE SERVER'S OWN CONSTANT, and the two still cannot drift -- by the BUILD now rather
   // than by interpolation (2026-10-15): `tools/page_build.ts` `defines()` reads it out of `device_auth.ts`,
-  // and `client/device.js` is the ONE module this page and the panel both carry. `var` is the bundler's
-  // spelling of that module's own `const` (it lowers a top-level one), which is why the match allows either.
-  assertMatch(
+  // and `client/device.js` is the ONE module this page and the panel both carry. The match tolerates the
+  // MINIFIER's spelling (2026-11-09: the inline half is minified, so the keyword, the spaces and the
+  // semicolon are all optional) - what must survive is the identifier and the value, which is the claim.
+  // THE VALUE IS THE CLAIM, not the identifier: the minifier renames a top-level binding (PREFIX became u),
+  // so what is asserted is that the bytes carry THE SERVER'S OWN CONSTANT - read here from the module, never
+  // retyped, so the two still cannot drift.
+  assertStringIncludes(
     script,
-    /(?:const|var) PREFIX = "loombot-device-v1";/,
-    "built from device_auth.ts, so the two cannot drift",
+    JSON.stringify(DEVICE_SIG_PREFIX),
+    "the served bytes carry device_auth.ts own prefix value",
   );
   assertStringIncludes(script, "crypto.subtle", "the page checks its own context");
   assert(!/\bimport\b/.test(script), "nothing to fetch: the script is the whole page");
