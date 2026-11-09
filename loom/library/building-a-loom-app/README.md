@@ -512,7 +512,7 @@ new state. One extra round trip, and for a board the round trip is already open.
 **Nothing opens a socket any more.** `task-board` moved first (card `t20261024-022904-fb60`, commit
 `c9f4e20`), `file-viewer` followed in the same card, and with the viewer's page the last of it went: the
 page token, the redial, the frame decoder and the page's half of the socket route are DELETED from
-`loombot` rather than left serving nobody. `loom/library/file-viewer/page/app.js` is the fullest example of
+`loombot` rather than left serving nobody. `loom/library/file-viewer/src/app.js` is the fullest example of
 the shape — it is the page with a dirty buffer, a save in flight, and a change that has to wait for a
 person — and `example/app.js` beside this file is the one to copy for anything simpler.
 
@@ -718,7 +718,7 @@ browser rig `test/browser-test/board_keeps_its_read.ts` measures a fold and a re
 card, the same place, no answer needed for the first paint).
 
 **THE VIEWER IS THE SECOND COPY OF THE RULE, and what differs is the SIZE** (card t20261025-061113-3784;
-`file-viewer/page/app.js`, the section "the last read, kept across a reload"). Its read is BYTES — a whole
+`file-viewer/src/app.js`, the section "the last read, kept across a reload"). Its read is BYTES — a whole
 file, and for markdown its rendering besides — so the same shape carries a CEILING the board never needed,
 and the ceiling is MEASURED, not guessed: `localStorage` is about 5 MB of characters for the whole origin
 (`unsent-bytes-do-not-fit-in-sessionstorage`), and the records themselves were measured with the app's real

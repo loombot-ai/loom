@@ -32,7 +32,7 @@ await Deno.mkdir(EVIDENCE, { recursive: true });
 
 /** THE PAGE AS IT WAS: the commit this branch was cut from. Both files come out of git, not a copy. */
 const BASE = "a8a4745b535dc709071f83ff9da03801496e558d";
-const PAGE = new URL("../../loom/library/file-viewer/page/", import.meta.url).pathname;
+const PAGE = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
 const REL = "loom/library/file-viewer/page/";
 
 function fromGit(name: string): string | null {

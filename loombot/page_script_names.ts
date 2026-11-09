@@ -407,8 +407,9 @@ const PRELUDE_LINES = PRELUDE.split("\n").length - 1;
  * bundle reports hundreds of implicit-anys and a diagnostic from the 1xxx range (an idiom of its own: a
  * void expression tested for truthiness) -- and 1xxx is the class this gate reads as "the string does not
  * parse at all", which is the one thing that would be worth knowing here and is not what it means. The
- * precedent is the tree's other vendored bundle: deno.json keeps loom/library/file-viewer/page/
- * codemirror.js out of BOTH fmt and lint for the same reason.
+ * precedent is the tree's other vendored bundle: deno.json keeps loom/library/file-viewer/vendor/
+ * codemirror.js out of BOTH fmt and lint for the same reason (and the same app's built `assets/`, which is
+ * minified output rather than anybody's code).
  *
  * WHAT IS STILL CHECKED, and it is not nothing: the string is IN the page the split found it in (so
  * removing the inlining is a visible change), its DECLARATIONS count, so a name it provides resolves

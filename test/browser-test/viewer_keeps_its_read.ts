@@ -33,7 +33,7 @@ import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
 const args = Deno.args;
 const evidenceAt = args.indexOf("--evidence");
 const evidence = evidenceAt >= 0 ? args[evidenceAt + 1] : "test/browser-test/evidence-viewer-read";
-const PAGE = new URL("../../loom/library/file-viewer/page/", import.meta.url).pathname;
+const PAGE = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
 
 /** THE FILE, as the server's `show` frame carries it: markdown, tall enough that `main` scrolls. */
 const paragraphs = Array.from({ length: 160 }, (_, i) => i);

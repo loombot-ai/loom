@@ -34,7 +34,7 @@ import { evaluate, launchChrome, navigate, press, screenshot, until } from "./cd
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
-const VIEWER = new URL("../../loom/library/file-viewer/page/", import.meta.url).pathname;
+const VIEWER = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
 // THE SENTENCE IS THE SERVER'S (viewer_mcp.ts `DOWNLOAD_SENTENCE`), READ OUT OF ITS SOURCE rather than
 // retyped: a rig that spelt its own copy would go on passing after the real one changed. Reading the file
 // is the only way — IMPORTING it would start the app (it serves a socket at module load).

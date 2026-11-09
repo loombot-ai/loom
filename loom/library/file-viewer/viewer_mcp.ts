@@ -23,7 +23,8 @@
  *
  * ## Where the bytes travel
  *
- * The page — index.html, app.js, code.js and the vendored CodeMirror bundle — is the registration. A TEXT
+ * The page — `assets/index.html`, `app.js`, `code.js` and the vendored CodeMirror bundle, all of it
+ * written by `deno task build` from `src/` and `vendor/` — is the registration. A TEXT
  * file travels in the ANSWER: the frame a page's own request is answered with, `show` and `save` both, so
  * it never competes with the bundle for loombot's 16 MiB, and showing another text file re-registers only as
  * a RENAME (the tab title), which keeps loombot's version and does not reload the panel. A PDF or an image cannot travel that way — the
@@ -158,8 +159,21 @@ function flag(name: string): string | undefined {
 }
 
 const APP = flag("app") ?? "viewer";
-/** The page's own files. Beside this one, so the entry can be copied anywhere as a unit. */
-const PAGE_DIR = flag("page") ?? decodeURIComponent(new URL("./page/", import.meta.url).pathname);
+/**
+ * THE PAGE THE BROWSER GETS: `assets/` beside this file, and it is BUILD OUTPUT rather than source.
+ *
+ * The app is split the way the owner asked on 2026-11-09 — `src/` is what a person writes, `assets/` is
+ * what `deno task build` made, and loombot is handed the second one (an app's `--dir` IS its browser
+ * assets; loom has no opinion about a layout, so nothing in the harness changed for this). What that buys
+ * here is not a smaller download — the 735 KB CodeMirror bundle is 81% of the page and was already
+ * minified — it is the page a PDF or an image is registered in, which is every byte BUT the bundle and
+ * therefore `PAGE_LITE` and the PDF's room: 177,574 B hand-written became 74,197 B built, and the ~103 KB
+ * that came off is 103 KB more PDF the panel can hold. The numbers are the build's own table.
+ *
+ * A directory that is not this one is what `--page` is for: a test serves a page it has just built.
+ */
+const PAGE_DIR = flag("page") ??
+  decodeURIComponent(new URL("./assets/", import.meta.url).pathname);
 /**
  * THE ONLY TREE THIS APP WILL READ OR WRITE. `Deno.cwd()` is the agent's workdir — loom spawns an MCP
  * server there — so the default is "the workspace you are working in" and nothing else.

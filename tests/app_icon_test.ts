@@ -24,7 +24,7 @@ import { rulesIn } from "./css_rules.ts";
 
 const PAGES = {
   "task-board": new URL("../loom/library/task-board/page/index.html", import.meta.url),
-  "file-viewer": new URL("../loom/library/file-viewer/page/index.html", import.meta.url),
+  "file-viewer": new URL("../loom/library/file-viewer/assets/index.html", import.meta.url),
 };
 
 /** The geometry that IS the decision: instead of a copy, a page names the class and gets these. */

@@ -1,14 +1,16 @@
 #!/bin/sh
-# Rebuild page/codemirror.js — the vendored CodeMirror 6 bundle — and page/codemirror.LICENSE.txt.
+# Rebuild vendor/codemirror.js — the vendored CodeMirror 6 bundle — and vendor/codemirror.LICENSE.txt.
 #
 #     sh loom/library/file-viewer/vendor/build.sh
 #
 # To BUMP: edit the exact versions in package.json (no ranges: the lock is the pin), run
-# `npm install --package-lock-only` in this folder, then this script, then measure the bundle against
-# MAX_APP_BYTES (tests/app_viewer_edit_test.ts does). Needs npm and network; nothing is left behind here.
+# `npm install --package-lock-only` in this folder, then this script, then `deno task build` in the app's own
+# folder — which COPIES these two files into `assets/`, and is the only writer of that directory. Needs npm
+# and network; nothing is left behind here. Measure the result against MAX_APP_BYTES
+# (tests/app_viewer_edit_test.ts does).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-page="$here/../page"
+out="$here"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp "$here/package.json" "$here/package-lock.json" "$here/entry.js" "$work/"
@@ -23,7 +25,7 @@ npm ci --no-audit --no-fund --ignore-scripts >/dev/null
   node -e 'const l=require("./package-lock.json").packages;for(const[k,v]of Object.entries(l)){if(!k||/esbuild/.test(k))continue;console.log("//   "+k.replace(/^node_modules\//,"")+"@"+v.version)}'
   echo "// MIT licensed; the licences are in codemirror.LICENSE.txt beside this file."
   cat out.js
-} > "$page/codemirror.js"
+} > "$out/codemirror.js"
 # The licence of EVERY package in the bundle, grouped by identical text.
 node -e '
 const fs=require("fs"),l=require("./package-lock.json").packages,by=new Map();
@@ -35,5 +37,5 @@ for(const[k,v]of Object.entries(l)){if(!k||/esbuild/.test(k))continue;
   by.set(t,[...(by.get(t)||[]),k.replace(/^node_modules\//,"")+"@"+v.version])}
 let o="Licences of the packages bundled into codemirror.js (all MIT).\n";
 for(const[t,ps]of by)o+="\n"+"=".repeat(72)+"\n"+ps.join("\n")+"\n\n"+t+"\n";
-fs.writeFileSync(process.argv[1],o)' "$page/codemirror.LICENSE.txt"
-echo "wrote $(wc -c < "$page/codemirror.js") bytes to page/codemirror.js"
+fs.writeFileSync(process.argv[1],o)' "$out/codemirror.LICENSE.txt"
+echo "wrote $(wc -c < "$out/codemirror.js") bytes to vendor/codemirror.js"

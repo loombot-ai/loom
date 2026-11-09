@@ -34,7 +34,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { effectiveSize, fontShorthandPx, px, sizeDeclarations, themeSizes } from "./css_size.ts";
 import type { El } from "./css_size.ts";
 
-const VIEWER = new URL("../loom/library/file-viewer/page/index.html", import.meta.url);
+const VIEWER = new URL("../loom/library/file-viewer/assets/index.html", import.meta.url);
 
 /**
  * THE READING BODY, as the page's own CSS names it: view mode's rendered markdown container. It is a div

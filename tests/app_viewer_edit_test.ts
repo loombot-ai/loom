@@ -446,9 +446,9 @@ Deno.test("viewer files: a path the app never rendered is refused, and no page s
 });
 Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES with half to spare", async () => {
   let total = 0, bundle = 0;
-  for await (const e of Deno.readDir(LIB + "page")) {
+  for await (const e of Deno.readDir(LIB + "assets")) {
     if (e.isFile && !e.name.startsWith(".") && !e.name.endsWith(".ts")) {
-      const n = (await Deno.stat(LIB + "page/" + e.name)).size;
+      const n = (await Deno.stat(LIB + "assets/" + e.name)).size;
       total += n;
       if (e.name === "codemirror.js") bundle = n;
     }
@@ -500,15 +500,28 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   // page's record (pushState per view, one popstate handler, the fallback for a realm that refuses a push),
   // the menu's room cap, the tap-row guard that is now about the ROW rather than a clock, and the prose that
   // says why each of those is the answer. 201 bytes over 168 KiB, which is the seventh raise in the list.
+  //
+  // 2026-11-09, THE PAGE IS BUILT: `src/` is the source and `assets/` is `deno task build` (esbuild,
+  // minified), and the split is the OWNER's ("app下面加上src和assets两个文件夹"). MEASURED, without the
+  // bundle: 74,197 bytes (72.5 KiB: app.js 22,063 + code.js 6,543 + index.html 32,882 + the licence 12,709)
+  // against 177,574 (173.4 KiB) - so 103,377 bytes came off and they are PDF. The 176 KiB line STAYS where it
+  // is and is a tripwire rather than a budget: a vendored blob in this page is still what it catches, and it
+  // is now 102 KiB above the page instead of 6 KiB. `total` is the whole 826,590-byte page (was 929,967).
   assert(bundle > 500_000 && total - bundle < 176 * 1024, "page " + total + ", bundle " + bundle);
 
-  const src = await Deno.readTextFile(LIB + "page/codemirror.js");
-  assertStringIncludes(src.slice(0, 300), "sh loom/library/file-viewer/vendor/build.sh");
-  const lic = await Deno.readTextFile(LIB + "page/codemirror.LICENSE.txt");
+  // WHAT IS SERVED IS `assets/`; WHAT A PERSON WROTE IS `src/`, AND THESE ARE THE SECOND KIND (2026-11-09).
+  // The colours, the one dynamic import, the bundle's specifier and the absence of a static import are all
+  // assertions about SOURCE TEXT - and the build renames what it touches (`draftKey` -> `t`,
+  // `} from "./codemirror.js";` -> `}from"./codemirror.js";`), so reading the built file here would have made
+  // every one of them a test of esbuild's output format instead of a test of this page. The two files the
+  // BUILD does not produce are read from `assets/` as served, licence and header and all.
+  const bundleText = await Deno.readTextFile(LIB + "assets/codemirror.js");
+  assertStringIncludes(bundleText.slice(0, 300), "sh loom/library/file-viewer/vendor/build.sh");
+  const lic = await Deno.readTextFile(LIB + "assets/codemirror.LICENSE.txt");
   assertStringIncludes(lic, "MIT License");
-  const page = await Deno.readTextFile(LIB + "page/index.html");
-  const app = await Deno.readTextFile(LIB + "page/app.js");
-  const code = await Deno.readTextFile(LIB + "page/code.js");
+  const page = await Deno.readTextFile(LIB + "src/index.html");
+  const app = await Deno.readTextFile(LIB + "src/app.js");
+  const code = await Deno.readTextFile(LIB + "src/code.js");
   assertStringIncludes(page, '<link rel="stylesheet" href="/theme.css" />');
   for (const [name, s] of [["index.html", page], ["app.js", app], ["code.js", code]]) {
     assertEquals(
@@ -1943,7 +1956,10 @@ async function runPage(
       historyTrail.map((s) => (s && typeof s.loomView === "string" ? s.loomView : null)),
     at: () => historyAt,
   };
-  let src = await Deno.readTextFile(LIB + "page/app.js");
+  // THE SOURCE, AND IT HAS TO BE (2026-11-09): this rig REWRITES the page's one dynamic import to a fake,
+  // so it needs the statement as a person wrote it - the build's artifact says `return import("./code.js")`
+  // and a string this test cannot find would have been a rig proving nothing about a page it never ran.
+  let src = await Deno.readTextFile(LIB + "src/app.js");
   const imp = 'return import("./code.js");';
   assert(src.includes(imp), "app.js no longer imports code.js the way this rig rewrites");
   src = src.replace(imp, "counts.imports++; return Promise.resolve(fakeCode);");
@@ -2174,8 +2190,11 @@ Deno.test("viewer page: text and markdown SOFT-wrap in the editor; code does not
   // The REAL code.js and bundle, not the rig's fake: what matters is the state CodeMirror is given. Its
   // lineWrapping is a content attribute (class cm-lineWrapping = white-space: pre-wrap), read back here
   // from the facet itself, so neither dropping the extension nor misjudging a file survives.
-  const code = await import(LIB + "page/code.js");
-  const cm = await import(LIB + "page/codemirror.js");
+  // THE BUILT PAIR, deliberately: these two files are what a browser loads, and importing them is how this
+  // test also proves the artifact is a module graph that resolves (the build asserts the specifiers, this
+  // runs them).
+  const code = await import(LIB + "assets/code.js");
+  const cm = await import(LIB + "assets/codemirror.js");
   const hooks = { changed: () => {}, save: () => {} };
   const line = "word ".repeat(80).trim(); // 399 characters, no newline
   const wrapped = (path: string, on: boolean) => {
@@ -2587,7 +2606,7 @@ Deno.test("viewer page: a draft left by a closed panel is OFFERED back, on the b
  * the hiding is asserted as the rule in index.html; real Chrome measured it (the probe in the report).
  */
 Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, Close hidden, Cmd/Ctrl-S in Save's title", async () => {
-  const page = await Deno.readTextFile(LIB + "page/index.html");
+  const page = await Deno.readTextFile(LIB + "assets/index.html");
   const save = /<button[^>]*id="save"[^>]*>/.exec(page);
   assert(save, "no Save button in index.html");
   assertStringIncludes(save[0], "Cmd/Ctrl-S saves and keeps editing");
@@ -2638,7 +2657,7 @@ Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, C
  * inside it) against 43px of wrapped path, and the meta beside the buttons instead of above them.
  */
 Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's row drops below it, never a thin column", async () => {
-  const page = await Deno.readTextFile(LIB + "page/index.html");
+  const page = await Deno.readTextFile(LIB + "assets/index.html");
 
   // ONE LINE, CUT AT THE START. direction:rtl is the whole trick -- the line is laid out from the right, so
   // what overflows is the LEFT, and text-overflow draws there; text-align:left keeps a short path at the
@@ -3004,8 +3023,10 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
  * is not one, and the lookup is scoped to it.
  */
 Deno.test("viewer page: a fragment scrolls `main` — the only scroll container in markdown view", async () => {
-  const page = await Deno.readTextFile(LIB + "page/index.html");
-  const appSrc = await Deno.readTextFile(LIB + "page/app.js");
+  const page = await Deno.readTextFile(LIB + "assets/index.html");
+  // THE SOURCE for the two lookups at the end: they read a statement as written, and the build's artifact
+  // has neither the quotes' spacing nor the semicolon (2026-11-09).
+  const appSrc = await Deno.readTextFile(LIB + "src/app.js");
   const css = page.slice(page.indexOf("<style"), page.indexOf("</style>"));
   // ONE LEVEL OF @media is all this sheet has, and nothing under test lives inside it — AND THE COMMENTS GO
   // FIRST: the rule parser below reads a selector as everything since the last `}`, which glues the comment
@@ -4747,7 +4768,9 @@ Deno.test("viewer chain: a RELAYED page's Download saves the file's own bytes, o
  * is the one element every frame writes the same thing to.
  */
 Deno.test("viewer page: the header has exactly one writer, and it is header()", async () => {
-  const app = await Deno.readTextFile("loom/library/file-viewer/page/app.js");
+  // THE SOURCE, not the page loombot serves: this reads `function header(` by name and counts the lines
+  // that write the header, and the build renames every one of those bindings (2026-11-09).
+  const app = await Deno.readTextFile("loom/library/file-viewer/src/app.js");
   const lines = app.split("\n");
   const at = lines.findIndex((l) => l.startsWith("function header("));
   assert(at >= 0, "the one writer function is header()");

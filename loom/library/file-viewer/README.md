@@ -44,7 +44,7 @@ NAME, bold), `#path` (the dim path under it, one line cut at the LEFT — `direc
 its tooltip) and `#actions`, which in view mode holds exactly one thing: a native `<details>` whose
 `<summary>` is the menu button. `#path` is the span that GIVES WAY (`flex: 1 1 0`), so a long path can never
 push the button off the row. The menu holds **Refresh**, **Edit** and **Close** — every one of them ALWAYS
-there, DISABLED when it cannot act (`paint` in `page/app.js`) — and the look of the panel is
+there, DISABLED when it cannot act (`paint` in `src/app.js`) — and the look of the panel is
 `shared/theme.ts`'s `.loom-menu`, not a page's own: ONE border on the panel, plain rows inside it, hover and
 focus as the affordance. `tests/app_icon_test.ts` pins it, exactly as it pins `.loom-icons`.
 
@@ -122,7 +122,7 @@ frame lands with the same path; the landing was recorded by nothing, the entry t
 unnamed, and the crumb press after it counted as the document's FIRST view — a REPLACE. `past` then held a
 view the browser did not, `history.back()` answered with silence (no popstate, no draw), and `#status` read
 "going back…" for ever while nothing moved. Two rules came out of it: the arrival entry is STAMPED with
-whatever is on screen even when the draw is memory (`landingMarked` in `page/app.js`), and a Back only
+whatever is on screen even when the draw is memory (`landingMarked` in `src/app.js`), and a Back only
 presses the browser when the browser HAS an entry of this document's behind it (`walkable`) — otherwise it
 asks the server, which is the walk `past` is. **A press that cannot move must not claim it is going**: every
 `popstate` that resolves to no move CLEARS `#status` instead of leaving the sentence standing.
@@ -141,7 +141,7 @@ paragraph — and `downloadable`/`download` are data on the frame.
 Xiaohu asked whether this page was too complex; it was, and the complexity was DUPLICATION).
 `draw(frame)` writes the frame's chrome — the crumb saying where it is, the header saying what it is, the
 menu's state — and then hands the frame to the ONE branch that owns the rest of the screen, by `kind`
-alone: `listing` / `code`+`markdown` / `pdf`+`image` / `download` (`page/app.js`, the `BRANCH` table). The
+alone: `listing` / `code`+`markdown` / `pdf`+`image` / `download` (`src/app.js`, the `BRANCH` table). The
 branches own DISJOINT elements, so no element has two writers: `#path` and `#title` are `header`'s, the
 body's five classes are `skin`'s, `#view`'s display is `setMode`'s. What that cost is the record: two
 writers for `#path` meant a fix at the first one did nothing (2026-10-27), and the CodeMirror EDITOR was
@@ -356,18 +356,83 @@ human answered "app 上的内容没有更新". `show` is idempotent and cheap; a
     render.ts              markdown to HTML, each heading carrying the id that makes it an anchor
                            (`renderDoc` returns the html and the ids from one walk). Pure; its one import
                            is the shared parser
-    page/index.html        the shell, one <link> to loombot's palette, and the CSS that spends its variables
-    page/app.js            one POST __event and its answers, the modes, dirty tracking, the draft, the
+    build.ts               `deno task build`: src/ + vendor/ -> assets/, esbuild and minified, the size
+                           table and the assertion that says the artifact really was minified
+    deno.json              the app's own `build` task. It borrows the REPOSITORY's config (`--config
+                           ../../../deno.json`) rather than pinning esbuild a second time
+    src/index.html         the shell, one <link> to loombot's palette, and the CSS that spends its variables
+    src/app.js             one POST __event and its answers, the modes, dirty tracking, the draft, the
                            inline questions, PDF/image
-    page/code.js           CodeMirror: languages, loombot's colours, the one editor, fence highlighting
-    page/codemirror.js     CodeMirror 6, VENDORED: one ESM bundle, ~735 KB, versions pinned in its header
-    page/codemirror.LICENSE.txt   the MIT licence of every bundled package
+    src/code.js            CodeMirror: languages, loombot's colours, the one editor, fence highlighting
+    vendor/codemirror.js   CodeMirror 6, VENDORED: one ESM bundle, ~735 KB, versions pinned in its header
+                           (written by `vendor/build.sh`, never edited here)
+    vendor/codemirror.LICENSE.txt   the MIT licence of every bundled package
     vendor/                package.json + lock (exact versions), entry.js, build.sh
+    assets/                THE PAGE, and exactly what `deno task build` writes: index.html, app.js,
+                           code.js (minified), plus the two vendored files copied. This is what
+                           `viewer_mcp.ts` registers (`PAGE_DIR`), so nothing may be added to it by hand
 
 **Why vendored, not a CDN:** an app page is served from loombot's own origin, so a CDN script would run with
 loombot's origin (and its cookie), and a CDN does not work offline. **To bump it:** edit the versions in
 `vendor/package.json`, `npm install --package-lock-only` there, then
 `sh loom/library/file-viewer/vendor/build.sh`.
+
+## The build: `src/` is written, `assets/` is made (2026-11-09)
+
+The owner's proposal, and this app is the first to do it: `app下面加上src和assets两个文件夹？一个是源代码一个是
+bundle后的运行时的代码？这样app的代码也可以最小化。` — one folder for the source a person writes, one for what
+a build produced and the runtime serves.
+
+    cd loom/library/file-viewer && deno task build        # writes assets/, prints the size table
+
+**LOOM DID NOT CHANGE.** An app's `--dir` IS its browser assets — `app_mcp.ts` says so in as many words
+("loom has no opinion about the layout") — so the split is the app's own business and the whole mechanism
+is `PAGE_DIR` pointing at `./assets/` instead of `./page/`. `--page <dir>` still names another directory,
+which is how a browser rig serves a page it has just built somewhere else.
+
+**WHAT THE MINIFIER BOUGHT, as the build prints it** — the page, everything registered, 929,967 B before
+and 826,590 B after (-11.1%; 331,027 -> 295,175 gzip):
+
+    app.js                  minified   22,063 bytes    8,301 gzip   (was 118,620 / 42,135, -81.4%)
+    code.js                 minified    6,543 bytes    2,675 gzip   (was  13,363 /  4,693, -51.0%)
+    index.html              copied     32,882 bytes   12,046 gzip
+    codemirror.js           copied    752,393 bytes  270,880 gzip
+    codemirror.LICENSE.txt  copied     12,709 bytes    1,273 gzip
+
+**AND THE NUMBER THAT MATTERS IS THE OTHER ONE.** The bundle is 81% of the page and was already minified
+(`vendor/build.sh` builds it with `--minify`), so the whole-page percentage flatters nothing: what came off
+the HAND-WRITTEN code is 131,983 -> 28,606 bytes. That is the page a PDF or an image is registered in —
+`PAGE_LITE`, every byte but the bundle — which is **177,574 -> 74,197 bytes**, and the PDF's room
+(`BUDGET` = `VIEWER_MAX_APP_BYTES` minus it) grew by 103,377 bytes. A 735 KB bundle in that page is still
+the thing `tests/app_viewer_edit_test.ts`'s 176 KiB line guards against.
+
+**WHY IT IS NOT BUNDLED.** `src/app.js` imports `./code.js` DYNAMICALLY and only for a text file, and
+`code.js` is what pulls the bundle: that laziness is the whole reason a PDF costs 74 KB rather than 827 KB.
+A `bundle: true` pass decides for itself which module is reached first and inlines the rest, so each file
+is TRANSFORMED ON ITS OWN (`bundle: false`) with every specifier left as written — and the build asserts
+that `./code.js` and `./codemirror.js` survive, because a build that quietly rewrote the graph would still
+pass a size check.
+
+**WHY `index.html` IS COPIED AND NOT MINIFIED.** It is 32,882 B, about a third comments and about half CSS,
+and esbuild does not read HTML — a minifier for it would be a hand-written HTML parser standing between the
+document and the four CSS/size gates that assert this page's rules by selector, to save 8 KB (0.9% of the
+page). The comments it would strip are exactly the ones a reader needs, and they are all in `src/`.
+
+**WHAT PROVES IT, rather than the size.** Three things, and the build fails on any of them:
+`assets/app.js` must NOT contain `whereOf` or `draftKey` — two LOCALS the source declares, so one of them
+surviving means the minifier never ran (a frame FIELD like `display` survives as `d.display` and would have
+proved nothing); it must still contain `__event` and `code.js`; it must be over 1,000 bytes per line and
+smaller than the same source through the same transformer with `minify: false`. And the directory:
+`assets/` holds only files this build produces — anything else is PRUNED and named — and a SECOND build
+writes nothing, so `deno task build && git status --porcelain` is empty. That is what says the committed
+`assets/` is the build's output and not a stale copy of it.
+
+**THE COMPONENTS IN `apps/shared/ui/` WERE NOT COMPILED FOR THIS PAGE.** They are plain `.ts` functions
+returning strings, so an esbuild pass COULD make a browser module of them, and this app does not: it has its
+own `src/app.js` + `src/code.js` ESM modules and no template layer at all, so there is nothing of that
+library here to compile and nothing gained by introducing one. (The `markup` tag in that tree exists because
+`deno fmt` reformats the CONTENT of a template tagged `html` — measured 2026-11-09 — which is a trap this
+page never meets, having no tagged templates.)
 
 ## The protocol between the page and the server
 
@@ -415,7 +480,7 @@ grep the source before reintroducing one.
 flag, no `*` in the tab title, no "who is holding something" sentence on a `show` result. That ceremony
 bought the agent one fact and cost every page a request per word, and the page was always the holder that
 mattered: the human's text, the `●` in the header, the draft in localStorage, and the wait until the human
-is done are all inside `page/app.js` (the page contract, rule 6). What is left to tidy up: nothing — a page
+is done are all inside `src/app.js` (the page contract, rule 6). What is left to tidy up: nothing — a page
 that crashed has no stale flag anywhere.
 
 Every request carries an `id` and every answer echoes it, because loombot broadcasts a player's frame to every
@@ -446,7 +511,7 @@ halves of the page read it.
   "loom/open-url", url}` to its parent — the channel it already asks for a renewal on — where
   `client/conversation.js` opens the tab. The frame keeps its document, its scroll and its place.
 
-And the style is part of the fix: `page/index.html` colours every `#view.md a` with `var(--you)` and
+And the style is part of the fix: `src/index.html` colours every `#view.md a` with `var(--you)` and
 underlines it, because a browser colours `:link` ONLY and an anchor without an `href` is otherwise prose.
 Measured before the fix, in Chrome, on the real page: anchor and body both `rgb(26, 29, 36)`,
 `text-decoration-line: none` — the link was invisible as a link and pressable all the same.
@@ -611,6 +676,15 @@ Chrome render it in the panel. Both are policy decisions about every app and nei
 take.
 
 ## Proof
+
+**THE PAGE IS BUILT, SO THERE IS ONE MORE RIG AND IT IS THE ONE THIS CARD ASKED FOR** (2026-11-09):
+`test/browser-test/viewer_src_assets.ts` serves the page loombot would register (`assets/`) AND the same page
+assembled from source (`src/` for the three hand-written files, `vendor/codemirror.js` for the bundle), in
+one Chrome, with one set of frames, at 390x844 and 1280x800 — and asserts that every box the built page draws
+is the source page's, to the pixel, in each of the four states: 61 claims, 8 of them that comparison, and a
+PNG per state and width in `test/browser-test/evidence-src-assets/`. It also asserts the thing that makes the
+comparison mean anything: `draftKey` and `whereOf` are in `src/app.js` and NOT in the bytes a browser is
+served. `deno run -A test/browser-test/viewer_src_assets.ts`; it needs Chrome and is not part of `deno test`.
 
 `tests/app_viewer_test.ts` (the app mounted on a real loombot: rendering, escaping, the rename, the PDF with
 no bundle, the refusals that ARE refusals, the DOWNLOAD frame AND its route fetched byte for byte, the

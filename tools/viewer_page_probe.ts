@@ -10,7 +10,7 @@
  * `--version` exiting 0 would say so. Measured both ways here, on 2026-09-30:
  *
  *   without --include   NotFound: path not found (entry missing): <embedded root>/loom/library/
- *                       file-viewer/page/  - exit 1, before it can even log why
+ *                       file-viewer/assets/  - exit 1, before it can even log why
  *   with --include      registers 5 page files (index.html, app.js, code.js, codemirror.js and the
  *                       CodeMirror LICENSE) whose sha256 match the checkout byte for byte
  *
@@ -28,8 +28,8 @@ import { fromFileUrl, join } from "@std/path";
 
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
 const VIEWER = join(ROOT, "loom/library/file-viewer/viewer_mcp.ts");
-const PAGE_DIR = join(ROOT, "loom/library/file-viewer/page");
-const INCLUDE = "loom/library/file-viewer/page";
+const PAGE_DIR = join(ROOT, "loom/library/file-viewer/assets");
+const INCLUDE = "loom/library/file-viewer/assets";
 const PAGE_FILES = ["index.html", "app.js", "code.js", "codemirror.js"];
 
 type Asset = string | { base64: string };

@@ -724,7 +724,12 @@ Deno.test("app viewer: a PDF is carried byte-identical, and loombot's header now
       // **THE ONE `createObjectURL` IN THIS PAGE IS THE DOWNLOAD'S** (card t20261028-010039-c7a2): a save
       // really does turn bytes into a blob, and that is not the PDF workaround coming back — so the count is
       // pinned rather than the name, and the save is the function that owns it.
-      const pageJs = await (await r.asset("app.js")).text();
+      // THE SOURCE, NOT THE SERVED BYTES (2026-11-09): the viewer's page is BUILT now - `deno task build` in
+      // the app writes `assets/` from `src/` with esbuild, minified - so a string this file greps for
+      // (`function handToBrowser(`, the assertion's own text) is not in the artifact, and its absence would
+      // have read as a bug in the page. What loombot SERVES is still asserted from the registration: the
+      // positive control below is `r.asset("app.js")` and it must answer 200.
+      const pageJs = await Deno.readTextFile(join(LIB, "src", "app.js"));
       assertEquals(
         pageJs.split("URL.createObjectURL").length - 1,
         1,
@@ -919,7 +924,7 @@ Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame — a t
       const server = await Deno.readTextFile(join(LIB, "viewer_mcp.ts"));
       assert(!server.includes("cannot be truncated"), "the PDF refusal is GONE, not bypassed");
       assert(!server.includes("ofLines"), "and so is the truncation descriptor");
-      const page = await (await r.asset("app.js")).text();
+      const page = await Deno.readTextFile(join(LIB, "src", "app.js"));
       assert(!page.includes("d.truncated"), "and the page no longer prints a truncation banner");
       assertStringIncludes(page, 'notice.textContent = d.note || "";');
     },
@@ -1365,7 +1370,9 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
     async (r) => {
       await r.said("MOUNTED");
       const page = await (await r.asset("")).text();
-      const pageJs = await (await r.asset("app.js")).text();
+      // THE SOURCE: `runPage` REWRITES the page's one dynamic import to a fake, so it needs the statement
+      // as written (the same note is in `tests/app_viewer_edit_test.ts`).
+      const pageJs = await Deno.readTextFile(join(LIB, "src", "app.js"));
 
       // ── 1. the element, in the markup loombot serves ──
       assertStringIncludes(
@@ -1604,7 +1611,7 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
   // **THE ROW GREW, THE RULE DID NOT** (card t20261020-181818-5573): it is now the TITLE + the PATH + the one
   // menu button, so `flex: 1 0 100%` is on `#head1`, the group that holds those three. What must not happen
   // is unchanged: the facts are the row UNDER it, never a neighbour.
-  const html = await Deno.readTextFile(LIB + "page/index.html");
+  const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
   // The slice ends at `#meta {`: the `#facts, #ver` selector list went with the version span (2026-10-20),
   // and a boundary naming a `#facts` rule whose position is free is a slice that can come back empty.
   const head = html.slice(html.indexOf("#head1 {"), html.indexOf("#meta {"));
@@ -1642,7 +1649,7 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
  * MUTANT: copy `.tablewrap` into this sheet -- that is how the two answers to "does a table scroll" part.
  */
 Deno.test("viewer page: a table's prose is the body's size, and its container is the shared sheet's", async () => {
-  const html = await Deno.readTextFile(LIB + "page/index.html");
+  const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
   const at = html.indexOf("<style>");
   const sheet = html.slice(at, html.indexOf("</style>", at));
   const rules: Array<{ sel: string; body: string }> = [];
@@ -1702,7 +1709,7 @@ Deno.test("viewer page: a table's prose is the body's size, and its container is
  * a number about nothing.
  */
 Deno.test("viewer page: the header is the stacking context that keeps the menu's panel above the document", async () => {
-  const html = await Deno.readTextFile(LIB + "page/index.html");
+  const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
   const at = html.indexOf("<style>");
   const sheet = html.slice(at, html.indexOf("</style>", at));
   const rules: Array<{ sel: string; body: string }> = [];
@@ -1751,7 +1758,7 @@ Deno.test("viewer page: the header is the stacking context that keeps the menu's
  * for the reload half is a fact about where the stack LIVES: this page, not the visit.
  */
 Deno.test("viewer page: the crumb is one rule in both views, and Back is one move", async () => {
-  const pageJs = await Deno.readTextFile(join(LIB, "page", "app.js"));
+  const pageJs = await Deno.readTextFile(join(LIB, "src", "app.js"));
   const ROOT = "/w";
   const chain = (...names: string[]) => {
     const out = [{ name: "loom", path: ROOT }];
@@ -1903,14 +1910,14 @@ Deno.test("viewer page: the crumb is one rule in both views, and Back is one mov
  */
 Deno.test("viewer page: a link is drawn as a link, and a url is opened by the PANEL", async () => {
   // 1. THE LINK LOOK, from the page's own sheet: the app has no stylesheet of loombot's but the palette.
-  const html = await Deno.readTextFile(LIB + "page/index.html");
+  const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
   const css = html.slice(html.indexOf("#view.md a {"), html.indexOf("#view.md a[data-href="));
   assertStringIncludes(css, "color: var(--you)", "a link takes loombot's own link colour");
   assertStringIncludes(css, "text-decoration: underline", "and the underline prose does not have");
   assertStringIncludes(css, "cursor: pointer", "and stays pressable");
 
   // 2. THE CLICK, through the real page script in the fake DOM.
-  const pageJs = await Deno.readTextFile(join(LIB, "page", "app.js"));
+  const pageJs = await Deno.readTextFile(join(LIB, "src", "app.js"));
   const HREF = "http://127.0.0.1:9/a/w1/app/viewer/";
   const cur = {
     kind: "markdown",

@@ -81,14 +81,16 @@
     "lineWidth": 100,
     "proseWrap": "preserve",
     "exclude": [
-      "loom/library/file-viewer/page/codemirror.js",
+      "loom/library/file-viewer/assets/",
+      "loom/library/file-viewer/vendor/codemirror.js",
       "loombot/page_assets.json",
       "loombot/vendor/katex.min.js"
     ]
   },
   "lint": {
     "exclude": [
-      "loom/library/file-viewer/page/codemirror.js",
+      "loom/library/file-viewer/assets/",
+      "loom/library/file-viewer/vendor/codemirror.js",
       "loombot/vendor/katex.min.js"
     ]
   },

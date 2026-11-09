@@ -36,7 +36,7 @@ Two traps that came with it:
 
 ## What indents a nested list in the browser
 
-Nothing in this repo. `loom/library/file-viewer/page/index.html` has **no `ul`/`ol` rule at all** (the page's
+Nothing in this repo. `loom/library/file-viewer/src/index.html` has **no `ul`/`ol` rule at all** (the page's
 CSS is inline there — there is no `.css` file to grep, which is why `grep 'ul ul|list-style' page/*.css`
 returns nothing and proves nothing). The step is the UA stylesheet's `ol { padding-left: 40px }`, applied
 once per level because each nested list is INSIDE its parent's `<li>`: measured 52 / 92 / 132px.

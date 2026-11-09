@@ -43,7 +43,7 @@ import type { El } from "./css_size.ts";
 
 const PAGES = {
   "task-board": new URL("../loom/library/task-board/page/index.html", import.meta.url),
-  "file-viewer": new URL("../loom/library/file-viewer/page/index.html", import.meta.url),
+  "file-viewer": new URL("../loom/library/file-viewer/assets/index.html", import.meta.url),
 };
 
 const desc = (el: El) =>
@@ -103,8 +103,12 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
         el: { tag: "div", id: "editor", classes: [] },
         what: "the editor CodeMirror mounts into",
       });
+      // THE SOURCE, NOT THE SERVED PAGE (2026-11-09): the viewer's page is BUILT now - `deno task build` in
+      // the app writes `assets/` from `src/` and renames what it touches - so this string no longer exists
+      // in the artifact. The bundle check below still reads what is SERVED, because the bundle is copied byte
+      // for byte and its own text is the fact being asserted.
       assertStringIncludes(
-        await Deno.readTextFile(new URL("app.js", url)),
+        await Deno.readTextFile(new URL("../loom/library/file-viewer/src/app.js", import.meta.url)),
         'createEditor(el("editor")',
         name +
           " no longer mounts its editor in #editor: the rule this test reads would be about nothing",

@@ -99,7 +99,7 @@ function scan(html: string): { hidden: number; findings: string[] } {
 
 Deno.test("served pages: no aria-hidden subtree holds anything that can take the focus", () => {
   const open = (search: string) =>
-    new URL("../loom/library/file-viewer/page/index.html", import.meta.url).pathname + search;
+    new URL("../loom/library/file-viewer/assets/index.html", import.meta.url).pathname + search;
   const pages: Record<string, string> = {
     // THE DOCUMENT LOOMBOT SERVES, built by the same function a request goes through -- with rows, because a
     // page with none of them is a state the panel's markup no longer has to be able to carry.

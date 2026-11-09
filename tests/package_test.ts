@@ -192,7 +192,7 @@ Deno.test("package: the release carries every file the bundles read at run time"
   assert(RUNTIME_FILES.includes(CHILD_BUNDLE), "RUNTIME_FILES lost the repl child's bundle");
   // The child is built, not copied: its SOURCE is what has to be in the checkout.
   await Deno.stat(join(ROOT, "loom/repl/js_repl.ts"));
-  const page = await Deno.stat(join(ROOT, "loom/library/file-viewer/page/index.html"));
+  const page = await Deno.stat(join(ROOT, "loom/library/file-viewer/assets/index.html"));
   assertEquals(
     page.isFile,
     true,

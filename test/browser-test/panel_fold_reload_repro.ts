@@ -61,7 +61,7 @@ import { THEME_CSS } from "../../shared/theme.ts";
 const args = Deno.args;
 const evAt = args.indexOf("--evidence");
 const EVIDENCE = evAt >= 0 ? args[evAt + 1] : "test/browser-test/evidence-fold-reload";
-const VIEWER = new URL("../../loom/library/file-viewer/page/", import.meta.url).pathname;
+const VIEWER = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
 const ROOT = "/rig/loom";
 await Deno.mkdir(EVIDENCE, { recursive: true });
 
