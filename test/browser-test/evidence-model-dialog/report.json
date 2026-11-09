@@ -1,0 +1,6544 @@
+{
+  "at": "2026-11-09T19:18:21.743Z",
+  "failure": "",
+  "claims": [
+    {
+      "ok": true,
+      "claim": "the machine's own list is the fixture: two entries, the default resolving to `one`",
+      "saw": {
+        "saved": [
+          "one",
+          "two"
+        ],
+        "defaultEntry": "one"
+      },
+      "want": {
+        "saved": [
+          "one",
+          "two"
+        ],
+        "defaultEntry": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "the browser holds the device cookie before any page is measured",
+      "saw": "loom_session_9203fcfa=f4XfmZIPveNip7vd_JJZ6dzBXvuxKqNjQsYFOpyoXuY"
+    },
+    {
+      "ok": true,
+      "claim": "the viewport really is 1280x900 (asked of the browser, not assumed)",
+      "saw": {
+        "w": 1280,
+        "h": 900
+      },
+      "want": {
+        "w": 1280,
+        "h": 900
+      }
+    },
+    {
+      "ok": true,
+      "claim": "1280: the page's row for case a carries the machine's own choice (\"one\")",
+      "saw": {
+        "runningModel": "one",
+        "chosenModel": "one",
+        "state": "parked"
+      },
+      "want": {
+        "runningModel": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "1280: the page's row for case b carries the machine's own choice (\"two\")",
+      "saw": {
+        "runningModel": "one",
+        "chosenModel": "two",
+        "state": "parked"
+      },
+      "want": {
+        "runningModel": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "1280: the page's row for case c carries the machine's own choice (\"two\")",
+      "saw": {
+        "runningModel": "",
+        "chosenModel": "two",
+        "state": "closed"
+      },
+      "want": {
+        "runningModel": ""
+      }
+    },
+    {
+      "ok": true,
+      "claim": "1280: the page's row for case d carries the machine's own choice (\"\")",
+      "saw": {
+        "runningModel": "one",
+        "chosenModel": "",
+        "state": "parked"
+      },
+      "want": {
+        "runningModel": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "one",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "one"
+      ],
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(119, 119, 136)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(119, 119, 136)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the dialog's own words",
+      "saw": 28,
+      "want": 28
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "true"
+        },
+        {
+          "spec": "two",
+          "aria": "false"
+        }
+      ],
+      "want": {
+        "checked": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the browser is on dark",
+      "saw": "dark",
+      "want": "dark"
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#11131a",
+        "panel": "#181b24",
+        "line": "#2a2f3a",
+        "lineHover": "#456",
+        "dim2": "#778"
+      },
+      "want": {
+        "bg": "#11131a",
+        "panel": "#181b24"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "two",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "two"
+      ],
+      "want": "two"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: 1 candidate(s) marked running",
+      "saw": [
+        {
+          "spec": "one",
+          "name": "one",
+          "mark": "running"
+        }
+      ],
+      "want": 1
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: one mark per candidate, never two words for one row",
+      "saw": [
+        "running",
+        "chosen"
+      ],
+      "want": {
+        "marks": 2
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the running mark's NAME is what the machine reports for this session",
+      "saw": "one",
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the running name is a candidate the machine lists",
+      "saw": [
+        "the machine default",
+        "one",
+        "two"
+      ],
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the difference line is \"Running one - switches to two at its next turn.\"",
+      "saw": "Running one - switches to two at its next turn.",
+      "want": "Running one - switches to two at its next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": true,
+        "height": 21
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the line is ONE sentence",
+      "saw": "Running one - switches to two at its next turn.",
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(119, 119, 136)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(119, 119, 136)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the dialog's own words",
+      "saw": 38,
+      "want": 38
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "true"
+        }
+      ],
+      "want": {
+        "checked": "two"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 400,
+          "y": 221,
+          "w": 480,
+          "h": 458
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the browser is on dark",
+      "saw": "dark",
+      "want": "dark"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#11131a",
+        "panel": "#181b24",
+        "line": "#2a2f3a",
+        "lineHover": "#456",
+        "dim2": "#778"
+      },
+      "want": {
+        "bg": "#11131a",
+        "panel": "#181b24"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "two",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "two"
+      ],
+      "want": "two"
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(119, 119, 136)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(119, 119, 136)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the sentence is \"Applies the next time this session starts.\"",
+      "saw": "Applies the next time this session starts.",
+      "want": "Applies the next time this session starts."
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies the next time this session starts.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the dialog's own words",
+      "saw": 29,
+      "want": 29
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "true"
+        }
+      ],
+      "want": {
+        "checked": "two"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the browser is on dark",
+      "saw": "dark",
+      "want": "dark"
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#11131a",
+        "panel": "#181b24",
+        "line": "#2a2f3a",
+        "lineHover": "#456",
+        "dim2": "#778"
+      },
+      "want": {
+        "bg": "#11131a",
+        "panel": "#181b24"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        ""
+      ],
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(119, 119, 136)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(119, 119, 136)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the dialog's own words",
+      "saw": 28,
+      "want": 28
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "true"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "false"
+        }
+      ],
+      "want": {
+        "checked": ""
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the browser is on dark",
+      "saw": "dark",
+      "want": "dark"
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#11131a",
+        "panel": "#181b24",
+        "line": "#2a2f3a",
+        "lineHover": "#456",
+        "dim2": "#778"
+      },
+      "want": {
+        "bg": "#11131a",
+        "panel": "#181b24"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "one",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "one"
+      ],
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(90, 96, 112)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(90, 96, 112)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the dialog's own words",
+      "saw": 28,
+      "want": 28
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "true"
+        },
+        {
+          "spec": "two",
+          "aria": "false"
+        }
+      ],
+      "want": {
+        "checked": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the browser is on light",
+      "saw": "light",
+      "want": "light"
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7",
+        "line": "#d4d7e0",
+        "lineHover": "#99a",
+        "dim2": "#5a6070"
+      },
+      "want": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "two",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "two"
+      ],
+      "want": "two"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: 1 candidate(s) marked running",
+      "saw": [
+        {
+          "spec": "one",
+          "name": "one",
+          "mark": "running"
+        }
+      ],
+      "want": 1
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: one mark per candidate, never two words for one row",
+      "saw": [
+        "running",
+        "chosen"
+      ],
+      "want": {
+        "marks": 2
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the running mark's NAME is what the machine reports for this session",
+      "saw": "one",
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the running name is a candidate the machine lists",
+      "saw": [
+        "the machine default",
+        "one",
+        "two"
+      ],
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the difference line is \"Running one - switches to two at its next turn.\"",
+      "saw": "Running one - switches to two at its next turn.",
+      "want": "Running one - switches to two at its next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": true,
+        "height": 21
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the line is ONE sentence",
+      "saw": "Running one - switches to two at its next turn.",
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(90, 96, 112)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(90, 96, 112)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the dialog's own words",
+      "saw": 38,
+      "want": 38
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "true"
+        }
+      ],
+      "want": {
+        "checked": "two"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 400,
+          "y": 221,
+          "w": 480,
+          "h": 458
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the browser is on light",
+      "saw": "light",
+      "want": "light"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7",
+        "line": "#d4d7e0",
+        "lineHover": "#99a",
+        "dim2": "#5a6070"
+      },
+      "want": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "two",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "two"
+      ],
+      "want": "two"
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(90, 96, 112)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(90, 96, 112)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the sentence is \"Applies the next time this session starts.\"",
+      "saw": "Applies the next time this session starts.",
+      "want": "Applies the next time this session starts."
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies the next time this session starts.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the dialog's own words",
+      "saw": 29,
+      "want": 29
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "true"
+        }
+      ],
+      "want": {
+        "checked": "two"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the browser is on light",
+      "saw": "light",
+      "want": "light"
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7",
+        "line": "#d4d7e0",
+        "lineHover": "#99a",
+        "dim2": "#5a6070"
+      },
+      "want": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        ""
+      ],
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(90, 96, 112)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(90, 96, 112)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the dialog's own words",
+      "saw": 28,
+      "want": 28
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "true"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "false"
+        }
+      ],
+      "want": {
+        "checked": ""
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the browser is on light",
+      "saw": "light",
+      "want": "light"
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7",
+        "line": "#d4d7e0",
+        "lineHover": "#99a",
+        "dim2": "#5a6070"
+      },
+      "want": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "the viewport really is 390x844 (asked of the browser, not assumed)",
+      "saw": {
+        "w": 390,
+        "h": 844
+      },
+      "want": {
+        "w": 390,
+        "h": 844
+      }
+    },
+    {
+      "ok": true,
+      "claim": "390: the page's row for case a carries the machine's own choice (\"one\")",
+      "saw": {
+        "runningModel": "one",
+        "chosenModel": "one",
+        "state": "parked"
+      },
+      "want": {
+        "runningModel": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "390: the page's row for case b carries the machine's own choice (\"two\")",
+      "saw": {
+        "runningModel": "one",
+        "chosenModel": "two",
+        "state": "parked"
+      },
+      "want": {
+        "runningModel": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "390: the page's row for case c carries the machine's own choice (\"two\")",
+      "saw": {
+        "runningModel": "",
+        "chosenModel": "two",
+        "state": "closed"
+      },
+      "want": {
+        "runningModel": ""
+      }
+    },
+    {
+      "ok": true,
+      "claim": "390: the page's row for case d carries the machine's own choice (\"\")",
+      "saw": {
+        "runningModel": "one",
+        "chosenModel": "",
+        "state": "parked"
+      },
+      "want": {
+        "runningModel": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "one",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "one"
+      ],
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(119, 119, 136)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(119, 119, 136)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the dialog's own words",
+      "saw": 28,
+      "want": 28
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "true"
+        },
+        {
+          "spec": "two",
+          "aria": "false"
+        }
+      ],
+      "want": {
+        "checked": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the browser is on dark",
+      "saw": "dark",
+      "want": "dark"
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#11131a",
+        "panel": "#181b24",
+        "line": "#2a2f3a",
+        "lineHover": "#456",
+        "dim2": "#778"
+      },
+      "want": {
+        "bg": "#11131a",
+        "panel": "#181b24"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "two",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "two"
+      ],
+      "want": "two"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: 1 candidate(s) marked running",
+      "saw": [
+        {
+          "spec": "one",
+          "name": "one",
+          "mark": "running"
+        }
+      ],
+      "want": 1
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: one mark per candidate, never two words for one row",
+      "saw": [
+        "running",
+        "chosen"
+      ],
+      "want": {
+        "marks": 2
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the running mark's NAME is what the machine reports for this session",
+      "saw": "one",
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the running name is a candidate the machine lists",
+      "saw": [
+        "the machine default",
+        "one",
+        "two"
+      ],
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the difference line is \"Running one - switches to two at its next turn.\"",
+      "saw": "Running one - switches to two at its next turn.",
+      "want": "Running one - switches to two at its next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": true,
+        "height": 42
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the line is ONE sentence",
+      "saw": "Running one - switches to two at its next turn.",
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(119, 119, 136)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(119, 119, 136)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the dialog's own words",
+      "saw": 38,
+      "want": 38
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "true"
+        }
+      ],
+      "want": {
+        "checked": "two"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 20,
+          "y": 156,
+          "w": 351,
+          "h": 533
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the browser is on dark",
+      "saw": "dark",
+      "want": "dark"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#11131a",
+        "panel": "#181b24",
+        "line": "#2a2f3a",
+        "lineHover": "#456",
+        "dim2": "#778"
+      },
+      "want": {
+        "bg": "#11131a",
+        "panel": "#181b24"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "two",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "two"
+      ],
+      "want": "two"
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(119, 119, 136)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(119, 119, 136)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the sentence is \"Applies the next time this session starts.\"",
+      "saw": "Applies the next time this session starts.",
+      "want": "Applies the next time this session starts."
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies the next time this session starts.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the dialog's own words",
+      "saw": 29,
+      "want": 29
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "true"
+        }
+      ],
+      "want": {
+        "checked": "two"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the browser is on dark",
+      "saw": "dark",
+      "want": "dark"
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#11131a",
+        "panel": "#181b24",
+        "line": "#2a2f3a",
+        "lineHover": "#456",
+        "dim2": "#778"
+      },
+      "want": {
+        "bg": "#11131a",
+        "panel": "#181b24"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        ""
+      ],
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(119, 119, 136)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(119, 119, 136)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(221, 221, 238)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(221, 221, 238)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the dialog's own words",
+      "saw": 28,
+      "want": 28
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "true"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "false"
+        }
+      ],
+      "want": {
+        "checked": ""
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the browser is on dark",
+      "saw": "dark",
+      "want": "dark"
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#11131a",
+        "panel": "#181b24",
+        "line": "#2a2f3a",
+        "lineHover": "#456",
+        "dim2": "#778"
+      },
+      "want": {
+        "bg": "#11131a",
+        "panel": "#181b24"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "one",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "one"
+      ],
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(90, 96, 112)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(90, 96, 112)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the dialog's own words",
+      "saw": 28,
+      "want": 28
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "true"
+        },
+        {
+          "spec": "two",
+          "aria": "false"
+        }
+      ],
+      "want": {
+        "checked": "one"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the browser is on light",
+      "saw": "light",
+      "want": "light"
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7",
+        "line": "#d4d7e0",
+        "lineHover": "#99a",
+        "dim2": "#5a6070"
+      },
+      "want": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "two",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "two"
+      ],
+      "want": "two"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: 1 candidate(s) marked running",
+      "saw": [
+        {
+          "spec": "one",
+          "name": "one",
+          "mark": "running"
+        }
+      ],
+      "want": 1
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: one mark per candidate, never two words for one row",
+      "saw": [
+        "running",
+        "chosen"
+      ],
+      "want": {
+        "marks": 2
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the running mark's NAME is what the machine reports for this session",
+      "saw": "one",
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the running name is a candidate the machine lists",
+      "saw": [
+        "the machine default",
+        "one",
+        "two"
+      ],
+      "want": "one"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the difference line is \"Running one - switches to two at its next turn.\"",
+      "saw": "Running one - switches to two at its next turn.",
+      "want": "Running one - switches to two at its next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": true,
+        "height": 42
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the line is ONE sentence",
+      "saw": "Running one - switches to two at its next turn.",
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(90, 96, 112)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(90, 96, 112)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the dialog's own words",
+      "saw": 38,
+      "want": 38
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "true"
+        }
+      ],
+      "want": {
+        "checked": "two"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 20,
+          "y": 156,
+          "w": 351,
+          "h": 533
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the browser is on light",
+      "saw": "light",
+      "want": "light"
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7",
+        "line": "#d4d7e0",
+        "lineHover": "#99a",
+        "dim2": "#5a6070"
+      },
+      "want": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "two",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        "two"
+      ],
+      "want": "two"
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(90, 96, 112)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(90, 96, 112)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the sentence is \"Applies the next time this session starts.\"",
+      "saw": "Applies the next time this session starts.",
+      "want": "Applies the next time this session starts."
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies the next time this session starts.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the dialog's own words",
+      "saw": 29,
+      "want": 29
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "false"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "true"
+        }
+      ],
+      "want": {
+        "checked": "two"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the browser is on light",
+      "saw": "light",
+      "want": "light"
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7",
+        "line": "#d4d7e0",
+        "lineHover": "#99a",
+        "dim2": "#5a6070"
+      },
+      "want": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: exactly one candidate is marked chosen",
+      "saw": [
+        {
+          "spec": "",
+          "mark": "chosen"
+        }
+      ],
+      "want": {
+        "count": 1,
+        "mark": "chosen"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the chosen candidate is the spec the machine says this session's next start uses",
+      "saw": [
+        ""
+      ],
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: 0 candidate(s) marked running",
+      "saw": [],
+      "want": 0
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: one mark per candidate, never two words for one row",
+      "saw": [
+        "chosen"
+      ],
+      "want": {
+        "marks": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the difference line is \"\"",
+      "saw": "",
+      "want": ""
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the line takes no room when there is nothing to explain",
+      "saw": {
+        "lineShown": false,
+        "height": 0
+      },
+      "want": {
+        "lineShown": false
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the line is ONE sentence",
+      "saw": "",
+      "want": {
+        "sentences": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the one line is drawn at a candidate name's weight, not the note's",
+      "saw": {
+        "line": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        },
+        "note": {
+          "borderStyle": "none",
+          "borderColor": "rgb(90, 96, 112)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(90, 96, 112)",
+          "fontSize": "12px",
+          "lineHeight": "18px"
+        },
+        "name": {
+          "borderStyle": "none",
+          "borderColor": "rgb(26, 29, 36)",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 29, 36)",
+          "fontSize": "14px",
+          "lineHeight": "21px"
+        }
+      },
+      "want": {
+        "sameAsAName": true,
+        "differsFromTheNote": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the sentence is \"Applies from this session's next turn.\"",
+      "saw": "Applies from this session's next turn.",
+      "want": "Applies from this session's next turn."
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the sentence is ONE sentence (the paragraph is gone)",
+      "saw": {
+        "text": "Applies from this session's next turn.",
+        "sentences": 1
+      },
+      "want": {
+        "sentences": 1
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the dialog's own words",
+      "saw": 28,
+      "want": 28
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: aria-checked is true on the pick alone",
+      "saw": [
+        {
+          "spec": "",
+          "aria": "true"
+        },
+        {
+          "spec": "one",
+          "aria": "false"
+        },
+        {
+          "spec": "two",
+          "aria": "false"
+        }
+      ],
+      "want": {
+        "checked": ""
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the whole card is inside the viewport",
+      "saw": {
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": {
+        "inside": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the browser is on light",
+      "saw": "light",
+      "want": "light"
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the palette differs by scheme (--bg, --panel, --line)",
+      "saw": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7",
+        "line": "#d4d7e0",
+        "lineHover": "#99a",
+        "dim2": "#5a6070"
+      },
+      "want": {
+        "bg": "#fbfbfd",
+        "panel": "#f2f3f7"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: the candidates are the default and the machine's two entries, in that order",
+      "saw": [
+        {
+          "spec": "",
+          "name": "the machine default",
+          "meta": "what new sessions run on - clears this session own choice"
+        },
+        {
+          "spec": "one",
+          "name": "one",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+        },
+        {
+          "spec": "two",
+          "name": "two",
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+        }
+      ],
+      "want": [
+        "",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "every one of the screenshots is a different state (no two byte-identical)",
+      "saw": {
+        "shots": 16,
+        "distinct": 16
+      },
+      "want": {
+        "shots": 16,
+        "distinct": 16
+      }
+    }
+  ],
+  "shots": [
+    {
+      "file": "dialog-a-1280-dark.png",
+      "case": "a",
+      "width": 1280,
+      "scheme": "dark",
+      "digest": "05298f8630b316ad",
+      "bytes": 93811
+    },
+    {
+      "file": "dialog-b-1280-dark.png",
+      "case": "b",
+      "width": 1280,
+      "scheme": "dark",
+      "digest": "1b327df3f0e5f3d8",
+      "bytes": 100646
+    },
+    {
+      "file": "dialog-c-1280-dark.png",
+      "case": "c",
+      "width": 1280,
+      "scheme": "dark",
+      "digest": "36d88f9395b5a548",
+      "bytes": 93744
+    },
+    {
+      "file": "dialog-d-1280-dark.png",
+      "case": "d",
+      "width": 1280,
+      "scheme": "dark",
+      "digest": "a5cdac77a7dae396",
+      "bytes": 93843
+    },
+    {
+      "file": "dialog-a-1280-light.png",
+      "case": "a",
+      "width": 1280,
+      "scheme": "light",
+      "digest": "0e249ed183b9394c",
+      "bytes": 99415
+    },
+    {
+      "file": "dialog-b-1280-light.png",
+      "case": "b",
+      "width": 1280,
+      "scheme": "light",
+      "digest": "baba9f7624d52684",
+      "bytes": 106312
+    },
+    {
+      "file": "dialog-c-1280-light.png",
+      "case": "c",
+      "width": 1280,
+      "scheme": "light",
+      "digest": "d68e76d556cb1554",
+      "bytes": 99281
+    },
+    {
+      "file": "dialog-d-1280-light.png",
+      "case": "d",
+      "width": 1280,
+      "scheme": "light",
+      "digest": "a8960ceb4b42fd21",
+      "bytes": 99335
+    },
+    {
+      "file": "dialog-a-390-dark.png",
+      "case": "a",
+      "width": 390,
+      "scheme": "dark",
+      "digest": "347bae1fd208855a",
+      "bytes": 52518
+    },
+    {
+      "file": "dialog-b-390-dark.png",
+      "case": "b",
+      "width": 390,
+      "scheme": "dark",
+      "digest": "71abc779aa1f25b1",
+      "bytes": 56194
+    },
+    {
+      "file": "dialog-c-390-dark.png",
+      "case": "c",
+      "width": 390,
+      "scheme": "dark",
+      "digest": "4e37e44c1619a42f",
+      "bytes": 52924
+    },
+    {
+      "file": "dialog-d-390-dark.png",
+      "case": "d",
+      "width": 390,
+      "scheme": "dark",
+      "digest": "623b2ba71455d9e4",
+      "bytes": 52288
+    },
+    {
+      "file": "dialog-a-390-light.png",
+      "case": "a",
+      "width": 390,
+      "scheme": "light",
+      "digest": "8d34f58fefd6821c",
+      "bytes": 56639
+    },
+    {
+      "file": "dialog-b-390-light.png",
+      "case": "b",
+      "width": 390,
+      "scheme": "light",
+      "digest": "7247ae206ec9843a",
+      "bytes": 60114
+    },
+    {
+      "file": "dialog-c-390-light.png",
+      "case": "c",
+      "width": 390,
+      "scheme": "light",
+      "digest": "478cd3ffb44b868e",
+      "bytes": 57025
+    },
+    {
+      "file": "dialog-d-390-light.png",
+      "case": "d",
+      "width": 390,
+      "scheme": "light",
+      "digest": "f5fd83fffde069b1",
+      "bytes": 56384
+    }
+  ],
+  "readings": {
+    "base": "http://127.0.0.1:51669",
+    "sessions": [
+      {
+        "key": "a",
+        "id": "20261109T191811"
+      },
+      {
+        "key": "b",
+        "id": "20261109T191811-2"
+      },
+      {
+        "key": "c",
+        "id": "20261109T191811-3"
+      },
+      {
+        "key": "d",
+        "id": "20261109T191811-4"
+      }
+    ],
+    "a-1280-dark": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "one",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 28,
+        "title": "session model",
+        "who": "this session: dialog case a",
+        "note": "Applies from this session's next turn.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 341,
+              "w": 454,
+              "h": 53
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 398,
+              "w": 454,
+              "h": 111
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 513,
+              "w": 454,
+              "h": 89
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 398,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(119, 119, 136)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(119, 119, 136)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 413,
+          "y": 341,
+          "w": 454,
+          "h": 261
+        },
+        "listScroll": {
+          "client": 261,
+          "scroll": 261
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "scheme": "dark",
+        "vars": {
+          "bg": "#11131a",
+          "panel": "#181b24",
+          "line": "#2a2f3a",
+          "lineHover": "#456",
+          "dim2": "#778"
+        }
+      }
+    },
+    "b-1280-dark": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "two",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 38,
+        "title": "session model",
+        "who": "this session: dialog case b",
+        "note": "Applies from this session's next turn.",
+        "line": "Running one - switches to two at its next turn.",
+        "lineShown": true,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 315,
+              "w": 454,
+              "h": 53
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "running",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "dashed",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 372,
+              "w": 454,
+              "h": 111
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 487,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 487,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "running": [
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "running",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "dashed",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 372,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "marks": [
+          "running",
+          "chosen"
+        ],
+        "card": {
+          "x": 400,
+          "y": 221,
+          "w": 480,
+          "h": 458
+        },
+        "lineRect": {
+          "x": 413,
+          "y": 606,
+          "w": 454,
+          "h": 21
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(119, 119, 136)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(119, 119, 136)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 413,
+          "y": 315,
+          "w": 454,
+          "h": 283
+        },
+        "listScroll": {
+          "client": 283,
+          "scroll": 283
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "scheme": "dark",
+        "vars": {
+          "bg": "#11131a",
+          "panel": "#181b24",
+          "line": "#2a2f3a",
+          "lineHover": "#456",
+          "dim2": "#778"
+        }
+      }
+    },
+    "c-1280-dark": {
+      "machine": {
+        "runningModel": "",
+        "chosenModel": "two",
+        "state": "closed"
+      },
+      "dialog": {
+        "words": 29,
+        "title": "session model",
+        "who": "this session: dialog case c",
+        "note": "Applies the next time this session starts.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 341,
+              "w": 454,
+              "h": 53
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 398,
+              "w": 454,
+              "h": 89
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 491,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 491,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(119, 119, 136)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(119, 119, 136)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 413,
+          "y": 341,
+          "w": 454,
+          "h": 261
+        },
+        "listScroll": {
+          "client": 261,
+          "scroll": 261
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "scheme": "dark",
+        "vars": {
+          "bg": "#11131a",
+          "panel": "#181b24",
+          "line": "#2a2f3a",
+          "lineHover": "#456",
+          "dim2": "#778"
+        }
+      }
+    },
+    "d-1280-dark": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 28,
+        "title": "session model",
+        "who": "this session: dialog case d",
+        "note": "Applies from this session's next turn.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 341,
+              "w": 454,
+              "h": 75
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 420,
+              "w": 454,
+              "h": 89
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 513,
+              "w": 454,
+              "h": 89
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 341,
+              "w": 454,
+              "h": 75
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(119, 119, 136)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(119, 119, 136)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 413,
+          "y": 341,
+          "w": 454,
+          "h": 261
+        },
+        "listScroll": {
+          "client": 261,
+          "scroll": 261
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "scheme": "dark",
+        "vars": {
+          "bg": "#11131a",
+          "panel": "#181b24",
+          "line": "#2a2f3a",
+          "lineHover": "#456",
+          "dim2": "#778"
+        }
+      }
+    },
+    "a-1280-light": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "one",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 28,
+        "title": "session model",
+        "who": "this session: dialog case a",
+        "note": "Applies from this session's next turn.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 341,
+              "w": 454,
+              "h": 53
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 398,
+              "w": 454,
+              "h": 111
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 513,
+              "w": 454,
+              "h": 89
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 398,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(90, 96, 112)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(90, 96, 112)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 413,
+          "y": 341,
+          "w": 454,
+          "h": 261
+        },
+        "listScroll": {
+          "client": 261,
+          "scroll": 261
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "scheme": "light",
+        "vars": {
+          "bg": "#fbfbfd",
+          "panel": "#f2f3f7",
+          "line": "#d4d7e0",
+          "lineHover": "#99a",
+          "dim2": "#5a6070"
+        }
+      }
+    },
+    "b-1280-light": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "two",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 38,
+        "title": "session model",
+        "who": "this session: dialog case b",
+        "note": "Applies from this session's next turn.",
+        "line": "Running one - switches to two at its next turn.",
+        "lineShown": true,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 315,
+              "w": 454,
+              "h": 53
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "running",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "dashed",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 372,
+              "w": 454,
+              "h": 111
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 487,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 487,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "running": [
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "running",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "dashed",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 372,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "marks": [
+          "running",
+          "chosen"
+        ],
+        "card": {
+          "x": 400,
+          "y": 221,
+          "w": 480,
+          "h": 458
+        },
+        "lineRect": {
+          "x": 413,
+          "y": 606,
+          "w": 454,
+          "h": 21
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(90, 96, 112)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(90, 96, 112)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 413,
+          "y": 315,
+          "w": 454,
+          "h": 283
+        },
+        "listScroll": {
+          "client": 283,
+          "scroll": 283
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "scheme": "light",
+        "vars": {
+          "bg": "#fbfbfd",
+          "panel": "#f2f3f7",
+          "line": "#d4d7e0",
+          "lineHover": "#99a",
+          "dim2": "#5a6070"
+        }
+      }
+    },
+    "c-1280-light": {
+      "machine": {
+        "runningModel": "",
+        "chosenModel": "two",
+        "state": "closed"
+      },
+      "dialog": {
+        "words": 29,
+        "title": "session model",
+        "who": "this session: dialog case c",
+        "note": "Applies the next time this session starts.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 341,
+              "w": 454,
+              "h": 53
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 398,
+              "w": 454,
+              "h": 89
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 491,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 491,
+              "w": 454,
+              "h": 111
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(90, 96, 112)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(90, 96, 112)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 413,
+          "y": 341,
+          "w": 454,
+          "h": 261
+        },
+        "listScroll": {
+          "client": 261,
+          "scroll": 261
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "scheme": "light",
+        "vars": {
+          "bg": "#fbfbfd",
+          "panel": "#f2f3f7",
+          "line": "#d4d7e0",
+          "lineHover": "#99a",
+          "dim2": "#5a6070"
+        }
+      }
+    },
+    "d-1280-light": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 28,
+        "title": "session model",
+        "who": "this session: dialog case d",
+        "note": "Applies from this session's next turn.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 341,
+              "w": 454,
+              "h": 75
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 420,
+              "w": 454,
+              "h": 89
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 513,
+              "w": 454,
+              "h": 89
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 413,
+              "y": 341,
+              "w": 454,
+              "h": 75
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 400,
+          "y": 247,
+          "w": 480,
+          "h": 407
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(90, 96, 112)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(90, 96, 112)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 413,
+          "y": 341,
+          "w": 454,
+          "h": 261
+        },
+        "listScroll": {
+          "client": 261,
+          "scroll": 261
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "scheme": "light",
+        "vars": {
+          "bg": "#fbfbfd",
+          "panel": "#f2f3f7",
+          "line": "#d4d7e0",
+          "lineHover": "#99a",
+          "dim2": "#5a6070"
+        }
+      }
+    },
+    "a-390-dark": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "one",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 28,
+        "title": "session model",
+        "who": "this session: dialog case a",
+        "note": "Applies from this session's next turn.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 286,
+              "w": 325,
+              "h": 71
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 361,
+              "w": 325,
+              "h": 129
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 494,
+              "w": 325,
+              "h": 107
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 361,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(119, 119, 136)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(119, 119, 136)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 33,
+          "y": 286,
+          "w": 325,
+          "h": 315
+        },
+        "listScroll": {
+          "client": 315,
+          "scroll": 315
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "scheme": "dark",
+        "vars": {
+          "bg": "#11131a",
+          "panel": "#181b24",
+          "line": "#2a2f3a",
+          "lineHover": "#456",
+          "dim2": "#778"
+        }
+      }
+    },
+    "b-390-dark": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "two",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 38,
+        "title": "session model",
+        "who": "this session: dialog case b",
+        "note": "Applies from this session's next turn.",
+        "line": "Running one - switches to two at its next turn.",
+        "lineShown": true,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 250,
+              "w": 325,
+              "h": 71
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "running",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "dashed",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 325,
+              "w": 325,
+              "h": 129
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 458,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 458,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "running": [
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "running",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "dashed",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 325,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "marks": [
+          "running",
+          "chosen"
+        ],
+        "card": {
+          "x": 20,
+          "y": 156,
+          "w": 351,
+          "h": 533
+        },
+        "lineRect": {
+          "x": 33,
+          "y": 595,
+          "w": 325,
+          "h": 42
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(119, 119, 136)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(119, 119, 136)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 33,
+          "y": 250,
+          "w": 325,
+          "h": 337
+        },
+        "listScroll": {
+          "client": 337,
+          "scroll": 337
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "scheme": "dark",
+        "vars": {
+          "bg": "#11131a",
+          "panel": "#181b24",
+          "line": "#2a2f3a",
+          "lineHover": "#456",
+          "dim2": "#778"
+        }
+      }
+    },
+    "c-390-dark": {
+      "machine": {
+        "runningModel": "",
+        "chosenModel": "two",
+        "state": "closed"
+      },
+      "dialog": {
+        "words": 29,
+        "title": "session model",
+        "who": "this session: dialog case c",
+        "note": "Applies the next time this session starts.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 286,
+              "w": 325,
+              "h": 71
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 361,
+              "w": 325,
+              "h": 107
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 472,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 472,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(119, 119, 136)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(119, 119, 136)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 33,
+          "y": 286,
+          "w": 325,
+          "h": 315
+        },
+        "listScroll": {
+          "client": 315,
+          "scroll": 315
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "scheme": "dark",
+        "vars": {
+          "bg": "#11131a",
+          "panel": "#181b24",
+          "line": "#2a2f3a",
+          "lineHover": "#456",
+          "dim2": "#778"
+        }
+      }
+    },
+    "d-390-dark": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 28,
+        "title": "session model",
+        "who": "this session: dialog case d",
+        "note": "Applies from this session's next turn.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 286,
+              "w": 325,
+              "h": 93
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 383,
+              "w": 325,
+              "h": 107
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(42, 47, 58)",
+              "background": "rgb(17, 19, 26)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 494,
+              "w": 325,
+              "h": 107
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(68, 85, 102)",
+              "background": "rgb(24, 27, 36)",
+              "color": "rgb(221, 221, 238)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 286,
+              "w": 325,
+              "h": 93
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(119, 119, 136)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(119, 119, 136)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(221, 221, 238)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(221, 221, 238)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 33,
+          "y": 286,
+          "w": 325,
+          "h": 315
+        },
+        "listScroll": {
+          "client": 315,
+          "scroll": 315
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "scheme": "dark",
+        "vars": {
+          "bg": "#11131a",
+          "panel": "#181b24",
+          "line": "#2a2f3a",
+          "lineHover": "#456",
+          "dim2": "#778"
+        }
+      }
+    },
+    "a-390-light": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "one",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 28,
+        "title": "session model",
+        "who": "this session: dialog case a",
+        "note": "Applies from this session's next turn.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 286,
+              "w": 325,
+              "h": 71
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 361,
+              "w": 325,
+              "h": 129
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 494,
+              "w": 325,
+              "h": 107
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 361,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(90, 96, 112)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(90, 96, 112)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 33,
+          "y": 286,
+          "w": 325,
+          "h": 315
+        },
+        "listScroll": {
+          "client": 315,
+          "scroll": 315
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "scheme": "light",
+        "vars": {
+          "bg": "#fbfbfd",
+          "panel": "#f2f3f7",
+          "line": "#d4d7e0",
+          "lineHover": "#99a",
+          "dim2": "#5a6070"
+        }
+      }
+    },
+    "b-390-light": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "two",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 38,
+        "title": "session model",
+        "who": "this session: dialog case b",
+        "note": "Applies from this session's next turn.",
+        "line": "Running one - switches to two at its next turn.",
+        "lineShown": true,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 250,
+              "w": 325,
+              "h": 71
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "running",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "dashed",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 325,
+              "w": 325,
+              "h": 129
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 458,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 458,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "running": [
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "running",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "dashed",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 325,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "marks": [
+          "running",
+          "chosen"
+        ],
+        "card": {
+          "x": 20,
+          "y": 156,
+          "w": 351,
+          "h": 533
+        },
+        "lineRect": {
+          "x": 33,
+          "y": 595,
+          "w": 325,
+          "h": 42
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(90, 96, 112)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(90, 96, 112)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 33,
+          "y": 250,
+          "w": 325,
+          "h": 337
+        },
+        "listScroll": {
+          "client": 337,
+          "scroll": 337
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "scheme": "light",
+        "vars": {
+          "bg": "#fbfbfd",
+          "panel": "#f2f3f7",
+          "line": "#d4d7e0",
+          "lineHover": "#99a",
+          "dim2": "#5a6070"
+        }
+      }
+    },
+    "c-390-light": {
+      "machine": {
+        "runningModel": "",
+        "chosenModel": "two",
+        "state": "closed"
+      },
+      "dialog": {
+        "words": 29,
+        "title": "session model",
+        "who": "this session: dialog case c",
+        "note": "Applies the next time this session starts.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 286,
+              "w": 325,
+              "h": 71
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 361,
+              "w": 325,
+              "h": 107
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 472,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 472,
+              "w": 325,
+              "h": 129
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(90, 96, 112)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(90, 96, 112)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 33,
+          "y": 286,
+          "w": 325,
+          "h": 315
+        },
+        "listScroll": {
+          "client": 315,
+          "scroll": 315
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "scheme": "light",
+        "vars": {
+          "bg": "#fbfbfd",
+          "panel": "#f2f3f7",
+          "line": "#d4d7e0",
+          "lineHover": "#99a",
+          "dim2": "#5a6070"
+        }
+      }
+    },
+    "d-390-light": {
+      "machine": {
+        "runningModel": "one",
+        "chosenModel": "",
+        "state": "parked"
+      },
+      "dialog": {
+        "words": 28,
+        "title": "session model",
+        "who": "this session: dialog case d",
+        "note": "Applies from this session's next turn.",
+        "line": "",
+        "lineShown": false,
+        "options": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 286,
+              "w": 325,
+              "h": 93
+            }
+          },
+          {
+            "spec": "one",
+            "name": "one",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 383,
+              "w": 325,
+              "h": 107
+            }
+          },
+          {
+            "spec": "two",
+            "name": "two",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "mark": "",
+            "ariaChecked": "false",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(212, 215, 224)",
+              "background": "rgb(251, 251, 253)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 494,
+              "w": 325,
+              "h": 107
+            }
+          }
+        ],
+        "chosen": [
+          {
+            "spec": "",
+            "name": "the machine default",
+            "meta": "what new sessions run on - clears this session own choice",
+            "mark": "chosen",
+            "ariaChecked": "true",
+            "look": {
+              "borderStyle": "solid",
+              "borderColor": "rgb(153, 153, 170)",
+              "background": "rgb(242, 243, 247)",
+              "color": "rgb(26, 29, 36)",
+              "fontSize": "14px",
+              "lineHeight": "21px"
+            },
+            "rect": {
+              "x": 33,
+              "y": 286,
+              "w": 325,
+              "h": 93
+            }
+          }
+        ],
+        "running": [],
+        "marks": [
+          "chosen"
+        ],
+        "card": {
+          "x": 20,
+          "y": 192,
+          "w": 351,
+          "h": 461
+        },
+        "lineRect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "looks": {
+          "line": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          },
+          "note": {
+            "borderStyle": "none",
+            "borderColor": "rgb(90, 96, 112)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(90, 96, 112)",
+            "fontSize": "12px",
+            "lineHeight": "18px"
+          },
+          "name": {
+            "borderStyle": "none",
+            "borderColor": "rgb(26, 29, 36)",
+            "background": "rgba(0, 0, 0, 0)",
+            "color": "rgb(26, 29, 36)",
+            "fontSize": "14px",
+            "lineHeight": "21px"
+          }
+        },
+        "listRect": {
+          "x": 33,
+          "y": 286,
+          "w": 325,
+          "h": 315
+        },
+        "listScroll": {
+          "client": 315,
+          "scroll": 315
+        },
+        "buttons": [
+          "save model",
+          "cancel"
+        ],
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "scheme": "light",
+        "vars": {
+          "bg": "#fbfbfd",
+          "panel": "#f2f3f7",
+          "line": "#d4d7e0",
+          "lineHover": "#99a",
+          "dim2": "#5a6070"
+        }
+      }
+    }
+  }
+}

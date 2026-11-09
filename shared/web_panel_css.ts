@@ -259,8 +259,15 @@ export const PANEL_CSS = `
 .modelwho { color:var(--dim2) }
 .modelnote { margin:0; color:var(--dim2); font-size:var(--fs-meta) }
 /* THE ONE LINE THAT EXPLAINS A DIFFERENCE (modelRunLine, client/panel.js): 'Running X - switches to Y at its
-   next turn.', drawn only when there IS a difference, and taking no room when there is not. */
-.modelrun { margin:0; color:var(--dim2); font-size:var(--fs-meta) }
+   next turn.', drawn only when there IS a difference, and taking no room when there is not.
+   **IT IS THE DIALOG'S STATEMENT, NOT A FOOTNOTE** (card t20261109-101443-b052, measured in real Chrome
+   2026-11-09 - test/browser-test/model_dialog_rig.ts): it was --fs-meta/--dim2, the same 12px grey as the
+   boilerplate sentence above the list, and a person looking at the picture found the two marks first and this
+   line LAST, at the bottom of the card in its quietest type. The line is the answer the two marks leave open
+   ("so which one is it on NOW?"), and it exists only when there is something to say, so it is drawn at the
+   BODY's size and colour - the same 14px as a candidate's own name, and above the note rather than beside it
+   in a row of grey. No word moved: what the fixing cost is measured in the rig, not in the dialog's prose. */
+.modelrun { margin:0; color:var(--fg); font-size:var(--fs-ui) }
 .modelrun:empty { display:none }
 .modellist { display:flex; flex-direction:column; gap:var(--sp-1); max-height:40vh; overflow:auto }
 /* ONE CANDIDATE: the name, and the three facts that tell two entries apart under it. */
