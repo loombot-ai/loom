@@ -40,6 +40,7 @@
     "loom": "deno run -A loom/main.ts",
     "loombot": "deno run -A loombot/main.ts",
     "build": "deno run -A tools/page_build.ts",
+    "orphans": "deno run -A tools/orphans.ts",
     "install": "NPM_CONFIG_REGISTRY=https://registry.npmjs.org deno install -g -f -A -c deno.json -n loom loom/main.ts && cp deno.lock .npmrc \"$HOME/.deno/bin/.loom/\" && deno run -A loom/install.ts && deno install -g -f -A -c deno.json -n loombot loombot/main.ts && echo 'installed: loom, loombot (config + lock in ~/.deno/bin/.loom)'",
     "hooks:install": {
       "description": "Install BOTH loom gates and point core.hooksPath at the tracked tools/hooks/ (once per clone). What each one COSTS you: pre-commit APPLIES deno fmt to the files in that commit only and re-stages them, then lints them - SECONDS per commit, and it can only refuse you over lint. pre-push runs the full `deno task check` gate (fmt --check && lint && test), and only when refs/heads/main is among the refs being pushed - MINUTES, which is exactly why it is main-only.",
