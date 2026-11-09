@@ -814,6 +814,10 @@ export class Registry {
       text,
       sess.agent?.rollout.root?.transcript,
     );
+    // THE NAME IS ON SCREEN THE MOMENT IT IS SET, so the listing cache is dropped here rather than waited
+    // out: a test that renames and then reads the row (tests/loombot_panel_test.ts) caught the one-second
+    // window this cache would otherwise put between the press and the row.
+    this.listings.delete(sess.path);
     return { ok: true, name: store?.name ?? "", from: store?.from ?? "derived" };
   }
   /**
@@ -1145,6 +1149,9 @@ export class Registry {
    * it moved and deletes it. Silently dropping rows for missing paths would make the list edit itself,
    * which is the one thing a list must not do.
    */
+  /** The per-directory listing cache `listingOf` reads - see its doc for the measurement. */
+  private listings = new Map<string, { at: number; list: ReturnType<typeof listSessions> }>();
+
   list(): SessionSummary[] {
     // TWO GROUPS, and only a TRANSITION moves a row within one (Xiaohu, 2026-09-25): running first, the
     // most recently STARTED at the top; then — below the panel's divider — closed, the most recently
@@ -1171,6 +1178,27 @@ export class Registry {
    * THE ORDER IS NOT HERE. Which group a row is in and where it sits inside it is `list()`'s, because
    * the row a browser is sent carries no stamp of its own: the order IS the information (see `open()`).
    */
+  /**
+   * THE SESSIONS IN ONE DIRECTORY, READ ONCE A SECOND RATHER THAN ONCE PER ROW PER TICK.
+   *
+   * MEASURED 2026-11-09 while the daemon sat at 100% CPU with a panel open: `listSessions(workdir)` takes
+   * 34 ms over the 14 sessions in `/Users/xxie/Workspace`, and `summary()` called it ONCE PER SESSION on
+   * every tick - six sessions meant six identical reads, and `pushClients` runs at 4 Hz, so the tick alone
+   * spent 814 ms of every second re-reading the same directory. A fresh daemon with no browser attached
+   * measured 3.4% CPU, which is what says the cost is in this path and not in idling.
+   *
+   * A SECOND IS THE RIGHT WINDOW: a row's times and turn count are prose about a conversation, not a
+   * real-time signal, and the panel's own push is the only reader of this.
+   */
+  private listingOf(path: string): ReturnType<typeof listSessions> {
+    const cached = this.listings.get(path);
+    const now = Date.now();
+    if (cached && now - cached.at < 1_000) return cached.list;
+    const list = listSessions(path);
+    this.listings.set(path, { at: now, list });
+    return list;
+  }
+
   private summary(sess: Session): Omit<SessionSummary, "rev"> {
     // ONE UNREADABLE FILE COSTS ONE ROW. `listSessions` throws on a session file that does not parse
     // (a torn last line from a killed writer) — ANY session in the folder, not only this one — and this
@@ -1182,7 +1210,7 @@ export class Registry {
     try {
       // THIS SESSION'S OWN conversation, found by its id — which is its folder's name. It used to look
       // for the one fixed name every directory shared; two sessions in one directory is why it cannot.
-      info = listSessions(sess.path).find((i) => i.id === sess.id);
+      info = this.listingOf(sess.path).find((i) => i.id === sess.id);
     } catch (e) {
       unreadable = "(cannot read the sessions in " + join(sess.path, SESSIONS_DIR) + ": " +
         (e instanceof Error ? e.message : String(e)) + ")";
