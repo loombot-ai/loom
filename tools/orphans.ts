@@ -49,7 +49,7 @@
 // descendants-first, then itself: the same walk and the same order `loom/proctree.ts` exists for, and the
 // same defect this tool was handed to sweep.
 
-import { descendants, killAll } from "../loom/proctree.ts";
+import { killAll, type ReapOutcome, walkDescendants } from "../loom/proctree.ts";
 
 /** The commands OUR tooling runs. Matched against argv — a process NAME matches everything and nothing. */
 const MARKED = [
@@ -133,31 +133,67 @@ function secondsOf(etime: string): number {
   return (days ? Number(days[1]) * 86_400 : 0) + h * 3_600 + m * 60 + s;
 }
 
-/** This machine's parentless suspects. */
-export async function orphanRows(): Promise<Proc[]> {
-  let text: string;
+/** What this machine looks like — or WHY it could not be looked at. The two are never the same value. */
+export type OrphanRows =
+  | { read: "rows"; rows: Proc[] }
+  | { read: "unreadable"; why: string };
+
+/**
+ * This machine's parentless suspects — or the reason there are none to report.
+ *
+ * THE DEFECT THIS ENDS (card t20261109-232317-f26b; the same rule `loom/doctor.ts`'s `snapshotOrNull` set
+ * one layer up the same night). This used to answer `[]` for "no `ps`", and `main` then printed
+ * `orphans: none` over a machine holding forty leftovers: "I could not ask" rendered as "there is nothing".
+ *
+ * THE THREE WAYS IT IS UNREADABLE, each with its own `why`, because the person reading the line needs to
+ * know which: `ps` could not be run; it exited non-zero (**checked before the bytes** — a broken `ps` can
+ * print a perfectly good table); it printed no HEADER row; or it printed a header and no row that parses.
+ * `-eo pid,ppid,etime,command` does print the header — `parseProcs` drops it, and it is the signature of a
+ * real reading, which `-Ao pid=,ppid=` in `loom/proctree.ts` deliberately does not have (there the
+ * equivalent is no row at all, and the argument is the same: pid 1 always exists).
+ *
+ * NOT A RETRY, and not a bigger budget: a `ps` that exits 1 or prints garbage is not slow, it is wrong
+ * (`loom/library/a-raised-timeout-is-a-postponed-failure`), so `main` says the machine could not be read
+ * and claims no sweep instead of asking twice.
+ */
+export async function orphanRows(): Promise<OrphanRows> {
+  let code: number, text: string;
   try {
     const out = await new Deno.Command("ps", {
       args: ["-eo", "pid,ppid,etime,command"],
       stdin: "null",
     }).output();
+    code = out.code;
     text = new TextDecoder().decode(out.stdout);
-  } catch {
-    return []; // no `ps`: a machine that cannot be looked at reports nothing rather than guessing
+  } catch (e) {
+    return { read: "unreadable", why: "ps could not be run (" + String(e).slice(0, 120) + ")" };
   }
-  return suspects(parseProcs(text));
+  if (code !== 0) return { read: "unreadable", why: "ps exited " + code };
+  const header = text.split("\n")[0] ?? "";
+  if (!/^\s*PID\s+PPID\b/.test(header)) {
+    return { read: "unreadable", why: "ps printed no header row (PID PPID ELAPSED COMMAND)" };
+  }
+  if (parseProcs(text).length === 0) {
+    return { read: "unreadable", why: "ps printed a header and no process line that parses" };
+  }
+  return { read: "rows", rows: suspects(parseProcs(text)) };
 }
 
 /**
- * Kill `pid` AND every process under it, deepest first, returning the pids that survived.
+ * Kill `pid` AND every process under it, deepest first — and RETURN how that tree was read.
  *
  * THE WALK IS BEFORE THE KILL, for the reason `loom/proctree.ts` gives: children of a dead parent are
  * already reparented to init and no walk finds them afterwards. Nothing this tool matches is likely to have
  * children — a bare `sleep` has none — but `while :` does, and a sweep that killed the shell and left its
  * loop is the defect this whole file is about, one level in.
+ *
+ * **A WALK THAT COULD NOT READ IS NOT A WALK THAT FOUND NOTHING.** `walkDescendants` answers `unreadable`
+ * rather than `[]`, so `sweep` can print "THE ROOT ALONE" instead of counting that as one clean kill — the
+ * old shape counted exactly that as success (card t20261109-232317-f26b).
  */
-export async function killTree(pid: number): Promise<number[]> {
-  const doomed = await descendants(pid);
+export async function killTree(pid: number): Promise<ReapOutcome> {
+  const walk = await walkDescendants(pid);
+  const doomed = walk.read === "walked" ? walk.pids : [];
   killAll(doomed);
   try {
     Deno.kill(pid, "SIGKILL");
@@ -175,19 +211,50 @@ export async function killTree(pid: number): Promise<number[]> {
   while (all.some(alive) && Date.now() < until) {
     await new Promise((r) => setTimeout(r, 20));
   }
-  return all.filter(alive);
+  return { root: pid, alive: all.filter(alive), walk };
+}
+
+/**
+ * The half that KILLS, split from the half that READS so a test can drive it with rows it made up: an
+ * orphan older than `MIN_AGE_S` cannot be manufactured on demand in a test, and `oldEnough` would drop
+ * anything a test could really spawn. Prints its own lines and returns the two counts `main` reports.
+ */
+export async function sweep(rows: Proc[]): Promise<{ killed: number; alone: number }> {
+  let killed = 0, alone = 0;
+  for (const r of oldEnough(rows)) {
+    const out = await killTree(r.pid);
+    if (out.walk.read === "unreadable") {
+      alone++;
+      console.log(
+        "  " + r.pid + ": THE ROOT ALONE — could not enumerate its tree (" + out.walk.why + ")",
+      );
+    }
+    if (out.alive.length === 0) killed++;
+    else console.log("  could not kill " + out.alive.join(","));
+  }
+  return { killed, alone };
 }
 
 /** The command. Exported so a test can drive it without `Deno.exit`; the CLI is the last line of the file. */
-export async function main(args: string[]): Promise<void> {
+export async function main(args: string[]): Promise<number> {
   const kill = args.includes("--kill");
-  const all = await orphanRows();
-  const old = oldEnough(all);
+  const reading = await orphanRows();
+  if (reading.read === "unreadable") {
+    // NOTHING is claimed here: no count, no "none", no "clean". A sweep that could not read the machine
+    // swept nothing, and saying otherwise is the very defect this line exists for.
+    console.log(
+      "orphans: COULD NOT READ THE MACHINE — " + reading.why +
+        ". Nothing was swept, and this is NOT a " +
+        "clean machine: it is an unread one.",
+    );
+    return 1;
+  }
+  const all = reading.rows;
   if (all.length === 0) {
     console.log(
       "orphans: none - no dev server, bundler service or parentless sleep outlived its parent",
     );
-    return;
+    return 0;
   }
   console.log(
     "orphans: " + all.length + " process(es) whose parent is gone" +
@@ -201,16 +268,15 @@ export async function main(args: string[]): Promise<void> {
       "  " + mark + String(r.age).padStart(7) + "s  " + r.pid + "  " + r.command.slice(0, 90),
     );
   }
-  if (!kill) return;
-  let killed = 0;
-  for (const r of old) {
-    const survived = await killTree(r.pid);
-    if (survived.length === 0) killed++;
-    else console.log("  could not kill " + survived.join(","));
-  }
+  if (!kill) return 0;
+  const { killed, alone } = await sweep(all);
   console.log(
-    "orphans: killed " + killed + " of " + all.length + " (the newer ones were left alone)",
+    "orphans: killed " + killed + " of " + all.length + " (the newer ones were left alone)" +
+      (alone === 0 ? "" : " — and " + alone +
+        " of them were killed ALONE, so this is NOT a clean sweep: what was under " +
+        "them was never enumerated and is still out there"),
   );
+  return alone === 0 ? 0 : 1;
 }
 
-if (import.meta.main) await main(Deno.args);
+if (import.meta.main) Deno.exitCode = await main(Deno.args);

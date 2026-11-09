@@ -18,7 +18,13 @@
  *     process, or do not pipe.
  */
 import { join } from "@std/path";
-import { descendants, descendantsIn, killAll } from "../loom/proctree.ts";
+import {
+  descendantsIn,
+  killAll,
+  type ReapOutcome,
+  type TreeWalk,
+  walkDescendants,
+} from "../loom/proctree.ts";
 import { type ProviderEntry, writeConfig } from "../loom/providers/config.ts";
 import { forgetSpawn, recordSpawn } from "../loom/doctor.ts";
 import { AWS_WALL } from "./fixtures/fake_rejecting_providers.ts";
@@ -51,11 +57,19 @@ async function withSpawnRecordLock<T>(fn: () => T): Promise<T> {
   }
 }
 
-/** Collect the tree, kill it deepest-first, reap the child, and drop it from the pidfile. */
-export async function killTree(child: Deno.ChildProcess): Promise<void> {
-  // BEFORE the kill: a dead parent's children are already reparented and no walk can find them.
-  const doomed = await descendants(child.pid);
-  killAll(doomed);
+/**
+ * Collect the tree, kill it deepest-first, reap the child, drop it from the pidfile — and RETURN how the
+ * tree was READ.
+ *
+ * The walk is before the kill for the reason it always was: a dead parent's children are already
+ * reparented and no walk finds them afterwards. What is new is that the walk's own failure is now a VALUE
+ * rather than an empty list — `walkDescendants` answers `unreadable` instead of `[]` when the machine could
+ * not be asked (card t20261109-232317-f26b; `loom/doctor.ts`'s `snapshotOrNull` set the rule one layer up)
+ * — and this hands it to `withSpawned`, which is the caller that must not let a test pass on a half kill.
+ */
+export async function killTree(child: Deno.ChildProcess): Promise<TreeWalk> {
+  const walk = await walkDescendants(child.pid);
+  if (walk.read === "walked") killAll(walk.pids); // deepest first, which is the order the walk returns
   try {
     child.kill("SIGKILL");
   } catch { /* already gone */ }
@@ -63,6 +77,30 @@ export async function killTree(child: Deno.ChildProcess): Promise<void> {
     await child.status; // reaped, or Deno fails the test for a child still running
   } catch { /* already reaped */ }
   await withSpawnRecordLock(() => forgetSpawn(child.pid));
+  return walk;
+}
+
+/**
+ * THE SENTENCE A HALF KILL FAILS WITH — and the reason `ReapOutcome` is a value instead of a number.
+ *
+ * A teardown that could not read the tree kills the root and leaves whatever was beneath it, which is
+ * EXACTLY the shape the 40 reparented `sleep`s had: the test that should have noticed had nothing to look
+ * at, so it passed. Written once so a test writer, `withSpawned` and `tools/orphans.ts` cannot each phrase
+ * "this cleanup was blind" differently. `why` comes from `walkDescendants` and names which read failed.
+ */
+export function halfKillSentence(root: number, why: string): string {
+  return "could not read the process tree under pid " + root + " (" + why +
+    ") — so ONLY THE ROOT WAS " +
+    "KILLED, and any grandchild it had is now an orphan nobody enumerated. Nothing here is evidence " +
+    "about the tree. This is a `ps` on PATH that fails, not a machine with no children.";
+}
+
+/**
+ * THE ASSERTION EVERY TEST THAT REAPS MUST MAKE. `await reapTree(pid)` on its own looks like a check and
+ * is not one: with an unreadable tree it kills the root and reports `alive: []`, which reads as success.
+ */
+export function assertTreeWalked(out: ReapOutcome): void {
+  if (out.walk.read === "unreadable") throw new Error(halfKillSentence(out.root, out.walk.why));
 }
 
 /**
@@ -83,7 +121,7 @@ export function pidAlive(pid: number): boolean {
 }
 
 /**
- * Kill a BARE PID with everything under it, and wait until they are all gone.
+ * Kill a BARE PID with everything under it, wait until they are all gone, and say HOW THE TREE WAS READ.
  *
  * THE DEFECT THIS EXISTS TO END, measured 2026-11-09. `reap(pid)` — the local helper in
  * `tests/doctor_test.ts` (and its copy in `tests/repl_subprocess_leak_test.ts` and
@@ -95,22 +133,33 @@ export function pidAlive(pid: number): boolean {
  * carries no loom marker, and the tool matched workerd/esbuild/wrangler/`while :`.
  *
  * THE WALK COMES BEFORE THE KILL. A dead parent's children are already reparented, and no walk finds them
- * afterwards — the same order and the same reason `killTree` below and `loom/doctor.ts`'s sweep have.
+ * afterwards — the same order and the same reason `killTree` above and `loom/doctor.ts`'s sweep have.
  * Deepest first, so a parent cannot notice a child dying and react before it is killed itself
  * (`loom/proctree.ts`).
  *
+ * **AND THE WALK CAN FAIL, WHICH IS NOT THE SAME AS FINDING NOTHING** (card t20261109-232317-f26b). This
+ * used to read `descendants()`, which answers `[]` for a `ps` that exited 1 or printed nothing; the root
+ * was then killed alone and the caller was told `alive: []` — a passing test on a half kill. It now reads
+ * `walkDescendants` and RETURNS the reading, so the answer is a value a caller must look at: `ReapOutcome`.
+ * The root is still killed when the tree could not be read, deliberately — a live process is worse than an
+ * unattributed grandchild — and `assertTreeWalked` is what turns the half kill into a failing sentence.
+ *
  * IT ALSO WAITS, which `killTree` does not (see `tests/fixtures/AGENT.md`): a caller removing a directory
  * straight afterwards races an in-flight write, and a test asserting "the grandchild is gone" is asserting
- * something that becomes true a few milliseconds after the signal. Returns the pids STILL ALIVE after
+ * something that becomes true a few milliseconds after the signal. `alive` is the pids STILL ALIVE after
  * `graceMs` — normally `[]`, and a caller that has to know asserts on it.
  *
  * A pid of 0 or a non-integer is not a process: a test whose spawn failed never got one, and killing
- * `undefined` here would throw inside a `finally` and hide the real failure.
+ * `undefined` here would throw inside a `finally` and hide the real failure. There is no tree under it to
+ * have failed to read, so that answer is `walked` with nothing in it.
  */
-export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<number[]> {
-  if (!Number.isInteger(pid) || pid <= 0) return [];
+export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<ReapOutcome> {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return { root: pid, alive: [], walk: { read: "walked", pids: [] } };
+  }
   // BEFORE the kill: a dead parent's children are already reparented and no walk can find them.
-  const doomed = await descendants(pid);
+  const walk = await walkDescendants(pid);
+  const doomed = walk.read === "walked" ? walk.pids : [];
   const all = [...doomed, pid];
   // SIGCONT first: a process stopped on purpose cannot die of a signal it never handles, and a stopped
   // shell still holds its children (the reason the old `reap()` sent this).
@@ -119,7 +168,7 @@ export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<nu
       Deno.kill(p, "SIGCONT");
     } catch { /* gone already, or not ours */ }
   }
-  killAll(doomed); // deepest first, which is the order `descendants` returns
+  killAll(doomed); // deepest first, which is the order `walkDescendants` returns
   try {
     Deno.kill(pid, "SIGKILL");
   } catch { /* gone already */ }
@@ -129,7 +178,7 @@ export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<nu
     await new Promise((r) => setTimeout(r, 20));
     living = all.filter(pidAlive);
   }
-  return living;
+  return { root: pid, alive: living, walk };
 }
 
 /**
@@ -138,6 +187,13 @@ export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<nu
  * The pid is also RECORDED in `~/.loom/state/spawns`, which is the half a `finally` cannot do: SIGKILL —
  * `deno test` timing out, a Ctrl-C at the wrong moment, a `kill -9` on the runner — runs no finally at
  * all, and then the only thing that can reclaim the process is a later `loom --doctor` reading the file.
+ *
+ * **A TEARDOWN THAT COULD NOT ENUMERATE THE TREE FAILS THE TEST** (card t20261109-232317-f26b). The kill
+ * runs after the body in both paths — there is no `finally` to be skipped — and its `TreeWalk` is read:
+ * an unreadable one throws `halfKillSentence` for a body that succeeded, because a test that ends with a
+ * blind cleanup has proved nothing about the tree it just made. **It never replaces the body's own error**:
+ * where the body threw, the sentence goes to stderr and the body's error is rethrown, because that error is
+ * the evidence somebody needs and a mask over it costs a debugging session.
  */
 export async function withSpawned<T>(
   command: string,
@@ -154,11 +210,25 @@ export async function withSpawned<T>(
       marker: [command, ...(options.args ?? [])].join(" ").slice(0, 80),
     })
   );
+  let result: T | undefined;
+  let failure: unknown;
+  let bodyFailed = false;
   try {
-    return await body(child);
-  } finally {
-    await killTree(child);
+    result = await body(child);
+  } catch (e) {
+    bodyFailed = true;
+    failure = e;
   }
+  const walk = await killTree(child);
+  if (walk.read === "unreadable") {
+    const sentence = halfKillSentence(child.pid, walk.why);
+    if (!bodyFailed) throw new Error(sentence);
+    console.error(
+      "withSpawned: " + sentence + " (the body's own failure is rethrown instead of this)",
+    );
+  }
+  if (bodyFailed) throw failure;
+  return result as T;
 }
 
 /**

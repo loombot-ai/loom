@@ -1,0 +1,350 @@
+/**
+ * A `ps` THAT CANNOT ANSWER IS NOT A MACHINE WITH NO CHILDREN — proved by fault injection, not by reading.
+ *
+ * THE DEFECT (card t20261109-232317-f26b). `descendants()` got its answer from ONE `ps` and answered `[]`
+ * when that `ps` failed, so a teardown that walks BEFORE it kills — `reapTree`, `tools/orphans.ts`'s
+ * `killTree` — killed its ROOT ALONE and reported success. A test then passed on a half kill because the
+ * walk it rested on had failed instead of found nothing. The same shape was a real product bug the same
+ * night one layer up in `loom/doctor.ts` (`snapshot()` collapsed "I could not ask" into `[]` and the sweep
+ * pruned every pidfile of a live run); the doctor's `snapshotOrNull` fixed that, and this is the rule
+ * arriving where the killing happens.
+ *
+ * THE INJECTION IS A `ps` EARLIER ON `PATH`, the same instrument the doctor's fix was proved with, and the
+ * reason it needs no seam in the code under test is measured: `new Deno.Command("ps", …)` resolves a bare
+ * name through the PATH of the process that spawns it, so a shell script called `ps` in a directory put
+ * first on PATH is what the code runs. Each case is restored in a `finally`.
+ *
+ * ASSERTED BY PID IDENTITY, never by a count or a grep: `pidAlive` is `Deno.kill(pid, 0)`, and the two
+ * pids under the shell are asked about one at a time.
+ */
+import { assert, assertEquals } from "@std/assert";
+import { walkDescendants } from "../loom/proctree.ts";
+import { pidAlive, reapTree, unusedSleepSeconds, withSpawned } from "./spawned.ts";
+import { killTree as sweepTree, main as orphansMain, orphanRows, sweep } from "../tools/orphans.ts";
+import { until } from "./poll.ts";
+
+/**
+ * A `ps` earlier on PATH for the life of `body`, restored whatever happens.
+ *
+ * THE WHOLE FILE'S INSTRUMENT. `Deno.env.set("PATH", …)` is process state, which is why it is a `finally`
+ * and why the tests here run one at a time (deno test is serial within a file).
+ */
+async function withFakePs<T>(script: string, body: () => Promise<T>): Promise<T> {
+  const dir = await Deno.makeTempDir({ prefix: "fake-ps-" });
+  const file = dir + "/ps";
+  await Deno.writeTextFile(file, "#!/bin/sh\n" + script + "\n");
+  await Deno.chmod(file, 0o755);
+  const had = Deno.env.get("PATH");
+  Deno.env.set("PATH", dir + (had ? ":" + had : ""));
+  try {
+    return await body();
+  } finally {
+    if (had === undefined) Deno.env.delete("PATH");
+    else Deno.env.set("PATH", had);
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+/**
+ * `pid`'s DIRECT children, read with an ABSOLUTE path.
+ *
+ * `/bin/ps`, never `ps`: while the injection is on PATH the code under test cannot see the tree, and the
+ * test has to — that difference IS the claim. A direct child is enough because the shape under test is one
+ * shell over one `sleep`.
+ */
+async function realChildren(pid: number): Promise<number[]> {
+  const out = await new Deno.Command("/bin/ps", { args: ["-Ao", "pid=,ppid="] }).output();
+  const kids: number[] = [];
+  for (const line of new TextDecoder().decode(out.stdout).split("\n")) {
+    const [kid, parent] = line.trim().split(/\s+/).map(Number);
+    if (kid && parent === pid) kids.push(kid);
+  }
+  return kids;
+}
+
+/** A DETACHED shell running `script`, so the pid handed back is a shell that FORKS (`; :` in a script). */
+async function shellPid(script: string): Promise<number> {
+  const out = await new Deno.Command("sh", {
+    args: ["-c", "sh -c " + JSON.stringify(script) + " >/dev/null 2>&1 & echo $!"],
+    stdout: "piped",
+    stderr: "null",
+  }).output();
+  const pid = Number(new TextDecoder().decode(out.stdout).trim());
+  assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
+  return pid;
+}
+
+/** Every parentless `sleep <secs>` on this machine — the orphan a half kill leaves, found by its argv. */
+async function sleepOrphans(secs: number): Promise<number[]> {
+  const out = await new Deno.Command("/bin/ps", { args: ["-eo", "pid,ppid,command"] }).output();
+  const found: number[] = [];
+  const re = new RegExp("^\\s*(\\d+)\\s+(\\d+)\\s+(?:/\\S+/)?sleep " + secs + "$");
+  for (const line of new TextDecoder().decode(out.stdout).split("\n")) {
+    const m = re.exec(line);
+    if (m && Number(m[2]) <= 1) found.push(Number(m[1]));
+  }
+  return found;
+}
+
+/** Kill these and wait until `Deno.kill(p, 0)` says each is gone, so one test cannot leak into the next. */
+async function killAndWait(pids: number[]): Promise<void> {
+  for (const p of pids) {
+    try {
+      Deno.kill(p, "SIGKILL");
+    } catch { /* gone already */ }
+  }
+  await until(
+    "the pids to be gone",
+    () => pids.every((p) => !pidAlive(p)),
+    () => "still alive: " + pids.filter(pidAlive).join(","),
+    10_000,
+  );
+}
+
+/**
+ * THE FOUR READINGS, one case each, and the fourth is the one that proves the ORDER of the checks.
+ *
+ * A `ps` that exits 1 while printing a perfectly plausible table is why the exit code is checked BEFORE the
+ * bytes: read the bytes first and that case is `walked` with two children that do not exist.
+ */
+Deno.test("walkDescendants: every way a ps can fail to answer is `unreadable`, never an empty tree", async () => {
+  const cases: Array<[string, string, RegExp]> = [
+    ["exits 1 with nothing on stdout", "exit 1", /exited 1/],
+    ["exits 0 and prints nothing at all", "exit 0", /printed nothing at all/],
+    [
+      "prints bytes that are not a process table",
+      "echo 'not a process table'",
+      /no process line that parses/,
+    ],
+    ["prints a plausible table AND exits 1", "printf '  1     0\n  2     1\n'\nexit 1", /exited 1/],
+  ];
+  for (const [what, script, why] of cases) {
+    const walk = await withFakePs(script, () => walkDescendants(Deno.pid));
+    assertEquals(
+      walk.read,
+      "unreadable",
+      "a ps that " + what + " must not read as a pid with no children",
+    );
+    if (walk.read === "unreadable") {
+      assert(why.test(walk.why), "the answer must name WHICH read failed: " + walk.why);
+    }
+  }
+});
+
+/**
+ * THE HALF KILL, MEASURED — and this is the card's claim rather than its warning.
+ *
+ * `reapTree` still kills the root when it cannot enumerate (a live process is worse than an unattributed
+ * grandchild), so the test asserts BOTH facts: the root is dead, and the grandchild is ALIVE — an orphan
+ * nobody enumerated, which is exactly the shape the 40 reparented `sleep`s had. It comes back as a value
+ * (`walk.read === "unreadable"` with its own `why`), which is what lets a caller refuse to call it a
+ * success.
+ */
+Deno.test("reapTree: a tree it cannot READ is killed at the ROOT ALONE, and the fact comes back", async () => {
+  const secs = await unusedSleepSeconds(37_000, 9_000);
+  const root = await shellPid("sleep " + secs + "; :");
+  let grandchild = 0;
+  try {
+    await until(
+      "the shell to fork its sleep",
+      async () => {
+        grandchild = (await realChildren(root))[0] ?? 0;
+        return grandchild > 0;
+      },
+      () => "no child under pid " + root,
+      20_000,
+    );
+    const out = await withFakePs("exit 1", () => reapTree(root));
+    assertEquals(out.root, root);
+    assertEquals(
+      out.walk.read,
+      "unreadable",
+      "a read that failed must never look like a tree with no children",
+    );
+    if (out.walk.read === "unreadable") assert(/exited 1/.test(out.walk.why), out.walk.why);
+    assertEquals(
+      pidAlive(root),
+      false,
+      "the ROOT must still be killed: a live process is worse than an unattributed grandchild",
+    );
+    assertEquals(
+      pidAlive(grandchild),
+      true,
+      "the half kill is REAL — pid " + grandchild +
+        " survived, which is what `unreadable` is warning about",
+    );
+  } finally {
+    // The injected `ps` is gone by now, so this walk can actually see the tree.
+    await reapTree(root);
+    await killAndWait(grandchild ? [grandchild] : []);
+  }
+});
+
+/**
+ * THE CALLER THAT MUST NOT PASS VACUOUSLY: `withSpawned` is what a test uses to hold a process, and its
+ * cleanup could not enumerate. The test fails with a sentence instead of ending green on a leak.
+ */
+Deno.test("withSpawned: a teardown that could not enumerate FAILS with a sentence (and still leaves the orphan)", async () => {
+  const secs = await unusedSleepSeconds(37_000, 9_000);
+  let caught: unknown;
+  try {
+    await withFakePs("exit 1", () =>
+      withSpawned(
+        "sh",
+        { args: ["-c", "sleep " + secs + "; :"], stdout: "null", stderr: "null" },
+        () => Promise.resolve("the body ran"),
+      ));
+  } catch (e) {
+    caught = e;
+  }
+  const orphans = await sleepOrphans(secs);
+  try {
+    assert(
+      caught instanceof Error,
+      "the teardown must fail the test, not pass silently: " + String(caught),
+    );
+    assert(
+      caught.message.includes("could not read the process tree"),
+      "the sentence must say what happened, not just throw: " + caught.message,
+    );
+    assert(caught.message.includes("ONLY THE ROOT WAS KILLED"), caught.message);
+    assert(
+      orphans.length > 0,
+      "the sentence claims a half kill and the machine shows none, so the sentence would be wrong",
+    );
+  } finally {
+    await killAndWait(orphans);
+  }
+});
+
+/**
+ * THE SWEEPER'S REFUSAL. `orphans --kill` used to print `orphans: none` over a machine it could not read;
+ * now it names which read failed, claims no kill, and exits non-zero so a script cannot mistake it for a
+ * clean sweep.
+ */
+Deno.test("orphans --kill: an unreadable machine is a NAMED refusal, not a clean sweep", async () => {
+  const said: string[] = [];
+  const real = console.log;
+  console.log = (...args: unknown[]) => {
+    said.push(args.join(" "));
+  };
+  let code = 0;
+  try {
+    code = await withFakePs("exit 1", () => orphansMain(["--kill"]));
+  } finally {
+    console.log = real;
+  }
+  const text = said.join("\n");
+  assertEquals(code, 1, "the tool must not exit as if it had swept: " + text);
+  assert(text.includes("COULD NOT READ THE MACHINE"), text);
+  assert(
+    text.includes("ps exited 1"),
+    "the line must name WHICH read failed, not that something went wrong: " + text,
+  );
+  assertEquals(/killed \d+ of/.test(text), false, "it must not claim a kill count: " + text);
+  assertEquals(
+    text.includes("orphans: none"),
+    false,
+    "it must not claim the machine holds nothing: " + text,
+  );
+});
+
+/** The other three refusals `orphanRows` has to keep apart — the header is what a real reading carries. */
+Deno.test("orphanRows: no ps, no header, and a header with no parseable row are three sentences", async () => {
+  const cases: Array<[string, RegExp]> = [
+    ["exit 1", /exited 1/],
+    ["exit 0", /no header row/],
+    ["echo 'not a process table'", /no header row/],
+    ["printf '  PID  PPID      ELAPSED COMMAND\nnot a row\n'", /no process line that parses/],
+  ];
+  for (const [script, why] of cases) {
+    const reading = await withFakePs(script, () => orphanRows());
+    assertEquals(
+      reading.read,
+      "unreadable",
+      "a ps that ran " + JSON.stringify(script) + " must not look like an empty machine",
+    );
+    if (reading.read === "unreadable") assert(why.test(reading.why), reading.why);
+  }
+});
+
+/**
+ * THE KILL LOOP'S OWN LINE. `sweep` is the half of `--kill` that can be driven with rows a test made up —
+ * a real orphan older than `MIN_AGE_S` cannot be manufactured — and what it must not do is count a blind
+ * kill as one of the clean ones.
+ */
+Deno.test("orphans --kill: a matched process it cannot enumerate is killed ALONE and NOT counted clean", async () => {
+  const secs = await unusedSleepSeconds(37_000, 9_000);
+  const root = await shellPid("sleep " + secs + "; :");
+  let kid = 0;
+  try {
+    await until(
+      "the shell to fork its sleep",
+      async () => {
+        kid = (await realChildren(root))[0] ?? 0;
+        return kid > 0;
+      },
+      () => "no child under pid " + root,
+      20_000,
+    );
+    const said: string[] = [];
+    const real = console.log;
+    console.log = (...args: unknown[]) => {
+      said.push(args.join(" "));
+    };
+    let counts: { killed: number; alone: number };
+    try {
+      // `age` is what `oldEnough` reads, and this row stands for a matched leftover: the tool's own
+      // ten-minute rule is unchanged, and it is the ROW that pretends to be old, never a spawned process.
+      counts = await withFakePs(
+        "exit 1",
+        () =>
+          sweep([{ pid: root, ppid: 1, age: 9999, command: "while :; do :; done # card sweep" }]),
+      );
+    } finally {
+      console.log = real;
+    }
+    assertEquals(counts.alone, 1, "a blind kill must be counted apart: " + JSON.stringify(counts));
+    assertEquals(counts.killed, 1, "the root WAS killed: " + JSON.stringify(counts));
+    assert(said.join("\n").includes("THE ROOT ALONE"), said.join("\n"));
+    assertEquals(
+      pidAlive(root),
+      false,
+      "the root is still killed — the walk failing is not a reason to leave it",
+    );
+    assertEquals(pidAlive(kid), true, "and its child is the orphan the line is about");
+  } finally {
+    await reapTree(root);
+    await killAndWait(kid ? [kid] : []);
+  }
+});
+
+/** `orphans`'s `killTree` returns the same value the tests' `reapTree` does — one shape, two teardowns. */
+Deno.test("orphans.killTree: the walk's answer is part of the result, for a young process too", async () => {
+  const secs = await unusedSleepSeconds(37_000, 9_000);
+  const root = await shellPid("sleep " + secs + "; :");
+  let kid = 0;
+  try {
+    await until(
+      "the shell to fork its sleep",
+      async () => {
+        kid = (await realChildren(root))[0] ?? 0;
+        return kid > 0;
+      },
+      () => "no child under pid " + root,
+      20_000,
+    );
+    const out = await withFakePs("exit 1", () => sweepTree(root));
+    assertEquals(out.root, root);
+    assertEquals(out.walk.read, "unreadable");
+    assertEquals(
+      out.alive,
+      [],
+      "the root is gone, which is why `alive` alone cannot carry the warning",
+    );
+    assertEquals(pidAlive(kid), true);
+  } finally {
+    await reapTree(root);
+    await killAndWait(kid ? [kid] : []);
+  }
+});

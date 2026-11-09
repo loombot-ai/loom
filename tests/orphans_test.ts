@@ -58,6 +58,21 @@ async function orphanSleep(secs: number): Promise<number> {
   return pid;
 }
 
+/**
+ * The suspects, or a FAILURE naming why the machine could not be read.
+ *
+ * `orphanRows` answers `{ read: "unreadable" }` rather than `[]` now (card t20261109-232317-f26b), and a
+ * test that read that as "no suspects" would go green on a machine nobody looked at — which is the defect
+ * one file over, in the tool's own sweep.
+ */
+async function suspectRows(): Promise<Proc[]> {
+  const reading = await orphanRows();
+  if (reading.read === "unreadable") {
+    throw new Error("orphans could not read this machine: " + reading.why);
+  }
+  return reading.rows;
+}
+
 Deno.test("a bare sleep whose parent is gone is NAMED, and is too young to be TAKEN", async () => {
   const secs = await unusedSleepSeconds(37_000, 9_000);
   let pid = 0;
@@ -66,11 +81,11 @@ Deno.test("a bare sleep whose parent is gone is NAMED, and is too young to be TA
     // Reparenting is the OS's to do, and the tool has to see it before any verdict means anything.
     await until(
       "the sleep to be reparented to init",
-      async () => (await orphanRows()).some((r) => r.pid === pid),
+      async () => (await suspectRows()).some((r) => r.pid === pid),
       () => "pid " + pid + " is not in the suspect list yet",
       20_000,
     );
-    const rows = await orphanRows();
+    const rows = await suspectRows();
     const row = rows.find((r) => r.pid === pid);
     assert(row, "a parentless sleep must be a suspect: " + JSON.stringify(rows.slice(0, 8)));
     // THE WHOLE ARGV, exactly — the report prints what it matched, so a row that matched something else
@@ -219,8 +234,9 @@ Deno.test("killTree takes the descendants of what it matched, deepest first", as
       () => "the tree under pid " + pid + " was " + JSON.stringify(tree),
       20_000,
     );
-    const survivors = await killTree(pid);
-    assertEquals(survivors, [], "killTree left pids standing: " + survivors.join(","));
+    const out = await killTree(pid);
+    assertEquals(out.walk.read, "walked", "killTree could not enumerate the spinner's tree");
+    assertEquals(out.alive, [], "killTree left pids standing: " + out.alive.join(","));
     for (const p of [pid, ...tree]) {
       assertEquals(pidAlive(p), false, "pid " + p + " survived the sweep of pid " + pid);
     }
