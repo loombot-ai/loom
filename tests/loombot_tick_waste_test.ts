@@ -17,7 +17,7 @@ import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH } from "./authed.ts";
-import { scratchDir } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const MARK = "tick-waste-mark";
 const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
@@ -117,3 +117,6 @@ Deno.test("tick waste: a page on a session with no conversation is projected onc
     sock.close();
   });
 });
+
+// THE SCRATCH DIRECTORIES THIS FILE MADE GO WHEN THE FILE IS DONE (`tests/scratch_registration_test.ts`).
+removeScratchAtEnd();
