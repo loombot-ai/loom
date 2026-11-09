@@ -9,6 +9,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { reapTree } from "./spawned.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -67,7 +68,9 @@ Deno.test("cli: the exit code is the RUNTIME row's — a leak the report FINDS d
     assertStringIncludes(r.out, "ORPHANED");
     assertStringIncludes(r.out, String(pid), "the report must still NAME what it found");
   } finally {
-    if (pid) Deno.kill(pid, "SIGKILL");
+    // THE TREE, not the pid: this orphan is `sh -c 'sleep 3671; :'`, so the pid is a shell with a `sleep`
+    // under it, and killing the shell alone reparents the sleep to init forever (`reapTree` says why).
+    if (pid) await reapTree(pid);
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });

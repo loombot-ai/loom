@@ -12,7 +12,8 @@ import {
   snapshot,
   sweepDeadRuns,
 } from "../loom/doctor.ts";
-import { withSpawned } from "./spawned.ts";
+import { descendants } from "../loom/proctree.ts";
+import { pidAlive, reapTree, unusedSleepSeconds, withSpawned } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { happensWithin, until } from "./poll.ts";
 
@@ -85,16 +86,77 @@ async function orphan(marker: string): Promise<number> {
 
 const alive = async (pid: number) => (await snapshot()).some((p) => p.pid === pid);
 
-function reap(pid: number): void {
-  try {
-    Deno.kill(pid, "SIGCONT"); // a stopped process cannot die of SIGTERM, and may hold a group
-  } catch { /* gone */ }
-  try {
-    Deno.kill(pid, "SIGKILL");
-  } catch { /* gone */ }
+const find = (fs: ReturnType<typeof classify>, pid: number) => fs.find((f) => f.proc.pid === pid);
+
+/**
+ * A THREE-DEEP TREE, HELD BY ITS ROOT — the shape `orphan()` leaves and the old `reap()` halved.
+ *
+ * `sh -c` twice over, so the pid we hold is the MIDDLE shell: the outer one backgrounds it and exits
+ * (reparenting it to init, the state the ownership argument is about), the middle one has `; :` after its
+ * `sh -c` so it FORKS rather than execs, and the inner one has `; :` after `sleep` for the same reason.
+ * Without either `: ` the tree is one level shallower and a one-level walk would pass this test.
+ *
+ * The duration is `unusedSleepSeconds`, not a fixed one: the suite already owns `sleep 3671`, the number
+ * this machine's leaks are, and a test that matched somebody else's process would prove nothing about its
+ * own tree.
+ */
+async function orphanTree(secs: number, marker: string): Promise<number> {
+  const script = "sh -c 'sh -c \"sleep " + secs + "; : # " + marker +
+    "\" ; :' >/dev/null 2>&1 & echo $!";
+  const out = await new Deno.Command("sh", {
+    args: ["-c", script],
+    stdout: "piped",
+    stderr: "null",
+  })
+    .output();
+  const pid = Number(new TextDecoder().decode(out.stdout).trim());
+  assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
+  return pid;
 }
 
-const find = (fs: ReturnType<typeof classify>, pid: number) => fs.find((f) => f.proc.pid === pid);
+/**
+ * THE CLAIM THE WHOLE CARD IS ABOUT: `reap()` killed the shell and left the grandchild — 40 reparented
+ * `sleep`s had accumulated in this suite, and `deno task orphans` could not see one of them because a bare
+ * `sleep` carries no loom marker.
+ *
+ * ASSERTED BY PID IDENTITY. `pidAlive` is `Deno.kill(pid, 0)`: ESRCH means the pid is gone. The two cheap
+ * alternatives both lie — a count of `sleep <n>` passes by accident on a busy machine, and a `ps` grep
+ * matches the grep — so the two pids under the shell are named and asked about one at a time.
+ */
+Deno.test("reap kills the TREE: a grandchild does not survive the shell above it", async () => {
+  const secs = await unusedSleepSeconds(37_000, 9_000);
+  const marker = "reap-" + Math.random().toString(16).slice(2, 10);
+  let root = 0;
+  let tree: number[] = [];
+  try {
+    root = await orphanTree(secs, marker);
+    // THE TREE IS WAITED FOR, not assumed: the shells fork asynchronously, and a walk that ran too early
+    // would assert about an empty list and pass while proving nothing.
+    await until(
+      "the orphan to be three deep (shell, shell, sleep)",
+      async () => {
+        tree = await descendants(root);
+        return tree.length >= 2;
+      },
+      () => "the tree under pid " + root + " was " + JSON.stringify(tree),
+      20_000,
+    );
+    const survivors = await reapTree(root);
+    assertEquals(survivors, [], "reap left pids alive: " + survivors.join(","));
+    for (const pid of [root, ...tree]) {
+      assertEquals(
+        pidAlive(pid),
+        false,
+        "pid " + pid + " survived the reap of pid " + root +
+          " — the root was killed and its descendants were not (" + JSON.stringify(tree) + ")",
+      );
+    }
+  } finally {
+    // A no-op when the claim held, and the whole point when it did not: an assertion above must not be the
+    // thing that leaves the leak it is about.
+    await reapTree(root);
+  }
+});
 
 Deno.test("an orphan carrying a marker is found, costed, and offered for the sweep", async () => {
   const workdir = fake("wd");
@@ -132,7 +194,7 @@ Deno.test("an orphan carrying a marker is found, costed, and offered for the swe
     assert(report.includes(String(pid)), "the report must NAME it — that is the whole verb");
     assert(report.includes("ORPHANED"), "and put it under the orphan heading");
   } finally {
-    if (pid) reap(pid);
+    if (pid) await reapTree(pid);
   }
 });
 
@@ -214,7 +276,7 @@ Deno.test("a stopped process with a LIVE parent is a parked job: reported, expla
       },
     );
   } finally {
-    if (child) reap(child);
+    if (child) await reapTree(child);
   }
 });
 
@@ -279,7 +341,7 @@ Deno.test("nothing a stranger owns is ever claimed, and an unmarked suspect is r
     const report = render(findings, { scanned: procs.length, roots: [workdir] });
     assert(report.includes("UNKNOWN"), "the report needs the honest section");
   } finally {
-    if (pid) reap(pid);
+    if (pid) await reapTree(pid);
   }
 });
 
@@ -327,8 +389,8 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
       },
     );
   } finally {
-    if (doomed) reap(doomed);
-    if (spared) reap(spared);
+    if (doomed) await reapTree(doomed);
+    if (spared) await reapTree(spared);
     for (const d of [dead, live, dir, workdir]) {
       await Deno.remove(d, { recursive: true }).catch(() => {});
     }
@@ -368,8 +430,8 @@ Deno.test("a pidfile from a dead run reclaims what argv cannot prove — and a L
     assertEquals(await alive(orphanOfDead), false, "pid " + orphanOfDead + " survived the sweep");
     assertEquals(await alive(orphanOfLive), true, "a live run's recorded process was killed");
   } finally {
-    if (orphanOfDead) reap(orphanOfDead);
-    if (orphanOfLive) reap(orphanOfLive);
+    if (orphanOfDead) await reapTree(orphanOfDead);
+    if (orphanOfLive) await reapTree(orphanOfLive);
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
@@ -562,7 +624,7 @@ Deno.test("loom --doctor: a bare run REPORTS the five rows, and kills nothing", 
       "a REPORT killed pid " + orphaned + " — nothing may die here",
     );
   } finally {
-    if (orphaned) reap(orphaned);
+    if (orphaned) await reapTree(orphaned);
   }
 });
 
@@ -783,7 +845,7 @@ Deno.test("the advice under an orphan is a command that WORKS — by pid, and ne
     }
     assertEquals(free, true, "port " + port + " still answers after the printed command");
   } finally {
-    if (await alive(pid)) reap(pid);
+    if (await alive(pid)) await reapTree(pid);
   }
 });
 
@@ -811,7 +873,7 @@ Deno.test("loom --doctor with no terminal asks NOTHING, kills NOTHING, and ends 
     // AND NOTHING DIES.
     assertEquals(await alive(pid), true, "a piped report killed pid " + pid);
   } finally {
-    if (await alive(pid)) reap(pid);
+    if (await alive(pid)) await reapTree(pid);
   }
 });
 
@@ -873,7 +935,7 @@ Deno.test("loom --doctor on a terminal: `y` kills what it named, and says what e
     assertEquals(again.out.includes(String(pid)), false, "a killed finding must be gone: " + pid);
     assertEquals(again.out.includes("[y/N]"), false, "and a clean report must not ask anything");
   } finally {
-    if (await alive(pid)) reap(pid);
+    if (await alive(pid)) await reapTree(pid);
   }
 });
 
@@ -894,7 +956,7 @@ Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and 
     assertEquals(await alive(pid), true, "an answer that is not `y` must kill nothing: pid " + pid);
     assertEquals(r.out.includes("killed pid " + pid), false, "and must not claim it did");
   } finally {
-    if (await alive(pid)) reap(pid);
+    if (await alive(pid)) await reapTree(pid);
   }
 });
 

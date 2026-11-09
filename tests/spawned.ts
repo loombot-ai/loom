@@ -66,6 +66,73 @@ export async function killTree(child: Deno.ChildProcess): Promise<void> {
 }
 
 /**
+ * Is this pid alive? `Deno.kill(pid, 0)` answers with the OS, not with `ps`: ESRCH when the pid is gone,
+ * PermissionDenied when it exists and is somebody else's. **This is the identity a teardown assertion has
+ * to use** — a count of processes matching a pattern passes by accident on a busy machine, and `ps` output
+ * is a rendering of a moment rather than a fact about a pid (`tests/spawned.ts``processesMatching` says
+ * the same about the scans built on it).
+ */
+export function pidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    Deno.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e instanceof Deno.errors.PermissionDenied;
+  }
+}
+
+/**
+ * Kill a BARE PID with everything under it, and wait until they are all gone.
+ *
+ * THE DEFECT THIS EXISTS TO END, measured 2026-11-09. `reap(pid)` — the local helper in
+ * `tests/doctor_test.ts` (and its copy in `tests/repl_subprocess_leak_test.ts` and
+ * `tests/runtime_check_test.ts`'s inline `Deno.kill`) — was SIGCONT+SIGKILL on the pid it was handed, and
+ * the pid it is handed is a SHELL: `sh -c 'sleep 3671; :'` is a shell that FORKS `sleep` (a shell given one
+ * simple command execs it, which is why the `; :` is there at all). So every `orphan()` those files cleaned
+ * up left its `sleep` standing, reparented to init: the suite had accumulated 40 of them, ~20 of them older
+ * than the lane that counted them, and `deno task orphans` could not see a single one — a bare `sleep`
+ * carries no loom marker, and the tool matched workerd/esbuild/wrangler/`while :`.
+ *
+ * THE WALK COMES BEFORE THE KILL. A dead parent's children are already reparented, and no walk finds them
+ * afterwards — the same order and the same reason `killTree` below and `loom/doctor.ts`'s sweep have.
+ * Deepest first, so a parent cannot notice a child dying and react before it is killed itself
+ * (`loom/proctree.ts`).
+ *
+ * IT ALSO WAITS, which `killTree` does not (see `tests/fixtures/AGENT.md`): a caller removing a directory
+ * straight afterwards races an in-flight write, and a test asserting "the grandchild is gone" is asserting
+ * something that becomes true a few milliseconds after the signal. Returns the pids STILL ALIVE after
+ * `graceMs` — normally `[]`, and a caller that has to know asserts on it.
+ *
+ * A pid of 0 or a non-integer is not a process: a test whose spawn failed never got one, and killing
+ * `undefined` here would throw inside a `finally` and hide the real failure.
+ */
+export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<number[]> {
+  if (!Number.isInteger(pid) || pid <= 0) return [];
+  // BEFORE the kill: a dead parent's children are already reparented and no walk can find them.
+  const doomed = await descendants(pid);
+  const all = [...doomed, pid];
+  // SIGCONT first: a process stopped on purpose cannot die of a signal it never handles, and a stopped
+  // shell still holds its children (the reason the old `reap()` sent this).
+  for (const p of all) {
+    try {
+      Deno.kill(p, "SIGCONT");
+    } catch { /* gone already, or not ours */ }
+  }
+  killAll(doomed); // deepest first, which is the order `descendants` returns
+  try {
+    Deno.kill(pid, "SIGKILL");
+  } catch { /* gone already */ }
+  const until = Date.now() + graceMs;
+  let living = all.filter(pidAlive);
+  while (living.length > 0 && Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 20));
+    living = all.filter(pidAlive);
+  }
+  return living;
+}
+
+/**
  * Run `body` with a spawned process, and kill its whole tree afterwards however `body` ends.
  *
  * The pid is also RECORDED in `~/.loom/state/spawns`, which is the half a `finally` cannot do: SIGKILL —

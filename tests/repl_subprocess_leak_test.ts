@@ -5,7 +5,7 @@ import { Repl } from "../loom/repl/repl.ts";
 // doctor RE-EXPORTS it, so this also holds the re-export that `tests/spawned.ts` depends on.
 import { recordSpawn, snapshot, spawnsDir, sweepDeadRuns } from "../loom/doctor.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
-import { unusedSleepSeconds } from "./spawned.ts";
+import { reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Is this pid alive? `Deno.kill(pid, "SIGCONT")` throws NotFound when it is not. */
@@ -111,13 +111,9 @@ async function pathFreeOrphan(command: string): Promise<number> {
   return pid;
 }
 
-/** Never leave a probe behind, however the test ends. */
-function reap(pid: number): void {
-  try {
-    Deno.kill(pid, "SIGCONT"); // a stopped process cannot die of a signal it never handles
-    Deno.kill(pid, "SIGKILL");
-  } catch { /* gone */ }
-}
+// Never leave a probe behind, however the test ends — the TREE, not the process: `pathFreeOrphan` holds a
+// shell whose child is the `sleep`, so a root-only kill reparents that sleep to init (`reapTree` in
+// `tests/spawned.ts` records the 40 that accumulated here).
 
 /**
  * A command the repl `sh` spawns is RECORDED, so a sweep in a LATER process can prove it was ours.
@@ -258,8 +254,8 @@ Deno.test("sweepDeadRuns reclaims a recorded spawn that argv cannot prove", asyn
     assertEquals(alive(recorded), false, "pid " + recorded + " survived the sweep");
     assertEquals(alive(control), true, "pid " + control + " was swept and should not have been");
   } finally {
-    reap(recorded);
-    reap(control);
+    await reapTree(recorded);
+    await reapTree(control);
     await Deno.remove(stateDir, { recursive: true }).catch(() => {});
   }
 });
