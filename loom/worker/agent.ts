@@ -19,7 +19,7 @@ import { estimateTokens } from "../estimate.ts";
  * seconds is not visibly wrong" and no finer — each tick is a re-render of one row.
  */
 const PROGRESS_TICK_MS = 1000;
-import { resolve } from "@std/path";
+import { join, resolve } from "@std/path";
 import { AGENT_LOG, replLogDir, traceDirOf } from "../layout.ts";
 import { TraceFile } from "../traces.ts";
 import { readScope, Repl } from "../repl/repl.ts";
@@ -34,7 +34,8 @@ import { settleAll } from "../teardown.ts";
 import type { ContentBlock, Message, Progress, ToolSpec, WorkerInfo } from "./types.ts";
 import type { Author } from "../provenance.ts";
 import { applyCompaction, fitSummary, safeCut, summaryCap, tailCut } from "../compact.ts";
-import { captureSegment, type Sink } from "../trace_upload.ts";
+import { captureSegment, captureSessionName, type Sink } from "../trace_upload.ts";
+import { runFolderOf } from "../segments.ts";
 import { type CompactorWorker, runCompaction, type SpawnCompactor } from "./compactor.ts";
 import { z } from "zod";
 import { NATIVE_TOOL_NAMES, splitSchema } from "../toolschema.ts";
@@ -2189,6 +2190,7 @@ export class AgentWorker extends Worker {
       return;
     }
     await this.#upload(file, this.init.endOfRunUploadMs ?? END_OF_RUN_UPLOAD_MS);
+    await this.#uploadSessionName(this.init.endOfRunUploadMs ?? END_OF_RUN_UPLOAD_MS);
   }
 
   /**
@@ -2228,6 +2230,52 @@ export class AgentWorker extends Worker {
       );
     } else if (captured.outcome !== "no-consent") {
       this.logs.writeLine(`[loom] trace upload: ${captured.outcome} - ${captured.because}`);
+    }
+  }
+  /**
+   * THE SESSION'S NAME, SENT BESIDE THE RUN'S TRACE — the object the transcripts page reads a row's first
+   * word from, and the only place a RENAMED session's words reach it (card t20261109-012204-e702).
+   *
+   * THE SAME SEAM AS THE SEGMENTS: `endOfRun` is `Worker.release()`'s hook, one call per worker at every
+   * depth, so this hangs from the moment a run ends rather than from a new press. A person renames a session,
+   * ends a run, and the page says the new name — no second command, no re-upload anyone has to remember.
+   *
+   * ONE AGENT PER RUN SENDS IT: the name belongs to the SESSION, so a run with ten sub-agents must not make
+   * ten PUTs. The agent a person started has `<run>/root` as its `logDir` (`rollout.ts` `rootAgentDir`), and
+   * that is exactly what this tests — a folder comparison rather than a name, because a sub-agent may also be
+   * called `root` (`<run>/root/agents/root`, which is NOT `<run>/root`).
+   *
+   * THE RUN'S CONSENT FOLDER IS THE ONE ASKED, like the segments: `traceWorkdir`, never the sub-agent's own
+   * `dir`. And the key rule is `../trace_upload.ts` `sessionNameKeyOf`'s, so a run the session level does not
+   * hold answers `not-a-session` and sends nothing.
+   */
+  async #uploadSessionName(boundMs?: number): Promise<void> {
+    const run = await runFolderOf(this.logDir);
+    if (run === null || this.logDir !== join(run, "root")) return;
+    const capture = captureSessionName({
+      workdir: this.init.traceWorkdir ?? this.init.workdir,
+      run,
+      sink: this.init.traceSink,
+    });
+    const captured = await within(capture, boundMs ?? END_OF_RUN_UPLOAD_MS);
+    if (captured === null) {
+      this.logs.writeLine(
+        `[loom] session name upload: gave up after ${
+          boundMs ?? END_OF_RUN_UPLOAD_MS
+        } ms - this session's ` +
+          `name was not stored; the file is still on disk and the row will say (unnamed)`,
+      );
+      return;
+    }
+    if (captured.outcome === "stored") {
+      this.logs.writeLine(
+        `[loom] session name upload: stored ${captured.key} (${captured.bytes} bytes)`,
+      );
+    } else if (captured.outcome !== "no-consent" && captured.outcome !== "no-name-file") {
+      // A SESSION NOBODY NAMED IS THE DEFAULT STATE, and the page's `(unnamed)` is that row said correctly —
+      // so it is not news. Every other refusal is, for `#upload`'s reason: whoever turned uploads on needs to
+      // hear that nothing arrived and why.
+      this.logs.writeLine(`[loom] session name upload: ${captured.outcome} - ${captured.because}`);
     }
   }
 

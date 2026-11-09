@@ -176,6 +176,32 @@ export function routeKeyOf(key: string, owner: string): string | null {
   if (slots === null) return null;
   return [owner, slots.session, slots.run, body.slice(at).join(AGENT_JOIN), name].join("/");
 }
+/** The session-level object's own name: the word the page tests a key's LAST component for (`isNameObject`). */
+const NAME_FILE = "session.json";
+
+/**
+ * THE SESSION-LEVEL OBJECT'S ROUTE KEY: `<owner>/<session>/session.json`, or null when the key is not one.
+ *
+ * IT IS THREE COMPONENTS AND NOT FIVE, on purpose: a session's name is not a file of any run, and the store
+ * holds it under the session's OWN prefix (`page.ts` `sessionNameIn` reads `<owner>/<session>/session.json`).
+ * The seams' two spaces fold the same way for either shape — `<owner>` first, then whole components — so the
+ * verb that sends it is the one `put` already had.
+ *
+ * THE `<machine>` LEVEL IS OMITTED, and that is a decision this function makes rather than a level it forgot:
+ * the page's path is `<owner>/[<machine>/]<session>/session.json`, where `machine` exists for keys that NAME
+ * the device that uploaded them (`page.ts` `archivedSessions` reads a second component only when it is one of
+ * this account's device ids). Loom's keys name no device — the `<owner>` component already IS the machine's
+ * name, the account it is bound to or its own device id (`credentialOf`) — so filling a machine level would
+ * put the name object under `<owner>/<device>/<session>/` while every segment of that session sits under
+ * `<owner>/<session>/<run>/`. The page would then group the name beside the runs instead of above them and
+ * the row would read `(unnamed)` again: a level filled where the read side has none is worse than an empty one.
+ */
+export function nameRouteKeyOf(key: string, owner: string): string | null {
+  const parts = key.split("/");
+  if (parts.length !== 3 || parts[0] !== SESSIONS || parts[2] !== NAME_FILE) return null;
+  if (parts[1] === "") return null;
+  return [owner, parts[1], NAME_FILE].join("/");
+}
 
 /**
  * THE UNFOLD, WHICH IS WHAT MAKES `list` HONEST: a route key back into the space the seam's own keys are in,
@@ -315,13 +341,16 @@ export class AccountTraceSink implements Sink {
    * down — a bug in loom, rather than the shape of the run.
    */
   #fold(key: string, owner: string): string {
-    const folded = routeKeyOf(key, owner);
+    // TWO SHAPES ARE NAMEABLE, and the second is the session's OWN object rather than a file of a run: a
+    // segment (`routeKeyOf`) or the name file under the session level (`nameRouteKeyOf`). Both fold to
+    // `<owner>/...`, so `put`, `get` and `delete` address either by the one path they already build.
+    const folded = routeKeyOf(key, owner) ?? nameRouteKeyOf(key, owner);
     if (folded !== null) return folded;
     throw new SinkRefusal(
       "unnameable-key",
       key +
-        " is not a segment key this transport can name, so this run's folder shape has no route to the " +
-        "store and nothing was sent",
+        " is not a segment key this transport can name, nor a session's name object, so this run's " +
+        "folder shape has no route to the store and nothing was sent",
     );
   }
 

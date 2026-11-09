@@ -104,7 +104,12 @@ export type CaptureOutcome =
   | "no-sink"
   | "not-a-segment"
   | "changed"
-  | "failed";
+  | "failed"
+  // THE SESSION-LEVEL OBJECT two (`captureSessionName` below), named rather than folded into `failed`: a
+  // session nobody named is the page `(unnamed)` row and NOT a failure, so a log line has to be able to
+  // say which of the two it was.
+  | "no-name-file"
+  | "not-a-session";
 
 export interface CaptureResult {
   stored: boolean;
@@ -171,6 +176,134 @@ export function keyOf(workdir: string, run: string, rel: string): string {
   // Folded to the folder's own name, the key says what the route's `-` says: a run with no session at all.
   if (under === join(RUNS_ROOT, basename(run))) return basename(run) + "/" + rel;
   return (under.startsWith("..") ? basename(run) : under) + "/" + rel;
+}
+
+/** `sessions/` — `.loom`'s own level between the workdir and a session folder (`sessions.ts`), and the level
+ * a session-level object is keyed under: the route has no slot for it, exactly as it has none for a run's. */
+const SESSIONS_ROOT = "sessions";
+
+/** The name file's own name, as `sessions.ts` `NAME_FILE` spells it. The page keys on this word, so the
+ * object's last component IS the file's name rather than anything this file invents (`page.ts` `isNameObject`). */
+const NAME_FILE = "session.json";
+
+/**
+ * THE SESSION'S OWN KEY IN THE SEAM'S SPACE: `sessions/<session>/session.json`, or null when this run's
+ * folder is not one a session holds.
+ *
+ * A SESSION IS NOT A RUN, AND ITS NAME IS NOT THE RUN'S: the name file sits BESIDE a session's conversation
+ * (`sessions.ts` `nameFile`), one level ABOVE the folder every segment of a run is keyed under — so this is
+ * the second shape `keyOf` cannot answer. `keyOf` names a file INSIDE a run; this names the one file a
+ * session has that is not in a run at all.
+ *
+ * THE KEY IS THE PAGE'S OWN, and it is why this function exists rather than a string built at the call site:
+ * `page.ts` `sessionNameIn` reads `<owner>/<session>/session.json` under the session's own prefix, and a
+ * second spelling of that path would be a second answer to where a name lives.
+ *
+ * NULL IS A REFUSAL, and it covers every folder the session level does not hold: a run kept beside a
+ * `--session /tmp/notes.jsonl` file (its runs are not under `.loom` at all), a run under `.loom/runs/<run>`
+ * (`sessions.ts` `runDir`, the second root a run with no conversation of its own goes in), and any deeper
+ * folder. A key derived from one of those would file a name under a session that is not the renamed one.
+ */
+export function sessionNameKeyOf(workdir: string, run: string): string | null {
+  // BOTH SEPARATORS, because `relative` answers in the platform's own and this key is always a URL's.
+  const parts = relative(join(workdir, ".loom"), run).split(/[\\/]/);
+  if (parts.length !== 3 || parts[0] !== SESSIONS_ROOT) return null;
+  if (parts[1] === "" || parts[2] === "") return null;
+  return [SESSIONS_ROOT, parts[1], NAME_FILE].join("/");
+}
+
+export interface SessionNameOptions {
+  /** The WORKDIR whose consent governs — the RUN's folder, not an agent's own (`traceWorkdir` in
+   * `worker/agent.ts`): a sub-agent's `dir` is routinely a checkout that has consented to nothing. */
+  workdir: string;
+  /** The RUN folder, absolute. Its PARENT is the session whose name this is. */
+  run: string;
+  /** Where the bytes go. ABSENT OR NULL SENDS NOTHING: there is no default sink anywhere in loom. */
+  sink?: Sink | null;
+  /** The object key. Defaults to `sessionNameKeyOf(workdir, run)`. */
+  key?: string;
+}
+
+/**
+ * THE SESSION'S NAME OBJECT: the run-end seam's other upload, and the one a person's RENAME travels by.
+ *
+ * THE GAP IT CLOSES, MEASURED 2026-11-08 (card t20261109-012204-e702): the transcripts page reads a session's
+ * name from the session-level object `<owner>/[<machine>/]<session>/session.json` and NOTHING uploaded it —
+ * the live store held 15 segment keys and zero session-level objects, so every real row said `(unnamed)`. The
+ * names live in that one file (`sessions.ts` `NAME_FILE`, the panel's FIRST source, so a RENAMED session's
+ * words are there and nowhere else), which is why the object is THE FILE AS IT STANDS rather than anything
+ * derived from a transcript: a second derivation would be a second answer to what a session is called.
+ *
+ * THE ORDER IS `captureSegment`'S, for its reason: consent, then the shape, then the sink, then the bytes.
+ * With consent off not one byte of a name is read, so "uploads are off" stays a property of the code path.
+ *
+ * A RE-UPLOAD IS A REPLACE: one key, so a session renamed and ended twice has ONE object holding the newer
+ * words — the store's `put` overwrites, and nothing here appends, versions or adds a second key.
+ *
+ * IT NEVER THROWS, and every way there is nothing to send is an outcome that says which: `no-name-file` (a
+ * session nobody named — the page's `(unnamed)` is the RIGHT row and stays), `not-a-session` (a run no
+ * session in this workdir holds), and `no-consent`/`no-sink` as before.
+ */
+export async function captureSessionName(o: SessionNameOptions): Promise<CaptureResult> {
+  try {
+    return await captureName(o);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return { stored: false, outcome: "failed", because: why };
+  }
+}
+
+async function captureName(o: SessionNameOptions): Promise<CaptureResult> {
+  const consent = consentOf(o.workdir);
+  if (!mayUpload(consent)) {
+    return {
+      stored: false,
+      outcome: "no-consent",
+      because: consent.at ? `uploads are off (consent given ${consent.at})` : "uploads are off",
+    };
+  }
+  const key = o.key ?? sessionNameKeyOf(o.workdir, o.run);
+  if (key === null) {
+    return {
+      stored: false,
+      outcome: "not-a-session",
+      because: o.run +
+        " is not a run a session in this workdir holds, so there is no session-level key for its name",
+    };
+  }
+  const file = join(dirname(o.run), NAME_FILE);
+  let bytes: Uint8Array;
+  try {
+    bytes = await Deno.readFile(file);
+  } catch {
+    // A SESSION NOBODY NAMED IS NOT A FAILURE: the page's `(unnamed)` is the right row, and an object holding
+    // no name would say the same thing less honestly — so nothing is sent and the outcome says which it was.
+    return {
+      stored: false,
+      outcome: "no-name-file",
+      because: file + " is not there, so this session has no name stored",
+    };
+  }
+  if (!o.sink) {
+    return {
+      stored: false,
+      outcome: "no-sink",
+      because: "uploads are on, and no store is configured",
+    };
+  }
+  try {
+    await o.sink.put(key, bytes);
+  } catch (e) {
+    if (e instanceof SinkRefusal) return { stored: false, outcome: e.outcome, because: e.message };
+    throw e;
+  }
+  return {
+    stored: true,
+    outcome: "stored",
+    key,
+    bytes: bytes.length,
+    because: "the session's own name file, as it stands",
+  };
 }
 
 /**
