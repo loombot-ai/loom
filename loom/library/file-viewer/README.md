@@ -1,7 +1,7 @@
 ---
 name: file-viewer
 description: "Read when someone asks to SEE or EDIT a file — or a FOLDER — on screen in the loom web UI (\"show me <file>\", \"let me edit <file>\") rather than in the transcript: markdown rendered, code highlighted, a PDF, an image, and a folder as its listing, click-through built in; text is editable and you hear when they save. A picture in your reply needs none of this: `![alt](path)`."
-as_of: "2026-11-08"
+as_of: "2026-11-09"
 ---
 
 # `viewer`: one tool, the file is on the page, and the human can edit it
@@ -176,13 +176,27 @@ NO iOS was available to this repo's rigs, and Safari is the one that could. If X
 fallback is not another route — it is an anchor whose href is filled when the blob lands ("press again to
 save"), which keeps the carriage and changes only the moment of the press.
 
-**AND THE PANEL HAD TO BE ALLOWED TO SAVE ANYTHING.** MEASURED 2026-10-28 in headless Chrome against this
-rig: under `sandbox="allow-scripts allow-forms allow-same-origin"` a real `<a download>` press fired NO
-download event, for a same-origin and for a cross-origin attachment URL alike; with
-**`allow-downloads`** added, both fired. So `client/conversation.js` grants it (and says why), and the rig's
-harness carries the same string — a download cell in a looser sandbox would be evidence of nothing. The
-rig's cell saves NINE MEGABYTES through the real chunks and reads the file back off disk (`folder_check.ts`
-7h, 7h2): same sandbox flag, and what it gates is a blob save now.
+**AND THE PANEL HAD TO BE ALLOWED TO SAVE ANYTHING — IT IS NOT SANDBOXED AT ALL NOW.** MEASURED 2026-10-28 in
+headless Chrome against this rig: under `sandbox="allow-scripts allow-forms allow-same-origin"` a real
+`<a download>` press fired NO download event, for a same-origin and for a cross-origin attachment URL alike;
+with **`allow-downloads`** added, both fired. THAT IS HISTORY: on 2026-11-06 `client/conversation.js`
+`makeFrame` stopped setting the attribute at all (with allow-scripts beside allow-same-origin it was
+escapable, and Chrome said so on every app open), so an app frame saves a file without asking and
+`allow-downloads` gates nothing — the rig's harness carries no sandbox either, which is the panel's own
+shape. The rig's cell saves NINE MEGABYTES through the real chunks and reads the file back off disk
+(`folder_check.ts` 7h, 7h2), and that cell is what found the defect below.
+
+**THE SAVE WAS CANCELLED BY THE PAGE'S OWN LINK HANDLER** (card t20261109-172208-f444, 2026-11-09: the ONE
+real defect among the seven red claims the rig had carried since 2026-10-28). `handToBrowser` saves a file
+by pressing an anchor it made — `href` the blob, `download` the file's own name — and `src/app.js`'s one
+document click listener cancels EVERY anchor's default action inside the panel's frame (the markdown-link
+rule). So in the panel, the one place a human presses Download, the nine megabytes arrived, the blob was
+made, the press was cancelled, and Chrome saved NOTHING, with no sentence either (`say("")` cleared the one
+it had just said). Top-level the same press saved to disk, because the listener returns before the frame
+branch — which is why no rig that pressed Download outside the panel ever saw it. **FIXED** in the click
+listener: an anchor carrying `download` is the browser's act, and the handler returns before cancelling
+anything. `tests/app_viewer_edit_test.ts` ("a save anchor is not a link — its press is the browser's") is
+red with the guard removed (measured).
 
 **THE CRUMB IS ONE RULE, AND "WHERE YOU ARE" IS DECIDED BY COMPARISON.** The chain is drawn for a FILE and
 for a LISTING now (the listing used to draw none, on the reasoning that its head already said where it was —
@@ -720,5 +734,10 @@ written beside the rig; the numbers above are from the 2026-10-21 run, one objec
 a DISABLED Back at the end because the landing never pushes its own return), and 7e-7i press a download
 frame's Download row for real — `Browser.setDownloadBehavior` plus `Browser.downloadWillBegin`, which is
 the only evidence that a press SAVED rather than drew, and then the nine megabytes in Chrome's download
-folder are read back and compared (7h2). Its harness carries LOOMBOT'S sandbox string including
-`allow-downloads`, for the reason the section "Back, the download, and the crumb" states.
+folder are read back and compared (7h2). Its harness carries NO sandbox any more (the panel dropped the
+attribute on 2026-11-06), for the reason the section "Back, the download, and the crumb" states. **RUN IT
+WITH `deno task viewer-rig`** (45-90 seconds, one PNG per state into `/tmp/loom-folder-check/; a real
+Chrome, no port of its own): on 2026-11-09 seven of its 41 claims were red and had been for a week — four
+reading`#facts`, a row commit`6c2b334`removed, one asserting the ".." row`da97e2c`removed, one
+holding a band height the crumb lost in`6c2b334`, and the download pair above. Run it whenever the page
+moves; a stale claim is REWRITTEN with the commit that made it stale, never deleted.

@@ -2959,6 +2959,53 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
 });
 
 /**
+ * **A SAVE ANCHOR IS THE BROWSER'S ACT, NOT A LINK** (card t20261109-172208-f444).
+ *
+ * `handToBrowser` saves a file by pressing an anchor it made: `href` the blob, `download` the file's own
+ * name. The listener above cancels EVERY anchor's default action in the panel's frame — the markdown-link
+ * rule — and that cancellation was the save: nine megabytes arrived over `__event`, the blob was made, the
+ * press was cancelled, and Chrome saved NOTHING, with no sentence either (`say("")` cleared it).
+ *
+ * MEASURED IN A REAL PANEL, not guessed: `test/browser-test/folder_check.ts` 7h read
+ * `loomViewer.lastSave()` = 9000000 bytes while Chrome's own `Browser.downloadWillBegin` said nothing and
+ * the download folder stayed empty; the same press TOP-LEVEL saved 9000000 bytes to disk, because the frame
+ * branch returns before it. A probe of the real page with a three-byte blob and no viewer code in the way
+ * reproduced it in an iframe and not at top level, which is what named the listener.
+ *
+ * MUTANT: the `download` guard taken out — this goes red, and the panel keeps the bytes in memory while the
+ * human's press does nothing.
+ */
+Deno.test("viewer page: a save anchor is not a link — its press is the browser's", async () => {
+  const p = await runPage();
+  await p.up({ ...TS, kind: "code" });
+  const save = fakeEl("<a>");
+  save.setAttribute("href", "blob:http://127.0.0.1:1/9e0c4f");
+  save.setAttribute("download", "a.ts");
+  save.setAttribute("rel", "noopener");
+  assertEquals(
+    await p.clickOn(save),
+    false,
+    "the save is the browser's default action: the page must not cancel it",
+  );
+  assertEquals(p.posted, [], "a save asks the panel for nothing");
+  assertEquals(
+    p.sent.filter((f) => f.event === "open").length,
+    0,
+    "and the app for nothing: the bytes are already here",
+  );
+  // AND A URL IS STILL THE PANEL'S ACT: the guard is the save's own attribute, not a page that stopped
+  // handling links — the markdown-link rule has to survive it.
+  const link = fakeEl("<a>");
+  link.setAttribute("href", "https://example.com/y");
+  assertEquals(
+    await p.clickOn(link),
+    true,
+    "a url is still cancelled here and handed to the panel",
+  );
+  assertEquals(p.posted.length, 1);
+});
+
+/**
  * THE ANCHOR A BROWSER WOULD BUILD out of the markup the server just sent: every attribute is READ OUT of
  * it, so a link that stopped carrying `data-href` — or grew an `href` on a PATH, which this sandbox WOULD
  * follow — fails here instead of being quietly supplied by the test. (`anchorFrom` is what checks the two

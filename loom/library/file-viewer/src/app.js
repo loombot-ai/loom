@@ -2099,6 +2099,14 @@ addEventListener("click", (e) => {
   // A URL FIRST (`render.ts` gives one a real href and no data-href), because it is not the server's to open.
   const ext = t && t.closest ? t.closest("a[href]") : null;
   if (ext) {
+    // **AN ANCHOR CARRYING `download` IS A SAVE, NOT A LINK** (card t20261109-172208-f444; found by
+    // `test/browser-test/folder_check.ts` 7h). `handToBrowser` saves a file by pressing an anchor it made —
+    // `href` the blob, `download` the file's own name — and the frame branch below cancels EVERY anchor's
+    // default action. So in the panel, the one place a human presses Download, the bytes arrived, the blob
+    // was made, the press was cancelled, and Chrome saved NOTHING: 7h read nine megabytes in the page's own
+    // record and an empty download folder. Top-level the branch returns two lines down, which is why no rig
+    // that pressed Download outside the panel ever saw it. A save is the browser's act, like a link's target.
+    if (ext.getAttribute("download") !== null) return;
     // TOP-LEVEL THERE IS NOTHING TO DO: the anchor's own href and target="_blank" are the browser's, and a
     // script that stepped in would be a second way to open the same tab.
     const here = globalThis.self;
