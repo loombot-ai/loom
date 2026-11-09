@@ -14,7 +14,14 @@
 // and the headers, the path the key folds to and the body are exactly what this seam has to get right.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { basename, dirname, join, relative } from "@std/path";
-import { captureSegment, consentOf, keyOf, type Sink } from "../loom/trace_upload.ts";
+import {
+  captureSegment,
+  captureSessionName,
+  consentOf,
+  keyOf,
+  sessionNameKeyOf,
+  type Sink,
+} from "../loom/trace_upload.ts";
 import { consentPathOf, setConsent } from "../loom/providers/config.ts";
 import { accountOf, parseSegmentPath, runFolderOf, sha256 } from "../loom/segments.ts";
 import { Rollout, type RolloutResult } from "../loom/worker/rollout.ts";
@@ -30,6 +37,7 @@ import {
   credentialOf,
   credentialPathOf,
   loomKeyOf,
+  nameRouteKeyOf,
   routeKeyOf,
   routePrefixOf,
   traceSinkFor,
@@ -231,8 +239,12 @@ function traceService(o: { put?: { status: number; body: unknown } } = {}) {
         const keys = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort();
         return json({ prefix, keys, truncated: false, cursor: null });
       }
-      // FIVE WHOLE COMPONENTS, and the owner first — the store's own rule, so the fold is checked against it.
-      if (store.length !== 5) {
+      // FIVE WHOLE COMPONENTS FOR A SEGMENT, AND THE SESSION'S NAME OBJECT IS THE OTHER SHAPE (2026-11-09,
+      // card t20261109-012204-e702): three whole components, `<owner>/<session>/session.json` — what
+      // `page.ts` `sessionNameIn` reads back, and what `apps/loom-account/src/traces.ts` serves on the one
+      // route of its own. Anything else is a key no route can name, and the answer says so.
+      const nameKey = store.length === 3 && store[2] === "session.json";
+      if (store.length !== 5 && !nameKey) {
         return json({ error: "bad_key", message: "a key is five whole components" }, 400);
       }
       const key = store.join("/");
@@ -1801,6 +1813,178 @@ Deno.test({
       (await Deno.stat(join(m.run, "root", "trace", "trace.jsonl"))).isFile,
       "the trace went with the upload",
     );
+  },
+});
+
+// ── THE SESSION'S NAME OBJECT (card t20261109-012204-e702) ─────────────────────────────────────────────
+//
+// THE GAP, MEASURED 2026-11-08: the transcripts page reads a session's name from the session-level object
+// `<owner>/[<machine>/]<session>/session.json` — the file `loom/sessions.ts` `NAME_FILE` writes, and the
+// panel's FIRST source, so a RENAMED session's words live only there — and NOTHING uploaded it. The live
+// store held 15 segment keys and zero session-level objects, so every real row said `(unnamed)`.
+//
+// THE KEY IS THE PAGE'S OWN, and the level the page leaves OPTIONAL is OMITTED here rather than guessed at:
+// `<owner>/<session>/session.json`, three whole components. `machine` exists on the read side for keys that
+// name the device that uploaded them (`page.ts` `archivedSessions` reads a second component only when it is
+// one of this account's device ids). Loom's keys name no device — `<owner>` already IS the machine's name,
+// the account it is bound to or its own device id — so a machine level would file the name under
+// `<owner>/<device>/<session>/` while the segments sit under `<owner>/<session>/<run>/`, and the page would
+// group the name beside the runs instead of above them.
+
+/** The name file of the session `machine()` builds, written the way `sessions.ts` `writeName` writes it. */
+async function writeSessionName(workdir: string, name: string): Promise<string> {
+  const file = join(workdir, ".loom", "sessions", CHAIN_SESSION, "session.json");
+  await Deno.writeTextFile(file, JSON.stringify({ name, from: "user" }) + "\n");
+  return file;
+}
+
+Deno.test({
+  name: "a run ends: the session's name object is in the store, under the key the page reads",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      const m = await machine({ origin: service.url });
+      const file = await writeSessionName(m.workdir, "fix the flaky test");
+      const { result } = await drive(m, {
+        provider: new ScriptedProvider([{ final: "done" }] as never),
+      });
+      assertEquals(result.exitCode, 0, "the run failed");
+
+      // (1) THE OBJECT IS THERE, and it is THE FILE AS IT STANDS rather than anything derived from a
+      // transcript: a second derivation would be a second answer to what a session is called.
+      const key = ACCOUNT + "/" + CHAIN_SESSION + "/session.json";
+      const object = service.objects.get(key);
+      assert(
+        object !== undefined,
+        "the store holds no session object: " + [...service.objects.keys()].join(", "),
+      );
+      assertEquals(new TextDecoder().decode(object), await Deno.readTextFile(file));
+
+      // (2) IT WENT THERE BY NAME: the route's own record of the PUT, which is what makes this a fact about
+      // the wire and not the sink's belief.
+      assertEquals(
+        putsSeen(service).includes(ACCOUNT + "/" + CHAIN_SESSION + "/session.json"),
+        true,
+        "the PUT did not address the page's key: " + putsSeen(service).join(", "),
+      );
+
+      // (3) THE SEAM'S TWO NAMES AGREE WITH THE PAGE'S PATH, both ways: the seam's own key
+      // (`sessions/<session>/session.json`) folds to `<owner>/<session>/session.json`, under either of this
+      // machine's two owner names — so a store shared by machines still files it under the owner it sent with.
+      const seam = sessionNameKeyOf(m.workdir, m.run);
+      assertEquals(seam, "sessions/" + CHAIN_SESSION + "/session.json");
+      assertEquals(nameRouteKeyOf(seam!, ACCOUNT), key);
+      assertEquals(nameRouteKeyOf(seam!, DEVICE), DEVICE + "/" + CHAIN_SESSION + "/session.json");
+      // A SEGMENT KEY IS NOT A NAME KEY, and neither fold answers the other's shape.
+      assertEquals(nameRouteKeyOf(keyOf(m.workdir, m.run, REL), ACCOUNT), null);
+      assertEquals(routeKeyOf(seam!, ACCOUNT), null);
+
+      // (4) THE RUN'S OWN LOG NAMES IT, the way it names a stored segment.
+      assertStringIncludes(
+        await Deno.readTextFile(join(m.run, "root", "log", "handoff.log")),
+        "[loom] session name upload: stored sessions/" + CHAIN_SESSION + "/session.json",
+      );
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "a rename and a second run's end: ONE object, holding the newer name",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      const m = await machine({ origin: service.url });
+      await writeSessionName(m.workdir, "first words");
+      await drive(m, { provider: new ScriptedProvider([{ final: "one" }] as never) });
+      assertEquals(
+        [...service.objects.keys()].filter((k) => k.endsWith("/session.json")),
+        [ACCOUNT + "/" + CHAIN_SESSION + "/session.json"],
+        "the first end stored no name, so the second one would prove nothing",
+      );
+
+      // THE RENAME, THEN A SECOND RUN OF THE SAME SESSION: a new run folder, the same session folder — which
+      // is what "renamed today, ended a run later" looks like on disk.
+      await writeSessionName(m.workdir, "fix the flaky test");
+      const again = join(
+        m.workdir,
+        ".loom",
+        "sessions",
+        CHAIN_SESSION,
+        "run-20261019T040000-ab34",
+      );
+      await Deno.mkdir(join(again, "root", "trace"), { recursive: true });
+      writeRunStart(again);
+      const second = await drive({ workdir: m.workdir, run: again }, {
+        provider: new ScriptedProvider([{ final: "two" }] as never),
+      });
+      assertEquals(second.result.exitCode, 0, "the second run failed");
+
+      // A RE-UPLOAD IS A REPLACE, AND THE STORE SAYS SO: one object, one key, the newer words. A neighbour
+      // would have meant a second key (a version, a stamp, a run level) and the page would read whichever it
+      // looked up first — the bug class this assertion exists to refuse.
+      const names = [...service.objects.keys()].filter((k) => k.endsWith("/session.json"));
+      assertEquals(names.length, 1, "the second end made a neighbour: " + names.join(", "));
+      assertEquals(names[0], ACCOUNT + "/" + CHAIN_SESSION + "/session.json");
+      assertEquals(
+        new TextDecoder().decode(service.objects.get(names[0])!),
+        JSON.stringify({ name: "fix the flaky test", from: "user" }) + "\n",
+        "the object still holds the old name",
+      );
+      // AND IT WAS SENT TWICE, so the replace is a second PUT to the same key rather than one PUT nobody
+      // repeated: two ends, two uploads, one object.
+      assertEquals(
+        putsSeen(service).filter((k) => k === ACCOUNT + "/" + CHAIN_SESSION + "/session.json")
+          .length,
+        2,
+      );
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "a session with no name file uploads nothing, and the page keeps (unnamed)",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      // NO `session.json` AT ALL: the state of a session nobody named, which is most of them.
+      const m = await machine({ origin: service.url });
+      await drive(m, { provider: new ScriptedProvider([{ final: "done" }] as never) });
+      assertEquals(
+        [...service.objects.keys()].filter((k) => k.endsWith("/session.json")),
+        [],
+        "a session nobody named stored a name object",
+      );
+
+      // THE SEAM'S OWN ANSWER, WITH A STORE THAT IS NEVER ASKED: `no-name-file`, and the sink's counter at 0
+      // — a missing name costs no verb, which is the same rule consent-off has.
+      const sink = traceSinkFor(m.workdir) as AccountTraceSink;
+      assert(sink instanceof AccountTraceSink);
+      const captured = await captureSessionName({ workdir: m.workdir, run: m.run, sink });
+      assertEquals(captured.stored, false);
+      assertEquals(captured.outcome, "no-name-file", captured.because);
+      assertEquals(sink.calls, 0, "a missing name file asked the store");
+
+      // AND A RUN NO SESSION HOLDS HAS NO SESSION-LEVEL KEY AT ALL: `.loom/runs/<run>` is `.loom`'s second
+      // root, and a name filed there would name a session that does not exist.
+      const orphan = join(m.workdir, ".loom", "runs", "run-x");
+      assertEquals(sessionNameKeyOf(m.workdir, orphan), null);
+      const refused = await captureSessionName({ workdir: m.workdir, run: orphan, sink });
+      assertEquals(refused.stored, false);
+      assertEquals(refused.outcome, "not-a-session", refused.because);
+      assertEquals(sink.calls, 0, "a run with no session asked the store");
+    } finally {
+      await service.close();
+    }
   },
 });
 
