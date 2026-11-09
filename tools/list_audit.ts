@@ -392,6 +392,44 @@ export interface Judgment {
 }
 
 export const LEDGER: Record<string, Judgment> = {
+  "duplicate: relay, account": {
+    verdict: "distinct",
+    why:
+      "THE SAME SEAM'S OTHER PAIR: some paths are spelled only by the relay and the account (the account asks " +
+      "the relay directly through a service binding), so the pair recurs per path. Same shape as `loom, relay` " +
+      "- a fact about one request, held equal by the divergence test.",
+  },
+  "shadow-union: account | loom | relay": {
+    verdict: "distinct",
+    why:
+      "THE THREE ENDS AS A TYPE, DERIVED FROM THE LISTS `relay/seam.ts` already carries: the union names which " +
+      "runtime a path's copy lives in, and the scanner sees it because a union of string literals looks like a " +
+      "repeated list. The derivation is the judgment.",
+  },
+
+  "duplicate: loom, relay": {
+    verdict: "distinct",
+    why:
+      "THE ENDS OF A SEAM PATH, NOT A LIST OF APPS. `relay/seam.ts` gives every path that crosses the seam the " +
+      "two or three ends it is spelled in, and the same pair recurs once per path because it IS the same pair - " +
+      "four paths between loom and the relay, four identical lists. The list is a fact about one request, not a " +
+      "catalogue anything iterates, and the divergence test fails when a copy of a path disagrees with it.",
+  },
+  "duplicate: loom, account": {
+    verdict: "distinct",
+    why:
+      "SAME REASON AS `loom, relay`: the account is the third end of the paths that reach it, and each path " +
+      "names its own ends. The repetition is the seam's shape (one request, more than one spelling), not two " +
+      "answers to one question.",
+  },
+  "duplicate: loom, relay, account": {
+    verdict: "distinct",
+    why:
+      "THE ONE PATH ALL THREE SPELL: the account asks the relay, the relay is reached through loom's client, " +
+      "and the browser reads the same string. Named once in `relay/seam.ts`, with the copies held equal by the " +
+      "divergence test.",
+  },
+
   "duplicate: idle, parked, busy, closed": {
     verdict: "distinct",
     why:
