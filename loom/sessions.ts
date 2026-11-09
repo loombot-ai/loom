@@ -15,6 +15,7 @@ import {
   assertAuthored,
   firstRequest,
   isAuthored,
+  labelsRequest,
   lastRequest,
   requestCount,
   UNCONVERTED_LABEL,
@@ -279,6 +280,207 @@ export function writeName(conversationFile: string, n: SessionName): void {
 }
 
 /**
+ * THE ROW, ON DISK: `row.json` beside `conversation.jsonl`, carrying the facts a LIST is made of.
+ *
+ * WHY IT EXISTS (card t20261109-144538-1c13, measured 2026-11-09): a list row used to be DERIVED by
+ * parsing the conversation — `listSessions` read every line of every session to get a name, a turn count
+ * and the latest request. One `listSessions` cost 34 ms over 14 sessions, and every listing paid it
+ * again: a start-up with 200 sessions paid for 200 conversations before a row was drawn. **A closed
+ * session does not change**, so the derivation belongs ON DISK — written when the conversation is written,
+ * read instead of redone, and never computed twice for the same bytes.
+ *
+ * ONE WRITER, and it is the code that already owns the conversation: `appendSession` (a turn),
+ * `writeSession` (compaction's rewrite), `archiveSession` (delete) and `renameSession` (the name).
+ * Nothing else formats a row — the CLI's `/resume`, loombot's panel and its live rows all read a closed
+ * session through `listSessions`, which prefers this file. A writer that finds no row does NOT invent
+ * one: a new session's first listing parses once and writes the row from what it derived (see
+ * `listSessions`), which is where the facts of a whole conversation are cheap to have.
+ *
+ * IT IS A CACHE AND SAYS SO. `conversation` stamps the file this row describes — its size and mtime — and
+ * a reader uses the row only while the stamp still matches. So a conversation written by something that
+ * does not maintain the row (an older build, another tool, a hand edit) is DETECTED rather than believed:
+ * the reader falls back to the parse it always did and repairs the row.
+ */
+export const ROW_VERSION = 1;
+
+/** The row file inside a session folder. */
+const ROW = "row.json";
+
+/** The facts a list row is made of — one session, as `listSessions` answers for it. */
+export interface SessionRow {
+  /** The row's own shape, so a later one is ignored rather than misread (`ROW_VERSION`). */
+  version: number;
+  /** What the row is called, and where that name came from (`NameFrom`: derived, user, summarized). */
+  name: string;
+  nameFrom: NameFrom;
+  /** Requests a person has made — `requestCount`, the same rule an open session's row is counted by. */
+  turns: number;
+  /** The latest request, `lastRequest` — the line a row shows under its name. */
+  last: string;
+  /** The conversation is in a format this loom REFUSES to read; the row says so instead of a label. */
+  unconverted: boolean;
+  /** Last write, ms since epoch — the conversation's mtime when the row was written, and the sort key. */
+  at: number;
+  /** THE FILE THIS ROW DESCRIBES. Same bytes and same mtime, or the row is about something older. */
+  conversation: { bytes: number; mtimeMs: number };
+}
+
+/** A conversation's size and mtime: the stamp that says whether a row is still about this file. */
+interface ConvStamp {
+  bytes: number;
+  mtimeMs: number;
+}
+
+/** The row file for a conversation — the same "beside it" rule `session.json` follows. */
+function rowFile(conversationFile: string): string {
+  return join(conversationFile, "..", ROW);
+}
+
+/** The conversation's stamp, or `undefined` when there is no file to stamp. */
+function convStamp(conversationFile: string): ConvStamp | undefined {
+  try {
+    const st = Deno.statSync(conversationFile);
+    return { bytes: st.size, mtimeMs: st.mtime?.getTime() ?? 0 };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The stored row, or `undefined` when there is none to read — tolerant for `readName`'s reason: this is a
+ * CACHE, so a missing, hand-edited or half-written one must cost a re-parse and never a conversation.
+ *
+ * A row of an unknown `version` reads as ABSENT, so a later shape is ignored rather than misread. `at` is
+ * required to equal the stamp's own mtime: "when was this last written" lives in two fields, so a row that
+ * answers it two ways is a row with nothing to say.
+ */
+export function readRow(conversationFile: string): SessionRow | undefined {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(Deno.readTextFileSync(rowFile(conversationFile)));
+  } catch {
+    return undefined;
+  }
+  const o = raw as Record<string, unknown> | null;
+  const conv = o?.conversation as Record<string, unknown> | undefined;
+  if (
+    !o || o.version !== ROW_VERSION || typeof o.name !== "string" || typeof o.last !== "string" ||
+    typeof o.turns !== "number" || typeof o.unconverted !== "boolean" || typeof o.at !== "number" ||
+    (o.nameFrom !== "derived" && o.nameFrom !== "user" && o.nameFrom !== "summarized") ||
+    !conv || typeof conv.bytes !== "number" || typeof conv.mtimeMs !== "number" ||
+    o.at !== conv.mtimeMs
+  ) return undefined;
+  return {
+    version: ROW_VERSION,
+    name: o.name,
+    nameFrom: o.nameFrom,
+    turns: o.turns,
+    last: o.last,
+    unconverted: o.unconverted,
+    at: o.at,
+    conversation: { bytes: conv.bytes, mtimeMs: conv.mtimeMs },
+  };
+}
+
+/**
+ * THE ONE GENERATOR for a row's facts — the writers call it, and so does `listSessions` on the one listing
+ * that has to parse a session — so a row can never say something a parse of the same messages would not.
+ * Never throws.
+ *
+ * The NAME is the caller's: `sessionName`'s answer (the user's override, a summary, the derived name), which
+ * is the name's one rule — `listSessions` materializes and records exactly what it shows, and the WRITERS
+ * record the same answer without creating `session.json` as a side effect of saving a conversation.
+ */
+function rowOf(
+  msgs: readonly ChatMessage[],
+  stamp: ConvStamp,
+  named: SessionName | undefined,
+  unconverted = false,
+): SessionRow {
+  // An unconverted conversation has no text anybody may classify, so it has no name either — the same
+  // answer the unfiled list gives (`listSessions`).
+  return {
+    version: ROW_VERSION,
+    name: named?.name ?? "",
+    nameFrom: named?.from ?? "derived",
+    turns: requestCount(msgs),
+    last: lastRequest(msgs),
+    unconverted,
+    at: stamp.mtimeMs,
+    conversation: { bytes: stamp.bytes, mtimeMs: stamp.mtimeMs },
+  };
+}
+
+/**
+ * Write the row. NOTHING THROWS, like `writeName`: a read-only session folder costs this row and nothing
+ * else — the conversation is what matters, and a row that could not be written is simply re-derived by
+ * the next listing.
+ *
+ * Not atomic (no temp file and rename, as `writeSession` needs): a crash mid-write can leave a torn row, and
+ * a torn row is HARMLESS by construction — `readRow` answers absent for anything it cannot parse, so the
+ * session lists by parsing and the row is rewritten on the way. Paying two syscalls per turn to make a cache
+ * atomic would be the tail wagging the dog.
+ */
+function writeRow(conversationFile: string, row: SessionRow): void {
+  try {
+    Deno.mkdirSync(join(conversationFile, ".."), { recursive: true });
+    Deno.writeTextFileSync(rowFile(conversationFile), JSON.stringify(row) + "\n");
+  } catch { /* read-only, or gone: the conversation is what matters */ }
+}
+
+/**
+ * THE ROW FOR THIS EXACT FILE, or `undefined` — the reader's whole rule in one function. A row is used only
+ * while the conversation is the one it describes: same bytes, same mtime.
+ */
+function freshRow(conversationFile: string, stamp: ConvStamp): SessionRow | undefined {
+  const row = readRow(conversationFile);
+  if (!row) return undefined;
+  if (row.conversation.bytes !== stamp.bytes || row.conversation.mtimeMs !== stamp.mtimeMs) {
+    return undefined;
+  }
+  return row;
+}
+
+/** Drop a row, because the conversation it described is no longer there (`archiveSession`). */
+function removeRow(conversationFile: string): void {
+  try {
+    Deno.removeSync(rowFile(conversationFile));
+  } catch { /* nothing stored */ }
+}
+
+/**
+ * Put a new name in the row, keeping the rest of it: a rename touches no message, so `turns`, `last` and
+ * the stamp stay exactly as they were. No row means nothing to patch — the session is on the migration
+ * path anyway, and the listing that parses it derives the same name from `session.json`.
+ */
+function patchRowName(conversationFile: string, n: SessionName | undefined): void {
+  const row = readRow(conversationFile);
+  if (!row) return;
+  writeRow(conversationFile, { ...row, name: n?.name ?? "", nameFrom: n?.from ?? row.nameFrom });
+}
+
+/**
+ * THE NAME'S RULE, PURE — no materializing write, and no conversation read when the caller has the messages.
+ * `sessionName` below is this plus the write, and `row.json`'s generator is this plus nothing: one rule,
+ * asked by three readers, so the row a list draws and the name `--resume` prints cannot diverge.
+ */
+function nameFor(
+  conversationFile: string,
+  stored: SessionName | undefined,
+  msgs?: readonly ChatMessage[],
+): SessionName | undefined {
+  if (stored?.from === "user") return stored;
+  let text = "";
+  try {
+    text = firstRequest(msgs ?? loadSession(conversationFile));
+  } catch { /* an unreadable conversation has no name to derive from; whatever is stored stands */ }
+  const derived = deriveName(text);
+  if (!derived) return stored;
+  if (stored?.from === "summarized") return stored;
+  return { name: derived, from: "derived" };
+}
+
+/**
  * THE NAME FOR A SESSION. One function, so loombot's row and loom's resume notice cannot disagree.
  *
  * The rules, in the order they settle the answer:
@@ -304,16 +506,14 @@ export function sessionName(
   msgs?: readonly ChatMessage[],
 ): SessionName | undefined {
   const stored = readName(conversationFile);
-  if (stored?.from === "user") return stored;
-  let text = "";
-  try {
-    text = firstRequest(msgs ?? loadSession(conversationFile));
-  } catch { /* an unreadable conversation has no name to derive from; whatever is stored stands */ }
-  const derived = deriveName(text);
-  if (!derived) return stored;
-  if (stored?.from === "summarized") return stored;
-  if (stored?.name !== derived) writeName(conversationFile, { name: derived, from: "derived" });
-  return { name: derived, from: "derived" };
+  const named = nameFor(conversationFile, stored, msgs);
+  // THE MATERIALIZING HALF, and only for a DERIVED name: a row written by `row.json`'s generator records
+  // the same answer without this, so a WRITE never creates `session.json` as a side effect of saving a
+  // conversation — the label is materialized when it is LISTED or NAMED, exactly as it was before.
+  if (named?.from === "derived" && stored?.name !== named.name) {
+    writeName(conversationFile, { name: named.name, from: "derived" });
+  }
+  return named;
 }
 
 /**
@@ -336,12 +536,18 @@ export function renameSession(
   if (asked) {
     const set: SessionName = { name: asked, from: "user" };
     writeName(conversationFile, set);
+    // THE ROW CARRIES THE NAME TOO, so a rename that stopped at `session.json` would leave the list showing
+    // the old one until something re-parsed the conversation — and nothing re-parses it now that the row is
+    // preferred. Both halves are written here, in the one verb that changes a name.
+    patchRowName(conversationFile, set);
     return set;
   }
   try {
     Deno.removeSync(nameFile(conversationFile));
   } catch { /* nothing stored: the derived name is the answer either way */ }
-  return sessionName(conversationFile, msgs);
+  const back = sessionName(conversationFile, msgs);
+  patchRowName(conversationFile, back);
+  return back;
 }
 
 /**
@@ -449,12 +655,35 @@ export function listSessions(workdir: string): SessionInfo[] {
     // conversation instead. A file directly in here (including a stray `.jsonl`) is skipped.
     const path = e.isDirectory ? join(dir, e.name, CONVO) : "";
     if (!path || !exists(path)) continue;
-    let at = 0, born = 0;
+    let at = 0, born = 0, stamp: ConvStamp | undefined;
     try {
       const st = Deno.statSync(path);
       at = st.mtime?.getTime() ?? 0;
       born = st.birthtime?.getTime() ?? 0;
+      stamp = { bytes: st.size, mtimeMs: at };
     } catch { /* vanished between readDir and stat */ }
+    // THE ROW, WHEN IT IS STILL ABOUT THIS FILE — and then not one line of the conversation is read.
+    // This is the owner's point (card t20261109-144538-1c13): a CLOSED session does not change, so its
+    // row is derived once and read from then on. The unconverted label is applied HERE, in the one place
+    // that turns a stored row into a line; the row keeps the raw `lastRequest` text and the flag beside it.
+    const kept = stamp ? freshRow(path, stamp) : undefined;
+    if (kept) {
+      out.push({
+        path,
+        id: e.name,
+        created: idTime(e.name) ?? (born || at),
+        at,
+        turns: kept.turns,
+        last: kept.unconverted ? UNCONVERTED_LABEL : kept.last,
+        name: kept.unconverted ? "" : kept.name,
+      });
+      continue;
+    }
+    // NO ROW, OR ONE ABOUT A DIFFERENT FILE: THE MIGRATION PATH, and it is deliberately the old one.
+    // A session written before `row.json` existed, by an older loom, or by another tool that owns its own
+    // conversations, is still listed by PARSING it — the list never depends on the row being there, and a
+    // conversation nothing has touched keeps that promise. The parse is then WRITTEN DOWN (below), which
+    // is what ends the migration for that session: the next listing reads the row instead.
     // An unconverted file is still LISTED — a row is how a person finds it — but says what it is rather
     // than a label derived from text nobody may classify any more.
     let msgs: ChatMessage[] = [];
@@ -467,6 +696,13 @@ export function listSessions(workdir: string): SessionInfo[] {
       // session rows — over one file.
       if (e instanceof UnconvertedConversationError) unconverted = true;
     }
+    // THE ONE GENERATOR, given the messages this already read: the name from `sessionName` (the
+    // materializing half included, as it has always been on this path — a list is where a derived name is
+    // written to `session.json`), the count and the last request from the same rule an open session's row
+    // uses. `row` is absent only when the file vanished between `readDir` and the stat, and then the three
+    // values below are the ones this function computed for itself.
+    const named = unconverted ? undefined : sessionName(path, msgs);
+    const row = stamp ? rowOf(msgs, stamp, named, unconverted) : undefined;
     out.push({
       path,
       id: e.name,
@@ -474,16 +710,22 @@ export function listSessions(workdir: string): SessionInfo[] {
       // every filesystem and survives a copy.
       created: idTime(e.name) ?? (born || at),
       at,
-      turns: requestCount(msgs),
+      turns: row ? row.turns : requestCount(msgs),
       last: unconverted
         ? UNCONVERTED_LABEL
         // The last request you made — ONE rule, shared with loombot's live rows (`lastRequest`).
-        : lastRequest(msgs),
+        : (row ? row.last : lastRequest(msgs)),
       // THE NAME, from the same messages this just read: `sessionName` gets them rather than reading the
       // file a second time, and it writes the derived name out the first time it is asked (see there).
       // An unconverted file has no text anybody may classify, so it has no name either.
-      name: unconverted ? "" : sessionName(path, msgs)?.name ?? "",
+      name: unconverted ? "" : (row ? row.name : (named?.name ?? "")),
     });
+    // AND THE DERIVATION IS WRITTEN DOWN — the migration's other half. Writing from a READ is the trade
+    // `sessionName` already makes with `session.json` (a label materialized on first need), and it is made
+    // HERE because this is where the facts of the whole conversation were just paid for: there is no
+    // migration command and no start-up sweep, and a session that gains nothing (a folder that vanished, a
+    // torn file) simply stays on the parse path. `writeRow` never throws, so a read-only folder lists.
+    if (row) writeRow(path, row);
   }
   return out.sort((a, b) => b.at - a.at);
 }
@@ -516,6 +758,10 @@ export function writeSession(path: string, msgs: ChatMessage[]): void {
     msgs.map((m) => JSON.stringify(m)).join("\n") + (msgs.length ? "\n" : ""),
   );
   Deno.renameSync(tmp, path);
+  // THE ROW MOVES WITH THE BYTES, from the messages just written — so compaction's rewrite cannot leave a
+  // row describing the transcript it replaced. The stamp is taken AFTER the rename, so it is this file's.
+  const stamp = convStamp(path);
+  if (stamp) writeRow(path, rowOf(msgs, stamp, nameFor(path, readName(path), msgs)));
 }
 
 /** The saved messages, or `[]` when there is nothing there — so "resume if it exists"
@@ -756,6 +1002,9 @@ export function archiveSession(path: string, kind: string): string | undefined {
       throw e;
     }
     Deno.removeSync(path);
+    // THE ROW GOES WITH THE CONVERSATION it described: there is no session left to draw a row for, and a
+    // row naming a file that is gone is the one thing this cache must never be.
+    removeRow(path);
     return archive;
   }
 }
@@ -778,5 +1027,58 @@ export function archiveSession(path: string, kind: string): string | undefined {
  */
 export function appendSession(path: string, msgs: ChatMessage[]): void {
   if (!msgs.length) return;
+  // BEFORE the write, because that is the file these messages are being added to: the stamp is what says
+  // whether the row on disk still describes it (see `updateRowOnAppend`).
+  const before = convStamp(path);
   appendWhole(path, msgs.map((m) => JSON.stringify(m)).join("\n") + "\n");
+  updateRowOnAppend(path, msgs, before);
+}
+
+/**
+ * KEEP THE ROW TRUE ACROSS AN APPEND — without reading the conversation, which is the whole point of
+ * appending being O(new) rather than O(the file).
+ *
+ * The row is updated by ARITHMETIC on what it already says, so it is only worth anything when the row is
+ * provably about the file being appended to: the same bytes, the same mtime, taken before the write. Three
+ * cases, and each one is a decision:
+ *
+ *   - THE FILE WAS EMPTY (or did not exist): after this append it holds EXACTLY these messages, so the row
+ *     is derived WHOLE by the one generator — the same call `writeSession` makes, and the reason a brand
+ *     new session's first turn needs no parse at all.
+ *   - NO ROW, OR ONE ABOUT SOMETHING ELSE: nothing is written. Someone else is writing this conversation
+ *     (an older build, another tool) or the row was never made, and guessing would turn a guess into a
+ *     fact: the stamp stays stale, the next listing parses, and IT writes the row.
+ *   - A CONVERSATION THIS BUILD CANNOT READ (`unconverted`): also left alone. Nothing may classify that
+ *     file, so nothing may count its turns either.
+ */
+function updateRowOnAppend(
+  conversationFile: string,
+  msgs: readonly ChatMessage[],
+  before: ConvStamp | undefined,
+): void {
+  const after = convStamp(conversationFile);
+  if (!after) return;
+  if (!before || before.bytes === 0) {
+    writeRow(
+      conversationFile,
+      rowOf(msgs, after, nameFor(conversationFile, readName(conversationFile), msgs)),
+    );
+    return;
+  }
+  const row = freshRow(conversationFile, before);
+  if (!row || row.unconverted) return;
+  // A name that was empty when the row was made is answered by the name's own rule now that there are
+  // words to name it with — and only then: a name already there does not change on an append.
+  const named = row.name ? undefined : sessionName(conversationFile, msgs);
+  writeRow(conversationFile, {
+    ...row,
+    name: named?.name ?? row.name,
+    nameFrom: named?.from ?? row.nameFrom,
+    turns: row.turns + requestCount(msgs),
+    // The label moves only when these messages carry one: a chunk of replies and tool results says
+    // nothing about what the conversation is about (`labelsRequest`, the rule `lastRequest` searches by).
+    last: msgs.some(labelsRequest) ? lastRequest(msgs) : row.last,
+    at: after.mtimeMs,
+    conversation: after,
+  });
 }

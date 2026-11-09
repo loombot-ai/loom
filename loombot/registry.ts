@@ -1141,9 +1141,12 @@ export class Registry {
    * Every SESSION loombot knows about, loaded or not — the side panel.
    *
    * Rows come from the INDEX, not from a scan: a session is something you started deliberately, so loombot
-   * never goes looking for conversations to show you. What it reads per row is that session's OWN
-   * conversation — `title`, `turns` and `at` all come from it — so a row says what the session is about and
-   * when it last did anything, not only where it works.
+   * never goes looking for conversations to show you. What it reads per row is that session's OWN ROW —
+   * `row.json` beside its conversation, which carries `title`, `turns` and `at` — so a row says what the
+   * session is about and when it last did anything, not only where it works, and a CLOSED session's
+   * conversation is not parsed at all (card t20261109-144538-1c13, `sessions.ts`). A LIVE session is the
+   * exception and stays one: its transcript is in memory a turn ahead of its file, so this reads the
+   * transcript for the conversation you are having and the row for every other.
    *
    * A session whose directory has GONE is still listed, with `turns: 0` — the row is how a person discovers
    * it moved and deletes it. Silently dropping rows for missing paths would make the list edit itself,
@@ -1189,6 +1192,10 @@ export class Registry {
    *
    * A SECOND IS THE RIGHT WINDOW: a row's times and turn count are prose about a conversation, not a
    * real-time signal, and the panel's own push is the only reader of this.
+   *
+   * AND THE LISTING ITSELF NO LONGER PARSES ANYTHING: since `row.json` (card t20261109-144538-1c13) a
+   * closed session is read from its row, so what this cache now bounds is a scroll of a few hundred small
+   * files rather than a parse of a few hundred conversations.
    */
   private listingOf(path: string): ReturnType<typeof listSessions> {
     const cached = this.listings.get(path);

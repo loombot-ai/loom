@@ -95,13 +95,22 @@ export function isHuman(m: ChatMessage): boolean {
  */
 export function lastRequest(msgs: readonly ChatMessage[]): string {
   for (let i = msgs.length - 1; i >= 0; i--) {
-    const m = msgs[i];
-    if (!isHuman(m)) continue;
-    const text = contentText(m.content, { join: " " });
-    // A string is the request even when blank (as it always was); blocks with no text are not.
-    if (typeof m.content === "string" || text.trim()) return text.replace(/\s+/g, " ").trim();
+    if (!labelsRequest(msgs[i])) continue;
+    return contentText(msgs[i].content, { join: " " }).replace(/\s+/g, " ").trim();
   }
   return "";
+}
+
+/**
+ * IS THIS A MESSAGE A ROW MAY BE LABELLED WITH? The predicate `lastRequest` searches by, EXPORTED because a
+ * second reader asks the same question about a different set of messages: `sessions.ts` `appendSession` has
+ * only the messages it just appended, and the row it maintains keeps its label unless one of them carries a
+ * label of its own. Asking with a copy of this rule is how the two would come to disagree.
+ */
+export function labelsRequest(m: ChatMessage): boolean {
+  if (!isHuman(m)) return false;
+  // A string is the request even when blank (as it always was); blocks with no text are not.
+  return typeof m.content === "string" || contentText(m.content, { join: " " }).trim() !== "";
 }
 
 /**

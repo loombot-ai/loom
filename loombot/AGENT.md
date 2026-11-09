@@ -204,6 +204,16 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   empty the panel - which is what the machine-level `~/.loom/loombot/sessions.json` did when the daemon's
   directory was renamed. `create` makes the folder (with an empty conversation, which is what the scan
   asks for); `delete` archives that conversation, so the folder stops being a session.
+- **A session folder also holds the LIST ROW** (card t20261109-144538-1c13): `row.json` beside the
+  conversation, carrying the name and its source, `turns`, `last`, the unconverted marker and the
+  conversation's own size+mtime stamp. It is a CACHE and `loom/sessions.ts` owns it — `appendSession`,
+  `writeSession`, `archiveSession` and `renameSession` update it, `listSessions` prefers it and falls back to
+  parsing when it is absent or stale. **Nothing in loombot may format a row or write one**: a scan that
+  writes it, or a rename path that forgets it, is how the panel and the conversation would come to disagree.
+  (Note that this is `loom/sessions.ts`, the conversations; `loombot/sessions.ts` is the COOKIE table, and
+  the two are not related.) The row has ONE generator (`rowOf` in `loom/sessions.ts`), and
+  `tests/session_row_test.ts` asserts the list drawn from rows equals the list drawn by parsing — so a field
+  is added in one place and the test says the two readings still agree.
 - **The one file that stays is the RETIRED ids**: `<workdir>/.loom/sessions/retired.json`, holding
   `{"retired":["<id>", ...]}` - an id is issued once and never reused because a browser tab holds one.
   It is inside the workdir, so moving or removing a workspace takes its retired ids with it. It has ONE
