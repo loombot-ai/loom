@@ -49,6 +49,8 @@
  * link would be a page a stranger could point at a service of their own.
  */
 
+import { SEAM } from "../seam.generated.ts";
+
 /**
  * THE KEYS. ONE CREDENTIAL PER DEVICE, and this is only the PREFIX of the key it names.
  *
@@ -366,7 +368,7 @@ export async function claimTicket(opts: {
   const origin = opts.accountOrigin;
   let answer: Response;
   try {
-    answer = await opts.fetch(origin + "/apis/client/ticket", {
+    answer = await opts.fetch(origin + SEAM.CLIENT_TICKET_PATH, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ticket: opts.ticket, clientId: opts.clientId ?? "" }),
@@ -403,7 +405,7 @@ export async function renewCredential(opts: {
   const origin = opts.accountOrigin;
   let answer: Response;
   try {
-    answer = await opts.fetch(origin + "/apis/client/lease", {
+    answer = await opts.fetch(origin + SEAM.CLIENT_LEASE_PATH, {
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
@@ -458,7 +460,7 @@ export async function mintTicket(opts: {
   let answer: Response;
   try {
     answer = await opts.fetch(
-      origin + "/apis/devices/" + encodeURIComponent(opts.deviceId) + "/use",
+      origin + SEAM.DEVICE_USE_PATH.replace(":id", encodeURIComponent(opts.deviceId)),
       { method: "POST", credentials: "include" },
     );
   } catch (err) {

@@ -38,6 +38,12 @@ const INTERFACE = [
   "relay/peer_http.ts",
   "relay/peer_ws.ts",
   "relay/lease_issue.ts",
+  // THE SEAM'S TWO (2026-11-09, card t20261109-044153-2eba): the table of paths both ends of a request
+  // spell, and the copy of it this repository's own code reads. Both import NOTHING, which is what makes
+  // them a fact about the wire rather than about this tree - the first is generator input, the second is
+  // what `relay/`, `loombot/` and the browser bundle read, and their closure check above is what says so.
+  "relay/seam.ts",
+  "relay/seam.generated.ts",
 ];
 
 // THE SIXTEEN FILES ABOVE ARE THE WHOLE SET, and every one of them is a fact about the wire. A name under

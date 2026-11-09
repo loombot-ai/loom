@@ -55,6 +55,7 @@
 // grandchild. `pkill -f` on a shared machine is how somebody else's process dies.
 // THE TREE STOP: `wrangler dev`'s node supervisor respawns the workerd that binds the port, so a one-pid
 // teardown leaves the port answering — see loom/devserver.ts.
+import { SEAM } from "../seam.generated.ts";
 import { stopDevServer } from "../../loom/devserver.ts";
 import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
 import { PeerClient, peerSessions, webSocketTransport } from "../peer.ts";
@@ -146,7 +147,7 @@ async function phoneLease(ms: number): Promise<string> {
     exp: Date.now() + ms,
   });
 }
-const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + ID;
+const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + SEAM.DEVICE_MOUNT + ID;
 // The host a relayed request carries is the relay's, and loombot declares it from its own `relay.url`
 // (`loombot/serve.ts`): here that is the local rig's address, where the deployed one is loombot.ai.
 const NAME = "127.0.0.1:" + RELAY_PORT;
@@ -353,7 +354,7 @@ try {
   await Deno.mkdir(SCOPE + "/.loom", { recursive: true });
   await Deno.writeTextFile(
     SCOPE + "/.loom/relay.json",
-    JSON.stringify({ url: RELAY_URL + "/device", deviceKey }, null, 2) + "\n",
+    JSON.stringify({ url: RELAY_URL + SEAM.DEVICE_PATH, deviceKey }, null, 2) + "\n",
     { mode: 0o600 },
   );
   await Deno.writeTextFile(
@@ -500,13 +501,16 @@ try {
   if (ready) {
     line("waiting for the phone's lease (" + Math.round(SHORT_MS / 1000) + "s) to run out");
     await new Promise((ok) => setTimeout(ok, SHORT_MS + 3_000));
-    const shut = await dial("/d/" + ID + "/panel", clientLeaseProtocols(staleLease));
+    const shut = await dial(SEAM.DEVICE_MOUNT + ID + "/panel", clientLeaseProtocols(staleLease));
     check(
       "a phone whose lease has run out is REFUSED - which is what a kick is, minutes later",
       shut === 403,
       "status=" + shut,
     );
-    const fresh = await dial("/d/" + ID + "/panel", clientLeaseProtocols(await phoneLease(60_000)));
+    const fresh = await dial(
+      SEAM.DEVICE_MOUNT + ID + "/panel",
+      clientLeaseProtocols(await phoneLease(60_000)),
+    );
     check("and a phone holding a live credential still gets in", fresh === 101, "status=" + fresh);
     // THE SECOND READING, DIALED AT A REAL WORKER, and it is the same two arms in the same order: a lease
     // whose sentence also means "it may open a socket on this device" (Phase 1 of
@@ -520,14 +524,17 @@ try {
     // (`loombot/routes.ts:1989`), and the socket this design wants does not exist at loombot's end yet (Phase 3
     // owes it an admission of its own). This dial is the RELAY'S edge answer and says nothing about that
     // door: it proves the relay let the connection through, not that loombot would answer it.
-    const socketShut = await dial("/d/" + ID + "/a/session1/ws", clientLeaseProtocols(staleLease));
+    const socketShut = await dial(
+      SEAM.DEVICE_MOUNT + ID + "/a/session1/ws",
+      clientLeaseProtocols(staleLease),
+    );
     check(
       "a SOCKET path on a lease that has run out is REFUSED, exactly as the panel path is",
       socketShut === 403,
       "status=" + socketShut,
     );
     const socketFresh = await dial(
-      "/d/" + ID + "/a/session1/ws",
+      SEAM.DEVICE_MOUNT + ID + "/a/session1/ws",
       clientLeaseProtocols(await phoneLease(60_000)),
     );
     check(
@@ -540,7 +547,7 @@ try {
     // proves that the in-process arms cannot is that the refusal is the RUNTIME'S answer, from the real
     // Worker, before anything reaches a Durable Object.
     const stopped = await dial(
-      "/d/" + ID + "/stop",
+      SEAM.DEVICE_MOUNT + ID + "/stop",
       clientLeaseProtocols(await phoneLease(60_000)),
     );
     check(
@@ -556,7 +563,7 @@ try {
     // `loom-hq/apps/loom-relay/origin.ts` is the rule, and its second sentence is the one no dial here can
     // prove: `Origin` is a header, so this closes the PAGE case and nothing else.
     const stolen = await dial(
-      "/d/" + ID + "/panel",
+      SEAM.DEVICE_MOUNT + ID + "/panel",
       clientLeaseProtocols(await phoneLease(60_000)),
       "https://evil.example",
     );
@@ -569,7 +576,7 @@ try {
     // and a page cannot leave the header out. `loombot` is the end that legitimately sends none, and its door is
     // the one below.
     const anonymous = await dial(
-      "/d/" + ID + "/a/session1/ws",
+      SEAM.DEVICE_MOUNT + ID + "/a/session1/ws",
       clientLeaseProtocols(await phoneLease(60_000)),
       null,
     );
@@ -581,7 +588,7 @@ try {
     // AND IT SENDS NO `Origin` AT ALL, WHICH IS THE POINT: Deno's WebSocket client sends none, so a check on
     // this door would refuse every machine that exists. The `null` is deliberate and this arm is the proof.
     const machine = await dial(
-      "/d/" + ID + "/device",
+      SEAM.DEVICE_MOUNT + ID + "/device",
       admissionProtocols(await admissionToken(KEY_BYTES), MACHINE_LEASE),
       null,
     );

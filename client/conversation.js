@@ -55,6 +55,8 @@ import {
   socketBase,
   syncBarSpace,
 } from "./panel.js";
+// THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this.
+import { SEAM } from "../relay/seam.generated.ts";
 import * as platform from "./platform.js";
 import { BLANK_PIXEL, NL, shownUrl, textNodes } from "./markdown.js";
 // WHAT THE DRAFT KEEPS OF A PICTURE, and the four decisions a test can hold without a browser
@@ -3978,7 +3980,7 @@ document.addEventListener("click", function (e) {
   // THE SETTINGS DOOR IS ALSO `a.open` AND IS NOT OURS: it opens the sheet inside panel.js, and this document
   // already IS the settings page (one document since 2026-10-23). Taking it here would push an address that
   // never loads and lose the sheet.
-  if (a.id === "provbtn" || path.indexOf("/settings") === 0) return;
+  if (a.id === "provbtn" || path.indexOf(SEAM.SETTINGS_PATH) === 0) return;
   var id = sessionAt(path);
   e.preventDefault();
   // ON A PHONE THE LIST IS THE DRAWER, and it is over the conversation: a switch that left it open would show

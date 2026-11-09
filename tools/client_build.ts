@@ -28,6 +28,7 @@ import {
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 // THE DOCUMENT'S ACCOUNT SLOT AND THE DEPLOYMENT THAT FILLS IT (`relay/peer/account_origin.ts`).
 import { accountOriginLine } from "../relay/peer/account_origin.ts";
+import { SEAM } from "../relay/seam.generated.ts";
 // THE ADDRESS THIS DOCUMENT IS BUILT FOR, READ FROM THE MODULE THAT DECLARES IT (`loombot/account.ts`), so
 // the build and a machine on this host cannot disagree about which account is production's.
 import { DEFAULT_ACCOUNT_ORIGIN } from "../loombot/account.ts";
@@ -198,7 +199,7 @@ export interface RemoteLib extends RemoteFile {
  * edge names the same directory (`loom-hq` `apps/loom-relay/remote.ts` `CLIENT_PAGE_PATH`), and its asset
  * test asserts that the two agree rather than this comment claiming that they do.
  */
-export const CLIENT_ASSET_PREFIX = "/client/";
+export const CLIENT_ASSET_PREFIX = SEAM.CLIENT_PAGE_PATH;
 
 /** One file, as the document and the edge each need it: a name hashed from its own bytes. */
 async function remoteFile(name: string, ext: string, text: string): Promise<RemoteFile> {
