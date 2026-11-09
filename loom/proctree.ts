@@ -14,9 +14,13 @@
  * child dying and react (a supervisor restarting it, a shell reporting Terminated) before it is killed
  * itself.
  *
- * A process group would be the neat fix — one `kill(-pgid)` — but Deno cannot `setsid` a child, and
- * `Deno.kill(-pid, ...)` throws `NotFound` because the child shares OUR group, so killing the group would
- * kill loom. Hence the explicit walk: enumerate, then signal each.
+ * A process group would be the neat fix — one `kill(-pgid)` — and **`Deno.kill(-pgid)` does work**: measured
+ * 2026-11-09 on this macOS box, a child in its own group (`pgid == pid`) has `Deno.kill(-pgid, 0)` accepted
+ * and `Deno.kill(-pgid, "SIGKILL")` took the whole group. What is missing is a way to PUT a child in its own
+ * group: `Deno.Command` has no `setpgid`, and macOS ships no `setsid(1)` (`/usr/bin/setsid` does not exist;
+ * `/usr/local/bin/python3` and `/usr/bin/perl` both can). So the tidy kill is one spawn-wrapper away rather
+ * than impossible, and until a spawn can name its own group the walk below is the only way — which is why
+ * a walk that CANNOT READ is the subject of `walkDescendants`.
  *
  * **The `ps` is the expensive part, so a caller tearing many things down at once should share one.**
  * Measured 2026-09-23 on this machine at ~800 live processes: a bare `ps -Ao` costs 39-43 ms and one of
@@ -26,24 +30,87 @@
  */
 import type { ShutdownRecorder } from "./shutdown.ts";
 
-export async function descendants(pid: number, scan?: ProcScan): Promise<number[]> {
-  const tree = await (scan ? scan.tree() : scanProcTree());
-  return tree ? descendantsIn(tree, pid) : []; // no ps: the direct kill is all the caller has
-}
+/**
+ * WHAT ONE WALK COULD SEE — and the two answers that must never be the same value.
+ *
+ * THE DEFECT (card t20261109-232317-f26b, one layer down from the doctor's own that night): this module
+ * answered `[]` for "the `ps` failed", and `[]` also means "this pid has no children". A teardown that
+ * walks BEFORE it kills — `reapTree` and `killTree` in `tests/spawned.ts`, `tools/orphans.ts` — then killed
+ * its ROOT ALONE, silently, and a test asserting "the grandchild is gone" passed on a half kill because
+ * the walk it rested on had failed instead of found nothing. `loom/doctor.ts`'s `snapshotOrNull` had
+ * established the rule one layer up the same night (a sweep that could not read the machine sweeps
+ * nothing); this is that rule arriving where the killing happens.
+ *
+ * THE FOUR WAYS A READ FAILS, each with its own `why` because whoever diagnoses this needs to know which:
+ * `ps` could not be run at all; it exited non-zero; it printed nothing; or it printed nothing that parses.
+ * The exit code is checked BEFORE the bytes, deliberately — a broken `ps` can print a perfectly plausible
+ * table and exit 1, and only the code says so.
+ *
+ * NOT A TIMEOUT AND NOT A RETRY. A `ps` that exits 1 or prints garbage is not slow, it is wrong, and
+ * asking it again buys a postponement rather than a fact (`loom/library/a-raised-timeout-is-a-postponed-
+ * failure`). Nor is there anything else to ask: "is that grandchild still alive" has no second source from
+ * here — `Deno.kill(pid, 0)` answers about the pid you already hold, not about the tree under it. So the
+ * callers ACT on `unreadable` instead of asking twice: a test fails with a sentence, the sweep says so.
+ */
+export type TreeWalk =
+  | { read: "walked"; pids: number[] }
+  | { read: "unreadable"; why: string };
 
 /** One `ps` reading, indexed by parent pid. Data, which is what makes it shareable. */
 export type ProcTree = ReadonlyMap<number, readonly number[]>;
 
-/** One `ps -Ao pid=,ppid=`, indexed by parent. `null` when there is no `ps` to ask. */
-async function scanProcTree(): Promise<ProcTree | null> {
-  let text: string;
+/** One `ps`, read or not read: the snapshot when it answered, and WHY not when it did not. */
+export type TreeReading =
+  | { read: "walked"; tree: ProcTree }
+  | { read: "unreadable"; why: string };
+
+/**
+ * The pid's descendants, deepest-first — or the reason the machine could not be asked.
+ *
+ * **`unreadable` is not an empty tree.** An empty tree is a fact about the pid; this is a fact about the
+ * reading, and a caller that confuses them kills a root and calls the orphan under it gone.
+ */
+export async function walkDescendants(pid: number, scan?: ProcScan): Promise<TreeWalk> {
+  const reading = await (scan ? scan.reading() : scanProcTree());
+  if (reading.read === "unreadable") return reading;
+  return { read: "walked", pids: descendantsIn(reading.tree, pid) };
+}
+
+/**
+ * The LOSSY form: `[]` whether the pid has no children or the machine could not be asked.
+ *
+ * It survives because the production teardowns (`loom/mcp.ts`, `loom/worker/shell.ts`, `loom/repl/proc.ts`,
+ * `loom/repl/js_repl.ts`, `loom/doctor.ts`) kill the tree they can see and carry on, and none of them has a
+ * channel to report an unread one from inside a `stop()`. **Anything that ASSERTS about a tree, and every
+ * sweep that reports, uses `walkDescendants` and looks at the answer** — `reapTree` and `tools/orphans.ts`
+ * do, and `loom/doctor.ts` gets it through `snapshotOrNull`.
+ */
+export async function descendants(pid: number, scan?: ProcScan): Promise<number[]> {
+  const walk = await walkDescendants(pid, scan);
+  return walk.read === "walked" ? walk.pids : [];
+}
+
+/**
+ * One `ps -Ao pid=,ppid=`, or the reason there is no reading.
+ *
+ * `pid=,ppid=` SUPPRESSES the column-name header on purpose (POSIX `=`), so "no header" cannot be the test
+ * here and the equivalent is NO ROW AT ALL. pid 1 exists on every POSIX box, so a table with no rows is
+ * never the truth about a machine — it is the truth about the reading, word for word the doctor's argument.
+ */
+async function scanProcTree(): Promise<TreeReading> {
+  let code: number, bytes: Uint8Array;
   try {
     const out = await new Deno.Command("ps", { args: ["-Ao", "pid=,ppid="], stdin: "null" })
       .output();
-    text = new TextDecoder().decode(out.stdout);
-  } catch {
-    return null;
+    code = out.code;
+    bytes = out.stdout;
+  } catch (e) {
+    return { read: "unreadable", why: "ps could not be run (" + String(e).slice(0, 120) + ")" };
   }
+  // The CODE before the bytes: a broken `ps` can print a plausible table and exit non-zero.
+  if (code !== 0) return { read: "unreadable", why: "ps exited " + code };
+  const text = new TextDecoder().decode(bytes);
+  if (!text.trim()) return { read: "unreadable", why: "ps printed nothing at all" };
   const byParent = new Map<number, number[]>();
   for (const line of text.split("\n")) {
     const [kid, parent] = line.trim().split(/\s+/).map(Number);
@@ -52,7 +119,10 @@ async function scanProcTree(): Promise<ProcTree | null> {
     if (sibs) sibs.push(kid);
     else byParent.set(parent, [kid]);
   }
-  return byParent;
+  if (byParent.size === 0) {
+    return { read: "unreadable", why: "ps printed no process line that parses" };
+  }
+  return { read: "walked", tree: byParent };
 }
 
 /** `pid`'s descendants inside a snapshot already taken, deepest first. */
@@ -94,8 +164,8 @@ export function descendantsIn(tree: ProcTree, pid: number): number[] {
  * `stopWorker()` behaves exactly as it did before.
  */
 export class ProcScan {
-  #tree?: Promise<ProcTree | null>;
-  /** The RESOLVED snapshot, so a question can be asked synchronously — see `sawPid`. */
+  #reading?: Promise<TreeReading>;
+  /** The RESOLVED snapshot, so a question can be asked synchronously — see `sawPid`. `null`: unreadable. */
   #taken?: ProcTree | null;
   #pids?: Set<number>;
 
@@ -107,14 +177,22 @@ export class ProcScan {
    */
   constructor(readonly report?: ShutdownRecorder) {}
 
-  /** The snapshot, taken on first ask. */
-  tree(): Promise<ProcTree | null> {
-    return this.#tree ??= scanProcTree().then((t) => (this.#taken = t));
+  /**
+   * The snapshot, taken on first ask — or the reason there is none, which is NOT an empty tree.
+   *
+   * One `ps` per scan however many walkers ask (that is `scans`' subject); `#taken` keeps the resolved
+   * snapshot so `sawPid` can answer without a second one, and stays `null` when the reading failed.
+   */
+  reading(): Promise<TreeReading> {
+    return this.#reading ??= scanProcTree().then((r) => {
+      this.#taken = r.read === "walked" ? r.tree : null;
+      return r;
+    });
   }
 
   /** How many `ps` calls this scan has cost: 0 until someone asks, 1 forever after. Pinned by a test. */
   get scans(): number {
-    return this.#tree ? 1 : 0;
+    return this.#reading ? 1 : 0;
   }
 
   /**
@@ -148,4 +226,22 @@ export function killAll(pids: number[]): void {
       Deno.kill(p, "SIGKILL");
     } catch { /* gone already, or not ours to kill */ }
   }
+}
+
+/**
+ * What one teardown found, as a VALUE rather than as a log line — the shape both teardowns return
+ * (`reapTree` in `tests/spawned.ts`, `tools/orphans.ts`'s `killTree`).
+ *
+ * **`walk` is why this exists.** `alive` answers the old question ("did the kill take"); `walk` answers
+ * the one nobody could ask: was the TREE under the root ever ENUMERATED. `{ read: "unreadable" }` there
+ * means the root was killed alone and whatever was under it is an orphan, so a caller that only looks at
+ * `alive` is looking at the half of the answer that cannot tell it the sweep was blind.
+ */
+export interface ReapOutcome {
+  /** The pid the caller handed in, so a failure can name the process that was half killed. */
+  root: number;
+  /** Still alive after the grace window — normally `[]`. */
+  alive: number[];
+  /** How the tree under `root` was read. `unreadable` means the root was killed ALONE. */
+  walk: TreeWalk;
 }

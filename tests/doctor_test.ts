@@ -13,7 +13,13 @@ import {
   sweepDeadRuns,
 } from "../loom/doctor.ts";
 import { descendants } from "../loom/proctree.ts";
-import { pidAlive, reapTree, unusedSleepSeconds, withSpawned } from "./spawned.ts";
+import {
+  assertTreeWalked,
+  pidAlive,
+  reapTree,
+  unusedSleepSeconds,
+  withSpawned,
+} from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { happensWithin, until } from "./poll.ts";
 
@@ -152,8 +158,9 @@ Deno.test("reap kills the TREE: a grandchild does not survive the shell above it
       () => "the tree under pid " + root + " was " + JSON.stringify(tree),
       20_000,
     );
-    const survivors = await reapTree(root);
-    assertEquals(survivors, [], "reap left pids alive: " + survivors.join(","));
+    const reap = await reapTree(root);
+    assertTreeWalked(reap);
+    assertEquals(reap.alive, [], "reap left pids alive: " + reap.alive.join(","));
     for (const pid of [root, ...tree]) {
       assertEquals(
         pidAlive(pid),
