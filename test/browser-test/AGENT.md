@@ -323,6 +323,36 @@ password, and a gate that depended on those would be red on every other machine 
 production from CI). What the gate covers is that the files compile and are formatted — which is the part
 that would otherwise rot silently. `run.sh` is the only thing that runs it.
 
+## The file viewer's and the board's rig: `deno task viewer-rig`
+
+`folder_check.ts` is the OTHER rig in this folder and it is not this one: it stands up a stand-in loombot
+(no pty, no relay, no account), serves the viewer's real page bytes and the board's, and drives real Chrome
+over the REAL wire — 41 claims, one `check()` per line of its report, each with the actual and the expected
+printed when it fails.
+
+    deno task viewer-rig                          # from the tree root; about 45-90 seconds
+    deno run -A test/browser-test/folder_check.ts # the same thing, with its own flags in reach
+
+It needs a REAL CHROME (`CHROME=/path/to/chrome` overrides the macOS default) and it needs **no port** — the
+stand-in loombot binds `0` and `cdp.ts`'s `freePort()` asks the kernel for Chrome's — so a port somebody
+else holds can neither fail it nor mix it with another run. `preflight` refuses to boot when the browser is
+missing, and when a headless Chrome an EARLIER run left standing is still there (`deno task orphans --kill`
+is that cleanup); it is the shape `worker/profile_states_check.ts` uses in loom-hq, where the reason is
+written down: a browser a run did not launch is not that run's browser.
+
+It is NOT in `deno task check` for the same reason `run.sh` is not: a gate that needed Chrome would be red
+on a machine that has none. What the gate covers here is that the file compiles and is formatted. It writes
+one PNG per state it looks at into `/tmp/loom-folder-check/`.
+
+**AND IT MUST BE RUN WHEN THE PAGE MOVES, because it rots the way a reader notices last**: on 2026-11-09
+seven of its 41 claims were red at HEAD and the same seven were red a week back — four of them reading
+`#facts`, a row commit `6c2b334` had deliberately removed, one asserting the ".." row `da97e2c` had
+removed, one holding a band height the crumb lost in `6c2b334`, and two (7h, 7h2) that were a REAL defect:
+the page's own link handler cancelled the save anchor's default action, so Download in the panel saved
+nothing (card t20261109-172208-f444). A rig that is red every time reads as noise, so when a claim is stale
+the claim is rewritten to say what the page does NOW, with the commit that did it in the comment — never
+deleted to raise the count.
+
 ## What I had to guess, and what the repo told me
 
 - **Told:** the pty rule, the missing `--public-host`, `/a/<id>/app/<name>/`, the app layer being passed by

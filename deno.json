@@ -41,6 +41,10 @@
     "loombot": "deno run -A loombot/main.ts",
     "build": "deno run -A tools/page_build.ts",
     "orphans": "deno run -A tools/orphans.ts",
+    "viewer-rig": {
+      "description": "THE FILE VIEWER AND THE BOARD, DRIVEN IN A REAL BROWSER (test/browser-test/folder_check.ts): 41 claims over the real page BYTES, a phone at 390x844 with real touches, the raced repaint, the download a press SAVES, and Close with the channel down. About 45-90 seconds, one PNG per state into /tmp/loom-folder-check/. Needs a REAL CHROME (CHROME=/path overrides) and NO PORT - the stand-in loombot binds 0 and cdp.ts asks the kernel for Chrome's - which is why it is NOT in the check task: a gate that needed a browser would be red on a machine without one. It refuses to boot without Chrome, or when an earlier run's headless Chrome is still standing (deno task orphans --kill). Read the file's header before changing a claim: the seven it was built to end each say which commit made them stale and what the page does now.",
+      "command": "deno run -A test/browser-test/folder_check.ts"
+    },
     "install": "NPM_CONFIG_REGISTRY=https://registry.npmjs.org deno install -g -f -A -c deno.json -n loom loom/main.ts && cp deno.lock .npmrc \"$HOME/.deno/bin/.loom/\" && deno run -A loom/install.ts && deno install -g -f -A -c deno.json -n loombot loombot/main.ts && echo 'installed: loom, loombot (config + lock in ~/.deno/bin/.loom)'",
     "hooks:install": {
       "description": "Install BOTH loom gates and point core.hooksPath at the tracked tools/hooks/ (once per clone). What each one COSTS you: pre-commit APPLIES deno fmt to the files in that commit only and re-stages them, then lints them - SECONDS per commit, and it can only refuse you over lint. pre-push runs the full `deno task check` gate (fmt --check && lint && test), and only when refs/heads/main is among the refs being pushed - MINUTES, which is exactly why it is main-only.",

@@ -10,6 +10,13 @@
 //        ROOT-relative ("loom" for the root); a file view's crumb is the chain of FOLDER names, never the
 //        file; the CRUMB is the way up (no ".." row, card t20261108-084109). A LISTING HAS A CRUMB TOO, with its own
 //        folder inert (card t20261028-002834-882a — the two views, one rule).
+//
+//   AND THE TYPE/SIZE/LINES ROW IS GONE (6c2b334, 2026-10-28): `#facts` — "Markdown · 8.5 KiB · 126 lines"
+//   on a file, "8 entries" on a listing — was removed and the CRUMB took its slot in the header's second
+//   row. So "exactly one kind's chrome" is judged on the crumb and the no-edit sentence now: the two parts
+//   of the header both views SHARE, which is where a paint that outlived its frame used to stand. A rig
+//   that still read `#facts` reported four claims red about a row that does not exist (card
+//   t20261109-172208-f444).
 //   4b-f BACK, in a real browser: the stack pops to the previous VIEW (a file from a listing, a listing
 //        from a file), the landing does not push its own return, and an empty stack is a disabled row.
 //   5    THE PHONE (390x844, Input.dispatchTouchEvent — a real touch, not element.click()): taps go
@@ -30,6 +37,17 @@
 // THE TRAPS this rig was built through, kept because they cost the time: element.click() fires a click no
 // browser would; a same-frame answer looks exactly like a dead tap; a warm module cache hides the await a
 // real repaint has; and a fake frame whose `display` is an absolute path cannot catch a server-side leak.
+//
+// **HOW IT IS RUN, AND WHAT IT NEEDS** (2026-11-09): `deno task viewer-rig` from the tree root — or
+// `deno run -A test/browser-test/folder_check.ts` — about 45 seconds, and it writes one PNG per state it
+// looks at into `/tmp/loom-folder-check/` (printed at the end). It needs a REAL CHROME (`CHROME=/path`
+// overrides the macOS default) and it needs NO PORT: the stand-in loombot binds `port: 0` and `cdp.ts`'s
+// `freePort()` asks the kernel for Chrome's, so a port somebody else holds can neither fail this run nor
+// mix it with another. That, and the browser, are why it is not in `deno task check` — a gate that needed
+// Chrome would be red on a machine that has none. What it CAN be stopped by is a Chrome an earlier run left
+// standing after a kill, so `preflight` below asks first and refuses, in the shape of
+// `worker/profile_states_check.ts` (loom-hq): an answer is a refusal, because the numbers that follow
+// would be about another browser. `deno task orphans --kill` is that cleanup.
 import { evaluate, launchChrome, navigate, press, screenshot, until } from "./cdp.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
@@ -47,6 +65,53 @@ const BOARD = new URL("../../loom/library/task-board/page/", import.meta.url).pa
 const OUT = "/tmp/loom-folder-check/";
 await Deno.mkdir(OUT, { recursive: true });
 const ROOT = "/rig/loom";
+
+/**
+ * THE PREFLIGHT: WHAT THIS RIG NEEDS, ASKED BEFORE IT SPENDS A MINUTE.
+ *
+ * **IT DOES NOT NEED A PORT.** Both ports here are asked of the kernel and given back — `Deno.serve({port: 0})`
+ * below and `cdp.ts`'s `freePort()` — so "the port is taken" cannot be the reason this run is wrong; the
+ * reason it CAN be wrong is a browser that is not this run's. That is the trap `worker/profile_states_check.ts`
+ * names (loom-hq, 2026-11-09): `--headless=new` re-execs, so a killed rig leaves the real browser standing,
+ * and a run that adopts it measures a browser it did not launch. So the leftover is ASKED FIRST and an answer
+ * is a refusal, with the cleanup in the sentence.
+ */
+async function preflight(): Promise<void> {
+  const chrome = Deno.env.get("CHROME") ??
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  try {
+    const st = await Deno.stat(chrome);
+    if (!st.isFile) throw new Error("not a regular file");
+    if ((st.mode ?? 0) & 0o111) {
+      /* executable: the usual case */
+    } else throw new Error("not executable");
+  } catch (e) {
+    throw new Error(
+      "this rig drives a real browser, and there is none it can run at " + chrome + " (" +
+        (e instanceof Error ? e.message : String(e)) +
+        "). Install Chrome, or set CHROME=/path/to/chrome, then run it again.",
+    );
+  }
+  // A CHROME THIS RIG LAUNCHED IS MARKED BY ITS PROFILE'S PREFIX (`cdp.ts` `loom-browser-rig-`), and one a
+  // killed run left behind is still holding a core's worth of work. Refused, not killed here: a rig that
+  // kills processes it did not start is a worse neighbour than one that says so.
+  const LEFT = "loom-browser-rig-";
+  const ps = await new Deno.Command("/bin/ps", { args: ["-Ao", "pid,command"] }).output();
+  const left = new TextDecoder().decode(ps.stdout).split("\n").filter((l) => l.includes(LEFT));
+  if (left.length) {
+    throw new Error(
+      left.length + " headless Chrome(s) from an earlier run are still standing (" +
+        left.map((l) => l.trim().split(" ")[0]).join(", ") +
+        "): `deno task orphans --kill` stops them. A run against one of those would be measuring another " +
+        "browser's state, which is what this refusal is for.",
+    );
+  }
+  console.log(
+    "preflight: chrome " + chrome + "; no fixed port (both are asked of the kernel); evidence in " +
+      OUT,
+  );
+}
+await preflight();
 
 // ── the frames the app would send (shapes only: the server's own claims are `tests/app_viewer_test.ts`) ─
 const entry = (name: string, path: string, dir: boolean, bytes = 0) => ({
@@ -436,6 +501,10 @@ const stateOf = (D: string) =>
     noHead: !document.getElementById("listdir"),
     listOn: $("list").classList.contains("on"),
     facts: ($("facts") || {}).textContent || "",
+    // THE ROW IS GONE (6c2b334): "absent" is the fact worth asserting now, and it is NOT "empty" — an empty
+    // facts line is what a claim read once the element was removed, which is how a removed row passed for a
+    // row with nothing in it. (NO BACKTICKS IN HERE: this whole function is a template literal.)
+    factsRow: !!$("facts"),
     noedit: ($("noedit") || {}).textContent || "",
     notice: ($("notice") || {}).textContent || "",
     crumbOn: crumb.classList.contains("on"),
@@ -448,6 +517,8 @@ const stateOf = (D: string) =>
     backOff: ($("back") || {}).disabled,
     downloadOff: ($("download") || {}).disabled,
     crumbH: Math.round(r.height),
+    crumbScrollH: crumb.scrollHeight,
+    crumbClientH: crumb.clientHeight,
     crumbDisplay: getComputedStyle(crumb).display,
     viewShown: getComputedStyle($("view")).display !== "none",
     viewLen: $("view").innerHTML.length,
@@ -581,11 +652,15 @@ try {
   await until(desk, "document.getElementById('view').innerHTML.length > 500", { timeoutMs: 5000 });
   const s3 = await evaluate<Record<string, unknown>>(desk, stateOf("document"));
   check(
-    "3. a file shows: the listing leaves, the facts are the file's, no file name in the crumb",
+    "3. a file shows: the listing leaves, the listing's sentence goes, no file name in the crumb",
     {
       listOn: s3.listOn,
       rows: s3.rows,
-      facts: s3.facts,
+      // THE SHARED PARTS OF THE HEADER, which are what a listing->file transition can leave standing: the
+      // no-edit sentence (the listing's "a folder is not a file" is the one a stale paint leaves behind) and
+      // the removed facts row, which must not come back with either kind.
+      noedit: s3.noedit,
+      factsRow: s3.factsRow,
       crumbOn: s3.crumbOn,
       crumbText: s3.crumbText,
       crumbSegs: s3.crumbSegs,
@@ -595,7 +670,8 @@ try {
     {
       listOn: false,
       rows: 0,
-      facts: "Markdown\u00a0· 8.5\u00a0KiB\u00a0· 126\u00a0lines",
+      noedit: "",
+      factsRow: false,
       crumbOn: true,
       crumbText: "loom",
       crumbSegs: 1,
@@ -711,9 +787,12 @@ try {
     { timeoutMs: 5000 },
   );
   const ph2 = await evaluate<Record<string, unknown>>(phone, stateOf("document"));
+  // **ONE ROW, NOT TWO** (card t20261108-084109, commit da97e2c): the ".." row is gone — the CRUMB is the
+  // way up — so `client` holds the one file it has. The desktop twin of this claim was rewritten in that
+  // commit and this one was left asserting the row that no longer exists, which is what made it red.
   check("5a. a TOUCH on a folder row opens its listing", { head: ph2.head, rows: ph2.rows }, {
     head: "client",
-    rows: 2,
+    rows: 1,
   });
   const tUp = await evaluate<{ x: number; y: number }>(
     phone,
@@ -735,10 +814,23 @@ try {
     viewShown: ph3.viewShown,
     crumbText: ph3.crumbText,
   }, { listOn: false, viewShown: true, crumbText: "loom" });
+  // **THE CRUMB IS A ROW, NOT A BAND** (6c2b334, 2026-10-28): it took the facts row's slot and lost its
+  // band — padding, border, background — so its height is its own TEXT LINE (22px at this page's 14px
+  // Menlo), where the band was 34px. The sliver this claim exists for was 10px (the box clipped its line),
+  // so the number to hold is not the old band's: the line must be WHOLE — the crumb's content fits its box,
+  // and the row is horizontal with one segment. 20px is the floor under a 22px line, not a band's height.
   holds(
     "5c. the crumb band renders its line at 390px — not a sliver (h=" + ph3.crumbH + "px)",
-    (ph3.crumbH as number) >= 28 && ph3.crumbDisplay === "flex" && ph3.crumbSegs === 1,
-    { crumbH: ph3.crumbH, crumbDisplay: ph3.crumbDisplay, crumbSegs: ph3.crumbSegs },
+    (ph3.crumbH as number) >= 20 &&
+      (ph3.crumbScrollH as number) <= (ph3.crumbClientH as number) + 1 &&
+      ph3.crumbDisplay === "flex" && ph3.crumbSegs === 1,
+    {
+      crumbH: ph3.crumbH,
+      crumbScrollH: ph3.crumbScrollH,
+      crumbClientH: ph3.crumbClientH,
+      crumbDisplay: ph3.crumbDisplay,
+      crumbSegs: ph3.crumbSegs,
+    },
   );
   await screenshot(phone, OUT + "5-phone-file-crumb.png");
   const tSeg = await evaluate<{ x: number; y: number }>(
@@ -779,11 +871,15 @@ try {
   });
   await sleep(2600); // past the slow import: the old paint's tail has resumed (and must not have painted)
   const st = await evaluate<Record<string, unknown>>(stack, stateOf("document"));
-  check("6. kept FILE read + FOLDER show: EXACTLY ONE kind's chrome (the file's facts gone)", {
+  // WHAT THE FILE'S CHROME WOULD BE NOW: `#facts` is gone (6c2b334), so the leak this claim keeps watch on
+  // is the CRUMB — a file's chain draws its folder as a BUTTON (1 segment), a listing's draws the folder on
+  // show INERT (0 segments), so a file paint that outlived its frame leaves a pressable segment behind — and
+  // the no-edit sentence, which the two kinds write differently.
+  check("6. kept FILE read + FOLDER show: EXACTLY ONE kind's chrome (the file's crumb gone)", {
     rows: st.rows,
     listOn: st.listOn,
-    facts: st.facts,
     noedit: (st.noedit as string).slice(0, 22),
+    crumbSegs: st.crumbSegs,
     crumbOn: st.crumbOn,
     crumbHere: st.crumbHere,
     viewShown: st.viewShown,
@@ -792,8 +888,8 @@ try {
   }, {
     rows: 8,
     listOn: true,
-    facts: "8\u00a0entries",
     noedit: "a folder is not a file",
+    crumbSegs: 0,
     // A LISTING DRAWS ITS OWN CRUMB NOW (card t20261028-002834-882a): the band is on, and the one segment
     // is the folder on show — so the OLD file's crumb cannot be what is standing there.
     crumbOn: true,
@@ -833,16 +929,21 @@ try {
   check("6c. kept LISTING read + FILE show: the listing's chrome is gone, the file's is whole", {
     listOn: rev.listOn,
     rows: rev.rows,
-    facts: rev.facts,
+    noedit: rev.noedit,
+    factsRow: rev.factsRow,
     crumbOn: rev.crumbOn,
     crumbText: rev.crumbText,
+    crumbSegs: rev.crumbSegs,
     viewShown: rev.viewShown,
   }, {
     listOn: false,
     rows: 0,
-    facts: "Markdown\u00a0· 8.5\u00a0KiB\u00a0· 126\u00a0lines",
+    noedit: "",
+    factsRow: false,
     crumbOn: true,
     crumbText: "loom",
+    // THE FILE'S OWN CHAIN: the folder it sits in is a BUTTON here — a listing's last segment is inert.
+    crumbSegs: 1,
     viewShown: true,
   });
   await screenshot(stack, OUT + "6-reverse.png");
@@ -965,8 +1066,11 @@ try {
   );
   // **AND THE BYTES REALLY COME** (card t20261028-010039-c7a2): a real press on the row, the page asking its
   // own `__event` for the chunks, Chrome's own download event for the file the frame named, and the file on
-  // disk read back. This is the part a frame cannot state — the panel's sandbox had to grant allow-downloads
-  // for a save to happen at all, and the save has to be the BYTES rather than a plausible filename.
+  // disk read back. This is the part a frame cannot state: the save has to be the BYTES rather than a
+  // plausible filename. THE PANEL NO LONGER SANDBOXES THE FRAME (2026-11-06, `client/conversation.js`
+  // `makeFrame` — the attribute went because with allow-scripts beside allow-same-origin it was escapable),
+  // so `allow-downloads` is moot and this harness carries no sandbox either: what is left is the page's own
+  // default action, which is what 7h found being cancelled by the page's link handler (t20261109-172208-f444).
   downloads.length = 0;
   await pressMenuRow(kinds, "download", D);
   // THE CHUNKS ARE 18 REQUESTS ON A REAL SOCKET, so this waits for the page's own record of the save rather
@@ -1006,6 +1110,9 @@ try {
       ),
     savedBytes === null ? "no file" : savedBytes.byteLength,
   );
+  // ONE PICTURE OF WHAT THE PRESS LEFT ON THE SCREEN: the frame it could not render, the sentence naming
+  // Download, and the menu row that was pressed — the state a person sees, kept beside the numbers.
+  await screenshot(kinds, OUT + "7-download.png");
   // AND A FILE THAT RENDERS DOES NOT OFFER IT: the row is there and disabled, which is this page's rule
   // for every control it cannot act on (theme.ts, `.loom-menu-panel`).
   await pressCrumb(D);
@@ -1160,4 +1267,5 @@ console.log(
     : bad + " of " + claims.length + " CLAIMS FALSE",
 );
 console.log("asks: " + JSON.stringify(asks.slice(0, 14)));
+console.log("evidence: " + OUT + " (one PNG per state, and the download folder Chrome saved into)");
 if (bad) Deno.exit(1);
