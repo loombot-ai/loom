@@ -17,6 +17,9 @@ import { VERSION } from "../loom/version.ts";
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
 import { ASSET_PREFIX, assetResponse, servedPage } from "./page_assets.ts";
+// PREACT'S ONE PATH (`/ui/preact-<version>.js`), which is not a page asset: the version is its identity and
+// it is served by a route of its own, so a page that adopts it adds one tag and no build.
+import { PREACT_URL, preactResponse } from "./preact_js.ts";
 import { themeResponse } from "../shared/theme.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 // ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
@@ -3182,6 +3185,15 @@ export function serveRegistry(
     // THE SCRIPT AND THE STYLE: separate files with their hash in the URL, which the browser keeps for a
     // year (`page_assets.ts`). Before the page routes and after the guard, like everything else that is not
     // the way in. A URL this build does not have is a 404 and never another file's bytes.
+    // **PREACT, ON A PATH OF ITS OWN** (card t20261109-165042-d2e5): one immutable file every page that
+    // wants a diffing renderer can reuse, at the path the owner named - and served by THIS loom rather than
+    // a CDN, because a page must not need a third party to be reachable to render itself and the login
+    // page's CSP would have to be widened to allow one. The compression is the assets' own, below: 11,608
+    // bytes of file is 5,054 on the wire.
+    if (req.method === "GET" && path === PREACT_URL) {
+      return compressResponse(req, preactResponse());
+    }
+
     if (req.method === "GET" && path.startsWith(ASSET_PREFIX)) {
       // THE PAGE'S SCRIPT AND STYLE, which are the largest things loombot sends - 81,625 characters of
       // session script, and 273,596 more for the maths renderer, a file of its own since 2026-10-14.
