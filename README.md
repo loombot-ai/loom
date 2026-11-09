@@ -137,7 +137,7 @@ await startWorker.mcp("api", "https://host/mcp"); // remote: Streamable HTTP, th
 
 A skill that needs a server carries that line, which is what tells the agent it exists.
 
-## loombot — the same agents, in a browser
+## loombot™ — the same agents, in a browser
 
 `loom` is one conversation in your terminal; **`loombot` is many, served over HTTP** — and it is the only
 served surface, so managing agents never needs the terminal.
@@ -288,8 +288,9 @@ What sending a change means, and what a feature costs: `CONTRIBUTING.md`.
 
 Two things the licence does not cover, said here because this file is the only place that can say them:
 
-- **The name.** `loombot` is the hosted product and its name is reserved: a fork may do everything the licence
-  allows except call itself loombot.
+- **The name and the mark.** `loombot` is the hosted product; its name and its logo are reserved (an
+  unregistered mark, `loombot™`). A fork may do everything the licence allows except call itself loombot,
+  or wear its mark.
 - **The hosted service.** The relay, the device directory and the portal are not in this repository and are not
   licensed by it.
 
