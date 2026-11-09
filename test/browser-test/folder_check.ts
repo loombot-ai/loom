@@ -95,13 +95,22 @@ async function preflight(): Promise<void> {
   // A CHROME THIS RIG LAUNCHED IS MARKED BY ITS PROFILE'S PREFIX (`cdp.ts` `loom-browser-rig-`), and one a
   // killed run left behind is still holding a core's worth of work. Refused, not killed here: a rig that
   // kills processes it did not start is a worse neighbour than one that says so.
-  const LEFT = "loom-browser-rig-";
   const ps = await new Deno.Command("/bin/ps", { args: ["-Ao", "pid,command"] }).output();
-  const left = new TextDecoder().decode(ps.stdout).split("\n").filter((l) => l.includes(LEFT));
-  if (left.length) {
+  // **ONE BROWSER IS MANY PROCESSES** — a helper per renderer, and `--headless=new` re-execs — so the count
+  // that means something is the PROFILE's: every Chrome this rig launches carries `--user-data-dir=` with the
+  // prefix, and one leftover browser is one profile. Measured 2026-11-09: ONE launch, eleven matching lines,
+  // and a sentence counting eleven would have sent the reader looking for eleven browsers.
+  const profiles = [
+    ...new Set(
+      new TextDecoder().decode(ps.stdout).split("\n")
+        .map((l) => /--user-data-dir=(\S*loom-browser-rig-\S*)/.exec(l)?.[1])
+        .filter((p): p is string => !!p),
+    ),
+  ];
+  if (profiles.length) {
     throw new Error(
-      left.length + " headless Chrome(s) from an earlier run are still standing (" +
-        left.map((l) => l.trim().split(" ")[0]).join(", ") +
+      profiles.length + " headless Chrome(s) from an earlier run are still standing (" +
+        profiles.join(", ") +
         "): `deno task orphans --kill` stops them. A run against one of those would be measuring another " +
         "browser's state, which is what this refusal is for.",
     );
