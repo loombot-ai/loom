@@ -406,7 +406,6 @@ export const LEDGER: Record<string, Judgment> = {
       "runtime a path's copy lives in, and the scanner sees it because a union of string literals looks like a " +
       "repeated list. The derivation is the judgment.",
   },
-
   "duplicate: loom, relay": {
     verdict: "distinct",
     why:
