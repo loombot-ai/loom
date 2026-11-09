@@ -116,7 +116,8 @@ Two readers, two different rules, and they are not the same code — get them st
 `file-viewer/` (`viewer_mcp.ts`, `render.ts`, `files.ts`, `page/`, `vendor/`), `task-board/` (`tasks.ts`,
 `rules.ts`, `board_mcp.ts`, `page/`), `building-a-loom-app/` (`app_mcp.ts`, `channel.ts`, `example/`,
 `example-ttt/`), `browser-for-online-tasks/` (`safari.ts`, `chrome.ts`),
-`writing-a-tool-module/example.ts`, `writing-payloads-in-repl-code/payload.ts`.
+`writing-a-tool-module/example.ts`, `writing-payloads-in-repl-code/payload.ts`, `mcp/`
+(`library_mcp.ts`, `wire.ts`, `share.ts` — the public library's `list`/`get`/`sync`).
 
 - **They are launched by agents**, from these paths: `viewer_mcp.ts` (the file viewer), the task board's and the
   app server's MCP processes the same way. That is why the path matters more than the prose around it.
@@ -127,6 +128,17 @@ Two readers, two different rules, and they are not the same code — get them st
   readable by the artifact's own Deno and by nothing it SPAWNS, which cost the viewer and both servers a
   `Module not found` on a release before that flavour was deleted (`docs/release.md`). Nothing copies this
   tree, and nothing may: `tools/package.ts` `RUNTIME_FILES` is the list of what ships.
+
+- **A NEW PROGRAM IN THIS TREE IS THREE GATES, AND ONE RUN FINDS ALL THREE** (measured 2026-11-08, adding
+  `mcp/library_mcp.ts`): (1) `tests/system_programs_test.ts` walks the program's real VALUE-import graph and
+  reds on any `loom/` file `tools/package.ts` `RUNTIME_FILES` does not carry — a bundled release answers
+  `Module not found` for it, so the choice is "add the file" or "do not import it", and importing a big module
+  for one three-line helper is the wrong side of that trade; (2) `tests/rollout_surface_test.ts` requires the
+  entry folder's own `README.md` to be listed in the prompt, and the listing's bullet is the front matter's
+  `name` — so a NEW entry's `name:` must EQUAL its folder name (`name: mcp` for `mcp/`), or the prompt holds a
+  bullet the test cannot find; (3) the entry file needs `name`, a `description` that OPENS with "Read when"
+  and an `as_of`. The gates are named rather than the fix, because the same run will find whichever of the
+  three a new program happens to miss.
 
 - **`browser-for-online-tasks/{safari,chrome}.ts` are excluded BY NAME from `deno check`** (plain JavaScript in a
   `.ts` file, which `loadTools` imports dynamically). `tests/check_tree_test.ts` asserts each exclusion still
