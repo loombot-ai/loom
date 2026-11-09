@@ -14,6 +14,7 @@ import {
 } from "../loom/doctor.ts";
 import { withSpawned } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { happensWithin, until } from "./poll.ts";
 
 /**
  * `loom-doctor` must find what nobody will reap, and must NOT touch two things that look like it: a
@@ -627,10 +628,19 @@ async function freePort(): Promise<number> {
  * allocates a pty, so `Deno.stdin.isTerminal()` and `Deno.stdout.isTerminal()` are TRUE inside the child.
  * The answer is typed only once the question is ON THE SCREEN — pre-typing into a buffer would pass against
  * a version that printed the question after reading, which is not a question at all.
+ *
+ * **AND STDIN STAYS OPEN UNTIL THE DOCTOR HAS ACTED ON THE ANSWER (2026-11-09).** Measured, 2 of 12 runs
+ * under six CPU spinners: writing `y\n` and closing the pipe in the same breath delivers an EOF to the pty,
+ * which the screen echoes as `^D`, and on a loaded machine that EOF reaches the terminal AHEAD of the two
+ * bytes — so the doctor's single `Deno.stdin.read` returns an EMPTY answer and it honestly prints "left 1
+ * orphaned entry alone". The failing screen read `[y/N] ^D y`: the answer was typed, and it was never
+ * heard, and the test then asserted a kill that had been correctly declined. Closing only after the
+ * transcript the answer produces is the fix: an EOF cannot overtake bytes already consumed, and a lost
+ * answer now fails at `heard` with the reason rather than as a missing `killed pid` line.
  */
 async function doctorOnATerminal(
   answer: string,
-): Promise<{ out: string; err: string; asked: boolean }> {
+): Promise<{ out: string; err: string; asked: boolean; heard: boolean }> {
   const child = new Deno.Command("/usr/bin/script", {
     args: ["-q", "/dev/null", Deno.execPath(), "run", "-A", root + "loom/main.ts", "--doctor"],
     cwd: root,
@@ -649,17 +659,21 @@ async function doctorOnATerminal(
     })(),
   ]).catch(() => {});
   const writer = child.stdin.getWriter();
-  const deadline = Date.now() + 120 * 1000;
-  while (!out.includes("[y/N]") && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  const asked = out.includes("[y/N]");
-  await writer.write(new TextEncoder().encode(answer + "\n")).catch(() => {});
+  // A FACT ON THE SCREEN, not an elapsed time: the ceiling is a hang detector, and only a real hang pays
+  // it — the poll returns the instant the question is there.
+  const asked = await happensWithin(() => out.includes("[y/N]"), 120 * 1000);
+  if (asked) await writer.write(new TextEncoder().encode(answer + "\n")).catch(() => {});
+  // THE TRANSCRIPT IS THE PROOF THE ANSWER WAS HEARD, and it is what stdin waits for. Both answers print
+  // one of these two lines, so "the doctor said nothing at all" is the only state `heard` is false in.
+  const heard = asked && await happensWithin(() => ANSWERED.test(out), 60 * 1000);
   await writer.close().catch(() => {});
   await reading;
   await child.status.catch(() => {});
-  return { out, err, asked };
+  return { out, err, asked, heard };
 }
+
+/** The two lines the doctor prints about what it DID with the answer: one per outcome, and nothing else. */
+const ANSWERED = /loom doctor: (killed \d+ process|left \d+ orphaned)/;
 
 /** The question line itself, off a terminal's own screen — the only line the categories rule is about. */
 const questionLine = (screen: string) =>
@@ -718,16 +732,24 @@ Deno.test("the advice under an orphan is a command that WORKS — by pid, and ne
   const pid = await orphanListening(fakeRun() + "/cdp-arch", port);
   try {
     const procs = await snapshot();
-    // Both streams have to be listening before a "freed port" line can be honest.
-    for (let i = 0; i < 60; i++) {
-      try {
-        const conn = await Deno.connect({ hostname: "127.0.0.1", port });
-        conn.close();
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 50));
-      }
-    }
+    // THE PRECONDITION IS AWAITED AS A FACT, NOT INTENDED. A `freed port` line can only be honest about a
+    // process that WAS listening, and a loop that gives up silently turns a slow start into a red 40 lines
+    // later that names the port instead of the cause. Same hazard as the answer above: an unasserted
+    // budget deciding whether a later assertion can pass at all.
+    await until(
+      "the orphan to be LISTENING on port " + port,
+      async () => {
+        try {
+          const conn = await Deno.connect({ hostname: "127.0.0.1", port });
+          conn.close();
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      () => "pid " + pid + " never answered on port " + port,
+      { timeoutMs: 30_000, everyMs: 50 },
+    );
     const findings = classify(procs, { roots: [fake("wd")], protect: [] });
     const report = render(findings, { scanned: procs.length, roots: [fake("wd")] });
     // ONE COMMAND UNDER THE ONE ORPHAN THIS TEST MADE — matched by pid, because a shared machine may have
@@ -798,17 +820,34 @@ Deno.test("loom --doctor on a terminal: `y` kills what it named, and says what e
   const marker = fakeRun() + "/cdp-arch";
   const pid = await orphanListening(marker, port);
   try {
-    for (let i = 0; i < 60; i++) {
-      try {
-        const conn = await Deno.connect({ hostname: "127.0.0.1", port });
-        conn.close();
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 50));
-      }
-    }
+    // THE PRECONDITION IS AWAITED AS A FACT, NOT INTENDED. A `freed port` line can only be honest about a
+    // process that WAS listening, and a loop that gives up silently turns a slow start into a red 40 lines
+    // later that names the port instead of the cause. Same hazard as the answer above: an unasserted
+    // budget deciding whether a later assertion can pass at all.
+    await until(
+      "the orphan to be LISTENING on port " + port,
+      async () => {
+        try {
+          const conn = await Deno.connect({ hostname: "127.0.0.1", port });
+          conn.close();
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      () => "pid " + pid + " never answered on port " + port,
+      { timeoutMs: 30_000, everyMs: 50 },
+    );
     const r = await doctorOnATerminal("y");
     assertEquals(r.asked, true, "a terminal must get the question: " + r.out.slice(-600));
+    // AND THE ANSWER WAS HEARD, which is the fact this test used to assume: a `y` whose bytes were lost
+    // behind a pty EOF makes the doctor decline truthfully, and that red would have read as a missing
+    // `killed pid` line — a different bug, in a different file.
+    assertEquals(
+      r.heard,
+      true,
+      "`y` was typed and the doctor never acted on it: " + r.out.slice(-600),
+    );
     const question = questionLine(r.out);
     assertStringIncludes(question, "orphaned");
     assertStringIncludes(question, "that nobody will ever reap? [y/N]");
@@ -844,6 +883,13 @@ Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and 
   try {
     const r = await doctorOnATerminal("n");
     assertEquals(r.asked, true, "the question is asked whatever the answer will be");
+    // THE SAME FACT, and here it is what stops this test passing vacuously: an answer nobody heard also
+    // ends in "Nothing was killed", so without `heard` a lost `n` is indistinguishable from a heard one.
+    assertEquals(
+      r.heard,
+      true,
+      "`n` was typed and the doctor never acted on it: " + r.out.slice(-600),
+    );
     assertStringIncludes(r.out, "Nothing was killed");
     assertEquals(await alive(pid), true, "an answer that is not `y` must kill nothing: pid " + pid);
     assertEquals(r.out.includes("killed pid " + pid), false, "and must not claim it did");
