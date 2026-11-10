@@ -33,8 +33,9 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { effectiveSize, fontShorthandPx, px, sizeDeclarations, themeSizes } from "./css_size.ts";
 import type { El } from "./css_size.ts";
+import { ownCss } from "./page_css.ts";
 
-const VIEWER = new URL("../loom/library/file-viewer/assets/index.html", import.meta.url);
+const VIEWER = new URL("../loom/library/file-viewer/src/index.html", import.meta.url);
 
 /**
  * THE READING BODY, as the page's own CSS names it: view mode's rendered markdown container. It is a div
@@ -58,15 +59,15 @@ Deno.test("the viewer's reading body is the theme's --fs-body, and spends the na
     "--fs-body is the tier the shell's conversation text is already on (shared/web_shell_css.ts) and the " +
       "one the iOS rule needs. The value lives in shared/theme.ts; a page spends the NAME",
   );
-  const page = await Deno.readTextFile(VIEWER);
+  const own = await ownCss(VIEWER);
+  const page = own.html;
   assertStringIncludes(
     page,
     'href="/theme.css"',
     "the viewer must link the sheet its size name comes from",
   );
-  const styleAt = page.indexOf("<style>") + "<style>".length;
-  const sheet = page.slice(styleAt, page.indexOf("</style>", styleAt));
-  const lineAt = (at: number) => page.slice(0, styleAt + at).split("\n").length;
+  const sheet = own.sheet;
+  const lineAt = (at: number) => own.where(at);
 
   // The page's own base, which is what an `em` or an `inherit` would resolve against -- NOT what the
   // answer is expected to be: the reading body has to name its own tier.

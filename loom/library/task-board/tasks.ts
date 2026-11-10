@@ -192,7 +192,7 @@ function asList(value: any): string[] {
  * SO THIS IS `2026-10-24T11:15:00+08:00`, not `...Z`. Both are ISO 8601 and both parse identically; the
  * difference is that the first says what the wall clock said where the work happened, and the second makes
  * every reader do arithmetic to find out. Cards written before this keep their `Z` and still read correctly -
- * `page/app.js` prints an offset stamp as that offset and a `Z` stamp as `UTC`.
+ * `src/app.js` prints an offset stamp as that offset and a `Z` stamp as `UTC`.
  *
  * THE ID IS NOT CHANGED WITH IT (`t20261024-031547-788f`, built from UTC parts at `newId`): an id is a name,
  * and every reference to an existing card would break if the same card could be named differently after this.

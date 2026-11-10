@@ -278,7 +278,7 @@ async function runPage(storage: FakeStorage = fakeStorage(), path = "/a/w/app/tt
   };
   const listeners: Record<string, () => void> = {};
   const clock = fakeClock();
-  const src = await Deno.readTextFile(new URL("app.js", LIB));
+  const src = await Deno.readTextFile(new URL("src/app.js", LIB));
   // WHAT THE PAGE IS HANDED, and no more: `document`, `location` (THE PAGE CONTRACT gives it the pathname,
   // and since rule 8 the kept read is keyed on it — handed as that one fact and nothing else), `globalThis`
   // (its `online` listener), `fetch` (the fixture above), the two timers (the clock above), and the page's

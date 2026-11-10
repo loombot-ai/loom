@@ -17,7 +17,9 @@ commit, do not investigate the codebase, do not start other work.
 
 ## Start the app, first thing, in one call
 
-    await startWorker.mcp("board", "deno", ["run", "-A", "<library>/app_mcp.ts", "--dir", <the app directory>])
+    await startWorker.mcp("board", "deno", ["run", "-A", "<library>/app_mcp.ts",
+      "--dir",   <the app directory> + "/assets",     // what `deno task build` wrote - the page's bytes
+      "--rules", <the app directory> + "/rules.ts"])   // the channel's code, at the app's top, never served
 
 The app directory is named at the end of the message that started you. That registers the app with loombot and
 creates a tab; YOU own the server, so the app id carries your name (`example-ttt@player`) and the app lives

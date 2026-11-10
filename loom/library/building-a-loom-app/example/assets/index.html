@@ -21,43 +21,14 @@
       hypothetical one (see the file-viewer entry and tests/app_viewer_test.ts). Link, spend variables, and
       the app cannot disagree.
     -->
+    <!--
+      THE SHAPE OF THIS FOLDER IS THE SHAPE OF A LOOM APP, and this page is copied with it (card
+      t20261109-233649-9f35): src/ is HAND-WRITTEN (this file, app.js, tally.css), assets/ is ONLY what
+      `deno task build` writes and is what the app registers (`--dir assets`), and rules.ts sits at the top
+      because a .ts is never handed to a browser. example-ttt/ states the same shape at length.
+    -->
     <link rel="stylesheet" href="/theme.css" />
-    <style>
-    body {
-      background: var(--bg, Canvas);
-      color: var(--fg, CanvasText);
-      font: 16px/1.5 system-ui, sans-serif;
-      max-width: 34rem;
-      margin: 3rem auto;
-      padding: 0 1rem;
-    }
-    #count {
-      font-size: 4rem;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-    #note {
-      min-height: 1.5rem;
-      color: var(--danger-fg);
-    }
-    button {
-      font: inherit;
-      padding: 0.3rem 0.9rem;
-    }
-    fieldset {
-      margin-top: 2rem;
-      border: 1px solid var(--line);
-    }
-    .dead {
-      opacity: 0.45;
-    }
-    /* THE SAME ORANGE THE STRIP'S DOT IS (--notice), so a page whose channel is down reads as the state
-       the tab showed: one state, one colour. #note keeps --danger-fg for a refusal, which is a different
-       thing from a connection that is gone. */
-    .dead #note {
-      color: var(--notice);
-    }
-    </style>
+    <link rel="stylesheet" href="tally.css" />
   </head>
   <body>
     <h1>tally</h1>

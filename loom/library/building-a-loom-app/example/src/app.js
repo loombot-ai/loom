@@ -38,7 +38,7 @@ const el = (id) => document.getElementById(id);
 
 // ── the last read, kept across a reload ───────────────────────────────────────────────────────────────
 //
-// **THE PAGE CONTRACT, RULE 8** (README.md; `task-board/page/app.js` has the long copy of this). This page is
+// **THE PAGE CONTRACT, RULE 8** (README.md; `task-board/src/app.js` has the long copy of this). This page is
 // reloaded by something that is not a person finishing with it — the panel reloads an open frame when the
 // app's version moves, and a restart of the MCP re-registers — and a page whose only copy of the state was a
 // variable came back EMPTY and then had to ask a server before it could say anything at all. So the last

@@ -346,8 +346,8 @@ Deno.test("ttt rules: Quit ends the app through the rule result, and the page dr
   assertNotEquals(out, null, "quitting is never a decision");
   assertEquals(out, { close: "the Quit button" }, "close, with WHY, and nothing else");
   const dir = new URL("../loom/library/building-a-loom-app/example-ttt/", import.meta.url);
-  const html = await Deno.readTextFile(new URL("index.html", dir));
-  const js = await Deno.readTextFile(new URL("app.js", dir));
+  const html = await Deno.readTextFile(new URL("src/index.html", dir));
+  const js = await Deno.readTextFile(new URL("src/app.js", dir));
   assert(/<button id="quit"[^>]*>Quit<\/button>/.test(html), "the page draws a Quit button");
   assert(js.includes('el("quit").onclick = () => send("quit")'), "and it sends the quit event");
 });

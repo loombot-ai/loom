@@ -1224,7 +1224,7 @@ async function showAbs(
   // `Refused` stood here once ("Ask them to Save or Cancel first") and it was the disease whole: one tab's
   // buffer refused the agent for every tab, and a crashed page refused it for ever. The show LANDS: every
   // page is told, and the page holding a buffer keeps that text, says a change is waiting, and draws the
-  // file when the human is done (`page/app.js`). The text also survives as that page's own localStorage
+  // file when the human is done (`src/app.js`). The text also survives as that page's own localStorage
   // draft, offered on its next show — so nothing is lost by letting the show through, and THE SERVER HOLDS
   // NO DIRTY STATE to sentence anybody about.
   // **THE KIND IS DECIDED IN ONE PLACE** (`readCurrent`), and a file this viewer cannot render comes back

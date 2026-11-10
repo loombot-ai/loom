@@ -419,7 +419,7 @@ a build produced and the runtime serves.
 
 **LOOM DID NOT CHANGE.** An app's `--dir` IS its browser assets — `app_mcp.ts` says so in as many words
 ("loom has no opinion about the layout") — so the split is the app's own business and the whole mechanism
-is `PAGE_DIR` pointing at `./assets/` instead of `./page/`. `--page <dir>` still names another directory,
+is `PAGE_DIR` pointing at `./assets/` instead of the page's source in `./src/`. `--page <dir>` still names another directory,
 which is how a browser rig serves a page it has just built somewhere else.
 
 **WHAT THE MINIFIER BOUGHT, as the build prints it** — the page, everything registered, 929,967 B before

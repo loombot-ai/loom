@@ -131,7 +131,7 @@ function inlineHtml(nodes: Inline[]): string {
       //   A URL             a REAL `href`, `target="_blank"` and `rel="noopener noreferrer"`: a tab of the
       //                     real browser, which is the one place a url can open without taking the frame
       //                     away. The sandbox has no allow-popups, so inside the panel the press is handed
-      //                     to the PANEL (`loom/open-url`, page/app.js and conversation.js); the page on its
+      //                     to the PANEL (`loom/open-url`, src/app.js and conversation.js); the page on its
       //                     own is an ordinary document and the browser opens the tab itself.
       //
       // What the allowlist above still decides is whether a url may be offered at all -- an empty one is
@@ -184,7 +184,7 @@ function slug(text: string, doc: Doc): string {
  * so an item's `items` are a list of the SAME KIND drawn INSIDE its `<li>` -- which is the whole of what
  * indents a sub-item here: this page styles no `ul`/`ol` at all, so the step comes from the browser's own
  * `ol { padding-left: 40px }` and a list nested in an `li` gets one more of them (measured in Chrome,
- * 2026-10-22: seventeen items flat were all at 52px, and `page/index.html` has no list rule to fix).
+ * 2026-10-22: seventeen items flat were all at 52px, and `src/viewer.css` has no list rule to fix).
  *
  * THE NUMBERING IS PER LEVEL. CommonMark numbers a list from its FIRST item and ignores every number
  * after it, and an HTML ol starts at 1 -- so a list written 3. 4. 5. drew as 1. 2. 3. without this

@@ -25,7 +25,7 @@
 // for it there, and the edge's 426/403 are JSON, which is what a frame shows when nothing carries it.
 //
 // WHAT IT CARRIES, AND NOTHING ELSE: a GET whose path is `/d/<device>/a/<session>/app/<name>/...`. THE DEVICE
-// IS IN THE ADDRESS because the app derives its own socket from `location` (`loom/library/task-board/page/
+// IS IN THE ADDRESS because the app derives its own socket from `location` (`loom/library/task-board/src/
 // app.js`: `location.protocol + location.host + location.pathname + "/ws"`), so the address the frame loads
 // from has to be one the EDGE can route - and `/d/<id>/...` is the only shape it routes by
 // (`apps/loom-relay/routing.ts`). Everything else - the relay's own document, `/theme.css`, `/s/<session>`,

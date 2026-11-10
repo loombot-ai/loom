@@ -68,7 +68,7 @@ const DOWNLOAD_SENTENCE = SERVER_SRC.match(/DOWNLOAD_SENTENCE = "([^"]+)"/)?.[1]
  */
 const OPEN_REFUSED = "that view is not one this viewer drew";
 if (!DOWNLOAD_SENTENCE) throw new Error("download.ts no longer defines DOWNLOAD_SENTENCE");
-const BOARD = new URL("../../loom/library/task-board/page/", import.meta.url).pathname;
+const BOARD = new URL("../../loom/library/task-board/assets/", import.meta.url).pathname;
 const OUT = "/tmp/loom-folder-check/";
 await Deno.mkdir(OUT, { recursive: true });
 const ROOT = "/rig/loom";
@@ -495,13 +495,20 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }
   const appDir = url.pathname.includes("/app/board/") ? BOARD : VIEWER;
-  for (const name of ["app.js", "code.js", "codemirror.js"]) {
+  // THE APP'S OWN SHEET IS A FILE NOW (card t20261109-233649-9f35): the page links `<name>.css` out of the
+  // folder it was built into, so a rig that serves only the scripts hands the browser a page with NO layout
+  // of its own — every row and every menu row in the wrong place, and a real mouse press lands nowhere.
+  for (const name of ["app.js", "code.js", "codemirror.js", "viewer.css", "board.css"]) {
     if (url.pathname.endsWith("/" + name)) {
       if (name === "code.js" && slowCodeMs > 0) {
         await new Promise((r) => setTimeout(r, slowCodeMs));
       }
       return new Response(await Deno.readTextFile(appDir + name), {
-        headers: { "content-type": "text/javascript; charset=utf-8" },
+        headers: {
+          "content-type": name.endsWith(".css")
+            ? "text/css; charset=utf-8"
+            : "text/javascript; charset=utf-8",
+        },
       });
     }
   }

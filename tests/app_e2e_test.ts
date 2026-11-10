@@ -312,8 +312,10 @@ function writeApp(): string {
   return [
     'const dir = ".loom/apps/' + APP + '";',
     "await Deno.mkdir(dir, { recursive: true });",
-    'for (const f of ["index.html", "app.js", "rules.ts"]) {',
-    '  await Deno.copyFile("' + EXAMPLE + '/" + f, dir + "/" + f);',
+    // THE EXAMPLE'S HAND-WRITTEN HALF IS `src/` AND ITS RULES SIT AT THE TOP (card t20261109-233649-9f35): a
+    // page, a script and a sheet an app OWNS, and the channel's code beside them — what an agent writes.
+    'for (const f of ["src/index.html", "src/app.js", "src/tally.css", "rules.ts"]) {',
+    '  await Deno.copyFile("' + EXAMPLE + '/" + f, dir + "/" + f.replace("src/", ""));',
     "}",
     // A COPY OF THE SHIPPED EXAMPLE, UNEDITED. Until 2026-10-20 this took an `asks` flag and rewrote the
     // example's `notifyWhenIdle` line, so one test could drive an app that ASKED to be told nobody was
@@ -370,7 +372,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // ── STEP 1: an agent writes the app's files, and NOTHING has happened yet ──
       await r.said("STEP1:");
       assert(
-        r.saw().includes("app.js,index.html,rules.ts"),
+        r.saw().includes("app.js,index.html,rules.ts,tally.css"),
         "the agent's own listing of what it wrote: " + r.saw(),
       );
       // THE FILES ALONE ARE NOT AN APP, which is what the deleted scan used to make them: no tab, and no
@@ -543,7 +545,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       for await (const f of Deno.readDir(appDir)) inSource.push(f.name);
       assertEquals(
         inSource.sort(),
-        ["app.js", "index.html", "rules.ts"],
+        ["app.js", "index.html", "rules.ts", "tally.css"],
         "the three files the agent wrote, and nothing generated among them",
       );
       // ONE WRITER IN THE APP DIRECTORY, and it is the channel. loombot used to write `state.json` here as it
@@ -953,8 +955,8 @@ Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", a
       // mount. No credential to lay down — the child's own registration mints one.
       const dir = join(r.dir, ".loom", "apps", APP);
       await Deno.mkdir(dir, { recursive: true });
-      for (const file of ["index.html", "app.js", "rules.ts"]) {
-        await Deno.copyFile(join(EXAMPLE, file), join(dir, file));
+      for (const file of ["src/index.html", "src/app.js", "src/tally.css", "rules.ts"]) {
+        await Deno.copyFile(join(EXAMPLE, file), join(dir, file.replace("src/", "")));
       }
       // THE SERVED ID CARRIES THE AGENT when the owner is not the root (`registered.ts` `servedId`, ruling
       // 4): two agents may register `tally` and neither may answer with the other's bytes. So the browser

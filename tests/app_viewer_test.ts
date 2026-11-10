@@ -46,6 +46,7 @@ import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
 import { AUTH, authedFetch } from "./authed.ts";
 import { rulesIn } from "./css_rules.ts";
+import { ownCss } from "./page_css.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
@@ -976,9 +977,9 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
           "inside the panel than outside it",
       );
       assertEquals(
-        page.match(/#[0-9a-fA-F]{3,8}\b/g),
+        (page + "\n" + await (await r.asset("viewer.css")).text()).match(/#[0-9a-fA-F]{3,8}\b/g),
         null,
-        "and it holds no colour of its own — a second source of truth IS the bug",
+        "and neither the page nor its sheet holds a colour of its own — a second source of truth IS the bug",
       );
 
       // ── the route, reached the way the page reaches it: absolute, same origin, no credential ──
@@ -995,7 +996,13 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
       assertEquals(await withCookie.text(), THEME_CSS);
 
       // ── the NAMES the app spends are the names loombot defines ──
-      const used = [...new Set([...page.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]))].sort();
+      // THE PAGE'S OWN RULES ARE THE SHEET IT LINKS (card t20261109-233649-9f35): the variables it spends are
+      // in assets/viewer.css, not in the document, so what is read here is page + sheet — the two files a
+      // browser is handed under the one address.
+      const sheet = await (await r.asset("viewer.css")).text();
+      const spent = page + "\n" + sheet;
+      const used = [...new Set([...spent.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]))]
+        .sort();
       assert(
         used.length >= 8,
         "this asserts a mapping, so it has to find one: " + JSON.stringify(used),
@@ -1428,7 +1435,7 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
         "and the one this page's URL is written into",
       );
       assert(
-        /#hint\s*\{[^}]*display:\s*none/.test(page),
+        /#hint\s*\{[^}]*display:\s*none/.test(await (await r.asset("viewer.css")).text()),
         "hidden until something turns it on, or every file would come with a PDF caveat",
       );
       assertEquals(
@@ -1612,9 +1619,12 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
   // menu button, so `flex: 1 0 100%` is on `#head1`, the group that holds those three. What must not happen
   // is unchanged: the facts are the row UNDER it, never a neighbour.
   const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
+  // THE RULES ARE THE SHEET THE PAGE LINKS (src/viewer.css): the page's own CSS is a source file now, so the
+  // layout claims are read from it and the MARKUP claims from the page.
+  const sheet = (await ownCss(join(LIB, "src", "index.html"))).sheet;
   // The slice ends at `#meta {`: the `#facts, #ver` selector list went with the version span (2026-10-20),
   // and a boundary naming a `#facts` rule whose position is free is a slice that can come back empty.
-  const head = html.slice(html.indexOf("#head1 {"), html.indexOf("#meta {"));
+  const head = sheet.slice(sheet.indexOf("#head1 {"), sheet.indexOf("#meta {"));
   assertStringIncludes(head, "flex: 1 0 100%", "the title row takes the whole first line");
   for (const id of ["#title", "#path"]) {
     assert(head.indexOf(id + " {") > 0, "the title row holds " + id);
@@ -1626,7 +1636,7 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
     "and the one menu button is on the title row",
   );
 
-  const meta = html.slice(html.indexOf("#meta {"), html.indexOf("#facts {"));
+  const meta = sheet.slice(sheet.indexOf("#meta {"), sheet.indexOf("#facts {"));
   assertStringIncludes(
     meta,
     "justify-content: flex-start",
@@ -1649,9 +1659,7 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
  * MUTANT: copy `.tablewrap` into this sheet -- that is how the two answers to "does a table scroll" part.
  */
 Deno.test("viewer page: a table's prose is the body's size, and its container is the shared sheet's", async () => {
-  const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
-  const at = html.indexOf("<style>");
-  const sheet = html.slice(at, html.indexOf("</style>", at));
+  const sheet = (await ownCss(join(LIB, "src", "index.html"))).sheet;
   const rules: Array<{ sel: string; body: string }> = [];
   rulesIn(sheet, (sel, body) => rules.push({ sel, body }));
   // THE ONE THAT NAMES THE READING SIZE (the other .md rule is the phone's max-width override, inside the
@@ -1681,7 +1689,7 @@ Deno.test("viewer page: a table's prose is the body's size, and its container is
     "this page must not hold a second wrapper rule",
   );
   assertStringIncludes(
-    html,
+    (await ownCss(join(LIB, "src", "index.html"))).html,
     'href="/theme.css"',
     "and it links the sheet that carries both",
   );
@@ -1709,9 +1717,7 @@ Deno.test("viewer page: a table's prose is the body's size, and its container is
  * a number about nothing.
  */
 Deno.test("viewer page: the header is the stacking context that keeps the menu's panel above the document", async () => {
-  const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
-  const at = html.indexOf("<style>");
-  const sheet = html.slice(at, html.indexOf("</style>", at));
+  const sheet = (await ownCss(join(LIB, "src", "index.html"))).sheet;
   const rules: Array<{ sel: string; body: string }> = [];
   rulesIn(sheet, (sel, body) => rules.push({ sel, body }));
   const zindexed = rules.filter((r) => /(^|[;\s])z-index\s*:/.test(r.body));
@@ -1910,8 +1916,8 @@ Deno.test("viewer page: the crumb is one rule in both views, and Back is one mov
  */
 Deno.test("viewer page: a link is drawn as a link, and a url is opened by the PANEL", async () => {
   // 1. THE LINK LOOK, from the page's own sheet: the app has no stylesheet of loombot's but the palette.
-  const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
-  const css = html.slice(html.indexOf("#view.md a {"), html.indexOf("#view.md a[data-href="));
+  const sheet = (await ownCss(join(LIB, "src", "index.html"))).sheet;
+  const css = sheet.slice(sheet.indexOf("#view.md a {"), sheet.indexOf("#view.md a[data-href="));
   assertStringIncludes(css, "color: var(--you)", "a link takes loombot's own link colour");
   assertStringIncludes(css, "text-decoration: underline", "and the underline prose does not have");
   assertStringIncludes(css, "cursor: pointer", "and stays pressable");

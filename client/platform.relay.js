@@ -3190,7 +3190,7 @@ export function assetSrc(came) {
  *
  * WHY THE DEVICE IS IN IT. Two things inside an app page are resolved by the BROWSER and cannot be answered by
  * anything unless they land on an address someone serves: the app's own socket, which it derives from
- * `location` (`loom/library/task-board/page/app.js`: scheme + host + pathname + `/ws`), and the root-absolute
+ * `location` (`loom/library/task-board/src/app.js`: scheme + host + pathname + `/ws`), and the root-absolute
  * `/theme.css` it links. The socket lands on whatever origin the document is at, at the document's own path
  * plus `/ws` - so the document's path has to be ONE THIS EDGE ROUTES, and `/d/<id>/...` is the only shape it
  * routes by (`apps/loom-relay/routing.ts` `routeOf`). The edge admits that socket as the class's fourth

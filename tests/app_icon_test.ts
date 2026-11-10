@@ -21,10 +21,11 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { THEME_CSS } from "../shared/theme.ts";
 import { rulesIn } from "./css_rules.ts";
+import { ownCss } from "./page_css.ts";
 
 const PAGES = {
-  "task-board": new URL("../loom/library/task-board/page/index.html", import.meta.url),
-  "file-viewer": new URL("../loom/library/file-viewer/assets/index.html", import.meta.url),
+  "task-board": new URL("../loom/library/task-board/src/index.html", import.meta.url),
+  "file-viewer": new URL("../loom/library/file-viewer/src/index.html", import.meta.url),
 };
 
 /** The geometry that IS the decision: instead of a copy, a page names the class and gets these. */
@@ -187,7 +188,8 @@ Deno.test("theme: the app menu's panel is defined HERE, once, and a page names i
     "task-board": ["refresh", "close"],
   };
   for (const [name, items] of Object.entries(ITEMS)) {
-    const page = await Deno.readTextFile(PAGES[name as keyof typeof PAGES]);
+    const own = await ownCss(PAGES[name as keyof typeof PAGES]);
+    const page = own.html;
     assertStringIncludes(page, 'class="loom-menu"', name + " must name the theme's menu class");
     assertStringIncludes(page, "<details", name + ": the disclosure is NATIVE, not a component");
     assertStringIncludes(page, "<summary", name + ": and its trigger is a <summary>");
@@ -199,8 +201,7 @@ Deno.test("theme: the app menu's panel is defined HERE, once, and a page names i
     for (const item of items) {
       assertStringIncludes(page, 'id="' + item + '"', name + "'s menu holds " + item);
     }
-    const at = page.indexOf("<style>");
-    const sheet = page.slice(at, page.indexOf("</style>", at));
+    const sheet = own.sheet;
     const restyled: string[] = [];
     rulesIn(sheet, (sel, body) => {
       assert(
@@ -229,7 +230,8 @@ Deno.test("theme: the app menu's panel is defined HERE, once, and a page names i
 Deno.test("theme: no app page spaces its own icon strip", async () => {
   const bad: string[] = [];
   for (const [name, url] of Object.entries(PAGES)) {
-    const page = await Deno.readTextFile(url);
+    const own = await ownCss(url);
+    const page = own.html;
     const tag = /<[a-z]+[^>]*\sclass="[^"]*\bloom-icons\b[^"]*"[^>]*>/.exec(page);
     if (tag === null) {
       bad.push(name + " carries no .loom-icons element: its strip would get no gap at all");
@@ -238,11 +240,8 @@ Deno.test("theme: no app page spaces its own icon strip", async () => {
     const classes = (/\sclass="([^"]*)"/.exec(tag[0]) as RegExpExecArray)[1].trim().split(/\s+/);
     const id = /\sid="([^"]*)"/.exec(tag[0]);
     const names = [...classes, ...(id === null ? [] : [id[1]])];
-    const styleAt = page.indexOf("<style>") + "<style>".length;
-    const sheet = page.slice(styleAt, page.indexOf("</style>", styleAt));
-    for (const d of spacingOnStrip(sheet, names)) {
-      const line = page.slice(0, styleAt + d.at).split("\n").length;
-      bad.push(name + " page/index.html:" + line + " -- " + d.sel + " { " + d.decl + " }");
+    for (const d of spacingOnStrip(own.sheet, names)) {
+      bad.push(name + " " + own.where(d.at) + " -- " + d.sel + " { " + d.decl + " }");
     }
   }
   assertEquals(

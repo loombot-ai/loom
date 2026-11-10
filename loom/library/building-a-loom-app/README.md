@@ -11,11 +11,21 @@ them with loombot — which then holds the bytes and serves the page. Xiaohu, 20
 special mcp. When the mcp start... the loom app mcp will register itself to loombot. This way, loombot does not
 need to scan the .loom/apps folder. Since it is a mcp, it can be anywhere."
 
-So there are three files and one command, and **no directory is special**:
+So there are **four files to write and one command**, and **no directory is special**:
 
-    <anywhere>/index.html          what the browser loads
-              /app.js              its behaviour — sends EVENTS, renders ACTIONS
+    <anywhere>/src/index.html      what the browser loads
+              /src/app.js          its behaviour — sends EVENTS, renders ACTIONS
+              /src/<name>.css      its own LAYOUT (every colour is /theme.css's)
               /rules.ts            what is MECHANICAL: answered without you, in ms
+              /build.ts            `deno task build`: src/ -> assets/, minified and measured
+
+**`assets/` IS ONLY WHAT `deno task build` WRITES, and it is the folder the app REGISTERS.** So the start is
+`--dir <your app>/assets` (and `--rules <your app>/rules.ts`, because the rules sit at the app's top: a `.ts`
+is never handed to a browser). One shape for every app in this tree — `loom/library/file-viewer`,
+`task-board` and both examples — and it is a GATE rather than a habit: `deno task app-shape` refuses an app
+that went back to a `page/` folder, a hand-written `<style>` block, or no build at all. `example-ttt/build.ts`
+is the one to copy, and `loom/library/build_step.ts` is the size table, the minification signatures and the
+write/prune step all four share.
 
 **A RULE MUST ANSWER WITH A VALUE, NOT A PROMISE OF ONE, because a promise is taken FOR an answer.**
 `app_mcp.ts` calls `rules.event(...)` without `await`, then tests the result with `out === null || out === undefined`
@@ -120,6 +130,8 @@ Start it by reading the brief from disk:
     const dir = "<this library>/example-ttt";
     const brief = await read(dir + "/OPPONENT.md", { numbers: false });
     await startWorker.agent("player", Deno.cwd(), brief + "\n\nTHE APP DIRECTORY IS: " + dir);
+    // ...and the app the child starts registers dir + "/assets", NOT dir: src/ is the hand-written half and
+    // assets/ is what a build made (OPPONENT.md says so in the child's own words).
 
 **`{numbers: false}` is the point.** `read()` numbers every line by default — which is what makes it right for
 citing code and for a follow-up `edit` — and a brief with `1:` down its left margin is the corruption logged
@@ -153,7 +165,7 @@ nothing.
 
     await startWorker.mcp("tally", "deno", [
       "run", "-A", "<loom>/loom/library/building-a-loom-app/app_mcp.ts",
-      "--dir", "<where you wrote index.html, app.js and rules.ts>",
+      "--dir", "<your app>/assets", "--rules", "<your app>/rules.ts",
       "--app", "tally",
     ]);
 
@@ -682,7 +694,7 @@ So keep the last read, and **PAINT IT BEFORE THE FIRST FETCH**:
     remembered() && paintIt();   // first paint, from storage
     fresh();                     // and then the ask
 
-Three rules make it safe, and `task-board/page/app.js` is the copy of it (the section "the last read, kept
+Three rules make it safe, and `task-board/src/app.js` is the copy of it (the section "the last read, kept
 across a reload"):
 
 - **ONE KEY PER APP AND SESSION, from the ADDRESS** — `/a/<session>/app/<name>/` on the machine and

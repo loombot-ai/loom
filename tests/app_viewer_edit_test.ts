@@ -60,6 +60,7 @@ import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { sleep, until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { ownCss } from "./page_css.ts";
 
 const LIB = fromFileUrl(new URL("../loom/library/file-viewer/", import.meta.url));
 const VIEWER_MCP = join(LIB, "viewer_mcp.ts");
@@ -2606,7 +2607,8 @@ Deno.test("viewer page: a draft left by a closed panel is OFFERED back, on the b
  * the hiding is asserted as the rule in index.html; real Chrome measured it (the probe in the report).
  */
 Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, Close hidden, Cmd/Ctrl-S in Save's title", async () => {
-  const page = await Deno.readTextFile(LIB + "assets/index.html");
+  const own = await ownCss(LIB + "src/index.html");
+  const page = own.html;
   const save = /<button[^>]*id="save"[^>]*>/.exec(page);
   assert(save, "no Save button in index.html");
   assertStringIncludes(save[0], "Cmd/Ctrl-S saves and keeps editing");
@@ -2614,12 +2616,12 @@ Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, C
   // t20261020-181818-5573). Close, Back, Refresh and Edit are its four rows, so one rule takes the lot —
   // and no row of it can look available while somebody is typing. Save and Cancel are what takes its place.
   assert(
-    /body\.editing #menu\s*\{\s*display:\s*none;?\s*\}/.test(page),
+    /body\.editing #menu\s*\{\s*display:\s*none;?\s*\}/.test(own.sheet),
     "index.html must take the menu off screen while editing",
   );
   assert(
     /body\.editing #save,[\s\S]{0,40}body\.editing #cancel\s*\{\s*display:\s*inline-block;?\s*\}/
-      .test(page),
+      .test(own.sheet),
     "and Save and Cancel are what the strip holds in edit mode",
   );
 
@@ -2657,7 +2659,7 @@ Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, C
  * inside it) against 43px of wrapped path, and the meta beside the buttons instead of above them.
  */
 Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's row drops below it, never a thin column", async () => {
-  const page = await Deno.readTextFile(LIB + "assets/index.html");
+  const page = await Deno.readTextFile(LIB + "src/index.html");
 
   // ONE LINE, CUT AT THE START. direction:rtl is the whole trick -- the line is laid out from the right, so
   // what overflows is the LEFT, and text-overflow draws there; text-align:left keeps a short path at the
@@ -2665,10 +2667,13 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
   /** The body of one CSS rule in the page's own <style>, as written. NO REGEX: this test's first version
    * carried its backslashes through a payload and arrived with them eaten (the assertion failed for a reason
    * that had nothing to do with the page), and an assertion nobody can type twice is not worth the economy. */
+  // THE RULES ARE THE SHEET THE PAGE LINKS (src/viewer.css), read as written: the page's own CSS is a source
+  // FILE now, and the selector text here is the HAND-WRITTEN spelling, not the minified one.
+  const sheet = (await ownCss(LIB + "src/index.html")).sheet;
   const ruleBody = (sel: string): string => {
-    const at = page.indexOf(sel + " {");
-    assert(at > 0, "no " + sel + " rule in index.html");
-    return page.slice(at, page.indexOf("}", at));
+    const at = sheet.indexOf(sel + " {");
+    assert(at > 0, "no " + sel + " rule in " + "src/viewer.css");
+    return sheet.slice(at, sheet.indexOf("}", at));
   };
   /** THE FIRST ROW IS ONE GROUP — title, path, the one menu button — and it takes the whole line, so the
    * CRUMB's row is the one UNDER it. `flex: 1 0 100%` and `max-width: 100%` are what that row is made of,
@@ -2758,10 +2763,10 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
   // 219.146 + 144 + 12 = 375.15 in view, 219.146 + 190.67 + 12 = 421.82 in edit, both over the 366px row, so
   // #actions was pushed onto a row of its OWN (113.16px of header against 85.08px). A container query,
   // because the panel is a slice of the window: the header is the container.
-  const narrowAt = page.indexOf("@container (max-width: 32rem) {");
+  const narrowAt = sheet.indexOf("@container (max-width: 32rem) {");
   assertStringIncludes(ruleBody("header"), "container-type: inline-size;");
   assert(narrowAt > 0, "no narrow-header container rule");
-  const narrow = page.slice(narrowAt, page.indexOf("\n    }\n", narrowAt));
+  const narrow = sheet.slice(narrowAt, sheet.indexOf("\n}", narrowAt));
   assert(
     !narrow.includes("#crumb"),
     "nothing at a narrow width rewrites the crumb's one line: " + narrow,
@@ -3070,11 +3075,11 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
  * is not one, and the lookup is scoped to it.
  */
 Deno.test("viewer page: a fragment scrolls `main` — the only scroll container in markdown view", async () => {
-  const page = await Deno.readTextFile(LIB + "assets/index.html");
-  // THE SOURCE for the two lookups at the end: they read a statement as written, and the build's artifact
+  // THE SHEET the page links, and THE SOURCE for the two lookups at the end: they read a statement as written, and the build's artifact
   // has neither the quotes' spacing nor the semicolon (2026-11-09).
   const appSrc = await Deno.readTextFile(LIB + "src/app.js");
-  const css = page.slice(page.indexOf("<style"), page.indexOf("</style>"));
+  // THE SHEET THE PAGE LINKS (src/viewer.css), not a block inside the page: see tests/page_css.ts.
+  const css = (await ownCss(LIB + "src/index.html")).sheet;
   // ONE LEVEL OF @media is all this sheet has, and nothing under test lives inside it — AND THE COMMENTS GO
   // FIRST: the rule parser below reads a selector as everything since the last `}`, which glues the comment
   // ABOVE a rule onto its selector (that is how a display toggle arrived looking like a scroll container).

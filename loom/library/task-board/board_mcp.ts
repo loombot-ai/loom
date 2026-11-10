@@ -18,11 +18,11 @@
  *
  * ## What this file adds: the app's own layout, as defaults
  *
- *     --dir   <this entry>/page       index.html and app.js: the bytes a browser is handed
+ *     --dir   <this entry>/assets     what its `deno task build` wrote from src/: the bytes a browser gets
  *     --app   board                   the tab's label and the name the agent addresses in workers.board
  *     --rules <this entry>/rules.ts   the mechanical half — see its header. `.ts` is never handed to a
  *                                     browser (registration strips it), so the rules sit at the entry
- *                                     top and NOT in page/
+ *                                     top and NOT in src/ or assets/
  *
  * A flag already on argv WINS: the defaults are appended, and app_mcp.ts's `flag()` takes the first one
  * it finds.
@@ -54,7 +54,7 @@
 const HERE = decodeURIComponent(new URL(".", import.meta.url).pathname);
 const has = (name: string): boolean => Deno.args.includes("--" + name);
 const defaults: string[] = [];
-if (!has("dir")) defaults.push("--dir", HERE + "page");
+if (!has("dir")) defaults.push("--dir", HERE + "assets");
 if (!has("app")) defaults.push("--app", "board");
 if (!has("rules")) defaults.push("--rules", HERE + "rules.ts");
 // **A FIXTURE, NOT A SESSION TOY** (card t20261025-061114-f6b7): the board's records are on disk and
@@ -67,5 +67,5 @@ Deno.args.push(...defaults);
 // A DYNAMIC import, and that is the point rather than a style: `app_mcp.ts` runs its whole server at
 // module load (flags, rules, registration, stdin), so the defaults above have to be on `Deno.args`
 // BEFORE it is evaluated. A static import is hoisted above them, and the server would start with an
-// `--dir` derived from the CWD instead of this entry's page/.
+// `--dir` derived from the CWD instead of this entry's assets/.
 await import("../building-a-loom-app/app_mcp.ts");
