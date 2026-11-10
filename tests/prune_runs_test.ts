@@ -731,7 +731,16 @@ Deno.test("sweep: Session.open runs it, before the run it is starting exists", a
   });
   // Read the log BEFORE the close: nothing was said with a scripted provider nothing drove, so the stop
   // removes this run's folder entirely (`#pruneIfNothingWasSaid`).
-  const log = Deno.readTextFileSync(join(session.runDir, "root", "log", "handoff.log"));
+  //
+  // THE LOG IS A FILE THE RUN WRITES, SO ITS ARRIVAL IS WAITED FOR (2026-11-09): inside the parallel suite
+  // this read raised NotFound - the run folder was not on disk yet a moment after `Session.open` returned,
+  // which on a loaded machine it is not. The claim is unchanged and still fatal: a log that never says the
+  // sweep ran fails with the sentence below.
+  const log = await logSaying(
+    join(session.runDir, "root", "log", "handoff.log"),
+    "removed the scratch (tmp/) of 1 run(s) that are over",
+    30,
+  );
   assert(log.includes("removed the scratch (tmp/) of 1 run(s) that are over"), log);
   // The scratch is ALREADY gone at this point, which is the claim: the log line above was written by the
   // sweep at OPEN, and the close has not run yet.
@@ -740,6 +749,23 @@ Deno.test("sweep: Session.open runs it, before the run it is starting exists", a
   assertEquals(existsSync(join(folder, killed, "tmp")), false, "gone by the time the run started");
   assert(existsSync(join(folder, killed, "meta.json")), "and its record is still there");
 });
+
+/**
+ * The run's own log, waited for: a file a just-started run writes, whose arrival is a fact and not a promise.
+ * Returns whatever is there when the bound runs out, so the caller's assertion still has words to fail with.
+ */
+async function logSaying(path: string, sentence: string, seconds: number): Promise<string> {
+  const deadline = Date.now() + seconds * 1000;
+  let text = "";
+  while (Date.now() < deadline) {
+    try {
+      text = Deno.readTextFileSync(path);
+      if (text.includes(sentence)) return text;
+    } catch { /* not written yet */ }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return text;
+}
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
