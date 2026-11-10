@@ -59,6 +59,11 @@ const MARKED = [
   // clock. Measured 2026-11-09: one was still spinning 4h40m after its lane reported, and it is a `while :`
   // shell in $TMPDIR - a shape invisible to every other check here.
   /while :/,
+  // A RIG'S BROWSER: `--headless`, or a `--user-data-dir` under a loom run's scratch. MEASURED 2026-11-09:
+  // 112 of these were standing from screenshot rigs whose lanes had finished, and they were the load that
+  // made the pre-push suite red 1-5 tests on four consecutive pushes (each red file passed alone in 12 s).
+  // The person's own Chrome is never matched: it is not headless and its profile is the default one.
+  /Google Chrome.*--(?:headless|user-data-dir=\S*loom[-_])/,
 ];
 
 /**
