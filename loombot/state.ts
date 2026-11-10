@@ -12,10 +12,12 @@
  *   "this session is now X, since T", and a state that heals a moment later produces a second frame that
  *   says so. The debounce belonged to the ANNOUNCEMENT, and the announcement is now a fact about the present.
  *
- *   THE DECISION MOVED TO THE RELAY, and it is not a new opinion: whether a person should be interrupted for
- *   a state is a question about SOCKETS - is somebody looking at this conversation - and no party but the
- *   relay holds one (`loom-hq/apps/loom-relay/notify_gate.ts`, which now also reads the state word: `busy` is
- *   a state nobody can act on and it never becomes a banner). This file states; the relay decides.
+ *   THE DECISION MOVED TO THE MACHINE (`bannerWords` below), and then the relay's gate on it was DELETED
+ *   (2026-11-10, card t20261110-051705-1fd2). Whether a person should be interrupted is a fact about a
+ *   conversation, so it is taken here by putting `notify` on the frame or leaving it off: `idle` and `parked`
+ *   carry words, `busy` and `closed` carry none. The relay reads that string as an opaque banner, hands the
+ *   frame to the account, and has no opinion about sockets any more - suppression is the service worker's on
+ *   the panel's own origin, and an ack from one device no longer silences another.
  *
  * WHAT IS LEFT IS ONE FUNCTION AND ONE TRACKER, and the tracker exists because a FRAME IS A TRANSITION:
  * `SessionStates` remembers the last state it reported per session and answers only when that changed, so a

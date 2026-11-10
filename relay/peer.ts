@@ -176,16 +176,7 @@ export interface PeerClientOptions {
    * do for itself - stop saying "connecting" about a machine the relay has just introduced it to.
    */
   onJoined?: () => void;
-  /**
-   * A MESSAGE THE RELAY NUMBERED HAS ARRIVED, and this is the number it was given (card t20261101-172149-c04c).
-   *
-   * THE PAGE'S ONLY PART IN THE ACKNOWLEDGEMENT, and it is the transport's part rather than the page's because this
-   * is the layer the number belongs to: the relay stamps it on the frame it hands this end, this end cuts it off
-   * (`unnumberMessage`), and the number is nobody else's. What the caller does with it - whether the page is on a
-   * screen, which session it is showing, whether it says anything at all - is the caller's, and a caller that says
-   * nothing has acknowledged nothing, which is the direction every unanswered question falls.
-   */
-  onMessage?: (msg: number) => void;
+
   log?: (line: string) => void;
   now?: () => number;
   random?: () => number;
@@ -204,7 +195,6 @@ export class PeerClient implements PeerSocketEvents {
   private readonly handler: StreamHandler;
   private readonly onLinkLost: (why: string) => void;
   private readonly onJoined: () => void;
-  private readonly onMessage: (msg: number) => void;
   private readonly log: (line: string) => void;
   private readonly reconnect: Reconnect;
   private readonly clock: GuardedClock;
@@ -249,7 +239,6 @@ export class PeerClient implements PeerSocketEvents {
     this.handler = opts.handler;
     this.onLinkLost = opts.onLinkLost ?? (() => {});
     this.onJoined = opts.onJoined ?? (() => {});
-    this.onMessage = opts.onMessage ?? (() => {});
     this.log = opts.log ?? (() => {});
     const heartbeatMs = opts.heartbeatMs ?? undefined;
     this.clock = new GuardedClock(opts.now ?? Date.now, heartbeatMs ?? HEARTBEAT_MS);
@@ -335,22 +324,6 @@ export class PeerClient implements PeerSocketEvents {
   alive(): boolean {
     if (this.conn === null) return false;
     this.sendText(LINK_ALIVE);
-    return true;
-  }
-
-  /**
-   * ONE CONTROL FRAME THIS END MAY WRITE ON ITS OWN BEHALF, and in this build there is exactly one of them: the
-   * acknowledgement of one message the relay handed this page (`relay/protocol.ts` `encodeShownFrame`, card
-   * t20261101-172149-c04c). It rides the same channel `ping` does, and it is admitted by the same rule -
-   * `textIsControl` lists the frames a CLIENT may send, and this is the second one.
-   *
-   * `false` WHEN THERE IS NO CONNECTION, and that is not a loss: an acknowledgement is about a message that came
-   * down a link, so a page with no link has nothing to acknowledge - and the relay's own answer to a missing
-   * acknowledgement is to DELIVER, which is the direction an unanswered question always falls.
-   */
-  control(text: string): boolean {
-    if (this.conn === null) return false;
-    this.sendText(text);
     return true;
   }
 
@@ -497,11 +470,12 @@ export class PeerClient implements PeerSocketEvents {
     }
     const session = this.session;
     if (session === null) return;
-    // THE RELAY'S NUMBER COMES OFF FIRST (card t20261101-172149-c04c). Every binary message the relay hands this
-    // page carries four bytes in front of the same payload: the relay's own count of the messages it has given this
-    // socket, which is the identity an acknowledgement names. A frame too short to hold one is not a frame this
-    // end can read at all, so it is refused by CODE and the link is taken down - the same shape as a tagged
-    // message the relay cannot read (`untagMessage`), read in the other direction.
+    // THE RELAY'S NUMBER COMES OFF FIRST. Every binary message the relay hands this page carries four bytes in front
+    // of the same payload: the relay's own count of the messages it has given this socket. NOTHING COMPARES IT ANY
+    // MORE - the acknowledgement that named it is deleted (card t20261110-051705-1fd2) - but the four bytes are still
+    // ON THE WIRE, because the end that writes them and this one ship on two clocks. A frame too short to hold one is
+    // not a frame this end can read at all, so it is refused by CODE and the link is taken down - the same shape as a
+    // tagged message the relay cannot read (`untagMessage`), read in the other direction.
     let numbered: { msg: number; body: Uint8Array };
     try {
       numbered = unnumberMessage(data);
@@ -522,10 +496,6 @@ export class PeerClient implements PeerSocketEvents {
       return;
     }
     this.streams?.frame(numbered.body);
-    // AND THE CALLER IS TOLD WHICH MESSAGE THAT WAS, after the bytes have gone where they go: the page asks
-    // itself whether anybody can see it and says so to the relay (`client/platform.relay.js`), and a page that
-    // says nothing has acknowledged nothing.
-    this.onMessage(numbered.msg);
   }
 
   closed(code?: number, reason?: string): void {

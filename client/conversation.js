@@ -2300,35 +2300,21 @@ function onOpen() {
   refreshTabs();
 }
 /* ════════════════════════════════════════════════════════════════════════════
-   WHICH SESSION THIS PAGE IS SHOWING, TOLD TO THE PLATFORM (cards t20261028-041748-2963 and
-   t20261101-172149-c04c).
+   WHICH SESSION THIS PAGE IS SHOWING IS SAID TO NOBODY (2026-11-10, card t20261110-051705-1fd2).
 
-   THE MACHINE IS TOLD NOTHING, AND NO WORKER IS TOLD ANYTHING EITHER.
+   IT USED TO FEED ONE THING: the relay's acknowledgement of one message, which named the conversation on screen
+   so that a page watching A could not silence B (`platform.showing`, `platform.relay.js`). That whole exchange is
+   deleted, and the reason is the relay's: a websocket `send` is fire-and-forget, so the edge knows the socket was
+   OPEN and never that bytes arrived or that anybody read them. One round trip per message per visible page bought
+   an answer that only matters once per state transition, and it is gone.
 
-   The shape before this had the page report "I am being looked at" to loombot over the session socket, on three
-   events AND EVERY TEN SECONDS, and loombot kept the report for a TTL and suppressed the notification - a
-   heartbeat on both sides. Xiaohu, 2026-10-28: 'suppressing messages is the service worker's job, not a
-   heartbeat's. Delete every heartbeat, front and back. Only the session that is on the open page is
-   suppressed.'
+   WHAT DECIDES A BANNER NOW is the SERVICE WORKER on the panel's own origin (`relay/peer/notify_sw_source.ts`):
+   a window of that origin that is focused AND visible shows nothing, and every other case shows. That includes a
+   phone while a laptop shows the same session - the owner's ruling (`不要跨设备静音`), accepted as the trade.
 
-   THE SECOND HALF WENT ON 2026-11-01, when the suppression itself was replaced by an acknowledgement of ONE
-   message (the relay numbers what it hands a page, the page names the number it saw). That left the
-   `{loom: "showing"}` message this function used to post to `navigator.serviceWorker.controller` with nobody to
-   read it: neither worker at either origin has a `message` listener, and no suppression anywhere is addressed
-   by a session any more. So the post, the `visibilitychange` listener that only re-sent it, and the sentence
-   claiming a worker read it are deleted rather than kept for a plan that arrived another way.
-
-   WHAT IS LEFT IS ONE FACT AND ONE READER: which session an acknowledgement should name, for
-   `platform.showing` - the relay's own transport (`platform.relay.js`). It is said on the two moments that
-   answer can CHANGE, load and a session switch, and never on a timer. Whether a PERSON is looking is read at
-   the moment a message arrives (`platform.relay.js` `acknowledgeShown`, one `document.visibilityState` read),
-   which is why a visibility event has nothing to tell this function.
+   THE TWO EARLIER DELETIONS ARE WHY THERE IS NOTHING LEFT TO POST: the `{loom:"showing"}` message, and the
+   heartbeat behind it, went on 2026-11-01 when neither worker had a `message` listener.
    ════════════════════════════════════════════════════════════════════════════ */
-function reportShowing() {
-  platform.showing(HERE === "new" ? "" : HERE);
-}
-
-reportShowing();
 
 // Height follows content, so a long message wraps into a growing box instead of scrolling sideways.
 // Reset to auto first: scrollHeight only shrinks if the element is allowed to.
@@ -3893,10 +3879,9 @@ function switchTo(id, push) {
   setHere(id);
   if (welcomeEl) welcomeEl.hidden = HERE !== "new";
   panelCurrent(HERE);
-  // 2a. AND THE WORKER IS TOLD, because the session on screen is the only one whose notification is suppressed
-  // (card t20261028-041748-2963): a switch is one of the three moments a page's answer changes, and it is the one
-  // no event fires for.
-  reportShowing();
+  // 2a. AND NOBODY IS TOLD WHICH SESSION THIS PAGE NOW SHOWS (2026-11-10, card t20261110-051705-1fd2). The one
+  // reader of that fact was the relay's acknowledgement of a message, and both are deleted: a switch moves HERE,
+  // and HERE is what every other reader of this page is about.
   // 2b. AND THE SESSION THIS PRESS ARRIVED AT IS STARTED IF ITS ROW SAYS IT IS CLOSED (card
   // t20261024-035214-0959). Arriving at a session inside the document must be the same act as pressing
   // the row on the machine's own home, and what was missing was the ASK: the arriving row sat under the

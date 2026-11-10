@@ -220,10 +220,10 @@ Deno.test(
           "a link that says ready is asked, not dialled at on a guess",
         );
         assertEquals(FakeWebSocket.made.length, 1, "and nothing is dialled while it asks");
-        // AND ONE PING IS THE WHOLE OF WHAT THIS PAGE SAYS ON ITS OWN BEHALF (card t20261101-172149-c04c). It used
-        // to say two more things here - `{"peer":"visible"}` when the link came up and again when the person
-        // looked away - and both are deleted: a page now speaks when it RECEIVES a message (`acknowledgeShown`),
-        // and there has been no message on this socket. So the liveness conversation is one ping and nothing else,
+        // AND ONE PING IS THE WHOLE OF WHAT THIS PAGE SAYS ON ITS OWN BEHALF. It used to say two more things here
+        // - `{"peer":"visible"}` when the link came up and again when the person looked away - and both are
+        // deleted. The acknowledgement that replaced them is deleted too (2026-11-10, card t20261110-051705-1fd2),
+        // so a page says NOTHING about what it has seen: the liveness conversation is one ping and nothing else,
         // which is also the claim that the deleted frames did not quietly come back.
         assertEquals(
           rig.first.texts,

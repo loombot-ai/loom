@@ -776,7 +776,7 @@ export class DialOut {
    * THE ARGUMENT IS THE FRAME, ALREADY WRITTEN (`relay/protocol.ts` `encodeStateFrame`), because the same bytes
    * are handed to this machine's own pages and to this socket: a string rather than a structure is what makes
    * "one fact said once" checkable instead of a convention. Nothing here decides whether anybody should be
-   * TOLD - that is the relay's gate on its own sockets (`loom-hq/apps/loom-relay/notify_gate.ts`) - and
+   * TOLD - the relay delivers a frame the machine put `notify` on (`loom-hq/apps/loom-relay/object.ts`) - and
    * nothing here decides what the state IS, which `loombot/state.ts` answered before this call.
    *
    * `false` WHEN THERE IS NO LINK, which is a fact the caller logs rather than retries: the person who was not

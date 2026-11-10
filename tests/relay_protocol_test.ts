@@ -35,14 +35,12 @@ import {
   decodeFrame,
   decodePeerAck,
   decodePeerControl,
-  decodeShownFrame,
   decodeStateFrame,
   DISCONNECTED_CLOSE,
   encodeFrame,
   encodeHello,
   encodePeerAck,
   encodePeerControl,
-  encodeShownFrame,
   encodeStateFrame,
   type Frame,
   frameAad,
@@ -1162,79 +1160,12 @@ Deno.test("a state frame carrying anything else is refused, and the pin is the B
   }
   assertEquals(STATE_KIND, "state");
 });
-Deno.test("a page acknowledges ONE message: the id and the session, and nothing else is its control frame", () => {
-  // THE ONE THING A PAGE STILL SAYS ABOUT ITSELF (card t20261101-172149-c04c), and the whole reason it is an id
-  // rather than a boolean: a claim about a screen is a STATE that a frozen tab cannot withdraw, so it silences the
-  // owner for ever; an acknowledgement of one message is a fact about that message and about no other.
-  assertEquals(encodeShownFrame("s-1", 7), '{"peer":"shown","session":"s-1","msg":7}');
-  assertEquals(decodeShownFrame(encodeShownFrame("s-1", 7)), { session: "s-1", msg: 7 });
-  assertEquals(decodeShownFrame(encodeShownFrame("20261028T040757-3a1c", MAX_MSG_ID)), {
-    session: "20261028T040757-3a1c",
-    msg: MAX_MSG_ID,
-  });
-  // AND EVERY WAY OF SAYING SOMETHING SLIGHTLY DIFFERENT IS NOT SAID AT ALL: no id (an acknowledgement of nothing),
-  // a padded or stringified or zero or fractional or negative id, a fourth key, a reordered one, a trailing line.
-  for (
-    const other of [
-      "",
-      "ping",
-      "pong",
-      '{"peer":"shown"}',
-      '{"peer":"shown","session":"s-1"}',
-      '{"peer":"shown","msg":7}',
-      '{"peer":"shown","session":"s-1","msg":"7"}',
-      '{"peer":"shown","session":"s-1","msg":0}',
-      '{"peer":"shown","session":"s-1","msg":1.5}',
-      '{"peer":"shown","session":"s-1","msg":-1}',
-      '{"peer":"shown","session":"s-1","msg":7,"extra":1}',
-      '{"msg":7,"peer":"shown","session":"s-1"}',
-      '{"peer":"shown","session":"a b","msg":7}',
-      '{"peer":"shown","session":"' + "x".repeat(MAX_SESSION_ID + 1) + '","msg":7}',
-      '{"peer":"leave","id":7}',
-      '{"peer":"drop","id":7}',
-      encodeShownFrame("s-1", 7) + "\n",
-      encodeStateFrame({ session: "s-1", state: "idle", since: 1 }),
-      // AND THE CLAIM THIS REPLACED IS NOT A FRAME ANY MORE: there is no tombstone, so a page that still says it is
-      // talking to a relay that has no idea what it means (card t20261101-172149-c04c, point seven).
-      '{"peer":"visible","visible":true}',
-      '{"peer":"visible","visible":false}',
-    ]
-  ) {
-    assertEquals(decodeShownFrame(other), null, other);
-  }
-  // AND THE TWO SOCKETS' VOCABULARIES DO NOT OVERLAP. A page may say `ping` and this; a machine may say the two
-  // peer words and the intent; neither may say the other's - a page speaking as the machine would be a stranger
-  // buzzing a phone, and a machine sending a page's frame is refused as unknown rather than acted on. It is
-  // `textIsControl` that decides, so both directions are asserted on the REAL frame text.
-  assertEquals(textIsControl(encodeShownFrame("s-1", 7), "client"), true);
-  assertEquals(
-    textIsControl(
-      encodeStateFrame({ session: "s-1", state: "idle", since: 1 }),
-      "client",
-    ),
-    false,
-  );
-  assertEquals(textIsControl(encodePeerControl({ peer: "leave", id: 7 }), "client"), false);
-  assertEquals(textIsControl('{"peer":"drop","id":7}', "client"), false);
-  assertEquals(textIsControl('{"peer":"drop","id":7}', "device"), false);
-  assertEquals(
-    textIsControl(
-      encodeStateFrame({ session: "s-1", state: "idle", since: 1 }),
-      "device",
-    ),
-    true,
-  );
-  assertEquals(textIsControl(encodeShownFrame("s-1", 7), "device"), false);
-  assertEquals(textIsControl('{"peer":"visible","visible":true}', "client"), false);
-  assertEquals(textIsControl(LINK_PING, "device"), true);
-  assertEquals(textIsControl(LINK_PING, "client"), true);
-  assertEquals(textIsControl(TEXT_NOT_CONTROL, "device"), false);
-});
 
 Deno.test("the relay numbers what it hands a browser: four bytes in front, and the body is not looked at", () => {
-  // THE IDENTITY THE ACKNOWLEDGEMENT NAMES (card t20261101-172149-c04c). It is stamped like a browser's tag is -
-  // four bytes in front of the same payload - so the tunnel's bytes are untouched and the relay reads nothing of
-  // them: `numberMessage` prepends, `unnumberMessage` cuts, and the body comes back byte for byte.
+  // IT IS STAMPED LIKE A BROWSER'S TAG IS: four bytes in front of the same payload, so the tunnel's bytes are
+  // untouched and the relay reads nothing of them - `numberMessage` prepends, `unnumberMessage` cuts, and the body
+  // comes back byte for byte. NOBODY COMPARES THE NUMBER ANY MORE (the acknowledgement that named it is deleted,
+  // card t20261110-051705-1fd2), and the prefix stays because the two ends of this wire ship on two clocks.
   const body = new Uint8Array([1, 2, 3, 0, 255]);
   const numbered = numberMessage(7, body);
   assertEquals(numbered.length, MSG_ID_BYTES + body.length);
@@ -1360,7 +1291,7 @@ Deno.test("the close-code table: every code distinct, every reason a sentence, a
   );
 });
 
-Deno.test("peer: which text is a control frame, per socket - and a page has the ping and one bit", () => {
+Deno.test("peer: which text is a control frame, per socket - and a page has only the two liveness words", () => {
   // THE PING IS CONTROL ON EITHER SOCKET, and it is the wire's own constant rather than a spelling.
   assertEquals(LINK_PING, "ping");
   assertEquals(textIsControl(LINK_PING, "device"), true);

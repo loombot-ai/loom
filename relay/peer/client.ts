@@ -33,12 +33,7 @@ import {
 } from "../peer.ts";
 import { PeerHttp, toResponse, type TunnelRequest, type TunnelResponse } from "../peer_http.ts";
 import { browserAead, browserDeviceIdOfKey, browserKeyFromTranscript } from "../peer_crypto.ts";
-import {
-  CLIENT_SOCKET_PATH,
-  encodeShownFrame,
-  HEARTBEAT_MS,
-  PEER_TAG_PREFIX,
-} from "../protocol.ts";
+import { CLIENT_SOCKET_PATH, HEARTBEAT_MS, PEER_TAG_PREFIX } from "../protocol.ts";
 
 /**
  * THE DIAL'S SUBPROTOCOL LIST, with the tab's tag on the end when it has one. The lease stays where
@@ -91,11 +86,7 @@ export interface ClientOptions {
    * as before. The page makes it (`client/platform.relay.js`); the transport only carries it.
    */
   readonly peerTag?: string;
-  /**
-   * A MESSAGE THE RELAY NUMBERED HAS ARRIVED, with the number it was given (card t20261101-172149-c04c). The page's
-   * whole part in the acknowledgement: it decides whether anybody can see it, and it is the only party that can.
-   */
-  readonly onMessage?: (msg: number) => void;
+
   /** The socket. A browser's `WebSocket` by default; a test hands its own pipe. */
   readonly transport?: PeerTransport;
   readonly now?: () => number;
@@ -147,7 +138,6 @@ export class LoomClient {
         deviceIdOf: browserDeviceIdOfKey,
       }),
       handler: this.tunnel,
-      onMessage: opts.onMessage,
       onLinkLost: (why) => {
         this.tunnel.lost(why);
         // AND THE PAGE IS TOLD AT ONCE, not on its next tick. `onStatus` is otherwise written by `tick()`
@@ -215,23 +205,6 @@ export class LoomClient {
   /** ONE LIVENESS QUESTION, WITH THE WORD THE EDGE'S RUNTIME ANSWERS (see `ping` above). */
   alive(): boolean {
     return this.peer.alive();
-  }
-
-  /**
-   * ACKNOWLEDGE ONE MESSAGE THE RELAY HANDED THIS PAGE (card t20261101-172149-c04c), naming the number it carried
-   * and the session the page was showing when it arrived.
-   *
-   * WHY THE SESSION IS HERE AT ALL: the relay compares it with the session the machine's own intent names, so that
-   * a person watching conversation A is still told that conversation B wants them. The page is the only party that
-   * knows which conversation is on its screen.
-   *
-   * IT IS AN ANSWER ABOUT ONE MESSAGE AND NOT A STATE, which is the whole reason it replaced `visible(on)`: a
-   * message number is a different question every turn, so nothing said here can be left standing for the next one.
-   * Called only while `document.visibilityState === "visible"` (`client/platform.relay.js` `acknowledgeShown`), and
-   * a page that never calls it has acknowledged nothing - which the relay reads as DELIVER.
-   */
-  shown(session: string, msg: number): boolean {
-    return this.peer.control(encodeShownFrame(session, msg));
   }
 
   /** How many text messages the relay has sent this end: a `pong` is one, and nothing else is text. */
