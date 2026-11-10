@@ -110,8 +110,12 @@ Deno.test("a pty test killed with SIGKILL leaves no `script` wrapper and no sess
   const { dir, child, wrapper, stop } = await runSubject("hang");
   let left: Awaited<ReturnType<typeof survivors>> = [];
   try {
-    // THE WRAPPER IS THERE NOW, so a green below means it was REAPED rather than never spawned.
-    const before = await survivors(dir);
+    // THE WRAPPER IS THERE NOW, so a green below means it was REAPED rather than never spawned - and
+    // "now" is a fact, not a promise: the subject prints its wrapper's pid once the pty is up, and the
+    // process table can lag that by a moment on a loaded machine (measured 2026-11-09: this PRECONDITION
+    // failed inside the parallel suite while the same file passed alone in seconds). So it is waited for,
+    // bounded - and a wrapper that never appears still fails the test with the same sentence.
+    const before = await survivorsWithin(dir, wrapper, 30);
     if (!before.some((p) => p.pid === wrapper)) {
       throw new Error(
         "the subject's `script` wrapper (pid " + wrapper +
@@ -193,3 +197,14 @@ Deno.test("a pty test that closes its pty leaves nothing behind, and takes its s
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file — `tests/scratch_registration_test.ts` reds the file that forgets it.
 removeScratchAtEnd();
+
+/** Poll until this machine lists `pid` under `dir` - the wrapper being up is a fact that arrives late. */
+async function survivorsWithin(dir: string, pid: number, seconds: number) {
+  const deadline = Date.now() + seconds * 1000;
+  let seen = await survivors(dir);
+  while (!seen.some((p) => p.pid === pid) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+    seen = await survivors(dir);
+  }
+  return seen;
+}
