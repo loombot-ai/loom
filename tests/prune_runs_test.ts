@@ -514,7 +514,11 @@ Deno.test("prune: the scratch of a run that is OVER goes at a clean stop, whatev
   const f = await scratchFixture();
   for (const n of [f.rn0, f.middle, f.newest, f.noRecord, f.live]) mkScratch(join(f.folder, n));
   // What each rule says, so the assertions below cannot pass for the wrong reason.
-  const r = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000 });
+  const r = await pruneRuns(f.convo, {
+    alive: (r: { pid: number }) => r.pid === Deno.pid,
+    now: NOW,
+    budgetMs: 60_000,
+  });
   assertEquals(
     verdict(r, f.doomed[0]).keep,
     [],
@@ -564,7 +568,11 @@ Deno.test("prune: a LIVE run's scratch is untouched, byte for byte", async () =>
   mkScratch(join(f.folder, f.live), "live.bin", 8192);
   const scratch = join(f.folder, f.live, "tmp");
   const before = tree(scratch).map((p) => p + ":" + Deno.statSync(join(scratch, p)).size);
-  const r = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000 });
+  const r = await pruneRuns(f.convo, {
+    alive: (r: { pid: number }) => r.pid === Deno.pid,
+    now: NOW,
+    budgetMs: 60_000,
+  });
   assertEquals(existsSync(scratch), true, "the live run's scratch is still there");
   assertEquals(tree(scratch).map((p) => p + ":" + Deno.statSync(join(scratch, p)).size), before);
   assertEquals(
@@ -586,6 +594,7 @@ Deno.test("prune: scratch the budget cannot reach is LEFT on disk, named, and ta
   // background `rm` (no `rm`, a Windows host). With the handoff on - the default, and the fix for the
   // 1.8 GB left on disk on 2026-10-21 - a spent budget STARTS one instead, which is the test below.
   const cut = await pruneRuns(f.convo, {
+    alive: (r: { pid: number }) => r.pid === Deno.pid,
     now: NOW,
     budgetMs: 60_000,
     scratchBudgetMs: -1,
@@ -602,7 +611,11 @@ Deno.test("prune: scratch the budget cannot reach is LEFT on disk, named, and ta
   for (const n of [f.rn0, f.middle, f.newest]) {
     assert(existsSync(join(f.folder, n, "tmp")), "still on disk: " + n);
   }
-  const next = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000 });
+  const next = await pruneRuns(f.convo, {
+    alive: (r: { pid: number }) => r.pid === Deno.pid,
+    now: NOW,
+    budgetMs: 60_000,
+  });
   assertEquals(
     next.scratchSwept.sort(),
     [f.middle, f.newest, f.rn0].sort(),
@@ -622,7 +635,12 @@ Deno.test("prune: a spent budget HANDS the scratch to a background rm -rf instea
   // to leave every path on disk, and the tree must still go - removed by a child that outlives this call.
   const f = await scratchFixture();
   const trees = [f.rn0, f.middle, f.newest].map((n) => mkScratch(join(f.folder, n)));
-  const cut = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000, scratchBudgetMs: -1 });
+  const cut = await pruneRuns(f.convo, {
+    alive: (r: { pid: number }) => r.pid === Deno.pid,
+    now: NOW,
+    budgetMs: 60_000,
+    scratchBudgetMs: -1,
+  });
   assertEquals(cut.scratchLeft, [], "nothing is named as a leftover: the work was given away");
   assertEquals(
     cut.scratchHandedOff.length,
@@ -643,7 +661,12 @@ Deno.test("prune: a DRY RUN takes no scratch and says what it would give back", 
   const f = await scratchFixture();
   for (const n of [f.rn0, f.middle, f.newest]) mkScratch(join(f.folder, n), "blob.bin", 2048);
   const before = tree(f.folder);
-  const r = await pruneRuns(f.convo, { now: NOW, budgetMs: 60_000, dryRun: true });
+  const r = await pruneRuns(f.convo, {
+    alive: (r: { pid: number }) => r.pid === Deno.pid,
+    now: NOW,
+    budgetMs: 60_000,
+    dryRun: true,
+  });
   assertEquals(tree(f.folder), before, "a dry run deletes nothing at all");
   assertEquals(
     r.scratchSwept.sort(),
