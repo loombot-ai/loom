@@ -385,31 +385,29 @@ The service worker at the relay's origin carries an **app's** fetches over the p
 are answered by the machine. An app is fetch-first and has no socket of its own; this is its only
 transport. That is why the SW stays on the relay's origin after push leaves.
 
-**AND THE GATE FOR A NOTIFICATION IS THE DEVICE'S OWN OBJECT — BUILT 2026-11-01 (card t20261101-035251-6387).**
-The chain is `loombot -> DO -> account -> web push`, and the object is in the middle because it is THE ONLY PARTY
-THAT KNOWS WHETHER ANY BROWSER SOCKET IS ATTACHED to that device at that moment: the account does not know (it
-holds subscriptions, not sockets) and the machine cannot know (it has no list of who is watching). So a decided
-park goes up the machine's own socket as ONE `{"peer":"notify",...}` frame (`relay/protocol.ts`
-`encodeNotifyFrame`, `relay/dial_out.ts` `notify`, sent by `routes.ts` `notifyRelay`), the object answers "did the
-page acknowledge the LAST MESSAGE this machine sent that session" from the sockets it is holding (`loom-hq/apps/
-loom-relay/notify_gate.ts`), hands the frame to the account only when the answer is nobody — over its own
-`[[services]]` binding, to `POST /push/deliver` — and the account signs and sends the web push to that person's
-subscriptions.
+**AND A NOTIFICATION IS DELIVERED BY THE DEVICE'S OWN OBJECT — BUILT 2026-11-01, GATE DELETED 2026-11-10 (cards
+t20261101-035251-6387, t20261110-051705-1fd2).** The chain is `loombot -> DO -> account -> web push`. A decided state
+goes up the machine's own socket as ONE `{"peer":"state",…}` frame (`relay/protocol.ts` `encodeStateFrame`,
+`relay/dial_out.ts` `sayState`, sent by `routes.ts` `sendState`). The machine puts `notify` on it when a person
+should be told (`loombot/state.ts` `bannerWords`: `idle` and `parked` only), the object forwards those bytes to
+every page attached to the device and hands the SAME bytes to the account over its own `[[services]]` binding, to
+`POST /push/deliver`, and the account signs and sends the web push.
 
-**THE ACKNOWLEDGEMENT RIDES THE MESSAGES (card t20261101-172149-c04c, and it replaced a claim about a screen).** The
-object NUMBERS every message it hands a browser socket (`encodeShownFrame`, `numberMessage` in `relay/protocol.ts`),
-the page answers `{"peer":"shown","session":…,"msg":<id>}` when — and only when — `document.visibilityState ===
-"visible"` at the instant a message arrives, and the gate compares the id it last sent for that session with the id
-that came back: equal is silence, different or missing is DELIVER. So nothing about a screen is ever STORED, a
-frozen tab cannot silence anybody, and a previous turn's acknowledgement can never answer for this one. It is also
-why `loombot/notify.ts` `GRACE_MS` is one second rather than 6.5: the window has no suppression left to do.
+**THERE IS NO GATE ON SOCKETS ANY MORE, AND THE REASON IS ONE FACT ABOUT A WEBSOCKET.** A `send` is
+fire-and-forget: the edge knows a socket was OPEN, never that bytes arrived or that anybody read them. So "who is
+looking" had two truthful sources — a per-message acknowledgement, which cost one relay round trip per message per
+visible page (about fifty a turn), or the SERVICE WORKER on the panel's own origin, which is the same object that
+decides whether to show a banner and costs nothing. The first is deleted and nothing replaced it: the page says
+nothing about what it has seen, and the relay hands over every frame the machine put `notify` on. The trade, the
+owner's: a phone banners while a laptop is showing the same session (`不要跨设备静音` — an ack from one device must
+not silence another, and now it cannot silence anything).
 
 BOTH COSTS ARE WRITTEN WHERE THEY ARE PAID, rather than discovered later. THE SENDER IS THE MACHINE, so a machine
-that dies immediately after parking delivers nothing (`routes.ts` `notifyRelay` names that, and names the
-alternative that was rejected — the object inferring a state from the frames it carries — with its reason). AND
-THE OBJECT CANNOT TELL WHICH CONVERSATION the person is looking at, because it may not learn one
-(`notify_gate.ts` says so at length): a visible tab silences every intent that machine sends, which costs one
-missed banner and buys a relay that still cannot read a conversation.
+that dies immediately after parking delivers nothing (`routes.ts` `sendState` names that, and names the alternative
+that was rejected — the object inferring a state from the frames it carries — with its reason). AND THE OBJECT
+CANNOT TELL WHICH CONVERSATION a person is looking at, because it may not learn one: it reads `notify` and the
+session id as opaque strings and hands the frame on byte for byte, which is what buys a relay that still cannot
+read a conversation.
 
 ## 6. Not settled
 

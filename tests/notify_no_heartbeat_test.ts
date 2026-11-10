@@ -84,42 +84,37 @@ Deno.test("no page reports its visibility on a timer, over any channel", async (
     );
   }
 });
-Deno.test("the page tells the platform which session it shows, and posts to no worker", async () => {
+Deno.test("the page tells nobody which session it shows, and posts to no worker", async () => {
   const page = code(await read("client/conversation.js"));
-  // STILL SAID, AND STILL ON EVENTS RATHER THAN ON A TIMER: the two moments the answer can change are LOAD and a
-  // SESSION SWITCH, and a timer here would be the heartbeat this card deleted.
-  assert(page.includes("function reportShowing()"), "the page has no report to give");
-  assert(page.includes("reportShowing();"), "the page never reports on load");
-  assert(
-    !/set(Interval|Timeout)\(\s*reportShowing/.test(page),
-    "the report is on a timer, which is the heartbeat this card deleted",
-  );
-  // AND THE ONE READER IS THE PLATFORM'S TRANSPORT, whose answer is the session an acknowledgement names
-  // (`platform.relay.js` `showing`). One string, so a page that renamed the call is a page this test reads.
-  assert(
-    page.includes('platform.showing(HERE === "new" ? "" : HERE)'),
-    "the page does not tell the platform which conversation is on its screen",
-  );
-  // NOTHING IS POSTED TO A SERVICE WORKER (2026-11-01). The `{loom:"showing"}` message this file used to send had
-  // no `message` listener at EITHER origin - the relay's worker carries app fetches and the account's carries a
-  // push and a press - and the suppression it was the input for is replaced by the acknowledgement of one message.
-  // A page that posts into a channel nobody listens on is a page whose comment about it is a lie, so both go, and
-  // this is what stops either coming back.
-  for (const gone of ["controller.postMessage", 'visibilitychange", reportShowing']) {
+  // THE DELETION THIS TEST EXISTS FOR (2026-11-10, card t20261110-051705-1fd2): the page used to say which session
+  // was on its screen so the relay's acknowledgement of one message could name it, and one acknowledgement per
+  // message per visible page is one relay round trip per message - about fifty a turn - for a question that only
+  // matters once per state transition. Nobody is told now, so the names cannot come back.
+  for (const gone of ["reportShowing", "platform.showing", "controller.postMessage"]) {
     assert(
       !page.includes(gone),
       "client/conversation.js still carries " + gone +
-        ": no worker reads a report, so the page posts none and listens for no event to re-send one",
+        ": no reader wants the session on screen, and no worker reads a report",
     );
   }
-  // AND NO WORKER GREW A LISTENER FOR IT EITHER: the relay's worker is asserted where it is written
+  // AND THE TRANSPORT THAT TOOK IT IS AS GONE AS THE CALL: `showing` set the session an acknowledgement named, and
+  // `acknowledgeShown` sent one. Both are deleted with the frame they spoke.
+  const relay = code(await read("client/platform.relay.js"));
+  for (const gone of ["acknowledgeShown", "shownSession", 'peer: "shown"']) {
+    assert(
+      !relay.includes(gone),
+      "client/platform.relay.js still carries " + gone +
+        ": the acknowledgement is deleted, not paused",
+    );
+  }
+  // AND NO WORKER GREW A LISTENER FOR A REPORT EITHER: the relay's worker is asserted where it is written
   // (`relay/peer/sw_source.ts` is a string) and the account's is another repository's.
   const worker = await read("relay/peer/sw_source.ts");
   for (const gone of ["showingThis", '"showing"', "data.loom"]) {
     assert(
       !worker.includes(gone),
       "relay/peer/sw_source.ts still carries " + gone +
-        ": a worker that suppresses again is a worker reading a",
+        ": a worker that suppresses again is a worker reading a report nobody sends",
     );
   }
 });

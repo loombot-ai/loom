@@ -21,9 +21,10 @@ const STATE_PATH = [
 Deno.test("nothing on the state path claims the relay reads a visibility bit", async () => {
   // WHAT IT SAID, AND WHAT IS TRUE: `loombot/routes.ts` described the relay's question as "is a browser socket
   // attached, and does it say it is visible" - the frame the page sent and the object stored, both deleted. The
-  // relay's question is about ONE MESSAGE: did the page acknowledge the number on the tail of this turn
-  // (`apps/loom-relay/notify_gate.ts`). A sentence naming the deleted claim teaches the next reader that a stored
-  // flag is still there to reason about, which is how it comes back.
+  // relay asks nothing at all now (2026-11-10, card t20261110-051705-1fd2): a state frame carrying `notify` is
+  // delivered, and the SERVICE WORKER on the panel's origin decides whether a banner appears. A sentence naming
+  // the deleted claim teaches the next reader that a stored flag is still there to reason about, which is how it
+  // comes back.
   for (const path of STATE_PATH) {
     const source = await read(path);
     for (
@@ -33,7 +34,7 @@ Deno.test("nothing on the state path claims the relay reads a visibility bit", a
         !source.includes(gone),
         path + ' still says "' + gone +
           '": the stored visibility claim and the 6.5s window are both deleted, ' +
-          "and the relay's gate compares two message ids instead",
+          "and the relay now delivers every frame the machine put `notify` on",
       );
     }
   }

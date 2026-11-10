@@ -1,10 +1,11 @@
 /**
  * THE RELAY PAGE'S OWN RIG, IN ONE PLACE: A FAKE BROWSER, A REAL DEVICE, AND A PAGE THAT HAS JOINED.
  *
- * IT LIVES HERE BECAUSE TWO FILES NOW ASK THE SAME PAGE QUESTIONS. `tests/client_resume_redial_test.ts` asks
- * what the page does with a link it cannot see through, and `tests/client_shown_ack_test.ts` asks what it says
- * when a message arrives - and both need the same four things: a fake `document` (the page reads
- * `visibilityState` and registers listeners on it), a fake `WebSocket` global whose far half is the REAL device
+ * IT LIVES HERE BECAUSE A TEST ASKS THE PAGE ABOUT A LINK IT CANNOT SEE THROUGH (`tests/client_resume_redial_test.ts`).
+ * IT USED TO BE TWO FILES: the other was `tests/client_shown_ack_test.ts`, which asked what the page says when a
+ * message arrives - and that acknowledgement is deleted (2026-11-10, card t20261110-051705-1fd2), so the page now
+ * says nothing. What still needs the same four things: a fake `document` (the page reads `visibilityState` and
+ * registers listeners on it), a fake `WebSocket` global whose far half is the REAL device
  * (`deviceSessions` + `RelayStreams`, so every join is the protocol's own handshake), a lease the page can dial
  * with, and a join that has actually happened.
  *

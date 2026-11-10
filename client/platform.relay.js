@@ -2525,9 +2525,6 @@ export function startRemote() {
       lease,
       origin: location.origin,
       peerTag: peerTag(),
-      // THE RELAY'S NUMBER ON EVERY MESSAGE, ANSWERED WHILE A PERSON IS LOOKING (card t20261101-172149-c04c):
-      // `acknowledgeShown` decides, and the platform does nothing else with the number.
-      onMessage: acknowledgeShown,
       onStatus: (status) => {
         // THE FIELD IS `phase` (`relay/peer.ts` `PeerStatus`), NOT `kind`: this read `status.kind === "open"`,
         // a name that interface never had, so BOTH branches were dead, `announce` was never called, and the
@@ -2995,45 +2992,6 @@ function linkCameUp() {
   for (const fn of upHeard.slice()) telling(fn, linkGen);
 }
 
-/**
- * WHICH CONVERSATION THIS PAGE HAS ON SCREEN, told to the platform by the page (card t20261101-172149-c04c).
- *
- * IT IS THE ONE PART OF AN ACKNOWLEDGEMENT THE TRANSPORT CANNOT KNOW. The relay numbers the messages it hands this
- * page, so the NUMBER is the platform's own; which session those messages are about is the page's, and the platform
- * never looks inside a frame to find out. `client/conversation.js` says it on the three occasions its answer can
- * change - load, a session switch, and `visibilitychange` - which is the same list the service worker is told on
- * (`reportShowing`), and for the same reason: a page that says nothing suppresses nothing.
- */
-export function showing(session) {
-  shownSession = typeof session === "string" ? session : "";
-}
-
-/** The conversation this page last said was on its screen, or "" when it has said none. */
-let shownSession = "";
-
-/**
- * ============ THE ACKNOWLEDGEMENT: ONE MESSAGE, ONE ANSWER, AND ONLY FROM A PAGE SOMEBODY CAN SEE ============
- *
- * WHAT IT REPLACED, AND WHY (card t20261101-172149-c04c). This page used to tell the relay whether a person could
- * see it (`reportVisible`, deleted the same day) - a STATE, kept on the socket, which a frozen tab could not
- * withdraw and which therefore silenced the owner for ever. The relay now NUMBERS every message it hands this page,
- * and this answers THAT number: the answer is about one message rather than about a screen, so nothing said here
- * can be left standing. The next turn's message is a different number, and an older answer means DELIVER.
- *
- * THREE REASONS TO SAY NOTHING, and all three mean the same thing to the relay - an unanswered question is not a
- * yes: nobody is looking at this page right now, it is showing no conversation, or there is no link to say it on.
- * THAT ONE READ OF `document.visibilityState` IS THE WHOLE OF THE ONLY-WHEN-VISIBLE RULE (the card's second point):
- * a background tab receives these same bytes and must never be able to silence a phone.
- *
- * AND NOTHING PERIODIC - no timer, no ping, no heartbeat: the answer rides traffic that is already flowing, and a
- * tab that is not looking costs zero bytes. That is the whole reason this design beats asking the relay a question
- * when a notification is wanted.
- */
-function acknowledgeShown(msg) {
-  if (client === null || shownSession === "") return;
-  if (typeof document === "undefined" || document.visibilityState !== "visible") return;
-  client.shown(shownSession, msg);
-}
 // AND NO `machineName` ANY MORE (owner's ruling, 2026-11-09, card t20261109-232902-a23b): the account row no
 // longer names the machine - the id it printed (`c0c7db018bed`) was one nobody can act on - so the edge's
 // document no longer asks `/apis/instance` for a hostname at boot. `/apis/instance` itself STAYS: it is how

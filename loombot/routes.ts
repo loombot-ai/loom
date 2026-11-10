@@ -1091,8 +1091,9 @@ export function serveRegistry(
    * carried the new status word, and a `{"peer":"notify",...}` intent - with the session's NAME on it, and a
    * one-second grace in front of it - told the relay whether a person should be interrupted. The state is a
    * CONTROL FRAME now, sent once per transition, and this function is its only sender: the panel draws the dot
-   * from it, and the relay (`apps/loom-relay/notify_gate.ts`) decides from it whether to look at whether
-   * anyone is watching. There is nothing left to debounce, because a frame that says "now X" needs no guess
+   * from it, and the relay hands it to the account when the machine put `notify` on it (`apps/loom-relay/
+   * object.ts` `machineSaidState` - there is no gate on sockets any more). There is nothing left to debounce,
+   * because a frame that says "now X" needs no guess
    * about whether it will hold - a state that heals a moment later produces the next frame.
    *
    * IT IS SENT TO TWO KINDS OF READER, AND THAT IS NOT A DUPLICATE. A page on THIS machine hears it on the
@@ -1106,7 +1107,7 @@ export function serveRegistry(
    * say the state changed, and a phone is not told. A RELAY THAT INFERRED the state from the frames it carries
    * was considered and rejected twice: to infer "this turn is over" the object would have to know what it is
    * inferring from, which is one machine's conversation - the thing a relay that only gates on sockets cannot
-   * read. There is no version of that inference that keeps `notify_gate.ts` unable to spell a session.
+   * read. There is no version of that inference that keeps the relay unable to spell a session.
    */
   const sendState = (id: string, at: Transition): void => {
     // THE BANNER'S WORDS RIDE WITH IT, when `bannerWords` says so (2026-11-04, the owner's decision on card
@@ -1194,7 +1195,8 @@ export function serveRegistry(
     // A READER IS EITHER A PAGE ON THIS MACHINE OR THE RELAY LINK (2026-11-09, the owner's bug: every time he
     // opened a browser he got ONE push notification). The guard used to be `clients.size === 0`, and that was
     // wrong in a way that is invisible from here: a state frame is also what the RELAY reads to decide whether to
-    // notify (`apps/loom-relay/notify_gate.ts`), so skipping the tick while no local page was open FROZE
+    // notify (`apps/loom-relay/object.ts` `machineSaidState`), so skipping the tick while no local page was open
+    // FROZE
     // `states` at yesterday's words - and the first tick after a page connected reported every session whose
     // state had moved in between as a TRANSITION. Each of those is a notification.
     if (clients.size === 0 && !relay.isOn()) return;
