@@ -54,6 +54,57 @@ import { RUN_START_FILE } from "./layout.ts";
 import { handOffRemoval, removeWithinBudget } from "./tmpdir.ts";
 import type { FrontEnd } from "./worker/system_prompt.ts";
 
+/**
+ * Is there a process with this pid, asked OF THE PID rather than of the process table?
+ *
+ * `kill(pid, 0)` is the null signal: nothing is delivered, the kernel only answers whether the pid is
+ * there. `undefined` is "cannot say" — not a pid at all (a negative or non-integer one is read as a
+ * process GROUP by `kill`, so it is never asked), or an error that is neither ESRCH nor EPERM — and every
+ * caller treats that as alive, which is the same refusal a missing `ps` gets.
+ *
+ * WHY THIS EXISTS, MEASURED 2026-11-09. Spawning `ps` fails under the suite's own load: `snapshot()`
+ * came back empty twice in a row (the two asks `processStarts` makes) while 900+ processes were listed
+ * on this machine a moment earlier and a moment later. The answer used to be "the table cannot be read,
+ * so nothing can be proved dead" — correct about the RECORD, useless about the SCRATCH: the start sweep
+ * then swept nothing and wrote no line, so `prune_runs_test.ts`'s two sweep tests went red inside the
+ * parallel suite while passing alone in a second. The fact a liveness question needs is "does this pid
+ * exist", and the kernel answers it in one syscall that cannot run out of process slots. A second `ps`
+ * was the same fact asked twice (072da96); this is a DIFFERENT source for it, which is what a failing
+ * source needs — a longer wait for the same failing source is a postponed failure, not a fact.
+ */
+export function pidIsThere(pid: number): boolean | undefined {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return undefined;
+  try {
+    Deno.kill(pid, 0);
+    return true;
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) return false; // ESRCH: no such process
+    if (e instanceof Deno.errors.PermissionDenied) return true; // EPERM: it is there, it is not ours
+    return undefined;
+  }
+}
+
+/**
+ * Is the run's process still there, given what `ps` could say — `null` when it could not be read at all?
+ *
+ * THE ONLY ANSWER THIS ACTS ON IS "THE PID DOES NOT EXIST": that is the one thing only a gone process
+ * produces. Everything else is kept — a table that could not be read, a pid missing from a table that was
+ * read (`ps` answers in one shot and can come back short on a loaded machine, which is why its silence is
+ * not taken as death), a pid that belongs to a younger process (a reused number, so it is not the run's).
+ * `probe` is injectable so a test can pin this decision without a process table at all.
+ */
+export function aliveByRecord(
+  rec: RunStart,
+  starts: Map<number, number> | null,
+  probe: (pid: number) => boolean | undefined = pidIsThere,
+): boolean {
+  if (starts === null) return probe(rec.pid) !== false;
+  const began = starts.get(rec.pid);
+  if (began === undefined) return probe(rec.pid) !== false;
+  // A reused pid: this process started after the run did, so it is not the run's.
+  return began <= Date.parse(rec.startedAt) + START_SLACK_MS;
+}
+
 export const KEEP_NEWEST = 10;
 export const KEEP_DAYS = 14;
 /**
@@ -320,6 +371,11 @@ function readRunStart(run: string): RunStart | undefined {
  * the same fact, not a longer wait: `a-raised-timeout-is-a-postponed-failure` is about a clock, and there
  * is no clock here - the process table is either readable or it is not, and the machine answers a moment
  * later when it was only out of process slots.
+ *
+ * AND WHEN BOTH ASKS FAIL, that is no longer the end of the question: `aliveByRecord` asks the pid itself
+ * (`pidIsThere`), which is the second SOURCE a fact needs rather than a longer wait for a failing one.
+ * The retry is still worth its 250 ms for what one pid cannot answer - a readable table gives a pid's own
+ * start time, which is how a REUSED number is told from the run's process.
  */
 async function processStarts(now: number): Promise<Map<number, number> | null> {
   const once = async (): Promise<Map<number, number> | null> => {
@@ -473,11 +529,7 @@ export async function pruneRuns(
   const alive = opts.alive ?? (async (rec: RunStart) => {
     // The REAL clock, not opts.now: ps ages are measured from this instant, whatever date a dry run pretends.
     if (starts === undefined) starts = await processStarts(Date.now());
-    if (starts === null) return true; // cannot prove it dead
-    const began = starts.get(rec.pid);
-    if (began === undefined) return false;
-    // A reused pid: this process started after the run did, so it is not the run's.
-    return began <= Date.parse(rec.startedAt) + START_SLACK_MS;
+    return aliveByRecord(rec, starts);
   });
 
   // Oldest first: they are the ones most worth reclaiming if the budget runs out.

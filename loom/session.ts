@@ -1520,9 +1520,21 @@ export class Session {
       Deno.statSync(file);
       return; // a conversation exists on disk; keep it whatever the transcript says
     } catch { /* nothing on disk and nothing in memory */ }
+    // THE PARENT GOES ONLY WHEN THIS RUN WAS ITS ONLY TENANT, and that is SAID here rather than left to
+    // the ENOTEMPTY refusal. A session folder holds one run folder per run, and every older one is a
+    // RECORD the keep rules may still hold for KEEP_DAYS (`prune_runs.ts`): a close may take the folder
+    // of the run it is closing, and no other run's. MEASURED 2026-11-09: `removeSync` on a non-empty
+    // directory throws "Directory not empty (os error 66)", so the old code was already safe — but safe
+    // by an accident of an OS error is not the same as a rule, and the ENOTEMPTY is what keeps it honest
+    // when a file lands between this listing and the removal below.
+    const folder = join(file, "..");
+    let tenants = -1; // -1: cannot be listed, which is not "empty"
+    try {
+      tenants = [...Deno.readDirSync(folder)].length;
+    } catch { /* gone, or not ours to read */ }
     try {
       Deno.removeSync(this.opts.runDir, { recursive: true });
-      Deno.removeSync(join(file, ".."));
+      if (tenants === 1) Deno.removeSync(folder); // the one tenant was this run's folder
     } catch { /* someone else's file in there, or already gone — leave it */ }
   }
 }

@@ -7,6 +7,9 @@ import { assert, assertEquals } from "@std/assert";
 import { existsSync } from "@std/fs";
 import { join } from "@std/path";
 import {
+  aliveByRecord,
+  KEEP_NEWEST,
+  pidIsThere,
   pruneLine,
   type PruneOptions,
   pruneRuns,
@@ -116,6 +119,67 @@ Deno.test("prune: rule 2 ALONE keeps a run younger than 14 days outside the newe
   // The same runs, 30 days later: nothing but age was keeping them.
   const later = await pruneRuns(convo, { now: NOW + 30 * DAY, alive: dead, dryRun: true });
   assertEquals(later.pruned, [runs[0], runs[1]]);
+});
+
+Deno.test("prune: a run 3 days old is kept by `young`, judged on the WALL clock", async () => {
+  // THE RULE THE CARD ASKED FOR, ALONE (t20261110-015304-75d4). The suite's face of that bug was a
+  // 3-day-old run's RECORD going missing at a stop, and rule 2 is the rule that forbids it - so here the
+  // rule is the ONLY thing that can keep this run, with no `now` option, which is the other half of the
+  // claim: a stop reads the WALL clock, not a date a test or a dry run pretended.
+  //
+  // Ten runs a MINUTE apart take every seat rule 1 has, so the eleventh - three days old - is outside the
+  // newest ten and judged on its age alone. Any day-based fixture cannot do that: runs a day apart make the
+  // oldest ones the ones outside the ten, which is a different rule.
+  const { folder, convo } = await folderFor("young-three-days");
+  const t0 = Date.now();
+  const recent = Array.from(
+    { length: KEEP_NEWEST },
+    (_, i) => mkRun(folder, t0 - (10 - i) * 60_000),
+  );
+  const threeDays = mkRun(folder, t0 - 3 * DAY);
+  writeConvo(convo, []);
+  // A compaction NAMING the newest of them is what switches rule 3 off for an older run: with no
+  // compaction at all, rule 3 keeps EVERY run ("never-compacted keeps all") and `young` could never be
+  // shown to be the rule that kept this one.
+  writeConvo(convo, [compactionLine(folder, recent[recent.length - 1])]);
+  const r = await pruneRuns(convo, { alive: dead, dryRun: true });
+  assertEquals(
+    verdict(r, threeDays).keep,
+    ["young"],
+    "3 days old, outside the ten newest, older than the compaction",
+  );
+  for (const n of recent) assert(verdict(r, n).keep.includes("newest"), "a seat of rule 1: " + n);
+  assertEquals(r.pruned, [], "so nothing goes, and the record is on disk");
+  assert(existsSync(join(folder, threeDays, "meta.json")), "the record is untouched");
+});
+
+Deno.test("prune: a run older than KEEP_DAYS that the conversation's compaction NAMES is kept", async () => {
+  // RULE 3 ALONE, and the age that would otherwise take it: twenty days is past KEEP_DAYS, and the ten
+  // runs one minute apart are all NEWER, so rule 1 does not hold it either. What keeps it is the
+  // conversation's own compaction message naming this run's archive - read back off the file, not passed.
+  const { folder, convo } = await folderFor("compaction-named");
+  const t0 = Date.now();
+  const named = mkRun(folder, t0 - 20 * DAY, { archives: ["history-1.jsonl"] });
+  const newer = Array.from(
+    { length: KEEP_NEWEST },
+    (_, i) => mkRun(folder, t0 - (10 - i) * 60_000),
+  );
+  writeConvo(convo, [compactionLine(folder, named)]);
+  const r = await pruneRuns(convo, { alive: dead, dryRun: true });
+  assertEquals(
+    r.lastCompaction,
+    named,
+    "the conversation names it, and that is where rule 3 reads it",
+  );
+  assertEquals(
+    verdict(r, named).keep,
+    ["since-compaction"],
+    "20 days old, and kept by the one rule that can",
+  );
+  for (const n of newer) {
+    assert(verdict(r, n).keep.includes("newest"), "newer than it, and kept anyway: " + n);
+  }
+  assertEquals(r.pruned, [], "nothing goes");
 });
 
 Deno.test("prune: rule 3 ALONE keeps the root's last compaction run and newer; never-compacted keeps all", async () => {
@@ -750,8 +814,155 @@ Deno.test("sweep: Session.open runs it, before the run it is starting exists", a
   assert(existsSync(join(folder, killed, "meta.json")), "and its record is still there");
 });
 
-/**
- * The run's own log, waited for: a file a just-started run writes, whose arrival is a fact and not a promise.
+Deno.test("sweep: the RECORD of every run survives whatever the budget does to its scratch", async () => {
+  // THE INVARIANT THE WHOLE SWEEP RESTS ON, and the one this card is about (t20261110-015304-75d4):
+  // **a start may throw away SCRATCH, and may never throw away a RECORD.** The 2026-10-21 sweep that
+  // reclaimed 1.8 GB is only allowed to exist because of that sentence, so it is asserted over every
+  // shape pass 2 can meet at once — and it is the test to run first if anyone ever touches pass 2:
+  // mutating the path it removes from `<run>/tmp` to `<run>` reds it in four assertions.
+  const { folder, convo } = await folderFor("record-invariant");
+  const deadPid = await exitedPid();
+  const start: RunStart = {
+    pid: deadPid,
+    startedAt: new Date(Date.now() - 30 * DAY).toISOString(),
+  };
+  const swept = mkRun(folder, Date.now() - 40 * DAY, { start }); // its scratch fits the budget
+  const handedOff = mkRun(folder, Date.now() - 39 * DAY, { start }); // a spent budget: rm -rf in a child
+  const unproven = mkRun(folder, Date.now() - 38 * DAY); // no run.json: nothing proves it is over
+  mkScratch(join(folder, swept), "a.bin");
+  mkScratch(join(folder, handedOff), "b.bin");
+  mkScratch(join(folder, unproven), "c.bin");
+  const r = await sweepRunScratch(convo);
+  assertEquals(r.runs, [], "the start sweep judges no run against keep rules");
+  assertEquals(r.pruned, [], "and prunes none");
+  assertEquals(r.scratchSwept.sort(), [swept, handedOff].sort(), "the runs everything proves over");
+  assertEquals(r.scratchKept.map((k) => k.name), [unproven], "and the one nothing does");
+  await Promise.all(r.scratchRemovals);
+  // The OTHER arm of pass 2 - a budget already spent - is handed to a background rm -rf, which is still a
+  // move of SCRATCH and nothing else. New scratch, because the first sweep took it.
+  mkScratch(join(folder, swept), "a2.bin");
+  mkScratch(join(folder, handedOff), "b2.bin");
+  const spent = await sweepRunScratch(convo, { scratchBudgetMs: -1 });
+  assertEquals(
+    spent.scratchHandedOff.length,
+    2,
+    "handed off, not left: " + JSON.stringify(spent.scratchHandedOff),
+  );
+  await Promise.all(spent.scratchRemovals);
+  for (const n of [swept, handedOff]) {
+    assert(await goneBy(join(folder, n, "tmp")), "the scratch went: " + n);
+  }
+  for (const n of [swept, handedOff, unproven]) {
+    assert(existsSync(join(folder, n, "meta.json")), "the RECORD is still there: " + n);
+    assert(existsSync(join(folder, n, "prompt", "system-aaaa.md")), "and its prompt: " + n);
+    assert(existsSync(join(folder, n, "root", "trace", "trace.jsonl")), "and its trace: " + n);
+    assert(existsSync(join(folder, n, "root", "log", "handoff.log")), "and its log: " + n);
+    assert(
+      existsSync(join(folder, n, "root", "agents", "sub", "trace", "history-1.jsonl")),
+      "and a sub-agent archive: " + n,
+    );
+  }
+  assertEquals(
+    existsSync(join(folder, unproven, "tmp", "c.bin")),
+    true,
+    "what nothing proves is over keeps its scratch",
+  );
+});
+
+Deno.test("prune: liveness is the PID's own answer when ps cannot be read", async () => {
+  // THE FIX FOR THE SWEEP FINDING NOTHING UNDER LOAD (t20261110-015304-75d4). MEASURED 2026-11-09: inside
+  // the parallel suite `ps` failed both asks and the start sweep kept everything, sweeping nothing and
+  // writing no line - the two sweep tests red while passing alone in a second. The fact is "does this pid
+  // exist", which the kernel answers without a process table.
+  //
+  // This test needs NO ps and NO load, which is the point: the condition that red it is pinned exactly,
+  // and the same condition inside the suite is then the same decision, not a race.
+  const deadPid = await exitedPid();
+  assertEquals(pidIsThere(deadPid), false, "a pid nothing holds: gone");
+  assertEquals(pidIsThere(Deno.pid), true, "this process: there");
+  assertEquals(pidIsThere(-1), undefined, "a negative pid is a process GROUP; it is never asked");
+  const rec = (pid: number, at = Date.now()): RunStart => ({
+    pid,
+    startedAt: new Date(at).toISOString(),
+  });
+  assertEquals(
+    aliveByRecord(rec(deadPid), null),
+    false,
+    "no table, and the pid is gone: DEAD, so the sweep works",
+  );
+  assertEquals(aliveByRecord(rec(Deno.pid), null), true, "no table, and the pid is there: kept");
+  // A table that came back SHORT is not evidence of death either: its silence is checked with the pid.
+  assertEquals(
+    aliveByRecord(rec(Deno.pid), new Map()),
+    true,
+    "a snapshot that missed a live pid is not death",
+  );
+  assertEquals(
+    aliveByRecord(rec(deadPid), new Map()),
+    false,
+    "a pid the table missed and nothing holds: dead",
+  );
+  // And a REUSED number is not the run's process: that pid started after the run's stamp.
+  // A REUSED number is not the run's process: that pid started AFTER the run's stamp, so the run is over
+  assertEquals(
+    aliveByRecord(rec(Deno.pid, Date.now() - 60_000), new Map([[Deno.pid, Date.now()]])),
+    false,
+    "a reused pid, and the run is over",
+  );
+});
+
+Deno.test("sweep: a close takes its own run's folder and NEVER a sibling run's record", async () => {
+  // `#pruneIfNothingWasSaid` removes this run's folder and then the SESSION folder - the second one only
+  // when this run was its only tenant. That tenant rule is what protects every older run's record in a
+  // real session folder, and it used to rest on the ENOTEMPTY an OS error raises. MEASURED 2026-11-09:
+  // `removeSync` on a non-empty directory throws, so the behaviour was already right - and this test is
+  // the claim, which no test made.
+  const { workdir, folder, convo } = await folderFor("silent-close");
+  const deadPid = await exitedPid();
+  const keeper = mkRun(folder, Date.now() - 3 * DAY, {
+    start: { pid: deadPid, startedAt: new Date(Date.now() - 3 * DAY).toISOString() },
+  });
+  const script = join(workdir, "script.json");
+  Deno.writeTextFileSync(script, JSON.stringify([{ final: "ok" }]));
+  const session = await Session.open({
+    workdir,
+    provider: "scripted:" + script,
+    task: "",
+    mode: "interactive",
+    sessionFile: convo,
+    maxContext: 200_000,
+    maxProcesses: 8,
+  });
+  assert(existsSync(session.runDir), "the run's folder, before the close");
+  await session.close();
+  assertEquals(existsSync(session.runDir), false, "the silent close takes this run's folder");
+  assert(
+    existsSync(join(folder, keeper, "meta.json")),
+    "and it stops at the folder that holds another run's record",
+  );
+  assert(
+    existsSync(join(folder, keeper, "root", "log", "handoff.log")),
+    "the whole record, not only its meta",
+  );
+  assert(existsSync(folder), "the session folder itself stays, because it has a tenant");
+  // And when this run was its only tenant, the folder goes - which is the tidying the rule exists for.
+  const solo = await folderFor("silent-close-solo");
+  const soloScript = join(solo.workdir, "script.json");
+  Deno.writeTextFileSync(soloScript, JSON.stringify([{ final: "ok" }]));
+  const alone = await Session.open({
+    workdir: solo.workdir,
+    provider: "scripted:" + soloScript,
+    task: "",
+    mode: "interactive",
+    sessionFile: solo.convo,
+    maxContext: 200_000,
+    maxProcesses: 8,
+  });
+  await alone.close();
+  assertEquals(existsSync(solo.folder), false, "a folder that held nothing but this run goes");
+});
+
+/** The run's own log, waited for: a file a just-started run writes, whose arrival is a fact and not a promise.
  * Returns whatever is there when the bound runs out, so the caller's assertion still has words to fail with.
  */
 async function logSaying(path: string, sentence: string, seconds: number): Promise<string> {
