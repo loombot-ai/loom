@@ -21,10 +21,9 @@
 import * as platform from "./platform.js";
 import { onSaid, startRemote, whenCarried } from "./platform.js";
 import { panelBoot, providerBoot } from "./boot.js";
-// THE SAME SHORT NAME THE SERVER DRAWS (2026-10-29): the edge's row is built once for every machine and
-// this page fills the host in, so the rule that turns `Xiaohus-MacBook-Air.local` into a name a person
-// reads has ONE spelling - `shared/account_line.ts` - and both halves call it.
-import { shortHost } from "../shared/account_line.ts";
+// AND NO ACCOUNT-LINE IMPORT ANY MORE (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`): the row's
+// machine name was the one thing this page filled from `shared/account_line.ts`, and the row no longer names
+// the machine - the id it held was one nobody can act on.
 // THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this. See its head.
 import { SEAM } from "../relay/seam.generated.ts";
 
@@ -5862,32 +5861,14 @@ startRemote();
  * nothing because loombot's own page has no account to name, and the RELAY CLIENT resolves the lease it is carrying.
  */
 /**
- * THE ACCOUNT ROW'S MACHINE NAME, FILLED WHERE ONLY A REQUEST CAN ANSWER IT (2026-10-29).
- *
- * The server draws the row it can (`shared/account_line.ts` `accountLine`): this machine's own page knows
- * its hostname, so loombot writes `<span class="accthost">Xiaohus-MacBook-Air</span>` into the bytes. The
- * EDGE's document is built ONCE for every machine, so its host span is EMPTY, and this is what fills it -
- * `/apis/instance`, the one route both homes reach (directly here, through the tunnel there).
- *
- * AS PLAIN TEXT, INTO THE ELEMENT THE SERVER LEFT: `textContent`, so a value out of a machine can never
- * become markup - the same rule the old " on <machine>" append kept, with the append gone because the
- * machine now has a place of its own at the row's start.
- *
- * AND IT IS THE SHORT NAME (`shortHost`), the server's own function rather than a second spelling of the
- * rule: a phone reading `.local` is reading DNS.
- *
- * A page whose platform answers `null` - the LOCAL CLIENT - does nothing here, which is right: its row
- * arrived with the machine already in it (`client/platform.js` says why it answers null).
+ * THE ACCOUNT ROW NEEDS NO FILLING, AND THAT IS THE CHANGE (owner's ruling, 2026-11-09, card
+ * t20261109-232902-a23b). Until today this page asked its platform for the machine's name and wrote it into
+ * `<span class="accthost">` - `/apis/instance` here, through the tunnel on the edge, whose document is built
+ * ONCE for every machine and so could not carry it. THE ROW NO LONGER NAMES THE MACHINE AT ALL: what that
+ * span held was an id nobody can act on (the owner's machine answers with a container's hex hostname,
+ * `c0c7db018bed`), and WHICH ACCOUNT the machine belongs to is the fact the row exists for - the door
+ * beside it. So the request, the short-name rule and the tooltip patch all went with the span, and
+ * `platform.machineName()` went with its only caller (`shared/account_line.ts` says where the words went).
  */
-platform.machineName().then(function (name) {
-  if (name === null || name === "") return;
-  var line = document.getElementById("acctline");
-  if (line === null) return;
-  var host = line.querySelector(".accthost");
-  if (host === null) return; // a row with no host element: not a row this page knows how to fill
-  var short = shortHost(name);
-  host.textContent = short;
-  // AND THE TOOLTIP GETS IT TOO, by inserting the machine where the sentence already separates its clauses -
-  // the sentence is the SERVER's (`account_line.ts` writes it) and this file does not respell a word of it.
-  line.title = String(line.title || "").replace(" \u00b7 ", " on " + short + " \u00b7 ");
-});
+// AND NO CALL REPLACES IT: the row is rendered, not scripted - the server writes the state word from the
+// same view it writes the dot's class from, so there is nothing for this file to fill in.

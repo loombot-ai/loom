@@ -1134,6 +1134,80 @@ Deno.test("registry: closing a session WRITES its traces — on a stop and at sh
   }
 });
 
+Deno.test("registry: a throwaway first line leaves NO name yet, and the first real request names the row", async () => {
+  // THE ROW'S HALF OF THE SUBSTANCE RULE (card t20261109-232902-c4fa). Two facts, told apart on the panel:
+  //
+  //   - a session nobody has said anything in is `(unnamed)` — nothing exists to name;
+  //   - a session WITH turns whose requests never said what the work is is `(no name yet)` — not the same
+  //     fact, and the word the owner's screenshot needed: a forty-five-turn session read `(unnamed)`, as if
+  //     somebody had just pressed "new session".
+  //
+  // And then the name ARRIVES — with the first request that has substance, not with the first request — so a
+  // session begun with "ok" or ".." is named by the first real thing somebody said, and a later request does
+  // not move it (it is a name, not a "last request" line).
+  //
+  // MUTANTS: let `nameFrom` write a throwaway as a derived name, or let a row title fall back to
+  // `UNNAMED` whatever its turns, and the first two assertions fail. Drop the search over the live
+  // transcript (`sessionName(live)`) and the third one does — the row would keep saying "no name yet" over a
+  // conversation that has said what it is about.
+  const f = await fixture();
+  try {
+    const reg = f.reg;
+    const made = reg.create();
+    if (!made.ok) throw new Error("a real directory must be creatable in: " + made.reason);
+    const row = () => reg.list().find((r) => r.id === made.sess.id);
+    const folder = join(f.root, ".loom", "sessions", made.sess.id);
+
+    // NOTHING SAID: the state that IS `(unnamed)`.
+    assertEquals(row()?.title, "(unnamed)", "a session nobody has typed into is unnamed");
+
+    // A THROWAWAY, and the row says it has no name YET rather than pretending it is new.
+    await turn(reg, made.sess.id, "..");
+    assertEquals(
+      row()?.title,
+      "(no name yet)",
+      "turns, and nothing in them to name the session with",
+    );
+    assertEquals(
+      row()?.turns,
+      1,
+      "the turn is still counted, so the row is not saying 'nothing happened'",
+    );
+
+    // **AND THE ROUTE'S NAMING WRITES NOTHING** (`registry.nameFrom`, which `POST /apis/sessions` calls):
+    // a throwaway cannot become a stored DERIVED name, which is what would survive every later read.
+    assertEquals(reg.nameFrom(made.sess.id, "ok"), "", "a throwaway names nothing");
+    assertEquals(
+      existsSync(join(folder, "session.json")),
+      false,
+      "so no session.json was written for it",
+    );
+
+    // THE FIRST REQUEST WITH SUBSTANCE NAMES IT.
+    await turn(reg, made.sess.id, "继续 fix the sidebar");
+    assertEquals(
+      row()?.title,
+      "继续 fix the sidebar",
+      "the first request with substance is the name",
+    );
+    assertEquals(row()?.turns, 2, "two turns, one name");
+
+    // AND A LATER REQUEST DOES NOT MOVE IT — the name is what the session IS, `last` is what it is DOING.
+    await turn(reg, made.sess.id, "actually, never mind");
+    assertEquals(row()?.title, "继续 fix the sidebar", "a name does not follow the conversation");
+
+    // THE ROW ON DISK SAYS THE SAME, which is the trap this change had to keep true (`row.json`,
+    // `tests/session_row_test.ts`): a restart lists it from that file and no conversation is read.
+    assertEquals(
+      f.fresh().list().find((r) => r.id === made.sess.id)?.title,
+      "继续 fix the sidebar",
+      "and a restart reads the same name from the row",
+    );
+  } finally {
+    await f.cleanup();
+  }
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

@@ -22,6 +22,7 @@ import { walkDescendants } from "../loom/proctree.ts";
 import { pidAlive, reapTree, unusedSleepSeconds, withSpawned } from "./spawned.ts";
 import { killTree as sweepTree, main as orphansMain, orphanRows, sweep } from "../tools/orphans.ts";
 import { until } from "./poll.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * A `ps` earlier on PATH for the life of `body`, restored whatever happens.
@@ -30,7 +31,7 @@ import { until } from "./poll.ts";
  * and why the tests here run one at a time (deno test is serial within a file).
  */
 async function withFakePs<T>(script: string, body: () => Promise<T>): Promise<T> {
-  const dir = await Deno.makeTempDir({ prefix: "fake-ps-" });
+  const dir = await scratchDir("fake-ps-");
   const file = dir + "/ps";
   await Deno.writeTextFile(file, "#!/bin/sh\n" + script + "\n");
   await Deno.chmod(file, 0o755);
@@ -218,6 +219,52 @@ Deno.test("withSpawned: a teardown that could not enumerate FAILS with a sentenc
 });
 
 /**
+ * THE OTHER HALF OF THE SAME RULE: a body that threw KEEPS ITS OWN ERROR.
+ *
+ * A teardown that failed must not talk over the failure that got you there — the body's error is the
+ * evidence somebody needs, so the half kill goes to stderr and the body's error is what is thrown. This is
+ * the branch a mutant can hide in: replace the rethrow with the sentence and every other test still passes.
+ */
+Deno.test("withSpawned: the body's own error survives a teardown that could not enumerate", async () => {
+  const secs = await unusedSleepSeconds(37_000, 9_000);
+  const said: string[] = [];
+  const real = console.error;
+  console.error = (...args: unknown[]) => {
+    said.push(args.join(" "));
+  };
+  let caught: unknown;
+  try {
+    await withFakePs("exit 1", () =>
+      withSpawned(
+        "sh",
+        { args: ["-c", "sleep " + secs + "; :"], stdout: "null", stderr: "null" },
+        () => {
+          throw new Error("the body's own failure");
+        },
+      ));
+  } catch (e) {
+    caught = e;
+  } finally {
+    console.error = real;
+  }
+  const orphans = await sleepOrphans(secs);
+  try {
+    assert(caught instanceof Error, "the body's error must come out: " + String(caught));
+    assertEquals(
+      caught.message,
+      "the body's own failure",
+      "the teardown must not replace the error the body threw",
+    );
+    assert(
+      said.join("\n").includes("ONLY THE ROOT WAS KILLED"),
+      "and the half kill must still be said out loud, on stderr: " + said.join("\n"),
+    );
+  } finally {
+    await killAndWait(orphans);
+  }
+});
+
+/**
  * THE SWEEPER'S REFUSAL. `orphans --kill` used to print `orphans: none` over a machine it could not read;
  * now it names which read failed, claims no kill, and exits non-zero so a script cannot mistake it for a
  * clean sweep.
@@ -348,3 +395,6 @@ Deno.test("orphans.killTree: the walk's answer is part of the result, for a youn
     await killAndWait(kid ? [kid] : []);
   }
 });
+
+// LAST LINE, by construction: the tidy test has to run after every test that made a dir.
+removeScratchAtEnd();

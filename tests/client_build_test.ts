@@ -221,9 +221,16 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
 
   // **AND THE DOOR TO THE ACCOUNT PAGE, IN THE DOCUMENT A HOME-SCREEN APP RUNS** (owner, 2026-10-29): this is
   // the page the phone keeps, where there is no address bar and no back gesture, so the way out to the
-  // account has to be in the bytes this build writes. The row's machine is the ONE thing this build cannot
-  // know (one document serves every machine) - an EMPTY span the page fills from `/apis/instance` - and the
-  // href is absolute, because `relay.loombot.ai` has no `/account`: its root routes by device id.
+  // account has to be in the bytes this build writes. The href is absolute, because `relay.loombot.ai` has no
+  // `/account`: its root routes by device id.
+  //
+  // AND THE STATE WORD THE ROW CARRIES IS TRUE HERE BY CONSTRUCTION (owner's ruling, 2026-11-09, card
+  // `t20261109-232902-a23b`): one document serves every machine, so this build cannot know any machine's link
+  // - it never could, and the dot it used to draw said "remote access is on" for the same reason. But the
+  // only reader who ever SEES this document arrived through the tunnel, so "reachable from another device" is
+  // exactly what is so for them; the machine's own page renders the same row per request from its own link
+  // (`shared/account_line.ts` `accountLine`). WHAT LEFT THE ROW IS THE MACHINE'S NAME, and with it the empty
+  // `<span class="accthost">` the page used to fill from `/apis/instance`: an id nobody can act on.
   assertStringIncludes(
     doc,
     '<a class="acctlink" href="' + DEFAULT_ACCOUNT_ORIGIN + '/account"',
@@ -231,13 +238,17 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   );
   assertStringIncludes(
     doc,
-    '<span class="accthost"></span>',
-    "the relay client's row is not a hole for the machine's name",
+    '<span class="acctstate">reachable from another device</span>',
+    "the relay client's row does not say where the machine can be reached from",
+  );
+  assert(
+    !doc.includes("accthost"),
+    "the row still carries the machine's name: " + doc.slice(0, 400),
   );
   assertStringIncludes(
     doc,
-    'class="dot idle" role="img" aria-label="remote access is on"',
-    "the relay client's row does not state that the link is up",
+    'class="dot idle" aria-hidden="true"',
+    "the relay client's dot is not the decoration the word beside it made it",
   );
   // AND IT SHIPS CLOSED: `shut` is the class the client toggles, and a `hidden` attribute would lose to
   // the CSS rule (`.viewscrim` is display:flex - the same argument `.modelscrim` makes), which is why the

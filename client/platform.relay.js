@@ -2853,12 +2853,12 @@ export function announce(what) {
   carried = what;
   // ONE BAD CALLBACK MUST NOT KILL THE OTHERS, AND THAT IS THE WHOLE PAGE (measured 2026-10-17).
   //
-  // The page registers SEVERAL callbacks before the tunnel exists - `machineName`'s, the provider line's,
-  // the session list's - and `splice(0)` empties the queue as it goes. So the FIRST one to throw used to
-  // take every one after it with it, permanently: they were already out of the array, so nothing could
-  // ever call them again. That is exactly what `loading…` in production was - the provider line's callback
-  // never ran because an earlier one on the same queue threw - and it is what the note on `machineName`
-  // describes happening once before, which means the guard belongs HERE and not in one caller.
+  // The page registers SEVERAL callbacks before the tunnel exists - the provider line's, the session list's,
+  // and the account row's while it still had one - and `splice(0)` empties the queue as it goes. So the FIRST
+  // one to throw used to take every one after it with it, permanently: they were already out of the array, so
+  // nothing could ever call them again. That is exactly what `loading…` in production was - the provider
+  // line's callback never ran because an earlier one on the same queue threw - which is why the guard
+  // belongs HERE and not in one caller.
   //
   // `threw` is kept where a rig can read it: a page that fails to start has to be able to say which of its
   // own callbacks was the one, or the only evidence is the placeholder in a screenshot.
@@ -3034,41 +3034,10 @@ function acknowledgeShown(msg) {
   if (typeof document === "undefined" || document.visibilityState !== "visible") return;
   client.shown(shownSession, msg);
 }
-/**
- * WHICH MACHINE THIS IS, ASKED THROUGH THE TUNNEL. This document is built ONCE for every machine, so the
- * machine's name is the one thing only a request can add - and `/apis/instance` is the route that answers
- * it: a NON-loopback caller gets the hostname and the version and NO directory, which is why this page can
- * name the machine it is looking at without ever being told a path on it.
- *
- * IT GOES THROUGH `send`, so it is a real request to the loombot at the other end, admitted by the relay on
- * the lease this tab is carrying - the same door every other request from this page uses.
- *
- * NULL IS THE HONEST ANSWER when there is none: a machine that does not answer, or an older one, leaves the
- * line saying the account alone, which is the sentence it had before this existed.
- */
-export function machineName() {
-  return new Promise(function (resolve) {
-    // THE CALL WAITS FOR THE PAGE TO BE CARRIED, and that is not tidiness: `send` goes down the tunnel,
-    // and at boot the tunnel does not exist yet - `startRemote` CLAIMS THE TICKET asynchronously and the
-    // socket is built after that. Measured 2026-10-17: asking at boot threw an uncaught error that killed
-    // the rest of the page's start-up, which `credential_check.ts` saw as a missing lease and a missing
-    // socket. `whenCarried` is this platform's own word for "the machine is reachable now".
-    whenCarried(function () {
-      send("/apis/instance", {})
-        .then(function (res) {
-          if (!res || !res.ok) return resolve(null);
-          return res.json().then(function (body) {
-            resolve(
-              typeof body.hostname === "string" && body.hostname !== "" ? body.hostname : null,
-            );
-          });
-        })
-        .catch(function () {
-          resolve(null);
-        });
-    });
-  });
-}
+// AND NO `machineName` ANY MORE (owner's ruling, 2026-11-09, card t20261109-232902-a23b): the account row no
+// longer names the machine - the id it printed (`c0c7db018bed`) was one nobody can act on - so the edge's
+// document no longer asks `/apis/instance` for a hostname at boot. `/apis/instance` itself STAYS: it is how
+// a loombot on a port identifies itself (`loombot/serve.ts`), and that reader is not this page.
 
 /**
  * THE CONVERSATION'S SOCKET, OVER THE TUNNEL - the other half of the platform fact whose local

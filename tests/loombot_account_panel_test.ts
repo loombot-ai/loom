@@ -297,15 +297,15 @@ async function withPanel(
 Deno.test("panel: unbound, the row is the machine and a dead link, and it offers that one form", async () => {
   await withPanel({}, async (p, svc) => {
     const page = await p.get("/");
-    // THE ROW, ON A MACHINE WITH NO ACCOUNT (2026-10-29): the machine, a HOLLOW dot - "remote access is off"
+    // THE ROW, ON A MACHINE WITH NO ACCOUNT (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`): the
     // is exactly true of an unbound machine - and the door to the account page, which is where a machine is
     // bound. The words "bind to enable remote access" are gone: the form under the row names the act, and the
     // owner struck the sentence as verbosity.
-    assertStringIncludes(page, 'class="acctrow" id="acctline" title="not bound to loom on ');
-    assertStringIncludes(page, 'class="dot closed" role="img" aria-label="remote access is off"');
+    assertStringIncludes(page, 'class="acctrow" id="acctline" title="not bound to loom"');
+    assertStringIncludes(page, 'class="dot closed" aria-hidden="true"');
     assertStringIncludes(page, '<a class="acctlink" href="' + svc.base + '/account"');
     assertStringIncludes(page, 'action="/apis/account/bind"');
-    assertStringIncludes(page, ">Bind to loom<");
+    assertStringIncludes(page, "Use from another device<");
     assert(
       !page.includes("/apis/account/unbind"),
       "a machine with no account offers no Unbind: there is no binding to let go of",
@@ -381,9 +381,9 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
     // 2026-10-29): the row on the screen is `Xiaohus-MacBook-Air ● account`, and the old sentence - with
     // the ACCOUNT in it - is its `title`, word for word. The device id the relay derived from a key is on the
     // account's own machine list, which is where it belongs.
-    assertStringIncludes(page, 'title="bound to loom: ' + ACCOUNT + " on ");
-    assertStringIncludes(page, "remote access is on");
-    assertStringIncludes(page, 'class="dot idle" role="img" aria-label="remote access is on"');
+    assertStringIncludes(page, 'title="bound to loom: ' + ACCOUNT + '"');
+    assertStringIncludes(page, 'class="dot idle" aria-hidden="true"');
+    assertStringIncludes(page, '<span class="acctstate">reachable from another device</span>');
     assertStringIncludes(page, '<a class="acctlink" href="' + svc.base + '/account"');
     assertStringIncludes(page, 'action="/apis/account/unbind"');
     assert(
@@ -485,7 +485,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     assertEquals(p.box.stopped, 1);
     assertEquals(p.box.on, false);
     const page = await p.get("/");
-    assertStringIncludes(page, 'class="dot closed" role="img" aria-label="remote access is off"');
+    assertStringIncludes(page, 'class="dot closed" aria-hidden="true"');
     assert(
       !page.includes('title="bound to loom'),
       "the panel does not claim the binding it just dropped",
@@ -616,9 +616,9 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
     );
     const page = await p.get("/");
     // BOUND WITH A LINK THAT IS DOWN: the row says so with the hollow dot, and the tooltip is the old
-    // sentence with no account in it - "bound to loom on <machine> · remote access is off".
-    assertStringIncludes(page, 'title="bound to loom on ');
-    assertStringIncludes(page, "remote access is off");
+    // sentence with no account in it - "bound to loom" - and the state the machine's own link gives it.
+    assertStringIncludes(page, 'title="bound to loom"');
+    assertStringIncludes(page, "not reachable from another device");
     assertStringIncludes(page, 'class="dot closed"');
     const at = page.indexOf('id="acctline"');
     const line = page.slice(at, page.indexOf("</p>", at));
@@ -716,7 +716,7 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     );
     await writeLease("loom-lease.v1.prod.x", { scope: p.home, origin: PROD });
     const page = await p.get("/");
-    assertStringIncludes(page, 'class="dot closed" role="img" aria-label="remote access is off"');
+    assertStringIncludes(page, 'class="dot closed" aria-hidden="true"');
     assertStringIncludes(page, 'action="/apis/account/bind"');
     assert(
       !page.includes('title="bound to loom'),

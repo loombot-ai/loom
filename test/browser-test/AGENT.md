@@ -100,7 +100,8 @@ LOCAL. It is presented to the account's development door, which is POST-only and
 
 ### 3. Bind — the machine becomes a relay device of that account
 
-The panel's own control is `<form method="post" action="/apis/account/bind"><button>Bind to loom</button>`,
+The panel's own control is `<form method="post" action="/apis/account/bind"><button>Use from another device</button>`,
+with the phone glyph `shared/phone_icon.ts` draws (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`;
 from `shared/account_line.ts`. **It is behind the guard**, so it needs a session on _that_ loombot — which is
 what step 1's pairing is for. Pressing it:
 

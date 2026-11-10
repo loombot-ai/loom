@@ -60,6 +60,13 @@ const SERVER_SRC = await Deno.readTextFile(
   new URL("../../loom/library/file-viewer/download.ts", import.meta.url),
 );
 const DOWNLOAD_SENTENCE = SERVER_SRC.match(/DOWNLOAD_SENTENCE = "([^"]+)"/)?.[1] ?? "";
+/**
+ * THE REFUSAL A BACK CAN BE ANSWERED WITH (card t20261109-233720-26f0): `viewer_mcp.ts` refuses an
+ * `open_path` for a path this life never drew and tags it `from: "open_path"`. The words are the rig's
+ * (the server's own are `files.ts`'s `human` sentence and this stand-in does not have them), and what is
+ * claimed about them is that they SURVIVE, not that they are these words.
+ */
+const OPEN_REFUSED = "that view is not one this viewer drew";
 if (!DOWNLOAD_SENTENCE) throw new Error("download.ts no longer defines DOWNLOAD_SENTENCE");
 const BOARD = new URL("../../loom/library/task-board/assets/", import.meta.url).pathname;
 const OUT = "/tmp/loom-folder-check/";
@@ -329,10 +336,20 @@ const emptyFrame = {
   line: null,
   by: "agent",
 };
+/**
+ * A FILE INSIDE the `client` FOLDER — `codeFrame` is root-level and is reused for both paths, so a back
+ * from `client` would be answered with a path of another folder. This one is the row under `clientListing`
+ * and its crumb is that folder's chain, which is what the back cells below move between.
+ */
+const clientFile = {
+  ...codeFrame,
+  path: ROOT + "/client/panel.js",
+  crumbs: crumbs("client"),
+};
 const byPath: Record<string, unknown> = {
   [ROOT]: rootListing,
   [ROOT + "/client"]: clientListing,
-  [ROOT + "/client/panel.js"]: codeFrame,
+  [ROOT + "/client/panel.js"]: clientFile,
   [ROOT + "/CHANGELOG.md"]: fileFrame,
   [ROOT + "/panel.js"]: codeFrame,
   [ROOT + "/a.pdf"]: pdfFrame,
@@ -359,6 +376,16 @@ let refuseReads = 0;
 let slowCodeMs = 0;
 /** What the app answers a Close: "detached" (durable: it declines) or "refuse" (never heard). */
 let closeMode = "detached";
+/** Hang every `open_path` a BACK asks for — road (b)'s "the answer never arrives" (card 26f0). */
+let hangOpen = false;
+/**
+ * THE REQUESTS A HELD ANSWER IS HOLDING, so the cell that hangs one can let them go again. A handler that
+ * returns a promise nothing ever resolves keeps `server.shutdown()` — and so the whole rig — waiting FOR
+ * EVER: measured 2026-11-09, a green run of 41 claims sat in that shutdown for six minutes.
+ */
+const heldAnswers = new Set<() => void>();
+/** Answer an `open_path` with the server's refusal instead of a frame — road (b)'s other half. */
+let refuseOpen = false;
 const asks: { app: string; event: string; path?: string }[] = [];
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -434,6 +461,19 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       });
     }
     if (body.event === "open_path") {
+      // A BACK WHOSE ANSWER NEVER COMES (card t20261109-233720-26f0): the request is read and never
+      // answered — a viewer whose server has stopped talking, which is the owner's road (b).
+      if (hangOpen && body.data && body.data.back === true) {
+        return await new Promise<Response>((answer) => {
+          heldAnswers.add(() =>
+            answer(json(503, { reason: "the rig let go of the answer it was holding" }))
+          );
+        });
+      }
+      // OR A VIEW THIS APP WILL NOT TAKE: the refusal a back can be answered with.
+      if (refuseOpen) {
+        return json(200, { action: "error", data: { reason: OPEN_REFUSED, from: "open_path" } });
+      }
       current = byPath[String(path)] ?? rootListing;
       return json(200, { action: "show", data: current });
     }
@@ -455,13 +495,20 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }
   const appDir = url.pathname.includes("/app/board/") ? BOARD : VIEWER;
-  for (const name of ["app.js", "code.js", "codemirror.js"]) {
+  // THE APP'S OWN SHEET IS A FILE NOW (card t20261109-233649-9f35): the page links `<name>.css` out of the
+  // folder it was built into, so a rig that serves only the scripts hands the browser a page with NO layout
+  // of its own — every row and every menu row in the wrong place, and a real mouse press lands nowhere.
+  for (const name of ["app.js", "code.js", "codemirror.js", "viewer.css", "board.css"]) {
     if (url.pathname.endsWith("/" + name)) {
       if (name === "code.js" && slowCodeMs > 0) {
         await new Promise((r) => setTimeout(r, slowCodeMs));
       }
       return new Response(await Deno.readTextFile(appDir + name), {
-        headers: { "content-type": "text/javascript; charset=utf-8" },
+        headers: {
+          "content-type": name.endsWith(".css")
+            ? "text/css; charset=utf-8"
+            : "text/javascript; charset=utf-8",
+        },
       });
     }
   }
@@ -496,6 +543,10 @@ const stateOf = (D: string) =>
   const r = crumb.getBoundingClientRect();
   return {
     rows: rows.length,
+    // THE BROWSER'S OWN COUNT, not the page's model of it (card t20261109-233720-26f0): Chrome stops taking
+    // pushState at 50 entries in one document and says nothing, so this number is what a claim about
+    // walkable has to be checked against. (NO BACKTICKS IN HERE: this whole function is a template literal.)
+    histLen: ${D}.defaultView.history.length,
     dirs: ${D}.querySelectorAll("#listrows li.row[data-dir]").length,
     first: rows.length ? rows[0].textContent : null,
     names: Array.from(rows).map((x) => x.getAttribute("data-name")),
@@ -506,7 +557,10 @@ const stateOf = (D: string) =>
     // THE LISTING HAS NO HEAD LINE ANY MORE (card t20261108-084109): the TITLE names the folder and the
     // crumb says where it sits, so "which folder" is read from the title — and noHead is the claim that the
     // second copy of the path is gone.
-    head: document.getElementById("title") ? document.getElementById("title").textContent : null,
+    // THE FRAME'S OWN DOCUMENT (card t20261109-233720-26f0): this used to read the top document, which in a
+    // panel frame is the HARNESS's — so this field was null for every panel claim and no cell could say what
+    // the frame was showing. NO BACKTICKS IN HERE: the whole function is a template literal.
+    head: $("title") ? $("title").textContent : null,
     noHead: !document.getElementById("listdir"),
     listOn: $("list").classList.contains("on"),
     facts: ($("facts") || {}).textContent || "",
@@ -774,6 +828,183 @@ try {
 } finally {
   await desk.stop();
   await desk.removeProfile();
+}
+
+// ═══ 4g-4k. THE BACK THAT DOES NOT MOVE: the owner's screen, both roads, and a sentence that ENDS ═════
+// CARD t20261109-233720-26f0, the owner's SECOND report: a photograph of the viewer in a panel frame, the
+// crumb reading `Workspace / tasks / open`, and `going back…` in the status line while nothing happened.
+// The paragraph in `src/app.js` that says `walkable` guards that silence was already there, so what these
+// claims are about is the SENTENCE, not the move: a press that says it is going must end in a line that is
+// TRUE, whichever road it took, and a failing press must say what failed.
+//
+// THE ONE NUMBER THIS RIG HAS TO KNOW is the page's own bound on a press's effect, and it is READ OUT OF THE
+// SOURCE rather than guessed: a wait here that no page could meet would pass against a page with no bound at
+// all, which is the trap the server's download sentence is read for.
+const APP_SRC = new URL("../../loom/library/file-viewer/src/app.js", import.meta.url).pathname;
+const BACK_MS = Number(
+  (await Deno.readTextFile(APP_SRC)).match(/const BACK_MS = (\d+)/)?.[1] ?? NaN,
+);
+if (!Number.isFinite(BACK_MS)) {
+  throw new Error("src/app.js no longer defines `const BACK_MS = <number>`");
+}
+/** How long a claim waits for the bound to have run out: the page's own number, plus room for the draw. */
+const AFTER_BACK_MS = BACK_MS + 500;
+
+console.log("== the back that does not move: the owner's route, both roads ==");
+const back = await launchChrome({ width: 1280, height: 900 });
+const D = "document.getElementById('app').contentDocument";
+/** A real press on a row of the frame's listing, at its centre. */
+const pressRowIn = async (path: string) => {
+  const c = await evaluate<{ x: number; y: number }>(
+    back,
+    centreOf("#listrows li.row[data-path='" + path + "']", D),
+  );
+  if (!c) throw new Error("no row in the listing for " + path);
+  await press(back, c.x, c.y);
+};
+/** The frame's own state, through the page's elements — the same probe every other cell reads. */
+const frameState = () => stateOf(D);
+try {
+  // 4g. THE OWNER'S ROUTE, DRIVEN: a PANEL FRAME, a listing an AGENT opened, a row pressed, and a Back
+  // press whose `open_path` the viewer's server TAKES AND NEVER ANSWERS. That is his screen — the sentence
+  // said at the press stood on it until the page was reloaded (photographed against the page as it was at
+  // 8faf4d9: `evidence-viewer-back/before-back-sentence-stuck.png`). What is claimed now is that the
+  // sentence ENDS within its bound, and that what it ends on is the truth about the stack: the view did NOT
+  // move (the answer it is waiting for never came), and the stack it walked is now empty.
+  current = clientListing;
+  hangOpen = true;
+  await navigate(back, panelUrl("viewer"));
+  await until(back, `${D}.querySelectorAll("#listrows li.row").length >= 1`, { timeoutMs: 8000 });
+  await pressRowIn(ROOT + "/client/panel.js");
+  await until(back, `${D}.getElementById("title").textContent === "panel.js"`, { timeoutMs: 8000 });
+  await pressMenuRow(back, "back", D);
+  const atPress = await evaluate<Record<string, unknown>>(back, frameState());
+  await screenshot(back, OUT + "4g-back-said-at-the-press.png");
+  await sleep(AFTER_BACK_MS);
+  const endedBack = await evaluate<Record<string, unknown>>(back, frameState());
+  await screenshot(back, OUT + "4g-back-after-the-bound.png");
+  check(
+    "4g. a Back whose answer never arrives ends on the truth about the stack, not on 'going back…'",
+    {
+      atPress: atPress.status,
+      later: endedBack.status,
+      moved: endedBack.head,
+      backOff: endedBack.backOff,
+    },
+    // THE VIEW DID NOT MOVE — the answer it is waiting for never came — and the stack it walked is now
+    // empty: that is why "nothing to go back to" is the TRUE line here and not an apology.
+    { atPress: "going back…", later: "nothing to go back to", moved: "panel.js", backOff: true },
+  );
+  hangOpen = false;
+
+  // 4h. ROAD (a): THE BROWSER'S WALK LANDS ON AN ENTRY THAT IS NOT OURS. A frame's history can hold an entry
+  // this page never made — the panel's own navigation put one there — and a Back that walks to it moves
+  // nothing this page knows. The sentence must not outlive it: the walk settles the press, and the page says
+  // NOTHING rather than a claim about a move that did not happen.
+  current = clientListing;
+  await navigate(back, panelUrl("viewer"));
+  await until(back, `${D}.querySelectorAll("#listrows li.row").length >= 1`, { timeoutMs: 8000 });
+  // THE FOREIGN ENTRY GOES BEHIND THE MOVE BELOW, so the walk lands on it: `pushState` here is this
+  // document's history gaining an entry whose state is not `{loomView}`, which is what a walk can land on and
+  // the one thing the page itself never makes.
+  await evaluate(back, `${D}.defaultView.history.pushState(null, "")`);
+  await pressRowIn(ROOT + "/client/panel.js");
+  await until(back, `${D}.getElementById("title").textContent === "panel.js"`, { timeoutMs: 8000 });
+  await pressMenuRow(back, "back", D);
+  await sleep(600);
+  const foreign = await evaluate<Record<string, unknown>>(back, frameState());
+  await screenshot(back, OUT + "4h-back-landed-off-our-history.png");
+  check(
+    "4h. a walk that lands on an entry which is not ours says nothing, and claims no move",
+    { status: foreign.status, moved: foreign.head },
+    { status: "", moved: "panel.js" },
+  );
+
+  // 4i. ROAD (b)'s OTHER HALF: THE `open_path` IS REFUSED. The refusal is the server's sentence and it has
+  // to SURVIVE the refresh read it triggers — a draw is the one writer of `#status`, so the reason used to be
+  // on screen for one frame and then an empty line over a screen that had not moved.
+  current = clientListing;
+  refuseOpen = true;
+  await navigate(back, panelUrl("viewer"));
+  await until(back, `${D}.querySelectorAll("#listrows li.row").length >= 1`, { timeoutMs: 8000 });
+  const up = await evaluate<{ x: number; y: number }>(
+    back,
+    centreOf("#crumb button[data-path='" + ROOT + "']", D),
+  );
+  if (!up) throw new Error("the listing's crumb drew no way up");
+  await press(back, up.x, up.y);
+  await sleep(900);
+  const refused = await evaluate<Record<string, unknown>>(back, frameState());
+  await screenshot(back, OUT + "4i-back-refused-still-said.png");
+  check(
+    "4i. a REFUSED open_path is said, and the reason outlives the refresh's own draw",
+    { status: refused.status, moved: refused.head },
+    { status: OPEN_REFUSED, moved: "client" },
+  );
+  refuseOpen = false;
+
+  // 4j. THE SOCKET IS NOT OPEN: with the channel down an `open_path` goes to a server nobody answers, so a
+  // Back cannot land anywhere. Said at once, in one sentence — and the stack is NOT spent on a request that
+  // cannot land, so the row stays offered and the press can be made again once the server is back.
+  current = clientListing;
+  await navigate(back, panelUrl("viewer"));
+  await until(back, `${D}.querySelectorAll("#listrows li.row").length >= 1`, { timeoutMs: 8000 });
+  await pressRowIn(ROOT + "/client/panel.js");
+  await until(back, `${D}.getElementById("title").textContent === "panel.js"`, { timeoutMs: 8000 });
+  refuseReads = 1;
+  await evaluate(back, `${D}.dispatchEvent(new CustomEvent("loom/app-changed"))`);
+  await until(back, `${D}.body.classList.contains("dead")`, { timeoutMs: 5000 });
+  await pressMenuRow(back, "back", D);
+  const offline = await evaluate<Record<string, unknown>>(back, frameState());
+  await screenshot(back, OUT + "4j-back-with-the-channel-down.png");
+  check(
+    "4j. a Back with the viewer's server not answering is said once, and the stack is kept",
+    { said: String(offline.status).startsWith("nothing went back"), backOff: offline.backOff },
+    { said: true, backOff: false },
+  );
+
+  // 4k. THE COUNT IS NOT THE BROWSER'S (card t20261109-233720-26f0; measured 2026-11-09 through CDP):
+  // Chrome stops taking `pushState` at FIFTY entries in one document and says NOTHING — pushes 51..60 threw
+  // no error and left the count at 50 — so `walkable` can count entries that are not there, and the
+  // `history.back()` after them answers with silence. AND A BACK THAT CAN WALK STILL WALKS: the press at the
+  // cap is a move like any other, which is the "no change where a back works" half of the fix.
+  current = rootListing;
+  await navigate(back, panelUrl("viewer"));
+  await until(back, `${D}.querySelectorAll("#listrows li.row").length >= 1`, { timeoutMs: 8000 });
+  for (let i = 0; i < 26; i++) {
+    await pressRowIn(ROOT + "/panel.js");
+    await until(back, `${D}.getElementById("title").textContent === "panel.js"`, {
+      timeoutMs: 8000,
+    });
+    const seg = await evaluate<{ x: number; y: number }>(
+      back,
+      centreOf("#crumb button[data-path='" + ROOT + "']", D),
+    );
+    if (!seg) throw new Error("the file's crumb drew no way up to the root");
+    await press(back, seg.x, seg.y);
+    await until(back, `${D}.querySelectorAll("#listrows li.row").length >= 1`, { timeoutMs: 8000 });
+  }
+  const capped = await evaluate<Record<string, unknown>>(back, frameState());
+  check(
+    "4k. 52 moves take one document's history to its CAP of 50 — the page's count is not the browser's",
+    { histLen: capped.histLen, backOff: capped.backOff },
+    { histLen: 50, backOff: false },
+  );
+  await pressMenuRow(back, "back", D);
+  await until(back, `${D}.getElementById("title").textContent === "panel.js"`, { timeoutMs: 8000 });
+  const walkedAtCap = await evaluate<Record<string, unknown>>(back, frameState());
+  check(
+    "4k2. and a back that CAN walk still walks at the cap — the fix costs a working back nothing",
+    { moved: walkedAtCap.head, said: walkedAtCap.status },
+    { moved: "panel.js", said: "" },
+  );
+} finally {
+  hangOpen = false;
+  refuseOpen = false;
+  for (const letGo of heldAnswers) letGo();
+  heldAnswers.clear();
+  await back.stop();
+  await back.removeProfile();
 }
 
 // ═══ 5. THE PHONE: 390x844 and a REAL TOUCH (Input.dispatchTouchEvent, never element.click) ═══════════
