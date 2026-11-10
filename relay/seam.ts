@@ -167,10 +167,31 @@ export const SEAM_PATHS = [
   },
   {
     name: "SERVICE_WORKER_PATH",
-    ends: ["loom", "relay", "account"],
+    ends: ["loom", "relay"],
     value: "/sw.js",
     crosses:
-      "the origin root, at both hosts, so a registration's scope is `/`: the account serves its own worker here (`src/sw.ts`, registered by `src/notifications.ts`) and the edge serves ITS worker here from loom's source (`relay/peer/sw_source.ts` `SERVICE_WORKER_PATH`, written to the asset layer by `apps/loom-relay/build.ts`), and the client's page registers whatever came down with its own document (`client/platform.relay.js`). Two different workers, one address - and the browser has no way to say which of them it meant.",
+      "the edge's origin root, so a registration's scope is `/`: the relay serves its asset-carrying worker here from loom's source (`relay/peer/sw_source.ts` `SERVICE_WORKER_PATH`, written to the asset layer by `apps/loom-relay/build.ts`), and the client's page registers exactly this worker so the frames and `/theme.css` an app page asks for are answered down the tunnel (`client/platform.relay.js`). IT LOST THE ACCOUNT ON 2026-11-10 (card t20261110-051705-967a): `apps/loom-account/src/sw.ts` was DELETED with the push receiver that owned it, because a worker there cannot see the panel's tabs - see `NOTIFY_WORKER_PATH` below, which is where that file went.",
+  },
+  {
+    name: "NOTIFY_WORKER_PATH",
+    ends: ["loom", "relay"],
+    value: "/client/notify-sw.js",
+    crosses:
+      "the panel's push receiver, and therefore the one URL a registration for notifications names: the browser registers it with scope `/client/` (`client/notify_switch.js`), the relay's build writes it under this path from loom's source (`relay/peer/notify_sw_source.ts`, `apps/loom-relay/build.ts`), and the asset layer serves it because `run_worker_first` names `/client/` EXACTLY and not as a prefix. A registration whose URL moved is a browser keeping the old worker, and a push goes to whatever registration owns the subscription - so the address has to be one both ends write.",
+  },
+  {
+    name: "PUSH_SUBSCRIPTION_PATH",
+    ends: ["loom", "account"],
+    value: "/apis/push/subscription",
+    crosses:
+      "where a browser asks to be told and asks to stop, and it is now the PANEL that asks: `client/notify_switch.js` posts and deletes here from `relay.loombot.ai` with the account's cookie (`credentials: 'include'`, the same shape `relay/peer/credential.ts` already uses for the lease renewal), and `apps/loom-account/src/push.ts` answers it. The CORS half is the account's `crossOrigin()`, which names the relay's origin and allows credentials. Wrong bytes here are a browser that subscribed and a row nobody stored - the state the switch reports as 'the account did not store it'.",
+  },
+  {
+    name: "PUSH_KEY_PATH",
+    ends: ["loom", "account"],
+    value: "/apis/push/key",
+    crosses:
+      "the VAPID public key, which the browser must hand `pushManager.subscribe` and can only get from the side that owns it: `apps/loom-account/src/push.ts` publishes `env.VAPID_PUBLIC` here (it is public config - the account's own pages already shipped it as a `data-key` attribute) and `client/notify_switch.js` reads it on the press, cross-origin, from the panel. ONE OWNER: the relay holds no copy of the key, so a deployment cannot come to have two.",
   },
   {
     name: "ACCOUNT_PAGE_PATH",

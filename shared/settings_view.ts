@@ -460,36 +460,61 @@ export const VIEW_HEADER = `<header id="viewhead" class="viewhead">
  * IT IS THE LAST THING BEFORE THE SCRIPT ON BOTH PATHS, so document order paints it over the panel and the
  * scrim - neither page sets a z-index anywhere and `tests/web_test.ts` pins that zero.
  */
-export function settingsView(o: { machine?: boolean } = {}): string {
+export function settingsView(o: { machine?: boolean; notify?: boolean } = {}): string {
   return `<div id="settingsview" class="viewscrim${VIEW_STATE_SLOT}">
 <div class="viewcard" role="dialog" aria-modal="true" aria-label="settings">
 ${VIEW_HEADER}
 ${MODEL_SECTION}
 ${CONSENT_SECTION}
-${o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION : ""}</div>
+${o.notify ? NOTIFY_SECTION + "\n" : ""}${
+    o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION : ""
+  }</div>
 </div>`;
 }
 
 /**
- * **THERE IS NO NOTIFICATIONS SECTION, IN ANY MODE** (the owner, 2026-10-31, restating the card's
- * acceptance so it cannot be read the other way).
+ * **THE NOTIFICATIONS SWITCH IS THE RELAY CLIENT'S, AND NO OTHER DOCUMENT HAS IT** (owner, 2026-11-10, card
+ * t20261110-051705-967a).
  *
- *   "loombot settings 里不再提供通知选项。loombot账户里才有通知选项。"
+ *   "订阅搬到 relay 源" / "推送通知只在relay上" / "要不要也在 :7777 开一份订阅：不要" - and, of the copy, "我希望简单".
  *
- * Not a toggle, not a disabled toggle, and not a paragraph saying where the feature went: the sheet says
- * NOTHING about notifications. What used to be here was a switch, the machine's own VAPID key behind it
- * (`loombot/push.ts`) and the two routes that read and minted it - deleted because "没有账户、没有loombot的
- * 那种机器不需要推。推送通知只有loombot user才有。", and a sentence about it would be a second way of
- * saying what the panel already says on every page.
+ * IT REVERSES A RULING THIS FILE USED TO CARRY, and the reversal has a mechanical reason rather than a change of
+ * taste. On 2026-10-31 the owner said "loombot settings 里不再提供通知选项。loombot账户里才有通知选项。", and the
+ * sheet said nothing about notifications. That worked while the switch was on the ACCOUNT page: a page there can
+ * ask for permission and can hold a subscription. What it could not do is SEE the panel - `Notification`'s
+ * permission and a push subscription both belong to ONE origin, the panel is never on the account's origin, and a
+ * service worker only sees tabs of its own origin. So a banner arrived over a page a person was reading, and
+ * `relay/peer/notify_sw_source.ts` is where that rule now lives - on the panel's own origin, where the tabs are.
+ * The switch follows the worker: `Notification.requestPermission()` has to run from a page on the origin the
+ * subscription is made on, inside a person's own press.
  *
- * THE SIGNPOST IS THE ACCOUNT ROW (`shared/account_line.ts` `accountBlock`): `Xiaohus-MacBook-Air ○
- * account`, a link to the account page, on every page. That row IS the answer to "where do I turn
- * notifications on", and the settings sheet does not repeat it. `tests/settings_sheet_test.ts` pins the
- * ABSENCE in both documents, so a section cannot come back by being quietly rendered.
+ * THE MACHINE'S DOCUMENT STILL SAYS NOTHING, which is the half of the old ruling that stands and is why this is
+ * an option rather than a section: a machine's page is served by `loombot` at whatever address it happens to
+ * have, it is not the relay's origin, and nothing would arrive. `tests/settings_sheet_test.ts` now pins BOTH -
+ * absent from `MACHINE_SETTINGS_VIEW` and present, once, in the relay build's document.
+ *
+ * THREE ELEMENTS, AND NOT ONE MORE: the label IS the switch's one line, the status line says what happened to
+ * the last press, and there is nothing else. No heading (a heading over a one-line switch is the same line said
+ * twice), no paragraph explaining a mechanism, and no consent for a thing that does not happen - the iPhone
+ * instruction is NOT in these bytes: it appears in the status line, after a press, on iOS only
+ * (`client/notify_switch.js`), because before the press it is a warning about an errand nobody asked to run.
+ *
+ * `disabled` IS IN THE SERVED BYTES, for `CONSENT_DEFAULT`'s reason: a control nothing is listening to must not
+ * look pressable, and the script is what listens. The status line ships empty and the script fills it with the
+ * state it reads from the browser - a page with no script offers nothing and claims nothing.
  */
+export const NOTIFY_SECTION = `<section id="settingsnotify" class="fieldcol">
+<label id="notifyrow"><input type="checkbox" id="notifybox" disabled> notifications - be told on this browser when a machine needs you</label>
+<p id="notifysay" class="provnote" role="status"></p>
+</section>`;
 
-/** THE RELAY CLIENT'S DOCUMENT: the model section in a card, shut, filled in by `tools/client_build.ts`. */
-export const SETTINGS_VIEW = settingsView();
+/**
+ * THE RELAY CLIENT'S DOCUMENT: the model section in a card, shut, filled in by `tools/client_build.ts` - AND the
+ * notifications switch. It is a second constant rather than a parameter at the call site because the difference IS
+ * the claim: this document is the only one whose origin can receive a push, so it is the only one that may offer
+ * the switch, and a caller that had to remember to say so could forget.
+ */
+export const RELAY_SETTINGS_VIEW = settingsView({ notify: true });
 
 /** THIS MACHINE'S DOCUMENT: the same card, with the daemon pair and the devices under the model. */
 export const MACHINE_SETTINGS_VIEW = settingsView({ machine: true });
