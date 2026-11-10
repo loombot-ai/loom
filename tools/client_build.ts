@@ -21,7 +21,7 @@ import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
 import {
   CONSENT_ACCOUNT_SLOT,
-  RELAY_SETTINGS_VIEW,
+  SETTINGS_VIEW,
   VIEW_STATE_SLOT,
   viewState,
 } from "../shared/settings_view.ts";
@@ -311,14 +311,8 @@ export async function remoteClient(
   // so it cannot be told per request what the machine has (`shared/settings_view.ts` `VIEW_STATE_SLOT`).
   // The client opens it on the `#settings` fragment instead, and reads the state over the tunnel.
   const view = withoutComments(
-    RELAY_SETTINGS_VIEW
+    SETTINGS_VIEW
       .replace(VIEW_STATE_SLOT, () => viewState(false))
-      // AND THE NOTIFICATIONS SWITCH COMES WITH IT (card t20261110-051705-967a): `RELAY_SETTINGS_VIEW` is the
-      // only sheet that carries one, because this document is served from the one origin whose tabs a push
-      // worker can see. Nothing here fills anything for it - the switch reads its state from the browser and
-      // its VAPID key from the account on the press (`client/notify_switch.js`), so the bytes are the same
-      // for every deployment.
-
       // THE TRACES CONSENT'S LINK, FILLED HERE BECAUSE THIS DOCUMENT IS BUILT RATHER THAN RENDERED (card
       // t20261022-t20261023-042640-be0c): the account service's address on this edge is the document's own
       // LOOM_ACCOUNT_ORIGIN, so the one link the section carries points at the account this deployment
@@ -371,10 +365,12 @@ export async function remoteClient(
   const open = parts.open.replace("<script", '<script src="' + files.script.url + '"');
   // THE MANIFEST, AND WHY ONLY THIS DOCUMENT CARRIES IT (2026-11-09, the owner's `B，加`): iOS receives web push
   // only in an app added to the Home Screen (16.4+), and an added page with no manifest has no
-  // `display: "standalone"` to read. Push belongs to ONE origin - this one - so the link is HERE and not in the
-  // shell both homes share: the machine's own document is served at whatever address that machine has, where
-  // nothing arrives and no switch is offered. The file it names is written by the relay's build beside
-  // `404.html` (`apps/loom-relay/build.ts`), and both names are the seam's.
+  // `display: "standalone"` to read. THE PUSH SUBSCRIPTION WENT BACK TO THE ACCOUNT'S ORIGIN ON 2026-11-10 (card
+  // t20261110-160449-671c) AND THIS LINK STAYED ANYWAY, on the lead's ruling: it is five lines of static file on
+  // the origin a person ADDS TO THE HOME SCREEN to read this panel in, and a relay app that wants to be one again
+  // needs it. It is HERE and not in the shell both homes share because the machine's own document is served at
+  // whatever address that machine has - an address that is nobody's stable app. The file it names is written by
+  // the relay's build beside `404.html` (`apps/loom-relay/build.ts`), and both names are the seam's.
   const session = withoutComments(parts.head) + MANIFEST_LINK +
     '<link rel="stylesheet" href="' + files.style.url + '">' + origin +
     withoutComments(parts.between) + view + "\n" + before + open + "</script>" +

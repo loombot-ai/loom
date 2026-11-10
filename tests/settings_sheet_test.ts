@@ -4,7 +4,7 @@
  * WHAT THIS FILE WAS, because the assertions below are the same questions with a different answer: it was
  * `relay_settings_view_test.ts`, and its premise was a DIVERGENCE - the machine served a settings PAGE and the
  * edge carried a settings VIEW, so the test's job began with "the local bundle must keep NO trace of the view"
- * and `LOOM_RELAY_SETTINGS_VIEW` was the switch. Xiaohu: unify DOWN, the sheet wins everywhere. There is one
+ * and `LOOM_SETTINGS_VIEW` was the switch. Xiaohu: unify DOWN, the sheet wins everywhere. There is one
  * document, one sheet, and no switch to keep in step.
  *
  * WHAT IT HOLDS NOW, each one a claim rather than a property of the code:
@@ -33,9 +33,9 @@
  * over (`tests/loombot_devices_panel_test.ts`): the same fake DOM, the same `new Function`, because PANEL_JS is
  * a string the type checker never compiles.
  */
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { clientBundle, withoutComments, withoutExports } from "../tools/page_build.ts";
-import { MACHINE_SETTINGS_VIEW, RELAY_SETTINGS_VIEW } from "../shared/settings_view.ts";
+import { MACHINE_SETTINGS_VIEW, SETTINGS_VIEW } from "../shared/settings_view.ts";
 
 /** THE PANEL AS BOTH BUILDS COMPILE IT - there is no branch around the view any more, so this is one bundle. */
 const PANEL = withoutExports(
@@ -436,7 +436,7 @@ Deno.test("the settings sheet: a page with no embedded state says so, and does n
  */
 Deno.test("the settings sheet: the markup is the half that cannot be lazy, and both halves are counted", async () => {
   const machine = withoutComments(MACHINE_SETTINGS_VIEW).length;
-  const edge = withoutComments(RELAY_SETTINGS_VIEW).length;
+  const edge = withoutComments(SETTINGS_VIEW).length;
   assert(
     machine > edge,
     "the machine's sheet carries the devices and the daemon pair; the edge's carries neither",
@@ -462,15 +462,11 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // state, the sentence that says what pressing the button does or, on a machine with no codex, the command
   // that installs it: +49 B of markup on BOTH documents, because the sign-in block is the edge's sheet too.
   // Measured 5,139 after it, which is 61 B of headroom for the next line this block has to say.
-  // RAISED 5,200 -> 5,600 ON 2026-11-10, AND THE PURCHASE IS NAMED: THE NOTIFICATIONS SWITCH (card
-  // t20261110-051705-967a, the owner's "订阅搬到 relay 源"). A section, its label, the status line and the column
-  // primitive: +235 B, measured 5,374 after it. It is on the RELAY CLIENT's document alone - the machine's sheet has
-  // no such section and never did after 2026-10-31 - which is why this ceiling moved and `machine < 7_500` did not.
   assert(
-    edge < 5_600,
+    edge < 5_200,
     "the edge's sheet is " + edge +
-      " bytes (measured 5,374 with the notifications switch, 5,139 with the sign-in block's line of how, " +
-      "4,764 with the header, 4,385 before it)",
+      " bytes (measured 5,139 with the sign-in block's line of how, 4,764 with the header, " +
+      "4,385 before it)",
   );
   // AND THE CODE IS THE SMALLER HALF: the block that opens and closes the sheet, with the door's fragment, the
   // Escape and close paths and the sentences about a machine this page has not read. 1,217 B MINIFIED, measured
@@ -500,86 +496,64 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // ONLY the paths this runtime crosses (`ends`), which is why `/apis/push/deliver` and `/apis/presence` are
   // NOT in these bytes: a table for all three runtimes put them in a page that never asks for them, and that
   // is a ledger line rather than a footnote.
-  // RAISED 58,000 -> 64,000 ON 2026-11-10, WITH THE PURCHASE NAMED: THE NOTIFICATIONS SWITCH (card
-  // t20261110-051705-967a) - `client/notify_switch.js`, imported by `client/panel.js` unconditionally: the whole
-  // press (permission, the worker's registration and its ACTIVE state, the subscription, the two credentialed calls
-  // to the account, and one sentence per outcome), plus the three seam paths it reads and the account-origin global
-  // it shares with the account line. Measured 61,336 after it - +4,400 against 56,936 at HEAD - and it is the switch
-  // and nothing else: the file has no markup (that is `shared/settings_view.ts`'s, and only one document's), and
-  // `client/notify_switch.js` returns before touching anything on a page that has no `notifybox`.
   assert(
-    served.length < 64_000,
+    served.length < 58_000,
     "the panel's served bundle is " + served.length +
-      " bytes (61,336 with the notifications switch, 56,936 at HEAD, of which the settings block was 1,217 and the " +
-      "traces consent's own code 2,350)",
+      " bytes (56,936 at HEAD, of which the settings block was 1,217 and the traces " +
+      "consent's own code 2,350): a third settings-sized block has arrived",
   );
 });
 
-Deno.test("the notifications switch is in the RELAY CLIENT's sheet and in no other document", () => {
-  // **ONE SWITCH, ONE DOCUMENT** (2026-11-10, card t20261110-051705-967a). The owner's ruling of 2026-10-31 - "loombot
-  // settings 里不再提供通知选项。loombot账户里才有通知选项。" - is superseded, and only half of it by the same reasoning:
-  // a notification belongs to the origin whose worker receives it, and the panel is served from `relay.loombot.ai`,
-  // which is where the subscription is made and where the tabs a push handler can see exist. THE MACHINE'S DOCUMENT
-  // STILL SAYS NOTHING, and that half of the old ruling stands: `loombot` serves it at whatever address the machine
-  // has, which is not the relay's origin, and nothing would arrive there.
+Deno.test("the settings sheet says NOTHING about notifications, in either document", () => {
+  // **NO SECTION, IN ANY MODE** (the owner, 2026-10-31, restating it: "loombot settings 里不再提供通知
+  // 选项。loombot账户里才有通知选项。"). Not a toggle, not a disabled toggle, and NOT a paragraph
+  // saying where the feature went: the row, the key format, the socket hand-over and the two routes
+  // are deleted with `loombot/push.ts`, and a machine with no account has nothing to switch.
   //
-  // THE ASSERTIONS ARE COUNTED, NOT MERELY PRESENT: one section, one control, one line in the document that mentions
-  // notifications at all (the label), no heading, and NO iPhone PARAGRAPH IN THE BYTES - that sentence is emitted by
-  // the status line after a press, on iOS alone (`client/notify_switch.js`), so a document that carried it would be
-  // the warning the owner asked to be rid of before anybody presses anything.
+  // THE SIGNPOST IS THE ACCOUNT ROW, which is in the panel on every page and is not this sheet's
+  // business: `tests/loombot_account_line_test.ts` owns it, and this test owns the ABSENCE.
   for (
-    const id of ["settingsnotify", "notifybox", "notifysay", "notifywarn", "notifysetup"]
+    const [what, html] of [
+      ["the machine's document", MACHINE_SETTINGS_VIEW],
+      ["the edge's document", SETTINGS_VIEW],
+    ] as const
   ) {
+    for (
+      const id of [
+        "settingsnotify",
+        "notifybox",
+        "notifysay",
+        "notifywarn",
+        "notifysetup",
+      ]
+    ) {
+      assert(
+        !html.includes(id),
+        what + " carries a notifications element again (" + id + ")",
+      );
+    }
     assert(
-      !MACHINE_SETTINGS_VIEW.includes(id),
-      "the machine's document carries a notifications element (" + id + ")",
+      !/<h2>notifications<\/h2>/.test(html),
+      what + " has a notifications heading again",
+    );
+    assert(
+      !/notifications/i.test(html),
+      what + " mentions notifications at all, and this sheet says nothing about them: " +
+        JSON.stringify(html.match(/.{0,60}notifications.{0,60}/i)?.[0]),
     );
   }
-  assert(
-    !/notifications/i.test(MACHINE_SETTINGS_VIEW),
-    "the machine's document mentions notifications at all: " +
-      JSON.stringify(MACHINE_SETTINGS_VIEW.match(/.{0,60}notifications.{0,60}/i)?.[0]),
-  );
-
-  assertStringIncludes(RELAY_SETTINGS_VIEW, '<section id="settingsnotify" class="fieldcol">');
-  assertStringIncludes(RELAY_SETTINGS_VIEW, '<input type="checkbox" id="notifybox" disabled>');
-  assertStringIncludes(RELAY_SETTINGS_VIEW, '<p id="notifysay" class="provnote" role="status">');
-  // THE WORD IS GONE FROM THE DOCUMENT, ON THE OWNER'S WORD (2026-11-09): the row says what a person GETS -
-  // `Be told in this browser when a machine needs you` - and a switch labelled with a noun then explained
-  // underneath is the shape he struck out. So the count is ZERO, not one: this line is the whole document.
-  assertEquals(
-    RELAY_SETTINGS_VIEW.toLowerCase().split("notification").length - 1,
-    0,
-    "the relay client's sheet names the subject instead of the outcome - the row says what a person gets, and " +
-      "nothing under it but the status line",
-  );
-  assertStringIncludes(
-    RELAY_SETTINGS_VIEW,
-    "Be told in this browser when a machine needs you",
-  );
-  assert(
-    !/<h2>notifications<\/h2>/.test(RELAY_SETTINGS_VIEW),
-    "the relay client's sheet has a notifications heading: a heading over a one-line switch is the same line twice",
-  );
-  assert(
-    !/home screen/i.test(RELAY_SETTINGS_VIEW),
-    "the iPhone instruction is in the document again - it is said AFTER a press, on iOS alone, never in bytes",
-  );
 });
 
-Deno.test("the switch's code is in the bundle, and the trap it must not fall into is named", () => {
-  // **THE CODE SHIPS TO BOTH HOMES AND ONLY ONE DOCUMENT CAN REACH IT** (2026-11-10, card t20261110-051705-967a):
-  // `client/panel.js` imports `client/notify_switch.js` unconditionally, because the sheet is one source for both
-  // homes and the MARKUP is already the difference - in the machine's page there is no `notifybox` element and the
-  // module returns before it touches anything. That is a claim, so the bytes are asked.
-  assert(PANEL.includes("notifybox"), "the switch's code is not in the panel's bundle");
+Deno.test("the notifications row is gone from the SCRIPT, not merely unrendered", () => {
+  // **THE CLIENT HALF WENT WITH IT** (the owner, 2026-10-31): the toggle, the permission prompt, the
+  // subscription handed over a session's socket, the key POST and the mint-the-key-the-first-time
+  // flow all lived in `client/panel.js`. A section with no control in the bytes must not be
+  // switchable by a script that still fetches, so what is pinned here is the ABSENCE: nothing in the
+  // served script names the two deleted routes, a push service or the socket frame.
+  assert(!PANEL.includes("/apis/push"), "the panel still reads the deleted push routes");
+  assert(!PANEL.includes("pushManager"), "the panel still subscribes to a push service");
   assert(
-    !PANEL.includes("notifications-enable"),
-    "the panel's bundle still looks for the ACCOUNT page's control, which is deleted",
-  );
-  assert(
-    !PANEL.includes("serviceWorker.ready"),
-    "the switch waits on `navigator.serviceWorker.ready`: that resolves with the registration whose scope matches " +
-      "THIS PAGE's URL, so a `/client/` worker registered from a `/settings` page would leave it waiting for ever",
+    !PANEL.includes("notify-subscribe") && !PANEL.includes("notify-off"),
+    "the panel still hands a subscription over a session's socket",
   );
 });

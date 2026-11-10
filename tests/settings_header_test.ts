@@ -37,18 +37,14 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { navMark } from "../shared/brand_icon.ts";
-import {
-  MACHINE_SETTINGS_VIEW,
-  RELAY_SETTINGS_VIEW,
-  VIEW_HEADER,
-} from "../shared/settings_view.ts";
+import { MACHINE_SETTINGS_VIEW, SETTINGS_VIEW, VIEW_HEADER } from "../shared/settings_view.ts";
 import { THEME_CSS } from "../shared/theme.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
 import { rulesIn } from "./css_rules.ts";
 
 const HOMES: Array<[string, string]> = [
   ["the machine's document", MACHINE_SETTINGS_VIEW],
-  ["the relay client's document", RELAY_SETTINGS_VIEW],
+  ["the relay client's document", SETTINGS_VIEW],
 ];
 
 /** The glyph's own path - the second of the two the drawing is made of, and the one a person reads. */
