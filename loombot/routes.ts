@@ -117,7 +117,13 @@ import { sniffImage } from "../loom/repl/sendable.ts";
 // served the settings row the two routes that read and minted it, `push_spike.ts` was the experiment
 // that key was proved on, and a machine with no account has no subscription and nobody to reach. So
 // NOTHING HERE SIGNS ANYTHING: the account holds the key, and this file only says what happened.
-import { bannerWords, type Observation, SessionStates, type Transition } from "./state.ts";
+import {
+  bannerWords,
+  type Observation,
+  type SessionState,
+  SessionStates,
+  type Transition,
+} from "./state.ts";
 import { encodeStateFrame } from "../relay/protocol.ts";
 import { SEAM } from "../relay/seam.generated.ts";
 
@@ -1121,7 +1127,7 @@ export function serveRegistry(
    * inferring from, which is one machine's conversation - the thing a relay that only gates on sockets cannot
    * read. There is no version of that inference that keeps the relay unable to spell a session.
    */
-  const sendState = (id: string, at: Transition): void => {
+  const sendState = (id: string, at: Transition, was?: SessionState): void => {
     // THE BANNER'S WORDS RIDE WITH IT, when `bannerWords` says so (2026-11-04, the owner's decision on card
     // t20261104-060017-0253): `idle` and `parked` carry the session's own name, `busy` and `closed` carry nothing.
     // That decision is ONE function, on this side (`state.ts`), because it is a fact about a conversation. The relay
@@ -1130,7 +1136,7 @@ export function serveRegistry(
     // never a per-tick read.
     const frame = encodeStateFrame({
       ...at,
-      notify: bannerWords(at.state, id, registry.row(id)?.title ?? ""),
+      notify: bannerWords(at.state, id, registry.row(id)?.title ?? "", was),
     });
     for (const socket of clients) {
       if (socket.readyState !== WebSocket.OPEN) continue;
@@ -1167,8 +1173,11 @@ export function serveRegistry(
    */
   const stateSnapshot = (id: string): string | null => {
     if (!registry.sessions.has(id)) return null;
+    // THE STATE IT CAME FROM, read BEFORE the step records the new one: `bannerWords` needs it to refuse a
+    // banner for `idle -> parked` (one banner per turn, the owner's ruling of 2026-11-09).
+    const was = states.snapshot(id)?.state;
     const moved = states.step(id, observationOf(id), Date.now());
-    if (moved !== null) sendState(id, moved);
+    if (moved !== null) sendState(id, moved, was);
     const at = states.snapshot(id);
     if (at === undefined) return null;
     return encodeStateFrame({ session: id, state: at.state, since: at.since });
@@ -1213,8 +1222,11 @@ export function serveRegistry(
     // state had moved in between as a TRANSITION. Each of those is a notification.
     if (clients.size === 0 && !relay.isOn()) return;
     for (const id of registry.sessions.keys()) {
+      // THE STATE THIS ONE REPLACES, read before the step overwrites it - `bannerWords` refuses a banner for a
+      // move between the two states a person acts on (`idle -> parked`), so the tick has to carry where it came from.
+      const was = states.snapshot(id)?.state;
       const moved = states.step(id, observationOf(id), now);
-      if (moved !== null) sendState(id, moved);
+      if (moved !== null) sendState(id, moved, was);
     }
     // AND THE STATES OF SESSIONS THAT ARE GONE: an id is never reused, so an entry whose session was deleted
     // can never move again - dropped here, or the map grows one entry forever.

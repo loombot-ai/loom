@@ -58,6 +58,15 @@ Deno.test("the banner's words: idle and parked say them, busy and closed say not
   // nothing is a banner a person cannot place.
   assertEquals(bannerWords("idle", "20261028T040757-3a1c", ""), "20261028T040757-3a1c");
   assertEquals(bannerWords("idle", "s1", "   "), "s1");
+  // **ONE BANNER PER TURN** (the owner, 2026-11-09: `idle跳parked就不发`): a move BETWEEN the two states a person
+  // acts on is the same news twice. A turn that ends and then parks gets ONE banner - the one on `busy -> idle`;
+  // the `parked` that follows carries none. MUTANTS, each fails here: notify on any transition into `idle`/`parked`
+  // (two banners a turn); notify on `idle -> parked` only (the same, one turn later).
+  assertEquals(bannerWords("parked", "s1", "the auth bug", "idle"), undefined);
+  assertEquals(bannerWords("idle", "s1", "the auth bug", "parked"), undefined);
+  assertEquals(bannerWords("parked", "s1", "the auth bug", "busy"), "the auth bug");
+  assertEquals(bannerWords("idle", "s1", "the auth bug", "busy"), "the auth bug");
+  assertEquals(bannerWords("idle", "s1", "the auth bug", "closed"), "the auth bug");
   // AND IT IS CUT HERE, where the copy is chosen, at the wire's own bound.
   assertEquals(bannerWords("idle", "s1", "x".repeat(400))?.length, 160);
 });

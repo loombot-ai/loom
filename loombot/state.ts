@@ -118,8 +118,14 @@ export function bannerWords(
   state: SessionState,
   session: string,
   name: string,
+  was?: SessionState,
 ): string | undefined {
   if (state !== "idle" && state !== "parked") return undefined;
+  // **ONE BANNER PER TURN, NOT TWO** (the owner, 2026-11-09: `idle跳parked就不发`). A transition between the two
+  // states a person acts on is not news: `busy -> idle` already said the turn was over, and the `parked` that
+  // follows inside the same turn (the agent asking something) is the SAME news arriving again. So a banner is
+  // asked for only when the state ENTERS `idle` or `parked` from a state that was neither.
+  if (was === "idle" || was === "parked") return undefined;
   // CUT HERE, where the words are chosen, at the wire's own bound - so the machine decides the copy and the wire
   // only enforces the cap (`relay/protocol.ts` `MAX_STATE_NOTIFY`).
   const words = (name.trim() === "" ? session : name.trim()).slice(0, MAX_STATE_NOTIFY);
