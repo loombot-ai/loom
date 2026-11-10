@@ -21,7 +21,7 @@ import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
 import {
   CONSENT_ACCOUNT_SLOT,
-  SETTINGS_VIEW,
+  RELAY_SETTINGS_VIEW,
   VIEW_STATE_SLOT,
   viewState,
 } from "../shared/settings_view.ts";
@@ -307,8 +307,14 @@ export async function remoteClient(
   // so it cannot be told per request what the machine has (`shared/settings_view.ts` `VIEW_STATE_SLOT`).
   // The client opens it on the `#settings` fragment instead, and reads the state over the tunnel.
   const view = withoutComments(
-    SETTINGS_VIEW
+    RELAY_SETTINGS_VIEW
       .replace(VIEW_STATE_SLOT, () => viewState(false))
+      // AND THE NOTIFICATIONS SWITCH COMES WITH IT (card t20261110-051705-967a): `RELAY_SETTINGS_VIEW` is the
+      // only sheet that carries one, because this document is served from the one origin whose tabs a push
+      // worker can see. Nothing here fills anything for it - the switch reads its state from the browser and
+      // its VAPID key from the account on the press (`client/notify_switch.js`), so the bytes are the same
+      // for every deployment.
+
       // THE TRACES CONSENT'S LINK, FILLED HERE BECAUSE THIS DOCUMENT IS BUILT RATHER THAN RENDERED (card
       // t20261022-t20261023-042640-be0c): the account service's address on this edge is the document's own
       // LOOM_ACCOUNT_ORIGIN, so the one link the section carries points at the account this deployment

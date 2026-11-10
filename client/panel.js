@@ -21,6 +21,11 @@
 import * as platform from "./platform.js";
 import { onSaid, startRemote, whenCarried } from "./platform.js";
 import { panelBoot, providerBoot } from "./boot.js";
+// THE NOTIFICATIONS SWITCH IN THE SHEET (card t20261110-051705-967a). A side-effect import, because what it does
+// is find its own element and wire it: the MARKUP is the relay build's alone (`shared/settings_view.ts`
+// `RELAY_SETTINGS_VIEW`), so in the machine's page this module finds nothing and returns. See the file for why
+// that is an import and not a build flag.
+import "./notify_switch.js";
 // AND NO ACCOUNT-LINE IMPORT ANY MORE (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`): the row's
 // machine name was the one thing this page filled from `shared/account_line.ts`, and the row no longer names
 // the machine - the id it held was one nobody can act on.

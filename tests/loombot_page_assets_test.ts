@@ -135,8 +135,16 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // in 12 s to 1 socket + 2, and from `connecting…` for ever to `this session was deleted — start a new one
   // from the panel`. 117,383 release bytes. A CEILING and not a budget, as ever: KaTeX is 273,596 bytes on
   // its own, and this line exists to catch a LIBRARY arriving.
+  // 120,000 -> 128,000 ON 2026-11-10, AND THE PURCHASE IS NAMED AND WEIGHED: THE NOTIFICATIONS SWITCH (card
+  // t20261110-051705-967a) - `client/notify_switch.js`, imported by `client/panel.js` unconditionally, which is
+  // +4,043 release bytes (119,535 -> 123,578, both measured here). It is the whole press: the permission, the
+  // worker's registration and its ACTIVE state, `pushManager.subscribe`, the two CREDENTIALED calls to the
+  // account, and one sentence for each of twelve outcomes - and on a page with no switch (`loombot`'s own
+  // document, and every test rig) it returns at its second line. THE CEILING IS STILL A CEILING AND NOT A BUDGET:
+  // the thing it exists to catch is a LIBRARY arriving (KaTeX alone is 273,596 bytes), and 4 KB of a real feature
+  // is what the ledger line is for.
   assert(
-    session.length < 120_000,
+    session.length < 128_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
