@@ -544,11 +544,18 @@ Deno.test("the notifications switch is in the RELAY CLIENT's sheet and in no oth
   assertStringIncludes(RELAY_SETTINGS_VIEW, '<section id="settingsnotify" class="fieldcol">');
   assertStringIncludes(RELAY_SETTINGS_VIEW, '<input type="checkbox" id="notifybox" disabled>');
   assertStringIncludes(RELAY_SETTINGS_VIEW, '<p id="notifysay" class="provnote" role="status">');
+  // THE WORD IS GONE FROM THE DOCUMENT, ON THE OWNER'S WORD (2026-11-09): the row says what a person GETS -
+  // `Be told in this browser when a machine needs you` - and a switch labelled with a noun then explained
+  // underneath is the shape he struck out. So the count is ZERO, not one: this line is the whole document.
   assertEquals(
-    RELAY_SETTINGS_VIEW.toLowerCase().split("notifications").length - 1,
-    1,
-    "the relay client's sheet mentions notifications more than once - the label is the switch's one line, and " +
-      "there is to be nothing under it but the status line",
+    RELAY_SETTINGS_VIEW.toLowerCase().split("notification").length - 1,
+    0,
+    "the relay client's sheet names the subject instead of the outcome - the row says what a person gets, and " +
+      "nothing under it but the status line",
+  );
+  assertStringIncludes(
+    RELAY_SETTINGS_VIEW,
+    "Be told in this browser when a machine needs you",
   );
   assert(
     !/<h2>notifications<\/h2>/.test(RELAY_SETTINGS_VIEW),

@@ -21,6 +21,7 @@ export const SEAM = {
   CLIENT_LEASE_PATH: "/apis/client/lease",
   DEVICE_USE_PATH: "/apis/devices/:id/use",
   SERVICE_WORKER_PATH: "/sw.js",
+  MANIFEST_PATH: "/manifest.webmanifest",
   NOTIFY_WORKER_PATH: "/client/notify-sw.js",
   PUSH_SUBSCRIPTION_PATH: "/apis/push/subscription",
   PUSH_KEY_PATH: "/apis/push/key",

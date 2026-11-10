@@ -173,6 +173,13 @@ export const SEAM_PATHS = [
       "the edge's origin root, so a registration's scope is `/`: the relay serves its asset-carrying worker here from loom's source (`relay/peer/sw_source.ts` `SERVICE_WORKER_PATH`, written to the asset layer by `apps/loom-relay/build.ts`), and the client's page registers exactly this worker so the frames and `/theme.css` an app page asks for are answered down the tunnel (`client/platform.relay.js`). IT LOST THE ACCOUNT ON 2026-11-10 (card t20261110-051705-967a): `apps/loom-account/src/sw.ts` was DELETED with the push receiver that owned it, because a worker there cannot see the panel's tabs - see `NOTIFY_WORKER_PATH` below, which is where that file went.",
   },
   {
+    name: "MANIFEST_PATH",
+    ends: ["loom", "relay"],
+    value: "/manifest.webmanifest",
+    crosses:
+      "the one file that makes an added-to-Home-Screen page an APP, which is what iOS needs before it will deliver a web push to this origin (16.4+; card t20261110-051705-967a, the owner's `B，加`). The relay's build writes it into the asset layer beside `404.html`, and the panel's own document links it - `tools/client_build.ts` `MANIFEST_LINK` - so the address exists on exactly the origin whose worker receives a push and nowhere else: the machine's document is served at whatever address that machine has, where nothing would arrive.",
+  },
+  {
     name: "NOTIFY_WORKER_PATH",
     ends: ["loom", "relay"],
     value: "/client/notify-sw.js",

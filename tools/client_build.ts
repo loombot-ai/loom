@@ -199,6 +199,10 @@ export interface RemoteLib extends RemoteFile {
  * edge names the same directory (`loom-hq` `apps/loom-relay/remote.ts` `CLIENT_PAGE_PATH`), and its asset
  * test asserts that the two agree rather than this comment claiming that they do.
  */
+/** The two link elements an added-to-Home-Screen app needs on the origin that owns push. */
+const MANIFEST_LINK = '<link rel="manifest" href="' + SEAM.MANIFEST_PATH + '">' +
+  '<link rel="apple-touch-icon" href="/icons/loom-180.png">';
+
 export const CLIENT_ASSET_PREFIX = SEAM.CLIENT_PAGE_PATH;
 
 /** One file, as the document and the edge each need it: a name hashed from its own bytes. */
@@ -365,7 +369,13 @@ export async function remoteClient(
   // because the type is what makes the page's code run AFTER the document is parsed - which the settings
   // view below, and every element the page reaches for, depend on.
   const open = parts.open.replace("<script", '<script src="' + files.script.url + '"');
-  const session = withoutComments(parts.head) +
+  // THE MANIFEST, AND WHY ONLY THIS DOCUMENT CARRIES IT (2026-11-09, the owner's `B，加`): iOS receives web push
+  // only in an app added to the Home Screen (16.4+), and an added page with no manifest has no
+  // `display: "standalone"` to read. Push belongs to ONE origin - this one - so the link is HERE and not in the
+  // shell both homes share: the machine's own document is served at whatever address that machine has, where
+  // nothing arrives and no switch is offered. The file it names is written by the relay's build beside
+  // `404.html` (`apps/loom-relay/build.ts`), and both names are the seam's.
+  const session = withoutComments(parts.head) + MANIFEST_LINK +
     '<link rel="stylesheet" href="' + files.style.url + '">' + origin +
     withoutComments(parts.between) + view + "\n" + before + open + "</script>" +
     withoutComments(parts.tail);

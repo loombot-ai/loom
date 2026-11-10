@@ -200,7 +200,7 @@ Deno.test("the markup and the script agree about the ids, and the sheet has one 
   // sentence explaining the label underneath, and no heading over a one-line switch.
   assertStringIncludes(
     RELAY_SETTINGS_VIEW,
-    "notifications - be told on this browser when a machine needs you",
+    "Be told in this browser when a machine needs you",
   );
   assert(
     !/<section id="settingsnotify"[\s\S]*?<section/.test(RELAY_SETTINGS_VIEW),

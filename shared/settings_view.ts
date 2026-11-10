@@ -504,7 +504,7 @@ ${o.notify ? NOTIFY_SECTION + "\n" : ""}${
  * state it reads from the browser - a page with no script offers nothing and claims nothing.
  */
 export const NOTIFY_SECTION = `<section id="settingsnotify" class="fieldcol">
-<label id="notifyrow"><input type="checkbox" id="notifybox" disabled> notifications - be told on this browser when a machine needs you</label>
+<label id="notifyrow"><input type="checkbox" id="notifybox" disabled> Be told in this browser when a machine needs you</label>
 <p id="notifysay" class="provnote" role="status"></p>
 </section>`;
 
