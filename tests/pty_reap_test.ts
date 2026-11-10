@@ -122,7 +122,11 @@ Deno.test("a pty test killed with SIGKILL leaves no `script` wrapper and no sess
     // NO SHUTDOWN PATH: the kernel ends this process, which is the case a `finally` cannot reach.
     Deno.kill(child.pid, "SIGKILL");
     await child.status.catch(() => {});
-    left = await goneWithin(dir, 20);
+    // SIXTY SECONDS IS A FACT-WAIT, NOT A HABIT: the effect is the kernel or the exit ending the wrapper,
+    // and on a loaded machine that takes longer than it does alone (measured 2026-11-09: this red inside the
+    // parallel suite, green alone in seconds). The bound is named in the failure below, so a wrapper still
+    // standing after it is reported rather than hidden.
+    left = await goneWithin(dir, 60);
     if (left.length) {
       throw new Error(
         "the pty's wrapper outlived the test process that owns it — the fourteen-day leak: " +
@@ -143,7 +147,11 @@ Deno.test("a pty test that ends with no cleanup at all still leaves nothing behi
   let left: Awaited<ReturnType<typeof survivors>> = [];
   try {
     await child.status;
-    left = await goneWithin(dir, 20);
+    // SIXTY SECONDS IS A FACT-WAIT, NOT A HABIT: the effect is the kernel or the exit ending the wrapper,
+    // and on a loaded machine that takes longer than it does alone (measured 2026-11-09: this red inside the
+    // parallel suite, green alone in seconds). The bound is named in the failure below, so a wrapper still
+    // standing after it is reported rather than hidden.
+    left = await goneWithin(dir, 60);
     if (left.length) {
       throw new Error(
         "the pty outlived a test process that exited without closing it: " + describeProcs(left),
@@ -162,7 +170,11 @@ Deno.test("a pty test that closes its pty leaves nothing behind, and takes its s
   let left: Awaited<ReturnType<typeof survivors>> = [];
   try {
     await child.status;
-    left = await goneWithin(dir, 20);
+    // SIXTY SECONDS IS A FACT-WAIT, NOT A HABIT: the effect is the kernel or the exit ending the wrapper,
+    // and on a loaded machine that takes longer than it does alone (measured 2026-11-09: this red inside the
+    // parallel suite, green alone in seconds). The bound is named in the failure below, so a wrapper still
+    // standing after it is reported rather than hidden.
+    left = await goneWithin(dir, 60);
     if (left.length) {
       throw new Error("a closed pty left something behind: " + describeProcs(left));
     }
