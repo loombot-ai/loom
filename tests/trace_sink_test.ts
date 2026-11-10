@@ -21,13 +21,17 @@ import {
   keyOf,
   sessionNameKeyOf,
   type Sink,
+  UNSPOKEN_LABEL,
 } from "../loom/trace_upload.ts";
 import { consentPathOf, setConsent } from "../loom/providers/config.ts";
 import { accountOf, parseSegmentPath, runFolderOf, sha256 } from "../loom/segments.ts";
 import { Rollout, type RolloutResult } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { GenerateOptions, Provider } from "../loom/providers/types.ts";
-import { runDir } from "../loom/sessions.ts";
+// THE NAMING RULE'S OWN FUNCTIONS: the expected name in the derivation test is computed from these, never
+// written out beside them (`sessions.ts` `nameFor` composes exactly this pair).
+import { deriveName, loadSession, runDir, sessionName } from "../loom/sessions.ts";
+import { firstRequest } from "../loom/provenance.ts";
 import { writeRunStart } from "../loom/prune_runs.ts";
 // The harness's own way of standing a run up: a temp workdir, a scripted provider, and `afterStart` - the
 // seam between `Rollout.start()` and the first turn, which is where the wiring can be read.
@@ -650,7 +654,12 @@ Deno.test({
         .filter(uploaded)
         .map((l) => routeKeyOf(keyOf(workdir, run, l.rel), ACCOUNT)!)
         .sort();
-      assertEquals(puts.map((p) => p.path.slice("/apis/traces/".length)).sort(), shouldBeStored);
+      // THE SESSION'S NAME OBJECT IS THE ONE UPLOAD THE ACCOUNT'S SEGMENT LEDGER DOES NOT NAME, and it is
+      // expected rather than tolerated: `withNameKey` adds it, so a second unexpected point still fails here.
+      assertEquals(
+        puts.map((p) => p.path.slice("/apis/traces/".length)).sort(),
+        withNameKey(shouldBeStored),
+      );
       // And the account can still recognise its own object: read back through the sink, byte for byte.
       const back = await (traceSinkFor(workdir) as AccountTraceSink).get(key);
       assertEquals(await sha256(back), ledger.sha256);
@@ -788,6 +797,16 @@ function failingSummariser(script: unknown[]): Provider {
   };
 }
 
+/** The session-level object a run's end writes: `<owner>/<session>/session.json` (`sessionNameKeyOf`'s fold).
+ * It is NOT a segment and is deliberately absent from the account's segment ledger, so a test comparing the
+ * store's PUTs against that ledger has to add it rather than expect it to be missing (card t20261109-233339-9935). */
+const SESSION_NAME_KEY = ACCOUNT + "/" + CHAIN_SESSION + "/session.json";
+
+/** What a run's end should have sent: every segment the account names, plus the session's own name object. */
+function withNameKey(segmentKeys: readonly string[]): string[] {
+  return [...segmentKeys, SESSION_NAME_KEY].sort();
+}
+
 /** The PUTs the stand-in service actually received — the route's own record, never the sink's belief. */
 function putsSeen(service: { seen: { method: string; path: string }[] }): string[] {
   return service.seen.filter((c) => c.method === "PUT").map((p) =>
@@ -907,7 +926,7 @@ Deno.test({
         should.includes(routeKey!),
         routeKey + " is not a key this run's account names: " + should,
       );
-      assertEquals(putsSeen(service).sort(), should);
+      assertEquals(putsSeen(service).sort(), withNameKey(should));
 
       // (3) AND THE OBJECT IS THE RANGE THE ACCOUNT RECORDED — the same reading the chain test makes of the
       // root's archive, made of the child's: same length, same SHA-256, and the trailing newline out of it.
@@ -982,7 +1001,7 @@ Deno.test({
         .sort();
       assertEquals(
         putsSeen(service).sort(),
-        should,
+        withNameKey(should),
         "the store does not hold one object per stored archive",
       );
 
@@ -1043,7 +1062,7 @@ Deno.test({
         putsSeen(service).includes(routeKeyOf(key, ACCOUNT)!),
         "the archive never reached the store: " + putsSeen(service).join(" "),
       );
-      assertEquals(putsSeen(service).sort(), await storedKeys(m));
+      assertEquals(putsSeen(service).sort(), withNameKey(await storedKeys(m)));
       const put = service.seen.find((c) => c.path === "/apis/traces/" + routeKeyOf(key, ACCOUNT))!;
       const ledger = (await accountOf(m.run, consentOf(m.workdir))).runs[0].segments.find((l) =>
         l.rel === "root/trace/history-1.jsonl"
@@ -1209,7 +1228,7 @@ Deno.test({
       // its own key, which is the seam this card adds — so the archive is not the only object in there
       // any more, and a test that said "everything is empty" would be testing the old world.
       const traceStored = routeKeyOf(keyOf(m.workdir, m.run, "root/trace/trace.jsonl"), ACCOUNT)!;
-      assertEquals(putsSeen(service).sort(), [stored, traceStored].sort());
+      assertEquals(putsSeen(service).sort(), withNameKey([stored, traceStored]));
       assert(
         service.objects.has(stored),
         "the object is not in the store: " + [...service.objects.keys()],
@@ -1221,7 +1240,13 @@ Deno.test({
       // own answer rather than a flag: the map is empty and a read of the key is the NotFound a probe wants.
       const sink = traceSinkFor(m.workdir) as AccountTraceSink;
       await sink.delete(key);
-      assertEquals([...service.objects.keys()], [traceStored], "the delete took more than its key");
+      // THE NAME OBJECT STAYS AND IS NOT THE DELETE'S: the delete is the sink's verb on ONE key, and the
+      // session's name is a level above every run's.
+      assertEquals(
+        [...service.objects.keys()].sort(),
+        withNameKey([traceStored]),
+        "the delete took more than its key",
+      );
       await assertRejects(() => sink.get(key), Deno.errors.NotFound);
 
       // (C) THE REVOKE. The record SURVIVES, with the time it was given — a revoke that deleted the file
@@ -1237,19 +1262,22 @@ Deno.test({
       assertEquals(traceSinkFor(m.workdir), undefined, "a revoked workdir was handed a sink");
 
       // (D) A SECOND REAL COMPACTION, IN THE SAME WORKDIR AND THE SAME RUN FOLDER — it really compacted, and
-      // it reached the store with ZERO further PUTs. Zero and not "refused": the sink the trigger was given
-      // is `undefined`, so there is no transport to refuse anything.
+      // it reached the store with ZERO further PUTs. Zero and not "refused": the sink the trigger (and the
+      // run's end, for the session's name) was given is `undefined`, so there is no transport to refuse
+      // anything. The count is what the FIRST run made — three: the archive, the live trace, and the name —
+      // and comparing it with itself is what makes a fourth PUT fail here.
+      const putsBefore = putsSeen(service).length;
       const second = await drive(m, { provider: new ScriptedProvider(turns(6, "two") as never) });
       assert(second.rollout.root!.compactions >= 1, "the second run never reached the trigger");
       assert((await Deno.stat(join(m.run, rel))).isFile, "the second run wrote no archive");
       assertEquals(
         putsSeen(service).length,
-        2,
+        putsBefore,
         "a revoked workdir reached the store: " + putsSeen(service).join(" "),
       );
       assertEquals(
-        [...service.objects.keys()],
-        [traceStored],
+        [...service.objects.keys()].sort(),
+        withNameKey([traceStored]),
         "the delete did not hold through the re-capture",
       );
       // AND NOTHING SAID ANYTHING ABOUT UPLOADS IN THE SECOND RUN: the same lines as after the first.
@@ -1304,7 +1332,7 @@ Deno.test({
       // EXACTLY ONE OBJECT, AND IT IS THE LIVE TRACE, under the key `keyOf` already gives that file.
       const rel = "root/trace/trace.jsonl";
       const key = keyOf(m.workdir, m.run, rel);
-      assertEquals(putsSeen(service), [routeKeyOf(key, ACCOUNT)!]);
+      assertEquals(putsSeen(service).sort(), withNameKey([routeKeyOf(key, ACCOUNT)!]));
 
       // AND THE OBJECT IS THE RANGE THE ACCOUNT RECORDS for that file — length and the sha the account
       // took, not a size somebody could have agreed on twice.
@@ -1950,29 +1978,48 @@ Deno.test({
 });
 
 Deno.test({
-  name: "a session with no name file uploads nothing, and the page keeps (unnamed)",
+  name: "a session with no words nobody named uploads a TRUTHFUL LABEL, not the page's (unnamed)",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
     const service = traceService();
     try {
-      // NO `session.json` AT ALL: the state of a session nobody named, which is most of them.
+      // NO `session.json` AND NOTHING SAID: a session created and never typed into, with the empty
+      // `conversation.jsonl` `machine()` writes. The row this leaves used to read `(unnamed)`, which was a
+      // claim about OUR bookkeeping — nothing had been stored — rather than about the session.
       const m = await machine({ origin: service.url });
       await drive(m, { provider: new ScriptedProvider([{ final: "done" }] as never) });
+      const keys = [...service.objects.keys()].filter((k) => k.endsWith("/session.json"));
       assertEquals(
-        [...service.objects.keys()].filter((k) => k.endsWith("/session.json")),
-        [],
-        "a session nobody named stored a name object",
+        keys,
+        [ACCOUNT + "/" + CHAIN_SESSION + "/session.json"],
+        "the label did not arrive",
+      );
+      const stored = JSON.parse(new TextDecoder().decode(service.objects.get(keys[0])!));
+      // THE LABEL SAYS WHAT THE SESSION IS, and it is not the page's fallback: `(unnamed)` must stop being
+      // a claim about a session that simply has nothing in it.
+      assertEquals(stored.name, UNSPOKEN_LABEL);
+      assert(stored.name !== "(unnamed)", "the row still reads as a defect in our bookkeeping");
+      assertStringIncludes(stored.name, "nothing said", "the label does not say what it is");
+      // AND NOTHING WAS WRITTEN BESIDE THE CONVERSATION: an upload is not a listing, so the file the panel
+      // materializes stays absent — the store got the answer without the session folder changing.
+      await assertRejects(() =>
+        Deno.stat(join(m.workdir, ".loom", "sessions", CHAIN_SESSION, "session.json"))
       );
 
-      // THE SEAM'S OWN ANSWER, WITH A STORE THAT IS NEVER ASKED: `no-name-file`, and the sink's counter at 0
-      // — a missing name costs no verb, which is the same rule consent-off has.
+      // THE ONE STATE THAT STILL SENDS NOTHING, WITH A STORE THAT IS NEVER ASKED: a conversation nothing can
+      // read. This line predates `from`, so `provenance.ts` `assertAuthored` refuses it — there is then
+      // neither a name nor a truthful label to send, and a refusal costs no verb (the rule consent-off has).
+      await Deno.writeTextFile(
+        join(m.workdir, ".loom", "sessions", CHAIN_SESSION, "conversation.jsonl"),
+        '{"role":"user","content":"do the thing"}\n',
+      );
       const sink = traceSinkFor(m.workdir) as AccountTraceSink;
       assert(sink instanceof AccountTraceSink);
       const captured = await captureSessionName({ workdir: m.workdir, run: m.run, sink });
       assertEquals(captured.stored, false);
       assertEquals(captured.outcome, "no-name-file", captured.because);
-      assertEquals(sink.calls, 0, "a missing name file asked the store");
+      assertEquals(sink.calls, 0, "a conversation nothing can read asked the store");
 
       // AND A RUN NO SESSION HOLDS HAS NO SESSION-LEVEL KEY AT ALL: `.loom/runs/<run>` is `.loom`'s second
       // root, and a name filed there would name a session that does not exist.
@@ -1982,6 +2029,79 @@ Deno.test({
       assertEquals(refused.stored, false);
       assertEquals(refused.outcome, "not-a-session", refused.because);
       assertEquals(sink.calls, 0, "a run with no session asked the store");
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+Deno.test({
+  name:
+    "a session with words and no name file uploads the name `deriveName(firstRequest(...))` gives it",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const service = traceService();
+    try {
+      // WORDS, AND NO `session.json` AT ALL: a session written and never LISTED, which is what a run's own
+      // session is until somebody opens the panel — `sessionName`'s materializing half has not run for it, so
+      // the uploader has to know what the session is called by itself (card t20261109-233339-9935).
+      const m = await machine({ origin: service.url });
+      const conversation = join(
+        m.workdir,
+        ".loom",
+        "sessions",
+        CHAIN_SESSION,
+        "conversation.jsonl",
+      );
+      await Deno.writeTextFile(
+        conversation,
+        // `from` IS THE AUTHOR, by its own vocabulary (`provenance.ts` `FROM`: human, agent, tool, loom) — an
+        // assistant message is `agent`, and a file saying `assistant` is one `assertAuthored` refuses.
+        '{"from":"human","content":"  fix the   flaky test in the parser  "}\n' +
+          '{"from":"agent","content":"done"}\n' +
+          '{"from":"human","content":"and then ship it"}\n',
+      );
+      // THE EXPECTED NAME IS THE PRODUCT'S OWN ANSWER, not a literal beside it: `deriveName` over
+      // `firstRequest` are the two halves `sessions.ts` `nameFor` composes, so a test that agreed with a copy
+      // of the rule here and not with the rule would be the bug this card refuses.
+      const expected = deriveName(firstRequest(loadSession(conversation)));
+      assertEquals(expected, "fix the flaky test in the parser", "the rule itself changed");
+
+      const { result } = await drive(m, {
+        provider: new ScriptedProvider([{ final: "done" }] as never),
+      });
+      assertEquals(result.exitCode, 0, "the run failed");
+
+      const key = ACCOUNT + "/" + CHAIN_SESSION + "/session.json";
+      const object = service.objects.get(key);
+      assert(
+        object !== undefined,
+        "no name object was uploaded: " + [...service.objects.keys()].join(", "),
+      );
+      const stored = JSON.parse(new TextDecoder().decode(object)) as {
+        name: string;
+        from: string;
+      };
+
+      // (1) THE ONE RULE'S ANSWER, ASKED OF ITS OWN FUNCTIONS — and then as a LITERAL, so a rule that stopped
+      // deriving anything (or a seam that sent the label for a session that had words) cannot leave this green.
+      assertEquals(stored.name, expected);
+      assertEquals(stored.name, "fix the flaky test in the parser");
+      assertEquals(stored.from, "derived");
+      // (2) IT IS NEITHER THE LABEL NOR THE PAGE'S FALLBACK: this session had words a person said.
+      assert(stored.name !== UNSPOKEN_LABEL, "a session with words sent the no-words label");
+      assert(stored.name !== "(unnamed)", "the row still says `(unnamed)`");
+
+      // (3) AND NOTHING WAS WRITTEN BESIDE THE CONVERSATION: an upload is not a listing, so the `session.json`
+      // the panel materializes is still absent. The store holds the answer; the session folder is untouched.
+      await assertRejects(() =>
+        Deno.stat(join(m.workdir, ".loom", "sessions", CHAIN_SESSION, "session.json"))
+      );
+
+      // (4) THE PANEL AND THE STORE SAY THE SAME WORDS: `sessionName` is the panel's answer, and it is the one
+      // the row must agree with. LAST, because its materializing half writes the file.
+      assertEquals(sessionName(conversation)?.name, stored.name);
     } finally {
       await service.close();
     }

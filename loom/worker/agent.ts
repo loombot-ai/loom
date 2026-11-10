@@ -2263,7 +2263,9 @@ export class AgentWorker extends Worker {
         `[loom] session name upload: gave up after ${
           boundMs ?? END_OF_RUN_UPLOAD_MS
         } ms - this session's ` +
-          `name was not stored; the file is still on disk and the row will say (unnamed)`,
+          // NOT `(unnamed)`: the object this run would have replaced may be the one an earlier run stored, so
+          // what the row says is whatever the store already holds — and it is never this line's to promise.
+          `name object was not stored; the row keeps the name the store already holds, if it holds one`,
       );
       return;
     }
@@ -2272,9 +2274,10 @@ export class AgentWorker extends Worker {
         `[loom] session name upload: stored ${captured.key} (${captured.bytes} bytes)`,
       );
     } else if (captured.outcome !== "no-consent" && captured.outcome !== "no-name-file") {
-      // A SESSION NOBODY NAMED IS THE DEFAULT STATE, and the page's `(unnamed)` is that row said correctly —
-      // so it is not news. Every other refusal is, for `#upload`'s reason: whoever turned uploads on needs to
-      // hear that nothing arrived and why.
+      // A CONVERSATION NOTHING CAN READ IS THE ONE SILENT REFUSAL (`no-name-file`): there is neither a name
+      // nor a truthful label to send, and it is a state of the file rather than of this seam. Every other
+      // refusal is news, for `#upload`'s reason: whoever turned uploads on needs to hear that nothing arrived
+      // and why.
       this.logs.writeLine(`[loom] session name upload: ${captured.outcome} - ${captured.because}`);
     }
   }

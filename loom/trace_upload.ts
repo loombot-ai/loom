@@ -31,6 +31,12 @@
 // is a thing the account can still recognise as its own.
 import { basename, dirname, join, relative, resolve } from "@std/path";
 import { consentPathOf, readConsentSection } from "./providers/config.ts";
+// THE TWO HALVES OF THE ONE NAMING RULE, IMPORTED RATHER THAN RESTATED: `sessions.ts` `deriveName` and
+// `provenance.ts` `firstRequest` are the functions the panel's own answer is made of (`sessions.ts` `nameFor`),
+// so a change to the rule reaches this path without a second edit here — and a copy of it here would be a
+// second answer to what a session is called.
+import { deriveName, loadSession } from "./sessions.ts";
+import { firstRequest } from "./provenance.ts";
 import {
   type Consent,
   mayUpload,
@@ -106,8 +112,8 @@ export type CaptureOutcome =
   | "changed"
   | "failed"
   // THE SESSION-LEVEL OBJECT two (`captureSessionName` below), named rather than folded into `failed`: a
-  // session nobody named is the page `(unnamed)` row and NOT a failure, so a log line has to be able to
-  // say which of the two it was.
+  // conversation nothing can READ is not a failure of any verb, so a log line has to be able to say which of
+  // the two it was. A session with no words is `stored` — it sends `UNSPOKEN_LABEL`, which is an answer.
   | "no-name-file"
   | "not-a-session";
 
@@ -186,6 +192,22 @@ const SESSIONS_ROOT = "sessions";
  * object's last component IS the file's name rather than anything this file invents (`page.ts` `isNameObject`). */
 const NAME_FILE = "session.json";
 
+/** The conversation beside the name file, as `sessions.ts` `CONVO` spells it. THE WORDS A SESSION IS NAMED BY
+ * ARE IN THIS FILE and in no run's transcript: a run's `trace/` is an archive of a turn, and the session's own
+ * first request is the conversation's first human message. */
+const CONVERSATION_FILE = "conversation.jsonl";
+
+/**
+ * WHAT A ROW SAYS FOR A SESSION NOTHING WAS SAID IN — a truthful label, and the answer to the complaint that
+ * `(unnamed)` was a claim about OUR bookkeeping rather than about the session (2026-11-09).
+ *
+ * It is a LABEL and it reads like one (the parentheses the page's own fallback uses), so nobody mistakes it
+ * for words a person typed. It goes into the name object because that is the one thing the page reads a row's
+ * first word from: a session with no words needs a row that says what it is, not one that says we lost
+ * something.
+ */
+export const UNSPOKEN_LABEL = "(a session with nothing said in it)";
+
 /**
  * THE SESSION'S OWN KEY IN THE SEAM'S SPACE: `sessions/<session>/session.json`, or null when this run's
  * folder is not one a session holds.
@@ -227,12 +249,32 @@ export interface SessionNameOptions {
 /**
  * THE SESSION'S NAME OBJECT: the run-end seam's other upload, and the one a person's RENAME travels by.
  *
- * THE GAP IT CLOSES, MEASURED 2026-11-08 (card t20261109-012204-e702): the transcripts page reads a session's
- * name from the session-level object `<owner>/[<machine>/]<session>/session.json` and NOTHING uploaded it —
- * the live store held 15 segment keys and zero session-level objects, so every real row said `(unnamed)`. The
- * names live in that one file (`sessions.ts` `NAME_FILE`, the panel's FIRST source, so a RENAMED session's
- * words are there and nowhere else), which is why the object is THE FILE AS IT STANDS rather than anything
- * derived from a transcript: a second derivation would be a second answer to what a session is called.
+ * THE FIRST GAP IT CLOSED, MEASURED 2026-11-08 (card t20261109-012204-e702): the transcripts page reads a
+ * session's name from the session-level object `<owner>/[<machine>/]<session>/session.json` and NOTHING
+ * uploaded it — the live store held 15 segment keys and zero session-level objects, so every real row said
+ * `(unnamed)`.
+ *
+ * THE SECOND GAP, MEASURED 2026-11-09 (card t20261109-233339-9935): `session.json` is written LAZILY — only
+ * when a session is LISTED or renamed (`sessions.ts` `sessionName`'s materializing half) — so a session nobody
+ * had listed had no file to send, and this seam's "no file, send nothing" left three real rows reading
+ * `(unnamed)` (1 run each, 162 B / 92 B / 150.7 KB, 8 Nov 15:47-15:51) beside the owner's own named session.
+ * A name that only exists after somebody lists the session cannot be relied on at upload time, and `(unnamed)`
+ * was never a fact about the session: it was a fact about our bookkeeping.
+ *
+ * SO THE BYTES COME FROM ONE OF THREE PLACES, and none of them invents a naming rule:
+ *
+ *   1. `session.json` IF IT IS THERE, AS IT STANDS. It is the panel's FIRST source, so a RENAMED session's
+ *      words are there and nowhere else, and re-deriving over them would be a second answer to what the
+ *      session is called.
+ *   2. OTHERWISE THE ONE RULE, over the conversation this same run wrote: `sessions.ts` `deriveName` over
+ *      `provenance.ts` `firstRequest` — the very functions `sessions.ts` `nameFor` is made of, imported above
+ *      — sent as `{"name":...,"from":"derived"}`, which is `readName`'s own spelling of the file.
+ *   3. A SESSION WITH NOTHING SAID IN IT SENDS `UNSPOKEN_LABEL`, a truthful label: the row then says what it
+ *      is instead of reading as a defect in our bookkeeping.
+ *
+ * NOTHING IS WRITTEN ON DISK HERE. `sessionName` materializes a derived name when a session is LISTED, and an
+ * upload is not a listing: the object sent is the answer, and the session folder is left exactly as it was —
+ * so an upload can never be the thing that changed what a session is called.
  *
  * THE ORDER IS `captureSegment`'S, for its reason: consent, then the shape, then the sink, then the bytes.
  * With consent off not one byte of a name is read, so "uploads are off" stays a property of the code path.
@@ -240,9 +282,10 @@ export interface SessionNameOptions {
  * A RE-UPLOAD IS A REPLACE: one key, so a session renamed and ended twice has ONE object holding the newer
  * words — the store's `put` overwrites, and nothing here appends, versions or adds a second key.
  *
- * IT NEVER THROWS, and every way there is nothing to send is an outcome that says which: `no-name-file` (a
- * session nobody named — the page's `(unnamed)` is the RIGHT row and stays), `not-a-session` (a run no
- * session in this workdir holds), and `no-consent`/`no-sink` as before.
+ * IT NEVER THROWS, and every way there is nothing to send is an outcome that says which: `no-name-file` (the
+ * conversation cannot be READ — an old-format or corrupt one — so there is neither a stored name nor a
+ * truthful label to send), `not-a-session` (a run no session in this workdir holds), and
+ * `no-consent`/`no-sink` as before.
  */
 export async function captureSessionName(o: SessionNameOptions): Promise<CaptureResult> {
   try {
@@ -271,17 +314,29 @@ async function captureName(o: SessionNameOptions): Promise<CaptureResult> {
         " is not a run a session in this workdir holds, so there is no session-level key for its name",
     };
   }
-  const file = join(dirname(o.run), NAME_FILE);
-  let bytes: Uint8Array;
+  const dir = dirname(o.run);
+  const file = join(dir, NAME_FILE);
+  const conversation = join(dir, CONVERSATION_FILE);
+  // THE FILE FIRST, ALWAYS: a name somebody RENAMED their session to lives there and nowhere else, and it
+  // travels as it stands. The derivation below is for the state `sessionName`'s lazy half leaves a session
+  // in — a session nobody has listed yet, which is most of them at the moment a run ends.
+  let send: { bytes: Uint8Array; because: string } | null;
   try {
-    bytes = await Deno.readFile(file);
+    send = {
+      bytes: await Deno.readFile(file),
+      because: "the session's own name file, as it stands",
+    };
   } catch {
-    // A SESSION NOBODY NAMED IS NOT A FAILURE: the page's `(unnamed)` is the right row, and an object holding
-    // no name would say the same thing less honestly — so nothing is sent and the outcome says which it was.
+    send = nameFromConversation(conversation);
+  }
+  if (send === null) {
+    // THE ONE STATE WITH NOTHING TRUTHFUL TO SEND: a conversation nothing can read. A name invented from it
+    // would be a guess, and the label would be a lie — so nothing is sent and the outcome says which it was.
     return {
       stored: false,
       outcome: "no-name-file",
-      because: file + " is not there, so this session has no name stored",
+      because: file + " is not there and " + conversation +
+        " cannot be read, so this session has neither a stored name nor one to derive",
     };
   }
   if (!o.sink) {
@@ -292,7 +347,7 @@ async function captureName(o: SessionNameOptions): Promise<CaptureResult> {
     };
   }
   try {
-    await o.sink.put(key, bytes);
+    await o.sink.put(key, send.bytes);
   } catch (e) {
     if (e instanceof SinkRefusal) return { stored: false, outcome: e.outcome, because: e.message };
     throw e;
@@ -301,8 +356,41 @@ async function captureName(o: SessionNameOptions): Promise<CaptureResult> {
     stored: true,
     outcome: "stored",
     key,
-    bytes: bytes.length,
-    because: "the session's own name file, as it stands",
+    bytes: send.bytes.length,
+    because: send.because,
+  };
+}
+
+/**
+ * THE NAME OBJECT A SESSION WITH NO STORED NAME WOULD HAVE, from its own conversation — or null when that
+ * conversation cannot be read.
+ *
+ * IT IS THE ONE RULE, NOT A COPY OF IT: `deriveName` over `firstRequest` are the exported functions
+ * `sessions.ts` `nameFor` composes, so the rule's owner can change it without a second edit here (that is
+ * card t20261109-232902-c4fa's, and this path takes whatever it decides). An empty answer is a FAILURE
+ * rather than a blank name, exactly as it is there — and the failure of a session with no words at all is not
+ * an error to hide: it is `UNSPOKEN_LABEL`, so the row says what the session is.
+ *
+ * The bytes are `sessions.ts` `writeName`'s spelling (`JSON.stringify` plus a newline), because this object
+ * is that file's answer and must read identically wherever it is found.
+ */
+function nameFromConversation(
+  conversation: string,
+): { bytes: Uint8Array; because: string } | null {
+  let text: string;
+  try {
+    text = firstRequest(loadSession(conversation));
+  } catch {
+    return null; // nothing can read it, so there is no name and no truthful label to invent from it.
+  }
+  const derived = deriveName(text);
+  const name = derived === "" ? UNSPOKEN_LABEL : derived;
+  return {
+    bytes: new TextEncoder().encode(JSON.stringify({ name, from: "derived" }) + "\n"),
+    because: derived === ""
+      ? conversation + " holds no words a person said, so the row is labelled " + UNSPOKEN_LABEL +
+        " rather than named"
+      : conversation + " starts with " + JSON.stringify(derived) + ", by the one rule",
   };
 }
 
