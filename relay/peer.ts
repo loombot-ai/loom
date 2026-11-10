@@ -77,8 +77,11 @@ export interface PeerSessionOptions {
    */
   pinnedDeviceKey?: Uint8Array;
   pinnedDeviceId?: string;
-  /** Required with `pinnedDeviceId`: the synchronous id derivation the phone takes from `peer_crypto.ts`. */
-  deviceIdOf?: (deviceKey: Uint8Array) => string | null;
+  /**
+   * Required with `pinnedDeviceId`: the synchronous id derivation the phone takes from `peer_crypto.ts`, over
+   * `(deviceKey, port)` - the port being the one the device's own hello carries (2026-11-10).
+   */
+  deviceIdOf?: (deviceKey: Uint8Array, port: number) => string | null;
   /**
    * SHARED BY EVERY CONNECTION OF ONE PHONE. A fresh window per dial would remember nothing and catch
    * exactly nothing: the replay it exists to refuse is a SECOND SESSION under one nonce space, which

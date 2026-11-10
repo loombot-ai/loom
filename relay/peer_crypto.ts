@@ -17,7 +17,7 @@
 // A HANDSHAKE TRANSCRIPT IS IN HERE, so the two derivations must agree exactly: the device derives the key
 // from the hello it encoded, the peer from the bytes as they arrived (`Session.acceptHello`), and a
 // different HKDF would make every frame fail its tag with no way to tell why.
-import { ADMISSION_INFO, ADMISSION_TOKEN_BYTES, DEVICE_ID_HEX_DIGITS } from "./admission.ts";
+import { ADMISSION_TOKEN_BYTES, admissionInfoFor, DEVICE_ID_HEX_DIGITS } from "./admission.ts";
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -75,13 +75,24 @@ export function browserKeyFromTranscript(transcript: Uint8Array): Uint8Array {
  * greeted it really is that one. A different device cannot pass - it would have to present a key whose hash is
  * this id.
  *
+ * AND IT TAKES THE PORT (2026-11-10, card t20261110-214539-c416), because the id it mirrors is a SERVER's:
+ * the hello carries the port the device serves on (`protocol.ts` `DeviceHello`, hello version 2), so the phone
+ * is told it by the device it is checking rather than having to know it. A forger gains nothing from choosing
+ * the port: the check is still `H(HKDF(key, info(port)))` equals an id it did not choose.
+ *
  * THE TWO IMPLEMENTATIONS ARE PINNED TO EACH OTHER BY A TEST (`tests/relay_peer_crypto_test.ts`), on random
  * keys and on RFC 5869's, exactly as this file's HKDF is pinned to node's. The info string and both lengths
  * come from `admission.ts` so that only the PRIMITIVE can differ, never the rule.
  */
-export function browserDeviceIdOfKey(deviceKey: Uint8Array): string | null {
+export function browserDeviceIdOfKey(deviceKey: Uint8Array, port: number): string | null {
   if (deviceKey.length !== 32) return null;
-  const token = hkdf(sha256, deviceKey, new Uint8Array(0), ADMISSION_INFO, ADMISSION_TOKEN_BYTES);
+  const token = hkdf(
+    sha256,
+    deviceKey,
+    new Uint8Array(0),
+    admissionInfoFor(port),
+    ADMISSION_TOKEN_BYTES,
+  );
   let out = "";
   for (const byte of sha256(token)) out += byte.toString(16).padStart(2, "0");
   return out.slice(0, DEVICE_ID_HEX_DIGITS);

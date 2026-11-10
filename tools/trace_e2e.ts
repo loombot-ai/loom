@@ -40,6 +40,7 @@ import { runDir } from "../loom/sessions.ts";
 import { writeRunStart } from "../loom/prune_runs.ts";
 import { AccountTraceSink, routeKeyOf, traceSinkFor } from "../loom/trace_sink.ts";
 import { pollDeviceToken, requestDeviceCode, writeAccount } from "../loombot/account.ts";
+import { DEFAULT_PORT } from "../loombot/ports.ts";
 import { b64urlEncode } from "../loombot/b64.ts";
 
 /** argv as a map, so a mode reads the options it names and nothing positional. */
@@ -115,7 +116,9 @@ async function pair(origin: string, out: string, name: string): Promise<void> {
   }
 
   const deviceKey = b64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
-  const code = await requestDeviceCode({ origin, name, deviceKey });
+  // NO LOOMBOT HERE EITHER: this rig binds a device identity to upload traces with, and the port is the one
+  // a server would serve on (2026-11-10, `H(key, port)`).
+  const code = await requestDeviceCode({ origin, name, deviceKey, port: DEFAULT_PORT });
   say("2. POST /apis/device/code -> device " + code.deviceId + ", six digits on the screen");
 
   const approve = await fetch(origin + "/apis/device/approve", {

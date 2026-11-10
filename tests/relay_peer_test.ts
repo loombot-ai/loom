@@ -34,6 +34,7 @@ import {
   DEVICE_KEY,
   PEER_URL as URL,
   peerRig,
+  RIG_PORT,
   SILENT,
 } from "./fixtures/relay_peer_fakes.ts";
 
@@ -73,6 +74,7 @@ Deno.test("peer: a hello from a device this phone did not pin is refused, and th
     aead: runtimeAead(),
     deriveKey: hkdfKey,
     deviceKey: new Uint8Array(32).fill(9),
+    port: RIG_PORT,
     random: countingBytes(),
   })();
   // NUMBERED, BECAUSE THE RELAY NUMBERS EVERYTHING IT HANDS A PAGE (card t20261101-172149-c04c): a bare frame would

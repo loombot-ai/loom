@@ -14,6 +14,7 @@ import { join } from "@std/path";
 import { existsSync } from "@std/fs";
 import { cookieName } from "../loombot/auth.ts";
 import { serveRegistry } from "../loombot/serve.ts";
+import type { RelayBox } from "../loombot/routes.ts";
 import { Registry, sessionFolders } from "../loombot/registry.ts";
 import { AUTH, DEVICE_ID, enrollDeviceAt, signIn } from "./authed.ts";
 import { SessionTable } from "../loombot/sessions.ts";
@@ -395,8 +396,82 @@ Deno.test("scope: GET /apis/instance answers loopback only, because it is how th
     assertEquals(res.status, 200);
     assertEquals(
       body,
-      { loombot: true, scope: dir, version: VERSION, hostname: Deno.hostname() },
-      "which loombot this is: the directory it runs in, its version, and the host it is on",
+      {
+        loombot: true,
+        scope: dir,
+        version: VERSION,
+        hostname: Deno.hostname(),
+        // THE SERVER'S OWN IDENTITY AND THE PORT IT SERVES ON (2026-11-10, card t20261110-214539-c416):
+        // this rig never minted a relay section, so there is no id to report and `null` is the honest
+        // answer. The PORT is the one the socket is really on, which is why this rig - started on 0 -
+        // still reads a true number rather than the 0 it was told.
+        server: { id: null, port },
+        // AND NO RELAY: `relay` is this machine's own link, absent because `serveRegistry` was given no box.
+        relay: null,
+      },
+      "which server this is: the directory it runs in, its version, the host it is on, and the identity " +
+        "it dials as (none, unbound) on the port it serves",
+    );
+  } finally {
+    await srv.shutdown();
+    await reg.closeAll();
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+});
+
+/**
+ * **`/apis/instance` REPORTS THE SERVER: THE ID IT DIALS AS, THE PORT IT SERVES ON, AND ITS LINK**
+ * (2026-11-10, card t20261110-214539-c416).
+ *
+ * WHY THIS IS A TEST AND NOT A SENTENCE: on 2026-11-09 this machine went unreachable after a relay deploy and
+ * nothing anywhere could answer "is its link trying, and since when" - so the only tool anyone had was
+ * `restart it`. The three fields below are the answer, and they come from the two owners of the facts: the id
+ * and the port from the link box (`serve.ts`, which derives it from this workdir's key and the port this
+ * process serves on), the state and the failure count from `Reconnect` (`relay/protocol.ts`).
+ *
+ * WOULD BREAK: a route that reported the port it was TOLD (this rig starts on 0), a `relay` that was this
+ * file's own opinion rather than the box's, or an id remembered at boot (a Bind press mints the key mid-life,
+ * which is why the box's `identity()` is called per request).
+ */
+Deno.test("scope: /apis/instance reports the server id, its port and its link (2026-11-10)", async () => {
+  const ID = "58f5a49a351bd99d17561dc26cc108c2";
+  const dir = await scratchDir("loombot_instance_identity_");
+  const reg = new Registry({
+    workdir: dir,
+    sessionOptions: () => ({
+      maxContext: DEFAULT_MAX_CONTEXT,
+      workdir: "",
+      provider: "scripted:[]",
+      task: "",
+      mode: "interactive",
+    }),
+  });
+  const relay: RelayBox = {
+    isOn: () => true,
+    start: () => Promise.resolve(),
+    stop: () => {},
+    tunnelMark: "",
+    identity: () => Promise.resolve(ID),
+    link: () => ({ state: "reconnecting", failures: 3, since: 1_760_000_000_000 }),
+  };
+  const srv = serveRegistry(reg, 0, { ...AUTH, scope: dir, relay });
+  const port = (srv.addr as Deno.NetAddr).port;
+  try {
+    // NO COOKIE: this route is above the guard on purpose, because the caller it exists for has no session.
+    const body = await (await fetch("http://127.0.0.1:" + port + "/apis/instance")).json() as {
+      server?: { id: string | null; port: number };
+      relay?: { state: string; failures: number; since: number } | null;
+    };
+    assertEquals(body.server, { id: ID, port }, "the id it dials as, and the port it serves on");
+    assertNotEquals(
+      body.server?.port,
+      0,
+      "the port reported is the one the socket is on, not the 0 this rig asked for",
+    );
+    assertEquals(
+      body.relay,
+      { state: "reconnecting", failures: 3, since: 1_760_000_000_000 },
+      "the link's own state machine, as the box reports it",
     );
   } finally {
     await srv.shutdown();

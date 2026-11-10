@@ -215,17 +215,24 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   // `usableLease` and the renewal both read it, and a lease is a wall-clock instant (`exp`).
   const now = opts.now ?? (() => Date.now());
   const deviceKey = b64urlDecode(opts.config.deviceKey);
-  const wrong = await idMismatch(opts.config.url, deviceKey);
+  const wrong = await idMismatch(opts.config.url, deviceKey, opts.port);
   if (wrong !== null) {
+    // THE PORT IS IN THE SENTENCE, because it is half of the identity: "this key belongs to another
+    // server" is a DIFFERENT diagnosis from "this key on this port is another id", and a person who
+    // started two loombots must be able to tell them apart from one line.
     log(
       "not dialling - relay.url names device " + (wrong.named ?? "(none)") +
-        " but this key belongs to device " + wrong.belongs + "; set relay.url to " +
-        wrong.corrected,
+        " but this key on port " + opts.port + " belongs to device " + wrong.belongs +
+        "; set relay.url to " + wrong.corrected,
     );
     return null;
   }
-  const deviceId = await deviceIdOfKey(deviceKey);
-  const token = await admissionToken(deviceKey);
+  // **THE PORT IS PART OF THIS SERVER'S IDENTITY** (2026-11-10, card t20261110-214539-c416): `opts.port` is
+  // the port the door below is bound to, so the id derived here is the one the account lists and the relay
+  // gives a slot to. Two loombots on one key and two ports are two servers, and neither can take the other's
+  // slot - which is why the `DEVICE_REPLACED` park this file's dial-out used to keep is gone.
+  const deviceId = await deviceIdOfKey(deviceKey, opts.port);
+  const token = await admissionToken(deviceKey, opts.port);
 
   /**
    * ONE ASK AT A TIME, WHICH IS WHAT MAKES ASKING OFTEN SAFE.
@@ -349,6 +356,9 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
       aead: runtimeAead(),
       deriveKey: hkdfKey,
       deviceKey,
+      // THE PORT IS IN THE HELLO because a phone pins an id derived from (key, port) and has to derive it
+      // itself to check the device it was handed (`protocol.ts` `DeviceHello.port`).
+      port: opts.port,
     }),
     handler: () => new StreamDoor({ door: loopback, log }),
     log,

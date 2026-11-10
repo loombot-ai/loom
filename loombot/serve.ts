@@ -40,6 +40,9 @@ import { replChild } from "../loom/repl/repl.ts";
 import { Registry } from "./registry.ts";
 import { newToken, startupUrl, VIA_RELAY_HEADER } from "./auth.ts";
 import { pairBanner, pairBootLine, PairCode, printPairLine } from "./pair_code.ts";
+import { DEFAULT_PORT } from "./ports.ts";
+import { b64urlDecode } from "./b64.ts";
+import { deviceIdOfKey } from "../relay/admission.ts";
 import { type Device, DeviceRepo, devicesPath, isLive } from "./devices.ts";
 import { NonceTable, SessionTable } from "./sessions.ts";
 // LOOM'S OWN FLAG MAPPING, still shared - and no longer the whole of anybody's argv. loombot builds an
@@ -94,7 +97,7 @@ Put TLS IN FRONT of it (a tunnel or a reverse proxy) and never expose this
 port to the network: whoever gets past this login drives an agent with
 access to your system.
 
-  --port N             listen on 127.0.0.1:N (default 7777); one instance per port
+  --port N             listen on 127.0.0.1:N (default ${DEFAULT_PORT}); one server per port
   --public-host NAME   a name this loombot answers to besides loopback; repeatable
   --add-dir DIR        READ AND WRITE for every agent, in every session; repeatable
   --max-processes N    live subprocesses an agent tree may have (default 24)
@@ -179,8 +182,8 @@ const ELSEWHERE: Record<string, string> = {
     "\n  a local vLLM's, and the next session uses it with no restart.",
   host: "loombot: --host is not a loombot flag — loombot listens on 127.0.0.1 and only there." +
     "\n  To reach it from another machine, put a door in front that terminates TLS and forwards to" +
-    "\n  127.0.0.1:  tailscale serve https / http://127.0.0.1:7777" +
-    "\n              cloudflared tunnel --url http://127.0.0.1:7777" +
+    "\n  127.0.0.1:  tailscale serve https / http://127.0.0.1:" + DEFAULT_PORT +
+    "\n              cloudflared tunnel --url http://127.0.0.1:" + DEFAULT_PORT +
     "\n              caddy, nginx." +
     "\n  See loom-hq/docs/remote-access.md.",
   resume:
@@ -321,7 +324,7 @@ export function parseLoombotArgv(argv: string[], cwd: string = Deno.cwd()): Loom
   }
   if (args.help) return { kind: "help" };
 
-  const port = Number(args.port ?? 7777);
+  const port = Number(args.port ?? DEFAULT_PORT);
   // AN INTEGER, not merely finite: `--port 1.5` passed `isFinite` and then made `Deno.serve` throw a
   // TypeError that `main` does not catch (it catches AddrInUse), so a typo exited with a stack trace.
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -877,6 +880,23 @@ export async function main(argv: string[]): Promise<number> {
    */
   const relayBox: RelayBox = {
     isOn: () => relay !== undefined && relay.client.state !== "idle",
+    // **THE SERVER'S OWN IDENTITY, ASKED RATHER THAN REMEMBERED** (2026-11-10, card t20261110-214539-c416).
+    // `GET /apis/instance` answers "which server is this" with the id it DIALS AS, and that id is derived
+    // from this workdir's key and the port this process serves on - the same two facts `startRelay` above is
+    // handed, so the id a page reads cannot be one this server does not dial as. Read per call, because a
+    // Bind press mints the key mid-life and an identity cached at boot would be null for ever.
+    identity: async () => {
+      let config;
+      try {
+        config = relayConfigOf({ scope });
+      } catch {
+        // A SECTION THAT WILL NOT PARSE HAS NO ID: `idMismatch` and the dial path say so in words when a
+        // relay is started, and this route must answer rather than throw at a page.
+        return null;
+      }
+      if (config === null) return null;
+      return await deviceIdOfKey(b64urlDecode(config.deviceKey), port);
+    },
     // **THE THIRD ANSWER, AND THE ONE A PERSON NEEDED (2026-11-06).** "Remote access is off" was drawn for a
     // link that was dialing, a link that was waiting out a backoff and a machine with no lease at all - three
     // different situations, and the one the owner met was a link that did not know it was dead. The link's own
@@ -894,6 +914,11 @@ export async function main(argv: string[]): Promise<number> {
           : state === "idle" || state === "stopped"
           ? "off"
           : "reconnecting",
+        // **HOW MANY DIALS IN A ROW HAVE FAILED** (2026-11-10, card t20261110-214539-c416): the lead's
+        // question on 2026-11-09, when the machine went unreachable after a relay deploy and the only answer
+        // was 'restart it'. `since` says when the state began, this says whether it is the first retry or the
+        // fortieth, and `relay/protocol.ts` `Reconnect` is where both come from - nothing is counted here.
+        failures: relay.client.failures,
         since: Date.now() - relay.client.stateAgeMs,
       };
     },

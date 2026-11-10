@@ -97,9 +97,11 @@ const PANEL_ORIGIN = "https://relay.loombot.ai";
 const RELAY_PORT = flagNumber("port", 8789);
 const LOOMBOT_PORT = flagNumber("loombot-port", 7911);
 const KEEP = Deno.args.includes("--keep");
-// The id is the key's: the relay refuses a device whose id is not made from what it presents.
+// The id is the key's AND THE PORT THIS RIG'S LOOMBOT SERVES ON (`LOOMBOT_PORT`, 7911 by default): since
+// 2026-11-10 a server's identity is `H(key, port)`, so a rig that dialled one id while its loombot derived
+// another would be measuring a refusal it made itself.
 const KEY_BYTES = new Uint8Array(32).fill(7);
-const ID = await deviceIdOfKey(KEY_BYTES);
+const ID = await deviceIdOfKey(KEY_BYTES, LOOMBOT_PORT);
 const TMP = (Deno.env.get("TMPDIR") ?? "/tmp") + "/loom-peer-devcheck-" + Date.now().toString(36);
 const HOME = TMP + "/home";
 // LOOMBOT'S SCOPE IS THE DIRECTORY IT IS STARTED IN - there is no --scope flag (`loombot/serve.ts`) - and the
@@ -589,7 +591,7 @@ try {
     // this door would refuse every machine that exists. The `null` is deliberate and this arm is the proof.
     const machine = await dial(
       SEAM.DEVICE_MOUNT + ID + SEAM.DEVICE_PATH,
-      admissionProtocols(await admissionToken(KEY_BYTES), MACHINE_LEASE),
+      admissionProtocols(await admissionToken(KEY_BYTES, LOOMBOT_PORT), MACHINE_LEASE),
       null,
     );
     check(

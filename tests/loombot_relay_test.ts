@@ -21,7 +21,13 @@ import { childEnv } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const DEVICE_KEY = new Uint8Array(32).fill(7);
-const ADMISSION = await admissionFor(DEVICE_KEY);
+/**
+ * THE PORT THIS RIG'S SERVER SERVES ON, and every identity in this file is derived for it: since 2026-11-10
+ * a server's id is `H(key, port)` (`relay/admission.ts` `deviceIdOfKey`), so an id derived for any other
+ * port is a different server's, and the URL it makes would name one this rig does not dial as.
+ */
+const PORT = 7777;
+const ADMISSION = await admissionFor(DEVICE_KEY, PORT);
 const CONFIG = {
   url: ADMISSION.url("device"),
   deviceKey: b64urlEncode(DEVICE_KEY),
@@ -30,7 +36,7 @@ const CONFIG = {
   // and the clock, and deliberately NOT the signature - the relay is where a signature is checked.
   lease: await signLease((await newLeaseKey()).jwk, {
     account: "test",
-    deviceId: await deviceIdOfKey(DEVICE_KEY),
+    deviceId: await deviceIdOfKey(DEVICE_KEY, PORT),
     exp: Date.now() + 3_600_000,
   }),
 };
@@ -44,7 +50,7 @@ Deno.test("loombot: a registered machine starts dialing, and stop() ends the lin
   const handle = (await startRelay({
     config: CONFIG,
     lease: CONFIG.lease,
-    port: 7777,
+    port: PORT,
     transport,
     log: () => {},
     tickMs: 60_000,
@@ -72,7 +78,9 @@ Deno.test("loombot: a registered machine starts dialing, and stop() ends the lin
     assertEquals(conn.bytes.length, 1);
     const { peerId, body } = untagMessage(conn.bytes[0]);
     assertEquals(peerId, 5);
-    assertEquals(body[0], 1);
+    // VERSION 2 IS THE ONE THAT CARRIES THE PORT (2026-11-10): a phone pins `H(key, port)`, so the hello it
+    // verifies has to name the port - and this is the frame's own first byte, asserted on the wire.
+    assertEquals(body[0], 2);
   } finally {
     handle.stop();
   }
@@ -103,10 +111,20 @@ Deno.test("loombot: each browser is served by its own session, and one leaving s
     return new Response("hello " + path);
   });
   const transport = new FakeTransport();
+  // **THIS SERVER'S OWN PORT IS HALF OF ITS IDENTITY** (2026-11-10): the door below is bound to a port the
+  // runtime chose, so the id, the url it dials and the lease that entitles it are all derived for THAT
+  // number. A config naming `PORT` would be refused by name before any socket - which is the check working,
+  // not a test inconvenience.
+  const herePort = (server.addr as Deno.NetAddr).port;
+  const hereId = await deviceIdOfKey(DEVICE_KEY, herePort);
   const handle = (await startRelay({
-    config: CONFIG,
-    lease: CONFIG.lease,
-    port: server.addr.port,
+    config: { url: "wss://relay.loombot.dev/d/" + hereId + "/device", deviceKey: CONFIG.deviceKey },
+    lease: await signLease((await newLeaseKey()).jwk, {
+      account: "test",
+      deviceId: hereId,
+      exp: Date.now() + 3_600_000,
+    }),
+    port: herePort,
     transport,
     log: () => {},
     tickMs: 60_000,
@@ -158,7 +176,11 @@ Deno.test("loombot: each browser is served by its own session, and one leaving s
  * so every test below moves the number rather than waiting for one (`a sleep is not a test`).
  */
 async function wireFor(jwk: JsonWebKey, exp: number): Promise<string> {
-  return await signLease(jwk, { account: "test", deviceId: await deviceIdOfKey(DEVICE_KEY), exp });
+  return await signLease(jwk, {
+    account: "test",
+    deviceId: await deviceIdOfKey(DEVICE_KEY, PORT),
+    exp,
+  });
 }
 
 /**
@@ -180,7 +202,7 @@ Deno.test("loombot: a link with NOTHING TO RENEW re-offers, on every redial, the
   const handle = (await startRelay({
     config: CONFIG,
     lease: CONFIG.lease,
-    port: 7777,
+    port: PORT,
     transport,
     log: () => {},
     tickMs: 60_000,
@@ -224,7 +246,7 @@ Deno.test("loombot: a machine that STARTS with an expired lease renews one and d
   let asks = 0;
   const handle = await startRelay({
     config: CONFIG,
-    port: 7779,
+    port: PORT,
     transport,
     log: (line) => logs.push(line),
     tickMs: 60_000,
@@ -271,7 +293,7 @@ Deno.test("loombot: a machine that STARTS with an expired lease and an UNREACHAB
   let asks = 0;
   const handle = await startRelay({
     config: CONFIG,
-    port: 7782,
+    port: PORT,
     transport,
     log: (line) => logs.push(line),
     tickMs: 60_000,
@@ -349,7 +371,7 @@ Deno.test("loombot: a lease that runs out while the machine is UP is renewed on 
   let asks = 0;
   const handle = (await startRelay({
     config: CONFIG,
-    port: 7780,
+    port: PORT,
     transport,
     log: (line) => logs.push(line),
     tickMs: 60_000,
@@ -420,7 +442,7 @@ Deno.test("loombot: a renewal that cannot get a lease says why ONCE, keeps the w
   const refused = "this account has no subscription";
   const handle = (await startRelay({
     config: CONFIG,
-    port: 7781,
+    port: PORT,
     transport,
     log: (line) => logs.push(line),
     tickMs: 60_000,
@@ -483,7 +505,7 @@ Deno.test("loombot: a renewal this machine cannot use does NOT name the account'
   let asks = 0;
   const handle = (await startRelay({
     config: CONFIG,
-    port: 7783,
+    port: PORT,
     transport,
     log: (line) => logs.push(line),
     tickMs: 60_000,
@@ -525,7 +547,7 @@ Deno.test("loombot: a lease issued to ANOTHER device is the same case, and it do
   // came back from a renewal that worked, and that this machine may not dial with because the account issued
   // it to somebody else. One branch of `whyUnusable` and no second defect - but a line a person reads is the
   // thing this finding is about, so both shapes are pinned.
-  const otherId = await deviceIdOfKey(new Uint8Array(32).fill(9));
+  const otherId = await deviceIdOfKey(new Uint8Array(32).fill(9), PORT);
   const theirs = await signLease((await newLeaseKey()).jwk, {
     account: "test",
     deviceId: otherId,
@@ -535,7 +557,7 @@ Deno.test("loombot: a lease issued to ANOTHER device is the same case, and it do
   const logs: string[] = [];
   const handle = (await startRelay({
     config: CONFIG,
-    port: 7785,
+    port: PORT,
     transport,
     log: (line) => logs.push(line),
     tickMs: 60_000,
@@ -572,13 +594,16 @@ Deno.test("loombot: a workdir with a relay section and NO account says the lease
   const root = await scratchDir("loom-relay-noaccount-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
-  writeRelaySection(relayPathOf(root), {
-    url: ADMISSION.url("device"),
-    deviceKey: CONFIG.deviceKey,
-  });
+  // THE PORT FIRST, THEN THE SECTION, BECAUSE THE SECTION NAMES THIS SERVER (2026-11-10): its URL carries
+  // `H(key, port)`, and a section minted for another port is refused by name at dial time - which would
+  // make this test see "not dialling" where it is looking for "no lease".
   const probe = Deno.listen({ port: 0 });
   const port = (probe.addr as Deno.NetAddr).port;
   probe.close();
+  writeRelaySection(relayPathOf(root), {
+    url: "wss://relay.loombot.dev/d/" + await deviceIdOfKey(DEVICE_KEY, port) + "/device",
+    deviceKey: CONFIG.deviceKey,
+  });
   const child = new Deno.Command(Deno.execPath(), {
     args: [
       "run",
@@ -632,7 +657,7 @@ Deno.test("loombot: a workdir with a relay section and NO account says the lease
 
 /** What a refused start must never print: the key in any spelling, and the token made from it. */
 async function secretsOf(): Promise<string[]> {
-  return [CONFIG.deviceKey, hex(DEVICE_KEY), await admissionToken(DEVICE_KEY)];
+  return [CONFIG.deviceKey, hex(DEVICE_KEY), await admissionToken(DEVICE_KEY, PORT)];
 }
 
 /**
@@ -677,7 +702,7 @@ Deno.test("loombot: a url that names another device is not dialled, and the log 
   const lines: string[] = [];
   const handle = await startRelay({
     config: { url: wrong, deviceKey: CONFIG.deviceKey },
-    port: 7777,
+    port: PORT,
     transport,
     log: (line) => lines.push(line),
     tickMs: 60_000,
@@ -689,7 +714,10 @@ Deno.test("loombot: a url that names another device is not dialled, and the log 
   assertEquals(
     lines[0],
     "not dialling - relay.url names device " + HAND_WRITTEN_ID +
-      " but this key belongs to device " +
+      // THE PORT IS IN THE LINE (2026-11-10): the id is `H(key, port)`, so "this key belongs to another
+      // server" and "this key on THIS port is another id" are different diagnoses, and a person running
+      // two loombots has to be able to tell them apart from one line.
+      " but this key on port " + PORT + " belongs to device " +
       ADMISSION.id + "; set relay.url to " + ADMISSION.url("device"),
   );
   for (const secret of await secretsOf()) assert(!lines[0].includes(secret), "a secret was logged");
@@ -700,7 +728,7 @@ Deno.test("loombot: a url that names no device is not dialled either, and the fi
   const lines: string[] = [];
   const handle = await startRelay({
     config: { url: "wss://relay.example:8443/device?x=1", deviceKey: CONFIG.deviceKey },
-    port: 7777,
+    port: PORT,
     transport,
     log: (line) => lines.push(line),
   });
@@ -810,10 +838,13 @@ Deno.test("loombot: a real process with a wrong id in its config says so in the 
     "[loombot] relay: not dialling - relay.url names device " + HAND_WRITTEN_ID,
     said,
   );
-  assertStringIncludes(line, "belongs to device " + ADMISSION.id, said);
+  // THE ID IS THE ONE THIS CHILD'S OWN PORT MAKES (2026-11-10): it was started on `port`, so `H(key, port)`
+  // is what it would have dialled as - and the address it is told to set names that, not the 7777 one.
+  const childId = await deviceIdOfKey(DEVICE_KEY, port);
+  assertStringIncludes(line, "on port " + port + " belongs to device " + childId, said);
   assertStringIncludes(
     line,
-    "set relay.url to wss://relay.invalid/d/" + ADMISSION.id + "/device",
+    "set relay.url to wss://relay.invalid/d/" + childId + "/device",
     said,
   );
   assert(!seen.includes("dialing out"), "it claimed to dial:\n" + seen);
@@ -854,7 +885,7 @@ Deno.test("loombot: a lease on file is offered beside the token, and one that ra
   const { newLeaseKey, signLease } = await import("../relay/lease_issue.ts");
   const { deviceIdOfKey } = await import("../relay/admission.ts");
   const key = await newLeaseKey();
-  const id = await deviceIdOfKey(DEVICE_KEY);
+  const id = await deviceIdOfKey(DEVICE_KEY, PORT);
   const soon = Date.now() + 3_600_000;
   const cases: [string, string | null, string | null][] = [
     [
@@ -878,7 +909,7 @@ Deno.test("loombot: a lease on file is offered beside the token, and one that ra
     const transport = new FakeTransport();
     const handle = await startRelay({
       config: CONFIG,
-      port: 7778,
+      port: PORT,
       transport,
       log: () => {},
       tickMs: 60_000,
@@ -925,7 +956,7 @@ Deno.test("loombot: a lease on file is offered beside the token, and one that ra
       offered.includes(
         "loom-admit." + await (async () => {
           const { admissionToken } = await import("../relay/admission.ts");
-          return admissionToken(DEVICE_KEY);
+          return admissionToken(DEVICE_KEY, PORT);
         })(),
       ),
       what + ": the token is still offered",

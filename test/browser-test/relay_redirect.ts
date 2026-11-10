@@ -46,6 +46,13 @@ import { evaluate, launchChrome, navigate } from "./cdp.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../../relay/admission.ts";
 import { signLease } from "../../relay/lease_issue.ts";
 
+/**
+ * THE PORT THIS RIG'S PRETEND SERVERS SERVE ON. Nothing listens on it: the socket below is a device's, dialled
+ * by this file, and what it needs is that its admission token and the id in its path are derived from the SAME
+ * `(key, port)` - which since 2026-11-10 is what a server's identity is.
+ */
+const DEVICE_PORT = 7788;
+
 const LOOM_HQ = Deno.env.get("LOOM_HQ") ?? "";
 if (LOOM_HQ === "") {
   throw new Error(
@@ -259,17 +266,17 @@ async function main(): Promise<void> {
       stack.origin,
       cookie,
       "the stopped one",
-      await deviceIdOfKey(stoppedKey),
+      await deviceIdOfKey(stoppedKey, DEVICE_PORT),
     );
     const healthy = await bindMachine(
       stack.origin,
       cookie,
       "the connected one",
-      await deviceIdOfKey(healthyKey),
+      await deviceIdOfKey(healthyKey, DEVICE_PORT),
     );
 
     const signing = JSON.parse(await Deno.readTextFile(devStack.devLeaseKeyPath()));
-    const token = await admissionToken(healthyKey);
+    const token = await admissionToken(healthyKey, DEVICE_PORT);
     const lease = await signLease(signing, {
       account: "relayredirect",
       deviceId: healthy,

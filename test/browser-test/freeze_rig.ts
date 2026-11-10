@@ -178,7 +178,9 @@ say("document " + built.documents.session.length + " bytes, script " + built.fil
 
 // THE ACCOUNT'S OWN KEY, FOR THE LENGTH OF THE RUN: it makes the machine's lease and the browser's.
 const KEY_BYTES = new Uint8Array(32).fill(11);
-const DEVICE = await deviceIdOfKey(KEY_BYTES);
+// THE PORT IS THE LOOMBOT THIS RIG DRIVES (`LOOMBOT_PORT`, 7913): an id is `H(key, port)` since 2026-11-10,
+// and a URL naming an id the rig's own server does not dial as would be refused by name before any socket.
+const DEVICE = await deviceIdOfKey(KEY_BYTES, LOOMBOT_PORT);
 const LEASE_KEY = await newLeaseKey();
 const MACHINE_LEASE = await signLease(LEASE_KEY.jwk, {
   account: "rig",

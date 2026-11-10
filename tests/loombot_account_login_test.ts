@@ -48,7 +48,8 @@
  */
 import { assert, assertEquals, assertFalse, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { machineId, readAccount, readLease } from "../loombot/account.ts";
+import { readAccount, readLease, serverId } from "../loombot/account.ts";
+import { DEFAULT_PORT } from "../loombot/ports.ts";
 import { relayConfigOf } from "../loombot/relay.ts";
 import { until } from "./poll.ts";
 import { childEnv, withSpawned } from "./spawned.ts";
@@ -186,7 +187,13 @@ Deno.test("account login: the command, on a terminal, pairs THIS workdir — the
       await reading;
 
       assertEquals(code, 0, "the command finished: " + show());
-      assertStringIncludes(printed, "this machine is now known as", show());
+      // THE PRODUCT WORD IS SERVER AND THE PORT IS NAMED (2026-11-10): the id this line reports is the one
+      // the server on that port dials as, and a person running two loombots has to be able to see which.
+      assertStringIncludes(
+        printed,
+        "this server (port " + DEFAULT_PORT + ") is now known as",
+        show(),
+      );
       assertStringIncludes(printed, "renewed", "the lease step ran too: " + show());
       assertEquals(
         service.wire.map((l) => l.split(" ")[1]),
@@ -212,7 +219,7 @@ Deno.test("account login: the command, on a terminal, pairs THIS workdir — the
       // so a credential that landed anywhere else cannot pass both of these.
       const section = relayConfigOf({ scope: workdir });
       assert(section !== null, "the command minted this workdir a device key (relay.json)");
-      assertEquals(credential.deviceId, await machineId(section.deviceKey));
+      assertEquals(credential.deviceId, await serverId(section.deviceKey, DEFAULT_PORT));
       assertEquals(
         credential.deviceId,
         service.claimed.deviceId,

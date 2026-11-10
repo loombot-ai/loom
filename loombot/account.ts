@@ -41,6 +41,7 @@ import {
 import { join } from "@std/path";
 import { dirOf } from "./devices.ts";
 import { relayConfigOf } from "./relay.ts";
+import { DEFAULT_PORT } from "./ports.ts";
 
 /** Where this machine signs in unless the environment names another account service. */
 export const DEFAULT_ACCOUNT_ORIGIN = "https://loombot.ai";
@@ -111,7 +112,18 @@ const MALFORMED_SECTION_REMEDY =
  * throws on the next read - which is a broken panel, because the reader is the same one.
  */
 export async function relaySectionFor(
-  opts: { readonly scope: string; readonly log?: (line: string) => void },
+  opts: {
+    readonly scope: string;
+    /**
+     * THE PORT THE SERVER THAT IS BINDING SERVES ON - a required argument, because the id this file mints is
+     * derived from `(key, port)` (2026-11-10). `loombot/serve.ts`'s panel Bind hands it the port its door is
+     * bound to; `loom account login` hands it `--port`, which defaults to `DEFAULT_PORT` (`loombot/ports.ts`).
+     * A section minted for one port and then dialled by a server on another is refused BY NAME at dial time
+     * (`loombot/relay.ts` `idMismatch`), with the address the real port makes in the sentence.
+     */
+    readonly port: number;
+    readonly log?: (line: string) => void;
+  },
 ): Promise<RelayConfig> {
   const path = relayPathOf(opts.scope);
   let onFile: RelayConfig | null;
@@ -123,7 +135,7 @@ export async function relaySectionFor(
   }
   if (onFile !== null) return onFile;
   const deviceKey = b64urlEncode(crypto.getRandomValues(new Uint8Array(DEVICE_KEY_BYTES)));
-  const id = await machineId(deviceKey);
+  const id = await serverId(deviceKey, opts.port);
   const section = parseRelay({
     url: relayOrigin() + SEAM.DEVICE_MOUNT + id + SEAM.DEVICE_PATH,
     deviceKey,
@@ -185,8 +197,17 @@ export interface AccountDeps {
   readonly log?: (line: string) => void;
 }
 
-export async function machineId(deviceKey: string): Promise<string> {
-  return await deviceIdOfKey(b64urlDecode(deviceKey));
+/**
+ * THE SERVER'S ID FROM THIS WORKDIR'S KEY AND THE PORT IT SERVES ON: one line over the relay's own
+ * derivation (`relay/admission.ts` `deviceIdOfKey`), and the reason this wrapper exists is only that the key
+ * arrives here as the base64url text a config file holds.
+ *
+ * THE NAME MOVED FROM `machineId` TO `serverId` WITH THE MODEL (2026-11-10, card t20261110-214539-c416):
+ * the id names a SERVER, the machine is the key, and a function called `machineId` that answers a server's id
+ * is the sort of name a later reader trusts and does not check.
+ */
+export async function serverId(deviceKey: string, port: number): Promise<string> {
+  return await deviceIdOfKey(b64urlDecode(deviceKey), port);
 }
 
 /**
@@ -435,6 +456,8 @@ export async function deviceFlow(opts: {
   readonly origin: string;
   readonly name: string;
   readonly deviceKey: string;
+  /** The port this server serves on: the id it claims is derived from the key AND this. */
+  readonly port: number;
   readonly show: (line: string) => void;
   readonly fetch?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -444,9 +467,10 @@ export async function deviceFlow(opts: {
     origin: opts.origin,
     name: opts.name,
     deviceKey: opts.deviceKey,
+    port: opts.port,
     fetch: opts.fetch,
   });
-  opts.show("  this machine is " + code.deviceId);
+  opts.show("  this server is " + code.deviceId + " (port " + opts.port + ")");
   opts.show("  to let it relay, open " + code.verificationUri + " and type: " + code.userCode);
   return await pollDeviceToken({
     origin: opts.origin,
@@ -491,10 +515,12 @@ export async function requestDeviceCode(opts: {
   readonly origin: string;
   readonly name: string;
   readonly deviceKey: string;
+  /** The port this server serves on: half of the id it claims (`relay/admission.ts` `deviceIdOfKey`). */
+  readonly port: number;
   readonly fetch?: typeof fetch;
 }): Promise<DeviceCode> {
   const doFetch = opts.fetch ?? fetch;
-  const deviceId = await machineId(opts.deviceKey);
+  const deviceId = await serverId(opts.deviceKey, opts.port);
   const ask = await doFetch(opts.origin + "/apis/device/code", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -802,13 +828,33 @@ if (import.meta.main) {
     const i = rest.indexOf("--" + name);
     return i < 0 ? undefined : rest[i + 1];
   };
+  /**
+   * THE PORT THIS SERVER WILL SERVE ON, from `--port` or from `DEFAULT_PORT` - and a bad one is REFUSED BY
+   * NAME (2026-11-10). Half a server's identity is a port, so `--port 0` or `--port 78oo` must not quietly
+   * become some other number: `Number("78oo")` is NaN and `NaN` would derive an id nobody could ever dial.
+   */
+  const portFlag = (text: string | undefined): number => {
+    if (text === undefined) return DEFAULT_PORT;
+    const port = Number(text);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error(
+        "--port wants a port number (1..65535) and this run had " + JSON.stringify(text) +
+          "\n" + usage,
+      );
+    }
+    return port;
+  };
   // THE ONE READING, for every verb below: `login` writes this stack's credential and `renew` renews this
   // stack's lease, and neither takes an origin from anywhere else.
   const origin = accountOrigin();
-  const usage = "usage: login [--name <how you will know this machine>] | renew" +
+  const usage = "usage: login [--name <how you will know this machine>] [--port N] | renew" +
     "\n  which account this machine talks to is ACCOUNT_ORIGIN (default " + DEFAULT_ACCOUNT_ORIGIN +
     "), and the relay a workdir's identity is minted against is RELAY_ORIGIN (default " +
-    DEFAULT_RELAY_ORIGIN + ")";
+    DEFAULT_RELAY_ORIGIN + ")" +
+    "\n  --port N is the port the loombot this workdir will serve from listens on (default " +
+    DEFAULT_PORT +
+    "): a server's identity is its key PLUS its port, so a server started with --port N" +
+    "\n  logs in with --port N, and a login for one port does not admit a server on another.";
   /**
    * EVERY REFUSAL NAMES THE ARGUMENT IT READ (2026-10-19), which is why this is a function and not one
    * `throw new Error(usage)` in the last branch. ONE STRING COVERED THREE DIFFERENT FAULTS - no verb at all,
@@ -833,8 +879,15 @@ if (import.meta.main) {
     // a secret only the machine can make (2026-10-19): the same mint the panel's Bind presses is
     // `relaySectionFor`, so a workdir that has never bound can be logged in with one command. A file that
     // will not parse still refuses, in the reader's own words, and is never replaced.
+    // **THE PORT IS REQUIRED BY THE IDENTITY AND OPTIONAL TO A PERSON** (2026-11-10): this command runs in a
+    // workdir, not inside the server, so it has no running server's port to read - the person's own `--port`
+    // is the fact, and `DEFAULT_PORT` is what they get when they type none, which is exactly what a loombot
+    // started with no `--port` uses. A login at the wrong port is REFUSED BY NAME at dial time rather than
+    // silently dialling as a stranger (`loombot/relay.ts` `idMismatch` prints the corrected address).
+    const port = portFlag(flag("port"));
     const section = await relaySectionFor({
       scope,
+      port,
       log: (line) => console.log("  " + line),
     });
     const name = flag("name") ?? Deno.hostname();
@@ -842,6 +895,7 @@ if (import.meta.main) {
       origin,
       name,
       deviceKey: section.deviceKey,
+      port,
       show: (line) => console.log(line),
     });
     await writeAccount({
@@ -850,7 +904,9 @@ if (import.meta.main) {
       account: got.account,
       session: got.session,
     }, { scope, origin });
-    console.log("  this machine is now known as " + got.deviceId + " to " + origin);
+    console.log(
+      "  this server (port " + port + ") is now known as " + got.deviceId + " to " + origin,
+    );
     // THE WORKDIR'S LEASE, because the lease carries the device id it was issued to and this command ran in
     // one workdir: without the scope here the renewal has nowhere to write it (found by running it, 2026-10-18).
     console.log("  " + (await renewLeaseOnFile({ scope, origin })));

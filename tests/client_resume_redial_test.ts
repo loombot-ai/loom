@@ -52,7 +52,7 @@ import {
   ORIGIN,
   until,
 } from "./fixtures/relay_page_rig.ts";
-import { DEVICE_KEY as RIG_DEVICE_KEY } from "./fixtures/relay_peer_fakes.ts";
+import { DEVICE_KEY as RIG_DEVICE_KEY, RIG_PORT } from "./fixtures/relay_peer_fakes.ts";
 /** The page's own module, loaded the way a build delivers it - one FRESH instance per rig (see below). */
 interface ResumePage {
   /** How long the link has to answer one ping (card a642). The probe's deadline, owned by the page. */
@@ -510,7 +510,7 @@ Deno.test(
         });
         g.WebSocket = FakeWebSocket;
         const { jwk } = await newLeaseKey();
-        const deviceId = browserDeviceIdOfKey(RIG_DEVICE_KEY) ?? "";
+        const deviceId = browserDeviceIdOfKey(RIG_DEVICE_KEY, RIG_PORT) ?? "";
         // AND THE TWO FIELDS `openConversationSocket` BUILDS ITS URL FROM (card t20261101-013054-4075): the relay page
         // reads `location.protocol` and `location.host` for the same reason `platform.js` does, and a rig without them
         // would make the socket's URL the string "ws://undefined/..." rather than the address the page would build.
@@ -714,7 +714,7 @@ Deno.test(
         const plan = rig.page.absentAct(
           { phase: "stopped", why: NO_DEVICE_CLOSE.reason },
           {
-            device: browserDeviceIdOfKey(RIG_DEVICE_KEY) ?? "",
+            device: browserDeviceIdOfKey(RIG_DEVICE_KEY, RIG_PORT) ?? "",
             accountOrigin: "https://account.test",
             failed: true,
           },

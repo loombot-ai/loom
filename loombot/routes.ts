@@ -420,8 +420,20 @@ export interface RelayBox {
    */
   readonly link?: () => {
     readonly state: "connected" | "reconnecting" | "off";
+    /** How many dials in a row have failed (`relay/protocol.ts` `Reconnect.failures`). */
+    readonly failures: number;
     readonly since: number;
   } | null;
+  /**
+   * **THE ID THIS SERVER DIALS AS** (2026-11-10, card t20261110-214539-c416): derived from this workdir's
+   * key plus the port this process serves on, so `GET /apis/instance` can answer "which server is this"
+   * with the identity the relay and the account both know it by. `null` when this workdir has no relay
+   * section - a server nobody has bound has no id yet, which is a state rather than a failure.
+   *
+   * ASKED PER CALL AND NOT REMEMBERED: a Bind press mints the key while the process runs, and an identity
+   * cached at boot would answer null for the life of the server.
+   */
+  readonly identity?: () => Promise<string | null>;
   /**
    * Dial, if this machine may. IDEMPOTENT: a link that is already up is left alone, so a second sign-in
    * cannot stack a second dialer. Whether a machine MAY dial is not decided here - `startRelay` owns that
@@ -1707,6 +1719,16 @@ export function serveRegistry(
     wentAwayAt: (sessionId, id) => appGoneAt.get(sessionId + "/" + id),
   };
 
+  /**
+   * THE PORT THIS SERVER IS ACTUALLY ON, which is the port its identity is derived from - so `/apis/instance`
+   * cannot report a number this server does not serve on. The argument is the real port in every path that
+   * matters (`loombot/serve.ts` binds what it was told); it is `0` only for a caller that let the runtime
+   * choose, which is how a test starts a server, and there the bound address is the answer.
+   */
+  const servedOn = (): number => {
+    const addr = server.addr;
+    return "port" in addr ? addr.port : port;
+  };
   const server = Deno.serve({ hostname, port }, async (req, info) => {
     const url = new URL(req.url);
     const path = url.pathname;
@@ -1923,11 +1945,26 @@ export function serveRegistry(
       // SO THIS ROUTE KEEPS ITS PROPERTY (it says which loombot this is) AND ITS BOUNDARY (a directory is
       // for this machine). `build` and `run.ts` both read it, and a stranger still learns nothing.
       const here = isLoopback(peer);
+      // **"WHICH SERVER IS THIS" AND "IS ITS LINK ALIVE", IN ONE ANSWER** (2026-11-10, card
+      // t20261110-214539-c416). The id used to be unavailable anywhere a person could read it, and the link's
+      // health not at all: on 2026-11-09 the machine went unreachable after a relay deploy and the only answer
+      // any tool had was "restart it". `server` is the identity it DIALS AS (the key plus this port) and the
+      // port it serves on; `relay` is the link's own state machine - the state, the consecutive failures and
+      // the instant the state began (`relay/protocol.ts` `Reconnect`).
+      //
+      // WHAT A STRANGER GETS IS `server` AND NOTHING ELSE, and the line between the two fields is the same
+      // one `scope` and `hostname` already draw: an id and a port are facts of the address a person pastes
+      // (`/d/<id>/device`) and of the socket in front of them, while HOW THIS MACHINE'S LINK IS DOING is this
+      // machine's business. `server.id` is null until this workdir has been bound, which is honest - there is
+      // no identity to report yet.
+      const link = relay.link?.() ?? null;
       return Response.json({
         loombot: true,
         version: VERSION,
         hostname: Deno.hostname(),
         ...(here ? { scope } : {}),
+        server: { id: (await relay.identity?.()) ?? null, port: servedOn() },
+        ...(here ? { relay: link } : {}),
       });
     }
 
@@ -2309,6 +2346,10 @@ export function serveRegistry(
       try {
         deviceKey = (await relaySectionFor({
           scope: opts.scope,
+          // THE PORT THIS SERVER SERVES ON: the id minted here is this server's, and the panel is the one
+          // Bind path that has the number at hand (2026-11-10). A section minted for another port would be
+          // refused by name at dial time, so this is not a default but the fact.
+          port: servedOn(),
           log: (line) => console.error("[loombot] account: " + line),
         })).deviceKey;
       } catch (e) {
@@ -2320,7 +2361,12 @@ export function serveRegistry(
       }
       let code: DeviceCode;
       try {
-        code = await requestDeviceCode({ origin: accountsAt, name: Deno.hostname(), deviceKey });
+        code = await requestDeviceCode({
+          origin: accountsAt,
+          name: Deno.hostname(),
+          deviceKey,
+          port: servedOn(),
+        });
       } catch (e) {
         return new Response(
           "the account service would not start a bind: " +
