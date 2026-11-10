@@ -154,10 +154,14 @@ Deno.test("loombot: each browser is served by its own session, and one leaving s
     assert(!a.live.heard.some((h) => h.type === "close"), "the slow answer is still going");
     // Browser a leaves: its request is aborted at the server, and browser b is untouched.
     relay.leave(11);
+    // THE BOUND IS A FACT-WAIT, NOT A CLOCK: what is asserted is that the abort ARRIVES, and on a machine under the
+    // suite's own load two seconds is a guess about the scheduler rather than about the code (measured 2026-11-09:
+    // this red inside the parallel suite, green alone in a second). Ten seconds of a hung request still fails, and
+    // the sentence still says so.
     await Promise.race([
       aborted,
       new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("the request was not aborted")), 2000)
+        setTimeout(() => reject(new Error("the request was not aborted")), 10_000)
       ),
     ]);
     assertEquals(handle.client.peers, 1);
