@@ -8,7 +8,7 @@ import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { Session } from "../loom/session.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { ttlFloor } from "./rollout_fixtures.ts";
-import { describeProcs, processesMatching, unusedSleepSeconds } from "./spawned.ts";
+import { describeProcs, pidAlive, processesMatching, unusedSleepSeconds } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const SERVER = fromFileUrl(new URL("./fixtures/mini_mcp_server.ts", import.meta.url));
@@ -1654,7 +1654,11 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
       "echo $! > " + pidFile + "\n" +
       "exec deno run -A " + SERVER + "\n",
   );
+  // THE KERNEL ANSWERS ABOUT ONE PID; `ps` IS A TABLE THAT FAILS UNDER THE SUITE'S OWN LOAD (2026-11-09: this
+  // line red as `helper N must be running before the close` while the helper was running - the same class the
+  // prune and close fixes came from tonight).
   const alive = async (pid: number): Promise<boolean> => {
+    if (pidAlive(pid)) return true;
     const out = await new Deno.Command("ps", {
       args: ["-p", String(pid), "-o", "pid="],
       stdout: "piped",
