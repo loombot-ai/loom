@@ -669,6 +669,7 @@ function unreachable(e) {
  */
 function ended(why) {
   if (channel === "over") return;
+  backSettled();
   channel = "over";
   body.classList.add("dead");
   say(
@@ -681,6 +682,9 @@ function ended(why) {
 }
 
 function dropped(why) {
+  // THE CHANNEL HAS A TRUE LINE OF ITS OWN (below), so a Back waiting for an answer is settled by it
+  // rather than by a second sentence about the same failure.
+  backSettled();
   body.classList.add("dead");
   closedReason = why;
   channel = "closed";
@@ -896,6 +900,15 @@ document.addEventListener("visibilitychange", () => {
 globalThis.addEventListener("online", wake);
 
 /**
+ * A SENTENCE THAT HAS TO OUTLIVE THE DRAW THAT FOLLOWS IT (card t20261109-233720-26f0). A refused
+ * `open_path` is answered with the reason AND a refresh read, and that read's draw is the one writer of
+ * #status — which says "" for every frame that is not a link. So the reason is handed over here and the
+ * draw says it once, then it is spent. A reason on screen for one frame is the same silence the rule
+ * against it was written for: the person is left with a screen that did not move.
+ */
+let sayAfterDraw = "";
+
+/**
  * WHAT THE APP SAID, by its action — one switch, and it is the whole of this page's reading half. The frame
  * is exactly what a socket used to deliver, so the drawing below never learns which carrier brought it.
  *
@@ -973,11 +986,19 @@ function handle(action, data) {
     // viewer_mcp.ts) is staleness evidence — this page named a path the server no longer remembers — so
     // it is a refresh trigger, not silence: ONE read (card t20261026-024522-fd4a). A link's refusal is
     // not staleness, and says only.
-    say(d.reason || "error", "bad");
+    backSettled();
+    const why = d.reason || "error";
+    say(why, "bad");
     // A BACK THAT WAS REFUSED DID NOT LAND: the path it asked for is still what the next draw of that path
     // would pop, so the flag goes with the refusal (`goBack`, `draw`).
     returningTo = "";
-    if (d.from === "open_path") return read();
+    if (d.from === "open_path") {
+      // **THE REASON HAS TO SURVIVE THE REFRESH THIS TRIGGERS** (card t20261109-233720-26f0): the read
+      // below lands in `draw` and a draw has one line for #status, so the person was left with a screen
+      // that did not move and no word about the press that did not either.
+      sayAfterDraw = why;
+      return read();
+    }
     return;
   }
   // `app_replaced` (loombot swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was
@@ -1207,6 +1228,9 @@ async function draw(d, kept = false) {
   // newer draw would put its own kind's chrome on top of the other kind's screen.
   const gen = ++paintGen;
   resetPaint();
+  // A DRAW IS A LANDING, so a Back waiting for the view to move is over — whatever moved, and even if what
+  // landed is a file the person opened some other way (card t20261109-233720-26f0).
+  backSettled();
   // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer.
   waiting = false;
   // WHAT PUT THIS FRAME THERE: the app speaking, or the kept read. `drewRev` is captured before the first
@@ -1260,7 +1284,12 @@ async function draw(d, kept = false) {
   // says NOTHING (the file is the whole message; Xiaohu 2026-10-15, "为什么有个 shown by the agent？删掉"),
   // and neither does a file opened from a row.
   drawCrumb(d.crumbs, d.path);
-  say(d.by === "link" ? "opened from a link" : "");
+  // ONE WRITER FOR #status, AND A SENTENCE THAT HAS TO OUTLIVE THIS DRAW SAYS ITSELF (see `sayAfterDraw`):
+  // a refused `open_path` triggers the refresh that lands here, and this line would otherwise wipe the
+  // refusal's reason one frame after the person read it.
+  const after = sayAfterDraw;
+  sayAfterDraw = "";
+  say(after || (d.by === "link" ? "opened from a link" : ""), after ? "bad" : "");
   el("noedit").textContent = d.noEdit || "";
   savedText = null;
   dirty = false;
@@ -1619,17 +1648,91 @@ function recordView(at, first) {
 }
 
 /**
+ * HOW LONG A PRESS'S EFFECT MAY TAKE BEFORE THE PAGE STOPS SAYING IT IS GOING (card t20261109-233720-26f0).
+ *
+ * **THE BOUND IS ON THE EFFECT, NEVER ON THE PRESS.** `walkable` is this page's COUNT of the pushes it made,
+ * and a count is not the browser's own entries: Chrome stops taking `pushState` at FIFTY entries in one
+ * document and says NOTHING when it does — measured 2026-11-09 through CDP in a real panel frame: pushes
+ * 51..60 threw nothing and left `history.length` at 50, and the `history.back()` after them answered with
+ * SILENCE (no popstate, no throw, no draw) while `walkable` still counted entries that are not there. So a
+ * press that said "going back…" could have nothing coming at all, and the sentence stood for ever: that is
+ * the owner's screen, photographed in the rig (`4g`). 1200ms is generous against a popstate (milliseconds
+ * here) and against this machine answering an `open_path`; what it is NOT measured against is a phone over
+ * the relay, where a late answer's own draw corrects the line rather than leaving it wrong.
+ */
+const BACK_MS = 1200;
+/** Which press the pending bound belongs to: a press, a walk and a landing each bump it. */
+let backSeq = 0;
+let backTimer = 0;
+
+/** THE PRESS SAYS IT IS GOING, AND ITS EFFECT IS NOW ON A BOUND OF ITS OWN. */
+function going() {
+  const mine = ++backSeq;
+  say("going back…");
+  clearTimeout(backTimer);
+  backTimer = setTimeout(() => {
+    backTimer = 0;
+    if (mine !== backSeq) return;
+    // THE BROWSER WAS ASKED AND DID NOT WALK. Its capacity is not this page's model of it, so the page
+    // stops trusting the model and takes the walk it does own, `past` — and every later press goes
+    // straight there, because a browser that answered silence once answers it again.
+    if (historyWorks && walkable > 0) {
+      historyWorks = false;
+      walkable = 0;
+      return fallBack();
+    }
+    // THE QUESTION WAS ASKED AND THE VIEW DID NOT MOVE: the line becomes the truth about the stack that
+    // is left, never an intention that outlives its press.
+    say(nothingWentBack(), "bad");
+    paintMenu();
+  }, BACK_MS);
+}
+
+/** WHAT A PRESS THAT MOVED NOTHING SAYS — about the stack, and about who was asked. */
+function nothingWentBack() {
+  return past.length === 0
+    ? "nothing to go back to"
+    : "nothing went back — the viewer's server is not answering";
+}
+
+/** SOMETHING LANDED: the press waiting for it is over, whatever the landing said. */
+function backSettled() {
+  backSeq++;
+  clearTimeout(backTimer);
+  backTimer = 0;
+}
+
+/** THE WALK `past` IS: ask the server for the view behind — all a browser that cannot walk leaves. */
+function fallBack() {
+  if (past.length === 0) return;
+  const was = past.pop();
+  returningTo = was;
+  send("open_path", { path: was, back: true });
+  going();
+  paintMenu();
+}
+
+/**
  * A BACK IS ONE MOVE, WHOEVER ASKS FOR IT: this presses the browser's Back and lets `popstate` do the work,
  * so the menu's row and the browser's own button cannot take two different roads. With no history to walk
- * (a refused push, or a document that moved nowhere) it asks the server directly.
+ * (a realm that refused the push, or a document that moved nowhere) it asks the server directly — and BOTH
+ * roads are under the bound above, so a press that moves nothing ends in a sentence that is true.
  */
 function goBack() {
   if (past.length === 0) return;
-  say("going back…");
-  // ONLY WHERE THE BROWSER HAS AN ENTRY OF THIS DOCUMENT'S BEHIND THIS VIEW. It is not enough that `past`
-  // says there is one: `history.back()` with nothing there answers with SILENCE — no popstate, no draw, and
-  // the sentence this line just said stands on the screen for ever (card t20261108-081151-a766, the owner's
-  // press, measured in a frame where that silence is a no-op rather than a page change).
+  // A BACK NEEDS SOMEBODY WHO CAN MOVE IT, AND HERE THAT IS NOBODY: with the channel down an `open_path`
+  // goes to a server nobody answers, so the walk is said to have failed NOW, in one sentence, instead of
+  // leaving "going back…" standing over a request that cannot land. `past` is not popped — the view behind
+  // is still behind, and the press can be made again once the server is back.
+  if (fault()) {
+    say(nothingWentBack(), "bad");
+    paintMenu();
+    return;
+  }
+  going();
+  // ONLY WHERE THE BROWSER MAY HAVE AN ENTRY OF THIS DOCUMENT'S BEHIND THIS VIEW (card
+  // t20261108-081151-a766). It is not enough that `past` says there is one, and it is not enough that
+  // `walkable` does either — see `BACK_MS` — but an over-count now costs a WAIT, not the sentence.
   if (historyWorks && walkable > 0) {
     try {
       history.back();
@@ -1638,12 +1741,7 @@ function goBack() {
       historyWorks = false;
     }
   }
-  // THE STACK IS WHAT THIS PAGE KNOWS, so a Back the browser cannot walk is asked of the server instead —
-  // one move, the same `open_path` a popstate sends, and the screen changes.
-  const was = past.pop();
-  returningTo = was;
-  send("open_path", { path: was, back: true });
-  paintMenu();
+  fallBack();
 }
 
 /**
@@ -1652,6 +1750,9 @@ function goBack() {
  * the view it left behind on — so `past` stays the stack of views behind where the person is.
  */
 function walked(ev) {
+  // THE BROWSER WALKED, so whatever this page was saying about going is settled here — and the answer the
+  // walk sends below is a press of its own, with the bound on THAT (card t20261109-233720-26f0).
+  backSettled();
   const at = ev && ev.state && typeof ev.state.loomView === "string" ? ev.state.loomView : "";
   // A BACK THAT MOVES NOTHING MUST NOT LEAVE "going back…" BEHIND IT (card t20261108-081151-a766): the page
   // said it was going, so it says nothing rather than a sentence about a move that is not happening. The
@@ -1676,7 +1777,7 @@ function walked(ev) {
   }
   returningTo = at;
   send("open_path", { path: at, back: true });
-  say("going back…");
+  going();
   paintMenu();
 }
 addEventListener("popstate", walked);
