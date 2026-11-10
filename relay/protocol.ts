@@ -153,7 +153,7 @@ export const WAKE_GAP_MS = ALIVE_MS * 4;
 export const HANDSHAKE_NONCE_BYTES = 32;
 
 /** The hello record's own version byte, separate from the frame version: they version different things. */
-export const HELLO_VERSION = 1;
+export const HELLO_VERSION = 2;
 
 /** How many handshake nonces a peer remembers. A relay replaying an old hello is what this window is for. */
 export const NONCE_WINDOW = 64;
@@ -850,14 +850,27 @@ export interface DeviceHello {
   /** 32 bytes, made by the DEVICE, fresh for this connection. The relay never sees it in the clear. */
   nonce: Uint8Array;
   deviceKey: Uint8Array;
+  /**
+   * THE PORT THIS SERVER SERVES ON (2026-11-10, card t20261110-214539-c416). The device's ID is a function of
+   * `(key, port)`, so a peer that pins an id and verifies the key it is greeted with needs the port to derive
+   * the same id - and the port is the DEVICE's fact, so the device says it rather than the peer having to know
+   * it. It is not a secret and it is not trusted: the check is that the derivation over this pair equals the id
+   * the peer pinned, and a forger cannot pick a port that makes a chosen id without a preimage search.
+   */
+  port: number;
   ephemeral: Uint8Array;
 }
 
 /**
- * version:1 | nonce:32 | keyLen:1 | key | ephemeralLen:1 | ephemeral.
+ * version:2 | nonce:32 | keyLen:1 | key | port:2 | ephemeralLen:1 | ephemeral.
  *
  * The two lengths are here for the same reason the frame carries one: a record the receiver cannot compare
  * against its own length is a record a cut in half gets misread as a shorter one.
+ *
+ * VERSION 2 IS THE PORT (2026-11-10): version 1 had no port, because a key named one machine and nothing on it.
+ * A peer that speaks 1 refuses a hello that speaks 2 with `HANDSHAKE_VERSION` and its own number in the
+ * sentence, which is the one refusal a handshake change can honestly make: there is no negotiation here and
+ * nothing to guess.
  */
 export function encodeHello(hello: DeviceHello): Uint8Array {
   if (hello.nonce.length !== HANDSHAKE_NONCE_BYTES) {
@@ -880,14 +893,25 @@ export function encodeHello(hello: DeviceHello): Uint8Array {
       },
     );
   }
+  if (!Number.isInteger(hello.port) || hello.port < 1 || hello.port > 65535) {
+    throw new RelayProtocolError(
+      "HANDSHAKE_MALFORMED",
+      "a hello names the port its server serves on, and " + JSON.stringify(hello.port) +
+        " is not one",
+      { detail: { port: hello.port } },
+    );
+  }
   const out = new Uint8Array(
-    1 + HANDSHAKE_NONCE_BYTES + 2 + hello.deviceKey.length + hello.ephemeral.length,
+    1 + HANDSHAKE_NONCE_BYTES + 2 + hello.deviceKey.length + 2 + hello.ephemeral.length,
   );
   out[0] = HELLO_VERSION;
   out.set(hello.nonce, 1);
   out[1 + HANDSHAKE_NONCE_BYTES] = hello.deviceKey.length;
   out.set(hello.deviceKey, 2 + HANDSHAKE_NONCE_BYTES);
-  const at = 2 + HANDSHAKE_NONCE_BYTES + hello.deviceKey.length;
+  const portAt = 2 + HANDSHAKE_NONCE_BYTES + hello.deviceKey.length;
+  out[portAt] = hello.port >> 8;
+  out[portAt + 1] = hello.port & 0xff;
+  const at = portAt + 2;
   out[at] = hello.ephemeral.length;
   out.set(hello.ephemeral, at + 1);
   return out;
@@ -913,8 +937,8 @@ export function decodeHello(bytes: Uint8Array): DeviceHello {
   }
   const keyLen = bytes[1 + HANDSHAKE_NONCE_BYTES];
   const keyAt = fixed;
-  const ephLenAt = keyAt + keyLen;
-  if (keyLen < 1 || ephLenAt + 1 > bytes.length) {
+  const portAt = keyAt + keyLen;
+  if (keyLen < 1 || portAt + 3 > bytes.length) {
     throw new RelayProtocolError(
       "HANDSHAKE_MALFORMED",
       "the hello's key length runs past its own end",
@@ -923,6 +947,8 @@ export function decodeHello(bytes: Uint8Array): DeviceHello {
       },
     );
   }
+  const port = (bytes[portAt] << 8) | bytes[portAt + 1];
+  const ephLenAt = portAt + 2;
   const ephLen = bytes[ephLenAt];
   const ephAt = ephLenAt + 1;
   if (ephLen < 1 || ephAt + ephLen !== bytes.length) {
@@ -933,9 +959,17 @@ export function decodeHello(bytes: Uint8Array): DeviceHello {
       { detail: { ephLen, arrived: bytes.length - ephAt } },
     );
   }
+  if (port < 1) {
+    throw new RelayProtocolError(
+      "HANDSHAKE_MALFORMED",
+      "a hello names the port its server serves on, and this one names 0",
+      { detail: { port } },
+    );
+  }
   return {
     nonce: bytes.slice(1, 1 + HANDSHAKE_NONCE_BYTES),
-    deviceKey: bytes.slice(keyAt, ephLenAt),
+    deviceKey: bytes.slice(keyAt, portAt),
+    port,
     ephemeral: bytes.slice(ephAt),
   };
 }
@@ -1006,7 +1040,8 @@ export interface SessionOptions {
    */
   pinnedDeviceKey?: Uint8Array;
   pinnedDeviceId?: string;
-  deviceIdOf?: (deviceKey: Uint8Array) => string | null;
+  /** `(deviceKey, port)` - the port comes from the hello itself (`DeviceHello.port`). */
+  deviceIdOf?: (deviceKey: Uint8Array, port: number) => string | null;
   /** Shared with the other sessions of one peer, so a replay is remembered across connections. */
   window?: NonceWindow;
 }
@@ -1033,7 +1068,7 @@ export class Session {
   private readonly derive: (transcript: Uint8Array) => Uint8Array;
   private readonly pinned: Uint8Array | null;
   private readonly pinnedId: string | null;
-  private readonly deviceIdOf: ((deviceKey: Uint8Array) => string | null) | null;
+  private readonly deviceIdOf: ((deviceKey: Uint8Array, port: number) => string | null) | null;
   private readonly window: NonceWindow;
   private key: Uint8Array | null = null;
   private sealedHigh = -1;
@@ -1133,7 +1168,10 @@ export class Session {
   private helloIsThePinnedDevice(hello: DeviceHello): boolean {
     if (this.pinned !== null) return hex(this.pinned) === hex(hello.deviceKey);
     if (this.pinnedId === null || this.deviceIdOf === null) return false;
-    return this.deviceIdOf(hello.deviceKey) === this.pinnedId;
+    // THE PORT THE DEVICE SAYS IT SERVES ON, and it is this device's own fact: the pinned id is the id
+    // that `(key, port)` makes, so a forger would have to choose a port under which its key hashes to an
+    // id it did not choose - a preimage search, exactly as before the port existed (2026-11-10).
+    return this.deviceIdOf(hello.deviceKey, hello.port) === this.pinnedId;
   }
 
   /**
@@ -1847,14 +1885,17 @@ export const DEVICE_UNANSWERED_CLOSE = {
 } as const;
 
 /**
- * THE CLOSE THE RELAY SENDS A DEVICE'S SOCKET WHEN A NEWER CONNECTION HAS TAKEN ITS SLOT, and the one close in
- * this protocol a machine must NOT answer by dialling again.
+ * THE CLOSE THE RELAY SENDS A DEVICE'S SOCKET WHEN A NEWER CONNECTION HAS TAKEN ITS SLOT.
  *
- * A relay holds ONE slot per device and a device id is derived from the key (`deviceIdOfKey`), so two loombots
- * sharing one key take each other's place: whoever dials last owns the slot, and the one that was there is
- * closed with exactly this. That close IS the notification the newer machine owes the older one (Xiaohu,
- * 2026-10-28), which is why the older one parks instead of redialling - a machine that redialled here took the
- * slot back, and the two evicted each other for ever, a backoff apart.
+ * A relay holds ONE slot per device id. That id was the device KEY alone until 2026-11-10, so every loombot in
+ * one workdir was the same device and they took each other's place; the older socket got exactly this close,
+ * and `relay/dial_out.ts` PARKED on it rather than redialling, because a redial took the slot back and the two
+ * evicted each other for ever, a backoff apart. THE PARK IS DELETED (card t20261110-214539-c416, the owner's
+ * `767f就不需要了。没有互踢之后就没必要保留这个逻辑了`): an id is the key PLUS the port a server serves on
+ * (`relay/admission.ts` `deviceIdOfKey`), so two servers on one machine are two ids and two slots that cannot
+ * close each other. What is left of this close is a DUPLICATE of one server taking its own slot, and the
+ * answer to that is the answer to every other close: wait the backoff out and dial again. The relay still
+ * sends it and a machine still says so in one line - the notification survives; the burial does not.
  *
  * THE CODE ALONE IS THE MESSAGE, AND THE REASON IS FOR PEOPLE. Until 2026-10-29 this close was `1000` carrying
  * the sentence below, and the machine decided to park by COMPARING THE SENTENCE (`relay/dial_out.ts`), so one

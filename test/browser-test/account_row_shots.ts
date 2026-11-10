@@ -46,7 +46,13 @@ import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import type { RelayBox } from "../../loombot/routes.ts";
-import type { RelayLinkView } from "../../shared/account_line.ts";
+// NO `RelayLinkView` HERE ANY MORE (2026-11-10): the box's link carries `failures` as well, which the panel's
+// view does not - the row draws three words and an instant, `/apis/instance` reports the link's own count.
+type LinkNow = {
+  readonly state: "connected" | "reconnecting" | "off";
+  readonly failures: number;
+  readonly since: number;
+};
 import { DEFAULT_ACCOUNT_ORIGIN, writeAccount } from "../../loombot/account.ts";
 
 const OUT = new URL("./evidence-account-row/", import.meta.url).pathname;
@@ -81,7 +87,7 @@ const reg = new Registry({
 /** THE THREE ANSWERS THE ROW DRAWS FROM, set here and nowhere else - and mutable, since one page is reloaded. */
 const box = {
   on: false,
-  link: null as RelayLinkView | null,
+  link: null as LinkNow | null,
   isOn() {
     return box.on;
   },
@@ -139,14 +145,16 @@ const STATES = [
     name: "after-press",
     bound: true,
     on: true,
-    link: { state: "connected", since: Date.now() - 60_000 },
+    // `failures` IS PART OF THE LINK'S ANSWER SINCE 2026-11-10 (`loombot/routes.ts` `RelayBox.link`): it is
+    // what `/apis/instance` reports beside the state, and the row this rig photographs does not draw it.
+    link: { state: "connected", failures: 0, since: Date.now() - 60_000 },
     words: REACHABLE,
   },
   {
     name: "reconnecting",
     bound: true,
     on: true,
-    link: { state: "reconnecting", since: Date.now() - 90_000 },
+    link: { state: "reconnecting", failures: 2, since: Date.now() - 90_000 },
     words: "reconnecting since",
   },
   { name: "link-down", bound: true, on: false, link: null, words: NOT_REACHABLE },
@@ -215,7 +223,7 @@ try {
   for (const state of STATES) {
     await setBound(state.bound);
     box.on = state.on;
-    box.link = state.link as RelayLinkView | null;
+    box.link = state.link;
     for (const mode of MODES) {
       await chrome.cdp.send("Emulation.setDeviceMetricsOverride", {
         width: mode.width,

@@ -29,7 +29,7 @@ import { join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { type RelayBox } from "../loombot/routes.ts";
-import { machineId, readAccount, readLease, writeAccount, writeLease } from "../loombot/account.ts";
+import { readAccount, readLease, serverId, writeAccount, writeLease } from "../loombot/account.ts";
 import { readRelaySection, relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loombot/b64.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
@@ -168,9 +168,23 @@ interface Pressed {
 }
 
 /** One loombot, one account service, and the cookie a paired browser holds on it. */
+/** A port that was free a moment ago: this rig's server picks it so the identity can be derived for it. */
+function freePort(): number {
+  const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+  const port = (listener.addr as Deno.NetAddr).port;
+  listener.close();
+  return port;
+}
+
 interface Panel {
   readonly base: string;
   readonly home: string;
+  /**
+   * THE PORT THE SERVER IS ON, which is half of the identity the Bind route mints since 2026-11-10
+   * (`H(key, port)`): a test that derived the id for another port would be checking its own arithmetic
+   * rather than the file that landed.
+   */
+  readonly port: number;
   readonly box: { started: number; stopped: number; on: boolean };
   /** The document at a path, as the panel's poll and a person both read it. */
   get(path: string): Promise<string>;
@@ -207,7 +221,11 @@ async function withPanel(
   const root = await scratchDir("loombot_account_panel_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
-  const deviceId = await machineId(KEY);
+  // THE PORT IS CHOSEN BEFORE THE SERVER STARTS, because the identity the account is told about is
+  // "derived for the port this server will serve on" (2026-11-10) - a rig that started on port 0 and
+  // derived an id afterwards would have to guess.
+  const port = freePort();
+  const deviceId = await serverId(KEY, port);
   const svc = accountService({ deviceId, ...o });
   if (o.relaySection === "malformed") {
     await Deno.mkdir(join(home, ".loom"), { recursive: true });
@@ -252,7 +270,7 @@ async function withPanel(
   // test FILE in ONE process (an isolate per file, ONE environment for all of them), so setting it here also
   // set it for whichever sibling booted a server inside this window — and `tests/loombot_slots_relay_test.ts`
   // writes the same variable for its own stack, which decides WHICH CREDENTIAL FILE is read.
-  const server = serveRegistry(reg, 0, {
+  const server = serveRegistry(reg, port, {
     ...AUTH,
     scope: home,
     hostname: "127.0.0.1",
@@ -267,6 +285,7 @@ async function withPanel(
       {
         base,
         home,
+        port,
         box,
         get: async (path) => (await fetch(base + path, { headers: { cookie } })).text(),
         post: async (path) => {
@@ -657,7 +676,7 @@ Deno.test("panel: a workdir with no relay section at all is given one, and the b
       /^[A-Za-z0-9_-]{43}$/.test(key),
       "43 characters, the width the reader pins: " + JSON.stringify(section),
     );
-    const id = await machineId(key);
+    const id = await serverId(key, p.port);
     assertEquals(
       deviceIdInUrl(section?.url ?? ""),
       id,

@@ -26,13 +26,16 @@ import { hkdfKey, runtimeAead } from "../../relay/crypto.ts";
 import { type DeviceSession, deviceSessions } from "../../relay/device.ts";
 import { RelayStreams, type StreamHandler } from "../../relay/stream.ts";
 import { numberMessage, type RelayProtocolError } from "../../relay/protocol.ts";
-import { admissionFor, countingBytes } from "./relay_fakes.ts";
+import { admissionFor, countingBytes, RIG_PORT } from "./relay_fakes.ts";
+// AND THE PORT IT IS DERIVED FOR IS RE-EXPORTED, so a test that has to derive the same id itself
+// (`browserDeviceIdOfKey`) cannot pick a different number and measure its own mismatch (2026-11-10).
+export { RIG_PORT };
 
 /** The key this phone pinned when it was paired. The whole of identity here. */
 export const DEVICE_KEY = new Uint8Array(32).fill(7);
 
 /** What that key makes: the id, the token and the protocols this phone must offer. */
-export const ADMISSION = await admissionFor(DEVICE_KEY);
+export const ADMISSION = await admissionFor(DEVICE_KEY, RIG_PORT);
 
 /** Where this phone's tunnel points. The device id is in the URL and the key is NOT - by design. */
 export const PEER_URL = ADMISSION.url("panel");
@@ -136,6 +139,7 @@ export class DeviceEnd {
       aead: runtimeAead(),
       deriveKey: hkdfKey,
       deviceKey: DEVICE_KEY,
+      port: RIG_PORT,
       random,
     })();
     this.streams = new RelayStreams({

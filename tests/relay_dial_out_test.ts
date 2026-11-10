@@ -16,12 +16,13 @@
  * path that could be tempted to print what it saw, and the log is asserted to hold none of them.
  */
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
-import { admissionProtocols } from "../relay/admission.ts";
+import { admissionProtocols, deviceIdOfKey } from "../relay/admission.ts";
 import { DialOut, SESSION_CACHE_BOUND } from "../relay/dial_out.ts";
 import {
   ALIVE_MS,
   decodeFrame,
   DEVICE_REPLACED_CLOSE,
+  HELLO_VERSION,
   LINK_ALIVE,
   LINK_ALIVE_ACK,
   LINK_PING,
@@ -39,6 +40,7 @@ import {
   FakeTransport,
   hex,
   RecordingAead,
+  RIG_PORT,
   transcriptKey,
 } from "./fixtures/relay_fakes.ts";
 
@@ -56,7 +58,8 @@ const URL = "wss://relay.invalid/device?device=SECRET-DEVICE-ID&key=SECRET-KEY-V
 const DEVICE_KEY = new Uint8Array(32).fill(7);
 
 /** What the key makes: the protocols every dial must offer, and the id and token that must stay out of logs. */
-const ADMISSION = await admissionFor(DEVICE_KEY);
+const PORT = RIG_PORT;
+const ADMISSION = await admissionFor(DEVICE_KEY, PORT);
 
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 const dec = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
@@ -105,17 +108,27 @@ interface Rig {
   wake(ms: number): void;
 }
 
-function rig(random: (n: number) => Uint8Array = countingBytes()): Rig {
+/**
+ * ONE RIG PER SERVER, dialling ONE address. `url` is a parameter because a test may need two servers on one
+ * key and two ports (2026-11-10): what they dial is the only thing that tells them apart.
+ */
+function rig(random: (n: number) => Uint8Array = countingBytes(), url: string = URL): Rig {
   const transport = new FakeTransport();
   const aead = new RecordingAead();
   const handlers = new Map<number, RecordingHandler>();
   const logs: string[] = [];
   const now = { at: 0 };
   const client = new DialOut({
-    url: URL,
+    url,
     transport,
     protocols: ADMISSION.protocols,
-    session: deviceSessions({ aead, deriveKey: transcriptKey, deviceKey: DEVICE_KEY, random }),
+    session: deviceSessions({
+      aead,
+      deriveKey: transcriptKey,
+      deviceKey: DEVICE_KEY,
+      port: PORT,
+      random,
+    }),
     handler: (peerId) => {
       const handler = new RecordingHandler();
       handlers.set(peerId, handler);
@@ -224,6 +237,7 @@ Deno.test("client: the caller's ARRAY is copied, so mutating it afterwards chang
       aead: new RecordingAead(),
       deriveKey: transcriptKey,
       deviceKey: DEVICE_KEY,
+      port: PORT,
       random: countingBytes(),
     }),
     handler: () => new RecordingHandler(),
@@ -250,9 +264,12 @@ Deno.test("client: a browser that joins is sent a hello, tagged for it and first
   assertEquals(r.conn.bytes.length, 1);
   const { peerId, body } = untagMessage(r.conn.bytes[0]);
   assertEquals(peerId, 41);
-  // version, 32-byte nonce, key, ephemeral
-  assertEquals(body[0], 1);
-  assertEquals(body.length, 1 + 32 + 1 + 32 + 1 + 32);
+  // version, 32-byte nonce, keyLen, key, port, ephemeralLen, ephemeral
+  assertEquals(body[0], HELLO_VERSION);
+  assertEquals(HELLO_VERSION, 2, "version 2 is the one that carries the port");
+  assertEquals(body.length, 1 + 32 + 1 + 32 + 2 + 1 + 32);
+  // AND THE PORT IS THE ONE THIS SERVER SERVES ON, which is what a phone pins its id against (2026-11-10).
+  assertEquals((body[1 + 32 + 1 + 32] << 8) | body[1 + 32 + 1 + 32 + 1], PORT);
   assertEquals(r.client.peers, 1);
   assertEquals(r.client.state, "live");
 });
@@ -679,22 +696,29 @@ Deno.test("client: a close about the socket this end gave up on does not take th
   assertEquals(r.client.state, "live");
 });
 
-Deno.test("client: 4004 about the socket this end HOLDS is still a park, and nothing dials after it", () => {
-  // THE OTHER HALF, AND IT IS NOT WEAKENED: the guard is about WHICH SOCKET the close is about, not about the code.
-  // Two loombots on one device key must still stop fighting (`relay/protocol.ts` DEVICE_REPLACED_CLOSE), so a 4004 on
-  // the socket this end is on remains terminal, and no amount of ticking dials again.
+Deno.test("client: 4004 about the socket this end HOLDS now REDIALS - the park is deleted (2026-11-10)", () => {
+  // **THE PARK IS GONE** (card t20261110-214539-c416, the owner's ruling: `767f就不需要了。没有互踢之后就没必要保留
+  // 这个逻辑了`). It existed because a relay holds one slot per DEVICE and the id was the KEY, so two loombots
+  // in one workdir took each other's place and a redial was an infinite mutual eviction. An id is now the key
+  // PLUS the port, so two servers are two slots: what is left of this close is a DUPLICATE taking ONE
+  // SERVER's own slot, and the answer to that is the answer to every other close - wait the backoff out and
+  // dial again. `stop()` here was the one thing that made a transient duplicate permanent.
   const r = live();
-  r.transport.drop(DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
-  assertEquals(r.client.state, "stopped");
-  assert(
-    r.logs.some((line) => line.includes("another loombot has taken this machine's identity")),
-    "the park happened without saying why: " + JSON.stringify(r.logs),
-  );
   const dials = r.transport.dials.length;
-  r.tick(30_000);
-  r.wake(120_000);
-  assertEquals(r.transport.dials.length, dials, "a parked link dialled again");
-  assertEquals(r.client.state, "stopped");
+  r.transport.drop(DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
+  assertEquals(r.client.state, "waiting", "waited out like any other close: " + r.logs.join("\n"));
+  // ONE LINE SAYING WHAT IT WAS, because a person reading a log should know why the link went away.
+  const said = r.logs.filter((line) => line.includes("took this server's slot"));
+  assertEquals(said.length, 1, "one line: " + r.logs.join("\n"));
+  // AND THEN IT DIALS AGAIN, which is the whole of this test: no amount of time passes in which the link is
+  // stuck. The backoff is the rig's own (base 500), so one tick past it is enough.
+  r.tick(4_000);
+  assertEquals(
+    r.transport.dials.length,
+    dials + 1,
+    "it did not redial: " + r.transport.dials.join(", "),
+  );
+  assertNotEquals(r.client.state, "stopped", "the link stopped itself");
 });
 
 Deno.test("client: the gap bound is four probe intervals - a stretched tick is not a sleep", () => {
@@ -964,6 +988,7 @@ Deno.test("client: a dial the transport throws on is logged by the error's name,
       aead: new RecordingAead(),
       deriveKey: transcriptKey,
       deviceKey: DEVICE_KEY,
+      port: PORT,
       random: countingBytes(),
     }),
     handler: () => new RecordingHandler(),
@@ -977,51 +1002,74 @@ Deno.test("client: a dial the transport throws on is logged by the error's name,
   }
 });
 
-Deno.test("client: a close for a newer connection PARKS the link and says so in one line", () => {
-  // THE ONE FAILURE THE PORT CANNOT PREVENT (card t20261028-232753-abce): two loombots on DIFFERENT ports in
-  // ONE workdir share one device key, a relay holds ONE slot per device, and every dial takes the slot from
-  // the other one. The close IS the notification the newer loombot owes the older one - so the one thing the
-  // older one must not do is dial again.
-  //
-  // WOULD BREAK: redialling on this close (the two processes evict each other for ever, a backoff apart), a
-  // `waiting ...ms` line promising a retry that will not happen, more than one line, or parking on ANY
-  // other close - a relay that restarts or a network that drops still has to come back.
-  const r = live();
-  r.relay.join(11).live.open();
-  r.transport.drop(DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
-  assertEquals(r.client.state, "stopped", "the dial is parked, not waiting: " + r.logs.join("\n"));
-  const said = r.logs.filter((line) => line.includes("identity"));
-  assertEquals(said.length, 1, "ONE line: " + r.logs.join("\n"));
-  assert(
-    said[0].includes("another loombot has taken this machine's identity"),
-    "and it says what happened, in words: " + said[0],
+/**
+ * TWO SERVERS ON ONE MACHINE: TWO PORTS, TWO IDS, AND NO SLOT TO FIGHT OVER (2026-11-10).
+ *
+ * THE MEASUREMENT THE CARD ASKS FOR, scripted rather than wished: the only relay rule modelled here is the one
+ * `loom-hq/apps/loom-relay/object.ts` `deviceArrives` implements - a newer socket on a device's path closes
+ * every older socket on THAT path with `DEVICE_REPLACED_CLOSE` - and what decides which path a server lands on
+ * is the id its `(key, port)` derives.
+ *
+ * SO: two servers on one key and two ports must never see the close, and two dials on ONE port must - and then
+ * the displaced one must redial instead of stopping. That is what makes `DEVICE_REPLACED_CLOSE` a duplicate
+ * rather than an eviction, and it is why the park is deletable at all.
+ */
+Deno.test("client: two servers on one key and different ports never take each other's slot; one port does (2026-11-10)", async () => {
+  const idA = await deviceIdOfKey(DEVICE_KEY, 7777);
+  const idB = await deviceIdOfKey(DEVICE_KEY, 7788);
+  assertNotEquals(idA, idB, "one key and two ports are two ids: " + idA);
+  const urlA = "wss://relay.invalid/d/" + idA + "/device";
+  const urlB = "wss://relay.invalid/d/" + idB + "/device";
+  // THE SLOT TABLE, and it is the relay's one rule: a path holds at most one live socket, newest wins.
+  const slots = new Map<string, Rig>();
+  /** One server dialling: the arrival closes whatever held that path before, as the relay does. */
+  function dialAt(url: string): Rig {
+    const holder = slots.get(url);
+    const r = rig(countingBytes(), url);
+    r.client.connect();
+    r.transport.open();
+    if (holder !== undefined) {
+      holder.transport.drop(DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
+    }
+    slots.set(url, r);
+    return r;
+  }
+  const a = dialAt(urlA);
+  assertEquals(a.client.state, "live");
+  const b = dialAt(urlB);
+  assertEquals(b.client.state, "live");
+  assertEquals(
+    a.client.state,
+    "live",
+    "a server on ANOTHER port took this one's slot: " + a.logs.join("\n"),
   );
-  assert(
-    !r.logs.some((line) => line.startsWith("waiting ")),
-    "no backoff line for a dial that is not coming: " + r.logs.join("\n"),
-  );
-  assertEquals(r.handlers.get(11)!.cancelled, 1, "the browsers of the dead socket are let go");
-  // NOTHING DIALS AFTER IT: not on the tick that follows, and not a minute of them.
-  r.tick(60_000);
-  assertEquals(r.transport.dials.length, 1, "it did not redial: " + r.transport.dials.join(", "));
+  assertEquals(a.logs.filter((line) => line.includes("took this server's slot")).length, 0);
 
-  // AND IT IS THIS CLOSE ALONE. An ordinary close still waits its backoff and dials again.
-  const q = live();
-  q.transport.drop(1006, "");
-  assertEquals(q.client.state, "waiting", "a socket that just went away is still waited out");
-  q.tick(1000);
-  assertEquals(q.transport.dials.length, 2, "and dialled again");
+  // AND THE SAME PORT TWICE IS THE OTHER HALF: the newcomer takes the slot, the older socket is told, and
+  // the displaced server dials again rather than stopping.
+  const a2 = dialAt(urlA);
+  assertEquals(a2.client.state, "live");
+  assertEquals(a.client.state, "waiting", "the displaced one waited: " + a.logs.join("\n"));
+  assertEquals(a.logs.filter((line) => line.includes("took this server's slot")).length, 1);
+  const dials = a.transport.dials.length;
+  a.tick(4_000);
+  assertEquals(
+    a.transport.dials.length,
+    dials + 1,
+    "and it dialled again: " + a.transport.dials.join(", "),
+  );
 });
 
-Deno.test("client: the park is the CODE and no sentence can move it (2026-10-29)", () => {
+Deno.test("client: the close is the CODE and no sentence is read at all (2026-10-29, kept 2026-11-10)", () => {
   // THE TRAP THIS CLOSES. The park used to be decided by comparing the relay's English sentence character for
   // character, so one edited word in prose nobody had thought of as an interface was an infinite mutual
   // eviction between two machines on one key. MEASURED through this rig before the change, two dials on one
   // key: with the sentence exactly as the relay sends it, one dial each and the older one parked; with the
   // sentence ending in a full stop instead of nothing, SEVEN DIALS EACH IN SIXTY SECONDS and neither parked.
   //
-  // SO THE REASON IS FOR PEOPLE AND THIS END DOES NOT READ IT. Every reason below parks, including none at all
-  // and one that is not English: what is matched is the number.
+  // THE PARK IS GONE AND THIS PROPERTY IS NOT: `DEVICE_REPLACED_CLOSE` is now an ordinary close, so what the
+  // reasons below can move is the LINE this end prints - never whether it dials again. A reason that changed
+  // the behaviour would be the same defect wearing the new code, which is why every one of them is walked.
   for (
     const reason of [
       "",
@@ -1035,14 +1083,14 @@ Deno.test("client: the park is the CODE and no sentence can move it (2026-10-29)
     r.transport.drop(DEVICE_REPLACED_CLOSE.code, reason);
     assertEquals(
       r.client.state,
-      "stopped",
+      "waiting",
       "code " + DEVICE_REPLACED_CLOSE.code + " with reason " + JSON.stringify(reason) +
-        " did not park: " + r.logs.join("\n"),
+        " was not waited out like any other close: " + r.logs.join("\n"),
     );
-    r.tick(60_000);
+    r.tick(4_000);
     assertEquals(
       r.transport.dials.length,
-      1,
+      2,
       "and it did not redial: " + r.transport.dials.join(", "),
     );
   }

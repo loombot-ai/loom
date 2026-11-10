@@ -28,9 +28,17 @@ const TAG = 16;
 const EMPTY = new Uint8Array(0);
 
 /**
- * WHAT A DEVICE KEY MAKES, from the real derivation: the id a URL must name, the token, the protocols both
- * ends offer, and the URL of either role on the relay's one host. A test that wrote an id by hand would be
- * testing the hand.
+ * THE PORT A RIG'S SERVER SERVES ON. Arbitrary and fixed: what these fixtures need is that the id, the token
+ * and the URL agree, and since 2026-11-10 they agree at a PORT as well as a key (`relay/admission.ts`
+ * `deviceIdOfKey`). It is not `DEFAULT_PORT` on purpose - a rig that used the default would pass a test that
+ * only works when nothing is special about 7777.
+ */
+export const RIG_PORT = 7788;
+
+/**
+ * WHAT A DEVICE KEY MAKES ON ONE PORT, from the real derivation: the id a URL must name, the token, the
+ * protocols both ends offer, and the URL of either role on the relay's one host. A test that wrote an id by
+ * hand would be testing the hand.
  */
 export interface Admission {
   readonly id: string;
@@ -39,9 +47,9 @@ export interface Admission {
   url(role: "device" | "panel"): string;
 }
 
-export async function admissionFor(key: Uint8Array): Promise<Admission> {
-  const id = await deviceIdOfKey(key);
-  const token = await admissionToken(key);
+export async function admissionFor(key: Uint8Array, port: number): Promise<Admission> {
+  const id = await deviceIdOfKey(key, port);
+  const token = await admissionToken(key, port);
   return {
     id,
     token,

@@ -457,10 +457,12 @@ export function parseRelay(raw: unknown, path: string): RelayConfig {
 /**
  * THE RELAY SECTION OF A WORKDIR: `<scope>/.loom/relay.json` (card t20261018-201256-0912).
  *
- * ONE WORKDIR, ONE DEVICE. loombot's session side is already per workdir (`serve.ts` builds the index from the
- * scope); the identity used not to be, and `deviceIdOfKey` derives the device id from the KEY, so two loombots
- * under one HOME were ONE device - and a relay holds one slot per device, so the second dial replaced the
- * first: `socket closed: code=1000 reason='replaced by a newer connection'`, measured 2026-10-18.
+ * ONE WORKDIR, ONE KEY, AND ONE SERVER PER PORT. loombot's session side is already per workdir (`serve.ts`
+ * builds the index from the scope); the identity used not to be, and `deviceIdOfKey` derives a server's id
+ * from the KEY AND THE PORT - so two loombots under one HOME hold one key and two ids, and a relay's slots
+ * are two. That is what ended the replacement two loombots in one workdir used to do to each other
+ * (`socket closed: code=1000 reason='replaced by a newer connection'`, measured 2026-10-18; the identity
+ * became `H(key, port)` on 2026-11-10, card t20261110-214539-c416).
  *
  * ABSENT IS A NORMAL STATE AND AN UNCONDITIONAL RULE: a workdir with no section dials nothing. Nothing
  * here reads the machine file - not to fall back, not to migrate, not to warn - so `relayConfigOf` has one

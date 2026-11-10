@@ -76,6 +76,7 @@ import {
 // THE MACHINE'S OWN LIST, imported so the two are held together rather than by eye: the relay's vocabulary IS
 // loombot's now (card t20261104-060017-0253), and a word added on one side alone is a word the edge refuses.
 import { SESSION_STATES as MACHINE_STATES } from "../loombot/state.ts";
+import { RIG_PORT } from "./fixtures/relay_fakes.ts";
 
 const EMPTY = new Uint8Array(0);
 
@@ -180,7 +181,12 @@ function paired(): { peer: Session; device: Session; aead: Keystream; window: No
   const aead = new Keystream();
   const window = new NonceWindow();
   const device = new Session({ role: "device", aead, deriveKey, window: new NonceWindow() });
-  const hello = device.hello({ nonce: bytes(0x99), deviceKey: DEVICE_KEY, ephemeral: bytes(0x77) });
+  const hello = device.hello({
+    nonce: bytes(0x99),
+    deviceKey: DEVICE_KEY,
+    port: RIG_PORT,
+    ephemeral: bytes(0x77),
+  });
   const peer = new Session({ role: "peer", aead, deriveKey, pinnedDeviceKey: DEVICE_KEY, window });
   peer.acceptHello(hello);
   return { peer, device, aead, window };
@@ -599,6 +605,7 @@ Deno.test("handshake: a device key that is not the pinned one is refused", () =>
   const stranger = encodeHello({
     nonce: bytes(0x21),
     deviceKey: bytes(0x22),
+    port: RIG_PORT,
     ephemeral: bytes(0x23),
   });
   const peer = new Session({ role: "peer", aead, deriveKey, pinnedDeviceKey: DEVICE_KEY });
@@ -620,6 +627,7 @@ Deno.test("handshake: a hello that does not decode is refused, and the refusal s
   const good: Uint8Array = encodeHello({
     nonce: bytes(0x31),
     deviceKey: DEVICE_KEY,
+    port: RIG_PORT,
     ephemeral: bytes(0x32),
   });
 
@@ -657,7 +665,14 @@ Deno.test("session: nothing may be sealed or opened before the handshake", () =>
 
   // The device makes the nonce; the peer accepts it. Neither end does the other's job.
   assertEquals(
-    refusal(() => peer.hello({ nonce: bytes(0x41), deviceKey: DEVICE_KEY, ephemeral: bytes(0x42) }))
+    refusal(() =>
+      peer.hello({
+        nonce: bytes(0x41),
+        deviceKey: DEVICE_KEY,
+        port: RIG_PORT,
+        ephemeral: bytes(0x42),
+      })
+    )
       .code,
     "SESSION_ROLE",
   );
@@ -665,14 +680,24 @@ Deno.test("session: nothing may be sealed or opened before the handshake", () =>
   assertEquals(
     refusal(() =>
       device.acceptHello(
-        encodeHello({ nonce: bytes(0x43), deviceKey: DEVICE_KEY, ephemeral: bytes(0x44) }),
+        encodeHello({
+          nonce: bytes(0x43),
+          deviceKey: DEVICE_KEY,
+          port: RIG_PORT,
+          ephemeral: bytes(0x44),
+        }),
       )
     ).code,
     "SESSION_ROLE",
   );
   assertEquals(
     refusal(() =>
-      device.hello({ nonce: bytes(0x45, 8), deviceKey: DEVICE_KEY, ephemeral: bytes(0x46) })
+      device.hello({
+        nonce: bytes(0x45, 8),
+        deviceKey: DEVICE_KEY,
+        port: RIG_PORT,
+        ephemeral: bytes(0x46),
+      })
     ).code,
     "HANDSHAKE_MALFORMED",
     "the device's nonce is 32 bytes, and a short one is refused rather than stretched",
@@ -722,7 +747,12 @@ Deno.test("session: a relay that owns the wire cannot make either end reuse a no
   const aead = new Keystream();
   const window = new NonceWindow();
   const device = new Session({ role: "device", aead, deriveKey, window: new NonceWindow() });
-  const hello = device.hello({ nonce: bytes(0x99), deviceKey: DEVICE_KEY, ephemeral: bytes(0x77) });
+  const hello = device.hello({
+    nonce: bytes(0x99),
+    deviceKey: DEVICE_KEY,
+    port: RIG_PORT,
+    ephemeral: bytes(0x77),
+  });
   const peer = new Session({ role: "peer", aead, deriveKey, pinnedDeviceKey: DEVICE_KEY, window });
   peer.acceptHello(hello);
 

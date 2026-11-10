@@ -19,6 +19,7 @@ import { deviceSessions } from "../../relay/device.ts";
 import { newLeaseKey, signClientLease } from "../../relay/lease_issue.ts";
 import { numberMessage } from "../../relay/protocol.ts";
 import { browserDeviceIdOfKey } from "../../relay/peer_crypto.ts";
+import { RIG_PORT } from "./relay_fakes.ts";
 import { RelayStreams, type StreamHandler } from "../../relay/stream.ts";
 import { countingBytes } from "./relay_fakes.ts";
 import { DEVICE_KEY as RIG_DEVICE_KEY } from "./relay_peer_fakes.ts";
@@ -124,6 +125,7 @@ export function attachDeviceLater(ws: FakeWebSocket): () => void {
     aead: runtimeAead(),
     deriveKey: hkdfKey,
     deviceKey: RIG_DEVICE_KEY,
+    port: RIG_PORT,
     random: rigRandom,
   })();
   const streams = new RelayStreams({
@@ -143,6 +145,7 @@ export function attachDevice(ws: FakeWebSocket): void {
     aead: runtimeAead(),
     deriveKey: hkdfKey,
     deviceKey: RIG_DEVICE_KEY,
+    port: RIG_PORT,
     random: rigRandom,
   })();
   const streams = new RelayStreams({
@@ -331,7 +334,7 @@ export async function joinedPage<T = PageModule>(fresh: string): Promise<JoinedP
   // THE LEASE THE PAGE HOLDS, signed here and naming the key the rig's device presents - the two must
   // agree, which is what makes the handshake's pinning a fact the rig exercises rather than skips.
   const { jwk } = await newLeaseKey();
-  const deviceId = browserDeviceIdOfKey(RIG_DEVICE_KEY) ?? "";
+  const deviceId = browserDeviceIdOfKey(RIG_DEVICE_KEY, RIG_PORT) ?? "";
   const lease = await signClientLease(jwk, {
     account: "rig",
     deviceId,

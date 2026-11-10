@@ -106,6 +106,7 @@ import { newLeaseKey } from "../relay/lease_issue.ts";
 import { verifyLease } from "../relay/lease.ts";
 import { relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { deviceFlow, readLease, renewLeaseOnFile, writeAccount } from "../loombot/account.ts";
+import { DEFAULT_PORT } from "../loombot/ports.ts";
 
 /** The account app this rig drives, and the default for `--account` when the flag is absent:
  * `LOOM_ACCOUNT_APP` names it, since the app is loom-hq's and is not in this repository. */
@@ -540,6 +541,9 @@ try {
     origin: ORIGIN,
     name: "e2e machine",
     deviceKey: DEVICE_KEY,
+    // THIS RIG RUNS NO LOOMBOT, so the port is the one a server would serve on if it started: the identity
+    // is `H(key, port)` and this rig writes a relay section and a lease for it (2026-11-10).
+    port: DEFAULT_PORT,
     show: (line) => {
       shown.push(line);
       console.log(line);
@@ -561,7 +565,7 @@ try {
   const approved = (await approve.json()) as { account?: string; device_id?: string };
   console.log("  approve -> " + approve.status + " " + JSON.stringify(approved).slice(0, 110));
   const session = await flow;
-  const id = await deviceIdOfKey(b64urlDecode(DEVICE_KEY));
+  const id = await deviceIdOfKey(b64urlDecode(DEVICE_KEY), DEFAULT_PORT);
   if (session.deviceId !== id) {
     throw new Error("the id loombot claims is not the one the relay derives");
   }

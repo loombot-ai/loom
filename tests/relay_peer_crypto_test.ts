@@ -18,6 +18,7 @@ import { hkdfSync } from "node:crypto";
 import { browserAead, browserKeyFromTranscript } from "../relay/peer_crypto.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
+import { RIG_PORT as PORT } from "./fixtures/relay_fakes.ts";
 import {
   type Aead,
   encodeFrame,
@@ -134,6 +135,7 @@ Deno.test("peer crypto: the key comes from the SAME bytes on both ends, and HKDF
     aead: runtimeAead(),
     deriveKey: hkdfKey,
     deviceKey,
+    port: PORT,
     random: (n) => bytes(n + 91, n),
   })();
   // The peer derives from THE BYTES AS THEY ARRIVED, which is the whole reason this test uses the encoded
@@ -163,6 +165,7 @@ Deno.test("peer crypto: a real device session and a real peer session seal and o
     aead: runtimeAead(),
     deriveKey: hkdfKey,
     deviceKey,
+    port: PORT,
     random: (n) => bytes(n + 55, n),
   })();
   const peer = new Session({
@@ -206,6 +209,7 @@ Deno.test("peer crypto: a relay that replays the device's frame cannot make the 
     aead: runtimeAead(),
     deriveKey: hkdfKey,
     deviceKey,
+    port: PORT,
     random: (n) => bytes(n + 77, n),
   })();
   const peer = new Session({

@@ -76,13 +76,14 @@ import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
 export const SESSION_CACHE_BOUND = 16;
 
 /**
- * THE RELAY'S OWN CODE FOR "A NEWER CONNECTION TOOK THIS DEVICE'S SLOT", AND THE ONE CLOSE THIS END PARKS ON.
+ * THE RELAY'S OWN CODE FOR "A NEWER CONNECTION TOOK THIS SERVER'S SLOT" - AND NO LONGER A REASON TO STOP.
  *
- * A relay holds ONE slot per device, and a device id is derived from the KEY (`deviceIdOfKey`), so two
- * loombots sharing one device key take each other's place: whoever dials last owns the slot, and the one that
- * was there is closed with `DEVICE_REPLACED_CLOSE`. That is the one failure the port cannot prevent - two
- * loombots on DIFFERENT ports in ONE workdir still share the key - and the close is the whole of the
- * notification (`closed` below acts on it).
+ * A relay holds ONE slot per device id, and since 2026-11-10 an id is derived from the KEY AND THE PORT
+ * (`relay/admission.ts` `deviceIdOfKey`). Two loombots on one machine are therefore two servers - two ids,
+ * two slots - and a close of this kind can only mean a DUPLICATE of this very server took its place (a
+ * second dial of the same server, or a redial that won a race). It is exported here because the log line
+ * that names it is this file's, and because the tests drive it by name; the one thing it must NOT do any
+ * more is park - a parked link is the one close nothing recovers from (`closed` below says why).
  *
  * IT IS THE CODE AND NOT THE SENTENCE (2026-10-29), AND SINCE 2026-10-30 IT IS THE CODE ALONE. This used to be
  * `1000` plus an English sentence, compared character for character by `closed`, so one edited word in a
@@ -311,8 +312,9 @@ export class DialOut {
     // of the socket an event was about was then nowhere in the event: `closed(code)` says what happened, not
     // WHO it happened to. A dial this end gave up on a second ago is still a live WebSocket in the runtime until
     // it finishes closing, and its close arrives AFTER the next dial is live - so the old socket ended the new
-    // link. With `DEVICE_REPLACED_CLOSE` that is `stop()`, a park with nothing dialling after it, which is a
-    // machine that flaps once and is then gone until somebody restarts it. The relay has this line
+    // link. Before 2026-11-10 that was `stop()` on a `DEVICE_REPLACED_CLOSE` - a park with nothing dialling
+    // after it, which is a machine that flaps once and is then gone until somebody restarts it (the park is
+    // deleted, but the rule that a close about a socket this end gave up on is not news stays). The relay has this line
     // (`object.ts` `webSocketClose`: a replaced socket's late close "means nothing"); this end did not.
     const gen = ++this.dials;
     this.dialNow = gen;
@@ -542,27 +544,28 @@ export class DialOut {
     // This dial's socket is gone, so no dial is this link's until the next one is made.
     this.dialNow = 0;
     this.endSessions();
-    // **THE ONE CLOSE THAT IS NOT A FAILURE TO WAIT OUT** (Xiaohu, 2026-10-28: "notify the first device to
-    // stop before the replace, and the new loombot takes over the old one - nothing else has to happen"). The
-    // relay ALREADY notifies the first device: this close IS the notification. What was wrong is that this
-    // end treated it like any other close and REDIALLED, so two loombots sharing one device key took the slot
-    // back from each other for ever, a backoff apart, while the log said "replaced by a newer connection"
-    // until somebody read it.
+    // **THE PARK IS GONE, AND THIS IS THE CLOSE IT USED TO CATCH** (2026-11-10, card t20261110-214539-c416,
+    // the owner's ruling: `767f就不需要了。没有互踢之后就没必要保留这个逻辑了`).
     //
-    // SO IT IS PARKED RATHER THAN RETRIED, and parked with `stop()` rather than by holding a flag: a stopped
-    // link is one nothing dials from (`tick` does nothing, `connect` refuses), which is exactly what the
-    // newer loombot needs - it owns the identity from here and nothing else has to happen. THE LOCAL SERVER
-    // AND ITS SESSIONS ARE NOT TOUCHED: they are not what was replaced, and a browser on this machine is
-    // still being served. This link comes back the way any link does - the panel's Sign in, or a restart -
-    // and there is ONE line, because there is one thing to know.
-    // THE CODE, AND NOTHING ELSE (2026-10-29, and the only arm left since 2026-10-30). `reason` is what a
-    // person reads in a log; what this end decides on is the number, because a sentence is prose and prose
-    // gets edited. There is no second pair: a `1000` - whatever words accompany it - is "normal closure",
-    // waited out and dialled again, because a relay that restarts still has to come back.
+    // WHAT IT WAS: two loombots on one device key took one relay slot from each other, so the relay closed the
+    // older socket with `DEVICE_REPLACED_CLOSE` and this end PARKED - `stop()`, nothing dialling, for ever -
+    // because a redial took the slot back and the two evicted each other, a backoff apart (measured
+    // 2026-10-28). That was the right answer to a question the identity was asking wrongly: THE ID WAS THE
+    // KEY, so every server on one machine was the same device.
+    //
+    // WHAT REPLACED IT: a server's id is the key PLUS the port it serves on (`relay/admission.ts`
+    // `deviceIdOfKey`), so two loombots on one machine are two ids, two relay slots and two Durable Objects
+    // that cannot close each other's sockets. A `DEVICE_REPLACED_CLOSE` now means ONE thing - another
+    // CONNECTION took this SERVER's slot (a duplicate of this very server, or a redial that won a race) - and
+    // the answer to it is the answer to every other close: wait the backoff out and dial again. The relay
+    // still sends it and this end still says so in one line, because a person reading a log should know why
+    // the link went away; what it must not do is refuse to come back. `stop()` HERE was the one thing that
+    // made a transient duplicate permanent.
+    //
+    // THE CODE IS STILL THE WHOLE MESSAGE (2026-10-29) and `reason` is still only prose: nothing compares a
+    // sentence on this end, which `tests/relay_dial_out_test.ts` asserts over five different reasons.
     if (code === DEVICE_REPLACED_CLOSE.code) {
-      this.log("another loombot has taken this machine's identity; this one is no longer relaying");
-      this.stop();
-      return;
+      this.log("another connection took this server's slot; dialling again after the wait");
     }
 
     const { failures, delayMs } = this.reconnect.disconnected();

@@ -34,7 +34,6 @@ import {
   deviceFlow,
   forgetAccount,
   leasePathOf,
-  machineId,
   pollDeviceToken,
   readAccount,
   readLease,
@@ -42,9 +41,11 @@ import {
   renewLeaseOnFile,
   requestDeviceCode,
   revokeSelf,
+  serverId,
   writeAccount,
   writeLease,
 } from "../loombot/account.ts";
+import { DEFAULT_PORT } from "../loombot/ports.ts";
 import { childEnv } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -70,17 +71,17 @@ async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
 }
 
 Deno.test("account: the id a machine claims is derived from its key, and both decoders agree on the key", async () => {
-  const id = await machineId(KEY);
-  assertEquals(id, await deviceIdOfKey(b64urlDecode(KEY)));
+  const id = await serverId(KEY, DEFAULT_PORT);
+  assertEquals(id, await deviceIdOfKey(b64urlDecode(KEY), DEFAULT_PORT));
   assert(/^[0-9a-f]{32}$/.test(id), "32 lowercase hex, the alphabet the account validates");
   assert(
-    id !== (await machineId(b64urlEncode(new Uint8Array(32).fill(8)))),
+    id !== (await serverId(b64urlEncode(new Uint8Array(32).fill(8)), DEFAULT_PORT)),
     "another key is another machine",
   );
 });
 
 Deno.test("account: the six digits are shown and never the polling secret, and a pending poll is not failure", async () => {
-  const id = await machineId(KEY);
+  const id = await serverId(KEY, DEFAULT_PORT);
   const seen: string[] = [];
   const posted: string[] = [];
   let polls = 0;
@@ -113,6 +114,7 @@ Deno.test("account: the six digits are shown and never the polling secret, and a
     origin: "https://account.test",
     name: "dev-check machine",
     deviceKey: KEY,
+    port: DEFAULT_PORT,
     show: (line) => seen.push(line),
     fetch: fake,
     sleep: () => Promise.resolve(),
@@ -158,6 +160,7 @@ Deno.test("account: a NON-JSON answer is a sentence about the service, and never
         origin: "https://account.test",
         name: "a machine behind a gateway",
         deviceKey: KEY,
+        port: DEFAULT_PORT,
         fetch: html,
       }),
     Error,
@@ -385,7 +388,7 @@ Deno.test("account: revoking self posts to the ACCOUNT's own path, with no /apis
 Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fresh lease is not renewed", async () => {
   await withHome(async (home) => {
     const scope = await scratchDir("loom-account-lease-scope-");
-    const id = await machineId(KEY);
+    const id = await serverId(KEY, DEFAULT_PORT);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
     await writeAccount({ origin: PROD, deviceId: id, session: "s" }, { scope, origin: PROD });
     const key = await newLeaseKey();
@@ -433,7 +436,7 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
 Deno.test("account: a renewal REPLACES the credential on file when the service sends a new one", async () => {
   await withHome(async () => {
     const scope = await scratchDir("loom-account-slide-scope-");
-    const id = await machineId(KEY);
+    const id = await serverId(KEY, DEFAULT_PORT);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
     await writeAccount({ origin: PROD, deviceId: id, session: "s-old" }, {
       scope,
@@ -475,7 +478,7 @@ Deno.test("account: a renewal REPLACES the credential on file when the service s
 Deno.test("account: a write that FAILS does not lose the old credential - the machine still renews with it", async () => {
   await withHome(async () => {
     const scope = await scratchDir("loom-account-failedwrite-scope-");
-    const id = await machineId(KEY);
+    const id = await serverId(KEY, DEFAULT_PORT);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
     await writeAccount({ origin: PROD, deviceId: id, session: "s-old" }, {
       scope,

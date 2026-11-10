@@ -31,6 +31,8 @@ import { b64urlDecode } from "../../loombot/b64.ts";
 
 const LIVE = Deno.env.get("LOOM_LIVE_RELAY") === "1";
 const ORIGIN = Deno.env.get("LOOM_LIVE_RELAY_ORIGIN") ?? "https://loombot.ai";
+/** The port this rig assumes the server serves on when it has only a key to go by (`H(key, port)`). */
+const RIG_PORT = 7788;
 
 /** The device id this asks about, or null with the reason printed once. */
 async function deviceId(): Promise<string | null> {
@@ -48,7 +50,12 @@ async function deviceId(): Promise<string | null> {
     try {
       const cfg = JSON.parse(await Deno.readTextFile(path)) as { relay?: { deviceKey?: string } };
       const key = cfg.relay?.deviceKey;
-      if (typeof key === "string" && key.length > 0) return await deviceIdOfKey(b64urlDecode(key));
+      // THE PORT IS NOT IN THAT FILE, so the id an unfixed rig reports is the one for `RIG_PORT`: since
+      // 2026-11-10 a server's id is `H(key, port)`, and a config file names only the key. Set
+      // `LOOM_DEVICE_ID` for an exact answer; this branch is the convenience path.
+      if (typeof key === "string" && key.length > 0) {
+        return await deviceIdOfKey(b64urlDecode(key), RIG_PORT);
+      }
     } catch { /* keep looking */ }
   }
   console.error(

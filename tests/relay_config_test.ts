@@ -34,6 +34,13 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const KEY = b64urlEncode(new Uint8Array(32).fill(7));
 const URL = "wss://relay.loombot.dev/device";
+/**
+ * THE PORT THIS RIG MINTS ITS IDENTITY FOR. Since 2026-11-10 a section's URL names `H(key, port)`, so the
+ * number is part of what the file has to be read back against - and this rig's own server would serve on
+ * it. It is not `DEFAULT_PORT`: a rig that used the default would be green only while nothing is special
+ * about 7777, and the whole point of the card is that nothing is.
+ */
+const PORT = 7788;
 
 async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
   const home = await scratchDir("loom-relay-config-");
@@ -144,13 +151,13 @@ Deno.test("relay: a workdir with no file at all is given one, and its address na
       await assertRejects(() => Deno.stat(path), Deno.errors.NotFound);
       assertEquals(relayConfigOf({ scope }), null);
 
-      const minted = await relaySectionFor({ scope });
+      const minted = await relaySectionFor({ scope, port: PORT });
       assert(
         /^[A-Za-z0-9_-]{43}$/.test(minted.deviceKey),
         "the key is base64url of 32 bytes, which is 43 characters: " +
           JSON.stringify(minted.deviceKey),
       );
-      const id = await deviceIdOfKey(b64urlDecode(minted.deviceKey));
+      const id = await deviceIdOfKey(b64urlDecode(minted.deviceKey), PORT);
       assertEquals(
         minted.url,
         DEFAULT_RELAY_ORIGIN + "/d/" + id + "/device",
@@ -164,7 +171,7 @@ Deno.test("relay: a workdir with no file at all is given one, and its address na
       assertEquals(deviceIdInUrl(written.url), id, "the path form both ends read");
       assertEquals(readRelaySection(path), minted, "and the reader accepts what the writer wrote");
       assertEquals(
-        await idMismatch(written.url, b64urlDecode(written.deviceKey)),
+        await idMismatch(written.url, b64urlDecode(written.deviceKey), PORT),
         null,
         "and the check the dialer makes before any socket exists passes on it",
       );
@@ -176,10 +183,10 @@ Deno.test("relay: a workdir with no file at all is given one, and its address na
       );
 
       // A SECOND ASK IS THE SAME MACHINE: an identity is minted once, not once per press.
-      assertEquals(await relaySectionFor({ scope }), minted, "no second key");
+      assertEquals(await relaySectionFor({ scope, port: PORT }), minted, "no second key");
       // AND A MACHINE FILE CANNOT STAND IN FOR IT: that is not this workdir's section, and it never was.
       writeConfig({ providers: {}, relay: { url: URL, deviceKey: KEY } }, { home });
-      assertEquals(await relaySectionFor({ scope }), minted);
+      assertEquals(await relaySectionFor({ scope, port: PORT }), minted);
     } finally {
       await Deno.remove(scope, { recursive: true }).catch(() => {});
     }
@@ -200,13 +207,13 @@ Deno.test("relay: a file that will not parse is refused, and is NOT replaced by 
     // NOT JSON AT ALL.
     const junk = "{ this was somebody's edit";
     await Deno.writeTextFile(path, junk);
-    await assertRejects(() => relaySectionFor({ scope }), ConfigError, "is not JSON");
+    await assertRejects(() => relaySectionFor({ scope, port: PORT }), ConfigError, "is not JSON");
     assertEquals(await Deno.readTextFile(path), junk, "the file is left exactly as it was");
     // AND A KEY OF THE WRONG SHAPE GETS THE SAME TREATMENT: the reader names the field, and the remedy is
     // the one a person needs (delete it - a workdir with no section is given one as it binds).
     const short = JSON.stringify({ url: URL, deviceKey: KEY.slice(0, 42) }, null, 2) + "\n";
     await Deno.writeTextFile(path, short);
-    const why = await assertRejects(() => relaySectionFor({ scope }), ConfigError);
+    const why = await assertRejects(() => relaySectionFor({ scope, port: PORT }), ConfigError);
     assert(why.message.includes("deviceKey"), why.message);
     assert(why.message.includes("delete it"), "and it says what to do: " + why.message);
     assertEquals(await Deno.readTextFile(path), short);
@@ -233,7 +240,7 @@ Deno.test("relay: the address a workdir mints is RELAY_ORIGIN's, with this deplo
     );
     const scope = await scratchDir("loom-relay-origin-");
     try {
-      const minted = await relaySectionFor({ scope });
+      const minted = await relaySectionFor({ scope, port: PORT });
       assert(minted.url.startsWith("ws://127.0.0.1:8787/d/"), minted.url);
     } finally {
       await Deno.remove(scope, { recursive: true }).catch(() => {});
@@ -244,7 +251,11 @@ Deno.test("relay: the address a workdir mints is RELAY_ORIGIN's, with this deplo
     Deno.env.set("RELAY_ORIGIN", "https://relay.example.com");
     const other = await scratchDir("loom-relay-bad-origin-");
     try {
-      await assertRejects(() => relaySectionFor({ scope: other }), ConfigError, "ws://");
+      await assertRejects(
+        () => relaySectionFor({ scope: other, port: PORT }),
+        ConfigError,
+        "ws://",
+      );
       await assertRejects(() => Deno.stat(relayPathOf(other)), Deno.errors.NotFound);
     } finally {
       await Deno.remove(other, { recursive: true }).catch(() => {});

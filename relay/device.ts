@@ -28,6 +28,12 @@ export interface DeviceSessionOptions {
   deriveKey: (transcript: Uint8Array) => Uint8Array;
   /** This machine's device key: the value a paired phone pins. Public by construction. */
   deviceKey: Uint8Array;
+  /**
+   * THE PORT THIS SERVER SERVES ON, carried in every hello (2026-11-10, card t20261110-214539-c416). The id a
+   * peer pins is a function of `(key, port)`, so the port is what lets a phone verify the key it is greeted
+   * with without knowing this machine's port in advance. It is the same number this server's URL names.
+   */
+  port: number;
   /** Bytes for the handshake nonce and the ephemeral, injected so a test is not a coin toss. */
   random?: (n: number) => Uint8Array;
   /** Shared by every connection of one machine; a fresh one per dial remembers nothing. */
@@ -49,6 +55,7 @@ export function deviceSessions(opts: DeviceSessionOptions): () => DeviceSession 
     const parts: DeviceHello = {
       nonce: random(HANDSHAKE_NONCE_BYTES),
       deviceKey: opts.deviceKey.slice(),
+      port: opts.port,
       ephemeral: random(32),
     };
     const session = new Session({

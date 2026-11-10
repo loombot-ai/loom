@@ -81,10 +81,21 @@ export interface IdMismatch {
   readonly corrected: string;
 }
 
-/** Null when the URL names the device that holds `deviceKey`; otherwise what is wrong and the fix. */
-export async function idMismatch(url: string, deviceKey: Uint8Array): Promise<IdMismatch | null> {
+/**
+ * Null when the URL names the server this key dials as ON `port`; otherwise what is wrong and the fix.
+ *
+ * THE PORT IS AN ARGUMENT BECAUSE THE ID IS A FUNCTION OF IT (2026-11-10): the same key on 7777 and on 7788
+ * is two servers and two ids, so a URL that names one of them is a refusal for the other. The sentence a
+ * person reads then carries the address the port really makes (`corrected`), which is why this file was
+ * the right place for the check and not the dial-out.
+ */
+export async function idMismatch(
+  url: string,
+  deviceKey: Uint8Array,
+  port: number,
+): Promise<IdMismatch | null> {
   const named = deviceIdInUrl(url);
-  const belongs = await deviceIdOfKey(deviceKey);
+  const belongs = await deviceIdOfKey(deviceKey, port);
   if (named === belongs) return null;
   return { named, belongs, corrected: urlNaming(url, belongs) };
 }

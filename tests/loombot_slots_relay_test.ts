@@ -23,7 +23,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { VIA_RELAY_HEADER } from "../loombot/auth.ts";
-import { machineId, writeAccount } from "../loombot/account.ts";
+import { serverId, writeAccount } from "../loombot/account.ts";
 import { b64urlEncode } from "../loombot/b64.ts";
 import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
@@ -122,7 +122,7 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
     await writeAccount(
       {
         origin: ORIGIN,
-        deviceId: await machineId(KEY),
+        deviceId: await serverId(KEY, port),
         session: "sealed-session",
         account: BOUND_TO,
       },

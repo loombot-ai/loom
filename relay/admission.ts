@@ -34,8 +34,25 @@ import { PEER_TAG_PREFIX, RELAY_SUBPROTOCOL } from "./protocol.ts";
 // npm or jsr import would not resolve there. `crypto.subtle` is in all three, and the only synchronous callers
 // that mattered (the cipher inside a session) are in other files that keep their own primitives.
 
-/** The domain separation: the same key makes other things too, and none of them may collide with this. */
-export const ADMISSION_INFO = new TextEncoder().encode("loom relay admission v1");
+/**
+ * THE DOMAIN SEPARATION: the same key makes other things too, and none of them may collide with this.
+ *
+ * THE PORT IS PART OF IT (2026-11-10, card t20261110-214539-c416). A key admits a MACHINE; a SERVER is one
+ * loombot on that machine, serving on one port, and a server is what the account lists and what the relay
+ * gives a slot to. So the token is derived per `(key, port)` - `ADMISSION_DOMAIN + ":" + port` - and every
+ * port gets its own id INCLUDING the default one. There is no carve-out for 7777 and no `instance` concept:
+ * two servers on one machine derive two tokens, hold two ids, and sit in two slots that never evict each
+ * other, which is the eviction this derivation exists to end.
+ *
+ * WHY THE PORT IS A LEGITIMATE DISCRIMINATOR, measured in this repo: a taken port FAILS LOUDLY, and
+ * `loombot/serve.ts` `freePortNear` only SUGGESTS the next number - it binds nothing - so a server's port is
+ * the person's own stable choice rather than an auto-assigned number that moves under them, and two
+ * processes on one host cannot share one.
+ */
+export const ADMISSION_DOMAIN = "loom relay admission v1";
+
+/** `ADMISSION_DOMAIN` as bytes: the base every `info` below is built from. */
+export const ADMISSION_INFO = new TextEncoder().encode(ADMISSION_DOMAIN);
 
 /** The token's length in bytes, before base64url. */
 export const ADMISSION_TOKEN_BYTES = 32;
@@ -63,13 +80,37 @@ function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** The token a holder of `deviceKey` presents. Deterministic: the same key always makes the same one. */
-export async function admissionToken(deviceKey: Uint8Array): Promise<string> {
+/**
+ * The port a server identity is derived for: 1..65535, and nothing else.
+ *
+ * A THROW RATHER THAN A DEFAULT, on purpose. A missing port that fell back to the default would silently mint
+ * the identity of some OTHER server, which is the defect this card is about one level down - and a
+ * `Number(undefined)` is `NaN`, whose `info` would be one string for every such caller.
+ */
+function checkPort(port: number): void {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new TypeError(
+      "an admission token names ONE server, so the port has to be one: got " + JSON.stringify(port),
+    );
+  }
+}
+
+/** The HKDF `info` a key and a port derive under: the domain, then the port. */
+export function admissionInfoFor(port: number): Uint8Array<ArrayBuffer> {
+  checkPort(port);
+  return new TextEncoder().encode(ADMISSION_DOMAIN + ":" + port);
+}
+
+/**
+ * The token a holder of `deviceKey` presents FOR THE SERVER ON `port`. Deterministic: the same key and the
+ * same port always make the same one, and another port on the same key makes another.
+ */
+export async function admissionToken(deviceKey: Uint8Array, port: number): Promise<string> {
   const material = await crypto.subtle.importKey("raw", new Uint8Array(deviceKey), "HKDF", false, [
     "deriveBits",
   ]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: ADMISSION_INFO },
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: admissionInfoFor(port) },
     material,
     ADMISSION_TOKEN_BYTES * 8,
   );
@@ -88,9 +129,31 @@ export async function deviceIdOfToken(token: string): Promise<string | null> {
   return hex(new Uint8Array(digest)).slice(0, DEVICE_ID_HEX_DIGITS);
 }
 
-/** The id of the device that holds `deviceKey`: what its URL must name. */
-export async function deviceIdOfKey(deviceKey: Uint8Array): Promise<string> {
-  return (await deviceIdOfToken(await admissionToken(deviceKey))) as string;
+/**
+ * **THE ONE FUNCTION THAT DERIVES A SERVER'S ID**: `(deviceKey, port)` in, the id a relay's path names out.
+ * Every reader of a device identity goes through here - the URL check, the dial-out, the bind, the lease's
+ * own check, `/apis/instance`, and the phone's mirror of the derivation, which is pinned to this one by
+ * `tests/relay_peer_crypto_test.ts`. There is no second spelling and no stored id anywhere.
+ *
+ * A SERVER IS A LOOMBOT ON A PORT (2026-11-10, card t20261110-214539-c416, the owner's ruling):
+ * `既然我们说loombot是server` - and `server是不是比instance更好？还需要instance这个概念吗？` The answer was
+ * that `instance` is a word nobody needs: the port IS the discriminator, so the identity is the machine key
+ * plus the port it serves on, for EVERY port including the default, with no migration path and no
+ * persisted id. The machine (the key) stays the AUTHORIZATION unit; a server is what the account lists and
+ * what the relay gives a slot to; a browser gets a ticket for one server.
+ *
+ * WHY THE ID HAS TO MOVE WITH THE PORT RATHER THAN SIT BESIDE IT: the relay's check is `hash(token) == id`,
+ * and it reads the id out of the path - so the token has to be per (key, port) for the path to be able to
+ * name one server. The relay needs no port, no lookup and no new state; two servers on one key simply
+ * arrive as two ids, which is two Durable Objects that cannot close each other's sockets.
+ *
+ * **THE WIRE KEEPS `device`, `deviceId` AND `/d/<id>/device`, AND THE PRODUCT WORD IS SERVER.** Renaming the
+ * wire is mechanical churn this card does not pay for: the schema fields, the lease's payload, the account's
+ * rows and the relay's routes all stay spelled `device`, and what they CARRY is a server. So a `deviceId` in
+ * this repository means a server's id, and anything a person reads says server.
+ */
+export async function deviceIdOfKey(deviceKey: Uint8Array, port: number): Promise<string> {
+  return (await deviceIdOfToken(await admissionToken(deviceKey, port))) as string;
 }
 
 /**
