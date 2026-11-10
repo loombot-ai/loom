@@ -164,7 +164,7 @@ Deno.test("scope: loombot serves the folder it was STARTED IN, and every session
 
     // THE WORKDIR, ASKED THE WAY A PAGE ASKS IT NOW. The grant used to be stated on `/` in one sentence
     // (`#grant`) and stopped on 2026-10-22, when `/` became the session document — the same document the relay
-    // client serves, which has no directory of this machine to name. `GET /apis/instance` still answers
+    // client serves, which has no directory of this machine to name. `GET /apis/server` still answers
     // `scope` to a loopback caller, which is what a page reads it from.
     const page = await get(port, "/", cookie);
     assertEquals(page.status, 200);
@@ -172,7 +172,7 @@ Deno.test("scope: loombot serves the folder it was STARTED IN, and every session
       !String(page.json.raw).includes("new folder"),
       "the picker asks nothing about a directory",
     );
-    const info = await get(port, "/apis/instance", cookie);
+    const info = await get(port, "/apis/server", cookie);
     assertEquals(
       info.json.scope,
       real,
@@ -358,7 +358,7 @@ Deno.test("scope: two loombots cannot share a port, and the refusal is ONE sente
       "and it never dialled the relay, because it never held a port: " + said,
     );
     // THE FIRST ONE IS UNTOUCHED: still the first scope, still answering.
-    const still = await (await fetch("http://127.0.0.1:" + port + "/apis/instance")).json();
+    const still = await (await fetch("http://127.0.0.1:" + port + "/apis/server")).json();
     assertEquals(still.scope, realA, "the loombot that had the port is still serving it");
   } finally {
     await stop(first);
@@ -367,7 +367,7 @@ Deno.test("scope: two loombots cannot share a port, and the refusal is ONE sente
   }
 });
 
-Deno.test("scope: GET /apis/instance answers loopback only, because it is how the message above is written", async () => {
+Deno.test("scope: GET /apis/server answers loopback only, because it is how the message above is written", async () => {
   // The route exists for one caller: a loombot that just failed to bind a port. It is unauthenticated, so what
   // keeps it honest is that it says ONE thing - WHICH LOOMBOT THIS IS - and only to this machine.
   //
@@ -391,7 +391,7 @@ Deno.test("scope: GET /apis/instance answers loopback only, because it is how th
   const port = (srv.addr as Deno.NetAddr).port;
   try {
     // NO COOKIE, deliberately: a process starting up has no session and cannot get one.
-    const res = await fetch("http://127.0.0.1:" + port + "/apis/instance");
+    const res = await fetch("http://127.0.0.1:" + port + "/apis/server");
     const body = await res.json();
     assertEquals(res.status, 200);
     assertEquals(
@@ -420,7 +420,7 @@ Deno.test("scope: GET /apis/instance answers loopback only, because it is how th
 });
 
 /**
- * **`/apis/instance` REPORTS THE SERVER: THE ID IT DIALS AS, THE PORT IT SERVES ON, AND ITS LINK**
+ * **`/apis/server` REPORTS THE SERVER: THE ID IT DIALS AS, THE PORT IT SERVES ON, AND ITS LINK**
  * (2026-11-10, card t20261110-214539-c416).
  *
  * WHY THIS IS A TEST AND NOT A SENTENCE: on 2026-11-09 this machine went unreachable after a relay deploy and
@@ -433,7 +433,7 @@ Deno.test("scope: GET /apis/instance answers loopback only, because it is how th
  * file's own opinion rather than the box's, or an id remembered at boot (a Bind press mints the key mid-life,
  * which is why the box's `identity()` is called per request).
  */
-Deno.test("scope: /apis/instance reports the server id, its port and its link (2026-11-10)", async () => {
+Deno.test("scope: /apis/server reports the server id, its port and its link (2026-11-10)", async () => {
   const ID = "58f5a49a351bd99d17561dc26cc108c2";
   const dir = await scratchDir("loombot_instance_identity_");
   const reg = new Registry({
@@ -458,7 +458,7 @@ Deno.test("scope: /apis/instance reports the server id, its port and its link (2
   const port = (srv.addr as Deno.NetAddr).port;
   try {
     // NO COOKIE: this route is above the guard on purpose, because the caller it exists for has no session.
-    const body = await (await fetch("http://127.0.0.1:" + port + "/apis/instance")).json() as {
+    const body = await (await fetch("http://127.0.0.1:" + port + "/apis/server")).json() as {
       server?: { id: string | null; port: number };
       relay?: { state: string; failures: number; since: number } | null;
     };
@@ -625,11 +625,11 @@ Deno.test("scope: the INSTALLED loombot scopes itself to the CALLER cwd, not the
       "the installed loombot came up: " + said.trim().slice(0, 600),
     );
     const cookie = await signIn("http://127.0.0.1:" + port, deviceId);
-    // WHAT THE WORKDIR IS, asked the way a page can still ask it: `GET /apis/instance` answers `scope` to a
+    // WHAT THE WORKDIR IS, asked the way a page can still ask it: `GET /apis/server` answers `scope` to a
     // loopback caller. The page at `/` used to SAY it (`#grant`, "this session may read and write X") and
     // stopped on 2026-10-22, when `/` became the session document — the same document the relay client
     // serves, which has no directory of this machine to name.
-    const info = await get(port, "/apis/instance", cookie);
+    const info = await get(port, "/apis/server", cookie);
     assertEquals(
       info.json.scope,
       real,

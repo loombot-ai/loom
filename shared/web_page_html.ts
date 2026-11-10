@@ -143,7 +143,7 @@ export const PAGE = documentShell({
      where these three pieces came from (loombot/home_page.ts, deleted at 4ddf8db).
 
      THE MARK, THE H1 AND THE LEDE, and nothing else. #grant and #startmsg are gone on purpose (the workdir
-     sentence moved to GET /apis/instance), and the greyed new-session row is gone because the list is live
+     sentence moved to GET /apis/server), and the greyed new-session row is gone because the list is live
      now. navMark() and not the top row's control mark: this one is painted for a DOCUMENT, in currentColor,
      so it takes the h1's colour and is visible in both themes.
 

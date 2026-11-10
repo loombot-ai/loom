@@ -2,7 +2,7 @@
 /**
  * STALE IN ONE PART, AND IT IS SAID HERE RATHER THAN LEFT TO BE FOUND (owner's ruling, 2026-11-09, card
  * `t20261109-232902-a23b`): the row no longer names the machine, so claim B's hostname half - short names, the
- * long hostname ellipsizing, the empty span the edge's document filled from `/apis/instance` - describes a row
+ * long hostname ellipsizing, the empty span the edge's document filled from `/apis/server` - describes a row
  * that is gone. Its placement claims (A, C, D) still hold, and the row's own words, states and pictures are now
  * `test/browser-test/account_row_shots.ts`. The element this file looks for was renamed `.accthost` ->
  * `.acctstate`, so nothing here queries an element that no longer exists; THIS FILE HAS NOT BEEN RE-RUN since

@@ -2994,7 +2994,7 @@ function linkCameUp() {
 
 // AND NO `machineName` ANY MORE (owner's ruling, 2026-11-09, card t20261109-232902-a23b): the account row no
 // longer names the machine - the id it printed (`c0c7db018bed`) was one nobody can act on - so the edge's
-// document no longer asks `/apis/instance` for a hostname at boot. `/apis/instance` itself STAYS: it is how
+// document no longer asks `/apis/server` for a hostname at boot. `/apis/server` itself STAYS: it is how
 // a loombot on a port identifies itself (`loombot/serve.ts`), and that reader is not this page.
 
 /**

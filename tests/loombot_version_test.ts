@@ -3,7 +3,7 @@
 // WHY IT NEEDS A TEST OF ITS OWN. `loombot/version.ts` carries the argument (names, not version numbers; behaviours,
 // not URLs). What can only be measured here is the ACCESS: the remote client is served from the edge and may hold
 // NO COOKIE AT ALL — a loombot too old to bind must still be readable, and the client reads this before it has any
-// session. So the first case below asks as a STRANGER, which is the case `/apis/instance` next door deliberately refuses
+// session. So the first case below asks as a STRANGER, which is the case `/apis/server` next door deliberately refuses
 // (it 404s every non-loopback peer).
 //
 // WHAT THIS FILE CANNOT SEE, said out loud: it runs on 127.0.0.1, so every request here IS loopback — the

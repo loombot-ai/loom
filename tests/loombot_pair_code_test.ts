@@ -556,7 +556,7 @@ Deno.test("pair: EVERY response loombot serves WITHOUT a session — and its own
   // page; the 401 every other path gets (`auth.ts:396`, the response that TELLS a caller where the door is);
   // the 303 redirect to the door (`toPairing`, `auth.ts:467`); the 403 an undeclared `Host` gets
   // (`auth.ts:295`); the 405 a POST gets (`routes.ts:194`); and the things served ABOVE the cookie guard
-  // beside the door — `/theme.css` (`routes.ts:726`) and the instance descriptor (`routes.ts:713`).
+  // beside the door — `/theme.css` (`routes.ts:726`) and the server descriptor (`routes.ts:713`).
   await withServer(async ({ base, codes }) => {
     const live = codes.mint();
     const asked: Array<[string, number, { status: number; body: string }]> = [
@@ -568,7 +568,7 @@ Deno.test("pair: EVERY response loombot serves WITHOUT a session — and its own
         await req(base, `/?code=${live.code}`, { headers: BROWSER }),
       ],
       ["the stylesheet an app may link", 200, await req(base, "/theme.css")],
-      ["the instance descriptor", 200, await req(base, "/apis/instance")],
+      ["the server descriptor", 200, await req(base, "/apis/server")],
       // THE SHARPEST ONE: a request that CARRIES the code in its own body, answered by a route that does not
       // read it. `methodNotAllowed` returns a constant (`routes.ts:195`); this is what says it stays one.
       [

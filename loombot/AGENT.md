@@ -65,7 +65,7 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   both states in the markup plus a boot line to choose, states something untrue until the script runs.
 - **`onRelay` is what makes a reader a PHONE**: `servedPage` passes `viaRelay(req, relay.tunnelMark)`,
   which reaches `accountBlock` (`shared/account_line.ts`). The SENTENCE is the same in both branches; only
-  the Bind/Unbind form differs, and only a local reader gets it. Read `/` and `GET /apis/instance` - the
+  the Bind/Unbind form differs, and only a local reader gets it. Read `/` and `GET /apis/server` - the
   phone's path is the document route, over the tunnel, and the words are `bound to loom: <account> ·
   remote access is on|off` (`account_line.ts`).
 - **The app panel is a frame, and the composer lives in `client/panel.js`** because `/` inlines the panel
@@ -106,14 +106,14 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 
 ## Doors, tokens and sockets - the paths are `/apis/...` now
 
-- **`/apis/version`, `/apis/instance`, `/apis/sessions`, `/apis/devices*`, `/apis/provider*`,
+- **`/apis/version`, `/apis/server`, `/apis/sessions`, `/apis/devices*`, `/apis/provider*`,
   `/apis/account/bind|unbind`, `/apis/close`.** `GET /slots` and `/markdown/parse.js` were deleted (with
   the page that asked for the first, and when the parser was bundled into the page for the second), and
   `/connect` and `/login` are not aliases of `/pairing` - they are gone.
 - **The name check is computed once per request and spent at ONE `if`** (`originAndHostRefusal`, spent in
   `routes.ts`). Everything BELOW it is guarded, including the app-socket branches and
   `/a/<id>/ws`; the routes deliberately ABOVE it are the pairing page and its three exchanges,
-  `/apis/version`, `/apis/instance`, `/theme.css` and `/favicon.ico`. `serve.ts` declares the relay's own
+  `/apis/version`, `/apis/server`, `/theme.css` and `/favicon.ico`. `serve.ts` declares the relay's own
   host out of `relay.url` into `publicHosts`, which is what lets a phone's requests through the relay be
   admitted while a cross-site `Origin` is refused with 403 before any credential is compared.
 - **An app PAGE has no socket, and the token that admitted one is deleted** (card `t20261024-022904-fb60`).
@@ -153,7 +153,7 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   search for that app. A fresh server of the same owner REPLACES a corpse at once (`corpse`), which is a
   replacement and not a first registration - version, etag and the player credential carry forward.
 - **Measuring what loombot sends means a real loombot, a real `curl`, and three endpoints that moved**:
-  readiness is `GET /apis/instance` (above the guard), the lists are `/apis/sessions` and `/apis/devices`,
+  readiness is `GET /apis/server` (above the guard), the lists are `/apis/sessions` and `/apis/devices`,
   and a test rig must build the device table with `DeviceRepo.open(devicesPath(scope))` - the argument is
   the SCOPE, not the home. `curl -w '%{size_download}'` with no `--compressed` is the pre-encoding number.
 

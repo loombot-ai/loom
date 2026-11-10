@@ -230,7 +230,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   // only reader who ever SEES this document arrived through the tunnel, so "reachable from another device" is
   // exactly what is so for them; the machine's own page renders the same row per request from its own link
   // (`shared/account_line.ts` `accountLine`). WHAT LEFT THE ROW IS THE MACHINE'S NAME, and with it the empty
-  // `<span class="accthost">` the page used to fill from `/apis/instance`: an id nobody can act on.
+  // `<span class="accthost">` the page used to fill from `/apis/server`: an id nobody can act on.
   assertStringIncludes(
     doc,
     '<a class="acctlink" href="' + DEFAULT_ACCOUNT_ORIGIN + '/account"',

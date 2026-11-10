@@ -275,7 +275,7 @@ export async function remoteClient(
   // it, because the machine unbinds and a client closes the page.
   //
   // THE MACHINE'S NAME IS THE ONE THING THIS BUILD CANNOT WRITE (2026-10-29): one document serves every
-  // machine, so the row's host is an empty span here and `client/panel.js` fills it from `/apis/instance`
+  // machine, so the row's host is an empty span here and `client/panel.js` fills it from `/apis/server`
   // through the tunnel - `shortHost` is the same function the server draws with, imported by that page, so
   // the two homes cannot spell a machine's name differently. THE DOOR IS BUILT IN, at the one origin this
   // deployment stands beside: `BUILT_ACCOUNT_ORIGIN`, the same value the document's own account line names.

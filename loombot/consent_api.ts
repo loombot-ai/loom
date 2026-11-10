@@ -6,7 +6,7 @@
 // revoking all are three acts on a set and got three paths.
 //
 // IT LIVES IN THE `/apis` NEIGHBOURHOOD BECAUSE IT IS THE SAME KIND OF FACT as `/apis/provider`,
-// `/apis/devices` and `/apis/instance`: a property of THIS MACHINE rather than of one session, read and
+// `/apis/devices` and `/apis/server`: a property of THIS MACHINE rather than of one session, read and
 // written by whoever has a session on it. `routes.ts` mounts it behind the cookie guard with those three,
 // which is the boundary that matters - flipping this switch is not something a caller without a session on
 // this machine gets to do.

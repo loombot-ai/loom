@@ -881,7 +881,7 @@ export async function main(argv: string[]): Promise<number> {
   const relayBox: RelayBox = {
     isOn: () => relay !== undefined && relay.client.state !== "idle",
     // **THE SERVER'S OWN IDENTITY, ASKED RATHER THAN REMEMBERED** (2026-11-10, card t20261110-214539-c416).
-    // `GET /apis/instance` answers "which server is this" with the id it DIALS AS, and that id is derived
+    // `GET /apis/server` answers "which server is this" with the id it DIALS AS, and that id is derived
     // from this workdir's key and the port this process serves on - the same two facts `startRelay` above is
     // handed, so the id a page reads cannot be one this server does not dial as. Read per call, because a
     // Bind press mints the key mid-life and an identity cached at boot would be null for ever.
@@ -993,7 +993,7 @@ export async function main(argv: string[]): Promise<number> {
     // shape it has without it.
     const other = await scopeHolding(host, port);
     const holder = other === null
-      ? " — it did not answer GET /apis/instance with a loombot's own record, so it is not a loombot, or not one that is listening"
+      ? " — it did not answer GET /apis/server with a loombot's own record, so it is not a loombot, or not one that is listening"
       : other === scope
       ? ` — a loombot serving this same directory (${scope})`
       : ` — a loombot scoped to ${other}, while this one is scoped to ${scope}`;
@@ -1204,7 +1204,7 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 /**
- * WHICH SCOPE holds a port, by asking whatever is listening on it: `GET /apis/instance`, which every loombot
+ * WHICH SCOPE holds a port, by asking whatever is listening on it: `GET /apis/server`, which every loombot
  * answers on loopback and nothing else does.
  *
  * ASKED rather than looked up. A file of live instances under `~` would be a second account of the truth —
@@ -1220,7 +1220,7 @@ async function scopeHolding(host: string, port: number): Promise<string | null> 
   // another process on THIS machine either way, which is the only caller this route has.
   const at = host === "0.0.0.0" || host === "::" || host === "[::]" ? "127.0.0.1" : host;
   try {
-    const res = await fetch(`http://${at}:${port}/apis/instance`, {
+    const res = await fetch(`http://${at}:${port}/apis/server`, {
       signal: AbortSignal.timeout(1500),
     });
     const body = await res.json() as { loombot?: unknown; scope?: unknown };

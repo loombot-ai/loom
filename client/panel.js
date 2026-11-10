@@ -5863,7 +5863,7 @@ startRemote();
 /**
  * THE ACCOUNT ROW NEEDS NO FILLING, AND THAT IS THE CHANGE (owner's ruling, 2026-11-09, card
  * t20261109-232902-a23b). Until today this page asked its platform for the machine's name and wrote it into
- * `<span class="accthost">` - `/apis/instance` here, through the tunnel on the edge, whose document is built
+ * `<span class="accthost">` - `/apis/server` here, through the tunnel on the edge, whose document is built
  * ONCE for every machine and so could not carry it. THE ROW NO LONGER NAMES THE MACHINE AT ALL: what that
  * span held was an id nobody can act on (the owner's machine answers with a container's hex hostname,
  * `c0c7db018bed`), and WHICH ACCOUNT the machine belongs to is the fact the row exists for - the door

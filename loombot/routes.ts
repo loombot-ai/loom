@@ -432,7 +432,7 @@ export interface RelayBox {
   } | null;
   /**
    * **THE ID THIS SERVER DIALS AS** (2026-11-10, card t20261110-214539-c416): derived from this workdir's
-   * key plus the port this process serves on, so `GET /apis/instance` can answer "which server is this"
+   * key plus the port this process serves on, so `GET /apis/server` can answer "which server is this"
    * with the identity the relay and the account both know it by. `null` when this workdir has no relay
    * section - a server nobody has bound has no id yet, which is a state rather than a failure.
    *
@@ -1732,7 +1732,7 @@ export function serveRegistry(
   };
 
   /**
-   * THE PORT THIS SERVER IS ACTUALLY ON, which is the port its identity is derived from - so `/apis/instance`
+   * THE PORT THIS SERVER IS ACTUALLY ON, which is the port its identity is derived from - so `/apis/server`
    * cannot report a number this server does not serve on. The argument is the real port in every path that
    * matters (`loombot/serve.ts` binds what it was told); it is `0` only for a caller that let the runtime
    * choose, which is how a test starts a server, and there the bound address is the answer.
@@ -1754,7 +1754,7 @@ export function serveRegistry(
       return new Response("malformed percent-escape in the path", { status: 400 });
     }
 
-    // **THE PEER, READ ONCE PER REQUEST.** ONE route turns on it now: `/apis/instance`, which answers loopback
+    // **THE PEER, READ ONCE PER REQUEST.** ONE route turns on it now: `/apis/server`, which answers loopback
     // only, because the question it answers (which scope holds this port) is one only a local process asks.
     // `info.remoteAddr` is the SOCKET's answer, so no header can forge it - and on a transport with no
     // address there is nothing to judge, so the empty string fails every loopback test, which is the
@@ -1923,7 +1923,7 @@ export function serveRegistry(
     // invitation to present something.
     // **WHAT THIS LOOMBOT CAN DO** — the one route that must answer ACROSS THE NETWORK.
     //
-    // THE CONTRAST WITH `/apis/instance` BELOW IS THE WHOLE ARGUMENT FOR HAVING BOTH: that one answers LOOPBACK
+    // THE CONTRAST WITH `/apis/server` BELOW IS THE WHOLE ARGUMENT FOR HAVING BOTH: that one answers LOOPBACK
     // ONLY and 404s for anyone else, because a directory path is this machine's business; this one is the
     // opposite, because the caller that needs it holds NO COOKIE and may never hold one — a loombot too old to
     // bind must still be readable.
@@ -1947,7 +1947,7 @@ export function serveRegistry(
     // `servedPage` still hands `pageSlots` the same two values for the document a browser HERE gets, with
     // `onRelay` saying whether the reader is a phone (`account_line.ts`, and the page route below).
 
-    if (path === "/apis/instance" && req.method === "GET") {
+    if (path === "/apis/server" && req.method === "GET") {
       // LOOPBACK GETS ALL OF IT, AND EVERYONE ELSE GETS THE ONE FIELD THAT IS NOT THIS MACHINE'S OWN
       // BUSINESS. `scope` IS the directory this loombot was started in, and the argument one route above
       // says why that stays here: a directory path is this machine's business. The HOSTNAME is not - it
@@ -2023,7 +2023,7 @@ export function serveRegistry(
     // the whole argument — and the credential comparisons below still decide WHICH socket this is.
     //
     // **THE ROUTES ABOVE IT** are the ones that must answer a caller holding nothing at all: the pairing
-    // page and its three exchanges, then `/apis/version`, `/apis/instance`, `/theme.css` and
+    // page and its three exchanges, then `/apis/version`, `/apis/server`, `/theme.css` and
     // `/favicon.ico`. Each says why in its own comment, and none of them is a socket, a session or a stop.
     //
     // **THE NAME CHECK, BEFORE THE CREDENTIAL, and cheap on purpose**: no HMAC is computed for a request
@@ -2314,7 +2314,7 @@ export function serveRegistry(
     // turned ON - the record outlives the consent, and `config.ts` argues why beside the writer.
     //
     // WHY THIS PATH AND NOT A SECOND KIND OF DOOR. It is the `/apis` neighbourhood (`/apis/provider`,
-    // `/apis/devices`, `/apis/instance`), it is a fact about THIS MACHINE rather than about one session, and
+    // `/apis/devices`, `/apis/server`), it is a fact about THIS MACHINE rather than about one session, and
     // it is behind the guard below/above with those three because a caller without a session on this
     // machine must not be able to flip a switch about what leaves it. THE VERB IS THE DIFFERENCE and not a
     // second address: on and off are one field of one record, unlike the devices' three acts on a set.

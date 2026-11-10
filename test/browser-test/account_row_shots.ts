@@ -47,7 +47,7 @@ import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import type { RelayBox } from "../../loombot/routes.ts";
 // NO `RelayLinkView` HERE ANY MORE (2026-11-10): the box's link carries `failures` as well, which the panel's
-// view does not - the row draws three words and an instant, `/apis/instance` reports the link's own count.
+// view does not - the row draws three words and an instant, `/apis/server` reports the link's own count.
 type LinkNow = {
   readonly state: "connected" | "reconnecting" | "off";
   readonly failures: number;
@@ -146,7 +146,7 @@ const STATES = [
     bound: true,
     on: true,
     // `failures` IS PART OF THE LINK'S ANSWER SINCE 2026-11-10 (`loombot/routes.ts` `RelayBox.link`): it is
-    // what `/apis/instance` reports beside the state, and the row this rig photographs does not draw it.
+    // what `/apis/server` reports beside the state, and the row this rig photographs does not draw it.
     link: { state: "connected", failures: 0, since: Date.now() - 60_000 },
     words: REACHABLE,
   },
