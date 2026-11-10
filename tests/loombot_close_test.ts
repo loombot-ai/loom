@@ -30,7 +30,7 @@ import { enrollDeviceAt, signIn } from "./authed.ts";
 import { existsSync } from "@std/fs";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
-import { childEnv, killTree, scriptedProvider } from "./spawned.ts";
+import { childEnv, killTree, pidAlive, scriptedProvider } from "./spawned.ts";
 import { PANEL_CSS } from "../loombot/web.ts";
 import { PANEL_JS } from "./page_script.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
@@ -209,6 +209,11 @@ async function exitWithin(child: Deno.ChildProcess, ms: number): Promise<number 
 
 /** Is this pid still a process? `ps`, because Deno has no signal-0 probe and a zombie shows here too. */
 async function alive(pid: number): Promise<boolean> {
+  // THE KERNEL ANSWERS ABOUT ONE PID; `ps` ASKS A TABLE THAT CAN FAIL (2026-11-09: this assertion red inside
+  // the suite - "the child the turn spawned is not running" - while the child was running, because `ps`
+  // printed nothing under the suite's own concurrency. Same class as `prune_runs.ts`, which now asks the pid
+  // itself; here the pid is all that is needed).
+  if (pidAlive(pid)) return true;
   const out = await new Deno.Command("ps", { args: ["-p", String(pid), "-o", "pid="] }).output();
   return new TextDecoder().decode(out.stdout).trim() !== "";
 }
