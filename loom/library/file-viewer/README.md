@@ -127,6 +127,24 @@ presses the browser when the browser HAS an entry of this document's behind it (
 asks the server, which is the walk `past` is. **A press that cannot move must not claim it is going**: every
 `popstate` that resolves to no move CLEARS `#status` instead of leaving the sentence standing.
 
+**AND THAT STILL WAS NOT ENOUGH, BECAUSE THE GUARD COUNTS THE PAGE'S PUSHES AND NOT THE BROWSER'S ENTRIES**
+(card t20261109-233720-26f0: the owner photographed `going back…` standing in a panel frame while nothing
+happened — his SECOND report of it). CHROME STOPS TAKING `pushState` AT FIFTY ENTRIES IN ONE DOCUMENT AND
+SAYS NOTHING: pushes 51..60 threw no error and left the count at 50 (measured 2026-11-09 through CDP, and
+pinned by the rig's `4k`), so `walkable` can count entries that are not there and `history.back()` then
+answers with silence. So the bound is now on the EFFECT: `goBack` says "going back…" and arms `BACK_MS`
+(1200ms); a draw, a walk, a refusal and the channel's own failure each SETTLE it (`backSettled`), and a
+press whose effect does not land ends in a line that is TRUE about the stack — `nothing to go back to` when
+`past` is empty, "nothing went back — the viewer's server is not answering" when it is not. A browser that
+was asked and did not walk is not the end of the press either: the page stops trusting its own count
+(`historyWorks` false, `walkable` 0) and takes `fallBack()` — the walk `past` is — so an OVER-COUNT costs a
+wait and not the press. Two more things fell out of the same rule: a REFUSED `open_path` is said through
+`sayAfterDraw`, so its reason survives the refresh read's own draw (that draw is the one writer of `#status`,
+and the reason used to be on screen for one frame); and a press with the channel DOWN is answered at once,
+with the stack kept, instead of sending `open_path` to a server nobody answers.
+`test/browser-test/folder_check.ts` 4g-4k are the claims, and `test/browser-test/evidence-viewer-back/` is
+the before and after, photographed in a real panel frame over a listing an agent opened.
+
 **EVERYTHING OPENS: `show` ALWAYS ANSWERS A FRAME, AND THE ANSWER IS RENDERED OR DOWNLOADABLE.** The app
 stops deciding which files are openable. A file it cannot put on the page — binary data, anything past the
 2 MiB cap, a PDF or a picture past what a registration can carry — answers `kind: "download"`,
