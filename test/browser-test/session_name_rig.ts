@@ -58,6 +58,16 @@ import { appendSession, renameSession, writeName, writeSession } from "../../loo
 
 const OUT = new URL("./evidence-session-names/", import.meta.url).pathname;
 await Deno.mkdir(OUT, { recursive: true });
+
+/**
+ * THIS RIG'S OWN BROWSER PROFILE, SPELLED HERE RATHER THAN LEFT TO `launchChrome`.
+ *
+ * The scratch directory is SHARED with whatever else this run is doing (two agents in one loom run share
+ * `$TMPDIR`), so "a `loom-browser-rig-*` profile under my TMPDIR is an earlier run of mine" is FALSE: a
+ * sibling lane's live browser sits there too, and killing it would break a run in flight. A profile at a path
+ * only this rig names can only be a leftover of THIS rig, which is what the preflight may kill.
+ */
+const PROFILE = join(Deno.env.get("TMPDIR") ?? ".", "session-names-rig-profile");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface Claim {
@@ -104,12 +114,11 @@ async function preflight(): Promise<void> {
   // **A LEFTOVER OF THIS RIG'S OWN EARLIER RUN IS KILLED, NOT REFUSED** — and the difference is measured,
   // not stylistic. `--headless=new` re-execs, so the browser survives the rig's own `stop()` (its SIGTERM
   // reaches the launcher, not the browser), and `deno task orphans --kill` does not sweep Chrome at all: on
-  // this machine it answered "none" while a rig's browser was still standing. A profile under THIS TMPDIR can
-  // only be an earlier run of this rig — the scratch directory is this run's — so killing it is the cleanup,
-  // and a rig that cannot be run twice is not a rig. Anything ELSE is still refused: that is another run's
-  // browser, and adopting it would measure the wrong page.
-  const own = Deno.env.get("TMPDIR") ?? "";
-  const mine = profiles.filter((p) => own !== "" && p.startsWith(own));
+  // this machine it answered "none" while a rig's browser was still standing. So the profile this rig NAMES
+  // (`PROFILE`) is the one thing that can only be its own leftover, and a rig that cannot be run twice is not
+  // a rig. Anything ELSE is still refused: that is another rig's browser — possibly a sibling lane's, live —
+  // and adopting it would measure the wrong page.
+  const mine = profiles.filter((p) => p === PROFILE || p.startsWith(PROFILE + "/"));
   const others = profiles.filter((p) => !mine.includes(p));
   for (const p of mine) {
     const killed = await new Deno.Command("/usr/bin/pkill", { args: ["-f", "user-data-dir=" + p] })
@@ -386,7 +395,7 @@ const readings: Record<string, unknown> = {
   cases: CASES.map((c) => ({ key: c.key, id: c.id })),
 };
 
-const chrome: Chrome = await launchChrome({ width: 1280, height: 900 });
+const chrome: Chrome = await launchChrome({ width: 1280, height: 900, profile: PROFILE });
 let failure = "";
 try {
   // THE COOKIE, PLANTED THE WAY `model_dialog_rig.ts` plants it: the first request answers the door (a
@@ -569,8 +578,11 @@ try {
       .output().catch(() => undefined);
   } catch { /* already gone */ }
   try {
-    await chrome.removeProfile();
-  } catch { /* the rig's own profile, best effort */ }
+    // THE PROFILE IS THE RIG'S OWN (`launchChrome` is told the path), so `removeProfile` declines to delete a
+    // caller's tree and this is the caller: 130 MB per run of a real page, and a next run that must not find
+    // this one's.
+    await Deno.remove(PROFILE, { recursive: true }).catch(() => {});
+  } catch { /* best effort */ }
   try {
     await server.shutdown();
   } catch { /* already gone */ }
