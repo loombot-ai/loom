@@ -61,7 +61,7 @@ const SERVER_SRC = await Deno.readTextFile(
 );
 const DOWNLOAD_SENTENCE = SERVER_SRC.match(/DOWNLOAD_SENTENCE = "([^"]+)"/)?.[1] ?? "";
 if (!DOWNLOAD_SENTENCE) throw new Error("download.ts no longer defines DOWNLOAD_SENTENCE");
-const BOARD = new URL("../../loom/library/task-board/page/", import.meta.url).pathname;
+const BOARD = new URL("../../loom/library/task-board/assets/", import.meta.url).pathname;
 const OUT = "/tmp/loom-folder-check/";
 await Deno.mkdir(OUT, { recursive: true });
 const ROOT = "/rig/loom";

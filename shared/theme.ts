@@ -361,7 +361,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
    with it, so a Chinese cell beside one short token reads at the code's size. A ratio, so it cannot exceed
    the prose whatever the prose is: 0.9em of the body is 14.4px beside 16px text, and 0.9em of anything
    smaller stays smaller still. code.inline is the session's transcript span, .md code the file viewer's;
-   the board's card detail names its own (loom/library/task-board/page/index.html, 0.8125rem of a 14px
+   the board's card detail names its own (loom/library/task-board/src/board.css, 0.8125rem of a 14px
    body) and is already under this. */
 code.inline, .md code { font-size:0.9em }
 

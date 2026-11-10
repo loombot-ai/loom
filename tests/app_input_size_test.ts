@@ -40,10 +40,11 @@ import {
   themeSizes,
 } from "./css_size.ts";
 import type { El } from "./css_size.ts";
+import { ownCss } from "./page_css.ts";
 
 const PAGES = {
-  "task-board": new URL("../loom/library/task-board/page/index.html", import.meta.url),
-  "file-viewer": new URL("../loom/library/file-viewer/assets/index.html", import.meta.url),
+  "task-board": new URL("../loom/library/task-board/src/index.html", import.meta.url),
+  "file-viewer": new URL("../loom/library/file-viewer/src/index.html", import.meta.url),
 };
 
 const desc = (el: El) =>
@@ -63,10 +64,10 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
   );
   const bad: string[] = [];
   for (const [name, url] of Object.entries(PAGES)) {
-    const page = await Deno.readTextFile(url);
-    const styleAt = page.indexOf("<style>") + "<style>".length;
-    const sheet = page.slice(styleAt, page.indexOf("</style>", styleAt));
-    const lineAt = (at: number) => page.slice(0, styleAt + at).split("\n").length;
+    const own = await ownCss(url);
+    const page = own.html;
+    const sheet = own.sheet;
+    const lineAt = (at: number) => own.where(at);
     assertStringIncludes(
       page,
       'href="/theme.css"',
@@ -114,7 +115,9 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
           " no longer mounts its editor in #editor: the rule this test reads would be about nothing",
       );
       assertEquals(
-        (await Deno.readTextFile(new URL("codemirror.js", url))).includes("font-size"),
+        // THE SERVED BUNDLE, which the build copies byte for byte from vendor/ into assets/: the page this
+        // file reads is src/index.html (the hand-written half), so its sibling is not the bundle.
+        (await Deno.readTextFile(new URL("../assets/codemirror.js", url))).includes("font-size"),
         false,
         name +
           "'s editor bundle sets a font-size of its own: the entry then has a size this test cannot " +

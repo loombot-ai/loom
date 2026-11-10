@@ -120,7 +120,7 @@ Deno.test("served pages: no aria-hidden subtree holds anything that can take the
     // either of them carries, and this is what says so rather than a reader of this file assuming it.
     "the file viewer's page": Deno.readTextFileSync(open("")),
     "the task board's page": Deno.readTextFileSync(
-      new URL("../loom/library/task-board/page/index.html", import.meta.url),
+      new URL("../loom/library/task-board/src/index.html", import.meta.url),
     ),
   };
   const report: string[] = [];

@@ -242,7 +242,7 @@ card nobody claimed) and `NOT_OWNER` (a `release` by a name the record does not 
 that is not a record, two records carrying one id, or a record carrying a `state` field), `BUSY` (another
 writer held the lock too long), `EXISTS` (no free file name — not expected).
 
-## The page: `board_mcp.ts`, `rules.ts` and `page/`
+## The page: `board_mcp.ts`, `rules.ts`, `src/` and `assets/`
 
 An agent can put ONE PAGE in front of a board, out of the same entry:
 
@@ -254,7 +254,7 @@ An agent can put ONE PAGE in front of a board, out of the same entry:
 `board_mcp.ts` is the app's server and writes none of it: an app IS an MCP server that registers its
 page with loombot, and that server already exists. So this entry IMPORTS
 `../building-a-loom-app/app_mcp.ts` WHERE IT STANDS — copying it would leave the `./channel.ts` it imports beside itself dangling — and adds
-this entry's own layout as DEFAULTS: `--dir <entry>/page`, `--app board`, `--rules <entry>/rules.ts`. A
+this entry's own layout as DEFAULTS: `--dir <entry>/assets`, `--app board`, `--rules <entry>/rules.ts`. A
 flag already on argv wins, which is what makes the call above the whole command.
 
 `rules.ts` is the mechanical layer, and it is the whole reason a page turn is never a turn of the
@@ -338,7 +338,7 @@ could do it — it would move every page to the task one reader just opened:
   app's identity — the tab is titled after it, so two pages showing two files are two tabs lying about
   what this is — while a card open on one page of a board is a reader's place inside a document.
 
-`page/` holds `index.html` and `app.js`: grouped by state with open and claimed expanded and the older
+`src/` holds the hand-written half (`index.html`, `app.js`, `board.css`) and `assets/` is what `deno task build` writes from it — what `board_mcp.ts` registers: grouped by state with open and claimed expanded and the older
 states one click away, a search over id, title and body, and a click for the detail — title, why, the
 acceptance criteria, links, tags, owner, worktree, where it came from and the two times. The page reads
 nothing itself, keeps no index and no cache, and draws the selection from the frame: `board/` is the only
@@ -394,7 +394,7 @@ selection the paragraph above sets, not a second
 one: `select` wins over it, every change of the selection is written back (`pushState` for a card a human
 picked, `replaceState` for one that arrived), and Back and Forward move between cards. What writing an
 address inside the panel's frame is allowed to be — and the assignment to `location` that is not an address
-write but a document load — is measured in `page/app.js`.
+write but a document load — is measured in `src/app.js`.
 **The app lives exactly as long as its server, and nothing restarts it for you.** After
 `stopWorker("board")`, the page's own Close, or the session ending, start it again with the
 `startWorker.mcp` call above — or ask, and the agent does.

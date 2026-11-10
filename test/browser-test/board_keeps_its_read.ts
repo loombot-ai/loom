@@ -42,7 +42,7 @@ import { evaluate, launchChrome, navigate, pressSelector, screenshot, until } fr
 const args = Deno.args;
 const evidenceAt = args.indexOf("--evidence");
 const evidence = evidenceAt >= 0 ? args[evidenceAt + 1] : "test/browser-test/evidence-board-read";
-const PAGE = new URL("../../loom/library/task-board/page/", import.meta.url).pathname;
+const PAGE = new URL("../../loom/library/task-board/assets/", import.meta.url).pathname;
 
 /** The rows `rules.ts` `rowOf` sends — six of them, one per state, so the count line has something to say. */
 const ROWS = [

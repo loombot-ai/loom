@@ -1,6 +1,6 @@
 /**
  * THE SITES A SHAPE SCAN COULD ONLY FLAG, IN THE PAGES THAT STILL EXIST: the board's #q/#back/#list/
- * #detail (loom/library/task-board/page/app.js). Card t20261009-221539-9107.
+ * #detail (loom/library/task-board/src/app.js). Card t20261009-221539-9107.
  *
  * THE EDGE'S PAGE IS THE CLIENT AT `/client/` (`client/pages/session.js`), so a subject has to be an element
  * a page served today actually draws: the board's four ids are what is left.
@@ -73,6 +73,7 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { elementsIn, type MarkupEl, reaches, rulesIn } from "./css_rules.ts";
+import { ownCss } from "./page_css.ts";
 import { THEME_CSS } from "../shared/theme.ts";
 
 /** The element carrying id="..." in the page's OWN markup, WITH the chain it sits inside -- and a throw when
@@ -81,13 +82,6 @@ function elementIn(page: string, id: string): MarkupEl {
   const el = elementsIn(page).find((e) => e.id === id);
   if (el === undefined) throw new Error("#" + id + " is not in this page's markup any more");
   return el;
-}
-
-/** The <style> block a page carries, which is where an app page's own rules are. */
-function sheetOf(page: string): string {
-  const at = page.indexOf("<style>");
-  if (at < 0) throw new Error("this page carries no <style> block");
-  return page.slice(at + "<style>".length, page.indexOf("</style>", at));
 }
 
 /**
@@ -127,15 +121,18 @@ function displayIn(body: string): string | null {
 }
 
 Deno.test("the board: every element its script hides rests on the user agent's [hidden] rule", async () => {
-  const board = await Deno.readTextFile(
-    new URL("../loom/library/task-board/page/index.html", import.meta.url),
-  );
+  const BOARD_PAGE = new URL("../loom/library/task-board/src/index.html", import.meta.url);
+  const board = await Deno.readTextFile(BOARD_PAGE);
   const appJs = await Deno.readTextFile(
-    new URL("../loom/library/task-board/page/app.js", import.meta.url),
+    new URL("../loom/library/task-board/src/app.js", import.meta.url),
   );
   // THE BOARD LINKS THEME_CSS (served at /theme.css), which is the second sheet the measurement ran against:
   // a display arriving on a shared component is as much this page's problem as one in its own <style>.
-  const SHEETS: Record<string, string> = { board: sheetOf(board) + "\n" + THEME_CSS };
+  // The page's OWN rules are the sheet it links now (src/board.css) plus anything inline: ownCss
+  // resolves that from the page, in document order, and names the file a rule came from.
+  const SHEETS: Record<string, string> = {
+    board: (await ownCss(BOARD_PAGE)).sheet + "\n" + THEME_CSS,
+  };
   // ONE PAGE IN THIS TABLE, and it is the only one this file can have: the board's markup is the only page
   // left whose bytes carry any of the four, and `app.js` finds them by id - so the markup is the oracle for
   // the element's tag, its classes AND the chain it sits inside (which is what tells a scoped rule from one
@@ -174,22 +171,22 @@ Deno.test("the board: every element its script hides rests on the user agent's [
     {
       id: "q",
       markup: "board",
-      hides: [["loom/library/task-board/page/app.js", appJs, 'el("q").hidden = !on']],
+      hides: [["loom/library/task-board/src/app.js", appJs, 'el("q").hidden = !on']],
     },
     {
       id: "back",
       markup: "board",
-      hides: [["loom/library/task-board/page/app.js", appJs, 'el("back").hidden = on']],
+      hides: [["loom/library/task-board/src/app.js", appJs, 'el("back").hidden = on']],
     },
     {
       id: "list",
       markup: "board",
-      hides: [["loom/library/task-board/page/app.js", appJs, "list.hidden = true"]],
+      hides: [["loom/library/task-board/src/app.js", appJs, "list.hidden = true"]],
     },
     {
       id: "detail",
       markup: "board",
-      hides: [["loom/library/task-board/page/app.js", appJs, "detail.hidden = true"]],
+      hides: [["loom/library/task-board/src/app.js", appJs, "detail.hidden = true"]],
     },
   ];
 

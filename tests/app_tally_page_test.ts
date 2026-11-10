@@ -230,7 +230,7 @@ async function runPage(storage: FakeStorage = fakeStorage(), hold = false) {
   byId("why").value = "the report has 23 rows";
 
   const clock = fakeClock();
-  const src = await Deno.readTextFile(new URL("app.js", LIB));
+  const src = await Deno.readTextFile(new URL("src/app.js", LIB));
   // THE FIVE THINGS THE PAGE IS HANDED, and no more: its document, the ADDRESS it is served at (the one
   // fact the page contract gives it — `location.pathname` IS the app's address), `fetch`, and the two
   // timers its retry runs on (the test's clock, so "time passes" is something a test says). A page that
@@ -553,7 +553,7 @@ Deno.test("the page: a 503 is a channel NOT UP YET — loombot's words, a retry 
 Deno.test("the example and its SKILL state the rule once: a decision is a tool with a reply, never a pushed frame", async () => {
   // THE PAGE: no arm keyed on a decision's name — that name is delivered to nobody, so an arm for it
   // could not run, and carrying one is how an example teaches the push by accident.
-  const page = await Deno.readTextFile(new URL("app.js", LIB));
+  const page = await Deno.readTextFile(new URL("src/app.js", LIB));
   assert(
     !/case\s+"raise_(granted|denied)"/.test(page),
     "the page still arms on a pushed decision name",

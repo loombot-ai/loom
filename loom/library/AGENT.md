@@ -113,8 +113,8 @@ Two readers, two different rules, and they are not the same code — get them st
 
 ## The programs in this tree (they are not entries)
 
-`file-viewer/` (`viewer_mcp.ts`, `render.ts`, `files.ts`, `page/`, `vendor/`), `task-board/` (`tasks.ts`,
-`rules.ts`, `board_mcp.ts`, `page/`), `building-a-loom-app/` (`app_mcp.ts`, `channel.ts`, `example/`,
+`file-viewer/` (`viewer_mcp.ts`, `render.ts`, `files.ts`, `src/`, `assets/`, `vendor/`), `task-board/` (`tasks.ts`,
+`rules.ts`, `board_mcp.ts`, `src/`, `assets/`), `building-a-loom-app/` (`app_mcp.ts`, `channel.ts`, `example/`,
 `example-ttt/`), `browser-for-online-tasks/` (`safari.ts`, `chrome.ts`),
 `writing-a-tool-module/example.ts`, `writing-payloads-in-repl-code/payload.ts`, `mcp/`
 (`library_mcp.ts`, `wire.ts`, `share.ts` — the public library's `list`/`get`/`sync`).
@@ -297,7 +297,7 @@ subject that is still in this checkout.
   `channel_test.ts` all exist.
 - `driving-a-browser-over-webdriver` — KEEP. The `execute/sync`-wraps-your-body trap is a property of the
   protocol, and its positive control is still the right cure.
-- `file-viewer` — KEEP. `viewer_mcp.ts`, `render.ts`, `files.ts` and `page/` are all here, `NOTIFY_WHEN_IDLE`
+- `file-viewer` — KEEP. `viewer_mcp.ts`, `render.ts`, `files.ts`, `src/` and `assets/` are all here, `NOTIFY_WHEN_IDLE`
   survives only as the history the entry tells, and the rig it cites
   (`~/.loom/library/loombot-page-in-real-chrome/viewer_header_rig.ts`) is still on disk.
 - `forcing-compaction` — KEEP, still exactly true: `SOFT = 0.7` / `HARD = 0.9` / `MIN_GROWTH = 12`
@@ -323,7 +323,7 @@ subject that is still in this checkout.
   outside the repl: all three still the case.
 - `software-engineering` — KEEP.
 - `task-board` — KEEP. `tasks.ts` exports `create/list/show/claim/release/update/readBoard` (VERSION 4) as its
-  invocation says, `board_mcp.ts` + `rules.ts` + `page/` are beside it, and `tests/task_board_test.ts` +
+  invocation says, `board_mcp.ts` + `rules.ts` + `src/` + `assets/` are beside it, and `tests/task_board_test.ts` +
   `board_page_test.ts` exist.
 - `terse-turns` — KEEP.
 - `test-it-in-a-browser-you-can-see` — KEEP.

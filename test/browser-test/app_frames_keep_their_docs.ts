@@ -60,7 +60,7 @@ import { appPageSnippet } from "../../loombot/routes.ts";
 const args = Deno.args;
 const evidenceAt = args.indexOf("--evidence");
 const evidence = evidenceAt >= 0 ? args[evidenceAt + 1] : "test/browser-test/evidence-app-frames";
-const BOARD_PAGE = new URL("../../loom/library/task-board/page/", import.meta.url).pathname;
+const BOARD_PAGE = new URL("../../loom/library/task-board/assets/", import.meta.url).pathname;
 
 /** The rows `rules.ts` `rowOf` sends — the same six `board_keeps_its_read.ts` stands the board up with. */
 const ROWS = [

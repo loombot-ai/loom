@@ -1408,7 +1408,7 @@ async function main(): Promise<void> {
     //   the MACHINE  loombot's answer at the path the frame asked for, through its own door;
     //   the FRAME    the copy the relay's panel actually handed the `blob:` URL, read back off that URL.
     // A difference between them is the whole answer, and it is a COUNT rather than an impression.
-    const pageFile = REPO + "loom/library/task-board/page/index.html";
+    const pageFile = REPO + "loom/library/task-board/assets/index.html";
     const fileBody = await Deno.readTextFile(pageFile);
     const enc = new TextEncoder();
     const served = (frameDesktop2 as { served?: Record<string, unknown> }).served ?? {};

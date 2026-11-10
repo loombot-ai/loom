@@ -39,13 +39,15 @@ const BUILT: Record<string, string> = {
   "index.html": await Deno.readTextFile(join(APP, "assets", "index.html")),
   "app.js": await Deno.readTextFile(join(APP, "assets", "app.js")),
   "code.js": await Deno.readTextFile(join(APP, "assets", "code.js")),
+  "viewer.css": await Deno.readTextFile(join(APP, "assets", "viewer.css")),
   "codemirror.js": await Deno.readTextFile(join(APP, "assets", "codemirror.js")),
 };
-/** THE SAME PAGE OUT OF THE SOURCE: the two files the build transforms, the HTML it copies, the bundle. */
+/** THE SAME PAGE OUT OF THE SOURCE: the three files the build transforms, the HTML it copies, the bundle. */
 const SOURCE: Record<string, string> = {
   "index.html": await Deno.readTextFile(join(APP, "src", "index.html")),
   "app.js": await Deno.readTextFile(join(APP, "src", "app.js")),
   "code.js": await Deno.readTextFile(join(APP, "src", "code.js")),
+  "viewer.css": await Deno.readTextFile(join(APP, "src", "viewer.css")),
   "codemirror.js": await Deno.readTextFile(join(APP, "vendor", "codemirror.js")),
 };
 
@@ -246,6 +248,8 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     if (path.endsWith("/" + name)) {
       const type = name.endsWith(".html")
         ? "text/html; charset=utf-8"
+        : name.endsWith(".css")
+        ? "text/css; charset=utf-8"
         : "text/javascript; charset=utf-8";
       return new Response(page[name], { headers: { "content-type": type } });
     }

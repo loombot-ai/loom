@@ -5,7 +5,7 @@
 //     back as a decision. That is what stops a click, a page turn or a search costing a turn boundary —
 //     and with no rules module at all every event is REFUSED rather than handed to the agent, so a read
 //     that lived in the page's JavaScript would leave the page dead instead.
-//   * `page/app.js` DRAWS, and "open and claimed are expanded, the rest are one click away" is a claim
+//   * `src/app.js` DRAWS, and "open and claimed are expanded, the rest are one click away" is a claim
 //     the page makes about itself, so it is asserted by running app.js against a fake DOM — the same rig
 //     tests/app_viewer_edit_test.ts uses for the viewer, and for the same reason: the alternative is
 //     believing a screenshot.
@@ -71,6 +71,7 @@ import {
   searchFrame,
 } from "../loom/library/task-board/rules.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { ownCss } from "./page_css.ts";
 
 const WHY = "two agents started the same task because nothing owned it.";
 
@@ -407,7 +408,7 @@ interface DocEvent {
   detail?: { parts?: string[] };
 }
 
-/** One node of the fake DOM: exactly what page/app.js touches, and nothing else. */
+/** One node of the fake DOM: exactly what src/app.js touches, and nothing else. */
 interface El {
   tag: string;
   children: El[];
@@ -907,7 +908,7 @@ async function runPage(
   app.over = {};
   app.next = null;
   app.status = 0;
-  const src = await Deno.readTextFile(LIB + "page/app.js");
+  const src = await Deno.readTextFile(LIB + "src/app.js");
   // `setTimeout`/`clearTimeout` ARE PARAMETERS, so the page's retry ladder runs on `clock` and no real timer
   // is ever left pending behind a test (which is also what the op sanitiser would catch). `fetch` is one too:
   // the app the page talks to is the fixture above, and a real request has nowhere to go.
@@ -1512,7 +1513,7 @@ Deno.test("board page: a press anywhere but the menu shuts it, and so does Escap
   assertEquals(menu.open, false, "and it is not a key-eater: nothing is open, nothing changes");
 
   // THE HALF THE RIG CANNOT RUN, read out of the source: a press the menu CONTAINS is left to the menu.
-  const src = await Deno.readTextFile(LIB + "page/app.js");
+  const src = await Deno.readTextFile(LIB + "src/app.js");
   assert(src.includes("menu.contains"), "the press that lands INSIDE the menu must not close it");
 });
 
@@ -1526,7 +1527,7 @@ Deno.test("board page: Refresh and Close are the two ROWS of the one header menu
   // An icon-only button needed aria-label to have a name; a row of words IS its name, so that assertion is
   // replaced rather than loosened, and the icon is now the TRIGGER's job (asserted below).
   // The fake DOM does not parse HTML, so the markup the browser gets is what is read here.
-  const html = await Deno.readTextFile(LIB + "page/index.html");
+  const html = await Deno.readTextFile(LIB + "src/index.html");
   assertStringIncludes(html, '<details id="menu" class="loom-menu">', "the header has ONE menu");
   assertStringIncludes(
     html,
@@ -1563,7 +1564,9 @@ Deno.test("board page: Refresh and Close are the two ROWS of the one header menu
   }
   // CLICKING THEM STILL SENDS THE VERB, which is the other half of "reachable": pinned above, in "Refresh and
   // Close are its two BUTTONS", where the page is run against the fake DOM and both rows are clicked.
-  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+  // THE TWO LINES ARE STILL CLIPPED RATHER THAN WRAPPED, which is what makes an ellipsis a shape and not a
+  // decoration: the rules are the sheet the page links (src/board.css), so they are read from there.
+  const css = (await ownCss(LIB + "src/index.html")).sheet;
   assertStringIncludes(css, "text-overflow: ellipsis");
   assertStringIncludes(css, "white-space: nowrap");
 
@@ -1598,7 +1601,7 @@ Deno.test("board page: Refresh and Close are the two ROWS of the one header menu
 // WHAT THE ADDRESS IS ALLOWED TO BE IS MEASURED, not assumed: in a frame carrying this page's own sandbox,
 // `history.replaceState`/`pushState`, `location.hash = …`, `back()`, `forward()` and `popstate` all work as
 // same-document navigations, while an ASSIGNMENT to `location.href`/`location.search` reloads the document.
-// That measurement is in `page/app.js`; what is asserted here is the arithmetic between the address and
+// That measurement is in `src/app.js`; what is asserted here is the arithmetic between the address and
 // `selectedId` — which is the app's fact, and the address is only ever a view of it.
 
 Deno.test("board page: an address names ONE card, and it opens on the frame that brings the board", async () => {

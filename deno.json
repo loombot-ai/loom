@@ -40,6 +40,7 @@
     "loom": "deno run -A loom/main.ts",
     "loombot": "deno run -A loombot/main.ts",
     "build": "deno run -A tools/page_build.ts",
+    "app-shape": "deno run -A tools/app_shape.ts",
     "orphans": "deno run -A tools/orphans.ts",
     "model-dialog-rig": {
       "description": "THE SESSION MODEL DIALOG, SEEN IN A REAL BROWSER (test/browser-test/model_dialog_rig.ts): four states - the pick agrees with what runs, the pick differs, nothing holds the session, the machine default as the pick - each at 390x844 and 1280x900, in light and in dark, 16 PNGs into test/browser-test/evidence-model-dialog/ with report.json beside them. It stands up a real Registry + serveRegistry on port 0 with a scripted provider and two entries, so a session RUNS on one model while its stored choice is another (the state the dialog exists for), and it asserts the marks, the one difference line, the sentence and the dialog's own word count IN THE RENDERED DOCUMENT. About 70 seconds. Needs a REAL CHROME (CHROME=/path overrides) and NO PORT, so it is not in deno task check; it refuses to boot without Chrome or when an earlier run's headless Chrome is still standing (deno task orphans --kill). Read test/browser-test/AGENT.md before changing a claim in it.",
@@ -90,6 +91,9 @@
     "proseWrap": "preserve",
     "exclude": [
       "loom/library/file-viewer/assets/",
+      "loom/library/task-board/assets/",
+      "loom/library/building-a-loom-app/example/assets/",
+      "loom/library/building-a-loom-app/example-ttt/assets/",
       "loom/library/file-viewer/vendor/codemirror.js",
       "loombot/page_assets.json",
       "loombot/vendor/katex.min.js",
@@ -99,6 +103,9 @@
   "lint": {
     "exclude": [
       "loom/library/file-viewer/assets/",
+      "loom/library/task-board/assets/",
+      "loom/library/building-a-loom-app/example/assets/",
+      "loom/library/building-a-loom-app/example-ttt/assets/",
       "loom/library/file-viewer/vendor/codemirror.js",
       "loombot/vendor/katex.min.js",
       "loombot/vendor/preact.min.js"
