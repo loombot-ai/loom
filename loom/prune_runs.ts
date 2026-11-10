@@ -310,16 +310,32 @@ function readRunStart(run: string): RunStart | undefined {
   return undefined;
 }
 
-/** One ps, lazily: pid -> the instant its process started. null when ps failed. */
+/**
+ * One ps, lazily: pid -> the instant its process started. null when ps failed.
+ *
+ * A FAILED ps IS ASKED A SECOND TIME, and that is a fact asked twice rather than a failure postponed
+ * (MEASURED 2026-11-09: inside the parallel suite `ps` fails intermittently on this 8-core Mac, and the
+ * conservative answer - "cannot prove it dead, so keep everything" - makes a start sweep find nothing.
+ * Two prune tests red on it while passing alone in a second; the serial suite is green). The second ask is
+ * the same fact, not a longer wait: `a-raised-timeout-is-a-postponed-failure` is about a clock, and there
+ * is no clock here - the process table is either readable or it is not, and the machine answers a moment
+ * later when it was only out of process slots.
+ */
 async function processStarts(now: number): Promise<Map<number, number> | null> {
-  try {
-    const { snapshot, ageSeconds } = await import("./doctor.ts");
-    const procs = await snapshot();
-    if (procs.length === 0) return null;
-    return new Map(procs.map((p) => [p.pid, now - ageSeconds(p.etime) * 1000]));
-  } catch {
-    return null;
-  }
+  const once = async (): Promise<Map<number, number> | null> => {
+    try {
+      const { snapshot, ageSeconds } = await import("./doctor.ts");
+      const procs = await snapshot();
+      if (procs.length === 0) return null;
+      return new Map(procs.map((p) => [p.pid, now - ageSeconds(p.etime) * 1000]));
+    } catch {
+      return null;
+    }
+  };
+  const first = await once();
+  if (first !== null) return first;
+  await new Promise((r) => setTimeout(r, 250));
+  return await once();
 }
 
 /**
