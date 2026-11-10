@@ -14,6 +14,7 @@ import type { ChatMessage } from "./providers/types.ts";
 import {
   assertAuthored,
   firstRequest,
+  hasSubstance,
   isAuthored,
   labelsRequest,
   lastRequest,
@@ -232,7 +233,15 @@ function clampName(text: string): string {
   return out;
 }
 
-/** The whole rule in one step: a request in, a name out (`""` when there is none). */
+/**
+ * The whole rule in one step: a request in, a name out (`""` when there is none).
+ *
+ * WHAT IS NOT ASKED HERE IS WHETHER THE REQUEST HAS SUBSTANCE. That question belongs to the SEARCH over a
+ * conversation (`provenance.ts` `firstRequest`, `hasSubstance`), because only a search can skip a
+ * throwaway and go on to the next request — and a name a PERSON typed is not a request at all: a rename to
+ * "ok" is somebody's name for their session and this function's job is to normalize and clamp it, not to
+ * argue with it.
+ */
 export function deriveName(request: string): string {
   return clampName(normalizeName(request));
 }
@@ -301,7 +310,14 @@ export function writeName(conversationFile: string, n: SessionName): void {
  * does not maintain the row (an older build, another tool, a hand edit) is DETECTED rather than believed:
  * the reader falls back to the parse it always did and repairs the row.
  */
-export const ROW_VERSION = 1;
+/**
+ * 2 SINCE THE NAME STOPPED BEING "the first thing somebody typed": the name a row caches is produced by
+ * `firstRequest`'s search, and a row written by version 1 was named by the first REQUEST whatever it was —
+ * so on a session somebody started with "ok" or ".." the row holds a name this rule would not derive. A row
+ * of an unknown version reads as ABSENT (`readRow`), which is the documented migration path and costs one
+ * parse of each session, once; the parse writes the name the current rule gives.
+ */
+export const ROW_VERSION = 2;
 
 /** The row file inside a session folder. */
 const ROW = "row.json";
@@ -470,14 +486,43 @@ function nameFor(
   msgs?: readonly ChatMessage[],
 ): SessionName | undefined {
   if (stored?.from === "user") return stored;
-  let text = "";
+  let text: string;
   try {
     text = firstRequest(msgs ?? loadSession(conversationFile));
-  } catch { /* an unreadable conversation has no name to derive from; whatever is stored stands */ }
+  } catch {
+    // AN UNREADABLE CONVERSATION HAS NO NAME TO DERIVE FROM, so the stored one stands — nothing here can
+    // say it is wrong (a torn file is not evidence about the name it was given).
+    return stored;
+  }
   const derived = deriveName(text);
-  if (!derived) return stored;
+  // A STORED SUMMARY OUTRANKS THE VERBATIM DERIVATION, including where there is none: it is the later
+  // upgrade of the same name, and a summarizer is never demoted by the rule it replaces.
   if (stored?.from === "summarized") return stored;
-  return { name: derived, from: "derived" };
+  if (derived) return { name: derived, from: "derived" };
+  // NOTHING IN THIS CONVERSATION CAN NAME IT — and that is an ANSWER, not a failure to have one: this
+  // session has no name yet, and `undefined` is how one is said (the row says so, `registry.ts`).
+  // `storedName` is what keeps a name an OLDER loom derived from a throwaway line from standing here.
+  return storedName(stored);
+}
+
+/**
+ * THE ONE RULE FOR A STORED NAME WITH NOTHING TO DERIVE FROM: a name somebody AUTHORED survives, a name
+ * that was only DERIVED survives only while it still passes the rule that produced it.
+ *
+ * The distinction is the `from` field's whole purpose, and this is the second reader it serves (the first
+ * is `nameFor` above). A DERIVED name is a CACHE of `firstRequest`'s search: "ok" and ".." are what that
+ * search used to return, so a `session.json` written before the substance rule holds a name the rule now
+ * refuses, and a row that read it back would put the throwaway on screen for the life of the session. A
+ * `user` name is the person's whatever it says — "ok" renamed by hand is theirs and is never questioned —
+ * and a `summarized` one was written by a model that read the conversation.
+ *
+ * `loombot/registry.ts` asks this of the name file when a CLOSED session's row gives none: the same
+ * question, answered once, so a panel and a `--resume` notice cannot disagree about it.
+ */
+export function storedName(stored: SessionName | undefined): SessionName | undefined {
+  if (!stored) return undefined;
+  if (stored.from !== "derived") return stored;
+  return hasSubstance(stored.name) ? stored : undefined;
 }
 
 /**
@@ -487,11 +532,14 @@ function nameFor(
  *
  *   1. A NAME THE USER SET IS RETURNED AS-IS and nothing overwrites it — not this, and not the summarizer
  *      that is coming. This is the whole reason `from` is stored.
- *   2. Otherwise the name is the FIRST REQUEST, normalized and clamped — the real name from the moment the
- *      session exists, so naming is complete and shippable on its own with no model call and no waiting.
+ *   2. Otherwise the name is THE FIRST REQUEST WITH SUBSTANCE, normalized and clamped — the first thing
+ *      somebody said that says what the work is, found by `firstRequest`, which skips a throwaway line
+ *      (`ok`, `好的`, `..`) and goes on. A session begun with "ok" is named by the request after it.
  *   3. A stored SUMMARY outranks the verbatim derivation (it is the later upgrade of the same name), which
  *      is what keeps a summarizer from being demoted by the rule it replaces.
- *   4. ANYTHING EMPTY AFTER NORMALIZING IS A FAILURE, NOT A NAME, so whatever was stored stands.
+ *   4. NOTHING WITH SUBSTANCE ANYWHERE IS "NO NAME YET", not a failure and not a fallback to whatever a
+ *      previous rule cached: `storedName` answers which stored names still stand — an authored one does,
+ *      a `derived` one only while it passes the same rule.
  *
  * It MATERIALIZES the derived name — writes it, with `from: "derived"` — the first time it is read, because
  * the stored field has to record where the name came from from day one. Only when the value or the source

@@ -25,10 +25,12 @@ import {
   sessionId,
   sessionName,
   sessionPath,
+  storedName,
   trim,
   writeSession,
 } from "../loom/sessions.ts";
 import {
+  hasSubstance,
   lastRequest,
   UNCONVERTED_LABEL,
   UnconvertedConversationError,
@@ -365,6 +367,162 @@ Deno.test("name: the first request is the name, stored WITH its source, and a re
   assertEquals(readName(file), { name: "y".repeat(NAME_MAX_CHARS), from: "user" });
   await Deno.remove(ws, { recursive: true });
 });
+
+/**
+ * A CONVERSATION, as a person made it: every entry is one human request, in order. An `IMAGE` is a message
+ * with a picture and NO words — the shape `render` in `worker/agent.ts` sends for a paste.
+ */
+const IMAGE = { image: true } as const;
+const said = (parts: (string | typeof IMAGE)[]) =>
+  parts.map((p) =>
+    typeof p === "string" ? { role: "user" as const, from: "human" as const, content: p } : {
+      role: "user" as const,
+      from: "human" as const,
+      content: [{ type: "image", mimeType: "image/png", data: "aGk=" }],
+    }
+  );
+
+/**
+ * ONE CASE PER THING THE SUBSTANCE RULE REFUSES, AND THE NAME EACH MUST ANSWER — the card's cases, plus the
+ * two edges the rule needs to be honest about (a mixed first line that IS substance, and a session whose only
+ * substance comes later).
+ *
+ * The expected name is read through `sessionName`, which is the one function a panel row and the CLI's resume
+ * notice both call, and through `listSessions`, which is the row on disk — so a case proves the RULE and the
+ * STORED row agree rather than only the first of them.
+ */
+const NAME_CASES: { parts: (string | typeof IMAGE)[]; name: string; why: string }[] = [
+  {
+    parts: [".."],
+    name: "",
+    why:
+      "punctuation only — the owner's screenshot, which normalization already reduced to nothing",
+  },
+  { parts: ["..."], name: "", why: "still no word at all" },
+  { parts: ["ok"], name: "", why: "an acknowledgement, not a subject" },
+  { parts: ["好的"], name: "", why: "the same word in Chinese" },
+  { parts: ["继续"], name: "", why: "an instruction to keep going, which names no work" },
+  { parts: [".. ok ... 好的"], name: "", why: "every word it has is a throwaway" },
+  {
+    parts: ["继续 fix the sidebar"],
+    name: "继续 fix the sidebar",
+    why: "substance: a throwaway word is only a throwaway when it stands alone",
+  },
+  { parts: ["refactor"], name: "refactor", why: "one content word IS a name" },
+  { parts: [IMAGE], name: "", why: "a picture alone says nothing to name with" },
+  {
+    parts: [IMAGE, "继续 fix the sidebar"],
+    name: "继续 fix the sidebar",
+    why: "the search goes ON past a message with no words, which is what `firstRequest` always did",
+  },
+  {
+    parts: ["..", "ok", "继续 fix the sidebar"],
+    name: "继续 fix the sidebar",
+    why:
+      "THE SEARCH FORWARD: the first request with substance names the session, not the first request",
+  },
+  {
+    parts: ["ok", "thanks", "the sidebar row names the wrong thing"],
+    name: "the sidebar row names the wrong thing",
+    why: "two throwaways, then the real request — forty-five turns of substance behind one of them",
+  },
+];
+
+Deno.test("name: a throwaway line is not a name — the search goes on to the first request with substance", async () => {
+  // THE RULE IS `provenance.ts` `hasSubstance`, and these are its cases: punctuation, a single acknowledgement
+  // (English and Chinese), a continuation, a picture with no words — each of them skipped rather than stored.
+  // Measured before it (2026-11-09, `a4ae36b`+): `deriveName("好的")` and `deriveName("ok")` returned
+  // themselves, so a 45-turn session was called `好的` for its whole life; and a session begun with `..` read
+  // `(unnamed)` — the row's name being the FIRST REQUEST whatever that request happened to be.
+  //
+  // THE ASSERTION IS TWO-SIDED ON PURPOSE: `sessionName` is the rule, `listSessions` is the row `row.json`
+  // records beside the conversation, and the card's trap is exactly a rule that changes and leaves the row
+  // describing the old one.
+  // THE RULE ITSELF, ASKED OF THE TEXT — the conversation cases below prove what the SEARCH does with it, and
+  // these say what the predicate is, including the two edges the search would hide: one content word is a
+  // name, and a request made of two throwaway words is not.
+  const text: [string, boolean][] = [
+    ["..", false],
+    ["...", false],
+    ["?!", false],
+    ["", false],
+    ["ok", false],
+    ["OK!", false],
+    ["好的。", false],
+    ["继续", false],
+    ["ok 好的", false],
+    ["继续 fix the sidebar", true],
+    ["refactor", true],
+    ["ok, and then the tests", true],
+  ];
+  for (const [said, has] of text) {
+    assertEquals(hasSubstance(said), has, "hasSubstance(" + JSON.stringify(said) + ")");
+  }
+
+  const ws = await scratchDir("loom-name-substance-");
+  const dir = join(ws, ".loom", "sessions");
+  for (let i = 0; i < NAME_CASES.length; i++) {
+    const kase = NAME_CASES[i];
+    const file = join(dir, "case-" + String(i).padStart(2, "0"), CONVO);
+    const msgs = said(kase.parts);
+    appendSession(file, msgs);
+    assertEquals(sessionName(file, msgs)?.name ?? "", kase.name, "case " + i + ": " + kase.why);
+    assertEquals(
+      sessionName(file)?.name ?? "",
+      kase.name,
+      "case " + i + ": and the answer is the same when the conversation is read from the file",
+    );
+    const row = listSessions(ws).find((s) => s.id === "case-" + String(i).padStart(2, "0"));
+    assert(row, "case " + i + ": the session is on the list");
+    assertEquals(row.name, kase.name, "case " + i + ": and the ROW says the same name");
+    assertEquals(row.turns, kase.parts.length, "case " + i + ": every request is still counted");
+  }
+});
+
+Deno.test("name: the two readers of a stored name agree — and a cached throwaway does not outlive the rule", async () => {
+  // NOTHING IS DERIVED FROM AN EMPTY CONVERSATION, so whatever `session.json` holds is the whole answer — and
+  // that is where a name written by an OLDER rule survives. `from` is the field that decides (it exists for
+  // the summarizer that is coming): a `derived` name is a CACHE of `firstRequest`'s search and stands only
+  // while it passes that search's own rule; a name a person typed, or a model wrote, stands whatever it says.
+  //
+  // Without this, the fix would be invisible on exactly the sessions it was written for: the row would read
+  // "(no name yet)" while `registry.ts` picked "ok" back up from the file (the second half of the owner's
+  // screenshot, where a session with 45 turns showed a name with no content in it).
+  const ws = await scratchDir("loom-name-cached-");
+  const dir = join(ws, ".loom", "sessions");
+  const file = join(dir, "cached", CONVO);
+  const msgs = said(["ok", ".."]);
+  appendSession(file, msgs);
+  const nameFile = join(dir, "cached", "session.json");
+  const write = (name: string, from: string) =>
+    Deno.writeTextFileSync(nameFile, JSON.stringify({ name, from }));
+
+  // A THROWAWAY THAT AN OLDER RULE DERIVED: refused by both readers, and the row says "no name yet" is a
+  // NAME THAT ISN'T ONE rather than a name that happens to be blank.
+  write("ok", "derived");
+  assertEquals(sessionName(file), undefined, "a derived throwaway is not a name any more");
+  assertEquals(storedName(readName(file)), undefined, "and the file reader says the same");
+  assertEquals(listSessions(ws)[0].name, "", "so the row holds no name for it");
+
+  // A NAME THE PERSON SET is never questioned, not even a one-word acknowledgement: it is THEIRS.
+  write("ok", "user");
+  assertEquals(sessionName(file)?.name, "ok", "a user's own name stands, whatever it says");
+  assertEquals(sessionName(file)?.from, "user", "and it still says where it came from");
+
+  // A SUMMARY WINS, and it outranks the derivation including where there is nothing to derive.
+  write("the sidebar row's name", "summarized");
+  assertEquals(sessionName(file)?.name, "the sidebar row's name", "a summarized name still wins");
+  assertEquals(
+    sessionName(file)?.from,
+    "summarized",
+    "still a summary, so a later one may replace it",
+  );
+
+  // AND WITH NOTHING TO DERIVE FROM AND NOTHING STORED, there is no name and nothing throws.
+  Deno.removeSync(nameFile);
+  assertEquals(sessionName(file), undefined, "no name file and no substance is no name");
+});
+
 Deno.test("sessions: listSessions describes each conversation well enough to pick", async () => {
   const ws = await scratchDir("loom-list-");
   const dir = `${ws}/.loom/sessions`;
