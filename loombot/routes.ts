@@ -1191,7 +1191,13 @@ export function serveRegistry(
     // guard, so with no browser attached every session was still observed four times a second: `observationOf`
     // reads the notices file and scans the transcript. What a connecting page needs is not these observations
     // (its snapshot is `observationOf` taken at that moment) but the NEXT transition, which this still sends.
-    if (clients.size === 0) return;
+    // A READER IS EITHER A PAGE ON THIS MACHINE OR THE RELAY LINK (2026-11-09, the owner's bug: every time he
+    // opened a browser he got ONE push notification). The guard used to be `clients.size === 0`, and that was
+    // wrong in a way that is invisible from here: a state frame is also what the RELAY reads to decide whether to
+    // notify (`apps/loom-relay/notify_gate.ts`), so skipping the tick while no local page was open FROZE
+    // `states` at yesterday's words - and the first tick after a page connected reported every session whose
+    // state had moved in between as a TRANSITION. Each of those is a notification.
+    if (clients.size === 0 && !relay.isOn()) return;
     for (const id of registry.sessions.keys()) {
       const moved = states.step(id, observationOf(id), now);
       if (moved !== null) sendState(id, moved);

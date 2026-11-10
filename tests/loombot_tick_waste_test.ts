@@ -31,6 +31,7 @@ async function withLoombot(
     items: () => number;
     stalled: () => number;
   }) => Promise<void>,
+  opts: { relayOn?: boolean } = {},
 ): Promise<void> {
   const dir = await scratchDir("tick_waste_");
   const home = join(dir, "home");
@@ -69,7 +70,12 @@ async function withLoombot(
     scope: home,
     hostname: "127.0.0.1",
     home,
-    relay: { isOn: () => true, start: () => Promise.resolve(), stop: () => {}, tunnelMark: MARK },
+    relay: {
+      isOn: () => opts.relayOn ?? true,
+      start: () => Promise.resolve(),
+      stop: () => {},
+      tunnelMark: MARK,
+    },
   });
   const base = "127.0.0.1:" + (server.addr as Deno.NetAddr).port;
   try {
@@ -81,13 +87,32 @@ async function withLoombot(
   }
 }
 
-Deno.test("tick waste: with no page attached, no session is observed", async () => {
+Deno.test("tick waste: a machine with NO reader at all observes nothing", async () => {
+  // NO PAGE AND NO RELAY: there is nobody to tell, so the tick spends nothing. This is the only case the
+  // guard may skip - measured 2026-11-09, and the correction matters: the first version of this test had a
+  // relay ON and called that "no reader", which is how a whole evening's notifications went missing.
   await withLoombot(async (c) => {
     const before = c.stalled();
-    // FOUR SECONDS IS SIXTEEN TICKS, which is what the old code spent observing a machine nobody was watching.
+    // FOUR SECONDS IS SIXTEEN TICKS.
     await sleep(4000);
-    assertEquals(c.stalled() - before, 0, "no socket, so nothing to observe for");
-  });
+    assertEquals(c.stalled() - before, 0, "no page and no relay, so nothing to observe for");
+  }, { relayOn: false });
+});
+
+Deno.test("tick waste: the RELAY is a reader, so a machine with no page still observes", async () => {
+  // THE OWNER'S BUG, as a test (2026-11-09): `every time I open a browser I get one push notification`. The
+  // state frame is also what the relay reads to decide whether to notify, so skipping the observation while no
+  // LOCAL page was open froze the states, and the first tick after a page connected reported every moved
+  // session as a transition - one notification each.
+  await withLoombot(async (c) => {
+    const before = c.stalled();
+    await sleep(2000);
+    assertEquals(
+      c.stalled() - before > 0,
+      true,
+      "the relay is watching, so the state half of the tick must keep observing",
+    );
+  }, { relayOn: true });
 });
 
 Deno.test("tick waste: a page on a session with no conversation is projected once, not four times a second", async () => {
