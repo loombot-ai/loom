@@ -34,12 +34,18 @@ import {
   renameSession,
   sessionName,
   stamp,
+  storedName,
   writeName,
 } from "../loom/sessions.ts";
 import { pruneLine, pruneRuns } from "../loom/prune_runs.ts";
 import { shownDir, writeSnapshot } from "../loom/shown.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
-import { lastRequest, requestCount, UnconvertedConversationError } from "../loom/provenance.ts";
+import {
+  hasSubstance,
+  lastRequest,
+  requestCount,
+  UnconvertedConversationError,
+} from "../loom/provenance.ts";
 import { type SessionState, stateOf } from "./state.ts";
 import { type ImageSnapshots, projectRich, type WebItem, welcomeItem } from "./web_items.ts";
 import {
@@ -73,6 +79,16 @@ const CONVO_DIR_MARKER = "conversation.jsonl";
  * said anything, which lazy creation removed.
  */
 const UNNAMED = "(unnamed)";
+
+/**
+ * What a row says when the conversation HAS substance in it and none of it can name the session: the first
+ * thing somebody said was a throwaway, and so was everything after it (`hasSubstance`).
+ *
+ * NOT `UNNAMED`: that one is the honest word for a session nobody has typed into, and it was being read as
+ * the same thing on a forty-five-turn session (the owner's screenshot, 2026-11-09). Two different facts, two
+ * different words — one says "not started", this one says "in progress, and nothing yet names it".
+ */
+const NAMELESS = "(no name yet)";
 
 /**
  * How long DELETE may spend sweeping the runs of the session it just archived.
@@ -795,13 +811,16 @@ export class Registry {
    * `from: "derived"` is the honest label — nobody typed this name into a box — and it is what makes a
    * RENAME (`rename`) and a summarizer added later able to tell their own name from the default one.
    *
-   * `""` when nothing survives normalizing: an empty name is a FAILURE, not a name (`sessions.ts`), and
-   * the row says `(unnamed)` rather than pretending. Nothing throws — this runs on the way to the first
-   * turn of a brand-new session.
+   * `""` when the request cannot name anything — and THAT IS NOT A WRITE. The gate is `hasSubstance`, the
+   * same rule `firstRequest` searches by: a session begun with "ok" or ".." gets NO name here, and its row
+   * says it has none yet (`summary`); the name arrives with the first request that has substance, which
+   * `sessionName` derives from the live transcript. Writing a throwaway down as a DERIVED name would be
+   * this rule's own bug — a row saying "ok" over forty-five turns of real work. Nothing throws: this runs on
+   * the way to the first turn of a brand-new session.
    */
   nameFrom(id: string, request: string): string {
     const sess = this.sessions.get(id);
-    const name = deriveName(request);
+    const name = hasSubstance(request) ? deriveName(request) : "";
     if (!sess || !name) return "";
     writeName(this.conversationFile(sess), { name, from: "derived" });
     return name;
@@ -1263,12 +1282,18 @@ export class Registry {
     // conversation — and a conversation with no message in it derives no name, so the title would read
     // "(unnamed)" until the message landed. The name file is one small read, taken ONLY when the listing
     // gave no name; `info.name` is used otherwise, off the conversation that was already read.
-    const stored = info?.name ? undefined : readName(this.conversationFile(sess));
+    // AND A NAME THAT WAS ONLY EVER DERIVED IS A CACHE, so this reads the file through `storedName`: an
+    // authored name (a rename, a summary) answers, and a `derived` one only while it still passes the rule
+    // that produced it. That is the second half of the throwaway bug — a `session.json` written before the
+    // substance rule holds "ok", the listing has no name to give (there is nothing to derive one from), and
+    // a row that trusted the file would put "ok" on screen for the rest of the session's life.
+    const stored = info?.name ? undefined : storedName(readName(this.conversationFile(sess)));
     const name =
       (live
         ? sessionName(this.conversationFile(sess), live)?.name
         : (info?.name ?? stored?.name)) ??
         "";
+    const turns = live ? requestCount(live) : info?.turns ?? 0;
     return {
       id: sess.id,
       // NO "(nothing said yet)" ANY MORE, and its absence is part of the change rather than tidying:
@@ -1276,7 +1301,11 @@ export class Registry {
       // old-format file), which says so, and a folder with a conversation in it and no human message
       // yet. (A row with NO conversation is not a failure — it is the space between creating a session
       // and sending its first message — and it answers with the name its request gave it.)
-      title: name || unreadable || UNNAMED,
+      // AND WHEN THERE IS NO NAME, THE ROW SAYS WHICH KIND OF NO-NAME IT IS (`UNNAMED`/`NAMELESS`): a
+      // session nobody has said anything in yet is unfinished, and one with turns that never said anything
+      // with substance HAS NO NAME YET — the difference the owner's screenshot could not see, where a
+      // forty-five-turn session read `(unnamed)` as if it were brand new.
+      title: name || unreadable || (turns > 0 ? NAMELESS : UNNAMED),
       last: (live ? lastRequest(live) : info?.last) ?? "",
       path: sess.path,
       // FROM THE DISK, always: last activity is when the conversation was last WRITTEN, which is the
@@ -1288,7 +1317,7 @@ export class Registry {
       // survives a copy and a filesystem without birthtimes; the listing's fallback covers a session
       // somebody named by hand.
       created: idTime(sess.id) ?? info?.created ?? 0,
-      turns: live ? requestCount(live) : info?.turns ?? 0,
+      turns,
       open: Boolean(sess.agent),
       // AND THE STATUS WORD IS NOT HERE ANY MORE (card t20261104-060017-0253). It left with `stalled`
       // beside it, and both left for the same reason: a session's STATE is said ONCE now, by the control

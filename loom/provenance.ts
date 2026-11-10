@@ -114,23 +114,122 @@ export function labelsRequest(m: ChatMessage): boolean {
 }
 
 /**
- * The FIRST thing a human said — what a session is NAMED by (see `sessions.ts`).
+ * WORDS THAT ACKNOWLEDGE OR CONTINUE RATHER THAN SAY WHAT THE WORK IS. The second half of the substance
+ * rule (`hasSubstance`), and a FINITE list on purpose: an open-ended guess ("any short word") would reject a
+ * one-word subject that is exactly right — "refactor", "侧边栏", "tests".
  *
- * The same rule as `lastRequest` and for the same reason: a HUMAN's words, by the `from` field and never
- * by the text, so a row can never be named after loom's own plumbing. It differs in one place, and it is
- * the one the name needs: a message with no words (an image alone) says nothing to name with, so the
- * search goes ON rather than stopping on it, and a blank string is not the answer — `sessions.ts` reads an
- * empty name as a FAILURE, and it should not be one just because somebody pasted before they typed.
+ * EVERY ENTRY IS A THING A PERSON SAYS TO A CHAT BOX, not a thing a conversation is about: ok, thanks, and
+ * the two jobs those do in Chinese (好的, 谢谢) — plus the nudge to keep going (continue, next, 继续).
+ */
+const THROWAWAY = new Set([
+  "ok",
+  "okay",
+  "k",
+  "kk",
+  "yes",
+  "yep",
+  "yeah",
+  "ya",
+  "sure",
+  "right",
+  "no",
+  "nope",
+  "thanks",
+  "thank",
+  "thx",
+  "ty",
+  "cool",
+  "nice",
+  "great",
+  "good",
+  "fine",
+  "done",
+  "continue",
+  "go",
+  "next",
+  "again",
+  "more",
+  "hi",
+  "hello",
+  "hey",
+  "好的",
+  "好",
+  "好吧",
+  "行",
+  "可以",
+  "是的",
+  "是",
+  "对",
+  "嗯",
+  "哦",
+  "继续",
+  "接着",
+  "然后",
+  "谢谢",
+  "多谢",
+  "收到",
+  "明白",
+  "知道了",
+  "再见",
+  "你好",
+  "在吗",
+]);
+
+/**
+ * DOES THIS REQUEST HAVE THE SUBSTANCE A NAME IS MADE OF? THE SUBSTANCE RULE, in code rather than in the
+ * judgement of whoever calls it.
+ *
+ * The FIRST human request names a session, so a first line that is a throwaway names it FOR ITS WHOLE LIFE.
+ * Measured on the tree before this rule (2026-11-09): a 45-turn session whose first line was `..` read
+ * `(unnamed)` — the normalization leaves nothing — and one whose first line was `好的` was called `好的` for
+ * every turn after it. Neither says what the work is, and both are how a person STARTS working.
+ *
+ * TWO THINGS ARE NOT SUBSTANCE:
+ *
+ *   - NO WORD AT ALL: punctuation (`..`, `...`, `?!`), a symbol, an emoji, whitespace. There is nothing
+ *     here to name anything with, whatever it means in the conversation (".." answered a question about a
+ *     path, and it is a fair answer there).
+ *   - NO WORD THAT IS NOT A THROWAWAY (`THROWAWAY`): "ok", "好的", "继续", and ".. ok 好的" too. EVERY word
+ *     counts, which is what keeps "继续 fix the sidebar" — about the sidebar — from being refused because
+ *     its first word is a throwaway, and needs no rule about how many words a request may have.
+ *
+ * A WORD IS A RUN OF LETTERS OR DIGITS, any script, so this agrees with `normalizeName` without normalizing
+ * anything itself: a request whose whole text was punctuation has no words, and a request of throwaway words
+ * has only those.
+ *
+ * WHAT IT IS NOT: not a length limit and not a model call. One content word has substance ("refactor",
+ * "侧边栏"), and so does any word not on the list — the list is the only opinion here, and it is finite so
+ * that this is a rule a reader can check against the cases rather than trust.
+ */
+export function hasSubstance(text: string): boolean {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.some((w) => !THROWAWAY.has(w));
+}
+
+/**
+ * The FIRST request that can NAME the session — what a session is named by (see `sessions.ts`).
+ *
+ * The same rule as `lastRequest` for who wrote it: a HUMAN's words, by the `from` field and never by the
+ * text, so a row can never be named after loom's own plumbing. It differs in TWO places, and both are the
+ * ones the name needs:
+ *
+ *   - A MESSAGE WITH NO WORDS (an image alone) says nothing to name with, and neither does a blank string:
+ *     `sessions.ts` reads an empty name as a FAILURE, and it must not be one just because somebody pasted
+ *     before they typed. Both are skipped, which is a forward search rather than a stop.
+ *   - A REQUEST WITH NO SUBSTANCE IS NOT A NAME (`hasSubstance`): `..`, `ok` and `好的` are skipped too, so
+ *     the search goes on to the first thing somebody said that says what the work is. A session whose first
+ *     line was a throwaway is named by its first real one, and a conversation where NOBODY ever said anything
+ *     with substance answers `""` — "this session has no name yet", which is what `sessions.ts` `nameFor`
+ *     reads it as.
  */
 export function firstRequest(msgs: readonly ChatMessage[]): string {
   for (const m of msgs) {
     if (!isHuman(m)) continue;
     const text = contentText(m.content, { join: " " }).replace(/\s+/g, " ").trim();
-    if (text) return text;
+    if (hasSubstance(text)) return text;
   }
   return "";
 }
-
 /**
  * How many requests a PERSON has made in `msgs` — what a row means by "N turns". ONE rule for the live transcript
  * and the saved file (like `lastRequest`), so a loaded workspace and a closed one count the same conversation the
