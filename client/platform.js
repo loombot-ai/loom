@@ -162,18 +162,10 @@ export function showing() {}
 export function account() {
   return null;
 }
-/**
- * NO MACHINE NAME, AND IT IS NOT A STUB: this page IS the machine, served by it to itself, and the
- * sentence it carries is written by the same server that would answer `/apis/instance` - so it already
- * names the account and needs no second sentence about where it is.
- *
- * THE PAGE THAT NEEDS THIS IS THE EDGE'S (`platform.relay.js`): its document is built ONCE for every
- * machine, so the machine's name is the one thing only a request can add. This one answering `null` is
- * also what keeps the panel's request count at zero, which `tests/loombot_provider_page_test.ts` counts.
- */
-export function machineName() {
-  return Promise.resolve(null);
-}
+// AND NO `machineName` ANY MORE (owner's ruling, 2026-11-09, card t20261109-232902-a23b): the panel's account
+// row no longer names the machine, so nothing asks for a hostname any more. The ONE thing this platform
+// answered was `null` for this page - it IS the machine, and its row was written with the machine in it -
+// and what it kept was the panel's request count at zero, which the panel now simply never raises.
 
 /**
  * THE CONVERSATION'S SOCKET, AND THIS HOME OPENS IT DIRECTLY.

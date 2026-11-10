@@ -690,21 +690,34 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
    button stack instead of fighting for one line. Same block, the width decides the shape. */
 #panel #account { display:grid; justify-items:start; gap:var(--sp-1); padding:var(--sp-2) 0 }
 #panel #account .provnote { margin:0 }
-/* **THE ACCOUNT ROW: THE MACHINE, ITS STATE, AND THE DOOR** (owner, 2026-10-29: 'Xiaohus-MacBook-Air,
-   a dot, account'). ONE line that cannot wrap. min-width:0 is what lets a flex item shrink at all, so the
-   host ellipsizes instead of pushing the link off the drawer's 366px column; the dot and the link never
-   shrink, because they are the reason the row exists. The gap is the page's own spacing and the dot's own
-   margin-right is cancelled, so the three items sit at one distance rather than two.
-   justify-self:stretch is the COLUMN's: #panel #account is a grid with justify-items:start, and an item that
-   shrank to its content would overflow the drawer rather than ellipsize inside it.
-   :empty is the edge's document, whose host span the page fills in (client/panel.js): an empty span would
-   still take a gap and read as a leading space before the dot. */
-#panel #account .acctrow { display:flex; align-items:center; gap:var(--sp-2); margin:0;
-  font-size:var(--fs-meta); color:var(--dim); white-space:nowrap; min-width:0; justify-self:stretch }
-#panel #account .acctrow .accthost { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis }
-#panel #account .acctrow .accthost:empty { display:none }
+/* **THE ACCOUNT ROW: THE STATE, THE DOT, AND THE DOOR** (owner's ruling, 2026-11-09, card
+   t20261109-232902-a23b; it was 'Xiaohus-MacBook-Air, a dot, account' on 2026-10-29). THE WORD IS THE FACT
+   NOW - 'reachable from another device', 'reconnecting since 12:04', or 'not reachable from another device' -
+   and it holds the place the machine's name held.
+
+   **AND SO THE ROW WRAPS, WHICH IT DID NOT BEFORE** - measured, not preferred: the panel's column is 300px at
+   its widest (390px phone, the drawer's own min(300px, 85vw)) and 'not reachable from another device' is 192px of text, so
+   with the dot and the door on the same line the phrase ELLIPSIZED to 'not reachable from another...' - the
+   tail of the sentence is the part that says what it is, so a one-line row would have clipped exactly the words
+   this ruling put there. The old row COULD not wrap because its first word was a hostname, which is the one
+   thing an ellipsis may eat. So: flex-wrap, no white-space:nowrap, and no text-overflow - the state takes
+   the lines it needs and the dot and the door stay together on the last one. TWO LINES AT 390 (about 36px), and
+   it is the price of a sentence that can be read; the rig measures that nothing is clipped
+   (test/browser-test/account_row_shots.ts). */
+#panel #account .acctrow { display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2); margin:0;
+  font-size:var(--fs-meta); color:var(--dim); min-width:0; justify-self:stretch }
+// TWO LINES AT EVERY WIDTH AND NOT ONE PLUS AN ORPHAN: the state takes a line of its own (100% of the
+// row), so the dot and the door always share the second one. Measured the other way first - flex:1 1 auto
+// left the dot stranded at the end of line one and account alone on line two, which reads as three items.
+#panel #account .acctrow .acctstate { flex:1 1 100%; min-width:0 }
 #panel #account .acctrow .dot { flex:none; margin:0 }
 #panel #account .acctrow .acctlink { flex:none; text-decoration:underline }
+/* **THE PHONE BESIDE THE PRESS** (owner's ruling, 2026-11-09): the one drawing shared/phone_icon.ts holds,
+   sized by the text it stands beside rather than by a number of its own, so a press that grows its font grows
+   its glyph. vertical-align is what keeps it on the text's own line: an inline SVG sits on the baseline, and a
+   1em box on the baseline rides high. This is the sheet's only icon rule for a press. */
+#panel #account .btn svg { display:inline-block; width:1em; height:1em; vertical-align:-.125em;
+  margin-right:var(--sp-1) }
 /* The workspace column starts under the tab row, as the app panel does (see #tabs), and it does so at every
    width: on a phone it is the drawer (the media query below), and a fixed box has to be told where the row
    ends, since nothing in flow can push it. */
