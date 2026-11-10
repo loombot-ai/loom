@@ -2308,9 +2308,12 @@ function onOpen() {
    OPEN and never that bytes arrived or that anybody read them. One round trip per message per visible page bought
    an answer that only matters once per state transition, and it is gone.
 
-   WHAT DECIDES A BANNER NOW is the SERVICE WORKER on the panel's own origin (`relay/peer/notify_sw_source.ts`):
-   a window of that origin that is focused AND visible shows nothing, and every other case shows. That includes a
-   phone while a laptop shows the same session - the owner's ruling (`不要跨设备静音`), accepted as the trade.
+   WHAT DECIDES A BANNER NOW IS THE RELAY'S OWN OBJECT (`loom-hq` `apps/loom-relay/object.ts` `machineSaidState`,
+   card t20261110-160449-671c): a state frame the machine put words on is handed to the account only while THIS
+   device's object holds no browser socket - and a Durable Object is PER DEVICE, so that count IS "a browser is
+   attached to this machine", which is why nothing is written down anywhere. A phone banners while a laptop shows
+   the same session (the owner's ruling `不要跨设备静音`), and NOTHING IS POSTED FROM HERE: a websocket `send` is
+   fire-and-forget, so this page has no honest way to say it is looking.
 
    THE TWO EARLIER DELETIONS ARE WHY THERE IS NOTHING LEFT TO POST: the `{loom:"showing"}` message, and the
    heartbeat behind it, went on 2026-11-01 when neither worker had a `message` listener.

@@ -1695,8 +1695,10 @@ export const LINK_ALIVE_ACK = "loom-alive-ack";
  * THE ONE FRAME A PAGE USED TO SEND IS DELETED, WITH THE ACKNOWLEDGEMENT IT CARRIED. It named one message the relay
  * had just handed a page, and its whole purpose was to let the edge decide that a push would be redundant - one
  * round trip per message per visible page, and a websocket `send` that could never prove the message was rendered
- * anyway. A banner is suppressed today by the SERVICE WORKER on the panel's own origin, which is the object that
- * already decides whether to show one (`relay/peer/notify_sw_source.ts`); nothing at this edge has an opinion.
+ * anyway. A banner is suppressed today by the relay's OWN OBJECT, which drops the intent while this device's
+ * object holds a browser socket (`loom-hq` `apps/loom-relay/object.ts` `machineSaidState`, card
+ * t20261110-160449-671c) - and the account's worker still answers for a focused, visible tab of ITS origin when
+ * one exists, which is now the whole of its job. Nothing at THIS edge has an opinion about what is on screen.
  *
  * A DEVICE MAY SEND EITHER OF THE TWO WORDS, and the relay acts on neither: `join` and `leave` are well-formed
  * control frames that mean nothing from a device, so they are dropped as meaningless rather than refused as

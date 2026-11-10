@@ -421,10 +421,13 @@ export const LEDGER: Record<string, Judgment> = {
       "names its own ends. The repetition is the seam's shape (one request, more than one spelling), not two " +
       "answers to one question.",
   },
-  // `duplicate: loom, relay, account` WAS HERE, and is deleted with its duplicate (2026-11-10): the one path
-  // all three ends spelled was the account's push receiver (`/sw.js`), and when the receiver moved to the
-  // panel's origin (card t20261110-051705-967a) the account's end went with it. A ledger row for a duplicate
-  // nobody can point at is the stale row this gate exists to fail.
+  "duplicate: loom, relay, account": {
+    verdict: "distinct",
+    why:
+      "THE ONE PATH ALL THREE SPELL: the account asks the relay, the relay is reached through loom's client, " +
+      "and the browser reads the same string. Named once in `relay/seam.ts`, with the copies held equal by the " +
+      "divergence test.",
+  },
 
   "duplicate: idle, parked, busy, closed": {
     verdict: "distinct",
