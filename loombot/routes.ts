@@ -878,12 +878,12 @@ export function serveRegistry(
       // built, so a page loaded while the link is reconnecting says so - with the instant it began trying, which
       // is the half that tells "it is working on it" from "it has been stuck for an hour".
       ...(link === null ? {} : { relayLink: link }),
-      // WHICH MACHINE THIS IS, KNOWN HERE AND NOWHERE ELSE: this server IS the machine, so the sentence it
-      // writes can name it without asking anybody - no request, and nothing to keep in step. The line reads
-      // `bound to <account> on <hostname>`, and the page a browser gets from HERE is the one that can say
-      // it; the edge's document is built once for every machine and its client asks
-      // (`GET /apis/instance`) instead.
-      machine: Deno.hostname(),
+      // AND NOT `Deno.hostname()` (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`): this server IS
+      // the machine and could name it without asking anybody, but the row printed that name in the place a
+      // sentence belongs - and on the owner's machine it is a container's hex id, `c0c7db018bed`, which
+      // nobody can act on. The row states whether the machine is REACHABLE now; the account is the identity
+      // both homes agree about, and the edge's document gets it from the lease, so nothing here is asked for
+      // and nothing has to be kept in step.
     };
   };
 

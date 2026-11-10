@@ -168,8 +168,8 @@ export function pageModules(entry: string): string[] {
       if (!spec.startsWith(".")) continue;
       // A `.ts` SPECIFIER IS WALKED TOO, AND ITS TEMP FILE IS WRITTEN AS A `.ts` (2026-10-31). The rule used
       // to be that no module under `client/` imports one (measured 2026-10-17: not one specifier in `client/`
-      // ended in `.ts`), and `client/panel.js` broke it: `shared/account_line.ts` `shortHost` is the ONE
-      // spelling of that rule and the client reads it (4f12aff, the panel's account row). The WALK never
+      // ended in `.ts`), and `client/panel.js` broke it: the client reads `relay/seam.generated.ts` (and read
+      // `shared/account_line.ts` for the row's machine name until 2026-11-09). The WALK never
       // needed the proviso - it reads source text, and esbuild compiles a `.ts` into the bundle exactly as it
       // compiles a `.js`. What did need it is the temp file the two readers below are pointed at: see
       // `chunkPath`, where a `.js` name and TypeScript text was a syntax error for both of them.
@@ -574,7 +574,8 @@ export async function checkPageScripts(opts: Options = {}): Promise<Report> {
   try {
     const stem = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "_");
     // A CHUNK KEEPS ITS OWN EXTENSION (2026-10-31). Every chunk was written as `.js` until `client/panel.js`
-    // began importing `shared/account_line.ts` for `shortHost`. A `.js` temp file holding `export interface`
+    // began importing a `.ts` module (the row's machine name, 2026-10-29, gone 2026-11-09; the seam's own copy
+    // today). A `.js` temp file holding `export interface`
     // is a SYNTAX ERROR to both readers below - `deno check` reported it as a finding on a page that is
     // fine, and `deno doc` answered with a warning instead of JSON, which threw out of this function and
     // failed all three tests in `tests/page_script_names_test.ts`. The EXTENSION of the module is what

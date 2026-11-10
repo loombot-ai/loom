@@ -84,8 +84,8 @@ const BUILT_ACCOUNT_ORIGIN = (Deno.env.get("LOOM_ACCOUNT_ORIGIN") ?? DEFAULT_ACC
  *
  * `client/panel.js` is the whole client - every control, every row, the composer, the menus - and it is
  * ONE source for BOTH homes: `loombot` serves the LOCAL CLIENT to a browser at the machine, and the relay in `loom-hq`
- * builds the RELAY CLIENT into the document it serves to a person's phone. What differs between the two is five facts
- * about the world (`send`, `account`, `machineName`, `startRemote`, `doorUrl`) and they
+ * builds the RELAY CLIENT into the document it serves to a person's phone. What differs between the two is four facts
+ * about the world (`send`, `account`, `startRemote`, `doorUrl`) and they
  * live in `client/platform.js` and `client/platform.relay.js`.
  *
  * SO THIS MAP IS THE SEAM, and it is the whole of it: a build says which of the two implementations it

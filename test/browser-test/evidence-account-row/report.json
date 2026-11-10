@@ -1,0 +1,740 @@
+{
+  "claims": [
+    {
+      "ok": true,
+      "claim": "unbound-390-light: the row says \"not reachable from another device\"",
+      "saw": "not reachable from another device",
+      "want": "not reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: no machine name and no hex id on the row",
+      "saw": "not reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 12,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 63
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: the press says \"Use from another device\" with a phone",
+      "saw": "Use from another device",
+      "want": "Use from another device"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: the phone is drawn, and at the text's size",
+      "saw": {
+        "x": 25,
+        "y": 247,
+        "w": 14,
+        "h": 14,
+        "right": 39
+      },
+      "want": "10..16 px wide"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: the press is 4 words, the row 6",
+      "saw": {
+        "press": 4,
+        "row": 6
+      },
+      "want": {
+        "press": 4,
+        "row": 6
+      }
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: the row says \"not reachable from another device\"",
+      "saw": "not reachable from another device",
+      "want": "not reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: no machine name and no hex id on the row",
+      "saw": "not reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 12,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 63
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: the press says \"Use from another device\" with a phone",
+      "saw": "Use from another device",
+      "want": "Use from another device"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: the phone is drawn, and at the text's size",
+      "saw": {
+        "x": 25,
+        "y": 247,
+        "w": 14,
+        "h": 14,
+        "right": 39
+      },
+      "want": "10..16 px wide"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: the press is 4 words, the row 6",
+      "saw": {
+        "press": 4,
+        "row": 6
+      },
+      "want": {
+        "press": 4,
+        "row": 6
+      }
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: the row says \"not reachable from another device\"",
+      "saw": "not reachable from another device",
+      "want": "not reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: no machine name and no hex id on the row",
+      "saw": "not reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 27,
+          "y": 235,
+          "w": 51,
+          "h": 18,
+          "right": 78
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: the press says \"Use from another device\" with a phone",
+      "saw": "Use from another device",
+      "want": "Use from another device"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: the phone is drawn, and at the text's size",
+      "saw": {
+        "x": 47,
+        "y": 265,
+        "w": 14,
+        "h": 14,
+        "right": 61
+      },
+      "want": "10..16 px wide"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: the press is 4 words, the row 6",
+      "saw": {
+        "press": 4,
+        "row": 6
+      },
+      "want": {
+        "press": 4,
+        "row": 6
+      }
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: the row says \"not reachable from another device\"",
+      "saw": "not reachable from another device",
+      "want": "not reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: no machine name and no hex id on the row",
+      "saw": "not reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 27,
+          "y": 235,
+          "w": 51,
+          "h": 18,
+          "right": 78
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: the press says \"Use from another device\" with a phone",
+      "saw": "Use from another device",
+      "want": "Use from another device"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: the phone is drawn, and at the text's size",
+      "saw": {
+        "x": 47,
+        "y": 265,
+        "w": 14,
+        "h": 14,
+        "right": 61
+      },
+      "want": "10..16 px wide"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: the press is 4 words, the row 6",
+      "saw": {
+        "press": 4,
+        "row": 6
+      },
+      "want": {
+        "press": 4,
+        "row": 6
+      }
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-light: the row says \"reachable from another device\"",
+      "saw": "reachable from another device",
+      "want": "reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-light: no machine name and no hex id on the row",
+      "saw": "reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-light: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-light: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 12,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 63
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-dark: the row says \"reachable from another device\"",
+      "saw": "reachable from another device",
+      "want": "reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-dark: no machine name and no hex id on the row",
+      "saw": "reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-dark: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-dark: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 12,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 63
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-light: the row says \"reachable from another device\"",
+      "saw": "reachable from another device",
+      "want": "reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-light: no machine name and no hex id on the row",
+      "saw": "reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-light: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-light: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 27,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 78
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-dark: the row says \"reachable from another device\"",
+      "saw": "reachable from another device",
+      "want": "reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-dark: no machine name and no hex id on the row",
+      "saw": "reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-dark: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-dark: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 27,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 78
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-light: the row says the link is trying, with the instant",
+      "saw": "reconnecting since 16:13",
+      "want": "reconnecting since <hh:mm>"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-light: no machine name and no hex id on the row",
+      "saw": "reconnecting since 16:13account",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-light: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-light: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 236,
+          "y": 191,
+          "w": 51,
+          "h": 18,
+          "right": 287
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-dark: the row says the link is trying, with the instant",
+      "saw": "reconnecting since 16:13",
+      "want": "reconnecting since <hh:mm>"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-dark: no machine name and no hex id on the row",
+      "saw": "reconnecting since 16:13account",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-dark: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-dark: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 236,
+          "y": 191,
+          "w": 51,
+          "h": 18,
+          "right": 287
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-light: the row says the link is trying, with the instant",
+      "saw": "reconnecting since 16:13",
+      "want": "reconnecting since <hh:mm>"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-light: no machine name and no hex id on the row",
+      "saw": "reconnecting since 16:13account",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-light: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-light: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 12,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 63
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-dark: the row says the link is trying, with the instant",
+      "saw": "reconnecting since 16:13",
+      "want": "reconnecting since <hh:mm>"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-dark: no machine name and no hex id on the row",
+      "saw": "reconnecting since 16:13account",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-dark: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-dark: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 12,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 63
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-light: the row says \"not reachable from another device\"",
+      "saw": "not reachable from another device",
+      "want": "not reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-light: no machine name and no hex id on the row",
+      "saw": "not reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-light: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-light: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 12,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 63
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-dark: the row says \"not reachable from another device\"",
+      "saw": "not reachable from another device",
+      "want": "not reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-dark: no machine name and no hex id on the row",
+      "saw": "not reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-dark: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-dark: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 12,
+          "y": 217,
+          "w": 51,
+          "h": 18,
+          "right": 63
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-light: the row says \"not reachable from another device\"",
+      "saw": "not reachable from another device",
+      "want": "not reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-light: no machine name and no hex id on the row",
+      "saw": "not reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-light: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-light: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 27,
+          "y": 235,
+          "w": 51,
+          "h": 18,
+          "right": 78
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-dark: the row says \"not reachable from another device\"",
+      "saw": "not reachable from another device",
+      "want": "not reachable from another device"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-dark: no machine name and no hex id on the row",
+      "saw": "not reachable from another deviceaccount",
+      "want": "the state, a dot and the door"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-dark: the dot is aria-hidden",
+      "saw": "true",
+      "want": "true"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-dark: the state is not clipped and the door is inside the column",
+      "saw": {
+        "clipped": false,
+        "door": {
+          "x": 27,
+          "y": 235,
+          "w": 51,
+          "h": 18,
+          "right": 78
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        }
+      },
+      "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "16 pictures, every one of a different state",
+      "saw": 16,
+      "want": 16
+    }
+  ],
+  "shots": {
+    "unbound-390-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-unbound-390-light.png",
+    "unbound-390-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-unbound-390-dark.png",
+    "unbound-1280-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-unbound-1280-light.png",
+    "unbound-1280-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-unbound-1280-dark.png",
+    "after-press-390-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-after-press-390-light.png",
+    "after-press-390-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-after-press-390-dark.png",
+    "after-press-1280-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-after-press-1280-light.png",
+    "after-press-1280-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-after-press-1280-dark.png",
+    "reconnecting-390-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-reconnecting-390-light.png",
+    "reconnecting-390-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-reconnecting-390-dark.png",
+    "reconnecting-1280-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-reconnecting-1280-light.png",
+    "reconnecting-1280-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-reconnecting-1280-dark.png",
+    "link-down-390-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-link-down-390-light.png",
+    "link-down-390-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-link-down-390-dark.png",
+    "link-down-1280-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-link-down-1280-light.png",
+    "link-down-1280-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-link-down-1280-dark.png"
+  }
+}
