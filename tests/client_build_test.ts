@@ -238,8 +238,8 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   );
   assertStringIncludes(
     doc,
-    '<span class="acctstate">reachable from another device</span>',
-    "the relay client's row does not say where the machine can be reached from",
+    '<span class="acctstate">online</span>',
+    "the relay client's row does not say whether this machine is reachable: the owner's two words are online/offline",
   );
   assert(
     !doc.includes("accthost"),
