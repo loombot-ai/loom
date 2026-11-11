@@ -132,7 +132,7 @@ export async function deviceIdOfToken(token: string): Promise<string | null> {
 /**
  * **THE ONE FUNCTION THAT DERIVES A SERVER'S ID**: `(deviceKey, port)` in, the id a relay's path names out.
  * Every reader of a device identity goes through here - the URL check, the dial-out, the bind, the lease's
- * own check, `/apis/instance`, and the phone's mirror of the derivation, which is pinned to this one by
+ * own check, `/apis/server`, and the phone's mirror of the derivation, which is pinned to this one by
  * `tests/relay_peer_crypto_test.ts`. There is no second spelling and no stored id anywhere.
  *
  * A SERVER IS A LOOMBOT ON A PORT (2026-11-10, card t20261110-214539-c416, the owner's ruling):
