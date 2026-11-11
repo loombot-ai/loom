@@ -154,14 +154,27 @@ Deno.test("loombot: each browser is served by its own session, and one leaving s
     assert(!a.live.heard.some((h) => h.type === "close"), "the slow answer is still going");
     // Browser a leaves: its request is aborted at the server, and browser b is untouched.
     relay.leave(11);
-    // THE BOUND IS A FACT-WAIT, NOT A CLOCK: what is asserted is that the abort ARRIVES, and on a machine under the
-    // suite's own load two seconds is a guess about the scheduler rather than about the code (measured 2026-11-09:
-    // this red inside the parallel suite, green alone in a second). Ten seconds of a hung request still fails, and
-    // the sentence still says so.
+    // THE BOUND IS A HANG DETECTOR, AND IT IS MEASURED RATHER THAN GUESSED (2026-11-11, this Mac, 8 cores):
+    // leave -> the loopback server's own abort is 2.1-8.8 ms (median 2.5) at idle, 3.7-4.1 ms with the machine
+    // at load average 13.9, and 5.3-10.6 ms with eight copies of this file running at once. Ten seconds is
+    // three orders of magnitude of headroom, and a hung request needs no bound at all - so raising this number
+    // is never the answer. AND IT WAS NEVER THE SUBJECT: this test went red 13 times in 90 runs AT IDLE, where
+    // the abort did not arrive LATE - it never arrived at all, and the loopback request stayed ESTABLISHED for
+    // ever, because `relay/door.ts` aborted the fetch without closing the body it was still reading (`relayBody`
+    // there has the numbers and the fix). A red here now means the abort never came.
     await Promise.race([
       aborted,
       new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("the request was not aborted")), 10_000)
+        setTimeout(
+          () =>
+            reject(
+              new Error(
+                "the request was not aborted: the loopback server never saw it (not late - the abort is 2-9 ms " +
+                  "when it arrives at all; see `relay/door.ts` `relayBody`)",
+              ),
+            ),
+          10_000,
+        )
       ),
     ]);
     assertEquals(handle.client.peers, 1);

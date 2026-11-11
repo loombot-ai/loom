@@ -121,6 +121,13 @@ interface Pending {
   cancelled: boolean;
   /** Aborted with `cancelled`, so the door's own work stops and not just this end's interest in it. */
   readonly abort: AbortController;
+  /**
+   * CLOSES THE RESPONSE BODY THIS END IS STILL READING: `relayBody` sets it and `cancel` calls it.
+   *
+   * THE SIGNAL ABOVE IS NOT ENOUGH ON ITS OWN (measured 2026-11-11, below in `relayBody`): an abort does not
+   * always interrupt a read that is already pending on the body, and nothing else would ever close that body.
+   */
+  stop?: () => void;
   /** The head asked for an upgrade: no body follows and no close will come, so the door is dialled AT it. */
   upgrading: boolean;
   /** Set once the loopback server answered 101. `null` until then. */
@@ -299,6 +306,9 @@ export class StreamDoor implements SessionHandler {
   private cancel(streamId: number, entry: Pending): void {
     entry.cancelled = true;
     entry.abort.abort();
+    // AND THE BODY ITSELF: the abort above is not reliably what closes it, and a body left open is a
+    // loopback request still being served with nobody to answer it (`relayBody` has the measurement).
+    entry.stop?.();
     this.pending.delete(streamId);
     entry.tunnel?.reset();
   }
@@ -321,13 +331,7 @@ export class StreamDoor implements SessionHandler {
       entry.sender.write(encodeResponseHead(answer.head));
       if (answer.tunnel === undefined) {
         const body = answer.body instanceof Uint8Array ? once(answer.body) : answer.body;
-        for await (const chunk of body) {
-          if (entry.cancelled) return;
-          if (chunk.length > 0) entry.sender.write(chunk);
-        }
-        if (entry.cancelled) return;
-        entry.sender.end();
-        this.pending.delete(streamId);
+        await this.relayBody(streamId, entry, body);
         return;
       }
       entry.tunnel = answer.tunnel;
@@ -387,16 +391,75 @@ export class StreamDoor implements SessionHandler {
       if (entry.cancelled) return;
       entry.sender.write(encodeResponseHead(answer.head));
       const body = answer.body instanceof Uint8Array ? once(answer.body) : answer.body;
-      for await (const chunk of body) {
-        if (entry.cancelled) return;
-        if (chunk.length > 0) entry.sender.write(chunk);
-      }
-      if (entry.cancelled) return;
-      entry.sender.end();
-      this.pending.delete(streamId);
+      await this.relayBody(streamId, entry, body);
     } catch (err) {
       if (!entry.cancelled) this.refuse(streamId, entry, "the door failed: " + messageOf(err));
     }
+  }
+
+  /**
+   * ONE RESPONSE BODY, WRITTEN BACK TO THE PEER CHUNK BY CHUNK - AND **CLOSED** WHEN THE PEER LEAVES.
+   *
+   * MEASURED 2026-11-11 (this Mac, Deno 2.9.7, a real loopback HTTP/1.1 server, 300 rounds): `entry.abort`
+   * does NOT always interrupt a read that is already pending on the body. In 8 rounds of 60 the AbortSignal
+   * fired 1 ms after the leave and the pending read never settled - no chunk, no error - so this loop stayed
+   * awaiting for ever: `lsof` showed the loopback connection still ESTABLISHED ten seconds later, and the
+   * request went on being served with nobody to answer it. A run that leaves a browser mid-request therefore
+   * leaks that request permanently, which is what the test at `tests/loombot_relay_test.ts` was seeing when it
+   * said "the request was not aborted" - it was not LATE, it never arrived.
+   *
+   * So three things here, and each has a job. `stop` is what `cancel` calls to close the body, and it is a
+   * READER's `cancel` rather than the iterator's `return` - the one thing `for await` cannot do at all, and the
+   * iterator cannot do either: its `return()` never settled while a read was pending, so it closed nothing.
+   * `gone` turns the signal into a rejection this loop can be WOKEN by, so a read the abort did not interrupt
+   * cannot hold the door open. And `read.catch` is because a read the race abandoned may still reject later,
+   * and an unhandled rejection ends the process rather than a loop.
+   */
+  private async relayBody(
+    streamId: number,
+    entry: Pending,
+    body: AsyncIterable<Uint8Array>,
+  ): Promise<void> {
+    // A READABLE STREAM IS READ THROUGH A READER, AND THAT IS NOT A STYLE CHOICE: the stream's own async
+    // iterator - what `for await` uses - CANNOT cancel a stream that has a read pending. `iterator.return()`
+    // hung for the whole 300 ms it was given, never reached the source's `cancel`, and left the read
+    // unsettled; `reader.cancel()` closed the stream and settled that read on the same turn (both measured
+    // 2026-11-11). So the stream case gets a reader, and an arbitrary AsyncIterable keeps its iterator.
+    const stream = body instanceof ReadableStream ? body as ReadableStream<Uint8Array> : null;
+    const reader = stream === null ? null : stream.getReader();
+    const iterator = stream === null ? body[Symbol.asyncIterator]() : null;
+    entry.stop = () => {
+      if (reader !== null) {
+        void reader.cancel().catch(() => {});
+        return;
+      }
+      // An arbitrary AsyncIterable offers only `return`, which may not settle while a read is pending -
+      // so it is asked and NOT waited for, because waiting is what the leak was.
+      void Promise.resolve(iterator!.return?.()).catch(() => {});
+    };
+    const gone = new Promise<never>((_, reject) => {
+      const onAbort = () => reject(new Error("the peer left"));
+      if (entry.abort.signal.aborted) onAbort();
+      else entry.abort.signal.addEventListener("abort", onAbort, { once: true });
+    });
+    gone.catch(() => {});
+    try {
+      while (true) {
+        const read: Promise<IteratorResult<Uint8Array>> = reader === null
+          ? iterator!.next()
+          : reader.read() as Promise<IteratorResult<Uint8Array>>;
+        read.catch(() => {});
+        const step = await Promise.race([read, gone]);
+        if (step.done) break;
+        if (entry.cancelled) return;
+        if (step.value.length > 0) entry.sender.write(step.value);
+      }
+    } finally {
+      entry.stop = undefined;
+    }
+    if (entry.cancelled) return;
+    entry.sender.end();
+    this.pending.delete(streamId);
   }
 
   /** ONE SERVING, tracked so `idle()` can wait for it and a failure cannot escape as an unhandled rejection. */
