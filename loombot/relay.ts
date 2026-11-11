@@ -98,6 +98,14 @@ export function webSocketTransport(): RelayTransport {
 }
 
 export interface RelayHandle {
+  /**
+   * **THE ID THIS LINK DIALS AS** (2026-11-11, card t20261110-214539-c416): the one derivation, for the port
+   * this server serves on, as announced in the address and in the admission token. It is ON THE HANDLE rather
+   * than recomputed by whoever wants it, because a reader that derives it a second time is a reader that can
+   * disagree - which is the defect this field exists to make impossible to write a test around by accident:
+   * a test compares what the bind CLAIMED with what the link ANNOUNCED, not with its own arithmetic.
+   */
+  readonly deviceId: string;
   /** Stop the timer and the link. Idempotent. */
   stop(): void;
   /** The link itself, for a caller that wants to know the state. */
@@ -397,6 +405,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   }
 
   const handle: RelayHandle = {
+    deviceId,
     state: (frame) => client.sayState(frame),
     client,
     tick() {
