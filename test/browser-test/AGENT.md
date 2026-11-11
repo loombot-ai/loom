@@ -415,3 +415,28 @@ answers); `deno task orphans --kill` is not for those, they are the OS's temp an
 - **The one thing that needed a human, and still does:** nothing on this machine's _stack_ — but note what
   the rig had to fake to get an app: **a provider key**. A run with a real model is one config edit away, and
   without one the app panel cannot be populated at all, by any rig.
+
+## The bind/dial rig: `deno run -A test/browser-test/bind_dials_same_id.ts`
+
+`bind_dials_same_id.ts` (2026-11-11, card t20261110-214539-c416) answers one question a unit test cannot:
+**after the presses a person makes, does the panel's own row come back to `online`, and for WHICH id?** It
+stands up a REAL `loombot` process (`loombot/main.ts`, spawned on its own port with its own scope), a stand-in
+account service on loopback that ECHOES the claim the way `loom-hq`'s does, and a stand-in relay that accepts
+the dial, so the row's `online` is the link's own state and not a box's opinion. Real Chrome over CDP at 420,
+the drawer opened with `#menu` (below 700 the row lives in it: every box in a `display:none` subtree is 0x0,
+so a press there lands at (0,0) and a screenshot is a picture of nothing).
+
+THE STATE IT PLANTS IS THE ONE EVERY MACHINE BOUND BEFORE THE PORT BECAME HALF OF THE IDENTITY IS IN:
+`relay.json`'s address and `account.json`'s `deviceId` both name the id this key makes for ANOTHER port. The
+panel says `loombot offline` and offers `Disable remote access`; the machine cannot dial at all.
+
+    Disable remote access  ->  the bind press appears  ->  Enable remote access  ->  approve  ->  online
+
+TWO THINGS IT TEACHES, both measured: **the press a bound machine is offered is the UNBIND one**, so a stuck
+machine's repair is two presses and not one; and **the row is drawn into the document the server sends**, so a
+wait on the live DOM times out on a link that is already up - the rig reloads instead.
+
+Three PNGs into `test/browser-test/evidence-bind-dials/` (`row-before-press`, `row-unbound`, `row-after-press`)
+with `report.json` beside them holding every reading, the ten claims and the machine's own stderr. It refuses
+if any two pictures are identical, and it refuses `online` unless `GET /apis/server`, the credential, the
+address and the path the machine actually dialled all name the same id.
