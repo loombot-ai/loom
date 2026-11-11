@@ -96,6 +96,7 @@ import {
   relaySectionFor,
   requestDeviceCode,
   revokeSelf,
+  serverIdHere,
   writeAccount,
 } from "./account.ts";
 import type { AccountView } from "../shared/account_line.ts";
@@ -939,6 +940,19 @@ export function serveRegistry(
         account: got.account,
         session: got.session,
       }, { scope: opts.scope, origin: o.origin });
+      // **AND IF THE SERVICE NAMED ANOTHER SERVER, SAY SO** (2026-11-11). The credential just written is the
+      // service's own answer (`pollDeviceToken` keeps its `device_id` when it sends one), and this machine
+      // dials as `o.code.deviceId`. When those differ, every phone ticket issued for the account's row reaches
+      // a relay with no machine behind it - the owner's error, one level up - and the machine's own log is the
+      // only place it can be said: this is a diagnostic and NOT a refusal, because the credential is still
+      // usable for renewal and a machine that threw it away would have to be bound again to find out.
+      if (got.deviceId !== o.code.deviceId) {
+        console.error(
+          "[loombot] account: the account service answered for server " + got.deviceId +
+            " and this server claims " + o.code.deviceId + " on port " + servedOn() +
+            " - they disagree, so the relay will not find this machine at the id the account holds",
+        );
+      }
       console.error(
         "[loombot] account: bound device " + got.deviceId +
           (got.account === undefined ? "" : " to " + got.account),
@@ -2340,8 +2354,29 @@ export function serveRegistry(
     if (path === "/apis/account/bind" && req.method === "POST") {
       // ALREADY SIGNED IN IS A 303 AND NOTHING ELSE. Asking for a second code would redeem it into a SECOND
       // device row for one machine, and the list a phone reads would then say this machine is attached twice.
-      if (await readAccount({ scope: opts.scope, origin: accountsAt }) !== null) {
-        return seeOther("/");
+      // **AND IT IS 303 ONLY WHEN THE CREDENTIAL ON FILE IS *THIS* SERVER'S** (2026-11-11, card
+      // t20261110-214539-c416). The file's existence was the whole question, and it is not: since the id is
+      // `H(key, port)`, a credential written for another port - or written before the port was part of the
+      // identity - names a server this machine no longer is. The press then answered "you are bound", the
+      // panel kept saying so, and THE ACCOUNT KEPT A ROW FOR A SERVER NOTHING DIALLED AS: every phone ticket
+      // issued for that row reached a relay with no machine behind it ("no machine is connected to the relay
+      // for this credential"), and there was no press in the product that could replace the row - a re-bind
+      // was answered with this same 303. Measured on the owner's machine, 2026-11-10: it DIALS as bcb973...
+      // and the account holds ac4b9d..., so `我重新bind也连不上` was true.
+      //
+      // SO THE QUESTION IS THE IDENTITY, asked of the ONE reader the dial and `/apis/server` use
+      // (`serverIdHere`), with the port the socket is really on. A disagreement is not an error and not a
+      // refusal: it is the state a re-bind is FOR, so the press continues into the mint/claim below and the
+      // approval overwrites the stale credential with the answer for THIS server.
+      const held = await readAccount({ scope: opts.scope, origin: accountsAt });
+      if (held !== null) {
+        const mine = await serverIdHere(opts.scope, servedOn());
+        if (mine === null || mine === held.deviceId) return seeOther("/");
+        console.error(
+          "[loombot] account: the credential on file is for server " + held.deviceId +
+            " and this server on port " + servedOn() + " is " + mine +
+            " - binding this one (the account lists both until the old row is removed)",
+        );
       }
       // **THE DEVICE IDENTITY IS MINTED HERE IF THIS WORKDIR HAS NONE** (2026-10-19). What used to stand
       // here was a refusal telling a person to add a `deviceKey` to `relay.json` - the one thing nobody

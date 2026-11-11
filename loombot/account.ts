@@ -28,6 +28,7 @@
  */
 import { SEAM } from "../relay/seam.generated.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
+import { deviceIdInUrl, urlNaming } from "../relay/device_url.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
 import { b64urlDecode, b64urlEncode } from "./b64.ts";
@@ -110,7 +111,52 @@ const MALFORMED_SECTION_REMEDY =
  * WHAT IT WRITES IS CHECKED FIRST (`parseRelay`), because `RELAY_ORIGIN` is hand-typed: a base that is not
  * ws:// or wss:// must fail HERE, in the press that caused it, rather than leave a file on disk that
  * throws on the next read - which is a broken panel, because the reader is the same one.
+ *
+ * **AND A SECTION THAT IS ALREADY HERE IS REPAIRED, NOT HANDED BACK** (2026-11-11): `sectionForThisServer`
+ * below puts the id this key makes FOR THIS PORT into an address that names another one, which is the state
+ * every machine bound before the port was part of the identity is in. It keeps the key; see that function.
  */
+/**
+ * **THE SECTION ON FILE IS THIS SERVER'S OR IT IS NOT** (2026-11-11, card t20261110-214539-c416).
+ *
+ * `relay.url` carries the id this machine dials as (`/d/<id>/device`), and since the id is `H(key, port)` a
+ * address minted for another port - or minted before the port was part of the identity at all - names a
+ * server this one is not. `loombot/relay.ts` refuses to dial such an address and prints the corrected one,
+ * which is the right diagnosis and an action nobody can take: a person does not edit a `wss://` path by
+ * hand, and the press that could mint the right one - THIS FILE, reached from the panel's Bind - was the one
+ * handing the file back unchanged. Measured 2026-11-11: a machine in that state said "not dialling - relay.url
+ * names device X but this key on port N belongs to device Y" on every boot and never came up.
+ *
+ * SO THE ONE READER REPAIRS THE ADDRESS AND NOTHING ELSE. The KEY is never replaced, because the id in that
+ * address may already be registered to a person's account, and a machine that silently minted a new key would
+ * leave the old row behind and bind a second one. `urlNaming` is the function that puts the right id in an
+ * address - the same one `relay/device_url.ts` hands `idMismatch` as `corrected` - and the file's own origin
+ * is kept, so a machine bound to a staging relay stays on it.
+ */
+async function sectionForThisServer(
+  onFile: RelayConfig,
+  path: string,
+  opts: { readonly port: number; readonly log?: (line: string) => void },
+): Promise<RelayConfig> {
+  const id = await serverId(onFile.deviceKey, opts.port);
+  const named = deviceIdInUrl(onFile.url);
+  // AN ADDRESS THAT NAMES ANOTHER SERVER IS THIS FUNCTION'S BUSINESS; ONE THAT NAMES NONE IS NOT. The second
+  // is a file somebody wrote - a rig plants one, and an older relay file may be one - and replacing what a
+  // person wrote is the rule this file already refuses elsewhere. `idMismatch` reports it at dial time with
+  // the address that would work, which is the honest answer to a URL this machine did not mint.
+  if (named === null || named === id) return onFile;
+  const repaired = parseRelay({
+    url: urlNaming(onFile.url, id),
+    deviceKey: onFile.deviceKey,
+  }, path);
+  writeRelaySection(path, repaired);
+  opts.log?.(
+    "the relay section named device " + (named ?? "(none)") + " but this key on port " + opts.port +
+      " is device " + id + ", so its address now says so (" + path + ")",
+  );
+  return repaired;
+}
+
 export async function relaySectionFor(
   opts: {
     readonly scope: string;
@@ -133,7 +179,7 @@ export async function relaySectionFor(
     if (!(e instanceof ConfigError)) throw e;
     throw new ConfigError(e.message + "\n  " + MALFORMED_SECTION_REMEDY);
   }
-  if (onFile !== null) return onFile;
+  if (onFile !== null) return await sectionForThisServer(onFile, path, opts);
   const deviceKey = b64urlEncode(crypto.getRandomValues(new Uint8Array(DEVICE_KEY_BYTES)));
   const id = await serverId(deviceKey, opts.port);
   const section = parseRelay({
@@ -208,6 +254,32 @@ export interface AccountDeps {
  */
 export async function serverId(deviceKey: string, port: number): Promise<string> {
   return await deviceIdOfKey(b64urlDecode(deviceKey), port);
+}
+
+/**
+ * **THIS WORKDIR'S SERVER ID FOR `port`, ASKED OF THE ONE DERIVATION** (2026-11-11, card
+ * t20261110-214539-c416): the key comes from the relay section on file, the id from `deviceIdOfKey`, and
+ * `null` when there is no section this machine can read (absent, or a file its own reader refuses) - which is
+ * the honest answer for a workdir that has never bound.
+ *
+ * IT EXISTS SO THAT THREE READERS CANNOT DIVERGE. `GET /apis/server` reports the id a page sees
+ * (`loombot/serve.ts` `identity`), the panel's Bind press asks whether the credential it already holds is
+ * THIS server's (`loombot/routes.ts`), and the dial announces it (`loombot/relay.ts`) - all three from this
+ * call, for the port the socket is really on. The defect this replaces was exactly two spellings of "read the
+ * section, derive for this port", and they drifted the day the port became half of the id: the account held
+ * one id and the relay was told another.
+ */
+export async function serverIdHere(scope: string, port: number): Promise<string | null> {
+  let section: RelayConfig | null;
+  try {
+    section = relayConfigOf({ scope });
+  } catch {
+    // A SECTION THAT WILL NOT PARSE HAS NO ID: the press reports it in the reader's own words further down
+    // (`relaySectionFor`), and a page must not be a stack trace because a file is broken.
+    return null;
+  }
+  if (section === null) return null;
+  return await serverId(section.deviceKey, port);
 }
 
 /**

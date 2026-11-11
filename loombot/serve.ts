@@ -41,8 +41,6 @@ import { Registry } from "./registry.ts";
 import { newToken, startupUrl, VIA_RELAY_HEADER } from "./auth.ts";
 import { pairBanner, pairBootLine, PairCode, printPairLine } from "./pair_code.ts";
 import { DEFAULT_PORT } from "./ports.ts";
-import { b64urlDecode } from "./b64.ts";
-import { deviceIdOfKey } from "../relay/admission.ts";
 import { type Device, DeviceRepo, devicesPath, isLive } from "./devices.ts";
 import { NonceTable, SessionTable } from "./sessions.ts";
 // LOOM'S OWN FLAG MAPPING, still shared - and no longer the whole of anybody's argv. loombot builds an
@@ -79,7 +77,13 @@ import {
 import { type RelayBox, serveRegistry } from "./routes.ts";
 import { relayConfigOf, type RelayHandle, startRelay } from "./relay.ts";
 import { relayPathOf } from "../loom/providers/config.ts";
-import { accountOrigin, readAccount, readLease, renewLeaseOnFile } from "./account.ts";
+import {
+  accountOrigin,
+  readAccount,
+  readLease,
+  renewLeaseOnFile,
+  serverIdHere,
+} from "./account.ts";
 import { VERSION } from "../loom/version.ts";
 
 // The surface is unchanged: every name serve.ts exported before the split it still exports.
@@ -885,18 +889,12 @@ export async function main(argv: string[]): Promise<number> {
     // from this workdir's key and the port this process serves on - the same two facts `startRelay` above is
     // handed, so the id a page reads cannot be one this server does not dial as. Read per call, because a
     // Bind press mints the key mid-life and an identity cached at boot would be null for ever.
-    identity: async () => {
-      let config;
-      try {
-        config = relayConfigOf({ scope });
-      } catch {
-        // A SECTION THAT WILL NOT PARSE HAS NO ID: `idMismatch` and the dial path say so in words when a
-        // relay is started, and this route must answer rather than throw at a page.
-        return null;
-      }
-      if (config === null) return null;
-      return await deviceIdOfKey(b64urlDecode(config.deviceKey), port);
-    },
+    //
+    // AND IT IS THE ONE READER (2026-11-11): `loombot/account.ts` `serverIdHere` is what the Bind press asks
+    // before it answers "you are already bound", so the id this route reports, the id the press compares and
+    // the id the dial announces are one call with one port - the drift between them was the owner's
+    // unreachable machine.
+    identity: () => serverIdHere(scope, port),
     // **THE THIRD ANSWER, AND THE ONE A PERSON NEEDED (2026-11-06).** "Remote access is off" was drawn for a
     // link that was dialing, a link that was waiting out a backoff and a machine with no lease at all - three
     // different situations, and the one the owner met was a link that did not know it was dead. The link's own
