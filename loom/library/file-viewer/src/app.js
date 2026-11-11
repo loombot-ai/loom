@@ -331,6 +331,9 @@ function paintLastRead() {
   // `line` was the agent's goto at show time, honored when it was shown, and a kept `by: "link"` would
   // say the human just clicked a link. The FILE is what memory restores; where in it is the scroll.
   const again = { ...kept.frame, line: null, by: kept.frame.by === "link" ? "" : kept.frame.by };
+  // ARMED BEFORE THE PAINT AND DISARMED BY THE APP'S OWN FIRST FRAME (see `memoryOnScreen`): this draw is
+  // memory, so nothing of it is a place this document went.
+  memoryOnScreen = true;
   void draw(again, true).then(() => {
     // A FRESH ANSWER GOT THERE FIRST and drew some other view: memory does not argue with the app.
     if (!cur || cur.path !== kept.frame.path) return;
@@ -408,6 +411,28 @@ globalThis.loomViewer = {
   // thing a press does that leaves nothing on the page to look at, so a probe that has to know WHAT was
   // saved reads it here rather than trusting a filename in a download folder.
   lastSave: () => (lastSave ? { name: lastSave.name, bytes: lastSave.bytes } : null),
+  // **THE WALK AS THIS DOCUMENT MODELS IT** (the rig's column, card t20261111): `past`, `walkable` and
+  // `named` are module bindings, and the served page is ONE MINIFIED LINE (`assets/app.js`), so a debugger
+  // breakpoint at a `src/app.js` line number resolves against nothing — measured 2026-11-11, a rig that had
+  // been reading `past` through two breakpoints got `capture: null` and `past: []` for every step of a run,
+  // which is a column that agrees with any story. This is the same scope, read on purpose, where the page
+  // already offers a probe for exactly this reason.
+  history: () => ({
+    past: past.slice(),
+    walkable: walkable,
+    named: named.slice(),
+    viewMarked: viewMarked,
+    landingMarked: landingMarked,
+    returningTo: returningTo,
+    historyWorks: historyWorks,
+    memory: memoryOnScreen,
+    len: history.length,
+    state: history.state,
+    here: cur ? String(cur.path || "") : "",
+    backDisabled: el("back").disabled,
+    kept: keptOnScreen,
+    draws: paintGen,
+  }),
 };
 
 // ── the app: one request, one answer, and no socket ─────────────────────────────────────────────────
@@ -1243,16 +1268,28 @@ async function draw(d, kept = false) {
   // a move; `kept` is memory repainting, not a navigation; and a frame the Back asked for records nothing,
   // because the browser has already walked there and a second entry would be a forward button nobody asked for.
   const was = cur ? String(cur.path || "") : "", here = String(d.path || "");
+  // **WHETHER `was` CAME OUT OF THE KEPT READ, READ BEFORE THIS DRAW CLEARS THE FLAG** (measured
+  // 2026-11-11, and it is the trap this fix itself fell into): the app's first frame is a NON-kept draw, and
+  // clearing `memoryOnScreen` at the top of it made `was` look like a view the app had put there — so it was
+  // pushed onto `past` and the fresh document's row came back ENABLED, which is the defect unchanged.
+  const wasMemory = memoryOnScreen;
   // AND THE BROWSER'S HISTORY IS TOLD THE SAME THING (card t20261105-225359-8b14, `goBack` above): a view
   // this document MOVED to is a history entry, the first view of the document REPLACES the one it arrived
   // on, and the view a Back is still landing on is not a move — the browser has already been there.
   if (here && here !== viewMarked) {
-    if (kept || was === here) {
-      // NOT A MOVE, BUT STILL THE LANDING (card t20261108-081151-a766): memory repainting what a reload
-      // brought back, or the same view arriving again. The entry this document ARRIVED on must still be
-      // named with what is on screen — otherwise the first real move counts as the document's FIRST view
-      // and REPLACES it, the browser is left with no entry of its own behind that move, and the Back after
-      // it moves nothing at all while this page says it is going.
+    if (kept) {
+      // **MEMORY IS NOT A VIEW THIS DOCUMENT WENT TO** (see `memoryOnScreen`): `paintLastRead` drew the kept
+      // read before the app answered, and NOTHING of it is recorded — no entry is named for it, nothing
+      // goes behind a Back, and the app's own first frame is what names the landing (the branches below).
+      // Recording it was the fresh-open defect twice over: the landing got stamped with memory's path, so
+      // the app's frame looked like a MOVE and pushed that path onto `past` — which enabled the row and
+      // made the press ask the server for a path that app life had never drawn.
+    } else if (was === here) {
+      // NOT A MOVE, BUT STILL THE LANDING (card t20261108-081151-a766): the same view arriving again —
+      // memory's after the app confirmed it, a save, or a refresh. The entry this document ARRIVED on must
+      // still be named with what is on screen — otherwise the first real move counts as the document's
+      // FIRST view and REPLACES it, the browser is left with no entry of its own behind that move, and the
+      // Back after it moves nothing at all while this page says it is going.
       if (!landingMarked) {
         recordView(here, true);
         landingMarked = true;
@@ -1263,12 +1300,19 @@ async function draw(d, kept = false) {
       landingMarked = true;
       viewMarked = here;
     } else {
-      if (was) past.push(was);
+      // **A VIEW MEMORY PAINTED HAS NO ENTRY BEHIND IT** (see `memoryOnScreen`): `was` is what `cur` was,
+      // and when `cur` came out of the kept read there is no history entry for it to walk back to — so
+      // pushing it made `past` name a view the browser never had, which is `fallBack` asking the server
+      // for a path this life never drew. The app's first frame is this document's LANDING, not a move.
+      if (was && !wasMemory) past.push(was);
       recordView(here, !landingMarked);
       landingMarked = true;
       viewMarked = here;
     }
   }
+  // THE APP HAS ANSWERED, so what is on screen is no longer memory: from this draw on, a view behind the
+  // person is a view the app put there and it is a history entry of its own (see `memoryOnScreen`).
+  if (!kept) memoryOnScreen = false;
   if (!d || d.kind === "empty") {
     // NOTHING IS ON SHOW: the reset took every kind's chrome, `setMode` takes `#view` and `skin` the body's
     // classes, and the kept read goes with it — the app said there is nothing, and memory does not outlive
@@ -1629,9 +1673,32 @@ let landingMarked = false;
  * `history.back()` with silence. That silence under a sentence saying "going back…" IS the defect.
  */
 let walkable = 0;
+/**
+ * **WHAT IS ON SCREEN CAME OUT OF THE KEPT READ, NOT OUT OF THE APP** (owner, 2026-11-11 — the fresh-open Back).
+ *
+ * `paintLastRead` draws memory's frame before the app answers anything, so on a fresh document `cur` is
+ * already a path — and that path is a view THIS DOCUMENT HAS NEVER BEEN TO: a reload is a new visit, a
+ * fresh stack. Measured 2026-11-11 in real Chrome: a document that remembered a FILE while its app was
+ * showing a FOLDER ended up with `past.length` 1, the menu's Back ENABLED and `history` holding an entry
+ * named for the file — and the press asked the server for a path that app life had never drawn, which is
+ * the owner's sentence verbatim ("refused: this path is not one the viewer showed you"). It is true from
+ * the kept paint until the first frame of the app itself lands, and then it is false for good.
+ */
+let memoryOnScreen = false;
+/**
+ * THE PATHS THIS DOCUMENT ITSELF NAMED — every view it recorded, in order, whatever the browser did with
+ * it. It is what `walked` checks a popstate against: the browser's entries outlive a document at the same
+ * address (a reload keeps its own entry's `state`), so a popstate can hand this page a `loomView` from the
+ * document it replaced — a view this page never showed, which the server has never drawn.
+ */
+const named = [];
 
 /** Record a view: the first one REPLACES the entry the document arrived on, every later one is pushed. */
 function recordView(at, first) {
+  // WHAT THIS DOCUMENT NAMED, whether or not the browser took an entry for it: `walked` sends an
+  // `open_path` only for a path in here (see `named`), because anything else names a view this page never
+  // showed and the server would refuse it.
+  if (at && named.indexOf(at) < 0) named.push(at);
   if (!historyWorks) return;
   try {
     if (first) {
@@ -1763,6 +1830,29 @@ function walked(ev) {
     return;
   }
   const here = cur ? String(cur.path || "") : "";
+  // **AN ENTRY THIS DOCUMENT NEVER NAMED IS NOT A VIEW IT MAY ASK FOR** (see `named`). The browser's
+  // entries outlive a document at the same address — a reload keeps its own entry's `state` — so a
+  // popstate can hand this page a `loomView` from the document it replaced, and asking the server for it
+  // is the owner's refusal verbatim: "refused: this path is not one the viewer showed you ... Nothing was
+  // opened." A refusal is not a walk: the page asks nothing and moves no view.
+  if (!named.includes(at)) {
+    say("");
+    // AND THE ENTRY IS RENAMED TO WHAT IS ON SCREEN, which is the walk this page really has: the person is
+    // looking at `viewMarked` and the entry they are standing on said something else, so the next press
+    // would land on a stale name again. One `replaceState` (no new entry, nothing behind it) makes the
+    // browser agree with the screen; a realm that cannot write keeps the guard, which is the whole of what
+    // the refusal needed.
+    const mine = viewMarked || here;
+    if (historyWorks && mine) {
+      try {
+        history.replaceState({ loomView: mine }, "");
+      } catch {
+        historyWorks = false;
+      }
+    }
+    paintMenu();
+    return;
+  }
   if (at === here) {
     say("");
     paintMenu();
@@ -1784,6 +1874,9 @@ addEventListener("popstate", walked);
 
 /** THE MENU'S STATE, for the two rows that are not about a file being editable at all. */
 function paintMenu() {
+  // THE ROW IS ENABLED ONLY BY A MOVE THIS DOCUMENT RECORDED (`past` is filled by a real move, never by
+  // memory repainting a reload — see `memoryOnScreen`), so a fresh document's Back is grey, which is also
+  // the state `#back` ships in (`index.html`, `disabled`).
   el("back").disabled = past.length === 0;
   el("download").disabled = !(cur && cur.download);
   fitMenu();
