@@ -86,7 +86,12 @@ async function runSubject(mode: string): Promise<{
   const line = said.split("\n")[0].trim();
   const wrapper = Number(line.split(/\s+/)[0]);
   if (!(wrapper > 0)) {
-    child.kill("SIGKILL");
+    // A SUBJECT THAT ALREADY EXITED CANNOT BE KILLED, and under load it does: `child.kill` raises "Child process has
+    // already terminated" rather than telling us anything about the test (measured 2026-11-09, red in the parallel
+    // suite while the same file passed alone). The sentence below is the failure this branch exists to report.
+    try {
+      child.kill("SIGKILL");
+    } catch { /* already gone */ }
     await child.status.catch(() => {});
     throw new Error(
       "the subject never said which wrapper it owns: " + JSON.stringify(said) + " / " +
