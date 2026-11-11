@@ -308,6 +308,55 @@ Deno.test("door: cancelAll aborts what is in flight, writes nothing back", async
   handler.cancelAll();
 });
 
+Deno.test("door: cancelAll CLOSES the body it was still reading, not just the signal", async () => {
+  // MEASURED 2026-11-11 (`relay/door.ts` `relayBody`): the abort alone does not close a response body whose
+  // read is already pending - in 8 rounds of 60 a real loopback request stayed ESTABLISHED ten seconds after
+  // the browser left - and a body nobody closes is a request still being served with nobody to answer it.
+  // Two things are asserted here and neither is true of a bare `for await`: the body is closed by name, and
+  // the door's own work ENDS rather than awaiting a read that will never settle.
+  let closed = 0;
+  const body = new ReadableStream<Uint8Array>({
+    start: (c) => c.enqueue(enc("first")),
+    cancel: () => {
+      closed++;
+    },
+  });
+  const door: Door = () => Promise.resolve({ head: { status: 200, headers: {} }, body });
+  const handler = new StreamDoor({ door });
+  const { peer } = wire(handler);
+  const slow = peer.open();
+  slow.write(encodeRequestHead({ method: "GET", target: "/slow", headers: {} }));
+  slow.end();
+  // THE FIRST CHUNK IS WHAT SAYS THE LOOP IS AWAITING THE NEXT ONE - not a sleep, and not a guess.
+  for (
+    let i = 0;
+    i < 400 && !peer.heard.some((h) => h.type === "data" && dec(h.plaintext) === "first");
+    i++
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  assert(
+    peer.heard.some((h) => h.type === "data" && dec(h.plaintext) === "first"),
+    "the first chunk arrived",
+  );
+  assertEquals(closed, 0);
+  handler.cancelAll();
+  // A BOUNDED WAIT FOR THE CLOSE TO REACH THE STREAM - a microtask's worth of turns, not a sleep about the
+  // subject: the cancel is handed over synchronously and the stream's own callback lands a turn later.
+  for (let i = 0; i < 400 && closed === 0; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  assert(closed > 0, "the body was closed for a session that is over");
+  // AND THE DOOR'S OWN WORK ENDS, rather than awaiting a read the abort did not interrupt. One second is a
+  // hang detector over an in-process drain that takes microtasks (measured 2026-11-11: `idle()` returned on
+  // the first turn in every round of 120).
+  const drained = await Promise.race([
+    handler.idle().then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000)),
+  ]);
+  assert(drained, "the door's own work ended");
+});
+
 Deno.test("door: cancelAll resets a live tunnel and gives up one still being dialled", async () => {
   let tunnelResets = 0;
   let lateResets = 0;
