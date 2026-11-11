@@ -66,7 +66,6 @@ const BASE = "http://127.0.0.1:" + PORT;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** THE COMPOSER'S OWN KEY: the panel sends on Enter, and this is that press. */
 async function makeWorkspace(): Promise<void> {
   await Deno.mkdir(WS + "/loom/cli", { recursive: true });
   await Deno.mkdir(WS + "/loom/deep", { recursive: true });
