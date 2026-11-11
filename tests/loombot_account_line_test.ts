@@ -46,9 +46,9 @@ const ACCOUNT = "u_2effbade1a2b3c4d";
 const HOST = "Xiaohus-MacBook-Air.local";
 /** THE ID THE RULING TOOK OFF THE ROW: what a container's hostname looks like, twelve hex characters. */
 const HEX_ID = "c0c7db018bed";
-const REACHABLE = "reachable from another device";
-const NOT_REACHABLE = "not reachable from another device";
-const PRESS = "Use from another device";
+const REACHABLE = "online";
+const NOT_REACHABLE = "offline";
+const PRESS = "Enable remote access";
 
 Deno.test("account row: nothing on it names the machine, and the state word says where it can be reached", () => {
   const html = accountBlock(SIGNED_OUT);
@@ -101,10 +101,12 @@ Deno.test("account row: the machine's name and any id it would print are nowhere
 
 Deno.test("account row: bound and up, the state word comes first, then the dot, then the door", () => {
   const on = accountBlock({ signedIn: true, account: ACCOUNT, relayOn: true });
+  // THE DOOR COMES FIRST NOW: `loombot` IS the link, and the state word reads after it (`loombot online`), with the
+  // dot as the glance at the end (the owner's shape, 2026-11-09).
+  const door = on.indexOf('<a class="acctlink"');
   const state = on.indexOf('<span class="acctstate">' + REACHABLE + "</span>");
   const dot = on.indexOf('class="dot idle"');
-  const door = on.indexOf('<a class="acctlink"');
-  assert(state > 0 && dot > state && door > dot, "the row is not state, dot, door: " + on);
+  assert(door > 0 && state > door && dot > state, "the row is not door, state, dot: " + on);
   // THE DOOR IS ABSOLUTE WHEN THE CALLER SAID WHERE THE ACCOUNT IS, and root-relative when it did not - the
   // same answer `settings_view.ts` gives the traces link (`accountPageHref`).
   assertStringIncludes(
@@ -122,7 +124,7 @@ Deno.test("account row: bound and up, the state word comes first, then the dot, 
   );
   // AND THE PRESS IT KEEPS IS NOT THE ONE THIS CARD RENAMED: `Unbind` is the other act, and it is still called
   // what it does. (Said here so a later sweep does not rename it by family.)
-  assertStringIncludes(on, ">Unbind<");
+  assertStringIncludes(on, ">Disable remote access<");
 });
 
 Deno.test("account row: a link that is RECONNECTING says so, with the instant it began", () => {
@@ -137,10 +139,12 @@ Deno.test("account row: a link that is RECONNECTING says so, with the instant it
     relayOn: true,
     relayLink: { state: "reconnecting", since: at },
   });
-  const said = "reconnecting since " + hhmm(at);
+  // THE TWO WORDS ARE THE OWNER'S (`loombot online/offline`), AND THE INSTANT MOVED TO THE TOOLTIP, because the row
+  // has one word for the state and the detail belongs where a title can hold it.
   assert(hhmm(at) === "12:04", "the instant is printed as a clock time, not a number: " + hhmm(at));
-  assertStringIncludes(html, '<span class="acctstate">' + said + "</span>");
+  assertStringIncludes(html, '<span class="acctstate">offline</span>');
   assertStringIncludes(html, 'class="dot opening"');
+  assertStringIncludes(html, 'title="bound to loom: ' + ACCOUNT + " - reconnecting since 12:04");
   // AND IT DOES NOT CLAIM THE MACHINE IS REACHABLE, because it is not yet: the word "reachable" is the answer
   // and this is the state before it.
   assert(

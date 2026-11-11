@@ -324,10 +324,10 @@ Deno.test("panel: unbound, the row is the machine and a dead link, and it offers
     assertStringIncludes(page, 'class="dot closed" aria-hidden="true"');
     assertStringIncludes(page, '<a class="acctlink" href="' + svc.base + '/account"');
     assertStringIncludes(page, 'action="/apis/account/bind"');
-    assertStringIncludes(page, "Use from another device<");
+    assertStringIncludes(page, "Enable remote access<");
     assert(
       !page.includes("/apis/account/unbind"),
-      "a machine with no account offers no Unbind: there is no binding to let go of",
+      "a machine with no account offers no Disable press: there is no binding to let go of",
     );
     assert(
       !page.includes("/account/signout"),
@@ -402,12 +402,12 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
     // account's own machine list, which is where it belongs.
     assertStringIncludes(page, 'title="bound to loom: ' + ACCOUNT + '"');
     assertStringIncludes(page, 'class="dot idle" aria-hidden="true"');
-    assertStringIncludes(page, '<span class="acctstate">reachable from another device</span>');
+    assertStringIncludes(page, '<span class="acctstate">online</span>');
     assertStringIncludes(page, '<a class="acctlink" href="' + svc.base + '/account"');
     assertStringIncludes(page, 'action="/apis/account/unbind"');
     assert(
       !page.includes('action="/apis/account/bind"'),
-      "a bound machine offers Unbind, not Bind",
+      "a bound machine offers Disable, not Enable",
     );
     assert(
       !page.includes("/account/signout"),
@@ -637,7 +637,7 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
     // BOUND WITH A LINK THAT IS DOWN: the row says so with the hollow dot, and the tooltip is the old
     // sentence with no account in it - "bound to loom" - and the state the machine's own link gives it.
     assertStringIncludes(page, 'title="bound to loom"');
-    assertStringIncludes(page, "not reachable from another device");
+    assertStringIncludes(page, '<span class="acctstate">offline</span>');
     assertStringIncludes(page, 'class="dot closed"');
     const at = page.indexOf('id="acctline"');
     const line = page.slice(at, page.indexOf("</p>", at));

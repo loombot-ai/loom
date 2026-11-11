@@ -4,8 +4,8 @@
  *
  * WHAT THIS CLOSES. The row lost its first word - it printed the machine's name, which on the owner's machine is a
  * container's twelve hex characters (`c0c7db018bed`), an id nobody can act on - and what took that place is the
- * state in words: `reachable from another device`. The press under it stopped saying `Bind to loom` (which says
- * nothing a person wants) and says `Use from another device`, with a phone beside it, and the account page's
+ * state in words: `loombot online`. The press under it stopped saying `Bind to loom` (which says
+ * nothing a person wants) and says `Enable remote access`, with a phone beside it, and the account page's
  * empty-machines sentence names that same press with that same glyph. EVERY ONE OF THOSE IS A CLAIM ABOUT A PAGE,
  * and the house rule is that a page is only tested when it is LOOKED AT, so this rig is the looking.
  *
@@ -18,11 +18,11 @@
  *
  * FOUR STATES, and they are the four a person can be in:
  *
- *   unbound       no credential: "not reachable from another device", the door, and the press
- *   after-press   bound and the link is up: "reachable from another device" - THE SENTENCE THAT SAYS WHAT THE
+ *   unbound       no credential: `loombot offline`, the door, and the press
+ *   after-press   bound and the link is up: `loombot online` - THE LINE THAT SAYS WHAT THE
  *                 PRESS CHANGED, and the reason the press can be pressed at all
  *   reconnecting  bound and the link is trying: "reconnecting since <time>"
- *   link-down     bound and the link is off: "not reachable from another device"
+ *   link-down     bound and the link is off: `loombot offline`
  *
  * EACH AT 390x844 AND 1280x900, IN LIGHT AND IN DARK: 16 PNGs into `test/browser-test/evidence-account-row/`,
  * with `report.json` beside them. The rig HAS the pictures and refuses if any two are identical (a screenshot of
@@ -61,9 +61,9 @@ await Deno.mkdir(OUT, { recursive: true });
 const ACCOUNT = "u_2effbade1a2b3c4d";
 const DEVICE_ID = "9f".repeat(16);
 /** WHAT THE PRESS SAYS, and what the account page's empty sentence names. Kept here as ONE string. */
-const PRESS = "Use from another device";
-const REACHABLE = "reachable from another device";
-const NOT_REACHABLE = "not reachable from another device";
+const PRESS = "Enable remote access";
+const REACHABLE = "online";
+const NOT_REACHABLE = "offline";
 
 const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
 function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void {

@@ -162,11 +162,8 @@ export function accountLine(o: {
   const tunnel = o.relayLink ?? null;
   const reachable = tunnel === null ? o.relayOn : tunnel.state === "connected";
   const trying = !reachable && tunnel !== null && tunnel.state === "reconnecting";
-  const words = reachable
-    ? "reachable from another device"
-    : trying
-    ? "reconnecting since " + hhmm(tunnel.since)
-    : "not reachable from another device";
+  // `words` WAS HERE - the three sentences about reachability. DELETED BY THE OWNER'S TWO WORDS (2026-11-09):
+  // the row says `online`/`offline`, and the instant a trying link began lives in the tooltip (`title` below).
   const dot = reachable ? "idle" : trying ? "opening" : "closed";
   // THE MACHINE'S NAME IS NOT ON THIS ROW, and the reason is the ruling's own: what stood there was an id
   // nobody can act on (`c0c7db018bed` - a container's hostname - on the owner's machine). WHICH machine this
@@ -174,16 +171,25 @@ export function accountLine(o: {
   // door. The tooltip keeps the binding and the account id (an opaque id is not a sentence, and a `title` is
   // not one either), and "BOUND" stays the machine's fact there rather than a filler word: a machine with
   // no binding says "not bound", so the tooltip cannot lie where the row no longer speaks.
-  const title = o.signedIn
+  // THE TOOLTIP KEEPS WHAT THE TWO WORDS CANNOT: the binding, the account id, and - when the link is trying - the
+  // instant it began, which is the one fact that tells a link that is working at it from one that is stuck.
+  const bound = o.signedIn
     ? "bound to loom" + (account === "" ? "" : ": " + account)
     : "not bound to loom";
+  const title = trying ? bound + " - reconnecting since " + hhmm(tunnel.since) : bound;
+  // **ONE STATUS LINE, ONE BUTTON LINE** (the owner, 2026-11-09, on a screenshot of this block: `还有侧边栏UI，我觉得
+  // 可以保留这个格式 loombot online/offline 绿点灰点. 其中loombot是一个到loombot账户页的连接。下面显示按钮enable
+  // remote access. 或者bind后显示 disable remote access。都带手机图标。这样格式统一`). So the row is
+  // `<a>loombot</a> online` with a green dot, or `offline` with a grey one, and the press under it says what it
+  // would DO - enable or disable remote access - in the same shape in every state.
+  //
+  // THE THREE DOT CLASSES STAY (`idle`/`opening`/`closed`): a link that is trying is not the same as one that is
+  // off, and only the colour can say it without a second sentence. The words are the owner's two.
   return '\u003cp class="acctrow" id="acctline" title="' + title + '">' +
-    '<span class="acctstate">' + words + "</span>" +
-    // `aria-hidden` BECAUSE THE WORD BESIDE IT SAYS THE SAME THING: the dot is the glance, the sentence is
-    // the fact, and a screen reader reading the row ONCE is the whole of what this change bought.
-    '<span class="dot ' + dot + '" aria-hidden="true"></span>' +
     '<a class="acctlink" href="' + accountPageHref(o.accountOrigin) +
-    '" title="your account page: devices, notifications, sign out">account</a>' +
+    '" title="your account page: devices, notifications, sign out">loombot</a> ' +
+    '<span class="acctstate">' + (reachable ? "online" : "offline") + "</span>" +
+    '<span class="dot ' + dot + '" aria-hidden="true"></span>' +
     "\u003c/p>";
 }
 
@@ -242,17 +248,17 @@ export function accountBlock(
     relayLink: view.signedIn === true ? view.relayLink ?? null : null,
     accountOrigin,
   });
+  // **THE PRESS UNDER THE STATUS LINE, ONE SHAPE IN EVERY STATE** (same ruling): `Enable remote access` on a
+  // machine with no binding, `Disable remote access` on one that has it. Both carry the phone glyph - the same
+  // drawing the account page's empty-machines sentence uses (`./phone_icon.ts`, copied from
+  // `loom-hq/apps/shared/ui/phone.ts`) - so one idea is not drawn twice.
+  const press = (action: string, label: string) =>
+    '<form method="post" action="' + action + '"><button class="btn" type="submit">' +
+    PHONE_SVG + label + "</button></form>";
   if (onRelay) return row;
   const form = view.signedIn
-    ? '<form method="post" action="/apis/account/unbind"><button class="btn" type="submit">Unbind</button></form>'
-    // **THE PRESS NAMES WHAT A PERSON GETS, WITH THE PHONE** (owner's ruling, 2026-11-09, card
-    // `t20261109-232902-a23b`): it read `Bind to loom`, which says nothing a person wants - "bind" is our
-    // word for pairing. `Use from another device` is the outcome, and it covers the phone and the second
-    // laptop, both of which the same one press gives them. THE GLYPH IS THE SAME DRAWING the account page's
-    // empty-machines sentence uses (`./phone_icon.ts`, copied from `loom-hq/apps/shared/ui/phone.ts`), so
-    // one idea is not drawn twice.
-    : '<form method="post" action="/apis/account/bind"><button class="btn" type="submit">' +
-      PHONE_SVG + "Use from another device</button></form>";
+    ? press("/apis/account/unbind", "Disable remote access")
+    : press("/apis/account/bind", "Enable remote access");
   return row + "\n" + form;
 }
 
