@@ -51,9 +51,9 @@ const whereOf = (display) => {
 const view = el("view"), pdf = el("pdf"), img = el("img"), notice = el("notice");
 const body = document.body;
 
-// IS THIS THE PANEL'S FRAME, or this page's own tab? A sandboxed frame is where a PDF may not render at
-// all (see the pdf branch of draw, and the comment on #hint in index.html).
-const framed = globalThis.self !== globalThis.top;
+// `framed` WAS HERE - "is this the panel's frame or this page's own tab?" - and it is gone with `#hint`
+// (2026-11-11): it existed only to add the PDF sentence in a frame, and today's Chrome renders a PDF in the
+// panel as it does in a tab.
 
 const kib = (n) => n < 1024 ? n + " B" : (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KiB";
 // ── state ───────────────────────────────────────────────────────────────────────────────────────────
