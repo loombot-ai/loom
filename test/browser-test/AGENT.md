@@ -354,6 +354,59 @@ nothing (card t20261109-172208-f444). A rig that is red every time reads as nois
 the claim is rewritten to say what the page does NOW, with the commit that did it in the comment — never
 deleted to raise the count.
 
+## The viewer's EDIT STATE across an app switch: `viewer_edit_survives_a_switch.ts`
+
+Xiaohu, on loom 0.3.4: `我打开file viewer。点击edit，切换其他程序。重新回到浏览器，发现edit状态没了，退回到了read状态。`
+Press Edit, switch to another macOS application, come back — and the viewer is in view mode again. This rig
+is the reproduction, and it is the one that decides WHICH of three mechanisms did it, because all three end
+in the same word on screen:
+
+    deno run -A test/browser-test/viewer_edit_survives_a_switch.ts [--evidence <dir>]
+
+It stands up the same stand-in loombot `folder_check.ts` does (the REAL panel document and the REAL viewer
+page bytes, no pty, no relay, no account, port 0), shows an editable markdown file in the panel's frame,
+presses Edit with a real mouse press INSIDE the frame (the menu is a `<details>` and the button's own
+`onclick` is what `pick()` wraps), and then hides and restores the page five ways at 1280x800 and at
+390x844. Two real Chromes, about 80 seconds, one JSON per cell into `test/browser-test/evidence-viewer-edit/`.
+
+**THE NUMBER IS THE FRAME'S DOCUMENT IDENTITY, NOT THE MODE.** `performance.timeOrigin` is fixed at
+document creation, and the rig stamps every copy of the app's `index.html` it SERVES with a unique
+`window.__docMark` while counting the serves — so "a new document" is a fact (`docMark` moved, `serves`
+moved) and "the same document" is a fact too. The panel's side is recorded from the panel: every `src`
+assignment and `setAttribute("src")` an iframe made (installed before any document loads), every iframe
+element added or removed, and the requests the stand-in server answered. The app's side is read through the
+page's own `globalThis.loomViewer.state()`.
+
+WHAT IT MEASURED AT HEAD (both viewports, and the numbers are the report):
+
+| cell                                                 | mode before → after    | new document? | asks |
+| ---------------------------------------------------- | ---------------------- | ------------- | ---- |
+| `another-tab` (a real second tab, then back)         | **edit → view**        | no            | 1    |
+| `visibilitychange-event` (hidden/visible dispatched) | **edit → view**        | no            | 1    |
+| `another-tab-typed` (a byte typed first)             | edit → edit, byte kept | no            | 0    |
+| `focus-event`                                        | edit → edit            | no            | 0    |
+| `lifecycle-frozen`                                   | edit → edit            | no            | 0    |
+
+So the panel was NOT re-pointing or re-creating the frame (`srcsDuring` 0, `framesMade`/`framesGone` 0,
+`serves` 1 → 1): the frame's document was the same one, and the reset was the app's own — its
+`visibilitychange` handler re-reads once and `draw()` returned to view. The `typed` row is the reason a
+typed byte is NOT lost: `dirty` is the gate every re-read passes through, so the page with text in it is
+never re-read at all.
+
+**FOUR TRAPS, EACH ONE A LOST RUN.** `Emulation.setPageVisibilityOverride` DOES NOT EXIST in this Chrome
+(156 — `-32601, method wasn't found`), so a rig that plans on it measures nothing; `Page.setWebLifecycleState`active`LIFTS THE FREEZE AND LEAVES THE PAGE HIDDEN (measured:`document.visibilityState`still`hidden`,`Page.bringToFront`a no-op because the tab was already the active one), so the frozen cell makes NO claim and
+says so — a cell that read "the mode survived" there was a pass about a page that never came back; the ONLY
+thing that returns a headless page to`visible`is activating ANOTHER target and then activating this one
+(`switchAwayAndBack`), which is what`lock_comes_back.ts` found for the same reason; and every cell starts by
+asserting a visible baseline, because a method that leaves the tab hidden makes the NEXT cell's log a single
+transition and its reading an echo.
+
+THE CLAIM IT KEEPS TRUE: Edit mode survives a hide and a return, the frame's document is the same one, and a
+typed byte is still in the buffer — 32 claims, red before the fix on both `another-tab` cells and on `final`,
+green after. `tests/app_viewer_edit_test.ts` carries the same rule in the fake DOM (seconds, no Chrome, in the
+suite), and the fix itself is `loom/library/file-viewer/src/app.js` `draw()`: a draw that lands on the file
+already on show, in edit mode, keeps the editor. Re-run this rig whenever the viewer's draw path moves.
+
 ## The session MODEL dialog's rig: `deno task model-dialog-rig`
 
 `model_dialog_rig.ts` is the third rig here and the one that answers a question the other two cannot: **what
