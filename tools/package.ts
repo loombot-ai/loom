@@ -130,7 +130,8 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   // A copy, so the digest takes a plain ArrayBuffer: a Uint8Array parameter is typed over ArrayBufferLike,
   // which WebCrypto refuses (the same call made inline on Deno.readFile output type-checks).
   const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 /**
@@ -156,7 +157,8 @@ export function parseDenoPin(text: string, where: string): string {
   const first = (text.split("\n")[0] ?? "").trim();
   if (!/^\d+\.\d+\.\d+$/.test(first)) {
     throw new Error(
-      where + " does not hold a Deno version (found " + JSON.stringify(text.slice(0, 40)) +
+      where + " does not hold a Deno version (found " +
+        JSON.stringify(text.slice(0, 40)) +
         "). It is ONE line, like 2.9.7: the version every artifact built from this tree is built and run" +
         " with, and the version the launcher in a bundle refuses to run on anything but.",
     );
@@ -188,9 +190,13 @@ export const ANY_DENO_ENV = "LOOM_ANY_DENO";
  * THE REFUSAL, or null when the runtime IS the pin. The message is the whole point: it names the version
  * this tree is pinned to, the version you are running, and the two ways to get the pinned one.
  */
-export function denoVersionRefusal(running: string, pin: string): string | null {
+export function denoVersionRefusal(
+  running: string,
+  pin: string,
+): string | null {
   if (running === pin) return null;
-  return "package: this tree is pinned to Deno " + pin + " (" + DENO_PIN_FILE + ") and this is " +
+  return "package: this tree is pinned to Deno " + pin + " (" + DENO_PIN_FILE +
+    ") and this is " +
     running +
     ".\n" +
     "  The pin is a property of the artifact: the launcher a bundle ships refuses a Deno outside the\n" +
@@ -212,7 +218,9 @@ export function denoVersionRefusal(running: string, pin: string): string | null 
 export const LAUNCHER = "packaging/loom.sh";
 
 /** The two names the one launcher is staged under, each running the bundle of the same name. */
-export const LAUNCHER_NAMES: readonly string[] = ENTRIES.map((entry) => entry.name);
+export const LAUNCHER_NAMES: readonly string[] = ENTRIES.map((entry) =>
+  entry.name
+);
 
 /** The launcher's directory under the bundle root. */
 export const BIN_DIR = "bin";
@@ -306,6 +314,9 @@ export const RUNTIME_FILES: readonly string[] = [
   // answer as the gate's and the account's, rather than one more reading of the same block. Everything else
   // that server needs is beside it under `loom/library/mcp/` and arrives with LIBRARY.
   "loom/front_matter.ts",
+  // THE MAP BESIDE THE LIBRARY SERVER (2026-11-11): a shipped program runs as SOURCE from the tarball, so a
+  // bare specifier resolves only through the nearest config - which is this file, and why it is carried.
+  "loom/library/mcp/deno.json",
   "loom/worker/compactor.md",
   CHILD_BUNDLE,
 ];
@@ -329,7 +340,10 @@ export const DEVTOOLS = "react-devtools-core";
 
 export function dropDevtools(code: string): string {
   const staticImport = /import\s*([\w$]+)\s*from\s*"react-devtools-core"\s*;?/g;
-  const out = code.replace(staticImport, (_all, name: string) => "var " + name + "=void 0;");
+  const out = code.replace(
+    staticImport,
+    (_all, name: string) => "var " + name + "=void 0;",
+  );
   const guard = /import\.meta\.resolve\(\s*"react-devtools-core"\s*\)/g;
   const left = out.replaceAll(guard, "").split(DEVTOOLS).length - 1;
   if (left !== 0) {
@@ -344,7 +358,11 @@ export function dropDevtools(code: string): string {
 }
 
 /** What every `deno bundle` is passed: the deno platform, minified. */
-export const BUNDLE_FLAGS: readonly string[] = ["--platform", "deno", "--minify"];
+export const BUNDLE_FLAGS: readonly string[] = [
+  "--platform",
+  "deno",
+  "--minify",
+];
 
 /** The external a bundle that reaches ink is passed (see `DEVTOOLS`). */
 export const DEVTOOLS_EXTERNAL: readonly string[] = ["--external", DEVTOOLS];
@@ -367,9 +385,15 @@ type Staged = {
 };
 
 /** One `deno bundle`, run from the repo root so the repo's own deno.json and lock apply. Loud on failure. */
-async function bundle(source: string, to: string, external: boolean): Promise<void> {
+async function bundle(
+  source: string,
+  to: string,
+  external: boolean,
+): Promise<void> {
   await Deno.mkdir(dirname(to), { recursive: true });
-  const flags = external ? [...BUNDLE_FLAGS, ...DEVTOOLS_EXTERNAL] : BUNDLE_FLAGS;
+  const flags = external
+    ? [...BUNDLE_FLAGS, ...DEVTOOLS_EXTERNAL]
+    : BUNDLE_FLAGS;
   const r = await new Deno.Command(Deno.execPath(), {
     args: ["bundle", ...flags, "-o", to, source],
     cwd: ROOT,
@@ -378,7 +402,9 @@ async function bundle(source: string, to: string, external: boolean): Promise<vo
   }).output();
   if (!r.success) {
     const err = new TextDecoder().decode(r.stderr);
-    console.error("\ndeno bundle failed for " + source + ":\n" + err.slice(-4000));
+    console.error(
+      "\ndeno bundle failed for " + source + ":\n" + err.slice(-4000),
+    );
     Deno.exit(1);
   }
 }
@@ -420,7 +446,9 @@ export async function stageBundles(out: string): Promise<Staged> {
   }
   // The pin, read (and refused if it is not a version) before a copy of it can be shipped.
   denoPin();
-  await copy(join(ROOT, DENO_PIN_FILE), join(dir, DENO_PIN_FILE), { overwrite: true });
+  await copy(join(ROOT, DENO_PIN_FILE), join(dir, DENO_PIN_FILE), {
+    overwrite: true,
+  });
   await Deno.mkdir(join(dir, BIN_DIR), { recursive: true });
   for (const name of LAUNCHER_NAMES) {
     const to = join(dir, BIN_DIR, name);
@@ -463,9 +491,9 @@ async function pathWithoutDeno(): Promise<string> {
   const dirs = (Deno.env.get("PATH") ?? "").split(":").filter((d) => d !== "");
   const kept: string[] = [];
   for (const dir of dirs) {
-    const there = await Deno.stat(join(dir, DENO_CLI_NAME)).then((s) => s.isFile).catch(() =>
-      false
-    );
+    const there = await Deno.stat(join(dir, DENO_CLI_NAME)).then((s) =>
+      s.isFile
+    ).catch(() => false);
     if (!there) kept.push(dir);
   }
   return kept.length ? kept.join(":") : "/usr/bin:/bin";
@@ -528,7 +556,8 @@ export async function packBundle(
   }
   if (!r.success) {
     throw new Error(
-      "tar failed for " + file + ":\n" + new TextDecoder().decode(r.stderr).slice(-2000),
+      "tar failed for " + file + ":\n" +
+        new TextDecoder().decode(r.stderr).slice(-2000),
     );
   }
   const bytes = (await Deno.stat(path)).size;
@@ -554,10 +583,20 @@ async function run(
   // would give them.
   env?: Record<string, string>,
 ): Promise<{ code: number; out: string; err: string }> {
-  const r = await new Deno.Command(bin, { args, cwd, env, stdout: "piped", stderr: "piped" })
+  const r = await new Deno.Command(bin, {
+    args,
+    cwd,
+    env,
+    stdout: "piped",
+    stderr: "piped",
+  })
     .output();
   const dec = new TextDecoder();
-  return { code: r.code, out: dec.decode(r.stdout).trim(), err: dec.decode(r.stderr).trim() };
+  return {
+    code: r.code,
+    out: dec.decode(r.stdout).trim(),
+    err: dec.decode(r.stderr).trim(),
+  };
 }
 
 /** How many entries the SYSTEM library has ON DISK, by the rule the listing itself uses: a folder holding
@@ -570,7 +609,10 @@ async function systemEntriesOnDisk(): Promise<number> {
   for await (const e of Deno.readDir(join(ROOT, LIBRARY))) {
     if (!e.isDirectory) continue;
     for (const file of ENTRY_FILES) {
-      if (await Deno.stat(join(ROOT, LIBRARY, e.name, file)).then(() => true).catch(() => false)) {
+      if (
+        await Deno.stat(join(ROOT, LIBRARY, e.name, file)).then(() => true)
+          .catch(() => false)
+      ) {
         n++;
         break;
       }
@@ -578,6 +620,16 @@ async function systemEntriesOnDisk(): Promise<number> {
   }
   return n;
 }
+
+/**
+ * THE LINE EACH SHIPPED PROGRAM PRINTS WHEN ITS OWN STARTUP HAS RUN - what the smoke check looks for after an
+ * unpacked tarball has been started with no checkout around it. A program with no entry here keeps the bridge
+ * rule, which is what the servers that need `LOOM_BRIDGE_URL` say when they are started without it.
+ */
+const STARTUP_MARKERS: Record<string, string> = {
+  // `systemPrograms`/`mcpPrograms` give `<folder>/<file>` under the system library root.
+  "mcp/library_mcp.ts": "library: up",
+};
 
 /**
  * THE SYSTEM LIBRARY INSIDE THE RELEASE, counted against the checkout - asked of the launcher in the
@@ -604,7 +656,10 @@ async function verifyLibrary(
   try {
     const r = await run(bin, ["--doctor"], empty, env);
     if (r.code !== 0) {
-      throw new Error(label + " --doctor exited " + r.code + "\n" + (r.err || r.out).slice(0, 800));
+      throw new Error(
+        label + " --doctor exited " + r.code + "\n" +
+          (r.err || r.out).slice(0, 800),
+      );
     }
     const file = join(empty, ".loom", "doctor", "report.json");
     const raw = await Deno.readTextFile(file).catch((e) => {
@@ -621,7 +676,8 @@ async function verifyLibrary(
     const want = await systemEntriesOnDisk();
     if (!system || n !== want) {
       throw new Error(
-        label + " carries " + n + " system library entries, and the checkout has " + want +
+        label + " carries " + n +
+          " system library entries, and the checkout has " + want +
           " (system root " + (system ? system.dir : "(none listed)") +
           "). Everything it reads at run time has to sit beside it, which is what RUNTIME_FILES and" +
           " packBundle are: a file missing from the list is missing from the tarball.",
@@ -629,12 +685,14 @@ async function verifyLibrary(
     }
     if (!system.dir) {
       throw new Error(
-        label + " --doctor listed a system root with no dir: " + JSON.stringify(system) +
+        label + " --doctor listed a system root with no dir: " +
+          JSON.stringify(system) +
           ". The path is the thing the next check runs the shipped programs from.",
       );
     }
     return {
-      note: "--doctor report.json: " + n + " system entries, all of them, from " + system.dir,
+      note: "--doctor report.json: " + n +
+        " system entries, all of them, from " + system.dir,
       // WHERE THE PROGRAMS ACTUALLY LIVE for this door, handed on so `verifySystemPrograms` runs them from
       // the path a user's agent is handed rather than from a guess.
       root: system.dir,
@@ -663,7 +721,10 @@ async function verifyLibrary(
  * list cannot do. `root` is the path the harness hands the agent (the doctor's own answer, from the
  * unpacked tree), so the layout verified is the layout a user gets.
  */
-async function verifySystemPrograms(root: string, label: string): Promise<string> {
+async function verifySystemPrograms(
+  root: string,
+  label: string,
+): Promise<string> {
   const programs = await mcpPrograms(root);
   if (!programs.length) {
     throw new Error(
@@ -686,31 +747,42 @@ async function verifySystemPrograms(root: string, label: string): Promise<string
         stdout: "piped",
         stderr: "piped",
       }).output();
-      const said = new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr);
+      const said = new TextDecoder().decode(r.stdout) +
+        new TextDecoder().decode(r.stderr);
       // An unresolved import is reported as the import error before any of the program's own code runs, so
       // it is checked for by name rather than inferred from a non-zero exit - these programs EXIT non-zero
       // on purpose (2, having printed why).
-      const missing = said.match(/Module not found "[^"]+"|Cannot find module "[^"]+"/);
+      const missing = said.match(
+        /Module not found "[^"]+"|Cannot find module "[^"]+"/,
+      );
       if (missing) {
         throw new Error(
-          label + " cannot start " + program + " from " + root + ": " + missing[0] +
+          label + " cannot start " + program + " from " + root + ": " +
+            missing[0] +
             "\n  A module a shipped program imports is not in the build. It is either missing from " +
             "RUNTIME_FILES, so the tarball does not carry it.\n  " +
             said.trim().split("\n")[0].slice(0, 300),
         );
       }
-      if (!said.includes("LOOM_BRIDGE_URL")) {
+      // EACH PROGRAM NAMES THE LINE ONLY ITS OWN STARTUP PRINTS (2026-11-11). `LOOM_BRIDGE_URL` was the
+      // marker because every server refused without loom's bridge env; the library's server takes no bridge
+      // (it is the local share/publish door), so with none it starts anyway and prints `library: up` - which
+      // the check read as "never reached startup", exit 0 and all. The table says which line to look for.
+      const marker = STARTUP_MARKERS[program] ?? "LOOM_BRIDGE_URL";
+      if (!said.includes(marker)) {
         throw new Error(
           label + " started " + program + " from " + root +
             " and it never reached its own startup\n" +
-            "(exit " + r.code + "): " + JSON.stringify(said.trim().slice(0, 400)),
+            "(exit " + r.code + "): " +
+            JSON.stringify(said.trim().slice(0, 400)),
         );
       }
     }
   } finally {
     await Deno.remove(work, { recursive: true }).catch(() => {});
   }
-  return "ran " + programs.length + " shipped program(s) from " + root + ": " + programs.join(", ");
+  return "ran " + programs.length + " shipped program(s) from " + root + ": " +
+    programs.join(", ");
 }
 
 /**
@@ -777,7 +849,9 @@ async function verifyLoombotBoot(
       }
     }
     if (status === 0) {
-      throw new Error(label + " never answered " + url + " within 30s (" + lastError + ")");
+      throw new Error(
+        label + " never answered " + url + " within 30s (" + lastError + ")",
+      );
     }
     if (status !== 401) {
       throw new Error(
@@ -785,7 +859,8 @@ async function verifyLoombotBoot(
           ", not the 401 it owes an unauthenticated request",
       );
     }
-    return "booted on 127.0.0.1:" + port + ", GET / -> 401 (a paired device is required)";
+    return "booted on 127.0.0.1:" + port +
+      ", GET / -> 401 (a paired device is required)";
   } finally {
     try {
       child.kill("SIGTERM");
@@ -805,7 +880,8 @@ const USAGE = [
   "                     the unusual case.",
   "  -h, --help         this",
   "",
-  "Every run writes ONE " + tarballName("<version>") + ": both programs as JavaScript bundles,",
+  "Every run writes ONE " + tarballName("<version>") +
+  ": both programs as JavaScript bundles,",
   "the launcher, every file they read at run time and the pinned Deno version, in one file - and one",
   "file for every platform, because its payload is JavaScript and one sh script. Which Deno runs it is",
   "install.sh's business, from " + DENO_PIN_FILE +
@@ -842,14 +918,20 @@ type Options = {
  * so the check does not depend on where a developer's `deno` happens to be installed while still going
  * through the real PATH lookup a user's shell would.
  */
-async function verifyTarball(p: Packed, version: string, pin: string): Promise<string[]> {
+async function verifyTarball(
+  p: Packed,
+  version: string,
+  pin: string,
+): Promise<string[]> {
   const dir = await Deno.makeTempDir({ prefix: "loom-package-tarball-" });
   const work = await Deno.makeTempDir({ prefix: "loom-package-tarball-work-" });
   const path = dirname(Deno.execPath()) + ":" + (Deno.env.get("PATH") ?? "");
   try {
     const unpack = await run("tar", ["-xzf", p.path, "-C", dir]);
     if (unpack.code !== 0) {
-      throw new Error(p.file + " did not unpack: " + (unpack.err || unpack.out));
+      throw new Error(
+        p.file + " did not unpack: " + (unpack.err || unpack.out),
+      );
     }
     const root = join(dir, tarballRoot(version));
     for (const name of LAUNCHER_NAMES) {
@@ -857,12 +939,16 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
       const stat = await Deno.stat(bin).catch(() => null);
       if (!stat?.isFile) {
         throw new Error(
-          p.file + " has no " + BIN_DIR + "/" + name + " after unpacking: a bundle whose" +
+          p.file + " has no " + BIN_DIR + "/" + name +
+            " after unpacking: a bundle whose" +
             " launcher is not in it is a directory nobody can run.",
         );
       }
       if ((stat.mode ?? 0) & 0o111) continue;
-      throw new Error(bin + " is not executable: a launcher that does not run is not a launcher.");
+      throw new Error(
+        bin +
+          " is not executable: a launcher that does not run is not a launcher.",
+      );
     }
     const notes: string[] = [];
 
@@ -870,7 +956,8 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
     const shipped = (await Deno.readTextFile(join(root, DENO_PIN_FILE))).trim();
     if (shipped !== pin) {
       throw new Error(
-        p.file + " carries Deno " + JSON.stringify(shipped) + " and the tree is pinned to " + pin,
+        p.file + " carries Deno " + JSON.stringify(shipped) +
+          " and the tree is pinned to " + pin,
       );
     }
     notes.push("carries " + DENO_PIN_FILE + ": " + shipped);
@@ -878,7 +965,8 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
     const v = await run(bin, ["--version"], work, { PATH: path });
     if (v.code !== 0 || v.out !== version) {
       throw new Error(
-        bin + " --version exited " + v.code + " and printed " + JSON.stringify(v.out) + ", not " +
+        bin + " --version exited " + v.code + " and printed " +
+          JSON.stringify(v.out) + ", not " +
           JSON.stringify(version) + "\n" + (v.err || v.out),
       );
     }
@@ -893,15 +981,20 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
     notes.push(await verifySystemPrograms(lib.root, p.file));
     const doctor = await run(bin, ["--doctor"], work, { PATH: path });
     const ran = join(work, ".loom", "doctor", "repl-ran.txt");
-    if (doctor.code !== 0 || !doctor.out.includes("RUNTIME") || !doctor.out.includes("YES")) {
+    if (
+      doctor.code !== 0 || !doctor.out.includes("RUNTIME") ||
+      !doctor.out.includes("YES")
+    ) {
       throw new Error(
-        p.file + " --doctor exited " + doctor.code + " without a passing RUNTIME row: " +
+        p.file + " --doctor exited " + doctor.code +
+          " without a passing RUNTIME row: " +
           JSON.stringify((doctor.err || doctor.out).slice(0, 600)),
       );
     }
     if (!await Deno.stat(ran).then((s) => s.isFile).catch(() => false)) {
       throw new Error(
-        p.file + " --doctor exited 0 and left no " + ran + ": a bundle whose repl does nothing is" +
+        p.file + " --doctor exited 0 and left no " + ran +
+          ": a bundle whose repl does nothing is" +
           " worse than one that fails, because nothing says so.",
       );
     }
@@ -913,10 +1006,16 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
     // 3. the daemon: booted from the release's own launcher and asked for `/`, which must be a 401.
     // This was asked of a compiled artifact until 2026-10-22; it is asked here now because a booted
     // loombot is the one thing a `--version` check cannot notice, and the bundle is the only door left.
-    notes.push(await verifyLoombotBoot(join(root, BIN_DIR, "loombot"), p.file, { PATH: path }));
+    notes.push(
+      await verifyLoombotBoot(join(root, BIN_DIR, "loombot"), p.file, {
+        PATH: path,
+      }),
+    );
 
     // 4. the refusal a user with no runtime must read: no deno on PATH, and the launcher says so.
-    const no = await run(bin, ["--version"], work, { PATH: await pathWithoutDeno() });
+    const no = await run(bin, ["--version"], work, {
+      PATH: await pathWithoutDeno(),
+    });
     const said = (no.err || no.out).trim();
     if (no.code === 0) {
       throw new Error(
@@ -927,12 +1026,14 @@ async function verifyTarball(p: Packed, version: string, pin: string): Promise<s
     }
     if (!said.includes(pin)) {
       throw new Error(
-        bin + " refused without naming the Deno version it needs (" + pin + "): " +
+        bin + " refused without naming the Deno version it needs (" + pin +
+          "): " +
           JSON.stringify(said.slice(0, 300)),
       );
     }
     notes.push(
-      "with no deno on PATH: exit " + no.code + ", " + JSON.stringify(said.split("\n")[0]),
+      "with no deno on PATH: exit " + no.code + ", " +
+        JSON.stringify(said.split("\n")[0]),
     );
     return notes;
   } finally {
@@ -988,12 +1089,16 @@ function checkEntryPoints(installed: Entry[]): void {
 
 async function main(): Promise<number> {
   const opts = parseArgv(Deno.args);
-  const config = JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as {
+  const config = JSON.parse(
+    await Deno.readTextFile(join(ROOT, "deno.json")),
+  ) as {
     version?: unknown;
     tasks?: Record<string, string>;
   };
   if (opts.version !== undefined && !SEMVER.test(opts.version)) {
-    console.error("package: --version " + opts.version + " is not a semver version");
+    console.error(
+      "package: --version " + opts.version + " is not a semver version",
+    );
     return 2;
   }
   const version = opts.version ?? versionFrom(config);
@@ -1015,19 +1120,27 @@ async function main(): Promise<number> {
         return 2;
       }
       console.log(refusal.split("\n")[0]);
-      console.log("  ...building anyway, because " + ANY_DENO_ENV + "=1 is set.\n");
+      console.log(
+        "  ...building anyway, because " + ANY_DENO_ENV + "=1 is set.\n",
+      );
     }
   }
 
   if (opts.list) {
-    console.log("package: version " + version + " (deno.json), deno " + Deno.version.deno);
+    console.log(
+      "package: version " + version + " (deno.json), deno " + Deno.version.deno,
+    );
     console.log("  out:      " + opts.out);
     console.log(
-      "  pin:      " + pin + " (" + DENO_PIN_FILE + ", the runtime this is built and run with)",
+      "  pin:      " + pin + " (" + DENO_PIN_FILE +
+        ", the runtime this is built and run with)",
     );
-    console.log("  stage:    " + join(opts.out, STAGE_DIR) + "  (bundled, then tarred)");
     console.log(
-      "  bundle:   deno bundle " + BUNDLE_FLAGS.join(" ") + " (+ " + DEVTOOLS_EXTERNAL.join(" ") +
+      "  stage:    " + join(opts.out, STAGE_DIR) + "  (bundled, then tarred)",
+    );
+    console.log(
+      "  bundle:   deno bundle " + BUNDLE_FLAGS.join(" ") + " (+ " +
+        DEVTOOLS_EXTERNAL.join(" ") +
         ")",
     );
     for (const e of ENTRIES) {
@@ -1035,8 +1148,10 @@ async function main(): Promise<number> {
     }
     console.log("  child:    " + CHILD_BUNDLE + "  <- loom/repl/js_repl.ts");
     console.log(
-      "  file:     " + tarballName(version) + "  <- " + STAGE_DIR + "/ (" + ENTRIES.length +
-        " bundles, the launchers, " + DENO_PIN_FILE + " and " + RUNTIME_FILES.length +
+      "  file:     " + tarballName(version) + "  <- " + STAGE_DIR + "/ (" +
+        ENTRIES.length +
+        " bundles, the launchers, " + DENO_PIN_FILE + " and " +
+        RUNTIME_FILES.length +
         " runtime path(s))",
     );
     console.log(
@@ -1055,7 +1170,9 @@ async function main(): Promise<number> {
   // THE STAGE (see `stageBundles`): the bundles, everything they read, the launchers and the pin.
   const staged = await stageBundles(out);
   for (const [file, bytes] of Object.entries(staged.bundles)) {
-    console.log("  bundle:   " + file.padEnd(24) + mib(bytes).padStart(6) + " MiB");
+    console.log(
+      "  bundle:   " + file.padEnd(24) + mib(bytes).padStart(6) + " MiB",
+    );
   }
   console.log(
     "  stage:    " + opts.out + "/" + STAGE_DIR + "  " + RUNTIME_FILES.length +
@@ -1065,9 +1182,12 @@ async function main(): Promise<number> {
   // THE SHIPPED FILE, and the only one: the whole stage inside its own top directory.
   const p = await packBundle({ staged, out, version });
   console.log(
-    "  tarball:  " + p.file + "  " + mib(p.bytes).padStart(6) + " MiB  " + p.bytes +
-      " bytes  <- " + mib(p.unpacked).padStart(6) + " MiB / " + p.unpacked + " bytes unpacked (" +
-      (p.unpacked / p.bytes).toFixed(1) + "x), " + (p.ms / 1000).toFixed(1) + " s",
+    "  tarball:  " + p.file + "  " + mib(p.bytes).padStart(6) + " MiB  " +
+      p.bytes +
+      " bytes  <- " + mib(p.unpacked).padStart(6) + " MiB / " + p.unpacked +
+      " bytes unpacked (" +
+      (p.unpacked / p.bytes).toFixed(1) + "x), " + (p.ms / 1000).toFixed(1) +
+      " s",
   );
 
   // SHA256SUMS over the bytes a reader DOWNLOADS - the tarball alone, which is the whole release now.
@@ -1079,22 +1199,30 @@ async function main(): Promise<number> {
   await Deno.writeTextFile(sums, sha256Line(hex, p.file) + "\n");
 
   console.log("");
-  console.log("  " + "file".padEnd(48) + "MiB".padStart(7) + "bytes".padStart(12) + "  sha256");
   console.log(
-    "  " + p.file.padEnd(48) + mib(p.bytes).padStart(7) + String(p.bytes).padStart(12) + "  " +
+    "  " + "file".padEnd(48) + "MiB".padStart(7) + "bytes".padStart(12) +
+      "  sha256",
+  );
+  console.log(
+    "  " + p.file.padEnd(48) + mib(p.bytes).padStart(7) +
+      String(p.bytes).padStart(12) + "  " +
       hex.slice(0, 16) + "  (tar.gz, the bytes downloaded)",
   );
   console.log("  " + sums.replace(ROOT + "/", "") + ", 1 line");
 
   if (!opts.verify) {
-    console.log("\nverified: NO (--no-verify). An artifact nobody ran is not a release.");
+    console.log(
+      "\nverified: NO (--no-verify). An artifact nobody ran is not a release.",
+    );
     return 0;
   }
   if (anyDeno) {
     console.log(
       "\nverified: NO - this machine's Deno is " + Deno.version.deno +
-        ", the launcher refuses a Deno outside the range this release was built for (" + pin +
-        "), and " + ANY_DENO_ENV + "=1 said to build anyway. The tarball is built and hashed, and" +
+        ", the launcher refuses a Deno outside the range this release was built for (" +
+        pin +
+        "), and " + ANY_DENO_ENV +
+        "=1 said to build anyway. The tarball is built and hashed, and" +
         " nobody has run it.",
     );
     return 0;
@@ -1106,7 +1234,8 @@ async function main(): Promise<number> {
     }
   } catch (e) {
     console.error(
-      "\npackage: VERIFICATION FAILED\n  " + (e instanceof Error ? e.message : String(e)),
+      "\npackage: VERIFICATION FAILED\n  " +
+        (e instanceof Error ? e.message : String(e)),
     );
     return 1;
   }
