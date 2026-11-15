@@ -218,9 +218,7 @@ export function denoVersionRefusal(
 export const LAUNCHER = "packaging/loom.sh";
 
 /** The two names the one launcher is staged under, each running the bundle of the same name. */
-export const LAUNCHER_NAMES: readonly string[] = ENTRIES.map((entry) =>
-  entry.name
-);
+export const LAUNCHER_NAMES: readonly string[] = ENTRIES.map((entry) => entry.name);
 
 /** The launcher's directory under the bundle root. */
 export const BIN_DIR = "bin";
@@ -391,9 +389,7 @@ async function bundle(
   external: boolean,
 ): Promise<void> {
   await Deno.mkdir(dirname(to), { recursive: true });
-  const flags = external
-    ? [...BUNDLE_FLAGS, ...DEVTOOLS_EXTERNAL]
-    : BUNDLE_FLAGS;
+  const flags = external ? [...BUNDLE_FLAGS, ...DEVTOOLS_EXTERNAL] : BUNDLE_FLAGS;
   const r = await new Deno.Command(Deno.execPath(), {
     args: ["bundle", ...flags, "-o", to, source],
     cwd: ROOT,
@@ -491,9 +487,9 @@ async function pathWithoutDeno(): Promise<string> {
   const dirs = (Deno.env.get("PATH") ?? "").split(":").filter((d) => d !== "");
   const kept: string[] = [];
   for (const dir of dirs) {
-    const there = await Deno.stat(join(dir, DENO_CLI_NAME)).then((s) =>
-      s.isFile
-    ).catch(() => false);
+    const there = await Deno.stat(join(dir, DENO_CLI_NAME)).then((s) => s.isFile).catch(() =>
+      false
+    );
     if (!there) kept.push(dir);
   }
   return kept.length ? kept.join(":") : "/usr/bin:/bin";
