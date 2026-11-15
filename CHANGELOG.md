@@ -1,6 +1,42 @@
 # Changelog
 
-## Unreleased
+## 0.3.6 — 2026-11-11
+
+**A BROWSER THAT LEAVES NO LONGER LEAVES A REQUEST BEHIND.** Measured on an idle machine: 13.3% of leaves
+(8 of 60) left a relayed request alive for ever, with two sockets still established and nothing anywhere to
+time it out - `AbortSignal` fires in about a millisecond, but it cannot interrupt a body read that is already
+pending, so the door stayed open with nobody on the other end. The body is read through a reader now and the
+session's cancel closes it; 0 of 120 in the same rig. A leak that accrues while the machine is idle is the
+kind that is only found by looking for it.
+
+**THE SIDEBAR IS ONE STATUS LINE AND ONE PRESS.** `loombot online` with a green dot, or `offline` with a grey
+one - `loombot` is the link to the account page - and under it the one press that changes that answer:
+`Enable remote access` or `Disable remote access`, with the phone glyph. The three sentences about
+reachability are gone; the instant a link has been trying moved into the row's tooltip.
+
+**A SERVER'S IDENTITY IS ITS KEY AND ITS PORT.** `H(key, port)` for every port, no `instance` concept, no
+default-port carve-out: one machine running one loombot on one port is one server with one id, and a second
+port is a second server. The bind press now compares the id in the credential with the id this server dials,
+and repairs an address that names another server instead of answering "you are already bound" - which is what
+made a machine unreachable with a press that did nothing. `/apis/instance` is `/apis/server`.
+
+**THE FILE VIEWER'S BACK IS GREY UNTIL THERE IS SOMEWHERE TO GO.** A kept read used to stamp memory's path as
+the entry the document arrived on, so an app's own first frame looked like a move away from it and Back was
+live on a page that had never moved. A fresh document's Back row is disabled, and a `popstate` naming an entry
+this document never showed asks nothing instead of producing a server refusal.
+
+**THE VIEWER KEEPS YOUR EDITOR WHEN YOU SWITCH AWAY.** Coming back to a browser re-read the file that was
+already on show, and every draw returned to view - so Edit, switch to another application, come back, and the
+editor was gone. A draw that lands on the file already on show, in edit mode, keeps the editor; a draw that
+moves you to another file still returns to view.
+
+**THE BANNER SAYS WHICH SESSION, AND THE APP SAYS WHICH PRODUCT.** `Loombot: <session>` over `A turn
+finished` was the product's name twice on one lock screen - iOS prints the app's own name as `from <name>` -
+so the title is the session's name alone, and the app is called `loombot` from either page you install it.
+
+**THE SILENCE RULE IS ONE LINE IN THE RELAY.** A Durable Object is per machine, so the browsers attached to
+it ARE "somebody is in front of this machine": with one attached, a state a person could act on is not pushed
+to their phone. Nothing is recorded at a Connect press, so nothing can go stale.
 
 **ONE ENTRY FILE: `README.md`.** A library entry used to hold either `SKILL.md` — "how to do something" — or
 `MEMORY.md` — "something a later run should know". The boundary between those two is blurred in the entries
