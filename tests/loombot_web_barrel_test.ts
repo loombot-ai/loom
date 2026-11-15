@@ -112,8 +112,11 @@ Deno.test("loombot/web.ts: the files that take ONLY TYPES from the barrel do not
   // page was the other importer of `panelHtml` and `SHELL_CSS`, and the settings sheet is markup inside the one
   // document now. A count that is lower than this floor for any OTHER reason is the scan going quiet, which is
   // what the message says.
+  // AND 6 SINCE `tests/app_viewer_test.ts` STOPPED IMPORTING IT (2026-11-11): it took `PAGE` only to assert the
+  // PDF caveat's markup, and the caveat is deleted - today's Chrome renders a PDF inside the panel, so the page
+  // no longer warns about one.
   assert(
-    byValue.length >= 7,
+    byValue.length >= 6,
     "only " + byValue.length + " files import " + WEB +
       " by value: the scan is broken, not the repo",
   );
