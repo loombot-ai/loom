@@ -18,5 +18,8 @@
       "assets/",
       "vendor/codemirror.js"
     ]
+  },
+  "imports": {
+    "@std/path": "jsr:@std/path@^1"
   }
 }

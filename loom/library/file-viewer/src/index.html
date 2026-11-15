@@ -101,25 +101,6 @@
 
     <div id="bar" role="alert"></div>
     <div id="notice"></div>
-    <!--
-      THE PANEL CANNOT ALWAYS RENDER A PDF, and this line is the honest version of that. loombot frames an
-      app with sandbox="allow-scripts allow-forms allow-same-origin" (loombot/web.ts), and a sandboxed
-      browsing context has the sandboxed-plugins flag set, with no token in the HTML spec that unsets it.
-      Chrome's PDF viewer IS a plugin (PDFium via MimeHandlerView), so inside the panel it draws an empty
-      box and logs "Failed to load ... as a plugin, because the frame into which the plugin is loading is
-      sandboxed"; Firefox's pdf.js is not a plugin, so it renders. Measured in Chrome 153 and Firefox 152,
-      in the panel and in a standalone tab, 2026-09-24.
-
-      It is TEXT AND NOT A LINK on purpose: the same sandbox grants no allow-popups, so a link asking for
-      a new tab is blocked from inside this frame — measured with a real trusted click, which opened
-      nothing and logged the refusal — and a dead control is worse than a URL a human can copy. app.js
-      fills the URL in and turns this on only when the page is FRAMED: in its own tab the PDF renders.
-    -->
-    <div id="hint">
-      A PDF may not render inside loom's panel — the app frame is sandboxed, which blocks Chrome's
-      built-in PDF viewer (Firefox renders it anyway). To read it, open this page in its own tab:
-      <code id="hinturl"></code>
-    </div>
     <main>
       <div id="view" class="empty">
         Nothing shown yet — ask loom to show you a file or a folder (it calls <code>show({path})</code>).

@@ -48,7 +48,7 @@ const whereOf = (display) => {
   const at = s.lastIndexOf("/");
   return at < 0 ? "" : s.slice(0, at);
 };
-const view = el("view"), pdf = el("pdf"), img = el("img"), notice = el("notice"), hint = el("hint");
+const view = el("view"), pdf = el("pdf"), img = el("img"), notice = el("notice");
 const body = document.body;
 
 // IS THIS THE PANEL'S FRAME, or this page's own tab? A sandboxed frame is where a PDF may not render at
@@ -1082,7 +1082,6 @@ function resetPaint() {
   pdf.setAttribute("src", "about:blank");
   pdf.classList.remove("on");
   img.classList.remove("on");
-  hint.classList.remove("on");
   notice.textContent = "";
   notice.classList.remove("on");
   hideBar();
@@ -1379,7 +1378,17 @@ async function draw(d, kept = false) {
     `body.pdf`, so each arm writes its own element and nothing else. */
 function drawUrl(d) {
   const src = d.asset + "?v=" + d.version;
+  // **THE SAME DOCUMENT IS NOT LOADED TWICE** (owner, 2026-11-11: `我切换程序离开浏览器再回来的时候viewer里面的pdf会
+  // 闪一下`). Coming back to a browser re-reads the file on show, and this branch re-assigned `src` every time -
+  // so the PDF RELOADED, which is the flash he saw. It is the same shape as the editor that closed on the same
+  // re-read: a draw that lands on what is already on screen must not touch the DOM. `?v=` makes "the same" a
+  // string compare, and a version that moved still repaints (that is what the version is for).
   if (d.kind === "image") {
+    if (img.getAttribute("src") === src) {
+      img.setAttribute("alt", d.display);
+      img.classList.add("on");
+      return;
+    }
     img.setAttribute("src", src);
     img.setAttribute("alt", d.display);
     img.classList.add("on");
@@ -1395,13 +1404,14 @@ function drawUrl(d) {
   //
   // So the <iframe> is the only element that renders in the panel in any browser, and it renders in a
   // tab in both. Chrome in the panel cannot be fixed from here, so #hint says so.
-  pdf.setAttribute("src", src);
+  if (pdf.getAttribute("src") !== src) pdf.setAttribute("src", src);
   pdf.classList.add("on");
-  if (framed) {
-    // Without the query: a URL a human is about to paste into a tab has no business carrying one.
-    el("hinturl").textContent = location.href.split(/[?#]/)[0];
-    hint.classList.add("on");
-  }
+  // **THE HINT IS DELETED** (owner, 2026-11-11: `chrome上pdf好像是好的。那一句警告是不是过时了？`). It said a PDF
+  // may not render in loom's panel because the sandboxed frame blocks Chrome's PDF viewer, and that was
+  // MEASURED - on Chrome 153. The owner's own screenshot on today's Chrome shows the PDF rendering inside the
+  // frame with the sentence above it, so the sentence was warning about something that no longer happens, and
+  // `framed` no longer changes what a PDF does. A warning icon on every PDF would be the same problem smaller:
+  // there is nothing to warn about. If a browser ever refuses again, the failure says so where it happens.
 }
 
 /**
