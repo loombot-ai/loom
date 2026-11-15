@@ -2401,6 +2401,70 @@ Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and Save show
 });
 
 /**
+ * **A RE-READ OF THE FILE ALREADY BEING EDITED DOES NOT CLOSE THE EDITOR** (Xiaohu, on loom 0.3.4: 我打开file
+ * viewer。点击edit，切换其他程序。重新回到浏览器，发现edit状态没了，退回到了read状态). The page re-reads once when it is
+ * looked at again (its own `visibilitychange`), the answer is the SAME file it already had on show, and a
+ * draw returns to view - so an editor nobody had closed was replaced by the rendering. Measured in a real
+ * Chrome at 1280x800 and 390x844 in `test/browser-test/viewer_edit_survives_a_switch.ts`, where the frame's
+ * DOCUMENT is the same one before and after (so nothing had reloaded) and this is the line that reset it.
+ *
+ * THE CONTROL IS THE SECOND HALF AND IT IS NOT DECORATION: a draw of a DIFFERENT file still comes back to
+ * view, because an editor must not be left open over a file the person did not open it on.
+ * Mutant: app.js back to an unconditional `setMode("view")` fails the first assertEquals.
+ */
+Deno.test("viewer page: a re-read of the file being edited keeps the editor; a different file does not", async () => {
+  const p = await runPage();
+  const MD = {
+    ...TS,
+    kind: "markdown",
+    path: "/w/r.md",
+    display: "r.md",
+    text: "# A\n",
+    html: "<h1>A</h1>",
+  };
+  await p.up(MD);
+  await p.click("edit");
+  assertEquals([p.mode(), p.ed.text], ["edit", "# A\n"]);
+  // THE FRAME THE APP HAS ON SHOW, ARRIVING AGAIN — which is what the page's own re-read is answered with.
+  await p.changed({ ...MD });
+  assertEquals(
+    [p.mode(), p.ed.text, p.el("view").style.display, p.body.classes.has("dirty")],
+    ["edit", "# A\n", "none", false],
+    "a re-read of the same file closed the editor",
+  );
+  // AND THE SAME BYTES THAT MOVED UNDER IT: still editing, and now DIRTY, so Cancel asks instead of
+  // discarding the person's text in silence.
+  await p.changed({ ...MD, text: "# A2\n", html: "<h1>A2</h1>", hash: "h2" });
+  assertEquals(
+    [p.mode(), p.ed.text, p.body.classes.has("dirty"), p.el("mark").textContent],
+    ["edit", "# A\n", true, "●"],
+    "a file that changed under an open editor must leave the buffer alone and say it is unsaved",
+  );
+  // THE CONTROL, AND IT NEEDS A CLEAN BUFFER TO BE A READING AT ALL: `dirty` is what gates every re-read
+  // (rule 6), so a change pushed at a page holding unsaved text is DEFERRED - `p.changed` above would not
+  // have drawn the other file either, and a control written against it would have agreed with any story.
+  // Cancel asks (the ● above), discarding restores what the app last served, and the page is clean again.
+  await p.click("cancel");
+  assertEquals(p.bar(), ["Discard changes", "Keep editing"]);
+  await p.answer("Discard changes");
+  assertEquals([p.mode(), p.ed.text], ["view", "# A2\n"]);
+  await p.click("edit");
+  await p.changed({
+    ...MD,
+    path: "/w/s.md",
+    display: "s.md",
+    text: "# S\n",
+    html: "<h1>S</h1>",
+    hash: "h3",
+  });
+  assertEquals(
+    [p.mode(), p.el("view").style.display, p.el("view").innerHTML],
+    ["view", "", "<h1>S</h1>"],
+    "a different file must come back to the view, not keep an editor open over it",
+  );
+});
+
+/**
  * **WHY AN EDIT CANNOT HAPPEN IS ON THE PAGE, IN EVERY CASE THAT HAS A REASON** — including read-only, which
  * used to say NOTHING ("no Edit button is enough", Xiaohu 2026-10-01). THAT RULE DIED WITH THE BUTTON: the
  * Edit item is inside a CLOSED menu now, so its absence cannot be read off the header and the meta group's

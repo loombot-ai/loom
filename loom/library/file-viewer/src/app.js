@@ -1335,12 +1335,37 @@ async function draw(d, kept = false) {
   sayAfterDraw = "";
   say(after || (d.by === "link" ? "opened from a link" : ""), after ? "bad" : "");
   el("noedit").textContent = d.noEdit || "";
+  // **A RE-READ OF THE FILE ALREADY BEING EDITED DOES NOT CLOSE THE EDITOR** (measured 2026-11-15 in
+  // test/browser-test/viewer_edit_survives_a_switch.ts). Xiaohu: "我打开file viewer。点击edit，切换其他程序。
+  // 重新回到浏览器，发现edit状态没了，退回到了read状态。" NOTHING had been discarded and NOTHING had
+  // reloaded - the rig's frame document is the SAME one before and after (`performance.timeOrigin` and the
+  // rig's own per-serve stamp both unmoved, `serves` 1 -> 1, no `src` assigned, no frame made), and the
+  // panel never re-pointed or re-created it either. What reset it was THIS LINE: the page's own
+  // `visibilitychange` handler re-reads once (a page looked at again reads, below), the answer was the
+  // file the page already had on show, and a draw always returned to view - so the rendering went back
+  // over an editor nobody had closed, at 1280x800 and at 390x844.
+  //
+  // THE CONDITION IS THE READER'S STATE, NOT A CASE FOR THAT HANDLER. A draw that lands on the file that
+  // is ALREADY on show, while the person is in edit mode with nothing typed, and on a file the app still
+  // says is editable, keeps the editor; every other draw still returns to view, which is right, because a
+  // draw that moves the reader to another file must not leave an editor open over it. `dirty` needs no
+  // part in it: it is the gate every re-read already passes through (`show`'s waiting note, the
+  // visibility handler, `openWaiting`), so a buffer with text in it never reaches this line with a read
+  // behind it, and the rig measures that too (`another-tab-typed`: mode and the byte both kept).
+  const stillEditing = !kept && mode === "edit" && !dirty && was !== "" && was === here &&
+    d.editable === true;
   savedText = null;
   dirty = false;
-  setMode("view");
+  setMode(stillEditing ? "edit" : "view");
   paint();
   await (BRANCH[d.kind] ?? drawText)(d, gen);
   if (gen !== paintGen) return;
+  // AND THE BUFFER IS COMPARED AGAIN, because `savedText` has just moved to what the app served: keeping
+  // the editor while the file changed under it would otherwise leave `dirty` saying "nothing unsaved"
+  // about a buffer that is not what is on disk - and Cancel, which asks only when `dirty`, would then
+  // discard the person's text in silence. With the comparison the ● appears and Cancel asks, which is the
+  // rule this page already has for every other unsaved buffer.
+  if (stillEditing && mode === "edit" && ed) setDirty(ed.text() !== (savedText ?? ""));
   // THE READ IS KEPT, at the place the reader is: the agent's `line` outranks memory and ends any aim this
   // page held, and THE AIM COMES BEFORE THE KEEP, so the record a reload restores is where the aim just put
   // them rather than the top the load started them at.
