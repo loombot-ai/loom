@@ -79,21 +79,21 @@ export const SEAM_PATHS = [
     ends: ["loom", "relay"],
     value: "d",
     crosses:
-      "the first whole segment of every device-scoped address. The edge reads it out of a request (`routeOf` and `belowDevice` in `apps/loom-relay/routing.ts` and `index.ts`); loom builds and parses addresses with it (`relay/device_url.ts` `deviceInPath`, `deviceIdInUrl`, `urlNaming`); the browser compares it (`client/panel.js` `deviceMount`, `pagePath`) so a page knows it is being served through the relay. A whole segment and never a prefix - a device id may start with `d`, and `%2e%2e` may not be one.",
+      "the first whole segment of every device-scoped address. The edge reads it out of a request (`routeOf` and `belowDevice` in `apps/loom-relay/routing.ts` and `index.ts`); loom builds and parses addresses with it (`relay/device_url.ts` `deviceInPath`, `deviceIdInUrl`, `urlNaming`); the browser compares it (`client/panel.js` `deviceMount`, `pagePath`) so a page knows it is being served through the relay. A whole segment and never a prefix - a device id may start with `d`, and `%2e%2e` may not be one. THE WORD IS `device` AND NOT `server` BECAUSE IT NAMES A PLACE: one segment of an address that is already published, carrying ids that are already minted.",
   },
   {
     name: "DEVICE_MOUNT",
     ends: ["loom", "relay", "account"],
     value: "/d/",
     crosses:
-      "the mount every device-scoped address wears: `/d/<device>/<the machine's own path>`. The browser puts it in front of a path (`deviceMount`, `appFrameAddress`, and the deep link `+ \"/s/\" + id`); the account writes it into the addresses a person follows from a notification (`src/deliver.ts`) and into the ticket door (`src/clients.ts`); `relay/peer/sw_source.ts` puts it back on a redirect the machine answered, and its `CARRIED_FRAME` matches it. The edge's routing prefix and the client's own address are the same bytes or the page is served at an address the edge 404s.",
+      "the mount every device-scoped address wears: `/d/<device>/<the machine's own path>`. The browser puts it in front of a path (`deviceMount`, `appFrameAddress`, and the deep link `+ \"/s/\" + id`); the account writes it into the addresses a person follows from a notification (`src/deliver.ts`) and into the ticket door (`src/clients.ts`); `relay/peer/sw_source.ts` puts it back on a redirect the machine answered, and its `CARRIED_FRAME` matches it. The edge's routing prefix and the client's own address are the same bytes or the page is served at an address the edge 404s. THE WORD IS `device` AND NOT `server` BECAUSE IT IS A PUBLISHED URL PREFIX: `/d/` is in every bookmark, every notification already delivered and every stored credential's origin, so renaming it buys nothing and costs those.",
   },
   {
     name: "DEVICE_PATH",
     ends: ["loom", "relay"],
     value: "/device",
     crosses:
-      "the dial-out at the bottom of a device's mount - `/d/<device>/device`, a socket the machine opens for itself. The edge tells it from a peer's socket by these bytes (`isDevicePath` in `apps/loom-relay/routing.ts`), loom builds the same address in `urlNaming`, and the machine answers it. IT IS NOT THE ACCOUNT'S `/device` PAGE: where a person types six digits is `DEVICE_PATH` in `apps/loom-account/src/http.ts`, a different fact with the same spelling, kept apart on purpose.",
+      "the dial-out at the bottom of a device's mount - `/d/<device>/device`, a socket the machine opens for itself. The edge tells it from a peer's socket by these bytes (`isDevicePath` in `apps/loom-relay/routing.ts`), loom builds the same address in `urlNaming`, and the machine answers it. IT IS NOT THE ACCOUNT'S `/device` PAGE: where a person types six digits is `DEVICE_PATH` in `apps/loom-account/src/http.ts`, a different fact with the same spelling, kept apart on purpose. THE WORD IS `device` AND NOT `server` BECAUSE IT NAMES A PLACE - the dial-out at the bottom of the mount, which the edge's routing prefix decides on.",
   },
   {
     name: "SETTINGS_PATH",
@@ -159,12 +159,13 @@ export const SEAM_PATHS = [
       "the renewal of that lease, before it expires, from the same two ends: `relay/peer/credential.ts` asks, `src/clients.ts` answers. It shares `CLIENT_TICKET_PATH`'s reason for being here and its failure mode.",
   },
   {
-    name: "DEVICE_USE_PATH",
+    name: "SERVER_USE_PATH",
     ends: ["loom", "account"],
-    value: "/apis/devices/:id/use",
+    value: "/apis/servers/:id/use",
     crosses:
-      "the JSON half of the Connect press, on the MACHINE. The account registers it as a ROUTE PATTERN (`src/clients.ts` `USE_PATH`, which is what a route table takes) and loom's client transport calls it with the id spliced in (`relay/peer/credential.ts`). Spelled as the pattern because one end routes by it and the other substitutes into it - `deviceUsePath` below is the substitution, so the two ends differ in one place and not four.",
+      "the JSON half of the Connect press, on a SERVER - the row the account holds, and the thing a person presses Connect on. The account registers it as a ROUTE PATTERN (`src/clients.ts` `USE_PATH`, which is what a route table takes) and loom's client transport calls it with the id spliced in (`relay/peer/credential.ts` `mintTicket`). Spelled as the pattern because one end routes by it and the other substitutes into it - the two ends differ in one place and not two. IT WAS `/apis/devices/:id/use` UNTIL 2026-11-11, when the owner ruled the product's noun is SERVER; there is NO ALIAS, so this path and the account route have to move together or the Connect press is a 404 on one side only.",
   },
+
   {
     name: "SERVICE_WORKER_PATH",
     ends: ["loom", "relay", "account"],
@@ -214,5 +215,15 @@ export const SEAM = Object.fromEntries(
   SEAM_PATHS.map((one) => [one.name, one.value]),
 ) as Readonly<Record<SeamName, string>>;
 
+// AND THE ACCOUNT'S REVOKE IS NOT IN THIS TABLE, WHICH IS A MEASURED DECISION AND NOT AN OMISSION (2026-11-11).
+// `POST /apis/servers/:id/revoke` IS a string two runtimes write for themselves - the account registers it and
+// `loombot/account.ts` `revokeSelf` posts to it - so it looks exactly like an entry above. It is not one because
+// there are THREE copies and a runtime reads a WHOLE copy: `loom/relay/seam.generated.ts` is the BROWSER
+// bundle's copy (`client/` imports `relay/peer/*`), so an entry there ships to every page. `tests/client_build_test.ts`
+// asserts the bundle carries NO revoke - a device control in the panel is the thing that test exists to refuse -
+// and it went red the moment this entry existed: the served script carried
+// `SERVER_REVOKE_PATH:"/apis/servers/:id/revoke"`. So the pattern is spelled once per runtime that asks
+// (the account's `src/flow.ts` `SERVER_REVOKE_PATH` and `loombot/account.ts` `ACCOUNT_REVOKE_PATH`) and each side's
+// own test pins it. A daemon-only copy is how the second spelling dies, and that is not this card.
 // AND THE ONE PATTERN IS SUBSTITUTED AT ITS ONE CALL SITE (`relay/peer/credential.ts`): `:id` is the only
 // parameter any seam path has, and a helper here would have been code in a generated copy instead.

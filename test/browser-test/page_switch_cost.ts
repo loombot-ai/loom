@@ -1021,7 +1021,7 @@ try {
     say("the unbind route did not answer: " + String(e));
   }
   try {
-    const list = await fetch(ORIGIN + "/apis/devices", {
+    const list = await fetch(ORIGIN + "/apis/servers", {
       headers: { cookie: cm[1] + "=" + cm[2] },
     });
     const body = await list.json().catch(() => ({})) as {
@@ -1030,7 +1030,7 @@ try {
     liveAfter = (body.devices ?? []).filter((d) => d.revoked !== true).map((d) => d.id);
     if (liveAfter.includes(device)) {
       // THE SAFETY NET, and it is SAID rather than silent: this row must not be left on the account.
-      await fetch(ORIGIN + "/apis/devices/" + encodeURIComponent(device) + "/revoke", {
+      await fetch(ORIGIN + "/apis/servers/" + encodeURIComponent(device) + "/revoke", {
         method: "POST",
         headers: { cookie: cm[1] + "=" + cm[2] },
       }).catch(() => {});

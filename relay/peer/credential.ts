@@ -460,7 +460,7 @@ export async function mintTicket(opts: {
   let answer: Response;
   try {
     answer = await opts.fetch(
-      origin + SEAM.DEVICE_USE_PATH.replace(":id", encodeURIComponent(opts.deviceId)),
+      origin + SEAM.SERVER_USE_PATH.replace(":id", encodeURIComponent(opts.deviceId)),
       { method: "POST", credentials: "include" },
     );
   } catch (err) {

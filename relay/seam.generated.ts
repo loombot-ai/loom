@@ -19,7 +19,7 @@ export const SEAM = {
   CLIENT_PAGE_ASSET: "/client/index.html",
   CLIENT_TICKET_PATH: "/apis/client/ticket",
   CLIENT_LEASE_PATH: "/apis/client/lease",
-  DEVICE_USE_PATH: "/apis/devices/:id/use",
+  SERVER_USE_PATH: "/apis/servers/:id/use",
   SERVICE_WORKER_PATH: "/sw.js",
   MANIFEST_PATH: "/manifest.webmanifest",
   ACCOUNT_PAGE_PATH: "/account",

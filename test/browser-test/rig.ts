@@ -561,23 +561,25 @@ async function main(): Promise<void> {
   };
 
   /**
-   * THE ACCOUNT'S LIVE MACHINES, read with the test user's own cookie. `GET /apis/devices` answers EVERY row the
+   * THE ACCOUNT'S LIVE SERVERS, read with the test user's own cookie. `GET /apis/servers` answers EVERY row the
    * account has ever held, each with its `revoked` flag, and the page draws only the live ones (`account`
-   * `src/flow.ts` `listDevices`) - so "live" is filtered here rather than assumed to be the whole answer.
+   * `src/flow.ts` `listServers`) - so "live" is filtered here rather than assumed to be the whole answer.
+   * THE ROWS ARE THE RELAY'S DEVICE IDS (`devices`, `deviceId`), which is the SEAM's word and not a stale one:
+   * each id is what the relay mounts at `/d/<device>/` and what `idFromName` names, so it does not move.
    *
-   * THIS IS THE LIST THE CARD IS ABOUT: it is what a person reads to decide whether their machines are safe,
+   * THIS IS THE LIST THE CARD IS ABOUT: it is what a person reads to decide whether their servers are safe,
    * and a row left on it is a row left on it. So it is measured before the run and again after the unbind,
    * rather than trusting the panel's word for what happened.
    */
-  const liveMachines = async (): Promise<string[]> => {
-    const r = await fetch(ORIGIN + "/apis/devices", { headers: { cookie: accountCookie } });
+  const liveServers = async (): Promise<string[]> => {
+    const r = await fetch(ORIGIN + "/apis/servers", { headers: { cookie: accountCookie } });
     const body = await r.json().catch(() => ({})) as {
       devices?: Array<{ id: string; revoked?: boolean }>;
       error?: string;
     };
     if (!r.ok) {
       throw new Error(
-        `the account would not list its machines: ${r.status} ${body.error ?? ""}`,
+        `the account would not list its servers: ${r.status} ${body.error ?? ""}`,
       );
     }
     return (body.devices ?? []).filter((d) => d.revoked !== true).map((d) => d.id);
@@ -626,7 +628,7 @@ async function main(): Promise<void> {
     // account's list is production, and a failing run must not leak a row into it.
     if (device !== "" && accountCookie !== "") {
       try {
-        measured.liveAfter = await liveMachines();
+        measured.liveAfter = await liveServers();
         measured.gone = !measured.liveAfter.includes(device);
         if (measured.gone) {
           console.log(
@@ -761,7 +763,7 @@ async function main(): Promise<void> {
     }
     // **THE LIST BEFORE THE RUN**, read with that cookie: what the teardown compares against, and what makes
     // "the machine left the list" a measurement rather than a claim.
-    liveBefore = await liveMachines();
+    liveBefore = await liveServers();
     step(2, "signed in as the TEST user against production", [
       `${ORIGIN}/auth/dev → ${login.status}, identity ${who.identity}, account ${who.user}, ` +
       `entitled ${String(who.entitled)}`,
@@ -852,7 +854,7 @@ async function main(): Promise<void> {
     device = section.url.match(/\/d\/([^/]+)\/device/)?.[1] ?? "";
     // AND THE ROW IS ON THE ACCOUNT'S LIST NOW, which is the state the teardown has to undo: the same read
     // as before, so a machine that never made it there is a failed bind rather than a failed unbind.
-    const afterBind = await liveMachines();
+    const afterBind = await liveServers();
     if (!afterBind.includes(device)) {
       throw new Error(
         `the bind said bound, but ${device} is not on the account's live list ` +

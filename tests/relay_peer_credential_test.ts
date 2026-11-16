@@ -313,7 +313,7 @@ Deno.test("credential: the mint asks the account with the cookie, and answers a 
   assert(got.ok, "the mint was refused");
   assertEquals(got.ticket, "TICKET-MINTED");
   // THE PATH IS THE ACCOUNT PAGE'S OWN CONNECT BUTTON'S (`useDevice`), not a second way to mint a client.
-  assertEquals(scripted.seen[0].url, ACCOUNT + "/apis/devices/" + DEVICE + "/use");
+  assertEquals(scripted.seen[0].url, ACCOUNT + "/apis/servers/" + DEVICE + "/use");
   assertEquals(
     scripted.seen[0].credentials,
     "include",

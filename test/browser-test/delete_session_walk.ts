@@ -33,7 +33,7 @@
  *
  * TWO THINGS THIS RIG FOUND AND KEEPS, because they are true of the stack rather than of this bug:
  *   - the account cannot reach the relay in `--local` mode (two `wrangler dev` processes, so the presence
- *     question is `reach: "unanswered"` and every `POST /apis/devices/<id>/use` answers 503), which is why the
+ *     question is `reach: "unanswered"` and every `POST /apis/servers/<id>/use` answers 503), which is why the
  *     client lease below is signed with the stack's own dev key;
  *   - the account's development login is email+password since 2026-11-05 (`POST /signin`), so a stack with no
  *     account has nobody to sign in as - the back office makes one, through a `wrangler` that is pointed at
@@ -367,17 +367,17 @@ async function main(): Promise<void> {
     const accountCookie = signIn.headers.getSetCookie().map((one) => one.split(";")[0]).join("; ");
     console.log(`[${LABEL}] signed in at ${origin}/signin → 303`);
 
-    // THE FOUR PREVIOUS RUNS' MACHINES GO, because the account caps live devices (a fifth pairing is a 403
-    // "too many machines", `src/flow.ts` `tooManyDevices`) and every run binds one. This account is the rig's
+    // THE FOUR PREVIOUS RUNS' SERVERS GO, because the account caps live rows (a fifth pairing is a 403
+    // "too many servers", `src/flow.ts` `tooManyDevices`) and every run binds one. This account is the rig's
     // own throwaway on the stack's local D1, so every live row on it is a previous run's.
     const held =
-      await (await fetch(origin + "/apis/devices", { headers: { cookie: accountCookie } }))
+      await (await fetch(origin + "/apis/servers", { headers: { cookie: accountCookie } }))
         .json().catch(() => ({})) as { devices?: Array<Record<string, unknown>> };
     const live = (held.devices ?? []).filter((one) => !one.revoked);
     for (const row of live) {
       const id = String(row.deviceId ?? row.id ?? "");
       if (id === "") continue;
-      const gone = await fetch(origin + "/apis/devices/" + encodeURIComponent(id) + "/revoke", {
+      const gone = await fetch(origin + "/apis/servers/" + encodeURIComponent(id) + "/revoke", {
         method: "POST",
         headers: { cookie: accountCookie },
       });
@@ -462,8 +462,8 @@ async function main(): Promise<void> {
     // *** THIS IS THE ONE FAKE, AND IT IS FORCED BY THE STACK RATHER THAN CHOSEN. *** In `--local` mode the
     // account and the relay are TWO `wrangler dev` PROCESSES, so the relay's `env.ACCOUNT` binding is
     // "[not connected]" and - the direction this walk needs - the account cannot ask the relay whether a
-    // machine is there either. MEASURED on 2026-11-06: `POST /apis/devices/<id>/use` answers 503 for a machine that
-    // has just said `relay: connected`, and `GET /apis/devices` reports it as
+    // server is there either. MEASURED on 2026-11-06: `POST /apis/servers/<id>/use` answers 503 for a server that
+    // has just said `relay: connected`, and `GET /apis/servers` reports it as
     // `{"online":false,"reach":"unanswered","sockets":null,"sockets_asked":false}` - `reach: "unanswered"` is
     // the account saying it got no answer from the relay, not that the machine is away. On a real deployment
     // both are one Worker and the Connect press works (that is production, and it is what the owner's

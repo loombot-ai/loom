@@ -225,7 +225,7 @@ Deno.test("client: a page holding nothing but its ADDRESS mints from the cookie,
   const realFetch = g.fetch;
   g.fetch = ((url: string, init: Record<string, unknown> = {}) => {
     asked.push({ url: String(url), init });
-    if (String(url).endsWith("/apis/devices/" + A + "/use")) {
+    if (String(url).endsWith("/apis/servers/" + A + "/use")) {
       return Promise.resolve(
         new Response(
           JSON.stringify({ clientId: "cl_new", ticket: "TICKET-1", deviceId: A, expires: NOW }),
@@ -250,7 +250,7 @@ Deno.test("client: a page holding nothing but its ADDRESS mints from the cookie,
     assertEquals(asked.length, 2, "the page asked the account nothing");
     assertEquals(
       asked[0].url,
-      "https://account.test/apis/devices/" + A + "/use",
+      "https://account.test/apis/servers/" + A + "/use",
       "the first ask is the account's own mint",
     );
     // CREDENTIALED, which is the whole of why it can work with nothing pressed: the account's session cookie is

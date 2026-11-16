@@ -560,7 +560,7 @@ export async function deviceFlow(opts: {
  * THE SERVICE SAYS THE SESSION IS FOR**. The account is in the answer already (`POST /apis/device/token` carries
  * it beside the token), and it is carried out of these two functions rather than dropped because the moment a
  * machine learns who it belongs to is the moment it is bound - and there is nowhere else it can learn it from
- * without asking again: the credential is offline, and the account's `GET /apis/devices` wants a browser's
+ * without asking again: the credential is offline, and the account's `GET /apis/servers` wants a browser's
  * session, which a machine does not have. `account` is absent only if a service does not say.
  */
 export interface DeviceLogin {
@@ -724,23 +724,43 @@ export async function renewLease(opts: {
 }
 
 /**
- * **TELL THE ACCOUNT THIS MACHINE IS LEAVING** - `POST /apis/devices/<id>/revoke`, the one revocation switch the
- * service has (`account` `flow.ts` `revokeMachine`). It is BEST EFFORT, and the answer is a REASON rather
+ * THE ACCOUNT'S REVOKE PATTERN, as the account spells it (`src/flow.ts` `SERVER_REVOKE_PATH`), and see the
+ * paragraph below for why it is a constant here instead of a `SEAM` entry.
+ */
+const ACCOUNT_REVOKE_PATH = "/apis/servers/:id/revoke";
+/**
+ * **TELL THE ACCOUNT THIS MACHINE IS LEAVING** - `POST /apis/servers/<id>/revoke`, the one revocation switch
+ * the service has (`account` `flow.ts` `revokeMachine`). It is BEST EFFORT, and the answer is a REASON rather
  * than an exception: a machine that has decided to forget its session must not stay signed in because the
  * account service was unreachable, and the caller prints this line instead of propagating it.
  *
- * **THE PATH HAS NO `/apis` ON IT, AND THAT IS A BUG THIS FILE SHIPPED** (2026-10-21, card
- * t20261021-185514-a6a4, after it had left seven machine rows on the test account). Commit 99f7d23 moved
- * every one of LOOMBOT'S OWN actions under `/apis` and swept this URL up with them, so this function had been
- * posting to `https://loombot.ai/apis/devices/<id>/revoke` - a path the account service does not own. No zone
- * route carries `/apis/*` to it (its `wrangler.toml` names the eleven patterns: `account*`, `auth/*`,
- * `client/*`, `device*`, `devices*`, `lease*`, `operator*`, `signin*`, and three for `traces`), so the
- * request landed on the web site, which answers a POST to a page path with **405 and an EMPTY body**. Two
- * probes, one host, one bogus id, the same POST twice: `/apis/devices/<id>/revoke` → `405`, no content-type,
- * no body; `/apis/devices/<id>/revoke` → `401 {"error":"no_session","message":"revoking a machine needs the
- * account's own session, or that machine's own device session"}`. So every Unbind revoked nothing at the
- * account and the row stayed, and the 405 - read below as "that machine is gone" - told a person the
- * opposite of what was true.
+ * **ITS SPELLING IS `ACCOUNT_REVOKE_PATH` BELOW, AND IT IS NOT IN `relay/seam.ts`** (2026-11-11, the owner: the
+ * product's noun is SERVER, and the account's rows are servers, so `/apis/devices/<id>/revoke` became
+ * `/apis/servers/<id>/revoke`). The seam table looks like the right home for it - the account registers the
+ * pattern in `flow.ts` and preflights it in `clients.ts`, this function posts to it - and it is not, for a
+ * MEASURED reason: `relay/seam.generated.ts` is the BROWSER bundle's copy (`client/` imports `relay/peer/*`), so
+ * an entry there ships to every served page, and `tests/client_build_test.ts` refuses a `/revoke` in that
+ * bundle - it went red the moment the entry existed. So the pattern is written once per runtime that ASKS it:
+ * the account's `src/flow.ts` `SERVER_REVOKE_PATH`, and this file's constant, each pinned by its own side.
+ *
+ * **THE BUG THIS PARAGRAPH WAS REWRITTEN FOR** (2026-10-21, card t20261021-185514-a6a4, after it had left
+ * seven machine rows on the test account). Commit 99f7d23 moved every one of LOOMBOT'S OWN actions under
+ * `/apis` and swept this URL up with them, so this function had been posting to
+ * `https://loombot.ai/apis/devices/<id>/revoke` while the account answered that verb at
+ * `/devices/<id>/revoke`. No zone route carried `/apis/*` to that service THEN (its `wrangler.toml` named
+ * eleven patterns: `account*`, `auth/*`, `client/*`, `device*`, `devices*`, `lease*`, `operator*`, `signin*`,
+ * and three for `traces`), so the request landed on the web site, which answers a POST to a page path with
+ * **405 and an EMPTY body**. Two probes, one host, one bogus id, the same POST twice:
+ * `/apis/devices/<id>/revoke` → `405`, no content-type, no body; `/devices/<id>/revoke` → `401
+ * {"error":"no_session","message":"revoking a machine needs the account's own session, or that machine's own
+ * device session"}`. So every Unbind revoked nothing at the account and the row stayed, and the 405 - read
+ * below as "that machine is gone" - told a person the opposite of what was true.
+ *
+ * **THE ZONE HAS MOVED ON SINCE, SO THE PATH IS NOT THE WAGER IT WAS** (2026-11-08, card
+ * t20261108-195036-075d): every machine-facing verb is under `/apis/` and ONE pattern, `loombot.ai/apis/*`,
+ * carries all of them (`apps/loom-account/worker/origin.ts` `DOCUMENTED_PATTERNS`, and its offline `coverage`
+ * rule) - which is why the 2026-11-11 rename above needs no zone change, and why a verb added under that
+ * prefix is reachable the day it is written.
  *
  * AND THE DEVICE SESSION IS EXACTLY WHAT THAT ROUTE WANTS, which is what makes this call the right one.
  * `revokeMachine` reads a browser's account cookie first and, with none, the machine's OWN device session
@@ -763,7 +783,8 @@ export async function revokeSelf(opts: {
   const doFetch = opts.fetch ?? fetch;
   try {
     const answer = await doFetch(
-      opts.account.origin + "/apis/devices/" + opts.account.deviceId + "/revoke",
+      opts.account.origin +
+        ACCOUNT_REVOKE_PATH.replace(":id", encodeURIComponent(opts.account.deviceId)),
       {
         method: "POST",
         headers: {

@@ -271,7 +271,7 @@ never a second daemon on the same port.
    - **THE BUG STEP 8 EXISTS FOR** (card `t20261021-185514-a6a4`, fixed 2026-10-21): this rig used to unbind
      and _then always_ revoke by hand at the account, because loombot's Unbind answered **`409 the account has
      no machine of this id any more: 405`** for a machine that was plainly on the list. The 405 was never the
-     account's. `revokeSelf` posted to `<account>/apis/devices/<id>/revoke` — loombot's own `/apis` prefix,
+     account's. `revokeSelf` posted to `<account>/apis/servers/<id>/revoke` — loombot's own `/apis` prefix,
      swept onto an external URL by commit `99f7d23` — and no zone route carries `/apis/*` to that service, so
      the **web site** answered it `405` with an **empty body**; the account's own `/devices/<id>/revoke`
      answers `401 no_session` to a bogus token and revokes on a real device session. Seven rig runs left seven

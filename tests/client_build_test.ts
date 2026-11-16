@@ -277,13 +277,14 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "/client/",
     "the relay client's bundle does not know where its own app is",
   );
-  // **AND THE STRING CHECK IS PROVED LIVE BEFORE IT IS BELIEVED** (2026-11-08): the bundle DOES name one
-  // devices route - the Connect press's `POST /apis/devices/<id>/use`, which mints a phone for THIS machine and
-  // is not a device control - so "no `/apis/devices`" stopped being the right question the day every machine
-  // verb moved under `/apis/` (card t20261108-195036-075d). What must not be reachable is the LIST and the KICK,
-  // and the two identifiers the section would need.
+  // **AND THE STRING CHECK IS PROVED LIVE BEFORE IT IS BELIEVED** (2026-11-08, and the word fixed 2026-11-11):
+  // the bundle DOES name one account route - the Connect press's `POST /apis/servers/<id>/use`, which mints a
+  // phone for THIS server and is not a device control - so "no `/apis/servers`" is not the right question and
+  // never was: every machine verb moved under `/apis/` on 2026-11-08 (card t20261108-195036-075d), and the
+  // owner ruled the product's noun is SERVER on 2026-11-11, so the route it names moved with it. What must not
+  // be reachable is the LIST and the KICK, and the two identifiers the section would need.
   assert(
-    script.text.includes("/apis/devices/"),
+    script.text.includes("/apis/servers/"),
     "the client lost the Connect press's route, so the check below would pass over nothing",
   );
   assert(
