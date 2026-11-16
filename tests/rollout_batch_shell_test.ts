@@ -418,13 +418,33 @@ Deno.test("shell: a shell worker costs ONE process, not a sub-agent's budget", a
   assertEquals(spawned?.procs_free, 6, "the parent was charged exactly one slot for it");
 });
 
-Deno.test("shell: lines that arrive together are ONE message, not one each", async () => {
-  // A burst is ONE message because the header is per-MESSAGE: `[loom] shell:<name>` wrapped around
-  // every single line turned 20 echos into 20 headers carrying one turn’s worth of information.
+Deno.test("shell: a burst's lines all arrive, whole, in at most one message per line", async () => {
+  // WHAT THIS CAN AND CANNOT PIN (owner's ruling, 2026-11-11: 红的门要么修好要么删).
   //
-  // `printf` writes all three lines in one syscall, so they arrive in one chunk — which is exactly the
-  // condition being tested. The batch can never be larger than what one read returned, so this groups
-  // what was written together and never waits for more.
+  // The property this case used to assert — `printf 'a\nb\nc\n'` arrives as ONE message — is an
+  // accident of the OS, not a promise `#say` makes: a message is one per READ, and a read boundary is
+  // not ours. MEASURED on this Mac 2026-11-11: 400 spawns of `sh -c "printf 'a\nb\nc\n'"`, 200 idle and
+  // 200 with ten CPU burners running, EVERY one arrived in a single chunk — the premise usually holds,
+  // which is exactly why it looked safe. "Usually" is not a gate: a machine loaded enough to split that
+  // 6-byte write reds this case for a condition the product never claimed, and it did (2026-11-11, in
+  // the full `--parallel` suite). `#say` batches what ONE read handed over and cannot wait for more
+  // (the reason is argued at `#pipe`), so the message count is 1..3 here and the honest assertion is
+  // the invariant around it:
+  //
+  //   every line arrives, in order, exactly once, and no message ever splits a line
+  //
+  // which is what `#pipe`'s newline boundary really guarantees. Asserted as the JOIN of the messages'
+  // payloads being exactly "a\nb\nc": a split at a line boundary re-joins to the same text, while a
+  // fragment, a lost line, a duplicated line or a reordering does not.
+  //
+  // WHAT THIS NO LONGER TESTS, said plainly: that a burst IS one message. Nothing outside the reader
+  // can drive a read boundary, so a per-line `#say` and a per-read `#say` are indistinguishable here —
+  // this case now catches a LOST, DUPLICATED, REORDERED or SPLIT line, not a chatty header.
+  //
+  // WHAT IS DELIBERATELY NOT CHANGED HERE: `#say` itself. A ~10ms coalescing window would turn "a burst
+  // is one message" from a read accident into a product decision and make it assertable again —
+  // proposed to the lead, not taken, because it changes every shell worker's delivery (a burst's lines
+  // up to 10ms later, and a parked `wait` wakes up to 10ms later) and the owner has not asked for it.
   const { result } = await run([
     js(`await startWorker.shell("burst", "printf 'a\\nb\\nc\\n'"); return "started";`),
     // The agent must be PARKED for the lines to arrive as their own messages rather than being
@@ -433,23 +453,34 @@ Deno.test("shell: lines that arrive together are ONE message, not one each", asy
     { final: "done" },
   ], { rolloutTtlSec: 30, procBudget: 8 });
 
-  // `textOf(…, "user")` is what the agent was SENT — `agentSaw` is the assistant side and never
-  // contains a worker’s output at all.
-  const seen = textOf(result.transcript, "user");
-  assertStringIncludes(seen, "a\nb\nc");
-  // ONE output header. Three would mean a message per line.
-  //
-  // Counted with a trailing newline: a bare `shell:burst` also matches the EXIT HANDOFF
-  // (`shell:burst exited code=0`) and so reports 2 for a correctly coalesced burst. That
-  // near-miss is the whole point of the assertion, so the pattern must exclude it.
-  const headers = seen.match(/\[loom\] shell:burst\n/g) ?? [];
+  // An output message is a header block (`[loom] shell:<name>\n`) followed by the lines it carried —
+  // one message per READ — so the payloads are the blocks after the header. Matched on the exact header
+  // text: a bare `shell:burst` also begins the EXIT HANDOFF (`shell:burst exited code=0`), which is a
+  // different message and must not be counted as output.
+  // deno-lint-ignore no-explicit-any
+  const transcript = result.transcript as any[];
+  const payloads: string[] = transcript
+    .filter((m) => m.role === "user" && Array.isArray(m.content))
+    .filter((m) => m.content[0]?.type === "text" && m.content[0].text === "[loom] shell:burst\n")
+    .map((m) =>
+      m.content.slice(1).filter((b: { type: string }) => b.type === "text").map((
+        b: { text?: string },
+      ) => b.text ?? "").join("")
+    );
   assertEquals(
-    headers.length,
-    1,
-    `a burst must be ONE output message, got ${headers.length} in: ${seen}`,
+    payloads.join("\n"),
+    "a\nb\nc",
+    "every line of the burst must arrive once, whole and in order; got " + JSON.stringify(payloads),
   );
-  // The handoff is a separate message and still expected — the count above is about SPLITTING.
-  assertStringIncludes(seen, "shell:burst exited code=0");
+  // THE BOUND ON SPLITTING: one message per read, and one read cannot produce more messages than there
+  // are lines in it — so three lines are 1..3 messages, never "one each" plus a fragment.
+  assert(
+    payloads.length <= 3,
+    `a three-line burst must never need more than three messages, got ${payloads.length}: ` +
+      JSON.stringify(payloads),
+  );
+  // The handoff is a separate message and still expected.
+  assertStringIncludes(textOf(result.transcript, "user"), "shell:burst exited code=0");
 });
 Deno.test("shell: purging it kills what the command started, not just the shell", async () => {
   // The command runs under `/bin/sh -c`, so the program is a grandchild and anything it backgrounds is

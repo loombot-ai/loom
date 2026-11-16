@@ -520,17 +520,59 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
     rolloutTtlSec: ttlFloor(30),
   });
   try {
-    const t0 = Date.now();
-    const err = await assertRejects(
-      () =>
-        mountMcpServer(rollout.bridge, "deaf", {
-          command: "deno",
-          args: ["run", "-A", deaf],
-        }, { listToolsMs: SEAM_MS }),
-      Error,
-      "timed out",
+    // THE EVENT, NOT THE CLOCK (owner's ruling, 2026-11-11: 红的门要么修好要么删). What this test has
+    // to see is that the mount GIVES UP, and that the number it gave up on is loom's — both events the
+    // failure carries. `ms` carried neither: MEASURED 2026-11-11 on this Mac, the mount's total is
+    //   0.27s  the child's start plus `initialize` (the handshake, left at its shipped 15s)
+    //   0.60s  the listing bound this test injects — the only number the property is about
+    //   2.00s  `StdioTransport.close()`'s FIRST rung: end stdin, then wait up to `CLOSE_STEP_MS` for the
+    //          child to exit — and the deaf fixture never exits on stdin close, so it costs the full 2s
+    //   the rest is `ps` for the descendant walk
+    // so a correctly bounded mount reported ~2.9s idle and could pass 10s under load, red for a
+    // duration rather than for the property. The bound that fired is asserted below, from the error.
+    //
+    // THE OUTER LIMIT IS A HANG BACKSTOP, NOT A BOUND. 30s is above the mount's own worst case by
+    // design (the handshake's shipped 15s + this test's 600ms + the close ladder's 2s = 17.6s) and BELOW
+    // the SDK's 60s default, and that ordering is what keeps the property: were `tools/list` left
+    // unbounded, the mount would still be waiting at 30s and this fails naming the SDK's default.
+    const OUTER_MS = 30_000;
+    type Outcome = { kind: "mounted" } | { kind: "failed"; err: Error } | { kind: "backstop" };
+    let backstop: ReturnType<typeof setTimeout> | undefined;
+    const outcome: Outcome = await Promise.race([
+      mountMcpServer(rollout.bridge, "deaf", {
+        command: "deno",
+        args: ["run", "-A", deaf],
+      }, { listToolsMs: SEAM_MS }).then(
+        (): Outcome => ({ kind: "mounted" }),
+        (e: unknown): Outcome => ({
+          kind: "failed",
+          err: e instanceof Error ? e : new Error(String(e)),
+        }),
+      ),
+      // Cleared below, always: a pending 30s timer of its own would keep this FILE's process alive for
+      // half a minute after the case ended, and a leaked mount would too.
+      new Promise<Outcome>((r) => {
+        backstop = setTimeout(() => r({ kind: "backstop" }), OUTER_MS);
+      }),
+    ]);
+    clearTimeout(backstop);
+    assert(
+      outcome.kind !== "backstop",
+      "the mount was still waiting " + OUTER_MS +
+        "ms in — a silent tools/list is being waited on by " +
+        "the SDK's 60s default, not bounded by loom's " + SEAM_MS + "ms",
     );
-    const ms = Date.now() - t0;
+    // A FIXTURE THAT NEVER CAME UP IS NOT THIS TEST'S SUBJECT, and it has to say that rather than fail on
+    // a shape: `did not respond within` is the HANDSHAKE's deadline (`retry.ts`'s TurnDeadlineError, the
+    // shipped 15s above), raised before `tools/list` was ever sent.
+    assert(
+      outcome.kind === "failed",
+      "a server that goes silent on tools/list must make the mount give up, not return a connection",
+    );
+    assert(
+      !/did not respond within/.test(outcome.err.message),
+      "the fixture never came up, so the listing was never asked: " + outcome.err.message,
+    );
     // THE NUMBER THAT FIRED IS LOOM'S, which is the subject of this test and the one thing a clock cannot
     // say: the SDK's own `RequestTimeout` carries the `timeout` it was HANDED (`protocol.js`,
     // `_setupTimeout`), so 600 here cannot be its 60s default. It also cannot be a request that never went
@@ -539,18 +581,11 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
     //
     // THIS IS WHERE THE OLD `ms > SEAM_MS / 2` ASSERTION WENT. Its subject was "a bound that fired without
     // the request ever leaving", and this line tests that more directly: a bound handed a zero would have to
-    // report that zero. The clock could not have carried it any more anyway — with the handshake left at its
-    // shipped 15s, `ms` contains the child's start as well, so a floor would be satisfied by the start
-    // alone.
+    // report that zero.
     assertEquals(
-      (err as { data?: { timeout?: number } }).data?.timeout,
+      (outcome.err as { data?: { timeout?: number } }).data?.timeout,
       SEAM_MS,
-      "the bound that fired was not loom's listing bound: " + err.message,
-    );
-    assert(
-      ms < 10_000,
-      "tools/list must be bounded by loom's " + SEAM_MS + "ms here (" + HANDSHAKE_MS +
-        "ms shipped), not by the SDK's 60s default; took " + ms + "ms",
+      "the bound that fired was not loom's listing bound: " + outcome.err.message,
     );
   } finally {
     await rollout.close();
