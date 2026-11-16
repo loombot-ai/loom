@@ -11,12 +11,16 @@ as_of: 2026-10-18
 **and every test of a certain shape is a probe of it.** Raising the ceiling on each one in turn is how you
 spend a year not measuring the condition.
 
+Every figure below was measured on one tree between 2026-10-09 and 2026-10-19, and none of them has been
+re-measured since. The tests are named by what they test rather than by their files, because what carries
+to another tree is the shape; the numbers are what make it evidence.
+
 ## The nine-day experiment, unplanned
 
-    2026-10-09  `tests/poll.ts` waited 20s. `app_viewer_edit_test.ts` timed out at 20005ms and 1644 polls
-                under the 6-job suite, and PASSED IN 7s re-run alone. The fix: raise the ceiling to 60s,
-                with the reasoning written down - 'a poll is a HANG DETECTOR ... the ceiling can afford to
-                be generous'.
+    2026-10-09  the poll helper waited 20s. A viewer-edit test timed out at 20005ms and 1644 polls under
+                the 6-job suite, and PASSED IN 7s re-run alone. The fix: raise the ceiling to 60s, with
+                the reasoning written down - 'a poll is a HANG DETECTOR ... the ceiling can afford to be
+                generous'.
     2026-10-18  the SAME test timed out at 60002ms and 4944 polls, at default parallelism.
 
 **Nine days, three times the ceiling, the same failure.** The reasoning in the comment was not stupid -
@@ -26,9 +30,9 @@ waits forever.
 
 ## The same night, three runs, three different tests
 
-    run 1   loombot_client_socket_test    'no event arrived within 5000ms'   (a client deadline on a server tick)
-    run 2   app_viewer_edit_test        60002ms, 4944 polls
-    run 3   rollout_e2e_agent_test      'a worker's children cannot outlive it' FAILED (5s)
+    run 1   the client-socket test     'no event arrived within 5000ms'   (a client deadline on a server tick)
+    run 2   the viewer-edit test       60002ms, 4944 polls
+    run 3   the rollout end-to-end test  'a worker's children cannot outlive it' FAILED (5s)
 
     2157 passed, ONE failed, every time - and never the same one.
 
@@ -40,7 +44,7 @@ several times, in several places, all by raising numbers.
 
 A test that **waits for an event with its own timer** instead of awaiting a promise the code resolves:
 
-    await until(...)          a poll loop with a deadline          (`tests/poll.ts`, and callers)
+    await until(...)          a poll loop with its own deadline       (one helper, and its callers)
     setTimeout(..., 5000)     a client deadline on a server tick
     nextEvent() with a ceiling
 
@@ -49,8 +53,8 @@ count the files, because the useful number is how big the class is, not which me
 
 ## What to measure instead of raising the number
 
-1. **How much did it inflate?** `poll.ts` records 2-5x under `--parallel` (2026-10-09). That number is
-   the finding and it was written down and never chased.
+1. **How much did it inflate?** The poll helper records 2-5x under `--parallel` (2026-10-09). That
+   number is the finding, and it was written down and never chased.
 2. **What is late - the event or the deadline?** If the event is produced by a timer (a push loop, a
    process start), the inflation is in the producer. Await the producer's promise and the deadline stops
    being a guess.
@@ -62,26 +66,27 @@ count the files, because the useful number is how big the class is, not which me
 **One at a time, because the members do not share a mechanism.** Measured on one night, one class, three
 different causes behind three failures that all looked alike:
 
-    loombot_client_socket_test  the event was SENT ONCE and the waiter was bound after it -> gone for good
+    the client-socket test     the event was SENT ONCE and the waiter was bound after it -> gone for good
                               (fix: bind before the change; the deadline was never touched)
-    app_viewer_edit_test      the label's guard DROPPED the registration: nothing was ever late - both
-                              timeouts were that same drop, and the fixed wait arrives in 23ms/3 polls
-                              at a 20s ceiling, 2s is enough (t20261019-000143-f36c, 2026-10-19)
-    rollout_e2e_agent_test    a 5s FAILED - not yet explained
+    the viewer-edit test       the label's guard DROPPED the registration: nothing was ever late - both
+                              timeouts were that same drop, and the fixed wait arrives in 23ms / 3 polls
+                              at a 20s ceiling (measured 2026-10-19), where 2s is enough
+    the rollout end-to-end test  a 5s FAILED - not yet explained
 
 **A fix for one is evidence about one.** Writing 'the flaky tests' as a category and fixing it once is how
-the three above became one card instead of three findings.
+the three above become one report instead of three findings.
 
 **And the class is BOUNDED, so it can be finished rather than chased.** Find it by SHAPE, not by waiting
 for it to go red - a green run is exactly when nobody looks, and the red one only ever shows you its
 current member. Measured on the same tree:
 
     tests that set their own deadline (`setTimeout(() => reject`)          4 files
-    tests that poll through `until(` / `tests/poll.ts`                   38 files
+    tests that poll through an `until(` helper                            38 files
     tests carrying one of the failure strings                            10 files
+
     places with a RECEIPT from raising a ceiling                           2
-      tests/poll.ts                      20s -> 60s (2026-10-09), and it timed out again at 60002ms
-      tests/rollout_e2e_repl_test.ts      'inflation of an idle machine ... went red under the 6-job suite'
+      the poll helper              20s -> 60s (2026-10-09), and it timed out again at 60002ms
+      a rollout repl test          'inflation of an idle machine ... went red under the 6-job suite'
 
 **The receipts are the best lead in the list.** Each one marks a place where somebody already met this and
 answered it with a number; two receipts pointing at one cause is much stronger than one. Grep for the

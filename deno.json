@@ -8,7 +8,7 @@
     "dist"
   ],
   "tasks": {
-    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task probes && deno run -A tools/entry_file_gate.ts && deno run -A tools/description_gate.ts && deno run -A tools/seam_paths.ts --check && deno task test:all",
+    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task probes && deno run -A tools/entry_file_gate.ts && deno run -A tools/description_gate.ts && deno run -A tools/system_library_gate.ts && deno run -A tools/seam_paths.ts --check && deno task test:all",
     "typecheck": "deno run -A tools/check_tree.ts",
     "seam": "deno run -A tools/seam_paths.ts",
     "seam-check": "deno run -A tools/seam_paths.ts --check",
