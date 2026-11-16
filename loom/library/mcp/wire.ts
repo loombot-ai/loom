@@ -8,7 +8,7 @@
 // to copy by hand, nothing to show once, and revoking the machine on `/account` takes publishing away in the
 // same press that takes the tunnel away. So this file reads `session` out of a credential file and sends it
 // as `Authorization: Bearer <device token>`, the header the account service reads back with
-// `readDeviceSession` (`loom-hq/apps/loom-account/src/library_sync.ts`). The token is NEVER printed, not
+// `readDeviceSession` (the account service's own reader). The token is NEVER printed, not
 // even inside a refusal, and nothing here ever writes a key.
 //
 // TWO PLACES THE CREDENTIAL CAN BE, AND BOTH ARE READ. `~/.loom/accounts/<origin>.json` is the machine-level

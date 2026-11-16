@@ -18,8 +18,8 @@ Two readers, two different rules, and they are not the same code — get them st
 | the DOCTOR (`loadEntries`)                     | depth 1, DIRECTORIES only, counted per root into `report.json`                                                                 | 22 entries                      |
 | `search` (`entryOf`)                           | any file named README.md or AGENT.md that OPENS WITH FRONT MATTER, at any depth                                                | 23 files                        |
 
-- **`_removed/` IS RETIRED, AND SINCE 2026-10-20 NO READER OF THIS TREE READS IT** (card
-  `t20261020-033011-31c4`, closed by the cleanup pass `t20261020-035954-7bd3`). The listing always missed that
+- **`_removed/` IS RETIRED, AND SINCE 2026-10-20 NO READER OF THIS TREE READS IT** (closed by the
+  2026-10-20 cleanup pass). The listing always missed that
   folder, but only BY DEPTH: `subEntries` lists the depth-1 FOLDERS, and a folder of RETIRED entries holds no
   entry file at its own top. `search` did not agree - `entryOf` recognises an entry file at ANY
   depth, so measured 2026-10-19 `search(["quoting inside repl code"], { in: loom.libraries })` returned
@@ -49,8 +49,8 @@ Two readers, two different rules, and they are not the same code — get them st
   the test at `:419` asserts the prompt line EQUALS it, with no `{{ROOTS}}`-style placeholder, no `grep -rils`
   and no `readLib`. **Rewording it is a new measurement, not an edit.** To add a trigger, change the sentence
   ABOVE it (the `Consult it before …` line), which is not measured — that is how the 2026-10-11 trigger was
-  added (+41 bytes, `tests/library_test.ts` green). It was reworded once, deliberately, on 2026-10-19 (card
-  `t20261019-055831-dbf5`), because the sentence has to name what `search` can be pointed at AND its boundary.
+  added (+41 bytes, `tests/library_test.ts` green). It was reworded once, deliberately, on 2026-10-19,
+  because the sentence has to name what `search` can be pointed at AND its boundary.
 - **The measurement behind it is `library-grep-measurement`** (personal library, 2026-09-27): a four-arm study,
   read-target 25/30 (arm a, no instruction) against 30/30 (b2, the grep sentence, and c, a `readLib({search})`
   prototype), pass 27/27 against 24/27, $0.254 against $0.173 a trial. Its DECISION — ship the grep sentence and
@@ -83,8 +83,8 @@ Two readers, two different rules, and they are not the same code — get them st
 
 - The name is usually the folder's; **the description is the line that gets listed** and has to read as _when to
   read this_, not as a title; `as_of: YYYY-MM-DD` belongs on a fact about the world.
-- **`keywords:` is the field for the word a READER would type** (card `t20261107-041750-8f8c`), and what it
-  buys is RANK: `search` matches file TEXT literally, so RECALL was never the gap — the reader's word is not
+- **`keywords:` is the field for the word a READER would type**, and what it buys is RANK: `search` matches
+  file TEXT literally, so RECALL was never the gap — the reader's word is not
   the prose's word (presence / heartbeat / liveness / 心跳 are one subject, and an entry about presence says
   only the first). The entry ranking weighs `name` (6) > `keywords` (4) > `description` and headings (3) >
   body (1), so the field is how the entry a word is ABOUT outranks an entry that mentions it in passing.
@@ -100,7 +100,7 @@ Two readers, two different rules, and they are not the same code — get them st
   repeat never reaches the guard because `frontMatterList` folds it into one word. It is NOT in
   `FRONT_MATTER_FIELDS` — that list is the one-line fields, and a list reads back as `""` there. **Most
   entries get none**: a keyword every entry carries stops distinguishing anything.
-- **A CJK keyword is ONE TOKEN on both sides** (card `t20261107-054120-c3f1`): `tokens()` (`loom/search.ts`)
+- **A CJK keyword is ONE TOKEN on both sides**: `tokens()` (`loom/search.ts`)
   split on `[^a-z0-9]+`, so `心跳` tokenized to `[]` — `search(["心跳"])` found its rows and ranked none of
   them, while `search("心跳")` ranked them 5, 1, 1. The split is `[^\p{L}\p{N}]+` now, and a CJK word is
   never split into characters.
@@ -193,8 +193,7 @@ Two readers, two different rules, and they are not the same code — get them st
 
 ## Refuted, and where each one went
 
-Each of these is a library entry whose fact is no longer what it says. THE RULE CHANGED ON 2026-10-20 (card
-`t20261020-035954-7bd3`): an entry whose SUBJECT is gone is now RETIRED - MOVED to `~/.loom/library/_removed/`
+Each of these is a library entry whose fact is no longer what it says. THE RULE CHANGED ON 2026-10-20: an entry whose SUBJECT is gone is now RETIRED - MOVED to `~/.loom/library/_removed/`
 with a `REMOVED <date>` tombstone in its `description` that names where each still-true piece lives - and an
 entry that is merely stale PROSE is CORRECTED here rather than there. It is a MOVE and not a delete because
 `~/.loom/library` is not a git repo, so a delete there is unrecoverable; and the tombstone is safe to rely on
@@ -209,7 +208,7 @@ only because no reader reads `_removed/` any more (the paragraph above).
 - **`landing-freeze-root-refs`** is about `landing/build.ts`, and **that file was deleted from this repo on
   2026-10-17** (`47fad72`, "landing, dev_stack and the edge are gone from here" — `landing/build.ts` 1045 lines,
   `landing/png.ts` 307, its `PROVENANCE.json` and `README.md` with it). `git ls-files landing` is empty here,
-  `loom-hq` has no `landing/`, and only an untracked `landing/dist/` is left in the main checkout. Its whole
+  the repo that depends on this one has no `landing/`, and only an untracked `landing/dist/` is left in the main checkout. Its whole
   subject is gone.
 - **`long-lived-processes-run-old-code`** recommends "a new process, or a URL with a query string" as the cure
   for Deno's module cache. The second half of that is REFUTED by the entry that replaced it,
@@ -239,7 +238,7 @@ scaffolding, landed here because one sentence credits `software-engineering/READ
 which prices `git worktree add` and names `git add -A` as the thing that sweeps a peer's work in), and
 **`sea-visitor-pass`** (a live portal and its rules — task knowledge, not this tree).
 
-## The 2026-10-21 audit of the entries the prompt carries (card `t20261021-021429-f335`)
+## The 2026-10-21 audit of the entries the prompt carries
 
 **The measurement the card was built on is wrong, so it is the first thing to correct.** `libraryContext()`
 on this checkout is **18,408 B and 22 entry lines** (reproduced exactly, 2026-10-21). It splits:
@@ -265,7 +264,7 @@ practice were judged, not measured. **The PERSONAL root was not audited entry by
 **417 entry files**, and **none of them appear in the prompt block** — only the system tree is listed
 (`loom/library.ts`, `subEntries`) — so none of the block's bytes are theirs. A mechanical pass over them
 (cited loom paths that no longer exist) flagged 200 of 417, which is too noisy to be a verdict: many cite
-`loom-hq`/`relay` paths that were never in this repo. The personal entries this file already records as
+sibling-repo and `relay` paths that were never in this repo. The personal entries this file already records as
 refuted have a `CORRECTED <date>` header in their OWN body, which is where a reader meets it; one of them
 still carried the refuted cure in its imperative lines, and that is fixed below.
 
