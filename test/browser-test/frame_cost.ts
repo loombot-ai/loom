@@ -1140,9 +1140,11 @@ async function main(): Promise<void> {
 
     // ── 7. OPEN THE APP IN THE PANEL, and take the picture.
     // THE TICKET'S TAB CLAIMS THE LEASE AND KEEPS IT IN sessionStorage, which is per ORIGIN — so the session
-    // page is the relay's own `/s/<id>` on the same origin, in the same tab, not `/client/s/<id>`.
+    // page is the relay's own `/server/<id>/session/<id>` on the same origin, in the same tab.
     const relayOrigin = new URL(ticketUrl).origin;
-    await navigate(view, relayOrigin + "/s/" + encodeURIComponent(sessionId), {
+    // THE PANEL'S OWN PATH, taken off the ticket's address: `/server/<id>`. A session is below it.
+    const panelPath = new URL(ticketUrl).pathname.replace(/\/+$/, "");
+    await navigate(view, relayOrigin + panelPath + "/session/" + encodeURIComponent(sessionId), {
       timeoutMs: 60_000,
     });
     // THE STRIP HAS TO HAVE THE APP IN IT FIRST, and that is a statement about the TUNNEL rather than about
@@ -1503,7 +1505,7 @@ async function main(): Promise<void> {
     // this worker, then the other one after the swap - the same question asked twice.
     const costs: Record<string, unknown> = {};
     const cost: Record<string, unknown> = {};
-    const relayAddress = relayOrigin + "/s/" + encodeURIComponent(sessionId);
+    const relayAddress = relayOrigin + panelPath + "/session/" + encodeURIComponent(sessionId);
     const FRAME_READY = `(() => {
       const f = document.querySelector("#appframes > iframe:not([hidden])");
       const d = f && f.contentDocument;

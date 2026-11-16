@@ -227,7 +227,7 @@ await Deno.writeTextFile(
     2,
   ) + "\n",
 );
-const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/d/" + DEVICE;
+const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + "/server/" + DEVICE;
 await Deno.writeTextFile(
   SCOPE + "/.loom/relay.json",
   JSON.stringify({ url: RELAY_URL + "/device", deviceKey: base64url(KEY_BYTES) }, null, 2) + "\n",
@@ -432,8 +432,11 @@ try {
 
   const result = await lockComesBack({
     chrome,
-    // THE DOCUMENT'S ADDRESS IS THE MACHINE'S, AND THE CASE APPENDS `/s/<id>` TO IT (`lock_comes_back.ts`).
-    relay: "http://127.0.0.1:" + RELAY_PORT + "/d/" + DEVICE,
+    // THE DOCUMENT'S ADDRESS IS THE PANEL'S, AND THE CASE APPENDS `/session/<id>` TO IT (`lock_comes_back.ts`).
+    relay: "http://127.0.0.1:" + RELAY_PORT,
+    // THE PANEL'S OWN ADDRESS: `/server/<id>` on this stack (2026-11-16). A session is below it, and the
+    // bare `/s/<id>` this case used to append named no machine at all - it is deleted, not deprecated.
+    panel: "http://127.0.0.1:" + RELAY_PORT + "/server/" + DEVICE,
     session,
     evidence: EVIDENCE,
     port: LOOMBOT_PORT,

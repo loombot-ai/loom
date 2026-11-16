@@ -80,7 +80,7 @@ Deno.test({
   fn: async () => {
     const id = await deviceId();
     if (id === null) return;
-    const url = ORIGIN + "/d/" + id + "/";
+    const url = ORIGIN + "/server/" + id + "/";
     const asked = await fetch(url, { headers: { "accept-encoding": "gzip, br" } });
     const plain = await fetch(url, { headers: { "accept-encoding": "identity" } });
     const encodedBody = new Uint8Array(await asked.arrayBuffer());
@@ -120,7 +120,7 @@ Deno.test({
   fn: async () => {
     const id = await deviceId();
     if (id === null) return;
-    const res = await fetch(ORIGIN + "/d/" + id + "/app.js", {
+    const res = await fetch(ORIGIN + "/server/" + id + "/app.js", {
       headers: { "accept-encoding": "identity" },
     });
     const body = new Uint8Array(await res.arrayBuffer());

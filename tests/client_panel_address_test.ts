@@ -7,7 +7,7 @@
 //
 // over an address that had been working for hours. Both the lease and the device id lived in
 // `sessionStorage`, so the discard took BOTH - and the page could not even ask for a new lease, because it no
-// longer knew which machine it was for. The design: `relay.loombot.ai/d/<device>/` is the panel, the device is
+// longer knew which machine it was for. The design: `relay.loombot.ai/server/<id>/` is the panel, the server is
 // in NO store, the lease is `localStorage` (the browser's, bounded by its own `exp`) and the ticket arrives as
 // `?t=` and is stripped at once.
 //
@@ -117,7 +117,7 @@ async function page(): Promise<Page> {
 
 Deno.test("client: the device comes from the PATH, and a store that says otherwise is ignored", async () => {
   clearLooms();
-  standingAt("/d/" + A + "/");
+  standingAt("/server/" + A + "/");
   const client = await page();
   assertEquals(client.deviceHeld(), A, "the address names the machine");
   assertEquals(
@@ -133,14 +133,14 @@ Deno.test("client: the device comes from the PATH, and a store that says otherwi
   // AND AN ADDRESS THAT NAMES NO MACHINE ANSWERS SO - the page must never guess one.
   standingAt("/client/");
   assertEquals(client.deviceHeld(), "", "an address with no machine in it named one anyway");
-  standingAt("/d/" + B + "/s/some-session");
+  standingAt("/server/" + B + "/session/some-session");
   assertEquals(client.deviceHeld(), B, "a session address under the device still names the device");
   clearLooms();
 });
 
 Deno.test("client: the lease is the BROWSER's, one key per machine, in localStorage", async () => {
   clearLooms();
-  standingAt("/d/" + A + "/");
+  standingAt("/server/" + A + "/");
   const client = await page();
   const leaseA = leaseWire(A, NOW + 10 * 60 * 1000);
   globalThis.localStorage.setItem("loom.client.lease:" + A, leaseA);
@@ -154,20 +154,20 @@ Deno.test("client: the lease is the BROWSER's, one key per machine, in localStor
   assertEquals(globalThis.sessionStorage.getItem("loom.client.lease:" + A), null);
   // ② THE MUTANT, SECOND HALF: one key for every machine. B is a different machine in a different tab, and it
   // must not read A's lease - with the device in the path and the device in the key, the two cannot meet.
-  standingAt("/d/" + B + "/");
+  standingAt("/server/" + B + "/");
   assertEquals(client.leaseHeld(), "", "one machine's lease answered for another");
   const leaseB = leaseWire(B, NOW + 10 * 60 * 1000);
   globalThis.localStorage.setItem("loom.client.lease:" + B, leaseB);
   assertEquals(client.leaseHeld(), leaseB);
   // AND THE FIRST MACHINE'S IS UNTOUCHED - which is "two tabs on two machines at once".
-  standingAt("/d/" + A + "/");
+  standingAt("/server/" + A + "/");
   assertEquals(client.leaseHeld(), leaseA, "the second machine overwrote the first one's lease");
   clearLooms();
 });
 
 Deno.test("client: a lease past its exp is ABSENT, and one the page cannot parse is still dialled with", async () => {
   clearLooms();
-  standingAt("/d/" + A + "/");
+  standingAt("/server/" + A + "/");
   const client = await page();
   // ③ THE PAST: a lease the account issued minutes ago and this browser slept through. It is not a credential
   // any more, and the relay would refuse it with bytes that name neither the lease nor the path.
@@ -216,7 +216,7 @@ Deno.test("client: the guard's renewedFor is a (machine, lease) PAIR, not a leas
 
 Deno.test("client: a page holding nothing but its ADDRESS mints from the cookie, with nothing pressed", async () => {
   clearLooms();
-  const { replaced } = standingAt("/d/" + A + "/");
+  const { replaced } = standingAt("/server/" + A + "/");
   const client = await page();
   // THE BROWSER HOLDS NOTHING: no lease, no credential, no ticket - the morning after, or a cleared profile.
   const asked: Array<{ url: string; init: Record<string, unknown> }> = [];
@@ -265,7 +265,7 @@ Deno.test("client: a page holding nothing but its ADDRESS mints from the cookie,
     assertEquals(globalThis.localStorage.getItem("loom.client.lease:" + A), lease);
     // AND THE MACHINE IS STILL IN THE ADDRESS: the claim's own reload goes back to the panel, which is where
     // the device comes from (`claim` ends with `location.replace(location.pathname)`).
-    assertEquals(replaced, ["/d/" + A + "/"]);
+    assertEquals(replaced, ["/server/" + A + "/"]);
   } finally {
     g.fetch = realFetch;
     clearLooms();
@@ -274,7 +274,7 @@ Deno.test("client: a page holding nothing but its ADDRESS mints from the cookie,
 
 Deno.test("client: the ticket leaves the ADDRESS in the same turn it is read", async () => {
   clearLooms();
-  const { states } = standingAt("/d/" + A + "/", "?t=SECRET-TICKET&utm=1");
+  const { states } = standingAt("/server/" + A + "/", "?t=SECRET-TICKET&utm=1");
   const client = await page();
   const lease = leaseWire(A, NOW + 15 * 60 * 1000);
   const g = globalThis as unknown as Record<string, unknown>;
@@ -296,7 +296,7 @@ Deno.test("client: the ticket leaves the ADDRESS in the same turn it is read", a
     assertEquals(states.length, 1, "the ticket was left in the address");
     assertEquals(
       states[0],
-      "/d/" + A + "/?utm=1",
+      "/server/" + A + "/?utm=1",
       "only `t` comes out, and the rest of the query stays",
     );
     assert(!states[0].includes("SECRET"), "the ticket is still in the address: " + states[0]);

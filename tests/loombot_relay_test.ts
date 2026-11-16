@@ -118,7 +118,10 @@ Deno.test("loombot: each browser is served by its own session, and one leaving s
   const herePort = (server.addr as Deno.NetAddr).port;
   const hereId = await deviceIdOfKey(DEVICE_KEY, herePort);
   const handle = (await startRelay({
-    config: { url: "wss://relay.loombot.dev/d/" + hereId + "/device", deviceKey: CONFIG.deviceKey },
+    config: {
+      url: "wss://relay.loombot.dev/server/" + hereId + "/device",
+      deviceKey: CONFIG.deviceKey,
+    },
     lease: await signLease((await newLeaseKey()).jwk, {
       account: "test",
       deviceId: hereId,
@@ -618,7 +621,7 @@ Deno.test("loombot: a workdir with a relay section and NO account says the lease
   const port = (probe.addr as Deno.NetAddr).port;
   probe.close();
   writeRelaySection(relayPathOf(root), {
-    url: "wss://relay.loombot.dev/d/" + await deviceIdOfKey(DEVICE_KEY, port) + "/device",
+    url: "wss://relay.loombot.dev/server/" + await deviceIdOfKey(DEVICE_KEY, port) + "/device",
     deviceKey: CONFIG.deviceKey,
   });
   const child = new Deno.Command(Deno.execPath(), {
@@ -714,7 +717,7 @@ async function isServing(port: number): Promise<boolean> {
 }
 
 Deno.test("loombot: a url that names another device is not dialled, and the log says what to set", async () => {
-  const wrong = "wss://relay.loombot.dev/d/" + HAND_WRITTEN_ID + "/device";
+  const wrong = "wss://relay.loombot.dev/server/" + HAND_WRITTEN_ID + "/device";
   const transport = new FakeTransport();
   const lines: string[] = [];
   const handle = await startRelay({
@@ -756,7 +759,7 @@ Deno.test("loombot: a url that names no device is not dialled either, and the fi
   assertStringIncludes(lines[0], "device " + ADMISSION.id + ";");
   assertStringIncludes(
     lines[0],
-    "set relay.url to wss://relay.example:8443/d/" + ADMISSION.id + "/device?x=1",
+    "set relay.url to wss://relay.example:8443/server/" + ADMISSION.id + "/device?x=1",
   );
 });
 
@@ -767,7 +770,7 @@ Deno.test("loombot: a real process with a wrong id in its config says so in the 
   // THE WORKDIR'S FILE (2026-10-18): this process's scope is `root` - its cwd - and the machine config is
   // not read for a relay section any more, so writing one there would leave it dialling nothing.
   writeRelaySection(relayPathOf(root), {
-    url: "wss://relay.invalid/d/" + HAND_WRITTEN_ID + "/device",
+    url: "wss://relay.invalid/server/" + HAND_WRITTEN_ID + "/device",
     deviceKey: CONFIG.deviceKey,
   });
   const probe = Deno.listen({ port: 0 });
@@ -861,7 +864,7 @@ Deno.test("loombot: a real process with a wrong id in its config says so in the 
   assertStringIncludes(line, "on port " + port + " belongs to device " + childId, said);
   assertStringIncludes(
     line,
-    "set relay.url to wss://relay.invalid/d/" + childId + "/device",
+    "set relay.url to wss://relay.invalid/server/" + childId + "/device",
     said,
   );
   assert(!seen.includes("dialing out"), "it claimed to dial:\n" + seen);
@@ -881,7 +884,7 @@ Deno.test("loombot: the real transport puts the admission protocols in the hands
     const opened = Promise.withResolvers<void>();
     const closed = Promise.withResolvers<void>();
     webSocketTransport().dial(
-      "ws://127.0.0.1:" + server.addr.port + "/d/" + ADMISSION.id + "/device",
+      "ws://127.0.0.1:" + server.addr.port + "/server/" + ADMISSION.id + "/device",
       ADMISSION.protocols,
       { open: () => opened.resolve(), message() {}, closed: () => closed.resolve() },
     );

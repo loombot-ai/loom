@@ -149,7 +149,7 @@ export const PAGE = documentShell({
 
      HIDDEN IN THE MARKUP, AND THE PAGE SCRIPT IS WHAT SHOWS IT (client/conversation.js: one line,
      welcome.hidden = HERE !== "new"). It cannot be decided here, because the edge serves ONE file at /,
-     /client/ and /s/<id> (tools/client_build.ts) and so cannot tell a picker request from a session's: the
+     /client/ and /session/<id> (tools/client_build.ts) and so cannot tell a picker request from a session's: the
      difference is the PATH, which is what says the document is a picker. AND IT IS NOT AN EMPTY STATE —
      nothing about the session list reaches this element, so it is here with zero rows and with twenty, and
      tests/loombot_routes_test.ts asserts it at both counts so a later tidy-up cannot make it conditional.

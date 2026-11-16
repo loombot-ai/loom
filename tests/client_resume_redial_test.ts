@@ -519,7 +519,7 @@ Deno.test(
           protocol: "https:",
           host: "relay.test",
           search: "",
-          pathname: "/d/" + deviceId + "/",
+          pathname: "/server/" + deviceId + "/",
         };
         store.setItem(
           leaseKeyFor(deviceId),

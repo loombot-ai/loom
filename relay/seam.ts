@@ -38,10 +38,14 @@
 //   - `/client/ws` IS ONE STRING AND ALREADY ONE FILE. It lives in `relay/protocol.ts`
 //     (`CLIENT_SOCKET_PATH`), and the edge re-exports it through `apps/loom-relay/wire_source.ts` - generated,
 //     checked, in the push gate since 2026-10-17. A fourth copy here would be the disease it names.
-//   - `/theme.css`, `/ws`, `/s/<id>` and `/a/<session>/ws` ARE THE MACHINE'S OWN ROUTES, and both ends of
+//   - `/theme.css`, `/ws` and `/a/<session>/ws` ARE THE MACHINE'S OWN ROUTES, and both ends of
 //     them are in this repository (`loombot/routes.ts` and `client/*.js`): one edit, one test, no seam.
+//   - `/session/<id>` IS ONE RUNTIME'S WORD (2026-11-16). The relay serves ANY document below a server's
+//     mount, so it never reads this segment; the browser builds it and parses it, and both ends of it are in
+//     `client/` - so it is a rule the two client homes share (`client/platform.shared.js` `SESSION_SEGMENT`
+//     and `sessionInPath`), not a seam path. A seam entry here would ship it to a Worker that has no use for it.
 //   - THE ACCOUNT'S `/device` PAGE IS NOT THE TUNNEL'S `/device`. A person types six digits at
-//     `apps/loom-account/src/http.ts` `DEVICE_PATH`; a machine dials `/d/<id>/device`. Same spelling, two
+//     `apps/loom-account/src/http.ts` `DEVICE_PATH`; a machine dials `/server/<id>/device`. Same spelling, two
 //     facts, and merging them here would make a rename of one move the other - see `DEVICE_PATH` below, which
 //     is the tunnel's and says so.
 //
@@ -75,25 +79,25 @@ export interface SeamPath {
  */
 export const SEAM_PATHS = [
   {
-    name: "DEVICE_SEGMENT",
+    name: "SERVER_SEGMENT",
     ends: ["loom", "relay"],
-    value: "d",
+    value: "server",
     crosses:
-      "the first whole segment of every device-scoped address. The edge reads it out of a request (`routeOf` and `belowDevice` in `apps/loom-relay/routing.ts` and `index.ts`); loom builds and parses addresses with it (`relay/device_url.ts` `deviceInPath`, `deviceIdInUrl`, `urlNaming`); the browser compares it (`client/panel.js` `deviceMount`, `pagePath`) so a page knows it is being served through the relay. A whole segment and never a prefix - a device id may start with `d`, and `%2e%2e` may not be one. THE WORD IS `device` AND NOT `server` BECAUSE IT NAMES A PLACE: one segment of an address that is already published, carrying ids that are already minted.",
+      "the first whole segment of every server-scoped address, and the word the mount below is made of. The edge reads it out of a request (`routeOf` and `belowDevice` in `apps/loom-relay/routing.ts` and `index.ts`); loom builds and parses addresses with it (`relay/device_url.ts` `deviceInPath`, `deviceIdInUrl`, `urlNaming`); the browser compares it (`client/panel.js` `deviceMount`, `pagePath`, `relay/peer/credential.ts` `deviceFromPanelPath`) so a page knows it is being served through the relay. A whole segment and never a prefix - an id may start with `s`, and `%2e%2e` may not be one. IT WAS `d` UNTIL 2026-11-16 (owner, 2026-11-11): he priced three shapes and chose words over two-letter abbreviations, because `sv/ss` reads worse than what we had and buys nothing a person sees. THIS WAS THE CHEAP MOMENT: no Home Screen app had shipped, so the only address in anybody's hands was the old `/client/` shortcut.",
   },
   {
-    name: "DEVICE_MOUNT",
+    name: "SERVER_MOUNT",
     ends: ["loom", "relay", "account"],
-    value: "/d/",
+    value: "/server/",
     crosses:
-      "the mount every device-scoped address wears: `/d/<device>/<the machine's own path>`. The browser puts it in front of a path (`deviceMount`, `appFrameAddress`, and the deep link `+ \"/s/\" + id`); the account writes it into the addresses a person follows from a notification (`src/deliver.ts`) and into the ticket door (`src/clients.ts`); `relay/peer/sw_source.ts` puts it back on a redirect the machine answered, and its `CARRIED_FRAME` matches it. The edge's routing prefix and the client's own address are the same bytes or the page is served at an address the edge 404s. THE WORD IS `device` AND NOT `server` BECAUSE IT IS A PUBLISHED URL PREFIX: `/d/` is in every bookmark, every notification already delivered and every stored credential's origin, so renaming it buys nothing and costs those.",
+      "the mount every server-scoped address wears: `/server/<id>/<the machine's own path>`, and `/server/<id>/session/<id>` for one conversation. The browser puts it in front of a path (`deviceMount`, `appFrameAddress`, and the deep link `+ \"/session/\" + id`); the account writes it into the addresses a person follows from a notification (`src/deliver.ts`) and into the ticket door (`src/clients.ts`); `relay/peer/sw_source.ts` puts it back on a redirect the machine answered, and its `CARRIED_FRAME` matches it. The edge's routing prefix and the client's own address are the same bytes or the page is served at an address the edge 404s. IT WAS `/d/` UNTIL 2026-11-16 (owner, 2026-11-11), the same ruling as the segment above: the argument that kept the old one - that it is in every bookmark and every delivered notification - stopped applying the moment the panel had no installed app on it. NO ALIAS AND NO REDIRECT: `/d/...` is the origin's own 404.",
   },
   {
     name: "DEVICE_PATH",
     ends: ["loom", "relay"],
     value: "/device",
     crosses:
-      "the dial-out at the bottom of a device's mount - `/d/<device>/device`, a socket the machine opens for itself. The edge tells it from a peer's socket by these bytes (`isDevicePath` in `apps/loom-relay/routing.ts`), loom builds the same address in `urlNaming`, and the machine answers it. IT IS NOT THE ACCOUNT'S `/device` PAGE: where a person types six digits is `DEVICE_PATH` in `apps/loom-account/src/http.ts`, a different fact with the same spelling, kept apart on purpose. THE WORD IS `device` AND NOT `server` BECAUSE IT NAMES A PLACE - the dial-out at the bottom of the mount, which the edge's routing prefix decides on.",
+      "the dial-out at the bottom of a server's mount - `/server/<id>/device`, a socket the machine opens for itself. The edge tells it from a peer's socket by these bytes (`isDevicePath` in `apps/loom-relay/routing.ts`), loom builds the same address in `urlNaming`, and the machine answers it. IT IS NOT THE ACCOUNT'S `/device` PAGE: where a person types six digits is `DEVICE_PATH` in `apps/loom-account/src/http.ts`, a different fact with the same spelling, kept apart on purpose. THE WORD IS `device` AND NOT `server` BECAUSE IT NAMES A PLACE - the dial-out at the bottom of the mount, which the edge's routing prefix decides on; the prefix moved to `/server/` on 2026-11-16 and this one did not move with it.",
   },
   {
     name: "SETTINGS_PATH",
@@ -107,7 +111,7 @@ export const SEAM_PATHS = [
     ends: ["loom", "relay"],
     value: "/client/",
     crosses:
-      "the directory the relay's client document and the files beside it live under, in BOTH the build and the Worker that serves them: `tools/client_build.ts` `CLIENT_ASSET_PREFIX` says where the build writes and names them, and `apps/loom-relay/remote.ts` names the same directory for the document it reads through the `ASSETS` binding and for the shape of the files it will not serve (`CLIENT_FILE_PATH`). An asset layer canonicalises an index file to its directory, so these two had better be the same bytes - and neither end serves a PAGE here: the panel is `/d/<device>/`.",
+      "the directory the relay's client document and the files beside it live under, in BOTH the build and the Worker that serves them: `tools/client_build.ts` `CLIENT_ASSET_PREFIX` says where the build writes and names them, and `apps/loom-relay/remote.ts` names the same directory for the document it reads through the `ASSETS` binding and for the shape of the files it will not serve (`CLIENT_FILE_PATH`). An asset layer canonicalises an index file to its directory, so these two had better be the same bytes - and neither end serves a PAGE here: the panel is `/server/<id>/`.",
   },
   {
     name: "CLIENT_PAGE_ASSET",
@@ -178,7 +182,7 @@ export const SEAM_PATHS = [
     ends: ["loom", "relay"],
     value: "/manifest.webmanifest",
     crosses:
-      "the one file that makes an added-to-Home-Screen page an APP, which is what iOS needs before it will deliver a web push to this origin (16.4+; card t20261110-051705-967a, the owner's `B，加`). The relay's build writes it into the asset layer beside `404.html`, and the panel's own document links it - `tools/client_build.ts` `MANIFEST_LINK` - so the address exists on exactly the origin whose worker receives a push and nowhere else: the machine's document is served at whatever address that machine has, where nothing would arrive.",
+      "the one file that makes an added-to-Home-Screen page an APP, which is what iOS needs before it will deliver a web push to this origin (16.4+; card t20261110-051705-967a, the owner's `B，加`). THE FILE IS AUTHORED IN THE RELAY'S OWN ASSETS (`apps/loom-relay/assets/manifest.webmanifest`) and served by that host's ASSET LAYER, so it costs no Worker invocation; both of its documents link it - the panel's (`tools/client_build.ts` `MANIFEST_LINK`) and the front door's (`apps/loom-relay/shell.ts`) - so the address exists on exactly the origin whose worker receives a push and nowhere else: the machine's document is served at whatever address that machine has, where nothing would arrive. ITS `start_url` IS `/`, the front door, and its name is `loombot` (both origins, decided 2026-11-11); it was `loom` at `/client/`, which is an address the relay does not serve.",
   },
   {
     name: "ACCOUNT_PAGE_PATH",
@@ -192,14 +196,14 @@ export const SEAM_PATHS = [
     ends: ["loom", "account"],
     value: "session",
     crosses:
-      "the deep link's one query key. The account knows a device and a session id and nothing else, so a notification's address is `<DEVICE_MOUNT><device>/?session=<id>` (`src/deliver.ts`), and the browser reads it out and opens `<deviceMount()>/s/<id>` (`openFromNotification` in `client/panel.js`). Neither end can check the other: a key the page does not read is a notification that opens the panel at the top instead of the conversation it named.",
+      "the deep link's one query key. The account knows a device and a session id and nothing else, so a notification's address is `<SERVER_MOUNT><id>/?session=<id>` (`src/deliver.ts`), and the browser reads it out and opens `<deviceMount()>/session/<id>` (`openFromNotification` in `client/panel.js`). Neither end can check the other: a key the page does not read is a notification that opens the panel at the top instead of the conversation it named.",
   },
   {
     name: "TICKET_PARAM",
     ends: ["loom", "account"],
     value: "t",
     crosses:
-      "the one-time secret in the address bar: the account mints the client's door as `<DEVICE_MOUNT><device>/?t=<ticket>` (`src/clients.ts`), and the browser takes it out of the URL before anything else reads it and keeps it in memory (`client/platform.relay.js`). A key that disagreed is a ticket left in the bar for a round trip of history - the thing that line exists to prevent.",
+      "the one-time secret in the address bar: the account mints the client's door as `<SERVER_MOUNT><id>/?t=<ticket>` (`src/clients.ts`), and the browser takes it out of the URL before anything else reads it and keeps it in memory (`client/platform.relay.js`). A key that disagreed is a ticket left in the bar for a round trip of history - the thing that line exists to prevent.",
   },
 ] satisfies readonly SeamPath[];
 

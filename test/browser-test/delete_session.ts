@@ -19,7 +19,7 @@ import { type Chrome, evaluate, navigate, screenshot, until } from "./cdp.ts";
 
 export interface DeleteWalkDeps {
   readonly chrome: Chrome;
-  /** The relay's own origin, off the Connect ticket: a session page is `<relay>/d/<device>/s/<id>`. */
+  /** The relay's own origin, off the Connect ticket: a session page is `<relay>/server/<id>/session/<id>`. */
   readonly relay: string;
   readonly device: string;
   /** The rig's loombot, for creating the session this walk deletes. */
@@ -104,7 +104,7 @@ export async function deleteSessionOnRelay(deps: DeleteWalkDeps): Promise<Delete
   );
 
   // OPENED THE WAY A ROW OPENS IT - at its own address on this edge.
-  const sessionAddress = `${relay}/d/${device}/s/${encodeURIComponent(sessionId)}`;
+  const sessionAddress = `${relay}/server/${device}/session/${encodeURIComponent(sessionId)}`;
   await navigate(chrome, sessionAddress, { timeoutMs: 60_000 });
   await until(
     chrome,

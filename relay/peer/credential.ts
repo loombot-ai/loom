@@ -134,7 +134,7 @@ export function deviceIdInPath(pathname: string): string | null {
 }
 
 /**
- * THE MACHINE A PANEL'S ADDRESS NAMES, or null when the address names none. `relay.loombot.ai/d/<device>/`
+ * THE MACHINE A PANEL'S ADDRESS NAMES, or null when the address names none. `relay.loombot.ai/server/<id>/`
  * IS THE PANEL (card t20261031-194335-9947), and this is the ONLY way the page learns which machine it is for:
  * the device id is in no store at all, so a tab the browser discarded overnight can always rebuild it.
  *
@@ -149,7 +149,7 @@ export function deviceIdInPath(pathname: string): string | null {
  */
 export function deviceFromPanelPath(pathname: string): string | null {
   const parts = pathname.split("/").filter((part) => part !== "");
-  if (parts.length < 2 || parts[0] !== "d") return null;
+  if (parts.length < 2 || parts[0] !== SEAM.SERVER_SEGMENT) return null;
   return /^[a-z0-9][a-z0-9-]{0,62}$/.test(parts[1]) ? parts[1] : null;
 }
 

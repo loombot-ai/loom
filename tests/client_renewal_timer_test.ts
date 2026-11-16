@@ -75,7 +75,7 @@ async function pageWith(credential: Credential, exp: number) {
   // testing a page that no longer exists.
   Object.defineProperty(globalThis, "location", {
     value: {
-      pathname: "/d/" + credential.deviceId + "/",
+      pathname: "/server/" + credential.deviceId + "/",
       search: "",
       origin: "https://relay.test",
       host: "relay.test",

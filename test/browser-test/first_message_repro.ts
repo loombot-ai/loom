@@ -3,7 +3,7 @@
  * A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb).
  *
  * THE PAGE THIS MEASURES IS THE RELAY CLIENT AT `/client/` — `HERE === "new"` in `client/conversation.js`,
- * because the page's path is neither `/a/<id>` nor `/s/<id>`. When this file was written there was NO LOCAL
+ * because the page's path is neither `/a/<id>` nor `/server/<id>/session/<id>`. When this file was written there was NO LOCAL
  * EQUIVALENT: the machine's picker was `/` served by `client/pages/home.js`, which had no chips at all, so the
  * fault could only be produced through the edge — which is why the rig pairs, binds and Connect first
  * (`rig.ts` steps 1-6) and why this file starts AFTER them. Since 2026-10-22 `/` IS this same document with no
@@ -37,6 +37,11 @@ export interface FirstMessageDeps {
   readonly chrome: Chrome;
   /** The relay's own origin, taken from the Connect ticket: the picker is `<origin>/client/`. */
   readonly relay: string;
+  /**
+   * THE PANEL'S OWN ADDRESS, NO TRAILING SLASH: `<relay>/server/<id>` - and the PICKER is that address.
+   * `/client/` is not one, and neither is a bare `/s/<id>` (both are gone, 2026-11-16).
+   */
+  readonly panel: string;
   /** `<rig>/work` — loombot's cwd, so every session's `conversation.jsonl` and `uploads/` are under it. */
   readonly work: string;
   /** `<rig>/home` — loombot's HOME, where `sessions.json` is the index of the rows it holds. */
@@ -185,7 +190,7 @@ const HAS_CHIP = `(() => {
 
 /** WHERE A PRESS CAN LAND: the session page it made, or the sentence that says why it did not. */
 const LANDED = `(() => {
-  if (location.pathname.indexOf("/s/") >= 0) return { kind: "session", path: location.pathname };
+  if (location.pathname.indexOf("/session/") >= 0) return { kind: "session", path: location.pathname };
   const m = document.getElementById("composermsg");
   const s = document.getElementById("startmsg");
   const said = m && !m.hidden && m.textContent ? m.textContent : (s && !s.hidden ? s.textContent : "");
@@ -336,14 +341,15 @@ export function turnsFor(
 }
 
 /** The page's own way of saying "there is no session in me": the path is not a session's, and `HERE` is not a global. */
-async function openPicker(chrome: Chrome, relay: string): Promise<string> {
-  await navigate(chrome, relay + "/client/", { timeoutMs: 60_000 });
+async function openPicker(chrome: Chrome, panel: string): Promise<string> {
+  // THE PANEL IS THE PICKER, at `/server/<id>` (2026-11-16): `/client/` is not an address this edge serves.
+  await navigate(chrome, panel + "/", { timeoutMs: 60_000 });
   await until(chrome, `!!document.getElementById("in")`, {
     what: "the picker's composer",
     timeoutMs: 45_000,
   });
   const path = await evaluate<string>(chrome, "location.pathname");
-  if (path.indexOf("/s/") >= 0 || path.indexOf("/a/") >= 0) {
+  if (path.indexOf("/session/") >= 0 || path.indexOf("/a/") >= 0) {
     throw new Error("the picker did not open on the picker: " + path);
   }
   await new Promise((r) => setTimeout(r, 800));
@@ -431,14 +437,14 @@ export async function serveClientFromTree(
 export async function firstMessageOnPicker(
   deps: FirstMessageDeps,
 ): Promise<FirstMessageResult> {
-  const { chrome, relay, work, home, port, loombotCookie, evidence } = deps;
+  const { chrome, panel, relay, work, home, port, loombotCookie, evidence } = deps;
   const readings: Record<string, unknown> = {};
   const shots: string[] = [];
   await chrome.cdp.send("Page.enable", {});
   await chrome.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
 
   // ── A. THE PICKER, A PICTURE PASTED, AND THE WORDS.
-  readings.picker = await openPicker(chrome, relay);
+  readings.picker = await openPicker(chrome, panel);
   readings.pasteSaid = await evaluate<string>(
     chrome,
     `pastePng("rig-first-message.png", 420, 300)`,
@@ -521,7 +527,9 @@ export async function firstMessageOnPicker(
 
   // ── D. THE PICTURE, IF THE PAGE EVER LANDS ON A SESSION WITH IT (the shape a fix has to produce).
   const landing = (readings.afterEnter as { path?: string }).path ?? "";
-  const landedId = landing.indexOf("/s/") === 0 ? decodeURIComponent(landing.slice(3)) : null;
+  const landedId = landing.indexOf("/session/") === 0
+    ? decodeURIComponent(landing.slice("/session/".length))
+    : null;
   readings.landing = { id: landedId, chips: (readings.afterEnter as { chips?: unknown[] }).chips };
   if (landedId) {
     await new Promise((r) => setTimeout(r, 1500));
@@ -553,10 +561,10 @@ export async function firstMessageOnPicker(
   readings.agent = { turnsCarryingTheProbe: turnsFor(deps.modelBodies(), PROBE) };
 
   // ── F. THE CONTROL: a first message with NO picture, from a composer with nothing in it.
-  readings.control = await noPictureControl({ chrome, relay, work, home, evidence });
+  readings.control = await noPictureControl({ chrome, panel, relay, work, home, evidence });
 
   // ── G. THE RETRY: what a second press does after a refusal, which is the worst part of the old fault.
-  readings.retry = await retryAfterRefusal({ chrome, relay, work, home, evidence });
+  readings.retry = await retryAfterRefusal({ chrome, panel, relay, work, home, evidence });
   return { ok: true, evidence: shots, readings };
 }
 
@@ -575,9 +583,16 @@ export async function firstMessageOnPicker(
  * only if every staged file was named by a message.
  */
 async function retryAfterRefusal(
-  deps: { chrome: Chrome; relay: string; work: string; home: string; evidence: string },
+  deps: {
+    chrome: Chrome;
+    relay: string;
+    panel: string;
+    work: string;
+    home: string;
+    evidence: string;
+  },
 ): Promise<Record<string, unknown>> {
-  const { chrome, relay, work, evidence } = deps;
+  const { chrome, panel, work, evidence } = deps;
   // CLEAR THE STORAGE, THEN NAVIGATE — never `location.reload()` inside an evaluate: it returns before the
   // document is replaced, so the wait beside it resolves against the OLD document and the paste that follows
   // lands on a page that is being torn down (measured: "the pasted file's chip" waited 30s for a chip that the
@@ -595,7 +610,7 @@ async function retryAfterRefusal(
       return true;
     })()`,
   );
-  await openPicker(chrome, relay);
+  await openPicker(chrome, panel);
   await until(
     chrome,
     `(() => { const el = document.getElementById("chips"); return !!el && el.children.length === 0; })()`,
@@ -632,8 +647,8 @@ async function retryAfterRefusal(
   const afterThird = await sessionIds(work);
   const made = afterThird.filter((id) => !before.includes(id));
   const landing = third.outcome.path ?? "";
-  const id = landing.indexOf("/s/") === 0
-    ? decodeURIComponent(landing.slice(3))
+  const id = landing.indexOf("/session/") === 0
+    ? decodeURIComponent(landing.slice("/session/".length))
     : (made[0] ?? null);
   const shot = evidence + "/first-message-07-after-retry.png";
   await screenshot(chrome, shot);
@@ -655,15 +670,22 @@ async function retryAfterRefusal(
  * number to compare across a change; whether the page MOVES is the one that says the message went in one turn.
  */
 async function noPictureControl(
-  deps: { chrome: Chrome; relay: string; work: string; home: string; evidence: string },
+  deps: {
+    chrome: Chrome;
+    relay: string;
+    panel: string;
+    work: string;
+    home: string;
+    evidence: string;
+  },
 ): Promise<Record<string, unknown>> {
-  const { chrome, relay, work, evidence } = deps;
-  await openPicker(chrome, relay);
+  const { chrome, panel, work, evidence } = deps;
+  await openPicker(chrome, panel);
   // A COMPOSER WITH NOTHING IN IT: the picture from the first half is still a chip in this page's draft, and a
   // control that carried it would be measuring the same fault twice. The key is the page's own (CHIP_KEY +
   // HERE), and dropping it is what the chip's own remove control does (`saveChips` writes it back).
   await evaluate(chrome, `(() => { localStorage.removeItem("loom.chips.new"); return true; })()`);
-  await openPicker(chrome, relay);
+  await openPicker(chrome, panel);
   await until(
     chrome,
     `(() => { const el = document.getElementById("chips"); return !!el && el.children.length === 0; })()`,
@@ -678,8 +700,8 @@ async function noPictureControl(
   const afterIndex = await sessionIds(work);
   const made = afterIndex.filter((s) => !signaturesBefore.includes(s));
   const landing = press.outcome.path ?? "";
-  const id = landing.indexOf("/s/") === 0
-    ? decodeURIComponent(landing.slice(3))
+  const id = landing.indexOf("/session/") === 0
+    ? decodeURIComponent(landing.slice("/session/".length))
     : (made[0] ?? null);
   const shot = evidence + "/first-message-06-no-picture.png";
   await screenshot(chrome, shot);

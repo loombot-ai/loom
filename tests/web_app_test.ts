@@ -639,10 +639,10 @@ function pressRow(page: Visited, id: string): boolean {
 }
 
 Deno.test("web visit: a load lands on the CONVERSATION with every frame folded, on both homes", async () => {
-  // BOTH HOMES: loombot's own `/a/<id>` and the edge's `/d/<device>/s/<id>`, which is the same document at
+  // BOTH HOMES: loombot's own `/a/<id>` and the edge's `/server/<id>/session/<id>`, which is the same document at
   // another address (`pagePath` takes the device pair off). The frame's openness is this document's
   // business on either.
-  for (const path of ["/a/x", "/d/dev1/s/x"]) {
+  for (const path of ["/a/x", "/server/dev1/session/x"]) {
     // THE APP THAT WAS ALREADY ASKING TO BE SEEN WHEN THE VISIT BEGAN. loombot's reveal count is its own and
     // never cleared, so this is exactly what a session with a running app looks like at a reload — and the
     // other half of the phone's bug: with the load's read gone, an app carrying a stale "somebody asked for
@@ -685,7 +685,7 @@ Deno.test("web visit: a load lands on the CONVERSATION with every frame folded, 
  * a display swap rather than a cold load — that is why the restore mounts at all.
  */
 Deno.test("web visit: a record that says FOLDED lands folded — the frame is mounted and the panel is not", async () => {
-  for (const path of ["/a/x", "/d/dev1/s/x"]) {
+  for (const path of ["/a/x", "/server/dev1/session/x"]) {
     const record = JSON.stringify({ v: 2, apps: ["viewer"], opened: null });
     const store = new Map([["loom.apps.x", record]]);
     const page = runPage({ apps: [appOf("viewer")], path, store });

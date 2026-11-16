@@ -49,6 +49,14 @@ export interface LockDeps {
   chrome: Chrome;
   /** The relay's origin: the document, the socket and the page's storage all live here. */
   relay: string;
+  /**
+   * THE PANEL'S OWN ADDRESS, WITHOUT A TRAILING SLASH: `<relay>/server/<id>`.
+   *
+   * A SESSION IS BELOW IT AND NOWHERE ELSE: `/server/<id>/session/<id>` is the address the edge serves and
+   * the one the page mints (2026-11-16). The bare `/s/<id>` this rig used to open named NO MACHINE AT ALL,
+   * and it is DELETED rather than deprecated - a rig that still opened it would be measuring an origin's 404.
+   */
+  panel: string;
   session: string;
   evidence: string;
   /** loombot's own local port — the door the session-list mutation goes through, never the tab's. */
@@ -292,7 +300,7 @@ function sockLine(s: Record<string, unknown>, t0: number): string {
 }
 
 export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
-  const { chrome, relay, session } = deps;
+  const { chrome, panel, relay, session } = deps;
   const t0 = Date.now();
   const evidence: string[] = [];
   const run: Array<Record<string, unknown>> = [];
@@ -497,7 +505,9 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
 
     try {
       // ── A FRESH DOCUMENT, so this case's credential is one this page has just been issued.
-      await navigate(chrome, relay + "/s/" + encodeURIComponent(session), { timeoutMs: 60_000 });
+      await navigate(chrome, panel + "/session/" + encodeURIComponent(session), {
+        timeoutMs: 60_000,
+      });
       // THE TRANSPORT'S OWN PROBE, NOT A WORD ON THE PAGE. `#status` on the SESSION page is the AGENT's row
       // ("parked · 4 agents · ctx …" — literally the owner's screenshot) and is not a connection word at all;
       // the link's state is `window.__peer`, written by platform.relay.js on every status.
@@ -539,7 +549,7 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
         // only that the first tab went hidden: a second PAIR OF SOCKETS is one of the three a relay gives a
         // device (`relay/protocol.ts` MAX_CLIENT_SOCKETS_PER_DEVICE), and what the FOURTH one is closed for.
         const made = await chrome.cdp.send("Target.createTarget", {
-          url: relay + "/s/" + encodeURIComponent(session),
+          url: panel + "/session/" + encodeURIComponent(session),
         });
         otherTab = String((made.result as { targetId?: string })?.targetId ?? "");
         await chrome.cdp.send("Target.activateTarget", { targetId: otherTab });

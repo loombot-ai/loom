@@ -725,7 +725,9 @@ try {
     throw new Error("Connect answered " + use.status + " with no location - nothing to open");
   }
   const relay = new URL(ticketUrl).origin;
-  report.relay = relay;
+  // THE PANEL'S OWN ADDRESS, off the ticket's path: `/server/<id>`. A session is below it, and the picker IS
+  // it - `/client/` is not an address this edge serves any more, so a rig that named it measured a 404.
+  const panel = relay + new URL(ticketUrl).pathname.replace(/\/+$/, "");
   await navigate(chrome, ticketUrl, { timeoutMs: 60_000 });
   await transcript.wait(/relay: peer=.* joined/, "a peer joining the device", 90_000);
   await settleRows(chrome, "the sidebar on the edge's picker");
@@ -745,25 +747,25 @@ try {
       await switchTo(
         chrome,
         "document",
-        relay + "/s/" + encodeURIComponent(a),
-        "picker -> /s/<a>",
-        (c) => settleRows(c, "the sidebar on /s/<a>"),
+        panel + "/session/" + encodeURIComponent(a),
+        "picker -> /session/<a>",
+        (c) => settleRows(c, "the sidebar on /session/<a>"),
       ),
     );
     navB.push(
       await switchTo(
         chrome,
         "document",
-        relay + "/s/" + encodeURIComponent(b),
-        "/s/<a> -> /s/<b>",
-        (c) => settleRows(c, "the sidebar on /s/<b>"),
+        panel + "/session/" + encodeURIComponent(b),
+        "/session/<a> -> /session/<b>",
+        (c) => settleRows(c, "the sidebar on /session/<b>"),
       ),
     );
     // AND BACK TO THE PICKER, so the next round's first switch is a picker -> session again.
     await switchTo(
       chrome,
       "document",
-      relay + "/client/",
+      panel + "/",
       "back to the picker",
       (c) => settleRows(c, "the sidebar on the picker"),
     );
@@ -775,7 +777,7 @@ try {
   await switchTo(
     chrome,
     "document",
-    relay + "/s/" + encodeURIComponent(created[0]),
+    panel + "/session/" + encodeURIComponent(created[0]),
     "session page",
     (c) => settleRows(c, "the sidebar"),
   );
@@ -846,7 +848,7 @@ try {
   await evaluate(view, ROWS_MARK);
   const pathNow = await evaluate<string>(view, "location.pathname");
   const otherId = pathNow.indexOf(created[0]) >= 0 ? created[1] : created[0];
-  const otherPath = "/s/" + encodeURIComponent(otherId);
+  const otherPath = panel + "/session/" + encodeURIComponent(otherId);
   const backPath = pathNow;
   const loadsBefore = loads.length;
   const step = async (label: string, act: () => Promise<unknown>, expected: string) => {
@@ -984,11 +986,11 @@ try {
   const med = (name: string) =>
     (readings[name] as { median: Record<string, number | null> }).median;
   say(
-    "NAVIGATION picker -> /s/<id>  (n=" + navA.length + "): " +
+    "NAVIGATION picker -> /session/<id>  (n=" + navA.length + "): " +
       fmt(med("navigationPickerToSession")),
   );
   say(
-    "NAVIGATION /s/<a> -> /s/<b>   (n=" + navB.length + "): " +
+    "NAVIGATION /session/<a> -> /session/<b>   (n=" + navB.length + "): " +
       fmt(med("navigationSessionToSession")),
   );
   say("IN-PAGE #settings press       (n=" + inPage.length + "): " + fmt(med("inPageSheet")));

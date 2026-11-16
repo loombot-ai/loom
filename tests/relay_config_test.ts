@@ -160,7 +160,7 @@ Deno.test("relay: a workdir with no file at all is given one, and its address na
       const id = await deviceIdOfKey(b64urlDecode(minted.deviceKey), PORT);
       assertEquals(
         minted.url,
-        DEFAULT_RELAY_ORIGIN + "/d/" + id + "/device",
+        DEFAULT_RELAY_ORIGIN + "/server/" + id + "/device",
         "the deployment's own relay, with the id this key makes in the path",
       );
 
@@ -241,7 +241,7 @@ Deno.test("relay: the address a workdir mints is RELAY_ORIGIN's, with this deplo
     const scope = await scratchDir("loom-relay-origin-");
     try {
       const minted = await relaySectionFor({ scope, port: PORT });
-      assert(minted.url.startsWith("ws://127.0.0.1:8787/d/"), minted.url);
+      assert(minted.url.startsWith("ws://127.0.0.1:8787/server/"), minted.url);
     } finally {
       await Deno.remove(scope, { recursive: true }).catch(() => {});
     }

@@ -90,14 +90,14 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   assertEquals(ticketFromSearch("?other=1"), null);
   // AND THE SHAPE THE PANEL IS SERVED AT IS A DIFFERENT ONE (card t20261031-194335-9947): `/d/<device>/`,
   // which is where the page takes its machine from - and from nowhere else.
-  assertEquals(deviceFromPanelPath("/d/" + DEVICE + "/"), DEVICE);
-  assertEquals(deviceFromPanelPath("/d/" + DEVICE), DEVICE);
-  assertEquals(deviceFromPanelPath("/d/" + DEVICE + "/s/sess-1"), DEVICE);
+  assertEquals(deviceFromPanelPath("/server/" + DEVICE + "/"), DEVICE);
+  assertEquals(deviceFromPanelPath("/server/" + DEVICE), DEVICE);
+  assertEquals(deviceFromPanelPath("/server/" + DEVICE + "/session/sess-1"), DEVICE);
   assertEquals(deviceFromPanelPath("/client/"), null, "the old address names no machine");
   assertEquals(deviceFromPanelPath("/"), null);
-  assertEquals(deviceFromPanelPath("/d/"), null);
+  assertEquals(deviceFromPanelPath("/server/"), null);
   assertEquals(
-    deviceFromPanelPath("/d/..%2f..%2fetc/"),
+    deviceFromPanelPath("/server/..%2f..%2fetc/"),
     null,
     "a path segment that is not a device id is an address that names no machine",
   );

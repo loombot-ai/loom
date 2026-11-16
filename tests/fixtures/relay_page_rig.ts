@@ -350,7 +350,7 @@ export async function joinedPage<T = PageModule>(fresh: string): Promise<JoinedP
     protocol: "https:",
     host: "relay.test",
     search: "",
-    pathname: "/d/" + deviceId + "/",
+    pathname: "/server/" + deviceId + "/",
   };
   store.setItem(leaseKeyFor(deviceId), lease);
   // THE PAGE'S OWN MODULE, ONE FRESH INSTANCE PER RIG - and the specifier is built from THIS FILE's URL, because

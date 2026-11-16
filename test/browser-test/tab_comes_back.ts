@@ -222,9 +222,13 @@ async function oneCase(
   // ── A FRESH DOCUMENT, so the case begins in the state a person's tab is in: visible, connected, rows.
   // AND THE FAILURE TO GET THERE IS A READING, NOT AN EXCEPTION: a page that cannot come up connected even
   // after a reload is a machine that is not there, and the report has to say so rather than lose the case.
-  await navigate(chrome, deps.relay + "/s/" + encodeURIComponent(deps.session), {
-    timeoutMs: 60_000,
-  });
+  await navigate(
+    chrome,
+    deps.relay + "/server/" + deps.device + "/session/" + encodeURIComponent(deps.session),
+    {
+      timeoutMs: 60_000,
+    },
+  );
   let before: Read | null = null;
   let startFailure: string | null = null;
   try {

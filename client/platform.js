@@ -235,14 +235,14 @@ export function appAddress(_mount) {
 /**
  * WHERE A SESSION IS ADDRESSED ON THIS HOME: the machine own page. A row links here, and a browser sent
  * here gets the page loombot serves for that session - which is why this home needs no click handling at
- * all (the RELAY CLIENT answers /s/<id> and takes the click itself; platform.relay.js).
+ * all (the RELAY CLIENT answers /session/<id> and takes the click itself; platform.relay.js).
  */
 export function sessionAddress(id) {
   // AN ID THAT IS NOT ONE HAS NO ADDRESS (card t20261024-034422-d92f). `encodeURIComponent(undefined)` is the
   // string "undefined", so this line used to answer `/a/undefined` for an id the page did not have - a page
   // that names no session. The answer is the empty string, checked by every caller before it becomes an
   // `href` or a `pushState`, and NOT a throw, because `switchTo` asks from inside a click handler. The RELAY
-  // home refuses in the same shape and for the same reason, and with the same measured case: `/s/undefined`
+  // home refuses in the same shape and for the same reason, and with the same measured case: `/session/undefined`
   // (`client/platform.relay.js`). `panel.js` cannot tell which build it got, so the two must answer alike -
   // WHICH IS WHY THE GUARD IS NOT WRITTEN HERE ANY MORE: `sessionSegment` (`client/platform.shared.js`) is
   // the one spelling, and this function only decides what the address LOOKS like on this home.

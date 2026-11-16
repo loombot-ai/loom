@@ -252,7 +252,7 @@ Deno.test("bind: a credential for another server is re-bound, and the link then 
       otherPort = freePort();
       const staleId = await serverId(KEY, otherPort);
       writeRelaySection(relayPathOf(home), {
-        url: "wss://relay.test/d/" + staleId + "/device",
+        url: "wss://relay.test/server/" + staleId + "/device",
         deviceKey: KEY,
       });
       await Deno.mkdir(join(home, ".loom"), { recursive: true });
@@ -329,7 +329,7 @@ Deno.test("bind: a credential that IS this server's is answered with 303 and ask
     // The rig chose the port before the server started, and this body needs it to write the RIGHT credential.
     const id = await serverId(KEY, r.port);
     writeRelaySection(relayPathOf(r.home), {
-      url: "wss://relay.test/d/" + id + "/device",
+      url: "wss://relay.test/server/" + id + "/device",
       deviceKey: KEY,
     });
     await Deno.mkdir(join(r.home, ".loom"), { recursive: true });

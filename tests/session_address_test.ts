@@ -9,8 +9,8 @@
 // one place that makes it.
 //
 // WHAT IS HELD HERE, each with the mutant that has to turn it red:
-//   ① THE PLATFORM refuses an id that is not one, and still spells a real one exactly as it always did.
-//      MUTANT: `return "/s/" + id;` - the refusal and the percent-encoding both fail.
+//   ① THE PLATFORM refuses an id that is not one, and spells a real one under its own server.
+//      MUTANT: `return SESSION_PREFIX + id;` - the refusal and the percent-encoding both fail.
 //   ② A ROW the machine sent without an id is DRAWN and is NOT A LINK: no `href` attribute at all, because
 //      "" is a link to the page you are on and `/a/undefined` is the address this card is about.
 //      MUTANT: `a.href = href;` unconditionally in `panelRow`.
@@ -30,7 +30,7 @@ async function relayPlatform(): Promise<{ sessionAddress: (id: unknown) => strin
   g.LOOM_CAPS_DEVICES = false;
   Object.defineProperty(globalThis, "location", {
     value: {
-      pathname: "/d/0123456789abcdef0123456789abcdef/s/20261002T033536",
+      pathname: "/server/0123456789abcdef0123456789abcdef/session/20261002T033536",
       origin: "https://relay.test",
       host: "relay.test",
     },
@@ -66,20 +66,27 @@ Deno.test("relay: sessionAddress refuses an id that is not one, and spells a rea
   // would be an address to a page with no machine to dial. The id is still ENCODED.
   assertEquals(
     sessionAddress("20261002T033536"),
-    "/d/0123456789abcdef0123456789abcdef/s/20261002T033536",
+    "/server/0123456789abcdef0123456789abcdef/session/20261002T033536",
   );
   assertEquals(
     sessionAddress("a b/c"),
-    "/d/0123456789abcdef0123456789abcdef/s/a%20b%2Fc",
+    "/server/0123456789abcdef0123456789abcdef/session/a%20b%2Fc",
     "the id is encoded, not interpolated raw",
   );
-  // AND A PAGE THAT NAMES NO MACHINE - `/s/<id>` in somebody's history, `/client/` before the move - spells the
-  // address it always did: there is no device to carry, and the page it lands on says it names none.
+  // *** AND A PAGE THAT NAMES NO MACHINE SPELLS NOTHING AT ALL (2026-11-16). *** This used to answer
+  // `/s/20261002T033536` - an address with no server in it, kept "for an address that is already in somebody's
+  // history". The owner's rule is delete, never deprecate: that spelling names no machine, the relay stopped
+  // answering it, and nothing mints it. The page says so in ONE place (this return), and every caller already
+  // answers an empty address with its own sentence.
   Object.defineProperty(globalThis, "location", {
     value: { pathname: "/s/20261002T033536", origin: "https://relay.test", host: "relay.test" },
     configurable: true,
   });
-  assertEquals(sessionAddress("20261002T033536"), "/s/20261002T033536");
+  assertEquals(
+    sessionAddress("20261002T033536"),
+    "",
+    "a page that names no machine has no address to give",
+  );
 });
 
 /** A row as the machine's `/workspaces` answer carries one - id and all, or without one at all. */

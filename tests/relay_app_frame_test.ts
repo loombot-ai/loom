@@ -1,7 +1,7 @@
 // THE AGREEMENT THAT MAKES AN APP FRAME A REAL ADDRESS, HELD IN TWO PLACES THAT MUST NOT DRIFT.
 //
-// `client/platform.relay.js` `appFrameAddress` builds `/d/<device>` + the machine's own app path, and the
-// service worker (`relay/peer/sw_source.ts`) takes the `/d/<device>` back off and carries the rest to the
+// `client/platform.relay.js` `appFrameAddress` builds `/server/<id>` + the machine's own app path, and the
+// service worker (`relay/peer/sw_source.ts`) takes the `/server/<id>` back off and carries the rest to the
 // machine. Two regexes, one address, and NOTHING RUNS BOTH OF THEM: the page is in a browser and the worker is
 // in a worker, so a test is the only place the pair can be tried against each other (card
 // t20261022-032133-ed06, and the same reason `tests/client_renewal_gate_test.ts` exists for `renewalGuard`).
@@ -28,7 +28,7 @@ async function platform(): Promise<{
   const g = globalThis as unknown as Record<string, unknown>;
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
   g.LOOM_CAPS_DEVICES = false;
-  // THE ONE FACT THE ADDRESS IS BUILT FROM IS THE PATH: this page standing at `/d/<device>/s/<session>`, which
+  // THE ONE FACT THE ADDRESS IS BUILT FROM IS THE PATH: this page standing at `/server/<id>/session/<id>`, which
   // is the shape the edge serves the document at (card t20261031-194335-9947) and the shape `contentBase` reads
   // (`location.pathname`). Stubbed rather than emulated: what is under test is the ADDRESS, not a browser.
   //
@@ -36,7 +36,7 @@ async function platform(): Promise<{
   // so a stub that still answered it would let a page that read the store pass this file.
   Object.defineProperty(globalThis, "location", {
     value: {
-      pathname: "/d/" + DEVICE + "/s/" + SESSION,
+      pathname: "/server/" + DEVICE + "/session/" + SESSION,
       origin: "https://relay.test",
       host: "relay.test",
     },
@@ -56,32 +56,43 @@ async function platform(): Promise<{
 /**
  * **THE EDGE'S DEVICE PREFIX IS THE PAGE'S, NOT THE MACHINE'S** (2026-10-24, card t20261023-235935-762c).
  *
- * `contentBase()` is `location.pathname`, and under the relay client that is `/d/<device>/s/<id>`, so every
+ * `contentBase()` is `location.pathname`, and under the relay client that is `/server/<id>/session/<id>`, so every
  * address this page builds from it begins with the device pair. It went down the tunnel still spelled
- * `/d/<device>/s/<id>/shown/<key>`, which is not an address loombot has: the fetch failed, `assetUrl` answered
+ * `/server/<id>/session/<id>/shown/<key>`, which is not an address loombot has: the fetch failed, `assetUrl` answered
  * `data:,`, and a picture became a broken glyph. The machine's own home was untouched, because there `assetUrl`
  * is the identity function.
  *
  * WHY THE TESTS ABOVE DID NOT CATCH IT: `platform()` stubs `location.pathname` to the MACHINE's spelling,
- * `/s/<session>`, so nothing in this file had ever passed a `/d/<device>` path through. This one does, for
+ * `/session/<id>`, so nothing in this file had ever passed a `/server/<id>` path through. This one does, for
  * every caller there is, and then holds the machine's own spelling still.
  */
 Deno.test("the machine never sees the edge's device prefix: a shown picture, an upload, an api path, the root", async () => {
   const { machinePath } = await platform();
   assertEquals(
-    machinePath("/d/" + DEVICE + "/s/" + SESSION + "/shown/abc.png"),
+    machinePath("/server/" + DEVICE + "/session/" + SESSION + "/shown/abc.png"),
     "/a/" + SESSION + "/shown/abc.png",
     "the picture a block names, which is the one this card is about",
   );
   assertEquals(
-    machinePath("/d/" + DEVICE + "/s/" + SESSION + "/upload/x"),
+    machinePath("/server/" + DEVICE + "/session/" + SESSION + "/upload/x"),
     "/a/" + SESSION + "/upload/x",
     "an upload from the picker, which is the case t20261022-043219-09eb added",
   );
-  assertEquals(machinePath("/d/" + DEVICE + "/apis/sessions"), "/apis/sessions", "an API path");
-  assertEquals(machinePath("/d/" + DEVICE), "/", "the client's root, which the machine spells /");
+  assertEquals(
+    machinePath("/server/" + DEVICE + "/apis/sessions"),
+    "/apis/sessions",
+    "an API path",
+  );
+  assertEquals(
+    machinePath("/server/" + DEVICE),
+    "/",
+    "the client's root, which the machine spells /",
+  );
   // AND ON THE MACHINE'S OWN HOME NOTHING MOVES, which is the half a regression here would quietly break.
-  assertEquals(machinePath("/s/" + SESSION + "/shown/abc.png"), "/a/" + SESSION + "/shown/abc.png");
+  assertEquals(
+    machinePath("/session/" + SESSION + "/shown/abc.png"),
+    "/a/" + SESSION + "/shown/abc.png",
+  );
   assertEquals(machinePath("/apis/provider"), "/apis/provider");
 });
 
@@ -91,12 +102,12 @@ Deno.test("the machine never sees the edge's device prefix: a shown picture, an 
  *
  * `client/panel.js` builds every per-session verb as `/a/<id>/<verb>` — stop, rename, model, and now `open`,
  * which is the ask a switch makes for a row that says it is closed. Those are LOOMBOT's paths already
- * (`relay/peer/client.ts` `call`: the path is "LOOMBOT's ... never a path below /d/<id>"), so on the relay
+ * (`relay/peer/client.ts` `call`: the path is "LOOMBOT's ... never a path below /server/<id>"), so on the relay
  * they ride the tunnel as they are and the edge needs to know nothing about this route — the other half of
  * the picture and the upload above, in the other direction.
  *
- * WOULD BREAK: a rewrite that put this page's mount back on (`/s/<id>/open`), or that turned it into
- * `/d/<device>/...` — an address loombot does not have, which is exactly how a pasted picture 404ed on
+ * WOULD BREAK: a rewrite that put this page's mount back on (`/session/<id>/open`), or that turned it into
+ * `/server/<id>/...` — an address loombot does not have, which is exactly how a pasted picture 404ed on
  * 2026-10-24.
  */
 Deno.test("a row's verbs are already the machine's paths: the relay carries /a/<id>/open untouched", async () => {
@@ -112,27 +123,27 @@ Deno.test("a row's verbs are already the machine's paths: the relay carries /a/<
 
 Deno.test("an app page's address carries the device, and the machine's own path after it", async () => {
   const { appFrameAddress } = await platform();
-  // THE PAGE'S MOUNT SPELLING, which is what `conversation.js` `appUrl` gives (`/s/<session>/app/<name>/`),
-  // and the version query it appends. Both must come out as an address this edge ROUTES: `/d/<id>` is the only
+  // THE PAGE'S MOUNT SPELLING, which is what `conversation.js` `appUrl` gives (`/session/<id>/app/<name>/`),
+  // and the version query it appends. Both must come out as an address this edge ROUTES: `/server/<id>` is the only
   // shape `routeOf` reads.
   assertEquals(
-    appFrameAddress("/s/" + SESSION + "/app/board/"),
-    "/d/" + DEVICE + "/a/" + SESSION + "/app/board/",
+    appFrameAddress("/session/" + SESSION + "/app/board/"),
+    "/server/" + DEVICE + "/a/" + SESSION + "/app/board/",
   );
   assertEquals(
-    appFrameAddress("/s/" + SESSION + "/app/board/?v=3"),
-    "/d/" + DEVICE + "/a/" + SESSION + "/app/board/?v=3",
+    appFrameAddress("/session/" + SESSION + "/app/board/?v=3"),
+    "/server/" + DEVICE + "/a/" + SESSION + "/app/board/?v=3",
   );
   // AND NOTHING ELSE IS ADDRESSED THIS WAY. An upload and a picture are not documents: they keep the blob
   // path (`assetUrl`'s), because an `<img>` has no base URL to get wrong and no socket to derive.
-  assertEquals(appFrameAddress("/s/" + SESSION + "/upload/8e4ab7a9.png"), null);
-  assertEquals(appFrameAddress("/s/" + SESSION + "/shown/abc"), null);
+  assertEquals(appFrameAddress("/session/" + SESSION + "/upload/8e4ab7a9.png"), null);
+  assertEquals(appFrameAddress("/session/" + SESSION + "/shown/abc"), null);
   assertEquals(appFrameAddress("/a/" + SESSION + "/apps"), null);
 });
 
 Deno.test("the worker's regex gives the page exactly the path the page will carry", async () => {
   const { appFrameAddress, carriedPath } = await platform();
-  const address = appFrameAddress("/s/" + SESSION + "/app/board/");
+  const address = appFrameAddress("/session/" + SESSION + "/app/board/");
   assert(address !== null);
   // THE ADDRESS THE FRAME IS ACTUALLY GIVEN, through the worker's own pattern: what comes out is the machine's
   // spelling, which is what the tunnel answers (`loombot/routes.ts` `^/a/([^/]+)/app/([^/]+)(?:/(.*))?$`).
@@ -145,7 +156,9 @@ Deno.test("the worker's regex gives the page exactly the path the page will carr
   assertEquals(carriedPath(found[2]), "/a/" + SESSION + "/app/board/");
   // AND A SUBRESOURCE IS THE SAME SHAPE, one segment further, with a query: `app.js` is the file whose absence
   // was half the measured fault.
-  const script = CARRIED_FRAME.exec("/d/" + DEVICE + "/a/" + SESSION + "/app/board/app.js?v=3");
+  const script = CARRIED_FRAME.exec(
+    "/server/" + DEVICE + "/a/" + SESSION + "/app/board/app.js?v=3",
+  );
   assert(script !== null);
   assertEquals(script[2], "/a/" + SESSION + "/app/board/app.js?v=3");
   assertEquals(carriedPath(script[2]), "/a/" + SESSION + "/app/board/app.js?v=3");
@@ -162,9 +175,9 @@ Deno.test("everything the frame asks for that is NOT an app path is left to the 
       "/theme.css",
       "/client/",
       "/client/ws",
-      "/s/" + SESSION,
+      "/session/" + SESSION,
       "/settings",
-      "/d/" + DEVICE + "/device",
+      "/server/" + DEVICE + "/device",
       "/a/" + SESSION + "/apps",
     ]
   ) {
@@ -175,21 +188,21 @@ Deno.test("everything the frame asks for that is NOT an app path is left to the 
 
 Deno.test("the app's OWN SOCKET is not the worker's business, and cannot be: no fetch handler sees one", () => {
   // SAID OUT LOUD BECAUSE THE PATTERN DOES MATCH IT. `CARRIED_FRAME` is a path prefix over
-  // `/a/<s>/app/<n>/...`, so `/d/<device>/a/<s>/app/board/ws` matches it - and that costs nothing, because
+  // `/a/<s>/app/<n>/...`, so `/server/<id>/a/<s>/app/board/ws` matches it - and that costs nothing, because
   // an engine never hands a WebSocket handshake to a `fetch` handler. What the socket needs is the other two
   // ends: the EDGE admits it as the class's fourth member and forwards it to the device (`relay_worker_test.ts`
   // arm four), and the MACHINE admits it by the page token in the page's own bytes (`loombot/routes.ts`
   // `registered.verdict("page", ...)`). A worker that tried to answer it would be answering a handshake it
   // cannot build.
   assertEquals(
-    CARRIED_FRAME.exec("/d/" + DEVICE + "/a/" + SESSION + "/app/board/ws")?.[2],
+    CARRIED_FRAME.exec("/server/" + DEVICE + "/a/" + SESSION + "/app/board/ws")?.[2],
     "/a/" + SESSION + "/app/board/ws",
   );
 });
 
 Deno.test("the worker is served at the origin root, so its scope covers what a frame asks for", () => {
   // THE SCOPE IS THE WHOLE MECHANISM: a worker at `/client/sw.js` controls `/client/` and would never see
-  // `/d/<device>/a/...`, which is the address the frame loads from. `apps/loom-relay/build.ts` writes this
+  // `/server/<id>/a/...`, which is the address the frame loads from. `apps/loom-relay/build.ts` writes this
   // path into `assets/`, and the asset layer serves it at the root.
   assertEquals(SERVICE_WORKER_PATH, "/sw.js");
   assert(
@@ -365,7 +378,7 @@ Deno.test("a machine's answer keeps three headers and drops every other one", as
     ["server", "loombot"],
   ]);
   scope.pages.push(new FakePage("page-a", "top-level", () => answer));
-  const response = await through(scope, "/d/" + DEVICE + BOARD);
+  const response = await through(scope, "/server/" + DEVICE + BOARD);
   assert(response !== null, "the worker left an app page to the network");
   assertEquals(response.status, 200);
   assertEquals(await response.text(), "<h1>Tasks</h1>");
@@ -391,7 +404,7 @@ Deno.test("the page that owns the frame is asked ONCE, and the other tab is not 
   scope.pages.push(other, owner);
   // THE FRAME'S DOCUMENT IS NAVIGATED BY THE PAGE THAT SET THE `src`, so `clientId` names it and
   // `resultingClientId` names the frame it is about to create.
-  const document = await through(scope, "/d/" + DEVICE + BOARD, {
+  const document = await through(scope, "/server/" + DEVICE + BOARD, {
     clientId: "page-a",
     resultingClientId: "frame-1",
   });
@@ -401,7 +414,9 @@ Deno.test("the page that owns the frame is asked ONCE, and the other tab is not 
   assertEquals(other.asks, [], "a tab that does not own this frame was asked");
   // AND THE FRAME'S OWN REQUESTS COST ONE ASK TOO: `app.js` is made by the FRAME's client, whose carrier the
   // document taught the worker. This is the line the fan-out was costing N tunnel round trips for.
-  const script = await through(scope, "/d/" + DEVICE + BOARD + "app.js", { clientId: "frame-1" });
+  const script = await through(scope, "/server/" + DEVICE + BOARD + "app.js", {
+    clientId: "frame-1",
+  });
   assert(script !== null);
   assertEquals(await script.text(), "mine");
   assertEquals(owner.asks, [BOARD, BOARD + "app.js"]);
@@ -415,7 +430,7 @@ Deno.test("a frame's own files go to the page that carried its document, even wi
   scope.pages.push(other, owner);
   // THE DOCUMENT NAMES NOBODY: a frame restored on load, or an engine that withholds `clientId`. The fan-out
   // is what happens, and the answer teaches the worker the app's carrier.
-  const document = await through(scope, "/d/" + DEVICE + BOARD);
+  const document = await through(scope, "/server/" + DEVICE + BOARD);
   assert(document !== null);
   assertEquals(owner.asks.length + other.asks.length, 2, "with no owner, both pages must be asked");
   const carried = (await document.text()) === "mine" ? owner : other;
@@ -423,7 +438,7 @@ Deno.test("a frame's own files go to the page that carried its document, even wi
   // AND THIS IS THE LINE THE TWO-TAB MEASUREMENT WAS COSTING: `app.js` names a client the worker has never
   // seen (a nested frame's), so `resultingClientId` cannot help - the app's own hint is the only thing that
   // can, and it turns a fan-out into one ask, to the page that actually owns the frame.
-  const script = await through(scope, "/d/" + DEVICE + BOARD + "app.js", {
+  const script = await through(scope, "/server/" + DEVICE + BOARD + "app.js", {
     clientId: "frame-unknown",
   });
   assert(script !== null);
@@ -449,7 +464,7 @@ Deno.test("with no owner known every page is asked, and a refusal never wins ove
   const carries = new FakePage("page-b", "top-level", () => carriedAnswer("mine"));
   scope.pages.push(noLease, carries);
   // NO clientId: a frame nothing initiated, which is the one case the fan-out is for.
-  const response = await through(scope, "/d/" + DEVICE + BOARD);
+  const response = await through(scope, "/server/" + DEVICE + BOARD);
   assert(response !== null);
   assertEquals(
     await response.text(),
@@ -463,7 +478,7 @@ Deno.test("with no owner known every page is asked, and a refusal never wins ove
 Deno.test("a page with no lease is refused in a sentence, and never with a stand-in document", async () => {
   const scope = worker();
   // NOTHING IS OPEN: the frame shows this worker's own words rather than a blank page or a blob.
-  const empty = await through(scope, "/d/" + DEVICE + BOARD);
+  const empty = await through(scope, "/server/" + DEVICE + BOARD);
   assert(empty !== null);
   assertEquals(empty.status, 503);
   assertEquals(empty.headers.get("content-type"), "application/json; charset=utf-8");
@@ -480,7 +495,7 @@ Deno.test("a page with no lease is refused in a sentence, and never with a stand
       reason: "no such app: board",
     })),
   );
-  const refused = await through(scope, "/d/" + DEVICE + BOARD);
+  const refused = await through(scope, "/server/" + DEVICE + BOARD);
   assert(refused !== null);
   assertEquals(refused.status, 404);
   assertEquals((await refused.json()).reason, "no such app: board");
@@ -489,7 +504,7 @@ Deno.test("a page with no lease is refused in a sentence, and never with a stand
 Deno.test("a redirect the machine answers is put back on this origin", async () => {
   const scope = worker();
   // `loombot/routes.ts` answers a bare app path with `path + "/"` - the MACHINE's spelling. This edge routes
-  // `/d/<id>/...` and nothing else (`routing.ts` `routeOf`), so a frame handed `/a/<s>/app/board/` would be
+  // `/server/<id>/...` and nothing else (`routing.ts` `routeOf`), so a frame handed `/a/<s>/app/board/` would be
   // asking for a path this origin cannot route: the edge's 404, from an answer that is right on the machine.
   scope.pages.push(
     new FakePage("page-a", "top-level", () => ({
@@ -500,13 +515,13 @@ Deno.test("a redirect the machine answers is put back on this origin", async () 
     })),
   );
   // A PATH THE WORKER DOES CLAIM, carrying a Location in the MACHINE'S spelling - which is the shape any
-  // future machine redirect would have. (The bare `/d/<device>/a/<s>/app/<n>` - the one `loombot` redirects
+  // future machine redirect would have. (The bare `/server/<id>/a/<s>/app/<n>` - the one `loombot` redirects
   // today - is not claimed at all: `CARRIED_FRAME` requires the trailing slash, and the frame is always given
   // an address that has it, so that answer never reaches this function. The test below says so.)
-  const response = await through(scope, "/d/" + DEVICE + BOARD + "index.html");
+  const response = await through(scope, "/server/" + DEVICE + BOARD + "index.html");
   assert(response !== null);
   assertEquals(response.status, 301);
-  assertEquals(response.headers.get("location"), "/d/" + DEVICE + BOARD);
+  assertEquals(response.headers.get("location"), "/server/" + DEVICE + BOARD);
 });
 
 Deno.test("every other path on the origin is left to the network, and a POST is not the worker's", async () => {
@@ -518,20 +533,20 @@ Deno.test("every other path on the origin is left to the network, and a POST is 
       "/client/",
       "/client/ws",
       "/theme.css",
-      "/s/" + SESSION,
+      "/session/" + SESSION,
       "/settings",
-      "/d/" + DEVICE + "/device",
+      "/server/" + DEVICE + "/device",
       "/a/" + SESSION + "/apps",
       // THE BARE APP PATH: `CARRIED_FRAME` wants the slash after the app name, so the 301 `loombot`
       // answers for it is never this worker's - the frame is always given `.../board/`.
-      "/d/" + DEVICE + "/a/" + SESSION + "/app/board",
+      "/server/" + DEVICE + "/a/" + SESSION + "/app/board",
     ]
   ) {
     assertEquals(await through(scope, outside), null, outside + " was answered by the worker");
   }
   // THE SURFACE MATTERS AS MUCH AS THE MATCH: this worker claims scope `/`, so anything it answers is an
   // answer nobody else can give. `skipWaiting()` and `clients.claim()` make that true for every tab at once.
-  assertEquals(await through(scope, "/d/" + DEVICE + BOARD, { method: "POST" }), null);
+  assertEquals(await through(scope, "/server/" + DEVICE + BOARD, { method: "POST" }), null);
   // AND THE APP'S OWN SOCKET IS MATCHED BY THE PATTERN AND NEVER SEEN BY THIS HANDLER: an engine hands a
   // WebSocket handshake to nothing here (`tests` above hold the pattern match, and the edge admits it).
   assertEquals(scope.pages[0].asks, [], "the worker asked a page for a path it does not carry");
@@ -556,7 +571,7 @@ Deno.test("an app's data is a POST, carried with its body and its content type",
   );
   scope.pages.push(page);
   const body = JSON.stringify({ event: "refresh", data: {} });
-  const answer = await through(scope, "/d/" + DEVICE + CALL, {
+  const answer = await through(scope, "/server/" + DEVICE + CALL, {
     method: "POST",
     body,
     headers: { "content-type": "application/json" },
@@ -579,9 +594,9 @@ Deno.test("a POST to anything but the app's data path is left to the network", a
   for (
     const outside of [
       "/client/ws",
-      "/s/" + SESSION + "/upload",
-      "/d/" + DEVICE + "/a/" + SESSION + "/app/board/",
-      "/d/" + DEVICE + "/a/" + SESSION + "/app/board/app.js",
+      "/session/" + SESSION + "/upload",
+      "/server/" + DEVICE + "/a/" + SESSION + "/app/board/",
+      "/server/" + DEVICE + "/a/" + SESSION + "/app/board/app.js",
     ]
   ) {
     assertEquals(

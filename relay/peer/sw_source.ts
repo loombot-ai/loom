@@ -16,7 +16,7 @@
 // `sessionStorage` is its redial tag. Either way the lease reaches nothing but a WebSocket handshake this
 // page opens itself; an `<iframe src>` is a browser navigation
 // with no header to attach one to, and the design carries no cookie at all. So an edge admitting
-// `/d/<id>/a/<session>/app/<name>/` could decide on the PATH ALONE - and the bytes it would then hand a
+// `/server/<id>/a/<session>/app/<name>/` could decide on the PATH ALONE - and the bytes it would then hand a
 // stranger carry the page token loombot splices into them (`loombot/routes.ts` `appPageSnippet`), which is what
 // admits the app's own socket. A worker inside the page is the one place a credential can be attached to
 // EVERY request a frame makes, INCLUDING the root-absolute `/theme.css` that no path prefix can cover, and
@@ -24,11 +24,11 @@
 // card's own report: the edge serves `/theme.css` from its asset layer because a relay-origin app page asks
 // for it there, and the edge's 426/403 are JSON, which is what a frame shows when nothing carries it.
 //
-// WHAT IT CARRIES, AND NOTHING ELSE: a GET whose path is `/d/<device>/a/<session>/app/<name>/...`. THE DEVICE
+// WHAT IT CARRIES, AND NOTHING ELSE: a GET whose path is `/server/<id>/a/<session>/app/<name>/...`. THE SERVER
 // IS IN THE ADDRESS because the app derives its own socket from `location` (`loom/library/task-board/src/
 // app.js`: `location.protocol + location.host + location.pathname + "/ws"`), so the address the frame loads
-// from has to be one the EDGE can route - and `/d/<id>/...` is the only shape it routes by
-// (`apps/loom-relay/routing.ts`). Everything else - the relay's own document, `/theme.css`, `/s/<session>`,
+// from has to be one the EDGE can route - and `/server/<id>/...` is the only shape it routes by
+// (`apps/loom-relay/routing.ts`). Everything else - the relay's own document, `/theme.css`, `/session/<id>`,
 // any other path - is left to the network by RETURNING instead of answering.
 //
 // THE PAGE IS ASKED, NOT IMPERSONATED. This worker holds no key and opens no socket: it asks the top-level
@@ -72,13 +72,13 @@ export const SERVICE_WORKER_PATH = SEAM.SERVICE_WORKER_PATH;
 /**
  * THE ADDRESS THIS WORKER ANSWERS FOR, and the two captures are the DEVICE (which this worker must keep, to
  * put a machine path back on this origin) and the MACHINE'S OWN PATH, which is what the page then asks the
- * tunnel for. `/d/<device>` is the relay's routing prefix and everything after it is loombot's spelling. One
+ * tunnel for. `/server/<id>` is the relay's routing prefix and everything after it is loombot's spelling. One
  * regex, here, so the address the client builds (`client/platform.relay.js` `appFrameAddress`) and the shape
  * the worker accepts cannot drift apart: `tests/relay_app_frame_test.ts` holds both, and
  * `tests/relay_sw_source_test.ts` RUNS the worker below against this pattern.
  */
 export const CARRIED_FRAME = new RegExp(
-  "^\\/" + SEAM.DEVICE_SEGMENT + "\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$",
+  "^\\/" + SEAM.SERVER_SEGMENT + "\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$",
 );
 
 /** How long the worker waits for a page to answer before it says so. A person is looking at the frame. */
@@ -100,11 +100,11 @@ export const SERVICE_WORKER_SOURCE =
   `// THE PAGE'S OWN SERVICE WORKER. Written by loom (relay/peer/sw_source.ts), shipped by the edge's build
 // (apps/loom-relay/build.ts) and served at ${SEAM.SERVICE_WORKER_PATH}. Do not edit this copy: edit the source.
 //
-// IT ANSWERS ONE SHAPE - ${SEAM.DEVICE_MOUNT}<device>/a/<session>/app/<name>/... - and it answers it by ASKING THE PAGE THAT
+// IT ANSWERS ONE SHAPE - ${SEAM.SERVER_MOUNT}<id>/a/<session>/app/<name>/... - and it answers it by ASKING THE PAGE THAT
 // OWNS THE FRAME for the bytes, down the tunnel that page already holds. Nothing is cached, nothing is
 // decided, and no credential is stored here: a worker with no page, or a page with no lease, gets a JSON
 // refusal, which is what the frame then shows.
-const CARRIED = /^\\/${SEAM.DEVICE_SEGMENT}\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$/;
+const CARRIED = /^\\/${SEAM.SERVER_SEGMENT}\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$/;
 const PATIENCE_MS = 20000;
 // WHAT A MACHINE'S ANSWER MAY KEEP. See the long note in the source (relay/peer/sw_source.ts) for why each
 // of these is here and why nothing else is: a set-cookie would be the RELAY's credential, content-encoding
@@ -147,7 +147,7 @@ self.addEventListener("fetch", function (event) {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   const found = CARRIED.exec(url.pathname);
-  // NOT THIS WORKER'S: the relay's own document, /theme.css, /s/<session>, every other path on this origin.
+  // NOT THIS WORKER'S: the relay's own document, /theme.css, /session/<id>, every other path on this origin.
   // Returning rather than answering is what leaves them to the network, which is where they are answered.
   if (found === null) return;
   if (method === "POST" && !found[2].endsWith("__event")) return;
@@ -374,12 +374,12 @@ function carriedResponse(device, answer) {
 /**
  * A REDIRECT'S PATH, PUT BACK ON THIS ORIGIN. \'loombot/routes.ts\' answers a bare app path with a 301 to
  * \'path + "/"\' - the machine's own spelling, which this edge does not route at all (\'routeOf\' reads
- * \'/d/<id>\' and nothing else), so a frame given that Location would land on the edge's 404. A relative
+ * \'/server/<id>\' and nothing else), so a frame given that Location would land on the edge's 404. A relative
  * Location is left alone: it resolves against the frame's own address, which already carries the prefix.
  */
 function onThisOrigin(device, location) {
   return location.charAt(0) === "/" ? ${
-    JSON.stringify(SEAM.DEVICE_MOUNT)
+    JSON.stringify(SEAM.SERVER_MOUNT)
   } + device + location : location;
 }
 

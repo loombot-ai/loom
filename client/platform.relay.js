@@ -43,7 +43,7 @@ import {
 // THE RULES THIS HOME MUST ANSWER THE SAME WAY AS THE LOCAL CLIENT. NOT FROM `./platform.js`: the build
 // substitutes that specifier with THIS FILE (`tools/client_build.ts` `PLATFORM_SEAM`), so the import would
 // resolve to this file asking for itself - and the stub's no-ops are bytes this build must not carry.
-import { sessionSegment, socketUrl } from "./platform.shared.js";
+import { SESSION_PREFIX, sessionSegment, socketUrl } from "./platform.shared.js";
 import { tunnelWebSocket } from "../relay/peer_ws.ts";
 import {
   DEVICE_UNANSWERED_CLOSE,
@@ -127,7 +127,7 @@ export function leaseHeld() {
 }
 
 /**
- * THE MACHINE THIS PAGE IS FOR, FROM ITS OWN ADDRESS AND FROM NOWHERE ELSE: `/d/<device>/...`
+ * THE MACHINE THIS PAGE IS FOR, FROM ITS OWN ADDRESS AND FROM NOWHERE ELSE: `/server/<id>/...`
  * (`relay/peer/credential.ts` `deviceFromPanelPath`).
  *
  * IT IS IN NO STORE AT ALL, and that is the whole correction of card t20261031-194335-9947. An address cannot
@@ -1014,7 +1014,7 @@ function leave(to) {
  *                  Whether this browser may have a lease is the ACCOUNT's question - it answers with the
  *                  session cookie - so the page asks for a ticket (`mint` below) rather than showing a dead
  *                  end. That is the owner's overnight tab, and it is why it needs no Connect press.
- *   NO_CREDENTIAL  it names no machine either - `/s/<id>`, `/settings`, a stale bookmark of another address of
+ *   NO_CREDENTIAL  it names no machine either - `/session/<id>`, `/settings`, a stale bookmark of another address of
  *                  this document. There is nothing to mint FOR, so the page says so and offers the account.
  *
  * `device` IS AN OPERAND AND NOT A MODULE READ, for the reason every decision here is a function: the rule is
@@ -3108,7 +3108,7 @@ export function ridingLiveLink(socket) {
  *
  * THE RENDERER BUILDS ITS PATHS FROM THE PAGE OWN MOUNT (`panel.js contentBase`), and on this home that
  * mount is the RELAY address: a picture the machine has at `/a/<id>/shown/<hash>` is therefore spelled
- * `/s/<id>/shown/<hash>` here, an address this edge does not have. So the prefix is put back to what the
+ * `/session/<id>/shown/<hash>` here, an address this edge does not have. So the prefix is put back to what the
  * machine calls it - the same one-path-two-layers rule `openConversationSocket` follows - and the BYTES
  * come down the tunnel as a blob, because a browser loading an <img> cannot be routed anywhere else.
  *
@@ -3124,8 +3124,8 @@ export const MISSING_ASSET = "data:,";
  *
  * THE FALLBACK USED TO BE `path`, AND ON THIS HOME THAT PATH IS AN ADDRESS THIS EDGE DOES NOT HAVE. `path` is
  * the MACHINE's own spelling (`/a/<session>/upload/<id>`, rewritten by `machinePath` above) and the page's
- * mount on this home is the RELAY's (`/s/<session>/...`); the relay's own router answers anything that is not
- * the document or a `/d/<id>/...` socket with `routeOf` -> null -> 404 "this relay routes by device id and
+ * mount on this home is the RELAY's (`/session/<id>/...`); the relay's own router answers anything that is not
+ * the document or a `/server/<id>/...` socket with `routeOf` -> null -> 404 "this relay routes by device id and
  * this URL names none". MEASURED (rig run 2026-10-21, deployed edge): the <img> got exactly that URL, the edge
  * answered 404 67 bytes, and the machine - asked the same path with its own cookie, at the same moment -
  * answered 200 with the PNG. So the fallback bought nothing and cost two things: a bounce off the edge for
@@ -3144,13 +3144,13 @@ export function assetSrc(came) {
 
 /**
  * THE ADDRESS AN APP PAGE IS LOADED FROM ON THIS HOME, WHEN IT CAN BE ONE: a REAL URL on the relay's own
- * origin, `/d/<device>` + the machine's own path (2026-10-22, card t20261022-032133-ed06).
+ * origin, `/server/<id>` + the machine's own path (2026-10-22, card t20261022-032133-ed06).
  *
  * WHY THE DEVICE IS IN IT. Two things inside an app page are resolved by the BROWSER and cannot be answered by
  * anything unless they land on an address someone serves: the app's own socket, which it derives from
  * `location` (`loom/library/task-board/src/app.js`: scheme + host + pathname + `/ws`), and the root-absolute
  * `/theme.css` it links. The socket lands on whatever origin the document is at, at the document's own path
- * plus `/ws` - so the document's path has to be ONE THIS EDGE ROUTES, and `/d/<id>/...` is the only shape it
+ * plus `/ws` - so the document's path has to be ONE THIS EDGE ROUTES, and `/server/<id>/...` is the only shape it
  * routes by (`apps/loom-relay/routing.ts` `routeOf`). The edge admits that socket as the class's fourth
  * member and the machine admits it by the page token spliced into its own bytes.
  *
@@ -3166,7 +3166,7 @@ export function appFrameAddress(path) {
   if (device === "") return null;
   const asked = machinePath(path);
   if (!APP_PAGE.test(asked)) return null;
-  return SEAM.DEVICE_MOUNT + encodeURIComponent(device) + asked;
+  return SEAM.SERVER_MOUNT + encodeURIComponent(device) + asked;
 }
 
 /** The machine's own spelling of an app page and everything under it, one regex, named once. */
@@ -3174,7 +3174,7 @@ const APP_PAGE = /^\/a\/[^/]+\/app\/[^/]+\//;
 
 /**
  * IS `path` A PATH THIS PAGE WILL CARRY TO THE MACHINE FOR A FRAME? The service worker sends what it took off
- * the frame's address - which is already the machine's spelling, because `/d/<device>` is a prefix and not a
+ * the frame's address - which is already the machine's spelling, because `/server/<id>` is a prefix and not a
  * translation - and this is the page's half of that agreement (`relay/peer/sw_source.ts` `CARRIED_FRAME` is
  * the other half; `tests/relay_app_frame_test.ts` holds the two against each other).
  */
@@ -3339,11 +3339,11 @@ function blobUrl(path) {
  * `settingsViewClose`).
  *
  * ON THIS HOME IT IS `/client/` UNDER THE DEVICE THE PAGE WAS SERVED FOR - `mount` is `deviceMount()`, the
- * `/d/<device>` prefix the edge puts every page under, and the one thing this home has to add to the answer
+ * `/server/<id>` prefix the edge puts every page under, and the one thing this home has to add to the answer
  * the machine gives (`platform.js` `appAddress` returns `/` flat, where there is no prefix to keep).
  */
 export function appAddress(mount) {
-  // `/d/<device>/`, AND NOT `/d/<device>/client/` (card t20261031-194335-9947, decision 1): the panel IS the
+  // `/server/<id>/`, AND NOT `/server/<id>/client/` (card t20261031-194335-9947, decision 1): the panel IS the
   // machine's own address now, so a second level under it would name one thing twice. With no device in the
   // path this is `/`, which is what the machine's own home answers too.
   return String(mount || "") + "/";
@@ -3356,12 +3356,11 @@ export function appAddress(mount) {
  */
 export function sessionAddress(id) {
   // A MISSING ID HAS NO ADDRESS (card t20261024-034422-d92f, 2026-10-24). `encodeURIComponent(undefined)` is
-  // the STRING "undefined", so this line minted `/s/undefined` for any caller without an id - and the edge
-  // really answers that, because `/s/<anything>` is the client DOCUMENT and the machine is what says whether
-  // a session exists (library: `relay-s-address-is-a-page-not-a-key`; pinned in loom-hq
-  // `apps/loom-hq/tests/relay_session_address_test.ts`). Refusing the ADDRESS at the edge would be a second
-  // answer to a question loombot already answers, so the SPELLING is refused here, at the one place that makes
-  // it: a browser navigating to `/s/undefined` was a page asking for the address of nothing.
+  // the STRING "undefined", so this line minted an address for any caller without an id - and the edge really
+  // answers that, because a session's address is the client DOCUMENT and the machine is what says whether a
+  // session exists (library: `relay-s-address-is-a-page-not-a-key`). Refusing the ADDRESS at the edge would be a
+  // second answer to a question loombot already answers, so the SPELLING is refused here, at the one place that
+  // makes it: a browser navigating to `/session/undefined` was a page asking for the address of nothing.
   //
   // THE ANSWER IS THE EMPTY STRING, which is not an address at all - every caller checks it before it puts
   // one in an `href` or a `history.pushState`, and it is what a caller that forgets gets, where a null would
@@ -3374,14 +3373,23 @@ export function sessionAddress(id) {
   const segment = sessionSegment(id);
   if (segment === "") return "";
   // AND IT CARRIES THE MACHINE, because the machine is what a page learns from its address and from nowhere
-  // else (`deviceFromPanelPath`): `/d/<device>/s/<id>` is the same document, the edge answers it, and
-  // `pagePath`/`machinePath` take the device pair off again for the two questions that are about the MACHINE's
-  // own paths. A page opened on `/s/<id>` with no device in it names no machine at all, which is why nothing
-  // mints this spelling any more - it is kept only for an address that is already in somebody's history.
+  // else (`deviceFromPanelPath`): `/server/<id>/session/<id>` is the same document, the edge answers it, and
+  // `pagePath`/`machinePath` take the server pair off again for the two questions that are about the MACHINE's
+  // own paths.
   const device = deviceFromPanelPath(
     (typeof location !== "undefined" && location && location.pathname) || "",
   );
-  return device === null ? "/s/" + segment : SEAM.DEVICE_MOUNT + device + "/s/" + segment;
+  // *** A PAGE THAT CANNOT TELL ITS MACHINE SAYS SO, AND MINTS NOTHING (2026-11-16). *** This used to answer
+  // `/s/<id>` here - an address with no machine in it, which is an address that NAMES NO MACHINE at all: the
+  // machine is what a page learns from its address and from nowhere else, so the page it opened could not say
+  // which one it was for. The owner's rule is delete, never deprecate, so the branch is gone rather than kept
+  // for a history entry, and the relay stopped answering that spelling in the same change.
+  //
+  // AND THIS IS THE ONE PLACE THAT DECIDES IT: every caller already answers an empty address with its own
+  // sentence (`client/panel.js` `addressFor` -> "that session has no address, so there is no page to open";
+  // `client/conversation.js` `addressFor` -> null), so nothing new has to be said anywhere.
+  if (device === null) return "";
+  return SEAM.SERVER_MOUNT + device + SESSION_PREFIX + segment;
 }
 
 /**
@@ -3389,27 +3397,27 @@ export function sessionAddress(id) {
  *
  * THE PAGE ADDRESSES THE MACHINE THROUGH ITS OWN MOUNT (`base`), and on this home that mount is the
  * RELAY address: a picture the machine has at /a/<id>/shown/<hash>, an upload it takes at
- * /a/<id>/upload and an app it serves at /a/<id>/app/<name>/ are all spelled /s/<id>/... here. This puts
+ * /a/<id>/upload and an app it serves at /a/<id>/app/<name>/ are all spelled /session/<id>/... here. This puts
  * the prefix back, and it is THE ONE PLACE that knows which paths belong to the machine.
  */
 export function machinePath(path) {
   // **ANY SESSION'S ADDRESS, NOT ONLY THIS PAGE'S** (2026-10-22, card t20261022-043219-09eb). The rule used to
   // be "rewrite the page's own session", which is every path a SESSION page asks for — but the picker uploads a
   // picture under the row it has just made, and that row is not the page it is standing on: the request would
-  // have gone down the tunnel still spelled `/s/<id>/upload`, which is an address loombot does not have.
+  // have gone down the tunnel still spelled `/session/<id>/upload`, which is an address loombot does not have.
   //
   // **AND THE EDGE'S DEVICE PREFIX COMES OFF FIRST** (2026-10-24, card t20261023-235935-762c). The relay client
-  // is served under `/d/<device>`, and `contentBase()` is `location.pathname`, so every address this page builds
+  // is served under `/server/<id>`, and `contentBase()` is `location.pathname`, so every address this page builds
   // from it — a picture's `/shown/<key>`, an upload, an app frame — begins with that pair. It was sent down the
-  // tunnel still spelled `/d/<device>/s/<id>/shown/<key>`, which is not an address loombot has, so the fetch
+  // tunnel still spelled `/server/<id>/session/<id>/shown/<key>`, which is not an address loombot has, so the fetch
   // failed and a picture became a broken glyph. THIS is the one place that knows which paths belong to the
   // MACHINE (the comment above says so), so the prefix comes off here rather than at each of the three callers.
   //
-  // The `?? "/"` is not decoration: `/d/<device>` with nothing after it is the client's root, and the machine's
+  // The `?? "/"` is not decoration: `/server/<id>` with nothing after it is the client's root, and the machine's
   // own spelling of that root is `/`.
-  const onMachine = /^\/d\/[^/]+(\/.*)?$/.exec(path);
+  const onMachine = new RegExp("^" + SEAM.SERVER_MOUNT + "[^/]+(/.*)?$").exec(path);
   const from = onMachine === null ? path : (onMachine[1] ?? "/");
-  const mine = /^\/s\/([^/]+)(\/.*)?$/.exec(from);
+  const mine = new RegExp("^" + SESSION_PREFIX + "([^/]+)(/.*)?$").exec(from);
   if (mine === null) return from;
   return "/a/" + mine[1] + (mine[2] ?? "");
 }

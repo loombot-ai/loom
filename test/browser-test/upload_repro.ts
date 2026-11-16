@@ -3,7 +3,7 @@
  *
  * The report was one console line on a phone:
  *
- *     GET /s/20261002T033536/upload/8e4ab7a9-…-…-….png → 404
+ *     GET /server/<id>/session/20261002T033536/upload/8e4ab7a9-…-…-….png → 404
  *
  * and a 404 cannot say WHICH of two very different things happened, so this records the readings that
  * separate them, in the order a person produced them: paste, look, REFRESH, look again.
@@ -11,9 +11,9 @@
  *   1. WHERE THE CHIP'S PICTURE COMES FROM. `client/conversation.js` `drawChips` asks
  *      `platform.assetUrl(uploadUrl(id))`, and `client/platform.relay.js` `assetUrl` FETCHES the machine's own
  *      path down the tunnel and hands the <img> a `blob:` URL of the bytes. When that fetch fails it FALLS
- *      BACK TO THE PATH IT WAS GIVEN - which on this page is `/s/<session>/upload/<id>`, an address the relay
+ *      BACK TO THE PATH IT WAS GIVEN - which on this page is `/server/<id>/session/<id>/upload/<id>`, an address the relay
  *      edge does not have. So the element's own `src` says which happened: `blob:` = the bytes came down the
- *      tunnel, `/s/…/upload/…` = they did not and the edge is being asked for a path it cannot serve.
+ *      tunnel, `/session/…/upload/…` = they did not and the edge is being asked for a path it cannot serve.
  *   2. WHAT THE MACHINE WOULD SAY. The same path, asked of the rig's own loombot with its own cookie, is the
  *      one-difference control for the tunnel: 200 there and a failed fetch on the page means the bytes are
  *      there and something about the request is not; 404 there means the id names nothing the session can
@@ -163,7 +163,7 @@ const FIRST_REDRAWN = `(() => {
   return ${READ};
 })()`;
 
-/** `blob:` and a `/s/…/upload/…` path mean two different things; this names which one an `src` is. */
+/** `blob:` and a `/session/…/upload/…` path mean two different things; this names which one an `src` is. */
 function srcKind(src: string): string {
   if (src.startsWith("blob:")) return "blob (the bytes came down the tunnel)";
   if (src.indexOf("/upload/") >= 0) return "the machine's PATH (assetUrl fell back to it)";
@@ -332,11 +332,16 @@ export async function uploadAcrossRefresh(d: ReproDeps): Promise<ReproResult> {
     }, class "${redrawn.chips[0]?.cls ?? "-"}"`,
   );
   // ── 4. THE EDGE ITSELF, asked from here rather than from the page: the address, its status and its words.
-  const edgeOrigin = new URL(here).origin;
+  // THE PAGE'S OWN ORIGIN AND THE PAGE'S OWN PATH (`/server/<id>/session/<id>` at the edge), so the address
+  // asked here is the same one the page asked - a session has no address of its own outside its server now
+  // (2026-11-16: the bare `/s/<id>` is deleted), and a control that built it by hand would be measuring a
+  // path the product never asks for.
+  const hereUrl = new URL(here);
+  const pagePath = hereUrl.pathname.replace(/\/+$/, "");
   let edge: { url: string; status: number; body: string } | null = null;
   const askId = ids[0];
   if (askId) {
-    const url = `${edgeOrigin}/s/${encodeURIComponent(d.sessionId)}/upload/${askId}`;
+    const url = `${hereUrl.origin}${pagePath}/upload/${askId}`;
     try {
       const r = await fetch(url);
       const body = (await r.text()).slice(0, 120);

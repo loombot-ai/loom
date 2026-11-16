@@ -26,6 +26,9 @@ import { panelBoot, providerBoot } from "./boot.js";
 // the machine - the id it held was one nobody can act on.
 // THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this. See its head.
 import { SEAM } from "../relay/seam.generated.ts";
+// THE ONE RULE FOR WHICH PATH NAMES A SESSION (`/a/<id>` here, `/session/<id>` through the relay):
+// written once, in the file both client homes share (`client/platform.shared.js`).
+import { SESSION_PREFIX, sessionInPath } from "./platform.shared.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -148,12 +151,12 @@ function drawAnchor(slot, door) {
 var PANEL_MSG_PARAM = "panelmsg";
 /**
  * WHERE THIS PAGE'S OWN HOME IS, for a move that leaves a session: `/` on the machine's own host, and
- * `/d/<device>/` on the relay (`client/platform.js` / `client/platform.relay.js` `appAddress`).
+ * `/server/<id>/` on the relay (`client/platform.js` / `client/platform.relay.js` `appAddress`).
  *
  * *** THE RELAY HAS NO PAGE AT ITS ROOT, AND THESE TWO NAVIGATIONS USED TO SEND PEOPLE THERE (the owner,
  * 2026-11-06): "I deleted a session and the page that followed was the relay's generic document - Nothing is
  * served at this path". *** MEASURED on the deployed edge: `GET /?panelmsg=deleted%20x` is a 404 out of the
- * ASSET LAYER (`assets/404.html`; `/` is deliberately not in `run_worker_first`), while `/d/<device>/` is the
+ * ASSET LAYER (`assets/404.html`; `/` is the front door's shell), while `/server/<id>/` is the
  * panel. So these were the ONE place in this file that spelled the machine's home instead of asking the
  * platform for it - every other move already asks (`settingsViewClose`, `platform.appAddress`), and the rule
  * is written where that function is: "WHERE THAT ADDRESS IS DIFFERS BY HOME AND NOWHERE ELSE DOES".
@@ -1389,7 +1392,7 @@ function panelRow(w, here) {
   // A ROW THE MACHINE SENT WITH NO ID HAS NO ADDRESS (card t20261024-034422-d92f), and this is where a string
   // stops being a destination. It has to stop HERE rather than with an empty `href`: `a.href = ""` is a link
   // to THIS page, so pressing the row would reload the session the reader is already on, and the address the
-  // platform used to mint for a missing id (`/s/undefined` at the edge, `/a/undefined` on the machine) is a
+  // platform used to mint for a missing id (`/session/undefined` at the edge, `/a/undefined` on the machine) is a
   // real page about nothing. WITH NO `href` ATTRIBUTE THE ANCHOR IS NOT A LINK: the row keeps its name, its
   // dot and its activity, and a press on it is answered by the document's own handler instead of becoming a
   // navigation (`conversation.js`).
@@ -2722,8 +2725,8 @@ function provOnSettings() {
   var path = typeof location !== "undefined" && location && location.pathname
     ? location.pathname
     : "";
-  // THE PAGE'S OWN PATH, not the address: under the edge's `/d/<device>` prefix a settings page is at
-  // `/d/<device>/settings...` and a test against the address alone says "not settings" for every one of
+  // THE PAGE'S OWN PATH, not the address: under the edge's `/server/<id>` prefix a settings page is at
+  // `/server/<id>/settings...` and a test against the address alone says "not settings" for every one of
   // them -- which sends a person who deletes their last entry while standing on /settings straight back
   // to /settings (pagePath, above).
   return pagePath(path).indexOf(SEAM.SETTINGS_PATH) === 0;
@@ -4183,7 +4186,7 @@ const settingsViewEl = document.getElementById("settingsview");
 function settingsWanted() {
   if (location.hash === "#settings") return true;
   // ONE RULE FOR THE ADDRESS, NOT TWO: `provOnSettings` is this page's own reading of "this address is the
-  // settings place" (`pagePath` takes the edge's `/d/<device>` prefix off first), and it is the same three
+  // settings place" (`pagePath` takes the edge's `/server/<id>` prefix off first), and it is the same three
   // characters the fragment is spelled from - so a build that answered `/settings` with a different document
   // could not quietly disagree with this one about what the address means.
   return provOnSettings();
@@ -5206,7 +5209,7 @@ const p = (typeof location !== "undefined" && location && location.pathname) || 
  * THIS REPLACED A LOAD-TIME CONSTANT (`base`), and the fault it removes is worth keeping in view: that
  * constant was a second answer to a question `location` already answers, so it could disagree with the
  * first one - and it did, once the page could switch session without reloading. The symptom was exactly one
- * line: `GET /s/<the session the page LOADED with>/shown/<hash>.png 404` at the relay, because the
+ * line: `GET /session/<the session the page LOADED with>/shown/<hash>.png 404` at the relay, because the
  * picture's address named the old session while the edge's prefix mapping used the new one. A switch is a
  * NAVIGATION now (so the two cannot disagree), and this function is what the remaining readers share.
  *
@@ -5253,7 +5256,7 @@ export function socketBase() {
 /**
  * THE PAGE'S OWN PATH, with the RELAY CLIENT's device prefix taken off when there is one.
  *
- * THE RELAY CLIENT IS SERVED AT `/d/<device>/...` (`docs/client-split-step2.md`, 2d), so its address
+ * THE RELAY CLIENT IS SERVED AT `/server/<id>/...` (`docs/client-split-step2.md`, 2d), so its address
  * carries one more segment pair than the same page does on the machine that holds the data. Every path
  * test in this file is about what the page IS on that machine -- this conversation, the settings page,
  * the picker -- and a test written against `location.pathname` alone answers "not a session page" for
@@ -5266,13 +5269,13 @@ export function socketBase() {
  */
 export function pagePath(path) {
   var parts = path.split("/");
-  return parts[1] === SEAM.DEVICE_SEGMENT && parts[2] ? "/" + parts.slice(3).join("/") : path;
+  return parts[1] === SEAM.SERVER_SEGMENT && parts[2] ? "/" + parts.slice(3).join("/") : path;
 }
 /**
- * THE DEVICE PREFIX THIS PAGE IS SERVED UNDER: `/d/<device>` under the RELAY CLIENT, and nothing at all on the
+ * THE SERVER PREFIX THIS PAGE IS SERVED UNDER: `/server/<id>` under the RELAY CLIENT, and nothing at all on the
  * machine's own origin. `pagePath` takes that segment pair OFF a path; this is the same pair put back in
  * FRONT of one, which is what a move to ANOTHER page of the client needs: `/settings` is at the origin's
- * root on both hosts (`/d/<device>/settings` through the RELAY CLIENT), so a root-absolute move leaves the device
+ * root on both hosts (`/server/<id>/settings` through the RELAY CLIENT), so a root-absolute move leaves the server
  * behind, and `base` -- the page's own mount, `/a/<id>` -- would ask for a page that does not exist.
  *
  * A FUNCTION AND NOT A CONST, because of WHEN it is read: this module's load-time code (provLoad, above)
@@ -5282,15 +5285,15 @@ export function pagePath(path) {
 export function deviceMount() {
   var path = (typeof location !== "undefined" && location && location.pathname) || "";
   var parts = path.split("/");
-  return parts[1] === SEAM.DEVICE_SEGMENT && parts[2] ? SEAM.DEVICE_MOUNT + parts[2] : "";
+  return parts[1] === SEAM.SERVER_SEGMENT && parts[2] ? SEAM.SERVER_MOUNT + parts[2] : "";
 }
 /**
- * **THE ADDRESS A NOTIFICATION OPENS** (card t20261031-213512-50fb): `/d/<device>/?session=<id>`.
+ * **THE ADDRESS A NOTIFICATION OPENS** (card t20261031-213512-50fb): `/server/<id>/?session=<id>`.
  *
  * WHY THE QUERY AND NOT THE SESSION'S OWN ADDRESS. The push is sealed and sent by the ACCOUNT, which knows a
  * device and a session ID and nothing else - it has never seen a path this page invented. So the one spelling
  * the far end can build is the device's own panel address plus the id, and THIS is where that spelling is
- * turned into the session's address: `/d/<device>/s/<id>`, the shape the page has always opened a session at,
+ * turned into the session's address: `/server/<id>/session/<id>`, the shape the page opens a session at,
  * with every per-session thing (`HERE`, the socket, the content URLs) keyed off it exactly as if the person
  * had clicked the row.
  *
@@ -5314,20 +5317,20 @@ export function deviceMount() {
   }
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
   try {
-    location.replace(deviceMount() + "/s/" + encodeURIComponent(id));
+    location.replace(deviceMount() + SESSION_PREFIX + encodeURIComponent(id));
   } catch {
     // A BROWSER THAT REFUSES THE NAVIGATION IS NOT AN ERROR: the page still loads at the device's picker, and
     // the notification's press has already done the only thing it promised - brought the person here.
   }
 })();
 export var HERE = (function () {
-  var path = pagePath(p);
-  // TWO SPELLINGS OF A SESSION ADDRESS, AND THE PAGE READS BOTH. /a/<id> is the machine own (the machine
-  // serves the page at the address the data lives at); /s/<id> is the RELAY, which retired /a/<id> and so
-  // gives a session an address of its own - one path at two layers, the shape loombot/routes.ts CLIENT_WS
-  // already uses for a socket. Both are three characters and then the id, hence one slice.
-  var isSession = path.indexOf("/a/") === 0 || path.indexOf("/s/") === 0;
-  return isSession ? decodeURIComponent(path.slice(3)) : "new";
+  // TWO SPELLINGS OF A SESSION ADDRESS, AND THE PAGE READS BOTH. `/a/<id>` is the machine's own (it serves
+  // the page at the address the data lives at); `/session/<id>` is the RELAY's, one path at two layers - the
+  // shape loombot/routes.ts CLIENT_WS already uses for a socket. THE RULE IS NOT `slice(3)` ANY MORE: the two
+  // spellings are different lengths now (2026-11-16, the owner's words), so the offset cannot be a reader's to
+  // remember - `sessionInPath` (`client/platform.shared.js`) is the one place that knows either one.
+  var id = sessionInPath(pagePath(p));
+  return id === "" ? "new" : id;
 })();
 /**
  * THE SESSION THIS PAGE IS SHOWING, AS PAGE STATE RATHER THAN AS A CONSTANT (2026-10-22, card

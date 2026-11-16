@@ -161,7 +161,7 @@ export interface RemoteClient {
  * what makes `cache-control: immutable` honest rather than a promise about tomorrow's deploy.
  */
 export interface RemoteFile {
-  /** The URL the document names: absolute from the relay's root, because `/s/<id>` is the same document. */
+  /** The URL the document names: absolute from the relay's root, because `/session/<id>` is the same document. */
   readonly url: string;
   /** The path under the edge's asset directory the file is written to -- the URL, minus the prefix. */
   readonly asset: string;
@@ -290,7 +290,7 @@ export async function remoteClient(
   // settingsPage()` were all rendered here, and `loom-hq` `apps/loom-relay/build.ts` writes exactly one of
   // them - `documents.session` - to `assets/client/index.html`, because this host's asset layer holds ONE
   // document plus the files that document names (its own test refuses a second `.html` beside it, and the
-  // edge routes `/client/`, `/s/<id>` and `/` to that one file). So the other two were pages NOBODY
+  // edge routes `/client/`, `/session/<id>` and `/` to that one file). So the other two were pages NOBODY
   // SERVED: a settings page built for an origin whose `/settings` is the URL rule's 404 ("this relay routes
   // by device id and this URL names none"), and a picker page no address on this edge ever answered with.
   //

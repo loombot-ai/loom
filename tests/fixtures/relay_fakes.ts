@@ -54,7 +54,7 @@ export async function admissionFor(key: Uint8Array, port: number): Promise<Admis
     id,
     token,
     protocols: admissionProtocols(token),
-    url: (role) => "wss://relay.loombot.dev/d/" + id + "/" + role,
+    url: (role) => "wss://relay.loombot.dev/server/" + id + "/" + role,
   };
 }
 

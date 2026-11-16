@@ -99,7 +99,7 @@ const MALFORMED_SECTION_REMEDY =
  * `relayConfigOf` is untouched, so a workdir that has never bound still dials nothing - a boot that minted
  * would give every directory a device, and a relay holds ONE SLOT PER DEVICE.
  *
- * THE ADDRESS IS DERIVED AND NOT TYPED: `<relayOrigin()>/d/<id>/device`, where `<id>` is the id the key
+ * THE ADDRESS IS DERIVED AND NOT TYPED: `<relayOrigin()>/server/<id>/device`, where `<id>` is the id the key
  * just minted makes. That is the only form both ends read (`relay/device_url.ts`), and `loombot/relay.ts`
  * refuses to dial an address that names another device or none.
  *
@@ -119,7 +119,7 @@ const MALFORMED_SECTION_REMEDY =
 /**
  * **THE SECTION ON FILE IS THIS SERVER'S OR IT IS NOT** (2026-11-11, card t20261110-214539-c416).
  *
- * `relay.url` carries the id this machine dials as (`/d/<id>/device`), and since the id is `H(key, port)` a
+ * `relay.url` carries the id this machine dials as (`/server/<id>/device`), and since the id is `H(key, port)` a
  * address minted for another port - or minted before the port was part of the identity at all - names a
  * server this one is not. `loombot/relay.ts` refuses to dial such an address and prints the corrected one,
  * which is the right diagnosis and an action nobody can take: a person does not edit a `wss://` path by
@@ -183,7 +183,7 @@ export async function relaySectionFor(
   const deviceKey = b64urlEncode(crypto.getRandomValues(new Uint8Array(DEVICE_KEY_BYTES)));
   const id = await serverId(deviceKey, opts.port);
   const section = parseRelay({
-    url: relayOrigin() + SEAM.DEVICE_MOUNT + id + SEAM.DEVICE_PATH,
+    url: relayOrigin() + SEAM.SERVER_MOUNT + id + SEAM.DEVICE_PATH,
     deviceKey,
   }, path);
   writeRelaySection(path, section);

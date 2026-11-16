@@ -6,7 +6,7 @@
 // close code 1006. This is the one place that can say what is wrong in words, so both ends ask it BEFORE
 // they dial.
 //
-// ONLY THE PATH FORM, `/d/<id>/...`, because it is the one a person writes, and because the id and the key
+// ONLY THE PATH FORM, `/server/<id>/...`, because it is the one a person writes, and because the id and the key
 // can disagree and only the path carries the id a signature is checked against (the superseded phone shell
 // `relay/peer/main.ts` argued this and was deleted 2026-10-19; the rule is this file's own, and
 // `relay/admission.ts` is where the id-is-a-function-of-the-key half lives). A URL that names no device in
@@ -15,7 +15,7 @@ import { deviceIdOfKey } from "./admission.ts";
 import { SEAM } from "./seam.generated.ts";
 
 /**
- * THE DEVICE A PATH BELOW `/d/` NAMES, or null when the path is not one: `/d/<device>`, `/d/<device>/upload/x`.
+ * THE SERVER A PATH BELOW `/server/` NAMES, or null when the path is not one: `/server/<id>`, `/server/<id>/session/x`.
  * The one routing key the relay, the tunnel and loombot's own markup all agree on, and the reader behind
  * `pathBelowDevice` and `deviceIdInUrl` below. It lives here, beside the other reader of the path form,
  * because BOTH ends of the tunnel need it: the socket's side takes the prefix off an ADDRESS before the
@@ -24,15 +24,17 @@ import { SEAM } from "./seam.generated.ts";
  * address through a copy of this function, and both the page and the copy went on 2026-10-17.
  */
 export function deviceInPath(pathname: string): string | null {
-  if (!pathname.startsWith(SEAM.DEVICE_MOUNT)) return null;
-  const rest = pathname.slice(3);
+  if (!pathname.startsWith(SEAM.SERVER_MOUNT)) return null;
+  // THE LENGTH OF THE MOUNT, NOT 3: it was `/d/` and is `/server/` (2026-11-16), and a slice of a number
+  // that was right for one spelling is how a rename like this takes a machine offline for an afternoon.
+  const rest = pathname.slice(SEAM.SERVER_MOUNT.length);
   const cut = rest.indexOf("/");
   const id = cut === -1 ? rest : rest.slice(0, cut);
   return id === "" ? null : id;
 }
 
 /**
- * WHAT THE MACHINE CALLS THE SAME ADDRESS: loombot has NO handling of `/d/<device>` at all (measured - not one
+ * WHAT THE MACHINE CALLS THE SAME ADDRESS: loombot has NO handling of `/server/<id>` at all (measured - not one
  * mention of the prefix in `loombot/`), so the prefix read out of the address is taken off before the request
  * crosses the tunnel. `/` is what a path that IS the device becomes, because that address names no page of
  * its own. A path that names no device is returned unchanged, so this is safe to apply to any address.
@@ -40,7 +42,7 @@ export function deviceInPath(pathname: string): string | null {
 export function pathBelowDevice(pathname: string): string {
   const device = deviceInPath(pathname);
   if (device === null) return pathname;
-  const rest = pathname.slice(3 + device.length);
+  const rest = pathname.slice(SEAM.SERVER_MOUNT.length + device.length);
   return rest === "" ? "/" : rest;
 }
 
@@ -52,13 +54,13 @@ export function deviceIdInUrl(url: string): string | null {
   } catch {
     return null;
   }
-  if (parts.length >= 3 && parts[0] === "" && parts[1] === SEAM.DEVICE_SEGMENT && parts[2] !== "") {
+  if (parts.length >= 3 && parts[0] === "" && parts[1] === SEAM.SERVER_SEGMENT && parts[2] !== "") {
     return parts[2].toLowerCase();
   }
   return null;
 }
 
-/** `url` with the device named in its path replaced by `id`; a URL that names none gets `/d/<id>/device`. */
+/** `url` with the server named in its path replaced by `id`; a URL that names none gets `/server/<id>/device`. */
 export function urlNaming(url: string, id: string): string {
   const parsed = new URL(url);
   const parts = parsed.pathname.split("/");
@@ -66,7 +68,7 @@ export function urlNaming(url: string, id: string): string {
     parts[2] = id;
     parsed.pathname = parts.join("/");
   } else {
-    parsed.pathname = SEAM.DEVICE_MOUNT + id + SEAM.DEVICE_PATH;
+    parsed.pathname = SEAM.SERVER_MOUNT + id + SEAM.DEVICE_PATH;
   }
   return parsed.toString();
 }

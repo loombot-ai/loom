@@ -149,7 +149,7 @@ async function phoneLease(ms: number): Promise<string> {
     exp: Date.now() + ms,
   });
 }
-const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + SEAM.DEVICE_MOUNT + ID;
+const RELAY_URL = "ws://127.0.0.1:" + RELAY_PORT + SEAM.SERVER_MOUNT + ID;
 // The host a relayed request carries is the relay's, and loombot declares it from its own `relay.url`
 // (`loombot/serve.ts`): here that is the local rig's address, where the deployed one is loombot.ai.
 const NAME = "127.0.0.1:" + RELAY_PORT;
@@ -503,14 +503,14 @@ try {
   if (ready) {
     line("waiting for the phone's lease (" + Math.round(SHORT_MS / 1000) + "s) to run out");
     await new Promise((ok) => setTimeout(ok, SHORT_MS + 3_000));
-    const shut = await dial(SEAM.DEVICE_MOUNT + ID + "/panel", clientLeaseProtocols(staleLease));
+    const shut = await dial(SEAM.SERVER_MOUNT + ID + "/panel", clientLeaseProtocols(staleLease));
     check(
       "a phone whose lease has run out is REFUSED - which is what a kick is, minutes later",
       shut === 403,
       "status=" + shut,
     );
     const fresh = await dial(
-      SEAM.DEVICE_MOUNT + ID + "/panel",
+      SEAM.SERVER_MOUNT + ID + "/panel",
       clientLeaseProtocols(await phoneLease(60_000)),
     );
     check("and a phone holding a live credential still gets in", fresh === 101, "status=" + fresh);
@@ -527,7 +527,7 @@ try {
     // owes it an admission of its own). This dial is the RELAY'S edge answer and says nothing about that
     // door: it proves the relay let the connection through, not that loombot would answer it.
     const socketShut = await dial(
-      SEAM.DEVICE_MOUNT + ID + "/a/session1/ws",
+      SEAM.SERVER_MOUNT + ID + "/a/session1/ws",
       clientLeaseProtocols(staleLease),
     );
     check(
@@ -536,7 +536,7 @@ try {
       "status=" + socketShut,
     );
     const socketFresh = await dial(
-      SEAM.DEVICE_MOUNT + ID + "/a/session1/ws",
+      SEAM.SERVER_MOUNT + ID + "/a/session1/ws",
       clientLeaseProtocols(await phoneLease(60_000)),
     );
     check(
@@ -549,7 +549,7 @@ try {
     // proves that the in-process arms cannot is that the refusal is the RUNTIME'S answer, from the real
     // Worker, before anything reaches a Durable Object.
     const stopped = await dial(
-      SEAM.DEVICE_MOUNT + ID + "/stop",
+      SEAM.SERVER_MOUNT + ID + "/stop",
       clientLeaseProtocols(await phoneLease(60_000)),
     );
     check(
@@ -565,7 +565,7 @@ try {
     // `loom-hq/apps/loom-relay/origin.ts` is the rule, and its second sentence is the one no dial here can
     // prove: `Origin` is a header, so this closes the PAGE case and nothing else.
     const stolen = await dial(
-      SEAM.DEVICE_MOUNT + ID + "/panel",
+      SEAM.SERVER_MOUNT + ID + "/panel",
       clientLeaseProtocols(await phoneLease(60_000)),
       "https://evil.example",
     );
@@ -578,7 +578,7 @@ try {
     // and a page cannot leave the header out. `loombot` is the end that legitimately sends none, and its door is
     // the one below.
     const anonymous = await dial(
-      SEAM.DEVICE_MOUNT + ID + "/a/session1/ws",
+      SEAM.SERVER_MOUNT + ID + "/a/session1/ws",
       clientLeaseProtocols(await phoneLease(60_000)),
       null,
     );
@@ -590,7 +590,7 @@ try {
     // AND IT SENDS NO `Origin` AT ALL, WHICH IS THE POINT: Deno's WebSocket client sends none, so a check on
     // this door would refuse every machine that exists. The `null` is deliberate and this arm is the proof.
     const machine = await dial(
-      SEAM.DEVICE_MOUNT + ID + SEAM.DEVICE_PATH,
+      SEAM.SERVER_MOUNT + ID + SEAM.DEVICE_PATH,
       admissionProtocols(await admissionToken(KEY_BYTES, LOOMBOT_PORT), MACHINE_LEASE),
       null,
     );

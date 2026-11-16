@@ -3,7 +3,7 @@
  * THE SETTINGS CLOSE, MEASURED ON THE RELAY'S OWN SESSION PAGE (card t20261024-110104-aa28).
  *
  * THE OTHER HALF OF THE MACHINE'S MEASUREMENT. Xiaohu's report is about the page a person actually runs,
- * which on a phone is the DEPLOYED edge client at `relay.loombot.ai/s/<id>` - and the edge serves the bundle
+ * which on a phone is the DEPLOYED edge client at `relay.loombot.ai/server/<id>/session/<id>` - and the edge serves the bundle
  * it was released with, so what is measured here is the deployment (`--settings-probe`) or THIS TREE'S
  * bundle served in its place over CDP Fetch (`--settings-tree`, the receipt is the substitution count).
  * The scroll, the transcript's top node and the settings control are read off the page at each step, and
@@ -16,8 +16,10 @@ import { type Chrome, evaluate, fill, navigate, pressSelector, screenshot, until
 
 export interface SettingsCloseDeps {
   readonly chrome: Chrome;
-  /** The relay's own origin, from the Connect ticket: a session page is `<origin>/s/<id>`. */
+  /** The relay's own origin, from the Connect ticket. */
   readonly relay: string;
+  /** The panel's own address, no trailing slash: `<relay>/server/<id>`. A session is below it (`/session/<id>`). */
+  readonly panel: string;
   /** The rig's own session id: the transcript is already real, the tunnel already up. */
   readonly session: string;
   readonly evidence: string;
@@ -90,7 +92,7 @@ async function enter(chrome: Chrome): Promise<void> {
 }
 
 export async function settingsCloseOnRelay(deps: SettingsCloseDeps): Promise<SettingsCloseResult> {
-  const { chrome, relay, session, evidence } = deps;
+  const { chrome, panel, session, evidence } = deps;
   const readings: Record<string, unknown> = {};
   const shots: string[] = [];
   const navs: Array<Record<string, unknown>> = [];
@@ -106,7 +108,9 @@ export async function settingsCloseOnRelay(deps: SettingsCloseDeps): Promise<Set
 
     // A FRESH SESSION PAGE: the app panel the rig's step 7 left open ships closed on a new document, and
     // the transcript replays from the machine over the tunnel.
-    await navigate(chrome, `${relay}/s/${encodeURIComponent(session)}`, { timeoutMs: 60_000 });
+    await navigate(chrome, `${panel}/session/${encodeURIComponent(session)}`, {
+      timeoutMs: 60_000,
+    });
     await until(chrome, `!!document.getElementById("in")`, {
       what: "the composer",
       timeoutMs: 45_000,

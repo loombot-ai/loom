@@ -8,7 +8,7 @@
 // Two rules were found spelled twice (2026-11-08), each verbatim, once in each file:
 //
 //   1. `if (typeof id !== "string" || id === "") return ""` - `sessionAddress`'s refusal of an id that is not
-//      one, whose miss is a page NAVIGATING to `/a/undefined` or `/s/undefined` (card t20261024-034422-d92f,
+//      one, whose miss is a page NAVIGATING to `/a/undefined` or `/session/undefined` (card t20261024-034422-d92f,
 //      and 17 of them in one day of the relay's traffic).
 //   2. `const scheme = location.protocol === "https:" ? "wss://" : "ws://"` - the conversation socket's
 //      address, whose miss is a socket the browser refuses to open as mixed content, on a page that then says
@@ -67,7 +67,7 @@ async function homes(): Promise<Homes> {
       host: "relay.test",
       origin: "https://relay.test",
       // The relay's own home is the device's document; a page that names one is the case with a device in it.
-      pathname: "/d/0123456789abcdef0123456789abcdef/s/20261002T033536",
+      pathname: "/server/0123456789abcdef0123456789abcdef/session/20261002T033536",
     },
     configurable: true,
   });
@@ -106,7 +106,7 @@ Deno.test("client: both homes refuse an id that is not a session, through the on
     const here = stub.sessionAddress(id) as string;
     const there = relay.sessionAddress(id) as string;
     // ① THE TWO HOMES AGREE - on whether there IS an address, and on the segment when there is one. The
-    // prefixes are the homes' own (`/a/<seg>` at the machine, `/d/<device>/s/<seg>` at the edge), which is
+    // prefixes are the homes' own (`/a/<seg>` at the machine, `/server/<id>/session/<seg>` at the edge), which is
     // exactly what must differ; the segment is what must not.
     assertEquals(
       segmentOf(here),

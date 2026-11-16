@@ -11,8 +11,8 @@
 // `apps/loom-relay/tests/seam_paths_test.ts` there, and both repositories' push gates - so an
 // edit here is a red run, not a surprise in production.
 export const SEAM = {
-  DEVICE_SEGMENT: "d",
-  DEVICE_MOUNT: "/d/",
+  SERVER_SEGMENT: "server",
+  SERVER_MOUNT: "/server/",
   DEVICE_PATH: "/device",
   SETTINGS_PATH: "/settings",
   CLIENT_PAGE_PATH: "/client/",

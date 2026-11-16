@@ -41,6 +41,48 @@ export function sessionSegment(id) {
 }
 
 /**
+ * THE SEGMENT A CONVERSATION IS ADDRESSED UNDER ON THE RELAY, AND THE TWO SPELLINGS ONE ID HAS.
+ *
+ * ONE SESSION HAS ONE ADDRESS PER HOME, and they are different words rather than different prefixes:
+ *   the MACHINE   `/a/<id>`          - loombot's own route, unchanged, and what the machine answers.
+ *   the RELAY     `/session/<id>`    - below a server's mount, so the whole address is
+ *                                      `/server/<id>/session/<id>` (`relay/seam.ts` `SERVER_MOUNT`).
+ *
+ * THE RELAY'S SPELLING WAS `/s/<id>` UNTIL 2026-11-16 (owner, 2026-11-11: words, not abbreviations) and the
+ * BARE `/s/<session>` - no server in the address - IS DELETED WITH IT rather than deprecated. That spelling
+ * named no machine at all: a page opened on it could not tell which machine it was for, because the id was in
+ * no store (`relay/peer/credential.ts` `deviceFromPanelPath` is the only way a page learns it). Nothing
+ * mints it any more, and the relay no longer answers it (it is the origin's own 404).
+ *
+ * WHY ONE FUNCTION AND NOT TWO PATH TESTS. `client/panel.js` (`HERE`) and `client/conversation.js`
+ * (`sessionAt`) each asked this question with a `slice(3)`, because both spellings were three characters
+ * and then the id. They are not any more, so the offset cannot be a reader's to remember - and a rule answered
+ * differently on two homes is a page that thinks it is showing a session it is not.
+ */
+export const SESSION_SEGMENT = "session";
+/** The machine's own session prefix - loombot's route, and the one thing here that is not this file's to name. */
+export const MACHINE_SESSION_PREFIX = "/a/";
+/** The relay's session prefix: one segment, below a server's mount. */
+export const SESSION_PREFIX = "/" + SESSION_SEGMENT + "/";
+
+/**
+ * THE SESSION A PATH NAMES, on either home, or `""` when it names none.
+ *
+ * `path` IS ALREADY THE PAGE'S OWN PATH (`panel.js` `pagePath` takes the relay's server pair off), so this
+ * reads the two spellings and nothing else. The empty string is the refusal, exactly as in `sessionSegment`
+ * above: every caller checks it before the value becomes an address.
+ */
+export function sessionInPath(path) {
+  if (path.indexOf(MACHINE_SESSION_PREFIX) === 0) {
+    return decodeURIComponent(path.slice(MACHINE_SESSION_PREFIX.length));
+  }
+  if (path.indexOf(SESSION_PREFIX) === 0) {
+    return decodeURIComponent(path.slice(SESSION_PREFIX.length));
+  }
+  return "";
+}
+
+/**
  * THE URL A CONVERSATION SOCKET IS OPENED AT, FOR THE ADDRESS THE DOCUMENT CAME FROM.
  *
  * `path` IS THE CALLER'S, and the two homes pass different ones on purpose: the local page asks for its own

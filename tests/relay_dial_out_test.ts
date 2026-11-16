@@ -1018,8 +1018,8 @@ Deno.test("client: two servers on one key and different ports never take each ot
   const idA = await deviceIdOfKey(DEVICE_KEY, 7777);
   const idB = await deviceIdOfKey(DEVICE_KEY, 7788);
   assertNotEquals(idA, idB, "one key and two ports are two ids: " + idA);
-  const urlA = "wss://relay.invalid/d/" + idA + "/device";
-  const urlB = "wss://relay.invalid/d/" + idB + "/device";
+  const urlA = "wss://relay.invalid/server/" + idA + "/device";
+  const urlB = "wss://relay.invalid/server/" + idB + "/device";
   // THE SLOT TABLE, and it is the relay's one rule: a path holds at most one live socket, newest wins.
   const slots = new Map<string, Rig>();
   /** One server dialling: the arrival closes whatever held that path before, as the relay does. */

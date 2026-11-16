@@ -50,7 +50,7 @@ Deno.test("a client object with no link yet is NOT a tunnel: the request must qu
 Deno.test("a picture whose bytes did not come down the tunnel is NEVER named on this edge", async () => {
   const { assetSrc, MISSING_ASSET } = await platform();
   const machinePath = "/a/20261002T033536/upload/8e4ab7a9-60ef-4c4d-83e2-0882055e520c.png";
-  const mounted = "/s/20261002T033536/upload/8e4ab7a9-60ef-4c4d-83e2-0882055e520c.png";
+  const mounted = "/session/20261002T033536/upload/8e4ab7a9-60ef-4c4d-83e2-0882055e520c.png";
 
   const came = assetSrc(null);
   // THE INVARIANT, and the one the old fallback broke: whatever an <img> is handed must not be a path this

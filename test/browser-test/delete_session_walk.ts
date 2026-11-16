@@ -523,7 +523,7 @@ async function main(): Promise<void> {
     console.log(`[${LABEL}] session ${sessionId} created on the machine`);
 
     // THE SESSION IS OPENED THE WAY A ROW IS: its own address on this edge.
-    await navigate(view, `${edge}/d/${device}/s/${encodeURIComponent(sessionId)}`, {
+    await navigate(view, `${edge}/server/${device}/session/${encodeURIComponent(sessionId)}`, {
       timeoutMs: 60_000,
     });
     await until(

@@ -44,9 +44,9 @@ export interface FrameVisitDeps {
   readonly chrome: Chrome;
   /** The machine's own origin — `http://127.0.0.1:<port>` — which serves the LOCAL home at `/a/<id>`. */
   readonly machine: string;
-  /** The relay's origin, from the Connect ticket: the EDGE home, a session page at `<relay>/s/<id>`. */
+  /** The relay's origin, from the Connect ticket: the EDGE home, a session page at `<relay>/server/<id>/session/<id>`. */
   readonly relay: string;
-  /** This rig's device id, for the edge's `/d/<device>/...` app paths. */
+  /** This rig's device id, for the edge's `/server/<id>/...` app paths and a session's own address. */
   readonly device: string;
   /** The rig's session. Its app is the rig app (`test/browser-test/app/`), already registered. */
   readonly session: string;
@@ -470,8 +470,8 @@ export async function frameVisitOnBothHomes(deps: FrameVisitDeps): Promise<Frame
       },
       {
         name: "relay",
-        url: deps.relay + "/s/" + encodeURIComponent(deps.session),
-        appUrl: deps.relay + "/d/" + encodeURIComponent(deps.device) + "/a/" +
+        url: deps.relay + "/server/" + deps.device + "/session/" + encodeURIComponent(deps.session),
+        appUrl: deps.relay + "/server/" + encodeURIComponent(deps.device) + "/a/" +
           encodeURIComponent(deps.session) + "/app/rig/",
       },
     ];

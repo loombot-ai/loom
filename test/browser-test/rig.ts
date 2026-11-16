@@ -1003,6 +1003,7 @@ async function main(): Promise<void> {
       const repro = await firstMessageOnPicker({
         chrome: view,
         relay: new URL(ticketUrl).origin,
+        panel: new URL(ticketUrl).origin + new URL(ticketUrl).pathname.replace(/\/+$/, ""),
         work,
         home,
         port,
@@ -1044,10 +1045,14 @@ async function main(): Promise<void> {
     }
 
     const relayOrigin = new URL(ticketUrl).origin;
+    // THE PANEL'S OWN ADDRESS, OFF THE TICKET'S PATH: `<relay>/server/<id>`, no trailing slash. A session is
+    // below it (`/session/<id>`), and the picker IS it - the bare `/s/<id>` and `/client/` are not addresses
+    // this edge serves any more (2026-11-16).
+    const panel = relayOrigin + new URL(ticketUrl).pathname.replace(/\/+$/, "");
     // ── 7. OPEN THE APP IN THE PANEL, and take the picture.
     // THE TICKET'S TAB CLAIMS THE LEASE AND KEEPS IT IN sessionStorage, which is per ORIGIN — so the session
-    // page is the relay's own `/s/<id>` on the same origin, in the same tab, not `/client/s/<id>`.
-    await navigate(view, relayOrigin + "/s/" + encodeURIComponent(sessionId), {
+    // page is the relay's own `/server/<id>/session/<id>` on the same origin, in the same tab.
+    await navigate(view, panel + "/session/" + encodeURIComponent(sessionId), {
       timeoutMs: 60_000,
     });
     // THE STRIP HAS TO HAVE THE APP IN IT FIRST, and that is a statement about the TUNNEL rather than about
@@ -1270,6 +1275,7 @@ async function main(): Promise<void> {
       const repro = await lockComesBack({
         chrome: view,
         relay: relayOrigin,
+        panel,
         session: sessionId,
         evidence,
         port,
@@ -1405,6 +1411,7 @@ async function main(): Promise<void> {
       const probe = await settingsCloseOnRelay({
         chrome: view,
         relay: relayOrigin,
+        panel,
         session: sessionId,
         evidence,
       });

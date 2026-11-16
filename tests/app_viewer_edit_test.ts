@@ -4431,7 +4431,7 @@ async function withChain(
    * the shape the relay's worker carries). Nothing else about this rig changes with it — which is the
    * point: an app page's address is relative precisely so that both places are the same page.
    */
-  const RELAYED = "http://relay.test/d/dev9" + new URL(PAGE).pathname;
+  const RELAYED = "http://relay.test/server/dev9" + new URL(PAGE).pathname;
   const href = relay ? RELAYED : PAGE;
   /**
    * WHERE ONE REQUEST REALLY GOES. On the laptop it is loombot itself, at whatever address the page used.

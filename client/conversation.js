@@ -55,6 +55,7 @@ import {
   socketBase,
   syncBarSpace,
 } from "./panel.js";
+import { sessionInPath } from "./platform.shared.js";
 // THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this.
 import { SEAM } from "../relay/seam.generated.ts";
 import * as platform from "./platform.js";
@@ -1098,7 +1099,7 @@ if (appClose) {
 // **THE WELCOME IS THE PICKER'S, AND IT IS ALWAYS THERE** (Xiaohu, 2026-10-22: "Clicking new session should
 // go to the home page, and it should show the welcome message whether or not there are other sessions").
 // The markup is in the document (`shared/web_page_html.ts` #welcome, shipped with `hidden`), because the edge
-// serves ONE file at `/`, `/client/` and `/s/<id>` and so cannot decide a greeting per request: what says a
+// serves ONE file at `/`, `/client/` and `/session/<id>` and so cannot decide a greeting per request: what says a
 // document is a picker is the PATH, and HERE is that path read once (PANEL_JS).
 //
 // ONE ASSIGNMENT, AND NOTHING ABOUT THE SESSION LIST IN IT. Reading the rows here -- "show it when there are
@@ -3254,7 +3255,7 @@ loadChips();
  * route that creates the session and hands it the text. It goes through `authedFetch`, so on the machine
  * it is a same-origin fetch and through the edge it is a stream down the tunnel -- the transport the
  * panel's own GET /apis/sessions already uses there. The move afterwards is `platform.sessionAddress`,
- * which is /a/<id> on the machine and /s/<id> at the edge.
+ * which is /a/<id> on the machine and /session/<id> at the edge.
  *
  * AND THE FAILURE IS SAID OUT LOUD WHICHEVER WAY IT GOES: the box is not cleared until the session exists,
  * so a refusal, a 500, a link that is not up or a machine that cannot be reached leaves the words where
@@ -3755,9 +3756,11 @@ setSessionGo(switchTo);
 
 /** THE SESSION A PATH NAMES, on either home, or "new" -- the same rule panel.js derives `HERE` by. */
 function sessionAt(path) {
-  var p = pagePath(path);
-  var isSession = p.indexOf("/a/") === 0 || p.indexOf("/s/") === 0;
-  return isSession ? decodeURIComponent(p.slice(3)) : "new";
+  // ONE RULE, NOT TWO: `sessionInPath` (`client/platform.shared.js`) is where `/a/<id>` and
+  // `/session/<id>` are spelled and read - panel.js's `HERE` asks it too, so the two cannot disagree
+  // about which path is a session's (2026-11-16: the two spellings stopped being the same length).
+  var id = sessionInPath(pagePath(path));
+  return id === "" ? "new" : id;
 }
 
 /**
@@ -3945,7 +3948,7 @@ document.addEventListener("click", function (e) {
     return;
   }
   // AND `a.open` IS THE NEW-SESSION DOOR, which is the same move to the address `/`: `popstate` has always
-  // switched it in-page (`sessionAt` answers `"new"` for anything that is not `/a/` or `/s/`), so a press on
+  // switched it in-page (`sessionAt` answers `"new"` for anything that is not `/a/` or `/session/`), so a press on
   // it used to be the only way to reach the picker that cost a whole document. Back to it was 69 ms and the
   // press was 1,200 ms - the same destination, two prices, decided by how you got there.
   var a = e.target && e.target.closest ? e.target.closest("#wslist a, a.open") : null;

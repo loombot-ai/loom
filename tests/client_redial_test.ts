@@ -103,7 +103,7 @@ function storeHolding(credential: Credential) {
   const shim = store();
   Object.defineProperty(globalThis, "location", {
     value: {
-      pathname: "/d/" + credential.deviceId + "/",
+      pathname: "/server/" + credential.deviceId + "/",
       search: "",
       origin: "https://relay.test",
       host: "relay.test",
