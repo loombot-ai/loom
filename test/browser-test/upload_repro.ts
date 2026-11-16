@@ -252,7 +252,9 @@ export async function uploadAcrossRefresh(d: ReproDeps): Promise<ReproResult> {
   readings.fileBefore = atFirst;
   const machine: Array<{ id: string; status: number; said: string }> = [];
   for (const id of ids) {
-    const url = `http://127.0.0.1:${d.port}/a/${encodeURIComponent(d.sessionId)}/upload/${id}`;
+    const url = `http://127.0.0.1:${d.port}/session/${
+      encodeURIComponent(d.sessionId)
+    }/upload/${id}`;
     try {
       const r = await fetch(url, { headers: { cookie: d.loombotCookie } });
       const bytes = new Uint8Array(await r.arrayBuffer());

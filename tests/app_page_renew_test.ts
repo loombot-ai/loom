@@ -71,7 +71,7 @@ function page(opts: { fetches: Reply[]; renewal: boolean; noParent?: boolean }) 
     CustomEvent: class {
       constructor(public type: string, public init?: unknown) {}
     },
-    location: { origin: "http://x", pathname: "/a/s/app/a/" },
+    location: { origin: "http://x", pathname: "/session/s/app/session/" },
   };
   new Function(
     "window",
@@ -137,7 +137,7 @@ Deno.test("app page: a 401 is renewed once and the request retried once (6a9e)",
     renewal: true,
   });
   const app = env.window.loomApp as App;
-  const res = await app.fetch("/a/s/app/a/__event", { method: "POST" });
+  const res = await app.fetch("/session/s/app/session/__event", { method: "POST" });
   assertEquals(res.status, 200, "the retried request is the one the page reads");
   assertEquals(env.calls.length, 2, "one refusal, one retry — never a loop");
   assertEquals(env.asked.length, 1, "and the renewal was asked of the page that frames this one");
@@ -146,7 +146,7 @@ Deno.test("app page: a 401 is renewed once and the request retried once (6a9e)",
 Deno.test("app page: a renewal that FAILS hands the 401 back, so the page can say its own sentence (6a9e)", async () => {
   const env = page({ fetches: [{ status: 401 }, { status: 200 }], renewal: false });
   const app = env.window.loomApp as App;
-  const res = await app.fetch("/a/s/app/a/__event", { method: "POST" });
+  const res = await app.fetch("/session/s/app/session/__event", { method: "POST" });
   assertEquals(res.status, 401, "nothing was re-sent: there is no session to send it with");
   assertEquals(env.calls.length, 1, "a failed renewal is not a retry");
   assertEquals(env.asked.length, 1);
@@ -156,7 +156,7 @@ Deno.test("app page: a 404 and a 503 are the PAGE's business and are handed back
   for (const status of [404, 503]) {
     const env = page({ fetches: [{ status }], renewal: true });
     const app = env.window.loomApp as App;
-    const res = await app.fetch("/a/s/app/a/__event", {});
+    const res = await app.fetch("/session/s/app/session/__event", {});
     assertEquals(res.status, status, "a " + status + " passes straight through");
     assertEquals(env.calls.length, 1, "and it costs no renewal");
     assertEquals(env.asked.length, 0, "not even a message");
@@ -179,7 +179,7 @@ Deno.test("app page: a page in its OWN TAB cannot renew, and answers false inste
   const app = env.window.loomApp as App;
   assertEquals(await app.renew(), false, "there is nobody to renew for it");
   assertEquals(env.asked.length, 0, "and it asked nobody");
-  const res = await app.fetch("/a/s/app/a/__event", {});
+  const res = await app.fetch("/session/s/app/session/__event", {});
   assertEquals(res.status, 401, "so the 401 comes straight back to the page");
   assertEquals(env.calls.length, 1, "one request, no hang and no retry");
 });

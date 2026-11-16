@@ -379,7 +379,7 @@ Deno.test("the settings sheet: the settings ADDRESS opens it, and close there is
   // person most recently had - because `appAddress` on the machine is `/`, the PICKER, and "close settings"
   // reading "go to the picker" is the defect the card names. THAT half needs the conversation page's
   // `switchTo`, which this panel-only rig does not bundle, so it is measured in a real browser
-  // (test/browser-test/, card evidence: close on /settings landed on /a/<id> with the welcome hidden and the
+  // (test/browser-test/, card evidence: close on /settings landed on /session/<id> with the welcome hidden and the
   // transcript on screen). What a page with no conversation module behind it - or with no session to name -
   // does is HERE, and it is the app's own address: pushed, not navigated.
   //

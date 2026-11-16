@@ -60,8 +60,8 @@ function fakeBridge(token: string): Bridge {
           name: APP,
           id: APP,
           version: b.regs.length,
-          url: "http://127.0.0.1:" + b.port + "/a/w1/app/" + APP + "/",
-          socket: "ws://127.0.0.1:" + b.port + "/a/w1/app/" + APP + "/ws",
+          url: "http://127.0.0.1:" + b.port + "/session/w1/app/" + APP + "/",
+          socket: "ws://127.0.0.1:" + b.port + "/session/w1/app/" + APP + "/ws",
           player: token,
         });
       }
@@ -294,7 +294,9 @@ Deno.test("static app: no rules.ts means every event is REFUSED and none is a no
     await until("the player socket", () => app.bridge.players.size === 1, app.log);
     assertEquals(app.bridge.regs.length, 1);
     assertEquals(Object.keys(app.bridge.regs[0].files), ["index.html"]);
-    const ws = new WebSocket("ws://127.0.0.1:" + app.bridge.port + "/a/w1/app/" + APP + "/ws");
+    const ws = new WebSocket(
+      "ws://127.0.0.1:" + app.bridge.port + "/session/w1/app/" + APP + "/ws",
+    );
     const got: Frame[] = [];
     ws.onmessage = (ev) => got.push(JSON.parse(String(ev.data)));
     await opened(ws);
@@ -496,7 +498,9 @@ Deno.test("--watch: a click that PERSISTS state does not republish the page unde
   });
   try {
     await until("the player socket", () => app.bridge.players.size === 1, app.log);
-    const ws = new WebSocket("ws://127.0.0.1:" + app.bridge.port + "/a/w1/app/" + APP + "/ws");
+    const ws = new WebSocket(
+      "ws://127.0.0.1:" + app.bridge.port + "/session/w1/app/" + APP + "/ws",
+    );
     const got: Frame[] = [];
     ws.onmessage = (ev) => got.push(JSON.parse(String(ev.data)));
     await opened(ws);

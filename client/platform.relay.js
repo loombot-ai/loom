@@ -3107,7 +3107,7 @@ export function ridingLiveLink(socket) {
  * WHERE A PICTURE IN THE TRANSCRIPT IS FETCHED FROM, OVER THE TUNNEL.
  *
  * THE RENDERER BUILDS ITS PATHS FROM THE PAGE OWN MOUNT (`panel.js contentBase`), and on this home that
- * mount is the RELAY address: a picture the machine has at `/a/<id>/shown/<hash>` is therefore spelled
+ * mount is the RELAY address: a picture the machine has at `/session/<id>/shown/<hash>` is therefore spelled
  * `/session/<id>/shown/<hash>` here, an address this edge does not have. So the prefix is put back to what the
  * machine calls it - the same one-path-two-layers rule `openConversationSocket` follows - and the BYTES
  * come down the tunnel as a blob, because a browser loading an <img> cannot be routed anywhere else.
@@ -3123,7 +3123,7 @@ export const MISSING_ASSET = "data:,";
  * (2026-10-21, card t20261022-030939-c6a3).
  *
  * THE FALLBACK USED TO BE `path`, AND ON THIS HOME THAT PATH IS AN ADDRESS THIS EDGE DOES NOT HAVE. `path` is
- * the MACHINE's own spelling (`/a/<session>/upload/<id>`, rewritten by `machinePath` above) and the page's
+ * the MACHINE's own spelling (`/session/<session>/upload/<id>`, rewritten by `machinePath` above) and the page's
  * mount on this home is the RELAY's (`/session/<id>/...`); the relay's own router answers anything that is not
  * the document or a `/server/<id>/...` socket with `routeOf` -> null -> 404 "this relay routes by device id and
  * this URL names none". MEASURED (rig run 2026-10-21, deployed edge): the <img> got exactly that URL, the edge
@@ -3170,7 +3170,7 @@ export function appFrameAddress(path) {
 }
 
 /** The machine's own spelling of an app page and everything under it, one regex, named once. */
-const APP_PAGE = /^\/a\/[^/]+\/app\/[^/]+\//;
+const APP_PAGE = /^\/session\/[^/]+\/app\/[^/]+\//;
 
 /**
  * IS `path` A PATH THIS PAGE WILL CARRY TO THE MACHINE FOR A FRAME? The service worker sends what it took off
@@ -3350,9 +3350,9 @@ export function appAddress(mount) {
 }
 
 /**
- * WHERE A SESSION IS ADDRESSED HERE: the RELAY address. /a/<id> names nothing on this edge - its root
+ * WHERE A SESSION IS ADDRESSED HERE: the RELAY address. /session/<id> names nothing on this edge - its root
  * serves the RELAY CLIENT's document and a session is that same document at another address - and the machine is
- * asked /a/<id> once the request is inside the tunnel (one path at two layers, as everywhere else).
+ * asked /session/<id> once the request is inside the tunnel (one path at two layers, as everywhere else).
  */
 export function sessionAddress(id) {
   // A MISSING ID HAS NO ADDRESS (card t20261024-034422-d92f, 2026-10-24). `encodeURIComponent(undefined)` is
@@ -3395,16 +3395,25 @@ export function sessionAddress(id) {
 /**
  * THE PATH A MACHINE KNOWS FOR SOMETHING THIS PAGE NAMES.
  *
- * THE PAGE ADDRESSES THE MACHINE THROUGH ITS OWN MOUNT (`base`), and on this home that mount is the
- * RELAY address: a picture the machine has at /a/<id>/shown/<hash>, an upload it takes at
- * /a/<id>/upload and an app it serves at /a/<id>/app/<name>/ are all spelled /session/<id>/... here. This puts
- * the prefix back, and it is THE ONE PLACE that knows which paths belong to the machine.
+ * THE PAGE ADDRESSES THE MACHINE THROUGH ITS OWN MOUNT (`base`), and on this home that mount is the RELAY
+ * address: a picture the machine has at `/session/<id>/shown/<hash>`, an upload it takes at
+ * `/session/<id>/upload` and an app it serves at `/session/<id>/app/<name>/` are ALREADY the machine's own
+ * spelling, so the only thing this function takes off is the mount. It is still THE ONE PLACE that knows
+ * which paths belong to the machine.
+ *
+ * IT SWAPPED A WORD UNTIL 2026-11-16, AND THAT IS WHAT THE RENAME REMOVED. The machine spelled a session
+ * `/a/<id>` (AGENT) and the relay spelled it `/session/<id>`, so this function had to put `/a/` back on its
+ * way down the tunnel - and every caller's comment had to remember which side of the tunnel it stood on.
+ * The segment is `session` on both homes now (`client/platform.shared.js`), so there is NOTHING to swap: one
+ * translation in one place became no translation, and the two vocabularies meet nowhere.
  */
 export function machinePath(path) {
   // **ANY SESSION'S ADDRESS, NOT ONLY THIS PAGE'S** (2026-10-22, card t20261022-043219-09eb). The rule used to
   // be "rewrite the page's own session", which is every path a SESSION page asks for — but the picker uploads a
   // picture under the row it has just made, and that row is not the page it is standing on: the request would
-  // have gone down the tunnel still spelled `/session/<id>/upload`, which is an address loombot does not have.
+  // have gone down the tunnel still spelled `/session/<id>/upload`, which was an address loombot did not have
+  // while it spelled a session `/a/<id>`. Dropping the mount and rewriting nothing serves that case as well as
+  // it serves the page's own, because the mount is the only part that is the relay's.
   //
   // **AND THE EDGE'S DEVICE PREFIX COMES OFF FIRST** (2026-10-24, card t20261023-235935-762c). The relay client
   // is served under `/server/<id>`, and `contentBase()` is `location.pathname`, so every address this page builds
@@ -3416,10 +3425,7 @@ export function machinePath(path) {
   // The `?? "/"` is not decoration: `/server/<id>` with nothing after it is the client's root, and the machine's
   // own spelling of that root is `/`.
   const onMachine = new RegExp("^" + SEAM.SERVER_MOUNT + "[^/]+(/.*)?$").exec(path);
-  const from = onMachine === null ? path : (onMachine[1] ?? "/");
-  const mine = new RegExp("^" + SESSION_PREFIX + "([^/]+)(/.*)?$").exec(from);
-  if (mine === null) return from;
-  return "/a/" + mine[1] + (mine[2] ?? "");
+  return onMachine === null ? path : (onMachine[1] ?? "/");
 }
 
 /**

@@ -477,7 +477,7 @@ export function runPage(
     appsDelay?: (id: string) => number;
     /**
      * WHAT THE MACHINE REFUSES THE TAB STRIP WITH (card t20261106-181205-staletab): a status and a body,
-     * exactly as `GET /a/<id>/apps` answers one — 404 `{ok:false, reason:"no such session: <id>"}` for a
+     * exactly as `GET /session/<id>/apps` answers one — 404 `{ok:false, reason:"no such session: <id>"}` for a
      * session loombot no longer has, 401 for a browser whose cookie has run out (the guard, before the route),
      * 403 for a name the door refuses. The body is both TEXT and JSON, because loombot's own 404 is JSON and
      * the guard's 401 is text/plain: a page that reads only one of the two is a page that cannot tell them
@@ -491,7 +491,7 @@ export function runPage(
      */
     appsNone?: string[];
     /**
-     * THE PAGE'S WHOLE PATH, when it is not `/a/<here>`: the REMOTE client is served from the edge at
+     * THE PAGE'S WHOLE PATH, when it is not `/session/<here>`: the REMOTE client is served from the edge at
      * `/d/<device>/...` (`docs/client-split-step2.md`, 2d), and that address is the one `HERE`,
      * `provOnSettings` and `base` read — so a test of the prefixed shape has to be able to say what the
      * address is rather than only which session it names.
@@ -500,7 +500,7 @@ export function runPage(
     /** A storage that OUTLIVES the load, so a switch away and back can be tested: three loads sharing
      * one Map is what a browser does, and one runPage call cannot show it. */
     store?: Map<string, string>;
-    /** What POST /a/<id>/upload answers for a PICTURE ON ITS WAY OUT -- at the send, since 2026-10-22 -- and
+    /** What POST /session/<id>/upload answers for a PICTURE ON ITS WAY OUT -- at the send, since 2026-10-22 -- and
      * refused with any other cause: the composer says the machine's own sentence. The default is a chip. */
     upload?: (name: string, n: number) => Record<string, unknown>;
     /** THE UPLOAD ANSWERED NOTHING (card t20261025-064420-a7dd): the fetch itself rejects with this
@@ -563,7 +563,7 @@ export function runPage(
      * answer, which the panel ignores. */
     workspaces?: Record<string, unknown>[];
     /**
-     * WHAT `POST /a/<id>/open` ANSWERS — the row the switch asked the machine to start
+     * WHAT `POST /session/<id>/open` ANSWERS — the row the switch asked the machine to start
      * (`client/panel.js` `panelOpen`). `{ ok: true, row }` is the real answer; omitted, the rig answers
      * `{ ok: true }` with no row, which is a machine that started nothing the page can draw.
      */
@@ -681,7 +681,7 @@ export function runPage(
   /** The URLs the page fetched to ask why its socket closed. */
   probes: string[];
   /**
-   * EVERY `GET /a/<id>/apps` THIS LOAD MADE, by id, in order — one per redraw of the tab strip. A session the
+   * EVERY `GET /session/<id>/apps` THIS LOAD MADE, by id, in order — one per redraw of the tab strip. A session the
    * machine has already refused must not be asked about again, and this count is the only place that shows it
    * (card t20261106-181205-staletab).
    */
@@ -707,7 +707,7 @@ export function runPage(
   win: (type: string, e?: unknown) => void;
   /** What the page read out of the address it was served at (see `PageReads`). */
   page: PageReads;
-  /** EVERY `POST /a/<id>/open` this load issued, by id (see `opens` in runPage). */
+  /** EVERY `POST /session/<id>/open` this load issued, by id (see `opens` in runPage). */
   opens: string[];
   /** Every address move the page made (`pushState`/`replaceState`), in order, as the browser would. */
   address: { how: string; url: string }[];
@@ -772,7 +772,7 @@ export function runPage(
   const sent: string[] = [];
   focusCalls.length = 0;
   focusedEl = null;
-  // THE POLL CLOCK, faked. The page polls /workspaces and /a/<id>/apps on a 3s interval and a test cannot
+  // THE POLL CLOCK, faked. The page polls /workspaces and /session/<id>/apps on a 3s interval and a test cannot
   // wait three seconds — so the callback is captured and fired by hand. Everything drawTabs does on a
   // SECOND answer (a reveal, new bytes under an open app, an app that has gone) is unreachable without it,
   // and the fake also stops every runPage() leaving a real repeating timer behind the test that made it.
@@ -1021,8 +1021,9 @@ export function runPage(
    * test's subject - which is what a SOCKET missing one did too (`FakeWS.url`, below).
    */
   const fakeloc = {
-    pathname: opts.path ?? "/a/" + (opts.here ?? "x"),
-    href: "http://localhost" + (opts.path ?? "/a/" + (opts.here ?? "x")) + (opts.search ?? ""),
+    pathname: opts.path ?? "/session/" + (opts.here ?? "x"),
+    href: "http://localhost" + (opts.path ?? "/session/" + (opts.here ?? "x")) +
+      (opts.search ?? ""),
     search: opts.search ?? "",
     protocol: "http:",
     replace: () => {},
@@ -1085,8 +1086,8 @@ export function runPage(
     onclose?: (e: { code: number }) => void;
     onopen?: () => void;
     constructor(url: string) {
-      // RESOLVED THE WAY A BROWSER RESOLVES IT: `new WebSocket("/a/x/ws")` is legal and lands on
-      // `ws://<host>/a/x/ws`, so a path is resolved against this page's own address and an absolute URL
+      // RESOLVED THE WAY A BROWSER RESOLVES IT: `new WebSocket("/session/x/ws")` is legal and lands on
+      // `ws://<host>/session/x/ws`, so a path is resolved against this page's own address and an absolute URL
       // is kept as it is.
       this.url =
         new URL(url, (fakeloc.protocol === "https:" ? "wss:" : "ws:") + "//" + fakeloc.host)
@@ -1111,7 +1112,7 @@ export function runPage(
       this.readyState = 3;
     }
   }
-  // THE POLLS, faked. The page fetches /workspaces for the panel and /a/<id>/apps for the tab strip; until
+  // THE POLLS, faked. The page fetches /workspaces for the panel and /session/<id>/apps for the tab strip; until
   // now both reached the REAL global and tried 127.0.0.1:1 on every runPage() — an actual network attempt in
   // a unit test, invisible only because a failed poll is caught and ignored. Faking it also makes the strip
   // and the panel testable at all, since a tab only exists once a poll has returned one.
@@ -1119,14 +1120,14 @@ export function runPage(
   /** Every GET of the session list this page made, in order: what a patching frame must not add to. */
   const reads: string[] = [];
   /**
-   * EVERY `POST /a/<id>/open` THIS LOAD ISSUED, in order, by id.
+   * EVERY `POST /session/<id>/open` THIS LOAD ISSUED, in order, by id.
    *
    * THE COUNT IS THE PROPERTY a switch is asserted on (`client/panel.js` `panelOpen`): a closed row that
    * is pressed asks the machine ONCE, and a running row asks NOTHING — the request that must not happen
    * is invisible in any assertion about what came back.
    */
   const opens: string[] = [];
-  /** Every `GET /a/<id>/apps` this load made, by id, in order -- one per redraw of the tab strip. */
+  /** Every `GET /session/<id>/apps` this load made, by id, in order -- one per redraw of the tab strip. */
   const appReads: string[] = [];
   /** Every ask the door's own exchange was made with, in order: `challenge` then `session`, or neither. */
   const renewals: string[] = [];
@@ -1219,7 +1220,7 @@ export function runPage(
     }
     // START A SESSION FROM A SWITCH: the route a press on a CLOSED row asks (card t20261024-035214-0959),
     // which is the one request this page makes that no other test in this rig has ever made.
-    const openOf = /^\/a\/([^/]+)\/open$/.exec(url);
+    const openOf = /^\/session\/([^/]+)\/open$/.exec(url);
     if (openOf && init?.method === "POST") {
       const id = decodeURIComponent(openOf[1]);
       opens.push(id);
@@ -1253,7 +1254,7 @@ export function runPage(
     // EVERY READ OF THE SESSION LIST, so a test can say that a frame cost ZERO of them - which is the
     // property the frames carrying their rows exist for (client/panel.js applyRow).
     if (url === "/apis/sessions") reads.push(url);
-    const appsOf = /^\/a\/([^/]+)\/apps$/.exec(url);
+    const appsOf = /^\/session\/([^/]+)\/apps$/.exec(url);
     // EVERY READ OF A SESSION'S TAB STRIP, by id: what a page must not do twice for a session the machine has
     // already refused (card t20261106-181205-staletab).
     if (appsOf) appReads.push(decodeURIComponent(appsOf[1]));
@@ -1594,7 +1595,8 @@ export function runPage(
 /** The row of the workspace with this id in #wslist, found by its link -- the panel draws one per row. */
 export function panelRowEl(list: El, id: string): El | undefined {
   return list.children.find((r) =>
-    r.className.split(" ").includes("wsrow") && r.children[0]?.getAttribute("href") === "/a/" + id
+    r.className.split(" ").includes("wsrow") &&
+    r.children[0]?.getAttribute("href") === "/session/" + id
   );
 }
 /** A button under an element, by its words -- what a person reads. */

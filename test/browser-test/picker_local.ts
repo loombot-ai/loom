@@ -8,13 +8,13 @@
  *
  * **THE TWO WERE DIFFERENT DOCUMENTS UNTIL 2026-10-22, AND THIS FILE IS WHY THEY ARE NOT.** Measured here
  * first: `/` was `loombot/home_page.ts` running `client/pages/home.js`, with no `#chips` element and no paste
- * handler, so a screenshot pasted on it went nowhere while the same machine's session page (`/a/<id>`) took
+ * handler, so a screenshot pasted on it went nowhere while the same machine's session page (`/session/<id>`) took
  * the same paste and sent text and picture as ONE message. `/` is now that same session document with no
  * session in it, so the three readings below are readings of ONE page:
  *
  *   1. can the picker carry a picture at all? (a paste, and what the page did with it) — it could not; it can
  *   2. what does a first message cost on it — requests, and where the page lands?
- *   3. and the same paste on `/a/<id>`, which was the control that made (1) a reading rather than a gap.
+ *   3. and the same paste on `/session/<id>`, which was the control that made (1) a reading rather than a gap.
  *
  * Nothing here touches production: own port, own workdir, own HOME, a canned model, a pairing code off a pty.
  *
@@ -226,7 +226,7 @@ async function enter(chrome: Chrome): Promise<void> {
 }
 
 const LANDED = `(() => {
-  if (location.pathname.indexOf("/a/") >= 0) return { kind: "session", path: location.pathname };
+  if (location.pathname.indexOf("/session/") >= 0) return { kind: "session", path: location.pathname };
   const m = document.getElementById("composermsg") || document.getElementById("startmsg");
   const said = m && !m.hidden && m.textContent ? m.textContent : "";
   if (said) return { kind: "said", msg: said, path: location.pathname };
@@ -460,7 +460,7 @@ try {
       ", sessions made " + JSON.stringify(madePicker),
   );
   const localPickerId = madePicker[0] ??
-    ((pickerOutcome.path as string | undefined)?.match(/\/a\/([^/]+)/)?.[1]);
+    ((pickerOutcome.path as string | undefined)?.match(/\/session\/([^/]+)/)?.[1]);
 
   // ── 2. THE SAME MACHINE'S SESSION PAGE: the control that makes (1) a difference and not a gap. Same client
   // directory, same bundler, same browser; a different PAGE (`client/pages/session.js`).
@@ -478,7 +478,7 @@ try {
     });
     return ((await r.json()) as { id?: string }).id;
   })());
-  const sessionUrl = `http://127.0.0.1:${PORT}/a/${encodeURIComponent(String(sessionId))}`;
+  const sessionUrl = `http://127.0.0.1:${PORT}/session/${encodeURIComponent(String(sessionId))}`;
   await navigate(chrome, sessionUrl, { timeoutMs: 60_000 });
   await until(
     chrome,
@@ -515,7 +515,7 @@ try {
     agent: turnsFor(cloud.bodies(), sessionProbe),
     screenshot: shotSession,
   };
-  say("the local /a/<id> page loads " + JSON.stringify(sessionBefore.scripts));
+  say("the local /session/<id> page loads " + JSON.stringify(sessionBefore.scripts));
   say(
     "its paste: " + JSON.stringify(sessionPaste) + "; uploads it asked for: " +
       JSON.stringify(

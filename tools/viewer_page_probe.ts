@@ -92,20 +92,20 @@ async function attempt(bin: string, out: string): Promise<Attempt> {
         ok: true,
         id: "viewer",
         version: 1,
-        url: base + "/a/viewer/",
-        socket: "ws://127.0.0.1:" + port + "/a/viewer/socket",
+        url: base + "/session/viewer/",
+        socket: "ws://127.0.0.1:" + port + "/session/viewer/socket",
         player: "probe-player",
       });
     }
-    if (url.pathname === "/a/viewer/socket") {
+    if (url.pathname === "/session/viewer/socket") {
       // The player socket, accepted and ignored: the point is that the server stays up while the page is
       // fetched, not that any frame is relayed.
       const up = Deno.upgradeWebSocket(req);
       up.socket.onmessage = () => {};
       return up.response;
     }
-    if (url.pathname.startsWith("/a/viewer/")) {
-      const name = url.pathname.slice("/a/viewer/".length) || "index.html";
+    if (url.pathname.startsWith("/session/viewer/")) {
+      const name = url.pathname.slice("/session/viewer/".length) || "index.html";
       if (!manifest || !(name in manifest)) {
         return new Response("no such page file", { status: 404 });
       }
@@ -136,7 +136,7 @@ async function attempt(bin: string, out: string): Promise<Attempt> {
   const names = manifest === null ? [] : Object.keys(manifest as Record<string, Asset>).sort();
   const fetched: Attempt["fetched"] = [];
   for (const name of names.length ? PAGE_FILES : []) {
-    const res = await fetch(base + "/a/viewer/" + name);
+    const res = await fetch(base + "/session/viewer/" + name);
     const got = new Uint8Array(await res.arrayBuffer());
     const disk = await Deno.readFile(join(PAGE_DIR, name)).catch(() => new Uint8Array());
     fetched.push({
@@ -170,7 +170,8 @@ if (import.meta.main) {
     const b = await attempt(included, out);
     for (const f of b.fetched) {
       console.log(
-        "  GET /a/viewer/" + f.name.padEnd(24) + f.status + "  " + String(f.bytes).padStart(8) +
+        "  GET /session/viewer/" + f.name.padEnd(24) + f.status + "  " +
+          String(f.bytes).padStart(8) +
           " bytes  " + (f.same ? "identical to the checkout" : "DIFFERENT FROM THE CHECKOUT"),
       );
     }

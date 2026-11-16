@@ -326,7 +326,7 @@ async function refreshTabs() {
   // A stale answer is dropped, and the strip it would have drawn is the one already on screen.
   var forHere = HERE;
   try {
-    var res = await authedFetch("/a/" + encodeURIComponent(forHere) + "/apps");
+    var res = await authedFetch("/session/" + encodeURIComponent(forHere) + "/apps");
     // Same reasoning as the panel's own read: a 401 is a lost cookie, and authedFetch renews the session
     // rather than letting one more read fire another navigation to the door. A NULL is therefore the page
     // LEAVING — there is nothing to say about a session to a document that is being replaced.
@@ -478,8 +478,8 @@ function foldApp() {
 function appUrl(id) {
   // Trailing slash on purpose -- /app/<id> is a 301 to /app/<id>/, and a redirect inside a frame is a
   // wasted round trip on every open.
-  // THE PAGE'S OWN MOUNT, so a prefixed page keeps its device: `base` is `/a/<id>` where loombot serves
-  // this page and `/d/<device>/a/<id>` where the edge does, and the app frame is a frame of THIS page.
+  // THE PAGE'S OWN MOUNT, so a prefixed page keeps its device: `base` is `/session/<id>` where loombot serves
+  // this page and `/d/<device>/session/<id>` where the edge does, and the app frame is a frame of THIS page.
   return contentBase() + "/app/" + encodeURIComponent(id) + "/";
 }
 // THE FRAME POOL'S VERBS. One record per open app: the element, the session and app it was opened for,
@@ -642,7 +642,7 @@ function frameIsHome(rec) {
     // may belong to the session just left -- a switch must not read a kept frame as a walked-off one
     // because the mount it is judged from has moved.
     // **THE MOUNT'S SPELLING IS NOT THE FRAME'S BUSINESS** (Xiaohu, 2026-10-27): the same app is at
-    // `/a/<id>/app/<name>/` on the machine and at `/d/<device>/a/<id>/app/<name>/` at the edge, so an
+    // `/session/<id>/app/<name>/` on the machine and at `/d/<device>/session/<id>/app/<name>/` at the edge, so an
     // exact string compare against the address this record was BORN at says "walked off" for every
     // re-show over the relay - a reload and a flash, which is exactly what he saw there and not here.
     // What "still at its entry" means is the app's own tail: /app/<name>, with or without a slash.
@@ -1618,7 +1618,7 @@ function frameText(data) {
   }
   // **THE APP IN THE FRAME HAS SOMETHING TO SAY, AND THIS PAGE IS THE ONLY ONE THAT CAN CARRY IT**
   // (card t20261024-022904-fb60). An app is FETCH-FIRST: its data is one `fetch` to
-  // `/a/<session>/app/<name>/__event`, carried by the service worker at the edge and by nothing special on
+  // `/session/<session>/app/<name>/__event`, carried by the service worker at the edge and by nothing special on
   // the machine, so an app has no socket of its own to be pushed down. What the app's server sends instead
   // arrives HERE, on the session socket this page already holds, as the app's name and nothing else -- and
   // the frame is told to RE-READ.
@@ -2362,7 +2362,7 @@ function remeasureComposer() {
 //
 // So the draft holds the BLOB (IndexedDB, "client/draft.js": a few MB of base64 would be over sessionStorage's
 // quota, and that is the same origin the panel's session lives on), the chip's thumbnail is
-// URL.createObjectURL of those bytes with NO FETCH in it, and POST /a/<session>/upload happens AT THE SEND --
+// URL.createObjectURL of those bytes with NO FETCH in it, and POST /session/<session>/upload happens AT THE SEND --
 // one per attachment, with the ids going into frame.uploads where the machine always expected them.
 //
 // **THE ONE COST, ACCEPTED KNOWINGLY: THE SIZE AND TYPE REFUSALS MOVE FROM THE PASTE TO THE SEND.** At the
@@ -2894,8 +2894,9 @@ async function uploadChips(list, to) {
     // and WRONG on a picker: the edge's picker is `/client/`, so the POST went to `/client/upload` and the
     // machine answered 404 — "the machine would not take <file>" about a file it never saw — and on the
     // machine's picker the mount is `""`, which builds `/upload`. `platform.sessionAddress` is the one
-    // spelling of a session that each home maps to its own path (`/a/<id>` on the machine, `/s/<id>` at the
-    // edge, where `machinePath` turns it back into `/a/<id>` inside the tunnel).
+    // spelling of a session that each home maps to its own address (`/session/<id>` on the machine,
+    // `/server/<id>/session/<id>` at the edge). ONE WORD ON BOTH SIDES since 2026-11-16, so `machinePath` only
+    // drops the mount now and rewrites nothing.
     var r;
     try {
       r = await uploadFetch(
@@ -3255,7 +3256,7 @@ loadChips();
  * route that creates the session and hands it the text. It goes through `authedFetch`, so on the machine
  * it is a same-origin fetch and through the edge it is a stream down the tunnel -- the transport the
  * panel's own GET /apis/sessions already uses there. The move afterwards is `platform.sessionAddress`,
- * which is /a/<id> on the machine and /session/<id> at the edge.
+ * which is `/session/<id>` on the machine and `/server/<id>/session/<id>` at the edge.
  *
  * AND THE FAILURE IS SAID OUT LOUD WHICHEVER WAY IT GOES: the box is not cleared until the session exists,
  * so a refusal, a 500, a link that is not up or a machine that cannot be reached leaves the words where
@@ -3375,7 +3376,7 @@ async function startWithPictures(text) {
   var held = heldRow();
   if (held !== null && held.text !== text) {
     try {
-      await authedFetch("/a/" + encodeURIComponent(held.id) + "/delete", { method: "POST" });
+      await authedFetch("/session/" + encodeURIComponent(held.id) + "/delete", { method: "POST" });
     } catch { /* it was never spoken in, and the next row is what matters */ }
     forgetRow();
     held = null;
@@ -3756,7 +3757,7 @@ setSessionGo(switchTo);
 
 /** THE SESSION A PATH NAMES, on either home, or "new" -- the same rule panel.js derives `HERE` by. */
 function sessionAt(path) {
-  // ONE RULE, NOT TWO: `sessionInPath` (`client/platform.shared.js`) is where `/a/<id>` and
+  // ONE RULE, NOT TWO: `sessionInPath` (`client/platform.shared.js`) is where `/session/<id>` and
   // `/session/<id>` are spelled and read - panel.js's `HERE` asks it too, so the two cannot disagree
   // about which path is a session's (2026-11-16: the two spellings stopped being the same length).
   var id = sessionInPath(pagePath(path));
@@ -3771,7 +3772,7 @@ function sessionAt(path) {
  * something to hand `history.pushState`: a relative "" is THIS page, so the history would grow an entry that
  * moved nothing, and the page would look as if it had gone somewhere. The caller's question is "is there an
  * address at all", and null is that answer. This is the guard the SWITCH is behind: a row the machine sent
- * without an id, or a path like `/a/`, reaches `switchTo` with nothing to address.
+ * without an id, or a path like `/session/`, reaches `switchTo` with nothing to address.
  */
 function addressFor(id) {
   if (id === "new") return platform.appAddress(deviceMount());
@@ -3849,9 +3850,9 @@ function switchTo(id, push) {
     return;
   }
   // NOTHING TO SWITCH TO IS NOT A SWITCH (card t20261024-034422-d92f). `id` comes off a path or a row, and
-  // both can name nothing: `sessionAt` answers the empty string for `/a/`, and a row the machine sent without
+  // both can name nothing: `sessionAt` answers the empty string for `/session/`, and a row the machine sent without
   // an id has no address to ask for. Before this, such an id reached `sessionAddress`, which spelled it
-  // `/a/undefined` - an address the machine serves as a page about a session that does not exist.
+  // `/session/undefined` - an address the machine serves as a page about a session that does not exist.
   //
   // SAID, NOT THROWN, and this is why the refusal is a VALUE: `switchTo` runs inside a click handler, where an
   // exception is a press that does nothing and says nothing. A page that cannot move says so under the
@@ -3893,7 +3894,7 @@ function switchTo(id, push) {
   // the row on the machine's own home, and what was missing was the ASK: the arriving row sat under the
   // divider still saying `closed` while its conversation was on screen.
   //
-  // THE PAGE ASKS, AND THE ROUTE IS THE SAME ONE THAT ANSWERS A LOAD (`POST /a/<id>/open`): it is
+  // THE PAGE ASKS, AND THE ROUTE IS THE SAME ONE THAT ANSWERS A LOAD (`POST /session/<id>/open`): it is
   // idempotent, it answers the row, and it stamps nothing for a session that is already running — so
   // this is safe to call on every switch, on either home, and a press on a RUNNING row issues nothing at
   // all (`panelOpen` says why). Not awaited: the switch continues while the machine starts the session,
@@ -3948,7 +3949,7 @@ document.addEventListener("click", function (e) {
     return;
   }
   // AND `a.open` IS THE NEW-SESSION DOOR, which is the same move to the address `/`: `popstate` has always
-  // switched it in-page (`sessionAt` answers `"new"` for anything that is not `/a/` or `/session/`), so a press on
+  // switched it in-page (`sessionAt` answers `"new"` for anything that is not `/session/`), so a press on
   // it used to be the only way to reach the picker that cost a whole document. Back to it was 69 ms and the
   // press was 1,200 ms - the same destination, two prices, decided by how you got there.
   var a = e.target && e.target.closest ? e.target.closest("#wslist a, a.open") : null;

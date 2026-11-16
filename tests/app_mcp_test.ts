@@ -24,7 +24,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  * ## WHY THERE IS A FAKE loombot HERE, and when it can go
  *
  * `fakeRoute` below is a `Deno.serve` that mimics `POST /app/register` on the bridge and
- * `GET /a/<id>/app/<name>/ws`: it hands back a socket and a credential, checks `?player` against that
+ * `GET /session/<id>/app/<name>/ws`: it hands back a socket and a credential, checks `?player` against that
  * credential, and broadcasts browser->player and player->browser.
  * **The real route's `?player` verification is the OTHER HALF of this feature** and was being written in
  * parallel (`tracking:loom-apps-as-mcp`, piece 1); depending on it landing would have
@@ -153,8 +153,8 @@ function fakeRoute(token: string): Route {
           name: body.name,
           id: body.name,
           version: r.registered.length,
-          url: "http://127.0.0.1:" + r.port + "/a/w1/app/" + APP + "/",
-          socket: "ws://127.0.0.1:" + r.port + "/a/w1/app/" + APP + "/ws",
+          url: "http://127.0.0.1:" + r.port + "/session/w1/app/" + APP + "/",
+          socket: "ws://127.0.0.1:" + r.port + "/session/w1/app/" + APP + "/ws",
           player: token,
         });
       }
@@ -395,7 +395,7 @@ async function rig(
       // No `?player`, which is what makes it a browser. A real page also carries the signed session
       // cookie (`tests/authed.ts`); the fake route does not check it, because the cookie guard is
       // loombot's and is tested against loombot in `tests/app_route_test.ts`.
-      const ws = new WebSocket("ws://127.0.0.1:" + route.port + "/a/w1/app/" + APP + "/ws");
+      const ws = new WebSocket("ws://127.0.0.1:" + route.port + "/session/w1/app/" + APP + "/ws");
       const b: Browser = {
         ws,
         got: [],
@@ -946,7 +946,8 @@ Deno.test("app_mcp: it registers, plays with the credential it was handed, and w
       "no dotfile of any kind: " + JSON.stringify(listing.sort()),
     );
     const bad = await fetch(
-      "http://127.0.0.1:" + r.route.port + "/a/w1/app/" + APP + "/ws?player=" + "0".repeat(32),
+      "http://127.0.0.1:" + r.route.port + "/session/w1/app/" + APP + "/ws?player=" +
+        "0".repeat(32),
     );
     assertEquals(bad.status, 401);
     await bad.body?.cancel();

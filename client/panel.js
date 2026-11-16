@@ -26,7 +26,8 @@ import { panelBoot, providerBoot } from "./boot.js";
 // the machine - the id it held was one nobody can act on.
 // THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this. See its head.
 import { SEAM } from "../relay/seam.generated.ts";
-// THE ONE RULE FOR WHICH PATH NAMES A SESSION (`/a/<id>` here, `/session/<id>` through the relay):
+// THE ONE RULE FOR WHICH PATH NAMES A SESSION: `/session/<id>` here and `/server/<id>/session/<id>` through the
+// relay - ONE WORD on both sides since 2026-11-16 (the machine spelled it `/a/` and the relay `/s/` before):
 // written once, in the file both client homes share (`client/platform.shared.js`).
 import { SESSION_PREFIX, sessionInPath } from "./platform.shared.js";
 
@@ -316,7 +317,7 @@ function began(at) {
  */
 /**
  * WHAT A DELETE IS ABOUT TO DO, in the confirmation — and it names the row by its NAME, which is TEXT,
- * while the verb that follows is keyed by the id (/a/<id>/delete). TWO SESSIONS MAY SHARE A NAME, so a
+ * while the verb that follows is keyed by the id (/session/<id>/delete). TWO SESSIONS MAY SHARE A NAME, so a
  * warning that identified the row BY its name would be a warning about the wrong session: this one tells
  * you what the act will do, and the act itself is never ambiguous.
  */
@@ -401,7 +402,9 @@ async function runPanelVerb(verb, w) {
     panelStopping = w.id;
     drawPanel(panelRowsSeen, panelCurrentSeen);
   }
-  var res = await authedFetch("/a/" + encodeURIComponent(w.id) + "/" + verb, { method: "POST" });
+  var res = await authedFetch("/session/" + encodeURIComponent(w.id) + "/" + verb, {
+    method: "POST",
+  });
   // A 401 here is a lost cookie, exactly as in a refresh: authedFetch renews the session and repeats the
   // request, and null means the door is taking over - so there is no body to read either way.
   if (res === null) {
@@ -480,7 +483,7 @@ async function panelRename(w, text) {
   closeRenameModal();
   var res;
   try {
-    res = await authedFetch("/a/" + encodeURIComponent(w.id) + "/rename", {
+    res = await authedFetch("/session/" + encodeURIComponent(w.id) + "/rename", {
       method: "POST",
       body: JSON.stringify({ name: text }),
     });
@@ -1036,7 +1039,7 @@ async function panelModelSave(spec) {
   var row = modelTarget();
   var res = null;
   try {
-    res = await authedFetch("/a/" + encodeURIComponent(row.id) + "/model", {
+    res = await authedFetch("/session/" + encodeURIComponent(row.id) + "/model", {
       method: "POST",
       body: JSON.stringify({ spec: spec }),
     });
@@ -1386,7 +1389,7 @@ function panelRow(w, here) {
   var a = document.createElement("a");
   a.className = "ws";
   // THE ADDRESS A SESSION HAS ON THIS HOME, ASKED OF THE PLATFORM: on the machine it is the page own
-  // address; through the relay it is the relay own (sessionAddress), because /a/<id> is not an address
+  // address; through the relay it is the relay own (sessionAddress), because /session/<id> is not an address
   // that edge serves - and the edge takes the click rather than letting the browser navigate.
   var href = platform.sessionAddress(w.id);
   // A ROW THE MACHINE SENT WITH NO ID HAS NO ADDRESS (card t20261024-034422-d92f), and this is where a string
@@ -1449,7 +1452,7 @@ function panelRow(w, here) {
   //
   // **AND IT MUST NOT BE ABLE TO TAKE FOCUS, which is the half this was missing** (the owner's console,
   // 2026-11-06: "Blocked aria-hidden on an element because its descendant retained focus", naming exactly this
-  // element -- `<a class="fill current" href="/a/…" tabindex="-1" aria-hidden="true">`). `tabindex="-1"` takes
+  // element -- `<a class="fill current" href="/session/…" tabindex="-1" aria-hidden="true">`). `tabindex="-1"` takes
   // a link out of the TAB order and leaves it focusable BY CLICK, and the fill is the widest thing in a row
   // (it is there to cover what the buttons leave), so pressing the row's empty side put the keyboard focus
   // inside a subtree this page had just told assistive technology to ignore: the link announced as nothing and
@@ -2239,8 +2242,8 @@ function panelOpenSaid(id, text) {
 /**
  * A ROW THAT SAID IT WAS `closed` IS STARTED BY A SWITCH (card t20261024-035214-0959).
  *
- * `POST /a/<id>/open` IS THE SERVER'S HALF: `registry.open()`, the same call a press on a row reaches
- * through `GET /a/<id>` and through the session's own socket. A SWITCH INSIDE THE DOCUMENT (`switchTo`,
+ * `POST /session/<id>/open` IS THE SERVER'S HALF: `registry.open()`, the same call a press on a row reaches
+ * through `GET /session/<id>` and through the session's own socket. A SWITCH INSIDE THE DOCUMENT (`switchTo`,
  * `client/conversation.js`) is a third way to arrive at a session, and it is the one that does not ASK
  * for the session to be started: the row it arrives at was reported still labelled `closed` on the
  * relay home, where a switch in the page is the only kind of switch there is (Xiaohu, card
@@ -2259,7 +2262,7 @@ function panelOpenSaid(id, text) {
  *
  * CALLED FROM `switchTo` AND NOWHERE ELSE. A press that loads a document needs none of this — the server
  * starts the session as it serves the page — and a row this page has never seen is not the page's to
- * start: the socket the switch opens asks `/a/<id>/ws`, which opens it too.
+ * start: the socket the switch opens asks `/session/<id>/ws`, which opens it too.
  *
  * THE REFUSAL IS SAID (card t20261024-181820-e632), never swallowed: a machine that answers anything but
  * the row — a route it does not have, a session it cannot start, a wire that fails — is spoken where the
@@ -2284,7 +2287,7 @@ export async function panelOpen(id) {
   var row = null;
   var said = "";
   try {
-    var res = await authedFetch("/a/" + encodeURIComponent(id) + "/open", { method: "POST" });
+    var res = await authedFetch("/session/" + encodeURIComponent(id) + "/open", { method: "POST" });
     // A 401 THAT COULD NOT BE RENEWED IS THE PAGE ON ITS WAY TO THE DOOR: there is no body to read, the row
     // keeps whatever the last read said, and the page says nothing — it is leaving.
     if (res !== null) {
@@ -2395,13 +2398,13 @@ export async function authedFetch(url, init) {
  *
  * THE OWNER'S CONSOLE, from one action -- he switched to a tab -- and three lines:
  *
- *   GET /a/20261015T170910/apps   401    <- refreshTabs <- switchTo
- *   WS  /a/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
- *   GET /a/20261015T170910/ws     401    <- onClose
+ *   GET /session/20261015T170910/apps   401    <- refreshTabs <- switchTo
+ *   WS  /session/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
+ *   GET /session/20261015T170910/ws     401    <- onClose
  *
  * THE SESSION WAS THREE WEEKS OLD and loombot no longer had it, which is ONE fact; the 401s were ANOTHER, and
  * telling them apart is the whole of the code below. A session this machine does not have answers 404 and
- * says so (`loombot/routes.ts`: `/a/<id>/apps` and `/a/<id>/ws` both answer `no such session: <id>`). A 401 is
+ * says so (`loombot/routes.ts`: `/session/<id>/apps` and `/session/<id>/ws` both answer `no such session: <id>`). A 401 is
  * never about a session at all: it is the GUARD (`loombot/auth.ts`), which answers it when the browser's cookie
  * is not a live one -- and that cookie is dead after fifteen minutes of idleness (`SESSION_TTL_MS`) and after
  * EVERY loombot restart, because loombot's cookie table is memory. A 403 is the third thing: the door refused the
@@ -4255,7 +4258,7 @@ function settingsViewClose() {
     // makes, address and socket and log, with no document load. A machine with no session has no
     // conversation to return to, and a page whose conversation module never registered a switch falls back
     // to the app's own address below; on the edge the same two answers hold, with the app's address under
-    // the device. The browser numbers are in the card's evidence: close on /settings landed on /a/<id> with
+    // the device. The browser numbers are in the card's evidence: close on /settings landed on /session/<id> with
     // the welcome hidden and the transcript on screen, where the old close landed on / with the welcome up.
     settingsShut();
     var recent = panelRowsSeen.length ? platform.sessionAddress(panelRowsSeen[0].id) : "";
@@ -4897,7 +4900,7 @@ consentLoad();
  *
  * Everything below moved here FROM client/conversation.js (2026-09-30, unified panels), CUT and not copied, comments
  * and all: the conversation page's script was carrying the list's behaviour, which is how / came to have a
- * banner and /a/<id> a drawer for the same list.
+ * banner and /session/<id> a drawer for the same list.
  *
  * IT RUNS AT LOAD, at the end of this string, so on the conversation page it has already run by the time
  * PAGE_JS's own code follows it in the same module script, web.ts inlines both into one block. (The
@@ -4911,7 +4914,7 @@ consentLoad();
  *
  * Everything below moved here FROM client/conversation.js (2026-09-30, unified panels), CUT and not copied, comments
  * and all: the conversation page's script was carrying the list's behaviour, which is how / came to have a
- * banner and /a/(id) a drawer for the same list.
+ * banner and /session/(id) a drawer for the same list.
  *
  * IT RUNS AT LOAD, at the end of this string, so on the conversation page it has already run by the time
  * PAGE_JS's own code follows it in the same module script.
@@ -5164,7 +5167,7 @@ setDrawer(false);
 
 // ---------------------------------------------------------------------------------------------------
 // THE COMPOSER: the box (#in) and the bar (#bar), on every page that has one -- the conversation at
-// /a/<id>, and the page with no session yet at /.
+// /session/<id>, and the page with no session yet at /.
 //
 // **WHY IT IS HERE AND NOT IN client/conversation.js, WHICH IS WHERE IT LIVED UNTIL 2026-10-06.** The conversation
 // page inlines PANEL_JS and PAGE_JS; the picker page inlines PANEL_JS and its own short script and no
@@ -5179,14 +5182,14 @@ setDrawer(false);
 // loads PANEL_JS alone would not have it at all. Every element is looked up here instead, and everything
 // the conversation alone needs (the socket, the chips, the renderer, the app panel) stays where it was.
 
-// THE PAGE OWN NAME: /a/<id> is a conversation, and every other path is a page with no conversation on it.
+// THE PAGE OWN NAME: /session/<id> is a conversation, and every other path is a page with no conversation on it.
 // The picker is "new", which no session id can be -- an id is a run stamp, 20261006T044503 and then -2
 // (registry.ts, sessions.ts stamp) -- so a half-written first message has a slot of its own rather than
 // landing on some session draft. The page below reads this name too (its panel calls, the app URLs, the
 // chips key), where it used to derive the SAME id from the path a second time: one derivation, so the
 // draft and the app can never come to disagree about which conversation this is.
-// WHERE THIS PAGE IS MOUNTED, and the socket that sits beside it: the page is /a/<id> and its socket
-// /a/<id>/ws. Derived from the location rather than templated in, so one PAGE serves every session at any
+// WHERE THIS PAGE IS MOUNTED, and the socket that sits beside it: the page is /session/<id> and its socket
+// /session/<id>/ws. Derived from the location rather than templated in, so one PAGE serves every session at any
 // mount.
 //
 // IT LIVES HERE, with HERE below, because two modules need it: the conversation page opens the socket and
@@ -5219,8 +5222,8 @@ const p = (typeof location !== "undefined" && location && location.pathname) || 
 export function contentBase() {
   const now = location.pathname;
   // A PAGE AT "/" IS MOUNTED AT NOTHING, which is why the trailing slash comes off with NO exception:
-  // `"/" + "/a/<id>"` is `//a/<id>`, and a browser reads a leading `//` as a HOST -- the picker's own
-  // move to the session it just made (`pages/home.js`) would go to `http://a/<id>` instead of to the
+  // `"/" + "/session/<id>"` is `//session/<id>`, and a browser reads a leading `//` as a HOST -- the picker's own
+  // move to the session it just made (`pages/home.js`) would go to `http://session/<id>` instead of to the
   // session, which is not a URL bug a test can notice and a person cannot see.
   //
   // IT IS THE RULE THE LOAD-TIME `base` ALREADY HAD -- `const base = p.endsWith("/") ? p.slice(0, -1) : p`,
@@ -5237,7 +5240,7 @@ export function contentBase() {
  * local /settings page): the three settings addresses are NOT documents of their own - `loombot/routes.ts`
  * answers `/settings`, `/settings/models` and `/settings/devices` with `page()`, the same bytes `/` gets - so
  * `contentBase()` there is `/settings`, the page asked for `/settings/ws`, and nothing in the server answers
- * that. `loombot/routes.ts` registers `/ws` for the page at `/` and `/a/<id>/ws` for a session, and nothing
+ * that. `loombot/routes.ts` registers `/ws` for the page at `/` and `/session/<id>/ws` for a session, and nothing
  * else; the relay's asset layer answers the same 404. It reached nobody as a 404 though: `conversation.js`
  * reads ONE 404 from its own socket as a deletion, so a machine that had never created a session printed
  * 'this session was deleted - start a new one from the panel' to the person who had just installed it.
@@ -5276,7 +5279,7 @@ export function pagePath(path) {
  * machine's own origin. `pagePath` takes that segment pair OFF a path; this is the same pair put back in
  * FRONT of one, which is what a move to ANOTHER page of the client needs: `/settings` is at the origin's
  * root on both hosts (`/server/<id>/settings` through the RELAY CLIENT), so a root-absolute move leaves the server
- * behind, and `base` -- the page's own mount, `/a/<id>` -- would ask for a page that does not exist.
+ * behind, and `base` -- the page's own mount, `/session/<id>` -- would ask for a page that does not exist.
  *
  * A FUNCTION AND NOT A CONST, because of WHEN it is read: this module's load-time code (provLoad, above)
  * runs before the declarations at the bottom of the file are assigned, so a const here would be a
@@ -5324,7 +5327,7 @@ export function deviceMount() {
   }
 })();
 export var HERE = (function () {
-  // TWO SPELLINGS OF A SESSION ADDRESS, AND THE PAGE READS BOTH. `/a/<id>` is the machine's own (it serves
+  // TWO SPELLINGS OF A SESSION ADDRESS, AND THE PAGE READS BOTH. `/session/<id>` is the machine's own (it serves
   // the page at the address the data lives at); `/session/<id>` is the RELAY's, one path at two layers - the
   // shape loombot/routes.ts CLIENT_WS already uses for a socket. THE RULE IS NOT `slice(3)` ANY MORE: the two
   // spellings are different lengths now (2026-11-16, the owner's words), so the offset cannot be a reader's to

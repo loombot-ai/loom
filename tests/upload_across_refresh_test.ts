@@ -3,7 +3,7 @@
 // Measured in a real browser through the real relay (rig run 2026-10-21): a pasted image's chip draws its
 // picture again after a REFRESH, and the fetch it makes is refused - because `startRemote` assigns `client`
 // before the handshake makes it usable, so the request goes out in the gap. `assetUrl` then fell back to the
-// MACHINE's path (/a/<session>/upload/<id>), which on this home is an address the edge answers 404 for, in the
+// MACHINE's path (/session/<session>/upload/<id>), which on this home is an address the edge answers 404 for, in the
 // relay's own words: "this relay routes by device id and this URL names none". The machine, asked the same
 // path with its own cookie at the same moment, answered 200 with the PNG - so the bytes were never missing.
 //
@@ -49,7 +49,7 @@ Deno.test("a client object with no link yet is NOT a tunnel: the request must qu
 
 Deno.test("a picture whose bytes did not come down the tunnel is NEVER named on this edge", async () => {
   const { assetSrc, MISSING_ASSET } = await platform();
-  const machinePath = "/a/20261002T033536/upload/8e4ab7a9-60ef-4c4d-83e2-0882055e520c.png";
+  const machinePath = "/session/20261002T033536/upload/8e4ab7a9-60ef-4c4d-83e2-0882055e520c.png";
   const mounted = "/session/20261002T033536/upload/8e4ab7a9-60ef-4c4d-83e2-0882055e520c.png";
 
   const came = assetSrc(null);

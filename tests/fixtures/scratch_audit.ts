@@ -136,7 +136,7 @@ async function sources(root: string): Promise<{ rel: string; src: string }[]> {
   return out.sort((a, b) => a.rel.localeCompare(b.rel));
 }
 
-/** `./x.ts` from `tests/a/b_test.ts` is `a/x.ts`; a specifier that leaves `tests/` is null (not ours). */
+/** `./x.ts` from `tests/session/b_test.ts` is `a/x.ts`; a specifier that leaves `tests/` is null (not ours). */
 function resolve(from: string, spec: string): string | null {
   if (!spec.startsWith(".")) return null;
   const base = normalize(join(dirname(from), spec)).replace(/\\/g, "/");

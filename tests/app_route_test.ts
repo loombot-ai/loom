@@ -69,9 +69,9 @@ const SCOPE = "/app-route-test";
  * A server with TWO workspaces registered, `base` carrying the first one prefix, and `app` to put an app
  * into either of them.
  *
- * Every app URL is per workspace since d11f5de — `/a/<id>/app/<name>` — because a registration belongs to
+ * Every app URL is per workspace since d11f5de — `/session/<id>/app/<name>` — because a registration belongs to
  * one workspace's session and two repos may each hold an app called `chess`. So `base` is host plus
- * `/a/<id>` and each test below spells only the app path; `dir` is that workspace on disk, which the app
+ * `/session/<id>` and each test below spells only the app path; `dir` is that workspace on disk, which the app
  * routes no longer read and which two tests use to prove exactly that.
  *
  * `app(base, name, files?)` is the fixture: it registers an app with the workspace behind `base` the way
@@ -120,8 +120,8 @@ async function withServer(
   const port = (server.addr as Deno.NetAddr).port;
   const host = `127.0.0.1:${port}`;
   const ids = new Map<string, string>([
-    [`${host}/a/${first.id}`, first.id],
-    [`${host}/a/${second.id}`, second.id],
+    [`${host}/session/${first.id}`, first.id],
+    [`${host}/session/${second.id}`, second.id],
   ]);
   const app: AppFn = (base, name, files = { "index.html": "<h1>hi</h1>" }) => {
     const wsId = ids.get(base);
@@ -134,10 +134,10 @@ async function withServer(
   };
   try {
     await fn(
-      `${host}/a/${first.id}`,
+      `${host}/session/${first.id}`,
       app,
       first.path,
-      { base: `${host}/a/${second.id}`, dir: second.path },
+      { base: `${host}/session/${second.id}`, dir: second.path },
     );
   } finally {
     await server.shutdown();
@@ -513,8 +513,8 @@ Deno.test("app: a ?player for a workspace that does not exist is a 401, not a 40
   await withServer(async (base) => {
     // "Which of my guesses named a real thing" is not a question an unauthenticated caller should get an
     // answer to, so the no-such-workspace case joins every other failure in the one plain 401.
-    const host = base.split("/a/")[0];
-    const res = await fetch(`http://${host}/a/nope/app/t3/ws?player=${"a".repeat(32)}`);
+    const host = base.split("/session/")[0];
+    const res = await fetch(`http://${host}/session/nope/app/t3/ws?player=${"a".repeat(32)}`);
     assertEquals(res.status, 401);
     await res.body?.cancel();
   });

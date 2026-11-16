@@ -54,7 +54,7 @@ import {
  * TWO UNTIL 2026-10-23, and the one that went is the reason this file got simpler: `settings` was a document
  * of its own at `/settings`, with a bundle of its own, while the same machine's model was also a sheet on
  * the edge - two ways to change one setting, and which one you got depended on where you were sitting.
- * Xiaohu: unify DOWN, the sheet wins everywhere (card t20261022-t20261023-024629-d583). So `/`, `/a/<id>`,
+ * Xiaohu: unify DOWN, the sheet wins everywhere (card t20261022-t20261023-024629-d583). So `/`, `/session/<id>`,
  * `/settings`, `/settings/models` and `/settings/devices` are all THIS document, and the sheet opens on the
  * `#settings` fragment (`routes.ts` `page()`).
  *

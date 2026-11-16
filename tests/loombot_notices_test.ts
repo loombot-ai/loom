@@ -507,7 +507,7 @@ Deno.test("notices: the frame the page is pushed carries the notice and the reas
     const session = await f.reg.open(ws.id);
     session.send("six documents, please");
     await until("the refusal", () => f.reg.notices(ws.id).length === 1);
-    const sock = await authedSocket(`ws://127.0.0.1:${port}/a/${ws.id}/ws`, SCOPE);
+    const sock = await authedSocket(`ws://127.0.0.1:${port}/session/${ws.id}/ws`, SCOPE);
     // deno-lint-ignore no-explicit-any
     const frames: any[] = [];
     sock.addEventListener("message", (e) => frames.push(JSON.parse(String(e.data))));

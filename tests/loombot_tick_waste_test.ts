@@ -117,9 +117,12 @@ Deno.test("tick waste: the RELAY is a reader, so a machine with no page still ob
 
 Deno.test("tick waste: a page on a session with no conversation is projected once, not four times a second", async () => {
   await withLoombot(async (c) => {
-    const sock = new WebSocket("ws://" + c.base + "/a/" + encodeURIComponent(c.empty) + "/ws", {
-      headers: RELAYED,
-    });
+    const sock = new WebSocket(
+      "ws://" + c.base + "/session/" + encodeURIComponent(c.empty) + "/ws",
+      {
+        headers: RELAYED,
+      },
+    );
     const text: string[] = [];
     sock.onmessage = (ev) => {
       if (typeof ev.data === "string") text.push(ev.data);

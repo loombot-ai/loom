@@ -1247,7 +1247,7 @@ export class Registry {
   private summary(sess: Session): Omit<SessionSummary, "rev"> {
     // ONE UNREADABLE FILE COSTS ONE ROW. `listSessions` throws on a session file that does not parse
     // (a torn last line from a killed writer) — ANY session in the folder, not only this one — and this
-    // list is the first paint of `/` and of every `/a/<id>`, and the panel's read. Measured before the
+    // list is the first paint of `/` and of every `/session/<id>`, and the panel's read. Measured before the
     // catch: one broken CLI session in one directory made all three a 500 for EVERY session, and the
     // panel's read swallowed the 500 and froze. The row says what is wrong instead of a title.
     let info: ReturnType<typeof listSessions>[number] | undefined;
@@ -1362,7 +1362,7 @@ export class Registry {
    * ONE ROW, STAMPED — exactly what `GET /apis/sessions` would say about this session at this moment,
    * with the same `rev` it would get in the list.
    *
-   * FOR A ROUTE THAT ANSWERS ABOUT ONE SESSION (POST /a/<id>/open, `routes.ts`), which used to be a read
+   * FOR A ROUTE THAT ANSWERS ABOUT ONE SESSION (POST /session/<id>/open, `routes.ts`), which used to be a read
    * of the whole list: `list()` reads every session's conversation file to say what each row is, and a
    * press that starts one session wants one row rather than the cost of the panel.
    *

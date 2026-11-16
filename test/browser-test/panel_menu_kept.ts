@@ -293,7 +293,7 @@ try {
   say("created " + ids.length + " sessions");
   if (ids.length < 4) throw new Error("too few sessions: " + JSON.stringify(made));
 
-  await navigate(chrome, `http://127.0.0.1:${PORT}/a/${ids[0]}`);
+  await navigate(chrome, `http://127.0.0.1:${PORT}/session/${ids[0]}`);
   await until(chrome, `!!document.getElementById("wslist")`, {
     what: "the panel",
     timeoutMs: 30_000,
@@ -403,7 +403,7 @@ try {
     await evaluate(
       chrome,
       `(async () => {
-        await fetch("/a/" + encodeURIComponent(${
+        await fetch("/session/" + encodeURIComponent(${
         JSON.stringify(created.id)
       }) + "/delete", { method: "POST" });
         return 1;

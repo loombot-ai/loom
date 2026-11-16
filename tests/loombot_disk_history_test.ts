@@ -204,7 +204,7 @@ Deno.test("serve: an idle agent is not sent the same state twice", async () => {
   await withServer(async (base, f) => {
     const ws = await f.open("quiet");
     await writeCliSession(ws, HIST);
-    const sock = await authedSocket(`ws://${base}/a/${ws.id}/ws`, SCOPE);
+    const sock = await authedSocket(`ws://${base}/session/${ws.id}/ws`, SCOPE);
     const frames: string[] = [];
     sock.addEventListener("message", (e) => frames.push(String(e.data)));
     await opened(sock);
@@ -243,9 +243,9 @@ Deno.test("serve: a workspace that cannot be drawn does not stop the push loop, 
     console.error = (...a: unknown[]) => void said.push(a.map(String).join(" "));
     try {
       // The broken one FIRST, so a loop that stopped at it would starve the good one.
-      const a = await authedSocket(`ws://${base}/a/${bad.id}/ws`, SCOPE);
+      const a = await authedSocket(`ws://${base}/session/${bad.id}/ws`, SCOPE);
       await opened(a);
-      const b = await authedSocket(`ws://${base}/a/${good.id}/ws`, SCOPE);
+      const b = await authedSocket(`ws://${base}/session/${good.id}/ws`, SCOPE);
       const frames: string[] = [];
       b.addEventListener("message", (e) => frames.push(String(e.data)));
       await opened(b);
@@ -271,7 +271,7 @@ Deno.test("serve: a workspace that cannot be drawn does not stop the push loop, 
 
 Deno.test("serve: one torn conversation file costs nothing — every page answers and every row is listed", async () => {
   // Found in the loombot review (2026-09-25): `Registry.list()` reads every session through `listSessions`,
-  // and `list()` is the first paint of `/`, of every `/a/<id>` and of the panel's poll — so a torn line in
+  // and `list()` is the first paint of `/`, of every `/session/<id>` and of the panel's poll — so a torn line in
   // ONE session's conversation file made all three a 500 for EVERY session. Two layers now hold that line:
   // the core review made `listSessions` LIST such a file (a3245a4), and `Registry.list` still catches a
   // throw per session (its row names the error) so no future throw there can take every page down. No input
@@ -292,7 +292,7 @@ Deno.test("serve: one torn conversation file costs nothing — every page answer
     );
     await Deno.mkdir(join(tornFile, ".."), { recursive: true });
     await Deno.writeTextFile(tornFile, '{"role":"us');
-    for (const path of ["/", `/a/${fine.id}`, `/a/${torn.id}`, "/apis/sessions"]) {
+    for (const path of ["/", `/session/${fine.id}`, `/session/${torn.id}`, "/apis/sessions"]) {
       const res = await authedFetch(`http://${base}${path}`, SCOPE);
       const body = await res.text();
       assertEquals(res.status, 200, `${path} answered ${res.status}: ${body.slice(0, 200)}`);
@@ -316,7 +316,7 @@ Deno.test("serve: a real change is still pushed", async () => {
   await withServer(async (base, f) => {
     const ws = await f.open("talky");
     await writeCliSession(ws, HIST);
-    const sock = await authedSocket(`ws://${base}/a/${ws.id}/ws`, SCOPE);
+    const sock = await authedSocket(`ws://${base}/session/${ws.id}/ws`, SCOPE);
     const frames: string[] = [];
     sock.addEventListener("message", (e) => frames.push(String(e.data)));
     await opened(sock);
@@ -360,7 +360,7 @@ Deno.test("serve: STOP keeps a queued message; CLOSING the workspace hands it ba
   // MUTANT: skip keepUnsent in teardown. The wait for `unsent` times out.
   await withServer(async (base, f) => {
     const ws = await f.open("held-close");
-    const sock = await authedSocket(`ws://${base}/a/${ws.id}/ws`, SCOPE);
+    const sock = await authedSocket(`ws://${base}/session/${ws.id}/ws`, SCOPE);
     const frames: {
       items: WebItem[];
       queued?: WebItem[];
@@ -463,7 +463,7 @@ Deno.test("panel order: a turn never reorders the panel, and neither does openin
     // workspace, most recent first — rather than by writing a stamp, so this cannot pass against a registry
     // whose seam has moved elsewhere.
     const visit = async (id: string) => {
-      const r = await authedFetch("http://" + base + "/a/" + encodeURIComponent(id), SCOPE);
+      const r = await authedFetch("http://" + base + "/session/" + encodeURIComponent(id), SCOPE);
       assertEquals(r.status, 200, "the workspace page is served");
       await r.text();
     };
@@ -474,7 +474,7 @@ Deno.test("panel order: a turn never reorders the panel, and neither does openin
     // A WHOLE TURN through the row at the BOTTOM. One socket message drives every mechanism the old code
     // re-stamped on: registry.open() per frame, the root going thinking then idle, the 250ms push loop, and
     // the session writing its conversation into the workspace.
-    const sock = await authedSocket("ws://" + base + "/a/" + bottom.id + "/ws", SCOPE);
+    const sock = await authedSocket("ws://" + base + "/session/" + bottom.id + "/ws", SCOPE);
     const frames: string[] = [];
     sock.addEventListener("message", (e) => frames.push(String(e.data)));
     await opened(sock);
@@ -533,7 +533,7 @@ Deno.test("panel order: a turn never reorders the panel, and neither does openin
 
 /**
  * THE TRANSITIONS, each through the path a person takes: a click on a closed row (the page request, which
- * starts it), the panel's stop action (POST /a/<id>/stop), and a root that ends on its own.
+ * starts it), the panel's stop action (POST /session/<id>/stop), and a root that ends on its own.
  *
  *   closed -> running   the row goes to the TOP of the running group
  *   running -> closed   the row goes to the TOP of the closed group
@@ -554,13 +554,13 @@ Deno.test("panel order: a start goes to the top of running, a stop to the top of
     const c = await f.open("order-c");
     const rows = () => f.reg.list().map((r) => r.id + (r.running ? "+" : "-"));
     const click = async (id: string) => {
-      const r = await authedFetch("http://" + base + "/a/" + encodeURIComponent(id), SCOPE);
+      const r = await authedFetch("http://" + base + "/session/" + encodeURIComponent(id), SCOPE);
       assertEquals(r.status, 200, "the workspace page is served");
       await r.text();
     };
     const stop = async (id: string) => {
       const r = await authedFetch(
-        "http://" + base + "/a/" + encodeURIComponent(id) + "/stop",
+        "http://" + base + "/session/" + encodeURIComponent(id) + "/stop",
         SCOPE,
         { method: "POST" },
       );
@@ -652,7 +652,7 @@ Deno.test("page route: a prefetch or prerender starts nothing, a navigation star
     };
     const CLOSED = { running: false, open: false, state: "closed" };
     const load = async (id: string, headers: Record<string, string>) => {
-      const r = await authedFetch("http://" + base + "/a/" + encodeURIComponent(id), SCOPE, {
+      const r = await authedFetch("http://" + base + "/session/" + encodeURIComponent(id), SCOPE, {
         headers,
       });
       const body = await r.text();

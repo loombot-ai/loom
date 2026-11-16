@@ -61,7 +61,7 @@ Deno.test("the inline page scripts: the gate names a name the page does not have
 Deno.test("the inline page scripts: a library the page loads first is a reference, and its absence is a fault", async () => {
   const report = await checkPageScripts();
   const cross = report.cross.filter((c) => c.name === "katex");
-  // ONE ENTRY SINCE 2026-10-23, and the report says why: the gate walks the document, and `/`, `/a/<id>` and
+  // ONE ENTRY SINCE 2026-10-23, and the report says why: the gate walks the document, and `/`, `/session/<id>` and
   // the three settings addresses are the SAME document (`routes.ts` `page()`). It was two entries from
   // 2026-10-22 - the picker was the session document with no session in it, so the library ahead of its
   // script was ahead of the picker's too - and three for a day, when `/settings` was a page of its own.

@@ -383,7 +383,7 @@ async function sendFirstMessage(
   text: string,
 ): Promise<void> {
   const socket = new WebSocket(
-    `ws://127.0.0.1:${port}/a/${encodeURIComponent(id)}/ws`,
+    `ws://127.0.0.1:${port}/session/${encodeURIComponent(id)}/ws`,
     { headers: { cookie } },
   );
   await new Promise<void>((resolve, reject) => {
@@ -945,9 +945,12 @@ async function main(): Promise<void> {
     await sendFirstMessage(port, loombotCookie, sessionId, "start the rig app");
     let apps: Array<{ name: string }> = [];
     for (let i = 0; i < 120; i++) {
-      const got = await fetch(`http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/apps`, {
-        headers: { cookie: loombotCookie },
-      });
+      const got = await fetch(
+        `http://127.0.0.1:${port}/session/${encodeURIComponent(sessionId)}/apps`,
+        {
+          headers: { cookie: loombotCookie },
+        },
+      );
       const body = await got.json().catch(() => ({})) as { apps?: Array<{ name: string }> };
       if (body.apps && body.apps.length > 0) {
         apps = body.apps;
@@ -1056,7 +1059,7 @@ async function main(): Promise<void> {
       timeoutMs: 60_000,
     });
     // THE STRIP HAS TO HAVE THE APP IN IT FIRST, and that is a statement about the TUNNEL rather than about
-    // the page: the strip is drawn from loombot's own `/a/<session>/apps`, fetched by this page through the
+    // the page: the strip is drawn from loombot's own `/session/<session>/apps`, fetched by this page through the
     // relay. `body[data-apps="some"]` is that fetch having answered with something.
     await until(
       view,
@@ -1116,8 +1119,8 @@ async function main(): Promise<void> {
     const shot = evidence + "/app-panel.png";
     const bytes = await screenshot(view, shot);
     // AND THE SAME PATH ASKED OF THE MACHINE ITSELF, which is the half a `blob:` URL cannot show: the
-    // app's page at `/a/<session>/app/<name>/` on loombot's own port, with the token spliced into the bytes.
-    const machinePath = `/a/${encodeURIComponent(sessionId)}/app/rig/`;
+    // app's page at `/session/<session>/app/<name>/` on loombot's own port, with the token spliced into the bytes.
+    const machinePath = `/session/${encodeURIComponent(sessionId)}/app/rig/`;
     const direct = await fetch(`http://127.0.0.1:${port}${machinePath}`, {
       headers: { cookie: loombotCookieValue },
     });
@@ -1462,7 +1465,7 @@ async function main(): Promise<void> {
         tree: REPO,
         apps: async () => {
           const r = await fetch(
-            `http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/apps`,
+            `http://127.0.0.1:${port}/session/${encodeURIComponent(sessionId)}/apps`,
             {
               headers: { cookie: loombotCookieValue },
             },

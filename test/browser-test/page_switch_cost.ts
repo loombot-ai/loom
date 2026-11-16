@@ -923,8 +923,8 @@ try {
   await switchTo(
     chrome,
     "document",
-    "http://127.0.0.1:" + PORT + "/a/" + encodeURIComponent(created[2]),
-    "machine: /a/<a>",
+    "http://127.0.0.1:" + PORT + "/session/" + encodeURIComponent(created[2]),
+    "machine: /session/<a>",
     (c) =>
       until(c, MACHINE_ROWS, { what: "the machine's sidebar", timeoutMs: 30_000 }),
   );
@@ -935,8 +935,8 @@ try {
       await switchTo(
         chrome,
         "document",
-        "http://127.0.0.1:" + PORT + "/a/" + encodeURIComponent(target),
-        "machine: /a/<a> -> /a/<b>",
+        "http://127.0.0.1:" + PORT + "/session/" + encodeURIComponent(target),
+        "machine: /session/<a> -> /session/<b>",
         (c) => until(c, MACHINE_ROWS, { what: "the machine's sidebar", timeoutMs: 30_000 }),
       ),
     );
@@ -996,7 +996,10 @@ try {
   say("IN-PAGE #settings press       (n=" + inPage.length + "): " + fmt(med("inPageSheet")));
   say("IN-PAGE row press, COLD (n=" + inRowCold.length + "): " + fmt(med("inPageRowCold")));
   say("IN-PAGE row press, WARM (n=" + inRow.length + "): " + fmt(med("inPageRow")));
-  say("MACHINE /a/<id> -> /a/<id>    (n=" + local.length + "): " + fmt(med("machineNavigation")));
+  say(
+    "MACHINE /session/<a> -> /session/<b>    (n=" + local.length + "): " +
+      fmt(med("machineNavigation")),
+  );
 
   // A PICTURE OF THE PHONE, with the drawer open: what he is looking at when he says the sidebar is late.
   await evaluate(

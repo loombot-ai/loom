@@ -2,9 +2,9 @@
 //
 // He switched to a tab and got, from ONE action:
 //
-//   GET /a/20261015T170910/apps   401    <- refreshTabs <- switchTo
-//   WS  /a/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
-//   GET /a/20261015T170910/ws     401    <- onClose
+//   GET /session/20261015T170910/apps   401    <- refreshTabs <- switchTo
+//   WS  /session/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
+//   GET /session/20261015T170910/ws     401    <- onClose
 //
 // The session was three weeks old and loombot no longer had it (a 404, spelled `no such session: <id>`); the
 // 401s were the GUARD answering a cookie that had run out — which happens after fifteen minutes of idleness
@@ -119,7 +119,7 @@ Deno.test("web: a session the machine says is GONE is dropped from the panel and
 });
 
 Deno.test("web: the socket's own question meets the guard's 401, is RENEWED, and the 404 it comes back with ends the retrying", async () => {
-  // THE OWNER'S THIRD LINE, and the one that never stopped: `GET /a/<id>/ws` answered 401, which is not a
+  // THE OWNER'S THIRD LINE, and the one that never stopped: `GET /session/<id>/ws` answered 401, which is not a
   // 404, so the page retried -- one socket and one GET per backoff, for ever. The question now goes through
   // `authedFetch`, which is the renewal every other read on this page already does.
   const key = await crypto.subtle.generateKey(
@@ -143,7 +143,7 @@ Deno.test("web: the socket's own question meets the guard's 401, is RENEWED, and
 
   assertEquals(
     page.probes,
-    ["/a/api/ws", "/a/api/ws"],
+    ["/session/api/ws", "/session/api/ws"],
     "asked twice: once refused, once with a live cookie",
   );
   assertEquals(

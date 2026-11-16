@@ -159,7 +159,7 @@ Deno.test("pairing: an unauthenticated HTML request is sent to the form, carryin
   //
   // MUTANT: `return wantsHtml(req) ? toPairing(path) : unauthorized()` reduced to `unauthorized()`. Fails here.
   await withServer(async (base) => {
-    for (const path of ["/", "/a/repo-one", "/apis/sessions"]) {
+    for (const path of ["/", "/session/repo-one", "/apis/sessions"]) {
       const r = await req(base, path, { headers: BROWSER });
       assertEquals(r.status, 303, `${path} sends a browser to the form`);
       assertEquals(r.headers.get("location"), `/pairing?next=${encodeURIComponent(path)}`);
@@ -177,7 +177,7 @@ Deno.test("pairing: GET /pairing is reachable without auth, and it is the only d
     // A LIVE CODE FOR THIS REQUEST, minted here: the thing a response may not carry has to EXIST, or the
     // assertion below could not tell a page that leaks it from one that leaks nothing.
     const live = codes.mint();
-    const r = await req(base, "/pairing?next=%2Fa%2Frepo-one");
+    const r = await req(base, "/pairing?next=%2Fsession%2Frepo-one");
     assertEquals(r.status, 200);
     assertStringIncludes(r.headers.get("content-type") ?? "", "text/html");
     assert(
@@ -226,7 +226,7 @@ Deno.test("pairing: a POST to the door is a method that does not exist", async (
     const r = await req(
       base,
       "/pairing",
-      form({ token: "definitely-not-it", next: "/a/repo-one" }),
+      form({ token: "definitely-not-it", next: "/session/repo-one" }),
     );
     assertEquals(r.status, 405);
     assertEquals(r.headers.get("allow"), "GET", "and it names the method that would work");
@@ -253,7 +253,7 @@ Deno.test("pairing: next is validated, so the door is not an open redirect", asy
     }
     // A path IS a destination, and it survives: a validator that replaced everything would pass the loop above
     // and break every deep link.
-    const good = await req(base, "/pairing?next=%2Fa%2Frepo-one");
+    const good = await req(base, "/pairing?next=%2Fsession%2Frepo-one");
     assertStringIncludes(good.body, "repo-one", "a local path is kept");
   });
 });
@@ -272,7 +272,7 @@ Deno.test("pairing: a fetch, a JSON client and the SOCKET keep the plain-text 40
     assertEquals(json.status, 401, "a JSON client");
     assertStringIncludes(json.headers.get("content-type") ?? "", "text/plain");
 
-    const ws = await req(base, "/a/repo-one/ws", {
+    const ws = await req(base, "/session/repo-one/ws", {
       headers: {
         // A handshake that also claims to accept html, which is the case a naive Accept check gets wrong.
         ...BROWSER,
@@ -479,7 +479,7 @@ Deno.test("pairing: the NAME check reaches the APP socket — an undeclared Host
     publicHosts: ["loom.test"],
   });
   const port = (server.addr as Deno.NetAddr).port;
-  const base = "/a/" + id + "/app/" + app.id + "/ws";
+  const base = "/session/" + id + "/app/" + app.id + "/ws";
   /** The HEAD of one answer, and nothing else: a 101 has no end, so reading to EOF would hang on it. */
   const speak = async (head: string[]) => {
     const conn = await Deno.connect({ hostname: "127.0.0.1", port });
@@ -569,7 +569,7 @@ Deno.test("pairing: the redirect to the door leaves ONE line, naming the path an
     console.error = (...args: unknown[]) => void said.push(args.map(String).join(" "));
     try {
       // A PAGE, so a browser: the guard answers a 303 and this is the line that names it.
-      const sent = await req(base, "/a/repo-one", { headers: BROWSER });
+      const sent = await req(base, "/session/repo-one", { headers: BROWSER });
       assertEquals(sent.status, 303);
       // A NAME WE DELETED lands at the panel rather than at itself, and the line says what the browser will
       // FOLLOW rather than what it asked for - which is the whole reason it reads the Location back.
@@ -586,7 +586,7 @@ Deno.test("pairing: the redirect to the door leaves ONE line, naming the path an
     assertEquals(
       redirects,
       [
-        "[loombot] 303 /a/repo-one -> /pairing (next=/a/repo-one)",
+        "[loombot] 303 /session/repo-one -> /pairing (next=/session/repo-one)",
         "[loombot] 303 /connect -> /pairing (next=/)",
       ],
       `one line per redirect, naming where it came from:\n${said.join("\n")}`,

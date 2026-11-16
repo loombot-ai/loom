@@ -522,12 +522,12 @@ try {
     // `tests/relay_worker_test.ts` pins the decision in the fast suite, and this is the same decision taken
     // by real workerd over a real socket.
     //
-    // WHAT A 101 HERE DOES NOT SAY: `/a/<session>/ws` is the shape loombot answers a session's socket at
+    // WHAT A 101 HERE DOES NOT SAY: `/session/<session>/ws` is the shape loombot answers a session's socket at
     // (`loombot/routes.ts:1989`), and the socket this design wants does not exist at loombot's end yet (Phase 3
     // owes it an admission of its own). This dial is the RELAY'S edge answer and says nothing about that
     // door: it proves the relay let the connection through, not that loombot would answer it.
     const socketShut = await dial(
-      SEAM.SERVER_MOUNT + ID + "/a/session1/ws",
+      SEAM.SERVER_MOUNT + ID + "/session/session1/ws",
       clientLeaseProtocols(staleLease),
     );
     check(
@@ -536,7 +536,7 @@ try {
       "status=" + socketShut,
     );
     const socketFresh = await dial(
-      SEAM.SERVER_MOUNT + ID + "/a/session1/ws",
+      SEAM.SERVER_MOUNT + ID + "/session/session1/ws",
       clientLeaseProtocols(await phoneLease(60_000)),
     );
     check(
@@ -578,7 +578,7 @@ try {
     // and a page cannot leave the header out. `loombot` is the end that legitimately sends none, and its door is
     // the one below.
     const anonymous = await dial(
-      SEAM.SERVER_MOUNT + ID + "/a/session1/ws",
+      SEAM.SERVER_MOUNT + ID + "/session/session1/ws",
       clientLeaseProtocols(await phoneLease(60_000)),
       null,
     );

@@ -16,7 +16,7 @@
 // `sessionStorage` is its redial tag. Either way the lease reaches nothing but a WebSocket handshake this
 // page opens itself; an `<iframe src>` is a browser navigation
 // with no header to attach one to, and the design carries no cookie at all. So an edge admitting
-// `/server/<id>/a/<session>/app/<name>/` could decide on the PATH ALONE - and the bytes it would then hand a
+// `/server/<id>/session/<session>/app/<name>/` could decide on the PATH ALONE - and the bytes it would then hand a
 // stranger carry the page token loombot splices into them (`loombot/routes.ts` `appPageSnippet`), which is what
 // admits the app's own socket. A worker inside the page is the one place a credential can be attached to
 // EVERY request a frame makes, INCLUDING the root-absolute `/theme.css` that no path prefix can cover, and
@@ -24,7 +24,7 @@
 // card's own report: the edge serves `/theme.css` from its asset layer because a relay-origin app page asks
 // for it there, and the edge's 426/403 are JSON, which is what a frame shows when nothing carries it.
 //
-// WHAT IT CARRIES, AND NOTHING ELSE: a GET whose path is `/server/<id>/a/<session>/app/<name>/...`. THE SERVER
+// WHAT IT CARRIES, AND NOTHING ELSE: a GET whose path is `/server/<id>/session/<session>/app/<name>/...`. THE SERVER
 // IS IN THE ADDRESS because the app derives its own socket from `location` (`loom/library/task-board/src/
 // app.js`: `location.protocol + location.host + location.pathname + "/ws"`), so the address the frame loads
 // from has to be one the EDGE can route - and `/server/<id>/...` is the only shape it routes by
@@ -54,7 +54,7 @@
 // for `identity` and already handed this end plain bytes, `content-length` describes a body that is rebuilt
 // in this scope, and a `content-security-policy` written for the machine's origin would refuse the relay's
 // own socket in the frame. `location` IS kept, REWRITTEN onto this origin: the machine answers a bare app
-// path with a 301 to `path + "/"` (`loombot/routes.ts`), and `/a/...` is not a path this edge routes at all -
+// path with a 301 to `path + "/"` (`loombot/routes.ts`), and `/session/...` is not a path this edge routes at all -
 // so the frame would be sent to the edge's 404 by an answer that is correct on the machine.
 //
 // AND WHAT THIS WORKER IS NOT: THERE IS NO NOTIFICATION IN IT (2026-10-28, card t20261028-172947-31f9). Its
@@ -78,7 +78,7 @@ export const SERVICE_WORKER_PATH = SEAM.SERVICE_WORKER_PATH;
  * `tests/relay_sw_source_test.ts` RUNS the worker below against this pattern.
  */
 export const CARRIED_FRAME = new RegExp(
-  "^\\/" + SEAM.SERVER_SEGMENT + "\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$",
+  "^\\/" + SEAM.SERVER_SEGMENT + "\\/([^/]+)(\\/session\\/[^/]+\\/app\\/[^/]+\\/.*)$",
 );
 
 /** How long the worker waits for a page to answer before it says so. A person is looking at the frame. */
@@ -100,11 +100,11 @@ export const SERVICE_WORKER_SOURCE =
   `// THE PAGE'S OWN SERVICE WORKER. Written by loom (relay/peer/sw_source.ts), shipped by the edge's build
 // (apps/loom-relay/build.ts) and served at ${SEAM.SERVICE_WORKER_PATH}. Do not edit this copy: edit the source.
 //
-// IT ANSWERS ONE SHAPE - ${SEAM.SERVER_MOUNT}<id>/a/<session>/app/<name>/... - and it answers it by ASKING THE PAGE THAT
+// IT ANSWERS ONE SHAPE - ${SEAM.SERVER_MOUNT}<id>/session/<session>/app/<name>/... - and it answers it by ASKING THE PAGE THAT
 // OWNS THE FRAME for the bytes, down the tunnel that page already holds. Nothing is cached, nothing is
 // decided, and no credential is stored here: a worker with no page, or a page with no lease, gets a JSON
 // refusal, which is what the frame then shows.
-const CARRIED = /^\\/${SEAM.SERVER_SEGMENT}\\/([^/]+)(\\/a\\/[^/]+\\/app\\/[^/]+\\/.*)$/;
+const CARRIED = /^\\/${SEAM.SERVER_SEGMENT}\\/([^/]+)(\\/session\\/[^/]+\\/app\\/[^/]+\\/.*)$/;
 const PATIENCE_MS = 20000;
 // WHAT A MACHINE'S ANSWER MAY KEEP. See the long note in the source (relay/peer/sw_source.ts) for why each
 // of these is here and why nothing else is: a set-cookie would be the RELAY's credential, content-encoding
@@ -121,8 +121,8 @@ let asked = 0;
 // machine did not just give.
 const carrierOf = new Map();
 const appCarrier = new Map();
-// AN APP'S PREFIX: the part of its path that does not change from file to file, /a/<session>/app/<name>/.
-const PREFIX = /^(\\/a\\/[^/]+\\/app\\/[^/]+\\/)/;
+// AN APP'S PREFIX: the part of its path that does not change from file to file, /session/<session>/app/<name>/.
+const PREFIX = /^(\\/session\\/[^/]+\\/app\\/[^/]+\\/)/;
 
 self.addEventListener("install", function () {
   // A worker that waits for every tab to close is a worker that cannot answer the frame in front of you.
@@ -138,7 +138,7 @@ self.addEventListener("activate", function (event) {
 self.addEventListener("fetch", function (event) {
   const request = event.request;
   // A GET, AND A POST TO AN APP'S OWN PATH. An app is FETCH-FIRST (card t20261024-022904-fb60): its assets
-  // are GETs and its DATA is one POST to /a/<session>/app/<name>/__event, and both are carried here because
+  // are GETs and its DATA is one POST to /session/<session>/app/<name>/__event, and both are carried here because
   // both are the same mechanism - if the data took a second one, the second one would be the socket this
   // design deleted. Nothing else is: a WebSocket is never offered to a fetch handler at all, and a POST
   // anywhere else on this origin belongs to the relay.

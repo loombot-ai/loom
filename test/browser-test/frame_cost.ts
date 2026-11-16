@@ -1100,9 +1100,12 @@ async function main(): Promise<void> {
     const sessionId = session.id;
     let apps: Array<{ name: string }> = [];
     for (let i = 0; i < 120; i++) {
-      const got = await fetch(`http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/apps`, {
-        headers: { cookie: loombotCookie },
-      });
+      const got = await fetch(
+        `http://127.0.0.1:${port}/session/${encodeURIComponent(sessionId)}/apps`,
+        {
+          headers: { cookie: loombotCookie },
+        },
+      );
       const body = await got.json().catch(() => ({})) as { apps?: Array<{ name: string }> };
       if (body.apps && body.apps.length > 0) {
         apps = body.apps;
@@ -1148,7 +1151,7 @@ async function main(): Promise<void> {
       timeoutMs: 60_000,
     });
     // THE STRIP HAS TO HAVE THE APP IN IT FIRST, and that is a statement about the TUNNEL rather than about
-    // the page: the strip is drawn from loombot's own `/a/<session>/apps`, fetched by this page through the
+    // the page: the strip is drawn from loombot's own `/session/<session>/apps`, fetched by this page through the
     // relay. `body[data-apps="some"]` is that fetch having answered with something.
     await until(
       view,
@@ -1332,7 +1335,7 @@ async function main(): Promise<void> {
 
     // ── 7c. **THE CONTROL, AND IT DIFFERS IN ONE THING: HOW THE PAGE IS ADDRESSED.**
     // The same app, the same loombot, the same session, the same viewport, the same bytes — opened at the
-    // machine's own path (`http://127.0.0.1:<port>/a/<session>/app/board/`) instead of being fetched down
+    // machine's own path (`http://127.0.0.1:<port>/session/<session>/app/board/`) instead of being fetched down
     // the tunnel and handed to the frame as a `blob:`. If the page's own CSS and its two external resources
     // work HERE and not there, then the `blob:` base URL is the cause and nothing else in the path is.
     const DIRECT = `(() => {
@@ -1375,7 +1378,9 @@ async function main(): Promise<void> {
   };
 })()`;
 
-    const machineUrl = `http://127.0.0.1:${port}/a/${encodeURIComponent(sessionId)}/app/board/`;
+    const machineUrl = `http://127.0.0.1:${port}/session/${
+      encodeURIComponent(sessionId)
+    }/app/board/`;
     await navigate(view, machineUrl, { timeoutMs: 30_000 });
     await new Promise((r) => setTimeout(r, 2500));
     const machinePage = await evaluate<Record<string, unknown>>(view, DIRECT);
@@ -1398,8 +1403,8 @@ async function main(): Promise<void> {
       mobile: false,
     });
     // AND THE SAME PATH ASKED OF THE MACHINE ITSELF, which is the half a `blob:` URL cannot show: the
-    // app's page at `/a/<session>/app/<name>/` on loombot's own port, with the token spliced into the bytes.
-    const machinePath = `/a/${encodeURIComponent(sessionId)}/app/board/`;
+    // app's page at `/session/<session>/app/<name>/` on loombot's own port, with the token spliced into the bytes.
+    const machinePath = `/session/${encodeURIComponent(sessionId)}/app/board/`;
     const direct = await fetch(`http://127.0.0.1:${port}${machinePath}`, {
       headers: { cookie: loombotCookieValue },
     });

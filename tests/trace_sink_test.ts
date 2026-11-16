@@ -406,8 +406,8 @@ Deno.test("the key fold: two levels carry nothing, the agent's own path is joine
   );
   // THE COLLISION THE FOLD EXISTS TO PREVENT: the same run-relative path in two runs is two objects.
   assert(
-    routeKeyOf("sessions/a/run-1/" + REL, ACCOUNT) !==
-      routeKeyOf("sessions/a/run-2/" + REL, ACCOUNT),
+    routeKeyOf("sessions/session/run-1/" + REL, ACCOUNT) !==
+      routeKeyOf("sessions/session/run-2/" + REL, ACCOUNT),
   );
   // AND A KEY THAT IS NOT A SEGMENT'S IS REFUSED rather than folded into a neighbour's name.
   assertEquals(routeKeyOf("root/trace/history-1.jsonl", ACCOUNT), null); // no run folder above the agent

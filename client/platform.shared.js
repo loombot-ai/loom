@@ -41,12 +41,18 @@ export function sessionSegment(id) {
 }
 
 /**
- * THE SEGMENT A CONVERSATION IS ADDRESSED UNDER ON THE RELAY, AND THE TWO SPELLINGS ONE ID HAS.
+ * THE SEGMENT A CONVERSATION IS ADDRESSED UNDER, ON BOTH HOMES, AND THE ONE SPELLING AN ID HAS.
  *
- * ONE SESSION HAS ONE ADDRESS PER HOME, and they are different words rather than different prefixes:
- *   the MACHINE   `/a/<id>`          - loombot's own route, unchanged, and what the machine answers.
- *   the RELAY     `/session/<id>`    - below a server's mount, so the whole address is
- *                                      `/server/<id>/session/<id>` (`relay/seam.ts` `SERVER_MOUNT`).
+ * ONE SESSION HAS ONE SPELLING AND TWO PREFIXES:
+ *   the MACHINE   `/session/<id>`  - loombot's own route, and what the machine answers.
+ *   the RELAY     `/session/<id>`  - below a server's mount, so the whole address is
+ *                                    `/server/<id>/session/<id>` (`relay/seam.ts` `SERVER_MOUNT`).
+ *
+ * THE MACHINE'S SEGMENT WAS `/a/` (AGENT) AND IS `session` NOW (2026-11-16; owner, 2026-11-11: one word).
+ * So the machine's vocabulary and the relay's meet in exactly ONE place, and that place is `machinePath`
+ * (`client/platform.relay.js`) - which now drops the mount and swaps NO word. That is the whole point of the
+ * rename: one translation in one place became no translation at all. NO ALIAS AND NO REDIRECT: `/a/...` is
+ * loombot's own 404 now, so a bookmark on one is a page that is gone.
  *
  * THE RELAY'S SPELLING WAS `/s/<id>` UNTIL 2026-11-16 (owner, 2026-11-11: words, not abbreviations) and the
  * BARE `/s/<session>` - no server in the address - IS DELETED WITH IT rather than deprecated. That spelling
@@ -55,31 +61,25 @@ export function sessionSegment(id) {
  * mints it any more, and the relay no longer answers it (it is the origin's own 404).
  *
  * WHY ONE FUNCTION AND NOT TWO PATH TESTS. `client/panel.js` (`HERE`) and `client/conversation.js`
- * (`sessionAt`) each asked this question with a `slice(3)`, because both spellings were three characters
- * and then the id. They are not any more, so the offset cannot be a reader's to remember - and a rule answered
- * differently on two homes is a page that thinks it is showing a session it is not.
+ * (`sessionAt`) each asked this question with a `slice(3)`, because `/a/` and `/s/` were both three characters
+ * and then the id. There is ONE spelling now and it is nine, so the offset cannot be a reader's to remember -
+ * and a rule answered differently on two homes is a page that thinks it is showing a session it is not.
  */
 export const SESSION_SEGMENT = "session";
-/** The machine's own session prefix - loombot's route, and the one thing here that is not this file's to name. */
-export const MACHINE_SESSION_PREFIX = "/a/";
-/** The relay's session prefix: one segment, below a server's mount. */
+/** THE ONE SESSION PREFIX, on both homes: one segment and a slash. */
 export const SESSION_PREFIX = "/" + SESSION_SEGMENT + "/";
 
 /**
  * THE SESSION A PATH NAMES, on either home, or `""` when it names none.
  *
  * `path` IS ALREADY THE PAGE'S OWN PATH (`panel.js` `pagePath` takes the relay's server pair off), so this
- * reads the two spellings and nothing else. The empty string is the refusal, exactly as in `sessionSegment`
- * above: every caller checks it before the value becomes an address.
+ * reads the ONE spelling there is. It used to read two, and the machine's was `/a/` (AGENT) until 2026-11-16.
+ * The empty string is the refusal, exactly as in `sessionSegment` above: every caller checks it before the
+ * value becomes an address.
  */
 export function sessionInPath(path) {
-  if (path.indexOf(MACHINE_SESSION_PREFIX) === 0) {
-    return decodeURIComponent(path.slice(MACHINE_SESSION_PREFIX.length));
-  }
-  if (path.indexOf(SESSION_PREFIX) === 0) {
-    return decodeURIComponent(path.slice(SESSION_PREFIX.length));
-  }
-  return "";
+  if (path.indexOf(SESSION_PREFIX) !== 0) return "";
+  return decodeURIComponent(path.slice(SESSION_PREFIX.length));
 }
 
 /**

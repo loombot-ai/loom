@@ -25,7 +25,7 @@ import { servedScript } from "./page_script.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const committed = JSON.parse(await Deno.readTextFile(ARTIFACT_PATH)) as PageAssets;
-// ONE DOCUMENT, ONE SKETCH (2026-10-23, card t20261022-t20261023-024629-d583): `/`, `/a/<id>` and the three
+// ONE DOCUMENT, ONE SKETCH (2026-10-23, card t20261022-t20261023-024629-d583): `/`, `/session/<id>` and the three
 // settings addresses are this one page, so there is nothing here to loop over and `PAGES` is gone. The tests
 // below that walked the loop now walk the document, and the ones about the SHEET are in
 // `tests/settings_sheet_test.ts`.
@@ -207,7 +207,7 @@ Deno.test("page assets: a direct request links the files and the document stays 
     // and after: 5,967 bytes for `/` with no model configured (the old build, and the empty state was NOT
     // visible in it) and 10,359 after (the sheet open in the bytes, the empty state readable with no script).
     // The sheet's share is the 4,413 bytes `tests/settings_sheet_test.ts` counts for the markup.
-    // The SAME bytes are served at `/`, `/a/<id>` and the three settings addresses.
+    // The SAME bytes are served at `/`, `/session/<id>` and the three settings addresses.
     assert(html.length < 20_000, "the document is " + html.length + " bytes");
     assert(!html.includes("<style"), "no inline sheet");
     assert(!html.includes("<!--"), "no comments");
@@ -314,7 +314,7 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
   const get = async (path: string, headers: Record<string, string> = {}) =>
     await fetch(base + path, { headers: { cookie, ...headers } });
   try {
-    for (const path of ["/", "/settings", "/a/anything"]) {
+    for (const path of ["/", "/settings", "/session/anything"]) {
       const doc = await get(path);
       // NO-STORE RATHER THAN NO-CACHE, AND THE RELAY IS WHY: measured 2026-10-21, a document arrived
       // with `cache-control: no-cache` AND `cf-cache-status: HIT` and no `age` - the edge answered and

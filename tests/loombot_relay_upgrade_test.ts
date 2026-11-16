@@ -344,7 +344,7 @@ Deno.test("e2e: the panel socket crosses the bridge to a real loombot, and a fra
   const b = bridge(fx);
   try {
     // THE CLIENT POINTS AT THE BRIDGE'S PORT, not loombot's: whatever opens below came back through the door.
-    const sock = await authedSocket(`ws://127.0.0.1:${b.port}/a/${fx.id}/ws`, fx.home);
+    const sock = await authedSocket(`ws://127.0.0.1:${b.port}/session/${fx.id}/ws`, fx.home);
     await opened(sock);
     const got: string[] = [];
     sock.addEventListener("message", (e) => got.push(String(e.data)));
@@ -378,7 +378,7 @@ Deno.test("e2e: an upgrade loombot refuses comes back as a refusal, and does not
   try {
     // A SESSION THIS LOOMBOT DOES NOT HAVE: its socket route answers 404 BEFORE any upgrade, so the door's
     // raw path sees an ordinary response - the very case the unit tests model, here against the real route.
-    const sock = await authedSocket(`ws://127.0.0.1:${b.port}/a/nobody/ws`, fx.home);
+    const sock = await authedSocket(`ws://127.0.0.1:${b.port}/session/nobody/ws`, fx.home);
     const settled = await Promise.race([
       new Promise<boolean>((resolve) => {
         sock.addEventListener("error", () => resolve(true), { once: true });
@@ -405,7 +405,7 @@ Deno.test("e2e: an APP socket crosses the bridge at the relay's OWN name, and is
     // (`appPageSnippet`), and the door forwards the head VERBATIM (`upgradeRequest`), so `Host` and `Origin`
     // are both the relay's. `serve.ts` declares that name out of `relay.url`, which is what makes the door's
     // name check — now that it runs BEFORE the app-channel branches — admit it rather than 403 it.
-    const target = "/a/" + fx.id + "/app/" + fx.app + "/ws?player=" + fx.player;
+    const target = "/session/" + fx.id + "/app/" + fx.app + "/ws?player=" + fx.player;
     const conn = await Deno.connect({ hostname: "127.0.0.1", port: b.port });
     try {
       await conn.write(

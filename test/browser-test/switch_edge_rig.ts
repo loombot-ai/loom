@@ -64,7 +64,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       headers: { "content-type": "image/svg+xml", "cache-control": "no-store" },
     });
   }
-  if (u.pathname === "/" || /^\/a\/[^/]+$/.test(u.pathname)) {
+  if (u.pathname === "/" || /^\/session\/[^/]+$/.test(u.pathname)) {
     return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (u.pathname.endsWith(".css")) {
@@ -236,7 +236,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
 
 const VIEW = { width: 390, height: 844, deviceScaleFactor: 1, mobile: true };
 await send("Emulation.setDeviceMetricsOverride", VIEW);
-await send("Page.navigate", { url: `http://127.0.0.1:${port}/a/s1` });
+await send("Page.navigate", { url: `http://127.0.0.1:${port}/session/s1` });
 await waitEvent("Page.loadEventFired", 15000);
 await sleep(600);
 

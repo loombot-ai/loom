@@ -158,7 +158,7 @@ document.getElementById('vis').textContent = document.visibilityState;
 
 const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   const path = new URL(req.url).pathname;
-  if (path === "/a/demo") {
+  if (path === "/session/demo") {
     return new Response(servedPage({ rows: [], provider: null, closeable: false }), {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -166,9 +166,9 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   if (path.startsWith("/assets/")) {
     return assetResponse(path) ?? new Response("no such asset in this rig", { status: 404 });
   }
-  if (path === "/a/demo/apps") return json(200, { ok: true, apps: apps() });
+  if (path === "/session/demo/apps") return json(200, { ok: true, apps: apps() });
   if (path === "/apis/sessions") return json(200, []);
-  if (path === "/a/demo/ws" && req.headers.get("upgrade") === "websocket") {
+  if (path === "/session/demo/ws" && req.headers.get("upgrade") === "websocket") {
     const { socket, response } = Deno.upgradeWebSocket(req);
     socket.onopen = () => {
       sessionSocket = socket;
@@ -179,7 +179,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     socket.onmessage = () => {}; // the page's sends are not this rig's business
     return response;
   }
-  const appMatch = /^\/a\/demo\/app\/([^/]+)(?:\/(.*))?$/.exec(path);
+  const appMatch = /^\/session\/demo\/app\/([^/]+)(?:\/(.*))?$/.exec(path);
   if (appMatch) {
     const name = decodeURIComponent(appMatch[1]);
     const rest = appMatch[2] ?? "";
@@ -390,7 +390,7 @@ try {
     );
 
   // ── 0. THE VISIT ───────────────────────────────────────────────────────────────────────────────
-  await navigate(chrome, origin + "/a/demo");
+  await navigate(chrome, origin + "/session/demo");
   await until(chrome, `document.body.dataset.apps === "some"`, {
     what: "the app strip to hold the seven apps",
     timeoutMs: 45_000,
@@ -454,7 +454,7 @@ try {
   check("3. A's document is EXACTLY the one left -- same stamp, same src", [
     s3.stamps["board-a"] === stampA1,
     s3.frames.find((f) => f.app === "board-a")!.src,
-  ], [true, "/a/demo/app/board-a/"]);
+  ], [true, "/session/demo/app/board-a/"]);
   check("3. and A fetched NOTHING while B was being built", fetchCount("board-a"), fetchA2);
   // B's own count after its first open: a `ready` and the first board read.
   const fetchB0 = fetchCount("board-b");
@@ -648,7 +648,7 @@ try {
   check(
     "8. the re-registration re-pointed A, marked by the tag it moved to",
     s8.frames.find((f) => f.app === "board-a")!.src,
-    "/a/demo/app/board-a/?e=00000001",
+    "/session/demo/app/board-a/?e=00000001",
   );
   check("8. the document it shows is the new bytes", await genOf("board-a"), 1);
   check(
@@ -696,7 +696,7 @@ try {
   check("9. the restart with changed bytes re-pointed A, whatever the count did", [
     s9.frames.find((f) => f.app === "board-a")!.src,
     await genOf("board-a"),
-  ], ["/a/demo/app/board-a/?e=00000002", 2]);
+  ], ["/session/demo/app/board-a/?e=00000002", 2]);
   check(
     "9. and only A: every other frame kept its document",
     ["board-b", "app-d", "app-e", "app-f", "app-g"].every((n) => s9.stamps[n] === s7d.stamps[n]),
@@ -742,7 +742,7 @@ try {
     s10.frames.find((f) => f.app === "app-d")!.src,
     s10.stamps["app-d"] === s10a.stamps["app-d"],
     await genOf("app-d"),
-  ], ["/a/demo/app/app-d/?e=00000001", true, 1]);
+  ], ["/session/demo/app/app-d/?e=00000001", true, 1]);
   check(
     "10. and nothing anywhere re-pointed",
     ["board-a", "board-b", "app-e", "app-f", "app-g"].every((n) =>
@@ -762,7 +762,7 @@ try {
     s11.frames.find((f) => f.app === "board-a")!.src,
     s11.stamps["board-a"] === s9.stamps["board-a"],
     await genOf("board-a"),
-  ], ["/a/demo/app/board-a/?e=00000002", true, 2]);
+  ], ["/session/demo/app/board-a/?e=00000002", true, 2]);
 } finally {
   await chrome.stop();
   await chrome.removeProfile();

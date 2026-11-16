@@ -170,11 +170,11 @@ Deno.test("pairing: a PAIRED browser is sent into the app, and no code reaches t
 
     // WHERE IT WAS GOING IS KEPT, which is what makes this a landing rather than a home page - and a `next`
     // that is not a local path reduces to `/` (`safeNext`), like every other redirect in this file.
-    const deep = await req(base, "/pairing?next=%2Fa%2Frepo-one", {
+    const deep = await req(base, "/pairing?next=%2Fsession%2Frepo-one", {
       headers: { ...BROWSER, cookie: await cookie() },
     });
     assertEquals(deep.status, 303);
-    assertEquals(deep.headers.get("location"), "/a/repo-one");
+    assertEquals(deep.headers.get("location"), "/session/repo-one");
     const offsite = await req(base, "/pairing?next=%2F%2Fevil.com", {
       headers: { ...BROWSER, cookie: await cookie() },
     });
@@ -254,7 +254,7 @@ Deno.test("pairing: EVERY request for the door leaves a line saying who asked â€
     try {
       const held = await cookie();
       const paired = await req(base, "/pairing", {
-        headers: { ...BROWSER, cookie: held, referer: "http://example.invalid/a/stale-tab" },
+        headers: { ...BROWSER, cookie: held, referer: "http://example.invalid/session/stale-tab" },
       });
       assertEquals(
         paired.status,
@@ -273,7 +273,7 @@ Deno.test("pairing: EVERY request for the door leaves a line saying who asked â€
 
     const mine = said.filter((line) => line.includes("GET /pairing"));
     assertEquals(mine.length, 3, `one line per request:\n${said.join("\n")}`);
-    assertStringIncludes(mine[0], 'referer "http://example.invalid/a/stale-tab"');
+    assertStringIncludes(mine[0], 'referer "http://example.invalid/session/stale-tab"');
     assertStringIncludes(
       mine[0],
       'device "a paired browser" ' + deviceId,

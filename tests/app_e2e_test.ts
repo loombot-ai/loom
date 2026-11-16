@@ -158,7 +158,7 @@ interface Rig {
   /** The page's socket. `appId` is the SERVED id: `<name>` for the root's app, `<name>@<agent>` for a
    * sub-agent's — which is a registration's business now, not a directory's. */
   browser(appId?: string): Promise<Browser>;
-  /** `GET /a/<id>/apps` — the tab strip, keyed by app name. */
+  /** `GET /session/<id>/apps` — the tab strip, keyed by app name. */
   tabs(): Promise<Record<string, { player: boolean }>>;
   /** Wait for a turn to end with this text. */
   said(text: string, who?: AgentWorker): Promise<void>;
@@ -239,7 +239,7 @@ async function withRig(
         () => r.tail(who),
       ),
     tabs: async () => {
-      const res = await authedFetch("http://" + host + "/a/" + id + "/apps", SCOPE);
+      const res = await authedFetch("http://" + host + "/session/" + id + "/apps", SCOPE);
       const body = await res.json() as {
         apps: { name: string; player: boolean }[];
       };
@@ -258,7 +258,7 @@ async function withRig(
       // answer to a request it made, so recording each answer is recording everything the page saw. `send`
       // is the fire-and-forget half (a click), `next` waits for an answer that matches, and the timestamp is
       // when it ARRIVED — which is what the latency claim reads.
-      const base = "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId);
+      const base = "http://" + host + "/session/" + id + "/app/" + encodeURIComponent(appId);
       const askIt = async (event: string, data: Record<string, unknown> = {}) => {
         const res = await authedFetch(base + "/__event", SCOPE, {
           method: "POST",
@@ -611,7 +611,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       assertEquals(after, {}, "no tab may outlive the process behind it");
       // ITS BYTES GO TOO: a reload gets a 404 rather than a live-looking page with no channel.
       const reload = await authedFetch(
-        "http://" + r.host + "/a/" + r.id + "/app/" + APP + "/",
+        "http://" + r.host + "/session/" + r.id + "/app/" + APP + "/",
         SCOPE,
       );
       assertEquals(reload.status, 404);
@@ -998,7 +998,7 @@ Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", a
       // AND THE BARE NAME IS NOT AN ADDRESS: the root registered nothing, so `tally` is a 404 even while
       // `tally@appkid` serves. MUTANT: a single key for both agents answers this with the child's page.
       const bare = await authedFetch(
-        "http://" + r.host + "/a/" + r.id + "/app/" + APP + "/",
+        "http://" + r.host + "/session/" + r.id + "/app/" + APP + "/",
         SCOPE,
       );
       assertEquals(bare.status, 404, "the root's bare name is nobody's app here");

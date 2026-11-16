@@ -233,7 +233,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return json(200, { life: app.life, alive: app.alive, rev: app.rev, reveal: app.reveal, asks });
   }
   // ── the panel's own page ──────────────────────────────────────────────────────────────────────────
-  if (path === "/a/demo") {
+  if (path === "/session/demo") {
     return new Response(servedPage({ rows: [], provider: null, closeable: false }), {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -241,12 +241,12 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   if (path.startsWith("/assets/")) {
     return assetResponse(path) ?? new Response("no such asset in this rig", { status: 404 });
   }
-  if (path === "/a/demo/apps") return json(200, { ok: true, apps: apps() });
+  if (path === "/session/demo/apps") return json(200, { ok: true, apps: apps() });
   if (path === "/apis/sessions") return json(200, []);
   if (path === "/theme.css") {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }
-  if (path === "/a/demo/ws" && req.headers.get("upgrade") === "websocket") {
+  if (path === "/session/demo/ws" && req.headers.get("upgrade") === "websocket") {
     const { socket, response } = Deno.upgradeWebSocket(req);
     socket.onopen = () => sessionSockets.add(socket);
     socket.onclose = () => sessionSockets.delete(socket);
@@ -254,7 +254,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return response;
   }
   // ── the app itself ────────────────────────────────────────────────────────────────────────────────
-  if (path.startsWith("/a/demo/app/viewer")) {
+  if (path.startsWith("/session/demo/app/viewer")) {
     // THE APP CANNOT ANSWER: an error body AT THE APP'S OWN ADDRESS, which is what a frame pointed at it
     // gets. It has no page, no header, no menu and no listener — and no comparable identity to the strip.
     if (flaky) {
@@ -285,7 +285,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       }
       return json(200, { action: "ack", data: {}, rev: app.rev });
     }
-    const rest = path.slice("/a/demo/app/viewer".length).replace(/^\/+/, "");
+    const rest = path.slice("/session/demo/app/viewer".length).replace(/^\/+/, "");
     if (rest === "" || rest === "index.html") {
       const html = await Deno.readTextFile(VIEWER + "index.html");
       // A STAMP PER DOCUMENT, baked in: "a new document drew this" is readable from the frame itself.
@@ -359,7 +359,7 @@ try {
     );
 
   // A STAMP PER DOCUMENT: the app's page is served with one baked in, so "a new document" is readable.
-  await navigate(chrome, origin + "/a/demo");
+  await navigate(chrome, origin + "/session/demo");
   await until(chrome, `document.querySelectorAll("#tabs a").length > 0`, { timeoutMs: 8000 });
   await evaluate(
     chrome,

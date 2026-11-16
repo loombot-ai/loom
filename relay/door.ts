@@ -555,7 +555,7 @@ export function loopbackDoor(port: number, opts: LoopbackDoorOptions = {}): Door
       return await dialUpgrade({ connect, host, port, maxTunnelBytes }, head);
     }
     // REDIRECTS ARE THE BROWSER'S TO FOLLOW. A followed one answers the phone with the page the redirect led to
-    // and says nothing about where it is: `/a/<id>/app/viewer` came back as the viewer's HTML at the address
+    // and says nothing about where it is: `/session/<id>/app/viewer` came back as the viewer's HTML at the address
     // without the trailing slash, so every relative URL in it (`app.js`) resolved one directory too high, and a
     // `Set-Cookie` riding on a 303 never left the machine.
     // THIS HOP ASKS FOR NOTHING ENCODED, AND IT IS NOT AN OPTIMISATION (measured, Deno 2.9.7). A 'fetch' sends

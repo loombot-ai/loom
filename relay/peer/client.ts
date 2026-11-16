@@ -244,7 +244,7 @@ export class LoomClient {
   }
 
   /**
-   * ONE CALL, ONE ANSWER, and the path is LOOMBOT's (`/apis/sessions`, `/apis/provider`, `/a/<id>/rename`, `/apis/close`) -
+   * ONE CALL, ONE ANSWER, and the path is LOOMBOT's (`/apis/sessions`, `/apis/provider`, `/session/<id>/rename`, `/apis/close`) -
    * never a path below `/d/<id>`, which is the tunnel's shape and not a route the machine has.
    */
   async call(

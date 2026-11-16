@@ -279,7 +279,7 @@ Deno.test("close: POST /apis/close ends the daemon through the Ctrl-C teardown �
     // AND ON THE CONVERSATION PAGE TOO: the sheet is drawn from the panel markup BOTH pages carry, so a dev
     // can close the daemon from wherever they are. Read off the served bytes rather than the module, like the
     // home page above.
-    const convo = await pageBytes(daemon, "/a/" + encodeURIComponent(id));
+    const convo = await pageBytes(daemon, "/session/" + encodeURIComponent(id));
     assertEquals(convo.status, 200, "the conversation page did not answer");
     assertStringIncludes(
       convo.body,
@@ -414,7 +414,7 @@ Deno.test("close: in prod there is NO route and NO control — the release keeps
     // **THE CONVERSATION PAGE TOO, and the same absence.** The control lives in the PANEL markup, which both
     // pages interpolate -- so 'a release does not carry it' has to be true of BOTH, and a page that is not
     // '/' is the one a person is most often looking at.
-    const convo = await pageBytes(daemon, "/a/whatever");
+    const convo = await pageBytes(daemon, "/session/whatever");
     assertEquals(convo.status, 200, "the conversation page did not answer");
     assert(
       !convo.body.includes("Stop loom"),
@@ -545,7 +545,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // **MOVED 2026-10-02 (Xiaohu), AND THIS TEST MOVED WITH IT.** It used to be the ⋯ menu of ONE session's
   // row, which was a coincidence of layout rather than a design: loombot serves EVERY session, so the thing
   // that ends loombot does not belong under one of them. It now sits in the daemon-level settings surface --
-  // which the panel markup carries on EVERY page, so it is reachable from '/' as well as from '/a/<id>'.
+  // which the panel markup carries on EVERY page, so it is reachable from '/' as well as from '/session/<id>'.
   //
   // WHAT IS STILL PINNED, and why each one is here rather than left to the browser: it ASKS FIRST (a button
   // that kills the server which served it is otherwise a mystery), a REFUSED confirmation sends NOTHING, an

@@ -215,7 +215,7 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 
 Deno.test("ws: the handshake is one upgrade request carrying the key, the cookie and the origin", async () => {
   const r = rig({ cookie: "sid=abc" });
-  const ws = new r.Socket("wss://relay.example/a/x/ws?token=1", ["loom.v1", "loom.v2"]);
+  const ws = new r.Socket("wss://relay.example/session/x/ws?token=1", ["loom.v1", "loom.v2"]);
   assertEquals(ws.readyState, ws.CONNECTING);
   assertEquals(r.Socket.CONNECTING, 0);
   assertEquals(r.Socket.CLOSED, 3);
@@ -224,7 +224,7 @@ Deno.test("ws: the handshake is one upgrade request carrying the key, the cookie
   assertEquals(req.method, "GET");
   assertEquals(
     req.target,
-    "/a/x/ws?token=1",
+    "/session/x/ws?token=1",
     "the tunnel knows the host: only path and query ride",
   );
   const h = req.headers!;
@@ -248,7 +248,7 @@ Deno.test("ws: the handshake is one upgrade request carrying the key, the cookie
   assertEquals(ws.protocol, "loom.v2");
   assertEquals(ws.extensions, "");
   assertEquals(ws.bufferedAmount, 0);
-  assertEquals(ws.url, "wss://relay.example/a/x/ws?token=1");
+  assertEquals(ws.url, "wss://relay.example/session/x/ws?token=1");
 });
 
 Deno.test("ws: a device-scoped URL crosses the tunnel WITHOUT the prefix, exactly as a fetch does", async () => {
@@ -257,12 +257,12 @@ Deno.test("ws: a device-scoped URL crosses the tunnel WITHOUT the prefix, exactl
   // pass through the service worker at all, so nothing takes it off and the request arrives at loombot
   // carrying a prefix it does not know. Same URL, same page, two answers - which is the asymmetry.
   const r = rig();
-  const ws = new r.Socket("wss://relay.example/server/dev1/a/x/ws?token=1");
+  const ws = new r.Socket("wss://relay.example/server/dev1/session/x/ws?token=1");
   assertEquals(ws.readyState, ws.CONNECTING);
   await until("the request", () => r.requests.length === 1);
   assertEquals(
     r.requests[0].target,
-    "/a/x/ws?token=1",
+    "/session/x/ws?token=1",
     "a device-scoped socket must reach loombot in the same shape a device-scoped fetch does",
   );
 });

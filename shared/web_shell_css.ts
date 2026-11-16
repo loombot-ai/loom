@@ -15,7 +15,7 @@ import { PANEL_CSS } from "../shared/web_panel_css.ts";
  * THE ONE SHEET: the theme, the workspace panel, the chrome and each page's own rules, in one string that
  * EVERY page loombot serves interpolates.
  *
- * **Why one.** `/` and `/a/<id>` are two pages of ONE design, and until 2026-09-30 they were two designs:
+ * **Why one.** `/` and `/session/<id>` are two pages of ONE design, and until 2026-09-30 they were two designs:
  * the home page had its own sheet with its own `main { margin-left:248px; max-width:760px }`, and the same
  * workspace list was reached two ways — a phone banner there, a drawer here. The drift was already
  * visible on screen and only the smallest part of it was cosmetic. One string is what makes the two pages

@@ -272,7 +272,7 @@ Deno.test("file viewer: the HTML output escapes every string the tree holds, and
 
 Deno.test("file viewer: an image is an <img>, and a WORKSPACE one waits for the server to fill it in", () => {
   // A RELATIVE PICTURE CARRIES `data-src` AND NO `src` (t20261009-201706-c56d). A `src` here is a request
-  // to LOOMBOT — /a/<ws>/app/<name>/shot.png — which has never heard of a file in the workspace, so it was a
+  // to LOOMBOT — /session/<ws>/app/<name>/shot.png — which has never heard of a file in the workspace, so it was a
   // 404 in the middle of the rendered page. `data-src` is a url no browser follows; the SERVER replaces it
   // with the bytes, as a data: URL, before the page is handed this html (files.ts `inlineImages`).
   assertEquals(

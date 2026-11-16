@@ -387,7 +387,7 @@ class Socket implements TunnelWebSocket {
     // THE PREFIX IS TAKEN OFF HERE, at the one point every socket passes through (a page's socket and a
     // frame's socket both come through this class), because a SOCKET NEVER PASSES THROUGH THE SERVICE
     // WORKER - and that is where `pathBelowDevice` takes `/d/<device>/` off a fetch. loombot has no handling
-    // of the prefix at all, so a device-scoped socket reached it as `/d/<id>/a/<session>/app/<name>/ws` and
+    // of the prefix at all, so a device-scoped socket reached it as `/d/<id>/session/<session>/app/<name>/ws` and
     // 404ed while the SAME address as a fetch worked. A path naming no device is returned unchanged.
     void this.connect(pathBelowDevice(parsed.pathname) + parsed.search, asked);
   }

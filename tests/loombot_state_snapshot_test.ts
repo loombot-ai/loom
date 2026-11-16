@@ -94,7 +94,9 @@ async function withSession(
     await sleep(1200); // the scripted turn answers at once; this lands it as a message
     /** A socket to that session, opened the way the page opens one: at its own path, with the cookie. */
     const socket = async () => {
-      const sock = new WebSocket("ws://" + base + "/a/" + id + "/ws", { headers: { cookie } });
+      const sock = new WebSocket("ws://" + base + "/session/" + id + "/ws", {
+        headers: { cookie },
+      });
       const heard = hearing(sock);
       await new Promise<void>((ok, bad) => {
         sock.onopen = () => ok();
@@ -198,7 +200,7 @@ Deno.test("state snapshot: a stopped agent is `closed` on the wire, as a change 
         "idle",
         "a settled session, at the connect",
       );
-      const stop = await fetch("http://" + base + "/a/" + id + "/stop", {
+      const stop = await fetch("http://" + base + "/session/" + id + "/stop", {
         method: "POST",
         headers: { cookie },
       });

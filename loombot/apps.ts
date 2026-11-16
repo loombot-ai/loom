@@ -30,7 +30,7 @@
  * comes from the AGENT.
  *
  * **THE URL IS THE WHOLE REASON NOW.** A name reaches no filesystem at all: it is the segment in
- * `/a/<id>/app/<name>` and the key of a registration. Every rule below is exactly right for that job, and
+ * `/session/<id>/app/<name>` and the key of a registration. Every rule below is exactly right for that job, and
  * the code does not change when the reason does; a name that needs percent-encoding, or that a route would
  * refuse, must be
  * turned down where the app hands it over rather than becoming a tab that 400s when clicked.
@@ -101,7 +101,7 @@ export function badFileName(file: string): string {
     return "a file name cannot start with a dot";
   }
   // **`__event` IS THE APP'S OWN DATA PATH AND NEVER A FILE** (card t20261024-022904-fb60): loombot serves an
-  // app's events at `/a/<id>/app/<name>/__event` (`routes.ts`), so an app that shipped a file of that name
+  // app's events at `/session/<id>/app/<name>/__event` (`routes.ts`), so an app that shipped a file of that name
   // would have it shadowed by its own channel - the page would fetch its data and get a stylesheet. Refused
   // where the file is handed over, like every other name a URL could never reach.
   if (file === "__event") {

@@ -89,7 +89,7 @@ interface Rig {
   host: string;
   dir: string;
   session: Session;
-  /** `GET /a/<id>/apps`, by served id. */
+  /** `GET /session/<id>/apps`, by served id. */
   tabs(): Promise<Record<string, Tab>>;
   asset(id: string, file?: string): Promise<Response>;
   browser(id: string): Promise<Browser>;
@@ -161,13 +161,13 @@ async function withRig(
         () => r.tail(),
       ),
     tabs: async () => {
-      const res = await authedFetch("http://" + host + "/a/" + id + "/apps", SCOPE);
+      const res = await authedFetch("http://" + host + "/session/" + id + "/apps", SCOPE);
       const body = await res.json() as { apps: Tab[] };
       return Object.fromEntries(body.apps.map((a) => [a.id, a]));
     },
     asset: (appId, file = "") =>
       authedFetch(
-        "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId) + "/" + file,
+        "http://" + host + "/session/" + id + "/app/" + encodeURIComponent(appId) + "/" + file,
         SCOPE,
       ),
     browser: (appId) => {
@@ -175,7 +175,7 @@ async function withRig(
       // carried by the session cookie every request from a browser carries. NO TOKEN, NO `?cred`, NO SOCKET
       // — nothing is spliced into an app's bytes to admit a page, and what the answer is, is the frame the
       // page draws.
-      const base = "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(appId);
+      const base = "http://" + host + "/session/" + id + "/app/" + encodeURIComponent(appId);
       const b: Browser = {
         ask: async (event, data = {}) => {
           const res = await authedFetch(base + "/__event", SCOPE, {
@@ -476,7 +476,7 @@ Deno.test("two agents may register one NAME, and neither sees, serves nor drops 
     assertEquals(servedId(CHILD_AGENT, APP), APP + "@helper");
 
     // BOTH IN THE STRIP, and the NAME is the same on both: the id is what the URL uses.
-    const res = await authedFetch("http://" + c.host + "/a/" + c.id + "/apps", SCOPE);
+    const res = await authedFetch("http://" + c.host + "/session/" + c.id + "/apps", SCOPE);
     const listed = (await res.json() as { apps: Tab[] }).apps;
     assertEquals(listed.map((a) => a.id).sort(), [APP, APP + "@helper"]);
     assertEquals(listed.map((a) => a.name), [APP, APP]);
@@ -484,11 +484,11 @@ Deno.test("two agents may register one NAME, and neither sees, serves nor drops 
 
     // NEITHER SERVES THE OTHER BYTES. This is the assertion a single shared key would fail.
     const one = await authedFetch(
-      "http://" + c.host + "/a/" + c.id + "/app/" + APP + "/index.html",
+      "http://" + c.host + "/session/" + c.id + "/app/" + APP + "/index.html",
       SCOPE,
     );
     const two = await authedFetch(
-      "http://" + c.host + "/a/" + c.id + "/app/" + encodeURIComponent(APP + "@helper") +
+      "http://" + c.host + "/session/" + c.id + "/app/" + encodeURIComponent(APP + "@helper") +
         "/index.html",
       SCOPE,
     );
@@ -613,7 +613,7 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
       was?.(ws, reg);
     };
     const strip = async () => {
-      const res = await authedFetch("http://" + c.host + "/a/" + c.id + "/apps", SCOPE);
+      const res = await authedFetch("http://" + c.host + "/session/" + c.id + "/apps", SCOPE);
       return ((await res.json()) as { apps: Tab[] }).apps;
     };
     // NO TITLE: nothing in the entry, and the page falls back to the name.
@@ -753,7 +753,7 @@ Deno.test("the strip lists apps in the order they registered, and a re-registrat
     const as = (server: string) => ({ ...ROOT_AGENT, server });
     for (const n of ["zeta", "alpha", "mid"]) c.apps.register(c.id, { name: n, files }, as(n));
     const order = async () => {
-      const res = await authedFetch("http://" + c.host + "/a/" + c.id + "/apps", SCOPE);
+      const res = await authedFetch("http://" + c.host + "/session/" + c.id + "/apps", SCOPE);
       return ((await res.json()) as { apps: Tab[] }).apps.map((a) => a.id);
     };
     assertEquals(await order(), ["zeta", "alpha", "mid"], "first registered, first in the strip");

@@ -100,7 +100,7 @@ Deno.test("registry+web: a picture lands on the machinery that made it, not an e
     assertEquals(shown.length, 1, "the picture is drawn in the turn that made it");
     assertEquals(
       shown[0].src,
-      "/a/ws/shown/" + pic.key,
+      "/session/ws/shown/" + pic.key,
       "fetched from the snapshot route, at the key",
     );
     assertEquals(
@@ -464,7 +464,7 @@ Deno.test("web images: a reply draws its snapshot from the route, an unsnapshott
   assertEquals(imgs.length, 1, "only the snapshotted reference is a picture");
   assertEquals(
     imgs[0].src,
-    "/a/ws/shown/ab12.png",
+    "/session/ws/shown/ab12.png",
     "drawn from the snapshot route, never from the href",
   );
   assertEquals(imgs[0].getAttribute("alt"), "the panel");
@@ -495,7 +495,7 @@ Deno.test("web images: a tool-result image draws FOLDED in the machine lane and 
   assert(img, "the image is drawn");
   assertEquals(
     img.src,
-    "/a/ws/shown/ab12.png",
+    "/session/ws/shown/ab12.png",
     "from the snapshot route — the frame carried the key, not the bytes",
   );
   assertEquals(img.className, "thumb", "folded to a thumbnail");
@@ -539,7 +539,7 @@ Deno.test("web images: a picture whose snapshot 404s is left as the browser's ow
   await settled();
   const [img] = byTag(log.children[0], "img");
   assert(img, "the page asks for the picture first — the key exists, so it tries");
-  assertEquals(img.src, "/a/ws/shown/ab12.png");
+  assertEquals(img.src, "/session/ws/shown/ab12.png");
 
   // THE 404, as the browser reports it: the bytes are gone under a page that was told they exist.
   // AND THE PAGE SAYS NOTHING ABOUT IT (Xiaohu, 2026-10-24): an empty box with a question mark is clear
@@ -1008,7 +1008,7 @@ Deno.test("web: an upload answer this page cannot read, and one that never arriv
 /**
  * **THE ONE UPLOAD THIS PAGE COULD NOT RECOVER FROM** (card t20261027-042210-28cd).
  *
- * MEASURED, against a loombot started for the purpose: the same `POST /a/<id>/upload` answers `200` with a
+ * MEASURED, against a loombot started for the purpose: the same `POST /session/<id>/upload` answers `200` with a
  * JSON chip against a live session cookie and `401 text/plain` against a session that is gone - and nothing
  * is staged. The state is ordinary rather than exotic: a session expires FIFTEEN MINUTES after it was minted
  * (`sessions.ts` `SESSION_TTL_MS`; `verify` never extends it) and the session table lives in memory, so every
@@ -1510,7 +1510,7 @@ Deno.test("web: the agent card names the session model ONCE, above the cache-hit
  * (routes.ts:1433) and `context` 0 (routes.ts:1425) - so the count hides and the reading goes, and with no
  * state frame in hand the word was "" as well. Three empty parts is exactly the state the sheet used to
  * take the row's BOX away for. The reload was the only way back because the page route REOPENS the session
- * (`/a/<id>/ws` -> `registry.open`, routes.ts:2934): one session, a fresh run, its usage read back off disk.
+ * (`/session/<id>/ws` -> `registry.open`, routes.ts:2934): one session, a fresh run, its usage read back off disk.
  *
  * SO THE FOURTH STATE IS THIS CARD'S: `closed` has been a state the machine spells since 2026-11-04
  * (`loombot/state.ts` SESSION_STATES: "nobody started it, or it was stopped: there is no agent") and the row
@@ -1597,7 +1597,7 @@ Deno.test("web status: the count and the reading come back from the frame that f
     "the DOM keeps the last count; the row does not draw it",
   );
 
-  // AND THE SAME SESSION STARTED AGAIN - the first message after a stop, or `/a/<id>/open` - which is one
+  // AND THE SAME SESSION STARTED AGAIN - the first message after a stop, or `/session/<id>/open` - which is one
   // more frame on the socket the page already holds. Two agents this time, so the COUNT is what says the
   // page learned it: 1 -> 2 without a load.
   deliver({

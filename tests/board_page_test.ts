@@ -751,7 +751,7 @@ function fakeStorage(seed: Record<string, string> = {}): FakeStorage {
   };
 }
 
-function fakeAddress(at: string, onNavigate: () => void, path = "/a/w1/app/board/") {
+function fakeAddress(at: string, onNavigate: () => void, path = "/session/w1/app/board/") {
   let search = "";
   let hash = "";
   const navigations: string[] = [];
@@ -865,7 +865,7 @@ function fakeClock() {
 async function runPage(
   address = "",
   storage: FakeStorage = fakeStorage(),
-  path = "/a/w1/app/board/",
+  path = "/session/w1/app/board/",
 ) {
   const els = new Map<string, El>();
   const byId = (id: string): El => {
@@ -1611,7 +1611,7 @@ Deno.test("board page: an address names ONE card, and it opens on the frame that
   ) {
     const p = await runPage(address);
     // THE ADDRESS IS A FACT OF THE PAGE, so it is on the page before anything is read.
-    assertStringIncludes(p.els("addr").text(), "address http://127.0.0.1:9/a/w1/app/board/");
+    assertStringIncludes(p.els("addr").text(), "address http://127.0.0.1:9/session/w1/app/board/");
     assertStringIncludes(
       p.els("addr").text(),
       address,
@@ -1644,7 +1644,7 @@ Deno.test("board page: an address names ONE card, and it opens on the frame that
       { event: "showing", data: { id: want.id } },
     ]);
     // ONE form is WRITTEN whichever way it arrived, and a claim already written that way writes nothing.
-    assertEquals(p.at(), "/a/w1/app/board/?id=" + want.id);
+    assertEquals(p.at(), "/session/w1/app/board/?id=" + want.id);
     assertEquals(
       p.address.calls.map((c) => c.how),
       form === "?id=" ? [] : ["replaceState"],
@@ -1667,7 +1667,7 @@ Deno.test("board page: an id the address names that the board does not hold is S
   );
   assertEquals(
     p.at(),
-    "/a/w1/app/board/",
+    "/session/w1/app/board/",
     "the address is a view: it stops naming a card that is not showing",
   );
   assertEquals(p.address.calls.map((c) => c.how), ["replaceState"]);
@@ -1678,7 +1678,7 @@ Deno.test("board page: an id the address names that the board does not hold is S
   await broken.fail("record /w/board/open/not-a-record.md has no complete front matter");
   assertStringIncludes(broken.els("note").text(), "not-a-record.md");
   assertEquals(broken.els("note").text().includes("no task"), false);
-  assertEquals(broken.at(), "/a/w1/app/board/?id=" + BOARD[1].id, "the address still holds");
+  assertEquals(broken.at(), "/session/w1/app/board/?id=" + BOARD[1].id, "the address still holds");
   assertEquals(broken.asked().map((a) => a.event), ["ready"], "and nobody is told anything yet");
   // AND THE NEXT FRAME THAT CAN ANSWER SPENDS IT.
   await broken.connect();
@@ -1689,11 +1689,11 @@ Deno.test("board page: an id the address names that the board does not hold is S
   // remember one the board does not hold: the page draws the LIST, and the address goes with it.
   const later = await runPage("?id=" + BOARD[1].id);
   later.connect();
-  assertEquals(later.at(), "/a/w1/app/board/?id=" + BOARD[1].id);
+  assertEquals(later.at(), "/session/w1/app/board/?id=" + BOARD[1].id);
   await later.connect({ showing: "t-not-a-card" });
   assertEquals(later.els("list").hidden, false);
   assertEquals(later.els("detail").hidden, true);
-  assertEquals(later.at(), "/a/w1/app/board/");
+  assertEquals(later.at(), "/session/w1/app/board/");
 });
 
 Deno.test("board page: the selection is WRITTEN BACK — a pick pushes, what the page is TOLD replaces", async () => {
@@ -1701,20 +1701,23 @@ Deno.test("board page: the selection is WRITTEN BACK — a pick pushes, what the
   await p.connect();
   const first = BOARD[1];
   (p.rows().find((r) => r.text().includes(String(first.title))) as El).fire("click");
-  assertEquals(p.address.calls, [{ how: "pushState", url: "/a/w1/app/board/?id=" + first.id }]);
-  assertEquals(p.at(), "/a/w1/app/board/?id=" + first.id);
+  assertEquals(p.address.calls, [{
+    how: "pushState",
+    url: "/session/w1/app/board/?id=" + first.id,
+  }]);
+  assertEquals(p.at(), "/session/w1/app/board/?id=" + first.id);
 
   // A CARD THE AGENT OPENS ARRIVES rather than being picked: the address is corrected IN PLACE, so a Back
   // after it returns to the card the human was looking at rather than to the agent's card.
   const second = BOARD[2];
   await p.changed({ showing: second.id });
   assertEquals(p.address.calls.map((c) => c.how), ["pushState", "replaceState"]);
-  assertEquals(p.address.calls[1].url, "/a/w1/app/board/?id=" + second.id);
+  assertEquals(p.address.calls[1].url, "/session/w1/app/board/?id=" + second.id);
 
   // BACK TO THE LIST IS A CHOICE TOO, so it pushes the list's own address — no query at all.
   p.els("back").fire("click");
   assertEquals(p.address.calls.map((c) => c.how), ["pushState", "replaceState", "pushState"]);
-  assertEquals(p.at(), "/a/w1/app/board/");
+  assertEquals(p.at(), "/session/w1/app/board/");
 
   // AND A RENDER THAT CHANGED NOTHING WRITES NOTHING: three lines of typing and a Refresh must not leave
   // three entries in anybody's history.
@@ -1747,7 +1750,7 @@ Deno.test("board page: Back and Forward are FOLLOWED — the address opens what 
   // AN ID THE BOARD DOES NOT HOLD cannot stay in the address of a page that is not showing it.
   p.go("?id=t-nope");
   assertStringIncludes(p.els("note").text(), "t-nope");
-  assertEquals(p.at(), "/a/w1/app/board/");
+  assertEquals(p.at(), "/session/w1/app/board/");
   assertEquals(p.navigations(), [], "following the address is not navigating either");
 });
 
@@ -1766,7 +1769,7 @@ Deno.test("board page: the address is on the page, and the page NEVER navigates 
   p.go("");
   p.type("zanzibar");
   p.els("refresh").fire("click");
-  assertStringIncludes(p.els("addr").text(), "address http://127.0.0.1:9/a/w1/app/board/");
+  assertStringIncludes(p.els("addr").text(), "address http://127.0.0.1:9/session/w1/app/board/");
   assertEquals(p.navigations(), []);
   assertEquals(p.reloads(), 0);
 });
@@ -2469,7 +2472,7 @@ Deno.test("board page: the kept read is ONE KEY PER APP AND SESSION — another 
   await mine.connect();
   // A DIFFERENT SESSION, THE SAME BROWSER: one origin, one `localStorage`, a different ADDRESS — which is the
   // only thing that makes them different, and therefore the only thing the key may be made of.
-  const theirs = await runPage("", mine.store, "/a/w2/app/board/");
+  const theirs = await runPage("", mine.store, "/session/w2/app/board/");
   assertEquals(theirs.rows().length, 0, "mutant: a storage key shared between two sessions");
   assertStringIncludes(theirs.els("list").text(), "connecting to the app");
   await theirs.connect({ records: BOARD.slice(0, 1) });
@@ -2477,11 +2480,11 @@ Deno.test("board page: the kept read is ONE KEY PER APP AND SESSION — another 
   assertEquals(mine.store.keys().sort(), ["app:w1:board:read", "app:w2:board:read"]);
   // AND NEITHER PAINTS THE OTHER'S: each session's page comes back with its own read, whole.
   assertEquals((await runPage("", mine.store)).rows().length, BOARD.length);
-  assertEquals((await runPage("", mine.store, "/a/w2/app/board/")).rows().length, 1);
+  assertEquals((await runPage("", mine.store, "/session/w2/app/board/")).rows().length, 1);
   // AND TWO AGENTS' APPS OF ONE NAME ARE TWO READS: `servedId` makes the second `board@bee`, and one agent's
   // board painted into another agent's page would be the same fault with an uglier face.
   assertEquals(
-    (await runPage("", mine.store, "/a/w1/app/board@bee/")).rows().length,
+    (await runPage("", mine.store, "/session/w1/app/board@bee/")).rows().length,
     0,
     "an agent's app of the same name has a read of its own",
   );

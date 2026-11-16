@@ -26,7 +26,7 @@ import type { ContentBlock } from "../loom/worker/types.ts";
  * image does not compress, so no amount of `permessage-deflate` could have saved a byte of it.
  *
  * What a block carries instead is the snapshot's own NAME — a content hash — and the page fetches
- * `/a/<id>/shown/<key>` (`loom/shown.ts`, `routes.ts`): content-addressed, served
+ * `/session/<id>/shown/<key>` (`loom/shown.ts`, `routes.ts`): content-addressed, served
  * `private, max-age=31536000, immutable`, so a browser asks for those bytes ONCE and never again. That is
  * the same address, and the same cache entry, a reply's `![alt](path)` picture already uses
  * (`client/markdown.js`), so one mechanism serves both and a picture shown twice is fetched once.
@@ -97,7 +97,7 @@ export interface WebItem {
   delegated?: string[];
   /**
    * For `agent`: the images this reply shows the human, as {href as written: snapshot name}
-   * (`loom/shown.ts`), copied from the stored message's own `shown` field. The page draws `![alt](href)` from `/a/<id>/shown/<name>` when the href is here,
+   * (`loom/shown.ts`), copied from the stored message's own `shown` field. The page draws `![alt](href)` from `/session/<id>/shown/<name>` when the href is here,
    * and as literal text when it is not. The reply's text itself is never rewritten.
    */
   shown?: Record<string, string>;

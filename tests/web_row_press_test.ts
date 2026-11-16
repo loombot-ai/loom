@@ -1,5 +1,5 @@
 // A REFUSED START IS SAID (card t20261024-181820-e632). The pressed path asked the machine
-// (POST /a/<id>/open), and everything the machine can answer OTHER than the row used to be swallowed:
+// (POST /session/<id>/open), and everything the machine can answer OTHER than the row used to be swallowed:
 // the row reverted to "closed" in silence, which is exactly "pressed and nothing happened". These tests
 // pin the three answers that are not a row — the machine's own refusal, an OLDER machine that 404s the
 // route, and a wire that fails — and the row's honesty while each is said.

@@ -11,7 +11,7 @@
 // guesses was nearly right. The distinction exists only inside the process, so the SERVER keeps its own
 // account of it, and a test reads that account IN THE SAME PROCESS the server runs in.
 //
-// ONE ENTRY PER DECISION about a `/a/<id>/app/<name>/ws` handshake, and what the entries mean:
+// ONE ENTRY PER DECISION about a `/session/<id>/app/<name>/ws` handshake, and what the entries mean:
 //
 //   player-token   `?player=`: matched the credential loombot minted for this registration, or did not
 //   no-credential  NO `?player` AT ALL: refused ABOVE the cookie guard, so a session cookie never got a say.

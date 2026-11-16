@@ -239,7 +239,7 @@ async function runPage(storage: FakeStorage = fakeStorage(), hold = false) {
   // page that guesses at a global throws here, and a test says which browser each document gets.
   new Function("document", "location", "fetch", "setTimeout", "clearTimeout", "localStorage", src)(
     document,
-    { pathname: "/a/w/app/tally/" },
+    { pathname: "/session/w/app/tally/" },
     fakeFetch,
     clock.setTimeout,
     clock.clearTimeout,

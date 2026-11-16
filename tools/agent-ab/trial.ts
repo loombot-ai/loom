@@ -56,7 +56,7 @@ export async function sha8(s: string) {
 
 /**
  * OPAQUE folder names: the trial's HOME path is printed in its prompt (the global root), so a name like
- * trials/a/stream-stall would hand the agent its task id and arm as words it might search for.
+ * trials/session/stream-stall would hand the agent its task id and arm as words it might search for.
  */
 export const trialDir = async (out: string, model: string, arm: string, task: string, n: number) =>
   join(out, "trials", "t-" + await sha8(model + "/" + arm + "/" + task + "/" + n));

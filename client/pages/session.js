@@ -1,4 +1,4 @@
-// THE SESSION PAGE'S SCRIPT (the document `shared/web_page_html.ts` serves at /a/<id>).
+// THE SESSION PAGE'S SCRIPT (the document `shared/web_page_html.ts` serves at /session/<id>).
 //
 // IT IS ONE IMPORT, and that is the whole file: the page's script is the conversation, and the
 // conversation imports what it is made of -- the panel and its chrome, the markdown renderer, the shared

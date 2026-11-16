@@ -49,7 +49,7 @@ interface Rig {
   session: {
     send: (text: string) => void;
   };
-  /** `GET /a/<id>/apps`, by served id. */
+  /** `GET /session/<id>/apps`, by served id. */
   tabs(): Promise<Record<string, Record<string, unknown>>>;
   said(text: string): Promise<void>;
   saw(): string;
@@ -117,7 +117,7 @@ async function withRig(
         () => r.tail(),
       ),
     tabs: async () => {
-      const res = await authedFetch("http://" + host + "/a/" + id + "/apps", SCOPE);
+      const res = await authedFetch("http://" + host + "/session/" + id + "/apps", SCOPE);
       const body = await res.json() as { apps: { id: string }[] };
       return Object.fromEntries(body.apps.map((a) => [a.id, a as Record<string, unknown>]));
     },
@@ -238,7 +238,7 @@ interface Tab {
 interface AppServer {
   id: string;
   host: string;
-  /** `GET /a/<id>/apps`, by served id. */
+  /** `GET /session/<id>/apps`, by served id. */
   tabs(): Promise<Record<string, Tab>>;
   /** A registration, straight through the app layer — what an MCP's `POST /app/register` reaches. */
   register(
@@ -283,7 +283,7 @@ async function withAppServer(
     id,
     host,
     tabs: async () => {
-      const res = await authedFetch("http://" + host + "/a/" + id + "/apps", SCOPE);
+      const res = await authedFetch("http://" + host + "/session/" + id + "/apps", SCOPE);
       const body = await res.json() as { apps: Tab[] };
       return Object.fromEntries(body.apps.map((a) => [a.id, a]));
     },
@@ -312,7 +312,7 @@ async function withAppServer(
 /** The app's own server, on its own socket: `?player`, no cookie — the credential stands on its own. */
 async function playerOn(c: AppServer, token: string, name = APP): Promise<WebSocket> {
   const ws = new WebSocket(
-    "ws://" + c.host + "/a/" + c.id + "/app/" + name + "/ws?player=" + token,
+    "ws://" + c.host + "/session/" + c.id + "/app/" + name + "/ws?player=" + token,
   );
   await opened(ws);
   return ws;

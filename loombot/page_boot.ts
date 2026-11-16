@@ -32,7 +32,7 @@ const PANEL_BOOT = "var PANEL_BOOT = null;";
 /**
  * THE PANEL'S FIRST PAINT, as the line a page carries: the session rows as JSON, drawn before any fetch.
  *
- * **Why a page needs this at all.** A panel row is a real `<a href="/a/<id>">` — deliberately, so cmd-click,
+ * **Why a page needs this at all.** A panel row is a real `<a href="/session/<id>">` — deliberately, so cmd-click,
  * middle-click and bookmarking work — so clicking one is a full document load. `#wslist` is empty in the
  * markup, and until 2026-09-25 the panel only appeared when `refreshPanel`'s `await fetch('/apis/sessions')`
  * came back: for that round trip you were looking at an empty sidebar with just the "new session" button,

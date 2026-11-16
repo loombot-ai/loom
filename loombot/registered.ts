@@ -426,7 +426,7 @@ export class RegisteredApps {
           "bytes, so an empty manifest is an app with no page.",
       );
     }
-    // `index.html` is loombot's ROUTE contract, not a layout convention: it is what `/a/<id>/app/<name>/`
+    // `index.html` is loombot's ROUTE contract, not a layout convention: it is what `/session/<id>/app/<name>/`
     // serves, so without it the tab opens onto a 404 and the human has nothing to go on. Which OTHER files
     // an app is made of is the MCP's business (ruling 5) and loombot never asks.
     if (!files.has("index.html")) {
@@ -527,9 +527,9 @@ export class RegisteredApps {
       id,
       ...(title !== undefined ? { title } : {}),
       version: next.version,
-      url: "http://" + this.#origin + "/a/" + encodeURIComponent(sessionId) + "/app/" +
+      url: "http://" + this.#origin + "/session/" + encodeURIComponent(sessionId) + "/app/" +
         encodeURIComponent(id) + "/",
-      socket: "ws://" + this.#origin + "/a/" + encodeURIComponent(sessionId) + "/app/" +
+      socket: "ws://" + this.#origin + "/session/" + encodeURIComponent(sessionId) + "/app/" +
         encodeURIComponent(id) + "/ws",
       player: next.player,
     };

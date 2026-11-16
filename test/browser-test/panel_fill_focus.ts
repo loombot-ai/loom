@@ -4,7 +4,7 @@
  *
  *   Blocked aria-hidden on an element because its descendant retained focus. ...
  *   Element with focus: <a.fill>
- *   Ancestor with aria-hidden: <a class="fill current" href="/a/20261006T170807" tabindex="-1" aria-hidden="true">
+ *   Ancestor with aria-hidden: <a class="fill current" href="/session/20261006T170807" tabindex="-1" aria-hidden="true">
  *
  * WHAT THAT ELEMENT IS: the session row's `.fill` (client/panel.js `panelRow`) -- an empty anchor laid over the
  * strip's empty left side so that pressing anywhere in a row opens the row. It carries `aria-hidden="true"`
@@ -95,9 +95,9 @@ const json = (body: unknown) =>
 const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, (req) => {
   const url = new URL(req.url);
   const path = url.pathname || "/";
-  // THE PANEL DOCUMENT, at every session address this rig hands out: the row's own address is /a/demo2, and
+  // THE PANEL DOCUMENT, at every session address this rig hands out: the row's own address is /session/demo2, and
   // step 4 navigates to it.
-  if (path === "/a/demo" || path === "/a/demo2") {
+  if (path === "/session/demo" || path === "/session/demo2") {
     return new Response(page(), { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (path.startsWith("/assets/")) {
@@ -107,12 +107,15 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, (req) => {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }
   if (path === "/apis/sessions") return json([ROW]);
-  if (path === "/a/demo/apps" || path === "/a/demo2/apps") return json({ ok: true, apps: APPS });
-  if (path.startsWith("/a/demo/app/viewer") || path.startsWith("/a/demo2/app/viewer")) {
+  if (path === "/session/demo/apps" || path === "/session/demo2/apps") {
+    return json({ ok: true, apps: APPS });
+  }
+  if (path.startsWith("/session/demo/app/viewer") || path.startsWith("/session/demo2/app/viewer")) {
     return new Response(APP_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (
-    (path === "/a/demo/ws" || path === "/a/demo2/ws") && req.headers.get("upgrade") === "websocket"
+    (path === "/session/demo/ws" || path === "/session/demo2/ws") &&
+    req.headers.get("upgrade") === "websocket"
   ) {
     const { socket, response } = Deno.upgradeWebSocket(req);
     socket.onmessage = () => {};
@@ -224,7 +227,7 @@ async function snap(step: string): Promise<Record<string, unknown>> {
   return saw;
 }
 /** The strip's own attributes, as one object, so a step can say "and it is still what it was". */
-const FILL = { ariaHidden: "true", tabindex: "-1", cls: "fill", href: "/a/demo2" };
+const FILL = { ariaHidden: "true", tabindex: "-1", cls: "fill", href: "/session/demo2" };
 
 try {
   // THE INSTRUMENT, installed in every document this tab loads: it holds a press on the strip open, and it
@@ -241,7 +244,7 @@ try {
   });
 
   // ── 1. THE PANEL, ONE ROW, 1280 ───────────────────────────────────────────────────────────────────────
-  await navigate(chrome, origin + "/a/demo");
+  await navigate(chrome, origin + "/session/demo");
   await until(chrome, `!!document.querySelector('#wslist .wsrow .acts .fill')`, {
     timeoutMs: 10000,
     what: "the panel to draw its row",
@@ -265,13 +268,13 @@ try {
 
   // ── 3. THE SAME PRESS, NAVIGATION ALLOWED: the row still opens ────────────────────────────────────────
   await pressStrip(chrome, false);
-  await until(chrome, `location.pathname === '/a/demo2'`, {
+  await until(chrome, `location.pathname === '/session/demo2'`, {
     timeoutMs: 8000,
     what: "the strip's press to open the row it belongs to",
   });
   const s2 = await snap("3. pressed again, no instrument");
   check("3. the strip still opens the row (a mousedown cancellation costs the click nothing)", s2, {
-    path: "/a/demo2",
+    path: "/session/demo2",
     warned: [],
   });
 
@@ -280,7 +283,7 @@ try {
   //    TESTING, so the press would land on the strip's parent and the row would stop opening -- the one thing
   //    the fill exists for. Read at the same coordinate twice, with the same element, so a dead probe cannot
   //    read as a finding: the second reading is the press a person actually makes.
-  await navigate(chrome, origin + "/a/demo");
+  await navigate(chrome, origin + "/session/demo");
   await until(chrome, `!!document.querySelector('#wslist .wsrow .acts .fill')`, {
     timeoutMs: 10000,
   });
@@ -310,7 +313,7 @@ try {
     deviceScaleFactor: 1,
     mobile: true,
   });
-  await navigate(chrome, origin + "/a/demo");
+  await navigate(chrome, origin + "/session/demo");
   await until(chrome, `!!document.querySelector('#wslist .wsrow .acts .fill')`, {
     timeoutMs: 10000,
   });
@@ -335,7 +338,7 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await navigate(chrome, origin + "/a/demo");
+  await navigate(chrome, origin + "/session/demo");
   await until(chrome, `document.querySelectorAll('#tabs a').length > 0`, {
     timeoutMs: 10000,
     what: "the app strip to be drawn",

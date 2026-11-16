@@ -10,7 +10,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 /**
  * **AN APP'S DATA IS ONE `fetch`, AND THIS IS THE SEAM** (card t20261024-022904-fb60).
  *
- * An app has no socket of its own: the page POSTs `{event, data}` to `/a/<id>/app/<name>/__event`, loombot
+ * An app has no socket of its own: the page POSTs `{event, data}` to `/session/<id>/app/<name>/__event`, loombot
  * asks the app's SERVER over the player socket it already holds, and the answer is the app's own frame —
  * the same `{action, data}` a socket used to carry. Three things are asserted here, and each is a way the
  * seam can be wrong that no app can see:
@@ -58,7 +58,7 @@ async function withServer(
   if (!made.ok) throw new Error(made.reason);
   const server = serveRegistry(registry, 0, { ...AUTH, scope: SCOPE });
   const port = (server.addr as Deno.NetAddr).port;
-  const base = `127.0.0.1:${port}/a/${made.sess.id}`;
+  const base = `127.0.0.1:${port}/session/${made.sess.id}`;
   const app: AppFn = (at, name, files = { "index.html": "<h1>hi</h1>" }) => {
     if (at !== base) throw new Error("no workspace for base " + at);
     return registry.registered.register(
@@ -144,9 +144,9 @@ Deno.test("a push is not an answer: it reaches the page as 're-read' and no requ
     const player = await playerOn(base, token);
     // **THE PAGE'S OWN SESSION SOCKET, which is where a push has to arrive** - and it is the page's, not
     // the app's: an app is fetch-first, so there is no app socket to push an app frame down. This is the
-    // socket the panel already holds (`/a/<id>/ws`, admitted by the session cookie), and `CLIENT_EVENT_APP`
+    // socket the panel already holds (`/session/<id>/ws`, admitted by the session cookie), and `CLIENT_EVENT_APP`
     // is spoken on it alone.
-    const session = await authedSocket(`ws://127.0.0.1:${port}/a/${id}/ws`, SCOPE);
+    const session = await authedSocket(`ws://127.0.0.1:${port}/session/${id}/ws`, SCOPE);
     await opened(session);
     // A PUSH: no `reply`, nothing waiting.
     player.send(JSON.stringify({ action: "select", data: { id: "t1" } }));
@@ -245,7 +245,7 @@ Deno.test("a push carries the app's parts and revision, and loombot relays both 
   await withServer(async (base, app, port, id) => {
     const token = app(base, APP);
     const player = await playerOn(base, token);
-    const session = await authedSocket(`ws://127.0.0.1:${port}/a/${id}/ws`, SCOPE);
+    const session = await authedSocket(`ws://127.0.0.1:${port}/session/${id}/ws`, SCOPE);
     await opened(session);
     const heard: Record<string, unknown>[] = [];
     session.addEventListener("message", (e) => {

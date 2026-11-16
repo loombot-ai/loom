@@ -15,7 +15,7 @@
 import { loomDevice } from "./device.js";
 // THE RULES THIS HOME MUST ANSWER THE SAME WAY AS THE RELAY CLIENT (and cannot import from it: the build
 // substitutes `./platform.js`, so that import would be this file asking for itself).
-import { sessionSegment, socketUrl } from "./platform.shared.js";
+import { SESSION_PREFIX, sessionSegment, socketUrl } from "./platform.shared.js";
 
 /**
  * ONE REQUEST. The raw transport, with no policy: `authedFetch` in `panel.js` owns the 401 rule, and it is
@@ -248,7 +248,7 @@ export function sessionAddress(id) {
   // the one spelling, and this function only decides what the address LOOKS like on this home.
   const segment = sessionSegment(id);
   if (segment === "") return "";
-  return "/a/" + segment;
+  return SESSION_PREFIX + segment;
 }
 
 /**

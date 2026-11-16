@@ -797,7 +797,7 @@ Deno.test(
         const first = ups[0];
         // AND THE SOCKET BUILT NOW GOES DOWN THAT CONNECTION - which is what makes the first link-up of a page's
         // life rebuild nothing.
-        const socket = rig.page.openConversationSocket("/a/link-up-event/ws");
+        const socket = rig.page.openConversationSocket("/session/link-up-event/ws");
         assertEquals(
           socket.carriedOn(),
           first,
@@ -829,7 +829,7 @@ Deno.test(
           false,
           "the page thinks a socket on the dead connection is on the live one",
         );
-        const fresh = rig.page.openConversationSocket("/a/link-up-event/ws");
+        const fresh = rig.page.openConversationSocket("/session/link-up-event/ws");
         assertEquals(
           rig.page.ridingLiveLink(fresh),
           true,
@@ -971,7 +971,7 @@ Deno.test({
       p.onLinkUp((gen) => {
         ups.push(gen);
         if (p.ridingLiveLink(held as { carriedOn(): number | null })) return;
-        const s = p.openConversationSocket("/a/link-up-survives/ws") as unknown as Exchange;
+        const s = p.openConversationSocket("/session/link-up-survives/ws") as unknown as Exchange;
         held = s;
         const rec = { gen, at: phase(), rode: s.carriedOn(), events: [] as string[] };
         s.onerror = () => rec.events.push("error");

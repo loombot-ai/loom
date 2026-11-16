@@ -246,7 +246,7 @@ interface Rig {
   above: string;
   session: Session;
   root: AgentWorker;
-  /** `GET /a/<id>/app/viewer/<file>`, the route a browser uses — `""` is the page shell. */
+  /** `GET /session/<id>/app/viewer/<file>`, the route a browser uses — `""` is the page shell. */
   asset(file?: string): Promise<Response>;
   /** The descriptor, as a FRESH page gets it: a browser that sends `ready`. */
   current(): Promise<Current>;
@@ -343,12 +343,12 @@ async function withRig(
       ),
     asset: (file = "") =>
       authedFetch(
-        "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(APP) + "/" + file,
+        "http://" + host + "/session/" + id + "/app/" + encodeURIComponent(APP) + "/" + file,
         SCOPE,
       ),
     current: async () => (await (await r.browser()).ask("ready")).data as Current,
     tabs: async () => {
-      const res = await authedFetch("http://" + host + "/a/" + id + "/apps", SCOPE);
+      const res = await authedFetch("http://" + host + "/session/" + id + "/apps", SCOPE);
       const body = await res.json() as { apps: Tab[] };
       return Object.fromEntries(body.apps.map((a) => [a.id, a]));
     },
@@ -362,7 +362,7 @@ async function withRig(
       //
       // THE PAGE'S OWN NAME rides on every request (`data.page`, `viewer_mcp.ts` `dirtyPages` keys
       // unsaved-ness by it). One constant here, because this rig is one page.
-      const base = "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(APP);
+      const base = "http://" + host + "/session/" + id + "/app/" + encodeURIComponent(APP);
       const b: Browser = {
         ask: async (event, data = {}) => {
           const res = await authedFetch(base + "/__event", SCOPE, {
@@ -1028,7 +1028,7 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
       );
 
       // ── and loombot's own three pages are built from the same string, none of them dark-only ──
-      const panel = await (await authedFetch("http://" + r.host + "/a/" + r.id, SCOPE))
+      const panel = await (await authedFetch("http://" + r.host + "/session/" + r.id, SCOPE))
         .text();
       const home = await (await authedFetch("http://" + r.host + "/", SCOPE)).text();
       const door = await (await fetch("http://" + r.host + "/pairing")).text();
@@ -1701,7 +1701,7 @@ Deno.test("viewer page: the crumb is one rule in both views, and Back is one mov
     note: "",
     crumbs: chain("docs"),
   };
-  const HREF = "http://127.0.0.1:9/a/w1/app/viewer/";
+  const HREF = "http://127.0.0.1:9/session/w1/app/viewer/";
 
   // ── the FILE view: every folder in the chain is a click, because none of them is where the file is ──
   const one = await runPage(pageJs, { framed: false, href: HREF, cur: file });
@@ -1813,7 +1813,7 @@ Deno.test("viewer page: a link is drawn as a link, and a url is opened by the PA
 
   // 2. THE CLICK, through the real page script in the fake DOM.
   const pageJs = await Deno.readTextFile(join(LIB, "src", "app.js"));
-  const HREF = "http://127.0.0.1:9/a/w1/app/viewer/";
+  const HREF = "http://127.0.0.1:9/session/w1/app/viewer/";
   const cur = {
     kind: "markdown",
     path: "/w/docs/links.md",

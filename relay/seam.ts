@@ -38,7 +38,7 @@
 //   - `/client/ws` IS ONE STRING AND ALREADY ONE FILE. It lives in `relay/protocol.ts`
 //     (`CLIENT_SOCKET_PATH`), and the edge re-exports it through `apps/loom-relay/wire_source.ts` - generated,
 //     checked, in the push gate since 2026-10-17. A fourth copy here would be the disease it names.
-//   - `/theme.css`, `/ws` and `/a/<session>/ws` ARE THE MACHINE'S OWN ROUTES, and both ends of
+//   - `/theme.css`, `/ws` and `/session/<session>/ws` ARE THE MACHINE'S OWN ROUTES, and both ends of
 //     them are in this repository (`loombot/routes.ts` and `client/*.js`): one edit, one test, no seam.
 //   - `/session/<id>` IS ONE RUNTIME'S WORD (2026-11-16). The relay serves ANY document below a server's
 //     mount, so it never reads this segment; the browser builds it and parses it, and both ends of it are in

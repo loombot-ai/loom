@@ -40,7 +40,7 @@ const OK_101 = "HTTP/1.1 101 Switching Protocols\r\n" +
 /** A panel socket's handshake, as a peer writes it into a stream. */
 const UPGRADE_HEAD: RequestHead = {
   method: "GET",
-  target: "/a/x/ws",
+  target: "/session/x/ws",
   headers: {
     connection: "Upgrade",
     upgrade: "websocket",
@@ -227,7 +227,7 @@ Deno.test("upgrade: the handshake crosses the door and a frame flows in both dir
   // THE REQUEST WENT OUT VERBATIM: an upgrade's `connection`/`upgrade` ARE the request, so the raw path
   // must not run the hop-by-hop filter that the fetch path runs.
   const request = u.up.request;
-  assert(request.startsWith("GET /a/x/ws HTTP/1.1\r\n"), request.slice(0, 60));
+  assert(request.startsWith("GET /session/x/ws HTTP/1.1\r\n"), request.slice(0, 60));
   assert(request.toLowerCase().includes("upgrade: websocket"), "the upgrade header was dropped");
   assert(request.toLowerCase().includes("sec-websocket-key: "), "the handshake key was dropped");
   assertEquals(u.dials(), 1, "the door dialled the loopback port once, at the head");
@@ -475,7 +475,7 @@ Deno.test("upgrade: a secret in an upgraded request cannot appear in a log line"
   const stream = peer.open();
   stream.write(encodeRequestHead({
     method: "GET",
-    target: "/a/x/ws?nonce=SECRET-NONCE",
+    target: "/session/x/ws?nonce=SECRET-NONCE",
     headers: {
       connection: "Upgrade",
       upgrade: "websocket",

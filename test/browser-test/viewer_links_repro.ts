@@ -5,11 +5,11 @@
  * WHAT IS REAL HERE, and it is everything except the model: `serveRegistry` (loombot's own HTTP surface, its
  * own routes, its own auth), a session opened THROUGH the registry so its bridge carries loombot's app
  * layer, the real `viewer_mcp.ts` registering itself the way an agent starts it, the app's own
- * `index.html`/`app.js` bytes, loombot's panel page (`/a/<id>`) with the app in the panel's sandboxed frame,
+ * `index.html`/`app.js` bytes, loombot's panel page (`/session/<id>`) with the app in the panel's sandboxed frame,
  * and Chrome over CDP with a REAL mouse press per link. WHAT IS FAKE: the provider, which is
  * `scripted:` — `mount` then `show`, so the file is on the page without a model turn.
  *
- * WHY NOT THE OWNER'S RUNNING loombot: `/a/<id>/app/<viewer>/` at 127.0.0.1:7777 answers 401 to any browser
+ * WHY NOT THE OWNER'S RUNNING loombot: `/session/<id>/app/<viewer>/` at 127.0.0.1:7777 answers 401 to any browser
  * that holds no device session, and a session is minted only by pairing (a code printed on loombot's own
  * terminal). The server code, routes and page bytes below are that same build; what differs is the port
  * and the device table.
@@ -135,13 +135,13 @@ async function main(): Promise<void> {
 
   // OPENING THE SESSION IS WHAT RUNS THE SCRIPT: the turn mounts the viewer and shows the file.
   await registry.open(id);
-  const base = "http://" + host + "/a/" + id + "/app/" + encodeURIComponent(APP);
+  const base = "http://" + host + "/session/" + id + "/app/" + encodeURIComponent(APP);
   const report: Record<string, unknown> = { host, id, expect };
   let chrome: Awaited<ReturnType<typeof launchChrome>> | undefined;
   try {
     // THE APP MUST BE A PLAYER BEFORE A PAGE CAN HEAR ANYTHING FROM IT.
     const tabs = async () => {
-      const res = await authedFetch("http://" + host + "/a/" + id + "/apps", SCOPE);
+      const res = await authedFetch("http://" + host + "/session/" + id + "/apps", SCOPE);
       const body = await res.json() as { apps: Array<{ id: string; player: boolean }> };
       return body.apps.find((a) => a.id === APP);
     };
@@ -167,7 +167,7 @@ async function main(): Promise<void> {
     chrome = await launchChrome({ width: 1100, height: 900 });
     const [name, value] = (await sessionCookie(SCOPE)).split(/=(.*)/s);
     await setCookie(chrome, { name, value, domain: "127.0.0.1", secure: false, httpOnly: true });
-    await navigate(chrome, "http://" + host + "/a/" + id);
+    await navigate(chrome, "http://" + host + "/session/" + id);
     await until(chrome, "!!document.querySelector('#tabs a.tab')", {
       what: "the app's tab in the strip",
       timeoutMs: 30_000,
@@ -258,7 +258,7 @@ async function main(): Promise<void> {
 
     // ── THE INTERNAL LINK, PRESSED (the behaviour that must not change) ──
     // Back to the file with the links first: the app answers `ready` with what it has on show.
-    await navigate(chrome, "http://" + host + "/a/" + id);
+    await navigate(chrome, "http://" + host + "/session/" + id);
     await until(chrome, "!!document.querySelector('#appframes iframe')", { timeoutMs: 30_000 });
     await until(
       chrome,

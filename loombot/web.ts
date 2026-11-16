@@ -15,7 +15,7 @@
 // only), no second session and no generated UI, deliberately, so that this step could fail cleanly on its
 // own. All three arrived: auth is `loombot/auth.ts` (a required token and a login page, so loopback is no
 // longer the only barrier), the second session is `loombot/registry.ts` (one agent per WORKSPACE, this page
-// served at `/a/<id>`), and a generated UI is `loombot/registered.ts`. Process supervision is the one still
+// served at `/session/<id>`), and a generated UI is `loombot/registered.ts`. Process supervision is the one still
 // absent,
 // and by decision rather than by backlog: an agent is a revived conversation, not a resident process, and
 // nothing is collected behind your back (`registry.ts`).

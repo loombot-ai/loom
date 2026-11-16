@@ -400,7 +400,7 @@ const HARNESS = (app: string) =>
      on every app open. A download cell in this harness is evidence about the panel only if the harness is
      what it stands in for — and the panel now hands the frame no sandbox at all, so allow-downloads is moot
      (an unsandboxed frame saves a file without asking). -->
-<iframe id="app" src="/a/w1/app/${app}/?v=panel1"></iframe>
+<iframe id="app" src="/session/w1/app/${app}/?v=panel1"></iframe>
 <script>
 window.__posts = [];
 window.__sentences = [];
@@ -512,7 +512,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       });
     }
   }
-  if (/\/a\/[^/]+\/app\/[^/]+\/?$/.test(url.pathname)) {
+  if (/\/session\/[^/]+\/app\/[^/]+\/?$/.test(url.pathname)) {
     const html = await Deno.readTextFile(appDir + "index.html");
     const headEnd = html.indexOf(">", html.search(/<head\b[^>]*>/i)) + 1;
     const spliced = html.slice(0, headEnd) + appPageSnippet() + html.slice(headEnd);
@@ -521,7 +521,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   return new Response("no such file in this rig", { status: 404 });
 });
 const origin = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
-const appUrl = (name: string, v: string) => origin + "/a/w1/app/" + name + "/?v=" + v;
+const appUrl = (name: string, v: string) => origin + "/session/w1/app/" + name + "/?v=" + v;
 const panelUrl = (name: string) => origin + "/panel?app=" + name;
 
 // ── claims, the page's state, and the two inputs ────────────────────────────────────────────────────

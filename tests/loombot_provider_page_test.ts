@@ -326,7 +326,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // THE ROW IS NOT LEFT BEHIND: a creation that could not start an agent is a row with nothing in it.
     assertEquals(await c.req("/apis/sessions"), { status: 200, body: "[]", json: [] });
     // AND A BOOKMARK STILL RENDERS: a page for a session that cannot run is still a page.
-    assertEquals((await c.req("/a/whatever")).status, 200);
+    assertEquals((await c.req("/session/whatever")).status, 200);
   });
 });
 
@@ -3228,7 +3228,7 @@ Deno.test("provider api: a request spelling the endpoint `url` is REFUSED, and b
 //             MUTANT: registry.ts start() asking sessionOptions({id, path}) WITHOUT model: sess.model -
 //             which is what the base commit does - so the restarted session comes back on the file
 //             DEFAULT, and the assertion after the restart fails.
-//   ROUTE     POST /a/<id>/model stores the choice through the resolver own door, and a refusal is the
+//   ROUTE     POST /session/<id>/model stores the choice through the resolver own door, and a refusal is the
 //             resolver OWN words.
 //             MUTANT: a route answering {ok:true} without calling setModel - the file assertion fails.
 //             A route composing its own refusal - the words assertion fails.
@@ -3290,10 +3290,10 @@ Deno.test("session model: the choice is stored beside the conversation, moves no
     const started = c.reg.model(id);
     assertStringIncludes(started, "big:", "it started on the file default, as its agent was built");
     // A SESSION THAT IS NOT THERE IS A 404, not a silent success.
-    const nobody = await c.req("/a/nope/model", { spec: "small" });
+    const nobody = await c.req("/session/nope/model", { spec: "small" });
     assertEquals(nobody.status, 404, nobody.body);
     // THE CHOICE, through one POST keyed by the session ID.
-    const chosen = await c.req("/a/" + id + "/model", { spec: "small" });
+    const chosen = await c.req("/session/" + id + "/model", { spec: "small" });
     assertEquals(chosen.status, 200, chosen.body);
     assertEquals(chosen.json, { ok: true });
     const sess = c.reg.sessions.get(id)!;
@@ -3310,19 +3310,19 @@ Deno.test("session model: the choice is stored beside the conversation, moves no
       "the running session still reports what its agent was built with",
     );
     // AND THE NEXT START IS BUILT WITH THE CHOICE: stop this session, open the same conversation again.
-    assertEquals((await c.req("/a/" + id + "/stop", {})).status, 200, "the session stopped");
+    assertEquals((await c.req("/session/" + id + "/stop", {})).status, 200, "the session stopped");
     await c.reg.open(id);
     assertStringIncludes(
       c.reg.model(id),
       "small:",
       "the next start runs on the model this session chose",
     );
-    await c.req("/a/" + id + "/stop", {});
+    await c.req("/session/" + id + "/stop", {});
     // AND THE WAY BACK: the empty spec IS the machine default, which is what makes a pick undoable rather
     // than permanent (it is the first candidate in the page own list). It CLEARS the choice instead of
     // storing a model called nothing, and the session then resolves the file default again - the same call
     // a start makes, asked for a session that is not running.
-    const cleared = await c.req("/a/" + id + "/model", { spec: "" });
+    const cleared = await c.req("/session/" + id + "/model", { spec: "" });
     assertEquals(cleared.status, 200, cleared.body);
     assertEquals(c.reg.sessions.get(id)!.model, undefined, "the choice is gone rather than empty");
     assertEquals(
@@ -3343,7 +3343,7 @@ Deno.test("session model: a spec that cannot resolve comes back as the resolver 
     );
     const made = await c.req("/apis/sessions", { text: "no model for you" });
     const id = String((made.json as { id?: string }).id);
-    const bad = await c.req("/a/" + id + "/model", { spec: "gone" });
+    const bad = await c.req("/session/" + id + "/model", { spec: "gone" });
     assertEquals(bad.status, 400, bad.body);
     const r = bad.json as { ok?: boolean; reason?: string };
     assertEquals(r.ok, false, "a spec that cannot resolve is never a silent ok");

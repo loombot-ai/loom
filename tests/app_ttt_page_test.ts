@@ -253,7 +253,7 @@ async function settle(): Promise<void> {
 }
 
 // ── the page, started against that app ────────────────────────────────────────────────────────────────
-async function runPage(storage: FakeStorage = fakeStorage(), path = "/a/w/app/ttt/") {
+async function runPage(storage: FakeStorage = fakeStorage(), path = "/session/w/app/ttt/") {
   app.state = newGame();
   app.asked = [];
   app.decisions = 0;
@@ -691,7 +691,7 @@ Deno.test("ttt page: the kept position is ONE KEY PER APP AND SESSION — anothe
   await settle();
   // A DIFFERENT SESSION, THE SAME BROWSER: one origin, one `localStorage`, a different ADDRESS — which is
   // the only thing that makes them different, and therefore the only thing the key may be made of.
-  const theirs = await runPage(mine.store, "/a/w2/app/ttt/");
+  const theirs = await runPage(mine.store, "/session/w2/app/ttt/");
   assertEquals(
     theirs.cells().every((c) => c === ""),
     true,

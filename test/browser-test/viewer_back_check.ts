@@ -894,7 +894,7 @@ async function openMenuOf(view: Chrome, w: Where): Promise<boolean> {
  * "刚打开app没有上一个页面的时候back应该是灰色。现在可以点，显示的是refused: this path is not one the viewer
  * showed you").
  *
- * THE STATE IS REACHED THE WAY HE REACHES IT, not constructed. A read is kept under `app:<the URL's /a/
+ * THE STATE IS REACHED THE WAY HE REACHES IT, not constructed. A read is kept under `app:<the URL's /session/
  * segment>:viewer:read` — THE SESSION, not the app life — so:
  *
  *   1. the app is walked to a FILE in this document, and `keepRead` writes it (memory = keep.md);
@@ -1093,7 +1093,7 @@ await Deno.mkdir(EVIDENCE, { recursive: true });
 //
 // THE OWNER'S "刚打开app": the app was showing a FILE, then it was RESTARTED in the same session (a new life:
 // an EMPTY `drawn` map, `current` = whatever the agent last showed) while the browser was not looking. The
-// key a read is kept under is `app:<the URL's /a/ segment>:viewer:read` — the SESSION, not the app life —
+// key a read is kept under is `app:<the URL's /session/ segment>:viewer:read` — the SESSION, not the app life —
 // so memory survives the restart and paints a file the new life has never drawn. That is the pair that
 // produced his refusal, and `MARK_C` is the turn that makes it: a second message in the SAME session.
 const MARK_A = "RIG-TURN-A";
@@ -1212,7 +1212,7 @@ try {
     const sid = session.id;
     const deadline = Date.now() + 240_000;
     for (;;) {
-      const r = await fetch(BASE + "/a/" + encodeURIComponent(sid) + "/apps", {
+      const r = await fetch(BASE + "/session/" + encodeURIComponent(sid) + "/apps", {
         headers: { cookie },
       });
       const apps = await r.text();
@@ -1226,7 +1226,7 @@ try {
     }
   };
   const id = await makeSession(MARK_A + " show me loom/cli/keep.md");
-  const pageUrl = BASE + "/a/" + encodeURIComponent(id) + "/app/viewer/";
+  const pageUrl = BASE + "/session/" + encodeURIComponent(id) + "/app/viewer/";
   const setWidth = async (w: number, h: number) => {
     await view.cdp.send("Emulation.setDeviceMetricsOverride", {
       width: w,
@@ -1245,7 +1245,10 @@ try {
   // on an entry that names no view).
   /** THE PANEL, with the app frame in it: the route the owner takes (the apps menu, the tab). */
   const openPanelOf = async (sid: string) => {
-    await navigate(view, BASE + "/a/" + encodeURIComponent(sid) + "?r=" + Date.now().toString(36));
+    await navigate(
+      view,
+      BASE + "/session/" + encodeURIComponent(sid) + "?r=" + Date.now().toString(36),
+    );
     await until(view, "!!document.getElementById('appmenubtn')", {
       what: "the panel",
       timeoutMs: 30_000,
@@ -1277,7 +1280,7 @@ try {
   const openOf = async (sid: string) => {
     await navigate(
       view,
-      BASE + "/a/" + encodeURIComponent(sid) + "/app/viewer/?r=" + Date.now().toString(36),
+      BASE + "/session/" + encodeURIComponent(sid) + "/app/viewer/?r=" + Date.now().toString(36),
     );
     await sleep(1500);
     await until(
@@ -1381,7 +1384,7 @@ try {
   if (want("f")) {
     // ── F: THE OWNER'S FRESH OPEN (card t20261111) ─────────────────────────────────────────────────────
     //
-    // A READ IS KEPT UNDER THE SESSION (`app:<the URL's /a/ segment>:viewer:read`), so it survives the app's
+    // A READ IS KEPT UNDER THE SESSION (`app:<the URL's /session/ segment>:viewer:read`), so it survives the app's
     // own restart — which is the pair the owner hit. The restart is driven the way a person drives one: a
     // SECOND MESSAGE in this session, typed into the panel's composer.
     const keptKey = "app:" + id + ":viewer:read";
@@ -1431,7 +1434,10 @@ try {
     > => {
       const before = await viewerUpCount(WORK);
       const turnsBefore = TURN_LOG.length;
-      await navigate(view, BASE + "/a/" + encodeURIComponent(id) + "?r=" + Date.now().toString(36));
+      await navigate(
+        view,
+        BASE + "/session/" + encodeURIComponent(id) + "?r=" + Date.now().toString(36),
+      );
       await until(view, "!!document.getElementById('in')", {
         what: "the session's composer",
         timeoutMs: 40_000,

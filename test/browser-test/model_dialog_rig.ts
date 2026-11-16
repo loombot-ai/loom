@@ -7,8 +7,8 @@
 // tested when it is SEEN, so this rig is the seeing.
 //
 // WHAT IS REAL: a real loombot's own wiring - `Registry` + `serveRegistry`, the same two `loombot/main.ts`
-// mounts - a real page at `/a/<id>` with the DOCUMENT AND BUNDLE loombot actually serves, real sessions through
-// the real `POST /apis/sessions` and `POST /a/<id>/model` routes, and real agents on a scripted provider (so a
+// mounts - a real page at `/session/<id>` with the DOCUMENT AND BUNDLE loombot actually serves, real sessions through
+// the real `POST /apis/sessions` and `POST /session/<id>/model` routes, and real agents on a scripted provider (so a
 // session can be genuinely RUNNING, which is what `runningModel` needs). Chrome over CDP, the phone at 390 with
 // `Emulation.setDeviceMetricsOverride` (macOS clamps a real window at 500), light and dark with
 // `Emulation.setEmulatedMedia`. FIXTURE: the model's words (one sentence each) and nothing else.
@@ -197,7 +197,7 @@ async function newSession(text: string): Promise<string> {
 
 /** The choice, through the real route the dialog's Save uses. */
 async function choose(id: string, spec: string): Promise<void> {
-  const r = await post("/a/" + encodeURIComponent(id) + "/model", { spec });
+  const r = await post("/session/" + encodeURIComponent(id) + "/model", { spec });
   if (r.status !== 200 || r.json.ok !== true) {
     throw new Error(
       "the machine refused the choice " + JSON.stringify(spec) + ": " + JSON.stringify(r),
@@ -237,7 +237,7 @@ await choose(idB, "two");
 // (c) NOTHING HOLDS THE SESSION: a turn ran, then the agent was stopped, so there is no running fact to report
 // and the dialog must not guess one.
 const idC = await newSession(titleOf("c"));
-await post("/a/" + encodeURIComponent(idC) + "/stop");
+await post("/session/" + encodeURIComponent(idC) + "/stop");
 await untilTrue(() => !reg.row(idC)?.runningModel, "case c's worker to be gone");
 await choose(idC, "two");
 // (d) THE MACHINE DEFAULT IS THE PICK: the "" candidate stands for the entry the default resolves to, so a
@@ -566,7 +566,7 @@ try {
     );
     // A FRESH DOCUMENT PER WIDTH: the panel's row is drawn from the server's first paint, so this is also the
     // check that a page loaded at this width carries the choices the machine holds.
-    await navigate(chrome, base + "/a/" + idA, { timeoutMs: 30_000 });
+    await navigate(chrome, base + "/session/" + idA, { timeoutMs: 30_000 });
     await until(
       chrome,
       `document.querySelectorAll("#wslist .wsrow").length >= 4`,

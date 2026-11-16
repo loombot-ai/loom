@@ -3,7 +3,7 @@
  * A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb).
  *
  * THE PAGE THIS MEASURES IS THE RELAY CLIENT AT `/client/` — `HERE === "new"` in `client/conversation.js`,
- * because the page's path is neither `/a/<id>` nor `/server/<id>/session/<id>`. When this file was written there was NO LOCAL
+ * because the page's path is neither `/session/<id>` nor `/server/<id>/session/<id>`. When this file was written there was NO LOCAL
  * EQUIVALENT: the machine's picker was `/` served by `client/pages/home.js`, which had no chips at all, so the
  * fault could only be produced through the edge — which is why the rig pairs, binds and Connect first
  * (`rig.ts` steps 1-6) and why this file starts AFTER them. Since 2026-10-22 `/` IS this same document with no
@@ -48,7 +48,7 @@ export interface FirstMessageDeps {
   readonly home: string;
   /** loombot's own port, for the two paths asked of it directly. */
   readonly port: number;
-  /** The browser's session on THAT loombot: the cookie `/apis/...` and `/a/...` are closed without. */
+  /** The browser's session on THAT loombot: the cookie `/apis/...` and `/session/...` are closed without. */
   readonly loombotCookie: string;
   readonly evidence: string;
   /** Every body the canned model has been sent: what the AGENT was given, not what the page meant to send. */
@@ -349,7 +349,7 @@ async function openPicker(chrome: Chrome, panel: string): Promise<string> {
     timeoutMs: 45_000,
   });
   const path = await evaluate<string>(chrome, "location.pathname");
-  if (path.indexOf("/session/") >= 0 || path.indexOf("/a/") >= 0) {
+  if (path.indexOf("/session/") >= 0) {
     throw new Error("the picker did not open on the picker: " + path);
   }
   await new Promise((r) => setTimeout(r, 800));
@@ -497,8 +497,8 @@ export async function firstMessageOnPicker(
     await probe("/client/upload").catch((e) => ({ target: "/client/upload", threw: String(e) })),
     ...(made.length
       ? [
-        await probe(`/a/${encodeURIComponent(made[0])}/upload`).catch((e) => ({
-          target: "/a/<new>/upload",
+        await probe(`/session/${encodeURIComponent(made[0])}/upload`).catch((e) => ({
+          target: "/session/<new>/upload",
           threw: String(e),
         })),
       ]

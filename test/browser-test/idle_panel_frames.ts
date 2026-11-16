@@ -12,14 +12,14 @@
  * the clock, and the frame kinds say what the page was told while nobody spoke.
  *
  *   deno run -A --config <tree>/deno.json test/browser-test/idle_panel_frames.ts \
- *     --tree <tree> --phase before|after --out <file.json> [--idle 3600000] [--page /|/a/<id>] [--shot <dir>]
+ *     --tree <tree> --phase before|after --out <file.json> [--idle 3600000] [--page /|/session/<id>] [--shot <dir>]
  *
  * WHAT IT MEASURED (card t20261104-065342-1355, this tree at 8a90dcd, evidence in `evidence-idle-panel/`):
  *
  *   page                    idle        asks   frames out   frames in   a change made elsewhere
- *   /a/<session>            3,600,048ms   0     0            0            on screen in 285 ms
+ *   /session/<session>            3,600,048ms   0     0            0            on screen in 285 ms
  *   / (the picker)          3,600,075ms   0     0            0            on screen in 149 ms
- *   /a/<session>, THE SAME COUNTER WITH THE CARD'S CLOCK ADDED TO THE SERVED PAGE:
+ *   /session/<session>, THE SAME COUNTER WITH THE CARD'S CLOCK ADDED TO THE SERVED PAGE:
  *                           180,061ms    15     0            0            on screen in 33 ms
  *                           -> 299.9 requests/hour on /apis/sessions, gaps min 11497 / median 11499 /
  *                              max 11568 ms, one caller: (anonymous)@session.<hash>.js
@@ -240,7 +240,7 @@ await rpc("Network.setCookie", {
   value: cookie.slice(1).join("="),
   url: base + "/",
 });
-const pagePath = PAGE_FLAG || ("/a/" + first.sess.id);
+const pagePath = PAGE_FLAG || ("/session/" + first.sess.id);
 const page = base + pagePath;
 log("navigating to", page);
 await rpc("Page.navigate", { url: page });

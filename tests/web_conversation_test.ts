@@ -100,7 +100,7 @@ Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves
   // MUTANT: drop `queued:` from the frame in routes.ts. The mid-turn wait below times out.
   await withServer(async (base, f) => {
     const ws = await f.open("held");
-    const sock = await authedSocket(`ws://${base}/a/${ws.id}/ws`, SCOPE);
+    const sock = await authedSocket(`ws://${base}/session/${ws.id}/ws`, SCOPE);
     const frames: { items: WebItem[]; queued?: WebItem[]; busy: boolean }[] = [];
     // THE STATE FRAMES ONLY. The socket now also ANSWERS a `send` with `sent` (routes.ts, 2026-10-21), which
     // carries no items at all, and every assertion here is about what a pushed state frame draws.
@@ -127,7 +127,7 @@ Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves
       ),
       (ch) => ch.charCodeAt(0),
     );
-    const up = await (await authedFetch(`http://${base}/a/${ws.id}/upload`, SCOPE, {
+    const up = await (await authedFetch(`http://${base}/session/${ws.id}/upload`, SCOPE, {
       method: "POST",
       headers: { "x-loom-name": "shot.png" },
       body: png,
@@ -185,7 +185,7 @@ Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves
     assertEquals(thumb.length, 1, "the queued message draws its thumbnail");
     assertEquals(
       thumb[0].src,
-      "/a/" + ws.id + "/shown/" + pic.key,
+      "/session/" + ws.id + "/shown/" + pic.key,
       "fetched from the snapshot route",
     );
     assert(
@@ -235,7 +235,7 @@ Deno.test("web: a socket that closes on a DELETED session says so and stops retr
   const before = timers.length;
   gone.closeSocket();
   await settle();
-  assertEquals(gone.probes, ["/a/api/ws"], "it asked about ITS OWN session, once");
+  assertEquals(gone.probes, ["/session/api/ws"], "it asked about ITS OWN session, once");
   assertEquals(
     gone.nodes.status.textContent,
     "this session was deleted — start a new one from the panel",
@@ -1149,7 +1149,7 @@ Deno.test("web: a sessions frame carries its rows, so a status flip costs no rea
  * its conversation on screen, its row under the divider still saying `closed`. Measured on the page rather
  * than argued: what the reader saw was a current row marked as `closed`, which reads as a broken page.
  *
- * SO THE PRESS ASKS THE MACHINE (`POST /a/<id>/open`), and this test is about the two halves of that:
+ * SO THE PRESS ASKS THE MACHINE (`POST /session/<id>/open`), and this test is about the two halves of that:
  *
  *   ① A PRESS ON A CLOSED ROW ISSUES EXACTLY ONE CALL, and the row stops saying `closed` immediately rather
  *     than at the next nudge — the word a reader is looking at while the start happens.
@@ -1341,7 +1341,7 @@ Deno.test("web: the page asks its own socket to watch, once per open", () => {
 Deno.test("serve: a send the machine takes is answered with `sent`, and a refused one is not", async () => {
   await withServer(async (base, f) => {
     const ws = await f.open("ack");
-    const sock = await authedSocket(`ws://${base}/a/${ws.id}/ws`, SCOPE);
+    const sock = await authedSocket(`ws://${base}/session/${ws.id}/ws`, SCOPE);
     const answers: { type: string; text?: string; uploads?: string[]; id?: string }[] = [];
     sock.addEventListener("message", (e) => {
       const msg = JSON.parse(String(e.data));

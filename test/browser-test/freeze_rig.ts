@@ -204,7 +204,7 @@ await Deno.mkdir(HOME + "/.loom", { recursive: true });
  * A MACHINE THAT CAN OPEN A SESSION AT ALL, BECAUSE `hold` IS NOT ENOUGH (MEASURED 2026-11-08).
  *
  * The rig used to create its session with `hold: true` and configure no model, on the argument that a
- * session with no turn needs none. It does: `GET /a/<id>/ws` is answered by loombot's `registry.open`
+ * session with no turn needs none. It does: `GET /session/<id>/ws` is answered by loombot's `registry.open`
  * before the upgrade, and with no model that throws ("loombot: no session can start - no model is
  * configured", `loombot/serve.ts`) - so the CONVERSATION socket is `500` and closes 1006, on a fresh load,
  * every time, and `#status` can never leave `connecting…`. Five runs of this rig measured that 500 and

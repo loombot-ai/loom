@@ -112,12 +112,12 @@ function nextEvent(socket: WebSocket, ms = 5000): Promise<unknown> {
 }
 
 /**
- * A PAGE'S OWN SOCKET — `/a/<id>/ws`, the conversation — opened the way a page opens one. It carries the same
+ * A PAGE'S OWN SOCKET — `/session/<id>/ws`, the conversation — opened the way a page opens one. It carries the same
  * door's mark the client's does, because it is the same link that reached it; what a browser holds instead is
  * its cookie, and `routes.ts` admits either.
  */
 function openConversation(base: string, id: string): Promise<WebSocket> {
-  const socket = new WebSocket("ws://" + base + "/a/" + encodeURIComponent(id) + "/ws", {
+  const socket = new WebSocket("ws://" + base + "/session/" + encodeURIComponent(id) + "/ws", {
     headers: RELAYED,
   });
   return new Promise((resolve, reject) => {
@@ -318,7 +318,7 @@ Deno.test("client socket: a DELETED session is announced as gone, so no read is 
     (await post("and one that stays")).body?.cancel();
     const socket = await openClient(base);
     const waited = nextEvent(socket);
-    const gone = await fetch("http://" + base + "/a/" + encodeURIComponent(id) + "/delete", {
+    const gone = await fetch("http://" + base + "/session/" + encodeURIComponent(id) + "/delete", {
       method: "POST",
       headers: RELAYED,
     });
@@ -348,7 +348,7 @@ Deno.test("client socket: a DELETED session is announced as gone, so no read is 
 Deno.test("client socket: a page that ASKS is nudged on its own socket, and one that does not is untouched", async () => {
   await withLoombot(async (base, reg) => {
     // A SESSION, through the door a client's own call comes through, because a page's socket only exists for
-    // one: `/a/<id>/ws` is one page's view of one conversation.
+    // one: `/session/<id>/ws` is one page's view of one conversation.
     const made = await fetch("http://" + base + "/apis/sessions", {
       method: "POST",
       headers: { ...RELAYED, "content-type": "application/json" },

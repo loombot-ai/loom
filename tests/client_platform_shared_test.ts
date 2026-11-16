@@ -8,7 +8,8 @@
 // Two rules were found spelled twice (2026-11-08), each verbatim, once in each file:
 //
 //   1. `if (typeof id !== "string" || id === "") return ""` - `sessionAddress`'s refusal of an id that is not
-//      one, whose miss is a page NAVIGATING to `/a/undefined` or `/session/undefined` (card t20261024-034422-d92f,
+//      one, whose miss is a page NAVIGATING to an address for nothing - `/a/undefined` on the machine and
+//      `/s/undefined` at the edge then, `/session/undefined` on both now (card t20261024-034422-d92f,
 //      and 17 of them in one day of the relay's traffic).
 //   2. `const scheme = location.protocol === "https:" ? "wss://" : "ws://"` - the conversation socket's
 //      address, whose miss is a socket the browser refuses to open as mixed content, on a page that then says
@@ -100,13 +101,13 @@ const SHARED = new URL("../client/platform.shared.js", import.meta.url);
 
 Deno.test("client: both homes refuse an id that is not a session, through the one spelling", async () => {
   const { stub, relay, shared } = await homes();
-  // THE IDS A PATH AND A MACHINE'S ANSWER CAN CARRY, including the four that minted `/a/undefined`.
+  // THE IDS A PATH AND A MACHINE'S ANSWER CAN CARRY, including the four that minted `/session/undefined`.
   const ids = [undefined, null, "", 7, {}, "20261002T033536", "a b/c"];
   for (const id of ids) {
     const here = stub.sessionAddress(id) as string;
     const there = relay.sessionAddress(id) as string;
     // ① THE TWO HOMES AGREE - on whether there IS an address, and on the segment when there is one. The
-    // prefixes are the homes' own (`/a/<seg>` at the machine, `/server/<id>/session/<seg>` at the edge), which is
+    // prefixes are the homes' own (`/session/<seg>` at the machine, `/server/<id>/session/<seg>` at the edge), which is
     // exactly what must differ; the segment is what must not.
     assertEquals(
       segmentOf(here),
@@ -140,14 +141,14 @@ Deno.test("client: both homes open the conversation socket at the one spelling o
   const before = g.WebSocket;
   g.WebSocket = Fake;
   try {
-    stub.openConversationSocket("/a/20261002T033536/ws");
+    stub.openConversationSocket("/session/20261002T033536/ws");
   } finally {
     g.WebSocket = before;
   }
   // ① THE ADDRESS IS THE SHARED FUNCTION'S, INCLUDING THE SCHEME - the document is https:, so wss:.
   assertEquals(
     seen[0],
-    shared.socketUrl("/a/20261002T033536/ws"),
+    shared.socketUrl("/session/20261002T033536/ws"),
     "the local home does not open its socket at `socketUrl(path)`",
   );
   assert(
@@ -161,7 +162,7 @@ Deno.test("client: both homes open the conversation socket at the one spelling o
       protocol: "http:",
       host: "machine.test",
       origin: "http://machine.test",
-      pathname: "/a/x",
+      pathname: "/session/x",
     },
     configurable: true,
   });

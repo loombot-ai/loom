@@ -27,7 +27,7 @@
 // is loombot as a PROCESS — argv in, a listening server out: the usage text, the two-half parse, what every
 // agent is opened with, and `main`, which locks a scope to a port and brings the server up.
 //   `routes.ts`       `serveRegistry`: every route, the socket push loop, the app relay
-//   `web_page_html.ts` the page at `/`, at `/a/<id>` and at the edge: ONE document, no session on `/`
+//   `web_page_html.ts` the page at `/`, at `/session/<id>` and at the edge: ONE document, no session on `/`
 //   `app_channel.ts`  who is on an app channel, and `PANEL_LEFT`: loombot's words for why they went
 // THE ARGV PARSE STAYS HERE, and not because it fits: `tests/loombot_loom_args_test.ts` reads THIS FILE's
 // source and asserts that no loom flag is spelled in it. Move the parser and that assertion still passes

@@ -329,7 +329,7 @@ function deviceParts(at: string, body: string, from: string): ScriptChunk[] {
 /**
  * Every page loombot serves, built by the code that serves it. `/` is not a third one: it is the SESSION
  * document with no session in it (2026-10-22, card t20261022-043219-09eb), so the page this gate walks for
- * `/a/<id>` is the page it walks for `/`.
+ * `/session/<id>` is the page it walks for `/`.
  *
  * The list of PAGES is written here, and it has to be: nothing enumerates the route table for a reader.
  * What is NOT written here is what a page's script is MADE OF -- that comes from each page's entry point,
@@ -340,12 +340,12 @@ export async function pages(): Promise<Page[]> {
   const sources = [
     {
       // **ONE ENTRY FOR ONE DOCUMENT** (cards t20261022-043219-09eb and t20261022-t20261023-024629-d583).
-      // This list had three: `/a/<id>`, `/` and `/settings`, each walking a document of its own. There is
-      // one document now - `/a/<id>`, `/`, `/settings`, `/settings/models` and `/settings/devices` are the
+      // This list had three: `/session/<id>`, `/` and `/settings`, each walking a document of its own. There is
+      // one document now - `/session/<id>`, `/`, `/settings`, `/settings/models` and `/settings/devices` are the
       // same bytes (`routes.ts` `page()`, and `tests/loombot_routes_test.ts` asserts the identity) - so three
       // walks of it would be one check reported three times. THE ADDRESS IS NAMED, not assumed:
       // `tests/loombot_routes_test.ts` is where "every address answers with this document" is a fact.
-      // THE NAME IS `/` AND THE OTHER FOUR ADDRESSES ARE THE SAME DOCUMENT: `/a/<id>`, `/settings`,
+      // THE NAME IS `/` AND THE OTHER FOUR ADDRESSES ARE THE SAME DOCUMENT: `/session/<id>`, `/settings`,
       // `/settings/models`, `/settings/devices`. A gate entry per address would walk one document five times.
       at: "/",
       kind: "session" as PageKind,
@@ -717,7 +717,7 @@ export async function checkPageScripts(opts: Options = {}): Promise<Report> {
 
     // THE RULE ITSELF, one page at a time: a free name is legal only if a string BEFORE this one on this
     // page declares it. Nothing here consults another page's strings, which is the whole point -- `/` does
-    // not load PAGE_JS, so a name PAGE_JS declares is undefined on `/` however healthy `/a/<id>` looks.
+    // not load PAGE_JS, so a name PAGE_JS declares is undefined on `/` however healthy `/session/<id>` looks.
     const cross: Crossref[] = [];
     for (const p of list) {
       const earlier = new Map<string, string>();

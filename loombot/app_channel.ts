@@ -1,7 +1,7 @@
 // The APP CHANNEL: the app's own socket, and the one request waiting on it.
 //
 // Split out of `loombot/serve.ts` with nothing changed. These structures and the functions over them are ONE
-// thing — the bookkeeping behind `/a/<id>/app/<name>/ws` — and they are not the routes: the routes
+// thing — the bookkeeping behind `/session/<id>/app/<name>/ws` — and they are not the routes: the routes
 // (`loombot/routes.ts`) answer POSTs and read frames, while this file holds the peer sets, the queue of
 // requests and the correlation id that tells an ANSWER from a PUSH. Either reads without the other, which is
 // the test that it is a seam.
@@ -53,7 +53,7 @@ export function partNames(parts: unknown): string[] | null {
 // ── THE APP AS AN HTTP ANSWER: one request in, one answer out ─────────────────────────────────────────
 //
 // **AN APP HAS NO SOCKET AND ITS DATA ARRIVES BY `fetch`** (card t20261024-022904-fb60). The page POSTs
-// `{event, data}` to `/a/<id>/app/<name>/__event`; this file is where that POST waits for the app's own
+// `{event, data}` to `/session/<id>/app/<name>/__event`; this file is where that POST waits for the app's own
 // answer, which still travels over the PLAYER socket because that is the one line the app's server holds.
 //
 // WHY A CORRELATION ID AND NOT "THE NEXT FRAME": an app's server pushes too (`tools.<app>.send(...)`), so

@@ -141,7 +141,7 @@ Deno.test("auth: a token or a code in the QUERY STRING is not a credential any m
     "a value in a URL is refused",
   );
   assertEquals(
-    await check(req("http://x/a/b?code=123456&next=/"), NAME, gate()),
+    await check(req("http://x/session/b?code=123456&next=/"), NAME, gate()),
     false,
     "and on any path, and under the door's own parameter name too",
   );
@@ -196,7 +196,7 @@ Deno.test("auth: the SOCKET upgrade is guarded, not just the page", async () => 
   const server = serveRegistry(reg, 0, { ...AUTH, scope: SCOPE });
   const port = (server.addr as Deno.NetAddr).port;
   try {
-    const paths = ["/", "/apis/sessions", "/a/x", "/a/x/ws"];
+    const paths = ["/", "/apis/sessions", "/session/x", "/session/x/ws"];
     for (const p of paths) {
       const res = await fetch(`http://127.0.0.1:${port}${p}`, {
         headers: p.endsWith("/ws")
@@ -269,7 +269,7 @@ Deno.test("auth: loombot started from its ENTRY POINT refuses a session it did n
       } catch { /* not listening yet */ }
     }
     assert(up, "loombot came up");
-    for (const p of ["/", "/apis/sessions", "/a/x"]) {
+    for (const p of ["/", "/apis/sessions", "/session/x"]) {
       const res = await fetch(`http://127.0.0.1:${port}${p}`);
       await res.body?.cancel();
       assertEquals(res.status, 401, `${p} must refuse without a credential when started for real`);
@@ -329,7 +329,7 @@ Deno.test("auth: wantsHtml is the difference between a person and a program", ()
   assert(!wantsHtml(req("http://x/", { accept: "application/json" })), "a JSON client");
   assert(!wantsHtml(req("http://x/")), "nothing stated at all");
   assert(
-    !wantsHtml(req("http://x/a/b/ws", { accept: "text/html", upgrade: "websocket" })),
+    !wantsHtml(req("http://x/session/b/ws", { accept: "text/html", upgrade: "websocket" })),
     "a socket handshake, even one that claims to accept html",
   );
 });
@@ -339,7 +339,7 @@ Deno.test("auth: next is a LOCAL PATH or it is replaced", () => {
   // into it lands the person on somebody else's page as if it followed from logging in here.
   //
   // MUTATION-CHECKED: returning `next` unchanged fails here and in tests/loombot_pairing_test.ts.
-  assertEquals(safeNext("/a/repo-one"), "/a/repo-one", "a local path is kept");
+  assertEquals(safeNext("/session/repo-one"), "/session/repo-one", "a local path is kept");
   assertEquals(safeNext("/sessions?x=1"), "/sessions?x=1", "with its query");
   assertEquals(safeNext("//evil.com"), "/", "scheme-relative is a HOST, not a path");
   assertEquals(safeNext("https://evil.com"), "/", "and an absolute URL obviously is");

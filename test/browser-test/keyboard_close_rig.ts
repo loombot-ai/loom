@@ -59,7 +59,7 @@ const html = PAGE.replace('<script type="module"></script>', function () {
 
 const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, (req) => {
   const u = new URL(req.url);
-  if (u.pathname === "/a/s1" || u.pathname === "/") {
+  if (u.pathname === "/session/s1" || u.pathname === "/") {
     return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (u.pathname.endsWith(".css")) {
@@ -463,7 +463,7 @@ for (const S of SEQUENCES) {
     deviceScaleFactor: 1,
     mobile: S.mobile,
   });
-  await send("Page.navigate", { url: `http://127.0.0.1:${port}/a/s1` });
+  await send("Page.navigate", { url: `http://127.0.0.1:${port}/session/s1` });
   await waitLoad(15000);
   await sleep(700);
   const realInner = await evalIn<number>("window.__rig.realInner()");

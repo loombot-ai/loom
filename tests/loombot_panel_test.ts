@@ -253,7 +253,7 @@ function fakeDom() {
  * so they stand on a session page and the sheet stays shut; `tests/settings_sheet_test.ts` is where the
  * sheet's own openings are.
  */
-const AT = { href: "", pathname: "/a/s1", search: "", hash: "" };
+const AT = { href: "", pathname: "/session/s1", search: "", hash: "" };
 
 // `running` is left OUT, so every test drawing these rows draws ONE group and counts rows without a divider
 // in them; the divider has its own test below, which sets it.
@@ -314,7 +314,7 @@ Deno.test("panel: a line between the running and the closed workspaces, and only
   // What the list holds, in order: a row by its link, the divider as a bar.
   const drawn = () =>
     byId.get("wslist")!.children.map((n) =>
-      n.className === "wsgap" ? "|" : n.children[0].href.slice(3)
+      n.className === "wsgap" ? "|" : n.children[0].href.slice("/session/".length)
     );
 
   drawPanel([row("r1", true), row("r2", true), row("c1", false), row("c2", false)], "r1");
@@ -361,7 +361,11 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   // A ROW IS A BOX holding the link and the row actions as SIBLINGS — never buttons inside the link, which
   // is what forced an e.preventDefault() on every handler in the panel this one replaced.
   const link = (row: typeof api) => row.children[0];
-  assertEquals(link(api).href, "/a/api", "a row is a link, so middle-click and bookmarking work");
+  assertEquals(
+    link(api).href,
+    "/session/api",
+    "a row is a link, so middle-click and bookmarking work",
+  );
   assertEquals(link(api).tag, "a");
 
   // THE NAME IS THE ROW'S TEXT, AND THE TOOLTIP IS THE LAST REQUEST (2026-10-01). What the tooltip held was
@@ -530,7 +534,7 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   assertEquals(asked.length, 1, "an ordinary press asks");
   assertStringIncludes(
     posted.join(" "),
-    "/a/notes/delete",
+    "/session/notes/delete",
     "and posts the delete: " + JSON.stringify(posted),
   );
 
@@ -616,7 +620,7 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
  *
  * The geometry was measured in a real engine rather than asserted here — Firefox headless at 1000x420, the
  * panel drawn by this same `PANEL_JS`, `elementFromPoint` 3px inside the row's border: `div.wsrow` with no
- * enclosing link BEFORE, `a.ws` with href=/a/api AFTER, while the row's own rect stayed 10,38,227,71 and a
+ * enclosing link BEFORE, `a.ws` with href=/session/api AFTER, while the row's own rect stayed 10,38,227,71 and a
  * screenshot of the panel came out byte-identical. The commit message carries the numbers.
  *
  * MUTANTS, both confirmed to fail this test: the padding left on `.wsrow` (the reported bug returns), and
@@ -690,7 +694,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   const row = byId.get("wslist")!.children[0];
   const link = row.children[0];
   assertEquals(link.tag, "a");
-  assertEquals(link.href, "/a/api", "the href is the workspace URL");
+  assertEquals(link.href, "/session/api", "the href is the workspace URL");
   // NO CLICK HANDLER on the row or the link: middle-click and cmd-click open a new tab because this is an
   // anchor and nothing intercepts it. A JS handler on the row would have taken that away silently.
   assertEquals(link.onclick, undefined, "the link navigates, it does not handle clicks");
@@ -792,7 +796,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
   //
   // THE SCRIPT IS FETCHED, not reached for: it lives in `shared/web_page_html.ts`, so this runs the page a
   // browser is actually served — and since 2026-10-22 that page is the SESSION document with no session in
-  // it, the same bytes `/a/<id>` gets.
+  // it, the same bytes `/session/<id>` gets.
   const dir = await scratchDir("loombot-newsession-");
   const reg = new Registry({
     // THE LOOMBOT WORKDIR: where every session this process starts will work, and the one thing the page
@@ -921,7 +925,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
     );
     assertEquals(
       location.href,
-      "/a/20261001T035309",
+      "/session/20261001T035309",
       "and the page moves to the session it just made",
     );
   } finally {
@@ -988,7 +992,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
     let href = "";
     let cleared = 0;
     const location = {
-      pathname: "/a/api",
+      pathname: "/session/api",
       search: "",
       get href() {
         return href;
@@ -1036,7 +1040,11 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
       deviceStore(new Map()),
     );
     await new Promise((r) => setTimeout(r, 0));
-    assertEquals(href, "/pairing?next=%2Fa%2Fapi", "sent to the form, carrying where we were");
+    assertEquals(
+      href,
+      "/pairing?next=%2Fsession%2Fapi",
+      "sent to the form, carrying where we were",
+    );
     // **BOTH HALVES, because a zero on its own cannot tell "no timer" from "a timer nobody cleared"**: the
     // served page must start NO interval, and the door must therefore clear nothing (leaveForDoor's guard
     // finds a null handle). Re-add the 3 s poll to client/pages/home.js and this goes red twice.
@@ -1058,7 +1066,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
 // ---------------------------------------------------------------------------------------------------------
 // THE PANEL'S SHEET: ONE string for every page, and no width-dependent layout inside it.
 //
-// `/` and `/a/<id>` reach the list the same way -- the control, the drawer and the scrim -- so what is
+// `/` and `/session/<id>` reach the list the same way -- the control, the drawer and the scrim -- so what is
 // pinned here is that the panel's own sheet is width-free and that both pages are styled by the same
 // bytes.
 //
@@ -1216,7 +1224,7 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   menu.onclick!();
   drawPanel(ROWS, null);
   const link = byId.get("wslist")!.children[0].children[0];
-  assertEquals(link.href, "/a/api", "precondition: a row is a link to its workspace");
+  assertEquals(link.href, "/session/api", "precondition: a row is a link to its workspace");
   (byId.get("panel")!.onclick as (e: unknown) => void)({ target: link });
   assertEquals(body.dataset.drawer, "closed", "a link in the panel closes it");
 
@@ -1232,12 +1240,16 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   const appMenu = byId.get("appmenu")!;
   const sep = make("div");
   const tab = make("a");
-  tab.href = "/a/api/app/viewer";
+  tab.href = "/session/api/app/viewer";
   const tabLabel = make("span");
   tab.appendChild(tabLabel);
   appMenu.appendChild(sep);
   appMenu.appendChild(tab);
-  assertEquals(tab.getAttribute("href"), "/a/api/app/viewer", "precondition: a tab is a link");
+  assertEquals(
+    tab.getAttribute("href"),
+    "/session/api/app/viewer",
+    "precondition: a tab is a link",
+  );
   (appMenu.onclick as (e: unknown) => void)({ target: sep });
   assertEquals(body.dataset.drawer, "open", "the separator is not a choice: the drawer stays");
   (appMenu.onclick as (e: unknown) => void)({ target: tabLabel });
@@ -2033,10 +2045,10 @@ function bootLine(html: string): string | undefined {
 Deno.test("panel: a served page carries its workspaces and paints them before any fetch answers", async () => {
   await servedPages(["alpha-repo", "beta-repo"], async ({ rows, get }) => {
     const home = await get("/");
-    const page = await get("/a/" + encodeURIComponent(rows[0].id));
+    const page = await get("/session/" + encodeURIComponent(rows[0].id));
     // BOTH PAGES, because both draw this panel and both had the same empty first paint. The workspace page
     // is the one the bug was reported on: switching workspaces is a navigation to it.
-    for (const [name, html] of [["/", home], ["/a/<id>", page]] as const) {
+    for (const [name, html] of [["/", home], ["/session/<id>", page]] as const) {
       for (const r of rows) {
         assertStringIncludes(html, r.id, name + " does not name the session " + r.id);
         assertStringIncludes(html, r.name, name + " does not carry the name " + r.name);
@@ -2073,8 +2085,8 @@ Deno.test("panel: a session's NAME cannot close the script tag or break the pars
   const separated = "x\u2028y";
   await servedPages([tagged, separated], async ({ rows, get }) => {
     const home = await get("/");
-    const page = await get("/a/" + encodeURIComponent(rows[0].id));
-    for (const [name, html] of [["/", home], ["/a/<id>", page]] as const) {
+    const page = await get("/session/" + encodeURIComponent(rows[0].id));
+    for (const [name, html] of [["/", home], ["/session/<id>", page]] as const) {
       const boot = bootLine(html);
       assert(boot, name + " carries no first paint at all");
       assert(!boot.includes("</script"), name + ": a label closed the script tag: " + boot);
@@ -2273,7 +2285,7 @@ Deno.test("panel: the list is a pushed column on a desktop and a drawer with a s
   // AND NEITHER PAGE HAS THE OLD CONTROLS: the rail and its mark went on 2026-09-27, the banner on
   // 2026-09-30, and the banner was the last of the three to exist on `/` only. A page that grew one back
   // would be a second way into the same list, which is the whole complaint this unification answers.
-  for (const html of [["/", PAGE], ["/a/<id>", PAGE]] as const) {
+  for (const html of [["/", PAGE], ["/session/<id>", PAGE]] as const) {
     for (const id of ["sidetoggle", "sidemark", "panelbar"]) {
       assert(!html[1].includes('id="' + id + '"'), html[0] + " has no " + id + " any more");
     }
@@ -2654,7 +2666,7 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
     // BOTH ROWS, drawn from the same name: each links to ITS OWN id, and each offers both verbs.
     for (const id of made) {
       assert(
-        under(rowOf(id)).some((n) => n.tag === "a" && n.href === "/a/" + id),
+        under(rowOf(id)).some((n) => n.tag === "a" && n.href === "/session/" + id),
         id + "'s row is a link to " + id,
       );
       assertStringIncludes(rowOf(id).text(), SHARED, "and says the shared name");
@@ -3805,7 +3817,7 @@ Deno.test("panel: last activity says nothing rather than 1970, and a date past a
  *
  *   Blocked aria-hidden on an element because its descendant retained focus.
  *   Element with focus: <a.fill>
- *   Ancestor with aria-hidden: <a class="fill current" href="/a/20261006T170807" tabindex="-1" aria-hidden="true">
+ *   Ancestor with aria-hidden: <a class="fill current" href="/session/20261006T170807" tabindex="-1" aria-hidden="true">
  *
  * The element is the row's `.fill` (panelRow above): the strip's empty left side, drawn as an anchor with the
  * row's href so that a press anywhere in the row opens the row, `tabindex="-1"` so it is not a second tab stop,

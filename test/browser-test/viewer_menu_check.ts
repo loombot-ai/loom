@@ -12,7 +12,7 @@
  * thing instead: a loombot from this checkout on a REAL PTY in its own workdir and its own HOME, a browser that
  * PAIRS with it (the code comes off the pty, exactly as \`test/browser-test/rig.ts\` does it), a session whose
  * agent starts the REAL \`viewer_mcp.ts\` through one canned model turn, and then the page at
- * \`/a/<session>/app/viewer/\` — the same bytes, the same sandboxed frame, the same theme sheet.
+ * \`/session/<session>/app/viewer/\` — the same bytes, the same sandboxed frame, the same theme sheet.
  *
  * THE ONE FAKE IS THE MODEL (an OpenAI-shaped endpoint answering one \`repl_run\` and then a sentence), and it
  * is not optional: an app exists only when an agent starts an MCP server (loombot/registered.ts — loombot stopped
@@ -337,7 +337,9 @@ try {
   // hung on "connecting to the viewer's server…" — measured 2026-11-05, two runs of five. "player":true in
   // the apps answer is that second arrival, and it is what this wait is for.
   for (;;) {
-    const r = await fetch(BASE + "/a/" + encodeURIComponent(id) + "/apps", { headers: { cookie } });
+    const r = await fetch(BASE + "/session/" + encodeURIComponent(id) + "/apps", {
+      headers: { cookie },
+    });
     const apps = await r.text();
     if (apps.includes("viewer") && apps.includes('"player":true')) break;
     if (Date.now() > deadline) {
@@ -347,7 +349,7 @@ try {
     }
     await sleep(500);
   }
-  pageUrl.at = BASE + "/a/" + encodeURIComponent(id) + "/app/viewer/";
+  pageUrl.at = BASE + "/session/" + encodeURIComponent(id) + "/app/viewer/";
   await navigate(view, pageUrl.at);
   // AND IF THE FIRST READ WENT OUT BEFORE THE PLAYER SOCKET COULD ANSWER IT, the reload is what a person
   // would do: ONE retry, said out loud, rather than sitting out a whole timeout on a page that never asked
@@ -625,7 +627,7 @@ try {
 
   // ── E: THE SAME TWO FACTS IN LOOMBOT'S OWN PANEL FRAME ──────────────────────────────────────────
   await viewport(1280, 800, "light");
-  await navigate(view, BASE + "/a/" + encodeURIComponent(id));
+  await navigate(view, BASE + "/session/" + encodeURIComponent(id));
   await until(view, "!!document.getElementById('appmenubtn')", {
     what: "the panel",
     timeoutMs: 30_000,

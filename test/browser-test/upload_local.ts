@@ -415,7 +415,7 @@ try {
   if (!s.ok || !s.id) throw new Error("loombot refused a session: " + (s.reason ?? "?"));
   report.session = s.id;
 
-  const pageUrl = `http://127.0.0.1:${PORT}/a/${encodeURIComponent(s.id)}`;
+  const pageUrl = `http://127.0.0.1:${PORT}/session/${encodeURIComponent(s.id)}`;
   await navigate(chrome, pageUrl);
   await until(
     chrome,

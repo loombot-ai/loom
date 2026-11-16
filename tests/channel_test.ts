@@ -157,8 +157,8 @@ function fakeLoombot(credential: string): Fake {
           ok: true,
           id: body.name,
           version: f.registrations.length,
-          url: "http://127.0.0.1:" + f.port + "/a/w1/app/" + APP + "/",
-          socket: "ws://127.0.0.1:" + f.port + "/a/w1/app/" + APP + "/ws",
+          url: "http://127.0.0.1:" + f.port + "/session/w1/app/" + APP + "/",
+          socket: "ws://127.0.0.1:" + f.port + "/session/w1/app/" + APP + "/ws",
           player: f.player,
         });
       }

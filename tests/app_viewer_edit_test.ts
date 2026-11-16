@@ -603,8 +603,8 @@ function fakeRoute(token: string, regDelayMs = 0) {
           ok: true,
           id: body.name,
           version: r.regs.length,
-          url: "http://127.0.0.1:" + r.port + "/a/w1/app/" + APP + "/",
-          socket: "ws://127.0.0.1:" + r.port + "/a/w1/app/" + APP + "/ws",
+          url: "http://127.0.0.1:" + r.port + "/session/w1/app/" + APP + "/",
+          socket: "ws://127.0.0.1:" + r.port + "/session/w1/app/" + APP + "/ws",
           player: token,
         });
       }
@@ -701,7 +701,7 @@ async function withViewer(
     },
     page: async () => {
       const s: WebSocket = new WebSocket(
-        "ws://127.0.0.1:" + route.port + "/a/w1/app/" + APP + "/ws",
+        "ws://127.0.0.1:" + route.port + "/session/w1/app/" + APP + "/ws",
       );
       sockets.push(s);
       const p: Page = {
@@ -1837,7 +1837,7 @@ async function settle(): Promise<void> {
  * retry testable: a page that gave up asks once, and one that is alive asks again.
  */
 async function runPage(
-  href = "http://127.0.0.1:1/a/w1/app/viewer/",
+  href = "http://127.0.0.1:1/session/w1/app/viewer/",
   /** THE STORE A RELOAD KEEPS: the same map, a new document — which is what the panel's reload of an
       open frame is, and the whole of what the kept read has to survive. */
   keepStore: Map<string, string> | null = null,
@@ -3628,7 +3628,7 @@ Deno.test("viewer page: a fresh document over a FILE, the crumb, then Back — t
   assertEquals(first.el("title").textContent, "a.md");
   // THE SECOND DOCUMENT, over the SAME store, is the panel reopened: memory's file is on the screen before
   // any answer — and the app's own frame then arrives with the path memory already shows.
-  const p = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", first.store);
+  const p = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", first.store);
   assertEquals(p.el("title").textContent, "a.md", "a kept read painted the file before any fetch");
   await p.up(fileAt("a.md"));
   assertEquals(
@@ -4051,7 +4051,7 @@ Deno.test("viewer page: a reload paints the last read BEFORE any answer, and say
     "kept under this app AND this session",
   );
   // THE SAME BROWSER, A NEW DOCUMENT: the storage is the whole of what a reload keeps.
-  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", first.store);
+  const again = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", first.store);
   // NOTHING HAS ANSWERED — `runPage` leaves the first request in flight — and the file is already drawn.
   assertEquals(again.asked().length, 1, "the page still asks, and no answer has arrived");
   assertEquals(again.ed.text, TS.text, "mutant: a page that paints EMPTY first");
@@ -4091,7 +4091,7 @@ Deno.test("viewer page: a FAILED read never empties the screen — the file stay
   assertEquals(p.ed.text, text);
   assertStringIncludes(p.el("status").textContent, "not answering");
   // AND NOTHING ABOUT THE FAILED READ IS KEPT: the next document paints the last one that WORKED.
-  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
+  const again = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", p.store);
   assertEquals(again.ed.text, text, "a failed read is not what a reload brings back");
 });
 
@@ -4100,23 +4100,26 @@ Deno.test("viewer page: the kept read is ONE KEY PER APP AND SESSION — another
   await mine.up(TS);
   // A DIFFERENT SESSION, THE SAME BROWSER: one origin, one `localStorage`, a different ADDRESS — which
   // is the only thing that makes them different, and therefore the only thing the key may be made of.
-  const theirs = await runPage("http://127.0.0.1:1/a/w2/app/viewer/", mine.store);
+  const theirs = await runPage("http://127.0.0.1:1/session/w2/app/viewer/", mine.store);
   assertEquals(theirs.ed.loads, 0, "mutant: a storage key shared between two sessions");
   assertStringIncludes(theirs.el("status").textContent, "connecting to the viewer's server");
   await theirs.up({ ...TS, path: "/w/b.ts", display: "b.ts", text: "let b = 2;\n" });
   assertEquals(theirs.ed.text, "let b = 2;\n");
   assertEquals([...mine.store.keys()].sort(), ["app:w1:viewer:read", "app:w2:viewer:read"]);
   // AND NEITHER PAINTS THE OTHER'S: each session's page comes back with its own read, whole.
-  assertEquals((await runPage("http://127.0.0.1:1/a/w1/app/viewer/", mine.store)).ed.text, TS.text);
   assertEquals(
-    (await runPage("http://127.0.0.1:1/a/w2/app/viewer/", mine.store)).ed.text,
+    (await runPage("http://127.0.0.1:1/session/w1/app/viewer/", mine.store)).ed.text,
+    TS.text,
+  );
+  assertEquals(
+    (await runPage("http://127.0.0.1:1/session/w2/app/viewer/", mine.store)).ed.text,
     "let b = 2;\n",
   );
   // AND TWO AGENTS' APPS OF ONE NAME ARE TWO READS: loombot serves the second as `viewer@bee`, and one
   // agent's viewer painted into another agent's page would be the same fault with an uglier face — a
   // kept read has no hash to check itself against, which is why the key keeps the suffix the draft
   // key strips.
-  const bees = await runPage("http://127.0.0.1:1/a/w1/app/viewer@bee/", mine.store);
+  const bees = await runPage("http://127.0.0.1:1/session/w1/app/viewer@bee/", mine.store);
   assertEquals(bees.ed.loads, 0, "another agent's app of one name is not this app's read");
   await bees.up({ ...TS, display: "bee.md" });
   assertEquals([...mine.store.keys()].sort(), [
@@ -4130,7 +4133,7 @@ Deno.test("viewer page: a corrupt kept read is no read, and an OLDER read never 
   // A VALUE THAT IS NOT ONE OF THIS PAGE'S READS IS DROPPED WITHOUT A WORD — the page a browser that
   // has never loaded this app gets, rather than a throw on the first line of a page somebody waits for.
   const junk = new Map([["app:w1:viewer:read", "{not json"]]);
-  const p = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", junk);
+  const p = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", junk);
   assertEquals(p.ed.loads, 0);
   assertStringIncludes(p.el("status").textContent, "connecting to the viewer's server");
   // AND A FRAME THAT IS NOT A SHOW: a kept frame with no text would draw an editor over `undefined`.
@@ -4144,7 +4147,7 @@ Deno.test("viewer page: a corrupt kept read is no read, and an OLDER read never 
       scroll: 0,
     }),
   ]]);
-  assertEquals((await runPage("http://127.0.0.1:1/a/w1/app/viewer/", half)).ed.loads, 0);
+  assertEquals((await runPage("http://127.0.0.1:1/session/w1/app/viewer/", half)).ed.loads, 0);
   // THE NEWER READ WINS. Two tabs of one app land their reads out of order, and the older one must not
   // overwrite the newer one already kept — while the page itself still draws the answer it was handed.
   app.rev = 5;
@@ -4168,7 +4171,10 @@ Deno.test("viewer page: a corrupt kept read is no read, and an OLDER read never 
     "an older read never replaces a newer one already kept",
   );
   // AND THE NEXT DOCUMENT PAINTS THE NEWER ONE.
-  assertEquals((await runPage("http://127.0.0.1:1/a/w1/app/viewer/", two.store)).ed.text, TS.text);
+  assertEquals(
+    (await runPage("http://127.0.0.1:1/session/w1/app/viewer/", two.store)).ed.text,
+    TS.text,
+  );
   app.rev = null;
 });
 
@@ -4193,7 +4199,7 @@ Deno.test("viewer page: a read past the ceiling keeps the PATH and the CRUMB, an
   assertEquals(kept.crumbs, CHAIN, "the chain, kept beside the path");
   assertEquals(kept.text, undefined, "nothing of the bytes is kept");
   // THE RELOAD: the header is the file's, the bytes are not there, and the page says why.
-  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
+  const again = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", p.store);
   assertEquals(again.ed.loads, 0, "no bytes, no editor");
   assertEquals(again.el("title").textContent, "a.ts");
   assertEquals(
@@ -4260,7 +4266,7 @@ async function withChain(
   }) => Promise<void>,
   /**
    * WHICH CARRIAGE THE PAGE COMES THROUGH. `false` is the laptop: the page is served by loombot and asks
-   * loombot. `true` is Xiaohu's phone: the page's address is a RELAYED one (`/d/<device>/a/<sess>/app/<name>/`)
+   * loombot. `true` is Xiaohu's phone: the page's address is a RELAYED one (`/d/<device>/session/<sess>/app/<name>/`)
    * and the ONLY thing it can reach is what the relay's worker carries — `CARRIED_FRAME`, the real pattern
    * out of `relay/peer/sw_source.ts`. Everything it resolves itself REFUSES, exactly as 127.0.0.1 does on
    * a phone; that refusal is the whole point of the mode (card t20261028-010039-c7a2).
@@ -4425,9 +4431,9 @@ async function withChain(
   // with the cookie a browser would carry.
   const sent: { event: string; data: Frame }[] = [];
   const answers: { event: string; status: number; body: unknown }[] = [];
-  const PAGE = "http://127.0.0.1:" + port + "/a/" + sess + "/app/" + APP + "/";
+  const PAGE = "http://127.0.0.1:" + port + "/session/" + sess + "/app/" + APP + "/";
   /**
-   * THE PHONE'S ADDRESS: a relayed page is served at the EDGE, not by loombot (`/d/<device>/a/<session>/…`,
+   * THE PHONE'S ADDRESS: a relayed page is served at the EDGE, not by loombot (`/d/<device>/session/<session>/…`,
    * the shape the relay's worker carries). Nothing else about this rig changes with it — which is the
    * point: an app page's address is relative precisely so that both places are the same page.
    */
@@ -4549,7 +4555,7 @@ async function withChain(
 // plumbing:
 //
 //     the REAL page — app.js in the fake DOM above, but its `fetch` is REAL: an authed POST to
-//       /a/<sess>/app/viewer/__event, the route loombot really serves (serveRegistry + appCall: the real
+//       /session/<sess>/app/viewer/__event, the route loombot really serves (serveRegistry + appCall: the real
 //       correlation id, the real 404 and 503 shapes),
 //       down the player socket to
 //     the REAL viewer_mcp.ts — a subprocess registered through a MINI-BRIDGE that translates
@@ -4656,7 +4662,7 @@ Deno.test("viewer page: a kept LISTING repaints as a listing on reload — the f
   assertEquals(kept.frame.kind, "listing", "what is kept is the listing frame, kind and all");
   assertEquals(kept.scroll, 120, "and the place the reader scrolled it to");
   // THE RELOAD: the listing is PAINTED BEFORE ANY ANSWER — rows, heading, the view kind it had.
-  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
+  const again = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", p.store);
   assertEquals(again.el("list").classes.has("on"), true, "the folder view is what is up");
   assertEquals(again.el("main").scrollTop, 120, "at the place the reader was");
   const ul = again.el("list").children[0];
@@ -4676,7 +4682,7 @@ Deno.test("viewer page: a kept FILE repaints as a file on reload — the distinc
     frame: { kind: string };
   };
   assertEquals(kept.frame.kind, "code", "what is kept is the file frame");
-  const again = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", p.store);
+  const again = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", p.store);
   assertEquals(again.el("list").classes.has("on"), false, "no listing drew");
   // A CODE FILE IN VIEW MODE IS THE EDITOR (body.cm): the file view is what is up, not a listing.
   assertEquals(again.body.classes.has("cm"), true, "the file view is up");
@@ -4700,7 +4706,7 @@ Deno.test("viewer page: the SCROLL comes back — the view is kept with the read
   md.advance(300);
   const mdKept = JSON.parse(md.store.get("app:w1:viewer:read") || "null") as { scroll: number };
   assertEquals(mdKept.scroll, 250);
-  const mdAgain = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", md.store);
+  const mdAgain = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", md.store);
   assertEquals(mdAgain.el("main").scrollTop, 250, "the place the reader was in the file");
 });
 
@@ -4764,7 +4770,7 @@ Deno.test("viewer page: Download asks for the bytes in chunks and hands the brow
       },
     });
   };
-  const p = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", null, wire);
+  const p = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", null, wire);
   // THE PRESS IS ASYNCHRONOUS NOW (it is several requests), so the page is given its ticks and the save is
   // what the test waits for — a bounded loop, because a page that never saves must fail here and not hang.
   p.el("download").disabled = false;
@@ -4804,7 +4810,7 @@ Deno.test("viewer page: Download asks for the bytes in chunks and hands the brow
       },
     });
   };
-  const q = await runPage("http://127.0.0.1:1/a/w1/app/viewer/", null, liar);
+  const q = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", null, liar);
   q.el("download").disabled = false;
   q.el("download").onclick!();
   for (let i = 0; i < 20; i++) await q.settle();
@@ -4822,7 +4828,7 @@ Deno.test("viewer page: Download asks for the bytes in chunks and hands the brow
  *
  * THE PAGE HERE IS THE REAL ONE and the server is the REAL one; what is faithful rather than real is the
  * edge — and it is faithful in the one thing that matters. The page's address is relayed
- * (`/d/<device>/a/<sess>/app/<name>/`), the ONLY request that leaves it is one the relay's worker CARRIES
+ * (`/d/<device>/session/<sess>/app/<name>/`), the ONLY request that leaves it is one the relay's worker CARRIES
  * (`CARRIED_FRAME`, imported from `relay/peer/sw_source.ts`), and anything else is a NETWORK REFUSAL —
  * exactly what `http://127.0.0.1:<port>/d/<token>` is on a phone, which runs no loombot. So a page that went
  * back to naming a loopback URL cannot pass this test, and the bytes are compared to the file on disk.

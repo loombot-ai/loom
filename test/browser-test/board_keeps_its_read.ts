@@ -137,7 +137,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     // page's own Canvas fallbacks keep it readable.
     return new Response("", { headers: { "content-type": "text/css" } });
   }
-  if (/\/a\/[^/]+\/app\/[^/]+\/?$/.test(path)) {
+  if (/\/session\/[^/]+\/app\/[^/]+\/?$/.test(path)) {
     return new Response(await Deno.readTextFile(PAGE + "index.html"), {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -145,7 +145,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   return new Response("no such file in this rig", { status: 404 });
 });
 const origin = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
-const app = (session: string, v: string) => origin + "/a/" + session + "/app/board/?v=" + v;
+const app = (session: string, v: string) => origin + "/session/" + session + "/app/board/?v=" + v;
 
 const claims: { claim: string; ok: boolean; saw: unknown; want: unknown }[] = [];
 function check(claim: string, saw: unknown, want: unknown): void {

@@ -40,7 +40,7 @@ const DEC = new TextDecoder();
 
 /** A request as a client makes it: only the encoding header matters to what is under test. */
 function ask(headers: Record<string, string> = {}): Request {
-  return new Request("http://loombot.test/a/x", { headers });
+  return new Request("http://loombot.test/session/x", { headers });
 }
 
 /** The body of an encoded answer, decoded - and the check that the answer said it was encoded. */

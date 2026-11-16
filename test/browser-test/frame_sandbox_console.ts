@@ -96,7 +96,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen() {} }, (re
       headers: { "content-type": "text/css" },
     });
   }
-  if (path === "/a/" + HERE) {
+  if (path === "/session/" + HERE) {
     return new Response(servedPage({ rows: [], provider: null, closeable: false }), {
       // A SESSION COOKIE, because one of the cells is whether an app can read it: the panel is what sets it
       // (it is loombot's own origin), so the frame that is same-origin has it and an opaque frame does not.
@@ -107,7 +107,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen() {} }, (re
     return assetResponse(path) ?? new Response("no such asset", { status: 404 });
   }
   if (path === "/apis/sessions") return json(200, []);
-  if (path === "/a/" + HERE + "/apps") {
+  if (path === "/session/" + HERE + "/apps") {
     return json(200, {
       ok: true,
       apps: [{
@@ -122,7 +122,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen() {} }, (re
       }],
     });
   }
-  if (path === "/a/" + HERE + "/ws" && req.headers.get("upgrade") === "websocket") {
+  if (path === "/session/" + HERE + "/ws" && req.headers.get("upgrade") === "websocket") {
     const { socket, response } = Deno.upgradeWebSocket(req);
     socket.onopen = () => {
       sockHeld = socket;
@@ -133,7 +133,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen() {} }, (re
     socket.onmessage = () => {};
     return response;
   }
-  const appMatch = /^\/a\/demo\/app\/([^/]+)(?:\/(.*))?$/.exec(path);
+  const appMatch = /^\/session\/demo\/app\/([^/]+)(?:\/(.*))?$/.exec(path);
   if (appMatch) {
     const rest = appMatch[2] ?? "";
     if (req.method === "POST" && rest === "__event") {
@@ -174,7 +174,7 @@ for (const vp of [{ w: 390, h: 844 }, { w: 1280, h: 800 }]) {
   try {
     // ── A. the page on its own: no app has ever been open, so no frame has ever been built ──
     phase = "A:first-load";
-    await navigate(chrome, origin + "/a/" + HERE);
+    await navigate(chrome, origin + "/session/" + HERE);
     await new Promise((r) => setTimeout(r, 300));
     await new Promise((r) => setTimeout(r, 600));
 
@@ -184,7 +184,7 @@ for (const vp of [{ w: 390, h: 844 }, { w: 1280, h: 800 }]) {
       chrome,
       `sessionStorage.setItem("loom.apps.${HERE}", JSON.stringify({ v: 2, apps: ["${APP}"], opened: "${APP}" })), 1`,
     );
-    await navigate(chrome, origin + "/a/" + HERE);
+    await navigate(chrome, origin + "/session/" + HERE);
     const mounted = await until<number>(
       chrome,
       `document.querySelectorAll("#appframes > iframe").length`,
@@ -237,7 +237,7 @@ for (const vp of [{ w: 390, h: 844 }, { w: 1280, h: 800 }]) {
 
     // ── D. THE SECOND RESTORE: a reload again, so makeFrame runs once more and the app comes back ──
     phase = "D:restore-again";
-    await navigate(chrome, origin + "/a/" + HERE);
+    await navigate(chrome, origin + "/session/" + HERE);
     await until<number>(chrome, `document.querySelectorAll("#appframes > iframe").length`, {
       timeoutMs: 15000,
       what: "the restored frame",
@@ -257,7 +257,7 @@ for (const vp of [{ w: 390, h: 844 }, { w: 1280, h: 800 }]) {
         var f = document.createElement("iframe");
         f.id = "control";
         f.setAttribute("sandbox", ${JSON.stringify(OLD_SANDBOX)});
-        f.src = "/a/${HERE}/app/${APP}/";
+        f.src = "/session/${HERE}/app/${APP}/";
         document.body.appendChild(f);
         return 1;
       })()`,
@@ -272,7 +272,7 @@ for (const vp of [{ w: 390, h: 844 }, { w: 1280, h: 800 }]) {
         var f = document.createElement("iframe");
         f.id = "opaque";
         f.setAttribute("sandbox", ${JSON.stringify(NO_SAME_ORIGIN)});
-        f.src = "/a/${HERE}/app/${APP}/";
+        f.src = "/session/${HERE}/app/${APP}/";
         document.body.appendChild(f);
         window.__opaque = null;
         addEventListener("message", function (e) {

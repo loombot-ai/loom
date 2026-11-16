@@ -47,7 +47,7 @@ const html = PAGE.replace('<script type="module"></script>', function () {
 
 const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, (req) => {
   const u = new URL(req.url);
-  if (u.pathname === "/a/s1" || u.pathname === "/") {
+  if (u.pathname === "/session/s1" || u.pathname === "/") {
     return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (u.pathname.endsWith(".css")) {
@@ -219,7 +219,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
 
 const VIEW = { width: 390, height: 844, deviceScaleFactor: 1, mobile: true };
 await send("Emulation.setDeviceMetricsOverride", VIEW);
-await send("Page.navigate", { url: `http://127.0.0.1:${port}/a/s1` });
+await send("Page.navigate", { url: `http://127.0.0.1:${port}/session/s1` });
 await waitEvent("Page.loadEventFired", 15000);
 await sleep(800);
 // THE FAKE VISUAL VIEWPORT ADOPTS THE REAL ONE, so nothing before phase D reads about:blank's geometry.

@@ -93,7 +93,7 @@ Deno.test("web: an image block reaches the browser as a SNAPSHOT KEY, where the 
   // THIS IS THE WHOLE FIX (card t20261023-035736-5d77): a frame carries an item per message and every
   // frame carries EVERY item, so a data URL here meant every picture, in full, on every frame of every
   // turn — 65 MB for one frame of a 500-item session with thirteen screenshots in it. The bytes leave the
-  // transcript through the store and the page fetches them from `/a/<id>/shown/<key>`, once, cached a year.
+  // transcript through the store and the page fetches them from `/session/<id>/shown/<key>`, once, cached a year.
   const s = store();
   const web = projectRich(msgs, { pictures: s.pictures });
   const images = web.flatMap((i) => i.blocks.filter((b) => b.kind === "image"));
@@ -313,7 +313,7 @@ Deno.test("web: a name the page imports that its module does not export is a BUI
 });
 
 Deno.test("web: the page derives its socket path, so one renderer serves both binaries", () => {
-  // The page is ONE string served at every `/a/<id>`, so a hardcoded `/ws` would connect to the wrong
+  // The page is ONE string served at every `/session/<id>`, so a hardcoded `/ws` would connect to the wrong
   // place. (The name says "both binaries" because this was written while `loom --serve` mounted the same
   // page at `/`; that flag is gone and the derivation is what survived it.) Pinned because the failure mode
   // is a page that loads and never connects — which looks like a server problem, not a renderer one.
@@ -1286,7 +1286,7 @@ Deno.test("web: the page draws a tab per app and says when a player has gone", (
   // off the one line that names it.
   assertStringIncludes(
     js,
-    `"/a/" + encodeURIComponent(forHere) + "/apps"`,
+    `"/session/" + encodeURIComponent(forHere) + "/apps"`,
     "the strip is the workspace own app list, not a global one",
   );
   // ONE DOT WITH TWO STATES, AND THEY ARE THE CHANNEL'S. The words that used to sit beside it -- "player

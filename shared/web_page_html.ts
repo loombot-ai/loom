@@ -25,14 +25,14 @@ import { documentShell } from "../shared/document_shell.ts";
 
 /** The page as authored. No framework: a second renderer should not need a toolchain to write one. */
 /**
- * The page loombot serves for one SESSION, at `/a/<id>`.
+ * The page loombot serves for one SESSION, at `/session/<id>`.
  *
  * ONE string for every session, and exported rather than duplicated: a second copy of the renderer is a
  * second account of a conversation, and the two would drift. (It was also the page `loom --serve` mounted
  * at `/`, which is what "shared by two binaries" used to mean here; that flag is gone and the argument
  * against a second copy is not.)
  *
- * It derives its WebSocket path from location.pathname, so the same HTML works for any `/a/<id>` with no
+ * It derives its WebSocket path from location.pathname, so the same HTML works for any `/session/<id>` with no
  * templating — the address is the only thing that distinguishes one tab from another.
  */
 // **`String.raw`, and it is load-bearing.** A plain template literal PROCESSES escapes, so every regex in
@@ -48,7 +48,7 @@ import { documentShell } from "../shared/document_shell.ts";
 /**
  * THE PANEL, one definition for every page loombot serves.
  *
- * The session list on `/` and the list on `/a/<id>` are THE SAME LIST, so its markup is defined once
+ * The session list on `/` and the list on `/session/<id>` are THE SAME LIST, so its markup is defined once
  * rather than twice. That is the argument `PANEL_CSS` and `PANEL_JS` beside it already rest on, one level
  * up: two copies of a panel is how two pages come to disagree about what a session row is, and the panel
  * is the one place you read every session's state from.

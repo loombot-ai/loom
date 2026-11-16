@@ -539,7 +539,7 @@ export const CLIENT_EVENT_SESSIONS = "sessions";
 export const CLIENT_EVENT_PROVIDER = "provider";
 /**
  * ONE SESSION'S APP STRIP MOVED: an app registered under it, was re-registered, or a window on one opened or
- * closed. The snapshot is `GET /a/<id>/apps` (`client/conversation.js` `refreshTabs`).
+ * closed. The snapshot is `GET /session/<id>/apps` (`client/conversation.js` `refreshTabs`).
  *
  * THE THIRD WORD, AND THE ONLY ONE NOT SAID ON EVERY PAGE SOCKET: a strip belongs to ONE session, so this is
  * spoken on a CONVERSATION socket alone (`pushClients` above, 2026-10-19, card t20261019-213042-a6d0).
@@ -1008,7 +1008,7 @@ export function serveRegistry(
 
   /**
    * THE APP STRIP AS THE PAGE DRAWS IT, AND IT HAS TWO READERS (2026-10-19, card t20261019-213042-a6d0):
-   * `GET /a/<id>/apps` below, which is the snapshot, and the per-page check in `pushClients`, which is what
+   * `GET /session/<id>/apps` below, which is the snapshot, and the per-page check in `pushClients`, which is what
    * keeps a strip up to date WITHOUT the page asking for it.
    *
    * ONE FUNCTION RATHER THAN TWO SPELLINGS, and that is the whole reason it moved out of the route: the bytes
@@ -1066,7 +1066,7 @@ export function serveRegistry(
    * moments, and a shared "last sent" would let the later one miss a change it never received.
    *
    * **TWO KINDS OF SOCKET ARE IN HERE, AND NEITHER IS IDLE** (2026-10-19, card t20261019-213042-a6d0).
-   * A `CLIENT_WS` socket is the RELAY CLIENT's own and joins as it opens. A CONVERSATION socket (`/a/<id>/ws`)
+   * A `CLIENT_WS` socket is the RELAY CLIENT's own and joins as it opens. A CONVERSATION socket (`/session/<id>/ws`)
    * is a session page's and joins when the PAGE ASKS — the `watch` frame in its own handler below. Asking is
    * the difference that matters: every consumer that does not ask keeps the one vocabulary this socket has
    * always had, while a page that does gets the nudges on the socket it already holds — no second socket, no
@@ -1574,7 +1574,7 @@ export function serveRegistry(
   const hasSession = (id: string) => registry.sessions.has(id);
 
   /**
-   * THE ONE NAME AN APP'S DATA HAS, under the app's own directory: `/a/<id>/app/<name>/__event`.
+   * THE ONE NAME AN APP'S DATA HAS, under the app's own directory: `/session/<id>/app/<name>/__event`.
    *
    * IT IS NOT A FILE and cannot be one: `registered.ts` refuses the name at registration, so a lookup of
    * this path can never be a static answer and a static answer can never be this path.
@@ -1759,7 +1759,7 @@ export function serveRegistry(
     const url = new URL(req.url);
     const path = url.pathname;
     // A PATH THAT DOES NOT DECODE is refused here, once, rather than thrown out of whichever route's
-    // `decodeURIComponent` met it first: measured, `/a/%E0/stop`, `/delete`, `/apps`, `/ws` and `/upload`
+    // `decodeURIComponent` met it first: measured, `/session/%E0/stop`, `/delete`, `/apps`, `/ws` and `/upload`
     // were each a 500 with a URIError stack on loombot's stderr. Checking the WHOLE path covers every segment,
     // because an escape cannot span a `/`.
     try {
@@ -2065,7 +2065,7 @@ export function serveRegistry(
     // session, no such app, no registration behind the name, the wrong token. Each of the alternatives
     // answers a question an unauthenticated caller should not get to ask, and "which of my guesses was
     // nearly right" is exactly the question a 404-here-401-there pair answers.
-    const appWs = path.match(/^\/a\/([^/]+)\/app\/([^/]+)\/ws$/);
+    const appWs = path.match(/^\/session\/([^/]+)\/app\/([^/]+)\/ws$/);
     if (appWs && url.searchParams.has("player")) {
       const sessionId = decodeURIComponent(appWs[1]);
       const name = decodeURIComponent(appWs[2]);
@@ -2115,8 +2115,8 @@ export function serveRegistry(
     }
 
     // THE RELAY CLIENT'S OWN SOCKET, and it is the design's Door 3: the session-LEVEL socket a RELAY CLIENT
-    // opens, not an app's (`/a/<id>/app/<name>/ws` belongs to ONE DISPLAY OF ONE APP, and a client that is
-    // not looking at that app has no such socket at all) and not a session's (`/a/<id>/ws` is one page's
+    // opens, not an app's (`/session/<id>/app/<name>/ws` belongs to ONE DISPLAY OF ONE APP, and a client that is
+    // not looking at that app has no such socket at all) and not a session's (`/session/<id>/ws` is one page's
     // view of one conversation). The shape borrowed from the app channel is the SHAPE OF ADMISSION — a branch
     // of its own, above the guard, comparing a credential that is not this server's cookie — and it is the app
     // channel's nowhere else.
@@ -2588,7 +2588,7 @@ export function serveRegistry(
       const name = registry.nameFrom(r.sess.id, text);
       return Response.json({ ok: true, id: r.sess.id, name });
     }
-    // THE TABS: GET /a/<id>/apps — the apps REGISTERED with this session, and who is on each channel.
+    // THE TABS: GET /session/<id>/apps — the apps REGISTERED with this session, and who is on each channel.
     //
     // A projection of the registrations plus the live peer sets, with nothing kept between requests: an
     // app is an MCP server that handed loombot its bytes, so `startWorker.mcp` is how one appears and
@@ -2601,7 +2601,7 @@ export function serveRegistry(
     // and it is why this is a projection of the LIVE peers: a page's POST is answered by the player socket
     // or not at all. **`viewers` IS DELETED WITH THE BROWSER SOCKETS** (card t20261024-022904-fb60) — a
     // page is a request, and nothing in this process counts them.
-    const appsMatch = path.match(/^\/a\/([^/]+)\/apps$/);
+    const appsMatch = path.match(/^\/session\/([^/]+)\/apps$/);
     if (appsMatch && req.method === "GET") {
       const id = decodeURIComponent(appsMatch[1]);
       if (!hasSession(id)) {
@@ -2612,7 +2612,7 @@ export function serveRegistry(
       // being told to look when nothing moved (2026-10-19, card t20261019-213042-a6d0).
       return Response.json({ ok: true, apps: appEntries(id) });
     }
-    // A GENERATED APP, per session: /a/<id>/app/<name> and its files, out of the registration this session
+    // A GENERATED APP, per session: /session/<id>/app/<name> and its files, out of the registration this session
     // holds (`registered.ts`) and out of nothing else. The id is in the URL because two directories may
     // each hold an app of one name, and because a registration belongs to ONE session's agent.
     //
@@ -2620,7 +2620,7 @@ export function serveRegistry(
     // the page's socket: nothing reads `<dir>/.loom/apps/<name>/<file>` per request.
     //
     // The auth check above covers these, which is the reason it lives there and not at each route.
-    const appMatch = path.match(/^\/a\/([^/]+)\/app\/([^/]+)(?:\/(.*))?$/);
+    const appMatch = path.match(/^\/session\/([^/]+)\/app\/([^/]+)(?:\/(.*))?$/);
     if (appMatch) {
       const id = decodeURIComponent(appMatch[1]);
       const name = decodeURIComponent(appMatch[2]);
@@ -2630,7 +2630,7 @@ export function serveRegistry(
       // neither of them must not be admitted by the cookie this route is behind. A `ws` path never
       // reaches this line: those branches have already answered it.
       /**
-       * **`POST /a/<id>/app/<name>/leaving` IS DELETED** (card t20261024-022904-fb60), and this is where it
+       * **`POST /session/<id>/app/<name>/leaving` IS DELETED** (card t20261024-022904-fb60), and this is where it
        * was. It existed for ONE cause: the panel saying it was about to swap the iframe for another app, so a
        * departure could be labelled instead of guessed at. There is no departure to label — no page socket,
        * no close, nothing a cause could be attached to — and the panel's await went with it. A request to
@@ -2640,7 +2640,7 @@ export function serveRegistry(
       /**
        * **THE APP'S DATA, AS ONE POST - an app is fetch-first and has no socket** (card t20261024-022904-fb60).
        *
-       *     POST /a/<id>/app/<name>/__event   {"event": "...", "data": {...}}
+       *     POST /session/<id>/app/<name>/__event   {"event": "...", "data": {...}}
        *     200  {"action": "...", "data": {...}}   the app's own frame, exactly as a socket used to carry it
        *     503  {"ok": false, "reason": "..."}     nobody could answer
        *     400  {"ok": false, "reason": "..."}     a body that names no event
@@ -2651,7 +2651,7 @@ export function serveRegistry(
        * (`app_channel.ts` `appCall`) and answers with the frame the app sent back. No app state is read here.
        *
        * WHY A PATH UNDER THE APP AND NOT A NEW ONE: the service worker at the edge carries exactly
-       * `/d/<device>/a/<session>/app/<name>/...` (`relay/peer/sw_source.ts` `CARRIED_FRAME`), so the app's
+       * `/d/<device>/session/<session>/app/<name>/...` (`relay/peer/sw_source.ts` `CARRIED_FRAME`), so the app's
        * DATA and its ASSETS take ONE carriage. A data route anywhere else would be a second mechanism, and a
        * second mechanism is the thing this design exists to delete.
        *
@@ -2694,9 +2694,9 @@ export function serveRegistry(
       /**
        * THE BARE PATH REDIRECTS TO THE TRAILING SLASH, and a real browser is the only thing that noticed.
        *
-       * `/a/<id>/app/tally` served index.html directly, and every test passed because every test asks for
+       * `/session/<id>/app/tally` served index.html directly, and every test passed because every test asks for
        * a file by name. A BROWSER does not: it resolves `<script src="app.js">` RELATIVE to the current
-       * path, and without the trailing slash the current directory is `/a/<id>/app/` — so app.js was
+       * path, and without the trailing slash the current directory is `/session/<id>/app/` — so app.js was
        * fetched from `/a/<id>/app/app.js` and 404ed. Measured 2026-09-22 in headless Chrome against a live
        * loombot: the page rendered as dead HTML, no socket, no state, buttons that did nothing, and the only
        * evidence was a 404 in a console nobody was reading.
@@ -2707,7 +2707,7 @@ export function serveRegistry(
       if (rest === "" && !path.endsWith("/")) {
         return new Response(null, { status: 301, headers: { location: path + "/" } });
       }
-      // `index.html` for the bare route, so `/a/<id>/app/chess` is the thing you bookmark.
+      // `index.html` for the bare route, so `/session/<id>/app/chess` is the thing you bookmark.
       //
       // DECODED, because the manifest holds the names the app registered and a browser sends them
       // percent-encoded: `my page.html` arrives as `my%20page.html`, and was a 404 until this. Decoding
@@ -2726,7 +2726,7 @@ export function serveRegistry(
       if (!got) return new Response(`no ${file} in app ${name}`, { status: 404 });
       // **THE PAGE IS SERVED WITH LOOMBOT'S OWN LINE IN IT; every other file is served byte for byte as
       // the app handed it over.** Only `index.html`, and that is the route contract rather than a
-      // guess about layout: it is the file a browser loads for `/a/<id>/app/<name>/`, so it is the one
+      // guess about layout: it is the file a browser loads for `/session/<id>/app/<name>/`, so it is the one
       // that has to tell the page its credential. The app's BYTES are not touched — the manifest still
       // holds exactly what arrived (ruling 1) and this copy exists only in the response — and a page
       // reached later by navigation keeps the token in `sessionStorage` if it wants one (`README.md`).
@@ -2762,7 +2762,7 @@ export function serveRegistry(
     // STOP one agent — explicit, because nothing collects automatically. `Session.close()` flushes traces
     // and cascades stop() through the worker tree, so this is also how a person reclaims the processes an
     // agent is holding. POST, not GET: a browser prefetch must not be able to end someone's conversation.
-    const stopMatch = path.match(/^\/a\/([^/]+)\/stop$/);
+    const stopMatch = path.match(/^\/session\/([^/]+)\/stop$/);
     if (stopMatch && req.method === "POST") {
       const closed = await registry.close(decodeURIComponent(stopMatch[1]));
       return Response.json({ stopped: closed });
@@ -2783,7 +2783,7 @@ export function serveRegistry(
     // POST, not GET, for the reason /stop is: a browser prefetch must not be able to edit somebody's list.
     // There is no RENAME, and has not been: the id is not a name anybody types, so renaming it would only
     // move a row a tab is holding.
-    const deleteMatch = path.match(/^[/]a[/]([^/]+)[/]delete$/);
+    const deleteMatch = path.match(/^\/session\/([^/]+)[/]delete$/);
     if (deleteMatch && req.method === "POST") {
       const id = decodeURIComponent(deleteMatch[1]);
       // EVERY TAB ON IT IS TOLD, NOW. Without this a tab open on the deleted session stayed "connected" to
@@ -2804,7 +2804,7 @@ export function serveRegistry(
       const r = await deleting;
       return Response.json(r, { status: r.ok ? 200 : 404 });
     }
-    // RENAME: POST /a/<id>/rename with {name} — the panel's inline edit of a row's title.
+    // RENAME: POST /session/<id>/rename with {name} — the panel's inline edit of a row's title.
     //
     // **KEYED BY THE ID, LIKE EVERY OTHER VERB**, which is the invariant this route sits inside: the row's
     // link, its verbs, its open menu and this call are all ids, while the name is TEXT a person reads and
@@ -2816,7 +2816,7 @@ export function serveRegistry(
     // allowed to be empty, and why a body with no `name` at all is the 400.
     //
     // POST, like /stop, /delete and /leaving, so a prefetch cannot rename anything.
-    const renameMatch = path.match(/^[/]a[/]([^/]+)[/]rename$/);
+    const renameMatch = path.match(/^\/session\/([^/]+)[/]rename$/);
     if (renameMatch && req.method === "POST") {
       const id = decodeURIComponent(renameMatch[1]);
       let name: unknown;
@@ -2837,7 +2837,7 @@ export function serveRegistry(
     // CHOOSE THE MODEL THIS CONVERSATION RESUMES ON (Xiaohu, 2026-10-11: the middle path - a session may
     // name its own model, and it takes effect at that session NEXT START).
     //
-    // POST /a/<id>/model with {spec}, keyed by the ID for the reason /rename is (two sessions may share a
+    // POST /session/<id>/model with {spec}, keyed by the ID for the reason /rename is (two sessions may share a
     // name and only the id addresses one) and POST rather than GET for the reason /stop is: a prefetch must
     // not be able to change what a session runs on.
     //
@@ -2846,7 +2846,7 @@ export function serveRegistry(
     // resolveProvider with the spec as the flag and returns that function own message when it refuses. Two
     // consequences, both deliberate: a spec that passes here is a spec that starts, and the refusal the page
     // shows is the resolver sentence rather than a second vocabulary written in this file.
-    const modelMatch = path.match(/^[/]a[/]([^/]+)[/]model$/);
+    const modelMatch = path.match(/^\/session\/([^/]+)[/]model$/);
     if (modelMatch && req.method === "POST") {
       const id = decodeURIComponent(modelMatch[1]);
       if (!hasSession(id)) {
@@ -2876,10 +2876,10 @@ export function serveRegistry(
         status: r.ok ? 200 : 400,
       });
     }
-    // START A ROW THAT SAYS IT IS CLOSED: POST /a/<id>/open (card t20261024-035214-0959).
+    // START A ROW THAT SAYS IT IS CLOSED: POST /session/<id>/open (card t20261024-035214-0959).
     //
     // A CLICK ON A CLOSED ROW STARTS IT, and until this route there were exactly two places that did it:
-    // `GET /a/<id>` (`pageMatch`, below) and `/a/<id>/ws`. BOTH ARE BEHIND A DOCUMENT OR A SOCKET, and a
+    // `GET /session/<id>` (`pageMatch`, below) and `/session/<id>/ws`. BOTH ARE BEHIND A DOCUMENT OR A SOCKET, and a
     // page that SWITCHES to another session inside itself loads none — `client/conversation.js` `switchTo`,
     // which is the only kind of switch the relay home has. So a closed row pressed there started nothing:
     // the page showed the session's conversation while its row sat under the divider still labelled
@@ -2898,10 +2898,10 @@ export function serveRegistry(
     // POST, like every other verb that CHANGES something here (/stop, /rename, /model, /delete): a prefetch
     // must not be able to start an agent. That is also why the page route starts nothing for a speculative
     // load and this route exists at all.
-    const openMatch = path.match(/^[/]a[/]([^/]+)[/]open$/);
+    const openMatch = path.match(/^\/session\/([^/]+)[/]open$/);
     if (openMatch && req.method === "POST") {
       const id = decodeURIComponent(openMatch[1]);
-      // AN ID THIS REGISTRY DOES NOT HOLD is a 404 that names it, exactly as `/a/<id>/ws` answers (and for
+      // AN ID THIS REGISTRY DOES NOT HOLD is a 404 that names it, exactly as `/session/<id>/ws` answers (and for
       // the same reason): a row left on a page that has been open a while is the ordinary way to get here,
       // and a 500 reads as loombot failing rather than as the answer. A malformed escape never reaches this
       // line — the path is checked whole, above (400).
@@ -2920,11 +2920,11 @@ export function serveRegistry(
       pushClients();
       return Response.json({ ok: true, row: registry.row(id) });
     }
-    // A PICTURE A REPLY SHOWED: /a/<id>/shown/<name> (`loom/shown.ts`). Takes a snapshot NAME, never a
+    // A PICTURE A REPLY SHOWED: /session/<id>/shown/<name> (`loom/shown.ts`). Takes a snapshot NAME, never a
     // path — the name must be a content hash loom wrote beside this session's conversation, so a browser
     // can only ask for what loom already copied, and traversal is not a question to defend against. Below
     // the cookie guard like everything else; the type is SNIFFED from the bytes and served with nosniff.
-    const shownMatch = path.match(/^[/]a[/]([^/]+)[/]shown[/]([^/]+)$/);
+    const shownMatch = path.match(/^\/session\/([^/]+)[/]shown[/]([^/]+)$/);
     if (shownMatch && req.method === "GET") {
       const ws = registry.sessions.get(decodeURIComponent(shownMatch[1]));
       const snap = ws ? readSnapshot(registry.conversationFile(ws), shownMatch[2]) : undefined;
@@ -2941,7 +2941,7 @@ export function serveRegistry(
     // PASTE: the bytes of one file pasted or dropped into the composer, staged under the run until the
     // message that carries it is sent (`uploads.ts`). The answer is the chip, or the refusal the composer
     // shows beside it. POST, and the body is the raw bytes: nothing about a file is taken on the browser's word.
-    const upMatch = path.match(/^[/]a[/]([^/]+)[/]upload$/);
+    const upMatch = path.match(/^\/session\/([^/]+)[/]upload$/);
     if (upMatch && req.method === "POST") {
       const id = decodeURIComponent(upMatch[1]);
       if (!registry.sessions.has(id)) {
@@ -3036,7 +3036,7 @@ export function serveRegistry(
     // A staged paste's bytes, for the chip's thumbnail — which is how a chip restored from a draft after a
     // reload draws its picture without the draft holding any bytes. Images only, by sniff; only an id
     // `uploads.ts` could have minted, so this names no path.
-    const upGet = path.match(/^[/]a[/]([^/]+)[/]upload[/]([^/]+)$/);
+    const upGet = path.match(/^\/session\/([^/]+)[/]upload[/]([^/]+)$/);
     if (upGet && req.method === "GET") {
       const session = registry.sessions.get(decodeURIComponent(upGet[1]))?.agent;
       const file = session ? uploadPath(session.runDir, decodeURIComponent(upGet[2])) : null;
@@ -3051,7 +3051,7 @@ export function serveRegistry(
       });
     }
     // **THE PICKER'S OWN SOCKET, WHICH THE MACHINE NEVER HAD** (2026-10-22, card t20261022-043219-09eb).
-    // `client/conversation.js` opens `contentBase() + "/ws"` — `/a/<id>/ws` on a session page, `/client/ws` for
+    // `client/conversation.js` opens `contentBase() + "/ws"` — `/session/<id>/ws` on a session page, `/client/ws` for
     // the relay client's picker, and `/ws` for the picker this machine now serves at `/`. Without this route the
     // page would retry a socket that can never answer, for ever, on the one screen everybody starts from.
     //
@@ -3085,8 +3085,8 @@ export function serveRegistry(
       socket.onmessage = () => {};
       return response;
     }
-    // A socket for one agent: /a/<id>/ws
-    const wsMatch = path.match(/^\/a\/([^/]+)\/ws$/);
+    // A socket for one agent: /session/<id>/ws
+    const wsMatch = path.match(/^\/session\/([^/]+)\/ws$/);
     if (wsMatch) {
       const id = decodeURIComponent(wsMatch[1]);
       // AN ID THIS REGISTRY DOES NOT HOLD is a 404 that names it — a tab left open on a session that was
@@ -3278,7 +3278,7 @@ export function serveRegistry(
       return response;
     }
 
-    // The page for one agent: /a/<id>
+    // The page for one agent: /session/<id>
     //
     // No cookie is planted here any more. This used to be the one-time exchange that turned `?token=` in the
     // query string into a cookie, and then the place a typed key or code was redeemed for one. Neither exists:
@@ -3322,7 +3322,7 @@ export function serveRegistry(
     // `cf-cache-status: HIT` and no `age`, so the edge answered and said nothing about how old its answer
     // was. `no-store` is the one directive that survives that, and the price is honest: a document is
     // 6.8 KB, and 6.8 KB per navigation is worth a person seeing what was deployed.
-    // THE ONE FUNNEL EVERY BROWSER DOCUMENT LEAVES BY, so this is where a page is encoded: '/', '/a/<id>',
+    // THE ONE FUNNEL EVERY BROWSER DOCUMENT LEAVES BY, so this is where a page is encoded: '/', '/session/<id>',
     // '/settings' and the app panel are all answered through it ('servedPage'), and a page added later cannot
     // forget to ask ('compress.ts' decides by the REQUEST's accept-encoding and by the answer's own bytes).
     const html = (body: string) =>
@@ -3340,7 +3340,7 @@ export function serveRegistry(
      * THE PAGE AS THIS SERVER SERVES IT: the panel's first paint written in, and — when this server has no
      * dev-only close — the dev-only regions cut out BEFORE the bytes leave (`closeable` above).
      *
-     * ONE funnel for every address a browser can get, `/a/<id>`, `/` and the three settings addresses, so a
+     * ONE funnel for every address a browser can get, `/session/<id>`, `/` and the three settings addresses, so a
      * page added later cannot forget the cut or the minified script. IT TAKES NO ARGUMENT SINCE 2026-10-23:
      * there is ONE document (`page_assets.ts` `PageKind`), and a caller that had to name it could name one this
      * server does not serve.
@@ -3371,7 +3371,7 @@ export function serveRegistry(
         closeable,
       }));
 
-    const pageMatch = path.match(/^\/a\/([^/]+)$/);
+    const pageMatch = path.match(/^\/session\/([^/]+)$/);
     if (pageMatch) {
       // A CLICK ON A CLOSED ROW STARTS IT, here. Xiaohu (2026-09-25): "if I click a closed agent, start the
       // agent and move it to the top of the running agent list. If I click on a running agent, don't change

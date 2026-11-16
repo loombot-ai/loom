@@ -229,7 +229,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     await req.bytes();
     return json(200, { action: "show", data: current });
   }
-  if (/\/a\/[^/]+\/app\/[^/]+\/?$/.test(path)) {
+  if (/\/session\/[^/]+\/app\/[^/]+\/?$/.test(path)) {
     return new Response(page["index.html"], {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -260,7 +260,8 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   return new Response("no such file in this rig", { status: 404 });
 });
 const origin = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
-const url = (which: string, state: string) => origin + "/" + which + "/a/w1/app/viewer/?s=" + state;
+const url = (which: string, state: string) =>
+  origin + "/" + which + "/session/w1/app/viewer/?s=" + state;
 
 // ── what the page is asked, and what counts as drawn ──────────────────────────────────────────────────
 

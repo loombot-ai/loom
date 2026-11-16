@@ -4,9 +4,9 @@
  *
  * THE OWNER'S REPORT, in three console lines from one action (he switched to a tab):
  *
- *   GET /a/20261015T170910/apps   401    <- refreshTabs <- switchTo
- *   WS  /a/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
- *   GET /a/20261015T170910/ws     401    <- onClose
+ *   GET /session/20261015T170910/apps   401    <- refreshTabs <- switchTo
+ *   WS  /session/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
+ *   GET /session/20261015T170910/ws     401    <- onClose
  *
  * THE SESSION WAS THREE WEEKS OLD and the machine no longer had it; the 401s were the GUARD, refusing a
  * cookie that had run out (fifteen minutes of idleness, and every loombot restart, because that table is
@@ -245,7 +245,7 @@ try {
   say("two sessions: A=" + A + " (the stale one), B=" + B + " (the page he is on)");
 
   // ── 3. THE TAB, ON A, with its socket up: the state a tab is in before it is left alone.
-  await navigate($, ORIGIN + "/a/" + A);
+  await navigate($, ORIGIN + "/session/" + A);
   await until(
     $,
     "document.getElementById('status') &&" +
@@ -265,12 +265,15 @@ try {
   // ── 5. NOW THE WORLD MOVES WITHOUT IT, twice over: the session it is on is DELETED, and the machine it
   // is on is RESTARTED (whose cookie table is memory, so every browser cookie on it dies -- the owner's
   // 401s, and no 4404 close ever reaches a frozen page).
-  const del = await fetch(ORIGIN + "/a/" + A + "/delete", { method: "POST", headers: { cookie } });
+  const del = await fetch(ORIGIN + "/session/" + A + "/delete", {
+    method: "POST",
+    headers: { cookie },
+  });
   const delBody = (await del.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(
     0,
     120,
   );
-  say("deleted A on the machine: POST /a/" + A + "/delete -> " + del.status + " " + delBody);
+  say("deleted A on the machine: POST /session/" + A + "/delete -> " + del.status + " " + delBody);
   // ── 5b. WHAT THE SERVER SAYS, one line per case: the table the card asks for, all measured against the
   // machine while its index is live and this rig holds the cookie the browser was using. The difference
   // between GONE (404, the machine has not got this id) and NOT-YOU (401, the guard refused the cookie) is
@@ -280,21 +283,35 @@ try {
     const body = (await r.text()).replace(/\s+/g, " ").trim().slice(0, 72);
     return r.status + " " + body;
   };
-  say("GET /a/" + B + "/apps  (a session the machine has)  -> " + await probe("/a/" + B + "/apps"));
-  say("GET /a/" + A + "/apps  (the one just deleted)       -> " + await probe("/a/" + A + "/apps"));
-  say("GET /a/" + A + "/ws    (plain GET, deleted)         -> " + await probe("/a/" + A + "/ws"));
-  say("GET /a/" + A + "       (the document, deleted)      -> " + await probe("/a/" + A));
   say(
-    "GET /a/20261015T170910/apps (never in this index)  -> " +
-      await probe("/a/20261015T170910/apps"),
+    "GET /session/" + B + "/apps  (a session the machine has)  -> " +
+      await probe("/session/" + B + "/apps"),
   );
-  say("GET /a/" + B + "/ws    (plain GET, live)            -> " + await probe("/a/" + B + "/ws"));
+  say(
+    "GET /session/" + A + "/apps  (the one just deleted)       -> " +
+      await probe("/session/" + A + "/apps"),
+  );
+  say(
+    "GET /session/" + A + "/ws    (plain GET, deleted)         -> " +
+      await probe("/session/" + A + "/ws"),
+  );
+  say(
+    "GET /session/" + A + "       (the document, deleted)      -> " + await probe("/session/" + A),
+  );
+  say(
+    "GET /session/20261015T170910/apps (never in this index)  -> " +
+      await probe("/session/20261015T170910/apps"),
+  );
+  say(
+    "GET /session/" + B + "/ws    (plain GET, live)            -> " +
+      await probe("/session/" + B + "/ws"),
+  );
   await stopLoombot();
   startLoombot();
   await loombotUp();
   say("restarted the machine (its cookie table is memory, so the tab's cookie is dead too)");
-  const stillIndexed = await fetch(ORIGIN + "/a/" + A + "/apps", { headers: { cookie } });
-  say("GET /a/" + A + "/apps with the OLD cookie -> " + stillIndexed.status);
+  const stillIndexed = await fetch(ORIGIN + "/session/" + A + "/apps", { headers: { cookie } });
+  say("GET /session/" + A + "/apps with the OLD cookie -> " + stillIndexed.status);
   await stillIndexed.body?.cancel();
 
   // ── 6. HE SWITCHES BACK TO THE TAB. That is ONE action, and everything below is what it costs.
@@ -304,15 +321,17 @@ try {
   await $.cdp.send("Page.setWebLifecycleState", { state: "active" });
   say("the tab is active again: that is the switch");
   await sleep(12000);
-  const mine = (u: string): boolean => u.includes("/a/" + A);
+  const mine = (u: string): boolean => u.includes("/session/" + A);
   const asked = net.slice(fromNet).filter((h) => mine(h.url));
-  const sockets = opened.filter((u) => u.includes("/a/" + A));
+  const sockets = opened.filter((u) => u.includes("/session/" + A));
   const said = log.slice(fromLog);
   const late = asked.filter((h) => h.at - at > 6000);
   say("");
   say("=== WHAT THE SWITCH COST ===");
   say("requests about A: " + asked.length + " (" + late.length + " of them in the second half)");
-  for (const h of asked) say("  +" + (h.at - at) + "ms " + h.status + " " + h.url.split("/a/")[1]);
+  for (const h of asked) {
+    say("  +" + (h.at - at) + "ms " + h.status + " " + h.url.split("/session/")[1]);
+  }
   say("websockets to A: " + sockets.length);
   for (const s of sockets) say("  " + s.replace(ORIGIN, ""));
   say("console lines: " + said.length);
@@ -338,7 +357,7 @@ try {
   say("sessionStorage[loom.apps.<A>]: " + page.saved);
 
   // ── 7. AND A RELOAD of the stale address, which is the other half of the card.
-  const reload = await navigate($, ORIGIN + "/a/" + A, { timeoutMs: 20000 });
+  const reload = await navigate($, ORIGIN + "/session/" + A, { timeoutMs: 20000 });
   await sleep(3000);
   const after = await evaluate<Record<string, string>>(
     $,

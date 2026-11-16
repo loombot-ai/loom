@@ -1,7 +1,8 @@
 #!/usr/bin/env -S deno run -A
 /**
  * **A VISIT BEGINS ON THE CONVERSATION** — card t20261025-022128-31f0, measured on BOTH HOMES in a real
- * browser: loombot's own `/a/<id>`, and the relay's `/s/<id>`, which is the page a phone actually runs.
+ * browser: loombot's own `/session/<id>`, and the relay's `/server/<id>/session/<id>` (it was `/s/<id>` until
+ * 2026-11-16), which is the page a phone actually runs.
  *
  * Xiaohu, 2026-10-24: "opening a session often lands him on the BOARD app frame instead of the
  * conversation." THE ONE SENTENCE THIS MEASURES: DURABLE STATE IS WHAT THE APP KNOWS; SURFACE STATE IS WHAT
@@ -42,7 +43,7 @@ import { serveClientFromTree } from "./first_message_repro.ts";
 
 export interface FrameVisitDeps {
   readonly chrome: Chrome;
-  /** The machine's own origin — `http://127.0.0.1:<port>` — which serves the LOCAL home at `/a/<id>`. */
+  /** The machine's own origin — `http://127.0.0.1:<port>` — which serves the LOCAL home at `/session/<id>`. */
   readonly machine: string;
   /** The relay's origin, from the Connect ticket: the EDGE home, a session page at `<relay>/server/<id>/session/<id>`. */
   readonly relay: string;
@@ -465,13 +466,13 @@ export async function frameVisitOnBothHomes(deps: FrameVisitDeps): Promise<Frame
     const homes = [
       {
         name: "local",
-        url: deps.machine + "/a/" + encodeURIComponent(deps.session),
-        appUrl: deps.machine + "/a/" + encodeURIComponent(deps.session) + "/app/rig/",
+        url: deps.machine + "/session/" + encodeURIComponent(deps.session),
+        appUrl: deps.machine + "/session/" + encodeURIComponent(deps.session) + "/app/rig/",
       },
       {
         name: "relay",
         url: deps.relay + "/server/" + deps.device + "/session/" + encodeURIComponent(deps.session),
-        appUrl: deps.relay + "/server/" + encodeURIComponent(deps.device) + "/a/" +
+        appUrl: deps.relay + "/server/" + encodeURIComponent(deps.device) + "/session/" +
           encodeURIComponent(deps.session) + "/app/rig/",
       },
     ];

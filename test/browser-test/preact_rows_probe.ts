@@ -67,7 +67,7 @@ const ctx = {
   devOnly: false,
   statusOf: () => ({ dot: "idle", word: "idle" }),
   wordOf: () => null,
-  hrefOf: (id) => "/a/" + id,
+  hrefOf: (id) => "/session/" + id,
   sinceText: () => "4 minutes ago",
   beganText: () => "an hour ago",
   yields: () => false,

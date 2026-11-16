@@ -12,7 +12,7 @@
 //   ① THE PLATFORM refuses an id that is not one, and spells a real one under its own server.
 //      MUTANT: `return SESSION_PREFIX + id;` - the refusal and the percent-encoding both fail.
 //   ② A ROW the machine sent without an id is DRAWN and is NOT A LINK: no `href` attribute at all, because
-//      "" is a link to the page you are on and `/a/undefined` is the address this card is about.
+//      "" is a link to the page you are on and `/session/undefined` is the address this card is about.
 //      MUTANT: `a.href = href;` unconditionally in `panelRow`.
 //   ③ A PRESS on that row says so and moves nothing; and a SWITCH to an id with no address does the same.
 //      MUTANT: `addressFor` answering `platform.sessionAddress(id)` whatever it is - the switch writes an
@@ -120,13 +120,14 @@ Deno.test("web: a row the machine sent with no id is drawn, and it is not a link
   assert(orphan, "the row with no id is DRAWN, not dropped: " + textOf(list));
   assertStringIncludes(textOf(orphan), "the orphan", "and it still says which row it is");
   // ② THE ACTUAL VALUE, not "not undefined": there is no `href` attribute at all. "" would be a link to THIS
-  // page, and "/a/undefined" (or "/s/undefined" at the edge) is the address this card is about.
+  // page, and "/session/undefined" is the address this card is about (both homes spell it that way since 2026-11-16;
+  // it was "/a/undefined" on the machine and "/s/undefined" at the edge).
   const href = orphan.children[0].getAttribute("href");
   assertEquals(href, null, "a row with no address carries no href: " + JSON.stringify(href));
   // AND THE ROW WITH AN ID IS UNTOUCHED, so the guard is what changed and not the row.
   const real = list.children.find((r) => textOf(r).includes("the parser"));
   assert(real, "the row with an id is still drawn");
-  assertEquals(real.children[0].getAttribute("href"), "/a/api", "and its address is its own");
+  assertEquals(real.children[0].getAttribute("href"), "/session/api", "and its address is its own");
 });
 
 /** A plain left press on a row's link, handed over exactly as a browser hands one. */
@@ -178,7 +179,7 @@ Deno.test("web: a switch to an id that has no address says so and moves nothing"
   });
   await settled();
   const sockets = page.sockets();
-  // THE IDS A PATH CAN STILL CARRY (`sessionAt` answers "" for `/a/`) and a machine's row can still bring.
+  // THE IDS A PATH CAN STILL CARRY (`sessionAt` answers "" for `/session/`) and a machine's row can still bring.
   // A press cannot produce one any more - that is the panelRow guard above - so the switch is asked directly.
   page.page.switchTo(undefined);
   page.page.switchTo("");
@@ -191,7 +192,7 @@ Deno.test("web: a switch to an id that has no address says so and moves nothing"
   await settled();
   assertEquals(
     page.address,
-    [{ how: "pushState", url: "/a/notes" }],
+    [{ how: "pushState", url: "/session/notes" }],
     "a real id is still a switch",
   );
 });

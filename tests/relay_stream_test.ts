@@ -59,12 +59,12 @@ Deno.test("http: one stream's head survives a round trip, and a forged one is re
   const decoded = decodeRequestHead(
     encodeRequestHead({
       method: "post",
-      target: "/a/x?y=1",
+      target: "/session/x?y=1",
       headers: { "Content-Type": "text/plain" },
     }),
   );
   assertEquals(decoded.method, "POST");
-  assertEquals(decoded.target, "/a/x?y=1");
+  assertEquals(decoded.target, "/session/x?y=1");
   assertEquals(decoded.headers, { "content-type": "text/plain" });
   // A response head is not a request head, and a version this end does not speak is not either.
   assertThrows(
@@ -195,11 +195,11 @@ Deno.test("door: one stream is one HTTP exchange, and the answer streams back", 
   const handler = new StreamDoor({ door });
   const { peer } = wire(handler);
   const stream = peer.open();
-  stream.write(encodeRequestHead({ method: "POST", target: "/a/x", headers: {} }));
+  stream.write(encodeRequestHead({ method: "POST", target: "/session/x", headers: {} }));
   stream.write(enc("hello"));
   stream.end();
   await handler.idle();
-  assertEquals(seen, [{ method: "POST", target: "/a/x", body: "hello" }]);
+  assertEquals(seen, [{ method: "POST", target: "/session/x", body: "hello" }]);
   const answer = peer.heard.filter((h) => h.streamId === stream.id);
   assertEquals(answer[0].type, "data");
   assertEquals(decodeResponseHead(answer[0].plaintext).status, 200);
@@ -262,12 +262,12 @@ Deno.test("door: a relayed request goes to loombot's own door over loopback, wit
   const answer = await door({
     head: {
       method: "GET",
-      target: "/a/x?y=1",
+      target: "/session/x?y=1",
       headers: { cookie: "c", "content-length": "9", connection: "close" },
     },
     body: new Uint8Array(0),
   });
-  assertEquals(calls[0].url, "http://127.0.0.1:7777/a/x?y=1");
+  assertEquals(calls[0].url, "http://127.0.0.1:7777/session/x?y=1");
   const sent = calls[0].init.headers as Record<string, string>;
   assertEquals(sent.cookie, "c");
   assert(

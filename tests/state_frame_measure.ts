@@ -6,7 +6,7 @@
 //
 //   deno run -A --no-check tests/state_frame_measure.ts
 //
-// The reader on the LEFT is a page on this machine (`/a/<id>/ws`, a cookie, no relay mark): it hears what the
+// The reader on the LEFT is a page on this machine (`/session/<id>/ws`, a cookie, no relay mark): it hears what the
 // machine says to its own pages. The reader on the RIGHT is a RELAY CLIENT (`/client/ws`, admitted by the relay
 // mark): its frames are the ones a Durable Object forwards, and each one is a billable request.
 import { join } from "@std/path";
@@ -110,7 +110,7 @@ async function open(path: string, headers: Record<string, string>, watch: boolea
 }
 
 const cookie = await sessionCookie(home);
-const local = await open("/a/" + encodeURIComponent(id) + "/ws", { cookie }, true);
+const local = await open("/session/" + encodeURIComponent(id) + "/ws", { cookie }, true);
 const client = await open("/client/ws", RELAYED, false);
 await sleep(600);
 const before = { local: local.got.length, client: client.got.length, up: up.length };

@@ -142,7 +142,7 @@ async function newSession(text: string): Promise<string> {
 
 /** The page for one session, and a MARKER a reload would erase. */
 async function openPage(id: string) {
-  await chrome.goto(base + "/a/" + id, 2200);
+  await chrome.goto(base + "/session/" + id, 2200);
   await chrome.ev("window.__marker = 41; true");
   await chrome.wait(900);
   return await chrome.ev("location.pathname");
@@ -175,9 +175,9 @@ try {
   });
   await chrome.attach();
   metrics = WIDTH < 500 ? await deviceMetrics(CDP_PORT, WIDTH, 844) : null;
-  // THE DOOR: /a/<id> without a cookie answers the pairing page, which is same-origin, so the cookie is
+  // THE DOOR: /session/<id> without a cookie answers the pairing page, which is same-origin, so the cookie is
   // planted from JS and the real page asked for again.
-  await chrome.goto(base + "/a/" + parked, 900);
+  await chrome.goto(base + "/session/" + parked, 900);
   await chrome.ev("document.cookie = " + JSON.stringify(cookie + "; path=/") + "; true");
 
   report.viewport = await chrome.ev("innerWidth + 'x' + innerHeight");
@@ -193,7 +193,7 @@ try {
   await chrome.shot(join(OUT, "row-working-" + WIDTH + ".png"));
 
   // 3. THE AGENT STOPS UNDERNEATH THAT PAGE: nothing is pressed on the page and it is not reloaded.
-  const stop = await fetch(base + "/a/" + working + "/stop", {
+  const stop = await fetch(base + "/session/" + working + "/stop", {
     method: "POST",
     headers: { cookie },
   });

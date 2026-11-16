@@ -133,7 +133,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return json(200, { rev: app.rev, reveal: app.reveal });
   }
   // ── the panel's own page ───────────────────────────────────────────────────────────────────────────
-  if (path === "/a/demo") {
+  if (path === "/session/demo") {
     return new Response(servedPage({ rows: [], provider: null, closeable: false }), {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -141,12 +141,12 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   if (path.startsWith("/assets/")) {
     return assetResponse(path) ?? new Response("no such asset in this rig", { status: 404 });
   }
-  if (path === "/a/demo/apps") return json(200, { ok: true, apps: apps() });
+  if (path === "/session/demo/apps") return json(200, { ok: true, apps: apps() });
   if (path === "/apis/sessions") return json(200, []);
   if (path === "/theme.css") {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }
-  if (path === "/a/demo/ws" && req.headers.get("upgrade") === "websocket") {
+  if (path === "/session/demo/ws" && req.headers.get("upgrade") === "websocket") {
     const { socket, response } = Deno.upgradeWebSocket(req);
     socket.onopen = () => sessionSockets.add(socket);
     socket.onclose = () => sessionSockets.delete(socket);
@@ -154,7 +154,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return response;
   }
   // ── the app itself, under the panel's own mount ────────────────────────────────────────────────────
-  for (const prefix of ["/a/demo/app/viewer", "/app/viewer"]) {
+  for (const prefix of ["/session/demo/app/viewer", "/app/viewer"]) {
     if (!path.startsWith(prefix)) continue;
     if (req.method === "POST" && path.endsWith("__event")) {
       const body = JSON.parse(await req.text()) as { event?: string };
@@ -609,7 +609,7 @@ for (const viewport of [{ w: 1280, h: 800 }, { w: 390, h: 844 }]) {
   try {
     await chrome.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: FRAME_VIS });
     await chrome.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: DOC_START });
-    await navigate(chrome, origin + "/a/demo");
+    await navigate(chrome, origin + "/session/demo");
     await until(chrome, `document.querySelectorAll("#tabs a").length > 0`, { timeoutMs: 8000 });
     const targets = await chrome.cdp.send("Target.getTargets");
     const panelTarget = String(

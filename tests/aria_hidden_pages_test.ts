@@ -4,7 +4,7 @@
  *
  *   Blocked aria-hidden on an element because its descendant retained focus.
  *   Element with focus: <a.fill>
- *   Ancestor with aria-hidden: <a class="fill current" href="/a/20261006T170807" tabindex="-1" aria-hidden="true">
+ *   Ancestor with aria-hidden: <a class="fill current" href="/session/20261006T170807" tabindex="-1" aria-hidden="true">
  *
  * THE RULE, once: an element that can take the focus must not be inside a subtree that says it is hidden from
  * assistive technology. Chrome refuses the hide (and logs that line); a screen reader announces the focused
@@ -103,7 +103,7 @@ Deno.test("served pages: no aria-hidden subtree holds anything that can take the
   const pages: Record<string, string> = {
     // THE DOCUMENT LOOMBOT SERVES, built by the same function a request goes through -- with rows, because a
     // page with none of them is a state the panel's markup no longer has to be able to carry.
-    "/a/s1": servedPage({
+    "/session/s1": servedPage({
       rows: [{
         id: "s1",
         title: "a session",
@@ -139,16 +139,18 @@ Deno.test("the scanner can see the bug: the owner's own shape is a finding", () 
   // THE CONTROL, and it is the reported element verbatim -- an anchor carrying BOTH an href and aria-hidden,
   // and the strip duplicate inside a hidden parent, which are the two ways this bug arrives.
   const line = scan(
-    '<div aria-hidden="true"><a class="fill" href="/a/20261006T170807" tabindex="-1"></a></div>',
+    '<div aria-hidden="true"><a class="fill" href="/session/20261006T170807" tabindex="-1"></a></div>',
   );
   assertEquals(line.hidden, 1);
   assertEquals(line.findings.length, 1, JSON.stringify(line.findings));
-  const self = scan('<a class="fill current" href="/a/x" tabindex="-1" aria-hidden="true"></a>');
+  const self = scan(
+    '<a class="fill current" href="/session/x" tabindex="-1" aria-hidden="true"></a>',
+  );
   assertEquals(self.findings.length, 1, JSON.stringify(self.findings));
   // AND IT IS NOT A SCANNER THAT SAYS YES TO EVERYTHING: the same strip with the focus refused (what the
   // panel draws today: tabindex -1, aria-hidden, and NOTHING inside it) is clean.
   const clean = scan(
-    '<div aria-hidden="true"><a class="fill" href="/a/x" tabindex="-1"></a></div>',
+    '<div aria-hidden="true"><a class="fill" href="/session/x" tabindex="-1"></a></div>',
   );
   // ^ the anchor itself has an href, so it IS a finding: hiding a focusable link is the bug whatever it holds.
   assertEquals(clean.findings.length, 1);

@@ -108,8 +108,8 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     }
     return json(200, { action: "ack", data: {} });
   }
-  // THE PAGE ITSELF: `/a/<session>/app/<name>/` — loombot's own shape, and the only URL that serves html.
-  if (/\/a\/[^/]+\/app\/[^/]+\/?$/.test(path)) {
+  // THE PAGE ITSELF: `/session/<session>/app/<name>/` — loombot's own shape, and the only URL that serves html.
+  if (/\/session\/[^/]+\/app\/[^/]+\/?$/.test(path)) {
     return new Response(page["index.html"], {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -129,7 +129,8 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   return new Response("no such file in this rig", { status: 404 });
 });
 const origin = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
-const url = (which: "new" | "old", v: string) => origin + "/" + which + "/a/w1/app/viewer/?v=" + v;
+const url = (which: "new" | "old", v: string) =>
+  origin + "/" + which + "/session/w1/app/viewer/?v=" + v;
 
 const claims: { claim: string; ok: boolean; saw: unknown; want: unknown }[] = [];
 function check(claim: string, saw: unknown, want: unknown): void {

@@ -105,7 +105,7 @@ async function openPage(
   id: string,
   opts: { watch?: boolean; inflate?: boolean } = {},
 ) {
-  const sock = new WebSocket("ws://" + base + "/a/" + encodeURIComponent(id) + "/ws", {
+  const sock = new WebSocket("ws://" + base + "/session/" + encodeURIComponent(id) + "/ws", {
     headers: RELAYED,
   });
   sock.binaryType = "arraybuffer";

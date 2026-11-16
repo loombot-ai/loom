@@ -262,7 +262,7 @@ Deno.test("routes: `/` IS the session document, so the picker can attach a pictu
   await withServer(async (c) => {
     const root = await (await fetch("http://" + c.base + "/", { headers: HEAD })).text();
     const session =
-      await (await fetch("http://" + c.base + "/a/20260101T000000", { headers: HEAD }))
+      await (await fetch("http://" + c.base + "/session/20260101T000000", { headers: HEAD }))
         .text();
     // ONE DOCUMENT, ONE SCRIPT: the two addresses load the same bundle, which is what makes the picker able
     // to paste at all (`#chips`, and the upload path that names the session it is going to make).
@@ -334,7 +334,7 @@ Deno.test("routes: the page names the directory a session works in, and /dirs is
   }
 });
 
-Deno.test("routes: POST /a/<id>/delete takes the row, ARCHIVES the conversation, and 404s for what is not there", async () => {
+Deno.test("routes: POST /session/<id>/delete takes the row, ARCHIVES the conversation, and 404s for what is not there", async () => {
   // **WHAT REPLACED `/forget` AND `/clear`** (2026-10-01). Forgetting dropped the row and left the
   // conversation where it was, because a workspace WAS a directory and opening the folder again brought the
   // history back. A session is CREATED rather than opened, so that undo is gone, and this verb archives
@@ -349,7 +349,7 @@ Deno.test("routes: POST /a/<id>/delete takes the row, ARCHIVES the conversation,
     const id = String(made.json.id);
     appendSession(convo(c.home, id), [{ role: "user", from: "human", content: "STILL-ON-DISK" }]);
 
-    const gone = await post(c.base, "/a/" + encodeURIComponent(id) + "/delete");
+    const gone = await post(c.base, "/session/" + encodeURIComponent(id) + "/delete");
     assertEquals(gone.status, 200);
     assertEquals(gone.json.ok, true);
     const archived = String(gone.json.archived);
@@ -382,7 +382,7 @@ Deno.test("routes: POST /a/<id>/delete takes the row, ARCHIVES the conversation,
       "and out of the list, because the folder no longer holds a conversation",
     );
 
-    const again = await post(c.base, "/a/" + encodeURIComponent(id) + "/delete");
+    const again = await post(c.base, "/session/" + encodeURIComponent(id) + "/delete");
     assertEquals(again.status, 404, "a row that is not there is a 404, so the page can say so");
     assertEquals(again.json.ok, false);
 
@@ -395,6 +395,52 @@ Deno.test("routes: POST /a/<id>/delete takes the row, ARCHIVES the conversation,
     assertEquals(rows.length, 1);
     assertEquals(rows[0].id, back.json.id);
     assertEquals(rows[0].title, "another one", "and the new session is named by its own request");
+  });
+});
+Deno.test("routes: the machine spells a session `/session/<id>` and the OLD `/a/<id>` is a 404 — no alias, no redirect", async () => {
+  // THE OWNER'S RULING (2026-11-11, `/a/` -> `session`): `a` was the MACHINE's word (AGENT), the relay side
+  // already said `/server/<id>/session/<id>`, and the owner wanted ONE word. So `machinePath`
+  // (`client/platform.relay.js`) now drops the mount and swaps nothing.
+  //
+  // WHY THE 404 AND NOT A REDIRECT: a redirect would keep the wrong word alive in every bookmark and in
+  // every address the machine hands out (an app's `url`, a row's `href`), which is the thing the rename is
+  // for. Deleting it is a one-line statement of that, and this is the test that holds it.
+  //
+  // THE CONTROL IS THE `/session/` LOOKUP BELOW, and it is what makes the 404 mean something: without it a
+  // 404 here could be a session that was never created. Same id, same server, one spelling that answers.
+  //
+  // WOULD BREAK: one route regex left on `/a/` (a machine that keeps answering the old word for ONE verb),
+  // or a redirect added 'for compatibility' (the old word stays in the wild).
+  await withServer(async (c) => {
+    const made = await post(c.base, "/apis/sessions", { text: "old address" });
+    const id = encodeURIComponent(String(made.json.id));
+    // THE OLD WORD, SPELLED HERE ON PURPOSE: this is the only file in the tree that should still name it.
+    const OLD = "/" + "a/" + id;
+    const NOW = "/session/" + id;
+    // ① THE CONTROL: the session is real, and its page answers under the one word.
+    const live = await get(c.base, NOW);
+    assertEquals(live.status, 200, "the session page answers at /session/<id>");
+    // ② EVERY ROUTE THE MACHINE HAS FOR ONE SESSION, under the old word, and every one of them is gone.
+    const verbs: [string, string][] = [
+      [OLD, "GET"],
+      [OLD + "/apps", "GET"],
+      [OLD + "/open", "POST"],
+      [OLD + "/rename", "POST"],
+      [OLD + "/model", "POST"],
+      [OLD + "/delete", "POST"],
+      [OLD + "/app/viewer/", "GET"],
+    ];
+    for (const [path, method] of verbs) {
+      const r = method === "GET" ? await get(c.base, path) : await post(c.base, path);
+      assertEquals(
+        r.status,
+        404,
+        method + " " + path + " must be the machine's own 404: " + JSON.stringify(r.json),
+      );
+    }
+    // ③ AND THE SESSION IS STILL THERE — the 404s above refused a SPELLING, they did not take a row.
+    const rows = (await get(c.base, "/apis/sessions")).json as Array<Record<string, unknown>>;
+    assertEquals(rows.length, 1, "the old spelling refused, and nothing was deleted");
   });
 });
 
@@ -416,7 +462,7 @@ Deno.test("delete: a RUNNING agent is STOPPED, and the session's history is arch
       () => JSON.stringify(loadSession(convo(c.home, id))),
     );
 
-    const r = await post(c.base, "/a/" + encodeURIComponent(id) + "/delete");
+    const r = await post(c.base, "/session/" + encodeURIComponent(id) + "/delete");
     assertEquals(r.status, 200);
     assertEquals(r.json.ok, true);
     assertStringIncludes(
@@ -441,7 +487,7 @@ Deno.test("delete: a RUNNING agent is STOPPED, and the session's history is arch
 Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answered where it is", async () => {
   // THE PRESS THAT STARTS A SESSION WITHOUT LOADING ANYTHING (card t20261024-035214-0959).
   //
-  // `GET /a/<id>` starts a session and so does its socket, and both of those need a document or a socket to
+  // `GET /session/<id>` starts a session and so does its socket, and both of those need a document or a socket to
   // arrive. A page that SWITCHES to another session inside itself has neither — `client/conversation.js`
   // `switchTo`, which on the relay home is the only kind of switch there is — so a closed row pressed there
   // started nothing and sat under the divider still labelled `closed` while its conversation was on screen.
@@ -480,7 +526,7 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
     assert(wasB > wasA, "b started after a, which is why it is on top: " + wasB + " vs " + wasA);
 
     // ① THE PRESS: one POST, and the row comes back started.
-    const opened = await post(c.base, "/a/" + encodeURIComponent(shut) + "/open");
+    const opened = await post(c.base, "/session/" + encodeURIComponent(shut) + "/open");
     assertEquals(opened.status, 200);
     assertEquals(opened.json.ok, true);
     const row = opened.json.row as Record<string, unknown>;
@@ -519,10 +565,10 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
     // nothing. `startedAt` is the row's place in the running group, so an unchanged number IS "its row
     // did not move".
     const started = stamp(shut);
-    const again = await post(c.base, "/a/" + encodeURIComponent(shut) + "/open");
+    const again = await post(c.base, "/session/" + encodeURIComponent(shut) + "/open");
     assertEquals(again.json, opened.json, "an already-running session is answered with what it is");
     assertEquals(stamp(shut), started, "and no start is stamped on the already-open branch");
-    const third = await post(c.base, "/a/" + encodeURIComponent(shut) + "/open");
+    const third = await post(c.base, "/session/" + encodeURIComponent(shut) + "/open");
     assertEquals(third.json, opened.json, "every time");
     assertEquals(stamp(shut), started, "still nothing stamped, on the third press");
     assertEquals(
@@ -531,15 +577,15 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
       "so no row moves under a press that changes nothing",
     );
 
-    // ④ AN UNKNOWN ID IS A 404 THAT NAMES IT, never a 500 (the same answer `/a/<id>/ws` gives): a row left
+    // ④ AN UNKNOWN ID IS A 404 THAT NAMES IT, never a 500 (the same answer `/session/<id>/ws` gives): a row left
     // in a page that has been open a while is the ordinary way to ask about one.
-    const gone = await post(c.base, "/a/no-such-session/open");
+    const gone = await post(c.base, "/session/no-such-session/open");
     assertEquals(gone.status, 404);
     assertEquals(gone.json.raw, "no such session: no-such-session");
   });
 });
 
-Deno.test("routes: /a/<id>/app/<name> serves the app in THAT session", async () => {
+Deno.test("routes: /session/<id>/app/<name> serves the app in THAT session", async () => {
   // An app belongs to ONE session — and two sessions may each hold an app called `chess`, which with one
   // loombot workdir is the ordinary case rather than a contrived one. WOULD BREAK: one app store for the whole
   // server, and opening chess in one session serves the other session's board.
@@ -559,7 +605,9 @@ Deno.test("routes: /a/<id>/app/<name> serves the app in THAT session", async () 
     publish(one, { "index.html": "<h1>ONE-BOARD</h1>" });
     publish(two, { "index.html": "<h1>TWO-BOARD</h1>" });
 
-    const first = await fetch("http://" + c.base + "/a/" + one + "/app/chess", { headers: HEAD });
+    const first = await fetch("http://" + c.base + "/session/" + one + "/app/chess", {
+      headers: HEAD,
+    });
     assertEquals(first.status, 200);
     assert((first.headers.get("content-type") ?? "").includes("text/html"));
     // CONTAINS, not equals: loombot splices its own one line into a page it serves (the panel dismiss and
@@ -586,7 +634,9 @@ Deno.test("routes: /a/<id>/app/<name> serves the app in THAT session", async () 
       "the snippet does not validate the number",
     );
 
-    const second = await fetch("http://" + c.base + "/a/" + two + "/app/chess", { headers: HEAD });
+    const second = await fetch("http://" + c.base + "/session/" + two + "/app/chess", {
+      headers: HEAD,
+    });
     assertStringIncludes(
       await second.text(),
       "<h1>TWO-BOARD</h1>",
@@ -596,19 +646,19 @@ Deno.test("routes: /a/<id>/app/<name> serves the app in THAT session", async () 
     // A file inside the app, and the 404 for one that is not there. Re-registering is the refine loop: the
     // same server, the same name, new bytes.
     publish(one, { "index.html": "<h1>ONE-BOARD</h1>", "app.js": "// one" });
-    const js = await fetch("http://" + c.base + "/a/" + one + "/app/chess/app.js", {
+    const js = await fetch("http://" + c.base + "/session/" + one + "/app/chess/app.js", {
       headers: HEAD,
     });
     assertEquals(js.status, 200);
     assertStringIncludes(await js.text(), "// one");
-    const missingFile = await fetch("http://" + c.base + "/a/" + two + "/app/chess/app.js", {
+    const missingFile = await fetch("http://" + c.base + "/session/" + two + "/app/chess/app.js", {
       headers: HEAD,
     });
     assertEquals(missingFile.status, 404, "and it is not visible from the other session");
     await missingFile.body?.cancel();
 
     // An id that is no session cannot be an app path either — there is no session to hold a registration.
-    const nowhere = await fetch("http://" + c.base + "/a/20990101T000000/app/chess", {
+    const nowhere = await fetch("http://" + c.base + "/session/20990101T000000/app/chess", {
       headers: HEAD,
     });
     assertEquals(nowhere.status, 404);
@@ -734,7 +784,7 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     // with the id it is answered with.
     const opened = await post(c.base, "/apis/sessions", { text: "hello" });
     assertEquals(opened.status, 200, JSON.stringify(opened.json));
-    const convoPage = await page(c.base, "/a/" + encodeURIComponent(String(opened.json.id)));
+    const convoPage = await page(c.base, "/session/" + encodeURIComponent(String(opened.json.id)));
     assertEquals(convoPage.status, 200, "starting a session lands on its page");
     // THE COMPLAINT THAT STARTED ALL OF THIS: the session page opens another session through exactly one
     // address, and that address is the new-session page — where it pointed before the split moved it.
@@ -932,7 +982,7 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
     assertEquals(devices.body, one.body, "and it is the same document, byte for byte");
     // AND A SESSION PAGE IS THE SAME DOCUMENT: the row the session adds is in both documents' first paint,
     // which is why this is compared AFTER the session exists rather than before it.
-    const at = await page(c.base, "/a/" + encodeURIComponent(String(conv.json.id)));
+    const at = await page(c.base, "/session/" + encodeURIComponent(String(conv.json.id)));
     assertEquals(
       at.body,
       (await page(c.base, "/")).body,
@@ -956,7 +1006,7 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
   });
 });
 
-Deno.test("routes: `/` and `/a/<id>` are ONE page — the same top row, the same panel, no banner", async () => {
+Deno.test("routes: `/` and `/session/<id>` are ONE page — the same top row, the same panel, no banner", async () => {
   // THE UNIFICATION (2026-09-30), and this test's subject changed with it. It used to pin the HOME page's
   // BANNER -- a second vocabulary for the same list, a control that uncollapsed the panel in place, and the
   // markup attribute that said whether it was open. All of it is DELETED, not hidden: `/` now ships the
@@ -996,11 +1046,12 @@ Deno.test("routes: `/` and `/a/<id>` are ONE page — the same top row, the same
     }
     assert(!/<body[^>]*data-drawer/.test(home), "and nothing in the markup opens the drawer");
 
-    const conv = (await page(c.base, "/a/" + encodeURIComponent(String(opened.json.id)))).body;
+    const conv =
+      (await page(c.base, "/session/" + encodeURIComponent(String(opened.json.id)))).body;
     assertStringIncludes(
       conv,
       '<button id="menu" class="topbtn" type="button" aria-controls="panel" aria-expanded="true"',
-      "/a/<id> has the same control for the same list, announcing its state",
+      "/session/<id> has the same control for the same list, announcing its state",
     );
     assertStringIncludes(conv, '<div id="panel">', "and the thing they both name");
     assert(
@@ -1036,7 +1087,7 @@ Deno.test("routes: `/` and `/a/<id>` are ONE page — the same top row, the same
     );
   });
 });
-Deno.test("routes: GET /a/<id>/shown/<name> serves a reply's snapshot to the cookie and nobody else", async () => {
+Deno.test("routes: GET /session/<id>/shown/<name> serves a reply's snapshot to the cookie and nobody else", async () => {
   // loom/shown.ts: a reply's `![alt](path)` is copied beside the conversation, and the page draws the copy
   // from here. The route takes a snapshot NAME, never a path, and sits below the cookie guard.
   await withServer(async (c) => {
@@ -1085,7 +1136,9 @@ Deno.test("routes: GET /a/<id>/shown/<name> serves a reply's snapshot to the coo
     );
     const name = agent.shown["shot.png"];
 
-    const ok = await fetch("http://" + c.base + "/a/" + id + "/shown/" + name, { headers: HEAD });
+    const ok = await fetch("http://" + c.base + "/session/" + id + "/shown/" + name, {
+      headers: HEAD,
+    });
     assertEquals(ok.status, 200);
     assertEquals(ok.headers.get("content-type"), "image/png", "the type is sniffed from the bytes");
     assertEquals(ok.headers.get("x-content-type-options"), "nosniff");
@@ -1095,7 +1148,7 @@ Deno.test("routes: GET /a/<id>/shown/<name> serves a reply's snapshot to the coo
       "the bytes that were shown, original gone",
     );
 
-    const anon = await fetch("http://" + c.base + "/a/" + id + "/shown/" + name);
+    const anon = await fetch("http://" + c.base + "/session/" + id + "/shown/" + name);
     await anon.body?.cancel();
     assertEquals(anon.status, 401, "no cookie, no picture");
 
@@ -1106,11 +1159,15 @@ Deno.test("routes: GET /a/<id>/shown/<name> serves a reply's snapshot to the coo
         "conversation.jsonl",
       ]
     ) {
-      const r = await fetch("http://" + c.base + "/a/" + id + "/shown/" + bad, { headers: HEAD });
+      const r = await fetch("http://" + c.base + "/session/" + id + "/shown/" + bad, {
+        headers: HEAD,
+      });
       await r.body?.cancel();
       assertEquals(r.status, 404, bad);
     }
-    const other = await fetch("http://" + c.base + "/a/nowhere/shown/" + name, { headers: HEAD });
+    const other = await fetch("http://" + c.base + "/session/nowhere/shown/" + name, {
+      headers: HEAD,
+    });
     await other.body?.cancel();
     assertEquals(other.status, 404, "a snapshot belongs to ITS session");
 
@@ -1118,13 +1175,13 @@ Deno.test("routes: GET /a/<id>/shown/<name> serves a reply's snapshot to the coo
     // names this snapshot, so the bytes have to outlive the row — an archive you cannot read is not an
     // archive. What goes away is the ROUTE, because a snapshot is resolved through a session id and a deleted
     // session has none.
-    assertEquals((await post(c.base, "/a/" + id + "/delete")).status, 200);
+    assertEquals((await post(c.base, "/session/" + id + "/delete")).status, 200);
     assertEquals(
       existsSync(join(convoFile, "..", "shown", name)),
       true,
       "shown/ is kept by a delete, beside the archived conversation",
     );
-    const after = await fetch("http://" + c.base + "/a/" + id + "/shown/" + name, {
+    const after = await fetch("http://" + c.base + "/session/" + id + "/shown/" + name, {
       headers: HEAD,
     });
     await after.body?.cancel();
@@ -1153,7 +1210,7 @@ Deno.test("routes: an upload the machine cannot store is the machine's own JSON 
     await Deno.remove(join(agent.runDir, "uploads"), { recursive: true }).catch(() => {});
     await Deno.writeTextFile(join(agent.runDir, "uploads"), "not a directory");
     try {
-      const r = await fetch(`http://${c.base}/a/${id}/upload`, {
+      const r = await fetch(`http://${c.base}/session/${id}/upload`, {
         method: "POST",
         headers: { ...HEAD, "x-loom-name": encodeURIComponent("image.png") },
         body: PNG,
@@ -1167,7 +1224,7 @@ Deno.test("routes: an upload the machine cannot store is the machine's own JSON 
       await Deno.remove(join(agent.runDir, "uploads"));
     }
     // AND THE ROUTE TAKES THE FILE once the obstruction is gone — the catch swallowed nothing else.
-    const good = await fetch(`http://${c.base}/a/${id}/upload`, {
+    const good = await fetch(`http://${c.base}/session/${id}/upload`, {
       method: "POST",
       headers: { ...HEAD, "x-loom-name": encodeURIComponent("image.png") },
       body: PNG,
@@ -1210,7 +1267,7 @@ Deno.test("routes: a pasted PNG reaches the model IN the message it was sent wit
       const id = made.sess.id;
       await c.reg.open(id);
       const upload = async (bytes: Uint8Array<ArrayBuffer>, name: string) => {
-        const r = await fetch(`http://${c.base}/a/${id}/upload`, {
+        const r = await fetch(`http://${c.base}/session/${id}/upload`, {
           method: "POST",
           headers: { ...HEAD, "x-loom-name": encodeURIComponent(name) },
           body: bytes,
@@ -1223,16 +1280,19 @@ Deno.test("routes: a pasted PNG reaches the model IN the message it was sent wit
       assertEquals(shot.json.kind, "image");
       assertEquals(shot.json.name, "shot.png");
       // The chip thumbnail: fetched back by id, which is what a draft restored after a reload draws.
-      const thumb = await fetch(`http://${c.base}/a/${id}/upload/${shot.json.id}`, {
+      const thumb = await fetch(`http://${c.base}/session/${id}/upload/${shot.json.id}`, {
         headers: HEAD,
       });
       assertEquals(thumb.status, 200);
       assertEquals(thumb.headers.get("content-type"), "image/png");
       assertEquals(new Uint8Array(await thumb.arrayBuffer()), PNG);
       // An id is only ever one this route minted — never a path.
-      const escape = await fetch(`http://${c.base}/a/${id}/upload/..%2F..%2Fconversation.jsonl`, {
-        headers: HEAD,
-      });
+      const escape = await fetch(
+        `http://${c.base}/session/${id}/upload/..%2F..%2Fconversation.jsonl`,
+        {
+          headers: HEAD,
+        },
+      );
       await escape.body?.cancel();
       assertEquals(escape.status, 404);
 
@@ -1260,7 +1320,7 @@ Deno.test("routes: a pasted PNG reaches the model IN the message it was sent wit
       const pdf = await upload(new TextEncoder().encode("%PDF-1.4 a pdf"), "paper.pdf");
       assertEquals(pdf.json.kind, "pdf", "a PDF is attachable too, and the chip says which");
 
-      const sock = await authedSocket(`ws://${c.base}/a/${id}/ws`, c.home);
+      const sock = await authedSocket(`ws://${c.base}/session/${id}/ws`, c.home);
       // deno-lint-ignore no-explicit-any
       const frames: any[] = [];
       sock.addEventListener("message", (e) => frames.push(JSON.parse(String(e.data))));
@@ -1285,7 +1345,7 @@ Deno.test("routes: a pasted PNG reaches the model IN the message it was sent wit
         { type: "image_url", image_url: { url: "data:image/png;base64," + encodeBase64(PNG) } },
       ], "the text and the image are ONE message");
       // The transcript holds the block now, so the staged file is gone.
-      const after = await fetch(`http://${c.base}/a/${id}/upload/${shot.json.id}`, {
+      const after = await fetch(`http://${c.base}/session/${id}/upload/${shot.json.id}`, {
         headers: HEAD,
       });
       await after.body?.cancel();
@@ -1355,14 +1415,14 @@ Deno.test("routes: a first send's pasted images are held to the CONFIGURED --max
       await c.reg.open(id);
       const ids: string[] = [];
       for (let i = 0; i < 3; i++) {
-        const r = await fetch(`http://${c.base}/a/${id}/upload`, {
+        const r = await fetch(`http://${c.base}/session/${id}/upload`, {
           method: "POST",
           headers: { ...HEAD, "x-loom-name": `c${i}.png` },
           body: PNG,
         });
         ids.push((await r.json()).id);
       }
-      const sock = await authedSocket(`ws://${c.base}/a/${id}/ws`, c.home);
+      const sock = await authedSocket(`ws://${c.base}/session/${id}/ws`, c.home);
       // deno-lint-ignore no-explicit-any
       const frames: any[] = [];
       sock.addEventListener("message", (e) => frames.push(JSON.parse(String(e.data))));
@@ -1425,7 +1485,7 @@ Deno.test("routes: a paste past the provider's image limits is refused at the pa
     const id = made.sess.id;
     await c.reg.open(id);
     const upload = async (bytes: Uint8Array<ArrayBuffer>, name: string) => {
-      const r = await fetch(`http://${c.base}/a/${id}/upload`, {
+      const r = await fetch(`http://${c.base}/session/${id}/upload`, {
         method: "POST",
         headers: { ...HEAD, "x-loom-name": name },
         body: bytes,
@@ -1493,7 +1553,7 @@ Deno.test("routes: a paste before the session's root exists gets the session's p
     });
     assertEquals(ws.agent.rollout.root, undefined, "the premise: no root yet");
     const upload = async (bytes: Uint8Array<ArrayBuffer>, name: string) => {
-      const r = await fetch(`http://${c.base}/a/${id}/upload`, {
+      const r = await fetch(`http://${c.base}/session/${id}/upload`, {
         method: "POST",
         headers: { ...HEAD, "x-loom-name": name },
         body: bytes,
@@ -1541,7 +1601,7 @@ Deno.test("routes: a paste with NO content-length is refused at the cap, not buf
         ctl.enqueue(chunk);
       },
     });
-    const r = await fetch(`http://${c.base}/a/${id}/upload`, {
+    const r = await fetch(`http://${c.base}/session/${id}/upload`, {
       method: "POST",
       headers: { ...HEAD, "x-loom-name": "stream.png" },
       body,
@@ -1555,18 +1615,18 @@ Deno.test("routes: a paste with NO content-length is refused at the cap, not buf
 
 Deno.test("routes: a path with a malformed percent-escape is a 400, not a URIError 500", async () => {
   // Found in the loombot review (2026-09-25): every route that took an id ran `decodeURIComponent` on it
-  // unguarded, so `/a/%E0/stop` and its siblings answered 500 and printed a URIError stack to loombot's log.
+  // unguarded, so `/session/%E0/stop` and its siblings answered 500 and printed a URIError stack to loombot's log.
   //
   // MUTANT: drop the one decode check at the top of the handler. Fails here (500s).
   await withServer(async (c) => {
     for (
       const [method, path] of [
-        ["POST", "/a/%E0/stop"],
-        ["POST", "/a/%E0/delete"],
-        ["GET", "/a/%E0/apps"],
-        ["GET", "/a/%E0/ws"],
-        ["POST", "/a/%E0/upload"],
-        ["GET", "/a/%E0/app/x/ws?player=nope"],
+        ["POST", "/session/%E0/stop"],
+        ["POST", "/session/%E0/delete"],
+        ["GET", "/session/%E0/apps"],
+        ["GET", "/session/%E0/ws"],
+        ["POST", "/session/%E0/upload"],
+        ["GET", "/session/%E0/app/x/ws?player=nope"],
       ]
     ) {
       const r = await fetch(`http://${c.base}${path}`, { method, headers: HEAD });
@@ -1638,7 +1698,7 @@ Deno.test("serve: a server that has SHUT DOWN takes its push timer with it, so t
 
 // WORKSPACE IDS ARE ASSIGNED ONCE AND NEVER REUSED (loombot review, 2026-09-25).
 //
-// An id is what a browser tab holds: the page is /a/<id>, its socket /a/<id>/ws, and the drafts and paste
+// An id is what a browser tab holds: the page is /session/<id>, its socket /session/<id>/ws, and the drafts and paste
 // chips sit in localStorage under it. It used to be DERIVED — basename, then -2, -3 for a clash — every time
 // the index was read, and the index held only paths. Measured on the base: register /x/api (api) and /y/api
 // (api-2), forget api, register /z/api — z was handed the freed "api"; after a restart the ids re-derived, y
@@ -1889,11 +1949,11 @@ Deno.test("stable ids: a plain GET of a live socket path is a 426 and starts NOT
       const made = reg.create();
       if (!made.ok) throw new Error(made.reason);
       const id = made.sess.id;
-      const asked = await s.get("/a/" + id + "/ws");
+      const asked = await s.get("/session/" + id + "/ws");
       assertEquals(asked.status, 426, "a live workspace answers: upgrade, then: " + asked.text);
       assertEquals(reg.sessions.get(id)?.agent, undefined, "and asking did not start its agent");
       assertEquals(
-        (await s.get("/a/nobody/ws")).status,
+        (await s.get("/session/nobody/ws")).status,
         404,
         "a forgotten one is the 404 the page acts on",
       );
@@ -1920,7 +1980,7 @@ Deno.test("stable ids: DELETE closes the sockets open on that session with 4404,
       const kid = (await s.post("/apis/sessions", { text: "kept" })).json.id;
       const closes = new Map<WebSocket, Promise<CloseEvent>>();
       const connect = async (id: string) => {
-        const sock = await authedSocket("ws://" + s.base + "/a/" + id + "/ws", f.home);
+        const sock = await authedSocket("ws://" + s.base + "/session/" + id + "/ws", f.home);
         closes.set(
           sock,
           new Promise((r) => sock.addEventListener("close", (e) => r(e as CloseEvent))),
@@ -1934,7 +1994,7 @@ Deno.test("stable ids: DELETE closes the sockets open on that session with 4404,
         return sock;
       };
       const [a1, a2, other] = [await connect(gid), await connect(gid), await connect(kid)];
-      assertEquals((await s.post("/a/" + gid + "/delete")).status, 200);
+      assertEquals((await s.post("/session/" + gid + "/delete")).status, 200);
       const timeout = (ms: number) =>
         new Promise<"timeout">((r) => setTimeout(() => r("timeout"), ms));
       for (const sock of [a1, a2]) {
@@ -1986,7 +2046,7 @@ function gatedRegistry(fx: Fx) {
 
 /** A socket on `id` that has had its first frame, and a promise of its next frame or close. */
 async function framedSocket(base: string, id: string, home: string) {
-  const sock = await authedSocket("ws://" + base + "/a/" + id + "/ws", home);
+  const sock = await authedSocket("ws://" + base + "/session/" + id + "/ws", home);
   const framed = new Promise((r) => sock.addEventListener("message", r, { once: true }));
   await opened(sock);
   await framed;
@@ -2013,7 +2073,7 @@ Deno.test("delete: the tabs on it are closed AT the delete, not after its agent 
     const id = (await s.post("/apis/sessions", { text: "slow" })).json.id;
     const t = await framedSocket(s.base, id, fx.home);
     sock = t.sock;
-    const deleted = s.post("/a/" + id + "/delete");
+    const deleted = s.post("/session/" + id + "/delete");
     const e = await Promise.race([
       t.closed,
       new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 2000)),

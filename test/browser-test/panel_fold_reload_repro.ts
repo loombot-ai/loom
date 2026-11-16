@@ -153,7 +153,7 @@ function show(path: string): void {
 const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   const url = new URL(req.url);
   // **THE RELAY CLIENT'S DEVICE PREFIX IS TAKEN OFF HERE AND NOT IN THE PAGE**: under the relay this page is
-  // served at `/d/<device>/a/<session>` (client/panel.js `pagePath`), and every path it asks for keeps the
+  // served at `/d/<device>/session/<session>` (client/panel.js `pagePath`), and every path it asks for keeps the
   // prefix — so the rig strips it once, and the SAME panel document is exercised at both addresses.
   const path = url.pathname.replace(/^\/d\/[^/]+/, "") || "/";
   // ── the rig's own controls ──────────────────────────────────────────────────────────────────────────
@@ -173,7 +173,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return json(200, { rev: app.rev, reveal: app.reveal, asks });
   }
   // ── the panel's own page ────────────────────────────────────────────────────────────────────────────
-  if (path === "/a/demo") {
+  if (path === "/session/demo") {
     return new Response(servedPage({ rows: [], provider: null, closeable: false }), {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -181,12 +181,12 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   if (path.startsWith("/assets/")) {
     return assetResponse(path) ?? new Response("no such asset in this rig", { status: 404 });
   }
-  if (path === "/a/demo/apps") return json(200, { ok: true, apps: apps() });
+  if (path === "/session/demo/apps") return json(200, { ok: true, apps: apps() });
   if (path === "/apis/sessions") return json(200, []);
   if (path === "/theme.css") {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }
-  if (path === "/a/demo/ws" && req.headers.get("upgrade") === "websocket") {
+  if (path === "/session/demo/ws" && req.headers.get("upgrade") === "websocket") {
     const { socket, response } = Deno.upgradeWebSocket(req);
     socket.onopen = () => sessionSockets.add(socket);
     socket.onclose = () => sessionSockets.delete(socket);
@@ -194,7 +194,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return response;
   }
   // ── the app itself ──────────────────────────────────────────────────────────────────────────────────
-  if (path.startsWith("/a/demo/app/viewer")) {
+  if (path.startsWith("/session/demo/app/viewer")) {
     if (req.method === "POST" && path.endsWith("__event")) {
       const body = JSON.parse(await req.text()) as { event?: string; data?: { path?: string } };
       const event = String(body.event ?? "");
@@ -208,7 +208,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       }
       return json(200, { action: "ack", data: {}, rev: app.rev });
     }
-    const rest = path.slice("/a/demo/app/viewer".length).replace(/^\/+/, "");
+    const rest = path.slice("/session/demo/app/viewer".length).replace(/^\/+/, "");
     if (rest === "" || rest === "index.html") {
       const html = await Deno.readTextFile(VIEWER + "index.html");
       const stamp = '<script>window.__stamp = "doc-' + Date.now().toString(36) + "-" +
@@ -378,7 +378,7 @@ try {
   await chrome.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: DOC_START });
 
   // ── THE PANEL, WITH AN APP REGISTERED ───────────────────────────────────────────────────────────────
-  await navigate(chrome, origin + "/a/demo");
+  await navigate(chrome, origin + "/session/demo");
   await until(chrome, `document.querySelectorAll("#tabs a").length > 0`, { timeoutMs: 8000 });
   await record(
     "0. the panel is up, the app is registered and NOTHING is on screen (a first strip is a baseline)",
@@ -422,7 +422,7 @@ try {
 
   // ── 3. THE PAGE IS RELOADED: the same address, the same tab, which is what F5 is ───────────────────
   const before = s2.boot;
-  await navigate(chrome, origin + "/a/demo");
+  await navigate(chrome, origin + "/session/demo");
   await until(chrome, `document.querySelectorAll("#tabs a").length > 0`, { timeoutMs: 8000 });
   await sleep(600);
   const s3 = await record("3. reloaded (600ms)");
@@ -489,7 +489,7 @@ try {
   await fetch(origin + "/rig/breakcode", { method: "POST" });
   // A NEW PANEL DOCUMENT, so the app's frame is a FRESH document in which the import is taken for the first
   // time: `code` is module state, and a frame that has already imported it never asks again.
-  await navigate(chrome, origin + "/a/demo");
+  await navigate(chrome, origin + "/session/demo");
   await until(chrome, `document.querySelectorAll("#appframes > iframe").length > 0`, {
     timeoutMs: 10000,
   }).catch(() => null);
@@ -524,16 +524,16 @@ try {
   await screenshot(chrome, EVIDENCE + "/5-import-failed.png");
 
   // ── 10. THE SAME FAILURE OVER THE RELAY SHAPE ───────────────────────────────────────────────────────
-  // The relay client serves this page at `/d/<device>/a/<session>`, so the app's own module is fetched from
-  // `/d/<device>/a/<session>/app/<name>/code.js` — the address whose bytes the edge's worker carries. The
+  // The relay client serves this page at `/d/<device>/session/<session>`, so the app's own module is fetched from
+  // `/d/<device>/session/<session>/app/<name>/code.js` — the address whose bytes the edge's worker carries. The
   // page's code path is identical (a dynamic import is relative to the frame's document); what changes is
   // the URL a person is shown, and that has to be the one that failed.
-  await navigate(chrome, origin + "/d/dev1/a/demo");
+  await navigate(chrome, origin + "/d/dev1/session/demo");
   await until(chrome, `document.querySelectorAll("#appframes > iframe").length > 0`, {
     timeoutMs: 10000,
   }).catch(() => null);
   await sleep(1800);
-  const s9 = await record("8. the relay shape: /d/dev1/a/demo/app/viewer/code.js refused");
+  const s9 = await record("8. the relay shape: /d/dev1/session/demo/app/viewer/code.js refused");
   const relay = (s9.inside || {}) as Record<string, unknown>;
   const relaySaid = String(relay.viewText || "") + " · " + String(relay.notice || "") + " · " +
     String(relay.status || "");
@@ -547,7 +547,7 @@ try {
   );
   check("10. and over the RELAY shape it says so too, naming the device-prefixed URL that failed", {
     bootSentenceStillInTheView: relay.boot,
-    namesThatUrl: /\/d\/dev1\/a\/demo\/app\/viewer\/code\.js/.test(relaySaid),
+    namesThatUrl: /\/d\/dev1\/session\/demo\/app\/viewer\/code\.js/.test(relaySaid),
   }, { bootSentenceStillInTheView: false, namesThatUrl: true });
 } catch (e) {
   failure = e instanceof Error ? e.message : String(e);
