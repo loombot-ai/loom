@@ -303,7 +303,7 @@ Deno.test("account: a machine the account no longer has is sent to the credentia
   assertStringIncludes(gone.reason, "deleting that file");
 
   // **A 405 IS A REFUSAL, AND MISTAKING IT FOR THAT ANSWER IS THE BUG THIS CARD EXISTS FOR.** 405 is what the
-  // web site answers a POST to a page path: loombot asked `/apis/devices/<id>/revoke`, which the account service
+  // web site answers a POST to a page path: loombot asked `/apis/servers/<id>/revoke`, which the account service
   // does not own, so nothing was revoked, the machine stayed on the account's list, and this file told the
   // person it was gone - for seven rig runs. A 405 from anywhere is reported in the answer's own words.
   const methodNotAllowed = await reasonFor(
@@ -374,7 +374,7 @@ Deno.test("account: revoking self posts to the ACCOUNT's own path, with no /apis
   // run, is what that cost.
   assertEquals(
     seen.url,
-    "https://account.test/apis/devices/" + "a".repeat(32) + "/revoke",
+    "https://account.test/apis/servers/" + "a".repeat(32) + "/revoke",
   );
   assertEquals(seen.method, "POST");
   assertEquals(

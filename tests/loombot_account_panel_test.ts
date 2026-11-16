@@ -68,13 +68,13 @@ interface AccountSvc {
 /**
  * A STAND-IN ACCOUNT SERVICE. `approveAfter` polls is what lets a test watch loombot ANSWER before anybody
  * approved anything, and its two answers are the two the REAL service gives, MEASURED AGAINST THE DEPLOYED
- * ONE ON 2026-10-15: `POST /apis/device/token` names the account beside the token, and `POST /apis/devices/<id>/revoke`
+ * ONE ON 2026-10-15: `POST /apis/device/token` names the account beside the token, and `POST /apis/servers/<id>/revoke`
  * takes A MACHINE'S OWN DEVICE SESSION - which may revoke exactly the device it is for (`account` `flow.ts`
  * `revokeMachine`). `refused` is the other answer the service really gives: a credential it no longer
  * accepts.
  *
  * AND THAT PATH HAS NO `/apis` ON IT (2026-10-21, card t20261021-185514-a6a4). loombot had `origin +
- * "/apis/devices/<id>/revoke"` here, which is a path the account service does not own: the web site
+ * "/apis/servers/<id>/revoke"` here, which is a path the account service does not own: the web site
  * answers it 405 with an empty body, and the stand-in used to be written to answer the same way, so this
  * file agreed with a bug for four days. The path asserted below is the deployed service's.
  */
@@ -125,7 +125,7 @@ function accountService(
           account: o.account ?? ACCOUNT,
         });
     }
-    if (path === "/apis/devices/" + o.deviceId + "/revoke") {
+    if (path === "/apis/servers/" + o.deviceId + "/revoke") {
       if ((o.revoke ?? "ok") === "refused") {
         return Response.json(
           {
@@ -479,7 +479,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     // them apart - THE ORIGIN DOES (this URL is `svc.base`, the account; loombot's own `/apis/devices` and
     // `/apis/account/bind` are on this machine's port). Card t20261021-185514-a6a4 is what made the distinction
     // visible at all; it is the host that carries it, not the path.
-    const at = svc.calls.indexOf("POST /apis/devices/" + deviceId + "/revoke");
+    const at = svc.calls.indexOf("POST /apis/servers/" + deviceId + "/revoke");
     assert(at >= 0, "the account was not told: " + JSON.stringify(svc.calls));
     assertEquals(svc.auth[at], "Bearer sealed-session");
 
