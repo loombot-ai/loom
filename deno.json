@@ -66,7 +66,8 @@
     "package": "deno run -A tools/package.ts",
     "release:r2": "deno run -A tools/release_r2.ts",
     "smoke": "deno run -A tools/smoke.ts",
-    "latency": "deno run -A tools/turn_latency.ts"
+    "latency": "deno run -A tools/turn_latency.ts",
+    "release:brew": "deno run -A tools/brew_check.ts"
   },
   "imports": {
     "@std/assert": "jsr:@std/assert@^1",
