@@ -14,7 +14,7 @@ import { relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { b64urlEncode } from "../loombot/b64.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
-import { RELAY_SUBPROTOCOL, untagMessage } from "../relay/protocol.ts";
+import { LINK_GREETING_ACK, RELAY_SUBPROTOCOL, untagMessage } from "../relay/protocol.ts";
 import { decodeResponseHead, encodeRequestHead } from "../relay/http.ts";
 import { admissionFor, FakeRelay, FakeTransport, hex } from "./fixtures/relay_fakes.ts";
 import { childEnv } from "./spawned.ts";
@@ -72,8 +72,11 @@ Deno.test("loombot: a registered machine starts dialing, and stop() ends the lin
     assertEquals(handle.client.state, "dialing");
     const conn = transport.open();
     assertEquals(handle.client.state, "live");
-    // Nothing is said until a browser joins: the first message is that browser's hello, tagged for it.
-    assertEquals(conn.sent.length, 0);
+    // Nothing is said until a browser joins - EXCEPT THE ANSWER TO THE GREETING (2026-11-17, `relay/dial_out.ts`
+    // `open`): a newly constructed relay object says LINK_GREETING on the machine's socket, and the machine
+    // answers it once per dial so the greeting costs a healthy link nothing. The first message about a BROWSER
+    // is still that browser's hello, tagged for it.
+    assertEquals(conn.sent, [LINK_GREETING_ACK]);
     transport.deliver(JSON.stringify({ peer: "join", id: 5 }));
     assertEquals(conn.bytes.length, 1);
     const { peerId, body } = untagMessage(conn.bytes[0]);

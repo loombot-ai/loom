@@ -51,7 +51,12 @@ import {
   IDLE_TIMEOUT_MS,
   isStateFrame,
   Link,
+  LINK_ALIVE,
+  LINK_ALIVE_ACK,
+  LINK_GREETING,
+  LINK_GREETING_ACK,
   LINK_PING,
+  LINK_PONG,
   MAX_MSG_ID,
   MAX_PAYLOAD_BYTES,
   MAX_PEER_ID,
@@ -1346,4 +1351,27 @@ Deno.test("peer: which text is a control frame, per socket - and a page has only
   }
   // THE NAME THE LOG LINE USES IS A FIXED TOKEN, not a sentence and not a byte of what arrived.
   assertEquals(TEXT_NOT_CONTROL, "TEXT_NOT_CONTROL");
+});
+
+Deno.test("peer: the greeting and its answer are control frames on a DEVICE socket and payloads on a page's", () => {
+  // THE GREETING IS THE RELAY'S OWN FRAME (2026-11-17, card t20261117-relay-new-object-greets-devices): a newly
+  // constructed object says it once on the machine's socket, and the machine answers it. Neither is a payload,
+  // so both are on the list - and a machine's answer that fell through to the refusal would be a
+  // TEXT_NOT_CONTROL line accusing a healthy peer of sending bytes.
+  assertEquals(LINK_GREETING, "loom-new");
+  assertEquals(LINK_GREETING_ACK, "loom-new-ack");
+  assertEquals(textIsControl(LINK_GREETING, "device"), true);
+  assertEquals(textIsControl(LINK_GREETING_ACK, "device"), true);
+  // AND A PAGE MAY NOT SAY EITHER: a browser has no greeting to give, and a page that could speak the relay's
+  // own word would be speaking as the relay - the sentence that keeps `join` off a page's list.
+  assertEquals(textIsControl(LINK_GREETING, "client"), false);
+  assertEquals(textIsControl(LINK_GREETING_ACK, "client"), false);
+  // THE FOUR WORDS ARE FOUR: a greeting that shared a spelling with the liveness pair would be answered by the
+  // runtime and the machine would never see it, and one that shared the presence pair would resolve an ask.
+  for (const other of [LINK_PING, LINK_PONG, LINK_ALIVE, LINK_ALIVE_ACK]) {
+    assertNotEquals(LINK_GREETING, other);
+    assertNotEquals(LINK_GREETING_ACK, other);
+  }
+  // AND IT IS NOT A STATE FRAME, so the machine's own vocabulary is never consulted about it.
+  assertEquals(isStateFrame(LINK_GREETING), false);
 });
