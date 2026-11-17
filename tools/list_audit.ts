@@ -558,6 +558,36 @@ export const LEDGER: Record<string, Judgment> = {
       'own way to say "one value or many", declared per property because that is what each property ' +
       "offers the model; there is no loom-side list under it to derive from.",
   },
+  "duplicate: remote, get-url, origin": {
+    verdict: "derived",
+    why:
+      "originOf (tools/library_publish.ts) is the one door to a checkout's origin: checkoutOf refuses a " +
+      "repository the pin does not name, and resolvePublicDir then picks the sibling that IS the pin's repo " +
+      "- the same question asked twice about two candidates, so it reads one helper and a re-copy fails here.",
+  },
+  "duplicate: rev-parse, HEAD": {
+    verdict: "derived",
+    why:
+      "headOrFail (tools/library_publish.ts) is the one reader of HEAD, with the step's name passed in: " +
+      "publish reads THIS checkout's HEAD to name it in PROVENANCE and the public checkout's HEAD just " +
+      "after the commit (2026-11-17).",
+  },
+  "duplicate: status, --porcelain": {
+    verdict: "derived",
+    why:
+      "statusOf (tools/library_publish.ts) is the one clean-tree reading: before the write, so a publish " +
+      "cannot commit someone else's changes, and after the staging, so a plan that found changes and git " +
+      "that saw none refuse each other.",
+  },
+  "duplicate: rev-parse, --show-toplevel": {
+    verdict: "distinct",
+    why:
+      "TWO QUESTIONS ABOUT A PATH, and they want different answers: loom/doctor_library.ts:253 walks UP from " +
+      "a library root at run time, caches the answer per directory, and treats 'no top' as a root that is " +
+      "simply not in a repo; tools/library_publish.ts:323 asks it of the ONE path it was handed and REFUSES " +
+      "unless the answer is that path itself, because a --public that is a SUBDIRECTORY is where " +
+      "'git status' with a repo-relative path reports nothing and the run looks clean.",
+  },
   // "duplicate: sign, verify" WAS HERE, and it is DELETED rather than reworded (2026-10-31): the pair
   // had two production places, the daemon's Web Push key (`loombot/push.ts`, self-hosted and deleted with
   // card t20261031-234829-f74e) and relay/lease_issue.ts's Ed25519 pair. With the daemon's key gone, one
