@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.7 — 2026-11-11
+
+**A SERVER'S ADDRESS SAYS WHAT IT IS.** The panel used to live at `/d/<device>/s/<session>`. It is now
+`/server/<id>/session/<id>`, on the relay and on the machine both, and the two old spellings answer 404 -
+there is no alias, because an alias is a second name for the same thing and the point was to have one. The
+mount is the tunnel's own prefix, so this touched the seam, the edge, the Durable Object and every rig that
+walks a session; the machine's own segment moved from `a` (its word for a conversation) to `session`, which
+leaves **one** translation between two vocabularies where there were two.
+
+**A CREDENTIAL NO LONGER STORES A PATH.** The file at `<scope>/.loom/relay.json` held the whole relay URL,
+including a mount the current build derives - so renaming the mount stranded a healthy machine, and the only
+symptom was a phone saying "that server is not connected to the relay". The address is now derived when it
+is read (`SERVER_MOUNT` + the stored id + `DEVICE_PATH`), a stored path that disagrees is repaired rather
+than obeyed, and the file keeps only what cannot be derived: the id and the key. This is the second time a
+stored derived value stranded a machine; the fix is the shape, not the string.
+
+**THE ACCOUNT'S USER IS `servers`, AND ITS PAGE IS SMALLER.** `/apis/devices` became `/apis/servers` on the
+account, and `/account` stopped listing machines: it keeps your profile, your subscription, session backup
+and signing out, plus one link to the servers at the relay. Two places listing the same machines was the
+defect the move existed to remove.
+
+**A MACHINE THAT CANNOT DIAL SAYS SO.** `/apis/server` used to answer `relay: null` for both "never bound"
+and "bound but will not connect". It now says `state: "off"` with a `why` sentence from the daemon itself.
+
 ## 0.3.6 — 2026-11-11
 
 **A BROWSER THAT LEAVES NO LONGER LEAVES A REQUEST BEHIND.** Measured on an idle machine: 13.3% of leaves
