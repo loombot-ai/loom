@@ -37,6 +37,14 @@
  * ONE STAGE, ONE SHIPPED SHAPE: the shelf the tarball holds IS the stage, so a file left out of
  * RUNTIME_FILES is missing from the release rather than from one of two doors.
  *
+ * THE SYSTEM LIBRARY'S ENTRIES COME FROM A PINNED COMMIT (owner's decision, 2026-11-11). The public repo
+ * `loombot-ai/library` is the ONE source of the 16 entry folders - prose, the thing an agent reads - so the
+ * build copies them into the stage from a local cache of `library.pin.json`'s commit (`tools/library_pin.ts`
+ * `stagePinnedLibrary`), and NOTHING AT RUN TIME reaches the network. The seven folders that carry code loom
+ * RUNS (the `*_mcp.ts` servers, the browser drivers, `build_step.ts`) stay in this repo and travel as
+ * source, exactly as before. The tarball holds `loom/library/PIN.json`, and `verifyTarball` recomputes it
+ * from the unpacked bytes: a bundle cannot silently carry a stale library.
+ *
  * THE VERSION comes from deno.json "version", the ONE place that declares it. loom/version.ts imports
  * that same field, so `loom --version` and the name of the file say the same number, and one test asserts
  * it for every entry point.
@@ -64,6 +72,16 @@
 import { copy } from "@std/fs";
 import { dirname, fromFileUrl, join, resolve } from "@std/path";
 import { ENTRY_FILES } from "../loom/entry_files.ts";
+import {
+  clean as libraryClean,
+  type Pin as LibraryPin,
+  PIN_FILE,
+  PIN_OUT,
+  readPin,
+  type StagedLibrary,
+  stagePinnedLibrary,
+  verifyPinnedTree,
+} from "./library_pin.ts";
 
 /** The repo root, from the URL of this file: the task works from any cwd. */
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
@@ -260,7 +278,12 @@ export function tarballRoot(version: string): string {
   return tarballName(version).replace(/\.tar\.gz$/, "");
 }
 
-/** The system library, which is why it is one of the files a bundle carries beside it. */
+/**
+ * The system library, which is why it is one of the files a bundle carries beside it: the programs an agent
+ * STARTS (a child `deno run` can only open paths that are real on disk), the root's own two entry files, and
+ * the entry folders `stageBundles` embeds from the pin - which is why what lands in the stage is not
+ * byte-for-byte this checkout's copy of the tree.
+ */
 export const LIBRARY = "loom/library";
 
 /**
@@ -379,6 +402,16 @@ type Staged = {
   dir: string;
   /** Bytes of each bundle, by file name relative to `dir`. */
   bundles: Record<string, number>;
+  /**
+   * THE SYSTEM LIBRARY'S ENTRIES, as the stage now holds them: the pinned commit, its digest and its file
+   * count. The tarball carries a record of exactly this (`loom/library/PIN.json`), so the build can be
+   * asked afterwards which library it embedded - and so can a machine that downloads it.
+   *
+   * `stageBundles` always sets it. Optional only because `tests/package_test.ts` packs a SYNTHETIC stage
+   * (six files, no pin) to exercise `packBundle`, and a fixture that had to fake a whole pin would be a
+   * fixture testing the pin.
+   */
+  library?: StagedLibrary;
   ms: number;
 };
 
@@ -440,6 +473,14 @@ export async function stageBundles(out: string): Promise<Staged> {
     await Deno.mkdir(dirname(join(dir, path)), { recursive: true });
     await copy(join(ROOT, path), join(dir, path), { overwrite: true });
   }
+  // THE SYSTEM LIBRARY'S ENTRIES ARE EMBEDDED HERE, and this is the one place they enter a build. The copy
+  // of `loom/library` just above is whatever THIS CHECKOUT has - a dev tree, a materialised copy from
+  // before the last pin bump, a folder somebody edited in the ignored copy - so the pin's entry folders are
+  // removed from the stage and written again FROM THE CACHE, at the pinned commit. `loom/library/PIN.json`
+  // then records what went in, inside the tarball, and `verifyTarball` re-reads it from the unpacked
+  // bytes: a bundle that carries a stale library cannot pass its own build.
+  const libraryPin = await readPin(ROOT);
+  const library = await stagePinnedLibrary(dir, libraryPin, (line) => console.log(line));
   // The pin, read (and refused if it is not a version) before a copy of it can be shipped.
   denoPin();
   await copy(join(ROOT, DENO_PIN_FILE), join(dir, DENO_PIN_FILE), {
@@ -453,7 +494,7 @@ export async function stageBundles(out: string): Promise<Staged> {
     // not the thing this build should depend on.
     await Deno.chmod(to, 0o755);
   }
-  return { dir, bundles, ms: performance.now() - t0 };
+  return { dir, bundles, library, ms: performance.now() - t0 };
 }
 
 /** What packing produced, and both sizes - the bytes that are downloaded and the bytes they hold. */
@@ -601,9 +642,14 @@ async function run(
  * listing come to disagree about a folder. Forty lines of walk, so a partial include is caught as well as
  * a missing one. */
 async function systemEntriesOnDisk(): Promise<number> {
+  // WHAT THE STAGE WILL CARRY, not what this checkout happens to have: the folders that stay here, plus
+  // every entry the pin names. A developer's tree may not have been synced yet (`deno task library:sync`),
+  // and comparing the tarball against THAT would fail a correct bundle for the state of one machine.
+  const pin = await readPin(ROOT);
+  const embedded = new Set(pin.entries);
   let n = 0;
   for await (const e of Deno.readDir(join(ROOT, LIBRARY))) {
-    if (!e.isDirectory) continue;
+    if (!e.isDirectory || embedded.has(e.name)) continue;
     for (const file of ENTRY_FILES) {
       if (
         await Deno.stat(join(ROOT, LIBRARY, e.name, file)).then(() => true)
@@ -614,7 +660,7 @@ async function systemEntriesOnDisk(): Promise<number> {
       }
     }
   }
-  return n;
+  return n + pin.entries.length;
 }
 
 /**
@@ -673,7 +719,7 @@ async function verifyLibrary(
     if (!system || n !== want) {
       throw new Error(
         label + " carries " + n +
-          " system library entries, and the checkout has " + want +
+          " system library entries, and this repo + the pin make " + want +
           " (system root " + (system ? system.dir : "(none listed)") +
           "). Everything it reads at run time has to sit beside it, which is what RUNTIME_FILES and" +
           " packBundle are: a file missing from the list is missing from the tarball.",
@@ -901,7 +947,8 @@ type Options = {
  * both launchers are executable; the DENO_VERSION inside it is the tree's pin; the launcher runs the
  * bundle on the Deno it finds on PATH; `--version` is the version the file is NAMED for; `loom --doctor`
  * passes its RUNTIME row and writes the repl's evidence file (a real repl exec, one process, no model);
- * the system library the bundle sees is the checkout's own count; every shipped `*_mcp.ts` program
+ * the system library the bundle sees is the pin's entries plus this repo's, and that the entry text it
+ * carries is the pinned commit's own bytes (`PIN_OUT`); every shipped `*_mcp.ts` program
  * starts; `loombot` boots and answers 401 on `/`; and with NO deno on PATH the launcher refuses, ON
  * STDERR, naming the version the bundle is pinned to - which is the one sentence a user with no runtime
  * must be handed.
@@ -968,7 +1015,35 @@ async function verifyTarball(
     }
     notes.push("unpacked, bin/loom --version: " + v.out);
 
-    // 2. the library it reads, and a repl that really runs: --doctor's RUNTIME row is one exec through
+    // 2a. THE LIBRARY THE TARBALL CARRIES IS THE PIN, by the record it carries ITSELF. `PIN_OUT` sits
+    // inside the tarball and names the commit, every entry file's sha256 and one digest over them; this
+    // recomputes all three from the UNPACKED BYTES, so a bundle cannot carry a library that has drifted from
+    // the commit it came from - and a machine that only has the tarball can ask the same question.
+    const shippedLibrary: LibraryPin = await readPin(ROOT);
+    const pinned = await verifyPinnedTree(join(root, LIBRARY));
+    if (pinned.commit !== shippedLibrary.commit) {
+      throw new Error(
+        p.file + " carries a library pinned to " + JSON.stringify(pinned.commit) +
+          " and `library.pin.json` says " + shippedLibrary.commit +
+          ": the stage was not built from the pin, or it was built before a bump.",
+      );
+    }
+    if (!libraryClean(pinned.drift) || pinned.digest !== pinned.expected) {
+      throw new Error(
+        p.file + " carries a library that is not the bytes its own " + PIN_OUT + " claims (" +
+          JSON.stringify(pinned.drift).slice(0, 500) + "; digest " + pinned.digest.slice(0, 12) +
+          " vs recorded " + pinned.expected.slice(0, 12) +
+          "). A release whose entry text is not the" +
+          " pinned commit's text is a release nobody reviewed.",
+      );
+    }
+    notes.push(
+      PIN_OUT + ": " + pinned.commit.slice(0, 12) + ", " + pinned.entries.length +
+        " entries, digest " +
+        pinned.digest.slice(0, 12) + " recomputed from the unpacked bytes",
+    );
+
+    // 2b. the library it reads, and a repl that really runs: --doctor's RUNTIME row is one exec through
     // the same Repl the agent drives, and it leaves the evidence file for THIS process to check.
     const lib = await verifyLibrary(bin, p.file, { PATH: path });
     notes.push(lib.note);
@@ -1131,6 +1206,12 @@ async function main(): Promise<number> {
       "  pin:      " + pin + " (" + DENO_PIN_FILE +
         ", the runtime this is built and run with)",
     );
+    const libraryPin = await readPin(ROOT);
+    console.log(
+      "  library:  " + libraryPin.repo + " " + libraryPin.commit.slice(0, 12) +
+        "  (the " + libraryPin.entries.length + " entry folders, embedded at build time from " +
+        PIN_FILE + "; " + libraryPin.kept.length + " folder(s) kept here because loom runs them)",
+    );
     console.log(
       "  stage:    " + join(opts.out, STAGE_DIR) + "  (bundled, then tarred)",
     );
@@ -1174,6 +1255,13 @@ async function main(): Promise<number> {
     "  stage:    " + opts.out + "/" + STAGE_DIR + "  " + RUNTIME_FILES.length +
       " runtime path(s) beside the bundles, " + staged.ms.toFixed(0) + " ms",
   );
+  if (staged.library) {
+    console.log(
+      "  library:  " + staged.library.pin.commit.slice(0, 12) + "  " +
+        staged.library.pin.entries.length + " entr(ies) embedded from " + PIN_FILE + ", digest " +
+        staged.library.digest.slice(0, 12) + "  (" + PIN_OUT + " in the tarball)",
+    );
+  }
 
   // THE SHIPPED FILE, and the only one: the whole stage inside its own top directory.
   const p = await packBundle({ staged, out, version });
