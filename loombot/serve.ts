@@ -785,6 +785,16 @@ export async function main(argv: string[]): Promise<number> {
   // because a relayed request is served BY that door - and stopped by the one teardown.
   let relay: RelayHandle | undefined;
   /**
+   * WHY THIS MACHINE HAS A RELAY SECTION AND NO LINK (`relay.ts` `onRefuse`), and when it said so.
+   *
+   * IT IS KEPT BECAUSE `relay: null` WAS A LIE WITH A REASON BEHIND IT (2026-11-11). A workdir with no
+   * section and a workdir whose section cannot be dialled gave `/apis/server` the same answer - no link - so
+   * the machine looked like remote access switched off while it was in fact unreachable and saying nothing.
+   * The sentence is the daemon's own, written once in `startRelay` and handed here, so this is not a second
+   * diagnosis of the same fault.
+   */
+  let relayRefused: { readonly why: string; readonly at: number } | null = null;
+  /**
    * **START THE LINK FROM THE CONFIG -- THE ONE PATH, TAKEN TWICE.** Once at boot (below, when the door is
    * listening) and once when the panel's Sign in lands a session (`routes.ts` -> the box below). It is a
    * function rather than two copies of the same twenty lines because a second copy would be a second policy
@@ -806,7 +816,16 @@ export async function main(argv: string[]): Promise<number> {
       // nothing could replace it. The renewal now belongs to the LINK and rides the tick it already runs
       // (`relay.ts` `renew`), which is the one occasion that is reachable by a machine whose lease has already
       // run out: the option below is handed the ask and nothing else.
-      const relayConfig = relayConfigOf({ scope });
+      // A SECOND SIGN-IN RE-READS EVERYTHING, so last time's refusal is not this time's: it is cleared here
+      // and set again only if this read refuses.
+      relayRefused = null;
+      // THE READ DERIVES THE ADDRESS AND REPAIRS THE FILE ONCE IF IT DISAGREES (`relay.ts` `relayConfigOf`),
+      // which is what makes a mount renamed under a credential a repair rather than an outage. Its own line
+      // goes to the same stderr every relay line goes to.
+      const relayConfig = relayConfigOf({
+        scope,
+        log: (line) => console.error("[loombot] relay: " + line),
+      });
       if (relayConfig === null) return;
       // THE NAME A RELAYED REQUEST CARRIES, DECLARED FROM THE CONFIG.
       //
@@ -850,6 +869,11 @@ export async function main(argv: string[]): Promise<number> {
         // THE FACTS A RELAYED REQUEST IS IDENTIFIED BY, handed to the ONE writer of them.
         stamp: { name: VIA_RELAY_HEADER, value: tunnelMark },
         log: (line) => console.error("[loombot] relay: " + line),
+        // AND THE REFUSAL, KEPT FOR `/apis/server` - a second sign-in clears it, because this call is what
+        // reads the section and the lease again.
+        onRefuse: (why) => {
+          relayRefused = { why, at: Date.now() };
+        },
       }) ?? undefined;
       // A relay that refused to start has said why, in its own line; this one is for the one that did. A link
       // with no wire is NOT dialing (finding 1 of card t20261020-0844): it is up and asking, and it has already
@@ -904,7 +928,15 @@ export async function main(argv: string[]): Promise<number> {
     // THE INSTANT IS CONVERTED, not passed through: `client.since` is monotonic (the link's clock is guarded
     // against a wake or an NTP step), so the age it reports is subtracted from a wall clock HERE, at read time.
     link: () => {
-      if (relay === undefined) return null;
+      // **NO LINK IS TWO ANSWERS, AND THEY ARE NOT THE SAME ONE** (2026-11-11): a workdir that never bound
+      // has nothing to say (`null`, unchanged), while a machine whose section exists and could not be dialled
+      // has a SENTENCE. That is the person a phone told "that server is not connected to the relay", asking
+      // their own daemon why - and `state: "off"` alone would draw the same row a switched-off machine gets.
+      if (relay === undefined) {
+        return relayRefused === null
+          ? null
+          : { state: "off", failures: 0, since: relayRefused.at, why: relayRefused.why };
+      }
       const state = relay.client.state;
       return {
         state: state === "live"

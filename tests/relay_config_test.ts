@@ -28,7 +28,8 @@ import { b64urlDecode, b64urlEncode } from "../loombot/b64.ts";
 import { DEFAULT_RELAY_ORIGIN, relayOrigin, relaySectionFor } from "../loombot/account.ts";
 import { relayConfigOf } from "../loombot/relay.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
-import { deviceIdInUrl, idMismatch } from "../relay/device_url.ts";
+import { deviceIdInUrl, idMismatch, relayUrlFor, storedDeviceId } from "../relay/device_url.ts";
+import { SEAM } from "../relay/seam.generated.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -261,6 +262,156 @@ Deno.test("relay: the address a workdir mints is RELAY_ORIGIN's, with this deplo
       await Deno.remove(other, { recursive: true }).catch(() => {});
     }
   });
+});
+
+/**
+ * A TEST'S OWN COPY OF THE SEAM, FOR A TEST'S OWN WINDOW.
+ *
+ * `deno test --parallel` gives every test FILE its own ISOLATE (deno.json), so a module's exports are this
+ * file's alone - which is exactly what `Deno.env` is not (`tests/fixtures/env_window.ts` argues that at
+ * length and needs a file-system lock for it). So the mount can be changed here, synchronously, with no lock:
+ * no sibling isolate can see it, and the `finally` puts it back for the tests after this one in this file.
+ */
+async function withServerMount<T>(mount: string, body: () => Promise<T> | T): Promise<T> {
+  const seam = SEAM as unknown as { SERVER_MOUNT: string };
+  const was = seam.SERVER_MOUNT;
+  seam.SERVER_MOUNT = mount;
+  try {
+    return await body();
+  } finally {
+    seam.SERVER_MOUNT = was;
+  }
+}
+
+/**
+ * **A CREDENTIAL OUTLIVES THE SEAM, SO THE ADDRESS IN IT IS DERIVED AND NOT OBEYED** (2026-11-11).
+ *
+ * MEASURED: a machine's `<scope>/.loom/relay.json` held `url = wss://relay.loombot.ai/d/<id>/device` after the
+ * mount was renamed to `/server/`. The file was valid, the daemon was up and healthy, and every Connect on the
+ * owner's phone answered "that server is not connected to the relay" - because the dial went to a path the
+ * deployment 404s, and a WebSocket that is 404ed reports nothing but close code 1006. The repair was a person
+ * editing the file. This is the SECOND time a stored derived value stranded the machine (the first was a
+ * credential naming another device id), so what is pinned here is the SHAPE: the file keeps the origin and the
+ * id, and the path comes from the seam at read time.
+ *
+ * THE FILE WRITTEN HERE IS THE ONE THE LEAD REPAIRED BY HAND, byte for byte: a right id under an old mount.
+ */
+Deno.test("relay: a credential written under an old mount is repaired, and the dial uses the derived url", async () => {
+  const scope = await scratchDir("loom-relay-oldmount-");
+  try {
+    const path = relayPathOf(scope);
+    const id = await deviceIdOfKey(b64urlDecode(KEY), PORT);
+    const stale = JSON.stringify(
+      { url: "wss://relay.loombot.dev/d/" + id + "/device", deviceKey: KEY },
+      null,
+      2,
+    ) + "\n";
+    await Deno.mkdir(join(scope, ".loom"), { recursive: true });
+    await Deno.writeTextFile(path, stale);
+    // WHAT IS WRONG WITH IT IS INVISIBLE TO THE READER THAT ASSUMES TODAY'S MOUNT: `deviceIdInUrl` sees no
+    // device at all in a `/d/<id>/device` path, which is why the old repair (`named === id`) handed the file
+    // back unchanged and the machine kept dialling a 404.
+    assertEquals(
+      deviceIdInUrl("wss://relay.loombot.dev/d/" + id + "/device"),
+      null,
+      "today's mount is the only one it can read",
+    );
+    assertEquals(
+      storedDeviceId("wss://relay.loombot.dev/d/" + id + "/device"),
+      id,
+      "and the id is in that path all the same",
+    );
+
+    const derived = "wss://relay.loombot.dev/server/" + id + "/device";
+    const dial = relayConfigOf({ scope });
+    assertEquals(
+      dial?.url,
+      derived,
+      "the url the dial uses is the one the seam derives, not the one on file",
+    );
+    assertEquals(
+      dial?.deviceKey,
+      KEY,
+      "and the key is untouched: it may already be registered to an account",
+    );
+    // THE FILE NOW SAYS IT, so a later reader - the next boot, a person with an editor - reads the truth
+    // rather than the stale path, and the repair is not repeated for ever.
+    assertEquals(
+      await Deno.readTextFile(path),
+      JSON.stringify({ url: derived, deviceKey: KEY }, null, 2) + "\n",
+      "rewritten once, with the corrected url",
+    );
+    assertEquals(readRelaySection(path)?.url, derived);
+    // AND THE CHECK THE DIALER MAKES BEFORE ANY SOCKET EXISTS PASSES ON IT: the address it opens is the one
+    // the relay serves.
+    assertEquals(await idMismatch(derived, b64urlDecode(KEY), PORT), null);
+    // ONCE: a second read finds nothing to repair, and leaves the bytes exactly as they are.
+    const bytes = await Deno.readTextFile(path);
+    assertEquals(relayConfigOf({ scope })?.url, derived);
+    assertEquals(await Deno.readTextFile(path), bytes, "a repair does not oscillate");
+    // AND THE PRESS THAT EXISTS TO UNSTRAND A MACHINE REPAIRS THE SAME HALF, through the one derivation the
+    // mint uses: a person whose link is down presses Bind, and must not be told "you are already bound".
+    await Deno.writeTextFile(path, stale);
+    assertEquals((await relaySectionFor({ scope, port: PORT })).url, derived);
+    assertEquals(readRelaySection(path)?.url, derived, "and the file says so afterwards");
+  } finally {
+    await Deno.remove(scope, { recursive: true }).catch(() => {});
+  }
+});
+
+/**
+ * **THE PROPERTY, NOT THE STRING**: a rename of the mount cannot strand a machine.
+ *
+ * The test above pins what is right TODAY. This one pins why it will still be right after the next rename:
+ * the address is built out of `SEAM.SERVER_MOUNT` and `SEAM.DEVICE_PATH` at READ time, so moving the seam
+ * moves the address, and a credential written under the old spelling is repaired onto the new one. Nothing
+ * here asserts which mount is current - the mount is CHANGED, and what is asserted is that the dial follows.
+ *
+ * The window is `withServerMount` above: this isolate's copy of the module, put back in a `finally`.
+ */
+Deno.test("relay: a renamed mount cannot strand a machine - the dial's address follows the seam", async () => {
+  const scope = await scratchDir("loom-relay-rename-");
+  const was = SEAM.SERVER_MOUNT;
+  try {
+    const path = relayPathOf(scope);
+    const id = await deviceIdOfKey(b64urlDecode(KEY), PORT);
+    await withServerMount("/srv/", async () => {
+      // THE CREDENTIAL WAS WRITTEN UNDER THE MOUNT THAT HAS JUST MOVED, and nothing rewrites it by hand.
+      await Deno.mkdir(join(scope, ".loom"), { recursive: true });
+      await Deno.writeTextFile(
+        path,
+        JSON.stringify(
+          { url: "wss://relay.loombot.dev" + was + id + "/device", deviceKey: KEY },
+          null,
+          2,
+        ) +
+          "\n",
+      );
+      const moved = "wss://relay.loombot.dev/srv/" + id + "/device";
+      assertEquals(
+        relayConfigOf({ scope })?.url,
+        moved,
+        "a rename moves the address the dial uses, and the machine connects",
+      );
+      assertEquals(readRelaySection(path)?.url, moved, "and the file follows the seam");
+      // IT IS THE SEAM'S OWN ARITHMETIC AND NOT A MATCH AGAINST ONE KNOWN STRING: composed the way the code
+      // says it composes it, and read back under the mount that is now current.
+      assertEquals(relayUrlFor("wss://relay.loombot.dev", id), moved);
+      assertEquals(storedDeviceId(moved), id);
+      // AND NO OSCILLATION IN THE OTHER DIRECTION EITHER: a file already wearing the current mount is
+      // handed back untouched, whatever that mount is.
+      assertEquals(relayConfigOf({ scope })?.url, moved, "a second read changes nothing");
+    });
+    assertEquals(
+      SEAM.SERVER_MOUNT,
+      was,
+      "the window is closed: the seam is this file's, and it is put back",
+    );
+    // AND THE ORDINARY WORLD IS UNCHANGED: with the seam as it ships, the same credential still derives.
+    assertEquals(relayConfigOf({ scope })?.url, "wss://relay.loombot.dev" + was + id + "/device");
+  } finally {
+    await Deno.remove(scope, { recursive: true }).catch(() => {});
+  }
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

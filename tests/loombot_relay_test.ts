@@ -746,12 +746,18 @@ Deno.test("loombot: a url that names another device is not dialled, and the log 
 Deno.test("loombot: a url that names no device is not dialled either, and the fix keeps host and query", async () => {
   const transport = new FakeTransport();
   const lines: string[] = [];
+  // AND THE SAME SENTENCE GOES TO WHOEVER ANSWERS A PERSON (`onRefuse`, 2026-11-11): `/apis/server` reads a
+  // `relay` field off the daemon, and before this channel a refusal and "no relay section at all" were the
+  // same answer there - `null` - so a machine that could not dial looked like remote access switched off.
+  const refused: string[] = [];
   const handle = await startRelay({
     config: { url: "wss://relay.example:8443/device?x=1", deviceKey: CONFIG.deviceKey },
     port: PORT,
     transport,
     log: (line) => lines.push(line),
+    onRefuse: (why) => refused.push(why),
   });
+  assertEquals(refused, lines, "the answer and the log line are one sentence, not two diagnoses");
   assertEquals(handle, null);
   assertEquals(transport.dials, []);
   assertEquals(lines.length, 1);

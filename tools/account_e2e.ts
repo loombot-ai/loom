@@ -105,7 +105,14 @@ import { deviceIdOfKey } from "../relay/admission.ts";
 import { newLeaseKey } from "../relay/lease_issue.ts";
 import { verifyLease } from "../relay/lease.ts";
 import { relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
-import { deviceFlow, readLease, renewLeaseOnFile, writeAccount } from "../loombot/account.ts";
+import {
+  DEFAULT_RELAY_ORIGIN,
+  deviceFlow,
+  readLease,
+  renewLeaseOnFile,
+  writeAccount,
+} from "../loombot/account.ts";
+import { relayUrlFor } from "../relay/device_url.ts";
 import { DEFAULT_PORT } from "../loombot/ports.ts";
 
 /** The account app this rig drives, and the default for `--account` when the flag is absent:
@@ -573,8 +580,12 @@ try {
 
   console.log("=== 5. THE RENEWAL, into THIS WORKDIR's own credential, relay section and lease");
   const deps = { scope: workdir, home: workdir, origin: ORIGIN };
+  // THE ADDRESS IS DERIVED, NOT SPELLED (2026-11-11): this rig writes the same file a person's machine dials,
+  // and it used to spell the OLD mount by hand - `/d/`, which is the path the deployment has not served since
+  // 2026-11-16, and exactly the fault that stranded the owner's phone. A rig that plants a stale path is a rig
+  // that reproduces the bug it is meant to test, so it goes through the one derivation like every writer.
   writeRelaySection(relayPathOf(workdir), {
-    url: "wss://relay.loombot.ai/d/" + id + "/device",
+    url: relayUrlFor(DEFAULT_RELAY_ORIGIN, id),
     deviceKey: DEVICE_KEY,
   });
   await writeAccount({

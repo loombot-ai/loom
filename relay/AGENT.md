@@ -70,7 +70,16 @@ say, and why a rig or a test that needs loombot belongs beside the test and not 
 - The device key is NOT yet a proof of possession: `Session` derives from the hello transcript alone, and
   the hello's `ephemeral` is random bytes. It becomes the public half of a keypair when the DH lands.
 - `deviceIdOfKey(key)` is exported for both sides; `loombot/account.ts` `relaySectionFor` MINTS a key and
-  derives the address `<RELAY_ORIGIN>/d/<id>/device` — nobody types a device id.
+  derives the address `<RELAY_ORIGIN>/server/<id>/device` — nobody types a device id.
+- **A STORED ADDRESS IS DERIVED AT READ TIME, NEVER OBEYED** (2026-11-11). The one constructor is
+  `relayUrlFor(origin, id)` = `origin + SERVER_MOUNT + id + DEVICE_PATH`; `storedDeviceId(url)` reads the id
+  under WHATEVER mount an address wears (32 hex digits, wherever it sits in the path), and `repairedRelayUrl`
+  keeps the origin and the id and derives the rest. `loombot/relay.ts` `relayConfigOf` applies it on every
+  read and rewrites the file once when it disagreed. MEASURED 2026-11-11: the mount was renamed `/d/` ->
+  `/server/` and a machine whose `relay.json` still said `/d/<id>/device` dialled a path that 404s, so the
+  socket closed with 1006 and every Connect on the phone said "that server is not connected to the relay"
+  while the daemon was up and healthy. Do not add a second spelling of the mount+device path: a test that
+  renames the seam (`tests/relay_config_test.ts`) is what says whether the derivation is really one.
 
 ## The lease (`relay/lease.ts`, `relay/lease_issue.ts`)
 
