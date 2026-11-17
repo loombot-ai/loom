@@ -3,7 +3,7 @@
 // THE REPORT: he deleted a session, and the page that followed was the relay's generic document - "Nothing is
 // served at this path". The cause was one address: `client/panel.js` navigated to `/` after deleting the
 // session the page was showing, and `/` is a machine's home on loombot's own host and NOBODY'S on the edge,
-// where the panel is at `/d/<device>/` and the root is deliberately not in `run_worker_first`.
+// where the panel is at `/server/<device>/` and the root is deliberately not in `run_worker_first`.
 //
 // WHY THIS TEST IS OVER BYTES RATHER THAN OVER A PRESSED BUTTON, said plainly because the difference matters.
 // On the MACHINE's build `platform.appAddress` answers `/` - so the machine's own end-to-end test

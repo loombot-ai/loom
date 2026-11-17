@@ -53,6 +53,9 @@ import { evaluate, launchChrome, navigate, press, screenshot, until } from "./cd
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
+// THE PREFIX IS TAKEN OFF BY THE CODE THAT DOES IT FOR A LIVING (`pathBelowDevice`), so this rig serves the same
+// page at the machine's address and under whatever mount the seam spells now.
+import { pathBelowDevice } from "../../relay/device_url.ts";
 
 const args = Deno.args;
 const evAt = args.indexOf("--evidence");
@@ -124,7 +127,7 @@ function show(): void {
 
 const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   const url = new URL(req.url);
-  const path = url.pathname.replace(/^\/d\/[^/]+/, "") || "/";
+  const path = pathBelowDevice(url.pathname);
   if (Deno.env.get("RIG_TRACE")) console.log("  req " + req.method + " " + path);
   // ── the rig's own controls ─────────────────────────────────────────────────────────────────────────
   if (path === "/rig/state") return json(200, { rev: app.rev, reveal: app.reveal, serves, asks });

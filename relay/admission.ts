@@ -147,7 +147,7 @@ export async function deviceIdOfToken(token: string): Promise<string | null> {
  * name one server. The relay needs no port, no lookup and no new state; two servers on one key simply
  * arrive as two ids, which is two Durable Objects that cannot close each other's sockets.
  *
- * **THE WIRE KEEPS `device`, `deviceId` AND `/d/<id>/device`, AND THE PRODUCT WORD IS SERVER.** Renaming the
+ * **THE WIRE KEEPS `device`, `deviceId` AND `/server/<id>/device`, AND THE PRODUCT WORD IS SERVER.** Renaming the
  * wire is mechanical churn this card does not pay for: the schema fields, the lease's payload, the account's
  * rows and the relay's routes all stay spelled `device`, and what they CARRY is a server. So a `deviceId` in
  * this repository means a server's id, and anything a person reads says server.

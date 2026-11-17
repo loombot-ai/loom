@@ -806,7 +806,8 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
   //
   // WHAT IS ASSERTED IS THE GREETING'S THREE PIECES, taken from `loombot/home_page.ts` at 4ddf8db^1: the mark,
   // the h1 and the lede. Not `#grant` and not `#startmsg`; those went on purpose and the test above keeps them
-  // gone. The document is ONE document (`/` and `/client/` and `/s/<id>` are the same bytes), so the greeting
+  // gone. The document is ONE document (`/` and `/server/<id>/...` are the same bytes; the bare `/s/<id>` was
+  // deleted on 2026-11-16, `relay/seam.ts`), so the greeting
   // is in the markup either way -- WHAT MAKES IT THE PICKER'S IS THE PATH, and `client/conversation.js` is the
   // one line that reads it (`welcome.hidden = HERE !== "new"`), asserted by tests/web_conversation_test.ts.
   const greeting = (html: string, how: string): void => {

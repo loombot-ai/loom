@@ -34,6 +34,9 @@
  * The default case is the card's shape: 30 s frozen with the network gone, then back.
  *
  * ═══════════ WHERE IT STANDS (2026-11-08) — READ THIS BEFORE TRUSTING A RUN ═══════════
+ * **AND THE ADDRESSES IN IT ARE THE ONES THAT STOOD ON 2026-11-08**, not today's: the mount was `/d/` until
+ * 2026-11-16 and is `/server/` now (`relay/seam.ts`), so "one 101 on /d/<id>/device" is a reading from that day.
+ * The rig's own panel address is built from `SEAM.SERVER_MOUNT` (`panel` below), which is what moves.
  *
  * THE STACK COMES UP AND IS MEASURED WORKING: the relay worker answers, loombot dials it (`relay: connected`,
  * `device connected`, one 101 on /d/<id>/device), the browser pairs to loombot on a real pty code, a session is
@@ -78,6 +81,8 @@ import { launchChrome, navigate } from "../../test/browser-test/cdp.ts";
 import { lockComesBack } from "../../test/browser-test/lock_comes_back.ts";
 import { remoteClient } from "../../tools/client_build.ts";
 import { deviceIdOfKey } from "../../relay/admission.ts";
+// THE PANEL'S MOUNT COMES FROM THE SEAM, not from this rig's memory of it.
+import { SEAM } from "../../relay/seam.generated.ts";
 import { newLeaseKey, signClientLease, signLease } from "../../relay/lease_issue.ts";
 import { stopDevServer } from "../../loom/devserver.ts";
 
@@ -436,7 +441,7 @@ try {
     relay: "http://127.0.0.1:" + RELAY_PORT,
     // THE PANEL'S OWN ADDRESS: `/server/<id>` on this stack (2026-11-16). A session is below it, and the
     // bare `/s/<id>` this case used to append named no machine at all - it is deleted, not deprecated.
-    panel: "http://127.0.0.1:" + RELAY_PORT + "/server/" + DEVICE,
+    panel: "http://127.0.0.1:" + RELAY_PORT + SEAM.SERVER_MOUNT + DEVICE,
     session,
     evidence: EVIDENCE,
     port: LOOMBOT_PORT,

@@ -45,6 +45,9 @@
 import { evaluate, launchChrome, navigate } from "./cdp.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../../relay/admission.ts";
 import { signLease } from "../../relay/lease_issue.ts";
+// THE ADDRESS IS DERIVED (`relayUrlFor`), never spelled here: a rig that builds `/d/<id>/device` by hand is a
+// rig that dials a path the deployment 404s the day the mount moves.
+import { relayUrlFor } from "../../relay/device_url.ts";
 
 /**
  * THE PORT THIS RIG'S PRETEND SERVERS SERVE ON. Nothing listens on it: the socket below is a device's, dialled
@@ -159,7 +162,7 @@ function dialDevice(
   deviceId: string,
   protocols: readonly string[],
 ): Promise<{ socket: WebSocket; opened: boolean; why: string }> {
-  const url = origin.replace(/^http/, "ws") + "/d/" + deviceId + "/device";
+  const url = relayUrlFor(origin.replace(/^http/, "ws"), deviceId);
   return new Promise((resolve) => {
     const socket = new WebSocket(url, protocols.slice());
     socket.onopen = () => resolve({ socket: socket, opened: true, why: "" });

@@ -71,7 +71,8 @@ async function pageWith(credential: Credential, exp: number) {
   writeCredential(store as unknown as CredentialStore, { ...credential, exp });
   store.setItem(LEASE_KEY + ":" + credential.deviceId, credential.lease);
   // AND THE MACHINE IS IN THE ADDRESS, which is the only place it is (card t20261031-194335-9947): a page at
-  // `/d/<device>/` finds its device in `location.pathname`, and a test that stubbed a store instead would be
+  // `/server/<device>/` finds its device in `location.pathname`, and a test that stubbed a store instead would
+  // be
   // testing a page that no longer exists.
   Object.defineProperty(globalThis, "location", {
     value: {

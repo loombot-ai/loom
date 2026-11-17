@@ -53,6 +53,9 @@ import {
   setCookie,
   until,
 } from "./cdp.ts";
+// THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`): `storedDeviceId` reads the id under
+// WHATEVER mount an address wears, which is what a credential file needs and what a named mount does not.
+import { storedDeviceId } from "../../relay/device_url.ts";
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {
@@ -567,7 +570,7 @@ try {
   const section = JSON.parse(await Deno.readTextFile(WORK + "/.loom/relay.json")) as {
     url: string;
   };
-  const device = section.url.match(/\/d\/([^/]+)\/device/)?.[1] ?? "";
+  const device = storedDeviceId(section.url) ?? "";
   if (device === "") throw new Error("no device id in relay.json");
   report.device = device;
   say("bound, device " + device);
@@ -913,7 +916,7 @@ try {
 
   // UNBIND, so the test account is where it was: this run's machine row goes, and the rig's device with it.
   const relayJson = await Deno.readTextFile(WORK + "/.loom/relay.json").catch(() => "");
-  const deviceId = relayJson.match(/\/d\/([^/]+)\/device/)?.[1] ?? "";
+  const deviceId = storedDeviceId(relayJson) ?? "";
   if (deviceId !== "") {
     try {
       const pw = await devLogin(REAL_HOME + "/.loom.dev.vars");

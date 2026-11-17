@@ -7,7 +7,8 @@
 // gzip - `relay/door.ts`). Locally everything agrees. What CLOUDFLARE does on top of that - re-compressing, or
 // stripping the header and leaving the body - is only visible against the deployed edge.
 //
-// WHAT IT CAN SEE, AND WHAT IT CANNOT. It sees the client SHELL's bytes: `/d/<id>/...` before an upgrade, which
+// WHAT IT CAN SEE, AND WHAT IT CANNOT. It sees the client SHELL's bytes: `/server/<id>/...` before an upgrade,
+// which
 // the edge serves out of its own assets, uncompressed by the tunnel because the tunnel has not started.
 //
 //   IT CANNOT SEE THE HEADERS OF AN APP FILE CARRIED OVER THE TUNNEL, and no observer outside the two ends can:

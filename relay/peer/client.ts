@@ -9,13 +9,13 @@
 //
 // WHAT IS DIFFERENT, and it is only two things:
 //
-//   1. THE ADDRESS. The phone dials `/d/<deviceId>/panel`, because a phone is handed a device id and the
+//   1. THE ADDRESS. The phone dials `/server/<deviceId>/panel`, because a phone is handed a device id and the
 //      tunnel's path names it. The RELAY CLIENT dials `/client/ws` at the relay's own name (imported, not copied:
 //      `relay/protocol.ts` `CLIENT_SOCKET_PATH` is where that path is defined, and the edge RE-EXPORTS it for
 //      the code that still names it that way) - and the
 //      DEVICE IS NOT IN IT. The lease names the machine, and the handshake below is what makes that name a
 //      fact rather than a claim.
-//   2. THE PATHS IT ASKS FOR. A client's calls are LOOMBOT's OWN (`/apis/sessions`, `/apis/provider`), never a `/d/<id>`
+//   2. THE PATHS IT ASKS FOR. A client's calls are LOOMBOT's OWN (`/apis/sessions`, `/apis/provider`), never a `/server/<id>`
 //      path: the tunnel's prefix is the RELAY's, and loombot answers rooted at itself. That is the whole
 //      reason the session below is a stream rather than a fetch.
 //
@@ -245,7 +245,7 @@ export class LoomClient {
 
   /**
    * ONE CALL, ONE ANSWER, and the path is LOOMBOT's (`/apis/sessions`, `/apis/provider`, `/session/<id>/rename`, `/apis/close`) -
-   * never a path below `/d/<id>`, which is the tunnel's shape and not a route the machine has.
+   * never a path below `/server/<id>`, which is the tunnel's shape and not a route the machine has.
    */
   async call(
     method: string,

@@ -57,6 +57,10 @@ import { evaluate, launchChrome, navigate, pressSelector, screenshot, until } fr
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
+// THE MOUNT AND THE PREFIX COME FROM THE SEAM AND FROM THE CODE THAT READS THEM (`pathBelowDevice`): this rig
+// serves one panel at the machine's address and under whatever mount the seam spells today.
+import { pathBelowDevice } from "../../relay/device_url.ts";
+import { SEAM } from "../../relay/seam.generated.ts";
 
 const args = Deno.args;
 const evAt = args.indexOf("--evidence");
@@ -153,9 +157,9 @@ function show(path: string): void {
 const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   const url = new URL(req.url);
   // **THE RELAY CLIENT'S DEVICE PREFIX IS TAKEN OFF HERE AND NOT IN THE PAGE**: under the relay this page is
-  // served at `/d/<device>/session/<session>` (client/panel.js `pagePath`), and every path it asks for keeps the
+  // served at `/server/<device>/session/<session>` (client/panel.js `pagePath`), and every path it asks for keeps
   // prefix — so the rig strips it once, and the SAME panel document is exercised at both addresses.
-  const path = url.pathname.replace(/^\/d\/[^/]+/, "") || "/";
+  const path = pathBelowDevice(url.pathname);
   // ── the rig's own controls ──────────────────────────────────────────────────────────────────────────
   if (req.method === "POST" && path === "/rig/show") {
     show(url.searchParams.get("path") || ROOT);
@@ -524,16 +528,18 @@ try {
   await screenshot(chrome, EVIDENCE + "/5-import-failed.png");
 
   // ── 10. THE SAME FAILURE OVER THE RELAY SHAPE ───────────────────────────────────────────────────────
-  // The relay client serves this page at `/d/<device>/session/<session>`, so the app's own module is fetched from
-  // `/d/<device>/session/<session>/app/<name>/code.js` — the address whose bytes the edge's worker carries. The
+  // The relay client serves this page at `/server/<device>/session/<session>`, so the app's own module is fetched
+  // from `/server/<device>/session/<session>/app/<name>/code.js` — the address whose bytes the edge's worker carries. The
   // page's code path is identical (a dynamic import is relative to the frame's document); what changes is
   // the URL a person is shown, and that has to be the one that failed.
-  await navigate(chrome, origin + "/d/dev1/session/demo");
+  await navigate(chrome, origin + SEAM.SERVER_MOUNT + "dev1/session/demo");
   await until(chrome, `document.querySelectorAll("#appframes > iframe").length > 0`, {
     timeoutMs: 10000,
   }).catch(() => null);
   await sleep(1800);
-  const s9 = await record("8. the relay shape: /d/dev1/session/demo/app/viewer/code.js refused");
+  const s9 = await record(
+    "8. the relay shape: " + SEAM.SERVER_MOUNT + "dev1/session/demo/app/viewer/code.js refused",
+  );
   const relay = (s9.inside || {}) as Record<string, unknown>;
   const relaySaid = String(relay.viewText || "") + " · " + String(relay.notice || "") + " · " +
     String(relay.status || "");
@@ -547,7 +553,7 @@ try {
   );
   check("10. and over the RELAY shape it says so too, naming the device-prefixed URL that failed", {
     bootSentenceStillInTheView: relay.boot,
-    namesThatUrl: /\/d\/dev1\/session\/demo\/app\/viewer\/code\.js/.test(relaySaid),
+    namesThatUrl: relaySaid.includes(SEAM.SERVER_MOUNT + "dev1/session/demo/app/viewer/code.js"),
   }, { bootSentenceStillInTheView: false, namesThatUrl: true });
 } catch (e) {
   failure = e instanceof Error ? e.message : String(e);

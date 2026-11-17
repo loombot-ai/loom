@@ -1980,7 +1980,8 @@ export function serveRegistry(
       //
       // WHAT A STRANGER GETS IS `server` AND NOTHING ELSE, and the line between the two fields is the same
       // one `scope` and `hostname` already draw: an id and a port are facts of the address a person pastes
-      // (`/d/<id>/device`) and of the socket in front of them, while HOW THIS MACHINE'S LINK IS DOING is this
+      // (`/server/<id>/device`) and of the socket in front of them, while HOW THIS MACHINE'S LINK IS DOING is
+      // this
       // machine's business. `server.id` is null until this workdir has been bound, which is honest - there is
       // no identity to report yet.
       const link = relay.link?.() ?? null;
@@ -2651,7 +2652,8 @@ export function serveRegistry(
        * (`app_channel.ts` `appCall`) and answers with the frame the app sent back. No app state is read here.
        *
        * WHY A PATH UNDER THE APP AND NOT A NEW ONE: the service worker at the edge carries exactly
-       * `/d/<device>/session/<session>/app/<name>/...` (`relay/peer/sw_source.ts` `CARRIED_FRAME`), so the app's
+       * `/server/<device>/session/<session>/app/<name>/...` (`relay/peer/sw_source.ts` `CARRIED_FRAME`), so the
+       * app's
        * DATA and its ASSETS take ONE carriage. A data route anywhere else would be a second mechanism, and a
        * second mechanism is the thing this design exists to delete.
        *

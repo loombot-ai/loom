@@ -282,6 +282,10 @@ throughout. Do not read that as "the read is slow": the first read is the first 
    `abdb81c57ca9982383b7708ed46787d5b83723812acedc6397eda247c12ec9ab`**, byte-identical to the committed
    `apps/loom-relay/assets/client/index.html`, and it now CARRIES the settings view as well as the panel.
    There is no picker page on the edge, which is why a session has to start from the composer there.
+   **THE ADDRESSES IN THAT MEASUREMENT ARE HISTORY (2026-11-16):** the session segment is `/session/` now and the
+   bare `/s/<id>` is DELETED rather than aliased (`relay/seam.ts` `SERVER_MOUNT`/`SERVER_SEGMENT`), so what a
+   page wears today is `/server/<id>/session/<id>` - the 267,700 bytes and the sha are what those addresses
+   answered on the day, not a claim about the ones there now.
 
 ## A pasted picture is BYTES IN THE BROWSER until the message is sent (2026-10-22, c6a3)
 

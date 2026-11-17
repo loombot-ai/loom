@@ -88,7 +88,7 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   assertEquals(ticketFromSearch("?ticket=abc123"), null, "the old spelling is not read");
   assertEquals(ticketFromSearch(""), null);
   assertEquals(ticketFromSearch("?other=1"), null);
-  // AND THE SHAPE THE PANEL IS SERVED AT IS A DIFFERENT ONE (card t20261031-194335-9947): `/d/<device>/`,
+  // AND THE SHAPE THE PANEL IS SERVED AT IS A DIFFERENT ONE (card t20261031-194335-9947): `/server/<device>/`,
   // which is where the page takes its machine from - and from nowhere else.
   assertEquals(deviceFromPanelPath("/server/" + DEVICE + "/"), DEVICE);
   assertEquals(deviceFromPanelPath("/server/" + DEVICE), DEVICE);

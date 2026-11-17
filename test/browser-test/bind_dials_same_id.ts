@@ -42,7 +42,7 @@ import { readAccount, serverId } from "../../loombot/account.ts";
 import { readRelaySection, relayPathOf, writeRelaySection } from "../../loom/providers/config.ts";
 import { writeAccount } from "../../loombot/account.ts";
 import { b64urlEncode } from "../../loombot/b64.ts";
-import { deviceIdInUrl } from "../../relay/device_url.ts";
+import { deviceIdInUrl, deviceInPath, relayUrlFor } from "../../relay/device_url.ts";
 import { newLeaseKey, signLease } from "../../relay/lease_issue.ts";
 import { enrollDeviceAt, signIn } from "../../tests/authed.ts";
 import { until } from "../../tests/poll.ts";
@@ -199,7 +199,7 @@ try {
   const staleId = await serverId(KEY, port + 1);
   const mineId = await serverId(KEY, port);
   writeRelaySection(relayPathOf(SCOPE), {
-    url: relay.base + "/d/" + staleId + "/device",
+    url: relayUrlFor(relay.base, staleId),
     deviceKey: KEY,
   });
   await writeAccount(
@@ -353,9 +353,11 @@ try {
   );
   const account = await readAccount({ scope: SCOPE, origin: svc.base });
   const section = readRelaySection(relayPathOf(SCOPE));
+  // READ BY THE SEAM'S OWN READER (`deviceInPath`), not by a prefix this rig spells: the mount is the one thing
+  // here that moves, and a rig that hard-codes it stops finding dials instead of failing.
   const dialedIds = relay.paths
-    .filter((p) => p.startsWith("/d/"))
-    .map((p) => p.split("/")[2]);
+    .map(deviceInPath)
+    .filter((id): id is string => id !== null);
   report.server = served;
   report.accountFileDeviceId = account?.deviceId ?? null;
   report.sectionUrl = section?.url ?? null;

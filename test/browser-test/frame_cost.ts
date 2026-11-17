@@ -33,6 +33,8 @@
  */
 import { evaluate, fill, navigate, pressSelector, screenshot, setCookie, until } from "./cdp.ts";
 import { type Chrome2, launch as launchChrome } from "./cdp_events.ts";
+// THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`), never by spelling the mount here.
+import { storedDeviceId } from "../../relay/device_url.ts";
 
 const DENO = Deno.execPath();
 /** `test/browser-test/` and the repository root, both as plain paths: `script` and `Deno.Command` want one. */
@@ -677,7 +679,7 @@ async function main(): Promise<void> {
    * account has ever held, each with its `revoked` flag, and the page draws only the live ones (`account`
    * `src/flow.ts` `listServers`) - so "live" is filtered here rather than assumed to be the whole answer.
    * THE ROWS ARE THE RELAY'S DEVICE IDS (`devices`, `deviceId`), which is the SEAM's word and not a stale one:
-   * each id is what the relay mounts at `/d/<device>/` and what `idFromName` names, so it does not move.
+   * each id is what the relay mounts at `/server/<device>/` and what `idFromName` names, so it does not move.
    *
    * THIS IS THE LIST THE CARD IS ABOUT: it is what a person reads to decide whether their servers are safe,
    * and a row left on it is a row left on it. So it is measured before the run and again after the unbind,
@@ -1056,7 +1058,7 @@ async function main(): Promise<void> {
     const section = JSON.parse(await Deno.readTextFile(work + "/.loom/relay.json")) as {
       url: string;
     };
-    device = section.url.match(/\/d\/([^/]+)\/device/)?.[1] ?? "";
+    device = storedDeviceId(section.url) ?? "";
     // AND THE ROW IS ON THE ACCOUNT'S LIST NOW, which is the state the teardown has to undo: the same read
     // as before, so a machine that never made it there is a failed bind rather than a failed unbind.
     const afterBind = await liveServers();
@@ -1187,8 +1189,8 @@ async function main(): Promise<void> {
     // **THE FRAME'S `src` IS NOT THE TUNNEL PATH, AND THAT IS THE TRAP.** `platform.assetUrl` on the relay
     // FETCHES the machine's path down the tunnel and hands the frame a `blob:` URL of the bytes
     // (client/platform.relay.js): so `iframe.src` reads `blob:https://relay.loombot.ai/<uuid>` while the
-    // request that filled it was `/d/<device>/a/<session>/app/rig/`. A rig that asserts on `src` therefore
-    // reports "the frame never loaded" about a frame that is showing the app perfectly.
+    // request that filled it was `/server/<device>/session/<session>/app/rig/`. A rig that asserts on `src`
+    // therefore reports "the frame never loaded" about a frame that is showing the app perfectly.
     const frameInfo = await until<{
       src: string;
       text: string;

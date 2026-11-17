@@ -40,6 +40,8 @@
  *     the stack's own generated config.
  */
 import { evaluate, fill, launchChrome, navigate, pressSelector, screenshot, until } from "./cdp.ts";
+// THE PANEL'S MOUNT COMES FROM THE SEAM (`SEAM.SERVER_MOUNT`), never from a literal this rig spells.
+import { SEAM } from "../../relay/seam.generated.ts";
 
 const REPO = new URL("../..", import.meta.url).pathname;
 const LOOM_HQ = Deno.env.get("LOOM_HQ") ?? "/Users/xxie/Workspace/loombot-ai/loom-hq";
@@ -490,7 +492,7 @@ async function main(): Promise<void> {
       lease,
       exp,
     });
-    await navigate(view, `${edge}/d/${device}/`, { timeoutMs: 60_000 });
+    await navigate(view, `${edge}${SEAM.SERVER_MOUNT}${device}/`, { timeoutMs: 60_000 });
     // THE STORE THE PAGE ACTUALLY READS (`relay/peer/credential.ts` `CREDENTIAL_KEY` + ":" + the device), and
     // the reload is what makes the page pick it up: a lease is read at load, by design.
     await evaluate(
@@ -499,7 +501,7 @@ async function main(): Promise<void> {
         JSON.stringify(credential)
       }); "written"`,
     );
-    await navigate(view, `${edge}/d/${device}/`, { timeoutMs: 60_000 });
+    await navigate(view, `${edge}${SEAM.SERVER_MOUNT}${device}/`, { timeoutMs: 60_000 });
     await until(view, `!!document.getElementById("in")`, {
       what: "the panel on the edge",
       timeoutMs: 60_000,

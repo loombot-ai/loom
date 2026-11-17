@@ -1406,7 +1406,7 @@ Deno.test("serve: a send the machine takes is answered with `sent`, and a refuse
 Deno.test("web: the welcome is the picker's, and the session list never decides it", async () => {
   // **`HERE === "new"` IS THE ONLY CONDITION** (card t20261022-t20261023-012413-c951). The markup is in the
   // document (`shared/web_page_html.ts` #welcome, shipped `hidden`), because the edge serves ONE file at `/`,
-  // `/client/` and `/s/<id>` and so cannot decide a greeting per request -- the PATH is what says this document
+  // `/server/<id>/...` and so cannot decide a greeting per request -- the PATH is what says this document
   // is a picker. This is the reading of the line that decides it, at both counts and on both kinds of page.
   //
   // MUTANT, confirmed to fail here (2026-10-22): `welcomeEl.hidden = false` unconditionally -- the assignment
