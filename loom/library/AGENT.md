@@ -78,12 +78,46 @@ ENTRIES, and this repo keeps what loom has to RUN.
 ### Editing an entry, now
 
 1. Edit it in a checkout of `loombot-ai/library` (the folder there is `loom/<entry>/`), and push THAT repo:
-   it is the entry's source, and the lead publishes it with the command the publish card adds.
+   it is the entry's source.
 2. Bump `commit` in `library.pin.json` to the new commit — a full 40-hex sha; a branch is refused, because a
    branch would re-point the library without a diff anyone reviews.
 3. `deno task library:sync`, then `deno task library:check`. The copy on disk is the pin's again.
 4. Rebuild: `deno task package`. Its `PIN.json` now names the new commit, and the build refuses to ship a
    tarball that disagrees with it.
+
+### Publishing the tree — `deno task library:publish`, and the two properties it is judged on
+
+The public repo is written by ONE command, from its two sources, and the dry run is what a lead makes first:
+
+    deno task library:publish --dry     what would move, the commit message, PROVENANCE — and NOTHING written
+    deno task library:publish           gate, stage, write provenance, commit, push, verify
+
+It refuses rather than guesses: a kept file or `library.pin.json` that is not committed (the published bytes
+would come from a tree no commit holds, and `PROVENANCE` names a commit), a folder under the public `loom/`
+that the pin classifies as neither an entry nor kept (a publish would DELETE it), a checkout on a detached HEAD,
+and a checkout whose `origin` is not the pin's repo. Exit 0 is published or nothing to publish, exit 1 is a step
+refused and named, exit 2 is the flags.
+
+- **A publish of an unchanged tree is a NO-OP.** Every wanted file's sha256 is compared with the checkout's, only
+  the differing bytes are written, and `PROVENANCE` is rewritten only when the tree it describes moved — so a
+  second publish writes nothing, commits nothing and exits 0 with
+  `nothing to publish: ... N file(s) compared, 0 changed`. That holds after loom's own code has moved on, because
+  `PROVENANCE` keeps naming the commit the published bytes came from.
+- **A publish after one entry changes moves EXACTLY that entry.** `tests/library_publish_test.ts` asserts the
+  second commit's file list is exactly `loom/alpha/README.md`, and that the untouched entry is the SAME git
+  object before and after — over a scratch `git init --bare` in `$TMPDIR`, never a real remote.
+
+`PROVENANCE` at the public root and the commit message's first line both read
+`from loom <40-hex>, library as of <date>`; the file also says which source each half came from and how to check
+one file against that commit (`git -C <loom> show <commit>:loom/library/<folder>/<file> | diff -
+loom/<folder>/<file>`).
+
+**The 7 kept folders are published FROM THIS REPO and never from the pin.** At the pinned commit their copies in
+the public repo are STALE — the built apps still route on `/a/<id>/app/<id>` where this repo has
+`/session/<id>/app/<id>`, `mcp/deno.lock` is missing there, and the public `loom/AGENT.md` predates this
+change — so a publish that took them from the pin would re-publish exactly the drift the pin was introduced to
+end. `--dry` prints them one path at a time: measured 2026-11-17 against the pin, 10 paths differ, and they are
+those nine files plus `loom/AGENT.md`.
 
 **A local experiment needs none of that**: put the entry in the personal root `~/.loom/library`, which every
 run reads, which is writable, and which is never published. Editing the GITIGNORED copy in

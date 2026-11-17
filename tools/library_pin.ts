@@ -40,7 +40,9 @@
  *           unpacked tarball - so a bundle cannot carry a tree that disagrees with the pin it claims.
  *
  * WHAT AN EDITOR OF AN ENTRY DOES NOW: edits it in `loombot-ai/library` (a checkout of it), pushes THAT
- * repo, bumps `commit` in `library.pin.json` here, then `deno task library:sync` and rebuild. Nobody is
+ * repo, bumps `commit` in `library.pin.json` here, publishes that tree with `deno task library:publish`
+ * (tools/library_publish.ts - the hand push this file's header calls a drift hazard, now one command with a
+ * dry run), then `deno task library:sync` and rebuild. Nobody is
  * locked out: an entry can still be tried locally, unwritten and unpublished, by putting it in the
  * personal root (`~/.loom/library`) which every run reads. `loom/library/AGENT.md` says all of this where
  * someone changing the tree will look.
@@ -219,7 +221,7 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
  * Every FILE under a directory, as sorted root-relative paths. No symlink is followed: a link into another
  * checkout is not this tree, and a cache that read one would carry the wrong bytes.
  */
-async function filesUnder(dir: string, relative = ""): Promise<string[]> {
+export async function filesUnder(dir: string, relative = ""): Promise<string[]> {
   const out: string[] = [];
   const items: Deno.DirEntry[] = [];
   try {
@@ -457,8 +459,12 @@ export async function fetchPin(pin: Pin, log: Log = () => {}): Promise<Manifest>
 }
 
 /** A cache directory that agrees with its own manifest: the check a build does before it trusts it. */
-export async function verifyCache(pin: Pin, log: Log = () => {}): Promise<Manifest | null> {
-  const dir = cacheDir(pin);
+export async function verifyCache(
+  pin: Pin,
+  log: Log = () => {},
+  cacheRootDir: string = cacheRoot(),
+): Promise<Manifest | null> {
+  const dir = cacheDir(pin, cacheRootDir);
   const manifest = await readManifest(dir).catch(() => null);
   if (!manifest) return null;
   if (manifest.commit !== pin.commit) {
