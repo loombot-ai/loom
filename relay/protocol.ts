@@ -149,6 +149,27 @@ export const ALIVE_TIMEOUT_MS = 45_000;
  */
 export const WAKE_GAP_MS = ALIVE_MS * 4;
 
+/**
+ * HOW LONG ONE DIAL MAY STAY OUT WITH NO ANSWER BEFORE IT IS A FAILED DIAL (measured 2026-11-17).
+ *
+ * A DIAL IS THE ONE ATTEMPT NOTHING EVER GAVE UP ON. `open` and `closed` are the only two events that end it,
+ * so a socket that reaches the edge and whose UPGRADE is never answered leaves the link in `dialing` for ever:
+ * `liveness()` answers nothing in that state (`stateName !== "live"`), the retry branch belongs to `waiting`, and
+ * the caller's tick has no third thing to do. Measured on real sockets against a frozen peer: the corpse was
+ * concluded at 45 s, the socket taken down, the first rung waited 442 ms, the redial went out - and the link then
+ * sat in `dialing` for the rest of the run (104 s, not one frame, not one line) while the peer's kernel ACKed the
+ * handshake and nothing answered it. `/apis/server` reads that state as "reconnecting" with a `since` that never
+ * moves again, which is a machine only a restart brings back.
+ *
+ * 30 s IS TWO PROBE INTERVALS, and deliberately not `WAKE_GAP_MS`: a handshake that has not finished in two of
+ * the intervals this link already runs is not a slow link, it is a peer that is not answering. The cost of being
+ * wrong is one dial the backoff counts (the first rung is sub-second), not a session anybody loses.
+ *
+ * AND THE LATE ONE IS ALREADY COVERED: a dial this end gave up on that finishes afterwards is closed on arrival
+ * by the per-dial generation guard (`dial_out.ts` `open`), and its close is logged as stale.
+ */
+export const DIAL_TIMEOUT_MS = 30_000;
+
 /** The device's handshake nonce: 32 bytes, fresh per connection, made by the DEVICE and by nothing else. */
 export const HANDSHAKE_NONCE_BYTES = 32;
 

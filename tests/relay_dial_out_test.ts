@@ -112,7 +112,11 @@ interface Rig {
  * ONE RIG PER SERVER, dialling ONE address. `url` is a parameter because a test may need two servers on one
  * key and two ports (2026-11-10): what they dial is the only thing that tells them apart.
  */
-function rig(random: (n: number) => Uint8Array = countingBytes(), url: string = URL): Rig {
+function rig(
+  random: (n: number) => Uint8Array = countingBytes(),
+  url: string = URL,
+  extra: { dialTimeoutMs?: number } = {},
+): Rig {
   const transport = new FakeTransport();
   const aead = new RecordingAead();
   const handlers = new Map<number, RecordingHandler>();
@@ -144,7 +148,9 @@ function rig(random: (n: number) => Uint8Array = countingBytes(), url: string = 
     idleTimeoutMs: 3000,
     aliveMs: ALIVE,
     aliveTimeoutMs: ALIVE_TIMEOUT,
+    ...(extra.dialTimeoutMs === undefined ? {} : { dialTimeoutMs: extra.dialTimeoutMs }),
   });
+
   return {
     client,
     transport,
@@ -1142,4 +1148,37 @@ Deno.test("client: the legacy pair NO LONGER parks, and no close reason is compa
     false,
     "the legacy close is referenced from relay/dial_out.ts again",
   );
+});
+
+/**
+ * A DIAL THAT NEVER FINISHES IS A FAILED DIAL (2026-11-17, measured on real sockets against a frozen peer).
+ *
+ * `open` and `closed` are the only two events that end a dial, so an upgrade the far end never answers left the
+ * link in `dialing` for ever: measured, the corpse was concluded at 45 s, the socket taken down, the first rung
+ * waited 442 ms and the redial went out - and then 104 s in which not one frame was sent and not one line was
+ * logged, while `/apis/server` read the link as "reconnecting" with a `since` that never moved again. That is a
+ * machine only a restart brings back, and the deadline was the one thing missing from it.
+ */
+Deno.test("client: a dial that is never answered is given up on, and the next one is made", () => {
+  const r = rig(undefined, undefined, { dialTimeoutMs: 3000 });
+  r.client.connect();
+  assertEquals(r.client.state, "dialing");
+  assertEquals(r.transport.dials.length, 1);
+
+  // THREE TICKS WITH NO ANSWER: the attempt is over, counted like any other failure, and the link waits.
+  r.tick(3000);
+  assert(
+    r.logs.some((line) => line.includes("the dial had no answer in 3000ms")),
+    "the deadline said nothing: " + r.logs.join(" | "),
+  );
+  assertEquals(r.client.state, "waiting");
+  assertEquals(r.client.failures, 1);
+
+  // AND THE NEXT DIAL COMES OFF THE SAME LADDER EVERY OTHER DEATH USES: the first rung is sub-second.
+  r.tick(1000);
+  assertEquals(r.client.state, "dialing");
+  assertEquals(r.transport.dials.length, 2);
+
+  // NOTHING WAS WRITTEN TO A SOCKET THAT NEVER OPENED: the deadline ends an attempt, it does not invent one.
+  assertEquals(r.transport.conns.length, 0);
 });

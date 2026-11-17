@@ -38,6 +38,7 @@ import {
   type ConnectionState,
   decodePeerControl,
   DEVICE_REPLACED_CLOSE,
+  DIAL_TIMEOUT_MS,
   HEARTBEAT_MS,
   LINK_ALIVE,
   LINK_PING,
@@ -162,6 +163,8 @@ export interface DialOutOptions {
   /** The machine's OWN liveness clock, which runs whether or not a browser is attached (`ALIVE_MS`). */
   aliveMs?: number;
   aliveTimeoutMs?: number;
+  /** How long ONE dial may stay out with no answer before it is given up on (`DIAL_TIMEOUT_MS`, 30 s). */
+  dialTimeoutMs?: number;
   /**
    * How long a gap between two of the CALLER's ticks has to be before it is evidence that this process itself was
    * not running (`WAKE_GAP_MS`, four probe intervals). Not a liveness number: `aliveMs` is how often the socket is
@@ -198,6 +201,8 @@ export class DialOut {
   private readonly now: () => number;
   /** The gap that means this process was not running; see `WAKE_GAP_MS`. */
   private readonly wakeGapMs: number;
+  /** The one attempt nothing else has a deadline on; see `DIAL_TIMEOUT_MS`. */
+  private readonly dialTimeoutMs: number;
   /** When the caller's tick last ran, on the raw clock. The first tick has nothing to be a gap from. */
   private lastTickAt: number | null = null;
   /**
@@ -228,6 +233,8 @@ export class DialOut {
     const heartbeatMs = opts.heartbeatMs ?? undefined;
     this.now = opts.now ?? Date.now;
     this.wakeGapMs = opts.wakeGapMs ?? WAKE_GAP_MS;
+    this.dialTimeoutMs = opts.dialTimeoutMs ?? DIAL_TIMEOUT_MS;
+
     // The cap on a forward step is one heartbeat, which is what stops a wake from sleep reading as three
     // missed ones - so the heartbeat decides it, and Reconnect is handed the guarded time. The gap between two
     // ticks is measured on `this.now`, the raw clock the caller's timer is on, and never through this guard.
@@ -357,7 +364,28 @@ export class DialOut {
       if (at - this.waitingSince >= this.reconnect.delayMs) this.connect();
       return;
     }
+    // *** A DIAL THAT NEVER FINISHED IS A FAILED DIAL (2026-11-17, measured). *** `open` and `closed` are the
+    // only two events that end a dial, and a socket that reaches the edge and whose upgrade is never answered
+    // sends neither: `liveness()` answers nothing while the state is not `live`, and the retry above belongs to
+    // `waiting`. Measured on real sockets against a frozen peer: the corpse was concluded at 45 s, the socket
+    // taken down, the first rung waited 442 ms, the redial went out - and the link sat in `dialing` for the rest
+    // of the run (104 s, not one frame, not one line) with `/apis/server` reading it as "reconnecting" and a
+    // `since` that never moved again. This is the deadline the attempt never had, and it is a DEADLINE rather
+    // than a poll: it is read on the tick this link already runs, once per attempt, and an attempt that lands
+    // inside it costs one comparison.
+    if (this.reconnect.state === "dialing" && at - this.reconnect.since >= this.dialTimeoutMs) {
+      this.log(
+        "dead: the dial had no answer in " + this.dialTimeoutMs +
+          "ms, so this link is not waiting on it any more",
+      );
+      // The same conclusion every other death reaches, so the backoff, the wait and the next dial are the
+      // one path: `dialNow` goes to zero with it, which is what makes the abandoned socket's late `open` a
+      // dial this end has already given up on (`open` closes it) rather than a link.
+      this.closed();
+      return;
+    }
     this.clock.read();
+
     // *** THE SOCKET'S OWN EXISTENCE IS ASKED ABOUT WHOEVER IS LOOKING (2026-11-06). *** This is FIRST, before
     // anything about sessions, because the failure it catches has nothing to do with a browser: a relay deploy
     // replaces the Durable Object, the peer is gone, no close frame arrives, and a socket whose peer vanished
