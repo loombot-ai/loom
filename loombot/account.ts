@@ -26,9 +26,8 @@
  *    fails leaves the OLD credential in place, says so in one line rather than throwing (`renewLeaseOnFile`),
  *    and the service has not recalled it: the next renewal tries again.
  */
-import { SEAM } from "../relay/seam.generated.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
-import { deviceIdInUrl, urlNaming } from "../relay/device_url.ts";
+import { relayOriginOf, relayUrlFor, storedDeviceId } from "../relay/device_url.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
 import { b64urlDecode, b64urlEncode } from "./b64.ts";
@@ -99,9 +98,10 @@ const MALFORMED_SECTION_REMEDY =
  * `relayConfigOf` is untouched, so a workdir that has never bound still dials nothing - a boot that minted
  * would give every directory a device, and a relay holds ONE SLOT PER DEVICE.
  *
- * THE ADDRESS IS DERIVED AND NOT TYPED: `<relayOrigin()>/server/<id>/device`, where `<id>` is the id the key
- * just minted makes. That is the only form both ends read (`relay/device_url.ts`), and `loombot/relay.ts`
- * refuses to dial an address that names another device or none.
+ * THE ADDRESS IS DERIVED AND NOT TYPED: `relay/device_url.ts` `relayUrlFor(relayOrigin(), id)` - the seam's
+ * `SERVER_MOUNT` and `DEVICE_PATH` around the id the key just minted makes. That is the only form both ends
+ * read, and `loombot/relay.ts` refuses to dial an address that names another device or none. IT IS THE SAME
+ * FUNCTION THE READ REPAIRS THROUGH (2026-11-11), so a mint and a repair cannot spell the address differently.
  *
  * ABSENT IS MINTED; MALFORMED IS NOT. A file that is not JSON or carries a bad key throws out of
  * `relayConfigOf`, and that throw comes out of here with one remedy appended: the two failures must not
@@ -113,8 +113,9 @@ const MALFORMED_SECTION_REMEDY =
  * throws on the next read - which is a broken panel, because the reader is the same one.
  *
  * **AND A SECTION THAT IS ALREADY HERE IS REPAIRED, NOT HANDED BACK** (2026-11-11): `sectionForThisServer`
- * below puts the id this key makes FOR THIS PORT into an address that names another one, which is the state
- * every machine bound before the port was part of the identity is in. It keeps the key; see that function.
+ * below derives the whole address again - the id this key makes FOR THIS PORT, onto the mount the seam spells
+ * today - so a machine bound before the port was part of the identity, and a machine whose credential was
+ * written under `/d/`, are both repaired by the press that exists to unstrand them. It keeps the key.
  */
 /**
  * **THE SECTION ON FILE IS THIS SERVER'S OR IT IS NOT** (2026-11-11, card t20261110-214539-c416).
@@ -129,9 +130,16 @@ const MALFORMED_SECTION_REMEDY =
  *
  * SO THE ONE READER REPAIRS THE ADDRESS AND NOTHING ELSE. The KEY is never replaced, because the id in that
  * address may already be registered to a person's account, and a machine that silently minted a new key would
- * leave the old row behind and bind a second one. `urlNaming` is the function that puts the right id in an
- * address - the same one `relay/device_url.ts` hands `idMismatch` as `corrected` - and the file's own origin
- * is kept, so a machine bound to a staging relay stays on it.
+ * leave the old row behind and bind a second one. The file's own ORIGIN is kept, so a machine bound to a
+ * staging relay stays on it.
+ *
+ * **AND THE WHOLE ADDRESS IS DERIVED FROM THE SEAM NOW** (2026-11-11): `urlNaming` put the right id into the
+ * path the file already wore, which is the second half of the class this card is about - a credential minted
+ * under `/d/` kept its `/d/` while its id was corrected, so the repair that exists to unstrand a machine
+ * stranded it on the mount instead. Both halves are ONE derivation now (`relay/device_url.ts` `relayUrlFor`):
+ * the id this key makes FOR THIS PORT, onto the mount and device path the seam spells today. So a file
+ * naming another device and a file wearing a renamed mount are one repair, and it is the same function
+ * `relayConfigOf` reads every dial through.
  */
 async function sectionForThisServer(
   onFile: RelayConfig,
@@ -139,19 +147,18 @@ async function sectionForThisServer(
   opts: { readonly port: number; readonly log?: (line: string) => void },
 ): Promise<RelayConfig> {
   const id = await serverId(onFile.deviceKey, opts.port);
-  const named = deviceIdInUrl(onFile.url);
-  // AN ADDRESS THAT NAMES ANOTHER SERVER IS THIS FUNCTION'S BUSINESS; ONE THAT NAMES NONE IS NOT. The second
-  // is a file somebody wrote - a rig plants one, and an older relay file may be one - and replacing what a
-  // person wrote is the rule this file already refuses elsewhere. `idMismatch` reports it at dial time with
-  // the address that would work, which is the honest answer to a URL this machine did not mint.
-  if (named === null || named === id) return onFile;
-  const repaired = parseRelay({
-    url: urlNaming(onFile.url, id),
-    deviceKey: onFile.deviceKey,
-  }, path);
+  const named = storedDeviceId(onFile.url);
+  // AN ADDRESS THAT NAMES NO DEVICE IS NOT THIS FUNCTION'S BUSINESS: it is a file somebody wrote - a rig
+  // plants one, and an older relay file may be one - and replacing what a person wrote is the rule this file
+  // already refuses elsewhere. `idMismatch` reports it at dial time with the address that would work, which
+  // is the honest answer to a URL this machine did not mint.
+  if (named === null) return onFile;
+  const url = relayUrlFor(relayOriginOf(onFile.url), id);
+  if (url === onFile.url) return onFile;
+  const repaired = parseRelay({ url, deviceKey: onFile.deviceKey }, path);
   writeRelaySection(path, repaired);
   opts.log?.(
-    "the relay section named device " + (named ?? "(none)") + " but this key on port " + opts.port +
+    "the relay section named device " + named + " but this key on port " + opts.port +
       " is device " + id + ", so its address now says so (" + path + ")",
   );
   return repaired;
@@ -183,7 +190,7 @@ export async function relaySectionFor(
   const deviceKey = b64urlEncode(crypto.getRandomValues(new Uint8Array(DEVICE_KEY_BYTES)));
   const id = await serverId(deviceKey, opts.port);
   const section = parseRelay({
-    url: relayOrigin() + SEAM.SERVER_MOUNT + id + SEAM.DEVICE_PATH,
+    url: relayUrlFor(relayOrigin(), id),
     deviceKey,
   }, path);
   writeRelaySection(path, section);

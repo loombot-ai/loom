@@ -69,6 +69,15 @@ export interface RelayLinkView {
   readonly state: "connected" | "reconnecting" | "off";
   /** Epoch milliseconds the state began at. Rendered as a local HH:MM. */
   readonly since: number;
+  /**
+   * WHY THIS MACHINE CANNOT DIAL AT ALL, when it has a relay section and no link (2026-11-11).
+   *
+   * IT IS THE DAEMON'S OWN SENTENCE (`loombot/relay.ts` `startRelay` writes it once, `serve.ts` keeps it), so
+   * a caller that only reads `state` is no worse off: `off` is still the word, and this is the reason beside
+   * it. It exists because a machine in that state and a machine with no relay at all both answered "no
+   * link", and the person whose phone said the machine was not connected had no way to tell which.
+   */
+  readonly why?: string | undefined;
 }
 
 /** THE VIEW A CALLER THAT KNOWS NOTHING GETS, and what a one-argument `homePage` renders. */

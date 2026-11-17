@@ -25,14 +25,20 @@
 // declares the relay's host to itself from its own `relay.url` (`serve.ts`), not from anything the relay
 // says, which is what makes the phone's Origin - the relay's own host - an accepted one (`auth.ts`
 // accepts a DECLARED name).
-import { readRelaySection, type RelayConfig, relayPathOf } from "../loom/providers/config.ts";
+import {
+  parseRelay,
+  readRelaySection,
+  type RelayConfig,
+  relayPathOf,
+  writeRelaySection,
+} from "../loom/providers/config.ts";
 import { b64urlDecode } from "./b64.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
 import { DialOut, type RelayConnection, type RelayTransport } from "../relay/dial_out.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
-import { idMismatch } from "../relay/device_url.ts";
+import { idMismatch, repairedRelayUrl } from "../relay/device_url.ts";
 import { loopbackDoor, StreamDoor, type TunnelStamp } from "../relay/door.ts";
 
 /** How often the caller's one timer runs. A second is the granularity of both the heartbeat and the retry. */
@@ -55,9 +61,42 @@ export const LEASE_ASK_RETRY_MS = 60_000;
  * A malformed file THROWS, like every other read of the machine config; the caller is `main`, which already
  * says a broken file is a warning and not a refusal to boot - a daemon that would not start is a daemon with
  * no page to fix itself from.
+ *
+ * **AND ITS ADDRESS IS DERIVED AS IT IS READ** (2026-11-11). The path of the url is the SEAM'S and not the
+ * file's: `SERVER_MOUNT + <the id the file names> + DEVICE_PATH`, from `relay/device_url.ts`
+ * `repairedRelayUrl`, whose argument for keeping the origin and the id and deriving the rest is beside it.
+ * A file whose path disagrees - the mount renamed under a credential written last month - is REPAIRED
+ * ONCE and rewritten with the corrected url, so that this read and every later reader see the truth.
+ *
+ * WHY THE REPAIR IS HERE AND NOT AT THE SOCKET. Every reader of the address goes through this function
+ * (`serve.ts` takes the dial url and the host it declares from it, `account.ts` `relaySectionFor` reads it
+ * before repairing an id), and a repair only one of them made would leave the others dialling the old
+ * mount. The alternative - dialling what is stored and letting the refusal explain itself - is what was
+ * measured on 2026-11-11: the relay has no words for a path it does not serve, so the socket closed with
+ * 1006 and the person was told, by their phone, that their machine was not connected.
+ *
+ * A URL THAT NAMES NO DEVICE IS LEFT ALONE (that function says why), and a file already saying the derived
+ * address - the ordinary case - is handed back untouched, with no write.
  */
-export function relayConfigOf(opts: { scope: string }): RelayConfig | null {
-  return readRelaySection(relayPathOf(opts.scope));
+export function relayConfigOf(
+  opts: { readonly scope: string; readonly log?: (line: string) => void },
+): RelayConfig | null {
+  const path = relayPathOf(opts.scope);
+  const section = readRelaySection(path);
+  if (section === null) return null;
+  const url = repairedRelayUrl(section.url);
+  if (url === null || url === section.url) return section;
+  // CHECKED THROUGH THE READER'S OWN RULES BEFORE IT IS WRITTEN (`parseRelay`), the rule every writer here
+  // follows: a repair that could leave a file which throws on the next read would take the panel with it.
+  const derived = parseRelay({ url, deviceKey: section.deviceKey }, path);
+  writeRelaySection(path, derived);
+  // NO ADDRESS IN THIS LINE, which is the rule every line in this file follows: the path is enough to find
+  // the file, and a url is one a person reads out of it anyway.
+  opts.log?.(
+    "the relay address on file wore another mount, so the one the seam spells was written back (" +
+      path + ")",
+  );
+  return derived;
 }
 
 /** The socket underneath: a WebSocket, because the design picked the least effortful transport (relay.md 4). */
@@ -185,6 +224,17 @@ export interface StartRelayOptions {
    */
   stamp?: TunnelStamp;
   log?: (line: string) => void;
+  /**
+   * CALLED WITH THE ONE SENTENCE WHEN THIS MACHINE HAS A SECTION AND MAY NOT DIAL IT - the address names no
+   * device, or names a device this key on this port is not.
+   *
+   * IT EXISTS BECAUSE A REFUSAL WAS INVISIBLE WHERE A PERSON ASKS FOR IT (`/apis/server`'s `relay` field):
+   * the sentence goes to `log`, which is stderr, while the link is `null` - the SAME answer a workdir with no
+   * relay section gives. So a daemon in this state looked like a daemon with remote access switched off, while
+   * every Connect on a phone said "that server is not connected to the relay" (the class measured 2026-11-11).
+   * `serve.ts` keeps the sentence and puts it in that field; nothing else reads this.
+   */
+  onRefuse?: (why: string) => void;
   /** Injected by a test; the real WebSocket otherwise. */
   transport?: RelayTransport;
   /** Injected by a test; a second otherwise. */
@@ -228,11 +278,13 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     // THE PORT IS IN THE SENTENCE, because it is half of the identity: "this key belongs to another
     // server" is a DIFFERENT diagnosis from "this key on this port is another id", and a person who
     // started two loombots must be able to tell them apart from one line.
-    log(
-      "not dialling - relay.url names device " + (wrong.named ?? "(none)") +
-        " but this key on port " + opts.port + " belongs to device " + wrong.belongs +
-        "; set relay.url to " + wrong.corrected,
-    );
+    const why = "not dialling - relay.url names device " + (wrong.named ?? "(none)") +
+      " but this key on port " + opts.port + " belongs to device " + wrong.belongs +
+      "; set relay.url to " + wrong.corrected;
+    log(why);
+    // AND THE SAME SENTENCE TO WHOEVER ANSWERS A PERSON (`/apis/server`), because a log line is not an
+    // answer: see this option's own argument.
+    opts.onRefuse?.(why);
     return null;
   }
   // **THE PORT IS PART OF THIS SERVER'S IDENTITY** (2026-11-10, card t20261110-214539-c416): `opts.port` is
