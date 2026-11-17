@@ -694,6 +694,13 @@ Deno.test("page route: a prefetch or prerender starts nothing, a navigation star
  *
  * MUTANTS: stoppedAt: 0 in adopt() fails the first assertion (the order becomes index order); folding
  * Math.max(ws.stoppedAt, info.at) into list()'s key fails the second.
+ *
+ * WHY THE STAMPS ARE PINNED (2026-11-11): this test failed ONCE inside `deno test -A tests/`, on two
+ * sessions made in the same second (`…025801` and `…025801-2`), coming back in index order. The id
+ * collision is incidental — the seed is an mtime, and two files written a few hundred microseconds
+ * apart carry the same millisecond often: 60 of 150 runs in a warm isolate, all 60 in the wrong
+ * order. The fix is a fixed clock, not a retry or a longer sleep — the two mtimes are pinned a minute
+ * apart below, which is what the assertion always meant.
  */
 Deno.test("panel order: a restart recovers the order from disk, and reads it once", async () => {
   const f = await fixture();
@@ -701,6 +708,25 @@ Deno.test("panel order: a restart recovers the order from disk, and reads it onc
     const quiet = await f.open("never-talked-to");
     const chatty = await f.open("talked-to-already");
     await writeCliSession(chatty, HIST);
+    // **THE DISK FACTS ARE STATED, NOT RACED.** `adopt` seeds `stoppedAt` from the conversation
+    // file's mtime, and a millisecond is the finest it gets: these two files are written a few
+    // hundred microseconds apart, so they often carry the SAME millisecond. Measured 2026-11-11,
+    // this exact sequence inside a warm `deno test` isolate: the two mtimes were EQUAL in 60 of 150
+    // runs, and in **60 of those 60** the panel came back in FOLDER-LISTING order — the failure. A
+    // test that asserts an order has to state what the disk says; a pin turns "one conversation is a
+    // minute older" into a fact. Both stamps are in the PAST, so the write further down is newer than
+    // either of them and still has to move nothing.
+    const at = Date.now();
+    const quietFile = f.reg.conversationFile(quiet);
+    const chattyFile = f.reg.conversationFile(chatty);
+    Deno.utimeSync(quietFile, new Date(at - 120_000), new Date(at - 120_000));
+    Deno.utimeSync(chattyFile, new Date(at - 60_000), new Date(at - 60_000));
+    // THE PRECONDITION ITSELF, asserted: a pin that stopped taking would otherwise show up as a wrong
+    // order, which reads as the code under test being broken.
+    assert(
+      Deno.statSync(chattyFile).mtime!.getTime() > Deno.statSync(quietFile).mtime!.getTime(),
+      "this test's own setup: chatty's conversation is the newer one on disk",
+    );
     const after = f.restart();
     assertEquals(
       after.list().map((r) => r.id),
@@ -712,8 +738,9 @@ Deno.test("panel order: a restart recovers the order from disk, and reads it onc
       "after a restart nothing is running, so there is one group",
     );
     // A write while loombot is RUNNING is machine activity — the CLI appending in that folder, or that
-    // workspace's own agent saving a turn — and the panel must not move under it.
-    await new Promise((r) => setTimeout(r, 10));
+    // workspace's own agent saving a turn — and the panel must not move under it. No sleep before
+    // it: the seed was read at adopt, BEFORE this write, and the write is newer than either pinned
+    // stamp, so a key that folded disk time in would put quiet on top with no help from a timer.
     await writeCliSession(quiet, HIST);
     assertEquals(
       after.list().map((r) => r.id),
