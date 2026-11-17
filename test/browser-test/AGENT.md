@@ -125,7 +125,7 @@ The account's per-machine Connect is `POST /account/devices/<id>/use` **with the
 answers `303 Location: https://relay.loombot.ai/?ticket=…`.
 
 - **THE TICKET IS THE LEASE, AND THE LEASE LIVES IN `sessionStorage`** — which is per ORIGIN. So the session
-  page is the relay's own **`/s/<id>`** on the same origin, **in the same tab**: `/client/s/<id>` is not a
+  page is the relay's own **`/server/<id>/session/<id>`** on the same origin, **in the same tab**: `/client/s/<id>` is not a
   path, and a fresh tab has no lease and announces `this link has no session`.
 - The evidence that the browser is on the device is loombot's `relay: peer=… joined (N sessions)`. **Its
   absence while a page says `connecting…` localises the fault to the client half** — do not read the page's
@@ -142,16 +142,18 @@ answers `303 Location: https://relay.loombot.ai/?ticket=…`.
   watching that session. A page that arrives afterwards shows the strip and a closed panel, and the row is
   **inside `#appmenu`**, so it has no size until `#appmenubtn` is pressed. A press aimed at a hidden row
   lands at (0,0) and looks like a dead click. That cost two runs.
-- **THE FRAME'S `src` IS NOT `/a/<session>/app/<name>/`.** The machine path is, and it is the path that must
+- **THE FRAME'S `src` IS NOT `/session/<session>/app/<name>/`.** The machine path is, and it is the path that
+  must
   be right — `/app/<name>/` is a 404 and paints Chrome's JSON viewer in the frame, which looks like a broken
   app. But on the relay, `client/platform.relay.js` `assetUrl` **fetches the machine's path down the page's
   own tunnel socket** and hands the frame a **`blob:` URL** of the bytes. So `iframe.src` reads
-  `blob:https://relay.loombot.ai/<uuid>` while the fetch was `/d/<device>/a/<session>/app/rig/` inside the
+  `blob:https://relay.loombot.ai/<uuid>` while the fetch was `/server/<device>/session/<session>/app/rig/`
+  inside the
   tunnel. **A rig that asserts on `src` reports "the frame never loaded" about a frame showing the app
   perfectly** — that is trap #3 on this list and it cost one run.
 - What proves the frame instead: the app's own words in `contentDocument` (case-insensitively — the page
   says `RIG APP`), the `window.loomApp.token` loombot spliced into the bytes, and the same path asked of the
-  machine over loopback (`/a/<session>/app/rig/` → 200, token present). `report.json` records all three.
+  machine over loopback (`/session/<session>/app/rig/` → 200, token present). `report.json` records all three.
 
 ## Two more scenarios, both about ONE page: the new-session page
 

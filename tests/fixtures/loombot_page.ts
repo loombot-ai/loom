@@ -492,7 +492,7 @@ export function runPage(
     appsNone?: string[];
     /**
      * THE PAGE'S WHOLE PATH, when it is not `/session/<here>`: the REMOTE client is served from the edge at
-     * `/d/<device>/...` (`docs/client-split-step2.md`, 2d), and that address is the one `HERE`,
+     * `/server/<device>/...` (`docs/client-split-step2.md`, 2d), and that address is the one `HERE`,
      * `provOnSettings` and `base` read — so a test of the prefixed shape has to be able to say what the
      * address is rather than only which session it names.
      */

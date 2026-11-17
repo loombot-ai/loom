@@ -479,7 +479,7 @@ function appUrl(id) {
   // Trailing slash on purpose -- /app/<id> is a 301 to /app/<id>/, and a redirect inside a frame is a
   // wasted round trip on every open.
   // THE PAGE'S OWN MOUNT, so a prefixed page keeps its device: `base` is `/session/<id>` where loombot serves
-  // this page and `/d/<device>/session/<id>` where the edge does, and the app frame is a frame of THIS page.
+  // this page and `/server/<device>/session/<id>` where the edge does, and the app frame is a frame of THIS page.
   return contentBase() + "/app/" + encodeURIComponent(id) + "/";
 }
 // THE FRAME POOL'S VERBS. One record per open app: the element, the session and app it was opened for,
@@ -642,7 +642,8 @@ function frameIsHome(rec) {
     // may belong to the session just left -- a switch must not read a kept frame as a walked-off one
     // because the mount it is judged from has moved.
     // **THE MOUNT'S SPELLING IS NOT THE FRAME'S BUSINESS** (Xiaohu, 2026-10-27): the same app is at
-    // `/session/<id>/app/<name>/` on the machine and at `/d/<device>/session/<id>/app/<name>/` at the edge, so an
+    // `/session/<id>/app/<name>/` on the machine and at `/server/<device>/session/<id>/app/<name>/` at the edge,
+    // so an
     // exact string compare against the address this record was BORN at says "walked off" for every
     // re-show over the relay - a reload and a flash, which is exactly what he saw there and not here.
     // What "still at its entry" means is the app's own tail: /app/<name>, with or without a slash.

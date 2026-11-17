@@ -4266,7 +4266,8 @@ async function withChain(
   }) => Promise<void>,
   /**
    * WHICH CARRIAGE THE PAGE COMES THROUGH. `false` is the laptop: the page is served by loombot and asks
-   * loombot. `true` is Xiaohu's phone: the page's address is a RELAYED one (`/d/<device>/session/<sess>/app/<name>/`)
+   * loombot. `true` is Xiaohu's phone: the page's address is a RELAYED one
+   * (`/server/<device>/session/<sess>/app/<name>/`)
    * and the ONLY thing it can reach is what the relay's worker carries — `CARRIED_FRAME`, the real pattern
    * out of `relay/peer/sw_source.ts`. Everything it resolves itself REFUSES, exactly as 127.0.0.1 does on
    * a phone; that refusal is the whole point of the mode (card t20261028-010039-c7a2).
@@ -4433,7 +4434,7 @@ async function withChain(
   const answers: { event: string; status: number; body: unknown }[] = [];
   const PAGE = "http://127.0.0.1:" + port + "/session/" + sess + "/app/" + APP + "/";
   /**
-   * THE PHONE'S ADDRESS: a relayed page is served at the EDGE, not by loombot (`/d/<device>/session/<session>/…`,
+   * THE PHONE'S ADDRESS: a relayed page is served at the EDGE, not by loombot (`/server/<device>/session/<session>/…`,
    * the shape the relay's worker carries). Nothing else about this rig changes with it — which is the
    * point: an app page's address is relative precisely so that both places are the same page.
    */
@@ -4828,7 +4829,8 @@ Deno.test("viewer page: Download asks for the bytes in chunks and hands the brow
  *
  * THE PAGE HERE IS THE REAL ONE and the server is the REAL one; what is faithful rather than real is the
  * edge — and it is faithful in the one thing that matters. The page's address is relayed
- * (`/d/<device>/session/<sess>/app/<name>/`), the ONLY request that leaves it is one the relay's worker CARRIES
+ * (`/server/<device>/session/<sess>/app/<name>/`), the ONLY request that leaves it is one the relay's worker
+ * CARRIES
  * (`CARRIED_FRAME`, imported from `relay/peer/sw_source.ts`), and anything else is a NETWORK REFUSAL —
  * exactly what `http://127.0.0.1:<port>/d/<token>` is on a phone, which runs no loombot. So a page that went
  * back to naming a loopback URL cannot pass this test, and the bytes are compared to the file on disk.

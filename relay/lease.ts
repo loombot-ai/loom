@@ -310,7 +310,7 @@ function offeredValue(header: string | null | undefined, prefix: string): string
   return null;
 }
 
-/** The MACHINE lease a handshake offered, or null. What `/d/<id>/device` is read for. */
+/** The MACHINE lease a handshake offered, or null. What `/server/<id>/device` is read for. */
 export function leaseOffered(header: string | null | undefined): string | null {
   return offeredValue(header, LEASE_PREFIX);
 }

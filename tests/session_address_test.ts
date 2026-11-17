@@ -61,7 +61,7 @@ Deno.test("relay: sessionAddress refuses an id that is not one, and spells a rea
     );
   }
   // THE VALID CASE KEEPS ITS SHAPE AND GAINS THE MACHINE (card t20261031-194335-9947): the page is served at
-  // `/d/<device>/...`, so the address one of its sessions has ON THIS HOME is under the same device - the
+  // `/server/<device>/...`, so the address one of its sessions has ON THIS HOME is under the same device - the
   // device is what the page learns from its address and from nowhere else, so an address that dropped it
   // would be an address to a page with no machine to dial. The id is still ENCODED.
   assertEquals(
