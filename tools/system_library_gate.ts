@@ -3,8 +3,7 @@
  * it may name OUR filing system.
  *
  * WHY IT EXISTS (owner's ruling, 2026-11-11: 我们希望系统库是干净的不管是怎么发布的 — the system library must
- * be clean however it is published). The system root travels with loom: a checkout, `deno install`, and the
- * shipped bundle (`loom/library.ts` `BUILTIN_DIR`, staged by `tools/package.ts`). What it holds is read by
+ * be clean however it is published). What it holds is read by
  * people who never saw this repository, and to them a card id, an absolute path in one developer's home,
  * the name of an internal repository or an internal `apps/` folder is either meaningless or a path that
  * does not exist on their machine. A coordinate is not an error of taste: it is a reference a reader
@@ -28,6 +27,12 @@
  * published and IS allowed to be internal. That is what the failure message says, because "the entry is
  * bad" is the wrong conclusion nine times in ten.
  *
+ * WHAT IT READS, and this is the half that moved on 2026-11-11. The entry folders' ONE source is the commit
+ * `library.pin.json` names in the public repo, fetched into a cache by `deno task library:sync`; this repo
+ * keeps the folders that carry code loom RUNS. So `main` judges THE SOURCE (`scanSystemSource`: this
+ * repo's folders + the pinned entries in the cache), not the materialised copy in `loom/library/`, which is
+ * a build's output. `scanLibrary` still takes any root, which is what its tests use.
+ *
  * RUN IT: `deno run -A tools/system_library_gate.ts`, and it is in `deno task check`'s chain beside
  * `tools/entry_file_gate.ts` — this is the gate the owner approved on 2026-11-11, not a report.
  *
@@ -41,6 +46,7 @@
 import { join } from "@std/path";
 import { ENTRY_FILE_SET } from "../loom/entry_files.ts";
 import { BUILTIN_DIR } from "../loom/library.ts";
+import { cacheDir, readManifest, readPin } from "./library_pin.ts";
 
 /** One kind of text the system library must never carry. */
 export interface Coordinate {
@@ -187,8 +193,16 @@ function coordinatesIn(row: string): string[] {
   return COORDINATES.filter((c) => c.pattern.test(row)).map((c) => c.name);
 }
 
-/** Scan one system-library root: the four coordinates in every text file, minus the documented entries. */
-export async function scanLibrary(root: string): Promise<ScanResult> {
+/**
+ * Scan one system-library root: the four coordinates in every text file, minus the documented entries.
+ *
+ * `skip` is a set of DEPTH-1 folder names not descended: the merged scan below reads those from the pin
+ * instead, and a tree counted twice would report one coordinate as two.
+ */
+export async function scanLibrary(
+  root: string,
+  opts: { skip?: ReadonlySet<string> } = {},
+): Promise<ScanResult> {
   const scanned: string[] = [];
   const hits: Hit[] = [];
   const skippedDirs = new Set<string>();
@@ -198,9 +212,10 @@ export async function scanLibrary(root: string): Promise<ScanResult> {
   let large = 0;
 
   // The entry folders are read off the ROOT's own listing, which is where a reader meets them (`subEntries`).
+  const skip = opts.skip ?? new Set();
   try {
     for await (const entry of Deno.readDir(root)) {
-      if (!entry.isDirectory) continue;
+      if (!entry.isDirectory || skip.has(entry.name)) continue;
       for await (const child of Deno.readDir(join(root, entry.name))) {
         if (child.isFile && ENTRY_FILE_SET.has(child.name)) {
           entries.push(entry.name);
@@ -226,6 +241,7 @@ export async function scanLibrary(root: string): Promise<ScanResult> {
     items.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const item of items) {
       const child = relative === "" ? item.name : relative + "/" + item.name;
+      if (relative === "" && item.isDirectory && skip.has(item.name)) continue;
       if (item.name.startsWith(".") || item.name === RETIRED_DIR) {
         if (item.isDirectory) skippedDirs.add(child);
         continue;
@@ -351,8 +367,56 @@ export function summary(result: ScanResult): string {
     "skipped " + (result.skippedDirs.length ? result.skippedDirs.join(", ") : "nothing") + ".";
 }
 
+/**
+ * THE SOURCE, WHICH IS NOW TWO ROOTS THAT ARE ONE TREE.
+ *
+ * Until 2026-11-11 this gate scanned `loom/library/` and that directory was the single copy. It is not any
+ * more: the ENTRY folders' ONE source is the commit `library.pin.json` names, fetched into the cache by
+ * `deno task library:sync`, and this repo keeps only the folders that carry code loom RUNS. So the gate
+ * reads both - and SKIPS the pinned folders in this repo, because the copy on disk is a build's OUTPUT:
+ * judging the output instead of the source is the bug this whole change is about.
+ *
+ * NO CACHE, NO GREEN. A machine that never fetched the pin has not read the text it is about to publish; a
+ * green over 7 folders when the pin names 23 is exactly the silent pass this gate exists to refuse, so
+ * `readManifest` throws with the one command that fixes it.
+ */
+export async function scanSystemSource(): Promise<ScanResult> {
+  const pin = await readPin();
+  const dir = cacheDir(pin);
+  const manifest = await readManifest(dir);
+  const repo = await scanLibrary(BUILTIN_DIR.replace(/\/+$/, ""), { skip: new Set(pin.entries) });
+  const pinned = await scanLibrary(join(dir, "entries"));
+  if (pinned.scanned.length === 0) {
+    throw new Error(
+      "the pin cache at " + dir +
+        " holds no readable text under entries/, so the entries were not judged." +
+        " Run `deno task library:sync`.",
+    );
+  }
+  const missing = pin.entries.filter((name) => !pinned.entries.includes(name));
+  if (missing.length) {
+    throw new Error(
+      "the pin names entry folder(s) the cache did not yield: " + missing.join(", ") +
+        ". A green that cleared " + (pin.entries.length - missing.length) + " of " +
+        pin.entries.length +
+        " entries is not a green.",
+    );
+  }
+  return {
+    root: BUILTIN_DIR + " + the pinned entries at " + manifest.commit.slice(0, 12) + " (" + dir +
+      ")",
+    scanned: [...repo.scanned, ...pinned.scanned].sort(),
+    hits: [...repo.hits, ...pinned.hits],
+    entries: [...repo.entries, ...pinned.entries].sort(),
+    exempt: [...repo.exempt, ...pinned.exempt].sort((a, b) => (a.name < b.name ? -1 : 1)),
+    skippedDirs: [...new Set([...repo.skippedDirs, ...pinned.skippedDirs])].sort(),
+    binaries: repo.binaries + pinned.binaries,
+    large: repo.large + pinned.large,
+  };
+}
+
 if (import.meta.main) {
-  const result = await scanLibrary(BUILTIN_DIR.replace(/\/+$/, ""));
+  const result = await scanSystemSource();
   const text = report(result);
   if (text) {
     console.error(text);

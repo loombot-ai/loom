@@ -17,13 +17,13 @@ import {
   MAX_BYTES,
   report,
   scanLibrary,
+  scanSystemSource,
   summary,
   SYSTEM_DOCUMENTATION,
 } from "../tools/system_library_gate.ts";
-import { BUILTIN_DIR } from "../loom/library.ts";
-
-/** The root this checkout reads, resolved the way the command resolves it. */
-const ROOT = BUILTIN_DIR.replace(/\/+$/, "");
+// NO `ROOT` CONSTANT ANY MORE: the gate's own command judges the SOURCE (`scanSystemSource`: this repo's
+// folders plus the pinned entries in the cache), so a test that resolved `BUILTIN_DIR` itself would be
+// testing the copy the build writes rather than the tree a publish carries.
 
 /** The six, written out HERE as well: a list that only the gate holds is a list a mistake can shrink. */
 const DOCUMENTED = [
@@ -48,7 +48,10 @@ const CLEAN =
   "\nA body that names no coordinate, so it is the one a coordinate is put back into.\n";
 
 Deno.test("01 the system library carries no coordinate", async () => {
-  const result = await scanLibrary(ROOT);
+  // THE SOURCE, which since 2026-11-11 is two roots: this repo's folders and the pinned entries in the cache.
+  // The copy in `loom/library/` is a build's output, so scanning THAT would clear the output of the thing
+  // the gate exists to judge.
+  const result = await scanSystemSource();
   assertEquals(result.hits, [], report(result));
   // A green on an empty scan is not a green: the walk has to have READ the tree.
   assert(result.scanned.length > 20, `only ${result.scanned.length} files were read`);
