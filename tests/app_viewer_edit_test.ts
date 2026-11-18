@@ -1845,6 +1845,10 @@ async function runPage(
       fetch instead — an authed POST to loombot's own __event route, answered by the real viewer
       subprocess — which is what makes the chain between the two halves testable at all. */
   wire: (url: string, init?: { body?: string }) => Promise<Response> = fakeFetch,
+  /** THE ENTRIES THE BROWSER ALREADY HAS, for a RELOAD: `history.state` survives one and the document does not. */
+  trail: Array<Record<string, unknown> | null> | null = null,
+  /** WHERE THE RELOAD LANDS IN THEM: the entry the document was on, not the newest one it pushed. */
+  at: number | null = null,
 ) {
   const els = new Map<string, El>();
   const el = (id: string): El => {
@@ -1938,8 +1942,8 @@ async function runPage(
    * Chrome does and what makes "the browser's Back and the app's Back are one move" a thing a test can see.
    * Without it the page runs its no-history fallback and this claim would be untestable.
    */
-  const historyTrail: Array<Record<string, unknown> | null> = [null];
-  let historyAt = 0;
+  const historyTrail: Array<Record<string, unknown> | null> = trail ?? [null];
+  let historyAt = at ?? (trail && trail.length > 0 ? trail.length - 1 : 0);
   const history = {
     pushState: (state: Record<string, unknown>) => {
       historyTrail.length = historyAt + 1;
@@ -1955,6 +1959,13 @@ async function runPage(
     /** The entries this page made, in order, by the view each names (null is the entry it arrived on). */
     entries: () =>
       historyTrail.map((s) => (s && typeof s.loomView === "string" ? s.loomView : null)),
+    /** THE TRAIL ITSELF, so a reload can CONTINUE it: the browser keeps its entries across one. */
+    trail: historyTrail,
+    /** THE ENTRY THE DOCUMENT IS ON, as a browser answers it — and a reload arrives with the state the
+        document it replaced left there, which is the fact the reload's adoption turns on. */
+    get state() {
+      return historyTrail[historyAt] ?? null;
+    },
     at: () => historyAt,
   };
   // THE SOURCE, AND IT HAS TO BE (2026-11-09): this rig REWRITES the page's one dynamic import to a fake,
@@ -2169,6 +2180,10 @@ async function runPage(
     mode: () => (body.classes.has("editing") ? "edit" : "view"),
     /** The browser's own history, as this page used it: the entries, where it is, and a real Back. */
     history,
+    /** THE PAGE'S OWN ANSWER about its walk (`globalThis.loomViewer.history()`), not a rig's guess. */
+    probe: (): Record<string, unknown> | null =>
+      (globals as { loomViewer?: { history?: () => Record<string, unknown> } }).loomViewer
+        ?.history?.() ?? null,
   };
   return p;
 }
@@ -4914,3 +4929,120 @@ Deno.test("viewer page: the header has exactly one writer, and it is header()", 
   }
 });
 removeScratchAtEnd();
+
+// ── DIAG (temporary): the walk over the owner's ordinary sequences ────────────────────────────────────
+// ── A RELOAD KEEPS THE WALK THE BROWSER KEPT (card t20261118: the owner's "back 经常是灰色的") ──────────
+
+/**
+ * **THE OWNER'S REPORT, AND THE ONE CASE IT IS TRUE IN** (2026-11-12: "file viewer的back 按钮有问题，经常是
+ * 灰色的。是不是浏览历史管理有问题").
+ *
+ * MEASURED FIRST, with the page's own probe: every move the page records fills `past`, and the row is
+ * `past.length === 0` — so a document that has moved once has a Back, and the landing is grey. The case that
+ * is NOT right is a document REPLACING ANOTHER at the same address (a frame reload, a re-registration, an
+ * eviction and re-open — the panel does all three): `history.state` survives the reload and the entries
+ * behind do too, but `past`/`named` lived in the document, so the press was GREY over a real walk — and the
+ * browser's own Back then landed on an entry this document could not name, said nothing, and RENAMED it to
+ * the view on screen (measured: entries ["/w/a.md","/w/b.md"] became ["/w/b.md","/w/b.md"], the picture did
+ * not move, twice).
+ *
+ * SO THE NAMES ARE KEPT WHERE THE READ IS KEPT, and adopted by a document that ARRIVES ON AN ENTRY A VIEWER
+ * DOCUMENT NAMED (`history.state.loomView` already naming the view on screen, read before the landing
+ * renames it). A FRESH OPEN is a frame navigation with no state at all, so it stays grey — the state the
+ * owner asked for on 2026-11-11 — and that is the negative control at the end.
+ */
+Deno.test("viewer page: a reload keeps the walk, and a fresh open is still grey", async () => {
+  const file = (n: string): Record<string, unknown> => ({
+    ...TS,
+    kind: "markdown",
+    path: "/w/" + n,
+    display: n,
+    text: "# " + n + "\n",
+    hash: "h-" + n,
+    html: "<h1>" + n + "</h1><p>body of " + n + "</p>",
+    crumbs: [{ name: "w", path: "/w" }],
+  });
+  const store = new Map<string, string>();
+  // THE WALK: the landing (a.md), then a move (b.md) — one entry behind, and it is a.md.
+  const one = await runPage(undefined, store);
+  await one.up(file("a.md"));
+  assert(one.el("back").disabled, "the landing has nothing behind it");
+  await one.up(file("b.md"));
+  assertEquals(
+    one.el("back").disabled,
+    false,
+    "positive control: one move, somewhere to go back to",
+  );
+  assertEquals(one.history.entries(), ["/w/a.md", "/w/b.md"], "and the browser has both entries");
+
+  // ── THE RELOAD: one tab's entries, one store, a NEW document ──
+  const two = await runPage(
+    undefined,
+    store,
+    undefined,
+    [...one.history.trail],
+    one.history.at(),
+  );
+  // THE APP RECONNECTS AND SAYS WHAT IT IS SHOWING — the same view memory painted, which is the landing.
+  await two.up(file("b.md"));
+  assertEquals(
+    two.history.entries(),
+    ["/w/a.md", "/w/b.md"],
+    "the browser kept both entries across the reload — which is the whole of what `timeOrigin` losing them",
+  );
+  assertEquals(
+    two.probe()?.past,
+    ["/w/a.md"],
+    "and the new document stands where the old one stood",
+  );
+  assertEquals(
+    two.probe()?.named,
+    ["/w/a.md", "/w/b.md"],
+    "it can NAME the entry behind it, which is what the press needs and what it could not do before",
+  );
+  assertEquals(two.el("back").disabled, false, "SO THE ROW IS NOT GREY OVER A REAL WALK");
+  // AND THE WALK IS IN THE STORE beside the read, which is where the next document reads it.
+  assert(
+    [...store.keys()].some((k) => k.endsWith(":walk")),
+    "the walk went to the store with the read: " + [...store.keys()].join(","),
+  );
+
+  // AND THE PRESSURE IS THE BROWSER'S OWN BACK: one `open_path`, the entry it landed on still named, and the
+  // picture moves. Before the fix this press asked nothing and RENAMED /w/a.md to /w/b.md.
+  await two.answers({ action: "show", data: file("a.md") });
+  two.history.back();
+  await two.settle();
+  const sent = two.lastSent("open_path")!;
+  assertEquals(
+    [sent.path, sent.back],
+    ["/w/a.md", true],
+    "one request, for the view behind, as a BACK",
+  );
+  assertEquals(
+    two.el("title").textContent,
+    "a.md",
+    "and the file that was behind is on the screen",
+  );
+  assertEquals(
+    two.history.entries(),
+    ["/w/a.md", "/w/b.md"],
+    "the entry it walked onto is UNCHANGED — a walk is not a reason to rename where the browser went",
+  );
+  assertEquals(
+    two.el("back").disabled,
+    true,
+    "the landing is the end of this walk, as it always was",
+  );
+
+  // ── THE NEGATIVE CONTROL, and it is the owner's own 2026-11-11 ask: a FRESH OPEN over a store that holds a
+  // walk is a new entry with no state, so it is GREY. Nothing is inherited by a document that did not replace
+  // one at this address.
+  const three = await runPage(undefined, store);
+  await three.up(file("b.md"));
+  assertEquals(three.probe()?.past, [], "a fresh open stands on a walk of nothing");
+  assertEquals(
+    three.el("back").disabled,
+    true,
+    "so its Back is grey, with nothing behind it to go to",
+  );
+});
