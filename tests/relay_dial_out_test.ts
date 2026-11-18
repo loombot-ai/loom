@@ -1269,3 +1269,99 @@ Deno.test("client: the machine ANSWERS the greeting on every dial, once, and the
   assertNotEquals(LINK_GREETING, LINK_PING);
   assertNotEquals(LINK_GREETING_ACK, LINK_ALIVE_ACK);
 });
+
+/**
+ * ============ THE LADDER DOES NOT STOP (2026-11-18, measured) ============
+ *
+ * THE OWNER'S PHONE SAID `no answer from it` FOR HOURS AND A RESTART OF LOOMBOT ENDED IT AT ONCE, so the one
+ * candidate this file had not ruled out is that the REDIAL LADDER ITSELF gives up: a cap that stops counting, a
+ * `stop()` on some path, a state with no exit. Driven here on a hand clock - six hours in about a second, no
+ * socket and no sleep - against a peer that is described by one word.
+ *
+ * IT DOES NOT. Six hours of a peer that never answers leaves 600-odd attempts, a delay never above `maxMs`, and
+ * a line for every one of them. What the ladder cannot do is leave `live`, and the second test here is that
+ * fact: a link the edge keeps answering is never redialled, and a greeting is the whole exit from it.
+ */
+Deno.test("client: six hours of a peer that never answers, and the ladder is still dialling at the capped delay", () => {
+  const r = rig();
+  r.client.connect();
+  // NOT ONE SOCKET EVER OPENS AND NOT ONE EVER CLOSES: the peer is not there at all, which is the shape a
+  // blackholed route leaves, and `DIAL_TIMEOUT_MS` is the only thing that ends such a dial.
+  r.tick(6 * 60 * 60 * 1000);
+
+  const attempts = r.transport.dials.length;
+  assert(attempts >= 300, "the ladder stopped dialling: " + attempts + " attempts in six hours");
+  assertEquals(
+    r.client.state === "stopped",
+    false,
+    "the link stopped itself, and nothing dials after that",
+  );
+  // THE DELAY IS CAPPED, so a machine that has failed a thousand times still dials once a minute at worst.
+  assert(
+    r.client.delayMs <= 4000,
+    "the delay outgrew the cap it is supposed to be bounded by: " + r.client.delayMs,
+  );
+  assert(
+    r.client.failures >= attempts - 1,
+    "the failure count fell behind the attempts: " + r.client.failures,
+  );
+
+  // ONE LINE PER ATTEMPT, AND A COUNT IN IT: the next occurrence is readable rather than guessed. The one
+  // attempt without a line is the dial still out when the six hours ran out, which is why it is counted here.
+  const inFlight = r.client.state === "dialing" ? 1 : 0;
+  const died = r.logs.filter((line) => line.startsWith("dead: the dial had no answer"));
+  assertEquals(
+    died.length,
+    attempts - inFlight,
+    "an attempt ended with no line: " + attempts + " dials, " + died.length + " dead lines",
+  );
+  const waits = r.logs.filter((line) => line.startsWith("waiting "));
+  assertEquals(waits.length, attempts - inFlight, "an attempt waited with no line saying so");
+  assert(
+    waits[waits.length - 1].includes("after " + r.client.failures + " failures"),
+    "the last line does not carry the count: " + waits[waits.length - 1],
+  );
+
+  // AND IT IS IN A STATE IT CAN LEAVE: wherever the six hours happened to stop it, the next rung is one tick
+  // away rather than a state nobody comes back from.
+  const before = r.transport.dials.length;
+  r.tick(60_000);
+  assert(
+    r.transport.dials.length > before,
+    "a " + r.client.state + " link dialled nothing for a minute",
+  );
+});
+
+Deno.test("client: a link the edge's runtime keeps answering is never redialled, and a greeting is the whole exit", () => {
+  // THE CORPSE, MEASURED AT THE SCALE THE OWNER SAW IT (2026-11-18): an hour of the edge answering every probe
+  // and an object behind it that is gone. `ALIVE_TIMEOUT` never fires, because an ack IS inbound traffic, so
+  // `liveness()` has nothing to conclude and `keepalive()` belongs to the presence beat, which a machine nobody
+  // is looking at does not send. One dial, one line, no transition - the log of a healthy link and the log of a
+  // dead one are the same log, which is why the failure was invisible.
+  const r = live();
+  let answered = 0;
+  for (let at = 0; at < 60 * 60 * 1000; at += 1000) {
+    r.tick(1000);
+    // (the greeting's answer is the first thing on this socket; every later text is a probe)
+    if (r.conn.texts.length > answered) {
+      answered = r.conn.texts.length;
+      r.transport.deliver(LINK_ALIVE_ACK);
+    }
+  }
+  assertEquals(r.client.state, "live", "an hour of acked probes moved the link");
+  assertEquals(r.transport.dials.length, 1, "the corpse was redialled");
+  assertEquals(
+    r.logs,
+    ["connected"],
+    "a link that concluded nothing said something: " + JSON.stringify(r.logs),
+  );
+  assert(answered >= 1700, "the probe grid stopped asking: " + answered);
+
+  // THE ONE FRAME THAT ENDS IT: a newly constructed object says so on the socket it holds, and the machine
+  // treats the link it is on as not the link it thought - one dial, one rung, no new timer.
+  const dials = r.transport.dials.length;
+  r.transport.deliver(LINK_GREETING);
+  assertEquals(r.client.state, "waiting");
+  r.tick(1000);
+  assertEquals(r.transport.dials.length, dials + 1, "the greeted link did not redial");
+});
