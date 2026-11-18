@@ -1,0 +1,146 @@
+{
+  "origin": "http://127.0.0.1:60883",
+  "steps": [
+    {
+      "step": "1 a fresh frame showing a.md",
+      "here": "/ws/a.md",
+      "past": [],
+      "walkable": 0,
+      "named": [
+        "/ws/a.md"
+      ],
+      "back": "GREY",
+      "state": {
+        "loomView": "/ws/a.md"
+      },
+      "title": "a.md",
+      "len": 2
+    },
+    {
+      "step": "2 the app moved to b.md",
+      "here": "/ws/b.md",
+      "past": [
+        "/ws/a.md"
+      ],
+      "walkable": 1,
+      "named": [
+        "/ws/a.md",
+        "/ws/b.md"
+      ],
+      "back": "on",
+      "state": {
+        "loomView": "/ws/b.md"
+      },
+      "title": "b.md",
+      "len": 2
+    },
+    {
+      "step": "3 after a reload of the frame",
+      "here": "/ws/b.md",
+      "past": [
+        "/ws/a.md"
+      ],
+      "walkable": 1,
+      "named": [
+        "/ws/a.md",
+        "/ws/b.md"
+      ],
+      "back": "on",
+      "state": {
+        "loomView": "/ws/b.md"
+      },
+      "title": "b.md",
+      "len": 3
+    },
+    {
+      "step": "4 the browser's Back",
+      "here": "/ws/a.md",
+      "past": [],
+      "walkable": 0,
+      "named": [
+        "/ws/a.md",
+        "/ws/b.md"
+      ],
+      "back": "GREY",
+      "state": {
+        "loomView": "/ws/a.md"
+      },
+      "title": "a.md",
+      "len": 3,
+      "lastAsk": {
+        "event": "open_path",
+        "path": "/ws/a.md",
+        "back": true
+      }
+    }
+  ],
+  "claims": [
+    {
+      "claim": "a landing has nothing behind it, so its Back is grey",
+      "ok": true,
+      "saw": "GREY"
+    },
+    {
+      "claim": "one move is somewhere to go back to",
+      "ok": true,
+      "saw": {
+        "here": "/ws/b.md",
+        "past": [
+          "/ws/a.md"
+        ],
+        "walkable": 1,
+        "named": [
+          "/ws/a.md",
+          "/ws/b.md"
+        ],
+        "back": "on",
+        "state": {
+          "loomView": "/ws/b.md"
+        },
+        "title": "b.md",
+        "len": 2
+      }
+    },
+    {
+      "claim": "THE WALK SURVIVED THE RELOAD: what was behind is still behind",
+      "ok": true,
+      "saw": [
+        "/ws/a.md"
+      ]
+    },
+    {
+      "claim": "and the row is not grey over it",
+      "ok": true,
+      "saw": "on"
+    },
+    {
+      "claim": "the entry behind is NAMEABLE, so a press may ask for it",
+      "ok": true,
+      "saw": [
+        "/ws/a.md",
+        "/ws/b.md"
+      ]
+    },
+    {
+      "claim": "the press asked for the view behind",
+      "ok": true,
+      "saw": {
+        "event": "open_path",
+        "path": "/ws/a.md",
+        "back": true
+      }
+    },
+    {
+      "claim": "the entry it walked onto is still named for a.md",
+      "ok": true,
+      "saw": {
+        "loomView": "/ws/a.md"
+      }
+    },
+    {
+      "claim": "and the landing is the end of the walk, as always",
+      "ok": true,
+      "saw": "GREY"
+    }
+  ]
+}
