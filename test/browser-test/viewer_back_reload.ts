@@ -224,6 +224,93 @@ try {
     walked.state,
   );
   check("and the landing is the end of the walk, as always", walked.back === "GREY", walked.back);
+
+  // ── THE NUMBERS: `history.length` AFTER EVERY WRITE, ON A DOCUMENT STARTED CLEAN (card t20261118) ────
+  // Everything above reads the page's MODEL of the walk. These read the BROWSER's own count, which in a
+  // subframe is the JOINT session history's length — every entry the panel and the app both made. A frame
+  // navigation starts a new document on a new entry with nothing ahead of it, so every delta below is that
+  // one write and nothing else (a push made after a Back truncates the forward entries instead of growing
+  // the list, which is why a delta measured anywhere else would say nothing at all).
+  // **`history.length` IS NOT THE BROWSER'S COUNT IN A SUBFRAME — IT LAGS** (measured here, 2026-11-18):
+  // after a `pushState` the page's own `history.length` still read the number from BEFORE it (2 while the
+  // joint list was 3), and it only caught up on the next navigation. So the claims below rest on the
+  // browser's own number, asked over CDP; the page's read is recorded beside it in `steps` and claimed by
+  // nothing. This is also why `walkable` is a page-side count rather than a comparison against it.
+  const nav = async (): Promise<{ count: number; index: number; urls: string[] }> => {
+    const m = await chrome!.cdp.send("Page.getNavigationHistory");
+    // `send` resolves with the whole CDP MESSAGE, result and all.
+    const h = (m.result ?? m) as { entries?: { url?: string }[]; currentIndex?: number };
+    const es = h.entries ?? [];
+    return {
+      count: es.length,
+      index: h.currentIndex ?? 0,
+      urls: es.map((e) => String(e.url ?? "").replace(/^http:\/\/127\.0\.0\.1:\d+/, "")),
+    };
+  };
+  const beforeFrame = await nav();
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("app").src = "/session/w1/app/viewer/?v=d"; return true; })()`,
+  );
+  await new Promise((r) => setTimeout(r, 400));
+  await waitDrawn();
+  const framed = await nav();
+  const evicted = await probe();
+  steps.push({
+    step: "5 a FRAME NAVIGATION: an evicted frame, re-opened",
+    ...evicted,
+    nav: await nav(),
+  });
+  check(
+    "a FRAME NAVIGATION takes the NEXT joint entry: count 3 -> 3, index 1 -> 2 — the one entry that was ahead of the document (left there by its Back) is discarded, not kept",
+    framed.index === beforeFrame.index + 1 && framed.count === beforeFrame.count,
+    [beforeFrame, framed],
+  );
+  check(
+    "and the new document stands on a walk of NOTHING over entries that are still there: grey",
+    evicted.back === "GREY" && (evicted.past as string[]).length === 0,
+    [evicted.back, evicted.past],
+  );
+  check(
+    "the entry it arrived on names the view on it, so its landing REPLACED it",
+    (evicted.state as { loomView?: string } | null)?.loomView === "/ws/a.md",
+    evicted.state,
+  );
+  /** Every claim below is a DELTA on the SAME document, with nothing ahead of it. */
+  const afterLanding = (await nav()).count;
+  check(
+    "a LANDING (the app's first frame) adds NO entry: it REPLACES the one the document arrived on",
+    afterLanding === framed.count,
+    [framed, afterLanding],
+  );
+  await show("/ws/b.md");
+  const afterMove = (await nav()).count;
+  check("a MOVE adds exactly ONE entry", afterMove === afterLanding + 1, [afterLanding, afterMove]);
+  await show("/ws/b.md");
+  const afterSame = (await nav()).count;
+  check(
+    "the SAME view drawn again adds NONE — a second entry would be one a Back cannot tell apart",
+    afterSame === afterMove,
+    [afterMove, afterSame],
+  );
+  await evaluate(chrome, `(() => { ${FRAME}.location.reload(); return true; })()`);
+  await new Promise((r) => setTimeout(r, 400));
+  await waitDrawn();
+  await show("/ws/b.md");
+  const afterReload = (await nav()).count;
+  const reloadState = (await probe()).state as { loomView?: string } | null;
+  check(
+    "a RELOAD adds NONE, and the entry it stands on still names the view",
+    afterReload === afterSame && reloadState?.loomView === "/ws/b.md",
+    [afterSame, afterReload, reloadState],
+  );
+  await evaluate(chrome, `(() => { ${FRAME}.history.back(); return true; })()`);
+  await waitFor("the reloaded walk moved", async () => (await probe()).here === "/ws/a.md", 10_000);
+  const afterBack = (await nav()).count;
+  check("the browser's BACK adds NONE: a walk is not a write", afterBack === afterReload, [
+    afterReload,
+    afterBack,
+  ]);
 } finally {
   const failed = claims.filter((c) => !c.ok);
   await Deno.mkdir(EVIDENCE, { recursive: true });

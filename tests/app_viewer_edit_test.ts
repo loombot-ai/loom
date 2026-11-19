@@ -5046,3 +5046,263 @@ Deno.test("viewer page: a reload keeps the walk, and a fresh open is still grey"
     "so its Back is grey, with nothing behind it to go to",
   );
 });
+/**
+ * **THE HISTORY TABLE** (card t20261118, the owner's follow-up: "back 灰色那个问题我是担心 history 有没有被正确
+ * 更新。你审过 history 的更新逻辑吗？" — is `history` itself written correctly: the right call, at the right
+ * moment, with the right state?).
+ *
+ * ONE ROW PER EVENT, and each row is the browser's OWN entry list — not the page's model of it:
+ *
+ *   1. the KEPT paint of a new document (memory, before any answer)   -> nothing, or a write?
+ *   2. the LANDING (the app's first frame)                            -> replaceState or pushState?
+ *   3. the same view drawn again                                      -> a second entry a Back cannot tell apart?
+ *   4. a MOVE                                                         -> pushState, once
+ *   5. a RELOAD over the same entries and states                      -> adopted, and the state before/after
+ *   6. the browser's BACK                                             -> back() + popstate, and no write
+ *   7. a popstate onto an entry THIS document cannot name              -> what is written to THAT entry
+ *   8. a FRAME NAVIGATION (eviction, re-open: a new joint entry)       -> what the old document's entries become
+ *
+ * THE COLUMN THAT DECIDES IS `entries`: `replaceState` rewrites the entry it is standing on and `pushState`
+ * appends one, so a landing that pushed would show `[null, "/w/a.md"]` where a landing that replaced shows
+ * `["/w/a.md"]`. Rows 7 and 8 are the ones the previous audit never printed: what happens to an entry the
+ * document that is standing on it cannot name.
+ *
+ * WHAT IT COSTS: nothing outside this file — the fake browser in `runPage` already is a history (`pushState`
+ * appends, `replaceState` rewrites, `back()` fires the real popstate for the entry it moved to), so the whole
+ * table runs in-process and every entry's name can be read, which a real browser allows only by walking it.
+ * The REAL `history.length` numbers are in `test/browser-test/viewer_back_reload.ts`.
+ */
+Deno.test("viewer page: THE HISTORY TABLE — every write, the state it leaves, and what a Back can name", async () => {
+  type Page = Awaited<ReturnType<typeof runPage>>;
+  const file = (n: string): Record<string, unknown> => ({
+    ...TS,
+    kind: "markdown",
+    path: "/w/" + n,
+    display: n,
+    text: "# " + n + "\n",
+    hash: "h-" + n,
+    html: "<h1>" + n + "</h1><p>body of " + n + "</p>",
+    crumbs: [{ name: "w", path: "/w" }],
+  });
+  const folder = (): Record<string, unknown> =>
+    listingOf("/w", "w", [], { crumbs: [{ name: "w", path: "/w" }] });
+  /** THE TABLE'S ROWS: the browser's entries, the entry the page stands on, and the page's own model. */
+  const rows: Record<string, unknown>[] = [];
+  const row = (event: string, p: Page, more: Record<string, unknown> = {}) => {
+    const s = (p.probe() ?? {}) as Record<string, unknown>;
+    const r: Record<string, unknown> = {
+      event,
+      length: p.history.trail.length,
+      entries: p.history.entries(),
+      at: p.history.at(),
+      here: s.here,
+      state: s.state,
+      past: s.past,
+      named: s.named,
+      walkable: s.walkable,
+      landing: s.landingMarked,
+      back: p.el("back").disabled ? "GREY" : "on",
+      title: p.el("title").textContent,
+      ...more,
+    };
+    rows.push(r);
+    // PRINTED AS TAKEN, so a red assertion later still leaves the whole table measured.
+    console.log(JSON.stringify(r));
+    return r;
+  };
+
+  const store = new Map<string, string>();
+  // ── 0/1. A FRESH DOCUMENT, AND ITS LANDING ────────────────────────────────────────────────────────
+  const one = await runPage(undefined, store);
+  row("0 a fresh document arrives (the incoming frame, drawn from nothing)", one);
+  await one.up(file("a.md"));
+  const landed = row("1 LANDING over a.md", one);
+  assertEquals(
+    [landed.length, landed.entries],
+    [1, ["/w/a.md"]],
+    "a landing REPLACES the entry the document arrived on — a push would be [null, '/w/a.md']",
+  );
+  assertEquals(
+    landed.state,
+    { loomView: "/w/a.md" },
+    "and the entry it replaced now names the view",
+  );
+  assertEquals(
+    landed.back,
+    "GREY",
+    "a landing never pushes its own return, so there is nothing behind it",
+  );
+
+  // ── 2. THE SAME VIEW DRAWN AGAIN ──────────────────────────────────────────────────────────────────
+  await one.changed(file("a.md"));
+  const again = row("2 the SAME view drawn again", one);
+  assertEquals(
+    [again.length, again.entries],
+    [1, ["/w/a.md"]],
+    "a view already on an entry is not pushed onto a second one",
+  );
+
+  // ── 3. A MOVE ─────────────────────────────────────────────────────────────────────────────────────
+  await one.changed(file("b.md"));
+  const moved = row("3 MOVE to b.md", one);
+  assertEquals(
+    [moved.length, moved.entries, moved.at],
+    [2, ["/w/a.md", "/w/b.md"], 1],
+    "a move is ONE new entry, on the view it moved to",
+  );
+  await one.changed(file("b.md"));
+  const remade = row("4 the move's own view drawn again", one);
+  assertEquals(
+    [remade.length, remade.entries],
+    [2, ["/w/a.md", "/w/b.md"]],
+    "a save or a refresh of the SAME view adds no entry: Back must stay one press from the file behind",
+  );
+
+  // ── 5. A RELOAD: the same entries, the same state, a NEW document ─────────────────────────────────
+  const two = await runPage(undefined, store, undefined, [...one.history.trail], one.history.at());
+  const before = row("5 a RELOAD arrives on the same entry (a kept read on the screen)", two);
+  assertEquals(
+    [before.length, before.entries, before.state],
+    [2, ["/w/a.md", "/w/b.md"], { loomView: "/w/b.md" }],
+    "the browser kept both entries AND the state of the one the document arrived on",
+  );
+  assertEquals(
+    before.past,
+    [],
+    "nothing behind it YET: a new document stands on a walk of nothing",
+  );
+  await two.up(file("b.md"));
+  const adopted = row("5b its landing: the walk is ADOPTED from the store", two);
+  assertEquals(adopted.past, ["/w/a.md"], "what was behind is behind again");
+  assertEquals(
+    [adopted.length, adopted.entries],
+    [2, ["/w/a.md", "/w/b.md"]],
+    "and the landing wrote the state the entry ALREADY had — no new entry, no rename",
+  );
+  assertEquals(adopted.back, "on", "so the row is not grey over a real walk");
+
+  // ── 6. THE BROWSER'S BACK ─────────────────────────────────────────────────────────────────────────
+  await two.answers({ action: "show", data: file("a.md") });
+  two.history.back();
+  await two.settle();
+  const walked = row("6 the browser's BACK", two, { asked: two.lastSent("open_path") });
+  const walkedAsk = walked.asked as { path: string; back: boolean };
+  assertEquals(
+    [walkedAsk.path, walkedAsk.back],
+    ["/w/a.md", true],
+    "one request, for the view behind",
+  );
+  assertEquals(
+    [walked.length, walked.entries, walked.at],
+    [2, ["/w/a.md", "/w/b.md"], 0],
+    "the press MOVED in history and wrote NOTHING: a walk is not a reason to rename where it landed",
+  );
+  assertEquals(
+    [walked.title, walked.back],
+    ["a.md", "GREY"],
+    "and the landing is the end of that walk",
+  );
+
+  // ── 7. A popstate ONTO AN ENTRY THIS DOCUMENT CANNOT NAME ─────────────────────────────────────────
+  // THE REAL CAUSE, not a rig trick: the app moved while the frame was away (an external edit, an agent's
+  // show), so the walk record in the store names a view the app no longer shows. The gate that adopts a walk
+  // (`record.here === here`) refuses it — correctly, because a walk recorded behind another place is not a
+  // walk behind this one. The document therefore lands with nothing behind it, and the entries it arrived
+  // among still name views IT never named.
+  const three = await runPage(undefined, store, undefined, [...two.history.trail], 1);
+  await three.up(file("c.md"));
+  const dropped = row("7 a reload whose app now shows ANOTHER view: the walk is DROPPED", three);
+  assertEquals(
+    [dropped.past, dropped.back],
+    [[], "GREY"],
+    "the walk is not adopted when the record names another view: the gate is right",
+  );
+  assertEquals(
+    dropped.entries,
+    ["/w/a.md", "/w/c.md"],
+    "the landing named the entry it arrived on — that IS the call — and left the entry behind it alone",
+  );
+  three.history.back();
+  await three.settle();
+  const unnamed = row("7b the browser's BACK onto an entry this document cannot name", three, {
+    asked: three.lastSent("open_path"),
+  });
+  assertEquals(
+    unnamed.asked,
+    undefined,
+    "the page does not ask for a view it never named — the guard stands",
+  );
+  assertEquals(
+    unnamed.entries,
+    ["/w/a.md", "/w/c.md"],
+    "AND IT WRITES NOTHING TO THAT ENTRY: the popstate moved the browser, not the view, so the entry stands " +
+      "for the view it always stood for (before this fix it was RENAMED: ['/w/c.md', '/w/c.md'])",
+  );
+  assertEquals(
+    [unnamed.at, unnamed.here, unnamed.title],
+    [0, "/w/c.md", "c.md"],
+    "the screen did not move, which is why a write there would be a name for a view that entry is not",
+  );
+
+  // ── 8. A FRAME NAVIGATION: an eviction and re-open, a session switch (a NEW JOINT ENTRY) ──────────
+  // **WHAT A FRAME NAVIGATION DOES TO THE JOINT HISTORY, MEASURED IN CHROME THE SAME DAY** (`test/browser-test/
+  // viewer_back_reload.ts`, step 5): it takes the NEXT entry, discarding whatever was ahead — the browser's own
+  // count was 3 at index 1 before a re-point and 3 at index 2 after it, because the entry the old document had
+  // pushed and then backed away from was thrown away. From a terminal position that is exactly an append, and
+  // here the old document stood at index 0 of 2 (it had backed onto /w/a.md), so the shape is a truncation:
+  // the entries BEHIND it are untouched, the one AHEAD of it is gone, and the new document inherits nothing.
+  const four = await runPage(
+    undefined,
+    store,
+    undefined,
+    [...three.history.trail.slice(0, -1), null],
+    three.history.trail.length - 1,
+  );
+  const evicted = row("8 FRAME NAVIGATION: a new document on the entry the old one stood on", four);
+  assertEquals(evicted.length, 2, "a frame navigation appends nothing: it takes that entry over");
+  assertEquals(
+    evicted.entries,
+    ["/w/a.md", null],
+    "the entries behind the old document's survive, and the one it stood on is UNNAMED for its successor",
+  );
+  assertEquals(
+    [evicted.past, evicted.back],
+    [[], "GREY"],
+    "and the new document stands on a walk of nothing: an eviction is indistinguishable from a fresh open",
+  );
+  await four.up(file("b.md"));
+  const relanded = row("8b its landing", four);
+  assertEquals(
+    [relanded.length, relanded.entries],
+    [2, ["/w/a.md", "/w/b.md"]],
+    "the landing REPLACED the entry it arrived on, and touched no other — /w/c.md's entry is gone with the " +
+      "document that was standing on it",
+  );
+
+  // ── 9. A KEPT READ PAINTS AND WRITES NOTHING ──────────────────────────────────────────────────────
+  // The store holds a kept read of b.md; the app now shows a FOLDER. Memory paints the file before any
+  // answer, and the app's frame is a MOVE away from it — the one shape where a write would be visible.
+  const five = await runPage(
+    undefined,
+    store,
+    undefined,
+    [...four.history.trail, null],
+    four.history.trail.length,
+  );
+  const kept = row("9 a new document's KEPT READ on the screen, no answer yet", five);
+  assertEquals(
+    [kept.entries, kept.here],
+    [["/w/a.md", "/w/b.md", null], "/w/b.md"],
+    "MEMORY IS ON THE SCREEN AND IN NO ENTRY: the kept paint writes nothing at all",
+  );
+  assertEquals(kept.past, [], "and it is not a view this document went to");
+  await five.up(folder());
+  const fromMemory = row("9b the app's own frame (a FOLDER, a view away from memory's)", five);
+  assertEquals(
+    [fromMemory.entries, fromMemory.past, fromMemory.back],
+    [["/w/a.md", "/w/b.md", "/w"], [], "GREY"],
+    "the landing replaced its own entry, and memory's file was NOT pushed onto the walk behind a Back",
+  );
+
+  console.log("THE HISTORY TABLE: " + rows.length + " rows, printed above as they were taken");
+});

@@ -1,5 +1,5 @@
 {
-  "origin": "http://127.0.0.1:60883",
+  "origin": "http://127.0.0.1:53545",
   "steps": [
     {
       "step": "1 a fresh frame showing a.md",
@@ -72,6 +72,30 @@
         "path": "/ws/a.md",
         "back": true
       }
+    },
+    {
+      "step": "5 a FRAME NAVIGATION: an evicted frame, re-opened",
+      "here": "/ws/a.md",
+      "past": [],
+      "walkable": 0,
+      "named": [
+        "/ws/a.md"
+      ],
+      "back": "GREY",
+      "state": {
+        "loomView": "/ws/a.md"
+      },
+      "title": "a.md",
+      "len": 3,
+      "nav": {
+        "count": 3,
+        "index": 2,
+        "urls": [
+          "about:blank",
+          "/panel",
+          "/panel"
+        ]
+      }
     }
   ],
   "claims": [
@@ -141,6 +165,96 @@
       "claim": "and the landing is the end of the walk, as always",
       "ok": true,
       "saw": "GREY"
+    },
+    {
+      "claim": "a FRAME NAVIGATION takes the NEXT joint entry: count 3 -> 3, index 1 -> 2 — the one entry that was ahead of the document (left there by its Back) is discarded, not kept",
+      "ok": true,
+      "saw": [
+        {
+          "count": 3,
+          "index": 1,
+          "urls": [
+            "about:blank",
+            "/panel",
+            "/panel"
+          ]
+        },
+        {
+          "count": 3,
+          "index": 2,
+          "urls": [
+            "about:blank",
+            "/panel",
+            "/panel"
+          ]
+        }
+      ]
+    },
+    {
+      "claim": "and the new document stands on a walk of NOTHING over entries that are still there: grey",
+      "ok": true,
+      "saw": [
+        "GREY",
+        []
+      ]
+    },
+    {
+      "claim": "the entry it arrived on names the view on it, so its landing REPLACED it",
+      "ok": true,
+      "saw": {
+        "loomView": "/ws/a.md"
+      }
+    },
+    {
+      "claim": "a LANDING (the app's first frame) adds NO entry: it REPLACES the one the document arrived on",
+      "ok": true,
+      "saw": [
+        {
+          "count": 3,
+          "index": 2,
+          "urls": [
+            "about:blank",
+            "/panel",
+            "/panel"
+          ]
+        },
+        3
+      ]
+    },
+    {
+      "claim": "a MOVE adds exactly ONE entry",
+      "ok": true,
+      "saw": [
+        3,
+        4
+      ]
+    },
+    {
+      "claim": "the SAME view drawn again adds NONE — a second entry would be one a Back cannot tell apart",
+      "ok": true,
+      "saw": [
+        4,
+        4
+      ]
+    },
+    {
+      "claim": "a RELOAD adds NONE, and the entry it stands on still names the view",
+      "ok": true,
+      "saw": [
+        4,
+        4,
+        {
+          "loomView": "/ws/b.md"
+        }
+      ]
+    },
+    {
+      "claim": "the browser's BACK adds NONE: a walk is not a write",
+      "ok": true,
+      "saw": [
+        4,
+        4
+      ]
     }
   ]
 }
