@@ -307,6 +307,17 @@ async function main(): Promise<void> {
       return { why };
     };
 
+    /** THE DOOR, as 2026-11-12 draws it: THIS STACK'S OWN ORIGIN, because the relay serves the page and the door is
+     * the relay's front page - so a stack sends its own person to its own door. No query and no device: the servers
+     * list reads neither, and the reason word is on the sentence beside the press. */
+    const isDoor = (href: string): boolean => href === stack.origin + "/";
+
+    /** THE ACCOUNT PAGE, which only the four 403s still reach (`refusalDoor`): the account's own origin, one path,
+     * this machine and the arrival word. */
+    const isAccountDoor = (href: string, why: string): boolean =>
+      href.indexOf(stack.origin + "/account") === 0 &&
+      new URL(href).searchParams.get("why") === why;
+
     /** THE PRESS, and the whole point of it: the address it drew is where it goes, on one press. */
     const pressDoor = async (): Promise<string> => {
       await evaluate(
@@ -325,7 +336,7 @@ async function main(): Promise<void> {
       "nothing to dial with",
       seen,
       seen.landed.indexOf(stack.origin + "/client") === 0 && /no session/i.test(seen.said) &&
-        seen.door !== "" && new URL(seen.door).searchParams.get("why") === "no-credential",
+        isDoor(seen.door),
     );
 
     // ---- 2: a ticket the account will refuse ------------------------------------------------------------
@@ -340,8 +351,11 @@ async function main(): Promise<void> {
       "2 a garbage ticket",
       "a ticket the account will refuse",
       seen,
+      // EITHER DOOR IS AN HONEST ANSWER HERE and this rig does not have to decide which of the account's two answers
+      // a dev stack gives a spent ticket: a 401 signs in AT THE DOOR (2026-11-12), the four 403s still go to the
+      // account page, and both are named by the sentence above the press.
       seen.landed.indexOf(stack.origin + "/client") === 0 && /ticket/i.test(seen.said) &&
-        seen.door !== "" && new URL(seen.door).searchParams.get("why") === "refused",
+        (isDoor(seen.door) || isAccountDoor(seen.door, "refused")),
     );
 
     // ---- 3: a real lease, and no device socket: the window, then the relay's sentence -------------------
@@ -360,8 +374,7 @@ async function main(): Promise<void> {
         seen.landed.indexOf(stack.origin + "/client") === 0 &&
         seen.said.indexOf("no machine is connected to the relay") === 0 &&
         seen.said.indexOf("why=no-machine") > 0 &&
-        new URL(seen.door).searchParams.get("why") === "no-machine" &&
-        new URL(seen.door).searchParams.get("device") === stopped,
+        isDoor(seen.door),
     );
     // AND THE PRESS IS WHAT MOVES IT: the address the door drew, once.
     const pressed = await pressDoor();
@@ -369,8 +382,7 @@ async function main(): Promise<void> {
       "3b the press on that door",
       "one press, no navigation before it",
       await readPage(tab),
-      pressed.indexOf(stack.origin + "/account") === 0 &&
-        new URL(pressed).searchParams.get("why") === "no-machine",
+      isDoor(pressed),
     );
 
     // ---- 4: a real lease, and a device socket on the id: the healthy case --------------------------------

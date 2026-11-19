@@ -50,10 +50,11 @@ function panelMsg(text, bad) {
  *
  * THE HREF IS CHECKED BEFORE IT IS USED, and the check is deliberately structural rather than an origin match:
  * this is the one place on the page that puts a URL the platform handed it into an `href`, and a door is an
- * ABSOLUTE address - `repairDoor` builds it from the document's own account line and one path
- * (`client/platform.relay.js`), so a relative value, a `javascript:` one or a fragment is not a door and is not
- * drawn. The origin itself is not re-checked here because this file cannot see it: that line is the platform's,
- * and a second copy of the rule in the panel is the kind of duplicate that drifts.
+ * ABSOLUTE address - `pressDoor`/`repairDoor` build it from THIS DOCUMENT'S OWN ORIGIN (`client/platform.relay.js`
+ * `doorAddress`: the relay's front page, which is where a page that cannot reach its machine now sends a person),
+ * and `refusalDoor` from the account's own line and one path - so a relative value, a `javascript:` one or a
+ * fragment is not a door and is not drawn. The origin itself is not re-checked here because this file cannot see
+ * it: that line is the platform's, and a second copy of the rule in the panel is the kind of duplicate that drifts.
  */
 function panelMsgDoor(text, door, press) {
   drawDoor(document.getElementById("panelmsg"), text, door, "err", press);

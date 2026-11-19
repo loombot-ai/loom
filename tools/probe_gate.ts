@@ -141,12 +141,12 @@ export const ALLOW: readonly Allowance[] = [
   {
     member: "press",
     why:
-      "a door MAY carry its own press: `client/platform.relay.js` binds one so the page's one navigation runs " +
-      "on a press, and the 401's door and the four 403s are built without one, so the else-arm is the ordinary " +
-      "case for them and following the href is the press",
+      "a door MAY carry its own press: `client/platform.relay.js` `pressDoor` binds one so the page's one " +
+      "navigation runs on a press, and the 401's door (`repairDoor`) and the four 403s (`refusalDoor`) are " +
+      "built without one, so the else-arm is the ordinary case for them and following the href is the press",
     proof: {
       file: "client/platform.relay.js",
-      contains: "return { href: door.href, label: OPEN_ACCOUNT_LABEL }",
+      contains: "return { href: doorAddress(relayOriginHere()), label: SERVERS_LABEL };",
     },
   },
 ];

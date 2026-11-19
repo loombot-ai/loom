@@ -125,13 +125,18 @@ Deno.test("client: a fourth tab is refused in the relay's words, on the window t
     page.absentSentence(status),
     TOO_MANY_SOCKETS_CLOSE.reason + " (why=no-room)",
   );
+  // THE BROWSER THIS TEST NEEDS: the origin the door is derived from, and nothing else on this path.
+  (globalThis as unknown as Record<string, unknown>).location = {
+    origin: "https://relay.test",
+    replace: () => true,
+    search: "",
+  };
   const plan = page.absentAct(status, WHERE);
   assertEquals(plan.say.why, TOO_MANY_SOCKETS_CLOSE.reason + " (why=no-room)");
-  // THE DOOR IS THE ACCOUNT PAGE, and the word travels with it.
-  assertEquals(
-    plan.say.repair?.href,
-    "https://loombot.test/account?why=no-room&device=" + WHERE.device,
-  );
+  // AND THE DOOR IS THE RELAY'S FRONT PAGE (2026-11-12), where a person's servers are listed. The relay's own
+  // sentence above says "close one of them on the account page", and that page stopped listing machines in 0.3.7 -
+  // so the press is the door, and the reason word stays on the SENTENCE because the list reads no query.
+  assertEquals(plan.say.repair?.href, "https://relay.test/");
 });
 
 Deno.test("client: a tab the account disconnected says so, and offers the press that dials again", async () => {

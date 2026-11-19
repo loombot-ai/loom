@@ -96,13 +96,22 @@ type RefusalActs = {
 
 const WHERE = { device: "a".repeat(32), accountOrigin: "https://loombot.test" };
 
+/**
+ * THE RELAY'S OWN ORIGIN - AND IT IS READ OFF `location`, NOT SPELLED, because that is the property being pinned
+ * (2026-11-12): the relay serves THIS document, so the page's own origin IS the relay's, in production
+ * (`https://relay.loombot.ai`) and on a local stack alike. A literal in the source would send a stack's person to
+ * production; a literal in a test would stop anyone noticing that it does.
+ */
+const RELAY_ORIGIN = "https://relay.test";
+
 interface Platform {
   openingMove(ticket: string | null): string;
   leavingFor(status: Status | null): string | null;
   refusedByCredential(status: number | undefined): boolean;
   unrenewable(status: number | undefined): boolean;
-  repairDoor(device: string, accountOrigin: string): { href: string; label: string };
+  repairDoor(): { href: string; label: string };
   refusalDoor(device: string, accountOrigin: string): { href: string; label: string };
+  doorAddress(relayOrigin: string): string;
   refusalSentence(failure: Refusal | null): string;
   refusalAct(failure: Refusal, where: { device: string; accountOrigin: string }): RefusalPlan;
   carryOutRefusal(plan: RefusalPlan, acts: RefusalActs): RefusalPlan;
@@ -125,8 +134,8 @@ interface Platform {
   /** May this sentence say the page has stopped asking? Only the one that carries its way out (`saidStop`). */
   saidStop(what: RefusalPlan["say"] | null): boolean;
   absentSentence(status: Status | null): string;
-  noCredentialAct(where: { device: string; accountOrigin: string }): RefusalPlan;
-  pressDoor(reason: string, device: string, accountOrigin: string): Door;
+  noCredentialAct(): RefusalPlan;
+  pressDoor(): Door;
   ABSENT_REREADS: number;
   ABSENT_GAP_MS: number;
   ABSENT_RETRY_MS: number;
@@ -232,30 +241,28 @@ Deno.test("client: 403 leaves for the account and 401 keeps the page where it is
   );
 });
 
-Deno.test("client: the door a repairable refusal is owed names the machine and a page it may not leave", async () => {
+Deno.test("client: a 401's press is the DOOR, at this page's own origin and with no page named by hand", async () => {
   const page = await platform();
-  const door = page.repairDoor(DEVICE, "https://loombot.test");
-  // THE SAME ADDRESS A REDIRECT WOULD USE, for the same reason: the account's own origin out of the document,
-  // one fixed path, and the machine out of a credential. A press cannot be aimed anywhere a redirect could not.
-  assertEquals(door.href, page.accountAddress("refused", DEVICE, "https://loombot.test"));
-  assert(door.href.indexOf("device=" + DEVICE) > 0, door.href);
-  // THE REASON WORD IS NOT A NEW ONE: the account page draws three arrivals, and a fourth would be a fourth
-  // thing its document has to learn (`apps/loom-account/src/page.ts` `ARRIVAL_REASONS`) for an arrival that is
-  // not a new case.
-  assert(door.href.indexOf("why=refused") > 0, door.href);
-  // AND THE WORDS SAY WHAT THE PRESS DOES rather than naming a page.
-  assert(/sign in/i.test(door.label), door.label);
-  // A TAB THAT DOES NOT KNOW ITS MACHINE STILL GETS A DOOR: the account page without a `device` is the same
-  // page minus the marked row, and a missing device must not be a missing repair.
-  assertEquals(
-    page.repairDoor("", "https://loombot.test").href,
-    "https://loombot.test/account?why=refused",
-  );
-  // A DEPLOYMENT WHOSE ORIGIN CARRIES A TRAILING SLASH still gets one path, not two slashes.
-  assertEquals(
-    page.repairDoor(DEVICE, "https://loombot.test/").href,
-    "https://loombot.test/account?why=refused&device=" + DEVICE,
-  );
+  const g = globalThis as unknown as Record<string, unknown>;
+  // THE BROWSER THIS TEST NEEDS: the origin the door is derived from, and nothing else on this path.
+  g.location = { origin: RELAY_ORIGIN, replace: () => true, search: "" };
+  const door = page.repairDoor();
+  // IT IS THE RELAY'S FRONT PAGE (2026-11-12, the owner: a failure used to send him to the account page, which no
+  // longer lists machines) - and it RESOLVES TO THE ORIGIN THIS DOCUMENT WAS SERVED FROM, which is what makes a
+  // local stack send its own person to its own door.
+  assertEquals(door.href, RELAY_ORIGIN + "/");
+  assertEquals(new URL(door.href).origin, RELAY_ORIGIN);
+  // THE WORDS SAY WHERE IT GOES, and the page it used to name is not in them.
+  assertEquals(door.label, "your servers");
+  assert(!/account page/i.test(door.label), door.label);
+  // THE DOOR IS THE ROOT: no route of the account's to keep in step, and no reason word - the servers list reads
+  // neither, and the word is on the sentence that carries it.
+  assertEquals(door.href.indexOf("/account"), -1, door.href);
+  assertEquals(door.href.indexOf("?"), -1, door.href);
+  // A DEPLOYMENT WHOSE ORIGIN CARRIES A TRAILING SLASH still gets ONE slash, and an origin nobody supplied leaves
+  // the address root-relative rather than "undefined/".
+  assertEquals(page.doorAddress("https://relay.test/"), "https://relay.test/");
+  assertEquals(page.doorAddress(""), "/");
 });
 
 Deno.test("client: the address it sends a person to names the machine, and cannot name another origin", async () => {
@@ -861,7 +868,7 @@ Deno.test("client: an absent machine earns ONE sentence, its reason word and a p
   const went: string[] = [];
   // THE ONLY THING THE PAGE MAY DO ON ITS OWN IS SAY IT. This `location` is the whole of the browser the test
   // needs: `leave` reads it at the press, and nothing else on this path touches it.
-  g.location = { replace: (to: string) => went.push(String(to)), search: "" };
+  g.location = { origin: RELAY_ORIGIN, replace: (to: string) => went.push(String(to)), search: "" };
   const plan = page.absentAct(ABSENT, WHERE);
   assertEquals(plan.say.ok, false);
   // THE RELAY'S OWN WORDS, byte for byte, with the reason word beside them - the token Xiaohu read off his own
@@ -897,11 +904,13 @@ Deno.test("client: an absent machine earns ONE sentence, its reason word and a p
     "a refused credential was read as the page's own failure to connect",
   );
   assertEquals(page.saidStop(null), false);
-  // ONE CONTROL, at the address today's code would have navigated to.
+  // ONE CONTROL, AT THE DOOR: the relay's front page, because that is where his servers are listed with Connect
+  // and Refresh under them - the account page stopped listing machines (2026-11-12).
   const door = plan.say.repair;
-  assert(door !== null, "an absent machine was given no way to the account page");
-  assertEquals(door!.label, "open the account page");
-  assertEquals(door!.href, page.accountAddress("no-machine", WHERE.device, WHERE.accountOrigin));
+  assert(door !== null, "an absent machine was given no way to its servers");
+  assertEquals(door!.label, "your servers");
+  assertEquals(door!.href, RELAY_ORIGIN + "/");
+  assertEquals(new URL(door!.href).origin, RELAY_ORIGIN);
   assertEquals(went, [], "the page navigated before anyone pressed anything");
   // THE PRESS IS THE NAVIGATION, AND ONCE: the door is drawn in TWO slots (`client/panel.js` `panelMsgDoor`), and
   // a second press must not be a second render on the account that nobody asked for.
@@ -916,12 +925,12 @@ Deno.test("client: a page with no credential says so and offers the press - it d
   const page = await platform("credential");
   const g = globalThis as unknown as Record<string, unknown>;
   const went: string[] = [];
-  g.location = { replace: (to: string) => went.push(String(to)), search: "" };
+  g.location = { origin: RELAY_ORIGIN, replace: (to: string) => went.push(String(to)), search: "" };
   // THE FIRST OF THE FOUR, and the LAST to stop leaving (2026-10-25): 74eb decided a page with nothing in flight
   // must not sit at `connecting…`, and it was right; it also left on the spot, which is the part `99439e3` undid
   // for the 403s and this undoes here.
   assertEquals(page.openingMove(null), "no-credential");
-  const plan = page.noCredentialAct(WHERE);
+  const plan = page.noCredentialAct();
   assertEquals(plan.say.ok, false);
   assert(
     /no session/i.test(plan.say.why),
@@ -932,11 +941,55 @@ Deno.test("client: a page with no credential says so and offers the press - it d
     "the reason word is not on the line: " + plan.say.why,
   );
   const door = plan.say.repair;
-  assert(door !== null, "a page with no session was given no way to the account page");
-  assertEquals(door!.href, page.accountAddress("no-credential", WHERE.device, WHERE.accountOrigin));
+  assert(door !== null, "a page with no session was given no way to its servers");
+  // AND IT IS THE SAME DOOR (2026-11-12): a person with no session is sent FROM the door to sign-in and back to it,
+  // so the account page is not needed for this either.
+  assertEquals(door!.href, RELAY_ORIGIN + "/");
   assertEquals(went, [], "a page with no lease navigated on its own");
   door!.press!();
   assertEquals(went, [door!.href]);
+});
+
+Deno.test("client: every failure sentence is sent to the DOOR, and the words that named the account page are gone", async () => {
+  const page = await platform("door");
+  const g = globalThis as unknown as Record<string, unknown>;
+  g.location = { origin: RELAY_ORIGIN, replace: () => true, search: "" };
+  // THE THREE SENTENCES A PAGE THAT CANNOT REACH ITS MACHINE OWES (2026-11-12, the owner: "连不上的时候loombot还是
+  // 提示跳到账户页 … relay主页是不是更合理" - it is). The absent machine, the machine that is connected and does not
+  // answer, and the visit that arrived with no session at all: each carries ONE press, and it is the same door.
+  const plans = [
+    page.absentAct({ phase: "stopped", why: NO_DEVICE_CLOSE.reason }, WHERE),
+    page.absentAct(
+      { phase: "stopped", why: DEVICE_UNANSWERED_CLOSE.reason },
+      { ...WHERE, failed: true },
+    ),
+    page.noCredentialAct(),
+  ];
+  for (const plan of plans) {
+    const door = plan.say.repair;
+    assert(door !== null, "a failure was left with no way out: " + plan.say.why);
+    assertEquals(door!.href, RELAY_ORIGIN + "/", "not the door: " + door!.href);
+    assertEquals(new URL(door!.href).origin, RELAY_ORIGIN);
+    assertEquals(door!.label, "your servers", "the words do not say where it goes: " + door!.label);
+    // AND NOTHING ON THE RENDERED LINE NAMES A PAGE THAT CANNOT HELP: not our words, not the address. The account
+    // page keeps the profile, the subscription and the sign-out and lists no machines, so a failure that sent
+    // someone there sent him to a page that cannot show his server, Connect it or refresh it.
+    assert(
+      !/account/i.test(plan.say.why + " " + door!.label),
+      "the failure line still names the account page: " + plan.say.why,
+    );
+    assert(door!.href.indexOf("/account") === -1, door!.href);
+  }
+  // AND THE OLD WORDS CANNOT COME BACK BY A CALL SITE. `accountAddress` has exactly TWO occurrences in the source:
+  // its own declaration and its ONE remaining caller (`refusalDoor`, the account's four 403s). So neither
+  // `pressDoor` nor `repairDoor` can reach the account page without this count moving - which is a red gate rather
+  // than a matter of care.
+  const source = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
+  assertEquals(
+    (source.match(/accountAddress\(/g) ?? []).length,
+    2,
+    "a press on this page reaches the account page again",
+  );
 });
 
 Deno.test("client: the absent sentence is the relay's, and it says so even with no status to read", async () => {
@@ -983,10 +1036,12 @@ Deno.test("a machine that is CONNECTED and not answering is ASKED ABOUT AGAIN, i
   const plan = p.absentAct(unanswered, WHERE);
   assertEquals(plan.say.why, DEVICE_UNANSWERED_CLOSE.reason + " (why=not-answering)");
   assertEquals(plan.say.retry ?? null, null, "the page stopped asking at the sentence");
-  assert(
-    (plan.say.repair?.href ?? "").includes("why=not-answering"),
-    "the press does not name the fact: " + (plan.say.repair?.href ?? ""),
-  );
+  // AND THE PRESS IS THE DOOR. NO REASON WORD RIDES IT ANY MORE (2026-11-12): the word travelled in the account
+  // page's address, and the servers list reads no query - the SENTENCE above it is where the word lives now
+  // (asserted on the line before), and the press is one destination for every fact on this path.
+  const g = globalThis as unknown as Record<string, unknown>;
+  g.location = { origin: RELAY_ORIGIN, replace: () => true, search: "" };
+  assertEquals(plan.say.repair?.href, RELAY_ORIGIN + "/", "the press is not the door");
   // AND A CODE THIS TREE HAS NEVER HEARD OF IS NO DEAD END EITHER - the deploy window in the direction that
   // matters, an OLD page meeting a NEW relay's close. Nothing here is terminal: no window, no sentence, and the
   // own reconnect keeps dialling, which is what an old page's "the link dropped" path already does.

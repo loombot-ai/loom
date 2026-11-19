@@ -674,7 +674,7 @@ function askForLease(because) {
     }
     // THE ACCOUNT ANSWERED THIS RENEWAL WITH A NO, AND THE PAGE OWES IT THE SENTENCE BEFORE ANYTHING ELSE
     // HAPPENS (card t20261024-050844-59c9). A 403 does NOT leave any more - it stays, says which of the
-    // account's four it was in the account's own words, and offers the account page as one press - and a 401
+    // account's four it was in the account's own words, and offers the press it is owed - and a 401
     // keeps the answer it has had since `03ed`. That whole decision, and why the sentence has to be drawn
     // before the link is stopped, is `refusalAct` and `carryOutRefusal` above.
     answerRefusal(r);
@@ -936,19 +936,36 @@ const NOT_ANSWERING = "not-answering";
  */
 const NO_ROOM = "no-room";
 
-/** The words on the one press a page that is staying owes, wherever it is owed (`pressDoor` below). */
+/**
+ * THE WORDS ON THE ONE PRESS A PAGE THAT CANNOT REACH ITS MACHINE OWES, AND THEY SAY WHERE IT GOES (2026-11-12, the
+ * owner: "连不上的时候loombot还是提示跳到账户页 … relay主页是不是更合理").
+ *
+ * HE IS RIGHT, AND THE SENTENCE HAD GONE STALE RATHER THAN WRONG: `/account` stopped listing the machines in 0.3.7
+ * - it keeps the profile, the subscription, session backup and signing out, and ONE link to the servers - so a
+ * failure that sent a person there landed him on a page that cannot show his server, cannot Connect it and cannot
+ * refresh it. The page that can is the DOOR, the relay's own front page, which is where THIS document was served
+ * from (`doorAddress` below). So the words name the servers and nothing names a page he cannot use.
+ */
+const SERVERS_LABEL = "your servers";
+
+/**
+ * THE ONE SET OF WORDS THAT STILL LANDS ON THE ACCOUNT PAGE, and it says which page (`refusalDoor` below): the
+ * account's four 403s are the account's own sentences, one of them names that page, and the subscription that
+ * repairs `not_entitled` is there.
+ */
 const OPEN_ACCOUNT_LABEL = "open the account page";
 
-/** The account's machine list: the one surface that can say which machines are online and why one is not. */
+/** The account's page: the seam's own word for it, kept for the ONE press that still lands there (`refusalDoor`). */
 const ACCOUNT_PAGE_PATH = SEAM.ACCOUNT_PAGE_PATH;
 
 /**
- * WHERE THIS PAGE SENDS A PERSON IT CANNOT SERVE, and the two facts it carries.
+ * THE ACCOUNT PAGE'S OWN ADDRESS, WITH THIS MACHINE AND THIS ARRIVAL IN IT - and since 2026-11-12 it has ONE
+ * caller, `refusalDoor`, because a machine that cannot be reached is a fact the DOOR answers and the account page
+ * no longer lists machines at all.
  *
- * `device` IS WHAT MAKES IT "BACK WHERE THEY WERE" RATHER THAN "THE ACCOUNT'S FRONT PAGE" (deliverable 3 of the
- * card): the account marks that row, says why it cannot be connected to, and holds the Connect button - which
- * is the ONLY way back here, because the ticket this visit had is single-use and spent, and a session on this
- * page comes from the account minting a new one. A redirect to the bare list would have dropped the one thing
+ * `device` IS WHAT MAKES IT "BACK WHERE THEY WERE" RATHER THAN "THE ACCOUNT'S FRONT PAGE": the account marks that
+ * row and says why it cannot be connected to. The ticket this visit had is single-use and spent, so a session on
+ * this page comes from the account minting a new one - a visit to the bare list would have dropped the one thing
  * the person was trying to reach.
  *
  * AND NO PART OF THIS IS A URL THIS PAGE WAS HANDED. The origin is the document's own line (`ACCOUNT_ORIGIN`),
@@ -960,6 +977,34 @@ export function accountAddress(reason, device, accountOrigin) {
   if (device) query.push("device=" + encodeURIComponent(device));
   return String(accountOrigin).replace(/\/$/, "") + ACCOUNT_PAGE_PATH + "?" +
     query.join("&");
+}
+
+/**
+ * WHERE THE DOOR IS: THE RELAY'S FRONT PAGE, DERIVED FROM THIS DOCUMENT AND NEVER SPELLED (2026-11-12).
+ *
+ * THE ORIGIN IS THIS PAGE'S OWN, because the relay is what serves this document: `https://relay.loombot.ai` in
+ * production, and whatever origin a local stack is on when it stands up its own relay - so a rig sends ITS person to
+ * ITS door, and no bundle carries a hostname a second deployment would have to edit. That is the same argument the
+ * account's line above is read by (`relay/peer/account_origin.ts`), and the same one `tools/client_build.ts`
+ * settles by putting the value in the document rather than in the hashed file.
+ *
+ * THE ONE SLASH IS THE DOOR ITSELF: the relay's front page is its root, so there is no path to spell and nothing in
+ * `relay/seam.ts` to keep in step - a seam entry for "/" would be a second name for the root.
+ *
+ * AND AN ORIGIN NOBODY SUPPLIED LEAVES IT ROOT-RELATIVE, which is precise for a page served FROM the door's own
+ * origin and is the same answer `shared/account_line.ts` `accountPageHref` gives for the account's.
+ */
+export function doorAddress(relayOrigin) {
+  return String(relayOrigin ?? "").trim().replace(/\/+$/, "") + "/";
+}
+
+/** THIS DOCUMENT'S ORIGIN, read when a door is DRAWN rather than when the module loads: a press happens long after
+ * load, and the origin is the one fact a door needs that the document already holds. A page with an opaque origin
+ * reports the word "null", which is not a host - it leaves `doorAddress` root-relative. */
+function relayOriginHere() {
+  const here = globalThis.location;
+  const origin = here && typeof here.origin === "string" ? here.origin.trim() : "";
+  return origin === "null" ? "" : origin;
 }
 
 // THE PAGE HAS LEFT ONCE, OR NOT AT ALL. A door is drawn in TWO slots (`client/panel.js` `panelMsgDoor` writes
@@ -1526,54 +1571,59 @@ export function unrenewable(status) {
 }
 
 /**
- * THE DOOR A REFUSAL THAT IS NOT FINAL IS OWED: where the sign-in that repairs it lives, and the words that say
- * so. The address is `accountAddress`'s - the account's own origin out of the document, one path, and the
- * machine out of a credential - so this cannot be aimed anywhere a redirect could not.
+ * THE DOOR A 401 IS OWED, AND IT IS THE DOOR (2026-11-12).
  *
- * `REFUSED` IS THE REASON WORD AND NOT A NEW ONE: the account page already draws that arrival, and it is the
- * truth about a renewal the account would not take. A FOURTH WORD WOULD BE A FOURTH THING ITS DOCUMENT HAS TO
- * LEARN (`apps/loom-account/src/page.ts` `ARRIVAL_REASONS`), for an arrival that is not a new case.
+ * The fact is "the request carried no session", and what repairs it is a sign-in. THE DOOR IS WHERE A SIGN-IN IS
+ * WORTH ARRIVING AT: a person with no session is sent FROM the relay's front page to sign-in and back to it, so he
+ * ends up in front of his servers - while the account page would leave him on a list of machines it no longer keeps
+ * (0.3.7). It carries no machine and no reason word any more, because the servers list reads neither; the reason
+ * word is on the SENTENCE above it (`(why=…)`), which is the part a person can quote back to us.
  */
-export function repairDoor(device, accountOrigin) {
+export function repairDoor() {
+  return { href: doorAddress(relayOriginHere()), label: SERVERS_LABEL };
+}
+
+/**
+ * THE ONE PRESS THAT STILL LANDS ON THE ACCOUNT PAGE (card t20261024-050844-59c9), and why it is the one.
+ *
+ * THE FOUR 403s ARE THE ACCOUNT'S ANSWERS ABOUT THIS PHONE and not a failure to reach a machine: it was kicked, the
+ * machine is gone, there is no subscription, or eight clients are live. Their sentences are the account's VERBATIM
+ * (`refusalSentence`), one of them NAMES that page ("Kick one on the account page, then pair again"), and the
+ * subscription that repairs `not_entitled` is kept there - so this press goes where its sentence says, and the words
+ * say it too (`OPEN_ACCOUNT_LABEL`). Every other press on this page goes to the door instead (2026-11-12).
+ *
+ * THE ADDRESS IS `accountAddress`'s: the account's own origin out of the document, one path and this machine, which
+ * is also the address a redirect would have used, so a press can never be an aim a redirect could not have made.
+ * `REFUSED` IS THE REASON WORD AND NOT A NEW ONE: the account page already draws that arrival, and it is the truth
+ * about a renewal the account would not take. A FOURTH WORD WOULD BE A FOURTH THING ITS DOCUMENT HAS TO LEARN
+ * (`apps/loom-account/src/page.ts` `ARRIVAL_REASONS`), for an arrival that is not a new case.
+ */
+export function refusalDoor(device, accountOrigin) {
   return {
     href: accountAddress(REFUSED, device, accountOrigin),
-    label: "sign in to loom and connect again",
+    label: OPEN_ACCOUNT_LABEL,
   };
 }
 
 /**
- * THE WORDS ON THE PRESS A 403 IS OWED (card t20261024-050844-59c9).
+ * THE ONE DOOR THAT NAVIGATES, AND IT NAVIGATES ON A PRESS (2026-10-25, card t20261025-022128-934f), TO THE DOOR.
  *
- * `repairDoor` above is the 401's door and its words are "sign in", because a sign-in is exactly what repairs
- * a 401. NONE of the four 403s is repaired by signing in: they are repaired on the account page by kicking a
- * phone, connecting the machine, subscribing, or picking a session. So the ADDRESS IS THE SAME ONE - it is
- * `accountAddress`, the account's own origin, one path and this machine, which is also the address a redirect
- * would have used, so a press can never be a worse destination than the navigation it replaces - and only the
- * words differ, because the words are the one thing that tells a person what he is going to find there.
- */
-export function refusalDoor(device, accountOrigin) {
-  // THE SAME DOOR `repairDoor` BUILDS, WITH ITS WORDS CHANGED AND NOTHING ELSE: the href is taken from it
-  // rather than spelled again here, so the two can never drift into two destinations.
-  const door = repairDoor(device, accountOrigin);
-  return { href: door.href, label: OPEN_ACCOUNT_LABEL };
-}
-
-/**
- * THE ONE DOOR THAT NAVIGATES, AND IT NAVIGATES ON A PRESS (2026-10-25, card t20261025-022128-934f).
- *
- * `refusalDoor` above is an `href` the browser follows and that is already a press; this is the same address with
+ * `repairDoor` above is an `href` the browser follows and that is already a press; this is the same address with
  * the PRESS in it, so that the one navigation this page allows runs through `leave` - the once-guard, the link
  * stopped on the way out, `replace` rather than `assign`. `client/panel.js` `drawDoor` binds `press` to the anchor
  * and keeps the href, so the address is still copyable and still opens in another tab.
  *
- * IT IS BUILT FROM THE SAME `accountAddress` EVERY OTHER DOOR IS, with the reason word chosen by the caller, so a
- * press can never be a worse destination than the navigation it replaced.
+ * IT IS THE RELAY'S FRONT PAGE (2026-11-12, `doorAddress` above), BECAUSE THE SERVERS LIST IS WHAT ANSWERS BOTH FACTS
+ * THIS DOOR IS OWED: a machine that stayed absent and a visit with no credential at all. Connect and Refresh are
+ * there, and nothing else in this tree lists a person's servers any more. It carries no machine and no reason word:
+ * the servers list reads neither, and the reason word is on the sentence beside it - which is the part a person
+ * pastes back to us.
  */
-export function pressDoor(reason, device, accountOrigin) {
-  const href = accountAddress(reason, device, accountOrigin);
+export function pressDoor() {
+  const href = doorAddress(relayOriginHere());
   return {
     href: href,
-    label: OPEN_ACCOUNT_LABEL,
+    label: SERVERS_LABEL,
     press: function () {
       leave(href);
     },
@@ -1596,9 +1646,9 @@ function relaySentence(status) {
  *
  * THE RELAY'S OWN WORDS, VERBATIM: `NO_DEVICE_CLOSE.reason` is what `relay/peer.ts` puts on the status this page
  * read, and it is the only sentence anyone has about the fact - this page has nothing to add to it. The reason
- * word is the one the account page's address carries (`?why=no-machine`), the same token Xiaohu read off his own
- * address bar, so what he pastes to us names the branch it came from. It is a CODE, and it is the one part of this
- * line that is not prose.
+ * word used to ride in the account page's address (`?why=no-machine`), which is the token Xiaohu read off his own
+ * address bar; since 2026-11-12 the press goes to the door and the address carries nothing, so THIS LINE is where
+ * the word lives - it is a CODE, and the one part of the line that is not prose.
  */
 /**
  * THE SENTENCE FOR A MACHINE THAT IS CONNECTED AND DID NOT ANSWER, AND WHY IT IS NOT INVENTED HERE (2026-10-29).
@@ -1620,9 +1670,9 @@ export const NOT_ANSWERING_SENTENCE = DEVICE_UNANSWERED_CLOSE.reason;
  *
  * THE RELAY'S OWN WORDS, VERBATIM: `NO_DEVICE_CLOSE.reason` is what `relay/peer.ts` puts on the status this page
  * read, and it is the only sentence anyone has about the fact - this page has nothing to add to it. The reason
- * word is the one the account page's address carries (`?why=no-machine`), the same token Xiaohu read off his own
- * address bar, so what he pastes to us names the branch it came from. It is a CODE, and it is the one part of this
- * line that is not prose.
+ * word used to ride in the account page's address (`?why=no-machine`), which is the token Xiaohu read off his own
+ * address bar; since 2026-11-12 the press goes to the door and the address carries nothing, so THIS LINE is where
+ * the word lives - it is a CODE, and the one part of the line that is not prose.
  *
  * AND SINCE 2026-10-29 IT IS ONE SENTENCE FOR TWO FACTS, chosen by the word `leavingFor` gives: the absent machine
  * above, and the connected machine that did not answer (`NOT_ANSWERING_SENTENCE`). The fallback matters as much as
@@ -1790,9 +1840,9 @@ const NO_CREDENTIAL_SENTENCE =
   "this page has no session to dial with: no lease in this tab and no ticket on its address";
 
 /**
- * WHAT THIS PAGE OWES A MACHINE THAT STAYED ABSENT: the relay's sentence, the reason word, and the account page as
- * ONE PRESS - the address today's code would have navigated to, `accountAddress('no-machine', device, origin)`, on
- * the page he is already looking at.
+ * WHAT THIS PAGE OWES A MACHINE THAT STAYED ABSENT: the relay's sentence, the reason word, and ONE PRESS - the DOOR,
+ * the relay's own front page, where his servers are listed with Connect and Refresh under them (2026-11-12: the
+ * account page stopped listing machines, so it is no longer a place a failure can send anyone).
  *
  * THE SAME SHAPE AS A REFUSAL'S PLAN (`refusalAct` above) ON PURPOSE: one sentence and at most one door, carried
  * out by the same two acts in the same order and drawn by the same `client/panel.js` line. An absent machine and a
@@ -1806,7 +1856,7 @@ export function absentAct(status, where) {
       why: absentSentence(status),
       // THE PRESS CARRIES THE SAME WORD THE SENTENCE DOES (`leavingFor`), and it has to: the reason word is the
       // one part of this line that travels, and a connected machine that did not answer is not the absent one.
-      repair: pressDoor(leavingFor(status) || NO_MACHINE, where.device, where.accountOrigin),
+      repair: pressDoor(),
       // AND, ONCE THE PAGE HAS STOPPED, THE ONE PRESS THAT STARTS IT AGAIN (Xiaohu, 2026-10-29). The press is the
       // platform's own `askAgain` and not a caller's: a press handed in could be one that navigates, and this one
       // must dial. `null` while the asking is still going - the page is already asking, and a button that
@@ -1817,12 +1867,12 @@ export function absentAct(status, where) {
 }
 
 /** AND WHAT THIS PAGE OWES A VISIT THAT ARRIVED WITH NO CREDENTIAL AT ALL (`openingMove`'s other answer). */
-export function noCredentialAct(where) {
+export function noCredentialAct() {
   return {
     say: {
       ok: false,
       why: reasonLine(NO_CREDENTIAL_SENTENCE, NO_CREDENTIAL),
-      repair: pressDoor(NO_CREDENTIAL, where.device, where.accountOrigin),
+      repair: pressDoor(),
     },
   };
 }
@@ -1860,17 +1910,17 @@ export function refusalSentence(failure) {
  *
  * ONE PLAN FOR EVERY REFUSAL, because they are one decision with one axis: WHICH REFUSAL WAS IT. Every branch
  * of that axis now ends the same way - the sentence, the press where there is one, and the page stays. The
- * status picks the PRESS and nothing else: `unrenewable` gets the account page for this machine,
- * `refusedByCredential` gets the sign-in, and a failure to ASK - a network that dropped, a 500 - gets no press
- * at all, because a network that dropped must not be reported as a credential that was taken away and there is
- * nothing on the account page to press about it.
+ * status picks the PRESS and nothing else: `unrenewable` gets the account page for this machine, a 401 gets the
+ * door (which is where a sign-in happens and comes back from), and a failure to ASK - a network that dropped, a
+ * 500 - gets no press at all, because a network that dropped must not be reported as a credential that was taken
+ * away and there is nothing anywhere to press about it.
  */
 export function refusalAct(failure, where) {
   const status = failure !== null && typeof failure === "object" ? failure.status : undefined;
   const repair = unrenewable(status)
     ? refusalDoor(where.device, where.accountOrigin)
     : refusedByCredential(status)
-    ? repairDoor(where.device, where.accountOrigin)
+    ? repairDoor()
     : null;
   return { say: { ok: false, why: refusalSentence(failure), repair: repair } };
 }
@@ -2379,11 +2429,7 @@ export function saidStop(what) {
 function sayAbsent(status) {
   const stopped = grace.stopped === true;
   const plan = carryOutRefusal(
-    absentAct(status, {
-      device: deviceHeld(),
-      accountOrigin: ACCOUNT_ORIGIN,
-      failed: stopped,
-    }),
+    absentAct(status, { failed: stopped }),
     stayActs(),
   );
   if (stopped) stopAsking();
@@ -2434,7 +2480,7 @@ export function askAgain() {
 /** NO LEASE AND NO TICKET: the sentence, the reason word and the press, and the page stays (`noCredentialAct`). */
 function noCredential() {
   return carryOutRefusal(
-    noCredentialAct({ device: deviceHeld(), accountOrigin: ACCOUNT_ORIGIN }),
+    noCredentialAct(),
     stayActs(),
   );
 }
@@ -2496,11 +2542,10 @@ export function startRemote() {
       // NO LEASE IS A STATE THIS PAGE CANNOT EXPLAIN, SO IT DOES NOT SIT AT `connecting…` OVER IT (card
       // t20261022-032215-74eb) - AND IT NO LONGER LEAVES ON THE SPOT EITHER (2026-10-25, card
       // t20261025-022128-934f). What 74eb was right about survives whole: there is nothing here to wait for,
-      // and no machine list, no pairing state and no agent state to put beside the sentence - the ACCOUNT is the
-      // only surface that can say why nothing is happening (`accountAddress` above carries the argument). What it
-      // got wrong is what `99439e3` found on the 403s: a page that replaces itself in the same turn has nowhere
-      // to show the sentence it was owed. So it says what it knows, offers the account page as one press, and
-      // stays.
+      // and no machine list, no pairing state and no agent state to put beside the sentence - the DOOR is the only
+      // surface that can say why nothing is happening (`doorAddress` above carries the argument). What it got
+      // wrong is what `99439e3` found on the 403s: a page that replaces itself in the same turn has nowhere to show
+      // the sentence it was owed. So it says what it knows, offers the door as one press, and stays.
       //
       // A TICKET IS THE ONE THING THAT STILL GOES OUT FIRST: a first visit arrives holding one, and the claim
       // is what turns it into a credential. Its refusal is the next state, and it says-and-stays too.
@@ -2647,7 +2692,7 @@ export function startRemote() {
           //
           // `closeStep` is the whole decision, and it is ONE code now (2026-11-03): `DISCONNECTED_CLOSE` (4007),
           // an account page disconnecting THIS tab. This is where its one act is carried out: the relay's
-          // sentence VERBATIM, the reason word `refused`, and the account page as one press. Before that branch
+          // sentence VERBATIM, and no door at all - the person was just there (`closeAct`). Before that branch
           // existed the words went nowhere: `why` kept them inside `socket closed: code=4007 reason="…"` for a
           // log, and the page either said "the link to that machine dropped" over a decision it could have
           // quoted, or said nothing at all and redialled into the same close until a person gave up.
@@ -2805,7 +2850,7 @@ async function claim(ticket) {
       // `claimTicket` has returned a failure - and not after waiting for a credential that is never coming.
       //
       // AND IT IS THE SAME ANSWER A REFUSED RENEWAL GETS (card t20261024-050844-59c9): the account's own
-      // sentence, on the page he is looking at, with the account page as one press under it - not a navigation
+      // sentence, on the page he is looking at, with the press that refusal is owed under it - not a navigation
       // that shows him neither. `too_many_clients` and `not_entitled` arrive on this path as often as on that
       // one, and a page that moved him for them said nothing about which it was.
       answerRefusal(got.failure);
