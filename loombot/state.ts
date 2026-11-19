@@ -118,14 +118,29 @@ export function bannerWords(
   state: SessionState,
   session: string,
   name: string,
-  was?: SessionState,
+  // NOT OPTIONAL, AND `undefined` IS AN ANSWER RATHER THAN AN ABSENCE: a banner announces a TRANSITION, so a
+  // caller that cannot say which state this one replaces has no banner to ask for. Required, so a new call site
+  // is made to think about it instead of inheriting a silence that looks like a decision.
+  was: SessionState | undefined,
 ): string | undefined {
   if (state !== "idle" && state !== "parked") return undefined;
-  // **ONE BANNER PER TURN, NOT TWO** (the owner, 2026-11-09: `idle跳parked就不发`). A transition between the two
-  // states a person acts on is not news: `busy -> idle` already said the turn was over, and the `parked` that
-  // follows inside the same turn (the agent asking something) is the SAME news arriving again. So a banner is
-  // asked for only when the state ENTERS `idle` or `parked` from a state that was neither.
-  if (was === "idle" || was === "parked") return undefined;
+  // **ONE BANNER PER TURN, AND ONLY EVER FOR A TURN** (the owner: 2026-11-09 `idle跳parked就不发`, and 2026-11-12
+  // `loombot启动的时候会推送a turn finished`). A banner says a TURN FINISHED, so the state it came from has to be
+  // the one state a turn runs in - `busy` - and `busy` alone. Every other predecessor is refused, and each is a
+  // different reason rather than one rule spelled four ways:
+  //
+  //   `idle`/`parked` - the `parked` that follows a turn's `idle` inside the same turn (the agent asking
+  //                     something) is the SAME news arriving again, so one banner per turn and not two;
+  //   `undefined`     - **THE FIRST LOOK IS NOT A TRANSITION.** A state seen for the first time is a process that
+  //                     has just started, or a session it has just adopted: nothing was observed to finish, so
+  //                     nothing here may claim that something did;
+  //   `closed`        - **AN OPENING IS NOT A TURN.** `registry.adopt` gives every folder on disk a row with no
+  //                     agent at boot ("on the panel, not loaded"), so the last observation of a restored session
+  //                     before the first tick is `closed`, and `closed -> idle` is somebody OPENING it - which is
+  //                     the banner the owner got on starting loombot, saying a turn finished about a turn that
+  //                     never ran.
+  if (was !== "busy") return undefined;
+
   // CUT HERE, where the words are chosen, at the wire's own bound - so the machine decides the copy and the wire
   // only enforces the cap (`relay/protocol.ts` `MAX_STATE_NOTIFY`).
   const words = (name.trim() === "" ? session : name.trim()).slice(0, MAX_STATE_NOTIFY);

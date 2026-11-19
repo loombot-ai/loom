@@ -50,14 +50,18 @@ Deno.test("the banner's words: idle and parked say them, busy and closed say not
   // including `notify` or leaving it out. MUTANTS, each fails here: include it for `busy` (a phone buzzing because a
   // turn STARTED); include it for `closed` (buzzing because a row left); return "" instead of undefined (the wire
   // refuses an empty string, so the frame would be dropped rather than sent).
-  assertEquals(bannerWords("idle", "s1", "the auth bug"), "the auth bug");
-  assertEquals(bannerWords("parked", "s1", "the auth bug"), "the auth bug");
-  assertEquals(bannerWords("busy", "s1", "the auth bug"), undefined);
-  assertEquals(bannerWords("closed", "s1", "the auth bug"), undefined);
+  //
+  // AND THE STATE IT CAME FROM IS A REQUIRED ARGUMENT (`bannerWords` takes `was`), so every line below names one:
+  // `busy -> idle` and `busy -> parked` are the only two transitions that ask for words, because they are the only
+  // two where a turn was running and now is not.
+  assertEquals(bannerWords("idle", "s1", "the auth bug", "busy"), "the auth bug");
+  assertEquals(bannerWords("parked", "s1", "the auth bug", "busy"), "the auth bug");
+  assertEquals(bannerWords("busy", "s1", "the auth bug", "idle"), undefined);
+  assertEquals(bannerWords("closed", "s1", "the auth bug", "busy"), undefined);
   // A SESSION WITH NO NAME STILL GETS WORDS - its id, which is what its URL carries, because a banner that says
   // nothing is a banner a person cannot place.
-  assertEquals(bannerWords("idle", "20261028T040757-3a1c", ""), "20261028T040757-3a1c");
-  assertEquals(bannerWords("idle", "s1", "   "), "s1");
+  assertEquals(bannerWords("idle", "20261028T040757-3a1c", "", "busy"), "20261028T040757-3a1c");
+  assertEquals(bannerWords("idle", "s1", "   ", "busy"), "s1");
   // **ONE BANNER PER TURN** (the owner, 2026-11-09: `idle跳parked就不发`): a move BETWEEN the two states a person
   // acts on is the same news twice. A turn that ends and then parks gets ONE banner - the one on `busy -> idle`;
   // the `parked` that follows carries none. MUTANTS, each fails here: notify on any transition into `idle`/`parked`
@@ -66,9 +70,70 @@ Deno.test("the banner's words: idle and parked say them, busy and closed say not
   assertEquals(bannerWords("idle", "s1", "the auth bug", "parked"), undefined);
   assertEquals(bannerWords("parked", "s1", "the auth bug", "busy"), "the auth bug");
   assertEquals(bannerWords("idle", "s1", "the auth bug", "busy"), "the auth bug");
-  assertEquals(bannerWords("idle", "s1", "the auth bug", "closed"), "the auth bug");
+  // **A BANNER ANNOUNCES A TRANSITION, SO THE STATE IT CAME FROM HAS TO HAVE HAD A TURN IN IT** (the owner,
+  // 2026-11-12: `loombot启动的时候会推送a turn finished`). `busy` is the only state a turn runs in. `undefined` is a
+  // state seen for the FIRST time (nothing was observed to finish) and `closed` is a session being OPENED (the test
+  // below) - and both of those used to ask for a banner saying a turn had finished. MUTANTS, each fails here: put
+  // the `closed` pair back to "the auth bug" (an opening banners on every restart); let an undefined predecessor
+  // through (the first tick after a restart banners for every restored session).
+  assertEquals(bannerWords("idle", "s1", "the auth bug", "closed"), undefined);
+  assertEquals(bannerWords("parked", "s1", "the auth bug", "closed"), undefined);
+  assertEquals(bannerWords("idle", "s1", "the auth bug", undefined), undefined);
   // AND IT IS CUT HERE, where the copy is chosen, at the wire's own bound.
-  assertEquals(bannerWords("idle", "s1", "x".repeat(400))?.length, 160);
+  assertEquals(bannerWords("idle", "s1", "x".repeat(400), "busy")?.length, 160);
+});
+
+/**
+ * STARTING LOOMBOT IS SILENT: adopting a session on disk and OPENING it is not a turn that finished.
+ *
+ * THE OWNER, 2026-11-12: `loombot启动的时候会推送a turn finished`. THE SEQUENCE BELOW IS THE DAEMON'S OWN, in the
+ * order `loombot/routes.ts` takes it, and every step of it is real:
+ *
+ *   1. `Registry`'s constructor adopts every folder under `<workdir>/.loom/sessions` into `sessions` with NO agent
+ *      (`Session.agent`: "undefined means on the panel, not loaded"), so the first tick after a restart observes
+ *      every restored session as `closed` - a baseline, and `SessionStates.step` answers `null` for it;
+ *   2. the person's page reconnects and the session is OPENED (`registry.open` sets the agent), so the next tick
+ *      reads `idle`: a transition out of `closed`, and the frame `sendState` builds for it is the one that reached
+ *      a phone saying "a turn finished" about a turn that never ran;
+ *   3. a real turn, for contrast: `busy`, then back to `idle` - ONE banner, in the session's own name;
+ *   4. and the 2026-11-09 rule still holds: the `parked` that follows that `idle` says nothing.
+ *
+ * MUTANT, confirmed red: drop the `was !== "busy"` guard from `bannerWords` and step 2 asks for the session's name.
+ */
+Deno.test("STARTING loombot is silent: opening a restored session is not a turn that finished", () => {
+  const states = new SessionStates();
+  const adopted = seen({ status: "closed" }); // a row on the panel: the registry holds no agent for it
+  const opened = seen(); // the agent exists and no turn is in flight
+
+  // 1. THE BOOT TICK, on every restored session. A FIRST OBSERVATION: no frame, so no `notify` on one.
+  assertEquals(states.step("s1", adopted, 1_000), null, "a first observation is a baseline");
+
+  // 2. THE PAGE COMES BACK AND THE SESSION IS OPENED. `stateTick` reads the previous state BEFORE the step, which
+  //    is what `bannerWords` is handed; the transition itself is real, because the panel must draw the dot.
+  const was = states.snapshot("s1")?.state;
+  assertEquals(was, "closed", "the last thing observed before the open");
+  const moved = states.step("s1", opened, 2_000);
+  assert(moved !== null, "opening the session IS a transition");
+  assertEquals(moved, { session: "s1", state: "idle", since: 2_000 });
+  assertEquals(
+    bannerWords(moved.state, "s1", "the auth bug", was),
+    undefined,
+    "a session being OPENED is not a turn that finished",
+  );
+  // AND ASKED DIRECTLY, a first look says nothing either: a missing predecessor is not a transition.
+  assertEquals(bannerWords("idle", "s1", "the auth bug", undefined), undefined);
+
+  // 3. A REAL TURN: busy, then back to idle. ONE banner, in the session's own name.
+  assert(states.step("s1", seen({ busy: true }), 3_000) !== null);
+  const turnWas = states.snapshot("s1")?.state;
+  const ended = states.step("s1", opened, 4_000);
+  assert(ended !== null, "the turn ending is a transition");
+  assertEquals(bannerWords(ended.state, "s1", "the auth bug", turnWas), "the auth bug");
+
+  // 4. AND ONE BANNER PER TURN: the `parked` after that `idle` is the same news, so it carries none.
+  const parked = states.step("s1", seen({ stalled: true }), 5_000);
+  assert(parked !== null, "the failure is a transition");
+  assertEquals(bannerWords(parked.state, "s1", "the auth bug", "idle"), undefined);
 });
 
 Deno.test("the busy gate comes FIRST: a stalled session resuming its turn is not `parked`", () => {
