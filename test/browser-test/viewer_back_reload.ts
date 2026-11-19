@@ -125,7 +125,7 @@ const origin = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
 const FRAME = `document.getElementById("app").contentWindow`;
 const probe = (): Promise<Record<string, unknown>> =>
   evaluate(
-    chrome,
+    browser(),
     `(() => {
     const w = ${FRAME};
     const h = w.loomViewer && w.loomViewer.history ? w.loomViewer.history() : null;
@@ -149,7 +149,7 @@ async function waitFor(what: string, ok: () => Promise<boolean>, ms = 20_000): P
 const show = async (path: string): Promise<void> => {
   current = byPath[path];
   await evaluate(
-    chrome,
+    browser(),
     `(() => { const w = ${FRAME}; w.document.dispatchEvent(new w.CustomEvent("loom/app-changed", { detail: { rev: Math.floor(Math.random() * 1e6) } })); return true; })()`,
   );
   await waitFor("the frame drew " + path, async () => (await probe()).here === path, 15_000);
@@ -166,6 +166,13 @@ const claims: { claim: string; ok: boolean; saw: unknown }[] = [];
 const check = (claim: string, ok: boolean, saw: unknown) => void claims.push({ claim, ok, saw });
 
 let chrome: Chrome | null = null;
+
+/** THE BROWSER THIS RIG LAUNCHED, or a sentence: `launchChrome` is what makes it, and every use after that point is
+ * inside the try that holds it - so the null branch is a fact about the file's shape rather than a case to run. */
+function browser(): Chrome {
+  if (chrome === null) throw new Error("the rig's browser is not running yet");
+  return chrome;
+}
 try {
   chrome = await launchChrome({ width: 1280, height: 900 });
   await navigate(chrome, origin + "/panel");
@@ -249,7 +256,7 @@ try {
   };
   const beforeFrame = await nav();
   await evaluate(
-    chrome,
+    browser(),
     `(() => { document.getElementById("app").src = "/session/w1/app/viewer/?v=d"; return true; })()`,
   );
   await new Promise((r) => setTimeout(r, 400));
