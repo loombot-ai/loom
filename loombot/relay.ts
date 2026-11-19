@@ -99,10 +99,37 @@ export function relayConfigOf(
   return derived;
 }
 
-/** The socket underneath: a WebSocket, because the design picked the least effortful transport (relay.md 4). */
-function connectionFor(ws: WebSocket): RelayConnection {
+/**
+ * The socket underneath: a WebSocket, because the design picked the least effortful transport (relay.md 4).
+ *
+ * **THIS IS THE TRANSPORT SEAM, AND IT IS WHERE A WRITE THAT CANNOT HAPPEN IS TOLD APART FROM ONE THAT CAN**
+ * (2026-11-11). `ws.send` answers nothing and has two ways of not writing: it throws `InvalidStateError` while
+ * the socket is still CONNECTING, and it DISCARDS the bytes in silence once the socket is CLOSING or CLOSED -
+ * measured on Deno 2026-11-12 (a send on a CLOSED socket: no throw, and nothing on the wire). Either way the
+ * frame did not go out, and `RelayConnection.send` promises the caller an answer, so:
+ *
+ *   · the readyState is ASKED rather than assumed - anything but OPEN did not write, whatever the runtime does
+ *     with the bytes;
+ *   · and the throw is caught, because a runtime that chooses to throw (or throws for a reason this list has
+ *     not met yet) must not reach the 250 ms interval that calls `sayState`, where an uncaught throw exits the
+ *     process.
+ *
+ * Exported because the seam's contract - an answer instead of a throw - is what a test has to be able to hold,
+ * and the alternative is a test that rebuilds this wrapper and then asserts about its own copy.
+ */
+export function connectionFor(ws: WebSocket): RelayConnection {
   return {
-    send: (data) => ws.send(data),
+    send: (data) => {
+      if (ws.readyState !== WebSocket.OPEN) return false;
+      try {
+        ws.send(data);
+        return true;
+      } catch {
+        // A SOCKET THAT COULD NOT TAKE THE BYTES IS A SOCKET THAT IS NOT OPEN: the link concludes death
+        // (`relay/dial_out.ts` `write`), which is the same conclusion three unanswered probes reach.
+        return false;
+      }
+    },
     close: () => ws.close(),
   };
 }
@@ -159,9 +186,10 @@ export interface RelayHandle {
   /**
    * SEND ONE SESSION'S STATE UP THE LINK (cards t20261026-050930-1717, t20261101-035251-6387 and
    * t20261104-060017-0253): the control frame, already written, answered @@false@@ when there is no socket to put
-   * it on. It is the dialer's own @@sayState@@ and nothing else: the session, one of three state words and the
-   * instant the state began, which is the whole of what crosses - and the relay still decides NOTHING about
-   * whether it becomes a phone's banner.
+   * it on - and by the same `false` when the socket would not take it, because that IS the socket's death
+   * (`relay/dial_out.ts` `write`) and this frame is not retried. It is the dialer's own @@sayState@@ and nothing
+   * else: the session, one of three state words and the instant the state began, which is the whole of what
+   * crosses - and the relay still decides NOTHING about whether it becomes a phone's banner.
    */
   state(frame: string): boolean;
 }

@@ -101,10 +101,23 @@ export const SESSION_CACHE_BOUND = 16;
  * a machine cannot be updated at the same instant - and with no installed machine older than the code, the
  * arm protects nothing and is deleted.
 
-/** One open connection, as this end uses it. The caller owns the socket underneath. */
+/**
+ * One open connection, as this end uses it. The caller owns the socket underneath.
+ *
+ * **`send` ANSWERS WHETHER THE WRITE HAPPENED, AND IT DOES NOT THROW** (2026-11-11). It used to answer
+ * nothing, and a socket that threw on the way out took the process with it: the caller that matters runs on a
+ * 250 ms interval (`loombot/routes.ts` `stateTick`), and an uncaught throw inside a `setInterval` callback
+ * exits Deno — measured. An implementation therefore reports the write it could not make as `false`, which is
+ * the transport saying the socket is not open any more; `loombot/relay.ts` `connectionFor` is the one place a
+ * real WebSocket is translated into that answer. What `false` MEANS to the link — death, and not a retry — is
+ * `write`'s, below.
+ */
 export interface RelayConnection {
-  /** One message: bytes are a frame, text is the relay's own channel. */
-  send(data: Uint8Array | string): void;
+  /**
+   * One message: bytes are a frame, text is the relay's own channel. `false` = it was NOT written, and the
+   * socket is not open any more.
+   */
+  send(data: Uint8Array | string): boolean;
   close(): void;
 }
 
@@ -494,9 +507,7 @@ export class DialOut {
    * whole beat away from where a page's freshness expects it. Two questions, two clocks.
    */
   private probe(): void {
-    const conn = this.conn;
-    if (conn === null) return;
-    conn.send(LINK_ALIVE);
+    if (!this.write(LINK_ALIVE)) return;
     this.reconnect.probed();
   }
 
@@ -532,7 +543,9 @@ export class DialOut {
     // that is the whole of its use (relay/protocol.ts LINK_GREETING_ACK). One frame per dial, and a dial is
     // not a clock: it happens when a socket was made, which is the one moment this end has something to say
     // anyway.
-    conn.send(LINK_GREETING_ACK);
+    // THROUGH `write`, so a socket that cannot take even this one frame is a dead socket here rather than a
+    // throw in the transport's `open` event.
+    this.write(LINK_GREETING_ACK);
   }
 
   private message(data: Uint8Array | string, gen: number): void {
@@ -838,9 +851,7 @@ export class DialOut {
   // --- the plumbing ---------------------------------------------------------------------------------
 
   private sendBytes(message: Uint8Array): void {
-    const conn = this.conn;
-    if (conn === null) return;
-    conn.send(message);
+    if (!this.write(message)) return;
     this.reconnect.sent();
   }
 
@@ -854,20 +865,59 @@ export class DialOut {
    * TOLD - the relay delivers a frame the machine put `notify` on (`loom-hq/apps/loom-relay/object.ts`) - and
    * nothing here decides what the state IS, which `loombot/state.ts` answered before this call.
    *
-   * `false` WHEN THERE IS NO LINK, which is a fact the caller logs rather than retries: the person who was not
-   * told about a turn that finished a second ago is a person looking at the page they were already looking at.
+   * `false` WHEN THERE IS NO LINK — OR WHEN THE WRITE FAILED, which is the same answer because it is the same
+   * fact one moment later: `write` has already concluded that the socket is dead and started the redial. Either
+   * way it is a fact the caller logs rather than retries: the person who was not told about a turn that finished
+   * a second ago is a person looking at the page they were already looking at.
    */
   sayState(frame: string): boolean {
     if (this.conn === null) return false;
-    this.sendText(frame);
+    return this.sendText(frame);
+  }
+
+  private sendText(text: string): boolean {
+    if (!this.write(text)) return false;
+    this.reconnect.sent();
     return true;
   }
 
-  private sendText(text: string): void {
+  /**
+   * ONE WRITE OUT, AND WHAT A FAILED ONE CONCLUDES (2026-11-11).
+   *
+   * Every frame this end sends goes through here — the greeting's answer, the presence ping, a session's bytes,
+   * a session's state — so there is one place that has to be right about a socket that will not take one.
+   *
+   * **A FAILED WRITE IS THE SOCKET'S DEATH, AND IT IS THE SAME DEATH `liveness()` CONCLUDES.** After three
+   * unanswered probes `tick` does `dropConnection(); closed();` and nothing else, and a write that could not be
+   * made is that same fact arrived at sooner: the runtime saying the socket is not open, which is the one close
+   * event a half-open peer never sends. So the conclusion is the same two calls, and there is one path to "this
+   * link is gone" rather than two.
+   *
+   * THE FRAME IS NOT RETRIED, deliberately. A state frame is a TRANSITION — the sentence "this session is busy
+   * now" is false by the time a new socket is up — and the next `join` re-syncs a page anyway: a page that
+   * connects is answered with a snapshot of where every session stands (`loombot/routes.ts` `stateSnapshot`),
+   * so a frame that did not go out has no reader waiting on it. A retry would be a queue of stale sentences.
+   *
+   * THE LINE NAMES THE FAILURE AND NOTHING IT CARRIED: `describe` answers the error's NAME, and the frame, the
+   * url and the device id never reach it. It is the one line a person reads afterwards to know why a phone
+   * stopped hearing about their machine (`relay/log_file.ts` is where it lands).
+   */
+  private write(data: Uint8Array | string): boolean {
     const conn = this.conn;
-    if (conn === null) return;
-    conn.send(text);
-    this.reconnect.sent();
+    if (conn === null) return false;
+    let failure: string;
+    try {
+      if (conn.send(data)) return true;
+      failure = "the socket refused it";
+    } catch (err) {
+      // A TRANSPORT THAT THROWS HAS BROKEN THE CONTRACT `RelayConnection` states, and the process must not pay
+      // for it: this is the arm that stands between a foreign implementation and a daemon that exits.
+      failure = "the transport threw " + describe(err);
+    }
+    this.log("dead: a write failed (" + failure + "), so this link is not on it any more");
+    this.dropConnection();
+    this.closed();
+    return false;
   }
 
   private dropConnection(): void {

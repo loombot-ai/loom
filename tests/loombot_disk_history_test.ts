@@ -752,6 +752,69 @@ Deno.test("panel order: a restart recovers the order from disk, and reads it onc
   }
 });
 
+/**
+ * THE TIE, WHICH IS THE HALF OF THE ORDER NOTHING EVER DECIDED (2026-11-11).
+ *
+ * The seed is a conversation file's mtime, and a millisecond is the finest it gets, so two sessions CAN carry
+ * the same instant — two agents that finished inside one millisecond, or two files written by the same script.
+ * On a tie the comparator used to say nothing, and `Array.sort` is stable, so the order became INSERTION order:
+ * the order `create` was called in, or, after a restart, whatever `sessionFolders` listed. That is a promise
+ * `list()` never made — it depends on a second function's sort, on the engine's stability, and on `Deno.readDir`
+ * — so the panel was free to come back in a different order from the same disk.
+ *
+ * WHAT THE FIX BUYS is not "which of these is more recent", which nobody can know inside one millisecond: it is
+ * ONE ANSWER, always. The id breaks the tie, descending, so within the unknowable millisecond the later-created
+ * session is on top — the direction the closed group already reads in.
+ *
+ * THE EXPECTED ORDER IS STATED, NOT DERIVED. Computing it with the same comparator as the code (a `.sort()` on
+ * the ids) would agree with ANY tie-break, including none, which is the shape of a test that proves nothing.
+ *
+ * MUTANT (confirmed to fail): drop `|| idLast(x.sess.id, y.sess.id)` from `list()`'s comparator. The three
+ * stamps tie, so the sort falls back to insertion order — which after a restart is `sessionFolders`' ASCENDING
+ * id order — and the panel comes back [first, second, third]: exactly the reverse of what is asserted here.
+ */
+Deno.test("panel order: conversations with the SAME mtime come back in one order — the later session above", async () => {
+  const f = await fixture();
+  try {
+    const first = await f.open("tied-first");
+    const second = await f.open("tied-second");
+    const third = await f.open("tied-third");
+    for (const ws of [first, second, third]) await writeCliSession(ws, HIST);
+    // THE DISK FACT IS STATED, NOT RACED: one instant, on all three conversations, in the PAST. A test that
+    // asserts an order has to say what the disk says; here the disk says "these three are equally recent",
+    // which is the tie this test is about.
+    const at = Date.now() - 60_000;
+    for (const ws of [first, second, third]) {
+      Deno.utimeSync(convoPath(ws), new Date(at), new Date(at));
+    }
+    // THE PRECONDITION ITSELF, asserted: a pin that stopped taking would leave the order right for the wrong
+    // reason — three distinct mtimes — and the tie-break would go on never being exercised.
+    const stamps = [first, second, third].map((ws) =>
+      Deno.statSync(convoPath(ws)).mtime!.getTime()
+    );
+    assertEquals(
+      new Set(stamps).size,
+      1,
+      "this test's own setup: ONE mtime on all three, " + JSON.stringify(stamps),
+    );
+
+    const wanted = [third.id, second.id, first.id];
+    const after = f.restart();
+    assertEquals(
+      after.list().map((r) => r.id),
+      wanted,
+      "a restart breaks the tie on the id, newest first",
+    );
+    // A RE-READ of the same registry: the order is a function of the sessions and their ids, not of when it was
+    // asked for.
+    assertEquals(after.list().map((r) => r.id), wanted, "and a second read says the same");
+    // A SECOND RESTART, from the same disk: nothing has changed on it, so nothing may change about the panel.
+    assertEquals(f.restart().list().map((r) => r.id), wanted, "and so does the next restart");
+  } finally {
+    await f.cleanup();
+  }
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();
