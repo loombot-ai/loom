@@ -389,7 +389,9 @@ transport. That is why the SW stays on the relay's origin after push leaves.
 t20261101-035251-6387, t20261110-051705-1fd2).** The chain is `loombot -> DO -> account -> web push`. A decided state
 goes up the machine's own socket as ONE `{"peer":"state",…}` frame (`relay/protocol.ts` `encodeStateFrame`,
 `relay/dial_out.ts` `sayState`, sent by `routes.ts` `sendState`). The machine puts `notify` on it when a person
-should be told (`loombot/state.ts` `bannerWords`: `idle` and `parked` only), the object forwards those bytes to
+should be told (`loombot/state.ts` `bannerWords`: `idle` and `parked` only, and only out of `busy` - a banner
+is a turn that FINISHED, so a first observation and a session being opened carry none, 2026-11-12), the object
+forwards those bytes to
 every page attached to the device and hands the SAME bytes to the account over its own `[[services]]` binding, to
 `POST /push/deliver`, and the account signs and sends the web push.
 
