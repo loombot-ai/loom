@@ -24,6 +24,20 @@ defect the move existed to remove.
 **A MACHINE THAT CANNOT DIAL SAYS SO.** `/apis/server` used to answer `relay: null` for both "never bound"
 and "bound but will not connect". It now says `state: "off"` with a `why` sentence from the daemon itself.
 
+**THE PANEL'S ORDER IS TOTAL.** Two conversations written inside one millisecond tie, and a tie left the order
+to `Array.sort`'s stability - so it was whatever order the rows had been inserted in, which after a restart is
+the folder listing. `Registry.list()` now ends its comparator on the session id, descending, so the same
+sessions come back in the same order from the same disk; "most recent on top" survives the one millisecond it
+cannot resolve by saying which session was made later, instead of leaving it to luck.
+
+**A WRITE THAT FAILS IS A SOCKET THAT IS DEAD.** `connectionFor(ws).send` called `ws.send` with no guard, and
+`sayState` runs on a 250 ms interval, where an uncaught throw exits the process - so one socket that would not
+take a frame took every agent on the machine with it. `RelayConnection.send` now answers whether the bytes
+went out (the seam asks `readyState`, because Deno's `send` discards them in silence on a closed socket and
+throws only while CONNECTING), and the link concludes from a failed write exactly what three unanswered probes
+conclude: drop the socket, climb the ladder, dial again. The frame is not retried - a state frame is a
+transition, and the next join re-syncs the page.
+
 ## 0.3.6 — 2026-11-11
 
 **A BROWSER THAT LEAVES NO LONGER LEAVES A REQUEST BEHIND.** Measured on an idle machine: 13.3% of leaves

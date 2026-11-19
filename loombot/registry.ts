@@ -553,6 +553,24 @@ function lastWriteOnDisk(file: string): number {
 }
 
 /**
+ * THE ID AS THE ORDER'S LAST WORD, DESCENDING: a tie on a millisecond is broken towards the LATER-created
+ * session, which is the direction the group already reads in (most recent at the top).
+ *
+ * The id is a compact timestamp (`stamp`, `sessions.ts`), fixed width to the second, and a second session of
+ * the same second carries `-2`, `-3` … — so ordering the STRING orders the sessions: a later id is a session
+ * made later. Its precision is the second, so inside one second it says only which was made first, and that is
+ * exactly what a tie on a millisecond needs: not "which is more recent", but one answer that is the same
+ * answer every time.
+ *
+ * THE ONE PLACE A STRING SORT IS NOT CHRONOLOGICAL: `-10` sorts before `-2`. Ten sessions created in a single
+ * second would come back in a deterministic but not chronological order past the ninth — total, which is what
+ * this is for, and honest about what an unpadded counter can promise.
+ */
+function idLast(a: string, b: string): number {
+  return a < b ? 1 : a > b ? -1 : 0;
+}
+
+/**
  * THE SESSION REGISTRY: id -> Session, each holding at most one Agent, opened on demand and closed only
  * when something explicitly stops it.
  *
@@ -1199,10 +1217,21 @@ export class Registry {
     // STOPPED at the top. Sorted on the sessions rather than on the summaries, because the summary a
     // browser is sent carries no timestamp of its own: the order IS the information, and the group is
     // `running`.
-    const key = (sess: Session) => this.isRunning(sess) ? [1, sess.startedAt] : [0, sess.stoppedAt];
+    // **THE ORDER IS TOTAL, AND THE LAST WORD IS THE ID** (2026-11-11). A stamp is a millisecond and a
+    // conversation file's mtime is a millisecond, so two rows CAN tie: two agents that finished inside one
+    // millisecond, or two files pinned to the same instant. A tie used to leave the order to `Array.sort`'s
+    // stability, and therefore to the order the rows went INTO this map - the order `create` was called in, or,
+    // after a restart, whatever `sessionFolders` listed. That is a promise nothing in this file made: the panel
+    // would come back in one order and be free to come back in another, from the same disk. The id is the one
+    // per-session fact that is unique, is never reused, and sorts (§ `idLast`), so the comparator ends on it and
+    // the same set of sessions always comes back in the same order.
+    const key = (sess: Session) => {
+      const running = this.isRunning(sess);
+      return { group: running ? 1 : 0, at: running ? sess.startedAt : sess.stoppedAt };
+    };
     const rows = [...this.sessions.values()]
       .map((sess) => ({ sess, k: key(sess) }))
-      .sort((x, y) => (y.k[0] - x.k[0]) || (y.k[1] - x.k[1]))
+      .sort((x, y) => (y.k.group - x.k.group) || (y.k.at - x.k.at) || idLast(x.sess.id, y.sess.id))
       .map(({ sess }) => this.stamp(this.summary(sess)));
     // ONCE PER ROW IT JUST RETURNED: an id the panel no longer holds keeps no form, so a machine that has
     // deleted a thousand sessions does not carry a thousand dead entries.

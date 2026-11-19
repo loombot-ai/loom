@@ -144,8 +144,10 @@ export class FakeConn implements RelayConnection {
   readonly sent: (Uint8Array | string)[] = [];
   closed = false;
   constructor(private readonly onClose: () => void) {}
-  send(data: Uint8Array | string): void {
+  /** A socket that takes everything: the one that does not is built by the test that needs it (`write`'s). */
+  send(data: Uint8Array | string): boolean {
     this.sent.push(data);
+    return true;
   }
   close(): void {
     if (this.closed) return;
