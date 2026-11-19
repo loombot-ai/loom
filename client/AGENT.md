@@ -132,6 +132,15 @@ it had been told; it was wrong to treat one report as a fact.
   href, so the address is still copyable and still opens in another tab. The four 403s joined this rule on
   2026-10-24 (`99439e3`) and the claim refusal with them. `tests/client_redirect_test.ts` counts the textual
   `leave(` sites (two: the declaration and the press) and presses a door twice to require ONE navigation.
+- **A FAILURE'S DOOR IS THE RELAY'S FRONT PAGE, NOT THE ACCOUNT'S** (2026-11-12, the owner: "连不上的时候loombot还是提示
+  跳到账户页 … relay主页是不是更合理"). He is right, and the sentence had gone STALE rather than wrong: 0.3.7 took the
+  machine list off `/account` (profile, subscription, session backup, sign-out, one link to the servers), so a failure
+  that sent a person there landed him where his server cannot be shown, Connected or refreshed. `pressDoor` and
+  `repairDoor` now draw `doorAddress(location.origin)` - THE ORIGIN IS DERIVED, never a literal, so a local stack
+  sends its own person to its own door - with the words "your servers" on it. `refusalDoor` (the account's four
+  403s) still lands on the account page, because those sentences are the account's own and one of them names it.
+  **No reason word rides a door any more**: `?why=` was the account's arrival card, the servers list reads no query,
+  so the word lives on the SENTENCE (`(why=no-machine)`), which is the part a person pastes back to us.
 - **An absent machine is READ AGAIN before it is believed** (`absentStep`): the answer, one fresh dial, and its
   answer, with nothing said, drawn or navigated while it runs. THE NUMBERS CHANGED ON 2026-10-28 (card
   t20261028-195314-6256) and the reason is a measurement, not taste: a read is a DIAL, and a dial that meets no
