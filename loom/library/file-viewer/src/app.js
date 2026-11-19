@@ -1886,19 +1886,22 @@ function walked(ev) {
   // opened." A refusal is not a walk: the page asks nothing and moves no view.
   if (!named.includes(at)) {
     say("");
-    // AND THE ENTRY IS RENAMED TO WHAT IS ON SCREEN, which is the walk this page really has: the person is
-    // looking at `viewMarked` and the entry they are standing on said something else, so the next press
-    // would land on a stale name again. One `replaceState` (no new entry, nothing behind it) makes the
-    // browser agree with the screen; a realm that cannot write keeps the guard, which is the whole of what
-    // the refusal needed.
-    const mine = viewMarked || here;
-    if (historyWorks && mine) {
-      try {
-        history.replaceState({ loomView: mine }, "");
-      } catch {
-        historyWorks = false;
-      }
-    }
+    // **AND THE ENTRY IS LEFT AS IT STANDS — NOT RENAMED** (card t20261118, the owner's follow-up: "我担心
+    // history 有没有被正确更新"). It used to `replaceState` the view on screen into this entry "so the browser
+    // agrees with the screen", and MEASURED 2026-11-18 in the page's own harness ("THE HISTORY TABLE",
+    // `tests/app_viewer_edit_test.ts`) that write is the one thing this page does that the SCREEN does not do:
+    // a walk whose record no longer matched the view on it (the app moved while the frame was away, so
+    // `adoptWalk` refused the record — correctly) left the entries ["/w/a.md", "/w/c.md"], and the press that
+    // landed on /w/a.md turned them into ["/w/c.md", "/w/c.md"] while `here`, the title and the row did not
+    // move at all: two adjacent entries naming ONE view, a Back and a Forward between them that can never show
+    // anything, and the only record that the first one stood for a.md DESTROYED — a file this app life had
+    // drawn, and would have drawn again if anything ever asked it.
+    //
+    // AND IT BOUGHT NOTHING (the same table): the press AFTER one of these lands on the entry behind, whether
+    // this one was renamed or not, in exactly the same one step. What a refusal needs is the GUARD above —
+    // never ask for a view this document did not name — and a guard is not a reason to write. A `popstate`
+    // that moves the browser and not the view has nothing to record; the entry keeps the name of the view it
+    // is standing on, which is what makes it readable by the next document that lands on it.
     paintMenu();
     return;
   }
