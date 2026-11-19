@@ -26,7 +26,7 @@ So a comment anywhere in this tree that cites `relay/worker/...` is a PRE-SPLIT 
 
 `relay/*.ts` — the wire and loombot's end: `protocol.ts` (1,494 lines, the format and nothing else),
 `admission.ts`, `lease.ts` + `lease_issue.ts`, `crypto.ts` + `clock.ts` (what `protocol.ts` injects),
-`device.ts`, `device_url.ts`, `dial_out.ts`, `stream.ts`, `http.ts`, `door.ts`, and the phone's end —
+`device.ts`, `device_url.ts`, `dial_out.ts`, `log_file.ts`, `stream.ts`, `http.ts`, `door.ts`, and the phone's end —
 `peer.ts`, `peer_http.ts`, `peer_ws.ts`, `peer_crypto.ts`.
 `relay/peer/` — `client.ts` (the relay client's session), `credential.ts` (the phone's ticket exchange),
 `build.ts` (a bundler seam only), `account_origin.ts`, `dev_check.ts`, `noble_entry.ts`, and two ORPHANS:
@@ -127,6 +127,24 @@ say, and why a rig or a test that needs loombot belongs beside the test and not 
   name that arrived) and compared by `loombot/auth.ts` `viaRelay`/`sameSecret`. A request reaching loombot with
   an Origin must name a `publicHost` — loombot pushes the relay's public host in, and without it every
   relayed request that carries an Origin is a 403.
+
+## The link's own file (`log_file.ts`) — EVENTS, NEVER A HEARTBEAT
+
+`<scope>/.loom/loombot/relay.log`, beside `shutdown.log`, written through the ONE sink `relaySink(log, print)`
+that `loombot/serve.ts` hands the DialOut as its `log`: the line goes to stderr exactly as it always did, and
+the same text goes to the file with an ISO stamp in front. It exists because the owner's machine was
+unreachable for a night and there was NOTHING to read afterwards (2026-11-18, `log会放哪里？`). The tell for a
+link sitting on a corpse is that the log has NO line at all, which is what makes these three rules load-bearing:
+
+- **NEVER ADD A PERIODIC LINE.** No heartbeat, no `still alive`, no per-tick line. The file is empty exactly
+  when nothing happened; `tests/relay_log_test.ts` fails if a healthy link grows it (ten simulated minutes,
+  byte for byte). A `this.log(...)` inside `tick()` is the shape to refuse.
+- **ONE WRITER.** The DialOut's `log` is the only thing that appends — a second caller writing the same text
+  is a duplicate in the one record a person trusts.
+- **A HEADER PER DAEMON START** (`=== <ISO> run <run id> pid <pid> ===`), so 'nothing since yesterday' and
+  'these are another process's lines' can be told apart. Rotation is 1 MB x 2 files by RENAME (`relay.log`
+  -> `relay.log.1`, never truncated in place, never a partial line), and a file that cannot be written costs
+  one stderr line and no link.
 
 ## The phone's end (`peer.ts`, `peer_http.ts`, `peer_ws.ts`, `peer_crypto.ts`, `relay/peer/`)
 

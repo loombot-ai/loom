@@ -77,6 +77,10 @@ import {
 import { type RelayBox, serveRegistry } from "./routes.ts";
 import { relayConfigOf, type RelayHandle, startRelay } from "./relay.ts";
 import { relayPathOf } from "../loom/providers/config.ts";
+// THE LINK'S OWN FILE (2026-11-18): every line the dial-out says, kept in "<scope>/.loom/loombot/relay.log"
+// beside "shutdown.log", because stderr is a terminal that scrolls and his machine's night left NOTHING to
+// read. Events only, 1 MB x 2 files, and stderr is unchanged - "relay/log_file.ts" is the whole of it.
+import { RelayLog, relaySink } from "../relay/log_file.ts";
 import {
   accountOrigin,
   readAccount,
@@ -785,6 +789,19 @@ export async function main(argv: string[]): Promise<number> {
   // because a relayed request is served BY that door - and stopped by the one teardown.
   let relay: RelayHandle | undefined;
   /**
+   * THE LINK'S RECORD ON DISK, and THE ONE SINK that writes it (relay/log_file.ts).
+   *
+   * ONE INSTANCE PER DAEMON, built here rather than inside "startRelayLink" - which runs twice (at boot, and
+   * again when a panel sign-in lands a session) - so the run's header is written once and the file has exactly
+   * one writer. The sink prints the line to stderr first and writes the same text to the file: the file is an
+   * ADDITION, and a person watching the terminal sees exactly what they saw before this existed.
+   */
+  const relayLog = new RelayLog({ scope });
+  const relayLine = relaySink(
+    relayLog,
+    (line: string) => console.error("[loombot] relay: " + line),
+  );
+  /**
    * WHY THIS MACHINE HAS A RELAY SECTION AND NO LINK (`relay.ts` `onRefuse`), and when it said so.
    *
    * IT IS KEPT BECAUSE `relay: null` WAS A LIE WITH A REASON BEHIND IT (2026-11-11). A workdir with no
@@ -827,6 +844,11 @@ export async function main(argv: string[]): Promise<number> {
         log: (line) => console.error("[loombot] relay: " + line),
       });
       if (relayConfig === null) return;
+      // **THE HEADER GOES IN WHEN THE LINK DOES** (2026-11-18): this is the one path a machine that relays
+      // takes, so it is also the only place a run's start can be recorded - and a workdir with no relay
+      // section grows no file, because absence is the ordinary state and a file that says nothing is noise.
+      // Idempotent: the second call (a sign-in) is not a second start.
+      relayLog.open();
       // THE NAME A RELAYED REQUEST CARRIES, DECLARED FROM THE CONFIG.
       //
       // A request that comes through the relay is handed to the door above with the name the PHONE typed
@@ -868,7 +890,8 @@ export async function main(argv: string[]): Promise<number> {
         },
         // THE FACTS A RELAYED REQUEST IS IDENTIFIED BY, handed to the ONE writer of them.
         stamp: { name: VIA_RELAY_HEADER, value: tunnelMark },
-        log: (line) => console.error("[loombot] relay: " + line),
+        // THE ONE WRITER: every line the link says, to the terminal and to the file (relay/log_file.ts).
+        log: relayLine,
         // AND THE REFUSAL, KEPT FOR `/apis/server` - a second sign-in clears it, because this call is what
         // reads the section and the lease again.
         onRefuse: (why) => {
@@ -879,9 +902,7 @@ export async function main(argv: string[]): Promise<number> {
       // with no wire is NOT dialing (finding 1 of card t20261020-0844): it is up and asking, and it has already
       // said which lease is missing - a line promising a dial here would be the same lie the old comment told.
       if (relay !== undefined && relay.client.state !== "idle") {
-        console.error(
-          "[loombot] relay: dialing out (the address is in " + relayPathOf(scope) + ")",
-        );
+        relayLine("dialing out (the address is in " + relayPathOf(scope) + ")");
       }
     } catch (e) {
       console.error(
