@@ -12,6 +12,7 @@
  * drives it - a clock the test moves by hand and a scripted transport.
  */
 import { assert, assertEquals } from "@std/assert";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { join } from "@std/path";
 import { DialOut } from "../relay/dial_out.ts";
 import {
@@ -61,7 +62,7 @@ interface Rig {
  * asserts is what loombot/serve.ts does: the line goes to the terminal and the same text goes to the file.
  */
 async function rig(): Promise<Rig> {
-  const scope = await Deno.makeTempDir({ dir: Deno.env.get("TMPDIR") });
+  const scope = await scratchDir("loom-relay-log-");
   const at = { ms: T0 };
   const stderr: string[] = [];
   const file = new RelayLog({
@@ -118,7 +119,7 @@ async function rig(): Promise<Rig> {
 const lines = (text: string): string[] => text.split("\n").filter((line) => line !== "");
 
 Deno.test("relay log: the header is one line per run, written at the start, and a second call is not a second start", async () => {
-  const scope = await Deno.makeTempDir({ dir: Deno.env.get("TMPDIR") });
+  const scope = await scratchDir("loom-relay-log-");
   const at = { ms: T0 };
   const one = new RelayLog({ scope, runId: "5f2a1c7d", pid: 4242, now: () => at.ms });
   one.open();
@@ -270,7 +271,7 @@ Deno.test("relay log: a link that is merely HEALTHY writes nothing for ten simul
 });
 
 Deno.test("relay log: the bound is 1 MB x 2 files - the old one is RENAMED, and no line is ever cut", async () => {
-  const scope = await Deno.makeTempDir({ dir: Deno.env.get("TMPDIR") });
+  const scope = await scratchDir("loom-relay-log-");
   const at = { ms: T0 };
   const file = new RelayLog({ scope, runId: "5f2a1c7d", pid: 4242, now: () => at.ms });
   assertEquals(RELAY_LOG_FILES, 2);
@@ -348,7 +349,7 @@ Deno.test("relay log: the bound is 1 MB x 2 files - the old one is RENAMED, and 
 Deno.test("relay log: a file that cannot be written costs ONE stderr line and never the link's line", async () => {
   // THE FILE IS AN ADDITION, so a full disk must not take the link - or the stderr line - down with it. The
   // path here is a DIRECTORY, which is the simplest way to make every write fail on every platform.
-  const scope = await Deno.makeTempDir({ dir: Deno.env.get("TMPDIR") });
+  const scope = await scratchDir("loom-relay-log-");
   const target = join(scope, ".loom", "loombot", "relay.log");
   Deno.mkdirSync(target, { recursive: true });
   const seen: string[] = [];
@@ -374,3 +375,5 @@ Deno.test("relay log: a file that cannot be written costs ONE stderr line and ne
   // And the error text is the filesystem's, so a person can tell a full disk from a permission.
   assertEquals(seen.length, 3, JSON.stringify(seen));
 });
+
+removeScratchAtEnd();

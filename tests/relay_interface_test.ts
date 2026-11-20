@@ -38,6 +38,9 @@ const INTERFACE = [
   "relay/peer_http.ts",
   "relay/peer_ws.ts",
   "relay/lease_issue.ts",
+  // THE RELAY LOG (2026-11-12): what the link writes down, in relay/log_file.ts - the file a person reads after
+  // a night that went wrong. Named here because being named is the decision: it imports nothing outside relay/.
+  "relay/log_file.ts",
   // THE SEAM'S TWO (2026-11-09, card t20261109-044153-2eba): the table of paths both ends of a request
   // spell, and the copy of it this repository's own code reads. Both import NOTHING, which is what makes
   // them a fact about the wire rather than about this tree - the first is generator input, the second is

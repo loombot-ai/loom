@@ -4928,7 +4928,6 @@ Deno.test("viewer page: the header has exactly one writer, and it is header()", 
     );
   }
 });
-removeScratchAtEnd();
 
 // ── DIAG (temporary): the walk over the owner's ordinary sequences ────────────────────────────────────
 // ── A RELOAD KEEPS THE WALK THE BROWSER KEPT (card t20261118: the owner's "back 经常是灰色的") ──────────
@@ -5306,3 +5305,5 @@ Deno.test("viewer page: THE HISTORY TABLE — every write, the state it leaves, 
 
   console.log("THE HISTORY TABLE: " + rows.length + " rows, printed above as they were taken");
 });
+
+removeScratchAtEnd();

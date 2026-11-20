@@ -29,6 +29,7 @@
  * guard that waited for a throw would wait for a case the ordinary death does not produce.
  */
 import { assert, assertEquals } from "@std/assert";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import {
   DialOut,
   type RelayConnection,
@@ -137,7 +138,7 @@ interface Rig {
 
 /** ONE DAEMON'S LINK, WRITING THIS RUN'S FILE THROUGH THE PRODUCTION SINK (`relaySink`). */
 async function rig(): Promise<Rig> {
-  const scope = await Deno.makeTempDir({ dir: Deno.env.get("TMPDIR") });
+  const scope = await scratchDir("loom-relay-log-");
   const at = { ms: 0 };
   const stderr: string[] = [];
   const file = new RelayLog({
@@ -318,3 +319,5 @@ Deno.test("the transport seam: a closed socket, and a socket that throws, are an
   conn.close();
   assertEquals(socket.closed, 1, "and the seam closes the socket it was given");
 });
+
+removeScratchAtEnd();
