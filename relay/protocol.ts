@@ -1743,45 +1743,6 @@ export const LINK_ALIVE = "loom-alive";
 export const LINK_ALIVE_ACK = "loom-alive-ack";
 
 /**
- * THE GREETING: A NEWLY CONSTRUCTED RELAY OBJECT SAYS THIS ONCE ON THE MACHINE'S SOCKET (2026-11-17, card
- * t20261117-relay-new-object-greets-devices).
- *
- * THE FAILURE IT EXISTS FOR IS THE ONE THE LIVENESS PAIR CANNOT SEE, AND THAT IS A FACT ABOUT WHO ANSWERS IT.
- * LINK_ALIVE is answered by the edge's RUNTIME (setWebSocketAutoResponse), so a machine's probe proves the
- * INFRASTRUCTURE and not the object: after a deploy replaces the object, the runtime goes on acking every probe
- * on a socket whose far end is a corpse. Measured twice, nobody attached: 145 s on real sockets and 600 s on a
- * hand clock, 41 probes written, 41 acks in, NOT ONE TRANSITION - while a presence ask to the NEW object had no
- * attachment to reach ("no answer from it") and /apis/server said connected with since frozen. The only
- * discovery channel left was a WRITE, which with nobody attached happens when a local message moves a session's
- * state: the owner's words are 部署之后，本地 loombot server 不会重新连接新的 DO.
- *
- * SO THE NEW OBJECT SPEAKS FIRST, ONCE, AT CONSTRUCTION. It is not a heartbeat and it is not a poll: the object
- * knows it is new, and the machine learns from one frame that the link it holds is not the link it thought. It
- * costs nothing when nothing is attached - a new object with no device socket sends nothing at all.
- *
- * WHY IT IS NOT ANSWERED, BY ANYBODY. A greeting is a statement, not a question: the machine acts on it and the
- * relay has nothing left to learn. Answering it would be a second wake for no fact, and registering it with the
- * runtime would be a second pair where one is enough (apps/loom-relay/contract.ts greeting-is-not-a-question).
- *
- * WHY IT CANNOT COLLIDE. It is not LINK_PING (the object answers that, and a presence ask reads the pong through
- * webSocketMessage), it is not LINK_ALIVE (the runtime answers that), and it is not a state frame (it is not
- * JSON, so isStateFrame refuses it before the machine's own vocabulary is consulted).
- */
-export const LINK_GREETING = "loom-new";
-
-/**
- * THE MACHINE'S ANSWER TO THE GREETING, AND THE ONLY THING IT MEANS IS "I HEARD YOU AND I AM STILL THE SAME
- * LINK" (2026-11-17).
- *
- * IT EXISTS SO THE GREETING IS NOT A ONE-WAY BET. A greeting that arrives on a link the machine is already
- * healthy on must cost nothing, and "costs nothing" has to be a fact the relay can check rather than a promise:
- * the machine says this one word, the relay's object sees it arrive (webSocketMessage), and that is the
- * evidence the greeting reached a live machine. NOTHING ACTS ON IT HERE - the machine has already decided, and
- * a relay that answered it would be back to a round trip.
- */
-export const LINK_GREETING_ACK = "loom-new-ack";
-
-/**
  * IS THIS TEXT ONE OF THE FRAMES ITS SOCKET MAY SEND? The two halves of the invariant, as one question, because
  * the relay's refusal and its peer-control handling must agree about what a control frame is.
  *
@@ -1822,11 +1783,6 @@ export function textIsControl(text: string, from: "device" | "client"): boolean 
   // 2026-11-08: a new browser socket, a join and a leave per visibility flip, on a healthy tunnel). ONE WORD,
   // ANSWERED BY THE RUNTIME, IS THE WHOLE FIX.
   if (text === LINK_ALIVE) return true;
-  // THE GREETING, FROM THE DEVICE ONLY (2026-11-17). The relay's object says it once at construction, and a
-  // machine's answer to it is a control frame like the rest: neither is a payload, and a frame that is not on
-  // this list is refused and named (TEXT_NOT_CONTROL). A PAGE MAY NOT SAY IT - a browser has no greeting to
-  // give, and a page that could speak the relay's own word would be speaking as the relay.
-  if (from === "device" && (text === LINK_GREETING || text === LINK_GREETING_ACK)) return true;
   if (from === "client") return false;
   if (isStateFrame(text)) return true;
   return decodePeerControl(text) !== null;

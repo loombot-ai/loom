@@ -51,12 +51,7 @@ import {
   IDLE_TIMEOUT_MS,
   isStateFrame,
   Link,
-  LINK_ALIVE,
-  LINK_ALIVE_ACK,
-  LINK_GREETING,
-  LINK_GREETING_ACK,
   LINK_PING,
-  LINK_PONG,
   MAX_MSG_ID,
   MAX_PAYLOAD_BYTES,
   MAX_PEER_ID,
@@ -1353,25 +1348,16 @@ Deno.test("peer: which text is a control frame, per socket - and a page has only
   assertEquals(TEXT_NOT_CONTROL, "TEXT_NOT_CONTROL");
 });
 
-Deno.test("peer: the greeting and its answer are control frames on a DEVICE socket and payloads on a page's", () => {
-  // THE GREETING IS THE RELAY'S OWN FRAME (2026-11-17, card t20261117-relay-new-object-greets-devices): a newly
-  // constructed object says it once on the machine's socket, and the machine answers it. Neither is a payload,
-  // so both are on the list - and a machine's answer that fell through to the refusal would be a
-  // TEXT_NOT_CONTROL line accusing a healthy peer of sending bytes.
-  assertEquals(LINK_GREETING, "loom-new");
-  assertEquals(LINK_GREETING_ACK, "loom-new-ack");
-  assertEquals(textIsControl(LINK_GREETING, "device"), true);
-  assertEquals(textIsControl(LINK_GREETING_ACK, "device"), true);
-  // AND A PAGE MAY NOT SAY EITHER: a browser has no greeting to give, and a page that could speak the relay's
-  // own word would be speaking as the relay - the sentence that keeps `join` off a page's list.
-  assertEquals(textIsControl(LINK_GREETING, "client"), false);
-  assertEquals(textIsControl(LINK_GREETING_ACK, "client"), false);
-  // THE FOUR WORDS ARE FOUR: a greeting that shared a spelling with the liveness pair would be answered by the
-  // runtime and the machine would never see it, and one that shared the presence pair would resolve an ask.
-  for (const other of [LINK_PING, LINK_PONG, LINK_ALIVE, LINK_ALIVE_ACK]) {
-    assertNotEquals(LINK_GREETING, other);
-    assertNotEquals(LINK_GREETING_ACK, other);
+Deno.test("peer: a device's `loom-new` is refused as any unknown text is, on both sockets", () => {
+  // THE GREETING IS DELETED ON BOTH SIDES (2026-11-19): the edge's object stopped announcing itself
+  // (`loom-hq` `bb333a0`, deployed), and this end stopped answering it and stopped redialling on it, so
+  // `loom-new` / `loom-new-ack` are no longer words of this wire. What is left of them is a SPELLING, and a
+  // spelling is a payload: a device that still sends one is refused and named by the edge exactly as a device
+  // sending any other unknown text is, and this end has no vocabulary left to undo.
+  for (const text of ["loom-new", "loom-new-ack"]) {
+    assertEquals(textIsControl(text, "device"), false, text);
+    assertEquals(textIsControl(text, "client"), false, text);
+    // AND IT IS NOT A STATE FRAME, so a device's stale word is never read as a machine's own status.
+    assertEquals(isStateFrame(text), false, text);
   }
-  // AND IT IS NOT A STATE FRAME, so the machine's own vocabulary is never consulted about it.
-  assertEquals(isStateFrame(LINK_GREETING), false);
 });

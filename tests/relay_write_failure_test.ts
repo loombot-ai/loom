@@ -36,7 +36,6 @@ import {
   type RelayTransport,
 } from "../relay/dial_out.ts";
 import { RelayLog, relaySink } from "../relay/log_file.ts";
-import { LINK_GREETING_ACK } from "../relay/protocol.ts";
 import { deviceSessions } from "../relay/device.ts";
 import { connectionFor } from "../loombot/relay.ts";
 import {
@@ -216,12 +215,6 @@ Deno.test("relay: a write that fails concludes the socket is dead — dropped, r
       r.client.state,
       "live",
       "and the link is live, so the failure below is about the SOCKET",
-    );
-    // THE POSITIVE CONTROL: the dial's own greeting answer was written on this connection. Without it, "the
-    // write failed" below could be a link that never had a socket at all.
-    assert(
-      r.conn.sent.includes(LINK_GREETING_ACK),
-      "the dial's own frame went out: " + JSON.stringify(r.conn.sent),
     );
 
     const busy = '{"peer":"state","id":"s1","state":"busy","since":1}';
