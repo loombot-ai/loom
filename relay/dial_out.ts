@@ -41,8 +41,6 @@ import {
   DIAL_TIMEOUT_MS,
   HEARTBEAT_MS,
   LINK_ALIVE,
-  LINK_GREETING,
-  LINK_GREETING_ACK,
   LINK_PING,
   LINK_PONG,
   Reconnect,
@@ -766,32 +764,6 @@ export class DialOut {
    * has just been asked does not also ping on the beat.
    */
   private text(text: string): void {
-    // *** THE GREETING IS THE ONE TEXT THAT MEANS THE LINK ITSELF IS NEW (2026-11-17). ***
-    //
-    // A NEWLY CONSTRUCTED RELAY OBJECT SAYS IT ONCE, AT CONSTRUCTION, ON THIS SOCKET. It is not a probe and it is
-    // not a question: the object knows it is new, and this is the only way it can say so, because the machine's
-    // own probe proves the WRONG THING - LINK_ALIVE is answered by the edge's RUNTIME, which outlives the
-    // object, so after a deploy every probe is acked on a socket whose far end is a corpse (measured 2026-11-17:
-    // 145 s on real sockets and 600 s on a hand clock, 41 probes, 41 acks, not one transition).
-    //
-    // WHAT THIS END DOES WITH IT: the link it is holding is not the link it thought, so it is not trusted any
-    // more. The same conclusion the probe grid reaches after three unanswered questions - take the socket down
-    // and dial - taken at once, because here the evidence is a frame rather than a silence. The redial
-    // re-announces this machine to the object that just greeted it, which is the whole of the repair: the new
-    // object has no attachment for this machine until one arrives, and a presence ask to it has nothing to reach.
-    //
-    // IT IS NOT COUNTED AS THE PRESENCE BEAT: a greeting is the relay's frame and not this machine's, so it goes
-    // through dropConnection/closed (which count a failure and start the ladder) and never through sent().
-    if (text === LINK_GREETING) {
-      this.log("greeted: a new relay object holds this socket, so this link is not the one it was");
-      this.dropConnection();
-      this.closed();
-      return;
-    }
-    // AND THIS MACHINE'S ANSWER TO IT, WHICH IS ALSO A TEXT FRAME THIS END MAY SEND AND NEVER RECEIVE: a relay
-    // that echoed one back would be a relay with nothing to say, and it is ignored like any other text this end
-    // did not ask for.
-    if (text === LINK_GREETING_ACK) return;
     if (text === LINK_PING) {
       this.sendText(LINK_PONG);
       return;
@@ -866,7 +838,7 @@ export class DialOut {
   /**
    * ONE WRITE OUT, AND WHAT A FAILED ONE CONCLUDES (2026-11-11).
    *
-   * Every frame this end sends goes through here — the greeting's answer, the presence ping, a session's bytes,
+   * Every frame this end sends goes through here — the presence ping, a session's bytes,
    * a session's state — so there is one place that has to be right about a socket that will not take one.
    *
    * **A FAILED WRITE IS THE SOCKET'S DEATH, AND IT IS THE SAME DEATH `liveness()` CONCLUDES.** After three

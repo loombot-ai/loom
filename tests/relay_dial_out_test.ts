@@ -25,8 +25,6 @@ import {
   HELLO_VERSION,
   LINK_ALIVE,
   LINK_ALIVE_ACK,
-  LINK_GREETING,
-  LINK_GREETING_ACK,
   LINK_PING,
   LINK_PONG,
   RELAY_SUBPROTOCOL,
@@ -1195,52 +1193,6 @@ Deno.test("client: a dial that is never answered is given up on, and the next on
 });
 
 /**
- * ============ THE GREETING, FROM THE MACHINE'S SIDE (2026-11-17) ============
- *
- * The relay's object says LINK_GREETING once, at construction, on the machine's socket. These three tests are
- * the machine's half of that contract, and they are written against the WIRE'S OWN CONSTANT rather than a
- * string, because the other end of the contract is in another repository.
- */
-Deno.test("client: a greeting from a NEW relay object takes the link down and redials, at once", () => {
-  // THE OWNER'S SYMPTOM, AS ONE FRAME. After a deploy replaces the Durable Object, the edge's RUNTIME goes on
-  // answering every LINK_ALIVE (it outlives the object), so the probe grid proves nothing and the machine sits
-  // on a corpse - measured 2026-11-17: 145 s on real sockets, 41 probes, 41 acks, not one transition. The
-  // greeting is the one frame that says the object is new, and this end must not need a second one.
-  const r = live();
-  // A browser is attached, so this is the case where a session exists to be told the link died.
-  r.transport.deliver(JSON.stringify({ peer: "join", id: 1 }));
-  assertEquals(r.client.peers, 1);
-  const dials = r.transport.dials.length;
-  const logged = r.logs.length;
-
-  r.transport.deliver(LINK_GREETING);
-
-  // AT ONCE: no tick, no probe budget, no second frame.
-  assertEquals(r.client.state, "waiting", "a greeted link is still trusted");
-  assert(r.conn.closed, "the socket a new object holds is still open");
-  assertEquals(r.client.peers, 0, "a browser session outlived the link it was on");
-  const line = r.logs.slice(logged).find((l) => l.startsWith("greeted:"));
-  assert(line !== undefined, "the greeting was acted on without a line saying so");
-  // AND THE LADDER IS THE ORDINARY ONE: the next tick dials, which is how this machine re-announces itself to
-  // the object that just greeted it (the relay has no attachment for this machine until a socket arrives).
-  r.tick(1000);
-  assertEquals(r.transport.dials.length, dials + 1, "the greeted link did not redial");
-});
-
-Deno.test("client: a greeting does NOT count as the presence beat, and the machine's own answer is not a greeting", () => {
-  // TWO SEPARATE FACTS, AND BOTH ARE ABOUT WHAT THE GREETING MUST NOT DO.
-  // (a) The greeting is the RELAY's frame, so it must never stamp the outbound presence clock: a link that
-  //     pushed its own ping a whole beat away from where a page's freshness expects it is the 2026-11-04 bug.
-  // (b) The machine's answer, LINK_GREETING_ACK, is a word this end SENDS and never receives. A relay that
-  //     echoed one back would be a relay with nothing to say, and it must not be mistaken for a greeting.
-  const r = live();
-  r.transport.deliver(LINK_GREETING_ACK);
-  assertEquals(r.client.state, "live", "the machine's own answer was read as a greeting");
-  assertEquals(r.conn.closed, false);
-  assertEquals(r.logs.filter((l) => l.startsWith("greeted:")).length, 0);
-});
-
-/**
  * ============ THE LADDER DOES NOT STOP (2026-11-18, measured) ============
  *
  * THE OWNER'S PHONE SAID `no answer from it` FOR HOURS AND A RESTART OF LOOMBOT ENDED IT AT ONCE, so the one
@@ -1250,7 +1202,7 @@ Deno.test("client: a greeting does NOT count as the presence beat, and the machi
  *
  * IT DOES NOT. Six hours of a peer that never answers leaves 600-odd attempts, a delay never above `maxMs`, and
  * a line for every one of them. What the ladder cannot do is leave `live`, and the second test here is that
- * fact: a link the edge keeps answering is never redialled, and a greeting is the whole exit from it.
+ * fact: a link the edge keeps answering is never redialled, and nothing on this wire ends it.
  */
 Deno.test("client: six hours of a peer that never answers, and the ladder is still dialling at the capped delay", () => {
   const r = rig();
@@ -1302,7 +1254,7 @@ Deno.test("client: six hours of a peer that never answers, and the ladder is sti
   );
 });
 
-Deno.test("client: a link the edge's runtime keeps answering is never redialled, and a greeting is the whole exit", () => {
+Deno.test("client: a link the edge's runtime keeps answering is never redialled, and nothing on this wire ends it", () => {
   // THE CORPSE, MEASURED AT THE SCALE THE OWNER SAW IT (2026-11-18): an hour of the edge answering every probe
   // and an object behind it that is gone. `ALIVE_TIMEOUT` never fires, because an ack IS inbound traffic, so
   // `liveness()` has nothing to conclude and `keepalive()` belongs to the presence beat, which a machine nobody
@@ -1326,12 +1278,4 @@ Deno.test("client: a link the edge's runtime keeps answering is never redialled,
     "a link that concluded nothing said something: " + JSON.stringify(r.logs),
   );
   assert(answered >= 1700, "the probe grid stopped asking: " + answered);
-
-  // THE ONE FRAME THAT ENDS IT: a newly constructed object says so on the socket it holds, and the machine
-  // treats the link it is on as not the link it thought - one dial, one rung, no new timer.
-  const dials = r.transport.dials.length;
-  r.transport.deliver(LINK_GREETING);
-  assertEquals(r.client.state, "waiting");
-  r.tick(1000);
-  assertEquals(r.transport.dials.length, dials + 1, "the greeted link did not redial");
 });

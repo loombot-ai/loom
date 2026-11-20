@@ -21,7 +21,7 @@ import {
   relayLogPath,
   relaySink,
 } from "../relay/log_file.ts";
-import { DEVICE_REPLACED_CLOSE, LINK_ALIVE_ACK, LINK_GREETING } from "../relay/protocol.ts";
+import { DEVICE_REPLACED_CLOSE, LINK_ALIVE_ACK } from "../relay/protocol.ts";
 import { deviceSessions } from "../relay/device.ts";
 import {
   admissionFor,
@@ -198,7 +198,7 @@ Deno.test("relay log: every state the link enters is ONE line, stamped, and noth
 
   // (4) CONNECTED AGAIN, on the redial the caller's own timer makes.
   r.tick(1000);
-  r.transport.open();
+  const second = r.transport.open();
   assertEquals(lines(r.text()).slice(-1), ["2026-11-18T01:02:20.000Z connected"]);
 
   // (5) WOKE. The lid closes for a minute and not one tick runs in it - the state the owner's machine was in
@@ -212,28 +212,19 @@ Deno.test("relay log: every state the link enters is ONE line, stamped, and noth
     "2026-11-18T01:03:21.000Z waiting 375ms after 1 failures",
   ]);
 
-  // (6) GREETED - a deploy replaced the relay object, and the link it held is not the link it thought.
-  r.tick(1000);
-  const held = r.transport.open();
-  r.transport.deliver(LINK_GREETING);
-  assertEquals(lines(r.text()).slice(-4), [
-    "2026-11-18T01:03:22.000Z connected",
-    "2026-11-18T01:03:22.000Z greeted: a new relay object holds this socket, so this link is not the one it was",
-    "2026-11-18T01:03:22.000Z stale: a close from a socket this end has already given up on",
-    "2026-11-18T01:03:22.000Z waiting 750ms after 2 failures",
-  ]);
-
-  // (7) STALE - a close about a socket this end had already given up on, which must not move the live link.
+  // (6) STALE - a close about a socket this end had already given up on, which must not move the live link.
+  // The socket is the one the WAKE above gave up on: it is still a live WebSocket in the runtime, and its close
+  // arrives after the next dial is live.
   r.tick(1000);
   r.transport.open();
-  r.transport.dropConn(held, DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
+  r.transport.dropConn(second, DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
   assertEquals(r.client.state, "live");
   assertEquals(lines(r.text()).slice(-2), [
-    "2026-11-18T01:03:23.000Z connected",
-    "2026-11-18T01:03:23.000Z stale: a close from a socket this end has already given up on (code=4004)",
+    "2026-11-18T01:03:22.000Z connected",
+    "2026-11-18T01:03:22.000Z stale: a close from a socket this end has already given up on (code=4004)",
   ]);
 
-  // THE WHOLE FILE, EVERY LINE OF IT: the six states the owner named, each stamped, in the order they
+  // THE WHOLE FILE, EVERY LINE OF IT: the five states the owner named, each stamped, in the order they
   // happened, and nothing else in between.
   assertEquals(lines(r.text()), [
     header,
@@ -247,11 +238,7 @@ Deno.test("relay log: every state the link enters is ONE line, stamped, and noth
     "2026-11-18T01:03:21.000Z stale: a close from a socket this end has already given up on",
     "2026-11-18T01:03:21.000Z waiting 375ms after 1 failures",
     "2026-11-18T01:03:22.000Z connected",
-    "2026-11-18T01:03:22.000Z greeted: a new relay object holds this socket, so this link is not the one it was",
-    "2026-11-18T01:03:22.000Z stale: a close from a socket this end has already given up on",
-    "2026-11-18T01:03:22.000Z waiting 750ms after 2 failures",
-    "2026-11-18T01:03:23.000Z connected",
-    "2026-11-18T01:03:23.000Z stale: a close from a socket this end has already given up on (code=4004)",
+    "2026-11-18T01:03:22.000Z stale: a close from a socket this end has already given up on (code=4004)",
   ]);
 
   // AND THE TERMINAL HAS THE SAME LINES, without the stamps: the file is an addition, not a move.
