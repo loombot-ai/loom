@@ -1152,12 +1152,28 @@ export function serveRegistry(
       ...at,
       notify: bannerWords(at.state, id, registry.row(id)?.title ?? "", was),
     });
+    const gone: WebSocket[] = [];
     for (const socket of clients) {
       if (socket.readyState !== WebSocket.OPEN) continue;
       // A RELAYED SOCKET HEARS THIS FRAME FROM THE RELAY, once, for every browser on that device: sending it
       // here as well would put the same fact on the wire twice and pay a forwarded binary frame for it.
       if (relayed.has(socket)) continue;
-      socket.send(frame);
+      // A WRITE THAT FAILS MEANS THIS SOCKET IS GONE (2026-11-12), the conclusion `loombot/relay.ts`
+      // `connectionFor` draws for the relay seam: a throw here used to escape the loop and take the frames
+      // to the OTHER page sockets with it. Collected, then closed, because closing inside the loop mutates the
+      // set being walked.
+      try {
+        socket.send(frame);
+      } catch {
+        gone.push(socket);
+      }
+    }
+    for (const socket of gone) {
+      try {
+        socket.close();
+      } catch {
+        // already gone; the close is a courtesy to the other end
+      }
     }
     if (relay.state?.(frame) === true) return;
     // ONE LINE, AND ONLY FOR A MACHINE THAT HAS A LINK TO HAVE USED. A machine with no relay at all is not
