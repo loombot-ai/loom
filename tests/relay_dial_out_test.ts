@@ -147,7 +147,6 @@ function rig(
     maxMs: 4000,
     stableMs: 2000,
     heartbeatMs: 1000,
-    idleTimeoutMs: 3000,
     aliveMs: ALIVE,
     aliveTimeoutMs: ALIVE_TIMEOUT,
     ...(extra.dialTimeoutMs === undefined ? {} : { dialTimeoutMs: extra.dialTimeoutMs }),
@@ -464,20 +463,13 @@ Deno.test("client: losing the connection ends every session, and the redial foll
   );
 });
 
-Deno.test("client: a socket that goes quiet is declared dead after three heartbeats, and not before", () => {
-  const r = live();
-  r.relay.join(11).live.open();
-  r.tick(2000);
-  assertEquals(r.client.state, "live");
-  assert(r.conn.texts.includes("ping"), "a quiet link is pinged before it is given up on");
-  assertEquals(r.client.peers, 1);
-  // The third heartbeat of silence is what ends it, and the NEXT tick is the retry the backoff allows.
-  r.tick(1000);
-  assertEquals(r.client.state, "waiting");
-  assert(r.conn.closed, "the socket this end gave up on is closed");
-  assertEquals(r.client.peers, 0, "and every session on it went with it");
-  assertEquals(r.handlers.get(11)!.cancelled, 1);
-});
+// DELETED 2026-11-12 (the owner's `删`): the test "a socket that goes quiet is declared dead after three
+// heartbeats, and not before". It asserted the machine's presence ping on HEARTBEAT_MS and the idle-timeout
+// death that followed it - both deleted with the beat (`relay/dial_out.ts` `tick`). WHAT COVERS WHAT NOW:
+// death on silence, by the free probe verdict ("A SOCKET THAT DIED WHILE NOBODY WAS LOOKING IS NOTICED INSIDE
+// THE BOUND AND REDIALLED"); every session ending with a link that dies, by that same test (`peers === 0`) and
+// by "stop() ends every session and the connection" (handler cancelled); and the absence of a beat, by
+// "NOTHING IS SENT ON A BEAT" just below, which is the new intended truth.
 
 Deno.test("client: A MACHINE WITH NOBODY LOOKING ASKS ONE FREE QUESTION AND NOTHING ELSE", () => {
   // THE CARD THAT TOOK THE BEAT AWAY (t20261104-064308-d5a4) AND THE ONE THAT GAVE THE PROBE BACK (2026-11-06).
@@ -774,28 +766,55 @@ Deno.test("client: it answers the relay's own ping with a pong - the machine's h
   assertEquals(r.client.state, "live");
 });
 
-Deno.test("client: while a browser IS looking the link is kept honest, and the beat stops when it leaves", () => {
-  // THE HALF THAT IS NOT DELETED. A browser attached to this machine is somebody looking: the link is worth
-  // keeping honest, so the ping goes out on HEARTBEAT_MS and silence still ends it (the test above).
+Deno.test("client: NOTHING IS SENT ON A BEAT - ten simulated minutes with a panel attached is one probe and no ping", () => {
+  // THE OWNER'S `删` (2026-11-12) AS THE NEW TRUTH, and the numbers that decided it are in `relay/dial_out.ts`
+  // `tick`: in one 38-hour daemon run the beat's own verdict fired NOT ONCE, while the free probe caught 5 dead
+  // links and the dial deadline 6. A panel being attached used to be the reason to ping every HEARTBEAT_MS; it
+  // is no longer a reason to send anything at all. A link with somebody watching behaves exactly like a link
+  // with nobody watching: it asks the free question about its own socket, and says nothing else.
   const r = live();
   r.relay.join(11).live.open();
-  r.tick(1000);
-  assert(r.conn.texts.includes(LINK_PING), "a browser was attached and the link was never pinged");
+  assertEquals(r.client.peers, 1, "the rig attached no panel");
+  let answered = 0;
+  for (let at = 0; at < 600_000; at += 1000) {
+    r.tick(1000);
+    // THE EDGE'S RUNTIME ANSWERS EACH PROBE (setWebSocketAutoResponse), so this link is genuinely healthy.
+    const probes = r.conn.texts.filter((t) => t === LINK_ALIVE).length;
+    if (probes > answered) {
+      answered = probes;
+      r.transport.deliver(LINK_ALIVE_ACK);
+    }
+    assertEquals(
+      r.client.state,
+      "live",
+      "a healthy link with a panel on it was declared dead at " + at + "ms",
+    );
+  }
+  assertEquals(
+    r.conn.texts.filter((t) => t === LINK_PING),
+    [],
+    "a beat went out while a panel was attached",
+  );
+  assertEquals(
+    r.conn.texts.filter((t) => t === LINK_PONG),
+    [],
+    "the machine answered a presence ask nobody made",
+  );
+  assertEquals(
+    new Set(r.conn.texts),
+    new Set([LINK_GREETING_ACK, LINK_ALIVE]),
+    "a machine with a panel attached said " + JSON.stringify([...new Set(r.conn.texts)]),
+  );
+  assert(answered >= 25, "the probe grid stopped asking: " + answered);
+  assertEquals(r.client.peers, 1, "the panel was ended by a link that concluded nothing");
+  // AND THE PANEL LEAVING CHANGES NOTHING (2026-11-06, unchanged): the probe, and nothing else.
   r.relay.leave(11);
   const after = r.conn.texts.length;
   r.tick(10_000);
-  // THE BEAT STOPS AND THE PROBE DOES NOT (2026-11-06): what a machine with nobody looking may still say is one
-  // free question about its own socket, and nothing else.
-  const said = r.conn.texts.slice(after);
   assertEquals(
-    said.filter((t) => t === LINK_PING),
-    [],
-    "the presence beat went on after the last browser left",
-  );
-  assertEquals(
-    new Set(said),
+    new Set(r.conn.texts.slice(after)),
     new Set([LINK_ALIVE]),
-    "a machine nobody watched said " + JSON.stringify(said),
+    "a machine nobody watched said " + JSON.stringify(r.conn.texts.slice(after)),
   );
 });
 
@@ -1224,10 +1243,10 @@ Deno.test("client: a greeting from a NEW relay object takes the link down and re
   assertEquals(r.transport.dials.length, dials + 1, "the greeted link did not redial");
 });
 
-Deno.test("client: a greeting does NOT count as the presence beat, and the machine's own answer is not a greeting", () => {
+Deno.test("client: a greeting is not the machine's own traffic, and the machine's own answer is not a greeting", () => {
   // TWO SEPARATE FACTS, AND BOTH ARE ABOUT WHAT THE GREETING MUST NOT DO.
-  // (a) The greeting is the RELAY's frame, so it must never stamp the outbound presence clock: a link that
-  //     pushed its own ping a whole beat away from where a page's freshness expects it is the 2026-11-04 bug.
+  // (a) The greeting is the RELAY's frame and not this end's traffic, so it must never be counted as something
+  //     sent: `sent()` belongs to real outbound frames, and the beat it used to keep in step is deleted (2026-11-12).
   // (b) The machine's answer, LINK_GREETING_ACK, is a word this end SENDS and never receives. A relay that
   //     echoed one back would be a relay with nothing to say, and it must not be mistaken for a greeting.
   const r = live();
