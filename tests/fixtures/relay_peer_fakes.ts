@@ -52,6 +52,12 @@ export class Pipe implements PeerTransport {
   /** What each dial offered in Sec-WebSocket-Protocol, parallel to `dials`. */
   readonly protocols: (readonly string[])[] = [];
   closed = false;
+  /**
+   * THE HALF-OPEN SOCKET: this end's link, with the far end gone and nobody told. A `send` that answers `false`
+   * while nothing else happens is the ONE way a browser's frame meets a dead socket, and it is what the
+   * contract test drives - a close event would be a different fact, and the one a half-open peer never sends.
+   */
+  refuseWrites = false;
   /** What the peer sends: straight into the device's own frame reader. */
   toDevice: (message: Uint8Array | string) => void = () => {};
   /** Every message the peer put on the wire, so a test can count frames without a second tap. */
@@ -76,9 +82,15 @@ export class Pipe implements PeerTransport {
   /** The relay accepted the peer's handshake. */
   open(): PeerConnection {
     const conn: PeerConnection = {
+      // EVERY ARM HERE RETURNS A BOOLEAN, and that is the whole reason this line is written out. Under the
+      // shared contract `undefined` means "refused", so a rig whose fake answered nothing kills its own link on
+      // frame #1 - measured in `loom-hq` `05a5dde`, seven tests red, from a fake whose body simply fell off the
+      // end. A fake is not allowed to be vague about the one thing the seam is asked.
       send: (message) => {
+        if (this.refuseWrites) return false;
         this.fromPeer.push(message);
         this.toDevice(message);
+        return true;
       },
       close: () => {
         if (this.closed) return;

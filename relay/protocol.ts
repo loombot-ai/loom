@@ -2206,6 +2206,11 @@ export class Reconnect {
   /**
    * What the caller should do about the link right now: `ping` it, declare it `dead`, or nothing.
    *
+   * THE ONE CALLER IS THE PEER END (`relay/peer.ts` `tick`). Until 2026-11-12 the MACHINE called it too, on a
+   * 30-second presence beat; that beat is deleted (the owner's `删` - `relay/dial_out.ts` `tick` records the
+   * numbers behind it and the hole it leaves), so this method and `idleTimeoutMs` now serve the end that
+   * attaches to a device, not the machine that serves one.
+   *
    * A QUESTION, not a command: it changes nothing, so a caller that is told to ping and then fails to send
    * one is told again rather than losing its heartbeat. The caller marks `sent()` when it has sent, and the
    * answer to a link that has gone quiet is `dead` - a socket whose peer vanished raises no error, ever.
@@ -2226,11 +2231,12 @@ export class Reconnect {
   /**
    * WHAT TO DO ABOUT THIS SOCKET'S OWN EXISTENCE RIGHT NOW, whoever is looking: `probe`, `silent` or nothing.
    *
-   * THE QUESTION `keepalive()` CANNOT ASK. `keepalive()` is the PRESENCE beat: it is due while a browser is
-   * attached, the relay's OBJECT answers it, and a machine nobody watches does not send it at all (card
-   * t20261104-064308-d5a4). So an idle tunnel had no clock of its own - and a socket whose peer vanished raises
-   * no error, ever, so nothing concluded anything. Measured 2026-11-06 on a loombot with a frozen peer: 160 s, not
-   * one frame sent, no redial, both sockets still ESTABLISHED.
+   * THE QUESTION `keepalive()` CANNOT ASK. A presence beat is a question asked while somebody is looking, and
+   * since 2026-11-12 the MACHINE asks none at all: its 30-second beat is deleted (`relay/dial_out.ts` `tick`
+   * records why, and the hole it leaves), which leaves this probe as the only clock an idle tunnel has. That is
+   * the hole it fills: a socket whose peer vanished raises no error, ever, so nothing concluded anything.
+   * Measured 2026-11-06 on a loombot with a frozen peer: 160 s, not one frame sent, no redial, both sockets still
+   * ESTABLISHED.
    *
    * `probe` IS DUE when nothing has come in for `aliveMs` and no probe went out inside that same window, and the
    * caller answers it with the word the edge's RUNTIME answers for free.

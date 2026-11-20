@@ -172,7 +172,6 @@ export interface DialOutOptions {
   maxMs?: number;
   stableMs?: number;
   heartbeatMs?: number;
-  idleTimeoutMs?: number;
   /** The machine's OWN liveness clock, which runs whether or not a browser is attached (`ALIVE_MS`). */
   aliveMs?: number;
   aliveTimeoutMs?: number;
@@ -259,7 +258,6 @@ export class DialOut {
       maxMs: opts.maxMs,
       stableMs: opts.stableMs,
       heartbeatMs,
-      idleTimeoutMs: opts.idleTimeoutMs,
       aliveMs: opts.aliveMs,
       aliveTimeoutMs: opts.aliveTimeoutMs,
     });
@@ -358,9 +356,10 @@ export class DialOut {
   }
 
   /**
-   * THE ONE THING THE CALLER'S TIMER DOES. It retries a waiting dial once the backoff has elapsed, asks whether
-   * the process itself was stopped since the last call (`wokeAfter`), and asks `Reconnect` whether the link needs
-   * a ping or is already gone.
+   * THE ONE THING THE CALLER'S TIMER DOES. It retries a waiting dial once the backoff has elapsed, gives up on a
+   * dial that never answered, asks whether the process itself was stopped since the last call (`wokeAfter`), and
+   * asks whether this socket is still there. NOTHING IS SENT ON A BEAT (2026-11-12): the machine has no
+   * presence ping any more, and the reasons - and the hole that leaves - are where the branch used to be, below.
    *
    * *** THE GAP COMES FIRST, AND IT IS NOT A LIVENESS QUESTION (2026-11-07). *** A sleeping laptop runs no timer,
    * and on the way back every missed interval collapses into ONE firing - so this method, the only thing that
@@ -418,34 +417,41 @@ export class DialOut {
       return;
     }
     if (alive === "probe") this.probe();
-    // *** AND NOTHING ELSE IS SENT WHILE NOBODY IS LOOKING (2026-11-04, card t20261104-064308-d5a4). *** This tick used
-    // to ping on `HEARTBEAT_MS` for ever whether or not any browser was attached - a ping every 30 s and the
-    // relay's pong, 5,760 frames a day per machine, spent so that a green dot would already be fresh if
-    // somebody happened to look. The OWNER's rule is the whole of the change: "哪怕这样机器也不需要beat，只是账户页面
-    // 开着的时候beat对吗？" - the machine's beat is a question asked while somebody is looking, and with no
-    // browser session on this link nobody is looking, so nothing is asked and nothing is kept fresh.
+    // *** AND THEN THERE WAS NO BEAT AT ALL (2026-11-12, owner: `删`). *** What stood here was a presence ping
+    // on `HEARTBEAT_MS` while a browser was attached - one every 30 s, each one answered by the relay's OBJECT,
+    // 120 durable-object requests per attached panel-hour and the largest line on the bill. It was kept on the
+    // theory that its verdict would catch a dead link, and the daemon's own log measured that theory: ONE run,
+    // 38 hours, 324 lines, 117 `connected` links. Of the links that died, 5 were caught by the free,
+    // runtime-answered liveness probe above and 6 by the dial deadline - and NOT ONE by the beat's own verdict
+    // (`dead: no traffic for <idleTimeoutMs>`, 0 occurrences in the whole log). So the beat is gone, and this
+    // tick now says three things and nothing else: retry a waiting dial, give up on a dial that never answered,
+    // and ask the free question about this socket's existence.
     //
-    // A SESSION IS SOMEBODY LOOKING. `this.sessions` holds one entry per browser the relay has introduced
-    // (`join`) and removes it on `leave`, so its size is the number of panels this machine is serving. While
-    // it is not zero the link is kept honest exactly as before - ping on the beat, and three beats of silence
-    // are still death - because a page that is open is a person waiting on an answer.
+    // WHAT STILL SENDS `ping`, AND WHO ANSWERS: the relay's OBJECT asks THIS machine - `apps/loom-relay/object.ts`
+    // `presence()` writes `LINK_PING` on this socket at the moment a page needs to know - and this end answers
+    // `LINK_PONG` in `text()` below. That is the other direction (edge to machine), it is drawn only while
+    // somebody is looking, and it is untouched. The PEER end's beat (`relay/peer.ts` `tick`) is untouched too:
+    // `Reconnect.keepalive()` is that end's method now, which is why it and `IDLE_TIMEOUT_MS` survive.
     //
-    // AND SILENCE WITH NOBODY LOOKING IS STILL NOT DEATH - IT IS A QUESTION (2026-11-06). With the beat gone,
-    // `keepalive()` would find `lastInbound` older than `IDLE_TIMEOUT_MS` and declare a quiet HEALTHY link dead
-    // every 90 s, which is a redial loop where the beat used to be - so this branch stays as it was. What decides
-    // that case now sits above: silence is asked about with a word the edge answers for free, and it is a corpse
-    // only when three of those answers do not come. The relay's own ask (`apps/loom-relay/object.ts`
-    // `presence()`) is unchanged and answers a different question - whether this machine is there at the moment
-    // a page needs to know.
-    if (this.sessions.size === 0) return;
-    const decision = this.reconnect.keepalive();
-    if (decision === "ping") {
-      this.sendText(LINK_PING);
-    } else if (decision === "dead") {
-      this.log("dead: no traffic for " + this.reconnect.idleTimeoutMs + "ms");
-      this.dropConnection();
-      this.closed();
-    }
+    // `this.sessions` IS NOT PART OF THIS DELETION. The join/leave bookkeeping is still what `peers` counts,
+    // what `endSessions` ends and what the cache bound evicts; it simply no longer decides whether to send.
+    //
+    // *** THE HOLE THIS LEAVES, WRITTEN DOWN SO NOBODY HAS TO REDISCOVER IT (owner's decision, 2026-11-12). ***
+    // THE DELETED BEAT WAS THE ONLY FRAME THIS SIDE SENT THAT THE RELAY'S OBJECT ITSELF HAD TO ANSWER. The probe
+    // above does not replace it: `LINK_ALIVE` is answered by the edge's RUNTIME (`setWebSocketAutoResponse`),
+    // which outlives the object, so a socket whose object is gone is acked for as long as the runtime holds it -
+    // measured 2026-11-17, 145 s on real sockets and 600 s on a hand clock, 41 probes, 41 acks, not one
+    // transition, and `tests/relay_dial_out_test.ts` pins an hour of exactly that ("a link the edge's runtime
+    // keeps answering is never redialled"). NOR DOES THE OBJECT ANNOUNCE ITSELF: the edge's `loom-new` greeting is
+    // deleted too (owner, the same day - `object.ts` says why: a constructor runs on every wake out of
+    // hibernation, so it made machines redial into the cold window a page draws as "no answer"). The arm in
+    // `text()` below is kept for a newer edge and is INERT today.
+    //
+    // SO: A MACHINE WHOSE OBJECT WAS REPLACED WHILE ITS SOCKET STAYED OPEN IS NOT DETECTED BY ANYTHING FROM THIS
+    // SIDE. It keeps a live state, keeps probing, keeps being answered, and WAITS FOR THE OWNER'S RESTART. The
+    // tell is the machine's own log (`relay/log_file.ts`): `connected` and no `waiting` for hours is a link that
+    // has concluded nothing. Accepted deliberately - the beat was the only wake-up that could have asked, and it
+    // bought nothing: it was 120 billable requests an hour for a case it never once caught.
   }
 
   /**
@@ -500,9 +506,11 @@ export class DialOut {
   }
 
   /**
-   * THE ONE FRAME A MACHINE SAYS WITH NOBODY ATTACHED, and it is not counted as the presence beat: `sent()` would
-   * stamp the heartbeat's outbound clock, and a link whose probe reset that clock would push a presence ping a
-   * whole beat away from where a page's freshness expects it. Two questions, two clocks.
+   * THE ONE FRAME A MACHINE SAYS OF ITS OWN ACCORD (2026-11-12: the presence beat that used to join it is
+   * deleted). It is `LINK_ALIVE` and never `LINK_PING`: the edge's RUNTIME answers it for free, without waking
+   * the object. Its own clock (`probed()`), not `sent()`: what `liveness()` must know is when the last QUESTION
+   * went out, which is not the same fact as when this end last said anything to anybody. Two questions, two
+   * clocks.
    */
   private probe(): void {
     if (!this.write(LINK_ALIVE)) return;

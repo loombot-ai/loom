@@ -43,8 +43,24 @@ import { type OpenedStream, refusalLine, RelayStreams, type StreamHandler } from
 
 /** One open connection, as the peer uses it. The caller owns the socket underneath. */
 export interface PeerConnection {
-  /** One message: bytes are a frame (or the hello), text is the relay's own channel. */
-  send(data: Uint8Array | string): void;
+  /**
+   * One message: bytes are a frame (or the hello), text is the relay's own channel.
+   *
+   * **`send` ANSWERS WHETHER THE WRITE HAPPENED, AND IT DOES NOT THROW - the same contract
+   * `RelayConnection.send` states** (`relay/dial_out.ts`, 2026-11-11). It answered NOTHING on this end until
+   * 2026-11-12, and the disagreement was not cosmetic: `loom-hq` `05a5dde` had a rig whose fake transport
+   * answered `undefined`, which under the shared contract means "refused", so the machine killed its own link
+   * on frame #1 and seven tests were red. A declared `void` is what let that type-check - TypeScript accepts a
+   * boolean-returning function wherever `void` is declared, and reads nothing at all from the one that returns
+   * nothing - so the answer is DECLARED here and READ by `PeerClient.write` below.
+   *
+   * `false` = it was NOT written, and the socket is not open any more. An implementation reports a write it
+   * could not make as `false` rather than throwing, because its caller runs inside a page's message handler,
+   * where an uncaught throw is a dead tab; `webSocketTransport` below is the one place a real WebSocket is
+   * translated into that answer. What `false` MEANS to the link - death, and NOT a retry - is `PeerClient`
+   * `write`'s.
+   */
+  send(data: Uint8Array | string): boolean;
   close(): void;
 }
 
@@ -300,8 +316,10 @@ export class PeerClient implements PeerSocketEvents {
    */
   ping(): boolean {
     if (this.conn === null) return false;
-    this.sendText("ping");
-    return true;
+    // THE WRITE'S OWN ANSWER, because a refused write leaves nothing to ask on one moment later: `write` has
+    // already concluded the link is dead, and `true` here would be a page told its question went out on a
+    // socket it did not.
+    return this.sendText("ping");
   }
 
   /**
@@ -326,8 +344,10 @@ export class PeerClient implements PeerSocketEvents {
    */
   alive(): boolean {
     if (this.conn === null) return false;
-    this.sendText(LINK_ALIVE);
-    return true;
+    // THE SAME ANSWER AS `ping` ABOVE, and it is why this one is a boolean a page can act on: `client/platform
+    // .relay.js` treats anything but `true` as "the link is gone NOW", which after a refused write is exactly
+    // what `write` has just concluded - the page learns from its own write instead of waiting out its probe.
+    return this.sendText(LINK_ALIVE);
   }
 
   get delayMs(): number {
@@ -654,18 +674,56 @@ export class PeerClient implements PeerSocketEvents {
 
   // --- the plumbing -----------------------------------------------------------------------------------
 
-  private sendBytes(message: Uint8Array): void {
-    const conn = this.conn;
-    if (conn === null) return;
-    conn.send(message);
+  private sendBytes(message: Uint8Array): boolean {
+    if (!this.write(message)) return false;
     this.reconnect.sent();
+    return true;
   }
 
-  private sendText(text: string): void {
-    const conn = this.conn;
-    if (conn === null) return;
-    conn.send(text);
+  private sendText(text: string): boolean {
+    if (!this.write(text)) return false;
     this.reconnect.sent();
+    return true;
+  }
+
+  /**
+   * ONE WRITE OUT, AND WHAT A FAILED ONE CONCLUDES - the conclusion `relay/dial_out.ts` `write` draws, because
+   * the two ends of this wire answer one fact and must do the same thing with it (2026-11-12).
+   *
+   * **A REFUSED WRITE IS THE SOCKET'S DEATH, AND IT IS THE SAME DEATH `tick` CONCLUDES.** After `idleTimeoutMs`
+   * of silence `tick` does `dropConnection(); closed();` and nothing else, and a write that could not be made is
+   * that fact arrived at sooner: the runtime saying the socket is not open, which is the one close event a
+   * half-open peer never sends. That is what this arm exists for - a browser's frame on a half-open socket
+   * used to be lost in silence, and the page only found out from its own liveness probe a whole probe-window
+   * later. Now the link goes here, the backoff owns the next dial, and `onLinkLost` tells the page, which
+   * fails its in-flight requests instead of waiting.
+   *
+   * IT IS NOT RETRIED, and there is no queue and no timer behind this: a frame is a TRANSITION ("this stream
+   * carries these bytes now"), the next `join` re-syncs a page against a snapshot, and a frame that did not go
+   * out has no reader waiting on it. A retry would be a queue of stale sentences.
+   *
+   * THE LINE NAMES THE FAILURE AND NOTHING IT CARRIED: `describe` answers the error's NAME, and the frame, the
+   * url and the device key never reach it. The words are `relay/dial_out.ts` `write`'s own, so one grep finds
+   * both ends of the wire failing the same way.
+   */
+  private write(data: Uint8Array | string): boolean {
+    const conn = this.conn;
+    // NO CONNECTION IS NOT A DEATH and is nothing to conclude: there is no socket to be wrong about, and the
+    // dial that is out owns what comes next.
+    if (conn === null) return false;
+    let failure: string;
+    try {
+      if (conn.send(data)) return true;
+      failure = "the socket refused it";
+    } catch (err) {
+      // A TRANSPORT THAT THROWS HAS BROKEN THE CONTRACT ABOVE, and a page must not pay for it: the throw is
+      // answered as the failed write it is, exactly as the machine's end answers one.
+      failure = "the transport threw " + describe(err);
+    }
+    this.log("dead: a write failed (" + failure + "), so this link is not on it any more");
+    this.dropConnection();
+    this.closed();
+    return false;
   }
 
   /** A refusal whose scope is the link: this connection is done, and the backoff owns what happens next. */
@@ -706,7 +764,24 @@ export function webSocketTransport(Socket: typeof WebSocket = WebSocket): PeerTr
       }
       ws.binaryType = "arraybuffer";
       ws.onopen = () =>
-        events.open({ send: (data) => ws.send(data as never), close: () => ws.close() });
+        events.open({
+          // THE TRANSPORT SEAM, AND WHERE A WRITE THAT CANNOT HAPPEN IS TOLD APART FROM ONE THAT CAN: the
+          // browser's half of `loomdb/relay.ts` `connectionFor`, and it asks the same two questions for the
+          // same MEASURED reason (Deno, 2026-11-12) - `ws.send` answers nothing, DISCARDS the bytes in silence
+          // once the socket is CLOSING or CLOSED, and throws `InvalidStateError` while it is still CONNECTING.
+          // So the readyState is ASKED rather than assumed, and the throw is caught, because a runtime that
+          // chooses to throw must not reach the page's frame writer.
+          send: (data) => {
+            if (ws.readyState !== Socket.OPEN) return false;
+            try {
+              ws.send(data as never);
+              return true;
+            } catch {
+              return false;
+            }
+          },
+          close: () => ws.close(),
+        });
       ws.onmessage = (event: MessageEvent) =>
         events.message(typeof event.data === "string" ? event.data : new Uint8Array(event.data));
       ws.onclose = (event: CloseEvent) => events.closed(event.code, event.reason);
