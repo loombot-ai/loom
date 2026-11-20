@@ -2,7 +2,7 @@
 //
 // WHY IT EXISTS (Xiaohu, 2026-11-18: `log会放哪里？`). His machine was unreachable for a night and only a restart
 // fixed it, and afterwards there was NO LOG TO READ: every line this end writes - `connected`, `dead: ...`,
-// `woke: ...`, `waiting Nms after K failures`, `greeted: ...`, `stale: ...` - went to the daemon's STDERR,
+// `woke: ...`, `waiting Nms after K failures`, `stale: ...` - went to the daemon's STDERR,
 // which is whatever terminal happened to start it, and a terminal that has scrolled is a log that is gone.
 // `shutdown.log` beside it holds shutdown records only, so "which link broke" could not be answered after the
 // fact. The tell for the case that hurt is precisely that there is NOTHING AT ALL to read: a link sitting on a
