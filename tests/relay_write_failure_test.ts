@@ -169,7 +169,6 @@ async function rig(): Promise<Rig> {
     maxMs: 4000,
     stableMs: 2000,
     heartbeatMs: 1000,
-    idleTimeoutMs: 3000,
     aliveMs: ALIVE,
     aliveTimeoutMs: ALIVE_TIMEOUT,
   });
