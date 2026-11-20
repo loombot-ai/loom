@@ -191,25 +191,25 @@ Deno.test("relay log: every state the link enters is ONE line, stamped, and noth
   assertEquals(lines(r.text()), [
     header,
     "2026-11-18T01:02:03.000Z connected",
-    "2026-11-18T01:02:18.000Z dead: no answer to the liveness probe for 6000ms",
-    "2026-11-18T01:02:18.000Z stale: a close from a socket this end has already given up on",
-    "2026-11-18T01:02:18.000Z waiting 375ms after 0 failures",
+    "2026-11-18T01:02:19.000Z dead: no answer to the liveness probe for 6000ms",
+    "2026-11-18T01:02:19.000Z stale: a close from a socket this end has already given up on",
+    "2026-11-18T01:02:19.000Z waiting 375ms after 0 failures",
   ]);
 
   // (4) CONNECTED AGAIN, on the redial the caller's own timer makes.
   r.tick(1000);
   r.transport.open();
-  assertEquals(lines(r.text()).slice(-1), ["2026-11-18T01:02:19.000Z connected"]);
+  assertEquals(lines(r.text()).slice(-1), ["2026-11-18T01:02:20.000Z connected"]);
 
   // (5) WOKE. The lid closes for a minute and not one tick runs in it - the state the owner's machine was in
   // for a night, and the line that says so in the machine's own words.
   r.wake(61_000);
   assertEquals(lines(r.text()).slice(-4), [
-    "2026-11-18T01:02:19.000Z connected",
-    "2026-11-18T01:03:20.000Z woke: 61000ms passed between two ticks, so this process was not running and " +
+    "2026-11-18T01:02:20.000Z connected",
+    "2026-11-18T01:03:21.000Z woke: 61000ms passed between two ticks, so this process was not running and " +
     "its socket cannot be trusted",
-    "2026-11-18T01:03:20.000Z stale: a close from a socket this end has already given up on",
-    "2026-11-18T01:03:20.000Z waiting 375ms after 1 failures",
+    "2026-11-18T01:03:21.000Z stale: a close from a socket this end has already given up on",
+    "2026-11-18T01:03:21.000Z waiting 375ms after 1 failures",
   ]);
 
   // (6) GREETED - a deploy replaced the relay object, and the link it held is not the link it thought.
@@ -217,10 +217,10 @@ Deno.test("relay log: every state the link enters is ONE line, stamped, and noth
   const held = r.transport.open();
   r.transport.deliver(LINK_GREETING);
   assertEquals(lines(r.text()).slice(-4), [
-    "2026-11-18T01:03:21.000Z connected",
-    "2026-11-18T01:03:21.000Z greeted: a new relay object holds this socket, so this link is not the one it was",
-    "2026-11-18T01:03:21.000Z stale: a close from a socket this end has already given up on",
-    "2026-11-18T01:03:21.000Z waiting 750ms after 2 failures",
+    "2026-11-18T01:03:22.000Z connected",
+    "2026-11-18T01:03:22.000Z greeted: a new relay object holds this socket, so this link is not the one it was",
+    "2026-11-18T01:03:22.000Z stale: a close from a socket this end has already given up on",
+    "2026-11-18T01:03:22.000Z waiting 750ms after 2 failures",
   ]);
 
   // (7) STALE - a close about a socket this end had already given up on, which must not move the live link.
@@ -229,8 +229,8 @@ Deno.test("relay log: every state the link enters is ONE line, stamped, and noth
   r.transport.dropConn(held, DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
   assertEquals(r.client.state, "live");
   assertEquals(lines(r.text()).slice(-2), [
-    "2026-11-18T01:03:22.000Z connected",
-    "2026-11-18T01:03:22.000Z stale: a close from a socket this end has already given up on (code=4004)",
+    "2026-11-18T01:03:23.000Z connected",
+    "2026-11-18T01:03:23.000Z stale: a close from a socket this end has already given up on (code=4004)",
   ]);
 
   // THE WHOLE FILE, EVERY LINE OF IT: the six states the owner named, each stamped, in the order they
@@ -238,20 +238,20 @@ Deno.test("relay log: every state the link enters is ONE line, stamped, and noth
   assertEquals(lines(r.text()), [
     header,
     "2026-11-18T01:02:03.000Z connected",
-    "2026-11-18T01:02:18.000Z dead: no answer to the liveness probe for 6000ms",
-    "2026-11-18T01:02:18.000Z stale: a close from a socket this end has already given up on",
-    "2026-11-18T01:02:18.000Z waiting 375ms after 0 failures",
-    "2026-11-18T01:02:19.000Z connected",
-    "2026-11-18T01:03:20.000Z woke: 61000ms passed between two ticks, so this process was not running and " +
+    "2026-11-18T01:02:19.000Z dead: no answer to the liveness probe for 6000ms",
+    "2026-11-18T01:02:19.000Z stale: a close from a socket this end has already given up on",
+    "2026-11-18T01:02:19.000Z waiting 375ms after 0 failures",
+    "2026-11-18T01:02:20.000Z connected",
+    "2026-11-18T01:03:21.000Z woke: 61000ms passed between two ticks, so this process was not running and " +
     "its socket cannot be trusted",
-    "2026-11-18T01:03:20.000Z stale: a close from a socket this end has already given up on",
-    "2026-11-18T01:03:20.000Z waiting 375ms after 1 failures",
-    "2026-11-18T01:03:21.000Z connected",
-    "2026-11-18T01:03:21.000Z greeted: a new relay object holds this socket, so this link is not the one it was",
     "2026-11-18T01:03:21.000Z stale: a close from a socket this end has already given up on",
-    "2026-11-18T01:03:21.000Z waiting 750ms after 2 failures",
+    "2026-11-18T01:03:21.000Z waiting 375ms after 1 failures",
     "2026-11-18T01:03:22.000Z connected",
-    "2026-11-18T01:03:22.000Z stale: a close from a socket this end has already given up on (code=4004)",
+    "2026-11-18T01:03:22.000Z greeted: a new relay object holds this socket, so this link is not the one it was",
+    "2026-11-18T01:03:22.000Z stale: a close from a socket this end has already given up on",
+    "2026-11-18T01:03:22.000Z waiting 750ms after 2 failures",
+    "2026-11-18T01:03:23.000Z connected",
+    "2026-11-18T01:03:23.000Z stale: a close from a socket this end has already given up on (code=4004)",
   ]);
 
   // AND THE TERMINAL HAS THE SAME LINES, without the stamps: the file is an addition, not a move.

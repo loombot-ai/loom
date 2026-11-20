@@ -528,24 +528,6 @@ export class DialOut {
     // NO HELLO YET: a hello belongs to a browser, and none has been announced. The relay says `join` for
     // each one - including those already waiting for this machine - and each gets its own.
     this.log("connected");
-    // *** AND THIS MACHINE ANSWERS THE GREETING IT MAY HAVE JUST CAUSED (2026-11-17). ***
-    //
-    // THE ORDER ON THE WIRE IS: the relay accepts this socket, the object says LINK_GREETING on it (it is
-    // constructed, or it was woken by this very handshake), and THEN the 101 reaches this end. So the greeting
-    // that arrives before `open` has no connection to be read on and is dropped by the `gen` guard in
-    // `message` - and the one that arrives after it has already been acted on. Either way this end cannot tell
-    // "a new object greeted me and I redialled" from "a new object greeted me and I was dialling anyway", and
-    // the difference is one frame that would otherwise be lost.
-    //
-    // SO THE ANSWER IS SENT HERE, ONCE PER DIAL, UNCONDITIONALLY: LINK_GREETING_ACK. It is the machine saying
-    // "I heard you and I am still the same link", it is what makes the greeting cost a new object nothing when
-    // the machine was healthy all along, and NOTHING ACTS ON IT AT THE RELAY - the object sees it arrive and
-    // that is the whole of its use (relay/protocol.ts LINK_GREETING_ACK). One frame per dial, and a dial is
-    // not a clock: it happens when a socket was made, which is the one moment this end has something to say
-    // anyway.
-    // THROUGH `write`, so a socket that cannot take even this one frame is a dead socket here rather than a
-    // throw in the transport's `open` event.
-    this.write(LINK_GREETING_ACK);
   }
 
   private message(data: Uint8Array | string, gen: number): void {

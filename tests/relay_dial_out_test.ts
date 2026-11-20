@@ -209,9 +209,8 @@ Deno.test("client: it dials out offering the relay's subprotocol and its token, 
   assertEquals(r.client.state, "dialing");
   const conn = r.transport.open();
   assertEquals(r.client.state, "live");
-  // NO HELLO ON OPENING: a hello belongs to a browser, and nobody has joined. THE ONE FRAME A DIAL DOES SEND IS
-  // THE ANSWER TO THE GREETING (2026-11-17, `open`): it is not a hello and it carries nothing about a browser.
-  assertEquals(conn.sent, [LINK_GREETING_ACK]);
+  // NO HELLO ON OPENING, AND NOTHING ELSE EITHER: a hello belongs to a browser, and nobody has joined.
+  assertEquals(conn.sent, []);
   // TEXT THIS END WAS NOT TOLD TO EXPECT IS LEFT ALONE: a relay may say more than this loombot knows, and a
   // loombot must neither act on it nor lose its link over it. A name is such a text - the relay sends none.
   const logged = r.logs.length;
@@ -447,13 +446,17 @@ Deno.test("client: losing the connection ends every session, and the redial foll
   assertEquals(r.client.state, "live");
   assertEquals(
     second.sent,
-    [LINK_GREETING_ACK],
-    "a reconnect has no sessions until the relay says who is there - and says nothing but its greeting answer",
+    [],
+    "a reconnect has no sessions until the relay says who is there",
   );
   // A late answer from a session of the old connection goes nowhere, not onto the new one.
   senderA.write(enc("stale"));
-  assertEquals(second.sent, [LINK_GREETING_ACK], "a stale session wrote onto the new socket");
-  assertEquals(first.sent.length > 0, true);
+  assertEquals(second.sent, [], "a stale session wrote onto the new socket");
+  assertEquals(
+    first.bytes.length > 0,
+    true,
+    "the first socket did write, so the empty one above is a fact",
+  );
   // The browsers the relay still holds are told to join again, and each is a NEW session: a new hello.
   const again = r.relay.join(33);
   assertEquals(again.hellos.length, 1);
@@ -751,10 +754,10 @@ Deno.test("client: the probe is the machine's own word, and the presence beat is
   assertNotEquals(LINK_ALIVE_ACK, LINK_PONG);
   const r = live();
   r.tick(ALIVE);
-  // THE DIAL'S OWN ANSWER COMES FIRST AND IS NOT A PROBE (2026-11-17): `open` sends LINK_GREETING_ACK once.
+  // THE FIRST TEXT ON A QUIET LINK IS THE MACHINE'S OWN PROBE.
   assertEquals(
     r.conn.texts,
-    [LINK_GREETING_ACK, LINK_ALIVE],
+    [LINK_ALIVE],
     "the machine said something other than its own probe",
   );
   // AND A LINK CARRYING A SESSION'S OWN TRAFFIC IS NEVER PROBED: something arrived, so there is nothing to ask.
@@ -770,7 +773,7 @@ Deno.test("client: it answers the relay's own ping with a pong - the machine's h
   // bytes both ends already read, said in the direction that used to be refused.
   const r = live();
   r.transport.deliver(LINK_PING);
-  assertEquals(r.conn.texts, [LINK_GREETING_ACK, LINK_PONG], "the question went unanswered");
+  assertEquals(r.conn.texts, [LINK_PONG], "the question went unanswered");
   assertEquals(r.client.state, "live");
 });
 
@@ -1237,39 +1240,6 @@ Deno.test("client: a greeting does NOT count as the presence beat, and the machi
   assertEquals(r.logs.filter((l) => l.startsWith("greeted:")).length, 0);
 });
 
-Deno.test("client: the machine ANSWERS the greeting on every dial, once, and the answer is the wire's own word", () => {
-  // WHY AN ANSWER EXISTS AT ALL: a greeting is not a question, so a machine that was already healthy has
-  // nothing to do with it - and "nothing" has to be a fact the relay can see rather than a promise. The answer
-  // is sent on EVERY dial, unconditionally, because the greeting that caused a dial arrives before the
-  // connection is open to read it on (the relay says it inside the handshake, the 101 comes after).
-  const r = rig();
-  r.client.connect();
-  const first = r.transport.open();
-  assertEquals(
-    first.texts,
-    [LINK_GREETING_ACK],
-    "the dial did not answer the greeting, or answered twice",
-  );
-  // AND ONCE PER DIAL, NOT ONCE PER TICK: a minute of ticks on a healthy link adds no second answer.
-  for (let i = 0; i < 20; i++) {
-    r.tick(1000);
-    r.transport.deliver(LINK_ALIVE_ACK);
-  }
-  assertEquals(first.texts.filter((t) => t === LINK_GREETING_ACK).length, 1);
-  // THE SECOND DIAL ANSWERS TOO - that is the dial a greeting may have caused.
-  r.transport.drop();
-  r.tick(1000);
-  const second = r.transport.open();
-  assertEquals(second.texts, [LINK_GREETING_ACK]);
-  // THE WORDS ARE THE WIRE'S AND ARE NOT EACH OTHER: a greeting that shared a spelling with the liveness pair
-  // would be answered by the runtime and the machine would never see it.
-  assertEquals(LINK_GREETING, "loom-new");
-  assertEquals(LINK_GREETING_ACK, "loom-new-ack");
-  assertNotEquals(LINK_GREETING, LINK_ALIVE);
-  assertNotEquals(LINK_GREETING, LINK_PING);
-  assertNotEquals(LINK_GREETING_ACK, LINK_ALIVE_ACK);
-});
-
 /**
  * ============ THE LADDER DOES NOT STOP (2026-11-18, measured) ============
  *
@@ -1342,7 +1312,7 @@ Deno.test("client: a link the edge's runtime keeps answering is never redialled,
   let answered = 0;
   for (let at = 0; at < 60 * 60 * 1000; at += 1000) {
     r.tick(1000);
-    // (the greeting's answer is the first thing on this socket; every later text is a probe)
+    // (every text on this socket is the machine's own probe)
     if (r.conn.texts.length > answered) {
       answered = r.conn.texts.length;
       r.transport.deliver(LINK_ALIVE_ACK);
