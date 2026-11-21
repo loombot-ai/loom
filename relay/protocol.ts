@@ -1500,10 +1500,11 @@ export function unnumberMessage(frame: Uint8Array): { msg: number; body: Uint8Ar
  * watching. The notify intent frame is deleted with it, and so is the grace: a frame that is sent when the
  * state ends needs no debounce to say the state ended.
  *
- * WHAT CROSSES IS A SESSION ID, ONE OF THREE STATE WORDS AND THE INSTANT THE STATE BEGAN. No name, no title,
- * no row, no preview: those are the panel's CONTENT and they ride the binary frame the tunnel already carries
- * (`loombot/routes.ts` `frameTail`). That is why a status change no longer re-sends a content frame - and why
- * this frame is bounded at `MAX_STATE_FRAME` instead of being whatever a caller handed over.
+ * WHAT CROSSES IS A SESSION ID, ONE OF THREE STATE WORDS, THE INSTANT THE STATE BEGAN AND - WHEN SOMEBODY SHOULD BE
+ * TOLD - A BANNER'S TWO STRINGS. No row, no preview, no conversation text: those are the panel's CONTENT and they
+ * ride the binary frame the tunnel already carries (`loombot/routes.ts` `frameTail`). That is why a status change no
+ * longer re-sends a content frame - and why this frame is bounded at `MAX_STATE_FRAME` instead of being whatever a
+ * caller handed over.
  *
  * THE THREE WORDS ARE THE PANEL'S, AND THAT IS WHAT THE STRICTNESS IS FOR. `idle` (a turn ended and nothing is
  * in flight: somebody can give the next instruction), `parked` (the last turn failed and will not retry
@@ -1517,18 +1518,20 @@ export function unnumberMessage(frame: Uint8Array): { msg: number; body: Uint8Ar
  * string.
  *
  * THE SHAPE IS STRICT, AND ONE COMPARISON IS THE WHOLE OF IT: `decodeStateFrame` accepts a frame only when
- * re-encoding what it parsed gives BACK THE SAME BYTES, so a fourth key, a reordered key, a space, a newline,
- * a unicode-escaped id or a `since` written as `1e3` is not a state frame at all - it is an unknown text
- * frame, refused by name. The charset, the closed state set and the integer bound are checked too, because a
- * byte comparison alone would carry any blob at all into a panel.
+ * re-encoding what it parsed gives BACK THE SAME BYTES, so a key nobody asked for - a FIFTH one at the top level,
+ * or a third one inside the banner - a reordered key, a space, a newline, a unicode-escaped id or a `since` written
+ * as `1e3` is not a state frame at all: it is an unknown text frame, refused by name. The charset, the closed state
+ * set, the integer bound and both banner bounds are checked too, because a byte comparison alone would carry any
+ * blob at all into a panel.
  *
- * AND THE RELAY READS TWO THINGS OUT OF IT AND FORWARDS THE REST UNTOUCHED (`apps/loom-relay/contract.ts`, rule
+ * AND THE RELAY READS THE ID AND THE WORDS AND FORWARDS THE REST UNTOUCHED (`apps/loom-relay/contract.ts`, rule
  * `notify-path-reads-no-state-words`): the session id, to route the frame and to compare with the ack a page sends
- * back; and `notify`, WHEN PRESENT, as an opaque string it hands to the account and NOWHERE else - never stored,
- * never logged, never compared, never rendered as anything but a banner. The state word and `since` are the PANEL's,
- * and the relay does not read them at all: whether an interruption is worth it is the machine's decision, taken by
- * including `notify` or leaving it out (`loombot/state.ts`). The old rule's teeth were that the relay never RECEIVED
- * user text; the teeth of this one are that the words have exactly one destination and no other use.
+ * back; and `notify.title` and `notify.body`, WHEN PRESENT, as two opaque strings it hands to the account and
+ * NOWHERE else - never stored, never logged, never compared, never rendered as anything but a banner. The state word
+ * and `since` are the PANEL's, and the relay does not read them at all: whether an interruption is worth it, and
+ * WHAT IT SAYS, are the machine's decisions, taken by including `notify` or leaving it out (`loombot/state.ts`). The
+ * old rule's teeth were that the relay never RECEIVED user text; the teeth of this one are that the words have
+ * exactly one destination and no other use.
  */
 export const STATE_KIND = "state";
 
@@ -1550,46 +1553,102 @@ export const MAX_SESSION_ID = 64;
 export const SESSION_ID_CHARS = /^[A-Za-z0-9_-]+$/;
 
 /**
- * THE MOST OF A BANNER'S WORDS THAT RIDES THE FRAME - `MAX_NOTIFY_NAME`'s number and `MAX_NOTIFY_NAME`'s reason.
+ * THE MOST OF A BANNER'S TITLE THAT RIDES THE FRAME - `MAX_NOTIFY_NAME`'s number and `MAX_NOTIFY_NAME`'s reason.
  *
- * A banner's first half is cut to where a person still recognises it, and a frame refused for being long would be a
- * notification LOST for the sake of the tail of a title. So the MACHINE cuts (`loombot/state.ts` `bannerWords`, at the
- * one place a string is chosen) and the WIRE refuses anything past the bound: a hard cap that no writer can exceed,
- * with the cut on the side that decides the words. 160 is more than a lock screen prints and less than a paragraph.
+ * A title is cut to where a person still recognises it, and a frame refused for being long would be a notification
+ * LOST for the sake of the tail of a title. So the MACHINE cuts (`loombot/state.ts` `bannerWords`, at the one place
+ * a string is chosen) and the WIRE refuses anything past the bound: a hard cap that no writer can exceed, with the
+ * cut on the side that decides the words. 160 is more than a lock screen prints and less than a paragraph.
  */
-export const MAX_STATE_NOTIFY = 160;
+export const MAX_STATE_NOTIFY_TITLE = 160;
+
+/**
+ * THE SAME NUMBER AND THE SAME ARGUMENT FOR THE BODY, and it is its own constant rather than a second use of one:
+ * the two strings are two facts (what to CALL the session, what HAPPENED), a banner that overran on one of them is a
+ * different defect from one that overran on the other, and a wire with one bound could not say which it had refused.
+ * The four sentences this build can send (`loombot/state.ts` `SENTENCES`) are all under thirty characters.
+ */
+export const MAX_STATE_NOTIFY_BODY = 160;
+
+/**
+ * ONE BANNER: A TITLE AND A BODY, and never one without the other.
+ *
+ * THE TITLE SAYS WHERE THE NEWS IS FROM (the session's own name, or its id when it has none); THE BODY SAYS WHAT
+ * HAPPENED (`loombot/state.ts` `SENTENCES`, one sentence per state). Until 2026-11-12 this field was ONE string
+ * carrying only the title, and the ACCOUNT held its own copy of the sentence and printed that - so a `parked` frame,
+ * which is the machine stopped until somebody answers, reached a lock screen saying "A turn finished" (the owner,
+ * 2026-11-12: `notify 里装的是什么？不是应该是notify的内容吗？`). The edge may NOT read the state word to choose the
+ * sentence (contract rule `notify-path-reads-no-state-words`, and an attempt to read `state` there went red), so the
+ * machine sends the words and the edge prints what it was given.
+ *
+ * TWO FIELDS AND NOT ONE STRING WITH A SEPARATOR: a delimiter would have to be escaped, a title containing it would
+ * split the banner in the wrong place, and "which half is the sentence" would be a rule both ends re-derive. Each
+ * half has its own bound above.
+ */
+export interface NotifyWords {
+  readonly title: string;
+  readonly body: string;
+}
 
 /**
  * THE WHOLE OF A STATE FRAME: the session it is about, the state that held, when it began, and - WHEN SOMEBODY
- * SHOULD BE TOLD - one opaque string for a banner.
+ * SHOULD BE TOLD - the banner's two strings.
  *
  * `notify` IS OPTIONAL AND ITS ABSENCE IS THE MESSAGE: absent means no banner, present means push with those words.
- * It is loombot's string and not the session's name: the machine decides the copy (a title, a person's own name for
- * the conversation, "your laptop needs you"), and the relay neither knows nor may care which it is. That is what
- * took the question "is `parked` worth waking someone for" out of the relay: the machine answers it by including the
- * field or not (`loombot/state.ts`).
+ * It is loombot's copy and not the session's name: the machine decides who to name and what to say, and the relay
+ * neither knows nor may care which is which. That is what took the question "is `parked` worth waking someone for"
+ * out of the relay: the machine answers it by including the field or not (`loombot/state.ts`).
  */
 export interface StateFrame {
   readonly session: string;
   readonly state: SessionState;
   readonly since: number;
-  readonly notify?: string;
+  readonly notify?: NotifyWords;
 }
 
-/** The largest state frame: an id, a word, a number, a name at its bound, and no room for anything else. */
-const MAX_STATE_FRAME = 512;
+/** The bytes of a frame carrying no banner, with an id at `MAX_SESSION_ID` and the widest safe-integer `since` -
+ * measured: `{"peer":"state","session":"<64 chars>","state":"parked","since":9007199254740991}`. The id's charset is
+ * `SESSION_ID_CHARS`, which JSON never escapes, so this part cannot grow. */
+const STATE_FRAME_WITHOUT_BANNER = 135;
+
+/** The banner object's own bytes - `,"notify":{"title":"","body":""}`, both strings empty - measured as the
+ * difference between a frame of that shape and one without the field. */
+const BANNER_KEY_BYTES = 32;
+
+/** HOW FAR ONE CHARACTER OF A BANNER CAN STRETCH: JSON writes a control character as `\u0000`, six characters, and
+ * that is the widest either string can become. Named rather than spelled as a bare 6 in the sum below, because the
+ * sum is a bound and a bound with an unexplained factor is a guess. */
+const BANNER_CHAR_BYTES = 6;
+
+/**
+ * THE LARGEST STATE FRAME, DERIVED FROM THE TWO BOUNDS RATHER THAN GUESSED AT.
+ *
+ * IT WAS 512 while a banner was one 160-character string. A banner is two of them now, and the worst case any writer
+ * of this file can produce is 6 x (160 + 160) = 1920 for the two strings, 32 for the banner's own keys and quotes,
+ * and 135 for the frame without it: **2087**, so the bound is raised by 1575. Staying at 512 would make a frame that
+ * `encodeStateFrame` correctly wrote be REFUSED by `decodeStateFrame` - a banner silently becoming an unknown text
+ * frame. `tests/relay_protocol_test.ts` measures a frame of exactly that worst case against this number, and a title
+ * at its bound is still CUT by the machine rather than refused by the wire.
+ */
+export const MAX_STATE_FRAME = STATE_FRAME_WITHOUT_BANNER + BANNER_KEY_BYTES +
+  BANNER_CHAR_BYTES * (MAX_STATE_NOTIFY_TITLE + MAX_STATE_NOTIFY_BODY);
 
 /** The text. One spelling, and this function is the only writer of it. */
 export function encodeStateFrame(state: StateFrame): string {
   // THE KEY IS ABSENT WHEN THERE IS NOTHING TO SAY, and that absence is the whole of the "no banner" case: a frame
-  // with `"notify":""` would be a frame that says two things at once, and the decoder refuses it.
+  // with `"notify":""`, or with either of the two strings empty, says two things at once and the decoder refuses it.
   const out: Record<string, unknown> = {
     peer: STATE_KIND,
     session: state.session,
     state: state.state,
     since: state.since,
   };
-  if (state.notify !== undefined) out.notify = state.notify.slice(0, MAX_STATE_NOTIFY);
+  if (state.notify !== undefined) {
+    out.notify = {
+      title: state.notify.title.slice(0, MAX_STATE_NOTIFY_TITLE),
+      body: state.notify.body.slice(0, MAX_STATE_NOTIFY_BODY),
+    };
+  }
   return JSON.stringify(out);
 }
 
@@ -1623,9 +1682,12 @@ export function decodeStateFrame(text: string): StateFrame | null {
   return frame !== null && encodeStateFrame(frame) === text ? frame : null;
 }
 
-/** The one place a parsed object becomes a `StateFrame`, or does not: the kind, then the four fields, each against
- * its own bound. The byte comparison above is what refuses a FIFTH key; this refuses a VALUE that has no business
- * being one, before it reaches a panel's dot or a banner. */
+/**
+ * The one place a parsed object becomes a `StateFrame`, or does not: the kind, then the three fixed fields, then the
+ * optional banner - each against its own bound. The byte comparison above is what refuses a FIFTH key (at the top
+ * level, or inside the banner); this refuses a VALUE that has no business being one, before it reaches a panel's dot
+ * or a banner.
+ */
 function asStateFrame(value: unknown): StateFrame | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const frame = value as Record<string, unknown>;
@@ -1641,18 +1703,23 @@ function asStateFrame(value: unknown): StateFrame | null {
   // negative or a NaN is not an instant, and a frame that said one is not this frame.
   const since = frame.since;
   if (typeof since !== "number" || !Number.isSafeInteger(since) || since <= 0) return null;
-  // THE BANNER'S WORDS ARE OPTIONAL, AND WHEN PRESENT THEY ARE BOUNDED TEXT: a number, a null, an object, an empty
-  // string or one character over the cap is not this frame. It is the ONE field on this wire a person's words can
-  // reach, so it is checked rather than trusted - and `""` is refused because ABSENT is how nothing is said.
+  // THE BANNER IS OPTIONAL, AND WHEN PRESENT IT IS TWO BOUNDED STRINGS. A bare string (the shape this field had
+  // before 2026-11-12), a number, a null, an array, an empty title, an empty body, an absent body or one character
+  // over either bound is not this frame. It is the ONE place on this wire a person's words can reach, so it is
+  // checked rather than trusted - and `""` is refused because ABSENT is how nothing is said. A THIRD KEY INSIDE IT
+  // never survives: this function builds the two fields it read, so the byte comparison in `decodeStateFrame` sees
+  // the extra one missing and refuses the frame.
   const notify = frame.notify;
-  if (notify !== undefined) {
-    if (typeof notify !== "string" || notify === "" || notify.length > MAX_STATE_NOTIFY) {
-      return null;
-    }
+  if (notify === undefined) return { session, state: state as SessionState, since };
+  if (notify === null || typeof notify !== "object" || Array.isArray(notify)) return null;
+  const words = notify as Record<string, unknown>;
+  const title = words.title;
+  const body = words.body;
+  if (typeof title !== "string" || title === "" || title.length > MAX_STATE_NOTIFY_TITLE) {
+    return null;
   }
-  return notify === undefined
-    ? { session, state: state as SessionState, since }
-    : { session, state: state as SessionState, since, notify };
+  if (typeof body !== "string" || body === "" || body.length > MAX_STATE_NOTIFY_BODY) return null;
+  return { session, state: state as SessionState, since, notify: { title, body } };
 }
 
 export type PeerControl = { readonly peer: "join" | "leave"; readonly id: number };

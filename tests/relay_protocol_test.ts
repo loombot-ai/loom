@@ -56,7 +56,9 @@ import {
   MAX_PAYLOAD_BYTES,
   MAX_PEER_ID,
   MAX_SESSION_ID,
-  MAX_STATE_NOTIFY,
+  MAX_STATE_FRAME,
+  MAX_STATE_NOTIFY_BODY,
+  MAX_STATE_NOTIFY_TITLE,
   MSG_ID_BYTES,
   NonceWindow,
   numberMessage,
@@ -1057,27 +1059,32 @@ Deno.test("peer tag: a message that cannot name its browser is refused by name, 
 
 Deno.test("the state frame names the session, the state and when it began - and the shape is the BYTES", () => {
   // WHAT REPLACED THE INTENT FRAME (card t20261104-060017-0253), and what came back to it on 2026-11-04: a turn's end
-  // says ONE thing, once - the session, the state, when it began, and, WHEN SOMEBODY SHOULD BE TOLD, one opaque string
-  // for a banner. The string is loombot's and not the session's name: the machine decides the copy and the relay may not
-  // care which it is (contract rule `notify-path-reads-no-state-words`).
+  // says ONE thing, once - the session, the state, when it began, and, WHEN SOMEBODY SHOULD BE TOLD, the banner's two
+  // strings. The words are loombot's and not the session's: the machine decides both halves and the relay may not care
+  // which is which (contract rule `notify-path-reads-no-state-words`).
   assertEquals(encodeStateFrame.length, 1, "one argument: the state, and there is no second");
   const at = {
     session: "20261028T040757-3a1c",
     state: "parked",
     since: 1762300000000,
-    notify: "the auth bug",
+    notify: { title: "the auth bug", body: "the turn failed and needs you" },
   } as const;
   const frame = encodeStateFrame(at);
+  // BYTE FOR BYTE, INCLUDING THE BANNER'S TWO NAMED STRINGS: the body is the sentence for `parked` and not the one
+  // for `idle`, which is the whole of the bug this shape was given to fix (a parked machine said "A turn finished").
   assertEquals(
     frame,
-    '{"peer":"state","session":"20261028T040757-3a1c","state":"parked","since":1762300000000,"notify":"the auth bug"}',
+    '{"peer":"state","session":"20261028T040757-3a1c","state":"parked","since":1762300000000,' +
+      '"notify":{"title":"the auth bug","body":"the turn failed and needs you"}}',
   );
   assertEquals(JSON.parse(frame).peer, STATE_KIND);
-  // FIVE KEYS AND NO MORE, IN THIS ORDER - and the two that are NOT here are the change: no title, no row, no
-  // preview. `notify` is the ONE place a person's words can reach this channel, which is why the contract rule names
-  // its single destination instead of forbidding the field.
+  // FIVE KEYS AND NO MORE, IN THIS ORDER - and the ones that are NOT here are the change: no row, no preview, no
+  // conversation text. `notify` is the ONE place a person's words can reach this channel, and since 2026-11-12 it is
+  // two NAMED strings rather than one opaque one, which is why the contract rule names its single destination instead
+  // of forbidding the field.
   assertEquals(Object.keys(JSON.parse(frame)), ["peer", "session", "state", "since", "notify"]);
-  assertEquals(decodeStateFrame(frame), at);
+  assertEquals(Object.keys(JSON.parse(frame).notify), ["title", "body"]);
+  assertEquals(decodeStateFrame(frame), at, "and both strings round-trip byte for byte");
   assertEquals(isStateFrame(frame), true);
   // EACH OF THE FOUR WORDS ROUND-TRIPS, AND NO BANNER IS FOUR KEYS: `closed` is the fourth word (a session nobody
   // started is a state the panel draws), and a transition that needs nobody simply has no `notify`.
@@ -1098,34 +1105,71 @@ Deno.test("the state frame names the session, the state and when it began - and 
   }
 });
 
-Deno.test("a banner's words are CUT at the bound, and a string of any other shape is refused", () => {
+Deno.test("a banner's two strings are CUT at their bounds, and no other shape is a banner", () => {
   // THE OWNER'S RULE (2026-11-04): cut it where the machine always cut it. A title a few characters too long is a
   // notification a person should still get, so the MACHINE cuts (`loombot/state.ts` `bannerWords`) and the WIRE refuses
-  // anything past the bound - a hard cap no writer can exceed. `MAX_NOTIFY_NAME` was this number and this reason
-  // before the notify frame was deleted; both are kept.
-  assertEquals(MAX_STATE_NOTIFY, 160, "the bound the notify frame used, kept with its reason");
-  const long = "x".repeat(MAX_STATE_NOTIFY + 40);
-  const cut = decodeStateFrame(
-    encodeStateFrame({ session: "s-1", state: "idle", since: 7, notify: long }),
+  // anything past the bound - a hard cap no writer can exceed. `MAX_NOTIFY_NAME` was this number and this reason before
+  // the notify frame was deleted; both are kept, and 2026-11-12 gave the BODY the same number and the same reason.
+  assertEquals(
+    MAX_STATE_NOTIFY_TITLE,
+    160,
+    "the bound the notify frame used, kept with its reason",
   );
   assertEquals(
-    cut?.notify?.length,
-    MAX_STATE_NOTIFY,
+    MAX_STATE_NOTIFY_BODY,
+    160,
+    "and the body's own, so neither half rides on the other's cap",
+  );
+  const longTitle = "x".repeat(MAX_STATE_NOTIFY_TITLE + 40);
+  const longBody = "y".repeat(MAX_STATE_NOTIFY_BODY + 40);
+  const cut = decodeStateFrame(
+    encodeStateFrame({
+      session: "s-1",
+      state: "idle",
+      since: 7,
+      notify: { title: longTitle, body: longBody },
+    }),
+  );
+  assertEquals(
+    cut?.notify?.title.length,
+    MAX_STATE_NOTIFY_TITLE,
     "cut, not refused: the banner still has words",
   );
-  assertEquals(cut?.notify, "x".repeat(MAX_STATE_NOTIFY));
-  // AND A HAND-WRITTEN FRAME PAST THE BOUND IS NOT THIS FRAME, because no writer of this file could have made it.
-  assertEquals(
-    decodeStateFrame(
-      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":"' + long + '"}',
-    ),
-    null,
-  );
-  // AN EMPTY STRING IS NOT "NO BANNER": absent is, and a frame that says both is refused.
+  assertEquals(cut?.notify?.title, "x".repeat(MAX_STATE_NOTIFY_TITLE));
+  assertEquals(cut?.notify?.body, "y".repeat(MAX_STATE_NOTIFY_BODY));
+  // AND A HAND-WRITTEN FRAME PAST EITHER BOUND IS NOT THIS FRAME, because no writer of this file could have made it.
+  const handWritten = (title: string, body: string) =>
+    '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":{"title":"' + title +
+    '","body":"' + body + '"}}';
+  assertEquals(decodeStateFrame(handWritten(longTitle, "a turn finished")), null);
+  assertEquals(decodeStateFrame(handWritten("the auth bug", longBody)), null);
+  // AN EMPTY STRING IS NOT "NO BANNER": absent is, and a frame that says otherwise is refused - both in the old shape
+  // (one bare string) and inside either of the two strings.
   assertEquals(
     decodeStateFrame('{"peer":"state","session":"s-1","state":"idle","since":7,"notify":""}'),
     null,
   );
+  assertEquals(decodeStateFrame(handWritten("", "a turn finished")), null);
+  assertEquals(decodeStateFrame(handWritten("the auth bug", "")), null);
+  // AND THE WHOLE FRAME HAS A BOUND DERIVED FROM THOSE TWO, not guessed: the widest frame any writer of this file can
+  // produce fits it EXACTLY, and it is 512's replacement - a banner is two strings now, so 512 would refuse a frame
+  // `encodeStateFrame` correctly wrote, and the banner would silently become an unknown text frame.
+  const worst = encodeStateFrame({
+    session: "x".repeat(MAX_SESSION_ID),
+    state: "parked",
+    since: Number.MAX_SAFE_INTEGER,
+    notify: {
+      title: "\u0000".repeat(MAX_STATE_NOTIFY_TITLE),
+      body: "\u0000".repeat(MAX_STATE_NOTIFY_BODY),
+    },
+  });
+  assertEquals(
+    worst.length,
+    MAX_STATE_FRAME,
+    "the worst case IS the bound: 2087 bytes of escaped frame",
+  );
+  assertEquals(MAX_STATE_FRAME, 2087, "512 before the banner became two strings: raised by 1575");
+  assertEquals(isStateFrame(worst), true, "and a frame of exactly the worst case is still a frame");
 });
 
 Deno.test("a state frame carrying anything else is refused, and the pin is the BYTES", () => {
@@ -1138,15 +1182,24 @@ Deno.test("a state frame carrying anything else is refused, and the pin is the B
       "pong",
       "null",
       "[]",
-      // BANNER WORDS THAT ARE NOT WORDS: a number, a null, an object, an empty string. The one person-written field on
-      // this wire is checked rather than trusted (`sessionNameOf` checks it again on the side that renders).
+      // BANNER WORDS THAT ARE NOT BANNERS: a number, a null, a bare string (the shape this field had before
+      // 2026-11-12), an object with neither or only one of the two strings, an object with a third key, an array. The
+      // one person-written field on this wire is checked rather than trusted.
       '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":7}',
       '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":null}',
-      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":{"a":1}}',
       '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":""}',
-      // A SIXTH KEY, which is how a title or a row would come back.
-      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":"","title":"the transcript"}',
-      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":"","rows":[]}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":"the auth bug"}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":{"a":1}}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":["t","b"]}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":{"title":"the auth bug"}}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"notify":{"body":"a turn finished"}}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,' +
+      '"notify":{"title":"the auth bug","body":"a turn finished","extra":1}}',
+      // A FIFTH KEY AT THE TOP LEVEL, which is how a title or a row would come back - refused with a banner on the
+      // frame and without one.
+      '{"peer":"state","session":"s-1","state":"idle","since":7,"title":"the transcript"}',
+      '{"peer":"state","session":"s-1","state":"idle","since":7,' +
+      '"notify":{"title":"the auth bug","body":"a turn finished"},"rows":[]}',
       // A FOURTH WORD, AND THE WORDS THE DELETED FRAME USED.
       '{"peer":"state","session":"s-1","state":"finished","since":7}',
       '{"peer":"state","session":"s-1","state":"done","since":7}',

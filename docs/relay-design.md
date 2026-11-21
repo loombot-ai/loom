@@ -390,10 +390,12 @@ t20261101-035251-6387, t20261110-051705-1fd2).** The chain is `loombot -> DO -> 
 goes up the machine's own socket as ONE `{"peer":"state",…}` frame (`relay/protocol.ts` `encodeStateFrame`,
 `relay/dial_out.ts` `sayState`, sent by `routes.ts` `sendState`). The machine puts `notify` on it when a person
 should be told (`loombot/state.ts` `bannerWords`: `idle` and `parked` only, and only out of `busy` - a banner
-is a turn that FINISHED, so a first observation and a session being opened carry none, 2026-11-12), the object
-forwards those bytes to
+is a turn that FINISHED, so a first observation and a session being opened carry none, 2026-11-12). AND `notify` IS
+TWO STRINGS SINCE 2026-11-12, `{"title":…,"body":…}` - the session's name and the sentence for the state - because
+the edge may not read the state word to choose one (contract rule `notify-path-reads-no-state-words`) and used to
+print a single constant, so a `parked` banner said "A turn finished". The object forwards those bytes to
 every page attached to the device and hands the SAME bytes to the account over its own `[[services]]` binding, to
-`POST /push/deliver`, and the account signs and sends the web push.
+`POST /push/deliver`, and the account signs and sends the web push: the title and the body as it received them.
 
 **THERE IS NO GATE ON SOCKETS ANY MORE, AND THE REASON IS ONE FACT ABOUT A WEBSOCKET.** A `send` is
 fire-and-forget: the edge knows a socket was OPEN, never that bytes arrived or that anybody read them. So "who is
@@ -407,9 +409,9 @@ not silence another, and now it cannot silence anything).
 BOTH COSTS ARE WRITTEN WHERE THEY ARE PAID, rather than discovered later. THE SENDER IS THE MACHINE, so a machine
 that dies immediately after parking delivers nothing (`routes.ts` `sendState` names that, and names the alternative
 that was rejected — the object inferring a state from the frames it carries — with its reason). AND THE OBJECT
-CANNOT TELL WHICH CONVERSATION a person is looking at, because it may not learn one: it reads `notify` and the
-session id as opaque strings and hands the frame on byte for byte, which is what buys a relay that still cannot
-read a conversation.
+CANNOT TELL WHICH CONVERSATION a person is looking at, because it may not learn one: it reads `notify.title`,
+`notify.body` and the session id as opaque strings and hands the frame on byte for byte, which is what buys a relay
+that still cannot read a conversation.
 
 ## 6. Not settled
 
