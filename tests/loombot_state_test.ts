@@ -68,7 +68,7 @@ Deno.test("the banner's words: idle and parked say them, busy and closed say not
   });
   assertEquals(bannerWords("parked", "s1", "the auth bug", "busy"), {
     title: "the auth bug",
-    body: "it needs your answer",
+    body: "it waits for input",
   });
   assertEquals(bannerWords("busy", "s1", "the auth bug", "idle"), undefined);
   assertEquals(bannerWords("closed", "s1", "the auth bug", "busy"), undefined);
@@ -131,11 +131,11 @@ Deno.test("a banner's strings are one line, and the cut cannot eat the words", (
   // RUNS COLLAPSE TO ONE SPACE AND THE ENDS ARE TRIMMED, not each character replaced by a space:
   // `"  the   auth \n\t bug  "` is the same title, and a leading newline does not become a leading space.
   assertEquals(bannerWords("idle", "s1", "  the   auth \n\t bug  ", "busy")?.title, "the auth bug");
-  // THE BODY IS FLATTENED TOO, AND A `parked` BODY IS OTHERWISE UNTOUCHED: "it needs your answer" is what the
+  // THE BODY IS FLATTENED TOO, AND A `parked` BODY IS OTHERWISE UNTOUCHED: "it waits for input" is what the
   // machine stoppage says, and the shape rule must not rewrite the copy it was handed.
   assertEquals(
     bannerWords("parked", "s1", "the auth bug", "busy")?.body,
-    "it needs your answer",
+    "it waits for input",
   );
   // **AND THE FLATTENING IS BEFORE THE CUT**, which is the second thing to get wrong: a name whose first 160
   // characters are whitespace, cut first, is a title of spaces - refused above as no banner at all - so a session with

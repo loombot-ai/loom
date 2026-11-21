@@ -58,7 +58,7 @@ export type SessionState = (typeof SESSION_STATES)[number];
  */
 export const SENTENCES: Record<SessionState, string> = {
   idle: "a turn finished",
-  parked: "it is waiting for you",
+  parked: "it waits for input",
   busy: "a turn started",
   closed: "the session ended",
 };

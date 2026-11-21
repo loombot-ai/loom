@@ -1685,7 +1685,7 @@ function drawPanelMark(rows) {
     if (w.status === "failed" || w.status === "stopped") {
       red = true;
       said.push(w.title + " (" + w.status + ")");
-    } else if (w.stalled) said.push(w.title + " (needs your answer)");
+    } else if (w.stalled) said.push(w.title + " (waits for input)");
   }
   mark.hidden = !said.length;
   mark.className = "dot" + (said.length ? (red ? " failed" : " stalled") : "");
@@ -1928,10 +1928,10 @@ function panelStatus(w) {
       // AND THE ROW KEEPS SAYING WHY when it cannot say how long: its reason is the only place a reader of the
       // LIST can get it (the transcript that holds the notice is not on screen). The status row on the
       // conversation page says the bare word instead, because there the reason is a few lines above it.
-      word: instantAt(at.since) === null ? "parked · needs your answer" : panelParked(at.since),
+      word: instantAt(at.since) === null ? "parked · waits for input" : panelParked(at.since),
       // AND THE DOT'S MEANING IS A SHORTER SENTENCE THAN THE ROW'S, which is what a hover has room for: the row may
       // say how long, the tooltip says what the colour means.
-      tip: "needs your answer",
+      tip: "waits for input",
     };
   }
   if (at && at.state === "busy") {
@@ -1943,7 +1943,7 @@ function panelStatus(w) {
   }
   var s = panelRowState(w);
   if (s === "parked") {
-    return { dot: "stalled", word: "parked · needs your answer", tip: "needs your answer" };
+    return { dot: "stalled", word: "parked · waits for input", tip: "waits for input" };
   }
   if (s === "busy") return { dot: "running", word: "running", tip: "a turn in flight" };
   if (s === "closed") return { dot: "closed", word: "closed", tip: "a session nobody started" };

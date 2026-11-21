@@ -1436,10 +1436,10 @@ Deno.test("web: a session needing attention lights the badge on the list control
   const b = stalled.nodes.menubadge;
   assertEquals(b.hidden, false, "a stalled row lights the badge");
   assertEquals(b.className, "dot stalled", "in the stalled row's own colour");
-  assertStringIncludes(b.title, "alpha (needs your answer)");
+  assertStringIncludes(b.title, "alpha (waits for input)");
   assert(!b.title.includes("beta"), "waiting is a wait the agent asked for, not attention");
   const m = stalled.nodes.menu;
-  assertEquals(m.title, "Hide the session list \u2014 needs attention: alpha (needs your answer)");
+  assertEquals(m.title, "Hide the session list \u2014 needs attention: alpha (waits for input)");
   assertEquals(m.getAttribute("aria-label"), m.title, "and a screen reader hears the same");
   m.onclick!({ preventDefault: () => {} });
   assertStringIncludes(
@@ -1457,7 +1457,7 @@ Deno.test("web: a session needing attention lights the badge on the list control
   await settle();
   assertEquals(red.nodes.menubadge.className, "dot failed", "red wins over amber");
   assertStringIncludes(red.nodes.menubadge.title, "gamma (failed)");
-  assertStringIncludes(red.nodes.menubadge.title, "alpha (needs your answer)");
+  assertStringIncludes(red.nodes.menubadge.title, "alpha (waits for input)");
 
   const calm = runPage({
     workspaces: [{ id: "a", label: "alpha", status: "idle" }, {
@@ -1492,7 +1492,7 @@ Deno.test("web: the top row names the current SESSION with its own status dot", 
   assertEquals(p.nodes.wheredot.className, "dot stalled", "with the dot its row wears");
   assertEquals(
     p.nodes.wherename.title,
-    "loom \u00b7 work/loom \u00b7 needs your answer",
+    "loom \u00b7 work/loom \u00b7 waits for input",
     "and the tooltip says where it works and what the dot means",
   );
   // AND THE SAME WORDS SIT ON THE LINE ITSELF (#where), because the phone stylesheet HIDES the name: a

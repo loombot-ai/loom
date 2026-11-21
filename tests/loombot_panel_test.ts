@@ -3705,9 +3705,9 @@ Deno.test("panel: a panel OPENED AFTER the transition reads the state off the ro
   assertEquals(dot(), "dot stalled");
   assertStringIncludes(text(), "parked");
   // A ROW KNOWS THE WORD AND NOT THE INSTANT, and the panel says so instead of inventing a duration: `waiting for
-  // 0m` on a page that has just opened is worse than `needs your answer`.
+  // 0m` on a page that has just opened is worse than `waits for input`.
   assert(!text().includes("waiting for"), text());
-  assertStringIncludes(text(), "needs your answer");
+  assertStringIncludes(text(), "waits for input");
 });
 /**
  * HOW LONG A PARKED STATE HAS HELD, in the unit a person reads - and NOTHING AT ALL when the record cannot
