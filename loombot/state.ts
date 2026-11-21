@@ -134,7 +134,7 @@ export interface Transition {
  * WHETHER THIS TRANSITION IS WORTH A PERSON'S ATTENTION, AND IN WHAT WORDS - the ONE place that decision is taken.
  *
  * It lives here, on the machine, because it is a fact about a conversation and not about a socket: `idle` (a turn
- * ended, so the next move is the person's) and `parked` (the turn failed and will not retry itself) are the two states
+ * ended, so the next move is the person's) and `parked` (the last thing that happened was a notice to you, so nothing moves until you answer - a question, an interrupt, a TTL expiry, a quarantined turn, a failed compaction: `Registry.stalled`) are the two states
  * where somebody has something to do. `busy` is a turn starting - nothing to act on - and `closed` is a session
  * leaving, which is a row's news and not a lock screen's. ABSENT IS THE ANSWER for those two, which is why the frame
  * carries no `notify` at all.

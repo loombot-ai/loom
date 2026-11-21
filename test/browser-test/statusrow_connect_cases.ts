@@ -7,7 +7,8 @@
 //
 // THREE CONNECTS, and in each one the row is read with NOTHING pressed:
 //
-//   parked   the session's last turn failed (a notices record beside the conversation), so the machine's word
+//   parked   the last thing that happened was a notice to the person, so nothing moves until they answer (a
+//            notices record beside the conversation), so the machine's word
 //            is `parked` - the state a page used to arrive at with an empty row
 //   working  a session that has run a turn: the agent count is what carries the row, and its word is silent
 //            (`idle` is not news, 2026-10-09)

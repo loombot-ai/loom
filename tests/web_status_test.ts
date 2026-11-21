@@ -1631,7 +1631,11 @@ Deno.test("web status: a reconnect keeps the word the row already had", () => {
   const { deliver, nodes, openSocket } = runPage({ here: "s1" });
   deliver({ type: "state", items: [], queued: [], context: 48153, contextLimit: 500000 });
   deliver({ peer: "state", session: "s1", state: "parked", since: Date.now() - 240000 });
-  assertEquals(nodes.status.textContent, "parked", "the machine's word for a failed turn");
+  assertEquals(
+    nodes.status.textContent,
+    "parked",
+    "the machine's word for a turn that stopped on a notice and waits for the person",
+  );
   assertEquals(nodes.ctx.textContent, "ctx 48.2k/500k");
   // THE SOCKET COMES BACK, as it does after a laptop lid or a tunnel: `onOpen` is the whole of what the
   // page does about it, and nothing about this session's state has changed.
