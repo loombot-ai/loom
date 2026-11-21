@@ -98,6 +98,26 @@ export function stateOf(o: Observation): SessionState {
   return "idle";
 }
 
+/**
+ * ONE LINE, WHATEVER ARRIVED - the shape rule, applied to both of a banner's strings before either is cut.
+ *
+ * Every control character and every run of whitespace becomes ONE space, and the ends are trimmed. That is exactly the
+ * treatment the edge's own `sessionNameOf` gave the session's name until 2026-11-12, and it moved here for the same
+ * reason the rest of the copy did: the edge prints `notify.title` and `notify.body` VERBATIM now and owns no copy of
+ * either, so a flattener on the edge would be a second place that knows what a banner is - a second copy of one rule,
+ * which is a second thing to be wrong. THE WIRE CANNOT DO THIS EITHER: it bounds each string's LENGTH
+ * (`relay/protocol.ts` `MAX_STATE_NOTIFY_TITLE` / `_BODY`) and has no opinion about its SHAPE, so a name holding a
+ * newline passes every check on the way out and wraps the banner at the lock screen - the 2026-11-01 complaint, back
+ * the week the edge stopped flattening. One function, one place, and it is the place that chooses the words.
+ */
+function flatten(text: string): string {
+  // `\s` is every whitespace JavaScript knows, INCLUDING the Unicode line and paragraph separators (`\u2028`/29) and
+  // the no-break spaces - none of which are control characters. `\p{Cc}` is every control character: `\t`, `\n`,
+  // `\r`, and the ones a terminal moves a cursor with (ESC, BEL), which no whitespace class covers. A run of either,
+  // or of a mixture, is one space; the trim is what stops a leading newline becoming a leading space.
+  return text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+}
+
 /** ONE TRANSITION, as the wire takes it: the session, the state that just began, and when. */
 export interface Transition {
   readonly session: string;
@@ -150,13 +170,19 @@ export function bannerWords(
   //                     never ran.
   if (was !== "busy") return undefined;
 
-  // BOTH STRINGS ARE CUT HERE, where the words are chosen, at the wire's own two bounds - so the machine decides the
-  // copy and the wire only enforces the caps (`relay/protocol.ts` `MAX_STATE_NOTIFY_TITLE` and `_BODY`).
-  const title = (name.trim() === "" ? session : name.trim()).slice(0, MAX_STATE_NOTIFY_TITLE);
+  // BOTH STRINGS ARE FLATTENED TO ONE LINE FIRST, THEN CUT - the order matters and both halves are the machine's:
+  // the SHAPE (`flatten` above, one line whatever arrived) and the LENGTH (the wire's own two bounds, so the machine
+  // decides the copy and the wire only enforces the caps, `relay/protocol.ts` `MAX_STATE_NOTIFY_TITLE` and `_BODY`).
+  // Flattening AFTER the cut would spend the title's 160 characters on whitespace and hand back a title that is
+  // entirely spaces - refused below as no banner at all - for a session that has a perfectly good name.
+  const title = flatten(name.trim() === "" ? session : name.trim()).slice(
+    0,
+    MAX_STATE_NOTIFY_TITLE,
+  );
   // A TITLE THAT IS STILL EMPTY IS NO BANNER AT ALL: the wire refuses an empty string, so a frame built from one
   // would be dropped rather than sent, and a banner with no title is a banner a person cannot place.
   if (title === "") return undefined;
-  return { title, body: SENTENCES[state].slice(0, MAX_STATE_NOTIFY_BODY) };
+  return { title, body: flatten(SENTENCES[state]).slice(0, MAX_STATE_NOTIFY_BODY) };
 }
 
 /**
