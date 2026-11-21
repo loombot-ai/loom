@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.9 — 2026-11-21
+
+**A BANNER SAYS WHAT HAPPENED, AND THE MACHINE SAYS IT.** `notify` on the state frame carried the
+session's name and nothing else, so the relay filled the body with one constant - and a `parked`
+turn, the machine stopped and waiting for an answer, arrived on the lock screen saying "A turn
+finished". The relay could not fix it by reading `state`: `notify-path-reads-no-state-words` says the
+delivery path reads `notify` and nothing else, and the attempt to read the state word went red,
+correctly. So the field now holds the two strings a banner needs - `{title, body}`, each bounded at
+160 - and the edge prints them and owns no copy of them: `BODY`, `sessionNameOf`, `MAX_NAME` and the
+ellipsis are deleted from it, and `git grep "A turn finished" apps/loom-relay` returns nothing. A
+contract check now asserts the payload is built from `notify.title` and `notify.body`, so an edge
+that takes the words back is red. `MAX_STATE_FRAME` grew 512 -> 2087, derived rather than guessed:
+135 (a frame with no banner) + 32 (the keys) + 6 x (160 + 160), because JSON writes a control
+character as `\u0000`.
+
+**AND THE WORDS ARE ONE LINE.** The edge used to flatten and cap the name it printed; it no longer
+prints anything of its own, so `bannerWords` flattens both strings before cutting them (`\s` and
+`\p{Cc}` runs become one space, then trimmed), which is the 2026-11-01 complaint about a banner
+wrapping. Cut first would spend the title's 160 characters on whitespace and turn a good session name
+into no banner at all, so the order is asserted: 200 newlines before a name still yield the name.
+
 ## 0.3.8 — 2026-11-20
 
 **THE LINK KEEPS A FILE, AND IT IS EMPTY WHEN NOTHING HAPPENED.** Every line the machine's end of the link
