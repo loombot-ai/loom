@@ -31,7 +31,11 @@
  * was left out of the first version of this file on the argument that a row without a worker has no state at all -
  * which is true of an AGENT and false of a row, and a row is what a person looks at.
  */
-import { MAX_STATE_NOTIFY } from "../relay/protocol.ts";
+import {
+  MAX_STATE_NOTIFY_BODY,
+  MAX_STATE_NOTIFY_TITLE,
+  type NotifyWords,
+} from "../relay/protocol.ts";
 import type { WorkerStatus } from "../loom/worker/types.ts";
 
 /**
@@ -45,9 +49,12 @@ export const SESSION_STATES = ["idle", "parked", "busy", "closed"] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
 
 /**
- * THE ONE SENTENCE PER STATE, in Xiaohu's words on the card. The body is `<session> - <sentence>`, and it is
- * the ACCOUNT that prints it (`apps/loom-account/src/deliver.ts` holds the copy it renders): a `busy` sentence
- * exists so the vocabulary is whole, not because a phone is ever woken by one.
+ * THE ONE SENTENCE PER STATE, in Xiaohu's words on the card, AND IT IS THE BANNER'S BODY NOW (2026-11-12): the
+ * machine sends the sentence itself (`bannerWords` below, `relay/protocol.ts` `NotifyWords`), so the words a lock
+ * screen prints are chosen HERE. The account used to hold this table's twin (`apps/loom-account/src/deliver.ts`) and
+ * printed it for every frame - which is why a `parked` banner said "A turn finished": the edge may not read the state
+ * word (`notify-path-reads-no-state-words`), so it had one sentence for every state, and the machine has four. A
+ * `busy` sentence exists so the vocabulary is whole, not because a phone is ever woken by one.
  */
 export const SENTENCES: Record<SessionState, string> = {
   idle: "a turn finished",
@@ -97,8 +104,8 @@ export interface Transition {
   readonly state: SessionState;
   /** The instant this state began, ms since epoch - `since` in the frame, and the panel's own clock. */
   readonly since: number;
-  /** THE BANNER'S WORDS, when somebody should be told - absent when nobody should (`bannerWords`). */
-  readonly notify?: string;
+  /** THE BANNER'S TWO STRINGS, when somebody should be told - absent when nobody should (`bannerWords`). */
+  readonly notify?: NotifyWords;
 }
 
 /**
@@ -108,11 +115,13 @@ export interface Transition {
  * ended, so the next move is the person's) and `parked` (the turn failed and will not retry itself) are the two states
  * where somebody has something to do. `busy` is a turn starting - nothing to act on - and `closed` is a session
  * leaving, which is a row's news and not a lock screen's. ABSENT IS THE ANSWER for those two, which is why the frame
- * carries no `"notify":""`.
+ * carries no `notify` at all.
  *
- * THE COPY IS THE MACHINE'S TOO: the session's own name, and the id when it has none - a banner that says nothing is
- * a banner a person cannot place. The relay never learns which it was (`apps/loom-relay/contract.ts`), and the account
- * holds the sentence that follows (`apps/loom-account/src/deliver.ts`).
+ * THE COPY IS THE MACHINE'S TOO, BOTH HALVES OF IT: the TITLE is the session's own name, or the id when it has none -
+ * a banner that says nothing is a banner a person cannot place - and the BODY is `SENTENCES[state]`, the one sentence
+ * that says what happened. Until 2026-11-12 the edge printed the body from one constant of its own, so a `parked`
+ * banner (the machine stopped until somebody answers) arrived saying "A turn finished"; the edge may not read the
+ * state word, so the words have to come from here (`relay/protocol.ts` `NotifyWords`).
  */
 export function bannerWords(
   state: SessionState,
@@ -122,7 +131,7 @@ export function bannerWords(
   // caller that cannot say which state this one replaces has no banner to ask for. Required, so a new call site
   // is made to think about it instead of inheriting a silence that looks like a decision.
   was: SessionState | undefined,
-): string | undefined {
+): NotifyWords | undefined {
   if (state !== "idle" && state !== "parked") return undefined;
   // **ONE BANNER PER TURN, AND ONLY EVER FOR A TURN** (the owner: 2026-11-09 `idle跳parked就不发`, and 2026-11-12
   // `loombot启动的时候会推送a turn finished`). A banner says a TURN FINISHED, so the state it came from has to be
@@ -141,10 +150,13 @@ export function bannerWords(
   //                     never ran.
   if (was !== "busy") return undefined;
 
-  // CUT HERE, where the words are chosen, at the wire's own bound - so the machine decides the copy and the wire
-  // only enforces the cap (`relay/protocol.ts` `MAX_STATE_NOTIFY`).
-  const words = (name.trim() === "" ? session : name.trim()).slice(0, MAX_STATE_NOTIFY);
-  return words === "" ? undefined : words;
+  // BOTH STRINGS ARE CUT HERE, where the words are chosen, at the wire's own two bounds - so the machine decides the
+  // copy and the wire only enforces the caps (`relay/protocol.ts` `MAX_STATE_NOTIFY_TITLE` and `_BODY`).
+  const title = (name.trim() === "" ? session : name.trim()).slice(0, MAX_STATE_NOTIFY_TITLE);
+  // A TITLE THAT IS STILL EMPTY IS NO BANNER AT ALL: the wire refuses an empty string, so a frame built from one
+  // would be dropped rather than sent, and a banner with no title is a banner a person cannot place.
+  if (title === "") return undefined;
+  return { title, body: SENTENCES[state].slice(0, MAX_STATE_NOTIFY_BODY) };
 }
 
 /**

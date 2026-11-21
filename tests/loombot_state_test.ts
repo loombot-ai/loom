@@ -28,8 +28,9 @@ Deno.test("the four states are the wire's words too, and each has one sentence",
   // and not there is a state the panel never hears and a phone is never told about. Held as one list, in order.
   assertEquals([...SESSION_STATES], ["idle", "parked", "busy", "closed"]);
   assertEquals([...SESSION_STATES], [...WIRE_STATES]);
-  // AND ONE SENTENCE EACH, because a banner's body is `<session> - <sentence>`: the ACCOUNT prints it and holds
-  // its own copy (`apps/loom-account/src/deliver.ts`), and this table is what that copy is checked against.
+  // AND ONE SENTENCE EACH, because a banner's BODY is that sentence now (2026-11-12): the machine sends it
+  // (`bannerWords`) and the account prints what it is given, instead of holding its own copy and using it for every
+  // state - which is how a `parked` banner came to say "A turn finished".
   assertEquals(Object.keys(SENTENCES), [...SESSION_STATES]);
   for (const state of SESSION_STATES) assert(SENTENCES[state].length > 0, state);
 });
@@ -48,39 +49,60 @@ Deno.test("the banner's words: idle and parked say them, busy and closed say not
   // THE ONE PLACE THE DECISION IS TAKEN (2026-11-04, the owner's decision on card t20261104-060017-0253): whether an
   // interruption is worth it is a fact about a conversation, so it is decided here and the frame carries the answer by
   // including `notify` or leaving it out. MUTANTS, each fails here: include it for `busy` (a phone buzzing because a
-  // turn STARTED); include it for `closed` (buzzing because a row left); return "" instead of undefined (the wire
+  // turn STARTED); include it for `closed` (buzzing because a row left); return a banner whose title is "" (the wire
   // refuses an empty string, so the frame would be dropped rather than sent).
+  //
+  // AND THE BANNER IS TWO STRINGS SINCE 2026-11-12 (the owner: `notify 里装的是什么？不是应该是notify的内容吗？`). The TITLE
+  // names the session; the BODY is what happened, from `SENTENCES`. The edge used to print the body from one constant
+  // of its own - it may not read the state word - so `busy -> parked`, the machine stopped until somebody answers,
+  // arrived on a lock screen saying "A turn finished". TWO MUTANTS ARE THE WHOLE OF THIS TEST: make the body a
+  // constant (`body: SENTENCES.idle` for every state) and the `parked` assertion goes red; drop the title
+  // (`title: ""`, or return only the body) and the `idle` one does.
   //
   // AND THE STATE IT CAME FROM IS A REQUIRED ARGUMENT (`bannerWords` takes `was`), so every line below names one:
   // `busy -> idle` and `busy -> parked` are the only two transitions that ask for words, because they are the only
   // two where a turn was running and now is not.
-  assertEquals(bannerWords("idle", "s1", "the auth bug", "busy"), "the auth bug");
-  assertEquals(bannerWords("parked", "s1", "the auth bug", "busy"), "the auth bug");
+  assertEquals(bannerWords("idle", "s1", "the auth bug", "busy"), {
+    title: "the auth bug",
+    body: "a turn finished",
+  });
+  assertEquals(bannerWords("parked", "s1", "the auth bug", "busy"), {
+    title: "the auth bug",
+    body: "the turn failed and needs you",
+  });
   assertEquals(bannerWords("busy", "s1", "the auth bug", "idle"), undefined);
   assertEquals(bannerWords("closed", "s1", "the auth bug", "busy"), undefined);
   // A SESSION WITH NO NAME STILL GETS WORDS - its id, which is what its URL carries, because a banner that says
   // nothing is a banner a person cannot place.
-  assertEquals(bannerWords("idle", "20261028T040757-3a1c", "", "busy"), "20261028T040757-3a1c");
-  assertEquals(bannerWords("idle", "s1", "   ", "busy"), "s1");
+  assertEquals(bannerWords("idle", "20261028T040757-3a1c", "", "busy"), {
+    title: "20261028T040757-3a1c",
+    body: "a turn finished",
+  });
+  assertEquals(bannerWords("idle", "s1", "   ", "busy"), { title: "s1", body: "a turn finished" });
   // **ONE BANNER PER TURN** (the owner, 2026-11-09: `idle跳parked就不发`): a move BETWEEN the two states a person
   // acts on is the same news twice. A turn that ends and then parks gets ONE banner - the one on `busy -> idle`;
   // the `parked` that follows carries none. MUTANTS, each fails here: notify on any transition into `idle`/`parked`
   // (two banners a turn); notify on `idle -> parked` only (the same, one turn later).
   assertEquals(bannerWords("parked", "s1", "the auth bug", "idle"), undefined);
   assertEquals(bannerWords("idle", "s1", "the auth bug", "parked"), undefined);
-  assertEquals(bannerWords("parked", "s1", "the auth bug", "busy"), "the auth bug");
-  assertEquals(bannerWords("idle", "s1", "the auth bug", "busy"), "the auth bug");
+  assertEquals(bannerWords("parked", "s1", "the auth bug", "busy")?.title, "the auth bug");
+  assertEquals(bannerWords("idle", "s1", "the auth bug", "busy")?.title, "the auth bug");
   // **A BANNER ANNOUNCES A TRANSITION, SO THE STATE IT CAME FROM HAS TO HAVE HAD A TURN IN IT** (the owner,
   // 2026-11-12: `loombot启动的时候会推送a turn finished`). `busy` is the only state a turn runs in. `undefined` is a
   // state seen for the FIRST time (nothing was observed to finish) and `closed` is a session being OPENED (the test
   // below) - and both of those used to ask for a banner saying a turn had finished. MUTANTS, each fails here: put
-  // the `closed` pair back to "the auth bug" (an opening banners on every restart); let an undefined predecessor
+  // the `closed` pair back to words (an opening banners on every restart); let an undefined predecessor
   // through (the first tick after a restart banners for every restored session).
   assertEquals(bannerWords("idle", "s1", "the auth bug", "closed"), undefined);
   assertEquals(bannerWords("parked", "s1", "the auth bug", "closed"), undefined);
   assertEquals(bannerWords("idle", "s1", "the auth bug", undefined), undefined);
-  // AND IT IS CUT HERE, where the copy is chosen, at the wire's own bound.
-  assertEquals(bannerWords("idle", "s1", "x".repeat(400), "busy")?.length, 160);
+  // AND EACH STRING IS CUT HERE, where the copy is chosen, at the wire's own bound for that string.
+  assertEquals(
+    bannerWords("idle", "s1", "x".repeat(400), "busy")?.title.length,
+    160,
+    "the title is cut at `MAX_STATE_NOTIFY_TITLE`, not refused",
+  );
+  assertEquals(bannerWords("idle", "s1", "x".repeat(400), "busy")?.body, "a turn finished");
 });
 
 /**
@@ -123,12 +145,16 @@ Deno.test("STARTING loombot is silent: opening a restored session is not a turn 
   // AND ASKED DIRECTLY, a first look says nothing either: a missing predecessor is not a transition.
   assertEquals(bannerWords("idle", "s1", "the auth bug", undefined), undefined);
 
-  // 3. A REAL TURN: busy, then back to idle. ONE banner, in the session's own name.
+  // 3. A REAL TURN: busy, then back to idle. ONE banner, in the session's own name, saying WHICH SENTENCE - the
+  //    body is the point of the whole change: a turn that FINISHED is "a turn finished" and not a state's default.
   assert(states.step("s1", seen({ busy: true }), 3_000) !== null);
   const turnWas = states.snapshot("s1")?.state;
   const ended = states.step("s1", opened, 4_000);
   assert(ended !== null, "the turn ending is a transition");
-  assertEquals(bannerWords(ended.state, "s1", "the auth bug", turnWas), "the auth bug");
+  assertEquals(bannerWords(ended.state, "s1", "the auth bug", turnWas), {
+    title: "the auth bug",
+    body: "a turn finished",
+  });
 
   // 4. AND ONE BANNER PER TURN: the `parked` after that `idle` is the same news, so it carries none.
   const parked = states.step("s1", seen({ stalled: true }), 5_000);

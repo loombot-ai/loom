@@ -1142,12 +1142,13 @@ export function serveRegistry(
    * read. There is no version of that inference that keeps the relay unable to spell a session.
    */
   const sendState = (id: string, at: Transition, was?: SessionState): void => {
-    // THE BANNER'S WORDS RIDE WITH IT, when `bannerWords` says so (2026-11-04, the owner's decision on card
-    // t20261104-060017-0253): `idle` and `parked` carry the session's own name, `busy` and `closed` carry nothing.
-    // That decision is ONE function, on this side (`state.ts`), because it is a fact about a conversation. The relay
-    // hands the string to the account for a banner and does nothing else with it (contract rule
-    // `notify-path-reads-no-state-words`); `registry.row` is a summary build per transition - twice a turn at most,
-    // never a per-tick read.
+    // THE BANNER RIDES WITH IT, when `bannerWords` says so (2026-11-04, the owner's decision on card
+    // t20261104-060017-0253): `idle` and `parked` carry the session's name AS A TITLE and the state's own sentence
+    // AS A BODY, `busy` and `closed` carry nothing (2026-11-12: two strings, because the edge may not read the state
+    // word to pick a sentence - contract rule `notify-path-reads-no-state-words` - so a `parked` banner used to
+    // arrive saying "A turn finished"). That decision is ONE function, on this side (`state.ts`), because it is a
+    // fact about a conversation. The relay hands the two strings to the account for a banner and does nothing else
+    // with them; `registry.row` is a summary build per transition - twice a turn at most, never a per-tick read.
     const frame = encodeStateFrame({
       ...at,
       notify: bannerWords(at.state, id, registry.row(id)?.title ?? "", was),
