@@ -1685,7 +1685,7 @@ function drawPanelMark(rows) {
     if (w.status === "failed" || w.status === "stopped") {
       red = true;
       said.push(w.title + " (" + w.status + ")");
-    } else if (w.stalled) said.push(w.title + " (last turn failed)");
+    } else if (w.stalled) said.push(w.title + " (needs your answer)");
   }
   mark.hidden = !said.length;
   mark.className = "dot" + (said.length ? (red ? " failed" : " stalled") : "");
@@ -1893,7 +1893,8 @@ export function panelParked() {
  * THE DOT CLASS AND THE WORD FOR ONE ROW, from that map.
  *
  * THREE WORDS AND `closed`: `idle` (a turn ended, nothing in flight), `busy` (a turn is running) and
- * `parked` (the last turn failed and will not retry itself). A session with NO worker has no state to be in, so
+ * `parked` (it stopped on a notice and waits for your answer - a question, an interrupt, a TTL expiry, a
+ * quarantined turn, a failed compaction: `Registry.stalled`). A session with NO worker has no state to be in, so
  * its row says `closed` from `open` — a fact about the row rather than about an agent, and the one word that
  * tells a person a press will start something.
  *
@@ -1927,10 +1928,10 @@ function panelStatus(w) {
       // AND THE ROW KEEPS SAYING WHY when it cannot say how long: its reason is the only place a reader of the
       // LIST can get it (the transcript that holds the notice is not on screen). The status row on the
       // conversation page says the bare word instead, because there the reason is a few lines above it.
-      word: instantAt(at.since) === null ? "parked · last turn failed" : panelParked(at.since),
+      word: instantAt(at.since) === null ? "parked · needs your answer" : panelParked(at.since),
       // AND THE DOT'S MEANING IS A SHORTER SENTENCE THAN THE ROW'S, which is what a hover has room for: the row may
       // say how long, the tooltip says what the colour means.
-      tip: "last turn failed",
+      tip: "needs your answer",
     };
   }
   if (at && at.state === "busy") {
@@ -1942,7 +1943,7 @@ function panelStatus(w) {
   }
   var s = panelRowState(w);
   if (s === "parked") {
-    return { dot: "stalled", word: "parked · last turn failed", tip: "last turn failed" };
+    return { dot: "stalled", word: "parked · needs your answer", tip: "needs your answer" };
   }
   if (s === "busy") return { dot: "running", word: "running", tip: "a turn in flight" };
   if (s === "closed") return { dot: "closed", word: "closed", tip: "a session nobody started" };

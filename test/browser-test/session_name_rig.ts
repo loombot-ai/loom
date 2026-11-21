@@ -1,6 +1,6 @@
 // THE SIDEBAR ROW'S NAME, SEEN ON THE REAL PAGE (card t20261109-232902-c4fa).
 //
-// WHAT THIS CLOSES. The owner reported a row reading `.. parked · last turn failed` on a forty-five-turn
+// WHAT THIS CLOSES. The owner reported a row reading `.. parked · needs your answer` on a forty-five-turn
 // session, and the naming rule was then measured in code only: `deriveName("好的")` returned `好的`,
 // `deriveName("ok")` returned `ok`, and `deriveName("..")` returned `""` — so a throwaway first line named a
 // long session, and a contentless one earned `(unnamed)` on a session with forty-five turns of substance.
@@ -22,8 +22,8 @@
 //   only loom spoke                                              ->  (unnamed)
 //   a name the person typed                                      ->  theirs, whatever it says
 //   a name a summary replaced it with                            ->  the summary
-//   a conversation whose last turn failed, on disk               ->  closed  (the row does NOT say
-//                                                                  "parked · last turn failed", which is
+//   a conversation whose needs your answer, on disk               ->  closed  (the row does NOT say
+//                                                                  "parked · needs your answer", which is
 //                                                                  the other half of the owner's screenshot)
 //
 // HOW IT IS RUN: `deno task session-names-rig` from the tree root, about forty seconds. It needs a REAL
@@ -276,7 +276,7 @@ const CASES: Case[] = [
     title: "继续 fix the sidebar",
     says: ["继续 fix the sidebar"],
     after: (file) => {
-      // THE OWNER'S DISK SHAPE: a session whose last turn failed, closed, with the harness's notice beside the
+      // THE OWNER'S DISK SHAPE: a session whose needs your answer, closed, with the harness's notice beside the
       // conversation and stamped with that instant. Written through `appendNotices`, the function the
       // handoff path calls — so the row is being asked the question the screenshot asked.
       appendNotices(noticesFile(file), [{
@@ -284,7 +284,7 @@ const CASES: Case[] = [
         text: "[loom] provider error: your account is not authorized",
       }]);
     },
-    why: "the row's OTHER half: what does a closed session whose last turn failed say",
+    why: "the row's OTHER half: what does a closed session whose needs your answer say",
   },
 ];
 
@@ -486,7 +486,7 @@ try {
       );
     }
 
-    // ── THE ROW'S OTHER HALF: `parked · last turn failed` ─────────────────────────────────────────────────
+    // ── THE ROW'S OTHER HALF: `parked · needs your answer` ─────────────────────────────────────────────────
     // A SESSION WHOSE LAST TURN FAILED AND IS NOW CLOSED says `closed` — and the failure is nowhere on the
     // row. That is what the pair is, measured from both ends: `Registry.stalled` answers `false` for a
     // session with no worker (the notice is on disk and no agent is reading it), and the panel draws the
@@ -496,7 +496,7 @@ try {
       READ_ROW(CASES.find((c) => c.key === "failed")!.id),
     );
     holds(
-      `${w} · the failed-turn row says \`closed\` and does NOT claim \`parked · last turn failed\``,
+      `${w} · the failed-turn row says \`closed\` and does NOT claim \`parked · needs your answer\``,
       failed !== null && failed.word === "closed" && !failed.word.includes("parked"),
       failed,
       { word: "closed" },

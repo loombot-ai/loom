@@ -358,7 +358,7 @@ Deno.test("web: a queued message draws at the bottom, marked, and becomes an ord
   assertEquals(log.children.length, 1);
 });
 
-Deno.test("web: the status row and the agent card say PARKED, not idle, when the last turn failed", () => {
+Deno.test("web: the status row and the agent card say PARKED, not idle, when the needs your answer", () => {
   // The page half of the worse half: `idle` is what it said through six refused turns. The status row said
   // nothing at all, which reads as "fine", and the card said the enum's word.
   //
@@ -438,7 +438,7 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
 /**
  * AN OLD SESSION WITH NO RECORDED INSTANT SAYS `parked` - not `waiting for 498327h` (2026-11-06).
  *
- * THE RECORD, AND IT IS THE SHAPE ON THE OWNER'S DISK. A session whose last turn failed days ago has: a
+ * THE RECORD, AND IT IS THE SHAPE ON THE OWNER'S DISK. A session whose needs your answer days ago has: a
  * notice in its transcript stamped with that instant (notices.jsonl), and NO state frame - the machine
  * states a transition ONCE, to the pages open at the time, and after a loombot restart `SessionStates` makes
  * its first observation of a session a BASELINE and sends nothing at all. So what this page can read is the
