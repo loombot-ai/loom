@@ -1,5 +1,155 @@
 # Changelog
 
+## 0.3.8 — 2026-11-20
+
+**THE LINK KEEPS A FILE, AND IT IS EMPTY WHEN NOTHING HAPPENED.** Every line the machine's end of the link
+wrote - `connected`, `dead:`, `woke:`, `waiting Nms after K failures`, `stale:` - went to the daemon's stderr,
+which is whatever terminal started it, and `shutdown.log` holds shutdown records only; so "which link broke"
+could not be answered after the fact, and the night that cost the most - a link sitting on a peer that is not
+there - was exactly the case that leaves nothing to read: six measured hours of it produce ONE line.
+`<scope>/.loom/loombot/relay.log` now takes one line per EVENT with an ISO stamp in front and NOTHING between
+events - no heartbeat, no timer, no per-tick line anywhere in `relay/log_file.ts` - so a healthy link for ten
+simulated minutes (600 ticks, ~300 answered probes) leaves the file byte-identical, and "nothing since
+yesterday" is a fact instead of a hole. A header per daemon start (`=== <ISO time> run <run id> pid <pid> ===`)
+is written when the link starts rather than on the first event; rotation is 1 MB x 2 files with the old
+generation RENAMED to `relay.log.1`; every record is one `writeSync` of one buffer, so a reader never sees half
+a line; and stderr is unchanged, so the file is an addition and not a move.
+
+**A DIAL THAT IS NEVER ANSWERED IS GIVEN UP ON.** `open` and `closed` are the only two events that end a dial,
+so an upgrade the far end never answered left the link in `dialing` for ever - and nothing in that state asks
+any question: `liveness()` answers only in `live`, and the retry branch belongs to `waiting`. Measured
+2026-11-17 on real sockets against a frozen peer (a stub relay, SIGSTOP, nobody attached, the real 1 s tick):
+the corpse WAS concluded at 45 s, the socket was taken down, the first rung waited 442 ms and the redial went
+out - and the link then sat in `dialing` for the rest of the run, 104 s, not one frame sent, not one line
+logged, both sockets still ESTABLISHED because the peer's kernel ACKs a handshake nothing answers.
+`/apis/server` reads that state as "reconnecting" with a `since` that never moves again, so a machine in it was
+one only a restart brought back. `DIAL_TIMEOUT_MS` is 30 s, two probe intervals, read on the tick the link
+already runs; the abandoned socket needs no new bookkeeping, because the per-dial generation guard already
+closes a dial this end gave up on and logs its close as stale.
+
+**AND THE LADDER'S FLOOR IS PINNED, BECAUSE WHAT IT CANNOT LEAVE WAS THE WHOLE FAILURE.** Six hours on a hand
+clock against a peer that never answers (no `open`, no `close`, so the dial deadline is the only thing that ends
+an attempt) is 655 attempts, a delay never above `maxMs`, and one line per attempt; an hour of the edge's
+runtime answering every probe on a dead object is ONE dial and ONE line ("connected") - a healthy link's log and
+a corpse's log are the same log, which is why the overnight failure was invisible. A greeting was the whole
+exit from that state, and it is gone (below). Two tests and the numbers they pin; no behaviour change.
+
+**THE BROWSER'S SEND ANSWERS, AND A REFUSED WRITE CONCLUDES THE LINK IS DEAD.** `PeerConnection.send` declared
+`void` while `RelayConnection.send` answered `boolean` - the same question, and the peer's end threw the answer
+away - so a page's frame on a half-open socket was lost in silence and the page learned only from its own
+liveness probe. The disagreement had already been paid for once: a rig whose fake transport answered
+`undefined` (which under the shared contract means "refused") killed its own link on frame #1 and took seven
+tests red, while `void` on the declaration is what let the fake type-check while saying nothing. Both ends now
+share it word for word - `send(data): boolean`, `false` = it was NOT written and the socket is not open any
+more, and an implementation never throws for a write it could not make - and a refused write concludes the
+socket's death: drop the connection, `closed()`, the ladder owns the next dial, `onLinkLost` tells the page,
+which fails its in-flight requests. NOT a retry: no queue, no timer, the frame is lost and the next `join`
+re-syncs the page. Pinned by five tests in `tests/relay_peer_write_failure_test.ts`, and the transport seam
+asks `readyState` because Deno's `send` discards bytes in silence on a CLOSED socket and throws only while
+CONNECTING.
+
+**A PAGE SOCKET THAT WILL NOT TAKE A FRAME IS CLOSED, AND THE LOOP KEEPS GOING.** `serveRegistry` sent a state
+frame to every page socket in a loop guarded by nothing but `readyState`, and a `send` on a socket that is not
+actually writable throws: one throw escaped the loop, and the frames to every socket behind it in that walk
+never went out. A failed write now means that socket is gone - the conclusion `loombot/relay.ts` `connectionFor` draws
+for the relay seam - and the failed sockets are collected and closed AFTER the walk, because closing inside the
+loop mutates the set being walked.
+
+**THE MACHINE STOPS SENDING ITS OWN PRESENCE BEAT, AND THE HOLE IT LEAVES IS NAMED.** The evidence was one
+daemon run of the owner's own log: 38 hours, 324 lines, 117 `connected` links. Of the links that died, 5 were
+caught by the free, runtime-answered liveness probe and 6 by the dial deadline; the beat's own verdict (`dead:
+no traffic for <idleTimeoutMs>`) fired NOT ONCE, while costing 120 DO requests per attached panel-hour - the
+largest line on the bill. `tick`'s keepalive branch and the `idleTimeoutMs` option nothing reads any more are
+gone; kept deliberately are the liveness probe and its 45 s verdict, `wokeAfter`, the dial deadline, the
+write-failure conclusion and the join/leave bookkeeping, and the peer end still beats (`relay/peer/client.ts`,
+75 s). What it costs, written down where the code is: `LINK_ALIVE` is answered by the edge's RUNTIME, which
+outlives the object, so a machine whose object was replaced under an open socket is no longer detected by
+anything from this side - it waits for the owner's restart.
+
+**THE GREETING IS GONE FROM THE WIRE.** `LINK_GREETING` (`loom-new`) and `LINK_GREETING_ACK` (`loom-new-ack`),
+the machine's arm that redialled on one, and the `greeted:` line that named it - a vocabulary with no speaker:
+the edge stopped sending the first on 2026-11-19 (`loom-hq` `bb333a0`, deployed), so every dial was answering
+with one dead frame per redial, and the machine's arm was unreachable. The writes went first and the words
+second, in that order, because the edge refuses a text frame that is not on `textIsControl`'s list: deleting a
+word while this end still wrote it would have bought one refusal line per dial. A device sent `loom-new` now
+treats it as any text it did not ask for - nothing, and no line - and the wire keeps `ping`, `loom-alive`,
+`join`/`leave` from a device and the device's state frame, which is the whole of the check.
+
+**STARTING LOOMBOT IS SILENT.** The owner, 2026-11-12: `loombot启动的时候会推送a turn finished`. `bannerWords`
+asked for a banner whenever a session ENTERED `idle` or `parked` from anything that was not already one of
+them - and `closed -> idle` is exactly what a restart produces. The predecessor that has to be refused is
+`closed`, not only `undefined`: the table now flips `closed -> idle` and a missing predecessor to `undefined`,
+so a new call site has to say where the state came from instead of inheriting a silence that looks like a
+decision, and `tests/loombot_state_test.ts` gains "STARTING loombot is silent", which walks the daemon's own
+order. Two mutants confirmed red - the old `idle`/`parked`-only guard, and a `was === undefined`-only guard,
+which leaves the reported banner exactly where it was. Not fixed here, because it is loom-hq's: the push BODY is
+a constant ("A turn finished"), so a `parked` banner - the turn failed and the agent waits on a person - says
+what an `idle` one says.
+
+**A FAILURE SENDS YOU TO THE DOOR, NOT TO A PAGE THAT NO LONGER LISTS YOUR SERVERS.** The owner, 2026-11-12:
+"连不上的时候loombot还是提示跳到账户页 … relay主页是不是更合理". It is, and the sentence had gone STALE rather than
+wrong: 0.3.7 took the machine list off `/account`, so the press a failure offered landed a person on a page that
+cannot show his server, Connect it or refresh it, while the page that can is the relay's own front page, where
+the servers are listed with Connect and Refresh under them. `pressDoor` and `repairDoor` now draw
+`doorAddress(location.origin)` - the relay's root, DERIVED from the document because the relay is what serves
+this page, so production is relay.loombot.ai and a local stack sends its own person to its own door with no
+hostname in a bundle - and the words on the press say "your servers". The account's four 403s still land on the
+account page, because those sentences are the account's own and one of them names it. No reason word rides a
+door any more: `?why=` was the account's arrival card and the servers list reads no query, so the word lives on
+the SENTENCE, which is the part a person pastes back to us. `accountAddress` has exactly one caller left, so a
+press cannot reach the account page again without the count moving.
+
+**THE VIEWER'S WALK SURVIVES A RELOAD, SO BACK IS NOT GREY OVER ONE.** The owner (2026-11-12): "file viewer的back
+按钮有问题，经常是灰色的。是不是浏览历史管理有问题。你审一下代码". Grey is ONE line - `el("back").disabled =
+past.length === 0` - and `past` is emptied by nothing but a walk that lands, so the case that is not honest is
+the document that REPLACED one at the same address (a frame reload, a re-registration, an eviction and re-open,
+a panel reload): the browser keeps its entries across a reload and `timeOrigin` does not, so the new document
+stood on an empty stack OVER a real walk. Measured in real Chrome: after the reload `past` was [], the row
+GREY, and the browser's own Back landed on an entry the document could not name, asked NOTHING and renamed it -
+[a.md, b.md] became [b.md, b.md] and the picture did not move. The walk is now kept where the read is kept
+(`app:<ws>:<app>:walk`) and ADOPTED by a document that arrives on an entry a viewer document already named,
+gated on the record's own `here` agreeing with what is on screen. A FRESH open is still grey, and right to be.
+
+**AND A BACK THAT MOVES THE BROWSER AND NOT THE VIEW WRITES NOTHING.** `walked`'s unnamed branch used
+`replaceState` to copy the view on screen into an entry the document had landed on and refused to ask for, "so
+the browser agrees with the screen". Measured with the page's own harness - a fake browser that reports every
+entry's name, which a real one only lets you read by walking it: entries ["/w/a.md", "/w/c.md"] became
+["/w/c.md", "/w/c.md"] - two adjacent entries naming ONE view, a Back and a Forward between them that can never
+show anything, and the only record that the first stood for a.md destroyed. It bought nothing either: the press
+after one lands on the entry behind, renamed or not, in the same one step. A guard is a reason to refuse, not
+to write. Every other history write was audited the same way, `history.length` taken over CDP on a document
+started clean: the kept read writes NOTHING, a landing replaces its own arrival entry (+0), a move pushes
+exactly one (+1), the same view drawn twice is +0, a reload is +0 with the entry's name kept, a Back is +0 (a
+walk is not a write), a frame navigation takes the next joint entry (count 3 -> 3, index 1 -> 2 in Chrome).
+
+**THE SYSTEM LIBRARY THAT SHIPS IS A PINNED COMMIT, AND THE PUBLISH IS A COMMAND.** The public library was a
+HAND copy of the system library's entries, so the two could drift with nothing to detect it - measured at the
+commit the pin names, they already had: eight apps' built `src/app.js`/`assets/app.js`, and an `mcp/deno.lock`
+the published tree did not have. `library.pin.json` names the repo, the full commit, the 16 entry folders whose
+one source is the public repo, and the 7 KEPT here with a reason each (they carry `*_mcp.ts`, the two browser
+drivers, `example.ts` and `payload.ts` - programs an agent STARTS with `deno run`, which a build-time embed
+cannot serve). The build embeds the pin from the cache and never from the checkout, and `verifyTarball`
+recomputes `PIN.json` from the UNPACKED bytes, so a bundle cannot silently carry a stale library.
+`deno task library:publish` is five steps that stop at the first failure - gate the source, stage the whole
+public tree, write the provenance in BOTH places a reader looks (the commit message's first line and a
+`PROVENANCE` file at the public root, `from loom <40-hex>, library as of <YYYY-MM-DD>`), push, then verify from
+the remote's own refs by sha256 - and a publish of an unchanged tree is a NO-OP that writes only differing
+bytes.
+
+**THE PANEL'S ORDER IS TOTAL.** Two conversations written inside one millisecond tie, and a tie left the order
+to `Array.sort`'s stability - so it was whatever order the rows had been inserted in, which after a restart is
+the folder listing. `Registry.list()` now ends its comparator on the session id, descending, so the same
+sessions come back in the same order from the same disk; "most recent on top" survives the one millisecond it
+cannot resolve by saying which session was made later, instead of leaving it to luck.
+
+**A WRITE THAT FAILS IS A SOCKET THAT IS DEAD.** `connectionFor(ws).send` called `ws.send` with no guard, and
+`sayState` runs on a 250 ms interval, where an uncaught throw exits the process - so one socket that would not
+take a frame took every agent on the machine with it. `RelayConnection.send` now answers whether the bytes
+went out (the seam asks `readyState`, because Deno's `send` discards them in silence on a closed socket and
+throws only while CONNECTING), and the link concludes from a failed write exactly what three unanswered probes
+conclude: drop the socket, climb the ladder, dial again. The frame is not retried - a state frame is a
+transition, and the next join re-syncs the page.
+
 ## 0.3.7 — 2026-11-11
 
 **A SERVER'S ADDRESS SAYS WHAT IT IS.** The panel used to live at `/d/<device>/s/<session>`. It is now
@@ -23,20 +173,6 @@ defect the move existed to remove.
 
 **A MACHINE THAT CANNOT DIAL SAYS SO.** `/apis/server` used to answer `relay: null` for both "never bound"
 and "bound but will not connect". It now says `state: "off"` with a `why` sentence from the daemon itself.
-
-**THE PANEL'S ORDER IS TOTAL.** Two conversations written inside one millisecond tie, and a tie left the order
-to `Array.sort`'s stability - so it was whatever order the rows had been inserted in, which after a restart is
-the folder listing. `Registry.list()` now ends its comparator on the session id, descending, so the same
-sessions come back in the same order from the same disk; "most recent on top" survives the one millisecond it
-cannot resolve by saying which session was made later, instead of leaving it to luck.
-
-**A WRITE THAT FAILS IS A SOCKET THAT IS DEAD.** `connectionFor(ws).send` called `ws.send` with no guard, and
-`sayState` runs on a 250 ms interval, where an uncaught throw exits the process - so one socket that would not
-take a frame took every agent on the machine with it. `RelayConnection.send` now answers whether the bytes
-went out (the seam asks `readyState`, because Deno's `send` discards them in silence on a closed socket and
-throws only while CONNECTING), and the link concludes from a failed write exactly what three unanswered probes
-conclude: drop the socket, climb the ladder, dial again. The frame is not retried - a state frame is a
-transition, and the next join re-syncs the page.
 
 ## 0.3.6 — 2026-11-11
 
