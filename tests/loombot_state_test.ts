@@ -35,7 +35,7 @@ Deno.test("the four states are the wire's words too, and each has one sentence",
   for (const state of SESSION_STATES) assert(SENTENCES[state].length > 0, state);
 });
 
-Deno.test("a turn in flight is `busy`, a failed one is `parked`, and a quiet one is `idle`", () => {
+Deno.test("a turn in flight is `busy`, one that stopped on a notice is `parked`, and a quiet one is `idle`", () => {
   assertEquals(stateOf(seen({ busy: true })), "busy");
   assertEquals(stateOf(seen({ stalled: true })), "parked");
   assertEquals(stateOf(seen({ status: "idle" })), "idle");
@@ -282,4 +282,20 @@ Deno.test("two sessions are two accounts: one moving says nothing about the othe
   });
   assertEquals(states.step("b", seen({ stalled: true }), 2_000), null, "b has not moved");
   assertEquals(states.snapshot("b"), { state: "parked", since: 1_000 });
+});
+
+Deno.test("a banner's body is the NOTICE's own sentence when there is one, and the generic one when there is not", () => {
+  // THE OWNER, 2026-11-12: `既然loombot会自己决定发什么，那notify完全可以看原因啊，比如如果真的是有错误那就notify里面写有
+  // 错误不对吗？` A parked turn is not only a failure - it is "the last thing that happened was a notice to you" - so
+  // where the notice says why, the banner says that instead of a sentence that fits every case and describes none.
+  const why = bannerWords("parked", "s1", "the auth bug", "busy", "the turn failed: rate limit");
+  assertEquals(why, { title: "the auth bug", body: "the turn failed: rate limit" });
+  const plain = bannerWords("parked", "s1", "the auth bug", "busy");
+  assertEquals(plain, { title: "the auth bug", body: SENTENCES.parked });
+  // A reason that is only whitespace is no reason at all: the sentence is the honest answer then.
+  const blank = bannerWords("parked", "s1", "the auth bug", "busy", "  \n\t  ");
+  assertEquals(blank, { title: "the auth bug", body: SENTENCES.parked });
+  // And the reason is flattened like every other string: a notice with a newline does not wrap a banner.
+  const wrapped = bannerWords("idle", "s1", "n", "busy", "a turn\nfinished");
+  assertEquals(wrapped, { title: "n", body: "a turn finished" });
 });

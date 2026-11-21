@@ -1151,7 +1151,13 @@ export function serveRegistry(
     // with them; `registry.row` is a summary build per transition - twice a turn at most, never a per-tick read.
     const frame = encodeStateFrame({
       ...at,
-      notify: bannerWords(at.state, id, registry.row(id)?.title ?? "", was),
+      notify: bannerWords(
+        at.state,
+        id,
+        registry.row(id)?.title ?? "",
+        was,
+        registry.stalled(id)?.text,
+      ),
     });
     const gone: WebSocket[] = [];
     for (const socket of clients) {

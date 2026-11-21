@@ -153,6 +153,11 @@ export function bannerWords(
   // caller that cannot say which state this one replaces has no banner to ask for. Required, so a new call site
   // is made to think about it instead of inheriting a silence that looks like a decision.
   was: SessionState | undefined,
+  // THE REASON, WHEN THE MACHINE HAS ONE (the owner, 2026-11-12: `既然loombot会自己决定发什么，那notify完全可以看
+  // 原因啊`). `parked` is not only a failure: it is "the last thing that happened was a notice to you", and while
+  // `SENTENCES.parked` says the generic sentence, the notice ITSELF says why - "the turn failed: rate limit", "the
+  // agent asked a question". So the words come from the notice when there is one, and the sentence is the fallback.
+  reason?: string,
 ): NotifyWords | undefined {
   if (state !== "idle" && state !== "parked") return undefined;
   // **ONE BANNER PER TURN, AND ONLY EVER FOR A TURN** (the owner: 2026-11-09 `idle跳parked就不发`, and 2026-11-12
@@ -184,7 +189,11 @@ export function bannerWords(
   // A TITLE THAT IS STILL EMPTY IS NO BANNER AT ALL: the wire refuses an empty string, so a frame built from one
   // would be dropped rather than sent, and a banner with no title is a banner a person cannot place.
   if (title === "") return undefined;
-  return { title, body: flatten(SENTENCES[state]).slice(0, MAX_STATE_NOTIFY_BODY) };
+  // THE NOTICE'S OWN SENTENCE WHEN THERE IS ONE, AND ONE FLATTENING FOR BOTH CASES: a reason that flattens
+  // to nothing is no reason, and the generic sentence is then the honest answer.
+  const said = reason === undefined ? "" : flatten(reason);
+  const body = said === "" ? flatten(SENTENCES[state]) : said;
+  return { title, body: body.slice(0, MAX_STATE_NOTIFY_BODY) };
 }
 
 /**
