@@ -40,7 +40,7 @@ import type { WorkerStatus } from "../loom/worker/types.ts";
 
 /**
  * THE FOUR STATES A SESSION CAN BE IN, and the wire's vocabulary: `idle` (a turn ended and nothing is in flight -
- * somebody can give the next instruction), `parked` (the last turn failed and will not retry itself), `busy` (a turn
+ * somebody can give the next instruction), `parked` (the last thing that happened was a notice to you - a question, an interrupt, a TTL expiry, a failed compaction - and nothing moves until you answer: `Registry.stalled`), `busy` (a turn
  * is in flight) and `closed` (nobody started it, or it was stopped: there is no agent, and the row says so).
  */
 export const SESSION_STATES = ["idle", "parked", "busy", "closed"] as const;
@@ -58,7 +58,7 @@ export type SessionState = (typeof SESSION_STATES)[number];
  */
 export const SENTENCES: Record<SessionState, string> = {
   idle: "a turn finished",
-  parked: "the turn failed and needs you",
+  parked: "it is waiting for you",
   busy: "a turn started",
   closed: "the session ended",
 };
@@ -73,7 +73,9 @@ export interface Observation {
   status: WorkerStatus | "closed";
   /** A turn is in flight (`running` or `thinking` - the lossy projection the frame carries). */
   busy: boolean;
-  /** The last turn failed and will not retry itself (`Registry.stalled`). */
+  /** The last thing that happened was a notice to you and nothing is in flight, so it will not move until you
+   * answer - a question, an interrupt, a TTL expiry, a quarantined turn, a failed compaction (`Registry.stalled`).
+   * NOT a synonym for "failed": an agent that asked something parks exactly the same way. */
   stalled: boolean;
 }
 

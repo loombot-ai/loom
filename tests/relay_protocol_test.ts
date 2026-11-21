@@ -1067,7 +1067,7 @@ Deno.test("the state frame names the session, the state and when it began - and 
     session: "20261028T040757-3a1c",
     state: "parked",
     since: 1762300000000,
-    notify: { title: "the auth bug", body: "the turn failed and needs you" },
+    notify: { title: "the auth bug", body: "it is waiting for you" },
   } as const;
   const frame = encodeStateFrame(at);
   // BYTE FOR BYTE, INCLUDING THE BANNER'S TWO NAMED STRINGS: the body is the sentence for `parked` and not the one
@@ -1075,7 +1075,7 @@ Deno.test("the state frame names the session, the state and when it began - and 
   assertEquals(
     frame,
     '{"peer":"state","session":"20261028T040757-3a1c","state":"parked","since":1762300000000,' +
-      '"notify":{"title":"the auth bug","body":"the turn failed and needs you"}}',
+      '"notify":{"title":"the auth bug","body":"it is waiting for you"}}',
   );
   assertEquals(JSON.parse(frame).peer, STATE_KIND);
   // FIVE KEYS AND NO MORE, IN THIS ORDER - and the ones that are NOT here are the change: no row, no preview, no
