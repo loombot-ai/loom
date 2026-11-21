@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.10 — 2026-11-21
+
+**A BANNER SAYS WHY, IN THE MACHINE'S OWN WORDS.** `notify` carries `{title, body}` (0.3.9), and
+the body was still the generic sentence for the state. It is now the NOTICE's own sentence when the
+machine has one - "the turn failed: rate limit", or the question an agent asked - and the state's
+sentence only as a fallback (or when the reason flattens to nothing). The owner's words: park a turn
+on a real error and the banner should say so, because loombot is the one that decides what to send.
+
+**AND `parked` IS NOT A FAILURE.** Its sentence was "the turn failed and needs you", in the panel
+and in every doc comment, while `Registry.stalled` - the function that actually decides - means "the
+last thing that happened was a notice to you": a question, an interrupt, a TTL expiry, a quarantined
+turn, a failed compaction, all the same word. The panel row said `parked · last turn failed`, which
+was the same false claim on a customer's screen. Every one of them now says `waits for input`, and
+the comments that taught the wrong meaning are corrected to the predicate.
+
 ## 0.3.9 — 2026-11-21
 
 **A BANNER SAYS WHAT HAPPENED, AND THE MACHINE SAYS IT.** `notify` on the state frame carried the
