@@ -106,6 +106,49 @@ Deno.test("the banner's words: idle and parked say them, busy and closed say not
 });
 
 /**
+ * A BANNER IS ONE LINE, AND THE FLATTENING HAPPENS BEFORE THE CUT (2026-11-12).
+ *
+ * THE FACT IS FROM THE EDGE LANE THAT SHIPPED THE NEW FRAME: `notify` is `{title, body}` now, both bounded at 160,
+ * and the edge PRINTS THEM VERBATIM - it deleted its own `sessionNameOf`, which used to flatten control characters,
+ * collapse whitespace and cap the name at 40. So the wire bounds each string's LENGTH and NOTHING bounds its SHAPE,
+ * and a session named with a newline wraps the banner again (the 2026-11-01 complaint). The shape rule moved into
+ * `bannerWords`, the function that chooses the words, and this is its witness.
+ *
+ * THE MUTANT, confirmed red: delete the `flatten(...)` around the title in `loombot/state.ts` and the first assertion
+ * below reports the newline and the tab back. Deleting it around the BODY turns nothing here red, because every
+ * sentence in `SENTENCES` is already one line - so the body assertion is a REGRESSION PIN (a sentence written across
+ * two lines must not reach a lock screen) and the title assertions are the live ones.
+ */
+Deno.test("a banner's strings are one line, and the cut cannot eat the words", () => {
+  // A TAB, A NEWLINE AND A RUN OF SPACES in one name: the title holds none of them, and the newline that used to wrap
+  // the banner is a single space between two words.
+  const wrapped = bannerWords("idle", "s1", "the\tauth\nbug", "busy");
+  assertEquals(wrapped, { title: "the auth bug", body: "a turn finished" });
+  assert(
+    !/[\n\t]/.test(wrapped?.title ?? ""),
+    "no control character survives into the title",
+  );
+  // RUNS COLLAPSE TO ONE SPACE AND THE ENDS ARE TRIMMED, not each character replaced by a space:
+  // `"  the   auth \n\t bug  "` is the same title, and a leading newline does not become a leading space.
+  assertEquals(bannerWords("idle", "s1", "  the   auth \n\t bug  ", "busy")?.title, "the auth bug");
+  // THE BODY IS FLATTENED TOO, AND A `parked` BODY IS OTHERWISE UNTOUCHED: "the turn failed and needs you" is what the
+  // machine stoppage says, and the shape rule must not rewrite the copy it was handed.
+  assertEquals(
+    bannerWords("parked", "s1", "the auth bug", "busy")?.body,
+    "the turn failed and needs you",
+  );
+  // **AND THE FLATTENING IS BEFORE THE CUT**, which is the second thing to get wrong: a name whose first 160
+  // characters are whitespace, cut first, is a title of spaces - refused above as no banner at all - so a session with
+  // a perfectly good name would send nothing at all. Flatten first and the name is what is left.
+  assertEquals(
+    bannerWords("idle", "s1", "\n".repeat(200) + "the auth bug", "busy")?.title,
+    "the auth bug",
+  );
+  // THE CAP STILL HOLDS AFTER THE FLATTENING: one line, and at most the wire's own 160 characters.
+  assertEquals(bannerWords("idle", "s1", "x".repeat(400), "busy")?.title, "x".repeat(160));
+});
+
+/**
  * STARTING LOOMBOT IS SILENT: adopting a session on disk and OPENING it is not a turn that finished.
  *
  * THE OWNER, 2026-11-12: `loombot启动的时候会推送a turn finished`. THE SEQUENCE BELOW IS THE DAEMON'S OWN, in the
