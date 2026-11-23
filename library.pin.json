@@ -48,6 +48,10 @@
     {
       "name": "writing-payloads-in-repl-code",
       "why": "carries payload.ts, which is where `shq` (tools.payload) comes from - the entry tells an agent to load it"
+    },
+    {
+      "name": "web-search",
+      "why": "carries search.ts, the module an agent loads with loadTools('search', …) to search the web from a repl; it imports chrome.ts from browser-for-online-tasks, so it is a program and not prose"
     }
   ]
 }
