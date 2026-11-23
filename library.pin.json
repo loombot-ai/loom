@@ -1,6 +1,6 @@
 {
   "repo": "https://github.com/loombot-ai/library",
-  "commit": "56d748a60be8b000d9b58683bff71ac84ce8c53c",
+  "commit": "cd3defe2dbdfc11dd2ab2ba70e5b9a41ef216943",
   "why": "loom's system library has ONE source: the public repo holds the ENTRIES, this repo holds whatever loom has to RUN. A build fetches this commit once into a cache and stages its entry folders into loom/library/, so the bundle carries the entries at the pinned bytes and nothing at run time reaches the network. Bumping this commit is how an entry change reaches a release.",
   "entries": [
     "a-module-imported-by-url-is-cached",
