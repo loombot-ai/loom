@@ -182,11 +182,18 @@ export const PAGE = documentShell({
        2. WHAT TO DO - and this is the ONE line that changes with the page's state (client/panel.js
           drawWelcome): with rows, "or continue a session below"; with none, "to start a session". The NOUN
           and not "one", which points at nothing; "sessions" is already this paragraph's subject.
-     WHAT SHIPS HERE IS THE NO-SESSIONS PAIR, because that is the state a document with no script running is
-     in (the sidebar's list is the script's too) and a script that never arrives must not point at rows that
-     are not there. -->
+     WHAT SHIPS HERE IS THE THIRD STATE (the owner, 2026-11-24): "loading…". Neither sentence is true yet at
+     the moment this document is read — the rows have not arrived, so "continue a session below" would point at
+     a list that is not there, and "to start a session" would be a lie on a machine with nine of them. The page
+     script replaces it with whichever sentence the rows make true, and this paragraph is the only thing that
+     can say so: it is what a person sees first, and what a script-less page keeps.
+     IT IS NOT A FLASH ON A FAST MACHINE, and it is not decoration on a slow one. Measured at 390x844 against a
+     loombot of its own, with the relay's shape reproduced (no PANEL_BOOT, so the rows come from the first
+     read): locally the swap happens at 45 ms, BEFORE the first contentful paint, so nobody sees it; under
+     slow-3G throttling it was on screen 0.47 s with the script cached and 2.5 s on a cold page. Nothing here is
+     on a timer — the rows arriving is the event that retires it. -->
 <p id="welcomewhere">Click the logo at the top left for settings and all sessions.</p>
-<p id="welcomewhat">Type what you want done to start a session.</p>
+<p id="welcomewhat">loading…</p>
 </section>
 <!-- **AND THE LIST IS A CARD OF ITS OWN** (the owner, 2026-11-24): the rows read as their own thing rather
      than as a footnote inside the greeting. Same width and the page's own gap between them (both are

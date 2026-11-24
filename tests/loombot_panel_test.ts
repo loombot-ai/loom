@@ -4255,6 +4255,72 @@ Deno.test("panel: the grey door does not stack, and a low row's menu hangs upwar
 });
 
 /**
+ * **THE SLOT HAS THREE STATES AND THE THIRD ONE IS THE DOCUMENT'S** (the owner, 2026-11-24: while the rows have
+ * not arrived it says so, rather than promising a list that is not there yet).
+ *
+ * WHY THIS IS THE HALF A UNIT TEST CAN HOLD: the loading state lives in the MARKUP (shared/web_page_html.ts),
+ * because that is what a person sees first and what a script-less page keeps — and because `drawWelcome` cannot
+ * be the one to show it: `panelShow` reads `rows.length` before it draws, so a page with no rows has simply not
+ * drawn yet. So what can go wrong is the two halves disagreeing — a markup that keeps the no-sessions sentence,
+ * or a script that draws one of them before the rows land — and that is what this asserts, in STATES rather
+ * than in words: three strings, all different, and the card shown for one of them.
+ *
+ * The words themselves are the owner's and are not pinned here (the same rule as the press test above): this
+ * test survives any rewording and fails the moment a state goes missing or two of them collapse into one.
+ */
+Deno.test("panel: the picker's third state is the document's, and the three states differ", () => {
+  const shipped = PAGE.slice(PAGE.indexOf('<p id="welcomewhat">'));
+  const markup = shipped.slice(shipped.indexOf(">") + 1, shipped.indexOf("</p>"));
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  byId.set("welcomelist", make("div"));
+  byId.set("welcomewhat", make("p"));
+  byId.set("welcomerecent", make("section"));
+  byId.get("welcomerecent")!.hidden = true;
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, { href: "/", pathname: "/", search: "", hash: "" });
+  const what = byId.get("welcomewhat")!;
+  const recent = byId.get("welcomerecent")!;
+  const row = {
+    id: "s1",
+    path: "/Users/x",
+    title: "fix the parser",
+    last: "and now the lexer",
+    created: Date.now() - 3_600_000,
+    at: Date.now() - 60_000,
+    turns: 9,
+    open: false,
+    running: false,
+    state: "closed",
+  };
+  drawPanel([row], null);
+  const withRows = what.textContent;
+  const cardWithRows = recent.hidden;
+  drawPanel([], null);
+  const without = what.textContent;
+  const cardWithout = recent.hidden;
+  assert(withRows !== without, "the sentence is a fact about the rows, so it changes when they do");
+  assertNotEquals(
+    markup,
+    withRows,
+    "the document does not ship the with-rows sentence: it has no rows",
+  );
+  assertNotEquals(
+    markup,
+    without,
+    "nor the no-rows one: that would be a claim about a machine it has not asked",
+  );
+  assertStringIncludes(markup.trim(), "…", "and it is drawn as something still happening");
+  assertEquals(cardWithRows, false, "with rows the second card is there");
+  assertEquals(cardWithout, true, "and with none it is not");
+});
+
+/**
  * AND A SESSION PAGE SAYS NOTHING INTO THAT LIST. The document is one for every page (`tools/client_build.ts`),
  * so `#welcomelist` is in the bytes a conversation is served too, and it is hidden with the greeting it sits
  * in. Drawing it there would spend a link per session on something nobody can see -- and, worse, would be the

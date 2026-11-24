@@ -1545,8 +1545,13 @@ var WELCOME_MIN = 3;
  * top.", is the document's: it is true in every state, so nothing here rewrites it. Its "all" is the word
  * that says the four rows below are a SHORTCUT and the sidebar's list is the whole set.
  *
- * TWO STATES, matching the two lists below them: with rows to offer, "or continue a session below"; with
- * none, "to start a session". **THE NOUN AND NOT "ONE"** (the owner, 2026-11-24): "one" points at nothing —
+ * TWO STATES DRAWN HERE, matching the two lists below them: with rows to offer, "or continue a session below";
+ * with none, "to start a session". AND A THIRD THAT IS NOT DRAWN HERE AT ALL: before the rows arrive the markup
+ * itself says "loading…" (shared/web_page_html.ts, the owner's decision of 2026-11-24). It lives there because
+ * that is what a person sees first and what a script-less page keeps, and because this function cannot be the
+ * one to show it — `panelShow` reads `rows.length` before it draws, so a page with no rows has simply not drawn
+ * yet. On a phone through the relay that window is the first read: measured at 390x844 under slow-3G throttling,
+ * "loading…" was on screen 2.5 s on a cold page and 0.47 s with the script cached. **THE NOUN AND NOT "ONE"** (the owner, 2026-11-24): "one" points at nothing —
  * the page's own noun is "sessions", and it is already in the sentence above this one and in the sidebar's
  * own heading, so the second sentence says it too rather than leaning on a word that has no referent.
  */
