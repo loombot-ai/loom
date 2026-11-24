@@ -48,6 +48,8 @@ function fakeDom() {
     textContent: string;
     title: string;
     href: string;
+    /** What a [hidden] element is drawn by: the page's own switches set it, and one test reads it back. */
+    hidden?: boolean;
     children: El[];
     onclick?: (e?: unknown) => void;
     onmousedown?: (e: { target?: unknown; preventDefault: () => void }) => void;
@@ -3949,6 +3951,161 @@ Deno.test("panel: a press on the strip does not put the page's own mark on the h
     "two more presses on the strip, and it still carries no mark",
   );
   assertEquals(document.body.dataset.drawer, "closed", "and every one of them was handled");
+});
+
+/**
+ * **THE PICKER OFFERS THE SESSIONS THAT ARE OPEN, OR THE RECENT ONES** (card t20261123-213253-de24).
+ *
+ * The owner's design, and it is TWO cases rather than three: something is up → one heading and those rows;
+ * nothing up → one heading and the four most recently used. There is no 'continue' row singled out, because
+ * any of these can be continued.
+ *
+ * THE ROWS ARE THE PANEL'S OWN -- the same classes, dot, name and status word, and the same link -- so there
+ * is one row language on the page and not two. What the welcome changes is what each line SAYS: the first is
+ * the name (or the last thing said, when there is no name: an empty line with a caption under it reads as a
+ * bug rather than as a session nobody has named), and the second is 'what was last said · how long ago',
+ * where the sidebar says the turn count.
+ *
+ * THE ORDER IS THE SERVER'S, and that is the other half of this card: `list()` sorts by LAST USE
+ * (`registry.ts` `lastUsed`) and the page keeps what it is given. A second sort here would be a second
+ * answer to "which of these did I use last".
+ */
+Deno.test("panel: the picker offers the sessions that are open, or the four most recent", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  byId.set("welcomelist", make("div"));
+  byId.set("welcomewhat", make("p"));
+  byId.set("welcomewhere", make("p"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  // A PICKER: the PATH names no session, which is what `HERE` is read from (`pagePath`/`sessionInPath`) --
+  // the machine's own `/`, and "new" again at the edge's /client/.
+  const { drawPanel } = run(document, 1280, { href: "/", pathname: "/", search: "", hash: "" });
+  const box = byId.get("welcomelist")!;
+  // THE LINE ABOVE THE LIST AND THE HINT UNDER IT (the owner's copy, 2026-11-24), drawn by the same function.
+  byId.set("welcomewhat", make("p"));
+  byId.set("welcomewhere", make("p"));
+  const what = byId.get("welcomewhat")!;
+  const where = byId.get("welcomewhere")!;
+  const minutes = (n: number) => Date.now() - n * 60_000;
+  const row = (id: string, more: Record<string, unknown> = {}) => ({
+    id,
+    path: "/Users/x",
+    title: "fix the parser",
+    last: "and now the lexer",
+    created: minutes(60 * 24 * 3),
+    at: minutes(30),
+    turns: 9,
+    open: false,
+    running: false,
+    state: "closed",
+    ...more,
+  });
+  /** The sessions drawn, in order -- the heading is a `.whead`, and it is not one of them. */
+  const ids = () => box.children.slice(1).map((n) => n.children[0].href.split("/").pop());
+
+  // ① NOTHING IS OPEN: one heading over the FOUR most recently used, in the order the server sent them.
+  drawPanel([
+    row("c1", { at: minutes(4), last: "the last words" }),
+    row("c2"),
+    row("c3"),
+    row("c4"),
+    row("c5"),
+  ], null);
+  assertEquals(box.children.length, 5, "a heading and four rows, and not the fifth");
+  assertEquals(box.children[0].className, "whead");
+  assertEquals(box.children[0].textContent, "recent", "a heading a person would say out loud");
+  assertEquals(ids(), ["c1", "c2", "c3", "c4"], "the server's order, kept -- not re-sorted here");
+  // THE SECOND LINE IS 'what was last said · how long ago'. The sidebar's turn count is noise on a list you
+  // are choosing from.
+  const aboutOf = (n: number) => box.children[n].children[0].children[1].textContent;
+  assertEquals(aboutOf(1), "the last words · 4 minutes ago", "what it was doing, and when");
+  assert(
+    !box.text().includes("turns"),
+    "and nothing about how much conversation there is: " + box.text(),
+  );
+  // AND ONE LINE SAYS WHAT TO DO: type it, or continue a row. The hint about where everything else lives is
+  // HIDDEN here, because this page has something to click (the owner's copy, 2026-11-24).
+  assertEquals(what.textContent, "Type what you want done, or continue one below.");
+  assertEquals(where.hidden, true, "no hint over a page that has rows on it");
+
+  // ② SOMETHING IS OPEN: that heading, and those rows -- and no closed row under them.
+  const up = { running: true, open: true, state: "idle" };
+  drawPanel([row("r1", { ...up, at: minutes(2) }), row("c1")], null);
+  assertEquals(
+    box.children[0].textContent,
+    "still open",
+    "not 'open sessions': the words a person uses",
+  );
+  assertEquals(ids(), ["r1"], "only the sessions that are up");
+  // A session whose root has ENDED is still `open` and is not running (`registry.ts`): it is not drawn in
+  // this group, because the sidebar does not put it there either -- one fact, both surfaces.
+  drawPanel([row("r1", up), row("dead", { open: true, state: "idle" })], null);
+  assertEquals(ids(), ["r1"], "an open-but-dead session is not one of the ones that are up");
+
+  // ③ A ROW WITH NO NAME PUTS THE LAST THING SAID ON ITS FIRST LINE, and does not then repeat it.
+  drawPanel([row("c1", { title: "", last: "what I said last", at: minutes(120) })], null);
+  const nameless = box.children[1];
+  assertStringIncludes(
+    nameless.children[0].children[0].children[0].text(),
+    "what I said last",
+    "the first line, where an empty name would have been",
+  );
+  assertEquals(aboutOf(1), "2 hours ago", "and the second line is only how long ago");
+
+  // ④ IT IS THE PANEL'S ROW, NOT A SECOND ONE: same classes, same link, and no row actions.
+  assertEquals(nameless.className, "wsrow", "the sidebar's row, class for class");
+  assertEquals(
+    nameless.children.length,
+    1,
+    "a link and nothing else: no ⋯ menu on a list you choose from",
+  );
+  assertEquals(nameless.children[0].href, "/session/c1", "and choosing it opens it");
+
+  // ⑤ A MACHINE NOBODY HAS USED YET: no heading over nothing -- the greeting is the page -- and the hint
+  // shows, because this is the one state where there is nothing else on the page to press.
+  drawPanel([], null);
+  assertEquals(box.children.length, 0, "nothing to offer, and nothing said about it");
+  assertEquals(
+    what.textContent,
+    "Type what you want done.",
+    "just what to do, nothing to continue",
+  );
+  assertEquals(where.hidden, false, "and where everything else is, said once");
+});
+
+/**
+ * AND A SESSION PAGE SAYS NOTHING INTO THAT LIST. The document is one for every page (`tools/client_build.ts`),
+ * so `#welcomelist` is in the bytes a conversation is served too, and it is hidden with the greeting it sits
+ * in. Drawing it there would spend a link per session on something nobody can see -- and, worse, would be the
+ * page saying two different things about one list.
+ */
+Deno.test("panel: a session page draws nothing into the picker's list", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  byId.set("welcomelist", make("div"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, AT);
+  drawPanel([{ ...ROWS[0], id: "s2", state: "idle", running: true, open: true }], "s2");
+  assertEquals(
+    byId.get("welcomelist")!.children.length,
+    0,
+    "the block is the picker's, and this is a conversation",
+  );
+  assertEquals(
+    byId.get("wslist")!.children.length,
+    1,
+    "and its own row is still drawn where it belongs",
+  );
 });
 
 removeScratchAtEnd();

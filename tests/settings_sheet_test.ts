@@ -496,8 +496,13 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // ONLY the paths this runtime crosses (`ends`), which is why `/apis/push/deliver` and `/apis/presence` are
   // NOT in these bytes: a table for all three runtimes put them in a page that never asks for them, and that
   // is a ledger line rather than a footnote.
+  // RAISED 58,000 -> 59,000 ON 2026-11-23, with the purchase named: THE PICKER'S OWN LIST (card
+  // t20261123-213253-de24) - the sessions that are open, or the four most recently used, drawn in the panel's
+  // own row on the page a person lands on. +1,269 bytes of served panel code measured against 56,936 at HEAD
+  // (`drawWelcome`, `welcomeAbout`, and the third argument `panelRow` grew). It is not a settings-sized
+  // block and it is not lazy, so the ledger line is what keeps this ceiling honest rather than a wall.
   assert(
-    served.length < 58_000,
+    served.length < 59_000,
     "the panel's served bundle is " + served.length +
       " bytes (56,936 at HEAD, of which the settings block was 1,217 and the traces " +
       "consent's own code 2,350): a third settings-sized block has arrived",

@@ -1384,7 +1384,25 @@ function daemonBind() {
   // `#provdaemonnote` stays in both documents' markup (the served-bytes census counts it) and stays hidden.
   box.appendChild(closeDaemonItem());
 }
-function panelRow(w, here) {
+/**
+ * ONE ROW — the panel's, and the picker's too (third argument, card t20261123-213253-de24).
+ *
+ * **THE PICKER'S WELCOME DRAWS THIS SAME ROW** rather than a second visual language for the same facts: the
+ * dot, the name, the status word and a second line, out of the same classes (`.wsrow`, `.ws`, `.name`,
+ * `.st`, `.about`), so there is one thing to learn and one thing to change. What the third argument
+ * changes is what the two surfaces are FOR:
+ *
+ *   • THE NAME LINE falls back to the last thing said when the row has no name. The panel's row never
+ *     needed that (a nameless session still reads `(unnamed)` there, beside a list you know), but on the
+ *     picker an empty first line with a caption under it looks like a bug rather than like a session
+ *     nobody has named — the owner's words — so the last thing said takes the line.
+ *   • THE SECOND LINE is 'the last thing said · how long ago' rather than '12 turns · 2h ago · began 09:15'.
+ *     Turns are the sidebar's business: what a person choosing a session wants to know is what it was
+ *     last doing and when.
+ *   • THERE ARE NO ROW ACTIONS. Stop, rename and delete live in the panel, where a list is being managed;
+ *     the picker is a list being CHOSEN from, and the row is one link to one session.
+ */
+function panelRow(w, here, pick) {
   var row = document.createElement("div");
   row.className = "wsrow" + (here ? " here" : "");
   var a = document.createElement("a");
@@ -1420,7 +1438,7 @@ function panelRow(w, here) {
   // (buildRenameModal), so this row keeps saying which row it is -- and a row that turned into a box is
   // exactly the measured bug this replaced (a field nested in this very span inherited its
   // text-overflow:ellipsis and painted as a bare "...").
-  name.appendChild(document.createTextNode(w.title));
+  name.appendChild(document.createTextNode(pick ? (w.title || w.last || "") : w.title));
   // THE LAST REQUEST ON THE TOOLTIP: what this session is doing NOW. The tooltip held the DIRECTORY, which
   // with ONE loombot workdir is the same string on every row and therefore worth nothing.
   name.title = w.last || w.title;
@@ -1438,10 +1456,15 @@ function panelRow(w, here) {
   // LAST ACTIVITY, THEN WHEN IT BEGAN — the second one because a name is not unique and the directory,
   // which used to tell two rows apart, is the same on every row of one loombot and is not shown any more.
   // since() is when it last DID something; began() is when it started, and that is the stable identity.
-  about.textContent = (w.turns ? (w.turns === 1 ? "1 turn · " : w.turns + " turns · ") : "") +
-    since(w.at) + " · began " + began(w.created);
+  // THE PICKER'S ROW SAYS SOMETHING ELSE (see panelRow): what was last said, and how long ago.
+  about.textContent = pick
+    ? welcomeAbout(w)
+    : (w.turns ? (w.turns === 1 ? "1 turn · " : w.turns + " turns · ") : "") +
+      since(w.at) + " · began " + began(w.created);
   a.appendChild(about);
   row.appendChild(a);
+  // NOTHING ELSE ON THE PICKER'S ROW: one link to one session (see panelRow).
+  if (pick) return row;
   // ONE TRIGGER, not three open buttons. Three small controls per row -- one of them destructive -- in the
   // narrowest column on the page is a misclick waiting to happen, and it cost every row a line of height.
   var acts = document.createElement("div");
@@ -1506,6 +1529,100 @@ function panelRow(w, here) {
   if (panelMenuFor === w.id) acts.appendChild(panelSheet(w));
   row.appendChild(acts);
   return row;
+}
+/**
+ * HOW MANY SESSIONS THE PICKER OFFERS WHEN NOTHING IS OPEN. Four: enough to be the last few things somebody
+ * was doing, few enough to stay a greeting rather than a list you scroll — the full list is one press away in
+ * the sidebar, which is the same list, in the same order.
+ */
+var WELCOME_RECENT = 4;
+/**
+ * WHAT THE PICKER TELLS A PERSON TO DO (the owner read the old sentence on a phone, 2026-11-24: it ran to
+ * four lines and told nobody what to do). ONE LINE, and never a marketing sentence.
+ *
+ * Two states, and they are the two lists below them: with sessions to offer the line points at the composer
+ * AND at the rows; with none it points at the composer alone, and the hint about where everything else lives
+ * (the second <p>, `#welcomewhere`, in shared/web_page_html.ts) is shown — because that is the one time the
+ * page has nothing else to click.
+ */
+var WELCOME_OFFER = "Type what you want done, or continue one below.";
+var WELCOME_ALONE = "Type what you want done.";
+/**
+ * THE PICKER'S SECOND LINE — 'what was last said · how long ago' (see panelRow).
+ *
+ * THE LAST THING SAID IS ON THE FIRST LINE ALREADY when the row has no name, so this leaves it out there
+ * rather than printing the same sentence twice: a nameless session reads its last words, then '2h ago'.
+ * `since` is the panel's own (`since(w.at)`), so 'how long ago' is spelled the same way on both surfaces and
+ * a row nobody has said anything in says 'nothing said yet' rather than a date in 1970.
+ */
+function welcomeAbout(w) {
+  var parts = [];
+  if (w.title && w.last) parts.push(w.last);
+  if (w.at) parts.push(since(w.at));
+  return parts.join(" · ");
+}
+/**
+ * **THE PICKER OFFERS THE SESSIONS THAT ARE OPEN, OR THE RECENT ONES** (card t20261123-213253-de24, the
+ * owner's design, and it is two cases rather than three).
+ *
+ *   • SOMETHING IS UP → one heading, and those rows, most recently used first. The heading is a person's
+ *     word for it ('still open') and not a state name: 还在的, in English.
+ *   • NOTHING IS UP → one heading ('recent') and the four most recently used.
+ *
+ * THE ROW THAT IS UP IS THE ROW THE SIDEBAR PUTS ABOVE ITS DIVIDER (`running`), which is the same fact in
+ * both places and the reason there is no second notion of "open" here: a session whose root has ended is
+ * `open` and dead (`loombot/registry.ts`), and it belongs with the ones you come back to, not with the ones
+ * that are answering now. And there is no 'continue' row singled out: any of these can be continued, so
+ * picking one out would be inventing a third case.
+ *
+ * THE ORDER IS THE SERVER'S. `list()` sorts each group by last use (`lastUsed`) and sends the rows in that
+ * order, so this does not sort and cannot disagree with the sidebar about which of two sessions was used
+ * last — the two surfaces draw one ordering.
+ *
+ * NOTHING IS FETCHED AND NOTHING IS ON A TIMER: these are the rows the page was served (`PANEL_BOOT`) and
+ * every later read and frame, which `panelShow` already receives. The page draws; it does not ask.
+ *
+ * THE KEY IS SO A REDRAW THAT WOULD DRAW THE SAME THING DRAWS NOTHING: `panelShow` runs on every frame, and
+ * rebuilding four links for a frame that changed a row nobody here shows is the churn `panelReconcile`
+ * exists to avoid.
+ */
+var welcomeDrawn = "";
+function drawWelcome(rows) {
+  // THE PICKER AND NOWHERE ELSE. `HERE` is the path read once (`pagePath`/`sessionInPath`), the same rule
+  // `client/conversation.js` uses to un-hide the element — and on a session page the block is hidden, so
+  // drawing it would spend nodes on something nobody can see.
+  var box = document.getElementById("welcomelist");
+  if (!box || HERE !== "new") return;
+  var picked = [];
+  var i;
+  for (i = 0; i < rows.length; i++) if (rows[i].running) picked.push(rows[i]);
+  var head = "still open";
+  if (!picked.length) {
+    picked = rows.slice(0, WELCOME_RECENT);
+    head = "recent";
+  }
+  var key = head;
+  for (i = 0; i < picked.length; i++) {
+    var w = picked[i];
+    key += "|" + w.id + "~" + w.title + "~" + w.last + "~" + w.at + "~" + w.state;
+  }
+  if (key === welcomeDrawn) return;
+  welcomeDrawn = key;
+  // THE LINE ABOVE THE LIST, by state (see WELCOME_OFFER/WELCOME_ALONE). Drawn HERE rather than in the
+  // markup because it is a fact about the rows, and this is the one place that knows them.
+  var what = document.getElementById("welcomewhat");
+  var where = document.getElementById("welcomewhere");
+  if (what) what.textContent = picked.length ? WELCOME_OFFER : WELCOME_ALONE;
+  if (where) where.hidden = picked.length > 0;
+  while (box.children.length) box.removeChild(box.children[0]);
+  // A MACHINE NOBODY HAS USED YET SAYS NOTHING HERE: the greeting is the page, and a heading over no rows
+  // would be a section that exists to be empty.
+  if (!picked.length) return;
+  var label = document.createElement("div");
+  label.className = "whead";
+  label.textContent = head;
+  box.appendChild(label);
+  for (i = 0; i < picked.length; i++) box.appendChild(panelRow(picked[i], false, true));
 }
 // The last draw, so the list control can be relabelled without refetching. Two variables rather than the
 // DOM back, because the label is built from the ROWS and the DOM has only what was rendered.
@@ -2100,6 +2217,10 @@ function panelShow(rows, currentId, changed) {
   drawPanelWhere(rows, currentId);
   var list = document.getElementById("wslist");
   if (list) panelReconcile(list, rows, currentId, changed);
+  // THE PICKER'S OWN LIST, from the same rows (card t20261123-213253-de24): every path that draws the panel
+  // comes through here — the served first paint, a read, and a frame — so the welcome cannot come to show a
+  // session the sidebar has already dropped.
+  drawWelcome(rows);
 }
 /**
  * WHAT A `sessions` FRAME DOES NOW: the rows that moved, and the ids that are GONE (2026-10-22, card

@@ -1208,6 +1208,58 @@ Deno.test("registry: a throwaway first line leaves NO name yet, and the first re
   }
 });
 
+/**
+ * **THE PANEL IS ORDERED BY LAST USE, NOT BY WHEN IT WAS MADE** (card t20261123-213253-de24).
+ *
+ * The row the owner reported: a session created fifteen days ago and used an hour ago sat UNDER one created
+ * three days ago and never opened. The reason was that the closed group's key was `stoppedAt` — the last
+ * CLOSE this process saw — and `adopt` reads that ONCE, at startup. A conversation the CLI resumed
+ * afterwards (a write that is not a transition in `close()`) kept a stamp days old, and the row that had
+ * just been worked in sank below one nobody had touched.
+ *
+ * `list()` now sorts on `lastUsed`: a message, an open or a close, whichever is newest. This test makes the
+ * three facts disagree on purpose — oldest id, most recent write — which is the only arrangement that tells
+ * the two rules apart. MUTANT, confirmed to fail here: the key back to `running ? startedAt : stoppedAt`
+ * (the order comes back `[recent, older]`, the bug).
+ */
+Deno.test("registry: the panel is ordered by LAST USE, not by when each session was made", async () => {
+  const f = await fixture();
+  try {
+    const dir = await f.mkws("order");
+    // TWO SESSIONS ON DISK, made fifteen days and three days ago (the id IS the creation stamp).
+    const older = "20261108T101500";
+    const recent = "20261120T090000";
+    const conv = (id: string) => join(dir, ".loom", "sessions", id, "conversation.jsonl");
+    for (const id of [older, recent]) {
+      await Deno.mkdir(join(dir, ".loom", "sessions", id), { recursive: true });
+      appendSession(conv(id), HIST);
+    }
+    // THE OLDER ONE WAS LAST WRITTEN SIX DAYS AGO and the newer one yesterday, so at STARTUP the newer is
+    // the more recent of the two and that is the order the seeds in `adopt` give.
+    const days = (n: number) => (Date.now() - n * 86_400_000) / 1000;
+    Deno.utimeSync(conv(older), days(6), days(6));
+    Deno.utimeSync(conv(recent), days(1), days(1));
+    const reg = f.fresh(dir);
+    // THEN THE OLDER ONE IS USED — WEAKENED: the write is not a loombot transition, so its `stoppedAt` does
+    // not move; the conversation file's own time does (`registry.ts` `summary` is where that lands `at`).
+    const now = Date.now() / 1000;
+    Deno.utimeSync(conv(older), now, now);
+    assertEquals(
+      reg.list().map((r) => r.id),
+      [older, recent],
+      "the session somebody just worked in is first, whatever its id says",
+    );
+    // A RESTART AGREES, because the seeds are read from those same files: one order, two processes.
+    assertEquals(
+      f.fresh(dir).list().map((r) => r.id),
+      [older, recent],
+      "and the order survives a restart of loombot",
+    );
+  } finally {
+    await f.cleanup();
+  }
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

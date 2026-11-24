@@ -676,6 +676,23 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
    heading is the body's own size and bold, which is the only emphasis it needs. */
 .welcome h1 { font-size:var(--fs-body); text-transform:none; letter-spacing:0; color:var(--fg); margin:0 0 var(--sp-2) }
 .welcome p { color:var(--dim); margin:0; max-width:62ch }
+/* **THE SESSIONS THE PICKER OFFERS, UNDER THE GREETING** (card t20261123-213253-de24): a heading and the
+   panel's OWN rows inside the card. Nothing about the rows is restyled -- .wsrow, .ws, .name, .st and .about
+   are the panel's (web_panel_css.ts), so the two surfaces cannot drift into two row languages -- and what is
+   added is the label over them and the room the card needs around them.
+   THE LABEL IS A SECTION LABEL AND NOT A HEADING OF THE PAGE (the h1 above is that), so it is set the way the
+   panel's own section label is: the chrome size, uppercased, --head. It says what a person would say out loud
+   -- 'still open', 'recent' -- rather than naming a state. */
+.welcome .whead { margin:var(--sp-4) 0 var(--sp-1); font-size:var(--fs-meta); letter-spacing:.08em;
+  text-transform:uppercase; color:var(--head); font-weight:600 }
+/* THE ROWS ARE A LIST, NOT A CARD: .wsrow already carries its own border, hover and radius, and inside the
+   welcome's card the last row's own bottom margin would double the card's padding. */
+.welcome #welcomelist .wsrow:last-child { margin-bottom:0 }
+/* THE HINT UNDER THE COMPOSER LINE (the owner's copy change, 2026-11-24) is a SECOND LINE of the same
+   paragraph's thought, so it gets a line's worth of air and nothing more. It is hidden by the attribute
+   whenever there are sessions on this page, and a <p> carries no author display rule, so the user agent's own
+   [hidden] is the whole of what hides it (tests/hidden_attribute_pages_test.ts says why that is worth a note). */
+#welcomewhere { margin-top:var(--sp-1) }
 /* THE MARK IN THE GREETING (Xiaohu, 2026-10-11). Sized in em so it is the h1 own size and moves with the type
    scale, nudged down so it sits on the text baseline rather than floating above it. It paints in
    currentColor, which is the h1 colour -- so it is visible in both themes without a rule of its own. */

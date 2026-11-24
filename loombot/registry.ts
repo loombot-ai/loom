@@ -192,6 +192,11 @@ export function sessionFolders(dir: string): string[] {
     if (!there(join(sessions, e.name, CONVO_DIR_MARKER))) continue;
     out.push(e.name);
   }
+  // **ITS ORDER IS CREATION ORDER, AND THAT IS NOT THE PANEL'S ORDER** (an id is a stamp). This answers
+  // "which folders are sessions", and `adopt` walks it once at startup; the order a PERSON reads is
+  // `list()`'s — one place, sorted by last use, which the sidebar and the picker's welcome both draw
+  // (card t20261123-213253-de24). Sorting this by mtime would stat every conversation to answer a question
+  // nobody displays.
   return out.sort();
 }
 
@@ -568,6 +573,39 @@ function lastWriteOnDisk(file: string): number {
  */
 function idLast(a: string, b: string): number {
   return a < b ? 1 : a > b ? -1 : 0;
+}
+
+/**
+ * WHEN THIS SESSION WAS LAST USED — the sorting key both surfaces read (card t20261123-213253-de24).
+ *
+ * THE NEWEST OF THE THREE THINGS THAT ARE A SESSION BEING USED AT ALL:
+ *   • a MESSAGE, which is the conversation file's mtime and is the row's own `at` (`summary`, from
+ *     `listSessions`' listing — the same number the CLI orders `--resume` by);
+ *   • an OPEN, `startedAt`, stamped in `open()` when a session goes from closed to running;
+ *   • a CLOSE, `stoppedAt`, stamped by `close()`, by the root ending on its own, by `create()`, and SEEDED
+ *     at `adopt` from the last write on disk.
+ *
+ * CREATION IS THE FALLBACK, and only for a session that has never been used: a row somebody made and left
+ * still has a place, and it is the one its creation deserves rather than the bottom of the list.
+ *
+ * **WHY THE MAXIMUM AND NOT ONE FIELD, WHICH IS THE BUG THIS REPLACES.** `stoppedAt` alone ordered the closed
+ * group by the last CLOSE *this process saw*, so a conversation the CLI resumed an hour ago — a write
+ * loombot never watched, because it was not a transition in `close()` — kept the stamp it was ADOPTED with,
+ * possibly ten days old. That session then sat under one made three days ago and never opened at all, which
+ * is exactly what the owner reported. `startedAt` alone is meaningless for a session nobody has opened
+ * since this daemon started, which is most of them after a restart.
+ *
+ * **AND IT KEEPS XIAOHU'S 2026-09-25 RULE**: clicking a running session still moves nothing, because the
+ * already-open branch of `open()` stamps nothing and a press writes no message. What orders the rows is the
+ * WORK in them.
+ */
+function lastUsed(
+  sess: { startedAt: number; stoppedAt: number },
+  wroteAt: number,
+  created: number,
+): number {
+  const used = Math.max(wroteAt, sess.startedAt, sess.stoppedAt);
+  return used > 0 ? used : created;
 }
 
 /**
@@ -1212,11 +1250,19 @@ export class Registry {
   private listings = new Map<string, { at: number; list: ReturnType<typeof listSessions> }>();
 
   list(): SessionSummary[] {
-    // TWO GROUPS, and only a TRANSITION moves a row within one (Xiaohu, 2026-09-25): running first, the
-    // most recently STARTED at the top; then — below the panel's divider — closed, the most recently
-    // STOPPED at the top. Sorted on the sessions rather than on the summaries, because the summary a
-    // browser is sent carries no timestamp of its own: the order IS the information, and the group is
-    // `running`.
+    // TWO GROUPS, AND WITHIN EACH ONE THE MOST RECENTLY USED FIRST (card t20261123-213253-de24).
+    // Running first, then — below the panel's divider — the closed ones, because that is the one grouping
+    // Xiaohu asked for on 2026-09-25 and a person reads "what is up" before "what was". Inside a group the
+    // key is `lastUsed`: a message, an open or a close, whichever is newest, and creation only for a session
+    // nobody has used. It used to be `startedAt` for one group and `stoppedAt` for the other — see
+    // `lastUsed` for the reported case that got wrong. Sorted on the sessions rather than on the summaries,
+    // because the summary a browser is sent carries no timestamp of its own: the order IS the information,
+    // and the group is `running`.
+    //
+    // THIS IS THE ONE PLACE BOTH SURFACES READ. The sidebar draws `GET /apis/sessions` (and the same rows,
+    // written into the page as `PANEL_BOOT`), and the picker's welcome draws those same rows — so the panel
+    // and the picker cannot order one list two ways. `sessionFolders` is a different question (which
+    // folders exist, for `adopt`) and its id order is creation order, deliberately and for that job only.
     // **THE ORDER IS TOTAL, AND THE LAST WORD IS THE ID** (2026-11-11). A stamp is a millisecond and a
     // conversation file's mtime is a millisecond, so two rows CAN tie: two agents that finished inside one
     // millisecond, or two files pinned to the same instant. A tie used to leave the order to `Array.sort`'s
@@ -1225,14 +1271,21 @@ export class Registry {
     // would come back in one order and be free to come back in another, from the same disk. The id is the one
     // per-session fact that is unique, is never reused, and sorts (§ `idLast`), so the comparator ends on it and
     // the same set of sessions always comes back in the same order.
-    const key = (sess: Session) => {
-      const running = this.isRunning(sess);
-      return { group: running ? 1 : 0, at: running ? sess.startedAt : sess.stoppedAt };
-    };
     const rows = [...this.sessions.values()]
-      .map((sess) => ({ sess, k: key(sess) }))
+      // ONE ROW READ PER SESSION, built here rather than after the sort: the key needs the row's own `at`
+      // and `created` (see `lastUsed`), and the sort needs the row. The count of `summary()` calls is
+      // unchanged — this is the same one read per session, moved in front of the sort.
+      .map((sess) => ({ sess, row: this.summary(sess) }))
+      .map(({ sess, row }) => ({
+        sess,
+        row,
+        k: {
+          group: this.isRunning(sess) ? 1 : 0,
+          at: lastUsed(sess, row.at, row.created),
+        },
+      }))
       .sort((x, y) => (y.k.group - x.k.group) || (y.k.at - x.k.at) || idLast(x.sess.id, y.sess.id))
-      .map(({ sess }) => this.stamp(this.summary(sess)));
+      .map(({ row }) => this.stamp(row));
     // ONCE PER ROW IT JUST RETURNED: an id the panel no longer holds keeps no form, so a machine that has
     // deleted a thousand sessions does not carry a thousand dead entries.
     const live = new Set(rows.map((r) => r.id));

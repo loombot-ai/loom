@@ -142,22 +142,46 @@ export const PAGE = documentShell({
      greeting belongs where that document draws its new-session state and not in a second page — which is
      where these three pieces came from (loombot/home_page.ts, deleted at 4ddf8db).
 
-     THE MARK, THE H1 AND THE LEDE, and nothing else. #grant and #startmsg are gone on purpose (the workdir
+     THE MARK, THE H1, THE LEDE, AND THE SESSIONS A PERSON CAN WALK BACK INTO (the last piece is
+     #welcomelist, card t20261123-213253-de24). #grant and #startmsg are gone on purpose (the workdir
      sentence moved to GET /apis/server), and the greyed new-session row is gone because the list is live
      now. navMark() and not the top row's control mark: this one is painted for a DOCUMENT, in currentColor,
      so it takes the h1's colour and is visible in both themes.
+
+     #welcomelist SHIPS EMPTY AND IS FILLED BY THE PAGE SCRIPT, for the reason the greeting ships hidden:
+     the rows are the panel's own (client/panel.js drawWelcome), written from the rows the server already
+     inlined into this page (PANEL_BOOT, loombot/page_boot.ts), so nothing here is a second fetch and
+     nothing here is a second row. It is empty in the markup because the document is served to every page:
+     what may go in it is a fact about the rows, and a document cannot know them.
 
      HIDDEN IN THE MARKUP, AND THE PAGE SCRIPT IS WHAT SHOWS IT (client/conversation.js: one line,
      welcome.hidden = HERE !== "new"). It cannot be decided here, because the edge serves ONE file at /,
      /client/ and /session/<id> (tools/client_build.ts) and so cannot tell a picker request from a session's: the
      difference is the PATH, which is what says the document is a picker. AND IT IS NOT AN EMPTY STATE —
-     nothing about the session list reaches this element, so it is here with zero rows and with twenty, and
+     whether it SHOWS is the path and never the row count, so it is here with zero rows and with twenty, and
      tests/loombot_routes_test.ts asserts it at both counts so a later tidy-up cannot make it conditional.
+     THE COUNT DECIDES ITS CONTENT AND NOT ITS EXISTENCE: #welcomelist inside it offers the sessions that
+     are up, or the recent ones, and says nothing at all on a machine nobody has used yet.
      #welcome carries no author display rule, so the user agent's own [hidden] { display:none } is the whole
      of what hides it (tests/hidden_attribute_pages_test.ts says why that is worth a note). -->
 <div id="welcome" hidden><div class="inner"><section class="welcome">
 <h1><span class="mark">${navMark()}</span>welcome to loom</h1>
-<p>An intuitive, productive coding agent. Tools, memory, long-running jobs and browser use all work the way you would expect.</p>
+<!-- **WHAT TO DO, IN ONE LINE, AND NO MARKETING SENTENCE** (the owner read it on a phone, 2026-11-24: the
+     old lede - "An intuitive, productive coding agent. Tools, memory, long-running jobs and browser use all
+     work the way you would expect." - used four lines and told nobody what to do). The page says what a
+     person DOES.
+     THE WORDS ARE THE PAGE SCRIPT'S, BY STATE (client/panel.js drawWelcome): with sessions to offer, one line
+     pointing at the composer and at the rows under it; with none, the composer line and the one hint about
+     where everything else is. What ships here is the NO-SESSIONS pair, because that is the state a document
+     with no script running is in - the sidebar's list is the script's too - and a script that never arrives
+     must not leave a sentence about rows that are not there.
+     THE HINT IS THE ONE CASE WHERE THE PAGE HAS NOTHING ELSE TO CLICK, and it is the only time it shows: a
+     machine with sessions in it has them on the screen instead. -->
+<p id="welcomewhat">Type what you want done.</p>
+<p id="welcomewhere">Settings and every session are behind ▸ at the top.</p>
+<!-- THE SESSIONS, EMPTY UNTIL THE PAGE SCRIPT FILLS IT (see the note above #welcome): the panel's own rows,
+     drawn from the rows the server wrote into this page, with a heading a person would say out loud. -->
+<div id="welcomelist"></div>
 </section></div></div>
 <div id="log"></div>
 <div id="bar">

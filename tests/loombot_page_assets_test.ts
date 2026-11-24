@@ -135,8 +135,15 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // in 12 s to 1 socket + 2, and from `connecting…` for ever to `this session was deleted — start a new one
   // from the panel`. 117,383 release bytes. A CEILING and not a budget, as ever: KaTeX is 273,596 bytes on
   // its own, and this line exists to catch a LIBRARY arriving.
+  // 120,000 -> 121,000 (2026-11-23, card t20261123-213253-de24). What it bought: THE PICKER'S OWN LIST --
+  // the sessions that are open (or, when none is, the four most recently used) drawn in the panel's own row
+  // above the composer on the page you land on, with a heading a person would say out loud. Measured on the
+  // rebuilt artifact: 119,632 release bytes before, 120,432 after (+800, `drawWelcome` and `welcomeAbout` in
+  // client/panel.js), and 119,632 was 368 under the old ceiling -- so the card's code, not the ceiling, is
+  // what the number was already too tight for. A CEILING and not a budget, as ever: KaTeX is 273,596 bytes
+  // on its own, and this line exists to catch a LIBRARY arriving.
   assert(
-    session.length < 120_000,
+    session.length < 121_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

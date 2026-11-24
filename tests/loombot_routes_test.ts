@@ -818,10 +818,32 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
     assertStringIncludes(block, "welcome to loom", how + ": the words it says");
     assertStringIncludes(block, '<span class="mark">', how + ": with the mark in the heading");
     assertStringIncludes(block, "<svg", how + ": which is a painted mark and not a second word");
+    // **AND WHAT TO DO, IN PLACE OF THE MARKETING SENTENCE** (the owner read the old lede on a phone,
+    // 2026-11-24: four lines, and it told nobody what to do). The one line and the one hint ship as the
+    // NO-SESSIONS pair, which is the honest default for a document whose list is drawn by a script: with
+    // sessions the page script swaps in the line that points at them and hides the hint
+    // (tests/loombot_panel_test.ts asserts that swap on the drawn page).
     assertStringIncludes(
       block,
-      "An intuitive, productive coding agent.",
-      how + ": and the lede under it",
+      '<p id="welcomewhat">Type what you want done.</p>',
+      how + ": and what a person does, in one line",
+    );
+    assertStringIncludes(
+      block,
+      '<p id="welcomewhere">Settings and every session are behind ▸ at the top.</p>',
+      how + ": and where everything else is, only while there is nothing below",
+    );
+    assert(
+      !html.includes("An intuitive, productive coding agent"),
+      how + ": the marketing sentence is gone, in every state",
+    );
+    // AND THE ROOM FOR THE SESSIONS (card t20261123-213253-de24), EMPTY IN THE MARKUP: the rows are the
+    // page's to write (`client/panel.js` `drawWelcome`), from the rows this same document already carries
+    // (`panelBootLine`). A document that shipped them would be a second projection of the list.
+    assertStringIncludes(
+      block,
+      '<div id="welcomelist"></div>',
+      how + ": with the room for the sessions",
     );
     // AND NOTHING DECIDES WHETHER IT SHOWS BUT THE PATH: it ships with `hidden`, the page script is the only
     // writer, and no rows are in that expression.
