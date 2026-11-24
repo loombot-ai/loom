@@ -592,7 +592,7 @@ Deno.test(
         );
         assertEquals(
           sentences[0].why,
-          rig.page.UNREACHABLE_SENTENCE + " (why=no-machine)",
+          rig.page.UNREACHABLE_SENTENCE,
           "the sentence is not the one this page owns after its own retry: " +
             String(sentences[0].why ?? ""),
         );
@@ -726,7 +726,7 @@ Deno.test(
         assertEquals(plan.say.ok, false);
         assertEquals(
           plan.say.why,
-          rig.page.UNREACHABLE_SENTENCE + " (why=no-machine)",
+          rig.page.UNREACHABLE_SENTENCE,
           "the stopped page's sentence is not the one this page owns: " + plan.say.why,
         );
         assert(plan.say.retry !== null, "a stopped page was given no way to ask again");

@@ -120,10 +120,11 @@ Deno.test("client: a fourth tab is refused in the relay's words, on the window t
   assertEquals(page.leavingFor(status), "no-room");
   // AND IT IS NOT THE CLOSE PATH, which says a sentence and STOPS.
   assertEquals(page.closeStep(status), "nothing");
-  // THE RELAY'S OWN SENTENCE, WORD FOR WORD, with the reason word a person quotes back to us.
+  // THE RELAY'S OWN SENTENCE, WORD FOR WORD - and no reason word on it (owner, 2026-11-24): the code is the
+  // account page's branch, and a token a customer cannot act on does not go on the line they read.
   assertEquals(
     page.absentSentence(status),
-    TOO_MANY_SOCKETS_CLOSE.reason + " (why=no-room)",
+    TOO_MANY_SOCKETS_CLOSE.reason,
   );
   // THE BROWSER THIS TEST NEEDS: the origin the door is derived from, and nothing else on this path.
   (globalThis as unknown as Record<string, unknown>).location = {
@@ -132,7 +133,7 @@ Deno.test("client: a fourth tab is refused in the relay's words, on the window t
     search: "",
   };
   const plan = page.absentAct(status, WHERE);
-  assertEquals(plan.say.why, TOO_MANY_SOCKETS_CLOSE.reason + " (why=no-room)");
+  assertEquals(plan.say.why, TOO_MANY_SOCKETS_CLOSE.reason);
   // AND THE DOOR IS THE RELAY'S FRONT PAGE (2026-11-12), where a person's servers are listed. The relay's own
   // sentence above says "close one of them on the account page", and that page stopped listing machines in 0.3.7 -
   // so the press is the door, and the reason word stays on the SENTENCE because the list reads no query.

@@ -1576,8 +1576,10 @@ export function unrenewable(status) {
  * The fact is "the request carried no session", and what repairs it is a sign-in. THE DOOR IS WHERE A SIGN-IN IS
  * WORTH ARRIVING AT: a person with no session is sent FROM the relay's front page to sign-in and back to it, so he
  * ends up in front of his servers - while the account page would leave him on a list of machines it no longer keeps
- * (0.3.7). It carries no machine and no reason word any more, because the servers list reads neither; the reason
- * word is on the SENTENCE above it (`(why=…)`), which is the part a person can quote back to us.
+ * (0.3.7). It carries no machine and no reason word any more, because the servers list reads neither - and since
+ * 2026-11-24 the SENTENCE above it does not either (owner: a reason code is plumbing, and a token nobody can act
+ * on does not go on a customer's page). The word lives in the account page's ADDRESS (`accountAddress`), which is
+ * the one place a machine reads it, and on this page's probe (`reasonLine`).
  */
 export function repairDoor() {
   return { href: doorAddress(relayOriginHere()), label: SERVERS_LABEL };
@@ -1630,9 +1632,23 @@ export function pressDoor() {
   };
 }
 
-/** One sentence and the reason word it is owed, on one line a person can read and quote to us. */
+/**
+ * THE ONE SENTENCE A FAILURE IS SAID IN - AND THE REASON CODE IS NOT IN IT (owner, 2026-11-24).
+ *
+ * `(why=no-machine)` sat at the end of this line, and it is PLUMBING: a token nobody can act on, on a page a person
+ * is reading. The same rule keeps a route, a method, a socket name and a status number off a customer's page. What
+ * a person can act on is the sentence, so the sentence is what they get.
+ *
+ * THE CODE IS NOT LOST, AND IT MOVED WHERE MACHINES READ IT. `accountAddress`'s `?why=` is untouched - that is the
+ * address the ACCOUNT PAGE parses and the one `leave` navigates to - and the branch is put on this page's own probe
+ * (`__said.code`), which is the console line a support call asks a person for. `tests/client_redirect_test.ts`
+ * pins both halves: no `(why=` on the glass, and the code still readable off the probe.
+ */
 function reasonLine(said, reason) {
-  return said + " (why=" + reason + ")";
+  try {
+    globalThis.__said = { why: said, code: reason };
+  } catch { /* a page that cannot write a global is not a page that must fail */ }
+  return said;
 }
 
 /** THE RELAY'S OWN SENTENCE OFF A STATUS, or the constant it carries when there is no status to read it from. */
@@ -1673,7 +1689,7 @@ export const NOT_ANSWERING_SENTENCE = DEVICE_UNANSWERED_CLOSE.reason;
  * REASON WORD DOES NOT MOVE WITH THE PROSE: `NO_MACHINE` is a code (the account page's branch, the door's press),
  * and a re-wording of this line may not change it.
  */
-export const UNREACHABLE_SENTENCE = "could not reach the machine just now; try again in a moment";
+export const UNREACHABLE_SENTENCE = "could not reach the machine just now; try again in a moment.";
 
 /**
  * THE SENTENCE A MACHINE THAT STAYED ABSENT EARNS, AND THE REASON WORD BESIDE IT (card t20261025-022128-934f).
@@ -1685,8 +1701,9 @@ export const UNREACHABLE_SENTENCE = "could not reach the machine just now; try a
  *
  * THE FALLBACK MATTERS AS MUCH AS THE SENTENCE: `why` may be empty (the window's own timer, a link torn down
  * mid-read), and a status with no words is the absent machine's - so it gets the unreachable sentence and never the
- * other fact's. Both lines carry their own reason word, because the two are different branches of the account's
- * address (and, for the second, a branch it does not draw a card for yet: see `NOT_ANSWERING`).
+ * other fact's. Each word is still its own branch of the account's address (and, for the second, a branch it does
+ * not draw a card for yet: see `NOT_ANSWERING`) - the word travels there, not on the sentence a person reads
+ * (`reasonLine` above).
  */
 export function absentSentence(status) {
   // THE WORD IS THE WINDOW'S OWN (`leavingFor`), and the default is the absent machine's: this line used to

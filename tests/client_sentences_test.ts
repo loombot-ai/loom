@@ -127,7 +127,7 @@ Deno.test("THE RELAY'S OWN WORDS REACH THE PERSON - verbatim, off the close they
   assertEquals(p.closeStep(refused), "say", "a close put in the relay's own words is not said");
   const plan = p.closeAct(refused);
   // VERBATIM: nothing added, nothing shortened, and in particular no reason word appended (contrast the absent
-  // machine's line, which carries `why=no-machine` because that token is the account's own branch).
+  // machine's line, which is the account's own `no-machine` branch and no longer rides the prose).
   assertEquals(plan.say.why, said, "the relay's sentence is not the one a person is shown");
   assertEquals(plan.say.ok, false, "a press was announced as success");
   // AND THE PRESS IS THE MESSAGE: no door back to the account page (the person was just there), and the one
@@ -347,7 +347,7 @@ Deno.test("a machine that is CONNECTED and did not answer is said in its own wor
   // AND THE SENTENCE IS THE RELAY'S OWN, VERBATIM, WITH ITS OWN REASON WORD FOR THE ADDRESS.
   assertEquals(
     p.absentSentence(unanswered),
-    "the machine is connected but did not answer (why=not-answering)",
+    "the machine is connected but did not answer",
     "the sentence a person is shown for a connected machine is not the honest one",
   );
   // THE WORDS ARE PINNED, because this sentence is the whole of the change and a reworded one is a different
@@ -369,7 +369,7 @@ Deno.test("a machine that is CONNECTED and did not answer is said in its own wor
   // claim about a moment of its socket list, and a person read it as "your machine is not running".
   assertEquals(
     p.absentSentence(absent),
-    "could not reach the machine just now; try again in a moment (why=no-machine)",
+    "could not reach the machine just now; try again in a moment.",
   );
   assert(
     p.absentSentence(absent) !== p.absentSentence(unanswered),

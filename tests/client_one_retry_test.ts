@@ -86,7 +86,7 @@ Deno.test(
         assertEquals(said.length, 1, "the page said its sentence " + said.length + " times");
         assertEquals(
           said[0].why,
-          rig.page.UNREACHABLE_SENTENCE + " (why=no-machine)",
+          rig.page.UNREACHABLE_SENTENCE,
           "the sentence a person reads is not the one this page owns: " + String(said[0].why ?? ""),
         );
         // AND IT COST NO THIRD DIAL: the next ask is the slow cadence, ten seconds away.

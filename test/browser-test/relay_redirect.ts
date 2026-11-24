@@ -62,6 +62,9 @@ const DEVICE_PORT = 7788;
  * as "your machine is not running" - which was false every time a 300ms blip cost a page its socket. Spelled here
  * rather than imported because this rig measures the DEPLOYED page's words, and importing them would make a page
  * that changed its sentence and a rig that followed it agree on nothing. MUTANT: the relay's sentence put back.
+ *
+ * AND NO `(why=no-machine)` ON IT (owner, 2026-11-24): a reason code is plumbing, so the glass carries the sentence
+ * and the word lives in the account page's address. MUTANT: the parenthetical put back - runs 3 and 6 both say so.
  */
 const UNREACHABLE = "could not reach the machine just now";
 
@@ -382,7 +385,7 @@ async function main(): Promise<void> {
       early.said === "" && early.door === "" &&
         seen.landed.indexOf(stack.origin + "/client") === 0 &&
         seen.said.indexOf(UNREACHABLE) === 0 &&
-        seen.said.indexOf("why=no-machine") > 0 &&
+        seen.said.indexOf("why=") === -1 &&
         isDoor(seen.door),
     );
     // AND THE PRESS IS WHAT MOVES IT: the address the door drew, once.
@@ -454,8 +457,8 @@ async function main(): Promise<void> {
       "the socket killed and left dead (the control for run 5)",
       seen,
       seen.said.indexOf(UNREACHABLE) === 0 &&
-        seen.said.indexOf("why=no-machine") > 0 && seen.landed === staying.landed &&
-        new URL(seen.door).searchParams.get("why") === "no-machine",
+        seen.said.indexOf("why=") === -1 && seen.landed === staying.landed &&
+        isDoor(seen.door),
     );
   } finally {
     if (chrome !== null) {

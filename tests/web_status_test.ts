@@ -950,7 +950,8 @@ Deno.test("web: the count cap is refused at the paste, the machine's refusal at 
  * known and names its branch; a link that fails names itself; and the chip stays either way, with its ×
  * and its bytes, because the next press is the retry.
  *
- * MUTANTS, each measured failing here: the fallback sentence without "(why=" — the reason word gone;
+ * MUTANTS, each measured failing here: "(why=upload-answer)" put back on the fallback sentence — a code on a
+ * person's line (owner, 2026-11-24) — and the fallback that names no attachment at all;
  * `forgetBytes` in the upload's catch — the picture's bytes gone with the failed send.
  */
 Deno.test("web: an upload answer this page cannot read, and one that never arrives, are refused WITH a reason and the chip stays", async () => {
@@ -972,7 +973,16 @@ Deno.test("web: an upload answer this page cannot read, and one that never arriv
       p.nodes.composermsg.textContent,
       "image.png did not get a readable answer from the machine",
     );
-    assertStringIncludes(p.nodes.composermsg.textContent, "(why=upload-answer)");
+    assertEquals(
+      String(p.nodes.composermsg.textContent).includes("(why="),
+      false,
+      "an internal reason code is on the line a person reads: " + p.nodes.composermsg.textContent,
+    );
+    assertEquals(
+      String(p.nodes.composermsg.textContent).includes("(HTTP "),
+      false,
+      "the status number is on the line a person reads: " + p.nodes.composermsg.textContent,
+    );
     assertEquals(p.nodes.chips.children.length, 1, "the chip stays: the next press is the retry");
     assertEquals(p.bytes.size, 1, "and its bytes are still here");
     // AND THE × STILL WORKS: a person who gives up removes the chip, bytes and all.
@@ -1000,7 +1010,11 @@ Deno.test("web: an upload answer this page cannot read, and one that never arriv
       p.nodes.composermsg.textContent,
       "image.png did not reach the machine -- Failed to fetch",
     );
-    assertStringIncludes(p.nodes.composermsg.textContent, "(why=upload-link)");
+    assertEquals(
+      String(p.nodes.composermsg.textContent).includes("(why="),
+      false,
+      "an internal reason code is on the line a person reads: " + p.nodes.composermsg.textContent,
+    );
     assertEquals(p.nodes.chips.children.length, 1, "the chip stays here too");
   }
 });
@@ -1018,14 +1032,14 @@ Deno.test("web: an upload answer this page cannot read, and one that never arriv
  * Every other request this page makes goes through `panel.js` `authedFetch`, whose whole content is "a 401 is
  * a session that has run out: sign this device in again and ask once more". The upload did not - it goes out
  * through `platform.machineFetch` - so it was the one request that failed where the rest quietly recovered,
- * and the composer said "did not get a readable answer from the machine (why=upload-answer)" about bytes the
+ * and the composer said "did not get a readable answer from the machine" about bytes the
  * machine never looked at, while the machine had said exactly what was wrong.
  *
  * BOTH HALVES ARE HELD HERE: with a device key in the browser the 401 becomes a renewal and a second ask (one
  * chip, no sentence); without one there is nothing to renew, and the machine's own words are quoted.
  *
  * MUTANTS, each measured failing here: `uploadFetch` returning the 401 instead of asking again - the message
- * never goes; the page reading `json()` only - the sentence loses the machine's words and its status; a
+ * never goes; the page reading `json()` only - the sentence loses the machine's own words; a
  * renewal that succeeds but is not followed by a retry - one attempt, no chip.
  */
 Deno.test("web: an upload that meets the guard's 401 is signed in again and asked once more - and says the machine's words when it cannot be", async () => {
@@ -1075,9 +1089,22 @@ Deno.test("web: an upload that meets the guard's 401 is signed in again and aske
     await settled();
     assertEquals(p.renewals, [], "the door was never asked: there is no key in this browser");
     assertEquals(p.uploads.length, 1, "and one attempt is all there was to make");
-    assertStringIncludes(p.nodes.composermsg.textContent, "(HTTP 401)");
+    assertEquals(
+      String(p.nodes.composermsg.textContent).includes("(HTTP "),
+      false,
+      "the status number is on the line a person reads: " + p.nodes.composermsg.textContent,
+    );
     assertStringIncludes(p.nodes.composermsg.textContent, "401 unauthorized");
-    assertStringIncludes(p.nodes.composermsg.textContent, "(why=upload-answer)");
+    assertEquals(
+      String(p.nodes.composermsg.textContent).includes("(why="),
+      false,
+      "an internal reason code is on the line a person reads: " + p.nodes.composermsg.textContent,
+    );
+    assertEquals(
+      String(p.nodes.composermsg.textContent).includes("(HTTP "),
+      false,
+      "the status number is on the line a person reads: " + p.nodes.composermsg.textContent,
+    );
     assertEquals(p.nodes.chips.children.length, 1, "the chip stays: the next press is the retry");
   }
 });

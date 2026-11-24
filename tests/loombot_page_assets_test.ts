@@ -142,8 +142,14 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // client/panel.js), and 119,632 was 368 under the old ceiling -- so the card's code, not the ceiling, is
   // what the number was already too tight for. A CEILING and not a budget, as ever: KaTeX is 273,596 bytes
   // on its own, and this line exists to catch a LIBRARY arriving.
+  // 121,000 -> 121,200 (2026-11-24, the owner's own rule, card t20261123-212727-7052's follow-up). What it bought:
+  // NO INTERNAL CODE ON A PAGE A PERSON READS. `(why=upload-answer)`, `(why=upload-link)` and the `(HTTP n)` beside
+  // them came off the two upload sentences in `client/conversation.js`, and the status and the branch word went to
+  // the console instead (`sayInTheConsole`) - +89 bytes over the picker's own raise, which had left 800 bytes of
+  // room and used all of it. A CEILING and not a budget, as ever: KaTeX is 273,608 bytes on its own, and this line
+  // exists to catch a LIBRARY arriving.
   assert(
-    session.length < 121_000,
+    session.length < 121_200,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

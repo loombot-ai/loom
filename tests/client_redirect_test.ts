@@ -873,18 +873,26 @@ Deno.test("client: an absent machine earns ONE sentence, its reason word and a p
   g.location = { origin: RELAY_ORIGIN, replace: (to: string) => went.push(String(to)), search: "" };
   const plan = page.absentAct(ABSENT, WHERE);
   assertEquals(plan.say.ok, false);
-  // THIS PAGE'S OWN WORDS, with the reason word beside them - the token Xiaohu read off his own address bar,
-  // `why=no-machine`, and the one thing on the line that is a code rather than prose. NOT the relay's: "no machine
-  // is connected to the relay for this credential" is a claim about the machine taken from one moment of its
-  // socket list, and a machine whose socket vanished for 300ms is running (card t20261123-212727-7052).
+  // THIS PAGE'S OWN WORDS, AND NO CODE IN THEM (owner, 2026-11-24). NOT the relay's: "no machine is connected to
+  // the relay for this credential" is a claim about the machine taken from one moment of its socket list, and a
+  // machine whose socket vanished for 300ms is running (card t20261123-212727-7052). AND NOT `(why=no-machine)`
+  // EITHER: a reason token is plumbing, the same rule that keeps a route or a status number off a customer's page.
   assertEquals(
     plan.say.why.indexOf(page.UNREACHABLE_SENTENCE),
     0,
     "the sentence a person reads is not this page's own: " + plan.say.why,
   );
   assert(
-    plan.say.why.indexOf("why=no-machine") > 0,
-    "the reason word is not on the line: " + plan.say.why,
+    plan.say.why.indexOf("why=") === -1,
+    "an internal reason code is on the line a person reads: " + plan.say.why,
+  );
+  // AND THE CODE STILL REACHES WHO READS IT: the account page's address (`?why=`, below) and this page's own probe,
+  // which is the console line a support call asks a person for. MUTANT: `reasonLine` putting the parenthetical
+  // back, or dropping the probe write.
+  assertEquals(
+    (globalThis as unknown as { __said?: { code?: string } }).__said?.code,
+    "no-machine",
+    "the branch a failure came from is nowhere a support call can read it",
   );
   // AND NO RETRY WHILE THE PAGE IS STILL ASKING: the asking IS the retry, and a button beside a timer that is
   // already running teaches a person to press it for nothing. It arrives with `stop`, and the press itself is
@@ -941,8 +949,12 @@ Deno.test("client: a page with no credential says so and offers the press - it d
     "the page did not say what it was missing: " + plan.say.why,
   );
   assert(
-    plan.say.why.indexOf("why=no-credential") > 0,
-    "the reason word is not on the line: " + plan.say.why,
+    plan.say.why.indexOf("why=") === -1,
+    "an internal reason code is on the line a person reads: " + plan.say.why,
+  );
+  assertEquals(
+    (globalThis as unknown as { __said?: { code?: string } }).__said?.code,
+    "no-credential",
   );
   const door = plan.say.repair;
   assert(door !== null, "a page with no session was given no way to its servers");
@@ -1003,11 +1015,11 @@ Deno.test("client: the absent sentence is this page's own, and it says so even w
   // told the owner of a running machine to go and start it. MUTANT: `absentSentence` returning
   // `relaySentence(status)` for this word again, which says "no machine is connected to the relay for this
   // credential" over a 300ms blip this page has now survived twice.
-  const REACHED_NOT = "could not reach the machine just now; try again in a moment";
+  const REACHED_NOT = "could not reach the machine just now; try again in a moment.";
   assertEquals(page.UNREACHABLE_SENTENCE, REACHED_NOT, "the sentence a person reads was reworded");
   assertEquals(
     page.absentSentence({ phase: "stopped", why: NO_DEVICE_CLOSE.reason }),
-    REACHED_NOT + " (why=no-machine)",
+    REACHED_NOT,
   );
   // AND IT MAKES NO CLAIM ABOUT THE MACHINE AND ASKS FOR NO DAEMON: the two things AC3 of that card is about. A
   // sentence that says the machine is not connected, is not running, or tells a person to start something is the
@@ -1023,20 +1035,16 @@ Deno.test("client: the absent sentence is this page's own, and it says so even w
     /try again/i.test(page.UNREACHABLE_SENTENCE),
     "the sentence leaves a person nothing to do",
   );
-  // THE REASON WORD IS A CODE AND DID NOT MOVE WITH THE PROSE: the account page's branch and the door's press still
-  // read `no-machine`, and a re-wording may not take it away.
-  assert(
-    page.absentSentence({ phase: "stopped", why: NO_DEVICE_CLOSE.reason }).endsWith(
-      "(why=no-machine)",
-    ),
-    "the reason word came off the line",
-  );
+  // AND THE WORD LEFT THE LINE, NOT THE BUILD (owner, 2026-11-24): `leavingFor` still decides it, and the account
+  // page's address still carries it (`accountAddress`, tested above) - what changed is that a person is no longer
+  // shown a token they cannot act on. MUTANT: the parenthetical put back, which reds the line before this one.
+  assertEquals(page.leavingFor({ phase: "stopped", why: NO_DEVICE_CLOSE.reason }), "no-machine");
   // AND A WINDOW THAT CLOSED ON ITS DEADLINE HAS NO STATUS IN HAND: the same sentence, so the page cannot end up
   // saying nothing - or the other fact's words - in that case.
-  assertEquals(page.absentSentence(null), REACHED_NOT + " (why=no-machine)");
+  assertEquals(page.absentSentence(null), REACHED_NOT);
   assertEquals(
     page.absentSentence({ phase: "dialing", why: null }),
-    REACHED_NOT + " (why=no-machine)",
+    REACHED_NOT,
   );
 });
 
@@ -1065,7 +1073,7 @@ Deno.test("a machine that is CONNECTED and not answering is ASKED ABOUT AGAIN, i
   );
   // THE SENTENCE AND THE DOOR CARRY THE CONNECTED MACHINE'S FACT, and the sentence carries no stop on it.
   const plan = p.absentAct(unanswered, WHERE);
-  assertEquals(plan.say.why, DEVICE_UNANSWERED_CLOSE.reason + " (why=not-answering)");
+  assertEquals(plan.say.why, DEVICE_UNANSWERED_CLOSE.reason);
   assertEquals(plan.say.retry ?? null, null, "the page stopped asking at the sentence");
   // AND THE PRESS IS THE DOOR. NO REASON WORD RIDES IT ANY MORE (2026-11-12): the word travelled in the account
   // page's address, and the servers list reads no query - the SENTENCE above it is where the word lives now

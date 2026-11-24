@@ -2802,6 +2802,16 @@ function uploadUrl(id) {
 }
 
 /**
+ * A LINE FOR US AND NOT FOR THE PAGE: the branch a failure came from, where a support call reads it. The same rule
+ * as `reasonLine` in `client/platform.relay.js` - a code a customer cannot act on does not go on the line they
+ * read, and a page with no console is a page that must not fail.
+ */
+function sayInTheConsole(line) {
+  try {
+    console.info("[loom] " + line);
+  } catch (e) { /* a page with no console must not fail */ }
+}
+/**
  * WHAT A PERSON IS TOLD WHEN THE UPLOAD'S ANSWER IS NOT A REFUSAL THIS PAGE CAN READ (card
  * t20261027-042210-28cd).
  *
@@ -2809,18 +2819,22 @@ function uploadUrl(id) {
  * read as JSON and nothing else, so a TEXT answer was thrown away entire and the one sentence the page had
  * left - "did not get a readable answer from the machine" - was true about the page and mute about the
  * machine. The answer this card is about is the guard's `401 text/plain`, and it NAMES its own reason
- * ("Open /pairing in a browser and type the six-digit code loombot printed in its terminal"): the status and
- * the first line say which branch answered, which is what the reason word `why=upload-answer` exists for.
+ * ("Open /pairing in a browser and type the six-digit code loombot printed in its terminal"): the first line
+ * says which branch answered, and it is the machine's own words, so it stays on the line a person reads. The
+ * STATUS and the branch word do not - they go to the console (`sayInTheConsole`).
  *
  * `said` is empty when the answer WAS JSON and simply refused without an `error` of its own - a JSON body
  * quoted back at a person is punctuation, and there is nothing in it to read.
  */
 function unreadableAnswer(name, status, said) {
   var first = String(said || "").replace(/\s+/g, " ").trim().slice(0, 160);
+  // THE STATUS AND THE BRANCH CODE ARE OURS, NOT A PERSON'S (owner, 2026-11-24): `(why=upload-answer)` and
+  // `(HTTP 502)` were plumbing on the line a customer reads - the same rule that keeps a route, a method and a
+  // status number off it. Both go to the console; the machine's own first line stays.
+  sayInTheConsole("upload answer unreadable " + name + " status=" + (status || 0));
   return name + " did not get a readable answer from the machine" +
-    (status ? " (HTTP " + status + ")" : "") +
     (first ? " -- " + first : "") +
-    " -- press send again (why=upload-answer)";
+    " -- press send again";
 }
 
 /**
@@ -2912,11 +2926,13 @@ async function uploadChips(list, to) {
       // **THE FILE THAT NEVER REACHED THE MACHINE IS SAID SO** (2026-10-25, card t20261025-064420-a7dd).
       // A fetch that threw surfaced the browser's own words ("Failed to fetch") as the whole refusal --
       // true, and nameless: nothing said WHICH attachment, or that this is the link and not the machine's
-      // verdict on the file. The reason word is the dial work's discipline: a code a person can paste back
-      // to us that names the branch it came from.
+      // verdict on the file.
+      // AND THE BRANCH CODE IS OURS, NOT THE PERSON'S (owner, 2026-11-24): `(why=upload-link)` was a token nobody
+      // can act on, so it names the branch in the console instead - the file, the words, and the press are what a
+      // person is given.
+      sayInTheConsole("attachment did not reach the machine " + c.name + " why=upload-link");
       throw new Error(
-        c.name + " did not reach the machine -- " + (e && e.message ? e.message : e) +
-          " (why=upload-link)",
+        c.name + " did not reach the machine -- " + (e && e.message ? e.message : e),
       );
     }
     // THE ANSWER IS READ ONCE, AND READ BOTH WAYS (card t20261027-042210-28cd): the body is TEXT off the

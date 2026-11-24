@@ -23,7 +23,8 @@
  *             and left open. On the glass: `#status` `connecting…`, `#composermsg` EMPTY, and TWO sockets, for as
  *             long as the run watches (measured: 9.4s, 2 sockets, nothing said).
  *   2 STAYED  every socket gets the same 4003. On the glass: nothing at all until the retry has been answered,
- *             and then ONE sentence, in the page's own words - not the relay's claim about the machine.
+ *             and then ONE sentence, in the page's own words - not the relay's claim about the machine, and with
+ *             no `(why=…)` on it: a reason code is plumbing and the owner will not have it on a customer's page.
  *
  * WHAT IT DOES NOT CLAIM: that the machine becomes reachable (there is no machine here, only an edge), and the
  * production relay's own 2.0s before its close (this stands in at 250ms, which is a number of the stand-in's and
@@ -193,7 +194,7 @@ function report(name: string, r: Run): Sample[] {
   return words;
 }
 
-const UNREACHABLE = "could not reach the machine just now; try again in a moment (why=no-machine)";
+const UNREACHABLE = "could not reach the machine just now; try again in a moment.";
 const failed: string[] = [];
 
 const blip = await run("blip", 9_000);
@@ -222,8 +223,12 @@ const distinct = new Set(stayedWords.map((s) => s.msg));
 if (distinct.size !== 1) {
   failed.push("the sentence changed on the glass: " + JSON.stringify([...distinct]));
 }
-if (stayedWords.length > 0 && stayedWords[0].msg !== UNREACHABLE + " your servers") {
+if (stayedWords.length > 0 && !String(stayedWords[0].msg).startsWith(UNREACHABLE)) {
   failed.push("the sentence a person reads is not the one this page owns: " + stayedWords[0].msg);
+}
+// AND NOTHING IN BRACKETS ON IT (owner, 2026-11-24): `(why=no-machine)` was plumbing on a page a person reads.
+if (stayedWords.some((s) => String(s.msg).indexOf("(why=") >= 0)) {
+  failed.push("an internal reason code reached the glass: " + String(stayedWords[0].msg));
 }
 if (stayedWords[0] !== undefined && stayedWords[0].t < 500) {
   failed.push(
