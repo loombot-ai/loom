@@ -138,6 +138,14 @@ export const PANEL_CSS = `
    .loom-menu-panel (client/panel.js, panelSheet) and this rule keeps only where it hangs. Its rows are the
    theme's rows; .danger on one of them is the warm colour delete has always had. */
 .sheet { position:absolute; top:100%; right:0; margin-top:var(--sp-1) }
+/* **AND IT HANGS THE OTHER WAY WHEN THERE IS NO ROOM BELOW** (the owner's phone, 2026-11-24: the last row's
+   menu was drawn across the drawer's new-session button, and on a longer list its own bottom ran off the
+   drawer). client/panel.js panelPlaceSheet decides; this says what "up" looks like — the mirror of the line
+   above, with the gap on the other side so the menu still clears the button it belongs to.
+   NOTHING HERE IS A z-index, and that is load-bearing: this file's rule is that nothing in the panel stacks
+   by number (tests/web_test.ts keeps it that way), and the one z-index added in this area put a card over the
+   drawer. Position was the whole problem, so position is the whole fix. */
+.sheet.up { top:auto; bottom:100%; margin-top:0; margin-bottom:var(--sp-1) }
 /* WHAT JUST HAPPENED, in the panel rather than in an alert(): the ancestor used alert() for failures, which
    cannot be styled, cannot be read by a test, and stops the page. This line is where an archive path goes,
    and it is the fact that makes clearing safe to offer. */
@@ -157,8 +165,35 @@ export const PANEL_CSS = `
    instead of being removed: it keeps the sidebar answering "where am I", and it keeps the shape, the width
    and the margin of the live door, so nothing around it moves between the two pages. It takes no focus
    (tabindex="-1" on the markup) and no pointer, because pressing it could only discard what was typed. */
-#panel .open.current { color:var(--dim); border-color:var(--line-hover); opacity:.55; cursor:default;
-  pointer-events:none }
+#panel .open.current { color:var(--dim); border-color:var(--line); background:var(--panel);
+  cursor:default; pointer-events:none;
+  /* THE SAME COMPOSITE, WITHOUT A STACKING CONTEXT - see the note below. The plain values above are what a
+     browser without color-mix falls back to; these three are what opacity .55 over --panel actually computed. */
+  color:color-mix(in srgb, var(--dim) 55%, var(--panel));
+  border-color:color-mix(in srgb, var(--line-hover) 55%, var(--panel));
+  background:color-mix(in srgb, var(--bg) 55%, var(--panel)) }
+/* **THE GREY IS THREE COLOURS AND NOT AN OPACITY, AND THAT IS A LAYERING FACT** (the owner's phone,
+   2026-11-24: the last row's dots menu was drawn UNDER this button - the pill sliced across the menu's first two
+   items - and ONLY when the door was grey, which is the clue that found it).
+   
+   WHY opacity .55 DID IT: an element with opacity below 1 becomes a STACKING CONTEXT, and one whose z-index is
+   auto is painted with the POSITIONED boxes rather than with the in-flow ones. So this static button, which sits
+   AFTER the session list in #wsbody, started painting over the absolute .sheet that hangs out of a row. In every
+   other state the door has opacity 1, takes no group, and the menu painted above it - which is exactly the
+   "only when it is grey" the owner reported. Measured at 390x844: the pill's own text was legible ON TOP of
+   "stop agent" and "model", and those two rows were readable THROUGH it, because 55% of the pill is 45% of
+   whatever is behind.
+   
+   THE FIRST FIX FAILED AND IS WORTH THE SENTENCE: a veil (a ::after carrying --panel at 45%) reproduced the
+   colours exactly but needed "position:relative" on the button to hang on - which puts the button in the very
+   layer that caused the bug, one step further along. Measured: the pill still covered the menu.
+   
+   SO THE GREY IS COMPUTED INSTEAD: 0.55 x the door's colour + 0.45 x --panel, which is what the compositor was
+   doing anyway, written as three color-mix lines that take no group and no position. --panel is the backdrop
+   (this button sits on it), so the picture is the picture, and the one difference is intended: over another box
+   the door now hides what is behind rather than showing it through, which is what a disabled button should do.
+   color-mix is already used in SHELL_CSS, and the plain lines above it are the fallback for a browser without
+   it: dimmer, never invisible. */
 /* THE RENAME MODAL, and why the field is out here rather than in the row (Xiaohu, 2026-10-02).
    THE MEASUREMENT. The in-row box was in the DOM, focused, and holding the right value, and it was
    UNREADABLE: Chrome and Safari both painted the row as a name-shaped field containing a bare "...". The

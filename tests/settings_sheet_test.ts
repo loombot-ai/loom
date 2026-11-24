@@ -501,8 +501,11 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // own row on the page a person lands on. +1,269 bytes of served panel code measured against 56,936 at HEAD
   // (`drawWelcome`, `welcomeAbout`, and the third argument `panelRow` grew). It is not a settings-sized
   // block and it is not lazy, so the ledger line is what keeps this ceiling honest rather than a wall.
+  // 59,000 -> 60,000 (2026-11-24, the row menu on the owner's phone): `panelPlaceSheet`, and 59,083 was already
+  // 83 over the old line -- the same 941 bytes the page-script ceiling above paid for, counted a second time in a
+  // second artifact. A third settings-sized block still fails this.
   assert(
-    served.length < 59_000,
+    served.length < 60_000,
     "the panel's served bundle is " + served.length +
       " bytes (56,936 at HEAD, of which the settings block was 1,217 and the traces " +
       "consent's own code 2,350): a third settings-sized block has arrived",

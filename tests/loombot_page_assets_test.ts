@@ -148,8 +148,13 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // the console instead (`sayInTheConsole`) - +89 bytes over the picker's own raise, which had left 800 bytes of
   // room and used all of it. A CEILING and not a budget, as ever: KaTeX is 273,608 bytes on its own, and this line
   // exists to catch a LIBRARY arriving.
+  // 121,200 -> 122,000 (2026-11-24, the row menu on the owner's phone). What it bought: A MENU THAT CAN HANG
+  // UPWARD. `panelPlaceSheet` measures the open sheet against the panel and flips it when its bottom would pass
+  // -- 941 bytes of client/panel.js with its comment, and it is what put `rename` and `delete` back on the screen
+  // for a six-session list (they were at y 834 and 866 on an 844-tall phone). A CEILING and not a budget, as ever:
+  // KaTeX is 273,608 bytes on its own, and this line exists to catch a LIBRARY arriving.
   assert(
-    session.length < 121_200,
+    session.length < 122_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

@@ -174,17 +174,18 @@ export const PAGE = documentShell({
           owner, 2026-11-24): the rows below are a shortcut of at most five, the sidebar's list is the
           complete one, and the word is what tells a person those are not the same set. It is not a
           contradiction of what the eye can see - it says where MORE is, which is what a shortcut leaves out.
-          **AND IT NAMES A PLACE, NOT A GLYPH.** It said "behind <the triangle>" for an hour, and that mark
-          is not the one this page draws: the top-left button draws menuMark() from shared/brand_icon.ts, and a
-          third glyph, which exists nowhere on the page, is a symbol a reader has to guess at. So the sentence
-          says where the control IS - "at the top left" - and never spells a triangle.
+          **AND IT NAMES A PLACE AND A THING THE PAGE DRAWS.** It said "behind <the triangle>" for an hour, and
+          that mark is not the one this page draws: the top-left button draws menuMark() (shared/brand_icon.ts),
+          which is the mark in the h1 too, so it never spells a triangle. THE OWNER ASKED FOR "top right" and
+          the mark is at the TOP LEFT (measured: #menu sits at x 12..52 on a 390px screen) - the sentence ships
+          with the corner that is true.
        2. WHAT TO DO - and this is the ONE line that changes with the page's state (client/panel.js
           drawWelcome): with rows, "or continue a session below"; with none, "to start a session". The NOUN
           and not "one", which points at nothing; "sessions" is already this paragraph's subject.
      WHAT SHIPS HERE IS THE NO-SESSIONS PAIR, because that is the state a document with no script running is
      in (the sidebar's list is the script's too) and a script that never arrives must not point at rows that
      are not there. -->
-<p id="welcomewhere">Settings and all sessions are at the top left.</p>
+<p id="welcomewhere">Click the logo at the top left for settings and all sessions.</p>
 <p id="welcomewhat">Type what you want done to start a session.</p>
 </section>
 <!-- **AND THE LIST IS A CARD OF ITS OWN** (the owner, 2026-11-24): the rows read as their own thing rather

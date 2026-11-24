@@ -4208,6 +4208,53 @@ Deno.test("panel: a press is hooked to the ROW, and an empty transcript is not i
 });
 
 /**
+ * **THE GREY DOOR IS NOT A STACKING CONTEXT, AND THE ROW'S MENU HANGS WHERE THERE IS ROOM** (the owner's phone,
+ * 2026-11-24, found by a real Chrome and not by this file: the last row's `⋯` menu was painted UNDER the
+ * `new session…` button — the pill sliced across the menu's first two items — and ONLY while that button was
+ * grey, which is what pointed at its rule).
+ *
+ * THE CAUSE, in one property: `opacity:.55` on `#panel .open.current`. An element with opacity below 1 becomes
+ * a stacking context, and one whose z-index is auto is painted with the POSITIONED boxes rather than the in-flow
+ * ones — so a static button sitting after the list in #wsbody started painting over the absolute .sheet hanging
+ * out of a row. Every other state of the door has opacity 1 and the menu painted above it.
+ *
+ * SO THE RULE THAT KEEPS THE GREY MUST ALSO KEEP THE BUTTON OUT OF THAT LAYER: no opacity, and no position
+ * either — a veil pseudo-element reproduced the colours exactly and still failed, because hanging it needs
+ * `position:relative` on the button, which is the same layer one step further along. The grey is three
+ * color-mix values instead: 0.55 x the colour + 0.45 x --panel, which is what the compositor was doing anyway.
+ *
+ * AND THE SECOND HALF, which is a different bug in the same place: a menu whose `top:100%` would pass the panel's
+ * bottom now hangs UPWARD (client/panel.js panelPlaceSheet, .sheet.up). Measured with six sessions at 390x844:
+ * the sheet was at y 765..904 with `rename` and `delete` below the fold and `elementFromPoint` at their centres
+ * answering NOTHING; it now sits at 586..725 with every item reachable.
+ */
+Deno.test("panel: the grey door does not stack, and a low row's menu hangs upward", () => {
+  const rules = PANEL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  const current = rules.match(/#panel \.open\.current\s*\{[^}]*\}/);
+  assert(current, "the door's current state is still drawn by a rule of its own");
+  assert(
+    !/opacity\s*:/.test(current![0]),
+    "and it carries NO opacity: that is the stacking context that painted the button over the row menu",
+  );
+  assert(
+    !/position\s*:/.test(current![0]),
+    "and no position either: positioned is the same layer the opacity put it in, however the grey is drawn",
+  );
+  assert(
+    /color-mix\(in srgb/.test(current![0]),
+    "the grey is computed from the theme's colours instead: " + current![0].slice(0, 160),
+  );
+  assert(
+    /\.sheet\.up\s*\{[^}]*bottom\s*:\s*100%/.test(rules),
+    "a sheet that does not fit below hangs above the row it belongs to",
+  );
+  assert(
+    PANEL_JS.includes("panelPlaceSheet") && PANEL_JS.includes('classList.add("up")'),
+    "and something decides that per menu, after the row has a box to measure",
+  );
+});
+
+/**
  * AND A SESSION PAGE SAYS NOTHING INTO THAT LIST. The document is one for every page (`tools/client_build.ts`),
  * so `#welcomelist` is in the bytes a conversation is served too, and it is hidden with the greeting it sits
  * in. Drawing it there would spend a link per session on something nobody can see -- and, worse, would be the

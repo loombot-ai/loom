@@ -1642,6 +1642,41 @@ function drawWelcome(rows) {
   box.appendChild(label);
   for (i = 0; i < picked.length; i++) box.appendChild(panelRow(picked[i], false, true));
 }
+/**
+ * **WHERE THE ROW'S MENU HANGS — BELOW THE BUTTON WHEN THERE IS ROOM, ABOVE IT WHEN THERE IS NOT** (the owner's
+ * phone, 2026-11-24: the `⋯` menu of the LAST row was drawn across the drawer's `new session…` button, and on a
+ * longer list its own bottom ran off the drawer entirely).
+ *
+ * MEASURED BEFORE THIS: six sessions, 390x844 — the last row's sheet at y 765..904, the drawer ending at 844,
+ * so `rename` and `delete` were below the fold and `elementFromPoint` at their centres answered NOTHING; with
+ * three sessions the sheet was at y 486..624 and the footer at 507..546, so the menu covered the middle of a
+ * button that belongs to the drawer.
+ *
+ * NOT A Z-INDEX, and that is the file's own rule (PANEL_CSS: "hold only while nothing here has a z-index.
+ * tests/web_test.ts keeps it that way" — and the one time a z-index was added in this panel it put a card over
+ * the drawer). The menu is a positioned box inside a positioned strip: the only problem is WHERE it hangs, so
+ * where it hangs is what moves. The paint order was already right — `elementFromPoint` at every item's centre
+ * answered that item before this change — so a person never pressed delete and got a new session; what was
+ * wrong is that it LOOKED sliced in half and that the bottom of a long list's menu could not be reached.
+ *
+ * READ, DECIDE, WRITE (and never per frame — only while a menu is open): if its bottom would pass the panel's
+ * bottom it flips up; if flipping up would pass the panel's TOP it stays down, because a menu clipped at the
+ * top of the drawer is no better than one clipped at the bottom.
+ */
+function panelPlaceSheet() {
+  var found = document.querySelectorAll ? document.querySelectorAll("#wslist .sheet") : [];
+  var sheet = found && found[0];
+  if (!sheet || !sheet.getBoundingClientRect) return;
+  sheet.classList.remove("up");
+  var panel = document.getElementById("panel");
+  if (!panel || !panel.getBoundingClientRect) return;
+  var box = panel.getBoundingClientRect();
+  var rect = sheet.getBoundingClientRect();
+  if (rect.bottom <= box.bottom - 4) return;
+  sheet.classList.add("up");
+  var flipped = sheet.getBoundingClientRect();
+  if (flipped.top < box.top + 4) sheet.classList.remove("up");
+}
 // The last draw, so the list control can be relabelled without refetching. Two variables rather than the
 // DOM back, because the label is built from the ROWS and the DOM has only what was rendered.
 export var panelRowsSeen = [];
@@ -2239,6 +2274,8 @@ function panelShow(rows, currentId, changed) {
   // comes through here — the served first paint, a read, and a frame — so the welcome cannot come to show a
   // session the sidebar has already dropped.
   drawWelcome(rows);
+  // AND AN OPEN ROW MENU IS PLACED LAST, once its row is in the document and has a box (panelPlaceSheet).
+  if (panelMenuFor !== null) panelPlaceSheet();
 }
 /**
  * WHAT A `sessions` FRAME DOES NOW: the rows that moved, and the ids that are GONE (2026-10-22, card
