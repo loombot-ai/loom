@@ -697,6 +697,16 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
    -- 'still open', 'recent' -- rather than naming a state. */
 .welcome .whead { margin:var(--sp-4) 0 var(--sp-1); font-size:var(--fs-meta); letter-spacing:.08em;
   text-transform:uppercase; color:var(--head); font-weight:600 }
+/* **AT THE TOP OF ITS OWN CARD THE HEADING OWES NO EXTRA AIR** (measured, 390x844, 2026-11-24). The rule above
+   was written when the heading sat UNDER the greeting's two sentences, and its 16px top margin was the air
+   between them. When the list became a card of its own that margin landed inside the card on top of the
+   card's own 16px padding, and the second card's first line sat 33px from the card's edge while the first
+   card's sat 17px — the owner saw it before anybody measured it.
+   THE CARD'S PADDING IS THE INSET, and it is the same 16px the greeting's h1 sits behind: with this line the
+   two insets agree (17px, the extra 1px being the line box's own leading). SCOPED TO THE CARD, so
+   .welcome .whead keeps the margin it was designed with for a heading under content, and the panel's own
+   heading keeps its own rule untouched. */
+#welcomerecent .whead { margin-top:0 }
 /* THE ROWS ARE A LIST, NOT A CARD: .wsrow already carries its own border, hover and radius, and inside the
    welcome's card the last row's own bottom margin would double the card's padding. */
 .welcome #welcomelist .wsrow:last-child { margin-bottom:0 }
