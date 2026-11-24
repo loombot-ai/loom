@@ -4014,8 +4014,14 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
     row("c5"),
   ], null);
   assertEquals(box.children.length, 5, "a heading and four rows, and not the fifth");
-  assertEquals(box.children[0].className, "whead");
-  assertEquals(box.children[0].textContent, "recent", "a heading a person would say out loud");
+  // A HEADING OVER THE ROWS, and WHAT IT SAYS IS NOT PINNED (the owner, 2026-11-24): it is copy, and the
+  // property that matters is that the two cases are headed DIFFERENTLY.
+  assertEquals(box.children[0].className, "whead", "a heading, over the rows");
+  assert(
+    box.children[0].textContent.length > 0,
+    "and it says something: " + box.children[0].textContent,
+  );
+  const nothingUp = box.children[0].textContent;
   assertEquals(ids(), ["c1", "c2", "c3", "c4"], "the server's order, kept -- not re-sorted here");
   // THE SECOND LINE IS 'what was last said · how long ago'. The sidebar's turn count is noise on a list you
   // are choosing from.
@@ -4025,20 +4031,26 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
     !box.text().includes("turns"),
     "and nothing about how much conversation there is: " + box.text(),
   );
-  // AND THE SECOND SENTENCE SAYS WHAT TO DO: type it, or continue a row (the owner's copy, 2026-11-24).
-  // THE FIRST ONE — "Settings and all sessions are behind ▸ at the top." — is the DOCUMENT'S and does not
-  // move, in either state: the script writes one sentence and leaves the other alone.
-  assertEquals(what.textContent, "Type what you want done, or continue a session below.");
+  // **THE SCRIPT WRITES ONE SLOT AND NOT THE OTHER.** The second paragraph — what to do — is its sentence,
+  // and the first one — where everything else is — is the DOCUMENT'S, in either state.
+  //
+  // WHAT EACH SENTENCE SAYS IS NOT PINNED (the owner, 2026-11-24): the copy changed three times in one day,
+  // and an assertion holding the words fights the next change rather than protecting anything. What is
+  // asserted is the BEHAVIOUR — something is written, the other slot is left alone, and the two states do not
+  // read the same.
+  assert(what.textContent.length > 0, "the state's own sentence is written: " + what.textContent);
+  const withRows = what.textContent;
   assertEquals(where.textContent, "", "the settings sentence is not the script's to write");
 
   // ② SOMETHING IS OPEN: that heading, and those rows -- and no closed row under them.
   const up = { running: true, open: true, state: "idle" };
   drawPanel([row("r1", { ...up, at: minutes(2) }), row("c1")], null);
-  assertEquals(
-    box.children[0].textContent,
-    "still open",
-    "not 'open sessions': the words a person uses",
+  assertEquals(box.children[0].className, "whead", "one heading, like the other case");
+  assert(
+    box.children[0].textContent.length > 0,
+    "and it says something: " + box.children[0].textContent,
   );
+  assertNotEquals(box.children[0].textContent, nothingUp, "the two cases are headed differently");
   assertEquals(ids(), ["r1"], "only the sessions that are up");
   // A session whose root has ENDED is still `open` and is not running (`registry.ts`): it is not drawn in
   // this group, because the sidebar does not put it there either -- one fact, both surfaces.
@@ -4065,14 +4077,11 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   assertEquals(nameless.children[0].href, "/session/c1", "and choosing it opens it");
 
   // ⑤ A MACHINE NOBODY HAS USED YET: no heading over nothing -- the greeting is the page -- and the line
-  // says so: start one, because there is nothing below to continue.
+  // above the composer says something else, because there is nothing below to continue.
   drawPanel([], null);
   assertEquals(box.children.length, 0, "nothing to offer, and nothing said about it");
-  assertEquals(
-    what.textContent,
-    "Type what you want done to start a session.",
-    'the noun, and not "one": the whole of the difference',
-  );
+  assert(what.textContent.length > 0, "and a sentence is written either way: " + what.textContent);
+  assertNotEquals(what.textContent, withRows, "the two states do not read the same");
   assertEquals(where.textContent, "", "and the settings sentence is still not the script's");
 });
 

@@ -818,32 +818,21 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
     assertStringIncludes(block, "welcome to loom", how + ": the words it says");
     assertStringIncludes(block, '<span class="mark">', how + ": with the mark in the heading");
     assertStringIncludes(block, "<svg", how + ": which is a painted mark and not a second word");
-    // **AND WHAT TO DO, IN TWO SENTENCES, IN PLACE OF THE MARKETING SENTENCE** (the owner, 2026-11-24): where
-    // everything else is, then what to do. The SECOND one is the state's — the page script swaps its clause
-    // (tests/loombot_panel_test.ts) — and what ships here is the NO-SESSIONS pair, the honest default for a
-    // document whose list is drawn by a script. The FIRST sentence names the WHOLE list, and "all" is the
-    // word that does it: the four rows below are a shortcut, the sidebar's list is the complete one.
-    assertStringIncludes(
-      block,
-      '<p id="welcomewhere">Settings and all sessions are behind ▸ at the top.</p>',
-      how + ": where everything else is, said once",
-    );
-    assertStringIncludes(
-      block,
-      '<p id="welcomewhat">Type what you want done to start a session.</p>',
-      how + ": and what to do, which is the one line the state changes",
-    );
+    // **THE TWO SLOTS, AND NOT THEIR WORDS** (the owner, 2026-11-24). Copy changes — it changed three times
+    // the day this was written — and an assertion holding a sentence VERBATIM then fights the next change
+    // instead of protecting anything. What this document owes is the SHAPE: where everything else is, then
+    // what to do, in that order, in two paragraphs the page script can find by id. The second one is the only
+    // one the script may rewrite, and tests/loombot_panel_test.ts asserts exactly that.
+    assertStringIncludes(block, '<p id="welcomewhere">', how + ": where everything else is");
+    assertStringIncludes(block, '<p id="welcomewhat">', how + ": and what to do");
     assert(
-      block.indexOf("welcomewhere") < block.indexOf("welcomewhat"),
+      block.indexOf('id="welcomewhere"') < block.indexOf('id="welcomewhat"'),
       how + ": where everything else is FIRST, then what to do",
     );
+    // THE ONE THING THAT MUST NOT COME BACK, which is why this sentence is pinned and the others are not.
     assert(
       !html.includes("An intuitive, productive coding agent"),
       how + ": the marketing sentence is gone, in every state",
-    );
-    assert(
-      block.includes("all sessions"),
-      how + ": and the first sentence is about ALL of them, not only the rows below",
     );
     // AND THE ROOM FOR THE SESSIONS (card t20261123-213253-de24), EMPTY IN THE MARKUP: the rows are the
     // page's to write (`client/panel.js` `drawWelcome`), from the rows this same document already carries
