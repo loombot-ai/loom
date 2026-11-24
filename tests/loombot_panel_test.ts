@@ -4098,6 +4098,63 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
 });
 
 /**
+ * **THE MARK ON "new session…" FOLLOWS THE PAGE, INCLUDING WHEN THE PAGE DOES NOT RELOAD** (the owner's phone,
+ * 2026-11-24): open the picker, press a session in the welcome list, land in it — and the door to the picker
+ * was STILL drawn as the page you are on, beside the session actually on screen.
+ *
+ * WHY IT COULD HAPPEN: the mark is put on by the press that leaves (closesDrawer's loop) and taken off by the
+ * document that ARRIVES. An in-page switch arrives nowhere, so nothing took it back. `panelCurrent` is the one
+ * function that moves the current mark without redrawing the list, and it is given the id — so it sets the
+ * door from it.
+ */
+Deno.test("panel: the picker's door is marked only while the picker is the page", () => {
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const door = make("a");
+  // THE STATE THE BUG STARTS IN: a press on the door marked it, and no document has arrived since.
+  door.className = "open current";
+  byId.set("newsession", door);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel, panelCurrent };",
+  );
+  const p = run(document, 1280, AT);
+  const up = { running: true, open: true, state: "idle" };
+  p.drawPanel([{ ...ROWS[0], ...up, id: "s1" }], "new");
+  assertEquals(
+    door.className.includes("current"),
+    true,
+    "on the picker, the door IS the page you are on",
+  );
+  // THE SWITCH ITSELF: same document, new current id.
+  p.panelCurrent("s1");
+  assertEquals(
+    door.className.includes("current"),
+    false,
+    "and entering a session takes the mark off it",
+  );
+  assertEquals(
+    byId.get("wslist")!.children[0].className.includes("here"),
+    true,
+    "while the session now on screen gains the sidebar's own mark",
+  );
+  // AND BACK: the picker is the page again.
+  p.panelCurrent("new");
+  assertEquals(
+    door.className.includes("current"),
+    true,
+    "back on the picker, the door wears it again",
+  );
+  assertEquals(
+    byId.get("wslist")!.children[0].className.includes("here"),
+    false,
+    "and no session claims to be the page you are on",
+  );
+});
+
+/**
  * **THE TWO THINGS THAT MADE A PRESS ON A WELCOME ROW DO NOTHING AT ALL** (both measured in real Chrome at
  * 390x844, 2026-11-24, against a loombot of its own — a fake DOM can click nothing, which is why neither of
  * these was caught by a unit test).

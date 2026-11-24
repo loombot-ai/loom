@@ -326,7 +326,7 @@ export const PAGE = documentShell({
      THE MARKUP IS panelHtml's, the same one the home page interpolates; the link it opens with (which is
      how you get back to the picker) is the one part the home page does not get, because there it would
      point at the page you are standing on. -->
-${panelHtml('<a class="open" href="/">new session…</a>')}
+${panelHtml('<a id="newsession" class="open" href="/">new session…</a>')}
 <!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a
      module under client/ (client/pages/session.js); the build bundles it into /assets/<name>.<hash>.js,
      and loombot/page_assets.ts replaces this element with a script src that keeps these attributes.

@@ -700,6 +700,14 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
 /* THE ROWS ARE A LIST, NOT A CARD: .wsrow already carries its own border, hover and radius, and inside the
    welcome's card the last row's own bottom margin would double the card's padding. */
 .welcome #welcomelist .wsrow:last-child { margin-bottom:0 }
+/* **A RULE BETWEEN THE ROWS** (the owner, 2026-11-24): it separates one session from the next and nothing
+   else — there is NO line between the open ones and the closed ones, because every row already says its own
+   state (idle, closed) and a second way to say it would be one too many.
+   DRAWN ON THE LINK AND NOT ON THE ROW: .wsrow carries a 1px transparent border and a 6px radius for its
+   hover, so a border-top there would be a hairline with a curve at each end. The link has no radius, so the
+   line is dead straight — and it sits BELOW the previous row's own bottom margin, so the gap and the line do
+   not stack into two gaps at 390px. */
+.welcome #welcomelist .wsrow + .wsrow .ws { border-top:1px solid var(--line) }
 /* THE PICKER'S TWO SENTENCES (the owner's copy, 2026-11-24) are one thought in two lines -- where
    everything else is, then what to do -- so the second gets a line's worth of air and nothing more. BOTH are
    always on the page: what changes with the state is the second one's clause (the page script), never

@@ -2334,6 +2334,18 @@ export function panelCurrent(currentId) {
       node.className = cls.join(" ");
     }
   }
+  // **AND THE DOOR TO THE PICKER IS THE PAGE YOU ARE ON WHILE YOU ARE ON THE PICKER** (the owner's phone,
+  // 2026-11-24). Pressing "new session…" marks it `.current` — the dim "here" style — because that press was
+  // written for a link that LEAVES the page: the arriving document takes the mark back (closesDrawer, below).
+  // An in-page switch into a session arrives NOWHERE, so the mark stayed on the door and the sidebar showed
+  // two current entries: the picker's door and the session actually on screen. The switch knows its id —
+  // that is what this function is given — so the mark is set from it, in the one place that moves the mark
+  // without redrawing the list.
+  var door = document.getElementById("newsession");
+  if (door) {
+    if (currentId === "new") door.classList.add("current");
+    else door.classList.remove("current");
+  }
   drawPanelWhere(panelRowsSeen, currentId);
   drawMenu();
 }

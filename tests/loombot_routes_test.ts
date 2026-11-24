@@ -769,7 +769,11 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     );
     // AND THE NEW-SESSION DOOR IS THE LIVE ONE HERE, not a greyed copy: `/` is the same document every page
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
-    assertStringIncludes(home.body, '<a class="open" href="/">new session', "the live door");
+    assertStringIncludes(
+      home.body,
+      '<a id="newsession" class="open" href="/">new session',
+      "the live door",
+    );
 
     // `/open` is DELETED, not redirected. `redirect: "manual"` so a 303 is visible as itself rather than
     // followed to a 200 that would look like success: a redirect is a second address that still works.
@@ -1102,7 +1106,7 @@ Deno.test("routes: `/` and `/session/<id>` are ONE page — the same top row, th
       "the same panel, byte for byte, on the picker and on a conversation",
     );
     assert(
-      panelOf(home).includes('<a class="open" href="/">new session…</a>'),
+      panelOf(home).includes('<a id="newsession" class="open" href="/">new session…</a>'),
       "with the live new-session door on both",
     );
   });
