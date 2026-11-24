@@ -166,19 +166,20 @@ export const PAGE = documentShell({
      of what hides it (tests/hidden_attribute_pages_test.ts says why that is worth a note). -->
 <div id="welcome" hidden><div class="inner"><section class="welcome">
 <h1><span class="mark">${navMark()}</span>welcome to loom</h1>
-<!-- **WHAT TO DO, IN ONE LINE, AND NO MARKETING SENTENCE** (the owner read it on a phone, 2026-11-24: the
-     old lede - "An intuitive, productive coding agent. Tools, memory, long-running jobs and browser use all
-     work the way you would expect." - used four lines and told nobody what to do). The page says what a
-     person DOES.
-     THE WORDS ARE THE PAGE SCRIPT'S, BY STATE (client/panel.js drawWelcome): with sessions to offer, one line
-     pointing at the composer and at the rows under it; with none, the composer line and the one hint about
-     where everything else is. What ships here is the NO-SESSIONS pair, because that is the state a document
-     with no script running is in - the sidebar's list is the script's too - and a script that never arrives
-     must not leave a sentence about rows that are not there.
-     THE HINT IS THE ONE CASE WHERE THE PAGE HAS NOTHING ELSE TO CLICK, and it is the only time it shows: a
-     machine with sessions in it has them on the screen instead. -->
-<p id="welcomewhat">Type what you want done.</p>
-<p id="welcomewhere">Settings and every session are behind ▸ at the top.</p>
+<!-- **WHAT TO DO, IN TWO SENTENCES, AND NO MARKETING SENTENCE** (the owner read the old lede on a phone,
+     2026-11-24: "An intuitive, productive coding agent. Tools, memory, long-running jobs and browser use all
+     work the way you would expect." ran to four lines and told nobody what to do; refined the same day).
+     The page says what a person DOES, and the two sentences are FIXED SLOTS:
+       1. WHERE EVERYTHING ELSE IS - settings, and the list of every session. It says "Settings" and stops
+          there: with the rows right below, telling somebody their sessions are behind the icon contradicts
+          what the eye can see, and the sentence that follows already says what to do with them.
+       2. WHAT TO DO - and this is the ONE line that changes with the page's state (client/panel.js
+          drawWelcome): with rows, "or continue one below"; with none, "to start one".
+     WHAT SHIPS HERE IS THE NO-SESSIONS PAIR, because that is the state a document with no script running is
+     in (the sidebar's list is the script's too) and a script that never arrives must not point at rows that
+     are not there. -->
+<p id="welcomewhere">Settings are behind ▸ at the top.</p>
+<p id="welcomewhat">Type what you want done to start one.</p>
 <!-- THE SESSIONS, EMPTY UNTIL THE PAGE SCRIPT FILLS IT (see the note above #welcome): the panel's own rows,
      drawn from the rows the server wrote into this page, with a heading a person would say out loud. -->
 <div id="welcomelist"></div>

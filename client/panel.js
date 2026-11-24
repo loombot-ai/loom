@@ -1537,16 +1537,15 @@ function panelRow(w, here, pick) {
  */
 var WELCOME_RECENT = 4;
 /**
- * WHAT THE PICKER TELLS A PERSON TO DO (the owner read the old sentence on a phone, 2026-11-24: it ran to
- * four lines and told nobody what to do). ONE LINE, and never a marketing sentence.
+ * WHAT THE PICKER TELLS A PERSON TO DO — the SECOND of its two sentences, and the only one that moves (the
+ * owner, 2026-11-24 and refined the same day). The first, "Settings are behind ▸ at the top.", is the
+ * document's: it is true in every state, so nothing here rewrites it.
  *
- * Two states, and they are the two lists below them: with sessions to offer the line points at the composer
- * AND at the rows; with none it points at the composer alone, and the hint about where everything else lives
- * (the second <p>, `#welcomewhere`, in shared/web_page_html.ts) is shown — because that is the one time the
- * page has nothing else to click.
+ * TWO STATES, matching the two lists below them: with rows to offer, "or continue one below"; with none,
+ * "to start one" — one clause, one word of difference, and no marketing sentence in either.
  */
 var WELCOME_OFFER = "Type what you want done, or continue one below.";
-var WELCOME_ALONE = "Type what you want done.";
+var WELCOME_ALONE = "Type what you want done to start one.";
 /**
  * THE PICKER'S SECOND LINE — 'what was last said · how long ago' (see panelRow).
  *
@@ -1608,12 +1607,11 @@ function drawWelcome(rows) {
   }
   if (key === welcomeDrawn) return;
   welcomeDrawn = key;
-  // THE LINE ABOVE THE LIST, by state (see WELCOME_OFFER/WELCOME_ALONE). Drawn HERE rather than in the
-  // markup because it is a fact about the rows, and this is the one place that knows them.
+  // WHAT TO DO, by state (see WELCOME_OFFER/WELCOME_ALONE). Drawn HERE rather than in the markup because it
+  // is a fact about the rows, and this is the one place that knows them. The sentence above it, about where
+  // settings are, is the document's: it does not move.
   var what = document.getElementById("welcomewhat");
-  var where = document.getElementById("welcomewhere");
   if (what) what.textContent = picked.length ? WELCOME_OFFER : WELCOME_ALONE;
-  if (where) where.hidden = picked.length > 0;
   while (box.children.length) box.removeChild(box.children[0]);
   // A MACHINE NOBODY HAS USED YET SAYS NOTHING HERE: the greeting is the page, and a heading over no rows
   // would be a section that exists to be empty.

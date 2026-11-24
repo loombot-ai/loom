@@ -48,8 +48,6 @@ function fakeDom() {
     textContent: string;
     title: string;
     href: string;
-    /** What a [hidden] element is drawn by: the page's own switches set it, and one test reads it back. */
-    hidden?: boolean;
     children: El[];
     onclick?: (e?: unknown) => void;
     onmousedown?: (e: { target?: unknown; preventDefault: () => void }) => void;
@@ -3974,8 +3972,6 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   const { document, byId, make } = fakeDom();
   byId.set("wslist", make("div"));
   byId.set("welcomelist", make("div"));
-  byId.set("welcomewhat", make("p"));
-  byId.set("welcomewhere", make("p"));
   const run = new Function(
     "document",
     "innerWidth",
@@ -3986,7 +3982,8 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   // the machine's own `/`, and "new" again at the edge's /client/.
   const { drawPanel } = run(document, 1280, { href: "/", pathname: "/", search: "", hash: "" });
   const box = byId.get("welcomelist")!;
-  // THE LINE ABOVE THE LIST AND THE HINT UNDER IT (the owner's copy, 2026-11-24), drawn by the same function.
+  // THE TWO SENTENCES ABOVE THE LIST (the owner's copy, 2026-11-24): where settings are, which the document
+  // says and nothing rewrites, and what to do, which is the one line that moves with the state.
   byId.set("welcomewhat", make("p"));
   byId.set("welcomewhere", make("p"));
   const what = byId.get("welcomewhat")!;
@@ -4028,10 +4025,11 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
     !box.text().includes("turns"),
     "and nothing about how much conversation there is: " + box.text(),
   );
-  // AND ONE LINE SAYS WHAT TO DO: type it, or continue a row. The hint about where everything else lives is
-  // HIDDEN here, because this page has something to click (the owner's copy, 2026-11-24).
+  // AND THE SECOND SENTENCE SAYS WHAT TO DO: type it, or continue a row (the owner's copy, 2026-11-24).
+  // THE FIRST ONE — "Settings are behind ▸ at the top." — is the DOCUMENT'S and does not move, in either
+  // state: the script writes one sentence and leaves the other alone.
   assertEquals(what.textContent, "Type what you want done, or continue one below.");
-  assertEquals(where.hidden, true, "no hint over a page that has rows on it");
+  assertEquals(where.textContent, "", "the settings sentence is not the script's to write");
 
   // ② SOMETHING IS OPEN: that heading, and those rows -- and no closed row under them.
   const up = { running: true, open: true, state: "idle" };
@@ -4066,16 +4064,16 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   );
   assertEquals(nameless.children[0].href, "/session/c1", "and choosing it opens it");
 
-  // ⑤ A MACHINE NOBODY HAS USED YET: no heading over nothing -- the greeting is the page -- and the hint
-  // shows, because this is the one state where there is nothing else on the page to press.
+  // ⑤ A MACHINE NOBODY HAS USED YET: no heading over nothing -- the greeting is the page -- and the line
+  // says so: start one, because there is nothing below to continue.
   drawPanel([], null);
   assertEquals(box.children.length, 0, "nothing to offer, and nothing said about it");
   assertEquals(
     what.textContent,
-    "Type what you want done.",
-    "just what to do, nothing to continue",
+    "Type what you want done to start one.",
+    "one clause is the whole of the difference",
   );
-  assertEquals(where.hidden, false, "and where everything else is, said once");
+  assertEquals(where.textContent, "", "and the settings sentence is still not the script's");
 });
 
 /**

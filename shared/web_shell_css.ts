@@ -688,11 +688,11 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
 /* THE ROWS ARE A LIST, NOT A CARD: .wsrow already carries its own border, hover and radius, and inside the
    welcome's card the last row's own bottom margin would double the card's padding. */
 .welcome #welcomelist .wsrow:last-child { margin-bottom:0 }
-/* THE HINT UNDER THE COMPOSER LINE (the owner's copy change, 2026-11-24) is a SECOND LINE of the same
-   paragraph's thought, so it gets a line's worth of air and nothing more. It is hidden by the attribute
-   whenever there are sessions on this page, and a <p> carries no author display rule, so the user agent's own
-   [hidden] is the whole of what hides it (tests/hidden_attribute_pages_test.ts says why that is worth a note). */
-#welcomewhere { margin-top:var(--sp-1) }
+/* THE PICKER'S TWO SENTENCES (the owner's copy, 2026-11-24) are one thought in two lines -- where
+   everything else is, then what to do -- so the second gets a line's worth of air and nothing more. BOTH are
+   always on the page: what changes with the state is the second one's clause (the page script), never
+   whether either one shows. */
+#welcomewhat { margin-top:var(--sp-1) }
 /* THE MARK IN THE GREETING (Xiaohu, 2026-10-11). Sized in em so it is the h1 own size and moves with the type
    scale, nudged down so it sits on the text baseline rather than floating above it. It paints in
    currentColor, which is the h1 colour -- so it is visible in both themes without a rule of its own. */

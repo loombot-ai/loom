@@ -818,24 +818,32 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
     assertStringIncludes(block, "welcome to loom", how + ": the words it says");
     assertStringIncludes(block, '<span class="mark">', how + ": with the mark in the heading");
     assertStringIncludes(block, "<svg", how + ": which is a painted mark and not a second word");
-    // **AND WHAT TO DO, IN PLACE OF THE MARKETING SENTENCE** (the owner read the old lede on a phone,
-    // 2026-11-24: four lines, and it told nobody what to do). The one line and the one hint ship as the
-    // NO-SESSIONS pair, which is the honest default for a document whose list is drawn by a script: with
-    // sessions the page script swaps in the line that points at them and hides the hint
-    // (tests/loombot_panel_test.ts asserts that swap on the drawn page).
+    // **AND WHAT TO DO, IN TWO SENTENCES, IN PLACE OF THE MARKETING SENTENCE** (the owner, 2026-11-24): where
+    // everything else is, then what to do. The SECOND one is the state's — the page script swaps its clause
+    // (tests/loombot_panel_test.ts) — and what ships here is the NO-SESSIONS pair, the honest default for a
+    // document whose list is drawn by a script. "Sessions" is out of the FIRST sentence on purpose: with the
+    // rows right below it, saying the sessions are behind the icon contradicts what the eye can see.
     assertStringIncludes(
       block,
-      '<p id="welcomewhat">Type what you want done.</p>',
-      how + ": and what a person does, in one line",
+      '<p id="welcomewhere">Settings are behind ▸ at the top.</p>',
+      how + ": where everything else is, said once",
     );
     assertStringIncludes(
       block,
-      '<p id="welcomewhere">Settings and every session are behind ▸ at the top.</p>',
-      how + ": and where everything else is, only while there is nothing below",
+      '<p id="welcomewhat">Type what you want done to start one.</p>',
+      how + ": and what to do, which is the one line the state changes",
+    );
+    assert(
+      block.indexOf("welcomewhere") < block.indexOf("welcomewhat"),
+      how + ": where everything else is FIRST, then what to do",
     );
     assert(
       !html.includes("An intuitive, productive coding agent"),
       how + ": the marketing sentence is gone, in every state",
+    );
+    assert(
+      !block.includes("every session are"),
+      how + ": and the first sentence names Settings alone",
     );
     // AND THE ROOM FOR THE SESSIONS (card t20261123-213253-de24), EMPTY IN THE MARKUP: the rows are the
     // page's to write (`client/panel.js` `drawWelcome`), from the rows this same document already carries
