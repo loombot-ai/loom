@@ -4026,8 +4026,8 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
     "and nothing about how much conversation there is: " + box.text(),
   );
   // AND THE SECOND SENTENCE SAYS WHAT TO DO: type it, or continue a row (the owner's copy, 2026-11-24).
-  // THE FIRST ONE — "Settings are behind ▸ at the top." — is the DOCUMENT'S and does not move, in either
-  // state: the script writes one sentence and leaves the other alone.
+  // THE FIRST ONE — "Settings and all sessions are behind ▸ at the top." — is the DOCUMENT'S and does not
+  // move, in either state: the script writes one sentence and leaves the other alone.
   assertEquals(what.textContent, "Type what you want done, or continue one below.");
   assertEquals(where.textContent, "", "the settings sentence is not the script's to write");
 

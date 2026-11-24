@@ -821,11 +821,11 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
     // **AND WHAT TO DO, IN TWO SENTENCES, IN PLACE OF THE MARKETING SENTENCE** (the owner, 2026-11-24): where
     // everything else is, then what to do. The SECOND one is the state's — the page script swaps its clause
     // (tests/loombot_panel_test.ts) — and what ships here is the NO-SESSIONS pair, the honest default for a
-    // document whose list is drawn by a script. "Sessions" is out of the FIRST sentence on purpose: with the
-    // rows right below it, saying the sessions are behind the icon contradicts what the eye can see.
+    // document whose list is drawn by a script. The FIRST sentence names the WHOLE list, and "all" is the
+    // word that does it: the four rows below are a shortcut, the sidebar's list is the complete one.
     assertStringIncludes(
       block,
-      '<p id="welcomewhere">Settings are behind ▸ at the top.</p>',
+      '<p id="welcomewhere">Settings and all sessions are behind ▸ at the top.</p>',
       how + ": where everything else is, said once",
     );
     assertStringIncludes(
@@ -842,8 +842,8 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
       how + ": the marketing sentence is gone, in every state",
     );
     assert(
-      !block.includes("every session are"),
-      how + ": and the first sentence names Settings alone",
+      block.includes("all sessions"),
+      how + ": and the first sentence is about ALL of them, not only the rows below",
     );
     // AND THE ROOM FOR THE SESSIONS (card t20261123-213253-de24), EMPTY IN THE MARKUP: the rows are the
     // page's to write (`client/panel.js` `drawWelcome`), from the rows this same document already carries

@@ -1538,8 +1538,9 @@ function panelRow(w, here, pick) {
 var WELCOME_RECENT = 4;
 /**
  * WHAT THE PICKER TELLS A PERSON TO DO — the SECOND of its two sentences, and the only one that moves (the
- * owner, 2026-11-24 and refined the same day). The first, "Settings are behind ▸ at the top.", is the
- * document's: it is true in every state, so nothing here rewrites it.
+ * owner, 2026-11-24 and twice refined the same day). The first, "Settings and all sessions are behind ▸ at the
+ * top.", is the document's: it is true in every state, so nothing here rewrites it. Its "all" is the word
+ * that says the four rows below are a SHORTCUT and the sidebar's list is the whole set.
  *
  * TWO STATES, matching the two lists below them: with rows to offer, "or continue one below"; with none,
  * "to start one" — one clause, one word of difference, and no marketing sentence in either.
