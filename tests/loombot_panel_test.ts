@@ -48,6 +48,8 @@ function fakeDom() {
     textContent: string;
     title: string;
     href: string;
+    /** What a [hidden] element is drawn by: the welcome's list card is one, and one test reads it back. */
+    hidden?: boolean;
     children: El[];
     onclick?: (e?: unknown) => void;
     onmousedown?: (e: { target?: unknown; preventDefault: () => void }) => void;
@@ -3986,8 +3988,10 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   // says and nothing rewrites, and what to do, which is the one line that moves with the state.
   byId.set("welcomewhat", make("p"));
   byId.set("welcomewhere", make("p"));
+  byId.set("welcomerecent", make("section"));
   const what = byId.get("welcomewhat")!;
   const where = byId.get("welcomewhere")!;
+  const recent = byId.get("welcomerecent")!;
   const minutes = (n: number) => Date.now() - n * 60_000;
   const row = (id: string, more: Record<string, unknown> = {}) => ({
     id,
@@ -4043,6 +4047,8 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   assert(what.textContent.length > 0, "the state's own sentence is written: " + what.textContent);
   const withRows = what.textContent;
   assertEquals(where.textContent, "", "the settings sentence is not the script's to write");
+  // THE LIST IS ITS OWN CARD, and it is on screen exactly while it has a row in it.
+  assertEquals(recent.hidden, false, "with sessions, the list's card is there");
 
   // ② AN OPEN SESSION COMES FIRST, and a closed one is added under it only because one session is under the
   // floor of three.
@@ -4094,6 +4100,11 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   assertEquals(box.children.length, 0, "nothing to offer, and nothing said about it");
   assert(what.textContent.length > 0, "and a sentence is written either way: " + what.textContent);
   assertNotEquals(what.textContent, withRows, "the two states do not read the same");
+  assertEquals(
+    recent.hidden,
+    true,
+    "and with nothing to offer there is NO second card, not an empty one",
+  );
   assertEquals(where.textContent, "", "and the settings sentence is still not the script's");
 });
 

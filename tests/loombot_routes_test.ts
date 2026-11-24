@@ -817,7 +817,9 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
   const greeting = (html: string, how: string): void => {
     const at = html.indexOf('<div id="welcome"');
     assert(at >= 0, how + ": the document carries the greeting");
-    const block = html.slice(at, html.indexOf("</section>", at));
+    // TO THE END OF #welcome, not to the first </section>: the greeting and the list are TWO cards now, and a
+    // slice that stopped at the first one would quietly stop asserting the list.
+    const block = html.slice(at, html.indexOf('<div id="log">', at));
     assert(block.length > 0, how + ": and the block is whole");
     assertStringIncludes(block, "welcome to loom", how + ": the words it says");
     assertStringIncludes(block, '<span class="mark">', how + ": with the mark in the heading");
@@ -845,6 +847,23 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
       block,
       '<div id="welcomelist"></div>',
       how + ": with the room for the sessions",
+    );
+    // **TWO CARDS, AND THE SECOND IS NOT THERE UNTIL IT HAS SOMETHING IN IT** (the owner, 2026-11-24): the
+    // greeting is one card, the list is another, and a machine nobody has used gets no empty box at all — so
+    // the card ships hidden and the page script shows it with the first row.
+    assertEquals(
+      block.split('class="welcome"').length - 1,
+      2,
+      how + ": the greeting and the list, as two cards",
+    );
+    assertStringIncludes(
+      block,
+      '<section id="welcomerecent" class="welcome" hidden>',
+      how + ": the list's card ships hidden",
+    );
+    assert(
+      block.indexOf('class="welcome"') < block.indexOf('id="welcomerecent"'),
+      how + ": and it is BELOW the greeting, which is where the copy points",
     );
     // AND NOTHING DECIDES WHETHER IT SHOWS BUT THE PATH: it ships with `hidden`, the page script is the only
     // writer, and no rows are in that expression.

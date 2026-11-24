@@ -186,10 +186,19 @@ export const PAGE = documentShell({
      are not there. -->
 <p id="welcomewhere">Settings and all sessions are at the top left.</p>
 <p id="welcomewhat">Type what you want done to start a session.</p>
-<!-- THE SESSIONS, EMPTY UNTIL THE PAGE SCRIPT FILLS IT (see the note above #welcome): the panel's own rows,
-     drawn from the rows the server wrote into this page, with a heading a person would say out loud. -->
+</section>
+<!-- **AND THE LIST IS A CARD OF ITS OWN** (the owner, 2026-11-24): the rows read as their own thing rather
+     than as a footnote inside the greeting. Same width and the page's own gap between them (both are
+     .welcome, so .welcome's own margin-bottom is the gap), and NOTHING AT ALL when there is nothing to
+     offer — the card ships hidden and the page script shows it with the first row, so a machine nobody has
+     used yet gets one card and no empty box.
+     THE COPY'S "below" STILL HOLDS: this card is below that one.
+     #welcomelist ITSELF IS EMPTY UNTIL THE PAGE SCRIPT FILLS IT: the rows are the panel's own, drawn from
+     the rows the server wrote into this page (PANEL_BOOT), with a heading a person would say out loud. -->
+<section id="welcomerecent" class="welcome" hidden>
 <div id="welcomelist"></div>
-</section></div></div>
+</section>
+</div></div>
 <div id="log"></div>
 <div id="bar">
   <!-- THE STATUS ROW: the context reading, then the agent count. The count is a FOCUSABLE element carrying

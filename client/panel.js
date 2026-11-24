@@ -1625,6 +1625,13 @@ function drawWelcome(rows) {
   // settings are, is the document's: it does not move.
   var what = document.getElementById("welcomewhat");
   if (what) what.textContent = picked.length ? WELCOME_OFFER : WELCOME_ALONE;
+  // **THE LIST IS A CARD OF ITS OWN, AND IT IS NOT THERE WHEN THERE IS NOTHING IN IT** (the owner,
+  // 2026-11-24): the greeting is one card and the rows are another, so the list reads as its own thing rather
+  // than as a footnote. With no sessions there is no second card at all — not an empty box with a heading
+  // over nothing — and the shipping markup already has it hidden, which is also what a script-less page
+  // keeps.
+  var card = document.getElementById("welcomerecent");
+  if (card) card.hidden = picked.length === 0;
   while (box.children.length) box.removeChild(box.children[0]);
   // A MACHINE NOBODY HAS USED YET SAYS NOTHING HERE: the greeting is the page, and a heading over no rows
   // would be a section that exists to be empty.
