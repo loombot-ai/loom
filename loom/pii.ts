@@ -1,0 +1,495 @@
+// WHAT LEAVES THE MACHINE MASKED — one list, one hook, one placeholder (card t20261124-051901-6a51).
+//
+// `~/.loom/pii.json` (0600) is a list of `{name, literal, extra?}`: a government id, a card or bank
+// number, a passport number — a value the model never needs in order to do the work. Every FORM of every
+// literal is replaced by `[[masked <name>]]` in the message array the turn loop hands a provider, and
+// there is ONE such place (`worker/agent.ts`, the loop's single `provider.generate` call), so a provider
+// added later is covered without a line of its own. The list is read PER TURN, so a value added now is
+// masked from the next turn rather than from the next run, and a list that cannot be read FAILS the turn
+// instead of sending anything unmasked.
+//
+// NO JUDGEMENT ABOUT WHAT THE TEXT IS. Prose, code and a file path all go through the same function, and
+// the consequences are the design rather than accidents. A registered value that appears in a PATH is
+// masked there too (`/tmp/[[masked sin]].txt`). A tool that writes a message containing one writes
+// `[[masked <name>]]` into that FILE — visible damage, and the marker is what makes it visible, which is
+// why it is `[[masked` and not an invisible edit. `redactTranscript` COPIES, so the transcript on disk
+// stays the true record of what was said: the mask is what leaves, not what happened.
+//
+// AN ATTACHMENT IS OUT OF SCOPE: an image or document block's bytes and path are left exactly as they are,
+// so a value inside a pasted PDF still leaves the machine. A `reasoning` signature is left as it is too —
+// it is ciphertext that is replayed, and a mask inside it is a signature the provider refuses.
+//
+// NOT A DEFENCE AGAINST THIS MACHINE. It protects against the MODEL PROVIDER. A compromised agent running
+// beside this one can read the list with `sh`, and `~/.loom/pii.json` is 0600 for the ordinary reasons.
+import { join } from "@std/path";
+import { type HomeArg, homeOf } from "./home.ts";
+import type { ChatMessage } from "./providers/types.ts";
+
+/** The marker's halves, spelled once. Double square brackets because a single pair reads as a citation or
+ * a markdown link label and occurs in ordinary prose, angle brackets are markup a renderer swallows, and
+ * `[[masked` is the sentinel a log, a transcript or a file is grepped for. */
+const OPEN = "[[masked ";
+const CLOSE = "]]";
+
+/** The joined forms ONE literal is written with, in the order they are generated. */
+const JOINS = ["-", " ", ".", ""];
+
+/** Where a number written as one bare run of digits gets its grouping, by DIGIT COUNT: 3-3-3, 3-3-4, and
+ * the two card widths. A length not in this table is left as it was typed — one form, and `extra`. */
+const GROUPING: Record<number, readonly number[]> = {
+  9: [3, 3, 3],
+  10: [3, 3, 4],
+  15: [4, 6, 5],
+  16: [4, 4, 4, 4],
+};
+
+/** Fewer characters and the joins have nothing to work from — and a short value is masked inside phone
+ * numbers, order ids and timestamps that are nothing to do with it. */
+const MIN_SKELETON = 8;
+
+/** A bound on the alternation ONE entry can add. The four joins plus the phone shape top out at FIVE, so
+ * this cannot bite today; it is here so a shape added later cannot quietly make every turn quadratic. */
+const MAX_FORMS = 6;
+
+/** A name goes inside `[[masked <name>]]`, so it is one word: a space or a bracket there breaks the very
+ * marker a log is grepped for. */
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+/** One registered value. `extra` is the escape hatch: a form nobody enumerated, taken as typed. */
+export interface PiiEntry {
+  name: string;
+  literal: string;
+  extra: string[];
+}
+
+/** One spelling that is replaced, and the name it is replaced BY. */
+export interface PiiForm {
+  text: string;
+  name: string;
+}
+
+/** What `loom pii add` produced: an exit code and the lines to print. A refusal is `err` and code 2, and
+ * it never carries the value — the output of this verb lands in a transcript, which is one of the things
+ * the feature exists to keep clean. */
+export interface PiiAdd {
+  code: number;
+  out: string[];
+  err?: string;
+}
+
+/** `<home>/.loom/pii.json`, or `undefined` when there is no home to put it under. */
+export function piiPath(home?: HomeArg): string | undefined {
+  const dir = homeOf(home);
+  return dir ? join(dir, ".loom", "pii.json") : undefined;
+}
+
+/** The value without its separators: what "8 characters" is measured against, and what the length table
+ * is looked up by. */
+export function skeletonOf(literal: string): string {
+  return groupsOf(literal).join("");
+}
+
+/** The literal as typed, split on everything that is not a letter or a digit — dashes, spaces, dots and
+ * the parentheses of a phone number alike, so one value typed five ways registers the same forms. */
+function groupsOf(literal: string): string[] {
+  return literal.split(/[^0-9A-Za-z]+/).filter((g) => g.length > 0);
+}
+
+/** The groups to join: as typed, or — for one bare run of digits — by its length (`GROUPING`). */
+function groupsFor(literal: string): string[] {
+  const typed = groupsOf(literal);
+  if (typed.length !== 1) return typed;
+  const sizes = /^[0-9]+$/.test(typed[0]) ? GROUPING[typed[0].length] : undefined;
+  if (!sizes) return typed;
+  const out: string[] = [];
+  let at = 0;
+  for (const n of sizes) {
+    out.push(typed[0].slice(at, at + n));
+    at += n;
+  }
+  return out;
+}
+
+/** Every spelling one entry is replaced as: the joins, the parenthesised phone shape when the first group
+ * is three digits, then `extra` verbatim. */
+export function formsOf(entry: PiiEntry): string[] {
+  const groups = groupsFor(entry.literal);
+  const generated: string[] = [];
+  for (const join of JOINS) generated.push(groups.join(join));
+  // "(415) 555-0100" is how a North American number is written on a form, and it is the one shape the
+  // four joins cannot make.
+  if (groups.length >= 2 && /^[0-9]{3}$/.test(groups[0])) {
+    generated.push("(" + groups[0] + ") " + groups.slice(1).join("-"));
+  }
+  const forms: string[] = [];
+  for (const text of generated) {
+    if (text && forms.length < MAX_FORMS && !forms.includes(text)) forms.push(text);
+  }
+  // The escape hatch, taken as typed: an extra is a FORM, not a literal to expand again — expanding it
+  // would make a person's own spelling the one that did not match.
+  for (const extra of entry.extra) {
+    const text = extra.trim();
+    if (text && !forms.includes(text)) forms.push(text);
+  }
+  return forms;
+}
+
+/** The whole list as one alternation: a form registered by two entries belongs to the first. */
+export function piiForms(entries: readonly PiiEntry[]): PiiForm[] {
+  const named = new Map<string, string>();
+  for (const entry of entries) {
+    for (const text of formsOf(entry)) if (!named.has(text)) named.set(text, entry.name);
+  }
+  return [...named].map(([text, name]) => ({ text, name }));
+}
+
+/**
+ * `text` with every form replaced by `[[masked <name>]]`.
+ *
+ * **A match whose neighbours are DIGITS is left alone**, and that is the whole of the containment rule: a
+ * registered `12345678` inside `1234567899` is part of a different number, and masking it would both
+ * corrupt that number and leave the real one there. Runs on the ORIGINAL text, so the sweep order cannot
+ * change the answer, and the placeholder itself is never a form (it holds no registered spelling), which
+ * is what makes a second pass a no-op.
+ */
+export function redactText(text: string, forms: readonly PiiForm[]): string {
+  if (!text || !forms.length) return text;
+  const hits: { start: number; end: number; name: string }[] = [];
+  for (const form of forms) {
+    let at = text.indexOf(form.text);
+    while (at >= 0) {
+      hits.push({ start: at, end: at + form.text.length, name: form.name });
+      at = text.indexOf(form.text, at + 1);
+    }
+  }
+  if (!hits.length) return text;
+  // At the same start the LONGEST wins: "123-456-7890" must not be half-replaced by a shorter form that
+  // begins at the same character.
+  hits.sort((a, b) => a.start - b.start || b.end - a.end);
+  let out = "";
+  let at = 0;
+  for (const hit of hits) {
+    if (hit.start < at) continue;
+    if (isDigit(text[hit.start - 1]) || isDigit(text[hit.end])) continue;
+    out += text.slice(at, hit.start) + OPEN + hit.name + CLOSE;
+    at = hit.end;
+  }
+  return at === 0 ? text : out + text.slice(at);
+}
+
+function isDigit(c: string | undefined): boolean {
+  return c !== undefined && c >= "0" && c <= "9";
+}
+
+/** A message's `content`: a string, or its blocks with every TEXT block replaced and everything else —
+ * an image's bytes, a document's name, a path — handed through exactly as it came. */
+function redactContent(content: unknown, forms: readonly PiiForm[]): unknown {
+  if (typeof content === "string") return redactText(content, forms);
+  if (!Array.isArray(content)) return content;
+  return content.map((block) =>
+    block && typeof block === "object" && block.type === "text" && typeof block.text === "string"
+      ? { ...block, text: redactText(block.text, forms) }
+      : block
+  );
+}
+
+/** Strings, wherever they sit in a JSON value, and nothing else: a placeholder is not a number, so a
+ * number left alone is a JSON document that still parses — which is what makes an argument list replays
+ * rather than a refusal. */
+function redactDeep(value: unknown, forms: readonly PiiForm[]): unknown {
+  if (typeof value === "string") return redactText(value, forms);
+  if (Array.isArray(value)) return value.map((v) => redactDeep(v, forms));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, v] of Object.entries(value)) out[key] = redactDeep(v, forms);
+    return out;
+  }
+  return value;
+}
+
+/** A stored tool call's `arguments`, which is JSON TEXT in the transcript. Walked as JSON where it is
+ * JSON, so a mask lands in a string VALUE and the document still parses; already-broken JSON is masked as
+ * text, because nothing can make it worse. */
+function redactArguments(raw: string, forms: readonly PiiForm[]): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return redactText(raw, forms);
+  }
+  if (!parsed || typeof parsed !== "object") return redactText(raw, forms);
+  const after = JSON.stringify(redactDeep(parsed, forms));
+  // Byte-identical when nothing matched: the prefix the model already cached stays the prefix it wrote.
+  return after === JSON.stringify(parsed) ? raw : after;
+}
+
+function redactMessage(message: ChatMessage, forms: readonly PiiForm[]): ChatMessage {
+  const out: ChatMessage = { ...message };
+  out.content = redactContent(message.content, forms);
+  if (Array.isArray(message.tool_calls)) {
+    out.tool_calls = message.tool_calls.map((call) => {
+      const fn = call?.function;
+      if (!fn || typeof fn.arguments !== "string") return call;
+      return { ...call, function: { ...fn, arguments: redactArguments(fn.arguments, forms) } };
+    });
+  }
+  const reasoning = message.reasoning;
+  if (reasoning && typeof reasoning === "object") {
+    out.reasoning = {
+      ...reasoning,
+      ...(typeof reasoning.text === "string" ? { text: redactText(reasoning.text, forms) } : {}),
+      // Readable thinking is text. `signature` and a `redacted_thinking` block's `data` are NOT: they are
+      // ciphertext replayed to the provider, and a mask inside one is a turn that gets refused.
+      ...(Array.isArray(reasoning.blocks)
+        ? {
+          blocks: reasoning.blocks.map((block: ChatMessage) =>
+            block?.type === "thinking" && typeof block.thinking === "string"
+              ? { ...block, thinking: redactText(block.thinking, forms) }
+              : block
+          ),
+        }
+        : {}),
+    };
+  }
+  // A tool result's metadata reaches the model as a line of JSON (`providers/tool_meta.ts`), so its
+  // strings are text like any other and its numbers are left as numbers.
+  if (message.meta !== undefined) out.meta = redactDeep(message.meta, forms);
+  return out;
+}
+
+/** `messages` as a provider may see it. A COPY — the transcript stays the record of what was said — and
+ * the array itself when there is nothing registered, so a run with no list is byte-for-byte the run that
+ * was there before this file existed. */
+export function redactTranscript(
+  messages: readonly ChatMessage[],
+  forms: readonly PiiForm[],
+): ChatMessage[] {
+  if (!forms.length) return messages as ChatMessage[];
+  return messages.map((message) => redactMessage(message, forms));
+}
+
+/**
+ * THE HOOK'S ONE CALL: the message array a provider is handed, with this machine's list applied.
+ *
+ * `home` is the run's (a `Rollout`'s `home`, `../home.ts` `HomeArg`), so a test names the list it means
+ * instead of moving the process-wide HOME — the same rule every other reader of home follows.
+ */
+export function piiMask(messages: readonly ChatMessage[], home?: HomeArg): ChatMessage[] {
+  const path = piiPath(home);
+  return redactTranscript(messages, path ? piiForms(piiRead(path)) : []);
+}
+
+/** The list at `path`, `[]` when there is no file. A malformed file THROWS: a half-read list is a turn
+ * that would send what this exists to keep, and a sentence naming the entry is a person's fix. */
+export function piiRead(path: string): PiiEntry[] {
+  let text: string;
+  try {
+    text = Deno.readTextFileSync(path);
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) return [];
+    throw new Error(path + ": cannot be read: " + why(e));
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    throw new Error(path + ": is not JSON: " + why(e));
+  }
+  if (!Array.isArray(raw)) {
+    throw new Error(path + ": must be an array of {name, literal} entries, not " + describe(raw));
+  }
+  const entries: PiiEntry[] = [];
+  raw.forEach((value, i) => {
+    const where = path + ": entry " + (i + 1);
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error(where + " must be {name, literal}, not " + describe(value));
+    }
+    const o = value as Record<string, unknown>;
+    for (const field of Object.keys(o)) {
+      if (field !== "name" && field !== "literal" && field !== "extra") {
+        throw new Error(
+          where + "." + field + ": unknown field — an entry holds name, literal and extra",
+        );
+      }
+    }
+    const name = o.name;
+    if (typeof name !== "string" || !NAME.test(name)) {
+      throw new Error(
+        where + ".name: " + describe(name) +
+          " is not a name — letters, digits, - and _ only, because the name goes inside [[masked …]]",
+      );
+    }
+    if (entries.some((e) => e.name === name)) {
+      throw new Error(where + ".name: " + name + " is registered twice — one name, one value");
+    }
+    const literal = o.literal;
+    if (typeof literal !== "string") throw new Error(where + ".literal must be a string");
+    const skeleton = skeletonOf(literal);
+    if (skeleton.length < MIN_SKELETON) {
+      throw new Error(where + " (" + name + "): " + tooShort(skeleton.length));
+    }
+    const extra = o.extra;
+    if (
+      extra !== undefined && (!Array.isArray(extra) || extra.some((x) => typeof x !== "string"))
+    ) {
+      throw new Error(where + ".extra must be an array of strings");
+    }
+    const forms = (extra ?? []) as string[];
+    const blank = forms.findIndex((f) => !f.trim());
+    if (blank >= 0) {
+      throw new Error(
+        where + ".extra[" + blank + "] is empty — remove it, an empty form matches everywhere",
+      );
+    }
+    entries.push({ name, literal, extra: forms.map((f) => f.trim()) });
+  });
+  return entries;
+}
+
+function writeEntries(path: string, entries: readonly PiiEntry[]): void {
+  const named = entries.map((entry) => ({
+    name: entry.name,
+    literal: entry.literal,
+    ...(entry.extra.length ? { extra: entry.extra } : {}),
+  }));
+  const cut = path.lastIndexOf("/");
+  if (cut > 0) Deno.mkdirSync(path.slice(0, cut), { recursive: true });
+  Deno.writeTextFileSync(path, JSON.stringify(named, null, 2) + "\n", { mode: 0o600 });
+  // 0600 on CREATE is not 0600 after a file that already existed is rewritten, so the mode is stated
+  // every time rather than trusted.
+  try {
+    Deno.chmodSync(path, 0o600);
+  } catch {
+    // A filesystem that cannot hold the mode is not a reason to lose the value a person just registered.
+  }
+}
+
+/**
+ * `loom pii add <name> <literal>` — the ONE writer, and the only verb there is.
+ *
+ * What it prints is the SHAPE of each form, never its digits (see `PiiAdd`). There is no `list`, no `rm`
+ * and no preview: a list would print the values into a transcript and a remove would leave the value in
+ * whatever was already sent.
+ */
+export function addPii(name: string, literal: string, path: string, extra: string[] = []): PiiAdd {
+  if (!NAME.test(name)) {
+    return {
+      code: 2,
+      out: [],
+      err: "pii: " + JSON.stringify(name) +
+        " is not a name — letters, digits, - and _ only, because the name goes inside [[masked …]] and " +
+        "a space or a bracket there breaks the marker a log is grepped for. Nothing was written.",
+    };
+  }
+  const skeleton = skeletonOf(literal);
+  if (!skeleton.length) {
+    return {
+      code: 2,
+      out: [],
+      err:
+        "pii: there is no value there — nothing is left once the separators are gone. Nothing was written.",
+    };
+  }
+  if (skeleton.length < MIN_SKELETON) {
+    return {
+      code: 2,
+      out: [],
+      err: "pii: " + tooShort(skeleton.length) + ". Nothing was written.",
+    };
+  }
+  const entries = piiRead(path);
+  if (entries.some((e) => e.name === name)) {
+    return {
+      code: 2,
+      out: [],
+      err: "pii: " + name + " is already registered in " + path +
+        ". One name, one value — edit the file to change it (there is no list and no remove).",
+    };
+  }
+  const entry: PiiEntry = { name, literal, extra: extra.map((f) => f.trim()).filter((f) => f) };
+  writeEntries(path, [...entries, entry]);
+  const forms = formsOf(entry);
+  return {
+    code: 0,
+    out: [
+      "pii: " + name + " is registered in " + path + " (0600) and leaves as " + OPEN + name + CLOSE,
+      // No count: the number of forms is not a secret, but an output where ANY digit is a bug is one a
+      // reader can check with their eye, and a transcript gets the stricter version.
+      "     forms, every character but a separator shown as #:",
+      ...forms.map((form) => "       " + shapeOf(form)),
+    ],
+  };
+}
+
+/** One form with every character but a separator replaced: the shape, and not the value. */
+function shapeOf(form: string): string {
+  return form.replace(/[^- .()]/g, "#");
+}
+
+const PII_USAGE = [
+  "usage: loom pii add <name> <literal>",
+  "",
+  "Register a value that must never leave this machine: a government id, a card or bank number, a",
+  "passport number. It goes into ~/.loom/pii.json (0600), and every way it is normally written —",
+  "dashes, spaces, dots, none at all, or a parenthesised phone number — is replaced by",
+  "[[masked <name>]] in what the model is sent. <literal> needs 8 characters once its separators",
+  "are gone.",
+  "",
+  "The list is read on every turn, so a value added now is masked from the next one. What is printed",
+  "back is the SHAPE of each form, never its digits. A form nobody enumerated goes in the file's",
+  "extra array.",
+].join("\n");
+
+/** `loom pii …`, answered before the flag parse and before a provider is resolved: it is a question about
+ * a FILE, and the machine that needs it is often one with no model configured at all. */
+export function piiCommand(argv: string[], path?: string): number {
+  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {
+    console.log(PII_USAGE);
+    return 0;
+  }
+  if (argv[0] !== "add") {
+    console.error(
+      "loom pii has one verb, add — `loom pii add <name> <literal>`. A value is never printed back.",
+    );
+    return 2;
+  }
+  if (argv.length !== 3) {
+    console.error(PII_USAGE);
+    return 2;
+  }
+  const at = path ?? piiPath();
+  if (!at) {
+    console.error(
+      "pii: there is no HOME on this machine, so there is no ~/.loom/pii.json to write and no list a " +
+        "turn could read. Nothing was written.",
+    );
+    return 2;
+  }
+  try {
+    const result = addPii(argv[1], argv[2], at);
+    for (const line of result.out) console.log(line);
+    if (result.err) console.error(result.err);
+    return result.code;
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    return 2;
+  }
+}
+
+/** The one sentence a refusal and the reader share: WHY a short value is refused, with its length and
+ * never its characters. */
+function tooShort(chars: number): string {
+  return "the value is " + chars + " characters once its separators are gone, and fewer than " +
+    MIN_SKELETON +
+    " would be masked inside phone numbers, order ids and timestamps that are nothing to do with it";
+}
+
+function why(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function describe(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "an array";
+  return typeof value;
+}

@@ -296,6 +296,11 @@ afterwards. No test file calls `Deno.chdir` any more.
 
 ## Providers: the cache, the attachments, the keys
 
+- **What leaves for a model is MASKED in ONE place** (`../pii.ts`, `worker/agent.ts` `#loop`): every form
+  of a value registered in `~/.loom/pii.json` (0600) becomes `[[masked <name>]]` in the array
+  `provider.generate` is handed, and every adapter builds its own wire shape from THAT array — so a
+  provider added later is covered by construction. It is a COPY: the transcript keeps the real values,
+  because it is this machine's record. Do not add a second `generate` call without `piiMask`.
 - **Cache placement and TTLs are measured** (`providers/cache_points.ts`, applied by `bedrock.ts` and
   `anthropic.ts`): points on the last message, on the message before the newest assistant turn, and one fixed
   point every 8 messages; the SYSTEM prompt's point and the stride point carry `ttl: "1h"`, the tail and the

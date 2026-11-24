@@ -8,6 +8,7 @@ import type { ContentBlock, McpLayer, Message, WorkerId, WorkerStatus } from "./
 import type { SendScope } from "../blocks.ts";
 import { ProcScan } from "../proctree.ts";
 import { settleAll } from "../teardown.ts";
+import type { HomeArg } from "../home.ts";
 import type { WorkerKind } from "../provenance.ts";
 
 /**
@@ -145,6 +146,14 @@ export interface WorkerInit {
   workdir: string;
   token: string;
   parent?: Worker;
+  /**
+   * WHOSE HOME this worker reads a person's per-user files under (`../home.ts` `HomeArg`), and today
+   * that is one file: `~/.loom/pii.json`, the list of values that must not leave the machine
+   * (`../pii.ts`). Told, never looked up, for `RolloutOptions.home`'s reason: a test names the home it
+   * means instead of moving the process-wide HOME, and a sub-agent is handed the RUN's home rather than
+   * its own workdir's.
+   */
+  home?: HomeArg;
   /**
    * Going idle ENDS this worker: `read()` returns null instead of parking, so `run()` resolves exactly
    * once. Derived from the run's `mode` in one place (`rollout.ts`, where the root is built) and set for

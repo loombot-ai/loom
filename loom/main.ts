@@ -379,6 +379,21 @@ async function main(): Promise<number> {
     const { providersCommand } = await import("./providers/config.ts");
     return await providersCommand(Deno.args.slice(1));
   }
+  // `loom pii add <name> <literal>` — REGISTER A VALUE THAT MUST NOT LEAVE THE MACHINE (`pii.ts`).
+  // Answered here, before the parse and before a provider is resolved, for `--version`'s reason: it is a
+  // question about a FILE, and the machine that needs it most is one with no model configured at all.
+  //
+  // RESERVED AS NARROWLY AS IT CAN BE, the way `providers` is: `pii` is a verb only when the word after it
+  // is `add`, or when it stands alone (which prints the verb's own help). `loom pii is a topic` is still a
+  // TASK — the positional really is the task (`resolveTask`) — and the narrow spelling costs only a task
+  // that literally begins "pii add …", which `addPii`'s own refusals then answer.
+  if (
+    Deno.args[0] === "pii" &&
+    (Deno.args.length === 1 || ["add", "--help", "-h"].includes(Deno.args[1]))
+  ) {
+    const { piiCommand } = await import("./pii.ts");
+    return piiCommand(Deno.args.slice(1));
+  }
   const args = parseFlags(Deno.args);
   if (args.help) {
     console.log(USAGE);

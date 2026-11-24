@@ -1,0 +1,229 @@
+// WHAT LEAVES THE MACHINE MASKED, unit for unit (`loom/pii.ts`, card t20261124-051901-6a51): the forms one
+// literal becomes, the boundary that keeps a value INSIDE a longer number, idempotence, the two refusals
+// `loom pii add` makes, and the attachment nothing touches. The DISPATCH POINT is its own file
+// (`pii_dispatch_test.ts`): a real agent, and the message array its provider was actually handed.
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { fromFileUrl, join } from "@std/path";
+import {
+  addPii,
+  formsOf,
+  type PiiEntry,
+  piiForms,
+  piiMask,
+  piiRead,
+  redactText,
+  redactTranscript,
+} from "../loom/pii.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { childEnv } from "./spawned.ts";
+
+const HOME = await scratchDir("loom-pii-");
+const entry = (name: string, literal: string, extra: string[] = []): PiiEntry => ({
+  name,
+  literal,
+  extra,
+});
+/** The phone every separator case is about. */
+const phone = () => piiForms([entry("phone", "123-456-7890")]);
+const exists = async (p: string) => {
+  try {
+    await Deno.stat(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+Deno.test("pii: every separator variant of a literal is replaced", () => {
+  const out = redactText(
+    "a 123-456-7890 b 123 456 7890 c 1234567890 d 123.456.7890 e (123) 456-7890 f",
+    phone(),
+  );
+  assertEquals(
+    out,
+    "a [[masked phone]] b [[masked phone]] c [[masked phone]] d [[masked phone]] e [[masked phone]] f",
+  );
+});
+
+Deno.test("pii: a literal typed with no separators is grouped by its length", () => {
+  // 10 -> 3-3-4, so typing a phone number flat produces the SAME five forms as typing it with dashes.
+  assertEquals(formsOf(entry("phone", "1234567890")), formsOf(entry("phone", "123-456-7890")));
+  // 9 -> 3-3-3
+  assertEquals(formsOf(entry("nine", "123456789")), [
+    "123-456-789",
+    "123 456 789",
+    "123.456.789",
+    "123456789",
+    "(123) 456-789",
+  ]);
+  // 15 -> 4-6-5 and 16 -> 4-4-4-4: the two card widths.
+  assertEquals(formsOf(entry("amex", "123456789012345"))[0], "1234-567890-12345");
+  assertEquals(formsOf(entry("visa", "1234567890123456"))[0], "1234-5678-9012-3456");
+  // A literal that is not a bare run of digits is taken as typed: one group, one form.
+  assertEquals(formsOf(entry("passport", "AB1234567")), ["AB1234567"]);
+});
+
+Deno.test("pii: a value CONTAINED in a longer number is not replaced", () => {
+  // 8 digits, so no length grouping applies: one bare form, and the characters either side decide.
+  const forms = piiForms([entry("sin", "12345678")]);
+  assertEquals(redactText("id 1234567899", forms), "id 1234567899");
+  assertEquals(redactText("id 9912345678", forms), "id 9912345678");
+  // ... and on its own it goes, with the punctuation around it left alone.
+  assertEquals(redactText("the sin 12345678.", forms), "the sin [[masked sin]].");
+  assertEquals(redactText("sin=(12345678)", forms), "sin=([[masked sin]])");
+});
+
+Deno.test("pii: running the mask twice changes nothing", () => {
+  const once = redactText("a 123-456-7890 b (123) 456-7890 c 1234567890", phone());
+  assertEquals(redactText(once, phone()), once);
+  assertEquals(
+    once,
+    "a [[masked phone]] b [[masked phone]] c [[masked phone]]",
+    "the placeholder itself must not be a form",
+  );
+});
+
+Deno.test("pii: every text a message carries is masked, and no attachment is touched", () => {
+  const forms = phone();
+  const messages = [
+    { role: "system", content: "never repeat 123-456-7890" },
+    {
+      role: "assistant",
+      content: "on it",
+      // The signature is a base64 blob that CONTAINS the flat form - and is replayed as it came, because a
+      // mask inside it is a signature the provider refuses.
+      reasoning: { text: "the value is 123-456-7890", signature: "c2ln1234567890bmF0dXJl" },
+      tool_calls: [{
+        id: "c1",
+        type: "function",
+        function: { name: "repl_run", arguments: '{"code":"cat /tmp/123-456-7890.txt"}' },
+      }],
+    },
+    {
+      role: "tool",
+      name: "repl_run",
+      tool_call_id: "c1",
+      content: [
+        { type: "text", text: "read 123-456-7890" },
+        { type: "image", media_type: "image/png", data: "AAAABBBB", path: "/tmp/123-456-7890.png" },
+      ],
+      meta: { path: "/tmp/123-456-7890.txt", elapsed_ms: 3 },
+    },
+  ];
+  const out = redactTranscript(messages, forms);
+  assertEquals(out[0].content, "never repeat [[masked phone]]");
+  assertEquals(out[1].reasoning.text, "the value is [[masked phone]]");
+  assertEquals(out[1].reasoning.signature, "c2ln1234567890bmF0dXJl", "a signature is ciphertext");
+  assertEquals(
+    JSON.parse(out[1].tool_calls[0].function.arguments).code,
+    "cat /tmp/[[masked phone]].txt",
+    "an ARGUMENT is text like any other - and stays JSON",
+  );
+  assertEquals(out[2].content[0].text, "read [[masked phone]]");
+  assertEquals(
+    out[2].content[1],
+    messages[2].content[1],
+    "an attachment is out of scope: its path and its bytes are exactly what they were",
+  );
+  assertEquals(out[2].meta.path, "/tmp/[[masked phone]].txt");
+  assertEquals(out[2].meta.elapsed_ms, 3);
+  // The transcript is THIS MACHINE's record, so the array handed in is not rewritten.
+  assertEquals(messages[0].content, "never repeat 123-456-7890");
+});
+
+Deno.test("pii: no list at all means the array is handed on unchanged", () => {
+  const messages = [{ role: "user", content: "a 123-456-7890" }];
+  assertEquals(piiMask(messages, join(HOME, "no-home")), messages);
+});
+
+Deno.test("pii add: a skeleton shorter than 8 characters is refused, and the value is not printed", async () => {
+  const path = join(HOME, "short", ".loom", "pii.json");
+  const r = addPii("sin", "123-4567", path);
+  assertEquals(r.code, 2);
+  assertStringIncludes(r.err ?? "", "8");
+  assert(!(r.err ?? "").includes("123"), "a refusal must not echo the value into a transcript");
+  assertEquals(await exists(path), false, "a refusal writes nothing");
+});
+
+Deno.test("pii add: a duplicate name is refused, and the first value stands", () => {
+  const path = join(HOME, "dup", ".loom", "pii.json");
+  assertEquals(addPii("sin", "1234567890", path).code, 0);
+  const again = addPii("sin", "9876543210", path);
+  assertEquals(again.code, 2);
+  assertStringIncludes(again.err ?? "", "sin");
+  assert(!(again.err ?? "").includes("9876543210"), "and it must not print the value being added");
+  assertEquals(piiRead(path).map((e) => e.literal), ["1234567890"]);
+});
+
+Deno.test("pii add: the file is 0600 and what it PRINTS is the shape, never the digits", async () => {
+  const path = join(HOME, "added", ".loom", "pii.json");
+  const r = addPii("phone", "123-456-7890", path);
+  assertEquals(r.code, 0);
+  assertEquals((await Deno.stat(path)).mode! & 0o777, 0o600);
+  assertEquals(piiRead(path), [entry("phone", "123-456-7890")]);
+  // Nothing but the path and the file MODE - neither of which is the value - carries a digit at all.
+  const shown = r.out.join("\n").split(path).join("").split("(0600)").join("");
+  assert(!/[0-9]/.test(shown), "printed: " + shown);
+  assertStringIncludes(shown, "###-###-####");
+  assertStringIncludes(shown, "[[masked phone]]");
+});
+
+Deno.test("pii add: extra is the escape hatch, taken verbatim", () => {
+  const path = join(HOME, "extra", ".loom", "pii.json");
+  assertEquals(addPii("phone", "1234567890", path, ["+1 123 456 7890"]).code, 0);
+  assertEquals(piiRead(path), [entry("phone", "1234567890", ["+1 123 456 7890"])]);
+  const forms = piiForms(piiRead(path));
+  assertEquals(
+    redactText("call +1 123 456 7890 now", forms),
+    "call [[masked phone]] now",
+    "a form nobody enumerated is a form this replaces",
+  );
+});
+
+Deno.test("pii add: a short value edited into the FILE is refused at the read too", async () => {
+  const path = join(HOME, "handmade", ".loom", "pii.json");
+  await Deno.mkdir(join(HOME, "handmade", ".loom"), { recursive: true });
+  await Deno.writeTextFile(path, JSON.stringify([{ name: "sin", literal: "123-4567" }]));
+  let said = "";
+  try {
+    piiRead(path);
+    throw new Error("a short value must be refused by the reader too, not only by the writer");
+  } catch (e) {
+    said = e instanceof Error ? e.message : String(e);
+  }
+  assertStringIncludes(said, "8");
+  assert(!said.includes("4567"), "the sentence names the file and the rule, never the value");
+});
+
+Deno.test("pii: the verb is reachable as \`loom pii add\`, and its output carries no digit", async () => {
+  const root = fromFileUrl(import.meta.resolve("../"));
+  const home = await scratchDir("loom-pii-cli-");
+  const run = async (args: string[]) => {
+    const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
+      args: ["run", "-A", root + "loom/main.ts", ...args],
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+      env: childEnv({ HOME: home }),
+    }).output();
+    return { code, out: new TextDecoder().decode(stdout), err: new TextDecoder().decode(stderr) };
+  };
+  const added = await run(["pii", "add", "sin", "123-456-7890"]);
+  assertEquals(added.code, 0, added.err);
+  const path = join(home, ".loom", "pii.json");
+  assertStringIncludes(await Deno.readTextFile(path), "123-456-7890");
+  assertEquals((await Deno.stat(path)).mode! & 0o777, 0o600);
+  const shown = added.out.split(path).join("").split("(0600)").join("");
+  assert(!/[0-9]/.test(shown), "the verb printed a digit: " + shown);
+  // A second add of the same name is refused by the same CLI, and writes nothing.
+  const again = await run(["pii", "add", "sin", "9876543210"]);
+  assertEquals(again.code, 2);
+  assertStringIncludes(again.err, "already");
+  assert(!again.err.includes("9876543210"), "and a refusal does not echo the value");
+  // `loom pii` ALONE is this verb's own help, never a task named "pii".
+  const help = await run(["pii"]);
+  assertEquals(help.code, 0);
+  assertStringIncludes(help.out, "loom pii add <name> <literal>");
+});
+
+removeScratchAtEnd();

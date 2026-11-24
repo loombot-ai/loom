@@ -11,6 +11,9 @@ import { ContentRefusal, ProviderRejection, refusalNotice } from "../providers/r
 import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
 import { placeholder, quarantine } from "../quarantine.ts";
 import { estimateTokens } from "../estimate.ts";
+// THE MASK ON THE WAY OUT: what a person registered in `~/.loom/pii.json` never reaches a provider.
+import { piiMask } from "../pii.ts";
+import { homeOf } from "../home.ts";
 
 /**
  * How often to nudge the observer while a provider call is open.
@@ -661,6 +664,9 @@ export class AgentWorker extends Worker {
    */
   #trace!: TraceFile;
 
+  /** Whose `~/.loom/pii.json` this agent reads — `WorkerInit.home`, the run's (`../home.ts`). */
+  #home: string | undefined;
+
   /**
    * What the loop has DRAINED and not yet appended to the transcript — the one place a message is in
    * neither the queue nor the transcript. Set at every drain (`#take`), cleared at the append.
@@ -996,6 +1002,10 @@ export class AgentWorker extends Worker {
           (e instanceof Error ? e.message : String(e)) + " — the next save rewrites it whole",
       ));
     this.#provider = init.provider;
+    // Whose `~/.loom/pii.json` this agent reads (`../pii.ts`), which is the RUN's home and the same for
+    // every agent in it. Unset on a hand-built agent (a test, `Workers` in `shutdown_cascade_test.ts`),
+    // and then it is the process's own home — the one a person is actually sitting at.
+    this.#home = homeOf(init.home);
     // TEST SEAMS, and nothing more: unset stays undefined all the way down to `Repl.run`, which
     // defaults them to `REPL_WAIT_MS` (the look interval, 5s) and `REPL_MAX_WAIT_MS` (the hang
     // backstop, 2min). No `??` here on purpose — the numbers and the measurements that justify them
@@ -1535,10 +1545,26 @@ export class AgentWorker extends Worker {
         // was measured: 34 minutes of `thinking` with no socket and no CPU, unkillable because the
         // promise never settled, so the loop's catch never ran and Ctrl-C had nothing to land on.
         await this.#adoptPending();
+        // THE ONE PLACE A TRANSCRIPT LEAVES FOR A MODEL (card t20261124-051901-6a51).
+        //
+        // Every provider takes THIS array — `generate(messages, tools, opts)` — and rebuilds its own wire
+        // shape from it downstream (`toAnthropic`, `toMessages`, `toConverse`), which is what makes one
+        // hook here cover all of them, the compaction fork and every sub-agent: they are all this loop. A
+        // hook per adapter would be one place per provider to forget, and the next provider would start
+        // uncovered.
+        //
+        // Built ONCE per turn and reused by the repair retry below, so a quarantined block is retried with
+        // the same bytes. It is a COPY (`../pii.ts` `redactTranscript`): the transcript keeps the real
+        // values, because that is this machine's record of what was said. With nothing registered it IS
+        // the transcript, so a run that never registers anything sends precisely what it always did.
+        //
+        // A list that cannot be read THROWS here and the turn fails, rather than sending what this exists
+        // to keep.
+        const outbound = piiMask(this.transcript, this.#home);
         const call = () =>
           withTurnDeadline(
             (signal, onWire, onEvent, onRestart, onRefused) =>
-              this.#provider.generate(this.transcript, nativeSchemas(), {
+              this.#provider.generate(outbound, nativeSchemas(), {
                 signal,
                 onWire,
                 // Every refusal the SDK retried silently, so a deadline can name it (`refusedClause`).

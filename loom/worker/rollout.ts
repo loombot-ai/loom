@@ -1095,6 +1095,9 @@ export class Rollout {
     const lib = this.#library();
     return {
       loomDir,
+      // The RUN's home, so every agent of the run reads the same `~/.loom/pii.json` (`../pii.ts`) - the
+      // list of values that must not leave the machine is this person's, not this workdir's.
+      home: this.#home,
       id,
       name,
       token: crypto.randomUUID().replaceAll("-", ""),
@@ -1360,6 +1363,10 @@ export class Rollout {
       traceWorkdir: this.opts.workdir,
       // A human runs loom in the folder whose `.loom` they mean: no search, and every child inherits it.
       loomDir: join(this.opts.workdir, ".loom"),
+      // The RUN's home, not the workdir's: `~/.loom/pii.json` is this PERSON's list (`../pii.ts`), so the
+      // root and everything spawned under it read the same one. `#common` carries it for the children;
+      // the root is spelled out field by field, which is why it is spelled here as well.
+      home: this.#home,
       catalogue: this.bridge.catalogue(id),
       mcp: this.bridge.mcp,
       // Every root the prompt NAMES has to be readable, or the agent sees a path it cannot open —
