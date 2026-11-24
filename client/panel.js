@@ -1542,11 +1542,13 @@ var WELCOME_RECENT = 4;
  * top.", is the document's: it is true in every state, so nothing here rewrites it. Its "all" is the word
  * that says the four rows below are a SHORTCUT and the sidebar's list is the whole set.
  *
- * TWO STATES, matching the two lists below them: with rows to offer, "or continue one below"; with none,
- * "to start one" — one clause, one word of difference, and no marketing sentence in either.
+ * TWO STATES, matching the two lists below them: with rows to offer, "or continue a session below"; with
+ * none, "to start a session". **THE NOUN AND NOT "ONE"** (the owner, 2026-11-24): "one" points at nothing —
+ * the page's own noun is "sessions", and it is already in the sentence above this one and in the sidebar's
+ * own heading, so the second sentence says it too rather than leaning on a word that has no referent.
  */
-var WELCOME_OFFER = "Type what you want done, or continue one below.";
-var WELCOME_ALONE = "Type what you want done to start one.";
+var WELCOME_OFFER = "Type what you want done, or continue a session below.";
+var WELCOME_ALONE = "Type what you want done to start a session.";
 /**
  * THE PICKER'S SECOND LINE — 'what was last said · how long ago' (see panelRow).
  *

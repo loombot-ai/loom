@@ -830,7 +830,7 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
     );
     assertStringIncludes(
       block,
-      '<p id="welcomewhat">Type what you want done to start one.</p>',
+      '<p id="welcomewhat">Type what you want done to start a session.</p>',
       how + ": and what to do, which is the one line the state changes",
     );
     assert(

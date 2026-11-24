@@ -4028,7 +4028,7 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   // AND THE SECOND SENTENCE SAYS WHAT TO DO: type it, or continue a row (the owner's copy, 2026-11-24).
   // THE FIRST ONE — "Settings and all sessions are behind ▸ at the top." — is the DOCUMENT'S and does not
   // move, in either state: the script writes one sentence and leaves the other alone.
-  assertEquals(what.textContent, "Type what you want done, or continue one below.");
+  assertEquals(what.textContent, "Type what you want done, or continue a session below.");
   assertEquals(where.textContent, "", "the settings sentence is not the script's to write");
 
   // ② SOMETHING IS OPEN: that heading, and those rows -- and no closed row under them.
@@ -4070,8 +4070,8 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   assertEquals(box.children.length, 0, "nothing to offer, and nothing said about it");
   assertEquals(
     what.textContent,
-    "Type what you want done to start one.",
-    "one clause is the whole of the difference",
+    "Type what you want done to start a session.",
+    'the noun, and not "one": the whole of the difference',
   );
   assertEquals(where.textContent, "", "and the settings sentence is still not the script's");
 });

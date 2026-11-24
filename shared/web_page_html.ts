@@ -175,12 +175,13 @@ export const PAGE = documentShell({
           and the word is what tells a person those are not the same set. It is not a contradiction of what
           the eye can see - it says where MORE is, which is exactly what a four-row shortcut leaves out.
        2. WHAT TO DO - and this is the ONE line that changes with the page's state (client/panel.js
-          drawWelcome): with rows, "or continue one below"; with none, "to start one".
+          drawWelcome): with rows, "or continue a session below"; with none, "to start a session". The NOUN
+          and not "one", which points at nothing; "sessions" is already this paragraph's subject.
      WHAT SHIPS HERE IS THE NO-SESSIONS PAIR, because that is the state a document with no script running is
      in (the sidebar's list is the script's too) and a script that never arrives must not point at rows that
      are not there. -->
 <p id="welcomewhere">Settings and all sessions are behind ▸ at the top.</p>
-<p id="welcomewhat">Type what you want done to start one.</p>
+<p id="welcomewhat">Type what you want done to start a session.</p>
 <!-- THE SESSIONS, EMPTY UNTIL THE PAGE SCRIPT FILLS IT (see the note above #welcome): the panel's own rows,
      drawn from the rows the server wrote into this page, with a heading a person would say out loud. -->
 <div id="welcomelist"></div>
