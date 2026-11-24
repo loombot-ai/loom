@@ -1642,15 +1642,6 @@ function relaySentence(status) {
 }
 
 /**
- * THE SENTENCE A MACHINE THAT STAYED ABSENT EARNS, AND THE REASON WORD BESIDE IT (card t20261025-022128-934f).
- *
- * THE RELAY'S OWN WORDS, VERBATIM: `NO_DEVICE_CLOSE.reason` is what `relay/peer.ts` puts on the status this page
- * read, and it is the only sentence anyone has about the fact - this page has nothing to add to it. The reason
- * word used to ride in the account page's address (`?why=no-machine`), which is the token Xiaohu read off his own
- * address bar; since 2026-11-12 the press goes to the door and the address carries nothing, so THIS LINE is where
- * the word lives - it is a CODE, and the one part of the line that is not prose.
- */
-/**
  * THE SENTENCE FOR A MACHINE THAT IS CONNECTED AND DID NOT ANSWER, AND WHY IT IS NOT INVENTED HERE (2026-10-29).
  *
  * THE RELAY WORDED IT AND THIS PAGE QUOTES IT, which is the rule already written above the absent machine
@@ -1666,31 +1657,46 @@ function relaySentence(status) {
 export const NOT_ANSWERING_SENTENCE = DEVICE_UNANSWERED_CLOSE.reason;
 
 /**
+ * THE SENTENCE A MACHINE THAT COULD NOT BE REACHED EARNS, AND WHY IT IS THIS PAGE'S WORDS AND NOT THE RELAY'S
+ * (card t20261123-212727-7052; the window it is said in is card t20261025-022128-934f's).
+ *
+ * THE ONE PLACE IN THIS FILE THAT DOES NOT QUOTE THE RELAY, and it departs on purpose. The relay's sentence is
+ * `NO_DEVICE_CLOSE.reason`: "no machine is connected to the relay for this credential" - a claim about the MACHINE,
+ * taken from ONE moment of its socket list. A person reads it as "your machine is not running", goes to start a
+ * machine that is already up, and that is the cost of quoting a moment as a fact. MEASURED 2026-11-24: 225 of ~276
+ * of the daemon's redials are `after 0 failures`, so its socket disappears underneath it every 10-30 minutes and
+ * the relay link is back about 300ms later - the machine was running the whole time.
+ *
+ * WHAT THE PAGE KNOWS BY THE TIME IT SAYS ANYTHING is `absentStep`'s answer: it asked, waited `ABSENT_GAP_MS`, and
+ * asked once more - told twice that there is nothing behind the credential. That is a fact about the ATTEMPT, and
+ * it is the one this page may state; "try again in a moment" is the act left, and the press is beside it. THE
+ * REASON WORD DOES NOT MOVE WITH THE PROSE: `NO_MACHINE` is a code (the account page's branch, the door's press),
+ * and a re-wording of this line may not change it.
+ */
+export const UNREACHABLE_SENTENCE = "could not reach the machine just now; try again in a moment";
+
+/**
  * THE SENTENCE A MACHINE THAT STAYED ABSENT EARNS, AND THE REASON WORD BESIDE IT (card t20261025-022128-934f).
  *
- * THE RELAY'S OWN WORDS, VERBATIM: `NO_DEVICE_CLOSE.reason` is what `relay/peer.ts` puts on the status this page
- * read, and it is the only sentence anyone has about the fact - this page has nothing to add to it. The reason
- * word used to ride in the account page's address (`?why=no-machine`), which is the token Xiaohu read off his own
- * address bar; since 2026-11-12 the press goes to the door and the address carries nothing, so THIS LINE is where
- * the word lives - it is a CODE, and the one part of the line that is not prose.
+ * TWO FACTS, TWO SENTENCES, chosen by the word `leavingFor` gives: a machine this page could not reach at all
+ * (`UNREACHABLE_SENTENCE` above) and a machine that is connected and did not answer its join
+ * (`NOT_ANSWERING_SENTENCE`). The third the window owns - a machine with no room for another tab - quotes the
+ * relay, because those words already name the act ("close one on your account page").
  *
- * AND SINCE 2026-10-29 IT IS ONE SENTENCE FOR TWO FACTS, chosen by the word `leavingFor` gives: the absent machine
- * above, and the connected machine that did not answer (`NOT_ANSWERING_SENTENCE`). The fallback matters as much as
- * the sentence - a status with no words of its own must be given the words of the fact it is, never the other
- * one's - and both lines carry their own reason word, because the two are different branches of the account's
+ * THE FALLBACK MATTERS AS MUCH AS THE SENTENCE: `why` may be empty (the window's own timer, a link torn down
+ * mid-read), and a status with no words is the absent machine's - so it gets the unreachable sentence and never the
+ * other fact's. Both lines carry their own reason word, because the two are different branches of the account's
  * address (and, for the second, a branch it does not draw a card for yet: see `NOT_ANSWERING`).
  */
 export function absentSentence(status) {
   // THE WORD IS THE WINDOW'S OWN (`leavingFor`), and the default is the absent machine's: this line used to
   // collapse every non-`NOT_ANSWERING` answer into `NO_MACHINE`, which was true while those were the only two.
   const word = leavingFor(status) ?? NO_MACHINE;
-  // THE NOT-ANSWERING SENTENCE IS THE NAMED CONSTANT AND NOT THE STATUS'S `why`, which is the one place this file
-  // departs from "quote what arrived" - and it departs for a reason the two-fact fallback would otherwise force:
-  // `why` may be empty (the window's own timer, a link torn down mid-read), and a shared fallback would have to
-  // guess between "no machine is connected" and this. The constants are the same bytes on purpose
-  // (`NOT_ANSWERING_SENTENCE` IS `DEVICE_UNANSWERED_CLOSE.reason`, which is what `relay/peer.ts` puts on `why`), so
-  // there is nothing to quote that this is not.
-  const said = word === NOT_ANSWERING ? NOT_ANSWERING_SENTENCE : relaySentence(status);
+  // THERE ARE TWO NAMED SENTENCES AND ONE QUOTED ONE. The pair exist because `why` may be empty and a shared
+  // fallback would have to guess between them; every other answer the window owns is the relay's own words.
+  let said = relaySentence(status);
+  if (word === NOT_ANSWERING) said = NOT_ANSWERING_SENTENCE;
+  else if (word === NO_MACHINE) said = UNREACHABLE_SENTENCE;
   return reasonLine(said, word);
 }
 

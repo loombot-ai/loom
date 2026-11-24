@@ -65,6 +65,8 @@ interface ResumePage {
   ABSENT_REREADS: number;
   /** The gap before that read. */
   ABSENT_GAP_MS: number;
+  /** The words a person reads once that read was answered the same way (card t20261123-212727-7052). */
+  UNREACHABLE_SENTENCE: string;
   /**
    * THE GATE: TWO QUESTIONS AND NO CLOCK. `up` is a handshaken link, `dialing` is one in flight NOW - and
    * `dialing` is asked of the CLIENT (`dialingNow`), so a phase that outlived its dial cannot be remembered
@@ -588,9 +590,11 @@ Deno.test(
           1,
           "the page said its sentence " + sentences.length + " times",
         );
-        assert(
-          String(sentences[0].why ?? "").startsWith(NO_DEVICE_CLOSE.reason),
-          "the sentence was not the relay's own: " + String(sentences[0].why ?? ""),
+        assertEquals(
+          sentences[0].why,
+          rig.page.UNREACHABLE_SENTENCE + " (why=no-machine)",
+          "the sentence is not the one this page owns after its own retry: " +
+            String(sentences[0].why ?? ""),
         );
         // AND THE WINDOW IS NOT CLOSED BY IT: the page's own rule answers every later answer with `wait`, which
         // is what leaves the asking running. (`client_redirect_test.ts` drives the whole sequence; here it is the
@@ -720,9 +724,10 @@ Deno.test(
           },
         );
         assertEquals(plan.say.ok, false);
-        assert(
-          plan.say.why.startsWith(NO_DEVICE_CLOSE.reason),
-          "the stopped page's sentence is not the relay's own: " + plan.say.why,
+        assertEquals(
+          plan.say.why,
+          rig.page.UNREACHABLE_SENTENCE + " (why=no-machine)",
+          "the stopped page's sentence is not the one this page owns: " + plan.say.why,
         );
         assert(plan.say.retry !== null, "a stopped page was given no way to ask again");
         // A PRESS AND NOT A DOOR: nowhere to go, one act on this page, and the label a person is told to look for.

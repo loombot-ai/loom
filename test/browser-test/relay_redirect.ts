@@ -56,6 +56,15 @@ import { relayUrlFor } from "../../relay/device_url.ts";
  */
 const DEVICE_PORT = 7788;
 
+/**
+ * THE WORDS THE PAGE OWES AFTER ITS ONE RETRY, AND THEY ARE THE PAGE'S (card t20261123-212727-7052): the relay's
+ * `NO_DEVICE_CLOSE` sentence is a claim about the MACHINE, taken from one moment of its socket list, and it reads
+ * as "your machine is not running" - which was false every time a 300ms blip cost a page its socket. Spelled here
+ * rather than imported because this rig measures the DEPLOYED page's words, and importing them would make a page
+ * that changed its sentence and a rig that followed it agree on nothing. MUTANT: the relay's sentence put back.
+ */
+const UNREACHABLE = "could not reach the machine just now";
+
 const LOOM_HQ = Deno.env.get("LOOM_HQ") ?? "";
 if (LOOM_HQ === "") {
   throw new Error(
@@ -372,7 +381,7 @@ async function main(): Promise<void> {
       seen,
       early.said === "" && early.door === "" &&
         seen.landed.indexOf(stack.origin + "/client") === 0 &&
-        seen.said.indexOf("no machine is connected to the relay") === 0 &&
+        seen.said.indexOf(UNREACHABLE) === 0 &&
         seen.said.indexOf("why=no-machine") > 0 &&
         isDoor(seen.door),
     );
@@ -444,7 +453,7 @@ async function main(): Promise<void> {
       "6 the machine stayed away",
       "the socket killed and left dead (the control for run 5)",
       seen,
-      seen.said.indexOf("no machine is connected to the relay") === 0 &&
+      seen.said.indexOf(UNREACHABLE) === 0 &&
         seen.said.indexOf("why=no-machine") > 0 && seen.landed === staying.landed &&
         new URL(seen.door).searchParams.get("why") === "no-machine",
     );

@@ -134,6 +134,8 @@ interface Platform {
   /** May this sentence say the page has stopped asking? Only the one that carries its way out (`saidStop`). */
   saidStop(what: RefusalPlan["say"] | null): boolean;
   absentSentence(status: Status | null): string;
+  /** The words a person reads after the window's one retry was answered the same way (card t20261123-212727-7052). */
+  UNREACHABLE_SENTENCE: string;
   noCredentialAct(): RefusalPlan;
   pressDoor(): Door;
   ABSENT_REREADS: number;
@@ -871,12 +873,14 @@ Deno.test("client: an absent machine earns ONE sentence, its reason word and a p
   g.location = { origin: RELAY_ORIGIN, replace: (to: string) => went.push(String(to)), search: "" };
   const plan = page.absentAct(ABSENT, WHERE);
   assertEquals(plan.say.ok, false);
-  // THE RELAY'S OWN WORDS, byte for byte, with the reason word beside them - the token Xiaohu read off his own
-  // address bar, `why=no-machine`, and the one thing on the line that is a code rather than prose.
+  // THIS PAGE'S OWN WORDS, with the reason word beside them - the token Xiaohu read off his own address bar,
+  // `why=no-machine`, and the one thing on the line that is a code rather than prose. NOT the relay's: "no machine
+  // is connected to the relay for this credential" is a claim about the machine taken from one moment of its
+  // socket list, and a machine whose socket vanished for 300ms is running (card t20261123-212727-7052).
   assertEquals(
-    plan.say.why.indexOf(NO_DEVICE_CLOSE.reason),
+    plan.say.why.indexOf(page.UNREACHABLE_SENTENCE),
     0,
-    "the sentence was not the relay's own: " + plan.say.why,
+    "the sentence a person reads is not this page's own: " + plan.say.why,
   );
   assert(
     plan.say.why.indexOf("why=no-machine") > 0,
@@ -992,20 +996,47 @@ Deno.test("client: every failure sentence is sent to the DOOR, and the words tha
   );
 });
 
-Deno.test("client: the absent sentence is the relay's, and it says so even with no status to read", async () => {
+Deno.test("client: the absent sentence is this page's own, and it says so even with no status to read", async () => {
   const page = await platform();
-  // THE RELAY'S SENTENCE IS THE FACT, and this page must not improve on it: `NO_DEVICE_CLOSE.reason` is what
-  // `relay/peer.ts` puts on the status, so it is what a person reads.
+  // THE SENTENCE IS ABOUT THE ATTEMPT AND NOT ABOUT THE MACHINE (card t20261123-212727-7052). The relay's words are
+  // what the window acted on, and they are a claim about ONE MOMENT of its socket list; quoting them at a person
+  // told the owner of a running machine to go and start it. MUTANT: `absentSentence` returning
+  // `relaySentence(status)` for this word again, which says "no machine is connected to the relay for this
+  // credential" over a 300ms blip this page has now survived twice.
+  const REACHED_NOT = "could not reach the machine just now; try again in a moment";
+  assertEquals(page.UNREACHABLE_SENTENCE, REACHED_NOT, "the sentence a person reads was reworded");
   assertEquals(
     page.absentSentence({ phase: "stopped", why: NO_DEVICE_CLOSE.reason }),
-    NO_DEVICE_CLOSE.reason + " (why=no-machine)",
+    REACHED_NOT + " (why=no-machine)",
   );
-  // AND A WINDOW THAT CLOSED ON ITS DEADLINE HAS NO STATUS IN HAND: the constant is the same sentence, so the
-  // page cannot end up saying nothing (or saying something of its own invention) in that case.
-  assertEquals(page.absentSentence(null), NO_DEVICE_CLOSE.reason + " (why=no-machine)");
+  // AND IT MAKES NO CLAIM ABOUT THE MACHINE AND ASKS FOR NO DAEMON: the two things AC3 of that card is about. A
+  // sentence that says the machine is not connected, is not running, or tells a person to start something is the
+  // sentence this card deletes.
+  assert(
+    !/not (running|connected)|start (it|the|your)|daemon|switched off/i.test(
+      page.UNREACHABLE_SENTENCE,
+    ),
+    "the sentence still tells a person their machine is not running: " + page.UNREACHABLE_SENTENCE,
+  );
+  // AND IT SAYS WHAT TO DO NEXT, which is the other half of it.
+  assert(
+    /try again/i.test(page.UNREACHABLE_SENTENCE),
+    "the sentence leaves a person nothing to do",
+  );
+  // THE REASON WORD IS A CODE AND DID NOT MOVE WITH THE PROSE: the account page's branch and the door's press still
+  // read `no-machine`, and a re-wording may not take it away.
+  assert(
+    page.absentSentence({ phase: "stopped", why: NO_DEVICE_CLOSE.reason }).endsWith(
+      "(why=no-machine)",
+    ),
+    "the reason word came off the line",
+  );
+  // AND A WINDOW THAT CLOSED ON ITS DEADLINE HAS NO STATUS IN HAND: the same sentence, so the page cannot end up
+  // saying nothing - or the other fact's words - in that case.
+  assertEquals(page.absentSentence(null), REACHED_NOT + " (why=no-machine)");
   assertEquals(
     page.absentSentence({ phase: "dialing", why: null }),
-    NO_DEVICE_CLOSE.reason + " (why=no-machine)",
+    REACHED_NOT + " (why=no-machine)",
   );
 });
 

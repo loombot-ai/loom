@@ -365,7 +365,12 @@ Deno.test("a machine that is CONNECTED and did not answer is said in its own wor
   // AND THE TWO FACTS KEEP TWO LINES: the same shape with the absent machine's words is still `no-machine`.
   const absent: Status = { phase: "stopped", why: NO_DEVICE_CLOSE.reason };
   assertEquals(p.leavingFor(absent), "no-machine");
-  assertEquals(p.absentSentence(absent), NO_DEVICE_CLOSE.reason + " (why=no-machine)");
+  // THE ABSENT MACHINE'S OWN LINE IS THIS PAGE'S WORDS NOW (card t20261123-212727-7052): the relay's sentence is a
+  // claim about a moment of its socket list, and a person read it as "your machine is not running".
+  assertEquals(
+    p.absentSentence(absent),
+    "could not reach the machine just now; try again in a moment (why=no-machine)",
+  );
   assert(
     p.absentSentence(absent) !== p.absentSentence(unanswered),
     "the two facts are being said to a person in the same words",
