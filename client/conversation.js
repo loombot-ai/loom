@@ -2809,7 +2809,7 @@ function uploadUrl(id) {
 function sayInTheConsole(line) {
   try {
     console.info("[loom] " + line);
-  } catch (e) { /* a page with no console must not fail */ }
+  } catch { /* a page with no console must not fail */ }
 }
 /**
  * WHAT A PERSON IS TOLD WHEN THE UPLOAD'S ANSWER IS NOT A REFUSAL THIS PAGE CAN READ (card
