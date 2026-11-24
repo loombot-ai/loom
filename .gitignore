@@ -38,8 +38,10 @@ loom/library/a-module-imported-by-url-is-cached/
 loom/library/a-raised-timeout-is-a-postponed-failure/
 loom/library/a-red-gate-is-a-question/
 loom/library/briefing-a-subagent/
+loom/library/drive/
 loom/library/driving-a-browser-over-webdriver/
 loom/library/forcing-compaction/
+loom/library/gmail/
 loom/library/loom-itself/
 loom/library/modes-in-loom/
 loom/library/parallel-agents-one-repo/
