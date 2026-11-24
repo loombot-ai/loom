@@ -1531,11 +1531,14 @@ function panelRow(w, here, pick) {
   return row;
 }
 /**
- * HOW MANY SESSIONS THE PICKER OFFERS WHEN NOTHING IS OPEN. Four: enough to be the last few things somebody
- * was doing, few enough to stay a greeting rather than a list you scroll — the full list is one press away in
- * the sidebar, which is the same list, in the same order.
+ * **HOW MANY THE PICKER OFFERS, AND HOW FEW IT WILL SETTLE FOR** (the owner, 2026-11-24).
+ *
+ * FIVE is the ceiling: the list is a SHORTCUT, and the composer must not be pushed down the screen by it —
+ * the sentence above the list says where the whole set is. THREE is the floor: a list of one is not a list,
+ * so closed sessions are added until there are three, and only if there are fewer than three open.
  */
-var WELCOME_RECENT = 4;
+var WELCOME_MAX = 5;
+var WELCOME_MIN = 3;
 /**
  * WHAT THE PICKER TELLS A PERSON TO DO — the SECOND of its two sentences, and the only one that moves (the
  * owner, 2026-11-24 and twice refined the same day). The first, "Settings and all sessions are behind ▸ at the
@@ -1564,12 +1567,11 @@ function welcomeAbout(w) {
   return parts.join(" · ");
 }
 /**
- * **THE PICKER OFFERS THE SESSIONS THAT ARE OPEN, OR THE RECENT ONES** (card t20261123-213253-de24, the
- * owner's design, and it is two cases rather than three).
- *
- *   • SOMETHING IS UP → one heading, and those rows, most recently used first. The heading is a person's
- *     word for it ('still open') and not a state name: 还在的, in English.
- *   • NOTHING IS UP → one heading ('recent') and the four most recently used.
+ * **THE PICKER OFFERS THE SESSIONS YOU WERE LAST IN, UNDER ONE HEADING** (card t20261123-213253-de24, and
+ * the owner's shape of 2026-11-24): every OPEN session first, then closed ones only to make the list up to
+ * three, capped at five — see WELCOME_MAX/WELCOME_MIN. One heading, "Recent sessions", in both states: two
+ * headings that described states was the thing he asked to remove, and the rows say their own state already
+ * (`idle`, `closed`), so there is no divider between the two halves either.
  *
  * THE ROW THAT IS UP IS THE ROW THE SIDEBAR PUTS ABOVE ITS DIVIDER (`running`), which is the same fact in
  * both places and the reason there is no second notion of "open" here: a session whose root has ended is
@@ -1595,14 +1597,22 @@ function drawWelcome(rows) {
   // drawing it would spend nodes on something nobody can see.
   var box = document.getElementById("welcomelist");
   if (!box || HERE !== "new") return;
-  var picked = [];
+  // **EVERY OPEN SESSION, THEN CLOSED ONES ONLY TO MAKE UP THE FLOOR, THEN THE CEILING** (the owner,
+  // 2026-11-24): the server's order is last use, so both halves arrive most-recently-used first and this
+  // neither sorts nor merges — it slices. A machine with six sessions up shows the five most recently used
+  // and lets "all sessions are at the top left" carry the rest.
+  var up = [];
+  var closed = [];
   var i;
-  for (i = 0; i < rows.length; i++) if (rows[i].running) picked.push(rows[i]);
-  var head = "still open";
-  if (!picked.length) {
-    picked = rows.slice(0, WELCOME_RECENT);
-    head = "recent";
-  }
+  for (i = 0; i < rows.length; i++) (rows[i].running ? up : closed).push(rows[i]);
+  var picked;
+  if (up.length >= WELCOME_MAX) picked = up.slice(0, WELCOME_MAX);
+  else if (up.length >= WELCOME_MIN) picked = up;
+  else picked = up.concat(closed.slice(0, WELCOME_MIN - up.length));
+  // **ONE HEADING FOR BOTH STATES** (the owner, 2026-11-24): two headings — one per state — was the thing to
+  // remove. The rows say their own state (idle / closed), so there is no divider between the two halves
+  // either: a line would be a second way to say what every row already says.
+  var head = "Recent sessions";
   var key = head;
   for (i = 0; i < picked.length; i++) {
     var w = picked[i];

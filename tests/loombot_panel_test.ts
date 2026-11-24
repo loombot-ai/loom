@@ -5,7 +5,7 @@
 // DOM, which is the only way a unit test can say anything about a page — and the real browser check that
 // went with this change is recorded in the commit message, because Playwright is not part of the suite.
 import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
-import { PAGE, PANEL_CSS } from "../loombot/web.ts";
+import { PAGE, PANEL_CSS, SHELL_CSS } from "../loombot/web.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../loombot/serve.ts";
 import { Registry } from "../loombot/registry.ts";
 import { join } from "@std/path";
@@ -4005,7 +4005,8 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   /** The sessions drawn, in order -- the heading is a `.whead`, and it is not one of them. */
   const ids = () => box.children.slice(1).map((n) => n.children[0].href.split("/").pop());
 
-  // ① NOTHING IS OPEN: one heading over the FOUR most recently used, in the order the server sent them.
+  // ① NOTHING IS OPEN: ONE heading over the THREE most recently used — closed sessions alone, because three
+  // is the floor (WELCOME_MIN) and a list of one is not a list.
   drawPanel([
     row("c1", { at: minutes(4), last: "the last words" }),
     row("c2"),
@@ -4013,16 +4014,17 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
     row("c4"),
     row("c5"),
   ], null);
-  assertEquals(box.children.length, 5, "a heading and four rows, and not the fifth");
-  // A HEADING OVER THE ROWS, and WHAT IT SAYS IS NOT PINNED (the owner, 2026-11-24): it is copy, and the
-  // property that matters is that the two cases are headed DIFFERENTLY.
+  assertEquals(box.children.length, 4, "a heading and three rows, and not the fourth and fifth");
+  // A HEADING OVER THE ROWS, and WHAT IT SAYS IS NOT PINNED (the owner, 2026-11-24): it is copy. What IS
+  // pinned is that there is exactly ONE heading and it is the same one in every state — two headings that
+  // described states was the thing to remove.
   assertEquals(box.children[0].className, "whead", "a heading, over the rows");
   assert(
     box.children[0].textContent.length > 0,
     "and it says something: " + box.children[0].textContent,
   );
-  const nothingUp = box.children[0].textContent;
-  assertEquals(ids(), ["c1", "c2", "c3", "c4"], "the server's order, kept -- not re-sorted here");
+  const headOne = box.children[0].textContent;
+  assertEquals(ids(), ["c1", "c2", "c3"], "the server's order, kept — and cut at the floor");
   // THE SECOND LINE IS 'what was last said · how long ago'. The sidebar's turn count is noise on a list you
   // are choosing from.
   const aboutOf = (n: number) => box.children[n].children[0].children[1].textContent;
@@ -4042,22 +4044,32 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   const withRows = what.textContent;
   assertEquals(where.textContent, "", "the settings sentence is not the script's to write");
 
-  // ② SOMETHING IS OPEN: that heading, and those rows -- and no closed row under them.
+  // ② AN OPEN SESSION COMES FIRST, and a closed one is added under it only because one session is under the
+  // floor of three.
   const up = { running: true, open: true, state: "idle" };
   drawPanel([row("r1", { ...up, at: minutes(2) }), row("c1")], null);
   assertEquals(box.children[0].className, "whead", "one heading, like the other case");
-  assert(
-    box.children[0].textContent.length > 0,
-    "and it says something: " + box.children[0].textContent,
+  assertEquals(
+    box.children[0].textContent,
+    headOne,
+    "and it is the SAME heading: one, not one per state",
   );
-  assertNotEquals(box.children[0].textContent, nothingUp, "the two cases are headed differently");
-  assertEquals(ids(), ["r1"], "only the sessions that are up");
-  // A session whose root has ENDED is still `open` and is not running (`registry.ts`): it is not drawn in
-  // this group, because the sidebar does not put it there either -- one fact, both surfaces.
+  assertEquals(
+    ids(),
+    ["r1", "c1"],
+    "the session that is up first, then a closed one to make three",
+  );
+  // A session whose root has ENDED is still `open` and is not running (`registry.ts`): it is not one of the
+  // sessions that are UP, so it is drawn after them — as a closed row, which is what the row says it is.
   drawPanel([row("r1", up), row("dead", { open: true, state: "idle" })], null);
-  assertEquals(ids(), ["r1"], "an open-but-dead session is not one of the ones that are up");
+  assertEquals(ids(), ["r1", "dead"], "up first, then the rest, in the server's own order");
+  // ③ THE CEILING: five rows however many are up, and it is the five most recently used (the server's order),
+  // because the composer must not be pushed down by a shortcut.
+  const six = ["r1", "r2", "r3", "r4", "r5", "r6"].map((id) => row(id, up));
+  drawPanel(six, null);
+  assertEquals(ids(), ["r1", "r2", "r3", "r4", "r5"], "five, and not the sixth");
 
-  // ③ A ROW WITH NO NAME PUTS THE LAST THING SAID ON ITS FIRST LINE, and does not then repeat it.
+  // ④ A ROW WITH NO NAME PUTS THE LAST THING SAID ON ITS FIRST LINE, and does not then repeat it.
   drawPanel([row("c1", { title: "", last: "what I said last", at: minutes(120) })], null);
   const nameless = box.children[1];
   assertStringIncludes(
@@ -4067,7 +4079,7 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   );
   assertEquals(aboutOf(1), "2 hours ago", "and the second line is only how long ago");
 
-  // ④ IT IS THE PANEL'S ROW, NOT A SECOND ONE: same classes, same link, and no row actions.
+  // ⑤ IT IS THE PANEL'S ROW, NOT A SECOND ONE: same classes, same link, and no row actions.
   assertEquals(nameless.className, "wsrow", "the sidebar's row, class for class");
   assertEquals(
     nameless.children.length,
@@ -4076,13 +4088,55 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   );
   assertEquals(nameless.children[0].href, "/session/c1", "and choosing it opens it");
 
-  // ⑤ A MACHINE NOBODY HAS USED YET: no heading over nothing -- the greeting is the page -- and the line
+  // ⑥ A MACHINE NOBODY HAS USED YET: no heading over nothing -- the greeting is the page -- and the line
   // above the composer says something else, because there is nothing below to continue.
   drawPanel([], null);
   assertEquals(box.children.length, 0, "nothing to offer, and nothing said about it");
   assert(what.textContent.length > 0, "and a sentence is written either way: " + what.textContent);
   assertNotEquals(what.textContent, withRows, "the two states do not read the same");
   assertEquals(where.textContent, "", "and the settings sentence is still not the script's");
+});
+
+/**
+ * **THE TWO THINGS THAT MADE A PRESS ON A WELCOME ROW DO NOTHING AT ALL** (both measured in real Chrome at
+ * 390x844, 2026-11-24, against a loombot of its own — a fake DOM can click nothing, which is why neither of
+ * these was caught by a unit test).
+ *
+ * 1. THE HANDLER HOOKED ONE LIST INSTEAD OF THE ROW. `conversation.js`'s press handler took a press in-page
+ *    only for `#wslist a` — the SIDEBAR's rows — so a press on the picker's welcome row fell through to the
+ *    browser, which followed the href: on the relay that is an edge 404, because the edge serves `/` and
+ *    nothing else. It now hooks `.ws`, the class `panelRow` puts on the link it builds, so a row is a row
+ *    wherever it is drawn and a third surface needs no third selector.
+ * 2. AN EMPTY TRANSCRIPT ATE THE PRESS. `#welcome` and `#log` share grid-row 2 / grid-column 1, and `#log`
+ *    comes later in the document — so on the picker the log, an empty box the size of the card, painted over
+ *    the greeting. `elementFromPoint` at the middle of a row answered the log; the press did nothing, and
+ *    the page looked dead rather than wrong. `#log:empty` declines the presses it cannot use.
+ *
+ * AND THE SEQUEL IS WORTH THE LINE: `#welcome { z-index:1 }` fixed (2) and BROKE the phone's drawer — a card
+ * with a z-index painted over the `position:fixed` panel, and a sidebar row's centre read back as `whead`.
+ * So the fix that shipped cannot reorder anything, and this test is what says so.
+ */
+Deno.test("panel: a press is hooked to the ROW, and an empty transcript is not in the way", () => {
+  // COMMENTS STRIPPED FIRST, so a rule cannot be found in the prose that explains it — the sentence above
+  // quotes the z-index fix it forbids, and a regex over the raw sheet found it there.
+  const rules = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert(
+    SESSION_JS.includes('.closest(".ws, a.open")'),
+    "the press handler hooks the row's own class, so the picker's rows are the same path as the sidebar's",
+  );
+  assert(
+    !SESSION_JS.includes('closest("#wslist a'),
+    "and not one list: that is what left the welcome's rows to the browser",
+  );
+  assert(
+    /#log:empty\s*\{[^}]*pointer-events\s*:\s*none/.test(rules),
+    "an empty transcript takes no presses: " +
+      SHELL_CSS.slice(SHELL_CSS.indexOf("#log:empty"), SHELL_CSS.indexOf("#log:empty") + 40),
+  );
+  assert(
+    !/#welcome\s*\{[^}]*z-index/.test(rules),
+    "and the card carries NO z-index — that fixed the press and covered the phone's drawer",
+  );
 });
 
 /**

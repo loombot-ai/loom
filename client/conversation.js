@@ -3953,7 +3953,13 @@ document.addEventListener("click", function (e) {
   // switched it in-page (`sessionAt` answers `"new"` for anything that is not `/session/`), so a press on
   // it used to be the only way to reach the picker that cost a whole document. Back to it was 69 ms and the
   // press was 1,200 ms - the same destination, two prices, decided by how you got there.
-  var a = e.target && e.target.closest ? e.target.closest("#wslist a, a.open") : null;
+  // **THE HOOK IS THE ROW'S OWN CLASS, NOT THE LIST IT IS DRAWN IN** (2026-11-24, the owner's phone: a press
+  // on a welcome row on the relay opened /session/<id> and got the edge's 404). It used to be `#wslist a`,
+  // which is ONE of the two places `panelRow` draws a row — so a press on the picker's welcome fell through
+  // to the browser, which followed the href. `.ws` is the class `panelRow` puts on its link
+  // (client/panel.js), so this follows the row wherever a row is drawn, and a third surface needs no third
+  // selector.
+  var a = e.target && e.target.closest ? e.target.closest(".ws, a.open") : null;
   if (!a) return;
   // A ROW WITH NO ADDRESS IS NOT A NAVIGATION, AND `null` IS NOT AN ADDRESS (card t20261024-034422-d92f).
   // `panelRow` leaves the `href` off a row the machine sent with no id, and `new URL(null, location.href)` is

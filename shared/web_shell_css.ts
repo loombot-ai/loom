@@ -644,6 +644,18 @@ ${PANEL_CSS}
    2026-10-22 as part of the picker rather than as a page of its own.
    sp-keep: the 264px is that same panel-plus-gap column, the value #log reserves above, not a rhythm. */
 #welcome { padding:var(--sp-4) 0 0 264px; grid-row:2; grid-column:1; min-height:0; overflow-y:auto }
+/* **AN EMPTY TRANSCRIPT DOES NOT GET THE PRESSES** (measured in real Chrome at 390x844, 2026-11-24).
+   #welcome and #log are BOTH grid-row 2 / grid-column 1, #log comes LATER in the document, and on the picker
+   it is an empty box the size of the card — so it painted over the greeting and swallowed every press aimed
+   at the sessions drawn in it: elementFromPoint at the middle of a welcome row answered the log, not the row,
+   and the page looked dead rather than wrong.
+   IT IS pointer-events AND NOT A z-index, and that is a MEASUREMENT: #welcome { position:relative;
+   z-index:1 } fixed the press and BROKE the phone's drawer — the panel is position:fixed with no z-index of
+   its own, so a card with one painted over the open list and its rows stopped taking presses (the same probe
+   read atPoint "whead" where a sidebar row's centre should be). This rule cannot reorder anything: it only
+   says that a log with nothing in it is not in the way, and the moment the first item is drawn the transcript
+   takes its own presses back. */
+#log:empty { pointer-events:none }
 /* THE HOME PAGE'S COLUMN, and it is the transcript's number on purpose: 264px is 248 (the panel) + 16 (the
    gap), the value #log above reserves for the same column. Below 720px it is the phone's padding, in the
    media query with #log's.
