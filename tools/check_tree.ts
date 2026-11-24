@@ -59,18 +59,9 @@ export type Exclusion = { path: string; reason: string };
 /** Files that cannot be type-checked, each with the reason and the measurement behind it. */
 export const EXCLUDED: Exclusion[] = [
   {
-    path: "loom/library/browser-for-online-tasks/chrome.ts",
-    reason:
-      "plain JavaScript in a `.ts` file, loaded by the repl's `loadTools` — a dynamic `import()` of a " +
-      "runtime-built URL, which Deno transpiles without type-checking it. Measured 2026-10-19: importing " +
-      "it from a repl succeeds (`LOADED attach,close,dispose,ev,goto,launch,shot,wait`) while " +
-      "`deno check loom/library/browser-for-online-tasks/chrome.ts` reports implicit-`any` errors " +
-      "(TS7034/TS7006). See the README.md beside it.",
-  },
-  {
     path: "loom/library/browser-for-online-tasks/safari.ts",
     reason:
-      'the same shape as chrome.ts, and its own header says so: "Plain JS inside a .ts file on purpose: ' +
+      'plain JS in a `.ts` file, and its own header says so: "Plain JS inside a .ts file on purpose: ' +
       'nothing to type-strip wrongly when loadTools loads it". `loadTools` transpiles it; `deno check` ' +
       "cannot.",
   },
