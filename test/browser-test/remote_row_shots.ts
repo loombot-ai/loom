@@ -109,8 +109,9 @@ const box = {
     return box.link;
   },
   start(): Promise<void> {
+    // **A PRESS IS NOT A LINK.** `on` is the rig's answer to "is this machine working", and a start that dialled
+    // into nothing must leave it false - which is the state `4-failed` exists to photograph.
     box.started++;
-    box.on = true;
     if (!box.hang) return Promise.resolve();
     return new Promise<void>((resolve) => {
       box.hung.push(resolve);
@@ -197,7 +198,7 @@ const READ = `(() => {
     label: label ? (label.textContent || "").trim() : null,
     words: btn ? (btn.textContent || "").trim().split(/\\s+/).filter((w) => w !== "").length : null,
     state: btn ? btn.dataset.state : null,
-    press: btn ? (btn.dataset.press || null) : null,
+    press: form ? (form.dataset.press || null) : null,
     postTo: form ? form.getAttribute("action") : null,
     disabled: btn ? btn.disabled : null,
     ink: icon ? getComputedStyle(icon).color : null,
@@ -281,6 +282,22 @@ async function openDrawer(chrome: Chrome): Promise<Reading> {
     { what: "the drawer to open", timeoutMs: 5_000 },
   );
   return await evaluate<Reading>(chrome, READ);
+}
+
+/**
+ * **TAKE THE POINTER OFF THE ROW.** A press leaves the mouse where it was, and `#panel .open:hover` draws a
+ * different border - so a picture taken straight after a press would measure and show the HOVER row and the claim
+ * that it is the Settings row's twin would fail on a difference no person sees. Parked in the drawer's own empty
+ * space, which is over no control.
+ */
+async function park(chrome: Chrome): Promise<void> {
+  await chrome.cdp.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: PHONE.width - 10,
+    y: PHONE.height - 10,
+    button: "none",
+    clickCount: 0,
+  });
 }
 
 /** THE ONE CLAIM EVERY PICTURE CARRIES: one press, no second control, no old row. */
@@ -457,32 +474,9 @@ try {
   box.hang = true;
   box.hung.length = 0;
   await openDrawer(chrome);
-  console.log("  3: drawer open");
-  const before = await evaluate<Record<string, unknown>>(
-    chrome,
-    '(() => { const door = document.getElementById("provbtn");' +
-      ' const out = { settingsHref: door && door.getAttribute("href"),' +
-      ' formId: (document.getElementById("acctline") || {}).id,' +
-      ' press: (document.getElementById("acctbtn") || { dataset: {} }).dataset.press };' +
-      ' const ev = new Event("submit", { bubbles: true, cancelable: true });' +
-      ' document.getElementById("acctline").dispatchEvent(ev);' +
-      " out.prevented = ev.defaultPrevented;" +
-      ' out.labelAfter = (document.querySelector(".acctlabel") || {}).textContent;' +
-      " return JSON.stringify(out); })()",
-  );
-  console.log("  3: before-press " + JSON.stringify(before));
+  // **THE PRESS ITSELF IS THE INPUT**, and what it must do before the machine has answered is the claim: a person
+  // who is not told "on the spot" presses the button three times and does three things.
   await pressSelector(chrome, "#acctbtn");
-  console.log("  3: pressed");
-  const probe = await Promise.race([
-    evaluate(
-      chrome,
-      "JSON.stringify({ href: location.href, ready: document.readyState, " +
-        'dis: (document.getElementById("acctbtn") || {}).disabled, ' +
-        'label: (document.querySelector(".acctlabel") || {}).textContent })',
-    ).then((v) => "eval:" + v).catch((e) => "eval threw:" + e.message),
-    new Promise((r) => setTimeout(() => r("EVAL HUNG"), 4000)),
-  ]);
-  console.log("  3: probe " + probe);
   // THE ANSWER ON THE SPOT (`client/panel.js` `acctBusy`): the words and the disabled button are there before the
   // machine has said anything, and the press's own request is still in the air behind this rig's gate.
   await until(
@@ -490,15 +484,10 @@ try {
     `document.getElementById("acctbtn").disabled === true`,
     { what: "the press to answer on the spot", timeoutMs: 5_000 },
   );
-  console.log("  3: answered on the spot");
+  await park(chrome);
   const enabling = await evaluate<Reading>(chrome, READ);
-  console.log(
-    "  3: read " +
-      JSON.stringify({ label: enabling.label, disabled: enabling.disabled, state: enabling.state }),
-  );
   shots["3-enabling"] = OUT + "3-enabling.png";
   await screenshot(chrome, shots["3-enabling"]);
-  console.log("  3: photographed");
   holds(
     "3-enabling: the press says " + JSON.stringify(ENABLING_LABEL) +
       ", is DISABLED, and is still grey",
@@ -524,7 +513,9 @@ try {
   box.on = false;
   box.link = null;
   await openDrawer(chrome);
+  const dialled = box.started;
   await pressSelector(chrome, "#acctbtn");
+  await park(chrome);
   // THE DEADLINE IS THE CLAIM (`client/panel.js` `ACCT_WAIT_MS`): a press that does not end in a working machine
   // must SAY SO rather than stand there saying `Enabling…` for ever. The wait here is longer than the page's own
   // because this is the state that proves the page gives up.
@@ -536,6 +527,12 @@ try {
   const failed = await evaluate<Reading>(chrome, READ);
   shots["4-failed"] = OUT + "4-failed.png";
   await screenshot(chrome, shots["4-failed"]);
+  holds(
+    "4-failed: the press really was made, and the machine dialled",
+    box.started === dialled + 1,
+    { before: dialled, after: box.started },
+    dialled + 1,
+  );
   holds(
     "4-failed: back to " + JSON.stringify(ENABLE_LABEL) + ", grey, and pressable again",
     failed.label === ENABLE_LABEL && failed.disabled === false &&

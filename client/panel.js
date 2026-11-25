@@ -4425,6 +4425,9 @@ if (settingsBackBtn) {
 // looks dead and presses it again, and a dial is not a fact they can see. The two presses are answered
 // differently because they ARE different:
 //
+// THE TOKEN IS ON THE FORM, beside the action it belongs to (`data-press`), not on the button: what a press IS
+// and where it posts are one fact, and the row's own markup says both (`shared/account_line.ts` `press`).
+//
 //   data-press="bind"  A NAVIGATION, and not a fetch. A machine with no account is sent to the account page with
 //                      a device code prefilled in the address, which is another origin: a fetch cannot carry a
 //                      person there. So the default action stands, and what this does is disable the button
@@ -4492,7 +4495,7 @@ function acctTake(btn, served) {
   const mine = btn.querySelector(".accticon");
   if (!fresh || !label || !icon || !mine || !btn.form || !fresh.form) return;
   btn.disabled = false;
-  delete btn.dataset.press;
+  delete btn.form.dataset.press;
   btn.dataset.state = fresh.dataset.state;
   btn.form.setAttribute("action", fresh.form.getAttribute("action"));
   acctLabel(btn, label.textContent);
@@ -4535,7 +4538,7 @@ async function acctComesUp(btn) {
 
 /** ONE PRESS OF THE ROW. */
 async function acctPress(event, form, btn) {
-  const act = btn.dataset.press;
+  const act = form.dataset.press;
   // THE DEFAULT ACTION IS KEPT FOR A BIND and stopped for a dial, so this runs BEFORE the first await: a
   // `preventDefault` a microtask late is a navigation nobody can stop.
   if (act === "dial") event.preventDefault();
@@ -4559,9 +4562,9 @@ async function acctPress(event, form, btn) {
 // a listener bound to the button would be thrown away with the button it was bound to.
 document.addEventListener("submit", function (e) {
   const form = e.target;
-  if (!form || form.id !== "acctline") return;
+  if (!form || form.id !== "acctline" || !form.dataset.press) return;
   const btn = document.getElementById("acctbtn");
-  if (!btn || !btn.dataset.press) return;
+  if (!btn) return;
   acctPress(e, form, btn);
 });
 
