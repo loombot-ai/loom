@@ -3320,7 +3320,7 @@ function provBit(cls, text) {
  * A KEY IS NOWHERE IN THIS ROW, because a key is nowhere in the answer (`provider_api.ts` names its fields one by
  * one). `data-name`, `data-use`, `data-edit` and `data-delete` are what the rigs press, and they are unchanged.
  */
-function provListRow(entry, runningName, sameModel) {
+function provListRow(entry, runningName) {
   var inUse = entry.name === runningName;
   var row = document.createElement("div");
   row.className = "modelrow" + (inUse ? " current" : "");
@@ -3406,7 +3406,7 @@ function provDrawList(list, runningName) {
   box.textContent = "";
   var same = provSameModels(list);
   for (var i = 0; i < list.length; i++) {
-    box.appendChild(provListRow(list[i], runningName, same));
+    box.appendChild(provListRow(list[i], runningName));
   }
 }
 
