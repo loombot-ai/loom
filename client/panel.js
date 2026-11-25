@@ -3383,22 +3383,6 @@ function provListRow(entry, runningName) {
   row.appendChild(rowacts);
   return row;
 }
-/**
- * WHICH MODEL IDS MORE THAN ONE ENTRY USES - the answer `provListRow` needs and cannot compute from its own row.
- * One entry per model id is the ordinary case and the row says the id alone; two entries on one model id is the
- * case where a row must say whose it is (see the row's own note above).
- */
-function provSameModels(list) {
-  var seen = {};
-  var same = {};
-  for (var i = 0; i < list.length; i++) {
-    var m = list[i].model;
-    if (!m) continue;
-    if (seen[m]) same[m] = true;
-    seen[m] = true;
-  }
-  return same;
-}
 /** THE LIST, drawn from the answer: one row per saved entry, the running one marked. */
 function provDrawList(list, runningName) {
   var box = document.getElementById("provlist");
