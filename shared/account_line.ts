@@ -63,6 +63,20 @@ export interface AccountView {
    * states it and its own signature is not this file's to change.
    */
   readonly account?: string | undefined;
+  /**
+   * **THE ADDRESS THIS MACHINE IS BOUND TO, WHEN ITS CREDENTIAL NAMES ONE** (2026-11-27). It is the
+   * `account_email` the account service answered at bind time (and again on every renewal, which is how a
+   * credential written before the field existed gets one without a re-bind), read back off
+   * `<scope>/.loom/account.json` by the caller - so it costs no request, and a phone's row has it in the
+   * document's own first paint.
+   *
+   * ABSENT IS THE ORDINARY OLD-INSTALL STATE AND NOT AN ERROR: a credential from before the field, or an account
+   * no provider named, leaves it off, and every reader falls back exactly as it did before the field existed.
+   *
+   * NOTHING ON THE LOCAL ROW PRINTS IT - that row is one press, and an address beside it would be a second thing
+   * to read on a control that does one thing - so the phone's row (`phoneRow`) is its only reader today.
+   */
+  readonly email?: string | undefined;
   /** Whether the relay's box says the link is up (`loombot/serve.ts`). The fallback for `relayLink`. */
   readonly relayOn: boolean;
   /**
@@ -237,7 +251,9 @@ export function accountBlock(
   accountOrigin = "",
 ): string {
   if (typeof view === "string") return view;
-  if (onRelay) return phoneRow(accountOrigin);
+  // A PHONE'S ROW CARRIES THIS MACHINE'S OWN ANSWER WHEN IT HAS ONE (2026-11-27): the caller read the address
+  // off the credential, so it is in the document before any script runs and no request is spent on it.
+  if (onRelay) return phoneRow(accountOrigin, view.email ?? "");
   return accountLine(view);
 }
 
@@ -259,14 +275,14 @@ export function accountBlock(
  * `tools/client_build.ts` (`LOOM_ACCOUNT_ORIGIN`) and rewritten by a deployment that stands beside another account -
  * so the page never has to be told where the account is.
  *
- * **THE WORDS ARE THE ADDRESS, AND `account` UNTIL ONE ARRIVES.** The address is not a fact of the build (one
- * document serves every machine and every reader) and it is NOT A FACT OF THE MACHINE either: the credential a
- * machine binds with is an origin, a device id, a sealed session and an account ID (`loombot/account.ts`
- * `AccountFile`), the device flow's answer carries that same ID and no address (`POST /apis/device/token`), and the
- * lease is `account`/`deviceId`/`exp`. The one place an address exists is the account service's `GET /apis/servers`
- * (`account_email`), which wants the BROWSER's session - and the phone has one, on the same site. So the page asks
- * once, with the cookie it already holds (`client/panel.js`, the block beside the account row's), and the cell keeps
- * its word until an answer lands.
+ * **THE WORDS ARE THE ADDRESS, AND `account` UNTIL ONE ARRIVES.** Since 2026-11-27 the address IS a fact of the
+ * machine: the credential a machine binds with carries it (`loombot/account.ts` `AccountFile.accountEmail`, the
+ * `account_email` of `POST /apis/device/token`, and of every renewal), so a document THIS MACHINE serves puts it
+ * in the cell before any script runs and no request is spent on it. THE BUILD'S DOCUMENT STILL CANNOT: one
+ * document serves every machine (`tools/client_build.ts`), so what it writes is the word `account`, and the page
+ * asks the account service then - `GET /apis/servers` answers `account_email` and wants the BROWSER's session,
+ * which the phone has on the same site (`client/panel.js` asks with the cookie it already holds, and it asks
+ * ONLY when the machine named no address). Two answers, and the machine's own is the one preferred.
  *
  * **NO MARK IN THE GUTTER** (the owner, 2026-11-27: *那个绿点可以去掉或者放后面免得影响其他按钮的对齐*). A dot stood here -
  * green when the link to the machine was up, grey when it was not - and it was WRONG in the one state a phone is
@@ -279,14 +295,32 @@ export function accountBlock(
  * THE HREF IS WHITELISTED rather than escaped: it is an origin from `loombot/account.ts` (a build constant), and a
  * character outside a URL's own alphabet is dropped rather than trusted - there is no path from this into markup.
  */
-function phoneRow(origin: string): string {
+function phoneRow(origin: string, email = ""): string {
   // AN ORIGIN NOBODY SUPPLIED LEAVES THE ROW POINTING AT THE RELAY'S OWN HOME, which is the only address a document
   // like this one can be sure of. Neither build does that - `tools/client_build.ts` passes the origin it was built
   // for, and `loombot/page_assets.ts` never asks for this row at all - so this is a caller that has not said where
   // the account is, and a row that still goes somewhere rather than a broken link.
   const href = (origin === "" ? "/" : origin.replace(/\/+$/, "") + "/account")
     .replace(/[^A-Za-z0-9:/._~-]/g, "");
+  // THE MACHINE'S OWN ANSWER IS THE TEXT WHEN THERE IS ONE, and the word `account` is what a document that knows
+  // nothing (the edge's build) writes: an empty `email` therefore emits EXACTLY the markup that shipped before
+  // 2026-11-27, byte for byte, which is what keeps the edge's committed document from moving with this change.
+  const known = email.trim();
   return '<a id="acctgo" class="open acctgo" href="' + href + '">' +
     '<span class="rowglyph" aria-hidden="true"></span>' +
-    '<span id="acctmail" class="rowtext acctmail">account</span></a>';
+    '<span id="acctmail" class="rowtext acctmail">' +
+    (known === "" ? "account" : esc(known)) + "</span></a>";
+}
+
+/**
+ * `& < > " '` - the five characters that turn a value into markup.
+ *
+ * IT ARRIVES WITH THE ADDRESS (2026-11-27): until then this file wrote no value it had not written itself, and
+ * the cell was filled in the browser (`textContent`, which is not markup). Now the text can be an address the
+ * account service answered, so it is ESCAPED rather than trusted - the same rule the `href` above follows, and
+ * for the same reason: what comes back from a service is data, and this line is where data becomes a document.
+ */
+function esc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }

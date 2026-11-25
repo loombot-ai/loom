@@ -4625,6 +4625,14 @@ document.addEventListener("submit", function (e) {
   var mail = document.getElementById("acctmail");
   if (!mail) return;
   if ((mail.textContent || "").trim() === "") mail.textContent = "account";
+  // **THE MACHINE'S OWN ANSWER WINS, AND IT COSTS NO REQUEST** (2026-11-27). A document served BY the machine
+  // already carries the address in this cell (`shared/account_line.ts` phoneRow, from the credential's
+  // `accountEmail` - what the account service answers at bind time and repeats on every renewal), so the cell
+  // reads something other than the word `account` and there is nothing left to ask. The word is what a document
+  // that knows no address writes: the EDGE's build serves ONE document to every machine, and a machine whose
+  // credential predates the field has none until its next renewal. Only then is the account service asked,
+  // exactly as it was before - the working path, kept whole, for the reader with no machine answer to prefer.
+  if ((mail.textContent || "").trim() !== "account") return;
   var at = platform.accountOrigin();
   if (at === "") return;
   fetch(at.replace(/\/+$/, "") + "/apis/servers", { credentials: "include" })

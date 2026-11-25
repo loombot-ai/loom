@@ -35,9 +35,16 @@ import { b64urlEncode } from "../loombot/b64.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
 import { deviceIdInUrl } from "../relay/device_url.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { VIA_RELAY_HEADER } from "../loombot/auth.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+
+/**
+ * THE MARK THE RELAY STAMPS ON A REQUEST IT CARRIED (`loombot/auth.ts` `viaRelay`): what makes a request a
+ * PHONE's rather than a browser's, and so the only way to ask this server for the row a phone is served.
+ */
+const PHONE_MARK = "phone-mark-7f2c";
 
 /** A device key, so the machine has an id the relay would agree with. */
 const KEY = b64urlEncode(new Uint8Array(32).fill(7));
@@ -199,6 +206,13 @@ interface Panel {
   readonly box: { started: number; stopped: number; on: boolean };
   /** The document at a path, as the panel's poll and a person both read it. */
   get(path: string): Promise<string>;
+  /**
+   * THE SAME DOCUMENT, ASKED FOR BY A PHONE: the one extra header the relay stamps on a request it carried
+   * (`loombot/auth.ts` `VIA_RELAY_HEADER`, `viaRelay`). The server draws a different account row for that
+   * reader (`shared/account_line.ts` `phoneRow`), and that row is the only place the machine's own
+   * answer about its account reaches a phone - so it needs a way to be asked for.
+   */
+  phone(path: string): Promise<string>;
   /** A FORM POST, with redirects NOT followed: the 303 and its Location are the thing under test. */
   post(path: string): Promise<Pressed>;
 }
@@ -271,9 +285,11 @@ async function withPanel(
       box.stopped++;
       box.on = false;
     },
-    // NO RELAY DOOR IS A COUNTER: the relayed mark an authorized phone carries (`auth.ts` `viaRelay`) is
-    // not this test's subject, and an empty value matches nothing.
-    tunnelMark: "",
+    // THE RELAYED MARK AN AUTHORIZED PHONE CARRIES (`auth.ts` `viaRelay`). It used to be empty - "not this
+    // test's subject" - and it IS one now (2026-11-27): the account row a PHONE is served is the one place the
+    // machine's own answer about its account reaches a phone, so a request has to be able to arrive as one.
+    // `get` sends no such header, so every other test reads exactly what it read before.
+    tunnelMark: PHONE_MARK,
   };
   // THE ORIGIN IS HANDED TO THE SERVER, not set on the process (2026-10-17). `serveRegistry` takes `accountAt`
   // for exactly this: the account service's origin, "resolved ONCE by whoever starts this server" — the same
@@ -299,6 +315,10 @@ async function withPanel(
         port,
         box,
         get: async (path) => (await fetch(base + path, { headers: { cookie } })).text(),
+        phone: async (path) =>
+          (await fetch(base + path, {
+            headers: { cookie, [VIA_RELAY_HEADER]: PHONE_MARK },
+          })).text(),
         post: async (path) => {
           const res = await fetch(base + path, {
             method: "POST",
@@ -721,6 +741,50 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
     // the press that dials again rather than the one that lets go of an account nobody can reach.
     assertStringIncludes(page, 'action="/apis/account/relay"');
     assert(!page.includes('action="/apis/account/unbind"'));
+  });
+});
+
+Deno.test("panel: a phone is served the address THIS MACHINE holds, and the word when it holds none", async () => {
+  await withPanel({}, async (p, svc, deviceId) => {
+    // A CREDENTIAL FROM BEFORE THE FIELD: bound, named, and with no address in it - which is every install
+    // that exists at the moment the field arrives.
+    await writeAccount(
+      { origin: svc.base, deviceId, session: "sealed-session", account: ACCOUNT },
+      { scope: p.home, origin: svc.base },
+    );
+    // THE WORD, which is what this row said before the field existed, and what the edge's own document writes
+    // for every machine (one document serves every machine, so it can know no address).
+    assertStringIncludes(
+      await p.phone("/"),
+      'id="acctmail" class="rowtext acctmail">account</span>',
+    );
+
+    // AND THEN THE HEAL: the same credential WITH an address on it (a renewal wrote it - `renewLeaseOnFile`),
+    // read per request like the rest of this row, so nothing was decided at boot.
+    await writeAccount(
+      {
+        origin: svc.base,
+        deviceId,
+        session: "sealed-session",
+        account: ACCOUNT,
+        accountEmail: "owner@example.test",
+      },
+      { scope: p.home, origin: svc.base },
+    );
+    const phone = await p.phone("/");
+    assertStringIncludes(
+      phone,
+      'id="acctmail" class="rowtext acctmail">owner@example.test</span>',
+      "the machine's own answer was not in the row a phone is served",
+    );
+    // IT IS THE PHONE'S ROW AND NOT THE MACHINE'S: no Bind, no Unbind, and the press still goes to the account
+    // page - the address is one change to this row, not a new row.
+    assertStringIncludes(phone, 'href="' + svc.base + '/account"');
+    assertEquals(
+      phone.includes('action="/apis/account/'),
+      false,
+      "a phone was offered a press on the machine",
+    );
   });
 });
 

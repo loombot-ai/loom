@@ -897,6 +897,12 @@ export function serveRegistry(
     return {
       signedIn: account !== null,
       ...(bound === null ? {} : { account: bound }),
+      // **AND THE ADDRESS THE MACHINE IS BOUND TO** (2026-11-27), read off the same credential and nothing else:
+      // no call, no cookie, no second source. It is here for ONE reader - the phone's row, which a request that
+      // came down the relay link draws (`account_line.ts` `phoneRow`) - and it is ABSENT rather than empty when
+      // this machine's credential predates the field, so the row falls back to the word it always drew and asks
+      // the account service the way it always did.
+      ...(account?.accountEmail === undefined ? {} : { email: account.accountEmail }),
       relayOn: relay.isOn(),
       // AND THE TUNNEL'S OWN STATE, when this server has a link at all: read at the moment the document is
       // built, so a page loaded while the link is reconnecting says so - with the instant it began trying, which
@@ -943,6 +949,10 @@ export function serveRegistry(
         // is handed to it: everything the panel says afterwards - "bound to loom: <account>" - is read off
         // this file, with no call and no browser.
         account: got.account,
+        // **AND THE ADDRESS, FROM THE SAME ANSWER** (2026-11-27): `POST /apis/device/token` carries
+        // `account_email` beside the account id, and a credential written here holds it from its first write -
+        // which is the whole point of the field arriving while almost no install exists to backfill.
+        accountEmail: got.accountEmail,
         session: got.session,
       }, { scope: opts.scope, origin: o.origin });
       // **AND IF THE SERVICE NAMED ANOTHER SERVER, SAY SO** (2026-11-11). The credential just written is the

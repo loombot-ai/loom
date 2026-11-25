@@ -703,6 +703,185 @@ Deno.test("account: one credential slot per workdir, and a sign-out takes it onl
   });
 });
 
+// ==================== THE ACCOUNT'S ADDRESS ON THE CREDENTIAL (2026-11-27) ====================
+//
+// Four tests, and the three states the field can be in. A credential written BEFORE it existed (no field at
+// all), a bind that answers one, and a renewal that answers one to a machine holding neither - which is the
+// heal, and the only reason an install that is already bound never has to be bound again to show its address.
+
+/** The address the account service answers in these tests, so an assertion can name it. */
+const ADDRESS = "owner@example.test";
+
+Deno.test("account: a credential written BEFORE the address existed still works, and no reader fails over it", async () => {
+  await withHome(async () => {
+    const scope = await scratchDir("loom-account-oldcred-");
+    const id = await serverId(KEY, DEFAULT_PORT);
+    writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
+    // THE FILE AN OLDER LOOMBOT WROTE, byte for byte: origin, device id, session, account - and no address,
+    // because the field did not exist when it was written. Hand-written on purpose: `writeAccount` would only
+    // prove what THIS tree writes today, and the file on the operator's machine is the one that matters.
+    const file = accountPathOf(scope) as string;
+    await Deno.mkdir(join(scope, ".loom"), { recursive: true });
+    await Deno.writeTextFile(
+      file,
+      JSON.stringify(
+        { origin: PROD, deviceId: id, session: "s-old", account: "acct-A" },
+        null,
+        2,
+      ) + "\n",
+      { mode: 0o600 },
+    );
+    const back = await readAccount({ scope, origin: PROD });
+    assertEquals(back?.session, "s-old", "the credential is still a credential");
+    assertEquals(back?.account, "acct-A", "and it still names the account it was bound to");
+    // NO ADDRESS IS ONE STATE AND NOT TWO: the field is OFF the object rather than present-and-empty, which is
+    // the rule `account` above already follows (`account_line.ts` renders that state honestly).
+    assert(
+      !("accountEmail" in (back ?? {})),
+      "a credential with no address came back carrying the field anyway",
+    );
+    // AND A RENEWAL IS EXACTLY WHAT IT WAS: nothing on this path may fail a turn over a name to show.
+    const key = await newLeaseKey();
+    const lease = await signLease(key.jwk, {
+      account: "acct-A",
+      deviceId: id,
+      exp: Date.now() + 3_600_000,
+    });
+    const fake: typeof fetch = () =>
+      Promise.resolve(new Response(JSON.stringify({ lease }), { status: 200 }));
+    assertEquals(await renewLeaseOnFile({ scope, origin: PROD, fetch: fake }), "renewed");
+    assertEquals(await readLease({ scope, origin: PROD }), lease);
+    // THE FILE IS STILL A FILE THIS TREE CAN READ, and the answer that said nothing about an address did not
+    // add an empty one.
+    assert(
+      !("accountEmail" in ((await readAccount({ scope, origin: PROD })) ?? {})),
+      "a renewal that answered no address wrote one",
+    );
+  });
+});
+
+Deno.test("account: a bind records the address the exchange answers with", async () => {
+  const id = await serverId(KEY, DEFAULT_PORT);
+  const fake: typeof fetch = (input) => {
+    const url = String(input);
+    if (url.endsWith("/apis/device/code")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            device_code: "dc-secret",
+            user_code: "482913",
+            interval: 1,
+            verification_uri: "https://account.test/device",
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    // THE ANSWER THIS FIELD RIDES ON, with every other field the route already had: the address is one more key
+    // beside them and nothing about the session depends on it.
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          device_token: "sealed-session",
+          device_id: id,
+          account: "acct-A",
+          account_email: ADDRESS,
+        }),
+        { status: 200 },
+      ),
+    );
+  };
+  const got = await deviceFlow({
+    origin: "https://account.test",
+    name: "dev-check machine",
+    deviceKey: KEY,
+    port: DEFAULT_PORT,
+    show: () => {},
+    fetch: fake,
+    sleep: () => Promise.resolve(),
+  });
+  assertEquals(got.accountEmail, ADDRESS, "the exchange's address was dropped on the floor");
+  assertEquals(got.account, "acct-A", "and the account it already carried is untouched");
+  assertEquals(got.session, "sealed-session");
+});
+
+Deno.test("account: a renewal is what HEALS an older credential - the address lands, the session slides, 0600 stays", async () => {
+  await withHome(async () => {
+    const scope = await scratchDir("loom-account-heal-");
+    const id = await serverId(KEY, DEFAULT_PORT);
+    writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
+    // A MACHINE BOUND BEFORE THE FIELD EXISTED: this file has no address in it, and this machine holds no
+    // browser session, so a renewal is the ONLY answer it will ever receive that could carry one.
+    await writeAccount(
+      { origin: PROD, deviceId: id, session: "s-old", account: "acct-A" },
+      { scope, origin: PROD },
+    );
+    const key = await newLeaseKey();
+    const lease = await signLease(key.jwk, {
+      account: "acct-A",
+      deviceId: id,
+      exp: Date.now() + 3_600_000,
+    });
+    const sent: string[] = [];
+    const fake: typeof fetch = (_input, init) => {
+      sent.push(new Headers(init?.headers).get("authorization") ?? "");
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ lease, device_token: "s-new", account_email: ADDRESS }),
+          { status: 200 },
+        ),
+      );
+    };
+    assertEquals(await renewLeaseOnFile({ scope, origin: PROD, fetch: fake }), "renewed");
+    const healed = await readAccount({ scope, origin: PROD });
+    // THE HEAL ITSELF: no re-bind, no second call, no press - one renewal, which this machine makes anyway.
+    assertEquals(healed?.accountEmail, ADDRESS, "the renewal's address never reached the file");
+    assertEquals(healed?.session, "s-new", "and the slid session landed on the same write");
+    assertEquals(healed?.account, "acct-A", "the rest of the credential is untouched");
+    assertEquals(sent.length, 1, "the heal cost exactly the renewal the machine already makes");
+    // **AND A CREDENTIAL ON DISK IS STILL READABLE BY ITS OWNER ONLY** - the field arrives on the same atomic
+    // write, so it inherits the mode rather than weakening it.
+    const stat = await Deno.stat(accountPathOf(scope) as string);
+    assertEquals(
+      (stat.mode ?? 0) & 0o777,
+      0o600,
+      "a healed credential is readable by its owner only",
+    );
+    // AND IT IS A CREDENTIAL THAT WORKS: the next renewal presents the session that was just written.
+    await Deno.remove(leasePathOf(scope));
+    assertEquals(await renewLeaseOnFile({ scope, origin: PROD, fetch: fake }), "renewed");
+    assertEquals(sent, ["Bearer s-old", "Bearer s-new"]);
+  });
+});
+
+Deno.test("account: a renewal that answers no address leaves the one on file exactly as it was", async () => {
+  await withHome(async () => {
+    const scope = await scratchDir("loom-account-keep-");
+    const id = await serverId(KEY, DEFAULT_PORT);
+    writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
+    await writeAccount(
+      { origin: PROD, deviceId: id, session: "s-old", account: "acct-A", accountEmail: ADDRESS },
+      { scope, origin: PROD },
+    );
+    const key = await newLeaseKey();
+    const lease = await signLease(key.jwk, {
+      account: "acct-A",
+      deviceId: id,
+      exp: Date.now() + 3_600_000,
+    });
+    // AN OLDER ACCOUNT SERVICE, OR AN ACCOUNT THAT HAS NO ADDRESS: `account_email: null` is a valid answer and
+    // it is not a reason to forget the one this machine already knows.
+    const fake: typeof fetch = () =>
+      Promise.resolve(
+        new Response(JSON.stringify({ lease, account_email: null }), { status: 200 }),
+      );
+    assertEquals(await renewLeaseOnFile({ scope, origin: PROD, fetch: fake }), "renewed");
+    const kept = await readAccount({ scope, origin: PROD });
+    assertEquals(kept?.accountEmail, ADDRESS, "an answer with no address erased the one on file");
+    assertEquals(kept?.session, "s-old", "and the session it did not slide stays as it was");
+  });
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

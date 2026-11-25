@@ -243,6 +243,48 @@ Deno.test("account row: a phone is offered no press on the machine, and gets its
   }
 });
 
+Deno.test("account row: the phone's row carries the MACHINE'S answer, and escapes it", () => {
+  // **THE ADDRESS IS A FACT OF THE MACHINE NOW** (2026-11-27): the credential a machine binds with carries it
+  // (`loombot/account.ts` `AccountFile.accountEmail`), so the document THIS MACHINE serves has it in the cell
+  // before any script runs - no request, no cookie, and nothing to wait for. The edge's own document cannot,
+  // and the word is what it keeps writing.
+  const at = "https://loombot.ai";
+  const mine = accountBlock(
+    { signedIn: true, relayOn: true, email: "owner@example.test" },
+    true,
+    at,
+  );
+  assertStringIncludes(mine, 'id="acctmail" class="rowtext acctmail">owner@example.test</span>');
+  // AND A CREDENTIAL THAT NAMES NO ADDRESS DRAWS EXACTLY WHAT IT DREW BEFORE THE FIELD EXISTED, byte for byte -
+  // which is what keeps the edge's committed document from moving with this change.
+  const none = accountBlock({ signedIn: true, relayOn: true }, true, at);
+  assertStringIncludes(none, 'id="acctmail" class="rowtext acctmail">account</span>');
+  assertEquals(
+    accountBlock({ signedIn: true, relayOn: true, email: "" }, true, at),
+    none,
+    "an empty address drew a different row from no address",
+  );
+  // **ESCAPED RATHER THAN TRUSTED**: until today this file wrote no value it had not written itself, and the
+  // cell was filled in the browser with `textContent`. The text can now be an address a service answered, so
+  // the five characters that turn a value into markup are escaped here - the rule the href above already
+  // follows, for the same reason.
+  const hostile = accountBlock(
+    { signedIn: true, relayOn: true, email: 'a"b<c>d&e@x.test' },
+    true,
+    at,
+  );
+  assertStringIncludes(hostile, "a&quot;b&lt;c&gt;d&amp;e@x.test");
+  assertEquals(hostile.includes("<c>"), false, "an address was written into the markup as markup");
+  // AND THE LOCAL ROW IS UNTOUCHED: it is one press, and an address beside it would be a second thing to read
+  // on a control that does one thing (`AccountView.email` says so).
+  const local = accountBlock({ signedIn: true, relayOn: true, email: "owner@example.test" });
+  assertEquals(
+    local.includes("owner@example.test"),
+    false,
+    "the local row started printing the address",
+  );
+});
+
 Deno.test("account row: the build's hole stays a hole", () => {
   assertEquals(
     accountBlock(ACCOUNT_SLOT),

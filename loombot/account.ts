@@ -225,6 +225,23 @@ export interface AccountFile {
    * one case (`accountOnLease`) and says "bound to loom" without one when even that is silent.
    */
   readonly account?: string | undefined;
+
+  /**
+   * **THE ACCOUNT'S ADDRESS, AS THE SERVICE SPELLS IT** (2026-11-27), the `account_email` field of the device
+   * flow's token answer and of a renewal's lease answer (both read the account row's `email`).
+   *
+   * WHY IT IS STORED AT ALL, and why now: the phone's account row shows the address, and the only caller that
+   * knows which account a machine is bound to is this file. Adding the field later would mean every install
+   * then in existence needed a re-bind or a backfill; today almost nothing does, so the machine keeps it from
+   * the first exchange it makes - and an install bound before the field existed heals on its next renewal
+   * (`renewLeaseOnFile`), through an answer that renewal already receives.
+   *
+   * OPTIONAL, AND TOLERATED ABSENT: every credential written before this field existed has none, and NOTHING
+   * HERE MAY FAIL A TURN OVER IT - it is a name to show, not a thing any call is authorised by. A file without
+   * one reads back without one, exactly the way `account` above does, and the row says `account` until a
+   * renewal brings it.
+   */
+  readonly accountEmail?: string | undefined;
 }
 
 export interface AccountDeps {
@@ -343,6 +360,12 @@ async function readAccountFile(path: string | null): Promise<AccountFile | null>
       deviceId: o.deviceId,
       session: o.session,
       ...(typeof o.account === "string" && o.account !== "" ? { account: o.account } : {}),
+      // THE SAME ONE-STATE RULE FOR THE ADDRESS: absent or empty leaves the field OFF the object, and a file
+      // written by a loombot older than the field reads back with the field it never had. Nothing is repaired
+      // here and nothing is refused - a credential is not less of a credential for naming no address.
+      ...(typeof o.accountEmail === "string" && o.accountEmail !== ""
+        ? { accountEmail: o.accountEmail }
+        : {}),
     };
   } catch {
     return null;
@@ -574,6 +597,13 @@ export interface DeviceLogin {
   readonly session: string;
   readonly deviceId: string;
   readonly account?: string | undefined;
+  /**
+   * AND THE ACCOUNT'S ADDRESS, out of the same answer (2026-11-27): `POST /apis/device/token` carries it beside
+   * the account id, so a credential written from now on holds it from its FIRST write and no install ever has
+   * to be backfilled. Absent when the service sends none - an older account service, or an account no provider
+   * named - and absent is nothing to fail over.
+   */
+  readonly accountEmail?: string | undefined;
 }
 
 export interface DeviceCode {
@@ -657,6 +687,7 @@ export async function pollDeviceToken(opts: {
       device_token?: string;
       device_id?: string;
       account?: string;
+      account_email?: string | null;
       error?: string;
       message?: string;
     };
@@ -666,6 +697,11 @@ export async function pollDeviceToken(opts: {
         deviceId: body.device_id ?? opts.deviceId,
         ...(typeof body.account === "string" && body.account !== ""
           ? { account: body.account }
+          : {}),
+        // THE ADDRESS TRAVELS THE SAME WAY AND ON THE SAME ANSWER: `null` is the service saying this account
+        // has none, which is not a state to keep and not one to fail over.
+        ...(typeof body.account_email === "string" && body.account_email !== ""
+          ? { accountEmail: body.account_email }
           : {}),
       };
     }
@@ -689,7 +725,9 @@ export async function pollDeviceToken(opts: {
 export async function renewLease(opts: {
   readonly account: AccountFile;
   readonly fetch?: typeof fetch;
-}): Promise<{ lease: string; session?: string } | { reason: string }> {
+}): Promise<
+  { lease: string; session?: string; accountEmail?: string } | { reason: string }
+> {
   const doFetch = opts.fetch ?? fetch;
   let answer: Response;
   try {
@@ -709,15 +747,28 @@ export async function renewLease(opts: {
   const body = (await answer.json().catch(() => ({}))) as {
     lease?: string;
     device_token?: string;
+    account_email?: string | null;
     error?: string;
     message?: string;
   };
   if (answer.ok && typeof body.lease === "string") {
     // THE NEW SESSION COMES OUT OF THE SAME ANSWER AS THE LEASE, and it is a CREDENTIAL: the caller writes it
     // back, and it is never logged (`deps.log` is handed verdicts in `renewLeaseOnFile`, not this).
-    return typeof body.device_token === "string" && body.device_token !== ""
-      ? { lease: body.lease, session: body.device_token }
-      : { lease: body.lease };
+    //
+    // **AND SO DOES THE ADDRESS** (2026-11-27), which is the whole reason the field is worth keeping: this
+    // renewal is the ONLY call a bound machine makes that the account service answers, so it is the only place
+    // an install bound before the field existed can learn its own address - `GET /apis/servers` wants a
+    // browser's session, which a server does not have. Absent (an older service, or an account with no address)
+    // leaves the credential exactly as it was, and nothing about the lease depends on it.
+    return {
+      lease: body.lease,
+      ...(typeof body.device_token === "string" && body.device_token !== ""
+        ? { session: body.device_token }
+        : {}),
+      ...(typeof body.account_email === "string" && body.account_email !== ""
+        ? { accountEmail: body.account_email }
+        : {}),
+    };
   }
   if (body.error === "not_entitled") return { reason: "this account has no subscription" };
   // THE SERVICE NAMES ITS OWN REASON - a 401 is not always a stale session, and inventing words here costs
@@ -874,9 +925,26 @@ export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
   // renames), a failure names what is STILL THERE, and the service has not recalled the token the machine
   // holds - so the next renewal tries again and nothing about this machine's access changed today.
   const trouble: string[] = [];
-  if (typeof got.session === "string" && got.session !== account.session) {
+  // **THE ADDRESS HEALS ON THIS WRITE, WITH NO RE-BIND AND NO EXTRA CALL** (2026-11-27). A credential written
+  // before the field existed has none, and this renewal is the only answer a bound machine ever receives that
+  // could carry one - so it is written back HERE, on the same atomic write as the slid session rather than in a
+  // second one. "Re-bind to see your address" is exactly the migration the field was added early to avoid.
+  //
+  // ONE WRITE, AND ONLY WHEN SOMETHING MOVED: a renewal that answered neither a new session nor an address
+  // leaves the file untouched, so an ordinary day costs no disk write at all.
+  const slid = typeof got.session === "string" && got.session !== ""
+    ? got.session
+    : account.session;
+  const named = typeof got.accountEmail === "string" && got.accountEmail !== ""
+    ? got.accountEmail
+    : account.accountEmail;
+  if (slid !== account.session || named !== account.accountEmail) {
     try {
-      await writeAccount({ ...account, session: got.session }, deps);
+      await writeAccount({
+        ...account,
+        session: slid,
+        ...(named === undefined ? {} : { accountEmail: named }),
+      }, deps);
     } catch (e) {
       trouble.push(
         "the new session could not be written, so this machine is still holding the one it had (" +
@@ -1002,6 +1070,9 @@ if (import.meta.main) {
       origin,
       deviceId: got.deviceId,
       account: got.account,
+      // THE ADDRESS FROM THE SAME EXCHANGE (2026-11-27), so the credential this command writes is already whole
+      // and nothing has to be healed later.
+      accountEmail: got.accountEmail,
       session: got.session,
     }, { scope, origin });
     console.log(
