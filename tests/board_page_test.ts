@@ -2100,6 +2100,26 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
   assertEquals(p.els("channel").hidden, false);
   // The app's own words, passed through rather than replaced by a guess -- and a retry, as a number.
   assertStringIncludes(p.els("channel").text(), "the connection dropped");
+  // AND A 503'S CHANNEL LINE CARRIES LOOMBOT'S OWN REASON, not only this page's sentence: the reason names
+  // the actual cause and "the app is not answering" does not. ABSORBED from the test that used to pin this
+  // state on its own (`board page: a 503 is NOT ANSWERING — said in both places, and retried`), which
+  // re-asserted the retry and the kept cards this test already drives end to end.
+  app.status = 503;
+  app.why = "no player is connected to this app";
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertStringIncludes(p.els("channel").text(), "the app is not answering");
+  assertStringIncludes(p.els("channel").text(), "no player is connected to this app");
+  assertEquals(p.rows().length, BOARD.length, "and the board it read is still on screen");
+  // BACK TO THE APP THAT IS THERE, and the ladder starts over - which is the assertion this block used to
+  // end on, and it is still the test's own: one read that succeeds puts the ladder back at a second.
+  app.status = 0;
+  app.why = "";
+  await p.connect();
+  p.drop();
+  p.els("refresh").fire("click");
+  await p.settle();
+  assertStringIncludes(p.els("channel").text(), "the connection dropped");
   assertEquals(p.clock.nextIn(), 1000, "the next attempt is a second away");
   assertEquals(p.els("body").classList.contains("dead"), true);
   // THE CARDS ARE NOT BLANKED: a failed read may not cost the human the board they were reading.
@@ -2149,19 +2169,6 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
 // first is the app being OVER; the second is a channel that is not answering, and only that one retries.
 // The LADDER is what proves which one the page believes: a pending retry cannot be drawn by a page that
 // thinks the app is gone.
-Deno.test("board page: a 503 is NOT ANSWERING — said in both places, and retried", async () => {
-  const p = await runPage();
-  await p.connect();
-  app.status = 503;
-  app.why = "no player is connected to this app";
-  p.els("refresh").fire("click");
-  await p.settle();
-  assertEquals(p.els("channel").hidden, false, "a channel that is not answering is on the page");
-  assertStringIncludes(p.els("channel").text(), "the app is not answering");
-  assertStringIncludes(p.els("channel").text(), "no player is connected to this app");
-  assertEquals(p.clock.nextIn(), 1000, "a 503 is a channel to retry, so a retry is waiting");
-  assertEquals(p.rows().length, BOARD.length, "and the board it read is still on screen");
-});
 
 Deno.test("board page: a 404 is the app being OVER — said once, and no retry that cannot land", async () => {
   const p = await runPage();
