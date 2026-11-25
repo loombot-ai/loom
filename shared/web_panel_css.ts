@@ -655,7 +655,15 @@ export const PANEL_CSS = `${TYPE_CSS}
 .modelname { display:flex; align-items:center; gap:var(--sp-2); flex:1; min-width:0; margin:0;
   padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer }
 .modelname:hover { color:var(--accent-fg, var(--fg)) }
-.modelname .modelpick { flex:none; width:1em; color:var(--fg) }
+/* **THE GUTTER IS RESERVED ON EVERY ROW** (the owner, 2026-11-27, from his own picture): the check mark was a span
+   whose width only applied when it was a FLEX item, so a marked row's title sat one gutter right of an unmarked one's
+   and the page had three left edges - the row's, the marked title's, the action's. Now .modelname is the flex container
+   and the mark is a 1em block on every row, empty or not, which is the drawer's glyph slot for the same reason: a row
+   that is not the one in use still pays the gutter, so the words line up down the page. */
+.modelname { display:flex; align-items:baseline; gap:var(--sp-1); flex:1; min-width:0; text-align:left;
+  background:none; border:0; color:var(--fg); font-family:inherit;
+  font-size:var(--type-label); line-height:var(--lh-label); cursor:pointer }
+.modelname .modelpick { flex:none; display:block; width:1em; color:var(--fg) }
 /* **IT WRAPS, AND THAT IS HIS FINAL WORD** (the owner, 2026-11-26: "就像现在这样 配置名 · 上游模型路径 运行 wrap。我不觉得有
    任何问题。没必要做什么修改"). Three answers in one evening - wrap, then ellipsis, then wrap again - so the reason is
    written down rather than the shape: the profile name is what HE chose and says out loud, the model path is

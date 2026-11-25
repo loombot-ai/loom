@@ -283,6 +283,7 @@ const READ = `(() => {
     })(),
     // 2. THE MODEL ROW'S TEXT: is any of it clipped, and what does the stylesheet do about a long one?
     modelRows: [...document.querySelectorAll("#provlist .modelrow")].map((r) => {
+      const e = r.querySelector(".modelact");
       const t = r.querySelector(".modeltext");
       const d = r.querySelector(".modeldel");
       return {
@@ -297,6 +298,12 @@ const READ = `(() => {
         lines: t ? Math.round(t.getBoundingClientRect().height / 20) : null,
         rowH: Math.round(r.getBoundingClientRect().height),
         deleteRight: d ? Math.round(d.getBoundingClientRect().right) : null,
+        // THE THREE LEFT EDGES HE COUNTED (the owner, 2026-11-27): the row's own, the title's (ONE number whether or
+        // not the row is the one in use, because the gutter is reserved), and edit's (the row's own, not the title's).
+        rowLeft: Math.round(r.getBoundingClientRect().left),
+        textX: t ? Math.round(t.getBoundingClientRect().left) : null,
+        editX: e ? Math.round(e.getBoundingClientRect().left) : null,
+        current: r.className.split(" ").indexOf("current") >= 0,
       };
     }),
     // 3. THE SENSITIVE ROW'S THREE BOXES: the column of words, and the delete that has to be BESIDE it.
@@ -1232,7 +1239,36 @@ try {
     delTop: number | null;
     delBottom: number | null;
   }[];
-  const savedModelRows = saved.modelRows as { deleteRight: number }[];
+  const savedModelRows = saved.modelRows as {
+    deleteRight: number;
+    rowLeft: number;
+    textX: number | null;
+    editX: number | null;
+    current: boolean;
+  }[];
+  // **ONE LEFT EDGE FOR THE CONTENT, ONE FOR THE ACTIONS** (the owner, 2026-11-27, from 2-settings-model-block.png):
+  // the marked row's title sat one gutter right of an unmarked one's, and edit sat at a third x - three left edges a
+  // person can see down the page. The check gutter is reserved on EVERY row now, so the titles share one x, and edit
+  // is flush with the row itself.
+  const titleXs = [...new Set(savedModelRows.map((r) => r.textX))];
+  const editXs = [...new Set(savedModelRows.map((r) => r.editX))];
+  holds(
+    "2: one left edge for the content - the marked and unmarked titles start at the SAME x",
+    titleXs.length === 1 && savedModelRows.some((r) => r.current) &&
+      savedModelRows.filter((r) => !r.current).length >= 1,
+    {
+      titleXs,
+      marked: savedModelRows.filter((r) => r.current).map((r) => r.textX),
+      unmarked: savedModelRows.filter((r) => !r.current).map((r) => r.textX),
+    },
+    "one number",
+  );
+  holds(
+    "2: and one for the actions - edit starts at the ROW's left edge, not under the gutter",
+    editXs.length === 1 && savedModelRows.every((r) => r.editX === r.rowLeft),
+    { editXs, rowLeft: savedModelRows.map((r) => r.rowLeft) },
+    "edit flush with the row",
+  );
   const piiRow = piiRows[0];
   extra.piiHeights = piiRows.map((r) => r.rowH ?? null);
   console.log("  row heights (model): " + JSON.stringify(modelRows.map((r) => r.rowH)));

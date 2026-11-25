@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T07:10:55.339Z",
+  "when": "2026-11-25T07:20:17.138Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -642,6 +642,38 @@
     {
       "ok": true,
       "claim": "the bar's close is still there once a value is saved"
+    },
+    {
+      "ok": true,
+      "claim": "2: one left edge for the content - the marked and unmarked titles start at the SAME x",
+      "saw": {
+        "titleXs": [
+          30
+        ],
+        "marked": [
+          30
+        ],
+        "unmarked": [
+          30,
+          30
+        ]
+      },
+      "want": "one number"
+    },
+    {
+      "ok": true,
+      "claim": "2: and one for the actions - edit starts at the ROW's left edge, not under the gutter",
+      "saw": {
+        "editXs": [
+          12
+        ],
+        "rowLeft": [
+          12,
+          12,
+          12
+        ]
+      },
+      "want": "edit flush with the row"
     },
     {
       "ok": true,
@@ -1318,7 +1350,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-2a2d641a17123929",
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-efeccd342e0df9c0",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1348,7 +1380,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:58921/settings"
+        "href": "http://127.0.0.1:51212/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1359,19 +1391,19 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:58921/"
+        "href": "http://127.0.0.1:51212/"
       },
       "want": "the session view at /"
     }
   ],
   "shots": {
     "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
-    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (124173 bytes)",
+    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (124165 bytes)",
     "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (159425 bytes)",
     "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (147513 bytes)",
     "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (147156 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (132083 bytes)",
-    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (123031 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (132345 bytes)",
+    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (122862 bytes)",
     "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (131535 bytes)"
   },
   "sensitiveAction": {
@@ -2084,7 +2116,7 @@
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-2a2d641a17123929",
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-efeccd342e0df9c0",
     "shown": true,
     "wrap": "anywhere",
     "w": 366
