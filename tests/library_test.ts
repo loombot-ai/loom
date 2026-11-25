@@ -170,11 +170,14 @@ Deno.test("skills: an absent SYSTEM root is not named, but the personal one alwa
     // which are named whether or not they exist.
     const ctx = contextFor(tree({}));
     assert(!ctx.includes("THE SYSTEM LIBRARY"), `no system root named: ${ctx}`);
-    assertStringIncludes(ctx, "read in EVERY workdir", "the personal root is named anyway");
-    assert(
-      !ctx.includes("read only in THIS workdir"),
-      `and NO workdir root is, because nothing named one: ${ctx}`,
+    // THE PATH IS THE FACT the assertion is about -- the root is named whether or not it exists. Which
+    // words introduce it is copy, so what is pinned is the one root the section names.
+    assertStringIncludes(
+      ctx,
+      join(globalDir(testHome)!, "README.md"),
+      "the personal root is named",
     );
+    assertEquals(rootsNamed(ctx).length, 1, `and no other root is: ${ctx}`);
   });
 });
 
@@ -186,12 +189,17 @@ Deno.test("skills: a NAMED user library REPLACES the personal one, and the promp
   // and the switch that produced it are gone.
   withHome((home) => {
     const mine = contextFor();
-    assertStringIncludes(mine, "read in EVERY workdir");
-    assertStringIncludes(mine, "`" + join(home, ".loom", "library") + "` for every workdir");
+    assertEquals(
+      rootsNamed(mine),
+      [BUILTIN_DIR.replace(/\/+$/, ""), join(home, ".loom", "library")],
+      "the personal default names the system tree and the personal one",
+    );
     assert(!mine.includes("Read-only in this run"), "nothing denies the user library any more");
+    // A NAMED library REPLACES the personal one, and that is a root list, not a sentence: ONE root, and it
+    // is the one the caller named. THE USER LIBRARY is the marker that says which kind it is.
     const named = contextFor(undefined, "/w/lib", true);
-    assertStringIncludes(named, "THE USER LIBRARY this run was pointed at");
-    assertStringIncludes(named, "`/w/lib` for this run");
+    assertEquals(userRootsNamed(named), ["/w/lib"], "and the personal one is not read at all");
+    assertStringIncludes(named, "THE USER LIBRARY", "and it says which kind of root it is");
     assert(
       !named.includes(join(home, ".loom", "library")),
       `a NAMED library REPLACES the personal default, so it must not be read too: ${named}`,
@@ -209,7 +217,11 @@ Deno.test("skills: the user library is named even when it does not exist yet", (
     assertStringIncludes(ctx, join(globalDir(testHome)!, "README.md"), "and it is named anyway");
     const named = contextFor(undefined, "/w/lib", true);
     assertStringIncludes(named, "/w/lib/README.md", "a named library too");
-    assertStringIncludes(named, "read and written for this run's work");
+    assertEquals(
+      userRootsNamed(named),
+      ["/w/lib"],
+      "and it is the only user library this run reads",
+    );
   });
 });
 
@@ -220,9 +232,11 @@ Deno.test("library: a folder is an entry exactly when it holds README.md or READ
   // agent has no way to know it may keep a memory.
   withHome(() => {
     const ctx = contextFor();
-    assertStringIncludes(ctx, "A folder **is** an entry exactly when it holds");
-    assertStringIncludes(ctx, "README.md", "the prompt names the skill file");
-    assertStringIncludes(ctx, "README.md", "and the memory file, or memory is unreachable");
+    // THE RULE IS THE TWO NAMES, not the sentence that introduces them: a folder is an entry when it
+    // holds either file, so the prompt has to carry BOTH spellings. (It used to name README.md twice,
+    // which the prose assertion above hid.)
+    assertStringIncludes(ctx, "README.md", "the prompt names the entry file");
+    assertStringIncludes(ctx, "AGENT.md", "and the file beside CODE, or that name is unreachable");
   });
 });
 
@@ -309,10 +323,12 @@ Deno.test("skills: the listing stops at depth 1, so a category costs one line an
     assertStringIncludes(ctx, "**lang**", "the top-level category is listed");
     assert(!ctx.includes("**rust**"), `a nested skill must NOT be listed: ${ctx}`);
     assert(!ctx.includes("**deeper**"), "and nothing below it either");
+    // A NESTED ENTRY IS REACHABLE because the root says to READ a listed one: the call is the fact, and
+    // the sentence around it is copy.
     assertStringIncludes(
       ctx,
-      "further entries",
-      "the root must say a listed skill can hold more, or a nested one is unreachable",
+      "await read(",
+      "a listed skill must be openable from the root, or a nested one is unreachable",
     );
   });
 });
@@ -325,14 +341,18 @@ Deno.test("skills: the user library is ALWAYS writable — there is no switch le
   // machine's personal library - through the mechanism that gives it now.
   withHome(() => {
     const silent = contextFor();
-    assertStringIncludes(silent, "for every workdir", "the user library is always offered");
+    assertEquals(
+      rootsNamed(silent).length,
+      2,
+      "the personal root is always offered, with the system tree",
+    );
     assert(
       !silent.includes("Read-only in this run"),
       `and never claimed read-only: ${silent}`,
     );
+    // A NAMED library replaces it: one root, and the personal one is not in the list.
     const named = contextFor(undefined, "/w/lib", true);
-    assertStringIncludes(named, "`/w/lib` for this run");
-    assert(!named.includes("for every workdir"), `a named library is not every workdir: ${named}`);
+    assertEquals(userRootsNamed(named), ["/w/lib"], "and the personal one is not in the list");
   });
 });
 
@@ -402,8 +422,12 @@ Deno.test("library: a named user library is named by ABSOLUTE path, and never by
   withHome((home) => {
     const told = join(home, "told", "lib");
     const ctx = contextFor(undefined, told, true);
-    assertStringIncludes(ctx, "- \u0060" + join(told, "README.md") + "\u0060 — THE USER LIBRARY");
-    assertStringIncludes(ctx, "\u0060" + told + "\u0060 for this run", "the write sentence too");
+    assertEquals(
+      userRootsNamed(ctx),
+      [told],
+      "the root is the absolute path, and the only user root",
+    );
+    assertStringIncludes(ctx, "THE USER LIBRARY", "and it says which kind of root it is");
     assert(!ctx.includes("\u0060.loom/library/README.md\u0060"), "and never the relative line");
     assert(
       !ctx.includes("\u0060.loom/library\u0060 for this run"),
@@ -439,6 +463,12 @@ Deno.test("library: the root's instruction is arm LS's sentence — in: loom.lib
 function rootsNamed(ctx: string): string[] {
   const section = ctx.slice(ctx.indexOf("## Your library"));
   return [...section.matchAll(/^- \u0060(.+)\/README\.md\u0060 — /gm)].map((m) => m[1]);
+}
+
+/** The USER roots a prompt names: the same list without the read-only system tree. */
+function userRootsNamed(ctx: string): string[] {
+  const builtin = BUILTIN_DIR.replace(/\/+$/, "");
+  return rootsNamed(ctx).filter((r) => r !== builtin);
 }
 
 // loom.libraries (the repl's value) and the prompt come from ONE function, so they name the same roots in

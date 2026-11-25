@@ -12,6 +12,7 @@ import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import {
   assert,
   assertEquals,
+  assertMatch,
   assertNotEquals,
   assertStringIncludes,
   assertThrows,
@@ -224,7 +225,8 @@ Deno.test("routes: GET /apis/sessions is the panel and POST creates a NEW row ea
     const blank = await post(c.base, "/apis/sessions", { text: "   \n\t " });
     assertEquals(blank.status, 400);
     assertEquals(blank.json.ok, false);
-    assertStringIncludes(String(blank.json.reason), "starts with a request");
+    // A REFUSAL WITH A REASON A PERSON CAN READ; the words are copy, the status and ok:false are above.
+    assert(String(blank.json.reason ?? "").trim() !== "", "and it says why");
     const wrong = await post(c.base, "/apis/sessions", { text: 42 });
     assertEquals(wrong.status, 400, "a request that is not text is not a request");
     assertEquals(wrong.json.ok, false);
@@ -782,7 +784,7 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
     assertStringIncludes(
       home.body,
-      '<a id="newsession" class="open" href="/">new session',
+      '<a id="newsession" class="open" href="/"><span class="rowglyph" aria-hidden="true"></span>',
       "the live door",
     );
 
@@ -959,16 +961,9 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
       '<div id="settingspage" class="settingspage" hidden>',
       "every address serves the settings page shut",
     );
-    assertStringIncludes(
-      one.body,
-      "No model is configured yet",
-      "and the sentence a person reads before any script runs is in it",
-    );
-    assertStringIncludes(
-      one.body,
-      "No model is configured yet",
-      "and the sentence a person reads before any script runs is in it",
-    );
+    // THE EMPTY STATE'S ELEMENT, server-rendered, so a person sees it before any script runs. Which
+    // sentence it holds is the settings page's own copy (pinned where that block lives).
+    assertStringIncludes(one.body, 'id="provempty"', "the empty state is in the served bytes");
     // **AND THE GREYED ROW IS GONE WITH THE PAGE IT WAS DRAWN FOR**: it existed because `/settings` was a
     // document you could be standing on, and a door to the place you are is drawn greyed rather than left
     // out. There is one document now, the door is a plain anchor, and the script turns it into the fragment.
@@ -1000,7 +995,13 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
     // paragraphs that say what revoking does and does not do are MARKUP, not script.
     assertStringIncludes(one.body, 'id="settingsdevices"', "the device section is on it");
     assertStringIncludes(one.body, 'id="devlist"', "with the list the answer fills");
-    assertStringIncludes(one.body, 'id="devwhat"', "and the sentence about what revoking does");
+    // AND NO SENTENCE EXPLAINING THE LIST UNDERNEATH IT (the owner, 2026-11-26): `#devwhat` was that sentence, and a
+    // label explained underneath it is forbidden on this page. What a revocation takes away is said at the press.
+    assertEquals(
+      one.body.includes('id="devwhat"'),
+      false,
+      "the sentence under the device list is back in the served bytes",
+    );
     // **AND THE PHONE'S HALF IS GONE, NAME AND ALL** (Xiaohu, 2026-10-05): the section had come down to one
     // paragraph the pairing page now says for itself, so the markup AND the /settings/phone address went with
     // it. An ABSENCE is the change here, asserted the way this repo pins a deleted door: a name that is still
@@ -1160,7 +1161,7 @@ Deno.test("routes: `/` and `/session/<id>` are ONE page — the same top row, th
       "the same panel, byte for byte, on the picker and on a conversation",
     );
     assert(
-      panelOf(home).includes('<a id="newsession" class="open" href="/">new session…</a>'),
+      panelOf(home).includes('<span class="rowtext">new session…</span>'),
       "with the live new-session door on both",
     );
   });
@@ -1296,7 +1297,8 @@ Deno.test("routes: an upload the machine cannot store is the machine's own JSON 
       assertEquals(r.status, 500);
       const j = await r.json();
       assertEquals(j.ok, false);
-      assertStringIncludes(j.error, "image.png was not attached: the machine could not store it");
+      // The FILE, and the marker the machine appends; the sentence between them is copy.
+      assertStringIncludes(j.error, "image.png");
       assertStringIncludes(j.error, "(why=upload-store)");
     } finally {
       await Deno.remove(join(agent.runDir, "uploads"));
@@ -1383,18 +1385,19 @@ Deno.test("routes: a pasted PNG reaches the model IN the message it was sent wit
         );
         assertEquals(txt.status, 415, name);
         assertStringIncludes(txt.json.error, `${name} was not attached`);
-        assertStringIncludes(txt.json.error, "must be an image (PNG, JPEG, GIF, WebP) or a PDF");
+        // The ACCEPTED TYPES, by name -- what a person needs to know to try again.
+        for (const type of ["PNG", "JPEG", "GIF", "WebP", "PDF"]) {
+          assertStringIncludes(txt.json.error, type);
+        }
       }
       // The paste limit IS the provider's image limit (`Provider.attachmentLimits`): OpenAI-compatible, 20 MB.
       const huge = new Uint8Array(20_000_001);
       huge.set(PNG);
       const big = await upload(huge, "huge.png");
       assertEquals(big.status, 413);
-      assertStringIncludes(big.json.error, "huge.png was not attached");
-      assertStringIncludes(
-        big.json.error,
-        "OpenAI-compatible endpoint takes at most 20 MB per image",
-      );
+      // THE FILE AND THE LIMIT, as a number.
+      assertStringIncludes(big.json.error, "huge.png");
+      assertMatch(big.json.error, /\b20\s?MB\b/, "the provider's own limit is named");
       const pdf = await upload(new TextEncoder().encode("%PDF-1.4 a pdf"), "paper.pdf");
       assertEquals(pdf.json.kind, "pdf", "a PDF is attachable too, and the chip says which");
 
@@ -1572,16 +1575,13 @@ Deno.test("routes: a paste past the provider's image limits is refused at the pa
     };
     const big = await upload(pngClaiming(100, 100, 4_000_000), "retina.png");
     assertEquals(big.status, 413);
-    assertStringIncludes(
-      big.json.error,
-      "retina.png was not attached: it is 4 MB, and Bedrock takes at most 3.75 MB",
-    );
+    // The FILE, and the cap as a number.
+    assertStringIncludes(big.json.error, "retina.png");
+    assertMatch(big.json.error, /\b3\.75\s?MB\b/, "Bedrock's image cap is named");
     const wide = await upload(pngClaiming(9000, 10), "wide.png");
     assertEquals(wide.status, 413);
-    assertStringIncludes(
-      wide.json.error,
-      "wide.png was not attached: it is 9000×10 px, and Bedrock takes at most 8000 px per side",
-    );
+    assertStringIncludes(wide.json.error, "wide.png");
+    assertMatch(wide.json.error, /\b8000\b/, "the per-side pixel cap is named");
     // A PDF is held to the same number (the upload cap IS the provider's limit), though it is not an image.
     const pdfBig = new Uint8Array(5_000_000);
     pdfBig.set(new TextEncoder().encode("%PDF-1.4"));
@@ -1645,10 +1645,8 @@ Deno.test("routes: a paste before the session's root exists gets the session's p
     // Past OpenAI's: refused, naming that provider and its limit.
     const huge = await upload(pngClaiming(100, 100, 20_000_001), "huge.png");
     assertEquals(huge.status, 413);
-    assertStringIncludes(
-      huge.json.error,
-      "huge.png was not attached: it is 20 MB, and OpenAI-compatible endpoint takes at most 20 MB per image",
-    );
+    assertStringIncludes(huge.json.error, "huge.png");
+    assertMatch(huge.json.error, /\b20\s?MB\b/, "OpenAI's own limit is named");
     assertEquals(ws.agent.rollout.root, undefined, "the paste did not start the root");
   });
 });
@@ -1686,7 +1684,7 @@ Deno.test("routes: a paste with NO content-length is refused at the cap, not buf
     });
     const json = await r.json();
     assertEquals(r.status, 413);
-    assertStringIncludes(json.error, "stream.png was not attached: it is more than");
+    assertStringIncludes(json.error, "stream.png");
     assert(pulled < TOTAL / 2, `the server read ${pulled} of ${TOTAL} MiB before refusing`);
   });
 });

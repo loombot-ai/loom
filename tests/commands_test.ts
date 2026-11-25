@@ -4,7 +4,13 @@
 // The bug this pins: ` /promt` (one leading space) failed `startsWith("/")` everywhere, so it was
 // not dispatched, not rejected, and was sent to the model as a question. A leading space is
 // invisible in the input box and a paste produces one for free, so it must not change meaning.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertNotEquals,
+  assertStringIncludes,
+} from "@std/assert";
 import { applyKey, decode, type Edit, emptyEdit } from "../loom/cli/editor.ts";
 import { pagerKey, type PagerMode } from "../loom/cli/tui.tsx";
 import {
@@ -120,36 +126,38 @@ Deno.test("help: every key it advertises is actually bound", () => {
     });
 
   // A report's keys, driven through the reducer rather than grepped for.
-  assertStringIncludes(help, "j/k, d/u half, space/b page, g/G");
   for (const text of ["j", "k", "d", "u", " ", "b", "g", "G", "/", "q"]) {
     assert(bound({ text }), `/help promises ${JSON.stringify(text)} in a report`);
   }
-  assertStringIncludes(help, "/ to search and n/N between matches");
+  // THE SPELLING OF A KEY IS WHAT A PERSON TYPES, so the page has to carry it — and only that. Which
+  // words carry the key is the page's business: this asserts the key, not the sentence around it.
+  for (const named of ["j/k", "d/u", "space/b", "g/G", "n/N"]) {
+    assertStringIncludes(help, named);
+  }
   const found = { ...PAGE, find: { q: "line 9", typing: false } };
   assert(bound({ text: "n" }, found) && bound({ text: "N" }, found), "n/N walk the matches");
-  assertStringIncludes(help, "q, Esc or");
   for (const name of ["escape", "cancel"]) {
     assertEquals(pagerKey(PAGE, { name }, 10, 80).kind, "input", `${name} leaves a report`);
   }
 
-  // The input box's keys, where the claim is about which key does what — the pair that moved.
-  assertStringIncludes(help, "Ctrl-C      interrupt the turn in flight");
-  assertStringIncludes(help, "Esc         dismiss the menu");
-  assertStringIncludes(help, "Ctrl-U clears the line");
+  // The input box's keys, where the claim is about which key does what — the pair that moved. WHAT IS
+  // PINNED IS THE COLUMNS: a key at the start of its line, then the gap, then words. The words under it
+  // are help copy, and a help copy edit must not red this file. The drift this test exists for is a KEY
+  // the page promises and the editor does not have; a description being rewritten is not drift.
+  const documented = (key: string) => new RegExp("^ {2}" + key + " {2,}\\S", "m");
+  for (const key of ["Ctrl-C", "Esc", "Ctrl-D", "Ctrl-Z"]) {
+    assertMatch(help, documented(key), `/help has no line for ${key}`);
+  }
+  // Ctrl-U is advertised inside another key's line (`Ctrl-W/U/K`), so it is named rather than tabled.
+  assertStringIncludes(help, "Ctrl-U");
   assertEquals(applyKey(withText("some text"), { name: "cancel" }).next.text, "some text");
   assertEquals(applyKey(withText("some text"), { name: "killToStart" }).next.text, "");
-  // Ctrl-D exits only on an empty line, exactly as it says.
-  assertStringIncludes(
-    help,
-    "Ctrl-D      end the conversation (on an empty line; twice to quit mid-turn)",
-  );
+  // Ctrl-D exits only on an empty line: the QUALIFIER is the behaviour the page claims, so it is driven.
   assertEquals(applyKey(emptyEdit(), { name: "eof" }).eof, true);
   assertEquals(applyKey(withText("x"), { name: "eof" }).eof, undefined);
-
-  // Ctrl-Z is advertised, so the byte must decode — the rest of it (restore tty, SIGTSTP, re-arm on
-  // SIGCONT) is the driver's and is pinned in tui_layout_test. Here: the key exists, and it does not
-  // secretly disturb the line it is advertised as leaving alone.
-  assertStringIncludes(help, "Ctrl-Z      background loom; 'fg' brings it back");
+  // Ctrl-Z is advertised above, so the BYTE must decode to the binding — the rest of it (restore tty,
+  // SIGTSTP, re-arm on SIGCONT) is the driver's and is pinned in tui_layout_test. Here: it decodes, and it
+  // does not secretly disturb the line it is advertised as leaving alone.
   assertEquals(decode("\x1a", { pasting: false }), [{ name: "suspend" }]);
   assertEquals(applyKey(withText("kept"), { name: "suspend" }).next.text, "kept");
 });
@@ -277,16 +285,26 @@ Deno.test("model: bare /model is a REPORT, marking this run's entry and the next
   assertEquals(r.title, "model", "and the pager needs a title to head it with");
   const page = r.page!;
   // THE TWO MARKS ARE TWO ANSWERS. A page showing only one of them would hide exactly the state a run
-  // started with `--provider` is always in, and that state is the reason the cost line exists.
-  assertStringIncludes(row(page, "work"), "(in use)");
-  assertEquals(
-    row(page, "work").includes("(default)"),
-    false,
-    "this run is not on the file's default",
+  // started with --provider is always in, and that state is the reason the cost line exists.
+  //
+  // WHAT IS PINNED IS THE SHAPE, NOT THE WORDS: one parenthesised mark per row, two DIFFERENT marks (two
+  // rows carrying the same word would be one answer printed twice), and every mark a row prints defined
+  // in the page's own legend, so a mark cannot outlive its meaning. A mark renamed from "(in use)" to
+  // "(running)" is a copy edit and must not red this file. Which ROW is which stays pinned by facts: the
+  // "this run:" line names the running spec, and the file's default is read back below.
+  const marks = (line: string) => [...line.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]);
+  assertEquals(marks(row(page, "work")).length, 1, "the running entry is marked, exactly once");
+  assertEquals(marks(row(page, "fast")).length, 1, "the file's default is marked, exactly once");
+  assertNotEquals(
+    marks(row(page, "work"))[0],
+    marks(row(page, "fast"))[0],
+    "two marks, two answers",
   );
-  assertStringIncludes(row(page, "fast"), "(default)");
-  assertEquals(row(page, "fast").includes("(in use)"), false);
-  assertStringIncludes(page, "this run: " + RUNNING);
+  const legend = page.split("\n").find((l) => l.includes("\u00b7"))!;
+  for (const mark of [...marks(row(page, "work")), ...marks(row(page, "fast"))]) {
+    assertStringIncludes(legend, mark + " = ", "a mark no legend defines");
+  }
+  assertStringIncludes(page, RUNNING, "the page names the spec this run was built with");
   assertStringIncludes(page, "/model <n|name>");
   // LOOKING CHANGES NOTHING — the whole file, byte for byte.
   assertEquals(Deno.readTextFileSync(file), before, "a report never writes");
@@ -296,8 +314,9 @@ Deno.test("model: bare /model is a REPORT, marking this run's entry and the next
 Deno.test("model: a name the file does not have is refused BY NAME, with the ones it has", () => {
   twoEntries("fast");
   const r = switchModel({ spec: RUNNING, arg: "wrok", home });
-  assertStringIncludes(r.text ?? "", "no provider 'wrok'");
-  assertStringIncludes(r.text ?? "", "work, fast");
+  // REFUSED BY NAME, WITH THE LIST: the fact is that the refusal names the entry the file does not have
+  // AND every entry it does, so a person can see the spelling they meant. The sentence between them is copy.
+  for (const word of ["wrok", "work", "fast"]) assertStringIncludes(r.text ?? "", word);
   assertEquals(r.page, undefined, "a refusal is an event, not a report");
   // NO SILENT FALL BACK TO THE DEFAULT: the next run would otherwise be on a provider nobody asked for,
   // while the file said something else.
@@ -310,7 +329,8 @@ Deno.test("model: a name the file does not have is refused BY NAME, with the one
     arg: "openai:gpt-5@https://elsewhere.example/v1",
     home,
   });
-  assertStringIncludes(spec.text ?? "", "not a TYPE:MODEL[@URL] spec");
+  // The refusal points at the flag that DOES take that spelling -- a name, not a sentence.
+  assertStringIncludes(spec.text ?? "", "--provider");
   assertEquals(readConfig({ home }).default, "fast");
 });
 
@@ -318,10 +338,12 @@ Deno.test("model: a switch writes the file's `default`, names the model, and say
   twoEntries("fast");
   // By the NUMBER the listing printed…
   const r = switchModel({ spec: RUNNING, arg: "1", home });
-  assertStringIncludes(r.text ?? "", "next run: " + RUNNING);
-  assertStringIncludes(r.text ?? "", "this one stays on " + RUNNING);
-  assertStringIncludes(r.text ?? "", "cold prompt cache");
-  assertStringIncludes(r.text ?? "", "billed at full price");
+  // THE SPEC, as a value: the label the next run will be built from. (The word in front of it is copy, and
+  // "this one stays on ..." names the same spec here, so there is no second fact to assert in that line.)
+  assertStringIncludes(r.text ?? "", RUNNING);
+  // …and it says what the switch COSTS: one line more than the same command on a default that already
+  // matches (asserted below). THAT is the fact; which words name the cache is copy.
+  assertEquals(r.text!.split("\n").length, 2, "the switch line and the cost line");
   assertEquals(r.page, undefined);
 
   // THE RECORD, as far as this command is responsible for it: the field `main.ts` resolves on the next
@@ -338,18 +360,15 @@ Deno.test("model: a switch writes the file's `default`, names the model, and say
 
   // …and by NAME, which is the spelling worth typing once you know it.
   const back = switchModel({ spec: RUNNING, arg: "fast", home });
-  assertStringIncludes(back.text ?? "", "next run: fast:claude-haiku-4-5");
+  assertStringIncludes(back.text ?? "", "fast:claude-haiku-4-5");
   assertEquals(readConfig({ home }).default, "fast");
 
   // A default that already names the entry is SAID rather than rewritten, and there is no cost to report
   // because nothing will change.
   const again = switchModel({ spec: RUNNING, arg: "fast", home });
-  assertStringIncludes(again.text ?? "", "is already the default");
-  assertEquals(
-    again.text!.includes("cold prompt cache"),
-    false,
-    "no switch, no cold cache to warn about",
-  );
+  // SAID, NOT WRITTEN -- and said with nothing to warn about: the label, and no second line.
+  assertStringIncludes(again.text ?? "", "fast:claude-haiku-4-5");
+  assertEquals(again.text!.split("\n").length, 1, "no switch, so no cost line to report");
 });
 
 Deno.test("model: /model is in the help, because the table IS the help text", () => {

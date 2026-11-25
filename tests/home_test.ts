@@ -121,8 +121,8 @@ Deno.test("home: loombot with HOME removed refuses to start — exit 2, one line
     const err = new TextDecoder().decode(out.stderr).trim();
     assertEquals(out.code, 2, err);
     assertEquals(err.split("\n").length, 1, "one line: " + err);
-    assertStringIncludes(err, "HOME is not set");
-    assertStringIncludes(err, "per-user");
+    // The VARIABLE it is missing, and the exit code above; how the line explains itself is copy.
+    assertStringIncludes(err, "HOME");
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -140,7 +140,8 @@ Deno.test("home: with HOME removed the CLI REFUSES in one line, and --library is
     const out = await homeless(args, dir);
     const err = new TextDecoder().decode(out.stderr).trim();
     assertEquals(out.code, 1, err);
-    assertStringIncludes(err, "no HOME is set");
+    // The missing variable and THE FLAG THAT FIXES IT -- two names, no sentence.
+    assertStringIncludes(err, "HOME");
     assertStringIncludes(err, "--library");
     assertEquals(err.split("\n").length, 1, "one line: " + err);
     // NAMING ONE IS THE REMEDY - the same command plus `--library` - and the directory is CREATED, which

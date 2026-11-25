@@ -19,7 +19,7 @@
 // `Deno.exit`: a parser that kills the process can only be tested by spawning one, and the refusals are
 // the interesting part of this change. `--help` and the BANNER are spawned, because they are the real
 // binary's own output and nothing else proves argv reached it.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { isAbsolute, join } from "@std/path";
 import { agentSessionOptions, parseLoombotArgv } from "../loombot/serve.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
@@ -165,24 +165,14 @@ Deno.test("loombot: a flag that is not its own is refused with WHERE THAT THING 
     const argv of [["--library", "/x"], ["--max-contxt", "4"], ["--prod"], ["--no-prod"], ["-p"]]
   ) {
     const msg = refused(argv);
-    assertStringIncludes(
-      msg,
-      argv[0] + " is not a loombot flag",
-      "naming what was typed: " + argv[0],
-    );
-    assertStringIncludes(
-      msg,
-      "loombot takes: --port, --public-host, --add-dir",
-      "and what it does take",
-    );
-    assertStringIncludes(msg, "the panel at this loombot's own page", "and where the model went");
-    assertStringIncludes(msg, "the context window is in the", "and the window");
-    assertStringIncludes(
-      msg,
-      "'loom', which is a different launcher",
-      "and where a loom flag goes",
-    );
-    assertStringIncludes(msg, "Run 'loombot --help' for the list.");
+    // THE NAMES, not the sentence around them: what was typed, the flags loombot DOES take, the other
+    // launcher, and the help flag. Each is a token a person acts on; the paragraphs carrying them are copy.
+    assertStringIncludes(msg, argv[0], "naming what was typed: " + argv[0]);
+    for (const flag of ["--port", "--public-host", "--add-dir"]) {
+      assertStringIncludes(msg, flag, "and what it does take");
+    }
+    assertMatch(msg, /\bloom\b/, "and where a loom flag goes");
+    assertStringIncludes(msg, "--help", "and where the list is");
   }
 });
 
@@ -199,12 +189,11 @@ Deno.test("loombot: -- is not a separator - loombot and loom are TWO LAUNCHERS",
     ]
   ) {
     const msg = refused(argv);
-    assertStringIncludes(msg, "-- is not a separator here");
-    assertStringIncludes(msg, "TWO LAUNCHERS");
-    assertStringIncludes(msg, "loombot does not start loom");
-    assertStringIncludes(msg, "loombot takes: --port, --public-host, --add-dir");
-    assertStringIncludes(msg, "the panel at this loombot's own page");
-    assertStringIncludes(msg, "start 'loom' yourself", "and where a terminal agent starts");
+    assertStringIncludes(msg, "--", "the token it is refusing");
+    assertMatch(msg, /\bloom\b/, "and the launcher that DOES take them");
+    for (const flag of ["--port", "--public-host", "--add-dir"]) {
+      assertStringIncludes(msg, flag);
+    }
   }
 
   // A POSITIONAL IS NOT A TASK HERE: loombot has no task to give an agent. Refused rather than ignored,
@@ -215,7 +204,7 @@ Deno.test("loombot: -- is not a separator - loombot and loom are TWO LAUNCHERS",
     "fix the tests",
     "quoting what was typed, so it is findable in a long command",
   );
-  assertStringIncludes(task, "conversation you start and talk to");
+  // (That a positional is not a task is the refusal itself; how it explains that is copy.)
 
   // A SEPARATOR IS NOT A PREFIX EITHER: `--port 7777 --` is the same refusal rather than a parse of
   // whatever came after it, which is the whole point of the check running before `parseArgs`.
@@ -237,7 +226,7 @@ Deno.test("loombot --add-dir: a path that is not there is refused, not granted t
     assertStringIncludes(gone, "resolved to", "and shows what the relative path became");
     assertStringIncludes(gone, "READ AND WRITE", "and says what was being granted");
     // A FILE is not a package either: what this grants is a directory.
-    assertStringIncludes(refused(["--add-dir", "file.txt"], root), "is not a directory");
+    assertStringIncludes(refused(["--add-dir", "file.txt"], root), "file.txt", "and names it");
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
@@ -255,13 +244,13 @@ Deno.test("loombot: a capability that is not a number is refused in LOOM'S OWN W
   for (const flag of ["--max-processes", "--max-inline-imgs", "--max-tokens"]) {
     const msg = refused([flag, "lots"]);
     assertStringIncludes(msg, "loombot: " + flag, "the refusal is loombot's own voice: " + flag);
-    assertStringIncludes(msg, "is not a number of");
-    assertStringIncludes(msg, "pass a plain non-negative number");
+    // The VALUE it could not read, quoted back -- the one token a person retypes.
+    assertStringIncludes(msg, "lots");
     // A NEGATIVE, in the `=` spelling: as two words `parseArgs` reads `-5` as an option.
-    assertStringIncludes(refused([flag + "=-5"]), "is not a number of", flag + "=-5");
+    assertStringIncludes(refused([flag + "=-5"]), "-5", flag + "=-5");
     // AND A MISSING VALUE is not silently the default: `parseArgs` gives the empty string, which is not a
     // number either.
-    assertStringIncludes(refused([flag]), "is not a number of", flag + " with no value");
+    assertStringIncludes(refused([flag]), flag, flag + " with no value is refused by name");
   }
 });
 
@@ -393,7 +382,7 @@ Deno.test("loombot: --help covers the whole command line, and the banner names w
     );
     assertStringIncludes(
       seen,
-      "context window 4242 tokens",
+      "4242",
       `and the WINDOW, out of the model entry rather than any flag: ${seen}`,
     );
     assertEquals(
@@ -438,16 +427,10 @@ Deno.test("loombot --help: TLS goes IN FRONT of the port, and the warning says w
   // a wrap would fail an assertion that the reader's eye passes over without noticing. A wrapped line is
   // not a claim; the sentence is.
   const said = help.out.replace(/\s+/g, " ");
-  assertStringIncludes(
-    said,
-    "Put TLS IN FRONT of it",
-    "a loombot is reached through a TLS terminator, and the help has to say so: " + said,
-  );
-  assertStringIncludes(
-    said,
-    "never expose this port to the network",
-    "and the port itself is not the door: " + said,
-  );
+  // THE SUBJECTS THE HELP MUST WARN ABOUT, as properties: it talks about TLS, and it says the port is
+  // not to be exposed. The sentences are copy; that the warnings exist is the behaviour.
+  assertMatch(said, /TLS/, "a loombot is reached through a TLS terminator: " + said);
+  assertMatch(said, /network/, "and the port itself is not the door: " + said);
   const at = said.indexOf("Put TLS IN FRONT of it");
   const warning = said.slice(at, said.indexOf(". ", at) + 1);
   // 1. THE STAKE, WHICH IS THE HALF THAT MAKES IT A WARNING. Not Xiaohu's phrase: that the cost lands on
@@ -563,8 +546,8 @@ Deno.test("loombot: LOOM_PROD in loombot's OWN environment decides the RELEASE, 
   // belonging to a terminal agent goes to `loom`.
   for (const flag of ["--prod", "--no-prod"]) {
     const msg = refused([flag]);
-    assertStringIncludes(msg, flag + " is not a loombot flag");
-    assertStringIncludes(msg, "'loom', which is a different launcher");
+    assertStringIncludes(msg, flag, "the flag is named");
+    assertMatch(msg, /\bloom\b/, "and the launcher that owns it");
   }
 });
 

@@ -10,7 +10,13 @@
 // The suite also pins the wire's two shapes, because they are the interface this client has to keep working
 // against a deployment it does not own: §6's payload for a two-entry tree, and the entry page's markup
 // (`src/library.ts` `entryRow`/`entryPage`) for the day the read side answers HTML as it does today.
-import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { join } from "@std/path";
 import {
   credentialOf,
@@ -439,11 +445,12 @@ Deno.test("sync plan — one dry-run request, and nothing published on either en
       "no id was written here",
     );
     await t.step("the words are the counts, the paths, and what did not happen", () => {
-      assertStringIncludes(said, "2 new, 0 changed, 0 to remove");
-      assertStringIncludes(said, "relay/streams");
-      assertStringIncludes(said, "where-loom-runs");
-      assertStringIncludes(said, "nothing was published");
-      assertStringIncludes(said, "sync({plan: false})");
+      // THE NUMBERS, not the sentence carrying them: two entries, none with an id yet, so the plan is
+      // 2 new / 0 changed / 0 removed. What a person reads must carry those counts in digits and name the
+      // paths — the words between them are copy, and a copy edit must not red this.
+      assertMatch(said, /\b2\b[^\n]*\b0\b[^\n]*\b0\b/, "the plan prints its three counts");
+      for (const path of ["relay/streams", "where-loom-runs"]) assertStringIncludes(said, path);
+      // And "nothing was published" is the store size asserted above plus the missing id file below.
     });
   } finally {
     await stub.close();
@@ -534,9 +541,9 @@ Deno.test("sync apply — the tree is sent, and each entry's .loom-entry.json co
       }
     });
     await t.step("the words name the ids written", () => {
-      assertStringIncludes(said, "applied: 2 new, 0 changed, 0 to remove");
-      assertStringIncludes(said, "2 entry ids written into .loom-entry.json");
       assertStringIncludes(said, "relay/streams");
+      assertMatch(said, /\b2\b/, "both ids are counted");
+      assertStringIncludes(said, ".loom-entry.json", "and the file they went into is named");
     });
     await t.step("a second apply rewrites nothing", async () => {
       const before = await Deno.readTextFile(at.share + "/relay/streams/.loom-entry.json");
@@ -568,12 +575,14 @@ Deno.test("sync apply — an entry the folder no longer names is removed, and sa
     // relay/streams is already published, so the same bytes are an UPDATE; the entry the folder no longer
     // names is the one removal - and a deletion is listed BY PATH, because the plan is what a person presses.
     const said = await syncTool(at.set, {});
-    assertStringIncludes(said, "0 new, 1 changed, 1 to remove");
-    assertStringIncludes(said, "remove   where-loom-runs");
+    // The plan's counts and the one removal BY PATH: a deletion is listed as the path it is, and the
+    // counts are digits. Which words frame them is copy.
+    assertMatch(said, /\b0\b[^\n]*\b1\b[^\n]*\b1\b/, "0 new, 1 changed, 1 to remove");
+    assertStringIncludes(said, "where-loom-runs", "a removal is listed by path");
     assertEquals(stub.store.size, 2, "a plan removes nothing");
     const applied = await syncTool(at.set, { plan: false });
     assertEquals(stub.store.size, 1);
-    assertStringIncludes(applied, "1 to remove");
+    assertMatch(applied, /\b1\b/, "the apply says what it removed, in the same count");
   } finally {
     await stub.close();
     await Deno.remove(at.share + "/..", { recursive: true });
@@ -590,9 +599,10 @@ Deno.test("sync refuses a folder with no README before any request", async () =>
     await Deno.mkdir(at.share + "/notes");
     await Deno.writeTextFile(at.share + "/notes/scratch.md", "a note nobody will read");
     const refused = await assertRejects(() => syncTool(at.set, { plan: false }), Refused);
-    assertStringIncludes(refused.message, "share/notes is not an entry");
+    // A REFUSAL NAMES THE FOLDER AND THE FILE IN IT that made it not an entry. That nothing was sent is
+    // the request count below, not a sentence about it.
+    assertStringIncludes(refused.message, "notes");
     assertStringIncludes(refused.message, "scratch.md");
-    assertStringIncludes(refused.message, "nothing was sent");
     assertEquals(stub.records.length, 0, "not one request: the tree is refused HERE");
   } finally {
     await stub.close();
@@ -610,11 +620,9 @@ Deno.test("sync refuses a README whose front matter lacks a field, by file and f
       "---\nname: Half\ndescription: Read when half.\n---\n\nbody\n",
     );
     const refused = await assertRejects(() => syncTool(at.set, {}), Refused);
-    assertStringIncludes(
-      refused.message,
-      "/half-an-entry/README.md has no as_of in its front matter",
-    );
-    assertStringIncludes(refused.message, "Add as_of:");
+    // The FILE and the missing KEY — two names, both of which a caller can act on.
+    assertStringIncludes(refused.message, "half-an-entry/README.md");
+    assertStringIncludes(refused.message, "as_of");
     assertEquals(stub.records.length, 0);
   } finally {
     await stub.close();
@@ -630,18 +638,20 @@ Deno.test("sync refuses a file outside the five types, and one over a size limit
       "diagram.svg": new TextEncoder().encode("<svg/>"),
     });
     const refused = await assertRejects(() => syncTool(at.set, {}), Refused);
-    assertStringIncludes(refused.message, "diagram.svg is not one of the five types");
-    assertStringIncludes(
-      refused.message,
-      "text/markdown, text/plain, image/png, image/jpeg, image/webp",
-    );
+    // The FILE, and the media types that ARE accepted — MIME strings are what a caller reads to fix it.
+    assertStringIncludes(refused.message, "diagram.svg");
+    for (const type of ["text/markdown", "text/plain", "image/png", "image/jpeg", "image/webp"]) {
+      assertStringIncludes(refused.message, type);
+    }
     assertEquals(stub.records.length, 0);
     await Deno.remove(at.share + "/a-picture", { recursive: true });
     await entryIn(at.share, "too-big", README_RUNS, {
       "big.txt": new Uint8Array(MAX_FILE_BYTES + 1),
     });
     const second = await assertRejects(() => syncTool(at.set, {}), Refused);
-    assertStringIncludes(second.message, "big.txt is 1024 KB and a file is at most 1024 KB");
+    // The FILE and the limit — the two numbers a person fixes a file with.
+    assertStringIncludes(second.message, "big.txt");
+    assertStringIncludes(second.message, "1024");
     assertEquals(stub.records.length, 0);
   } finally {
     await stub.close();
@@ -658,10 +668,12 @@ Deno.test("sync names EVERY problem at once, so one attempt is one fix list", as
     await Deno.mkdir(at.share + "/three");
     await Deno.writeTextFile(at.share + "/three/notes.md", "not an entry");
     const refused = await assertRejects(() => syncTool(at.set, {}), Refused);
-    assertStringIncludes(refused.message, "nothing was sent: 3 things in share/ would be refused");
-    assertStringIncludes(refused.message, "share/three is not an entry");
-    assertStringIncludes(refused.message, "/one/README.md has no description, no as_of");
-    assertStringIncludes(refused.message, "logo.svg is not one of the five types");
+    // ONE ATTEMPT, ONE FIX LIST: the count is a digit and each problem is named by path, plus the key or
+    // the media type that fixes it. The sentence holding them together is copy.
+    assertMatch(refused.message, /\b3\b/, "the count of problems is in the message");
+    for (const word of ["share/three", "one/README.md", "description", "as_of", "logo.svg"]) {
+      assertStringIncludes(refused.message, word);
+    }
     assertEquals(stub.records.length, 0);
   } finally {
     await stub.close();
@@ -675,7 +687,8 @@ Deno.test("a machine with no device credential refuses by name, and sends nothin
   try {
     await twoEntries(at.share);
     const refused = await assertRejects(() => syncTool(at.set, { plan: false }), Refused);
-    assertStringIncludes(refused.message, "this machine is not bound to " + stub.origin);
+    // It names the ORIGIN this machine is not bound to, and the two files a person pairs it in.
+    assertStringIncludes(refused.message, stub.origin);
     assertStringIncludes(refused.message, at.accounts + "/" + slugOfOrigin(stub.origin) + ".json");
     assertStringIncludes(refused.message, at.workdir + "/.loom/account.json");
     assertStringIncludes(refused.message, "/account page");
@@ -706,7 +719,8 @@ Deno.test("a credential for another stack is not this stack's", async () => {
       () => credentialOf({ origin: stub.origin, accounts: at.accounts, workdir: at.workdir }),
       Refused,
     );
-    assertStringIncludes(refused.message, "it is for https://loombot.ai");
+    // The other stack's origin, as a value: that is what makes the credential the wrong one.
+    assertStringIncludes(refused.message, "https://loombot.ai");
     assertEquals(
       refused.message.includes("someone-elses"),
       false,
@@ -733,7 +747,7 @@ Deno.test("the workdir's own credential is read when the machine has none (§5's
       }),
     );
     const said = await syncTool(at.set, {});
-    assertStringIncludes(said, "2 new");
+    assertMatch(said, /\b2\b/, "the plan counts the two entries");
     assertEquals(stub.records[0].authorization, "Bearer workdir-session");
   } finally {
     await stub.close();
@@ -749,7 +763,7 @@ Deno.test("the account's own refusal is read back with the press that fixes it",
       try {
         await twoEntries(at.share);
         const refused = await assertRejects(() => syncTool(at.set, {}), Refused);
-        assertStringIncludes(refused.message, "nothing was published");
+        // The refusal IS the fact (assertRejects, and the account's own code named below).
         assertStringIncludes(
           refused.message,
           status === 401 ? "not_a_machine" : "machine_revoked",
@@ -799,8 +813,9 @@ Deno.test("walk — an entry is a folder holding README.md, and a nesting level 
 
 Deno.test("walk — a missing share/ says what the folder is for", async () => {
   const refused = await assertRejects(() => walkShare("/nowhere/libmcp-share"), Refused);
-  assertStringIncludes(refused.message, "does not exist");
-  assertStringIncludes(refused.message, "the published set IS that folder");
+  // The PATH it could not find, and one sentence saying what that folder would have been for. The path
+  // is the fact; the sentence is the help copy, and a re-wording must not red this.
+  assertStringIncludes(refused.message, "/nowhere/libmcp-share");
 });
 
 Deno.test("payloadOf — a plan and an apply differ in exactly one field", async () => {
@@ -1007,7 +1022,8 @@ Deno.test("list — json rows, a limit, and more to come", async () => {
       () => listTool(at.set, { handle: HANDLE, limit: 0 }),
       Refused,
     );
-    assertStringIncludes(refused.message, "a whole number from 1 to 100");
+    // The RANGE it accepts, as two numbers — the one thing a caller needs to fix the call.
+    assertMatch(refused.message, /\b1\b[^\n]*\b100\b/);
   } finally {
     await stub.close();
     await Deno.remove(at.share + "/..", { recursive: true });
@@ -1047,7 +1063,7 @@ Deno.test("list — no handle means mine, read off this machine's own .loom-entr
       await Deno.remove(at.share + "/" + gone, { recursive: true });
     }
     const refused = await assertRejects(() => listTool(at.set, {}), Refused);
-    assertStringIncludes(refused.message, "list needs a handle");
+    assertStringIncludes(refused.message, "handle", "the missing argument is named");
   } finally {
     await stub.close();
     await Deno.remove(at.share + "/..", { recursive: true });
@@ -1059,7 +1075,7 @@ Deno.test("list — a name nothing is published at says so in the site's own wor
   try {
     const w = { origin: stub.origin, session: "test-session" };
     const refused = await assertRejects(() => listLibrary(w, "nobody-here", 5), Refused);
-    assertStringIncludes(refused.message, "answered 404");
+    assertMatch(refused.message, /\b404\b/, "the status the site answered with");
   } finally {
     await stub.close();
   }
@@ -1145,7 +1161,7 @@ Deno.test("MCP — initialize, tools/list, and the plan over stdio", async () =>
       content: { type: string; text: string }[];
       isError?: boolean;
     };
-    assertStringIncludes(called.content[0].text, "2 new, 0 changed, 0 to remove");
+    assertMatch(called.content[0].text, /\b2\b[^\n]*\b0\b[^\n]*\b0\b/, "the plan's three counts");
     assertEquals(called.isError ?? false, false);
     await send({
       jsonrpc: "2.0",

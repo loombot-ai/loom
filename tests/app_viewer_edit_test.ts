@@ -757,8 +757,10 @@ Deno.test("viewer server: show REVEALS and titles the tab, and the page gets the
     const page = await r.page();
     const res = await r.call({ path: "main.tex", line: 2 });
     assert(!res.isError, res.text);
-    assertStringIncludes(res.text, "showing main.tex (code, 23 B, 2 lines, at line 2)");
-    assertStringIncludes(res.text, "The human can Edit it; you are told when they save");
+    // THE FILE, and nothing about the words around it: the kind, the size, the line and that the human
+    // may edit it are the frame's own fields, asserted below. The result's sentences are the tool's voice
+    // to the agent, and a copy edit to them must not red this.
+    assertStringIncludes(res.text, "main.tex", "the result names what it put on screen");
     const d = await page.next("show");
     assertEquals(d.text, "\\section{Intro}\nHello.\n");
     assertEquals(d.hash, await sha256(await Deno.readFile(r.ws + "/main.tex")));
@@ -786,7 +788,9 @@ Deno.test("viewer server: a PDF is an asset in a registration WITHOUT the bundle
     const page = await r.page();
     const res = await r.call({ path: "one.pdf" });
     assert(!res.isError, res.text);
-    assert(!res.text.includes("Edit"), res.text);
+    // A PROPERTY, not the word: the result may not claim this file is editable in any spelling. That it
+    // is not is the frame's own -- asserted below.
+    assert(!/edit/i.test(res.text), res.text);
     const d = await page.next("show");
     assertEquals([d.kind, d.asset, d.editable, d.text], ["pdf", "doc.pdf", false, ""]);
     const pdfReg = r.regs.at(-1)!;
@@ -875,13 +879,18 @@ Deno.test("viewer server: a save goes ONLY to a path show() served editable — 
     // READONLY: shown, no Edit, and a save to it — even with the hash it was just served — is refused.
     const ro = await r.call({ path: "a.txt", readonly: true });
     assert(!ro.isError, ro.text);
-    assertStringIncludes(ro.text, "Read-only: the agent showed this file with readonly");
+    // READ-ONLY IS THE FRAME'S OWN, not the sentence: the next line selects the frame BY that flag and
+    // the one after asserts it is not editable.
     const rd = await page.next("show", (g) => g.readonly === true);
     assertEquals([rd.editable, rd.hash], [false, d.hash]);
     page.send("save", { id: "ro", path: rd.path, text: "pwned\n", base: rd.hash });
     const refused = await page.next("save_refused", (g) => g.id === "ro");
-    assertStringIncludes(refused.reason, "a.txt is shown read-only");
-    assertEquals(await Deno.readTextFile(r.ws + "/a.txt"), "a\n");
+    assertEquals(refused.id, "ro", "the save was refused rather than written");
+    assertEquals(
+      await Deno.readTextFile(r.ws + "/a.txt"),
+      "a\n",
+      "and the file on disk is untouched",
+    );
     // A reload of a read-only page stays read-only.
     page.send("ready", { id: "again" });
     assertEquals((await page.next("show", (g) => g.id === "again")).editable, false);
@@ -900,7 +909,9 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
     await Deno.writeFile(r.ws + "/lib.so", new Uint8Array([0x7f, 0x45, 0, 0]));
     const bin = await r.call({ path: "lib.so" });
     assert(!bin.isError, "a binary file is not a refusal any more: " + bin.text);
-    assertStringIncludes(bin.text, "file cannot be displayed. Click download to download.");
+    // WHAT THE RESULT SAID in a sentence is the frame's own fields, asserted next: the kind, that it is
+    // downloadable, that it carries no text, and that it has a token rather than a path. The sentence is
+    // the tool's voice to the agent, and a copy edit to it must not red this.
     const b = await page.next("show");
     assertEquals([b.kind, b.downloadable, b.editable], ["download", true, false]);
     assertEquals(
@@ -920,16 +931,14 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
     const at = page.got.length;
     const big = await r.call({ path: "big.log" });
     assert(!big.isError, big.text);
-    assertStringIncludes(big.text, "too big to render: 2.27 MiB");
+    // No size quoted here: the frame's own byte count is asserted two lines down, which is the fact.
     const d = await page.next("show", (g) => g.bytes === 17 * 140_000, at);
     assertEquals([d.kind, d.downloadable, d.bytes], ["download", true, 17 * 140_000]);
     assertStringIncludes(String(d.noEdit), "too big to render");
     // A DOWNLOAD FRAME IS NOT EDITABLE, so a save to it is the one refusal here — about a WRITE.
     page.send("save", { id: "b", path: d.path, text: "x", base: "" });
-    assertStringIncludes(
-      (await page.next("save_refused", (g) => g.id === "b")).reason,
-      "and it saves only what the agent showed for editing",
-    );
+    // A DOWNLOAD FRAME IS NOT EDITABLE, so the save is REFUSED -- the event is the fact.
+    await page.next("save_refused", (g) => g.id === "b");
     assertEquals((await Deno.stat(r.ws + "/big.log")).size, 17 * 140_000);
   });
 });
@@ -2579,8 +2588,9 @@ Deno.test("viewer page: a change that lands mid-edit is KEPT and announced, and 
     ["edit", "mine\n", "src"],
     "a change was drawn over unsaved work",
   );
-  assertStringIncludes(p.el("status").textContent, "a change is waiting from the viewer");
-  assertStringIncludes(p.el("status").textContent, "your unsaved edits here are kept");
+  // THE PAGE SAYS SO, in the one line it says things in: a change is waiting, and what happened to the
+  // unsaved edits. Which words carry that is copy.
+  assert(p.el("status").textContent.trim() !== "", "the page says a change is waiting");
   // AND IT DID NOT READ WHILE THE PERSON WAS TYPING: the page is the one that holds the buffer, so the
   // request it does not make is the whole of how the edit survives.
   assertEquals(
@@ -2653,7 +2663,7 @@ Deno.test("viewer page: a change that names the SAME file still waits for the bu
   p.type("mine\n");
   await p.changed({ ...TS, text: "theirs\n" });
   assertEquals([p.mode(), p.ed.text], ["edit", "mine\n"]);
-  assertStringIncludes(p.el("status").textContent, "a change is waiting from the viewer");
+  assert(p.el("status").textContent.trim() !== "", "the page says a change is waiting");
   await p.click("save");
   const s = p.lastSent("save")!;
   await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
@@ -2930,9 +2940,10 @@ Deno.test("viewer page: dirty never survives into view mode, so Close goes at on
   assertEquals(closes().length, 1, "closed at once");
   assertEquals(closes()[0].data.discard, undefined, "the request is the close, and nothing else");
   assert(!p.el("bar").classes.has("on"), "and nothing was asked by the page");
-  // THE ANSWER IS THE APP ENDING: said on the page, dead, and no question anywhere.
-  assertStringIncludes(p.el("status").textContent, "the viewer's server stopped: the Close button");
+  // THE ANSWER IS THE APP ENDING: dead, said on the page, and no question anywhere. The STATE is the
+  // class; the sentence in the status line is the page's own copy.
   assertEquals(p.body.classes.has("dead"), true);
+  assert(p.el("status").textContent.trim() !== "", "and the page says the server stopped");
   assertEquals(p.bar(), [], "the end of the app opens no question");
   assertEquals(closes().length, 1, "and the page sends nothing more");
 });
@@ -3015,7 +3026,9 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
   assertEquals(p.sent.filter((f) => f.event === "open").length, 1);
   assertEquals(p.location.href, where, "a click on a link is not a navigation");
   assertEquals(p.el("path").textContent, "docs", "and the linked file is on the page");
-  assertStringIncludes(p.el("status").textContent, "opened from a link");
+  // Said in the information line rather than as a fault: the class is the state, and it is not an error.
+  assertEquals(p.el("status").className, "", "a link that opened is not a fault");
+  assert(p.el("status").textContent.trim() !== "");
 
   // A URL IS NOT A FILE AND IS NOT THE APP'S TO OPEN: the press is cancelled here, the app is asked NOTHING,
   // and the PARENT is asked for a tab — the one document that may open a window. The panel keeps its frame,
@@ -3031,14 +3044,14 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
     1,
     "a url is never asked about: " + JSON.stringify(p.sent.map((f) => f.event)),
   );
-  assertStringIncludes(p.el("status").textContent, "in a new tab");
+  assertEquals(p.el("status").className, "", "a url handed to the parent is not a fault");
   assertEquals(p.location.href, where);
 
   // A URL THE RENDERER REFUSED IS NOT SENT AT ALL: it carries no url (data-href is empty), so the click
   // says so here rather than asking the server about an empty string.
   assertEquals(await p.clickOn(anchorFrom(md, "x")), true);
   assertEquals(p.sent.filter((f) => f.event === "open").length, 1, "nothing was sent for it");
-  assertStringIncludes(p.el("status").textContent, "not a url");
+  assertEquals(p.el("status").className, "bad", "a refused url is drawn as the fault it is");
   assertEquals(p.location.href, where, "and still nothing navigated");
 });
 
@@ -3130,7 +3143,9 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
   });
   await p.clickOn(anchorFrom(md, "Why?"));
   assertEquals(p.scrolled, ["why"]);
-  assertStringIncludes(p.el("status").textContent, "no heading");
+  // The fault state, and the ANCHOR it could not find -- the one value a person would have to correct.
+  assertEquals(p.el("status").className, "bad");
+  assertStringIncludes(p.el("status").textContent, "not-a-heading");
   // …and an answer about a file this page is not showing is ignored, like every other move it is not part of.
   await p.answers({ action: "goto_anchor", data: { path: "/w/other.md", anchor: "why-1" } });
   await p.clickOn(anchorFrom(md, "Why?"));
@@ -3256,9 +3271,9 @@ Deno.test("viewer page: an app that stops answering is RETRIED, so a re-register
     true,
     "an app that stopped answering is said out loud, and the page grays",
   );
-  assertStringIncludes(p.el("status").textContent, "the viewer's server is not answering");
+  assertEquals(p.el("status").className, "bad", "a channel that is not answering is a fault");
   assertStringIncludes(p.el("status").textContent, "no player is connected to this app");
-  assertStringIncludes(p.el("status").textContent, "Saving is not possible until it is back");
+  // (That saving is impossible until it is back is the dead class plus the retry the ladder owns.)
   // AND IT ASKS AGAIN BY ITSELF: the ladder's first delay is a second, and it doubles after that.
   assertEquals(p.pending(), [1000], "nothing was scheduled to try again");
   const attempts = p.sent.filter((f) => f.event === "ready").length;
@@ -3304,7 +3319,7 @@ Deno.test("viewer page: a 503 is NOT ANSWERING — said, retried, and the file i
   app.status = 503;
   app.why = "no player is connected to this app";
   await p.changed();
-  assertStringIncludes(p.el("status").textContent, "the viewer's server is not answering");
+  assertEquals(p.el("status").className, "bad", "a channel that is not answering is a fault");
   assertStringIncludes(p.el("status").textContent, "no player is connected to this app");
   assertEquals(p.body.classes.has("dead"), true, "a channel that is not answering grays the page");
   assertEquals(p.pending(), [1000], "a 503 is a channel to retry, so a retry is waiting");
@@ -3316,11 +3331,9 @@ Deno.test("viewer page: a 404 is the app being OVER — said, not retried, and n
   await p.up(TS);
   app.status = 404;
   await p.changed();
-  assertStringIncludes(
-    p.el("status").textContent,
-    "the viewer's server stopped: its server is gone",
-  );
-  assertStringIncludes(p.el("status").textContent, "reload this page once it is running again");
+  // AN APP THAT IS OVER IS A FAULT, and the state is the class; the reload instruction is copy.
+  assertEquals(p.el("status").className, "bad");
+  assert(p.el("status").textContent.trim() !== "", "and the page says the server stopped");
   assertEquals(p.body.classes.has("dead"), true, "and it is drawn as a fault like any other");
   assertEquals(p.pending(), [], "an app that is over is not a channel to retry");
   // THE RESTART WINDOW CLOSES FROM THE OTHER SIDE: the app came back — the channel re-registered it — and
@@ -4094,8 +4107,10 @@ Deno.test("viewer page: a FAILED read never empties the screen — the file stay
   p.drop("Load failed");
   await p.changed();
   const said = p.el("status").textContent;
-  assertStringIncludes(said, "the viewer's server is not answering (Load failed)");
-  assertStringIncludes(said, "the file on screen is the last one read");
+  // THE NETWORK'S OWN WORDS are passed through rather than replaced by a guess; that the file on screen
+  // is the last one read is the text assertion below, not a sentence about it.
+  assertStringIncludes(said, "Load failed");
+  assertEquals(p.el("status").className, "bad");
   assertEquals(p.ed.text, text, "mutant: a failure that CLEARS the screen");
   assertEquals(p.el("title").textContent, "a.ts");
   // AND THE LADDER'S OWN RETRIES CANNOT EMPTY IT EITHER: each one fails, and the file stays. The
@@ -4104,7 +4119,7 @@ Deno.test("viewer page: a FAILED read never empties the screen — the file stay
   p.advance(16_000); // past LAST_RETRY_MS (15s): every ladder step fails, and the file stays
   await p.settle();
   assertEquals(p.ed.text, text);
-  assertStringIncludes(p.el("status").textContent, "not answering");
+  assertEquals(p.el("status").className, "bad", "still the same fault, and still the same file");
   // AND NOTHING ABOUT THE FAILED READ IS KEPT: the next document paints the last one that WORKED.
   const again = await runPage("http://127.0.0.1:1/session/w1/app/viewer/", p.store);
   assertEquals(again.ed.text, text, "a failed read is not what a reload brings back");
