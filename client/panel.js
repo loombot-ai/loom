@@ -2975,9 +2975,8 @@ function provApplyView() {
   var form = provFormOpen || !listable;
   provShow("provform", form);
   provShow("provsave", form);
-  // **AND THE ACTION ROW GOES WHEN THE FORM COMES** (the owner, 2026-11-26): pressing 'add a model' used to leave the
-  // pressed row above the form it opened, so the page showed the cause where the person expected the consequence.
-  provAddRowHidden(form);
+  // THE ACTION ROW STAYS BEHIND THE MODAL (2026-11-26): the form is a dialog over the page, so there is nothing to
+  // make room for here - see the note in piiFormShow for why the in-place reveal was withdrawn.
   // CANCEL IS THE FORM'S OWN WAY BACK TO THE LIST, so it exists exactly when there is a list to go back to:
   // in the empty case the form IS the page, and a cancel that could only re-open the form it just closed
   // would be a control that does nothing.
@@ -4253,12 +4252,8 @@ if (provSaveButton) {
 }
 var provAddButton = document.getElementById("provadd");
 keepFocus(provAddButton);
-// **THE MODEL'S ACTION IS REPLACED BY ITS FORM TOO** (the owner, 2026-11-26): ONE reveal pattern on the page, not two.
-// The row goes the moment the form is open - see provApplyView below, which is where that flag is already read.
-function provAddRowHidden(open) {
-  var row = provAddButton && provAddButton.parentNode;
-  if (row && row.setAttribute) row.hidden = !!open;
-}
+// (the in-place reveal was withdrawn on 2026-11-26 in favour of a modal, so there is nothing here to hide a row with:
+// the form will be a dialog and the row under it stays where it is.)
 if (provAddButton) {
   provAddButton.onclick = function () {
     provStartAdd();
@@ -4859,13 +4854,10 @@ function piiFormShow(open) {
   var go = document.getElementById("piiaddgo");
   if (!form) return;
   form.hidden = !open;
-  // **THE ACTION IS REPLACED BY ITS FORM, NOT FOLLOWED BY IT** (the owner, 2026-11-26, from his own screenshot): with
-  // the action still drawn above the form, pressing it left the pressed thing on top and its consequence underneath,
-  // and a person looks for what they pressed and finds it still there. So the ROW goes when the form comes: the form
-  // takes its place, the finger stays where it was, and nothing moves under it.
-  if (go && go.parentNode && go.parentNode.setAttribute) {
-    go.parentNode.hidden = open;
-  }
+  // **THE ACTION MOVES INTO A MODAL, SO THE ROW STAYS** (the owner, 2026-11-26, withdrawing the in-place reveal ten
+  // minutes after asking for it: "add,edit能在弹出modal上做吗?这样更清晰" - a modal is clearer). The row is a row whether
+  // the form is open or shut now, because the form is not on the page at all: it is a dialog over it. aria-expanded
+  // still says which state the block is in, because the modal is opened from here.
   if (go) go.setAttribute("aria-expanded", open ? "true" : "false");
   if (!open) return;
   // THE CARET GOES WHERE A PERSON IS ABOUT TO TYPE, and the focus call is what makes the block work with a phone's

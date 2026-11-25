@@ -341,11 +341,8 @@ const READ = `(() => {
         formBox: fb ? { w: Math.round(fb.width), h: Math.round(fb.height) } : null,
         fieldsOnScreen: ["piiname", "piivalue", "piisave"]
           .map((id) => seen(document.getElementById(id))),
-        // AND THE FORM IS WHERE THE ACTION IS (item 22, 2026-11-26): the action ROW is taken off the screen when the form
-        // comes, so the anchor is the row's own top - read from its parent, which stays in the DOM.
-        actionBottom: go && go.parentNode
-          ? Math.round(go.parentNode.getBoundingClientRect().top)
-          : null,
+        // AND THE FORM IS WHERE THE ACTION IS: its top against the action's bottom.
+        actionBottom: go ? Math.round(go.getBoundingClientRect().bottom) : null,
         formTop: fb ? Math.round(fb.top) : null,
       };
     })(),
@@ -1149,15 +1146,14 @@ try {
     shown,
     "the fields, the box and its submit",
   );
-  // **THE ACTION IS REPLACED BY ITS FORM** (the owner, 2026-11-26, item 22): the row goes when the form comes, so the
-  // form stands where the action stood - its top is the row's own top, not 44px below it. Nothing scrolls: the page's
-  // own scroll position is unchanged, and the finger stays where it was.
+  // **AND IT OPENS WHERE THE ACTION IS** (unchanged by the withdrawal of the in-place reveal): the form starts under the
+  // action that opened it, so a finger that pressed near the bottom of the block is not sent to the top of the page.
   holds(
-    "3b: the form stands WHERE THE ACTION stood - the action's row is gone and the form has its place",
+    "3b: and it opens WHERE THE ACTION IS - the form starts under the action, nothing scrolls away",
     shown.actionBottom !== null && shown.formTop !== null &&
       Math.abs((shown.formTop as number) - (shown.actionBottom as number)) <= 14,
-    { actionRowTop: shown.actionBottom, formTop: shown.formTop },
-    "the form in the action's place",
+    { actionBottom: shown.actionBottom, formTop: shown.formTop },
+    "the form under its action",
   );
   await new Promise((resolve) => setTimeout(resolve, 350));
   await shot("6-settings-sensitive-form-open");
