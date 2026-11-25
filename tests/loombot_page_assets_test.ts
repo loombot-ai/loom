@@ -163,10 +163,14 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // `piiRow` - which is a page that had NO client code at all while it was a server-rendered form at `/pii`. The
   // model rows lost their meta line and gained a chevron-marked name. Measured on the rebuilt artifact: 124,000
   // release bytes (up from 122,049, which is +1,951 for a whole page's client and the list's four functions).
-  // A CEILING and not a budget, as ever: KaTeX is 273,608 bytes on its own, and this line exists to catch a LIBRARY
-  // arriving.
+  // 126,000 -> 131,000 (2026-11-27, the owner's card): **THE SHEET** - one dialog for every form on the settings
+  // page and every destructive press (client/panel.js: sheetOpen, sheetPaint, sheetConfirm, and the three modes).
+  // What it replaced was four drawings: two inline forms, and two confirm() calls whose buttons were the browser's.
+  // Measured on the rebuilt artifact: 129,339 release bytes, +3,339 for the card, the confirm mode and the value
+  // row's own edit. A CEILING and not a budget, as ever: KaTeX is 273,608 bytes on its own, and this line exists
+  // to catch a LIBRARY arriving.
   assert(
-    session.length < 126_000,
+    session.length < 131_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
@@ -192,7 +196,9 @@ Deno.test("page assets: the build keeps what the page calls by name, drops the b
   // control-font rule to a sheet that was 29,535 bytes — the page now names its four sizes instead of each element
   // picking one. It is still a MINIFIED sheet being counted, and a byte budget that never moves is a budget nobody
   // is watching.
-  assert(committed.css.text.length < 33_000, "the sheet is minified");
+  // AND IT MOVED WITH THE SHEET (2026-11-27): 33,000 -> 35,000 for the card, its action row and the five [hidden]
+  // lines a mode needs; measured 34,030 bytes minified.
+  assert(committed.css.text.length < 35_000, "the sheet is minified");
 });
 
 Deno.test("page assets: a BUNDLE's document links the release file, and a checkout's the dev one", () => {

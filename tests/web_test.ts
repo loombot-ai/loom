@@ -2283,7 +2283,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       by: [".fieldcol", "#provform[hidden]"],
       about: ["#provform[hidden]"],
       js: SESSION_SRC,
-      code: 'provShow("provform", form)',
+      code: 'provShow("provform", model)',
     },
     {
       // **THE SETTINGS PAGE IS THE SCREEN** (the owner, 2026-11-25; it was a page inside the drawer for a day).
@@ -2356,7 +2356,9 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       by: ["#provsave[hidden]"],
       about: ["#provsave[hidden]"],
       js: SESSION_SRC,
-      code: 'provShow("provsave", form)',
+      // **THE SHEET'S TWO CONTROLS, ONE PAIR PER MODE** (2026-11-27): the form is a card over the page now, so
+      // `save` and `cancel` are shown by the CARD's mode and not by `provApplyView`'s own answer.
+      code: 'provShow("provsave", model)',
     },
     {
       id: "provcancel",
@@ -2364,7 +2366,68 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       by: ["#provcancel[hidden]"],
       about: ["#provcancel[hidden]"],
       js: SESSION_SRC,
-      code: 'provShow("provcancel", form && listable)',
+      code: 'provShow("provcancel", model)',
+    },
+    {
+      // THE VALUE FORM'S OWN PAIR, and the two confirm controls: three modes, three pairs, one on screen at a time.
+      id: "piisave",
+      via: null,
+      by: ["#piisave[hidden]"],
+      about: ["#piisave[hidden]"],
+      js: SESSION_SRC,
+      code: 'provShow("piisave", value)',
+    },
+    {
+      id: "piicancel",
+      via: null,
+      by: ["#piicancel[hidden]"],
+      about: ["#piicancel[hidden]"],
+      js: SESSION_SRC,
+      code: 'provShow("piicancel", value)',
+    },
+    {
+      id: "sheetact",
+      via: null,
+      by: ["#sheetact[hidden]"],
+      about: ["#sheetact[hidden]"],
+      js: SESSION_SRC,
+      code: 'provShow("sheetact", confirm)',
+    },
+    {
+      id: "sheetcancel",
+      via: null,
+      by: ["#sheetcancel[hidden]"],
+      about: ["#sheetcancel[hidden]"],
+      js: SESSION_SRC,
+      code: 'provShow("sheetcancel", confirm)',
+    },
+    {
+      // THE CARD ITSELF: display:flex, so its closed state needs the line the family rule carries.
+      id: "sheet",
+      via: ".sheetcover",
+      by: [".sheetcover", "#sheet[hidden]"],
+      about: ["#sheet[hidden]"],
+      js: SESSION_SRC,
+      code: 'provShow("sheet", sheetShown)',
+    },
+    {
+      // AND THE ONE SENTENCE A CONFIRM CARRIES: a .provnote, so its own display is nothing and the attribute is
+      // the whole of it - listed here because a script shows and hides it, which is what this table is about.
+      id: "sheetloss",
+      via: null,
+      by: [],
+      about: [],
+      js: SESSION_SRC,
+      code: 'provShow("sheetloss", confirm)',
+    },
+    {
+      // THE MODEL FORM'S OWN GROUP: .fieldcol, hidden by the card's mode.
+      id: "piiadd",
+      via: ".fieldcol",
+      by: [".fieldcol", "#piiadd[hidden]"],
+      about: ["#piiadd[hidden]"],
+      js: SESSION_SRC,
+      code: 'provShow("piiadd", value)',
     },
     {
       id: "provservicemenu",

@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T07:40:57.146Z",
+  "when": "2026-11-25T18:23:34.546Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -291,7 +291,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 609,
+            "y": 657,
             "w": 366,
             "h": 1
           }
@@ -302,7 +302,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 963,
+            "y": 1011,
             "w": 366,
             "h": 1
           }
@@ -313,7 +313,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 1290,
+            "y": 1338,
             "w": 366,
             "h": 1
           }
@@ -530,7 +530,35 @@
           false
         ],
         "actionBottom": 395,
-        "formTop": 0
+        "formTop": 0,
+        "cardBottom": null,
+        "viewportH": 844,
+        "visibleTop": 0,
+        "visibleBottom": 844,
+        "pageInert": false,
+        "scrimShown": false,
+        "scrimBox": {
+          "top": 0,
+          "bottom": 0
+        },
+        "probeBar": "top",
+        "topBox": {
+          "top": 0,
+          "bottom": 42,
+          "pos": "static"
+        },
+        "sheetBox": {
+          "top": 0,
+          "bottom": 0
+        },
+        "pageBox": {
+          "top": 42,
+          "bottom": 844
+        },
+        "sheetShown": false,
+        "sheetTitle": "",
+        "sheetLoss": null,
+        "controlsShown": []
       },
       "want": "lower case, a press, aria-expanded false"
     },
@@ -564,26 +592,107 @@
         "formOnScreen": true,
         "formBox": {
           "w": 366,
-          "h": 173
+          "h": 127
         },
         "fieldsOnScreen": [
           true,
           true,
           true
         ],
-        "actionBottom": 395,
-        "formTop": 395
+        "actionBottom": 465,
+        "formTop": 640,
+        "cardBottom": 844,
+        "viewportH": 844,
+        "visibleTop": 0,
+        "visibleBottom": 844,
+        "pageInert": true,
+        "scrimShown": true,
+        "scrimBox": {
+          "top": 0,
+          "bottom": 844
+        },
+        "probeBar": "sheetscrim",
+        "topBox": {
+          "top": 0,
+          "bottom": 42,
+          "pos": "static"
+        },
+        "sheetBox": {
+          "top": 0,
+          "bottom": 844
+        },
+        "pageBox": {
+          "top": 42,
+          "bottom": 844
+        },
+        "sheetShown": true,
+        "sheetTitle": "add a value",
+        "sheetLoss": null,
+        "controlsShown": [
+          "piicancel",
+          "piisave"
+        ]
       },
       "want": "the fields, the box and its submit"
     },
     {
       "ok": true,
-      "claim": "3b: and it opens WHERE THE ACTION IS - the form starts under the action, nothing scrolls away",
+      "claim": "3b: pressed, the form IS THE CARD - anchored to the bottom of the screen, with the page inert under it",
       "saw": {
-        "actionBottom": 395,
-        "formTop": 395
+        "text": "add a value",
+        "shown": true,
+        "cls": "blockact",
+        "transform": "none",
+        "size": 12,
+        "blockLabTransform": "uppercase",
+        "blockLabSize": 14,
+        "expanded": "true",
+        "formHidden": false,
+        "formOnScreen": true,
+        "formBox": {
+          "w": 366,
+          "h": 127
+        },
+        "fieldsOnScreen": [
+          true,
+          true,
+          true
+        ],
+        "actionBottom": 465,
+        "formTop": 640,
+        "cardBottom": 844,
+        "viewportH": 844,
+        "visibleTop": 0,
+        "visibleBottom": 844,
+        "pageInert": true,
+        "scrimShown": true,
+        "scrimBox": {
+          "top": 0,
+          "bottom": 844
+        },
+        "probeBar": "sheetscrim",
+        "topBox": {
+          "top": 0,
+          "bottom": 42,
+          "pos": "static"
+        },
+        "sheetBox": {
+          "top": 0,
+          "bottom": 844
+        },
+        "pageBox": {
+          "top": 42,
+          "bottom": 844
+        },
+        "sheetShown": true,
+        "sheetTitle": "add a value",
+        "sheetLoss": null,
+        "controlsShown": [
+          "piicancel",
+          "piisave"
+        ]
       },
-      "want": "the form under its action"
+      "want": "the card at the bottom edge, the page inert"
     },
     {
       "ok": true,
@@ -649,8 +758,36 @@
           false,
           false
         ],
-        "actionBottom": 519,
-        "formTop": 0
+        "actionBottom": 589,
+        "formTop": 0,
+        "cardBottom": null,
+        "viewportH": 844,
+        "visibleTop": 0,
+        "visibleBottom": 844,
+        "pageInert": false,
+        "scrimShown": false,
+        "scrimBox": {
+          "top": 0,
+          "bottom": 0
+        },
+        "probeBar": "top",
+        "topBox": {
+          "top": 0,
+          "bottom": 42,
+          "pos": "static"
+        },
+        "sheetBox": {
+          "top": 0,
+          "bottom": 0
+        },
+        "pageBox": {
+          "top": 42,
+          "bottom": 844
+        },
+        "sheetShown": false,
+        "sheetTitle": "add a value",
+        "sheetLoss": null,
+        "controlsShown": []
       },
       "want": "shut, and the row in its place"
     },
@@ -670,30 +807,30 @@
       "saw": {
         "rows": [
           {
-            "actsTop": -357,
-            "actsBottom": -313,
+            "actsTop": -287,
+            "actsBottom": -243,
             "inList": true
           },
           {
-            "actsTop": -264,
-            "actsBottom": -220,
+            "actsTop": -194,
+            "actsBottom": -150,
             "inList": true
           },
           {
-            "actsTop": -152,
-            "actsBottom": -108,
+            "actsTop": -82,
+            "actsBottom": -38,
             "inList": true
           },
           {
-            "actsTop": -59,
-            "actsBottom": -15,
+            "actsTop": 11,
+            "actsBottom": 55,
             "inList": true
           }
         ],
         "list": {
           "scrollH": 386,
           "clientH": 386,
-          "bottom": -15
+          "bottom": 55
         }
       },
       "want": "four rows, every action line visible, and no inner scroll"
@@ -718,37 +855,44 @@
     },
     {
       "ok": true,
-      "claim": "2: and one for the actions - edit starts at the ROW's left edge, not under the gutter",
+      "claim": "2: `edit` starts at the TITLE's x, on a marked row and an unmarked one - the row has one left edge",
       "saw": {
-        "editXs": [
-          12
-        ],
-        "rowLeft": [
-          12,
-          12,
-          12,
-          12
+        "marked": {
+          "titleX": 30,
+          "editX": 30,
+          "rowLeft": 12
+        },
+        "unmarked": {
+          "titleX": 30,
+          "editX": 30,
+          "rowLeft": 12
+        },
+        "deleteRight": [
+          378,
+          378,
+          378,
+          378
         ]
       },
-      "want": "edit flush with the row"
+      "want": "edit's x = the title's x, on both"
     },
     {
       "ok": true,
       "claim": "4-settings-sensitive-saved: delete is at the RIGHT of the row, in the model block's own column",
       "saw": {
         "row": {
-          "rowTop": 338,
-          "rowBottom": 462,
+          "rowTop": 408,
+          "rowBottom": 532,
           "rowRight": 378,
           "rowH": 124,
           "mainLeft": 12,
           "mainRight": 378,
-          "mainTop": 338,
-          "mainBottom": 406,
+          "mainTop": 408,
+          "mainBottom": 476,
           "delLeft": 327,
           "delRight": 378,
-          "delTop": 418,
-          "delBottom": 462
+          "delTop": 488,
+          "delBottom": 532
         },
         "modelDeleteRight": 378
       },
@@ -857,181 +1001,19 @@
     },
     {
       "ok": true,
-      "claim": "3b: the page wears ONE box, and it is the form's submit - nothing else on it is drawn as a button",
+      "claim": "3b: the page wears ONE box, and it is the card's action - nothing else is drawn as a button",
       "saw": [
-        {
-          "id": null,
-          "text": "✓alpha · claude-sonnet-5-5",
-          "cls": "modelname",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "edit",
-          "cls": "modelact",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "delete",
-          "cls": "modelact modeldel",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "beta · gpt-5.1",
-          "cls": "modelname",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "edit",
-          "cls": "modelact",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "delete",
-          "cls": "modelact modeldel",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
-          "cls": "modelname",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "edit",
-          "cls": "modelact",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "delete",
-          "cls": "modelact modeldel",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "gamma · claude-sonnet-5-5",
-          "cls": "modelname",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "edit",
-          "cls": "modelact",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": null,
-          "text": "delete",
-          "cls": "modelact modeldel",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": "provadd",
-          "text": "add a model",
-          "cls": "blockact",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": "piiaddgo",
-          "text": "add a value",
-          "cls": "blockact",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": "piicancel",
-          "text": "cancel",
-          "cls": "blockact",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
         {
           "id": "piisave",
           "text": "save",
-          "cls": "btn",
-          "submit": true,
+          "cls": "btn sheetgo",
+          "submit": false,
           "border": true,
           "fill": true,
           "boxed": true
-        },
-        {
-          "id": null,
-          "text": "revoke",
-          "cls": "devrowdel",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": "devrevokeall",
-          "text": "revoke all",
-          "cls": "blockact devrevokeall",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
-          "id": "consentaccount",
-          "text": "account → traces",
-          "cls": "",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
         }
       ],
-      "want": "the one boxed control: the form's submit"
+      "want": "the one boxed control: the card's action"
     },
     {
       "ok": true,
@@ -1045,11 +1027,11 @@
       "saw": [
         {
           "action": "edit",
-          "boxW": 36.9,
+          "boxW": 32.9,
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.rowacts"
+          "blankSaw": "div.rowacts two"
         },
         {
           "action": "delete",
@@ -1057,15 +1039,15 @@
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.rowacts"
+          "blankSaw": "div.rowacts two"
         },
         {
           "action": "edit",
-          "boxW": 36.9,
+          "boxW": 32.9,
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.rowacts"
+          "blankSaw": "div.rowacts two"
         },
         {
           "action": "delete",
@@ -1073,15 +1055,15 @@
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.rowacts"
+          "blankSaw": "div.rowacts two"
         },
         {
           "action": "edit",
-          "boxW": 36.9,
+          "boxW": 32.9,
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.rowacts"
+          "blankSaw": "div.rowacts two"
         },
         {
           "action": "delete",
@@ -1089,15 +1071,15 @@
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.rowacts"
+          "blankSaw": "div.rowacts two"
         },
         {
           "action": "edit",
-          "boxW": 36.9,
+          "boxW": 32.9,
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.rowacts"
+          "blankSaw": "div.rowacts two"
         },
         {
           "action": "delete",
@@ -1105,7 +1087,7 @@
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.rowacts"
+          "blankSaw": "div.rowacts two"
         },
         {
           "action": "add a model",
@@ -1116,12 +1098,20 @@
           "blankSaw": "div.actionrow"
         },
         {
+          "action": "edit",
+          "boxW": 32.9,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "div.rowacts two"
+        },
+        {
           "action": "delete",
           "boxW": 51.4,
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.rowacts"
+          "blankSaw": "div.rowacts two"
         },
         {
           "action": "add a value",
@@ -1277,6 +1267,34 @@
         },
         {
           "tag": "button",
+          "id": "piiaddgo",
+          "cls": "blockact",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "devrowdel",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "devrevokeall",
+          "cls": "blockact devrevokeall",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "consentbox",
+          "cls": "",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
           "id": "provverify",
           "cls": "blockact",
           "size": "12px",
@@ -1360,27 +1378,6 @@
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         },
         {
-          "tag": "button",
-          "id": "provcancel",
-          "cls": "btn",
-          "size": "16px",
-          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-        },
-        {
-          "tag": "button",
-          "id": "provsave",
-          "cls": "btn",
-          "size": "16px",
-          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-        },
-        {
-          "tag": "button",
-          "id": "piiaddgo",
-          "cls": "blockact",
-          "size": "12px",
-          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-        },
-        {
           "tag": "input",
           "id": "piiname",
           "cls": "provfield",
@@ -1397,35 +1394,42 @@
         {
           "tag": "button",
           "id": "piicancel",
-          "cls": "blockact",
+          "cls": "blockact sheetno",
           "size": "12px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         },
         {
           "tag": "button",
           "id": "piisave",
-          "cls": "btn",
+          "cls": "btn sheetgo",
           "size": "16px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         },
         {
           "tag": "button",
-          "id": null,
-          "cls": "devrowdel",
+          "id": "provcancel",
+          "cls": "blockact sheetno",
           "size": "12px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         },
         {
           "tag": "button",
-          "id": "devrevokeall",
-          "cls": "blockact devrevokeall",
+          "id": "provsave",
+          "cls": "btn sheetgo",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "sheetcancel",
+          "cls": "blockact sheetno",
           "size": "12px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         },
         {
-          "tag": "input",
-          "id": "consentbox",
-          "cls": "",
+          "tag": "button",
+          "id": "sheetact",
+          "cls": "btn sheetgo danger",
           "size": "16px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         }
@@ -1434,19 +1438,20 @@
     },
     {
       "ok": true,
-      "claim": "and at most TWO border radii and TWO border colours among the page's controls",
+      "claim": "and at most THREE border radii and THREE border colours among the page's controls",
       "saw": {
         "radii": [
           "4px",
-          "6px",
-          "0px"
+          "0px",
+          "6px"
         ],
         "colours": [
           "rgb(153, 153, 170)",
-          "rgb(212, 215, 224)"
+          "rgb(212, 215, 224)",
+          "rgb(170, 51, 51)"
         ]
       },
-      "want": "two and two"
+      "want": "three and three"
     },
     {
       "ok": true,
@@ -1494,7 +1499,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-1becf92790a5fe7b",
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/settings-page-home-9b923ab694140d3",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1505,6 +1510,149 @@
         }
       },
       "want": "scrollWidth == clientWidth, and the path wraps"
+    },
+    {
+      "ok": true,
+      "claim": "9: `add a model` opens the card, and its title is the action and its subject",
+      "saw": {
+        "shown": true,
+        "title": "add a model"
+      },
+      "want": "add a model"
+    },
+    {
+      "ok": true,
+      "claim": "9: ONE pair of controls in the action row - cancel, then save - and nothing else",
+      "saw": [
+        "provcancel",
+        "provsave"
+      ],
+      "want": [
+        "provcancel",
+        "provsave"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "9: the page behind is INERT while the card is up, and the scrim is drawn over it",
+      "saw": {
+        "inert": true,
+        "scrim": true
+      },
+      "want": {
+        "inert": true,
+        "scrim": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "10: a row's `edit` opens the card titled `edit <name>`, addressed to that entry",
+      "saw": {
+        "title": "edit alpha",
+        "name": "alpha",
+        "controls": [
+          "provcancel",
+          "provsave"
+        ]
+      },
+      "want": {
+        "title": "edit alpha",
+        "name": "alpha"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "11: `add a value` is the same card, empty, with its two boxes masked and its one pair of controls",
+      "saw": {
+        "title": "add a value",
+        "boxes": {
+          "name": "",
+          "value": "",
+          "type": "password"
+        },
+        "controls": [
+          "piicancel",
+          "piisave"
+        ]
+      },
+      "want": {
+        "title": "add a value",
+        "controls": [
+          "piicancel",
+          "piisave"
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "claim": "12: a value's `delete` asks in the card, titled `delete <name>`, with ONE sentence saying what is lost",
+      "saw": {
+        "title": "delete sin",
+        "loss": "sin stops being masked, and the value is not kept anywhere to restore from."
+      },
+      "want": "delete sin, and the one sentence"
+    },
+    {
+      "ok": true,
+      "claim": "12: the confirm's action is the verb, boxed, and RED - nothing else is in that row but cancel",
+      "saw": {
+        "action": {
+          "text": "delete",
+          "colour": "rgb(170, 51, 51)",
+          "border": "rgb(170, 51, 51)",
+          "radius": "6px"
+        },
+        "controls": [
+          "sheetcancel",
+          "sheetact"
+        ]
+      },
+      "want": {
+        "text": "delete",
+        "colour": "rgb(170, 51, 51)",
+        "controls": [
+          "sheetcancel",
+          "sheetact"
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "claim": "13: with the keyboard up (390x430) the card ENDS on the screen, and its action row is reachable",
+      "saw": {
+        "viewport": 430,
+        "visibleTop": 0,
+        "visibleBottom": 430,
+        "cardBottom": 430,
+        "cardTop": 0,
+        "actsBottom": 430,
+        "actsShown": true,
+        "bodyScrolls": true,
+        "bodyH": 590,
+        "bodyVisible": 332
+      },
+      "want": "the card above the keyboard, both controls on the screen"
+    },
+    {
+      "ok": true,
+      "claim": "13: and what does not fit SCROLLS - the body, not the action row",
+      "saw": {
+        "bodyH": 590,
+        "visible": 332
+      },
+      "want": "a scrolling body"
+    },
+    {
+      "ok": true,
+      "claim": "13: and ESCAPE cancels too - the card closes and the page behind gets its pointer back",
+      "saw": {
+        "shown": false,
+        "inert": false
+      },
+      "want": {
+        "shown": false,
+        "inert": false
+      }
     },
     {
       "ok": true,
@@ -1524,7 +1672,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:50426/settings"
+        "href": "http://127.0.0.1:62781/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1535,20 +1683,25 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:50426/"
+        "href": "http://127.0.0.1:62781/"
       },
       "want": "the session view at /"
     }
   ],
   "shots": {
-    "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
-    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (125623 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (159427 bytes)",
-    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (149614 bytes)",
-    "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (149274 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (132727 bytes)",
-    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (122222 bytes)",
-    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (133633 bytes)"
+    "1-drawer-root": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
+    "2-settings-model-block": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/2-settings-model-block.png (118344 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (159401 bytes)",
+    "6-settings-sensitive-form-open": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (123916 bytes)",
+    "7-form-input-focused-light": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (123918 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (133612 bytes)",
+    "9-sheet-add-model": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/9-sheet-add-model.png (112215 bytes)",
+    "10-sheet-edit-model": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/10-sheet-edit-model.png (109932 bytes)",
+    "11-sheet-add-value": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/11-sheet-add-value.png (126310 bytes)",
+    "12-sheet-delete-value": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/12-sheet-delete-value.png (133450 bytes)",
+    "13-sheet-keyboard-up": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/13-sheet-keyboard-up.png (53854 bytes)",
+    "5-settings-dark": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/5-settings-dark.png (115365 bytes)",
+    "8-form-input-focused-dark": "/Users/xxie/trees/loom-modal/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (120161 bytes)"
   },
   "sensitiveAction": {
     "text": "add a value",
@@ -1571,7 +1724,35 @@
       false
     ],
     "actionBottom": 395,
-    "formTop": 0
+    "formTop": 0,
+    "cardBottom": null,
+    "viewportH": 844,
+    "visibleTop": 0,
+    "visibleBottom": 844,
+    "pageInert": false,
+    "scrimShown": false,
+    "scrimBox": {
+      "top": 0,
+      "bottom": 0
+    },
+    "probeBar": "top",
+    "topBox": {
+      "top": 0,
+      "bottom": 42,
+      "pos": "static"
+    },
+    "sheetBox": {
+      "top": 0,
+      "bottom": 0
+    },
+    "pageBox": {
+      "top": 42,
+      "bottom": 844
+    },
+    "sheetShown": false,
+    "sheetTitle": "",
+    "sheetLoss": null,
+    "controlsShown": []
   },
   "sensitiveFormOpen": {
     "text": "add a value",
@@ -1586,15 +1767,46 @@
     "formOnScreen": true,
     "formBox": {
       "w": 366,
-      "h": 173
+      "h": 127
     },
     "fieldsOnScreen": [
       true,
       true,
       true
     ],
-    "actionBottom": 395,
-    "formTop": 395
+    "actionBottom": 465,
+    "formTop": 640,
+    "cardBottom": 844,
+    "viewportH": 844,
+    "visibleTop": 0,
+    "visibleBottom": 844,
+    "pageInert": true,
+    "scrimShown": true,
+    "scrimBox": {
+      "top": 0,
+      "bottom": 844
+    },
+    "probeBar": "sheetscrim",
+    "topBox": {
+      "top": 0,
+      "bottom": 42,
+      "pos": "static"
+    },
+    "sheetBox": {
+      "top": 0,
+      "bottom": 844
+    },
+    "pageBox": {
+      "top": 42,
+      "bottom": 844
+    },
+    "sheetShown": true,
+    "sheetTitle": "add a value",
+    "sheetLoss": null,
+    "controlsShown": [
+      "piicancel",
+      "piisave"
+    ]
   },
   "piiHeights": [
     124,
@@ -1822,24 +2034,6 @@
       "boxed": false
     },
     {
-      "id": "piicancel",
-      "text": "cancel",
-      "cls": "blockact",
-      "submit": false,
-      "border": false,
-      "fill": false,
-      "boxed": false
-    },
-    {
-      "id": "piisave",
-      "text": "save",
-      "cls": "btn",
-      "submit": true,
-      "border": true,
-      "fill": true,
-      "boxed": true
-    },
-    {
       "id": null,
       "text": "revoke",
       "cls": "devrowdel",
@@ -1865,16 +2059,34 @@
       "border": false,
       "fill": false,
       "boxed": false
+    },
+    {
+      "id": "piicancel",
+      "text": "cancel",
+      "cls": "blockact sheetno",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": "piisave",
+      "text": "save",
+      "cls": "btn sheetgo",
+      "submit": false,
+      "border": true,
+      "fill": true,
+      "boxed": true
     }
   ],
   "hitTargets": [
     {
       "action": "edit",
-      "boxW": 36.9,
+      "boxW": 32.9,
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.rowacts"
+      "blankSaw": "div.rowacts two"
     },
     {
       "action": "delete",
@@ -1882,15 +2094,15 @@
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.rowacts"
+      "blankSaw": "div.rowacts two"
     },
     {
       "action": "edit",
-      "boxW": 36.9,
+      "boxW": 32.9,
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.rowacts"
+      "blankSaw": "div.rowacts two"
     },
     {
       "action": "delete",
@@ -1898,15 +2110,15 @@
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.rowacts"
+      "blankSaw": "div.rowacts two"
     },
     {
       "action": "edit",
-      "boxW": 36.9,
+      "boxW": 32.9,
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.rowacts"
+      "blankSaw": "div.rowacts two"
     },
     {
       "action": "delete",
@@ -1914,15 +2126,15 @@
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.rowacts"
+      "blankSaw": "div.rowacts two"
     },
     {
       "action": "edit",
-      "boxW": 36.9,
+      "boxW": 32.9,
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.rowacts"
+      "blankSaw": "div.rowacts two"
     },
     {
       "action": "delete",
@@ -1930,7 +2142,7 @@
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.rowacts"
+      "blankSaw": "div.rowacts two"
     },
     {
       "action": "add a model",
@@ -1941,12 +2153,20 @@
       "blankSaw": "div.actionrow"
     },
     {
+      "action": "edit",
+      "boxW": 32.9,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "div.rowacts two"
+    },
+    {
       "action": "delete",
       "boxW": 51.4,
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.rowacts"
+      "blankSaw": "div.rowacts two"
     },
     {
       "action": "add a value",
@@ -2083,6 +2303,34 @@
       },
       {
         "tag": "button",
+        "id": "piiaddgo",
+        "cls": "blockact",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "devrowdel",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "devrevokeall",
+        "cls": "blockact devrevokeall",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "consentbox",
+        "cls": "",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
         "id": "provverify",
         "cls": "blockact",
         "size": "12px",
@@ -2166,27 +2414,6 @@
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       },
       {
-        "tag": "button",
-        "id": "provcancel",
-        "cls": "btn",
-        "size": "16px",
-        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-      },
-      {
-        "tag": "button",
-        "id": "provsave",
-        "cls": "btn",
-        "size": "16px",
-        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-      },
-      {
-        "tag": "button",
-        "id": "piiaddgo",
-        "cls": "blockact",
-        "size": "12px",
-        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-      },
-      {
         "tag": "input",
         "id": "piiname",
         "cls": "provfield",
@@ -2203,52 +2430,59 @@
       {
         "tag": "button",
         "id": "piicancel",
-        "cls": "blockact",
+        "cls": "blockact sheetno",
         "size": "12px",
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       },
       {
         "tag": "button",
         "id": "piisave",
-        "cls": "btn",
+        "cls": "btn sheetgo",
         "size": "16px",
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       },
       {
         "tag": "button",
-        "id": null,
-        "cls": "devrowdel",
+        "id": "provcancel",
+        "cls": "blockact sheetno",
         "size": "12px",
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       },
       {
         "tag": "button",
-        "id": "devrevokeall",
-        "cls": "blockact devrevokeall",
+        "id": "provsave",
+        "cls": "btn sheetgo",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "sheetcancel",
+        "cls": "blockact sheetno",
         "size": "12px",
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       },
       {
-        "tag": "input",
-        "id": "consentbox",
-        "cls": "",
+        "tag": "button",
+        "id": "sheetact",
+        "cls": "btn sheetgo danger",
         "size": "16px",
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       }
     ],
     "radii": [
       "4px",
-      "6px",
-      "0px"
+      "0px",
+      "6px"
     ],
     "borderColours": [
       "rgb(26, 29, 36)",
       "rgb(90, 96, 112)",
       "rgb(170, 51, 51)",
       "rgb(107, 113, 128)",
+      "rgb(0, 0, 0)",
       "rgb(153, 153, 170)",
-      "rgb(212, 215, 224)",
-      "rgb(0, 0, 0)"
+      "rgb(212, 215, 224)"
     ]
   },
   "typeMap": [
@@ -2349,7 +2583,7 @@
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-1becf92790a5fe7b",
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/settings-page-home-9b923ab694140d3",
     "shown": true,
     "wrap": "anywhere",
     "w": 366

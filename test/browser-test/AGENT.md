@@ -192,9 +192,15 @@ that exists only at the edge, and the page the machine serves in its place:
   rule, the four blocks in the owner's order, the marked model row
   saying its model WHOLE (no ellipsis, and the full id at 390), the form's own small label, a save that says nothing,
   `delete` at the sensitive row's right where the model block puts it, ONE gap of 12px measured at every seam, and
-  the shapes `#`-only with the value in no text node. The two rigs this replaced (`settings_header.ts` and
-  `settings_layout.ts`) photographed the SHEET, which is deleted - so they went with it rather than being left to
-  press ids nothing serves.
+  the shapes `#`-only with the value in no text node. **AND THE CARD** (2026-11-27): `9-sheet-add-model`,
+  `10-sheet-edit-model`, `11-sheet-add-value` and `12-sheet-delete-value` are the page's ONE modal for every form -
+  the title is the action plus its subject, the row holds `cancel` and one action (boxed, and red when
+  destructive), the page behind is inert under the scrim, a confirm says in one sentence what is lost - and
+  `13-sheet-keyboard-up` sets the visual viewport to 390x430 and asserts the card ends on the screen with its
+  controls reachable and the body scrolling instead. It also measures the row's TWO left edges: the title's x and
+  `edit`'s x are the same number on a marked row and an unmarked one, and `delete` keeps the row's right edge. The
+  two rigs this replaced (`settings_header.ts` and `settings_layout.ts`) photographed the SHEET, which is deleted -
+  so they went with it rather than being left to press ids nothing serves.
 - **`panel_patch_cost.ts`** (standalone) — the SIDEBAR's cost, at 390x844 with twenty sessions: one row
   patched against the whole list rebuilt, in ms and in nodes. It is here rather than in the suite because a
   gate cannot own Chrome, and it is a rig rather than a test because the number decides something (whether

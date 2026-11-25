@@ -6,6 +6,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import {
   addPii,
+  editPii,
   formsOf,
   type PiiEntry,
   piiForms,
@@ -166,6 +167,63 @@ Deno.test("pii add: the file is 0600 and what it PRINTS is the shape, never the 
   assert(!/[0-9]/.test(shown), "printed: " + shown);
   assertStringIncludes(shown, "###-###-####");
   assertStringIncludes(shown, "[[masked phone]]");
+});
+
+Deno.test("pii edit: a RENAME keeps the value, and the new name is what masks it", () => {
+  const path = join(HOME, "rename", ".loom", "pii.json");
+  assertEquals(addPii("sin", "123456789", path).code, 0);
+  // AN EMPTY LITERAL IS THE PAGE'S OWN CASE: a saved value is never drawn again, so the editor's value box is
+  // empty and empty has to mean 'leave it'. "" and undefined are the same answer.
+  const r = editPii("sin", "sin-bc", "", path);
+  assertEquals(r.code, 0);
+  assertEquals(
+    piiRead(path),
+    [entry("sin-bc", "123456789")],
+    "the value travels, the name does not",
+  );
+  const forms = piiForms(piiRead(path));
+  assertEquals(redactText("id 123-456-789", forms), "id [[masked sin-bc]]");
+  // AND WHAT A RENAME MUST NOT DO: leave the old marker standing.
+  assert(!r.out.join("\n").includes("[[masked sin]]"), "printed: " + r.out.join("\n"));
+  assertStringIncludes(r.out.join("\n"), "[[masked sin-bc]]");
+});
+
+Deno.test("pii edit: a FILLED literal replaces the value, and the old one stops masking", () => {
+  const path = join(HOME, "replace", ".loom", "pii.json");
+  assertEquals(addPii("phone", "123-456-7890", path).code, 0);
+  assertEquals(editPii("phone", "phone", "987-654-3210", path).code, 0);
+  assertEquals(piiRead(path), [entry("phone", "987-654-3210")]);
+  const forms = piiForms(piiRead(path));
+  assertEquals(
+    redactText("a 123-456-7890 b 987-654-3210", forms),
+    "a 123-456-7890 b [[masked phone]]",
+  );
+  // ONE NAME, ONE VALUE still holds: the replacement does not add a second entry.
+  assertEquals(piiRead(path).length, 1);
+});
+
+Deno.test("pii edit: the refusals are addPii's, and none of them writes", () => {
+  const path = join(HOME, "bad-edit", ".loom", "pii.json");
+  assertEquals(addPii("sin", "123456789", path).code, 0);
+  assertEquals(addPii("card", "4111111111111111", path).code, 0);
+  // A RENAME ONTO A NAME ANOTHER ENTRY HAS: two values for one marker is the ambiguity this refuses.
+  const dup = editPii("sin", "card", "", path);
+  assertEquals(dup.code, 2);
+  assertStringIncludes(dup.err ?? "", "already registered");
+  assert(!(dup.err ?? "").includes("4111"), "and a refusal never prints a value");
+  // A NAME THAT IS NOT A NAME.
+  assertEquals(editPii("sin", "sin bc", "", path).code, 2);
+  // NOTHING REGISTERED UNDER THE OLD NAME: a second press on the same edit is a refusal, not an empty success.
+  const gone = editPii("nothing", "anything", "", path);
+  assertEquals(gone.code, 2);
+  assertStringIncludes(gone.err ?? "", "nothing");
+  // A LITERAL TOO SHORT TO MASK.
+  const short = editPii("sin", "sin", "123-4567", path);
+  assertEquals(short.code, 2);
+  assertStringIncludes(short.err ?? "", "8");
+  assert(!(short.err ?? "").includes("123"), "a refusal must not echo the value into a transcript");
+  // AND THE SAME NAME FOR THE SAME NAME IS NOT A DUPLICATE: it is an entry edited in place.
+  assertEquals(piiRead(path), [entry("sin", "123456789"), entry("card", "4111111111111111")]);
 });
 
 Deno.test("pii add: extra is the escape hatch, taken verbatim", () => {

@@ -70,27 +70,20 @@ export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
 <div class="actionrow">
 <button id="piiaddgo" class="blockact" type="button" aria-expanded="false" aria-controls="piiadd">add a value</button>
 </div>
-<form id="piiadd" class="fieldcol" hidden>
-<div class="fieldrow">
-<label class="provlab" for="piiname">name</label>
-<input id="piiname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="what to call this value">
-</div>
-<div class="fieldrow">
-<label class="provlab" for="piivalue">value</label>
-<input id="piivalue" class="provfield" type="password" autocomplete="new-password" spellcheck="false" placeholder="the value itself">
-</div>
-<!-- **TWO CONTROLS, cancel THEN save** (the owner, 2026-11-27, from his own screenshot: this form had one add and
-     no way out but the browser's back button). -->
-<div class="actrow">
-<button id="piicancel" class="blockact" type="button">cancel</button>
-<button id="piisave" class="btn" type="submit">save</button>
-</div>
-</form>
+
 </section>`;
 
 export const MODEL_SECTION = `<section id="settingsmodel" class="block">
 <p class="blocklab">model</p>
 <hr class="blockrule">
+<!-- **ONE SENTENCE, BECAUSE NOTHING SAID THAT PRESSING A MODEL DOES ANYTHING** (the owner, 2026-11-27). The
+     name is the 'use this' press - pressing it makes new sessions run on that entry - and the page had never
+     said so: the mark moved, which is the answer to a press somebody has already made. MUTED AND THE SIZE OF A
+     META LINE: it is a fact about the rows under it and not a heading, so it takes --type-meta and --dim like
+     every other note on this page. THE WORDS ARE THE WHOLE OF IT: no explanation of what a model is, and no
+     mention of the mark - a sentence that explained the tick would be a page explaining its own answer. -->
+<p id="modelhint" class="blockhint">press a model to make it the one new sessions run on.</p>
+
 <!-- THE EMPTY STATE, FIRST AND PLAIN: the one thing a person with nothing configured needs to read. The
      script hides it once something resolves. -->
 <p id="provempty" class="provnote">No model is configured yet - choose a protocol and a model below, then Save. New sessions use it straight away: there is no restart.</p>
@@ -126,116 +119,7 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="block">
      author rule outranks the user agent's own [hidden] one), so the form is closed in the served bytes as well
      as under the script. THE ONE CASE THAT OPENS IT ON ARRIVAL IS A MACHINE WITH NOTHING CONFIGURED, where a
      closed form would make the page a dead end (the script's own reason, provApplyView). -->
-<div id="provform" class="fieldcol" hidden>
-<!-- verify is not a submit, so it is not in the submit row: a small text action of its own, above the fields. -->
-<div class="verifyme"><button id="provverify" class="blockact" type="button">verify</button></div>
-<div class="fieldrow">
-<label class="provlab" for="provname">name</label>
-<input id="provname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the name this entry is saved under">
-</div>
-<div class="fieldrow">
-<!-- NOT a for= attribute: the protocol chips are a div with role=radiogroup and its own
-aria-label, and a label may only point at a labelable control - Chrome reports the mismatch as
-"Incorrect use of label for=FORM_ELEMENT", and the words become unclickable. -->
-<label class="provlab">protocol</label>
-<div id="provprotocols" class="provprotocols" role="radiogroup" aria-label="protocol"></div>
-</div>
-<div class="fieldrow">
-<label class="provlab" for="provmodel">model</label>
-<input id="provmodel" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the model id this provider is called with">
-</div>
-<!-- **THE SERVICE, AND WHERE THE VENDOR GOES** (Xiaohu, 2026-10-05): an endpoint is the field a service
-     belongs in, and it is the one that DECIDES the field below it - which is why it comes first. **THE
-     SUGGESTIONS ARE DATA**: the script fills the menu below from the server's own table (a label, an
-     endpoint and the name of the key variable), keyed by the protocol chosen above; choosing a row fills
-     THIS box and the keyEnv box, so the endpoint and the variable that goes with it are one answer rather
-     than two. TYPING IS UNCHANGED: the menu suggests and never restricts, so any endpoint a person names is
-     accepted. -->
-<!-- **THE ROW HAS AN ID BECAUSE ONE PROTOCOL DOES NOT HAVE THIS FIELD** (2026-11-06): chatgpt arrives as
-     Codex CLI's sign-in rather than as an endpoint and a key, so this row and #provkeys below are SWAPPED
-     for #provcodex - one element hidden and one shown, by the same provShow the form already uses. -->
-<div id="provurlrow" class="fieldrow">
-<label class="provlab" for="provurl">baseUrl</label>
-<!-- **THE SUGGESTIONS ARE OUR OWN MENU NOW, AND NOT THE NATIVE DATALIST** (Xiaohu, 2026-10-05: "baseUrl 的下拉菜单
-     不见了", and once he saw it, "看到下拉菜单了，不过没对齐"). Nothing was missing, and the position was never
-     ours to fix: the native popup is drawn by the OS, no CSS reaches it in any browser, and his screenshot
-     showed it sitting over the keyEnv field BESIDE the box it belongs to. So the list is markup here - drawn
-     from the same table of services the answer already carries (provDrawServices) - and its geometry is ours:
-     left-edged to THIS box and exactly as wide as it (PANEL_CSS .provurlbox / .provservicemenu).
-     THE BOX KEEPS A PLAIN TEXT FIELD'S MANNERS, which is the rule that has to survive the change: a suggestion
-     is never a restriction, so any endpoint a person types is still what gets saved (nothing here validates the
-     box), and the input says what it is to a screen reader - combobox + aria-expanded - because the menu is a
-     listbox of options the script owns and not a native control. -->
-<div class="provurlbox">
-<input id="provurl" class="provfield" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="provservicemenu" aria-autocomplete="list" placeholder="the endpoint this service is called at">
-<div id="provservicemenu" class="provservicemenu" role="listbox" aria-label="services" hidden></div>
-</div>
-</div>
-<div id="provkeys" class="fieldrow">
-<label class="provlab" for="provenv">keyEnv</label>
-<input id="provenv" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the variable that holds the key">
-<!-- ONE BOX, AND ONE LINE UNDER IT (Xiaohu, 2026-10-05). The key is a NAME: its value lives in the
-     environment of the process that runs a session - never in this file - so there is nothing here to paste,
-     nothing to reveal, and no second way of saying where a key comes from. The line says whether a key is set
-     and where from, or that none is set yet and which variable to start loombot with; the script fills it from
-     the state the route already answers with. -->
-<p id="provkeystate" class="provnote"></p>
-</div>
-<!-- **THE SIGN-IN BLOCK: WHERE baseUrl AND keyEnv WERE, FOR THE ONE PROTOCOL THAT HAS NEITHER**
-     (2026-11-06). A ChatGPT plan is not a key and not an endpoint: it is the OAuth token Codex CLI wrote at
-     ~/.codex/auth.json, so the two fields above are gone for chatgpt and this row stands in their place.
-     THE STATE IS NOT THE PAGE'S TO INVENT: the line is the server's (GET /apis/provider/codex) and the page
-     prints it verbatim, as it prints every other sentence this machine writes. THE PRESS IS NOT DRAWN WHERE IT
-     COULD DO NOTHING - while signing in, once signed in, and on a machine with no codex to run - so the two
-     controls here are one line and one button rather than a form of their own.
-     HIDDEN EITHER WAY, IN THE SERVED BYTES: it is the ELSE of the protocol swap, and a block that only ever
-     appeared under a script would be a form with no fields at all for a reader whose script did not run. -->
-<div id="provcodex" class="fieldrow" hidden>
-<p id="provcodexstate" class="provnote" role="status"></p>
-<!-- **THE HOW, UNDER THE STATE, AND ONLY WHERE THE STATE LEAVES A QUESTION** (Xiaohu, 2026-11-06):
-     "not signed in" says what is true and nothing about what to do with it, and a person reading it does not
-     necessarily know that pressing the button opens a browser, or that the line above is where the answer
-     lands. So one short line, and on a machine with no codex at all the ONE command that installs it.
-     THE WORDS ARE loombot's like every other word in this block (loombot/codex_signin.ts, hintFor), because
-     which states get a line is a rule about the five states and the states are the server's; the element is
-     empty and hidden until one of them arrives, so there is nothing here to read on ready or expired.
-     NO LABEL AND NO GLOSS: it says what a person can do, never how any of this works. -->
-<p id="provcodexhint" class="provnote" hidden></p>
-<button id="provcodexgo" class="btn" type="button" hidden>Sign in with Codex</button>
-</div>
-<div class="fieldrow">
-<label class="provlab" for="provmaxctx">maxContext</label>
-<input id="provmaxctx" class="provfield" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="empty uses the default">
-</div>
-<div class="fieldrow">
-<label class="provlab" for="provmaxtok">maxTokens</label>
-<input id="provmaxtok" class="provfield" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="empty uses the provider's own default (the adapter decides)">
-</div>
-<!-- BEDROCK HAS NOTHING TO TYPE: this line stands where the key fields were, and Verify asks the
-     credential chain itself whether it resolves. -->
-<p id="provbedrock" class="provnote" hidden></p>
-<!-- **THE FORM'S OWN LINE, AND IT DIES WITH THE FORM.** Two things are said here and nothing else: the
-     answer to pressing verify, and a refusal that stops a save before it is sent. It is INSIDE #provform
-     because a fact about ONE entry's editor must not outlive it - the answer to a check of A used to be
-     read in B's editor, which is this element's whole reason for existing.
-     WHERE THE PER-ROW STATE LIVES: the check's answer is drawn here and nowhere else, and the editor it
-     belongs to is one number, provCheckTick in client/panel.js - every open, every close and every press
-     bumps it, and an answer whose number has moved on is DROPPED rather than drawn (panel.js, provVerify).
-     There is no second copy of a result: not in a variable, not on the row, not in the answer's state. -->
-<p id="provcheck" class="provnote" role="status" hidden></p>
-<!-- **ABANDONING IS A VERB AND NOT AN ESCAPE KEY** (the rename dialog's own rule: a phone has no Escape),
-     so cancel is a button beside Save. It sends NOTHING: the entry it was opened from is on disk exactly as
-     it was, and a form nobody saved cannot have changed it. Shown only when there is a list to go back to
-     (provApplyView): with nothing configured the form IS the page, and a cancel that could only re-open it
-     would be a control that appears to do nothing. -->
-<!-- **EVERY FORM ENDS cancel / save, AND A SUBMIT ROW HAS EXACTLY TWO CONTROLS** (the owner, 2026-11-27: a person
-     learns one pair). verify is a THIRD action and not a submit, so it is a text action of its own above the
-     fields - drawn like every row action on the page. -->
-<div class="actrow">
-<button id="provcancel" class="btn" type="button">cancel</button>
-<button id="provsave" class="btn" type="button">save</button>
-</div>
-</div>
+
 </section>`;
 
 /**
@@ -489,6 +373,171 @@ export const SETTINGS_PAGE_SLOT = "{{settings-page}}";
  * THE DAEMON PAIR IS THE MACHINE'S AND IS INVISIBLY EMPTY IN A RELEASE (stripDevOnly), so it carries no rule of
  * its own - see DAEMON_SECTION.
  */
+/**
+ * **THE SHEET: ONE DIALOG, AND EVERY FORM AND EVERY DESTRUCTIVE PRESS ON THIS PAGE IS IT** (the owner,
+ * 2026-11-27: "add,edit能在弹出modal上做吗?这样更清晰").
+ *
+ * WHAT IT REPLACES, and each was a different drawing of the same idea: the model's form, which opened as a
+ * column INSIDE the model block; the value's form, the same, inside the sensitive block; `confirm()` on a
+ * model's delete; and `confirm()` on a device's revoke - a browser dialog whose two buttons say "OK" and
+ * "Cancel", which are neither this page's words nor this page's shape, and which on a phone covers the row it
+ * is asking about.
+ *
+ * WHAT IS ONE. One scrim, one card, one title, one sentence, one action row, and one behaviour: Escape and the
+ * backdrop cancel, the page behind is INERT while it is up, the card's body scrolls while its TWO CONTROLS stay
+ * put. What changes with the mode is three things - the title, which fields the card holds, and which pair of
+ * controls sits in the action row:
+ *
+ *   model     the model's fields      and cancel / save
+ *   value     the value's fields      and cancel / save
+ *   confirm   no fields, ONE sentence and cancel / delete (or revoke) - boxed, and RED
+ *
+ * THE TITLE IS THE ACTION PLUS ITS SUBJECT and nothing else: add a model, edit GLM-5.3-Flash, delete sin,
+ * revoke the phone in my pocket. The script writes it on every open, because the subject is a name that only
+ * the answer has.
+ *
+ * **THE TWO CONTROLS ARE MARKUP, ONE PAIR PER MODE, AND THE SHEET SHOWS ONE PAIR.** Not one button relabelled:
+ * a press loses its handler the moment it loses its screen, the endpoint menu's own keys inside #provform keep
+ * working untouched, and a rig can press save by the id it has always had. Nothing else is in that row - verify
+ * is a small text action ABOVE the fields (it is not a submit and never was).
+ *
+ * **AND A FORM'S REFUSAL IS ABOVE ITS FIELDS** (#provcheck for a model, #piiformsaid for a value), because a
+ * sentence under the box a person is typing in is a sentence they scroll past. Each is INSIDE its own field
+ * group, so a refusal cannot outlive the form it is about.
+ *
+ * `hidden` IS THE CLOSED STATE, in the served bytes and under the script both - and the reason
+ * shared/web_panel_css.ts names #sheet[hidden]: an author display rule would outrank the user agent's own.
+ */
+export const SHEET = `<div id="sheet" class="sheetcover" hidden>
+<div id="sheetscrim" class="sheetscrim"></div>
+<div id="sheetcard" class="sheetcard" role="dialog" aria-modal="true" aria-labelledby="sheettitle">
+<p id="sheettitle" class="sheettitle"></p>
+<p id="sheetloss" class="sheetloss provnote" hidden></p>
+<div id="sheetbody" class="sheetbody">
+<div id="provform" class="fieldcol" hidden>
+<!-- verify is not a submit, so it is not in the submit row: a small text action of its own, above the fields. -->
+<div class="verifyme"><button id="provverify" class="blockact" type="button">verify</button></div>
+<!-- **THE FORM'S OWN LINE, AND IT DIES WITH THE FORM.** Two things are said here and nothing else: the
+     answer to pressing verify, and a refusal that stops a save before it is sent. It is INSIDE #provform
+     because a fact about ONE entry's editor must not outlive it - the answer to a check of A used to be
+     read in B's editor, which is this element's whole reason for existing.
+     WHERE THE PER-ROW STATE LIVES: the check's answer is drawn here and nowhere else, and the editor it
+     belongs to is one number, provCheckTick in client/panel.js - every open, every close and every press
+     bumps it, and an answer whose number has moved on is DROPPED rather than drawn (panel.js, provVerify).
+     There is no second copy of a result: not in a variable, not on the row, not in the answer's state. -->
+<p id="provcheck" class="provnote" role="status" hidden></p>
+<div class="fieldrow">
+<label class="provlab" for="provname">name</label>
+<input id="provname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the name this entry is saved under">
+</div>
+<div class="fieldrow">
+<!-- NOT a for= attribute: the protocol chips are a div with role=radiogroup and its own
+aria-label, and a label may only point at a labelable control - Chrome reports the mismatch as
+"Incorrect use of label for=FORM_ELEMENT", and the words become unclickable. -->
+<label class="provlab">protocol</label>
+<div id="provprotocols" class="provprotocols" role="radiogroup" aria-label="protocol"></div>
+</div>
+<div class="fieldrow">
+<label class="provlab" for="provmodel">model</label>
+<input id="provmodel" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the model id this provider is called with">
+</div>
+<!-- **THE SERVICE, AND WHERE THE VENDOR GOES** (Xiaohu, 2026-10-05): an endpoint is the field a service
+     belongs in, and it is the one that DECIDES the field below it - which is why it comes first. **THE
+     SUGGESTIONS ARE DATA**: the script fills the menu below from the server's own table (a label, an
+     endpoint and the name of the key variable), keyed by the protocol chosen above; choosing a row fills
+     THIS box and the keyEnv box, so the endpoint and the variable that goes with it are one answer rather
+     than two. TYPING IS UNCHANGED: the menu suggests and never restricts, so any endpoint a person names is
+     accepted. -->
+<!-- **THE ROW HAS AN ID BECAUSE ONE PROTOCOL DOES NOT HAVE THIS FIELD** (2026-11-06): chatgpt arrives as
+     Codex CLI's sign-in rather than as an endpoint and a key, so this row and #provkeys below are SWAPPED
+     for #provcodex - one element hidden and one shown, by the same provShow the form already uses. -->
+<div id="provurlrow" class="fieldrow">
+<label class="provlab" for="provurl">baseUrl</label>
+<!-- **THE SUGGESTIONS ARE OUR OWN MENU NOW, AND NOT THE NATIVE DATALIST** (Xiaohu, 2026-10-05: "baseUrl 的下拉菜单
+     不见了", and once he saw it, "看到下拉菜单了，不过没对齐"). Nothing was missing, and the position was never
+     ours to fix: the native popup is drawn by the OS, no CSS reaches it in any browser, and his screenshot
+     showed it sitting over the keyEnv field BESIDE the box it belongs to. So the list is markup here - drawn
+     from the same table of services the answer already carries (provDrawServices) - and its geometry is ours:
+     left-edged to THIS box and exactly as wide as it (PANEL_CSS .provurlbox / .provservicemenu).
+     THE BOX KEEPS A PLAIN TEXT FIELD'S MANNERS, which is the rule that has to survive the change: a suggestion
+     is never a restriction, so any endpoint a person types is still what gets saved (nothing here validates the
+     box), and the input says what it is to a screen reader - combobox + aria-expanded - because the menu is a
+     listbox of options the script owns and not a native control. -->
+<div class="provurlbox">
+<input id="provurl" class="provfield" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="provservicemenu" aria-autocomplete="list" placeholder="the endpoint this service is called at">
+<div id="provservicemenu" class="provservicemenu" role="listbox" aria-label="services" hidden></div>
+</div>
+</div>
+<div id="provkeys" class="fieldrow">
+<label class="provlab" for="provenv">keyEnv</label>
+<input id="provenv" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the variable that holds the key">
+<!-- ONE BOX, AND ONE LINE UNDER IT (Xiaohu, 2026-10-05). The key is a NAME: its value lives in the
+     environment of the process that runs a session - never in this file - so there is nothing here to paste,
+     nothing to reveal, and no second way of saying where a key comes from. The line says whether a key is set
+     and where from, or that none is set yet and which variable to start loombot with; the script fills it from
+     the state the route already answers with. -->
+<p id="provkeystate" class="provnote"></p>
+</div>
+<!-- **THE SIGN-IN BLOCK: WHERE baseUrl AND keyEnv WERE, FOR THE ONE PROTOCOL THAT HAS NEITHER**
+     (2026-11-06). A ChatGPT plan is not a key and not an endpoint: it is the OAuth token Codex CLI wrote at
+     ~/.codex/auth.json, so the two fields above are gone for chatgpt and this row stands in their place.
+     THE STATE IS NOT THE PAGE'S TO INVENT: the line is the server's (GET /apis/provider/codex) and the page
+     prints it verbatim, as it prints every other sentence this machine writes. THE PRESS IS NOT DRAWN WHERE IT
+     COULD DO NOTHING - while signing in, once signed in, and on a machine with no codex to run - so the two
+     controls here are one line and one button rather than a form of their own.
+     HIDDEN EITHER WAY, IN THE SERVED BYTES: it is the ELSE of the protocol swap, and a block that only ever
+     appeared under a script would be a form with no fields at all for a reader whose script did not run. -->
+<div id="provcodex" class="fieldrow" hidden>
+<p id="provcodexstate" class="provnote" role="status"></p>
+<!-- **THE HOW, UNDER THE STATE, AND ONLY WHERE THE STATE LEAVES A QUESTION** (Xiaohu, 2026-11-06):
+     "not signed in" says what is true and nothing about what to do with it, and a person reading it does not
+     necessarily know that pressing the button opens a browser, or that the line above is where the answer
+     lands. So one short line, and on a machine with no codex at all the ONE command that installs it.
+     THE WORDS ARE loombot's like every other word in this block (loombot/codex_signin.ts, hintFor), because
+     which states get a line is a rule about the five states and the states are the server's; the element is
+     empty and hidden until one of them arrives, so there is nothing here to read on ready or expired.
+     NO LABEL AND NO GLOSS: it says what a person can do, never how any of this works. -->
+<p id="provcodexhint" class="provnote" hidden></p>
+<button id="provcodexgo" class="btn" type="button" hidden>Sign in with Codex</button>
+</div>
+<div class="fieldrow">
+<label class="provlab" for="provmaxctx">maxContext</label>
+<input id="provmaxctx" class="provfield" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="empty uses the default">
+</div>
+<div class="fieldrow">
+<label class="provlab" for="provmaxtok">maxTokens</label>
+<input id="provmaxtok" class="provfield" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="empty uses the provider's own default (the adapter decides)">
+</div>
+<!-- BEDROCK HAS NOTHING TO TYPE: this line stands where the key fields were, and Verify asks the
+     credential chain itself whether it resolves. -->
+<p id="provbedrock" class="provnote" hidden></p>
+
+</div>
+<form id="piiadd" class="fieldcol" hidden>
+<p id="piiformsaid" class="provnote bad" role="status" hidden></p>
+<div class="fieldrow">
+<label class="provlab" for="piiname">name</label>
+<input id="piiname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="what to call this value">
+</div>
+<div class="fieldrow">
+<label class="provlab" for="piivalue">value</label>
+<input id="piivalue" class="provfield" type="password" autocomplete="new-password" spellcheck="false" placeholder="the value itself">
+</div>
+</form>
+</div>
+<!-- TWO CONTROLS, AND EXACTLY ONE PAIR IS ON SCREEN: cancel (text) then the action (boxed, and red when the
+     press takes something away). The action's own word is the verb the mode is: save, delete, revoke. -->
+<div id="sheetactions" class="sheetacts">
+<button id="piicancel" class="blockact sheetno" type="button" hidden>cancel</button>
+<button id="piisave" class="btn sheetgo" type="button" hidden>save</button>
+<button id="provcancel" class="blockact sheetno" type="button" hidden>cancel</button>
+<button id="provsave" class="btn sheetgo" type="button" hidden>save</button>
+<button id="sheetcancel" class="blockact sheetno" type="button" hidden>cancel</button>
+<button id="sheetact" class="btn sheetgo danger" type="button" hidden>delete</button>
+</div>
+</div>
+</div>`;
+
 export function settingsPage(o: { machine?: boolean } = {}): string {
   return `<div id="settingspage" class="settingspage" hidden>
 <div id="settingsinner" class="settingsinner">
@@ -497,7 +546,7 @@ ${MODEL_SECTION}
 ${SENSITIVE_SECTION}
 ${o.machine === true ? DEVICE_SECTION + "\n" + CONSENT_SECTION + "\n" + DAEMON_SECTION : ""}
 </div>
-</div>`;
+</div>` + SHEET;
 }
 
 /**

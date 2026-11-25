@@ -538,6 +538,9 @@ interface El {
   removeChild: (c: El) => El;
   setAttribute: (k: string, v: string) => void;
   getAttribute: (k: string) => string | null;
+  /** Every real element has one, and the sheet's fit writes to it (client/panel.js sheetFit): a fake missing a
+   *  property the DOM always has is a fake that fails for the wrong reason. */
+  style: Record<string, string>;
   onclick?: (e?: unknown) => void;
   onmousedown?: (e: { preventDefault: () => void }) => void;
 }
@@ -576,6 +579,7 @@ function fakeDom() {
         attrs.set(k, v);
       },
       getAttribute: (k: string) => attrs.get(k) ?? null,
+      style: {},
     };
     return el;
   };
@@ -619,6 +623,15 @@ const PANEL_IDS = [
   "devempty",
   "devmsg",
   "devrevokeall",
+  // **THE CARD** (2026-11-27): every destructive press on this page is asked in it, so a rig without these would
+  // be a page whose `revoke` press has nothing to answer it.
+  "sheet",
+  "sheetscrim",
+  "sheetcard",
+  "sheettitle",
+  "sheetloss",
+  "sheetact",
+  "sheetcancel",
 ];
 
 function runPanel(
@@ -781,7 +794,6 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   const d = fakeDom();
   for (const id of PANEL_IDS) d.byId.set(id, d.make("div"));
   const calls: Array<{ url: string; method?: string; body?: string }> = [];
-  const confirmations: string[] = [];
   const answer = {
     ok: true,
     revoked: 1,
@@ -816,10 +828,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
     // two are different shapes and the stub must not pretend otherwise.
     const body = url === "/apis/devices" ? { ok: true, live: 1, devices: [held] } : answer;
     return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
-  }, (message) => {
-    confirmations.push(message ?? "");
-    return true;
-  });
+  }, () => true);
   // LET THE LOAD SETTLE FIRST, then clear the ledger: what is under test below is what a PRESS sends.
   //
   // FOUR CALLS AT LOAD AND THEY ARE THE SETTINGS PAGE'S (2026-10-23, and the list became four on 2026-11-24): a
@@ -838,38 +847,41 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(d.byId.get("devlist")!.children.length, 1, "and drew what the server holds");
   calls.length = 0;
 
-  await panel.devRevoke({
-    id: "aaaa1111",
-    label: "the phone in your hand",
-    createdAt: 1790000000000,
-    lastSeenAt: 1790000000000,
-    revokedAt: null,
-    live: true,
-    current: true,
-  });
+  // **THE ASKING IS THE CARD** (2026-11-27): confirm() is gone from this page - a browser dialog's two buttons are
+  // the browser's words, and on a phone it covers the row it is asking about. The ROW's press opens the card and
+  // sends NOTHING; the press in the card is the write.
+  const row = d.byId.get("devlist")!.children[0];
+  const revokeButton = row.children[1].children[0];
+  assertEquals(revokeButton.textContent, "revoke", "the row's own verb is the question's door");
+  revokeButton.onclick!();
+  assertEquals(calls.length, 0, "asking sends NOTHING");
+  // THE QUESTION NAMES THE ROW THE WAY THE ROW NAMES ITSELF (card t20261106-151811-c2ab): this device is the one
+  // making the request, so it is 'this browser' here and in the list - not the label the door gave it.
+  assertEquals(d.byId.get("sheettitle")!.textContent, "revoke this browser");
+  assertStringIncludes(
+    d.byId.get("sheetloss")!.textContent,
+    "can no longer open this machine",
+    "one sentence, saying what the press takes away",
+  );
+  assertStringIncludes(
+    d.byId.get("sheetloss")!.textContent,
+    "logged out",
+    "revoking the device you are using is said out loud at the press, not discovered afterwards",
+  );
+  assertEquals(d.byId.get("sheetact")!.textContent, "revoke", "the action is the verb");
+  assertEquals(
+    d.byId.get("sheetact")!.className,
+    "btn sheetgo danger",
+    "boxed, and in the danger ink: the press takes something away",
+  );
+  // AND THE PRESS IN THE CARD IS THE WRITE.
+  d.byId.get("sheetact")!.onclick!();
+  await new Promise((resolve) => setTimeout(resolve, 50));
   // ONE ROUTE, ONE METHOD, THE ID IN THE BODY - never in a URL, which is the rule every write here follows.
   assertEquals(calls.length, 1, "one request");
   assertEquals(calls[0].url, "/apis/devices/revoke");
   assertEquals(calls[0].method, "POST");
   assertEquals(JSON.parse(calls[0].body ?? "{}"), { id: "aaaa1111" });
-  // ASKED FIRST, and the question carries what a person must not get wrong - the same sentence the sheet
-  // itself prints (2026-11-06, card t20261106-071225-ebf0). It used to add "What it does NOT do ... the relay
-  // half of remote access is not built yet", which was false: the relay is deployed and sold.
-  assertEquals(confirmations.length, 1, "it asks before it writes");
-  // THE QUESTION NAMES THE ROW THE WAY THE ROW NAMES ITSELF (card t20261106-151811-c2ab): this device is the
-  // one making the request, so it is 'this browser' here and in the list - not the label the door gave it, and
-  // not a second name invented for the dialog.
-  assertStringIncludes(confirmations[0], "Revoke this browser?");
-  assertStringIncludes(
-    confirmations[0],
-    "Revoking signs that browser out. It can pair again with a new code.",
-  );
-  assert(
-    !confirmations[0].includes("relay half"),
-    "the confirmation no longer claims the relay half does not exist",
-  );
-  // REVOKING THE DEVICE YOU ARE USING IS SAID OUT LOUD AT THE PRESS, not discovered afterwards.
-  assertStringIncludes(confirmations[0], "logged out");
   // AND THE LIST IS REDRAWN FROM THE ANSWER, so the row that was just revoked is drawn as revoked.
   const list = d.byId.get("devlist")!;
   assertEquals(list.children.length, 1, "the answer's own list");
@@ -877,6 +889,8 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   // - the device this request came from.
   assertEquals(list.children[0].className, "devrow gone here");
   assertStringIncludes(JSON.stringify(list.children[0].children), "no longer accepted");
+  // THE CARD IS DOWN AGAIN, because the press that closed it is the one that answered it.
+  assertEquals(d.byId.get("sheet")!.hidden, true, "the card goes with the press");
   // ONE LINE, PLUS THE WAY BACK, AS AN EQUALITY (Xiaohu, 2026-10-06: "the side panel is not the log"). What
   // changed, and - because the device just revoked was the one making this request - that the reader here is
   // signed out and a new code is the way back. WOULD BREAK: 'It is refused from now on' growing back
@@ -884,20 +898,31 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   // about the way back being stretched out again.
   assertEquals(
     d.byId.get("devmsg")!.textContent,
-    "Revoked this browser — you are signed out here; pair again with a new code.",
+    "Revoked this browser — this page is logged out. loom prints a fresh code in the terminal it runs in.",
     "the notice is the change, and the one thing a person needs after it",
   );
 
   // THE WHOLE-LIST VERB GOES THROUGH THE SAME SHAPE, with no body at all, and its own confirmation names the
   // one way back in.
   calls.length = 0;
-  confirmations.length = 0;
-  await panel.devRevokeAll();
+  // THE LIST AS THE SERVER NOW HOLDS IT: the verb is only pressable with something live to take back, and its
+  // sentence names the number it is about.
+  panel.drawDevices({ ok: true, live: 1, devices: [held] });
+  // **AND THE WHOLE-LIST VERB ASKS IN THE SAME CARD, AND SAYS HOW MANY** (2026-11-27): the card covers the list,
+  // so 'every device' is a number nobody can check while the question is on the screen.
+  d.byId.get("devrevokeall")!.onclick!();
+  assertEquals(calls.length, 0, "asking sends NOTHING");
+  assertEquals(d.byId.get("sheettitle")!.textContent, "revoke every device");
+  assertStringIncludes(
+    d.byId.get("sheetloss")!.textContent,
+    "1 device can no longer open this machine",
+    "the number is in the sentence",
+  );
+  d.byId.get("sheetact")!.onclick!();
+  await new Promise((resolve) => setTimeout(resolve, 50));
   assertEquals(calls[0].url, "/apis/devices/revoke-all");
   assertEquals(calls[0].method, "POST");
   assertEquals(calls[0].body, undefined, "no body: there is nothing to say");
-  assertStringIncludes(confirmations[0], "THERE IS NO UNDO");
-  assertStringIncludes(confirmations[0], "terminal", "and it names how a device comes back");
   // THE SAME SHAPE FOR THE WHOLE LIST, and here the way back is ALWAYS owed: 'all' includes the device reading
   // this, so a revoke-all always ends this session. The number is the ANSWER's, which is where the panel gets
   // it - and the notice is one line plus that sentence, nothing else.

@@ -97,7 +97,18 @@ Deno.test("04 the exclusions are the stated ones: deno.lock is read, .git and bi
   const declared = LOOM_SKIP.map((rule) => rule.path);
   assertEquals(loom.skippedDirs.filter((dir) => !declared.includes(dir)), []);
   for (const dir of [".git", "dist"]) {
-    assert(loom.skippedDirs.includes(dir), `${dir} was not skipped`);
+    // **IN A GIT WORKTREE `.git` IS A FILE** (2026-11-27, measured in `/Users/xxie/trees/loom-modal`): `git worktree add`
+    // writes a pointer file where the checkout's repository would be, so the walk never enters it and has no refused
+    // DIR to report - the same rule, answered by the tree it is standing in. What is asserted either way is the rule
+    // (the name is one the skip list states) and, when the directory DOES exist, that the walk refused it.
+    assert(declared.includes(dir), `${dir} is not one of the rules LOOM_SKIP states`);
+    let isDir = false;
+    try {
+      isDir = Deno.statSync(new URL(`../${dir}`, import.meta.url)).isDirectory;
+    } catch {
+      isDir = false;
+    }
+    assert(!isDir || loom.skippedDirs.includes(dir), `${dir} was not skipped`);
   }
   assert(
     !loom.scanned.some((file) => file.startsWith(".git/")),

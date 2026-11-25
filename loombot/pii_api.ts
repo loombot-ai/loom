@@ -12,7 +12,12 @@
 //
 //   GET  /apis/pii   { ok, rows: [{ name, placeholder, shapes }], said? }
 //   POST /apis/pii   { what: "add", name, value }        -> { ok, rows, said? }
+//                    { what: "edit", name, to, value? }  -> { ok, rows, said? }
 //                    { what: "delete", name }            -> { ok, rows, said? }
+//
+// `edit` IS TWO WRITES ONE PERSON THINKS OF AS ONE (the owner, 2026-11-27): a rename (`to` differs from `name`),
+// a replacement (`value` present), or both. AN ABSENT OR EMPTY `value` KEEPS THE VALUE THAT IS THERE - a value
+// is never drawn again once saved, so the editor's box is empty and empty has to mean 'leave it'.
 //
 // NOTHING HERE IS A RULE. `loom/pii.ts` decides everything about what a value IS - eight characters at least, the
 // name's alphabet, the groups, the length table, the duplicate - and computes the shapes; `addPii` and `removePii`
@@ -26,7 +31,7 @@
 // A LIST THAT CANNOT BE READ IS A SENTENCE AND NOT A CRASH: `piiRead` throws on a malformed file naming the entry,
 // which is a person's fix, so the answer carries the message and no rows. `said` on a GET is that message; on a POST
 // it is `addPii`'s own refusal.
-import { addPii, type PiiAdd, piiRead, piiRows, removePii } from "../loom/pii.ts";
+import { addPii, editPii, type PiiAdd, piiRead, piiRows, removePii } from "../loom/pii.ts";
 import type { PiiRow } from "../loom/pii.ts";
 
 /** What every answer carries: the list as it is AFTER the write, so a page never guesses what is left. */
@@ -66,7 +71,7 @@ export async function piiApi(req: Request, at: string | undefined): Promise<Resp
   if (req.method !== "POST") {
     return Response.json({ ok: false, rows: [], said: "That did not work." }, { status: 405 });
   }
-  let body: { what?: unknown; name?: unknown; value?: unknown };
+  let body: { what?: unknown; name?: unknown; to?: unknown; value?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -77,6 +82,12 @@ export async function piiApi(req: Request, at: string | undefined): Promise<Resp
   if (at === undefined) return Response.json(rowsNow(at), { status: 200 });
   if (what === "add") {
     return Response.json(afterWrite(at, addPii(name, String(body.value ?? ""), at)));
+  }
+  if (what === "edit") {
+    // `to` absent means the name is not being changed, which is the replacement-only case.
+    const to = String(body.to ?? name);
+    const value = typeof body.value === "string" ? body.value : undefined;
+    return Response.json(afterWrite(at, editPii(name, to, value, at)));
   }
   if (what === "delete") {
     return Response.json(afterWrite(at, removePii(name, at)));
