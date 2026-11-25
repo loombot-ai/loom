@@ -3404,7 +3404,6 @@ function provDrawList(list, runningName) {
   var box = document.getElementById("provlist");
   if (!box) return;
   box.textContent = "";
-  var same = provSameModels(list);
   for (var i = 0; i < list.length; i++) {
     box.appendChild(provListRow(list[i], runningName));
   }
