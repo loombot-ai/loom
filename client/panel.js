@@ -3334,11 +3334,10 @@ function provListRow(entry, runningName, sameModel) {
   var mark = provBit("modelpick", inUse ? "✓" : "");
   if (!inUse) mark.setAttribute("aria-hidden", "true");
   pick.appendChild(mark);
-  // **`profile · model`, ONE LINE, AND AN ELLIPSIS IF IT DOES NOT FIT** (the owner, 2026-11-26, reversing the same
-  // day's "only when it disambiguates": "配置名 · 上游模型路径 没问题,你显示一行加 truncate 就好了"). The row says BOTH - the
-  // name this entry is saved under and the model id it runs - and it must NEVER wrap, because the wrap is what made
-  // three of his rows three lines tall. What the pixels lose the platform keeps, twice: `title` for a long-press and
-  // `aria-label` for a reader, each carrying the whole string.
+  // **`profile · model`, AND IT WRAPS** (the owner, 2026-11-26 - his final word after a day of reversals: "就像现在这样
+  // 配置名 · 上游模型路径 运行 wrap。我不觉得有任何问题。没必要做什么修改"). Both halves, one string, wrapping when the line
+  // ends. No truncation anywhere: the profile name is the thing he chose and says out loud, so a cut would hide the
+  // half a person is choosing between. The title and the aria-label stay because they cost nothing.
   var said = entry.model && entry.model !== entry.name
     ? entry.name + " · " + entry.model
     : entry.model || entry.name;

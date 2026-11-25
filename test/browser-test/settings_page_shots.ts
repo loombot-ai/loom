@@ -993,20 +993,18 @@ try {
     modelRows.map((r) => ({ text: r.text, height: r.textH })),
     "one line each",
   );
-  // **ONE LINE, AN ELLIPSIS WHEN IT IS NEEDED, AND THE WHOLE STRING PRESERVED** (the owner, 2026-11-26). The reading
-  // is three things at once: the line does not wrap, the text is NOT in fact clipped at 390 (his rows were three lines
-  // tall, not unreadable), and what a wider profile WOULD have cost is still on the title and the aria-label.
+  // **IT WRAPS, AND NOTHING IS TRUNCATED** (the owner, 2026-11-26, his final word on this row). The reading is his
+  // own decision rather than a claim about pixels: no ellipsis, no clipping, the string whole - and the title and the
+  // aria-label still carry it, because they cost nothing and a phone's long-press gets them.
   holds(
-    "2-settings-model-block: every row is ONE line, and the whole `profile · model` survives on the title and label",
-    modelRows.length === 3 && modelRows.every((r) => r.whiteSpace === "nowrap") &&
-      modelRows.every((r) => r.clipped === false && r.lines === 1) &&
-      modelRows.every((r) =>
-        String(r.title).length > 0 && r.title === r.text &&
-        r.aria === r.text
-      ) &&
+    "2-settings-model-block: `profile · model` is WHOLE - nothing truncated, nothing clipped, and it wraps",
+    modelRows.length === 3 && modelRows.every((r) => r.whiteSpace === "normal") &&
+      modelRows.every((r) => r.clipped === false) &&
+      modelRows.every((r) => String(r.text).includes(" · ")) &&
+      modelRows.every((r) => String(r.title) === r.text && r.aria === r.text) &&
       modelRows.some((r) => String(r.text).includes("claude-sonnet-5-5")),
-    modelRows.map((r) => ({ text: r.text, lines: r.lines, clipped: r.clipped, title: r.title })),
-    "nowrap, one line each, and the full string reachable",
+    modelRows.map((r) => ({ text: r.text, lines: r.lines, clipped: r.clipped })),
+    "whole, wrapping, and reachable in full",
   );
 
   // ONE COSMETIC WAIT, AND NOT A CLAIM: the drawer's content grows when the settings page replaces the drawer's own,

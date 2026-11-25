@@ -638,11 +638,12 @@ export const PANEL_CSS = `${TYPE_CSS}
   padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer }
 .modelname:hover { color:var(--accent-fg, var(--fg)) }
 .modelname .modelpick { flex:none; width:1em; color:var(--fg) }
-/* **ONE LINE, AND AN ELLIPSIS** (the owner, 2026-11-26, reversing 2026-11-25's wrap): "配置名 · 上游模型路径 没问题,你
-   显示一行加 truncate 就好了". The wrap made his rows three lines tall, which is what he was looking at; a truncated
-   line is one line whatever the profile is called. THE WHOLE STRING IS NOT LOST - client/panel.js puts it on the
-   element's title and aria-label, so a long-press and a screen reader both get what the ellipsis ate. */
-.modelname .modeltext { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* **IT WRAPS, AND THAT IS HIS FINAL WORD** (the owner, 2026-11-26: "就像现在这样 配置名 · 上游模型路径 运行 wrap。我不觉得有
+   任何问题。没必要做什么修改"). Three answers in one evening - wrap, then ellipsis, then wrap again - so the reason is
+   written down rather than the shape: the profile name is what HE chose and says out loud, the model path is
+   configuration detail, and a truncated line hides the half he is choosing between. A row you can read beats two
+   rows you cannot. The title stays because it costs nothing. */
+.modelname .modeltext { flex:1; min-width:0; overflow-wrap:anywhere; white-space:normal }
 .modelrow.current .modeltext { font-weight:600 }
 /* **A ROW'S ACTIONS ARE ONE COLUMN AT THE RIGHT, AND ONE DRAWING** (the owner, 2026-11-26). Plain TEXT: no box, no
    border, no icon, one size (--fs-meta), one weight, and the destructive one in the theme's danger ink.
