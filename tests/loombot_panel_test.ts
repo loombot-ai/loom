@@ -2561,8 +2561,11 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
     // **AND NOTHING FOR THE SETTINGS PAGE** (2026-11-24): it is not a layer. It is the drawer's SECOND PAGE, inside
     // `#panel`, so the drawer's own layer (60) is the one that hears Escape there and a press closes the drawer the
     // page lives in - there is no "settings" layer to spend the key on first, which is what the sheet needed.
+    // **AND ONE LAYER FOR EVERY FORM ON THE PAGE** (2026-11-27): `provform` was the model's own dialog; the card is
+    // the page's ONE modal now - every model, value and confirm form is in it - so the layer is the card, and the
+    // prompts inside it are the card's business.
     [["rename", 100], ["model", 90], ["sessionmenu", 70], ["drawer", 60], ["provmenu", 40], [
-      "provform",
+      "sheet",
       20,
     ]],
     "the layers Escape can reach, ranked the way they paint",

@@ -35,6 +35,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { clientBundle, withoutComments, withoutExports } from "../tools/page_build.ts";
 import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE } from "../shared/settings_view.ts";
+import { PANEL_CSS } from "../shared/web_panel_css.ts";
 
 /** THE PANEL AS BOTH BUILDS COMPILE IT. */
 const PANEL = withoutExports(
@@ -500,6 +501,110 @@ Deno.test("the model block: the rows are the list, the add row is a row, and the
       "the client still draws the row's meta line (protocol · model · endpoint · window)",
     );
   }
+});
+
+Deno.test("the model block says the one thing nothing said: pressing a name makes it the model", () => {
+  const HINT = "press a model to make it the one new sessions run on.";
+  for (
+    const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
+  ) {
+    const open = html.replace(/<!--[\s\S]*?-->/g, " ");
+    // THE SENTENCE, EXACTLY, and it is the whole of what was asked for: no explanation of what a model is, and no
+    // mention of the mark - a sentence about the `✓` would be a page explaining its own answer.
+    assertEquals(
+      open.split(HINT).length - 1,
+      1,
+      home + " page carries the sentence once, and once only",
+    );
+    assert(
+      open.includes('<p id="modelhint" class="blockhint">' + HINT + "</p>"),
+      home + " page's sentence is not a muted block hint",
+    );
+    // IT SITS UNDER THE BLOCK'S LABEL AND ABOVE THE ROWS, which is the only place it can be read before the list.
+    const lab = open.indexOf('<p class="blocklab">model</p>');
+    const hint = open.indexOf(HINT);
+    const rows = open.indexOf('<div id="provlist"');
+    assert(lab >= 0 && lab < hint && hint < rows, home + " page puts the sentence somewhere else");
+  }
+  // AND IT IS THE SIZE OF A META LINE, not of a heading: the size is the stylesheet's, so it is read there.
+  assert(
+    PANEL_CSS.includes(
+      ".blockhint { margin:0; font-size:var(--type-meta); line-height:var(--lh-meta);",
+    ) &&
+      PANEL_CSS.includes(".provnote { margin:0; font-size:var(--type-meta);"),
+    "the hint is not drawn at a meta line's own size",
+  );
+});
+
+Deno.test("one sheet: every form on the page is the same card, with one pair of controls at a time", () => {
+  for (
+    const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
+  ) {
+    const open = html.replace(/<!--[\s\S]*?-->/g, " ");
+    // THE CARD, IN THE SERVED BYTES: the scrim, the card, its title, its one sentence, its action row.
+    for (
+      const id of [
+        'id="sheet"',
+        'id="sheetscrim"',
+        'id="sheetcard"',
+        'id="sheettitle"',
+        'id="sheetloss"',
+        'id="sheetactions"',
+      ]
+    ) {
+      assert(open.includes(id), home + " page has no " + id);
+    }
+    // AND IT SHIPS SHUT: a card over the page on arrival would be a page nobody asked for.
+    assert(open.includes('id="sheet" class="sheetcover" hidden'), home + " page's card ships open");
+    // **BOTH FORMS ARE IN IT** (2026-11-27), and neither is anywhere else: this is the whole of "one modal
+    // component, used by every form on the page".
+    // BOTH FORMS COME AFTER THE CARD'S OWN MARKUP, which is what "they are inside it" means in a flat string.
+    const cardAt = open.indexOf('id="sheet"');
+    const card = open.slice(cardAt);
+    assert(card.includes('id="provform"'), home + " page's model form is not in the card");
+    assert(card.includes('id="piiadd"'), home + " page's value form is not in the card");
+    assert(
+      open.indexOf('id="provform"') > cardAt && open.indexOf('id="piiadd"') > cardAt,
+      home + " page's forms are drawn before the card that holds them",
+    );
+    assertEquals(
+      open.split('id="provform"').length - 1,
+      1,
+      home + " page has a second model form",
+    );
+    assertEquals(open.split('id="piiadd"').length - 1, 1, home + " page has a second value form");
+    // THREE MODES, THREE PAIRS, AND NOTHING ELSE IN THE ROW: `cancel` is text and the action is boxed, and the
+    // confirm pair is the only one whose action is red.
+    for (
+      const id of ["provcancel", "provsave", "piicancel", "piisave", "sheetcancel", "sheetact"]
+    ) {
+      assert(open.includes('id="' + id + '"'), home + " page has no " + id);
+    }
+    const actsAt = open.indexOf('id="sheetactions"');
+    const acts = open.slice(actsAt, open.indexOf("</div>", actsAt));
+    assertEquals(
+      (acts.match(/<button /g) || []).length,
+      6,
+      home + " page's action row holds something that is not one of the three pairs",
+    );
+    // AND NOTHING ELSE IS IN THAT ROW: no `verify`, no `Sign in with Codex`, no `add a value`.
+    for (const other of ["provverify", "provcodexgo", "revoke", "piiaddgo"]) {
+      assert(!acts.includes(other), home + " page's action row carries " + other);
+    }
+  }
+  // **AND EVERY DESTRUCTIVE PRESS ON THIS PAGE ASKS IN THE CARD** (the owner, 2026-11-27): the model's delete,
+  // the value's delete, a device's revoke and 'revoke all' had a browser dialog each - "OK" and "Cancel" in the
+  // browser's words, over the row it was asking about. What is NOT in scope, and keeps its own `confirm()`: the
+  // drawer's 'delete a session' and the app menu's 'close', which are not forms of this page.
+  for (
+    const gone of ["confirm(provDeleteWarning", "confirm(devWarningOne", "confirm(devWarningAll"]
+  ) {
+    assert(!PANEL.includes(gone), "the page still opens a browser dialog: " + gone);
+  }
+  assert(
+    PANEL.includes("sheetConfirm({") && PANEL.includes('title: "delete " + name'),
+    "the card is not what asks",
+  );
 });
 
 Deno.test("the sensitive block: one sentence, a masked box, and nothing that could print a value", () => {

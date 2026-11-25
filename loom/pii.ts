@@ -388,23 +388,21 @@ function writeEntries(path: string, entries: readonly PiiEntry[]): void {
   }
 }
 
-/**
- * `loom pii add <name> <literal>` — the ONE writer, and the only verb there is.
- *
- * What it prints is the SHAPE of each form, never its digits (see `PiiAdd`). There is no `list`, no `rm`
- * and no preview: a list would print the values into a transcript and a remove would leave the value in
- * whatever was already sent.
- */
-export function addPii(name: string, literal: string, path: string, extra: string[] = []): PiiAdd {
-  if (!NAME.test(name)) {
-    return {
-      code: 2,
-      out: [],
-      err: "pii: " + JSON.stringify(name) +
-        " is not a name — use letters, digits, - and _ only, so the name can be shown as [[masked " +
-        name.trim() + "]] in place of your value. Nothing was written.",
-    };
-  }
+/** The refusal for a name that cannot go inside `[[masked <name>]]`. ONE COPY: `addPii` and `editPii` make the
+ * same refusal because it is the same rule, and a second copy is the one that drifts. */
+function refuseName(name: string): PiiAdd {
+  return {
+    code: 2,
+    out: [],
+    err: "pii: " + JSON.stringify(name) +
+      " is not a name — use letters, digits, - and _ only, so the name can be shown as [[masked " +
+      name.trim() + "]] in place of your value. Nothing was written.",
+  };
+}
+
+/** The refusal for a literal that is not a value: nothing left once the separators are gone, or too few
+ * characters to be masked without eating the numbers around it. `undefined` when the literal is usable. */
+function refuseLiteral(literal: string): PiiAdd | undefined {
   const skeleton = skeletonOf(literal);
   if (!skeleton.length) {
     return {
@@ -421,28 +419,101 @@ export function addPii(name: string, literal: string, path: string, extra: strin
       err: "pii: " + tooShort(skeleton.length) + ". Nothing was written.",
     };
   }
+  return undefined;
+}
+
+/** The refusal for a name another entry already has — one name, one value. ONE COPY, for `refuseName`'s reason. */
+function refuseDuplicate(name: string, path: string): PiiAdd {
+  return {
+    code: 2,
+    out: [],
+    err: "pii: " + name + " is already registered in " + path +
+      ". One name, one value — remove it first if you mean to replace it.",
+  };
+}
+
+/** What a successful write prints: the name, where it is, and the SHAPE of each form - never a digit. */
+function registeredLines(name: string, path: string, literal: string, extra: string[]): string[] {
+  const forms = formsOf({ name, literal, extra });
+  return [
+    "pii: " + name + " is registered in " + path + " (0600) and leaves as " + OPEN + name + CLOSE,
+    // No count: the number of forms is not a secret, but an output where ANY digit is a bug is one a
+    // reader can check with their eye, and a transcript gets the stricter version.
+    "     forms, every character but a separator shown as #:",
+    ...forms.map((form) => "       " + shapeOf(form)),
+  ];
+}
+
+/**
+ * `loom pii add <name> <literal>` — the writer, and one of the two verbs that change a value.
+ *
+ * What it prints is the SHAPE of each form, never its digits (see `PiiAdd`). There is no `list`, no `rm`
+ * and no preview: a list would print the values into a transcript and a remove would leave the value in
+ * whatever was already sent.
+ */
+export function addPii(name: string, literal: string, path: string, extra: string[] = []): PiiAdd {
+  if (!NAME.test(name)) return refuseName(name);
+  const refused = refuseLiteral(literal);
+  if (refused) return refused;
   const entries = piiRead(path);
-  if (entries.some((e) => e.name === name)) {
+  if (entries.some((e) => e.name === name)) return refuseDuplicate(name, path);
+  const fields = extra.map((f) => f.trim()).filter((f) => f);
+  writeEntries(path, [...entries, { name, literal, extra: fields }]);
+  return { code: 0, out: registeredLines(name, path, literal, fields) };
+}
+
+/**
+ * `editPii` — a registered value, CORRECTED IN PLACE: its name (a rename), its literal (a replacement), or both.
+ *
+ * WHY IT EXISTS. The sensitive block's rows carry `edit`, and the two things a person gets wrong about a value
+ * are its NAME (`sin` when they meant `sin-bc`) and the digits themselves. Without this, fixing either one
+ * meant delete-then-add, and for the moment between the two the machine has no value registered under that
+ * name - a turn sent in that window carries the value in the clear. One write, one window that does not exist.
+ *
+ * **AN ABSENT OR EMPTY LITERAL IS A RENAME, AND KEEPS THE VALUE.** That is a rule about the page as much as
+ * about this file: a value is never drawn again once it is saved, so the editor's value box can only ever be
+ * empty - and an empty box must mean "leave it as it is", never "replace it with nothing". `undefined` and `""`
+ * are therefore the same answer.
+ *
+ * AND THE RULES ARE `addPii`'s, not a second copy of them: the name's alphabet, the eight characters, the
+ * length table, and the duplicate - because a rename onto a name another entry already has would leave one
+ * marker standing for two values and the masking ambiguous. A page owns none of it (`loombot/pii_api.ts`).
+ */
+export function editPii(
+  from: string,
+  to: string,
+  literal: string | undefined,
+  path: string,
+  extra: string[] = [],
+): PiiAdd {
+  if (!NAME.test(to)) return refuseName(to);
+  let entries: PiiEntry[];
+  try {
+    entries = piiRead(path);
+  } catch (e) {
+    return { code: 2, out: [], err: e instanceof Error ? e.message : String(e) };
+  }
+  const at = entries.findIndex((entry) => entry.name === from);
+  if (at < 0) {
     return {
       code: 2,
       out: [],
-      err: "pii: " + name + " is already registered in " + path +
-        ". One name, one value — remove it first if you mean to replace it.",
+      err: "pii: there is no value registered as " + JSON.stringify(from) + " in " + path +
+        ". Nothing was changed.",
     };
   }
-  const entry: PiiEntry = { name, literal, extra: extra.map((f) => f.trim()).filter((f) => f) };
-  writeEntries(path, [...entries, entry]);
-  const forms = formsOf(entry);
-  return {
-    code: 0,
-    out: [
-      "pii: " + name + " is registered in " + path + " (0600) and leaves as " + OPEN + name + CLOSE,
-      // No count: the number of forms is not a secret, but an output where ANY digit is a bug is one a
-      // reader can check with their eye, and a transcript gets the stricter version.
-      "     forms, every character but a separator shown as #:",
-      ...forms.map((form) => "       " + shapeOf(form)),
-    ],
-  };
+  if (to !== from && entries.some((entry) => entry.name === to)) return refuseDuplicate(to, path);
+  const was = entries[at];
+  let next: PiiEntry;
+  if (literal === undefined || literal === "") {
+    next = { name: to, literal: was.literal, extra: was.extra };
+  } else {
+    const refused = refuseLiteral(literal);
+    if (refused) return refused;
+    next = { name: to, literal, extra: extra.map((f) => f.trim()).filter((f) => f) };
+  }
+  writeEntries(path, entries.map((entry, i) => (i === at ? next : entry)));
+  return { code: 0, out: registeredLines(next.name, path, next.literal, next.extra) };
 }
 
 /**

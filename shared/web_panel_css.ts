@@ -339,6 +339,11 @@ export const PANEL_CSS = `${TYPE_CSS}
    and it is prose a person reads rather than a note beside a control - so it is --fs-body and the same --dim as every
    other piece of explanatory text. No heading over it, no bullets, no bold inside it: what it says is the rule. */
 .blocksaid { margin:0; font-size:var(--type-body); line-height:var(--lh-body); color:var(--dim) }
+/* **A ONE-LINE FACT ABOUT THE ROWS UNDER IT** (the owner, 2026-11-27): the model block had no sentence saying that
+   pressing a name does anything, so it says that and nothing else.
+   THE SIZE OF A META LINE AND MUTED, which is what makes it a note under a label rather than a second label:
+   .provnote is the same two numbers, and this is a paragraph that is always there (a note is toggled). */
+.blockhint { margin:0; font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim) }
 
 
 .modelcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
@@ -470,8 +475,12 @@ export const PANEL_CSS = `${TYPE_CSS}
    not silence these three in particular. */
 /* AND THE VALUE FORM IS THE SAME TRAP (2026-11-26): it is shut by the attribute until its action is pressed, and
    .fieldcol sets a display, so an author rule would outrank the user agent's own [hidden] one. */
+/* **AND THE SHEET'S OWN FIVE** (2026-11-27): #sheet is display:flex, and the four action buttons wear a class
+   whose rule sets nothing today - named here for the reason #provsave is, because a mode's controls are hidden by
+   this attribute and a display rule arriving on .btn or .blockact one day must not leave them on the screen. */
 #piiadd[hidden], #provform[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden],
-#provurlrow[hidden], #provcodex[hidden], #provcodexgo[hidden] { display:none }
+#provurlrow[hidden], #provcodex[hidden], #provcodexgo[hidden],
+#sheet[hidden], #piisave[hidden], #piicancel[hidden], #sheetact[hidden], #sheetcancel[hidden] { display:none }
 /* **THE OLD SHEET'S SECTION SPACING IS GONE, AND THAT IS THE POINT** (the owner, 2026-11-25). Two rules lived here:
    #settings section + section (24px of margin and of padding, plus a rule) and #settingsdaemon's own 24px step,
    which is where "the gap before the next block's label is bigger again" came from. There is no #settings document
@@ -559,9 +568,10 @@ export const PANEL_CSS = `${TYPE_CSS}
    BOX off. THE SUBMIT IS SCOPED THROUGH ITS FORM, so nothing here can make one of the others a button again. */
 #settingspage .btn { padding:0 var(--sp-1); background:none; border:0; border-radius:0; color:var(--dim2) }
 #settingspage .btn:hover { color:var(--fg) }
-#settingspage form .btn[type="submit"] { padding:var(--sp-1) var(--sp-3); background:var(--bg);
-  border:1px solid var(--line); border-radius:6px }
-#settingspage form .btn[type="submit"]:hover { border-color:var(--line-hover) }
+/* **AND THE ONE BOX IS THE SHEET'S ACTION** (2026-11-27): a box is how this page says "this press is the one that
+does what the card says". It used to be scoped through the form, which stopped being true the moment the form's
+two controls moved into the card's own action row - so it is a class on the three action buttons now, and the
+card's rule (below, THE SHEET) is where the drawing lives. */
 /* A ROW'S DESTRUCTIVE VERB IS ONE RULE FOR THE WHOLE PAGE NOW (.modelact.modeldel, .piirowdel and .devrowdel,
    below): a hollow BOX is not something this page draws any more, and .provrowdel had been styling markup no
    element carried since the model card was struck out on 2026-11-24. Deleted rather than kept in case - in case of
@@ -629,8 +639,20 @@ export const PANEL_CSS = `${TYPE_CSS}
 /* **THE ACTION LINE**: 44px of it whatever is on it, and the two ends are the row's two edges. A row with ONE action
    puts it at the right, which is where the eye looks for a verb it might not want to press. */
 .rowacts { display:flex; align-items:center; min-height:44px; box-sizing:border-box }
-.modelrow .rowacts { justify-content:space-between }
-.piientry .rowacts, .devrow .rowacts { justify-content:flex-end }
+/* **ONE LEFT EDGE FOR THE WORDS IN A ROW** (the owner, 2026-11-27, and he has asked twice): the mark's slot
+   (1em, empty on a row that is not in use) plus the gap after it is where a title starts, and the action line
+   pays exactly the same amount so edit starts there too - the gutter is the only thing left of either.
+   THE NUMBER IS ONE SUM AND NOT A VARIABLE, because tests/web_test.ts reads every gap and padding on this sheet
+   and only calc( is a value it can judge: a --rowgutter would be a space nobody checks.
+   A TWO-ACTION LINE puts edit at that edge and delete on the row's right; a row with ONE action puts it on the
+   right, where the eye looks for a verb it might not want to press. */
+.rowacts.two { justify-content:space-between }
+.rowacts.two > :first-child { padding-left:0 }
+.modelrow .rowacts { padding-left:calc(1em + var(--sp-1)) }
+/* A ROW WITH ONE ACTION PUTS IT AT THE RIGHT; TWO-ACTION ROWS ARE .rowacts.two, whatever list they are in (the
+   value row gained edit beside its delete, and justify-content:flex-end would have put both at the right edge
+   with the row's whole left side empty). */
+.devrow .rowacts { justify-content:flex-end }
 .modelrow:first-child, .piientry:first-child, .devrow:first-child { border-top:0 }
 /* **THE TWO ENDS OF A LIST GIVE THAT PADDING BACK**, which is what makes the space from the block's rule to the
    first row - and from the last row to the next block's label - the page's one gap rather than one gap plus a row's
@@ -648,10 +670,11 @@ export const PANEL_CSS = `${TYPE_CSS}
 .devlist > .devrow:last-child .rowacts { padding-bottom:0 }
 /* AND THE ADD ROW IS THE MODEL BLOCK'S LAST ROW WHILE THE EDITOR IS SHUT, so it gives its padding back too; with the
    editor open it is followed by a form, which is why the cancel is asked for only then. */
-/* THE ADD ROW IS THE MODEL BLOCK'S LAST ROW WHILE THE EDITOR IS SHUT, and it gives its padding back so the space to
-   the next block's label is the page's one gap. It is a BLOCK ACTION inside .actionrow now (2026-11-26), so the rule
-   names the row's container: the button is the press, the container is the row. */
-#settingsmodel .actionrow:has(~ #provform[hidden]) { margin-bottom:calc(-1 * var(--sp-3)) }
+/* THE ADD ROW IS THE MODEL BLOCK'S LAST ROW, and it gives its padding back so the space to the next block's
+   label is the page's one gap. It is a BLOCK ACTION inside .actionrow (2026-11-26), so the rule names the row's
+   container: the button is the press, the container is the row. THE :has(~ #provform[hidden]) HALF IS GONE WITH
+   THE EDITOR (2026-11-27): the form is in the card now, so the add row is the block's last content always. */
+#settingsmodel .actionrow { margin-bottom:calc(-1 * var(--sp-3)) }
 /* AND THE SENSITIVE BLOCK'S ACTION IS ITS LAST CONTENT, so it gives its padding back too: without this the space
    under the block's action to the next label was 24px where the page says 12 (measured in the rig). */
 #settingssensitive .actionrow { margin-bottom:calc(-1 * var(--sp-3)) }
@@ -690,12 +713,13 @@ export const PANEL_CSS = `${TYPE_CSS}
    column's right edge IS the row's right edge - the same x on a model row, a sensitive row and a device row.
    A VERB FILLS ITS ROW: the row's padding is given back to it as negative margin, so what a thumb presses is the
    whole 44px row while the word draws on the row's own line. */
-.modelact, .piirowdel, .devrowdel { flex:none; display:flex; align-items:center; min-height:44px;
-  margin:0; padding:0 var(--sp-1); background:none; border:0;
+.modelact, .piirowedit, .piirowdel, .devrowdel { flex:none; display:flex; align-items:center;
+  min-height:44px; margin:0; padding:0 var(--sp-1); background:none; border:0;
   color:var(--dim2); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
   cursor:pointer }
-.modelact:hover, .piirowdel:hover, .devrowdel:hover { color:var(--fg) }
-/* THE DESTRUCTIVE ONE, IN RED - and only where the press really takes something away. */
+.modelact:hover, .piirowedit:hover, .piirowdel:hover, .devrowdel:hover { color:var(--fg) }
+/* THE DESTRUCTIVE ONE, IN RED - and only where the press really takes something away. edit is not one of those:
+   it is a row action like a model's, so it takes this column's muted ink and nothing else. */
 .modelact.modeldel, .piirowdel, .devrowdel { color:var(--danger-fg) }
 .modeldel:hover, .piirowdel:hover, .devrowdel:hover { color:var(--danger-fg); text-decoration:underline }
 /* **A BLOCK ACTION IS A ROW AT THE END OF THE LIST** (the owner, 2026-11-26): add a model and revoke all ADD
@@ -799,4 +823,63 @@ export const PANEL_CSS = `${TYPE_CSS}
 .piishape { white-space:pre }
 /* and its delete is the page's one row action: plain text, danger ink, the same right edge as the model's */
 
+
+/* ==================================================================================================
+   **THE SHEET** (shared/settings_view.ts, SHEET; the owner, 2026-11-27): one card over the page, and every form
+   on this page and every destructive press is it - add a model, edit a model, add a value, edit a value, delete
+   a model, delete a value, revoke, revoke all.
+
+   A BOTTOM SHEET AND NOT A CENTRED BOX: at 390x844 a phone's thumb is at the bottom of the screen, and the two
+   controls have to be under it whatever the fields above them do. The card is a COLUMN - a title, a sentence, a
+   SCROLLING body, and an action row that never scrolls - so a form with nine fields, on a phone with the
+   keyboard up, still has cancel and save on the screen. client/panel.js (sheetFit) sets the card's height and
+   top from visualViewport, because the keyboard shrinks THAT and not the layout viewport: without it the action
+   row sits behind the keyboard, which is the one thing "usable with the keyboard up" is about.
+
+   NO Z-INDEX, like every other overlay on this page: the sheet is the LAST child of #settingspage and
+   #settingspage is the last positioned element in the body, so document order paints it over everything, and
+   tests/web_test.ts keeps pinning the zero. It is position:fixed rather than a child of the page's column so
+   that the column can be made INERT under it - a dialog over a page that can still be tabbed into is not modal.
+
+   [hidden] HAS TO BE NAMED - the trap this stylesheet has paid for four times: this rule is display:flex,
+   which outranks the user agent's own [hidden] { display:none }. */
+/* **AND IT IS .sheetcover AND NOT .sheet**: .sheet is the panel row menu's own class (SHELL_CSS,
+   position:absolute; top:100%; margin-top:var(--sp-1)), and an element wearing both kept the 4px margin - the
+   card's scrim started 4px below the top of the screen and its bottom hung 4px past it. Measured, then renamed. */
+.sheetcover { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:flex-end;
+  justify-content:center }
+.sheetscrim { position:absolute; left:0; right:0; top:0; bottom:0; background:rgba(0,0,0,.5) }
+.sheetcard { position:relative; display:flex; flex-direction:column; box-sizing:border-box;
+  /* min-height:0 IS THE ONE THAT MAKES max-height MEAN SOMETHING: a flex item's automatic minimum height is its
+     content's, so a card with nine fields would grow past the screen and hang its action row below the fold. */
+  min-height:0; width:100%; max-width:var(--lane); max-height:100%; padding:var(--sp-3) var(--sp-3) 0;
+  background:var(--bg); color:var(--fg); border-top:1px solid var(--line-hover); border-radius:12px 12px 0 0 }
+/* THE TITLE IS THE ACTION PLUS ITS SUBJECT (delete sin), so it takes the page's label size and nothing louder: a
+   heading here would be a second heading on a page that has one. */
+.sheettitle { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--fg) }
+/* THE ONE SENTENCE A CONFIRM CARRIES: what is lost, in a meta line, because it is read once and pressed past. */
+.sheetloss { margin:0 }
+/* THE BODY SCROLLS AND THE ACTION ROW DOES NOT: flex's own answer, and the reason the card is a column. */
+.sheetbody { display:flex; flex-direction:column; gap:var(--sp-3); min-height:0; overflow-y:auto;
+  padding:var(--sp-2) 0 var(--sp-3) }
+/* TWO CONTROLS, cancel THEN the action, at the right: the same pair in every mode, and nothing else in the row. */
+.sheetacts { display:flex; align-items:center; justify-content:flex-end; gap:var(--sp-2);
+  padding:var(--sp-2) 0 var(--sp-3); border-top:1px solid var(--line) }
+/* cancel is TEXT (.blockact, one size, muted) and the action is THE PAGE'S ONE BOX - scoped through the card's own
+   id so it cannot lose to #settingspage .btn's text rule, which is an id and a class older than this. */
+#sheetcard .sheetno { margin:0 }
+#sheetcard .sheetgo { padding:var(--sp-1) var(--sp-3); background:var(--bg); color:var(--fg);
+  border:1px solid var(--line); border-radius:6px }
+#sheetcard .sheetgo:hover { border-color:var(--line-hover) }
+/* AND RED ONLY WHERE THE PRESS TAKES SOMETHING AWAY: delete, revoke, and the whole list's revoke all. */
+#sheetcard .sheetgo.danger { color:var(--danger-fg); border-color:var(--danger-fg) }
+#sheetcard .sheetgo.danger:hover { color:var(--danger-fg); border-color:var(--danger-fg);
+  text-decoration:underline }
+/* THE CARD'S FIELDS ARE THE PAGE'S OWN COLUMN, on the shared primitive (.fieldcol, SHELL_CSS): what is left here
+   is the [hidden] line, because a script hides a field group by mode. */
+#sheetcard .fieldcol { display:flex; flex-direction:column; gap:var(--sp-3) }
+#sheetcard .fieldcol[hidden] { display:none }
+/* AND THE PAGE'S OWN SCROLL BOX STOPS WHILE THE CARD IS UP, so a wheel or a drag on the scrim cannot move what is
+   behind it: "nothing moves the page under the finger" is a CSS fact and not a listener. */
+#settingspage[data-sheet="on"] { overflow:hidden }
 `;

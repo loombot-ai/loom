@@ -179,6 +179,65 @@ Deno.test("sensitive info: the eight characters and the name's alphabet are the 
   });
 });
 
+Deno.test("sensitive info: `edit` renames, replaces, or both - and refuses a name another value has", async () => {
+  await withServer(async (c) => {
+    await write(c.base, { what: "add", name: "sin", value: SIN });
+    await write(c.base, { what: "add", name: "card", value: "4111111111111111" });
+
+    // (A) A RENAME: `to` differs and NO value is sent, which is what an editor with an empty value box sends.
+    const renamed = await write(c.base, { what: "edit", name: "sin", to: "sin-bc" });
+    assertEquals(renamed.ok, true, "the rename was refused: " + renamed.said);
+    assertEquals(renamed.rows.map((r) => r.name), ["sin-bc", "card"]);
+    assertEquals(renamed.rows[0].placeholder, "[[masked sin-bc]]");
+    // THE VALUE TRAVELLED: a rename is not a replacement, and the shapes are the ones the old value made.
+    assertStringIncludes(renamed.rows[0].shapes.join(" "), "###-###-### ##");
+    assert(
+      renamed.rows[0].shapes.every((f) => /^[#. ()-]+$/.test(f)),
+      "every shape is # and separators, as the add's are",
+    );
+    assert(!renamed.raw.includes(SIN), "the answer carried the value");
+    assertEquals(
+      JSON.parse(await Deno.readTextFile(c.at)),
+      [{ name: "sin-bc", literal: SIN }, { name: "card", literal: "4111111111111111" }],
+    );
+
+    // (B) A REPLACEMENT: the name stays and the value changes - and the OLD value stops being masked.
+    const replaced = await write(c.base, {
+      what: "edit",
+      name: "sin-bc",
+      to: "sin-bc",
+      value: "987654321",
+    });
+    assertEquals(replaced.ok, true, "the replacement was refused: " + replaced.said);
+    assertEquals(replaced.rows.length, 2, "one name, one value: a replacement adds no entry");
+    assert(!replaced.raw.includes("987654321"), "the answer carried the new value");
+    assert(!replaced.raw.includes(SIN), "nor the old one");
+    // AN EMPTY VALUE IS A RENAME AND NOT 'REPLACE IT WITH NOTHING': the value box of an editor can only be empty.
+    const empty = await write(c.base, { what: "edit", name: "sin-bc", to: "sin-bc", value: "" });
+    assertEquals(empty.ok, true, "an empty value box was refused: " + empty.said);
+    assertEquals(
+      JSON.parse(await Deno.readTextFile(c.at))[0],
+      { name: "sin-bc", literal: "987654321" },
+      "an empty box left the value alone",
+    );
+
+    // (C) AND IT OWNS NO RULE EITHER: the duplicate, the unknown name and the eight characters are `loom/pii.ts`'s,
+    // answered here as sentences and never as digits.
+    const dup = await write(c.base, { what: "edit", name: "sin-bc", to: "card" });
+    assertEquals(dup.ok, false, "a rename onto a taken name was accepted");
+    assertStringIncludes(dup.said ?? "", "is already registered");
+    assert(!dup.raw.includes("4111"), "the refusal carried a value");
+    const ghost = await write(c.base, { what: "edit", name: "nothing", to: "anything" });
+    assertEquals(ghost.ok, false);
+    assertStringIncludes(ghost.said ?? "", "there is no value registered as");
+    const short = await write(c.base, { what: "edit", name: "card", to: "card", value: "1234567" });
+    assertEquals(short.ok, false);
+    assertStringIncludes(short.said ?? "", "fewer than 8");
+    // AND EVERY ANSWER CARRIES THE LIST, refusals included.
+    assertEquals(short.rows.length, 2);
+  });
+});
+
 Deno.test("sensitive info: delete takes ONE entry, and a second press is a refusal", async () => {
   await withServer(async (c) => {
     await write(c.base, { what: "add", name: "sin", value: SIN });

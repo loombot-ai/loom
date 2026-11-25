@@ -2854,6 +2854,254 @@ export function panelFirstPaint(currentId) {
  */
 // WRITTEN IN BY THE SERVER, like PANEL_BOOT above it: null when nothing replaced the line, and then the
 // first fetch fills it in.
+// ---------------------------------------------------------------------------------------------------
+// **THE SHEET: ONE DIALOG, AND EVERY FORM AND EVERY DESTRUCTIVE PRESS ON THIS PAGE IS IT** (the owner,
+// 2026-11-27). The markup, and why there is one card rather than five drawings, is `shared/settings_view.ts`
+// (SHEET); the styles are `shared/web_panel_css.ts`. What is here is the behaviour and the three modes:
+//
+//   model    the model's fields      cancel / save    provcancel, provsave
+//   value    the value's fields      cancel / save    piicancel, piisave
+//   confirm  no fields, one sentence cancel / delete  sheetcancel, sheetact   (red)
+//
+// **THE TWO CONTROLS OF A MODE ARE MARKUP, AND THE SHEET SHOWS ONE PAIR.** Not one button whose label and
+// handler are swapped: a press that is not on the screen cannot be pressed, each pair keeps the id it has
+// always had (so every rig that presses `save` still does), and the endpoint menu's own keys inside #provform
+// are untouched by any of this.
+//
+// **FOUR THINGS, AND EVERY MODE HAS ALL OF THEM.** Escape and a press on the backdrop are the cancel; the page
+// behind is INERT while the card is up (no tab into a row, no press on a delete); the card's body scrolls while
+// its action row does not, and its height comes from the VISUAL viewport so a phone's keyboard cannot cover the
+// two controls; and WHILE THE ACTION IS IN FLIGHT both controls are disabled and Escape does nothing, because a
+// second press would write the same entry twice.
+// WHICH MODE IS UP, and whether the card is up at all. `null` and `false` are the page as it ships.
+var sheetKind = null;
+var sheetShown = false;
+// THE ACTION IS OUT. Set by the press, cleared by its answer - which is what makes Escape inert for exactly as
+// long as a request is in the air.
+var sheetBusy = false;
+// WHAT THE ACTION DOES, set by whoever opened the card: provSave, piiAdd, or a confirm's own function.
+var sheetDo = null;
+// THE CANCEL, when the mode has something to put back (the model form's draft, the value's two boxes).
+var sheetBack = null;
+
+function sheetEl(id) {
+  return document.getElementById(id);
+}
+/** THE CARD FITS WHAT THE PERSON CAN SEE. A phone's keyboard shrinks `visualViewport` and NOT the layout
+ *  viewport, so a card placed by CSS alone keeps its bottom edge behind the keyboard - which is where its two
+ *  controls are. Undefined on a browser (or a rig) without it, and then CSS's own 100% is the answer. */
+function sheetFit() {
+  var sheet = sheetEl("sheet");
+  if (!sheet) return;
+  var vv = typeof visualViewport === "undefined" ? null : visualViewport;
+  if (!vv) {
+    sheet.style.top = "";
+    sheet.style.bottom = "";
+    return;
+  }
+  // **THE CARD SITS AT THE BOTTOM OF WHAT THE PERSON CAN SEE**, and the number is the DISTANCE FROM THE LAYOUT
+  // VIEWPORT'S BOTTOM rather than a top offset: a top written once goes stale the moment the document scrolls back
+  // (measured: 4px of document scroll left the card hanging 4px below the screen for the rest of the session, with
+  // its controls just off the edge). A bottom is relative, so every event recomputes it and there is nothing to be
+  // stale. With a phone's keyboard up this is the space the keyboard takes; with the keys away it is 0.
+  // THE LAYOUT VIEWPORT'S HEIGHT, read the way this file reads every global: a rig builds the page out of the
+  // parameters it passes, and one it does not pass is 'undefined' rather than a crash.
+  var layout = typeof innerHeight === "number" ? innerHeight : vv.offsetTop + vv.height;
+  sheet.style.top = "0";
+  sheet.style.bottom = Math.round(layout - (vv.offsetTop + vv.height)) + "px";
+}
+var sheetView = null;
+/** FOLLOW THE VISIBLE AREA while the card is up: a keyboard opening, closing, or the page being scrolled
+ *  behind it all arrive as this viewport's own events. */
+function sheetWatch() {
+  var vv = typeof visualViewport === "undefined" ? null : visualViewport;
+  if (!vv || sheetView) return;
+  sheetView = vv;
+  vv.addEventListener("resize", sheetFit);
+  vv.addEventListener("scroll", sheetFit);
+}
+function sheetUnwatch() {
+  if (sheetView) {
+    sheetView.removeEventListener("resize", sheetFit);
+    sheetView.removeEventListener("scroll", sheetFit);
+    sheetView = null;
+  }
+  var sheet = sheetEl("sheet");
+  if (sheet) {
+    sheet.style.top = "";
+    sheet.style.bottom = "";
+  }
+}
+/**
+ * WHAT THE CARD SHOWS, from the three variables above - ONE PLACE, so no mode can leave another's controls on
+ * the screen. Every element it touches is toggled by `hidden`, which is what `shared/web_panel_css.ts` names
+ * for each of them.
+ */
+function sheetPaint() {
+  // ONE LINE PER ELEMENT rather than a loop over the ids: this is the list tests/web_test.ts holds the [hidden]
+  // lines to, and it is read as "the script still hides #provsave" - a loop would leave every id in it without a
+  // line to point at.
+  var model = sheetShown && sheetKind === "model";
+  var value = sheetShown && sheetKind === "value";
+  var confirm = sheetShown && sheetKind === "confirm";
+  provShow("sheet", sheetShown);
+  provShow("provform", model);
+  provShow("provsave", model);
+  provShow("provcancel", model);
+  provShow("piiadd", value);
+  provShow("piisave", value);
+  provShow("piicancel", value);
+  provShow("sheetloss", confirm);
+  provShow("sheetact", confirm);
+  provShow("sheetcancel", confirm);
+  // A CONTROL THAT IS NOT PRESSABLE MUST NOT LOOK PRESSABLE, and while the action is out neither of the two is.
+  var buttons = ["provsave", "piisave", "sheetact", "provcancel", "piicancel", "sheetcancel"];
+  for (var i = 0; i < buttons.length; i++) {
+    var b = sheetEl(buttons[i]);
+    if (b) b.disabled = sheetBusy;
+  }
+  var card = sheetEl("sheetcard");
+  if (card) card.setAttribute("data-kind", sheetShown ? String(sheetKind) : "");
+  // THE PAGE BEHIND IS INERT: `inert` is the platform's own, so a tab cannot reach a row and a press cannot
+  // land on a delete - the dialog is modal because the page is not listening, not because a scrim is in front.
+  var inner = sheetEl("settingsinner");
+  if (inner) inner.inert = sheetShown;
+  // AND IT DOES NOT SCROLL UNDER THE FINGER: the page's own scroll box is what a wheel or a drag would move.
+  var page = sheetEl("settingspage");
+  if (page) page.setAttribute("data-sheet", sheetShown ? "on" : "off");
+  // THE ACTION THAT OPENED THE VALUE FORM SAYS SO (aria-expanded), and it goes back to false the moment the card
+  // does, whichever way it closed.
+  var go = sheetEl("piiaddgo");
+  if (go) go.setAttribute("aria-expanded", value ? "true" : "false");
+}
+/** PUT THE CARET WHERE THE PERSON IS ABOUT TO TYPE, or - for a confirm - on the way OUT rather than the way
+ *  through: a key pressed on a card that just appeared must not be the destructive press it is warning about. */
+function sheetFocus(id) {
+  var el = sheetEl(id);
+  if (el && el.focus) el.focus();
+}
+/** One sentence for the confirm mode: what is lost, in the words of the thing it is lost from. */
+function sheetLoss(text) {
+  var el = sheetEl("sheetloss");
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !text;
+}
+/** The card's refusal line, for the modes that do not carry one of their own (`#piiformsaid`, `#provcheck`). */
+function sheetSaid(text, bad) {
+  var el = sheetEl("piiformsaid");
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !text;
+  el.className = bad === false ? "provnote" : "provnote bad";
+}
+/**
+ * OPEN, in one mode and onto one title. `title` is the action plus its subject - `add a model`, `edit
+ * GLM-5.3-Flash`, `delete sin` - and it is always written by the caller, because the subject is a name only the
+ * answer has.
+ */
+function sheetOpen(kind, title, doIt, back) {
+  sheetKind = kind;
+  sheetShown = true;
+  sheetBusy = false;
+  sheetDo = doIt || null;
+  sheetBack = back || null;
+  var t = sheetEl("sheettitle");
+  if (t) t.textContent = title || "";
+  sheetLoss("");
+  var said = sheetEl("piiformsaid");
+  if (said) {
+    said.textContent = "";
+    said.hidden = true;
+  }
+  sheetWatch();
+  sheetFit();
+  sheetPaint();
+}
+/** CLOSE, whichever way: the card, the page behind it, and the viewport listener all go back. */
+function sheetClose() {
+  if (!sheetShown) return;
+  sheetShown = false;
+  sheetKind = null;
+  sheetBusy = false;
+  sheetDo = null;
+  sheetBack = null;
+  sheetUnwatch();
+  sheetPaint();
+}
+/**
+ * THE TWO WAYS OUT THAT ARE NOT A PRESS ON A CONTROL - Escape, and the backdrop - AND THAT IS WHAT THEY ARE:
+ * a cancel. Nothing is sent, and they do nothing at all while the action is in flight.
+ */
+function sheetCancel() {
+  if (!sheetShown || sheetBusy) return;
+  var back = sheetBack;
+  sheetClose();
+  if (back) back();
+}
+/** ONE DESTRUCTIVE PRESS, ASKED IN THE CARD. The title is the action and its subject, the sentence says what
+ *  is lost, and the action is the page's one box in the danger ink. `act` returns a promise; nothing closes the
+ *  card but that promise's own success, so a refusal keeps it open with the server's sentence in it. */
+function sheetConfirm(o) {
+  sheetOpen("confirm", o.title, o.act, o.back || null);
+  sheetLoss(o.loss);
+  var go = sheetEl("sheetact");
+  if (go) {
+    go.textContent = o.label || "delete";
+    go.className = "btn sheetgo danger";
+  }
+  sheetPaint();
+  sheetFocus("sheetcancel");
+}
+/** THE PRESS: the mode's action, once, with the card locked until it answers. */
+function sheetPress() {
+  if (!sheetShown || sheetBusy || !sheetDo) return null;
+  sheetBusy = true;
+  sheetPaint();
+  var done = null;
+  try {
+    done = sheetDo();
+  } catch (e) {
+    sheetBusy = false;
+    sheetPaint();
+    throw e;
+  }
+  var settle = function () {
+    sheetBusy = false;
+    sheetPaint();
+  };
+  if (done && done.then) done.then(settle, settle);
+  else settle();
+  return done;
+}
+/** The three action buttons and the three cancels, bound once: what they DO is the mode's, and it is set when
+ *  the card opens. The ids are the ones the markup always had (`save`, `cancel`), so a rig presses what it
+ *  always pressed. */
+function sheetBind() {
+  var goes = ["provsave", "piisave", "sheetact"];
+  for (var i = 0; i < goes.length; i++) {
+    var go = sheetEl(goes[i]);
+    if (!go) continue;
+    go.onclick = function () {
+      void sheetPress();
+    };
+  }
+  var nos = ["provcancel", "piicancel", "sheetcancel"];
+  for (var j = 0; j < nos.length; j++) {
+    var no = sheetEl(nos[j]);
+    if (!no) continue;
+    no.onclick = function () {
+      sheetCancel();
+    };
+  }
+  var scrim = sheetEl("sheetscrim");
+  if (scrim) scrim.onclick = sheetCancel;
+}
+sheetBind();
+// AND THE RESTING STATE IS DRAWN ONCE, so what the script believes and what the served bytes say cannot drift:
+// every mode's controls come out hidden, the two field groups with them, and the page un-inert.
+sheetPaint();
+
 // THE LAST ANSWER, so a press that needs a redraw has something to draw from.
 var provState = null;
 // THE CHOSEN PROTOCOL, held out here because the buttons are REBUILT on every draw (as the rows are) and a
@@ -2869,6 +3117,11 @@ var provName = null;
 // would be a dead end (see provApplyView). A form that is OPEN is somebody's draft, which is what stops a
 // draw from refilling it.
 var provFormOpen = false;
+// **AND WHETHER A PERSON HAS ALREADY PUT THE CARD AWAY** (2026-11-27), which is the one state the old inline form
+// did not need: a machine with nothing configured opens the card by itself, and without this flag the cancel that
+// closed it would be undone by the next draw - a dialog that cannot be shut on the one page that has nothing
+// else to show. Cleared by 'add a model' and by every opening from a row.
+var provEmptyDismissed = false;
 // **WHICH EDITOR OPENING THIS IS, AS ONE NUMBER** (card t20261021-011947-f271). A verification is a fact
 // about ONE entry's credentials, and it must die with the editor that asked for it - so every OPEN, every
 // CLOSE and every PRESS bumps this, and an answer whose number has moved on is DROPPED rather than drawn
@@ -2972,15 +3225,33 @@ function provApplyView() {
   // would leave the page with nothing on it that adds a model. Every other state arrives at the list, which
   // is the thing that says what is configured - and the FORM is opened there by a verb: 'add model', or a
   // row's own 'edit'.
-  var form = provFormOpen || !listable;
-  provShow("provform", form);
-  provShow("provsave", form);
-  // THE ACTION ROW STAYS BEHIND THE MODAL (2026-11-26): the form is a dialog over the page, so there is nothing to
-  // make room for here - see the note in piiFormShow for why the in-place reveal was withdrawn.
-  // CANCEL IS THE FORM'S OWN WAY BACK TO THE LIST, so it exists exactly when there is a list to go back to:
-  // in the empty case the form IS the page, and a cancel that could only re-open the form it just closed
-  // would be a control that does nothing.
-  provShow("provcancel", form && listable);
+  // **AND IT IS THE SHEET NOW** (2026-11-27): the form is a DIALOG over the page rather than a column inside the
+  // model block, so 'the form is up' and 'the card is up in the model mode' are one fact - which is why this is
+  // the only place that opens it, and why the fields and the two controls are painted by `sheetPaint`.
+  // `provEmptyDismissed` is what stops a dismissed empty machine re-opening the card on the next draw: a person
+  // who cancelled it has the `add a model` row to press, and a page that re-opened the dialog they just closed
+  // is a dialog that will not stay shut.
+  var form = provFormOpen || (provState !== null && !listable && !provEmptyDismissed);
+  // **AND THE AUTOMATIC OPEN IS THE PAGE'S, NOT THE DOCUMENT'S** (2026-11-27): the sheet is a body-level element
+  // now, so a machine with nothing configured would otherwise have a dialog thrown over the SESSION view on every
+  // load - a page nobody asked for, which is the thing the owner struck out when the first sheet was deleted. A
+  // PRESS opens the card wherever the page is (a press can only come from the page, and a rig that drives these
+  // verbs has no page to show); the empty machine's card comes up when the settings page does, and its own
+  // `add a model` row brings it back after a cancel. `provState` is required too: before the first answer there is
+  // no 'nothing is configured' to know.
+  var pageEl = document.getElementById("settingspage");
+  if (form && (provFormOpen || (pageEl && pageEl.hidden === false))) {
+    if (!(sheetShown && sheetKind === "model")) {
+      sheetOpen(
+        "model",
+        provName === null ? "add a model" : "edit " + provName,
+        provSave,
+        provCancel,
+      );
+    }
+  } else if (sheetKind === "model") {
+    sheetClose();
+  }
   // AND A CLOSED FORM CANNOT LEAVE ITS MENU UP: the menu is inside the form, so it is hidden with it - but
   // its own state is an attribute, and a menu left 'expanded' would be open over the box the moment the form
   // came back (provMenuClose also puts the highlight back to 'nothing', which is where an opening starts).
@@ -3359,7 +3630,9 @@ function provListRow(entry, runningName) {
   content.appendChild(pick);
   row.appendChild(content);
   var rowacts = document.createElement("div");
-  rowacts.className = "rowacts";
+  // TWO ACTIONS, ONE LINE, AND THE ROW'S WIDTH IS THE DISTANCE BETWEEN THEM (`.rowacts.two`): edit on the
+  // title's own x, delete on the row's right.
+  rowacts.className = "rowacts two";
   var edit = document.createElement("button");
   edit.type = "button";
   edit.className = "modelact";
@@ -3455,14 +3728,23 @@ function provUsePressed(name) {
  * short line, naming the row - and when the row is the one new sessions run on, saying the extra thing that
  * costs: there is no model until one is added.
  */
-function provDeleteWarning(name) {
-  return 'Remove the model configuration "' + name + '" from the config file?' +
-    (name === provRunningName()
-      ? " It is the one new sessions run on, so there will be no model until you add one."
-      : " The other configurations are not touched.");
+/**
+ * **WHAT THE MODEL BLOCK LOSES, IN ONE SENTENCE, AND IT IS THE CARD'S** (the owner, 2026-11-27): the confirm mode
+ * says what disappears, and says the half a person cannot see - that this entry is the one new sessions run on,
+ * so there is no model at all until another is added. The other entries are not touched, and that needs no
+ * sentence: the list under the card is the answer to it.
+ */
+function provLoss(name) {
+  return name === provRunningName()
+    ? name +
+      " disappears from the list, and it is the one new sessions run on - so new sessions have no model " +
+      "until you add one."
+    : name + " disappears from the list.";
 }
 async function provDelete(name) {
-  if (!confirm(provDeleteWarning(name))) return;
+  // THE CONFIRM HAS ALREADY BEEN ANSWERED, IN THE CARD (`provDeletePressed`): `confirm()` is gone from this page,
+  // because its two buttons are the browser's words in the browser's shape and on a phone it covers the row it is
+  // asking about.
   provNote("provmsg", "deleting " + name + "…", false);
   var got = await provPost("/apis/provider/delete", { name: name });
   if (!got) return;
@@ -3488,10 +3770,17 @@ async function provDelete(name) {
     false,
   );
 }
-/** ONE ROW'S 'delete', bound to the name it acts on. */
+/** ONE ROW'S 'delete': the card asks, in the row's own name, and the press in it is the delete. */
 function provDeletePressed(name) {
   return function () {
-    void provDelete(name);
+    sheetConfirm({
+      title: "delete " + name,
+      loss: provLoss(name),
+      label: "delete",
+      act: function () {
+        return provDelete(name);
+      },
+    });
   };
 }
 /**
@@ -3543,6 +3832,9 @@ function provEditPressed(name) {
  * The test is provName being null, which is the same condition the name box follows the model box under.
  */
 function provStartAdd() {
+  // A PRESS ON 'ADD A MODEL' IS A PERSON ASKING FOR THE CARD, on a machine with nothing configured included -
+  // so the 'it was dismissed' flag that keeps an empty page's dialog shut is cleared here.
+  provEmptyDismissed = false;
   if (provName !== null) {
     provName = null;
     provTouched = {};
@@ -3584,13 +3876,15 @@ function provFocusForm() {
  * so there is no view to return to and the button is not even drawn.
  */
 function provCancel() {
-  if (!provFormOpen || !provListable()) return;
+  // **IT ALWAYS ANSWERS, WHICH IS THE SHEET'S RULE AND NOT THE OLD FORM'S** (2026-11-27): the card has two
+  // controls in every mode, so cancel is on the screen even on a machine with no list to go back to - and what it
+  // returns to there is the empty state and the `add a model` row, which is a page a person can act on.
   provFormOpen = false;
+  provEmptyDismissed = true;
   provName = null;
   provTouched = {};
-  // AND THE DRAFT'S ANSWER GOES WITH THE DRAFT: this is the button in the report - verify A, CANCEL, edit B -
-  // so the line is emptied here rather than trusted to be overwritten by whoever opens next.
   provCheckReset();
+  sheetClose();
   if (provState) drawProvider(provState);
   else provApplyView();
 }
@@ -4230,7 +4524,7 @@ keepFocus(provSaveButton);
 if (provSaveButton) {
   provSaveButton.title = "Saves this entry and makes it the model new sessions run on";
   provSaveButton.onclick = function () {
-    void provSave();
+    void sheetPress();
   };
 }
 var provAddButton = document.getElementById("provadd");
@@ -4249,7 +4543,7 @@ var provCancelButton = document.getElementById("provcancel");
 keepFocus(provCancelButton);
 if (provCancelButton) {
   provCancelButton.onclick = function () {
-    provCancel();
+    sheetCancel();
   };
 }
 // AND ESC IS THE DESKTOP'S HALF OF THE SAME THING - registered as a LAYER at the end of this script, not as a
@@ -4393,6 +4687,10 @@ function settingsShow(on) {
     else delete document.body.dataset.view;
   }
   if (!on) {
+    // **AND THE CARD GOES WITH THE PAGE** (2026-11-27): the sheet is the page's own last element now - a sibling of
+    // #settingspage in the body, so that its fixed box is the viewport's and nothing about the page can shift it - so
+    // leaving the page has to put the card away with it.
+    sheetClose();
     // AND THE DOOR'S MARK COMES OFF WITH THE PLACE. A press on any drawer link marks it .current - the dim "the page
     // you are on" style (closesDrawer) - and that was written for a link that LEAVES the page, where the arriving
     // document is what takes the mark back. This door leaves nothing: it opens a page in place, and coming back
@@ -4403,6 +4701,9 @@ function settingsShow(on) {
     return;
   }
   setDrawer(false);
+  // **THE PAGE'S OWN FORM FOLLOWS THE PAGE UP** (2026-11-27): a machine with nothing configured lands on its card,
+  // because the page it belongs to is now the screen.
+  provApplyView();
   provRefresh();
   piiRefresh();
   if (consentWhenOpen) consentWhenOpen();
@@ -4722,6 +5023,9 @@ whenCarried(function (what) {
 // AND A PAGE THAT ARRIVED ON THE FRAGMENT OPENS THE VIEW: a pasted link, a bookmark, a reload and the
 // cmd-click of the door all land here, before anything is pressed.
 settingsFromAddress();
+// AND THE FORM FOLLOWS THE VIEW THAT WAS JUST DECIDED: the embedded state may have drawn this page before the
+// address said which view it is, and the empty machine's card is the page's, not the document's.
+provApplyView();
 
 // ---------------------------------------------------------------------------------------------------
 // THE SENSITIVE VALUES: WHAT LEAVES THIS MACHINE AS A MARKER INSTEAD OF ITSELF (the owner, 2026-11-24).
@@ -4740,6 +5044,14 @@ settingsFromAddress();
 var piiSeen = [];
 /** The sensitive list's one line: a refusal from the server, a confirmation, or nothing. */
 function piiNote(text, bad) {
+  // **WHERE THE TYPING IS** (2026-11-27): while the card holds the value form, a refusal belongs ABOVE ITS FIELDS -
+  // a sentence under the list, one press away from the box that has to be corrected, is a sentence about a form
+  // nobody can see any more. #piimsg keeps the other job it has always had: a READ of the list that could not be
+  // made has no card to be said in, and that line is on the block.
+  if (sheetShown && sheetKind === "value" && text) {
+    sheetSaid(text, bad);
+    return;
+  }
   provNote("piimsg", text, bad);
 }
 function piiRow(name, placeholder, shapes) {
@@ -4767,6 +5079,19 @@ function piiRow(name, placeholder, shapes) {
   pcontent.className = "rowcontent";
   pcontent.appendChild(main);
   row.appendChild(pcontent);
+  // **THE ROW CARRIES edit AND delete, THE SAME LEFT/RIGHT PAIR A MODEL ROW DOES** (the owner, 2026-11-27): a
+  // value is edited in the card - its name, or the value itself - and until now the only way to correct one was
+  // to delete it and add it again, which leaves this machine with NOTHING registered under that name for the
+  // moment between the two presses.
+  var edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "piirowedit";
+  edit.textContent = "edit";
+  edit.setAttribute("data-piiedit", name);
+  edit.title = "Change " + name + ": its name, or the value itself";
+  edit.onclick = function () {
+    piiFormOpen(name);
+  };
   var del = document.createElement("button");
   del.type = "button";
   del.className = "piirowdel";
@@ -4774,10 +5099,22 @@ function piiRow(name, placeholder, shapes) {
   del.setAttribute("data-pii", name);
   del.title = "Remove " + name + " from this machine";
   del.onclick = function () {
-    void piiWrite({ what: "delete", name: name });
+    sheetConfirm({
+      title: "delete " + name,
+      // ONE SENTENCE, and it is the two halves a person cannot get back: the masking stops, and there is no copy.
+      loss: name + " stops being masked, and the value is not kept anywhere to restore from.",
+      label: "delete",
+      act: function () {
+        return piiWrite({ what: "delete", name: name }).then(function (got) {
+          if (got && got.ok) sheetClose();
+          return got;
+        });
+      },
+    });
   };
   var pacts = document.createElement("div");
-  pacts.className = "rowacts";
+  pacts.className = "rowacts two";
+  pacts.appendChild(edit);
   pacts.appendChild(del);
   row.appendChild(pacts);
   return row;
@@ -4840,21 +5177,50 @@ async function piiRead() {
  * pressed again (and it says so out loud, aria-expanded), and nothing else. A REFUSAL KEEPS IT OPEN, because the
  * value would otherwise have to be typed again.
  */
+// **WHICH VALUE THE CARD IS EDITING, OR null FOR A NEW ONE** (the owner, 2026-11-27), held out here for the
+// reason provName is held out there: the form is redrawn and the press has to survive it. `null` and a name are
+// the two cases the save reads: null adds, and a name means the answer is an EDIT of that entry.
+var piiEditFrom = null;
+/**
+ * **THE VALUE FORM, IN THE CARD** (the owner, 2026-11-27). `add a value` opens it empty; a row's `edit` opens it
+ * with the NAME filled in and the VALUE BOX EMPTY, because a saved value is never drawn again - and an empty
+ * value box means "leave the value as it is" (a filled one replaces it). That asymmetry is the whole of what a
+ * person has to know, and it is said by the fields themselves: the name is there to correct, the value is not.
+ */
+function piiFormOpen(from) {
+  piiEditFrom = from === undefined ? null : from;
+  provSet("piiname", piiEditFrom === null ? "" : piiEditFrom);
+  provSet("piivalue", "");
+  var said = document.getElementById("piiformsaid");
+  if (said) {
+    said.textContent = "";
+    said.hidden = true;
+  }
+  piiFormShow(true);
+}
+/** The value form's cancel: the draft goes, and the entry it was opened from is on disk exactly as it was. */
+function piiCancelValue() {
+  piiEditFrom = null;
+  provSet("piiname", "");
+  provSet("piivalue", "");
+}
+/**
+ * OPEN OR CLOSE THE VALUE FORM, and the aria on the action that opened it. The card is what is drawn now, so
+ * "the form is open" and "the card is up in the value mode" are one fact.
+ */
 function piiFormShow(open) {
-  var form = document.getElementById("piiadd");
-  var go = document.getElementById("piiaddgo");
-  if (!form) return;
-  form.hidden = !open;
-  // **THE ACTION MOVES INTO A MODAL, SO THE ROW STAYS** (the owner, 2026-11-26, withdrawing the in-place reveal ten
-  // minutes after asking for it: "add,edit能在弹出modal上做吗?这样更清晰" - a modal is clearer). The row is a row whether
-  // the form is open or shut now, because the form is not on the page at all: it is a dialog over it. aria-expanded
-  // still says which state the block is in, because the modal is opened from here.
-  if (go) go.setAttribute("aria-expanded", open ? "true" : "false");
-  if (!open) return;
-  // THE CARET GOES WHERE A PERSON IS ABOUT TO TYPE, and the focus call is what makes the block work with a phone's
-  // keyboard up: the reveal is under the finger, not somewhere the viewport has to be scrolled to.
-  var box = document.getElementById("piiname");
-  if (box && box.focus) box.focus();
+  if (open) {
+    sheetOpen(
+      "value",
+      piiEditFrom === null ? "add a value" : "edit " + piiEditFrom,
+      piiAdd,
+      piiCancelValue,
+    );
+    // THE CARET GOES WHERE A PERSON IS ABOUT TO TYPE.
+    sheetFocus("piiname");
+    return;
+  }
+  if (sheetKind === "value") sheetClose();
 }
 async function piiWrite(body) {
   var res;
@@ -4889,21 +5255,36 @@ function piiRefresh() {
 function piiAdd() {
   var name = provValue("piiname");
   var value = provValue("piivalue");
-  provSet("piivalue", "");
   if (!name) {
     piiNote("a name is required: it is what the list calls this value", true);
-    return;
+    return null;
   }
-  if (!value) {
+  // **AN EMPTY VALUE BOX IS A RENAME, AND NOT AN EMPTY VALUE** (the owner, 2026-11-27): a saved value is never
+  // drawn again, so an edit arrives with that box empty - and empty can only mean 'leave it as it is'. A NEW
+  // value has nothing to leave, so there the box is required.
+  if (!value && piiEditFrom === null) {
     piiNote("a value is required", true);
-    return;
+    return null;
   }
-  void piiWrite({ what: "add", name: name, value: value }).then(function (got) {
-    // THE ROW IS THE CONFIRMATION, so a save that worked closes the form it was typed into - and a refusal leaves it
-    // exactly as it was, with the server's sentence on the block's own line.
-    if (got && got.ok) piiFormShow(false);
+  var from = piiEditFrom;
+  // THE BOX IS EMPTIED WHATEVER THE ANSWER IS: what is typed there is shown again to nobody, and a refusal that
+  // left it full would leave it on the screen for the next person who looks at the page.
+  provSet("piivalue", "");
+  var body = from === null
+    ? { what: "add", name: name, value: value }
+    : { what: "edit", name: from, to: name, value: value };
+  return piiWrite(body).then(function (got) {
+    // **THE ROW IS THE CONFIRMATION, so a save that worked closes the card it was typed in** (the owner,
+    // 2026-11-26, and unchanged by the card): the row appears, or the row changes, in the list behind it. A
+    // refusal keeps the card open with the server's own sentence above the fields - the value does not have to be
+    // typed again.
+    if (got && got.ok) {
+      piiEditFrom = null;
+      provSet("piiname", "");
+      sheetClose();
+    }
+    return got;
   });
-  provSet("piiname", "");
 }
 // THE ACTION THAT REVEALS THAT FORM, and it is a toggle rather than an open-only press: a person who changes their
 // mind must be able to put it away without leaving the page (a phone has no Escape, which is this page's own rule).
@@ -4912,20 +5293,18 @@ function piiAdd() {
 var piiCancelButton = document.getElementById("piicancel");
 keepFocus(piiCancelButton);
 if (piiCancelButton) {
-  piiCancelButton.onclick = function () {
-    piiFormShow(false);
-    var nameBox = document.getElementById("piiname");
-    var valueBox = document.getElementById("piivalue");
-    if (nameBox) nameBox.value = "";
-    if (valueBox) valueBox.value = "";
-    piiNote("");
-  };
+  // THE PRESS IS BOUND BY `sheetBind` (one cancel behaviour for the card); this only keeps the element's focus
+  // behaviour and its title. Nothing else hangs off it, which is the point of the pair being markup.
+  piiCancelButton.title = "Close this form without saving";
 }
 const piiGo = document.getElementById("piiaddgo");
 if (piiGo) {
   piiGo.onclick = function () {
-    var form = document.getElementById("piiadd");
-    piiFormShow(!!form && form.hidden);
+    // **THE ACTION IS A TOGGLE** (the owner, 2026-11-26): the press that opened the card closes it again, because a
+    // phone has no Escape and a page must never offer a form with no way out. It only toggles when it would close
+    // the ADD form: with `edit` open, the same press means "start a new one" and it opens that.
+    if (sheetShown && sheetKind === "value" && piiEditFrom === null) sheetCancel();
+    else piiFormOpen();
   };
 }
 const piiForm = document.getElementById("piiadd");
@@ -4935,7 +5314,8 @@ if (piiForm) {
   // route that answers JSON).
   piiForm.onsubmit = function (e) {
     if (e && e.preventDefault) e.preventDefault();
-    piiAdd();
+    // THE KEYBOARD'S ENTER IS THE CARD'S ACTION, under the same lock: one press, one request.
+    void sheetPress();
     return false;
   };
 }
@@ -5003,9 +5383,8 @@ if (LOOM_CAPS_DEVICES) {
    * ==================================================================================================
    */
   // THE LAST ANSWER, so anything that has to redraw has one to draw from.
-  // WRITTEN AND NEVER READ, and it was never read before either: the last devices answer, kept so a redraw
-  // has one. Left where it is rather than deleted in a change that is not about it.
-  // deno-lint-ignore no-unused-vars
+  // **AND IT IS READ NOW** (2026-11-27): the last devices answer, kept so a redraw has one to draw from - and
+  // 'revoke all' reads its live count, because the card's sentence says HOW MANY.
   var devState = null;
   /** THE ROW'S OWN SENTENCE: when it was paired, and when it was last heard from - or when it was taken away.
    *  ABSOLUTE for the two moments that identify a device (began's own reason: a relative phrase reads as
@@ -5104,7 +5483,7 @@ if (LOOM_CAPS_DEVICES) {
       e.preventDefault();
     };
     b.onclick = function () {
-      void devRevoke(d);
+      devAskRevoke(d);
     };
     acts.appendChild(b);
     row.appendChild(acts);
@@ -5157,31 +5536,23 @@ if (LOOM_CAPS_DEVICES) {
    * at the press. IT USED TO SAY THE OPPOSITE: that the relay half of remote access "is not built yet", which
    * was false while the relay was deployed and sold (2026-11-06, card t20261106-071225-ebf0).
    */
-  function devWarningOne(d) {
-    return "Revoke " + devName(d) + "?\n\n" +
-      "This machine stops accepting it the moment you press this - no restart - and any session it is holding " +
-      "ends with it." +
-      (d.current
-        ? " INCLUDING THIS ONE: it is the browser you are using, so this page is logged out and its session " +
-          "is over. Pair again with a fresh code from the terminal loom is running in."
-        : " Getting it back means pairing again, with a fresh code from the terminal loom is running in.") +
-      "\n\n" +
-      "Revoking signs that browser out. It can pair again with a new code.";
+  function devLossOne(d) {
+    // **ONE SENTENCE, AND IT IS WHAT THE PRESS TAKES AWAY** (the owner, 2026-11-27): a device can no longer open
+    // this machine - and if it is the one asking, the one it is being read on, that is a logout right now. What
+    // the old `confirm()` message also carried (no restart, sessions ending, a fresh code from the terminal) is
+    // the list's own row and the block's own sentence, and a dialog that repeats three of them is the paragraph
+    // this page has struck out four times.
+    return d.current
+      ? "this browser can no longer open this machine, and it is the one you are reading this on - so this page " +
+        "is logged out until it pairs again."
+      : devName(d) + " can no longer open this machine until it pairs again.";
   }
-  /**
-   * **AND THE CONFIRMATION FOR ALL OF THEM**, which is the irreversible one: no undo, every device, and the
-   * device in your hand among them. It names the one way back in, because a person who has just thrown away
-   * every device they own needs to know they are not locked out - loom prints a code in the terminal it runs
-   * in, and that is the whole of the recovery story (loom-hq/docs/remote-access.md 7.6).
-   */
-  function devWarningAll() {
-    return "Revoke EVERY device?\n\n" +
-      "Every device this machine accepts stops being accepted the moment you press this, with no restart - " +
-      "and THAT INCLUDES THE ONE YOU ARE READING THIS ON, so this page is logged out and its session ends " +
-      "with the rest.\n\n" +
-      "THERE IS NO UNDO. Getting back in means pairing again, with a fresh six-digit code printed by the " +
-      "terminal loom is running in - so if you cannot reach that terminal, do not press this.\n\n" +
-      "Revoking signs every one of those browsers out. Each can pair again with a new code.";
+  function devLossAll(n) {
+    // AND THE WHOLE-LIST VERB SAYS THE NUMBER, because "every device" is a count nobody can check against the list
+    // in front of them once the card covers it.
+    var many = n === 1 ? "1 device can no longer open" : n + " devices can no longer open";
+    return many +
+      " this machine until they pair again - including the one you are reading this on.";
   }
   /**
    * POST, read as JSON, and never a credential in a URL: the same shape as the model section's provPost, and
@@ -5219,36 +5590,52 @@ if (LOOM_CAPS_DEVICES) {
     return got;
   }
   /** ONE ROW'S REVOKE: asked, sent, and the answer draws the list that is left. */
+  /**
+   * ONE ROW'S REVOKE, ASKED IN THE CARD AND THEN SENT (the owner, 2026-11-27): `devAskRevoke` holds the question,
+   * this is the write - one press, one request, and the answer draws the list that is left.
+   */
   devRevoke = async function (d) {
-    if (!confirm(devWarningOne(d))) return;
+    // THE CARD HAS ALREADY ASKED, so it comes down first: the row it is about is behind it, and what a person
+    // wants to see next is the row saying 'revoked'.
+    sheetClose();
     provNote("devmsg", "revoking " + devName(d) + "…", false);
     var got = await devPost("/apis/devices/revoke", { id: d.id });
     if (!got) return;
     if (!got.ok) {
-      // THE LIST IS REDRAWN FROM THE SERVER'S OWN ANSWER EVEN WHEN THE REFUSAL IS THE POINT: 'no live device
-      // with that id' means another tab (or another person) got there first, and this page's rows are then
-      // stale - the refusal is exactly the moment to stop believing them.
       if (got.state) drawDevices(got.state);
       devFailed(got, "the revoke");
       return;
     }
     if (got.state) drawDevices(got.state);
-    // ONE LINE, PLUS THE WAY BACK WHERE THERE IS ONE (Xiaohu, 2026-10-06: the side panel is not the log). 'It
-    // is refused from now on' was the warning over again -- devWarningOne says the machine stops accepting it
-    // before the press -- and the ROW goes on saying it afterwards (devWords: 'revoked <when> - no longer
-    // accepted'). What is left for a notice is what changed, and the one thing a person needs when the device
-    // they just revoked was the one in their hand: this page is logged out, and the terminal is where a code
-    // comes from.
+    // WHAT IS LEFT TO SAY ONCE THE ROW HAS SAID IT: the row now reads 'revoked <when> - no longer accepted', and
+    // the ONE fact it cannot carry is that this session was the device's own - which the row already marks by
+    // saying 'this browser'. So the line says the half a person acts on: how they get back in.
     provNote(
       "devmsg",
-      "Revoked " + devName(d) +
-        (got.you ? " — you are signed out here; pair again with a new code." : ""),
+      got.you
+        ? "Revoked " + devName(d) +
+          " — this page is logged out. loom prints a fresh code in the terminal it runs in."
+        : "Revoked " + devName(d) + ".",
       false,
     );
   };
-  /** THE WHOLE LIST, IN ONE PRESS, INCLUDING THE DEVICE PRESSING IT. */
+  /** THE ROW'S OWN QUALM, IN THE CARD: what the device is called, and the one thing the press takes away. */
+  function devAskRevoke(d) {
+    sheetConfirm({
+      title: "revoke " + devName(d),
+      loss: devLossOne(d),
+      label: "revoke",
+      act: function () {
+        return devRevoke(d);
+      },
+    });
+  }
+  /**
+   * THE WHOLE LIST, IN ONE PRESS, INCLUDING THE DEVICE PRESSING IT. Its confirmation says HOW MANY (the card
+   * covers the list, so "every device" is a number nobody can check while the question is on the screen).
+   */
   devRevokeAll = async function () {
-    if (!confirm(devWarningAll())) return;
+    sheetClose();
     provNote("devmsg", "revoking every device…", false);
     var got = await devPost("/apis/devices/revoke-all", null);
     if (!got) return;
@@ -5258,9 +5645,6 @@ if (LOOM_CAPS_DEVICES) {
     }
     if (got.state) drawDevices(got.state);
     var n = got.revoked || 0;
-    // THE SAME SHAPE, and the way back is always owed here: 'all' includes the device reading this, so n > 0
-    // always ends this session. devWarningAll says the whole recovery story BEFORE the press; this is the one
-    // sentence for the person looking at a page that is about to be logged out.
     provNote(
       "devmsg",
       n
@@ -5270,6 +5654,19 @@ if (LOOM_CAPS_DEVICES) {
       false,
     );
   };
+  /** AND ITS OWN CARD, with the count in the sentence. */
+  function devAskRevokeAll() {
+    var n = devState && typeof devState.live === "number" ? devState.live : 0;
+    sheetConfirm({
+      title: "revoke every device",
+      loss: devLossAll(n),
+      label: "revoke",
+      act: function () {
+        return devRevokeAll();
+      },
+    });
+  }
+
   /**
    * **AT LOAD, AND ONLY WHILE THE SHEET IS SHOWING** - which is what keeps PANEL_JS loadable, fetch-free, on
    * every conversation page and on the picker (a contract two tests hold it to). THE GUARD USED TO BE THE
@@ -5305,9 +5702,10 @@ if (LOOM_CAPS_DEVICES) {
   keepFocus(devRevokeAllButton);
   if (devRevokeAllButton) {
     devRevokeAllButton.onclick = function () {
-      void devRevokeAll();
+      devAskRevokeAll();
     };
   }
+  // AND THE LIST IS READ WHEN THE PAGE OPENS, not at load: the block is one press away.
   devLoad();
 }
 
@@ -5703,9 +6101,9 @@ escLayer("drawer", 60, function () {
   setDrawer(false);
 });
 escLayer("provmenu", 40, provMenuShown, provMenuClose);
-escLayer("provform", 20, function () {
-  return !!provFormOpen;
-}, provCancel);
+escLayer("sheet", 20, function () {
+  return sheetShown;
+}, sheetCancel);
 // A window resized across the line keeps a label that is true for the layout it is in now.
 addEventListener("resize", drawMenu);
 var sideSaved = null;

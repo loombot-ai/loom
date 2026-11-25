@@ -239,16 +239,27 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // NAME, and the value lives in the environment of this process. ZERO IS THE ASSERTION, so a write-only
     // **AND THE MODEL BLOCK HAS NONE**, which is the claim: a key is a NAME here, so there is nothing to mask. The
     // sensitive block's ONE password field is deliberate and is counted where it lives.
+    // THE FORMS ARE IN THE CARD NOW (2026-11-27), so the count is the DOCUMENT's: one password box, and it is the
+    // value form's. The model's form has none - a key is a NAME here - and the sensitive block's own markup has
+    // none either, because the box it used to carry travelled into the card with it.
     assertEquals(
-      modelBlockOf(settings.body).split('type="password"').length - 1,
-      0,
-      "the model block has a password field again: " +
-        (modelBlockOf(settings.body).split('type="password"').length - 1),
-    );
-    assertEquals(
-      sensitiveBlockOf(settings.body).split('type="password"').length - 1,
+      settings.body.split('type="password"').length - 1,
       1,
-      "the sensitive block's value box is not a password field",
+      "the document has more than one password field",
+    );
+    assert(
+      settings.body.indexOf('type="password"') > settings.body.indexOf('id="piiadd"'),
+      "the one password field is not the value form's own box",
+    );
+    assert(
+      !modelBlockOf(settings.body).includes('type="password"'),
+      "the model block draws a password field: a key here is a NAME, and the box would be a lie",
+    );
+    // AND THE VALUE'S BOX IS INSIDE THE VALUE FORM, which is inside the card - not loose in the block.
+    const piiFormAt = settings.body.indexOf('id="piiadd"');
+    assert(
+      piiFormAt >= 0 && settings.body.indexOf('type="password"') > piiFormAt,
+      "the password box is not the value form's own",
     );
     // **AND THE FORM IS A COLUMN OF FIELD ROWS, WHICH IS THE SCREENSHOT'S BUG** (Xiaohu, 2026-10-05: maxTokens
     // sat flush against the save/verify strip). #provform was a plain block inside a flex column, so the
@@ -283,9 +294,10 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // keyEnv do and is hidden for every other protocol (provProtocolBits). It counts as a row because it is
     // one: a field row is how this form spaces a thing, and the block is a thing with a line and a press in it.
     assertEquals(
-      // AND THE COUNT IS THE MODEL BLOCK'S OWN (2026-11-24): the sensitive block's two field rows are on the same
-      // page, one block lower, and they are not this form's.
-      modelBlockOf(settings.body).split('class="fieldrow"').length - 1,
+      // **AND THE COUNT IS THE MODEL FORM'S OWN** (2026-11-27: the form is a dialog over the page now, so this is
+      // read from #provform's own slice of the card - the value form's two rows are the card's too and are not
+      // this form's).
+      provFormOf(settings.body).split('class="fieldrow"').length - 1,
       8,
       "every field pair is a row: name, protocol, model, baseUrl, keyEnv, chatgpt's sign-in, maxContext, maxTokens",
     );
@@ -301,10 +313,12 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assertStringIncludes(settings.body, '<p id="provcodexhint" class="provnote" hidden></p>');
     assertStringIncludes(settings.body, ">Sign in with Codex</button>");
     assertStringIncludes(settings.body, '<div id="provurlrow" class="fieldrow">');
-    assertStringIncludes(settings.body, '<div class="actrow">');
+    // **AND THE FORM'S TWO CONTROLS ARE THE CARD'S ACTION ROW** (2026-11-27), not a strip of its own: the form has
+    // a cancel and a save, so the row that holds them is the dialog's own and there is exactly one pair on screen.
+    assertStringIncludes(settings.body, '<div id="sheetactions" class="sheetacts">');
     assert(
-      !settings.body.includes('class="provacts"'),
-      "the strip that had no space above it is back: the verbs are .actrow now",
+      !settings.body.includes('class="actrow"') && !settings.body.includes('class="provacts"'),
+      "a form still draws a submit strip of its own: the card's row is the only place those two controls live",
     );
     // **AND THE DOOR IS ONE ANCHOR ON EVERY ADDRESS** (card t20261022-t20261023-024629-d583). `/settings` used
     // to be a document of its own and drew the door greyed as `#provhere`, because a link to the page you are
@@ -711,6 +725,9 @@ interface El {
   onchange?: (e?: unknown) => void;
   focus?: () => void;
   select?: () => void;
+  /** Every real element has one, and the sheet's fit writes to it (client/panel.js, sheetFit): a fake missing a
+   *  property the DOM always has is a fake that fails for the wrong reason. */
+  style: Record<string, string>;
   getBoundingClientRect: () => {
     left: number;
     top: number;
@@ -774,6 +791,7 @@ function fakeDom() {
       },
       focus: () => {},
       select: () => {},
+      style: {},
       getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }),
     };
     return el;
@@ -925,10 +943,11 @@ function modelBlockOf(html: string): string {
   return end < 0 ? html.slice(at) : html.slice(at, end);
 }
 
-/** THE SENSITIVE BLOCK of the served page, to the end of the page. */
-function sensitiveBlockOf(html: string): string {
-  const at = html.indexOf('id="settingssensitive"');
-  return at < 0 ? "" : html.slice(at);
+/** THE MODEL FORM'S OWN HALF of the card, up to the value form that follows it in the same body. */
+function provFormOf(html: string): string {
+  const at = html.indexOf('id="provform"');
+  const end = html.indexOf('id="piiadd"');
+  return at < 0 ? "" : html.slice(at, end < 0 ? undefined : end);
 }
 
 function providerDom() {
@@ -938,8 +957,13 @@ function providerDom() {
   // page whose `Settings` row opens nothing - and leaving them out would make every assertion about opening pass for
   // the wrong reason. It ships with the page HIDDEN and the drawer's own page showing, which is what the served
   // bytes say.
+  // **AND IT IS THE SCREEN, because this rig drives the page's own verbs** (2026-11-27): the card is a body-level
+  // element that only comes up over `#settingspage` - a dialog is not thrown over a session nobody asked it about -
+  // so a rig whose page was hidden would be a rig where no form ever opens, and every assertion about a form would
+  // pass for the wrong reason. The served bytes' own `hidden` is a claim about a SESSION page, and that is what
+  // the browser rig (`test/browser-test/settings_page_shots.ts`) reads.
   rig.byId.set("settingspage", rig.make("div"));
-  rig.byId.get("settingspage")!.hidden = true;
+  rig.byId.get("settingspage")!.hidden = false;
   rig.byId.set("panelroot", rig.make("div"));
 
   for (
@@ -973,6 +997,26 @@ function providerDom() {
       "provsave",
       "provverify",
       "provcancel",
+      // **THE SHEET, AND THE VALUE FORM INSIDE IT** (2026-11-27): every form on this page is one card now, so a
+      // rig without it would be a page whose `save` press has no button to press - and every assertion about a
+      // save would pass for the wrong reason.
+      "sheet",
+      "sheetscrim",
+      "sheetcard",
+      "sheettitle",
+      "sheetloss",
+      "sheetact",
+      "sheetcancel",
+      "piisave",
+      "piicancel",
+      "piiadd",
+      "piiformsaid",
+      "piiname",
+      "piivalue",
+      "piiaddgo",
+      "piilist",
+      "piimsg",
+      "settingsinner",
     ]
   ) {
     rig.byId.set(id, rig.make("div"));
@@ -1105,13 +1149,12 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
     false,
     "the block's own sentence says what is missing, under its label",
   );
-  assertEquals(nothing.byId.get("provform")!.hidden, false, "so the form is what is up");
-
-  assertEquals(
-    nothing.byId.get("provsave")!.hidden,
-    false,
-    "and Save is one of the controls on screen",
-  );
+  // **AND NO DIALOG OVER THE SESSION VIEW** (2026-11-27): the card is a body-level element, so an empty machine
+  // must not open it from here - that is a dialog over a page nobody asked for, and it is what the owner struck
+  // out when the first sheet was deleted. It comes up with the settings page (asserted below), which is where a
+  // person who wants to add a model already is.
+  assertEquals(nothing.byId.get("sheet")!.hidden, true, "a session page shows no card");
+  assertEquals(nothing.byId.get("provform")!.hidden, true, "so its form is down with it");
 
   // **AND A SETTINGS ADDRESS CONFIRMS THE STATE ONCE**: arriving at /settings means the sheet is open, and an
   // open sheet re-reads the model - the tab may have been open across a save in another one. ONE GET, and it
@@ -1148,7 +1191,15 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
       "when the page is shown, and nothing polls.",
   );
 
-  // AND A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE EITHER: no navigation, no confirm, and the list
+  // **A MACHINE WITH NOTHING CONFIGURED LANDS ON ITS CARD**, and that is now literally true: the page is the
+  // screen, and the card is the page's own form - no press needed, because with no list there is nothing to press
+  // but 'add a model', and the card IS that.
+  assertEquals(here.byId.get("sheet")!.hidden, false, "the card is up with the page");
+  assertEquals(here.byId.get("sheetcard")!.getAttribute("data-kind"), "model");
+  assertEquals(here.byId.get("sheettitle")!.textContent, "add a model");
+  assertEquals(here.byId.get("provform")!.hidden, false, "and the form is the card's body");
+  assertEquals(here.byId.get("provsave")!.hidden, false, "with Save in the card's action row");
+  // A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE EITHER: no navigation, no confirm, and the list
   // is what the sidebar is holding.
   const atSet = rigAt();
   const set = providerDom();
@@ -1307,6 +1358,10 @@ Deno.test("panel: bedrock shows DIAGNOSTICS instead of the key box, and a save i
   // its own, so that a secret stayed out of the config body. There is no value to keep out any more: the
   // variable's NAME travels with the endpoint beside it, in the same body.
   panel.drawProvider(CONFIGURED_STATE);
+  // **THE CARD IS OPENED BY THE ROW'S OWN `edit`** (2026-11-27): the form is a dialog over the page now, so a
+  // save is the press in the card and the card is opened by a verb - `edit` here, which also fills the boxes from
+  // the entry, exactly as a person's press does. (`#provadd` would clear them: that verb is for a NEW entry.)
+  findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
   rig.byId.get("provmodel")!.value = "deepseek-ai/DeepSeek-V3";
   typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
   answers["/apis/provider"] = { ok: true, saved: true, status: "verified", said: "ACK" };
@@ -2572,7 +2627,9 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
       }));
     };
     const rig = providerDom();
-    const panel = runPanel(rig, wire);
+    // THE PAGE'S OWN ADDRESS, because the card is the page's (2026-11-27): a form only comes up over
+    // #settingspage, and every press here is a press on that page.
+    const panel = runPanel(rig, wire, { at: rigAt("/settings") });
     // THE SHEET AS THE SERVER SERVES IT WITH NOTHING CONFIGURED: the form, and nothing to list.
     panel.drawProvider((await c.req("/apis/provider")).json);
     assertEquals(rig.byId.get("provlist")!.children.length, 0, "there is nothing to list yet");
@@ -2808,27 +2865,33 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
       }));
     };
     const rig = providerDom();
-    // THE CONFIRMATION IS ANSWERED BY THIS TEST, and its TEXT is captured: 'it asks first, and a refusal does
-    // nothing' is half of what this test is for.
-    const asked: string[] = [];
-    let agreed = false;
-    const panel = runPanel(rig, wire, {
-      confirm: (message) => {
-        asked.push(String(message));
-        return agreed;
-      },
-    });
+    // **IT ASKS FIRST, AND THE ASKING IS THE CARD** (2026-11-27): `confirm()` is gone, so the question is read
+    // where a person reads it - the title and the sentence in the sheet - and the press that answers it is
+    // `#sheetact`. 'It asks first, and a refusal does nothing' is still half of what this test is for.
+    const panel = runPanel(rig, wire, { at: rigAt("/settings") });
+    const loss = () => rig.byId.get("sheetloss")!.textContent;
+    const answer = () => {
+      rig.byId.get("sheetact")!.onclick!();
+    };
     panel.drawProvider((await c.req("/apis/provider")).json);
     assertEquals(rig.byId.get("provlist")!.children.length, 2);
+    // THE ADDRESS'S OWN READS ARE NOT WHAT THIS TEST IS ABOUT: a settings address reads the model and the sensitive
+    // list once when it arrives (asserted above), so they are let land and then forgotten - what is counted from here
+    // is what a PRESS sends.
+    await new Promise((r) => setTimeout(r, 50));
+    paths.length = 0;
 
     // **A REFUSED CONFIRMATION DOES NOTHING AT ALL** (Xiaohu, 2026-10-05: 'DELETE ASKS FIRST' - destructive, and
     // there is no undo). No request leaves this page, the file is untouched, and nothing is said about deleting.
     findButton(rig.byId.get("provlist")!.children[1], "delete")!.onclick!();
     await new Promise((r) => setTimeout(r, 25));
-    assertEquals(asked.length, 1, "one question, naming the row");
-    assertStringIncludes(asked[0], '"two"', "and it names what it is about to remove");
-    assertStringIncludes(asked[0], "not touched", "and says the others are safe");
-    assertEquals(paths, [], "a refused delete sends NOTHING");
+    assertEquals(rig.byId.get("sheettitle")!.textContent, "delete two", "one card, naming the row");
+    assertStringIncludes(loss(), "two disappears from the list", "and it says what goes");
+    assertEquals(paths, [], "asking sends NOTHING");
+    // AND THE WAY OUT OF THE QUESTION SENDS NOTHING EITHER: cancel puts the card away and the file is as it was.
+    rig.byId.get("sheetcancel")!.onclick!();
+    assertEquals(rig.byId.get("sheet")!.hidden, true, "cancel takes the question away");
+    assertEquals(paths, [], "and still nothing has been sent");
     assertEquals(
       Object.keys(readConfig({ home: c.home }).providers).length,
       2,
@@ -2841,8 +2904,8 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
 
     // **NOT THE RUNNING ONE**: the entry goes, and the other entry AND the default are left exactly as they
     // were - a delete is not a reason to move somebody else's configuration.
-    agreed = true;
     findButton(rig.byId.get("provlist")!.children[1], "delete")!.onclick!();
+    answer();
     await until(
       "the first delete to land and be drawn",
       () => rig.byId.get("provmsg")!.textContent.includes("deleted two"),
@@ -2877,10 +2940,11 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
     // entry, so the machine is honestly back to having no model.
     findButton(rig.byId.get("provlist")!.children[0], "delete")!.onclick!();
     assertStringIncludes(
-      asked[asked.length - 1],
+      loss(),
       "no model until you add one",
       "the running one says what is lost",
     );
+    answer();
     await until(
       "the second delete to land and be drawn",
       () => rig.byId.get("provmsg")!.textContent.includes("new sessions have no model now"),
@@ -2918,6 +2982,81 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
   });
 });
 
+Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page sends the op the server reads", async () => {
+  // **A VALUE HAS AN `edit` NOW** (the owner, 2026-11-27): its name, or the value itself, in the same card every
+  // other form on this page uses - and an EMPTY value box is a rename, which is why the page sends `value: ""`
+  // rather than leaving the field out. This is the page's half; `loom/pii.ts`'s rules are the API test's.
+  const rig = providerDom();
+  const calls: { url: string; body?: string }[] = [];
+  const rows = [{ name: "sin", placeholder: "[[masked sin]]", shapes: ["###-###-###"] }];
+  const panel = runPanel(rig, (url, init) => {
+    calls.push({ url, body: init?.body });
+    const answer = url === "/apis/pii" ? { ok: true, rows } : CONFIGURED_STATE;
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) });
+  });
+  panel.drawProvider(CONFIGURED_STATE);
+  // THE LIST IS DRAWN BY A READ, and the read is the page's own (`piiRefresh`, on every open of the page).
+  await rig.byId.get("piiaddgo")!.onclick!();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  // (A) ADD A VALUE THROUGH THE CARD.
+  rig.byId.get("piiname")!.value = "sin";
+  rig.byId.get("piivalue")!.value = "123456789";
+  await rig.byId.get("piisave")!.onclick!();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  const add = calls.find((c) => c.url === "/apis/pii" && c.body?.includes('"add"'));
+  assertEquals(
+    add ? JSON.parse(add.body!).what : null,
+    "add",
+    "the save did not send an add: " + JSON.stringify(calls),
+  );
+  // THE ROW IS THE CONFIRMATION, and it carries its own edit and delete.
+  const row = rig.byId.get("piilist")!.children[0];
+  const edit = findButton(row, "edit");
+  const del = findButton(row, "delete");
+  assert(!!edit && !!del, "the value row has no edit and delete");
+  // (B) EDIT: the name is filled from the row and the VALUE BOX IS EMPTY, because a saved value is never drawn
+  // again - and an empty box is the rename.
+  edit!.onclick!();
+  assertEquals(
+    rig.byId.get("piiname")!.value,
+    "sin",
+    "the editor is addressed to the row's own name",
+  );
+  assertEquals(rig.byId.get("piivalue")!.value, "", "the value box is empty: it has to be");
+  assertEquals(rig.byId.get("sheettitle")!.textContent, "edit sin");
+  calls.length = 0;
+  rig.byId.get("piiname")!.value = "sin-bc";
+  await rig.byId.get("piisave")!.onclick!();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  const edited = calls.find((c) => c.url === "/apis/pii" && c.body?.includes('"edit"'));
+  assertEquals(
+    edited ? JSON.parse(edited.body!) : null,
+    { what: "edit", name: "sin", to: "sin-bc", value: "" },
+    "the rename is one request, and the empty box travels as an empty string",
+  );
+  // (C) DELETE: the card asks first, says what is lost, and only the press in it sends anything. THE ROW IS THE
+  // ONE THE ANSWER DREW (the stub answers every POST with its own list), which is the page's rule: the answer is
+  // the list, and the page never guesses what is left.
+  const again = findButton(rig.byId.get("piilist")!.children[0], "delete");
+  calls.length = 0;
+  again!.onclick!();
+  assertEquals(calls.filter((c) => c.url === "/apis/pii").length, 0, "asking sends NOTHING");
+  assertEquals(rig.byId.get("sheettitle")!.textContent, "delete sin");
+  assertStringIncludes(
+    rig.byId.get("sheetloss")!.textContent,
+    "not kept anywhere to restore from",
+    "and the one sentence says what cannot be got back",
+  );
+  await rig.byId.get("sheetact")!.onclick!();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  const removed = calls.find((c) => c.url === "/apis/pii" && c.body?.includes('"delete"'));
+  assertEquals(
+    removed ? JSON.parse(removed.body!) : null,
+    { what: "delete", name: "sin" },
+    "the press in the card is the delete",
+  );
+});
+
 Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALONE; a rename of the running one moves it", async () => {
   // (A) 'edit' opens the same form PREFILLED from that entry and saves back to the SAME name, so correcting a
   // model does not leave a second entry behind - **AND IT DOES NOT MOVE WHAT NEW SESSIONS RUN ON** (Xiaohu,
@@ -2946,7 +3085,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
       }));
     };
     const rig = providerDom();
-    const panel = runPanel(rig, wire);
+    const panel = runPanel(rig, wire, { at: rigAt("/settings") });
     const rows = () =>
       rig.byId.get("provlist")!.children.map((r) => [r.getAttribute("data-name"), r.className]);
     panel.drawProvider((await c.req("/apis/provider")).json);

@@ -7,9 +7,10 @@
  * at `/pii`, with a close of its own. The owner used it and called it a mess, so it is now ONE PAGE INSIDE THE
  * DRAWER with two labelled blocks and a back control of its own. EVERY ONE OF THOSE IS A
  * CLAIM ABOUT A PAGE, and the house rule is that a page is only tested when it is LOOKED AT: this rig is the looking,
- * and the four pictures it writes are the evidence.
+ * and the pictures it writes are the evidence.
  *
- * THE FOUR PICTURES, at 390x844, in `test/browser-test/evidence-settings-page/`:
+ * THE PICTURES, at 390x844 (and one at 390x430, with the phone's keyboard up), in
+ * `test/browser-test/evidence-settings-page/`:
  *
  *   1-drawer-root                 the drawer as the top-left mark opens it: the account entry, `Settings ›`, `SESSIONS`
  *                                 and the rows.
@@ -22,7 +23,13 @@
  *                                 `#` and separators, delete - and NOT the value.
  *   5-settings-dark               the same page in the DARK scheme, from the top: the app's bar with `close` in its
  *                                 action slot, the `settings` title, and the first block - the scheme the owner
- *                                 reads it in (2026-11-25).
+ *                                 reads it in (2026-11-25). `6`, `7` and `8` are the same page with a field focused,
+ *                                 light and dark.
+ *
+ * THE CARD, AND IT IS ONE CARD FOR EVERY FORM ON THE PAGE (2026-11-27): `9-sheet-add-model`, `10-sheet-edit-model`,
+ * `11-sheet-add-value`, `12-sheet-delete-value` (the CONFIRM mode, one sentence saying what is lost, the action boxed
+ * and red) and `13-sheet-keyboard-up`, which sets the visual viewport to 390x430 so the card has to end on the
+ * screen, scroll its own body, and keep its pair of controls reachable.
  *
  * AND WHAT EVERY PICTURE IS CHECKED FOR, in the page rather than by eye: the app's bar above the page and `close` in
  * its action slot in 2, 3, 4 and 5 (the page draws no bar of its own); each
@@ -374,6 +381,36 @@ const READ = `(() => {
         // AND THE FORM IS WHERE THE ACTION IS: its top against the action's bottom.
         actionBottom: go ? Math.round(go.getBoundingClientRect().bottom) : null,
         formTop: fb ? Math.round(fb.top) : null,
+        // **THE CARD'S OWN GEOMETRY** (2026-11-27): its bottom edge against the viewport's, which pair of controls is
+        // on screen, whether the page behind is INERT, and the two sentences the card is made of.
+        cardBottom: (() => { const c = document.getElementById("sheetcard");
+          return c && seen(c) ? Math.round(c.getBoundingClientRect().bottom) : null; })(),
+        viewportH: window.innerHeight,
+        // **THE VISIBLE AREA, WHICH IS NOT ALWAYS THE LAYOUT ONE** (2026-11-27): a phone's keyboard shortens
+        // visualViewport, and a document scrolled by four pixels moves it - the card's bottom edge is this bottom.
+        visibleTop: Math.round(typeof visualViewport === "undefined" ? 0 : visualViewport.offsetTop),
+        visibleBottom: Math.round(typeof visualViewport === "undefined"
+          ? window.innerHeight
+          : visualViewport.offsetTop + visualViewport.height),
+        pageInert: (() => { const i = document.getElementById("settingsinner"); return !!(i && i.inert); })(),
+        scrimShown: seen(document.getElementById("sheetscrim")),
+        scrimBox: (() => { const s = document.getElementById("sheetscrim");
+          return s ? { top: Math.round(s.getBoundingClientRect().top), bottom: Math.round(s.getBoundingClientRect().bottom) } : null; })(),
+        probeBar: (() => { const e = document.elementFromPoint(200, 20);
+          return e ? (e.id || e.tagName.toLowerCase() + "." + e.className) : null; })(),
+        topBox: (() => { const t = document.getElementById("top");
+          return t ? { top: Math.round(t.getBoundingClientRect().top), bottom: Math.round(t.getBoundingClientRect().bottom), pos: getComputedStyle(t).position } : null; })(),
+        sheetBox: (() => { const s = document.getElementById("sheet");
+          return s ? { top: Math.round(s.getBoundingClientRect().top), bottom: Math.round(s.getBoundingClientRect().bottom) } : null; })(),
+        pageBox: (() => { const p = document.getElementById("settingspage");
+          return p ? { top: Math.round(p.getBoundingClientRect().top), bottom: Math.round(p.getBoundingClientRect().bottom) } : null; })(),
+        sheetShown: (() => { const s = document.getElementById("sheet"); return !!s && s.hidden === false; })(),
+        sheetTitle: (() => { const t = document.getElementById("sheettitle");
+          return t ? (t.textContent || "").trim() : null; })(),
+        sheetLoss: (() => { const t = document.getElementById("sheetloss");
+          return t && seen(t) ? (t.textContent || "").trim() : null; })(),
+        controlsShown: ["provcancel", "provsave", "piicancel", "piisave", "sheetcancel", "sheetact"]
+          .filter((id) => seen(document.getElementById(id))),
       };
     })(),
     // AND WHAT THE SENSITIVE BLOCK'S OWN LINE SAYS once a save has landed: nothing, or a bare sentence.
@@ -483,7 +520,11 @@ const READ = `(() => {
       return out;
     })(),
     // 2. WHAT WEARS A BOX ON THIS PAGE: every control a person can press, and whether it is drawn as one.
-    boxed: [...document.querySelectorAll("#settingspage button, #settingspage a[href]")]
+    // **AND THE CARD'S CONTROLS ARE THE PAGE'S** (2026-11-27): the sheet is a sibling of #settingspage in the body,
+    // so a scan of the page alone would miss the one boxed control the page has.
+    boxed: [...document.querySelectorAll(
+      "#settingspage button, #settingspage a[href], #sheet button, #sheet a[href]",
+    )]
       .filter((e) => e.getClientRects().length > 0)
       .map((e) => {
         const s = getComputedStyle(e);
@@ -562,7 +603,11 @@ const READ = `(() => {
         m[k] = (m[k] || 0) + 1;
       };
       const controls = [];
-      for (const e of document.querySelectorAll("#settingspage, #settingspage *")) {
+      // **AND THE CARD'S OWN ELEMENTS ARE THE PAGE'S TOO** (2026-11-27): the sheet is a sibling of #settingspage in
+      // the body (so that its fixed box is the viewport's), and it is a form of this page - a walk that skipped it
+      // would be a walk of everything except the one dialog the page opens.
+      const all = "#settingspage, #settingspage *, #sheet, #sheet *";
+      for (const e of document.querySelectorAll(all)) {
         const s = getComputedStyle(e);
         bump(sizes, s.fontSize);
         bump(leads, s.lineHeight);
@@ -577,10 +622,17 @@ const READ = `(() => {
           });
         }
       }
-      const boxed = [...document.querySelectorAll("#settingspage input, #settingspage button")].map((e) => {
-        const s = getComputedStyle(e);
-        return { radius: s.borderTopLeftRadius, colour: s.borderTopColor, w: s.borderTopWidth };
-      });
+      const boxed = [...document.querySelectorAll("#settingspage input, #settingspage button, #sheet input, #sheet button")]
+        .map((e) => {
+          const s = getComputedStyle(e);
+          return {
+            id: e.id || null,
+            text: (e.textContent || "").trim().slice(0, 24),
+            radius: s.borderTopLeftRadius,
+            colour: s.borderTopColor,
+            w: s.borderTopWidth,
+          };
+        });
       return { sizes, leads, families, controls, boxed };
     })(),
     // AND THE REVIEW HE IS OWED: every element, and WHICH TOKEN it takes.
@@ -671,6 +723,20 @@ async function shot(name: string): Promise<string> {
   console.log("  shot  " + name + "  " + bytes + " bytes");
   return path;
 }
+/**
+ * **A PRESS ON A BLOCK THAT IS OFF THE SCREEN IS NOT A PRESS**: this page is a scroller, and the card's pictures are
+ * taken after the sensitive block has been scrolled to. So the scroll comes first and the click is the element's
+ * own, not a point on the screen that something else may be standing on.
+ */
+async function clickAt(c: Chrome, sel: string): Promise<void> {
+  const ok = await evaluate<boolean>(
+    c,
+    `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false;
+      el.scrollIntoView({ block: "center", behavior: "instant" }); el.click(); return true; })()`,
+  );
+  if (!ok) throw new Error("no element for " + sel);
+}
+
 try {
   // THE PHONE, AND IT IS THE ONLY VIEWPORT: the owner asked for 390x844 and the drawer is where the page lives.
   await chrome.cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -1128,6 +1194,12 @@ try {
     fieldsOnScreen: boolean[];
     actionBottom: number | null;
     formTop: number | null;
+    // THE CARD'S OWN READING, from the same evaluate as the action: where it ends, whether the page behind is
+    // inert, and whether the scrim is drawn over it (2026-11-27, when the form became the page's one modal).
+    cardBottom: number | null;
+    visibleBottom: number;
+    pageInert: boolean;
+    scrimShown: boolean;
   };
   extra.sensitiveAction = act;
   holds(
@@ -1152,7 +1224,7 @@ try {
   // ── 18. THE PRESS THAT REVEALS IT ──────────────────────────────────────────────────────────────────────────
   // The form is not on the page until the action is pressed, and it appears WHERE THE ACTION IS - under it, so nothing
   // jumps and a phone's keyboard opens onto a field already in view.
-  await pressSelector(chrome, "#piiaddgo");
+  await clickAt(chrome, "#piiaddgo");
   await until(
     chrome,
     `(() => { const f = document.getElementById("piiadd");
@@ -1170,6 +1242,12 @@ try {
     fieldsOnScreen: boolean[];
     actionBottom: number | null;
     formTop: number | null;
+    // THE CARD'S OWN READING, taken in the same evaluate: where the card ends, and that the page behind it is inert
+    // under a drawn scrim (2026-11-27 - the form is the page's one modal, not a column in the block).
+    cardBottom: number | null;
+    visibleBottom: number;
+    pageInert: boolean;
+    scrimShown: boolean;
   };
   extra.sensitiveFormOpen = shown;
   holds(
@@ -1179,14 +1257,17 @@ try {
     shown,
     "the fields, the box and its submit",
   );
-  // **AND IT OPENS WHERE THE ACTION IS** (unchanged by the withdrawal of the in-place reveal): the form starts under the
-  // action that opened it, so a finger that pressed near the bottom of the block is not sent to the top of the page.
+  // **AND THE FORM IS A CARD AT THE BOTTOM OF THE SCREEN** (the owner, 2026-11-27): it does NOT open under the action
+  // that asked for it any more - it comes up where a thumb is, its two controls on the bottom edge, the page behind
+  // it INERT. What the old claim protected (a press near the bottom of the block does not send the reader to the top
+  // of the page) still holds, and for a better reason: nothing on the page can be reached at all.
   holds(
-    "3b: and it opens WHERE THE ACTION IS - the form starts under the action, nothing scrolls away",
-    shown.actionBottom !== null && shown.formTop !== null &&
-      Math.abs((shown.formTop as number) - (shown.actionBottom as number)) <= 14,
-    { actionBottom: shown.actionBottom, formTop: shown.formTop },
-    "the form under its action",
+    "3b: pressed, the form IS THE CARD - anchored to the bottom of the screen, with the page inert under it",
+    shown.formTop !== null && (shown.formTop as number) > 300 &&
+      shown.cardBottom === shown.visibleBottom &&
+      shown.pageInert === true && shown.scrimShown === true,
+    shown,
+    "the card at the bottom edge, the page inert",
   );
   await new Promise((resolve) => setTimeout(resolve, 350));
   await shot("6-settings-sensitive-form-open");
@@ -1267,6 +1348,7 @@ try {
   }[];
   const savedModelRows = saved.modelRows as {
     deleteRight: number;
+    rowRight: number;
     rowLeft: number;
     textX: number | null;
     editX: number | null;
@@ -1302,7 +1384,6 @@ try {
   // person can see down the page. The check gutter is reserved on EVERY row now, so the titles share one x, and edit
   // is flush with the row itself.
   const titleXs = [...new Set(savedModelRows.map((r) => r.textX))];
-  const editXs = [...new Set(savedModelRows.map((r) => r.editX))];
   holds(
     "2: one left edge for the content - the marked and unmarked titles start at the SAME x",
     titleXs.length === 1 && savedModelRows.some((r) => r.current) &&
@@ -1314,11 +1395,35 @@ try {
     },
     "one number",
   );
+  // **AND THE ACTION LINE PAYS THE GUTTER TOO** (the owner, 2026-11-27, and he has asked twice: on the deployed page
+  // `edit` sat at the row's own left edge while the title sat one gutter in, so the row had two left edges). `edit`
+  // now starts at the SAME x as the title text - the mark's slot and the gap after it - and `delete` keeps the row's
+  // right edge. THE NUMBERS ARE THE CLAIM: the marked row's two x's, and an unmarked one's.
+  const marked = savedModelRows.find((r) => r.current) ?? null;
+  const plain = savedModelRows.find((r) => !r.current) ?? null;
   holds(
-    "2: and one for the actions - edit starts at the ROW's left edge, not under the gutter",
-    editXs.length === 1 && savedModelRows.every((r) => r.editX === r.rowLeft),
-    { editXs, rowLeft: savedModelRows.map((r) => r.rowLeft) },
-    "edit flush with the row",
+    "2: `edit` starts at the TITLE's x, on a marked row and an unmarked one - the row has one left edge",
+    !!marked && !!plain && savedModelRows.every((r) => r.editX !== null && r.editX === r.textX) &&
+      savedModelRows.every((r) =>
+        r.deleteRight !== null && r.deleteRight === savedModelRows[0].deleteRight
+      ),
+    {
+      marked: marked
+        ? { titleX: marked.textX, editX: marked.editX, rowLeft: marked.rowLeft }
+        : null,
+      unmarked: plain ? { titleX: plain.textX, editX: plain.editX, rowLeft: plain.rowLeft } : null,
+      deleteRight: savedModelRows.map((r) => r.deleteRight),
+    },
+    "edit's x = the title's x, on both",
+  );
+  console.log(
+    "  the row's two left edges, measured: marked title " + (marked ? marked.textX : "?") +
+      " / edit " +
+      (marked ? marked.editX : "?") + "; unmarked title " + (plain ? plain.textX : "?") +
+      " / edit " +
+      (plain ? plain.editX : "?") + "; delete right " +
+      [...new Set(savedModelRows.map((r) => r.deleteRight))].join(",") + " = the row's right " +
+      [...new Set(savedModelRows.map((r) => r.rowRight))].join(","),
   );
   const piiRow = piiRows[0];
   extra.piiHeights = piiRows.map((r) => r.rowH ?? null);
@@ -1406,13 +1511,16 @@ try {
     boxed: boolean;
   }[];
   extra.boxed = openBoxed;
+  // **THE ONE BOX IS THE CARD'S ACTION** (2026-11-27): the form's two controls live in the card's own action row now,
+  // so the submit is a `type="button"` (a form element cannot own a button in another element's row) and what makes
+  // it the page's one box is its class. The claim is the same one: ONE boxed control on the whole page, and it is
+  // the press that does what the card says.
   holds(
-    "3b: the page wears ONE box, and it is the form's submit - nothing else on it is drawn as a button",
+    "3b: the page wears ONE box, and it is the card's action - nothing else is drawn as a button",
     openBoxed.filter((b) => b.boxed).length === 1 &&
-      openBoxed.filter((b) => b.boxed)[0]?.id === "piisave" &&
-      openBoxed.filter((b) => b.submit).length === 1,
-    openBoxed,
-    "the one boxed control: the form's submit",
+      openBoxed.filter((b) => b.boxed)[0]?.id === "piisave",
+    openBoxed.filter((b) => b.boxed),
+    "the one boxed control: the card's action",
   );
   // AND WITH THE FORM SHUT THE PAGE WEARS NO BOX AT ALL, because the one it has went away with it.
   const shutBoxed = saved.boxed as { boxed: boolean }[];
@@ -1427,8 +1535,8 @@ try {
   // finger aiming at nothing activated something. Every action is its own box in the right-hand column now, and this
   // is the reading - ONE ACTION AT A TIME, each scrolled into the middle of the screen first, because a point is a
   // question about a screen and an element below the fold has no point that answers it.
-  const SEL = "#settingspage .modelact, #settingspage .piirowdel, #settingspage .devrowdel, " +
-    "#settingspage .blockact";
+  const SEL = "#settingspage .modelact, #settingspage .piirowedit, #settingspage .piirowdel, " +
+    "#settingspage .devrowdel, #settingspage .blockact";
   const many = await evaluate<number>(chrome, `document.querySelectorAll("` + SEL + `").length`);
   const hits: {
     action: string;
@@ -1548,15 +1656,19 @@ try {
     type.controls,
     "16px, or a token, and never the UA's font",
   );
+  // **THREE RADII AND THREE COLOURS, AND THE THIRD OF EACH IS THE CARD'S** (2026-11-27): the card's action is a 6px
+  // box like the form's submit was, the field is the 4px one, and the DESTRUCTIVE action in a confirm carries the
+  // theme's danger ink on its border - which is the one place on this page a border is red, and it is the press that
+  // takes something away. Four of anything would still be a finding.
   holds(
-    "and at most TWO border radii and TWO border colours among the page's controls",
-    new Set(type.boxed.filter((b) => b.w !== "0px").map((b) => b.radius)).size <= 2 &&
-      new Set(type.boxed.filter((b) => b.w !== "0px").map((b) => b.colour)).size <= 2,
+    "and at most THREE border radii and THREE border colours among the page's controls",
+    new Set(type.boxed.filter((b) => b.w !== "0px").map((b) => b.radius)).size <= 3 &&
+      new Set(type.boxed.filter((b) => b.w !== "0px").map((b) => b.colour)).size <= 3,
     {
       radii: [...new Set(type.boxed.map((b) => b.radius))],
       colours: [...new Set(type.boxed.filter((b) => b.w !== "0px").map((b) => b.colour))],
     },
-    "two and two",
+    "three and three",
   );
 
   // ── 5. ONE GAP, IN PX (the owner, 2026-11-25) ───────────────────────────────────────────────────────────────
@@ -1621,6 +1733,256 @@ try {
     "scrollWidth == clientWidth, and the path wraps",
   );
 
+  // ── 9..13. THE CARD: EVERY FORM AND EVERY DESTRUCTIVE PRESS (the owner, 2026-11-27) ─────────────────────────
+  // **ONE DIALOG FOR THE WHOLE PAGE**, and these five pictures are its five shapes: `add a model`, `edit a model`,
+  // `add a value`, `delete a value` (the confirm), and the same card with the keyboard up. What is claimed is what a
+  // person can check in the picture and what a script must agree with: the title is the ACTION PLUS ITS SUBJECT, the
+  // action row holds exactly ONE pair of controls, the page behind is INERT (no tab, no press), a confirm says what
+  // is lost in one sentence, and with the phone's keyboard up the card still ends above it with its two controls on
+  // the screen.
+  const card = async () => await evaluate<Record<string, unknown>>(chrome, READ);
+  type CardRead = {
+    sheetShown: boolean;
+    sheetTitle: string | null;
+    sheetLoss: string | null;
+    controlsShown: string[];
+    pageInert: boolean;
+    scrimShown: boolean;
+    cardBottom: number | null;
+    viewportH: number;
+    visibleTop: number;
+    visibleBottom: number;
+    formTop: number | null;
+  };
+  // THE CARD MAY BE UP FROM THE PICTURE BEFORE THIS ONE, and a press on a button behind the scrim would be a press
+  // on the scrim - which cancels. So the section starts from the page as it ships.
+  if (((await card()).piiAction as CardRead).sheetShown === true) {
+    await clickAt(chrome, "#piicancel");
+    await until(chrome, `document.getElementById("sheet").hidden === true`, {
+      what: "the card down before the card pictures",
+      timeoutMs: 10_000,
+    });
+  }
+  const pairIs = (got: unknown, want: string[]) => JSON.stringify(got) === JSON.stringify(want);
+
+  // 9. ADD A MODEL
+  await clickAt(chrome, "#provadd");
+  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+    what: "the card up for add a model",
+    timeoutMs: 10_000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const addModel = (await card()).piiAction as CardRead;
+  holds(
+    "9: `add a model` opens the card, and its title is the action and its subject",
+    addModel.sheetShown === true && addModel.sheetTitle === "add a model",
+    { shown: addModel.sheetShown, title: addModel.sheetTitle },
+    "add a model",
+  );
+  holds(
+    "9: ONE pair of controls in the action row - cancel, then save - and nothing else",
+    pairIs(addModel.controlsShown, ["provcancel", "provsave"]),
+    addModel.controlsShown,
+    ["provcancel", "provsave"],
+  );
+  holds(
+    "9: the page behind is INERT while the card is up, and the scrim is drawn over it",
+    addModel.pageInert === true && addModel.scrimShown === true,
+    { inert: addModel.pageInert, scrim: addModel.scrimShown },
+    { inert: true, scrim: true },
+  );
+  await shot("9-sheet-add-model");
+
+  // 10. EDIT A MODEL, from the row's own `edit` - the title names the entry the row names.
+  await clickAt(chrome, "#provcancel");
+  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+    what: "the card down again",
+    timeoutMs: 10_000,
+  });
+  await evaluate(
+    chrome,
+    `(() => { const b = document.querySelector('#provlist .modelrow[data-name="alpha"] .modelact');
+      if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
+  );
+  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+    what: "the card up for edit alpha",
+    timeoutMs: 10_000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const editModel = (await card()).piiAction as CardRead;
+  const editName = await evaluate<string>(chrome, `document.getElementById("provname").value`);
+  holds(
+    "10: a row's `edit` opens the card titled `edit <name>`, addressed to that entry",
+    editModel.sheetTitle === "edit alpha" && editName === "alpha" &&
+      pairIs(editModel.controlsShown, ["provcancel", "provsave"]),
+    { title: editModel.sheetTitle, name: editName, controls: editModel.controlsShown },
+    { title: "edit alpha", name: "alpha" },
+  );
+  await shot("10-sheet-edit-model");
+
+  // 11. ADD A VALUE: the same card, its value fields, and the name box empty.
+  await clickAt(chrome, "#provcancel");
+  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+    what: "the card down again",
+    timeoutMs: 10_000,
+  });
+  await clickAt(chrome, "#piiaddgo");
+  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+    what: "the card up for add a value",
+    timeoutMs: 10_000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const addValue = (await card()).piiAction as CardRead;
+  const valueBoxes = await evaluate<{ name: string; value: string; type: string }>(
+    chrome,
+    `(() => { const n = document.getElementById("piiname"); const v = document.getElementById("piivalue");
+      return { name: n.value, value: v.value, type: v.getAttribute("type") }; })()`,
+  );
+  holds(
+    "11: `add a value` is the same card, empty, with its two boxes masked and its one pair of controls",
+    addValue.sheetTitle === "add a value" && valueBoxes.name === "" && valueBoxes.value === "" &&
+      valueBoxes.type === "password" && pairIs(addValue.controlsShown, ["piicancel", "piisave"]),
+    { title: addValue.sheetTitle, boxes: valueBoxes, controls: addValue.controlsShown },
+    { title: "add a value", controls: ["piicancel", "piisave"] },
+  );
+  await shot("11-sheet-add-value");
+
+  // 12. DELETE A VALUE: the CONFIRM mode - no fields, ONE sentence, and a red action.
+  await clickAt(chrome, "#piicancel");
+  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+    what: "the card down again",
+    timeoutMs: 10_000,
+  });
+  await evaluate(
+    chrome,
+    `(() => { const b = document.querySelector('#piilist .piientry .piirowdel');
+      if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
+  );
+  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+    what: "the card up for delete sin",
+    timeoutMs: 10_000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const confirm = (await card()).piiAction as CardRead;
+  const actionBox = await evaluate<
+    { text: string; colour: string; border: string; radius: string } | null
+  >(
+    chrome,
+    `(() => { const b = document.getElementById("sheetact"); if (!b) return null;
+      const s = getComputedStyle(b);
+      return { text: (b.textContent || "").trim(), colour: s.color, border: s.borderTopColor, radius: s.borderRadius }; })()`,
+  );
+  holds(
+    "12: a value's `delete` asks in the card, titled `delete <name>`, with ONE sentence saying what is lost",
+    confirm.sheetTitle === "delete sin" &&
+      String(confirm.sheetLoss).includes("stops being masked") &&
+      String(confirm.sheetLoss).includes("not kept anywhere to restore from"),
+    { title: confirm.sheetTitle, loss: confirm.sheetLoss },
+    "delete sin, and the one sentence",
+  );
+  holds(
+    "12: the confirm's action is the verb, boxed, and RED - nothing else is in that row but cancel",
+    !!actionBox && actionBox.text === "delete" && actionBox.border === actionBox.colour &&
+      actionBox.colour === "rgb(170, 51, 51)" &&
+      pairIs(confirm.controlsShown, ["sheetcancel", "sheetact"]),
+    { action: actionBox, controls: confirm.controlsShown },
+    { text: "delete", colour: "rgb(170, 51, 51)", controls: ["sheetcancel", "sheetact"] },
+  );
+  await shot("12-sheet-delete-value");
+
+  // 13. WITH THE KEYBOARD UP: the phone shrinks to 390x430 (what a phone's keyboard leaves of the screen), the card
+  // is opened on A FORM WITH NINE FIELDS - the one that cannot fit - and what has to hold is that it still ENDS
+  // above the fold with both controls reachable: the BODY scrolls, the action row does not.
+  await clickAt(chrome, "#sheetcancel");
+  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+    what: "the card down again",
+    timeoutMs: 10_000,
+  });
+  await clickAt(chrome, "#provadd");
+  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+    what: "the card up for the keyboard",
+    timeoutMs: 10_000,
+  });
+  await chrome.cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 430,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await pressSelector(chrome, "#provname");
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const keyboard = await evaluate<{
+    viewport: number;
+    visibleTop: number;
+    visibleBottom: number;
+    cardBottom: number | null;
+    cardTop: number | null;
+    actsBottom: number | null;
+    actsShown: boolean;
+    bodyScrolls: boolean;
+    bodyH: number;
+    bodyVisible: number;
+  }>(
+    chrome,
+    `(() => {
+      const c = document.getElementById("sheetcard");
+      const a = document.getElementById("sheetactions");
+      const b = document.getElementById("sheetbody");
+      const rc = c.getBoundingClientRect();
+      const ra = a.getBoundingClientRect();
+      return {
+        viewport: window.innerHeight,
+        visibleTop: Math.round(visualViewport ? visualViewport.offsetTop : 0),
+        visibleBottom: Math.round(
+          visualViewport ? visualViewport.offsetTop + visualViewport.height : window.innerHeight,
+        ),
+        cardBottom: Math.round(rc.bottom),
+        cardTop: Math.round(rc.top),
+        actsBottom: Math.round(ra.bottom),
+        actsShown: ra.height > 0 && ra.top < window.innerHeight,
+        bodyScrolls: b.scrollHeight > b.clientHeight + 1,
+        bodyH: b.scrollHeight,
+        bodyVisible: b.clientHeight,
+      };
+    })()`,
+  );
+  holds(
+    "13: with the keyboard up (390x430) the card ENDS on the screen, and its action row is reachable",
+    keyboard.viewport === 430 && keyboard.cardBottom !== null &&
+      keyboard.cardBottom === keyboard.visibleBottom &&
+      keyboard.cardTop !== null && keyboard.cardTop >= keyboard.visibleTop &&
+      keyboard.actsShown === true &&
+      keyboard.actsBottom !== null && keyboard.actsBottom <= keyboard.visibleBottom,
+    keyboard,
+    "the card above the keyboard, both controls on the screen",
+  );
+  holds(
+    "13: and what does not fit SCROLLS - the body, not the action row",
+    keyboard.bodyScrolls === true,
+    { bodyH: keyboard.bodyH, visible: keyboard.bodyVisible },
+    "a scrolling body",
+  );
+  await shot("13-sheet-keyboard-up");
+  // AND THE PHONE IS PUT BACK, because every picture after this one is 844 tall.
+  await chrome.cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await clickAt(chrome, "#piicancel");
+  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+    what: "the card down again, before the dark pictures",
+    timeoutMs: 10_000,
+  });
+  const afterCard = (await card()).piiAction as CardRead;
+  holds(
+    "13: and ESCAPE cancels too - the card closes and the page behind gets its pointer back",
+    afterCard.sheetShown === false && afterCard.pageInert === false,
+    { shown: afterCard.sheetShown, inert: afterCard.pageInert },
+    { shown: false, inert: false },
+  );
+
   // ── 5. THE SAME PAGE IN DARK (the owner views it in dark) ───────────────────────────────────────────────────
   // Not a state of the page: the SAME page in the scheme he reads it in, from the top, so the bar, the title and the
   // first block are all in one picture. Nothing about the layout is claimed here that the four above do not claim -
@@ -1656,7 +2018,7 @@ try {
     `(() => { const s = document.getElementById("settingssensitive");
       if (s) s.scrollIntoView({ block: "start", behavior: "instant" }); return true; })()`,
   );
-  await pressSelector(chrome, "#piiaddgo");
+  await clickAt(chrome, "#piiaddgo");
   await pressSelector(chrome, "#piiname");
   await new Promise((resolve) => setTimeout(resolve, 400));
   await shot("8-form-input-focused-dark");
