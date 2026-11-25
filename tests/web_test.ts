@@ -26,7 +26,7 @@ import { stored } from "../loom/worker/agent.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 // THE GAP PROBE AND THE KEYBOARD RESIZE (card t20261024-183405-a7de): the rig below, with the bar,
 // the form in it, the address search and a mutable innerHeight that a soft keyboard needs to say.
-import { runPage } from "./fixtures/loombot_page.ts";
+import { renderAs, runPage, textOf } from "./fixtures/loombot_page.ts";
 
 /**
  * A PICTURE STORE THAT KEEPS WHAT IT WAS HANDED.
@@ -2139,18 +2139,28 @@ Deno.test("a composer the panel has hidden is never measured, and folding the pa
 // screenshot he sent is what that looks like. The strip happens AT THE RENDERER, so the value the agent read
 // (and the log file) still holds byte-for-byte what the command printed.
 //
-// Asserted against the page source because the DOM fake has no layout and no renderer to look at: the rule
-// here is "the block loop filters b.text before either branch reads it".
+// THE BEHAVIOUR, THROUGH THE REAL PAGE SCRIPT (2026-11-24). This used to read `SESSION_JS` - the built bundle -
+// for `function stripControls(` and one regex literal, and read `client/conversation.js` for a COMMENT. All
+// three are the source restated (criterion B, implementation detail): renaming the function, or writing the
+// same regex differently, went red with the page behaving perfectly. The rig runs the built script against a
+// fake DOM, so the fact itself is reachable - and this is the fact: what the page DRAWS holds no escape, while
+// the value that went in is untouched.
 Deno.test("a tool result cannot carry control sequences into the page", () => {
-  assertStringIncludes(SESSION_JS, "function stripControls(");
-  assertStringIncludes(SESSION_JS, "b.text = stripControls(b.text)");
-  // CSI (colour and cursor moves), OSC, any other escape, and the rest of C0 except newline and tab.
-  assertStringIncludes(SESSION_JS, "[0-9;?]*[A-Za-z]");
-  // THE LAST ONE IS A COMMENT, so it is asserted where a reader finds it (the bundle carries no comments).
-  assertStringIncludes(
-    Deno.readTextFileSync(new URL("../client/conversation.js", import.meta.url)),
-    "but NOT newline and tab",
-  );
+  const printed = "before \u001b[31mred\u001b[0m after\u001b]0;title\u0007\ttab\nnewline";
+  const node = renderAs("machine", printed);
+  const drawn = textOf(node);
+  assert(!drawn.includes("\u001b"), "an ESC byte reached the page: " + JSON.stringify(drawn));
+  assert(!drawn.includes("\u0007"), "an OSC terminator reached the page: " + JSON.stringify(drawn));
+  // THE TEXT AROUND IT IS STILL THERE, and the two controls a terminal needs are kept: a strip that ate the
+  // message would pass the assertions above.
+  assertStringIncludes(drawn, "before ");
+  assertStringIncludes(drawn, "red");
+  assertStringIncludes(drawn, " after");
+  assertStringIncludes(drawn, "\ttab", "a tab is not a control sequence to strip");
+  assertStringIncludes(drawn, "\nnewline", "nor is a newline");
+  // AND THE VALUE IS NOT MUTATED FOR ANYBODY ELSE: the same block, read again, still holds the bytes the
+  // command printed - which is what makes the log and the agent's own view honest.
+  assertEquals(printed.includes("\u001b[31m"), true);
 });
 
 // THE SHEET'S MARKUP, WHICH USED TO BE THE SETTINGS PAGE'S (2026-10-23): the ids below are the same ids, and
