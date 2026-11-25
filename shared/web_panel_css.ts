@@ -603,22 +603,39 @@ export const PANEL_CSS = `${TYPE_CSS}
 
    A ROW'S OWN PADDING IS THE PAGE'S ONE GAP, so a one-line row is 12 + 20 + 12 = 44 - the thumb target it was always
    meant to be - and a row that wraps grows by whole lines instead of being clipped. */
-.modelrow, .piientry, .devrow { display:flex; align-items:center; gap:var(--sp-2); width:100%;
-  box-sizing:border-box; min-height:44px; margin:0; padding:var(--sp-3) 0; background:none; border:0;
+/* **A ROW IS CONTENT ABOVE, ITS ACTIONS BELOW** (the owner, 2026-11-26, item 21 - his own suggestion, and it is about
+   TOUCH SAFETY rather than width): two words side by side on the right edge are a mis-tap waiting to happen, and the
+   destructive one cannot be undone. So the actions get a line of their own, edit at the row's LEFT edge and
+   delete at its right, and the width of the row is the distance between them. The rule between rows is the row's
+   own border-top; there is no rule between the content and the actions, because they are one row.
+   THE COST IS HEIGHT and it is measured rather than argued: 44 + 44 + the hairline per row. */
+.modelrow, .piientry, .devrow { display:flex; flex-direction:column; align-items:stretch; gap:0;
+  width:100%; box-sizing:border-box; margin:0; padding:0; background:none; border:0;
   border-top:1px solid var(--line); color:var(--fg); font-family:inherit;
   font-size:var(--type-label); line-height:var(--lh-label); text-align:left }
+/* the content line: what the row IS, with the page's one gap above and below it */
+.rowcontent { display:flex; align-items:center; gap:var(--sp-2); min-height:44px;
+  padding:var(--sp-3) 0; box-sizing:border-box }
+/* **THE ACTION LINE**: 44px of it whatever is on it, and the two ends are the row's two edges. A row with ONE action
+   puts it at the right, which is where the eye looks for a verb it might not want to press. */
+.rowacts { display:flex; align-items:center; min-height:44px; box-sizing:border-box }
+.modelrow .rowacts { justify-content:space-between }
+.piientry .rowacts, .devrow .rowacts { justify-content:flex-end }
 .modelrow:first-child, .piientry:first-child, .devrow:first-child { border-top:0 }
 /* **THE TWO ENDS OF A LIST GIVE THAT PADDING BACK**, which is what makes the space from the block's rule to the
    first row - and from the last row to the next block's label - the page's one gap rather than one gap plus a row's
    leading. A MARGIN and not a smaller padding: the 44px target keeps its shape all the way down the list. It is
    exact for a row of any height because the padding is the constant, and it is why the model's and the sensitive
    list's rows are laid out the same way. */
-.modellist > .modelrow:first-child,
-.piilist > .piientry:first-child,
-.devlist > .devrow:first-child { margin-top:calc(-1 * var(--sp-3)) }
-.modellist > .modelrow:last-child,
-.piilist > .piientry:last-child,
-.devlist > .devrow:last-child { margin-bottom:calc(-1 * var(--sp-3)) }
+/* **AND A LISTED ROW CARRIES NO PADDING OF ITS OWN ANY MORE** (item 21, 2026-11-26): the gap above the content and
+   below the actions belongs to .rowcontent and .rowacts, so the row's own padding is 0 and there is nothing to give
+   back at either end of a list. The rule stays, empty of effect, as the place the next person will look. */
+.modellist > .modelrow:first-child .rowcontent,
+.piilist > .piientry:first-child .rowcontent,
+.devlist > .devrow:first-child .rowcontent { padding-top:0 }
+.modellist > .modelrow:last-child .rowacts,
+.piilist > .piientry:last-child .rowacts,
+.devlist > .devrow:last-child .rowacts { padding-bottom:0 }
 /* AND THE ADD ROW IS THE MODEL BLOCK'S LAST ROW WHILE THE EDITOR IS SHUT, so it gives its padding back too; with the
    editor open it is followed by a form, which is why the cancel is asked for only then. */
 /* THE ADD ROW IS THE MODEL BLOCK'S LAST ROW WHILE THE EDITOR IS SHUT, and it gives its padding back so the space to
@@ -655,8 +672,8 @@ export const PANEL_CSS = `${TYPE_CSS}
    column's right edge IS the row's right edge - the same x on a model row, a sensitive row and a device row.
    A VERB FILLS ITS ROW: the row's padding is given back to it as negative margin, so what a thumb presses is the
    whole 44px row while the word draws on the row's own line. */
-.modelact, .piirowdel, .devrowdel { flex:none; align-self:stretch; display:flex; align-items:center;
-  min-height:0; margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
+.modelact, .piirowdel, .devrowdel { flex:none; display:flex; align-items:center; min-height:44px;
+  margin:0; padding:0 var(--sp-1); background:none; border:0;
   color:var(--dim2); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
   cursor:pointer }
 .modelact:hover, .piirowdel:hover, .devrowdel:hover { color:var(--fg) }

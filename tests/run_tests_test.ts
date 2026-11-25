@@ -5,7 +5,7 @@
 // The wrapper's whole job is the sentence that exit produces, so the sentence is what is pinned here -
 // without running a suite, because a test that reproduces the death would need the death.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { deathSentence, TEST_ARGS } from "../tools/run_tests.ts";
+import { deathSentence, parseJunit, TEST_ARGS, timingTable } from "../tools/run_tests.ts";
 
 Deno.test("a runner killed by SIGSEGV is named as the RUNNER, with the exit and no failing test", () => {
   const line = deathSentence(139, "SIGSEGV");
@@ -46,4 +46,53 @@ Deno.test("a death with no signal name still says which signal the number means"
 Deno.test("the step keeps the flags the death was measured under", () => {
   assertEquals(TEST_ARGS, ["test", "-A", "--parallel"]);
   assert(TEST_ARGS.includes("--parallel"), "the 2026-10-24 deaths were measured in parallel mode");
+});
+
+// THE PER-FILE TABLE (`parseJunit` / `timingTable`, tools/run_tests.ts). A run's per-file numbers exist only
+// inside `deno test`'s JUnit report, so the door now writes one on every run and prints the table from it.
+// Two things make that table readable and both are pinned here: it is ordered by COST, and it says out loud
+// that its column is not wall time - a table that quietly claims to be wall time is the figure the next
+// argument about suite speed starts from.
+const JUNIT = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<testsuites name="deno test" tests="3" failures="0" errors="0" time="2.5">',
+  '    <testsuite name="./tests/b_test.ts" tests="2" disabled="0" errors="0" failures="0">',
+  '        <testcase name="b one" classname="./tests/b_test.ts" time="0.250" line="1" col="6">',
+  "        </testcase>",
+  '        <testcase name="b two" classname="./tests/b_test.ts" time="0.250" line="2" col="6">',
+  "        </testcase>",
+  "    </testsuite>",
+  '    <testsuite name="./tests/a_test.ts" tests="1" disabled="0" errors="0" failures="0">',
+  '        <testcase name="a one" classname="./tests/a_test.ts" time="1.500" line="1" col="6">',
+  "        </testcase>",
+  "    </testsuite>",
+  "</testsuites>",
+].join("\n");
+
+Deno.test("timings: the table is per FILE, ordered by cost, and a file's tests are summed", () => {
+  const rows = parseJunit(JUNIT);
+  assertEquals(rows.length, 2);
+  assertEquals(rows[0].file, "./tests/a_test.ts", "the expensive file comes first");
+  assertEquals(rows[0].ms, 1500);
+  assertEquals(rows[1].ms, 500, "two testcases of 250ms are 500ms of test time");
+  assertEquals(rows[1].tests, 2);
+  assertEquals(rows[1].slowest[0].name, "b one");
+});
+
+Deno.test("timings: the table says what its column is NOT, and names the file without the ./", () => {
+  const table = timingTable(parseJunit(JUNIT));
+  assertStringIncludes(table, "2 files, 3 tests, 2.0s of test time");
+  assertStringIncludes(table, "tests/a_test.ts");
+  assert(
+    !table.includes("./tests/a_test.ts"),
+    "the ./ is dropped so the line reads as a path in this tree",
+  );
+  assertStringIncludes(table, "Module load is NOT in it");
+  assertStringIncludes(table, "parallel");
+  assertStringIncludes(table, "the `ok | N passed` line");
+});
+
+Deno.test("timings: a report with nothing in it is an empty table, not a throw", () => {
+  assertEquals(parseJunit("<testsuites></testsuites>"), []);
+  assertEquals(parseJunit(""), []);
 });

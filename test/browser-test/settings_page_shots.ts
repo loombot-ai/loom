@@ -300,14 +300,15 @@ const READ = `(() => {
       };
     }),
     // 3. THE SENSITIVE ROW'S THREE BOXES: the column of words, and the delete that has to be BESIDE it.
-    piiRows: [...document.querySelectorAll("#piilist .piientry")].map((r) => {
+    piiRows: [...document.querySelectorAll("#piilist .piientry, #devlist .devrow")].map((r) => {
+      const rb = r.getBoundingClientRect();
       const main = r.querySelector(".piirowmain");
       const del = r.querySelector(".piirowdel");
-      const rb = r.getBoundingClientRect();
       const mb = main ? main.getBoundingClientRect() : null;
       const db = del ? del.getBoundingClientRect() : null;
       return {
         rowTop: Math.round(rb.top), rowBottom: Math.round(rb.bottom), rowRight: Math.round(rb.right),
+        rowH: Math.round(rb.height),
         mainLeft: mb ? Math.round(mb.left) : null, mainRight: mb ? Math.round(mb.right) : null,
         mainTop: mb ? Math.round(mb.top) : null, mainBottom: mb ? Math.round(mb.bottom) : null,
         delLeft: db ? Math.round(db.left) : null, delRight: db ? Math.round(db.right) : null,
@@ -984,12 +985,18 @@ try {
     textH: number;
     rowH: number;
     deleteRight: number;
+    title: string | null;
+    aria: string | null;
+    lines: number | null;
   }[];
   // **AND AT THIS WIDTH IT IS ONE LINE**: the page is the screen now, so `alpha · claude-sonnet-5-5` fits without the
   // ellipsis the drawer's 300-px column forced AND without a wrap - both halves of what full width bought.
   holds(
     "2-settings-model-block: each model row is ONE line at 390, saying the whole model",
-    modelRows.length === 3 && modelRows.every((r) => r.textH <= 24 && r.rowH <= 48),
+    // **THE COST OF ITEM 21 IS HEIGHT, AND IT IS A NUMBER** (2026-11-26): the content line (44) plus the action line
+    // (44) plus the hairline. A row you can read, with its delete a whole row-width away from its edit, costs that.
+    modelRows.length === 3 && modelRows.every((r) => r.rowH >= 88 && r.rowH <= 100) &&
+      modelRows.every((r) => r.textH <= 44),
     modelRows.map((r) => ({ text: r.text, height: r.textH })),
     "one line each",
   );
@@ -1001,9 +1008,9 @@ try {
     modelRows.length === 3 && modelRows.every((r) => r.whiteSpace === "normal") &&
       modelRows.every((r) => r.clipped === false) &&
       modelRows.every((r) => String(r.text).includes(" · ")) &&
-      modelRows.every((r) => String(r.title) === r.text && r.aria === r.text) &&
+      modelRows.every((r) => r.title === r.text && r.aria === r.text) &&
       modelRows.some((r) => String(r.text).includes("claude-sonnet-5-5")),
-    modelRows.map((r) => ({ text: r.text, lines: r.lines, clipped: r.clipped })),
+    modelRows.map((r) => ({ text: r.text, title: r.title, clipped: r.clipped })),
     "whole, wrapping, and reachable in full",
   );
 
@@ -1213,6 +1220,7 @@ try {
   // edit delete at the row's right. The reading is geometric: the delete starts after the words end, it spans the
   // row's height, and its right edge is the model's own delete column.
   const piiRows = saved.piiRows as {
+    rowH: number;
     rowRight: number;
     mainRight: number | null;
     mainTop: number | null;
@@ -1224,14 +1232,20 @@ try {
   }[];
   const savedModelRows = saved.modelRows as { deleteRight: number }[];
   const piiRow = piiRows[0];
+  extra.piiHeights = piiRows.map((r) => r.rowH ?? null);
+  console.log("  row heights (model): " + JSON.stringify(modelRows.map((r) => r.rowH)));
+  console.log("  row heights (value, device): " + JSON.stringify(extra.piiHeights));
   holds(
     "4-settings-sensitive-saved: delete is at the RIGHT of the row, in the model block's own column",
     !!piiRow && piiRow.delLeft !== null && piiRow.mainRight !== null &&
-      piiRow.delLeft >= piiRow.mainRight &&
+      // **AND IT IS BELOW THE CONTENT NOW** (item 21): the stack puts the verbs on their own line, so the delete no
+      // longer starts after the words on the same line - only the right edge is the same promise.
       piiRow.delRight === piiRow.rowRight &&
       piiRow.delTop !== null && piiRow.delBottom !== null &&
       piiRow.mainTop !== null && piiRow.mainBottom !== null &&
-      piiRow.delTop <= piiRow.mainTop + 1 && piiRow.delBottom >= piiRow.mainBottom - 1 &&
+      // **THE DELETE IS BELOW THE CONTENT NOW, AT THE ROW'S RIGHT** (item 21): it was vertically centred beside it.
+      piiRow.delTop !== null && piiRow.mainBottom !== null &&
+      piiRow.delTop >= piiRow.mainBottom - 1 &&
       savedModelRows.length > 0 && piiRow.delRight === savedModelRows[0].deleteRight,
     { row: piiRow, modelDeleteRight: savedModelRows[0] ? savedModelRows[0].deleteRight : null },
     "beside the words, spanning the row, on the model row's column",
@@ -1346,8 +1360,18 @@ try {
         const rb = row ? row.getBoundingClientRect() : b;
         const midY = Math.round(b.top + b.height / 2);
         const hit = document.elementFromPoint(Math.round(b.left + b.width / 2), midY);
-        const blankX = Math.round(rb.left + 24);
-        const blankHit = blankX < b.left - 8 ? document.elementFromPoint(blankX, Math.round(rb.top + rb.height / 2)) : null;
+        // **THE BLANK SPACE IS ON THE ACTION LINE NOW** (item 21, 2026-11-26): the row is content above and actions
+        // below, so the empty side to prove inert is the gap BETWEEN edit and delete (or, for a row with one action,
+        // the whole left of its own line). Asking at the row's middle would press the content button instead.
+        const line = el.parentElement;
+        const peers = line ? [...line.children].filter((c) => c.tagName === "BUTTON" && c !== el) : [];
+        let blankX = Math.round(rb.left + 24);
+        if (peers.length === 1) {
+          const ob = peers[0].getBoundingClientRect();
+          blankX = Math.round(ob.left > b.right ? (b.right + ob.left) / 2 : (ob.right + b.left) / 2);
+        }
+        const blankY = Math.round(b.top + b.height / 2);
+        const blankHit = document.elementFromPoint(blankX, blankY);
         const name = (e) => e ? (e.id ? "#" + e.id : e.tagName.toLowerCase() + "." + (e.className || "")) : null;
         return {
           action: (el.textContent || "").trim(),

@@ -3349,7 +3349,15 @@ function provListRow(entry, runningName, sameModel) {
     ? entry.name + " is the model new sessions run on"
     : "Make " + entry.name + " the model new sessions run on";
   pick.onclick = provUsePressed(entry.name);
-  row.appendChild(pick);
+  // **CONTENT ABOVE, ACTIONS BELOW** (the owner, 2026-11-26, item 21): two words side by side on the right edge are
+  // a mis-tap waiting to happen, and the destructive one cannot be undone. So the actions get a line of their own -
+  // `edit` at the row's LEFT edge, `delete` at its right - and the width of the row is the distance between them.
+  var content = document.createElement("div");
+  content.className = "rowcontent";
+  content.appendChild(pick);
+  row.appendChild(content);
+  var rowacts = document.createElement("div");
+  rowacts.className = "rowacts";
   var edit = document.createElement("button");
   edit.type = "button";
   edit.className = "modelact";
@@ -3358,7 +3366,7 @@ function provListRow(entry, runningName, sameModel) {
   edit.title = "Change " + entry.name +
     " in the form (its name too: that makes a new entry and removes this one)";
   edit.onclick = provEditPressed(entry.name);
-  row.appendChild(edit);
+  rowacts.appendChild(edit);
   // THE ONE DESTRUCTIVE CONTROL HERE, and it carries the theme's danger colour for that reason (see
   // .modelact.modeldel in PANEL_CSS) AND asks before it acts (provDeleteWarning): nothing here can be undone, and
   // the row it names is the only place that name is written down.
@@ -3369,7 +3377,8 @@ function provListRow(entry, runningName, sameModel) {
   del.setAttribute("data-delete", entry.name);
   del.title = "Remove " + entry.name + " from the configuration";
   del.onclick = provDeletePressed(entry.name);
-  row.appendChild(del);
+  rowacts.appendChild(del);
+  row.appendChild(rowacts);
   return row;
 }
 /**
@@ -4757,7 +4766,12 @@ function piiRow(name, placeholder, shapes) {
   form.className = "piishapes";
   for (var i = 0; i < shapes.length; i++) form.appendChild(provBit("piishape", shapes[i]));
   main.appendChild(form);
-  row.appendChild(main);
+  // **CONTENT ABOVE, ITS ACTION BELOW** (the owner, 2026-11-26, item 21): the same stack as the model row, so every
+  // row on the page reads the same way - what the row IS, then what you can do to it.
+  var pcontent = document.createElement("div");
+  pcontent.className = "rowcontent";
+  pcontent.appendChild(main);
+  row.appendChild(pcontent);
   var del = document.createElement("button");
   del.type = "button";
   del.className = "piirowdel";
@@ -4767,7 +4781,10 @@ function piiRow(name, placeholder, shapes) {
   del.onclick = function () {
     void piiWrite({ what: "delete", name: name });
   };
-  row.appendChild(del);
+  var pacts = document.createElement("div");
+  pacts.className = "rowacts";
+  pacts.appendChild(del);
+  row.appendChild(pacts);
   return row;
 }
 /**
@@ -5044,13 +5061,17 @@ if (LOOM_CAPS_DEVICES) {
     meta.className = "devrowmeta";
     meta.textContent = devWords(d);
     main.appendChild(meta);
-    row.appendChild(main);
+    // CONTENT ABOVE, THE REVOKE BELOW AND AT THE RIGHT - the shape every row on this page now has (item 21).
+    var dcontent = document.createElement("div");
+    dcontent.className = "rowcontent";
+    dcontent.appendChild(main);
+    row.appendChild(dcontent);
     // A REVOKED ROW CARRIES NO BUTTON, and that is not a disabled control being hidden - there is nothing left
     // to revoke, and the row says 'no longer accepted' in words above. A disabled button here would be a
     // control whose only story is that it used to do something.
     if (!d.live) return row;
     var acts = document.createElement("div");
-    acts.className = "devrowacts";
+    acts.className = "rowacts";
     // **PLAIN TEXT, LIKE EVERY OTHER ROW'S VERB ON THIS PAGE** (the owner, 2026-11-26): it was a hollow box, which
     // made a device row's one control a different drawing from a model row's `edit` / `delete`. The word says what it
     // takes away - a trash icon would say "destroy" to this press, to `delete a model` and to `delete a value`, which

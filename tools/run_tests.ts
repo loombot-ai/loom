@@ -63,9 +63,118 @@ export function deathSentence(code: number, signal: string | null): string | nul
   ].join("\n");
 }
 
+/**
+ * ONE TEST FILE'S SHARE OF A RUN. `deno test` already knows this and throws it away: the JUnit report is the
+ * only place the per-file numbers are written down, and the summary line prints the run total alone. So the
+ * door writes that report and reads it back - "the suite is slow" is not a finding anything can act on, and
+ * "these six files are 60% of it" is. KEPT, not a one-off measurement: the question comes back every time a
+ * file is added, and it should be answered with a number instead of an opinion.
+ */
+export type FileTiming = {
+  /** The path as `deno test` reported it, relative to this tree ("./tests/x_test.ts"). */
+  file: string;
+  tests: number;
+  /** Sum of this file's testcase durations. MODULE LOAD is not in it - see `timingTable`. */
+  ms: number;
+  slowest: { name: string; ms: number }[];
+};
+
+/** Per-file totals from a JUnit report. Pure, so a test can pin it on a literal without running a suite. */
+export function parseJunit(xml: string): FileTiming[] {
+  const byFile = new Map<string, FileTiming>();
+  const re = /<testcase name="([^"]*)" classname="([^"]*)"[^>]*?time="([0-9.]+)"/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml)) !== null) {
+    const ms = parseFloat(m[3]) * 1000;
+    const row = byFile.get(m[2]) ?? { file: m[2], tests: 0, ms: 0, slowest: [] };
+    row.tests += 1;
+    row.ms += ms;
+    row.slowest.push({ name: m[1], ms });
+    byFile.set(m[2], row);
+  }
+  const rows = [...byFile.values()];
+  for (const row of rows) {
+    row.slowest.sort((a, b) => b.ms - a.ms);
+    row.slowest = row.slowest.slice(0, 5);
+  }
+  return rows.sort((a, b) => b.ms - a.ms || a.file.localeCompare(b.file));
+}
+
+/**
+ * The table a run ends with, and the sentence saying what the numbers are and are not.
+ *
+ * WHAT THEY ARE NOT: wall time. The sum of testcase durations leaves out the file's module load, and the
+ * files run in parallel, so the column adds up to more than the run took. Both facts matter when reading it
+ * - a file at 4% can still be the one holding the run open - which is why the header says so rather than
+ * leaving the reader to work it out from a number that looks wrong.
+ */
+export function timingTable(rows: FileTiming[], top = 20): string {
+  const tests = rows.reduce((s, r) => s + r.tests, 0);
+  const ms = rows.reduce((s, r) => s + r.ms, 0);
+  const secs = (n: number) => (n / 1000).toFixed(1);
+  const out = [
+    "",
+    "THE SUITE, BY FILE - " + rows.length + " files, " + tests + " tests, " + secs(ms) +
+    "s of test time.",
+    "  test time = the sum of each file's testcase durations. Module load is NOT in it, and the files run in",
+    "  parallel, so this column adds up to more than the run took (the run total is the `ok | N passed` line).",
+    "",
+    "  test-s   tests  file",
+  ];
+  for (const row of rows.slice(0, top)) {
+    const slow = row.slowest[0];
+    out.push(
+      "  " + secs(row.ms).padStart(6) + "   " + String(row.tests).padStart(4) + "  " +
+        row.file.replace(/^\.\//, "") +
+        (slow && slow.ms >= 500 ? "   <- slowest: " + secs(slow.ms) + "s " + slow.name : ""),
+    );
+  }
+  if (rows.length > top) {
+    out.push(
+      "  ... " + (rows.length - top) + " more files, all at or under " + secs(rows[top].ms) + "s",
+    );
+  }
+  return out.join("\n");
+}
+
+/** Where a run's timings are written, and read back from: `.loom`, which the tree ignores. */
+export const TIMING_DIR = new URL("../.loom/test-timings/", import.meta.url);
+
+/** Read the report the run just wrote and print the table. Never fatal: a timing is a report, not a gate. */
+export async function reportTimings(xmlPath: string): Promise<string> {
+  try {
+    const rows = parseJunit(await Deno.readTextFile(xmlPath));
+    await Deno.writeTextFile(
+      new URL("latest.json", TIMING_DIR),
+      JSON.stringify(
+        rows.map((r) => ({
+          file: r.file,
+          tests: r.tests,
+          ms: Math.round(r.ms),
+          slowest: r.slowest.map((s) => ({ name: s.name, ms: Math.round(s.ms) })),
+        })),
+        null,
+        1,
+      ) + "\n",
+    );
+    return timingTable(rows);
+  } catch (err) {
+    return "\nNO PER-FILE TIMINGS: this run wrote no JUnit report (" + (err as Error).message +
+      ").";
+  }
+}
+
 if (import.meta.main) {
+  // A JUNIT REPORT IS WRITTEN ON EVERY RUN unless the caller named their own - it is the ONLY place the
+  // per-file numbers exist, and asking for them after the fact means a second, slower run.
+  const named = Deno.args.some((a) => a.startsWith("--junit-path"));
+  let timingXml: string | null = null;
+  if (!named) {
+    await Deno.mkdir(TIMING_DIR, { recursive: true });
+    timingXml = new URL("latest.xml", TIMING_DIR).pathname;
+  }
   const child = new Deno.Command("deno", {
-    args: [...TEST_ARGS, ...Deno.args],
+    args: [...TEST_ARGS, ...(timingXml ? ["--junit-path=" + timingXml] : []), ...Deno.args],
     env: { ...Deno.env.toObject(), DENO_V8_FLAGS: FLAG },
     stdin: "inherit",
     stdout: "inherit",

@@ -2020,7 +2020,19 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   }
   // WHICH ONE RUNS, marked in two ways: a class on the row and a GLYPH in the name's own line.
   assertEquals(rows.map((r) => r.className), ["modelrow current", "modelrow", "modelrow"]);
-  const mark = rows[0].children[0].children.find((c) => c.className === "modelpick");
+  // THE ROW IS A STACK NOW (item 21, 2026-11-26): .rowcontent holds the pick, and .rowacts holds the verbs, so the
+  // glyph is one level deeper than it was. Found by walking rather than by index, which is what broke here.
+  const mark = (() => {
+    const find = (el: El): El | undefined => {
+      for (const c of el.children) {
+        if (c.className === "modelpick") return c;
+        const deeper = find(c);
+        if (deeper) return deeper;
+      }
+      return undefined;
+    };
+    return find(rows[0]);
+  })();
   assertEquals(
     mark?.textContent,
     "✓",
@@ -2038,7 +2050,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // travel through POST /provider, which ends in a live call, so picking a row whose endpoint was unreachable
   // left the sheet on 'making ...' for the adapter's timeout; a default is a POINTER, and the entry it points at
   // is not touched - so the request carries the name and nothing else.
-  rows[2].children[0].onclick!();
+  rowPick(rows[2]).onclick!();
   // **WAIT FOR THE DRAW, NOT FOR THE REQUEST** - the press is asynchronous (it posts, and the ANSWER is what
   // moves the mark), while the fake records the fetch the moment it is called. The line that names the SPEC is
   // the one written AFTER the redraw, and it is spelled with the spec on purpose: the line written BEFORE the
@@ -2061,8 +2073,8 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
 
   // 'EDIT' IS THE OTHER VERB: it opens the form on that entry, addressed to ITS name - so a save corrects that
   // entry rather than making a new one. This is what the dropdown did when it filled the form.
-  rig.byId.get("provlist")!.children[2]
-    .children.find((b) => b.textContent === "edit")!.onclick!();
+  // ONE LEVEL DOWN, because the row is a stack now (item 21): the verbs live in .rowacts under the content.
+  findButton(rig.byId.get("provlist")!.children[2], "edit")!.onclick!();
   assertEquals(rig.byId.get("provform")!.hidden, false, "the form is up");
   assertEquals(rig.byId.get("provname")!.value, "mine", "addressed to the entry's own name");
   assertEquals(rig.byId.get("provmodel")!.value, "qwen3");
@@ -2072,7 +2084,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // and the route would refuse it. The guard is synchronous, so nothing may reach the wire here.
   calls.length = 0;
   panel.drawProvider({ ...listed, saved: [...three, { name: "typeless", protocol: "openai" }] });
-  rig.byId.get("provlist")!.children[3].children[0].onclick!();
+  rowPick(rig.byId.get("provlist")!.children[3]).onclick!();
   assertEquals(calls, [], "nothing is sent for an entry with no model");
   assertStringIncludes(rig.byId.get("provmsg")!.textContent, "no model is saved");
 });
@@ -2096,6 +2108,17 @@ function typeInto(rig: ReturnType<typeof providerDom>, id: string, value: string
 /** A row's whole text, walked by hand: this rig's elements hold their OWN text and not their children's. */
 function rowText(el: El): string {
   return el.children.map(rowText).join(" ") + " " + el.textContent;
+}
+
+/** A row's PICK - the button that makes it the running one. One level down since item 21 (2026-11-26): the row is
+ * a stack of .rowcontent and .rowacts, so the pick is inside the first one rather than the row's own first child. */
+function rowPick(el: El): El {
+  for (const c of el.children) {
+    if (c.className.split(" ").includes("modelname")) return c;
+    const deeper = rowPick(c);
+    if (deeper) return deeper;
+  }
+  return el;
 }
 
 /** The button carrying one label, anywhere under an element - a row's own verbs are nested two deep. */
@@ -2617,7 +2640,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     assertStringIncludes(rowText(rig.byId.get("provlist")!.children[1]), "model-two");
 
     // AND THE OTHER ONE IS ONE PRESS AWAY: pressing a row's NAME writes the default, and a new session runs on it.
-    rows[0].children[0].onclick!();
+    rowPick(rows[0]).onclick!();
     await until(
       "the pick to land and be drawn",
       () =>

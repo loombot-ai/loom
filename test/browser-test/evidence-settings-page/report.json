@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T06:43:47.654Z",
+  "when": "2026-11-25T07:00:37.413Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -291,7 +291,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 340,
+            "y": 497,
             "w": 366,
             "h": 1
           }
@@ -302,7 +302,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 694,
+            "y": 851,
             "w": 366,
             "h": 1
           }
@@ -313,7 +313,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 983,
+            "y": 1178,
             "w": 366,
             "h": 1
           }
@@ -447,17 +447,17 @@
       "saw": [
         {
           "text": "alpha · claude-sonnet-5-5",
-          "lines": 1,
+          "title": "alpha · claude-sonnet-5-5",
           "clipped": false
         },
         {
           "text": "beta · gpt-5.1",
-          "lines": 1,
+          "title": "beta · gpt-5.1",
           "clipped": false
         },
         {
           "text": "gamma · claude-sonnet-5-5",
-          "lines": 1,
+          "title": "gamma · claude-sonnet-5-5",
           "clipped": false
         }
       ],
@@ -628,7 +628,7 @@
           false,
           false
         ],
-        "actionBottom": 463,
+        "actionBottom": 519,
         "formTop": 0
       },
       "want": "shut, and the row in its place"
@@ -648,17 +648,18 @@
       "claim": "4-settings-sensitive-saved: delete is at the RIGHT of the row, in the model block's own column",
       "saw": {
         "row": {
-          "rowTop": 326,
-          "rowBottom": 418,
+          "rowTop": 338,
+          "rowBottom": 462,
           "rowRight": 378,
+          "rowH": 124,
           "mainLeft": 12,
-          "mainRight": 319,
+          "mainRight": 378,
           "mainTop": 338,
           "mainBottom": 406,
           "delLeft": 327,
           "delRight": 378,
-          "delTop": 326,
-          "delBottom": 418
+          "delTop": 418,
+          "delBottom": 462
         },
         "modelDeleteRight": 378
       },
@@ -915,8 +916,8 @@
           "boxW": 36.9,
           "rowW": 366,
           "insideAnswers": true,
-          "blankAnswers": false,
-          "blankSaw": "span.modeltext"
+          "blankAnswers": "no blank side",
+          "blankSaw": "div.rowacts"
         },
         {
           "action": "delete",
@@ -924,15 +925,15 @@
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "span.modeltext"
+          "blankSaw": "div.rowacts"
         },
         {
           "action": "edit",
           "boxW": 36.9,
           "rowW": 366,
           "insideAnswers": true,
-          "blankAnswers": false,
-          "blankSaw": "span.modeltext"
+          "blankAnswers": "no blank side",
+          "blankSaw": "div.rowacts"
         },
         {
           "action": "delete",
@@ -940,15 +941,15 @@
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "span.modeltext"
+          "blankSaw": "div.rowacts"
         },
         {
           "action": "edit",
           "boxW": 36.9,
           "rowW": 366,
           "insideAnswers": true,
-          "blankAnswers": false,
-          "blankSaw": "span.modeltext"
+          "blankAnswers": "no blank side",
+          "blankSaw": "div.rowacts"
         },
         {
           "action": "delete",
@@ -956,7 +957,7 @@
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "span.modeltext"
+          "blankSaw": "div.rowacts"
         },
         {
           "action": "add a model",
@@ -972,7 +973,7 @@
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "span.piishape"
+          "blankSaw": "div.rowacts"
         },
         {
           "action": "add a value",
@@ -988,7 +989,7 @@
           "rowW": 366,
           "insideAnswers": true,
           "blankAnswers": false,
-          "blankSaw": "div.devrowmeta"
+          "blankSaw": "div.rowacts"
         },
         {
           "action": "revoke all",
@@ -1317,7 +1318,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-15ab4741f0d399b6",
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-6858a08c32c8c841",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1347,7 +1348,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:57419/settings"
+        "href": "http://127.0.0.1:51323/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1358,20 +1359,20 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:57419/"
+        "href": "http://127.0.0.1:51323/"
       },
       "want": "the session view at /"
     }
   ],
   "shots": {
     "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
-    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (148808 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (173783 bytes)",
-    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (150992 bytes)",
-    "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (150884 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (159162 bytes)",
-    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (139633 bytes)",
-    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (145365 bytes)"
+    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (124173 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (159425 bytes)",
+    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (147513 bytes)",
+    "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (147406 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (133318 bytes)",
+    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (123022 bytes)",
+    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (131535 bytes)"
   },
   "sensitiveAction": {
     "text": "add a value",
@@ -1419,6 +1420,11 @@
     "actionBottom": 395,
     "formTop": 395
   },
+  "piiHeights": [
+    124,
+    98,
+    85
+  ],
   "rowActionRight": [
     {
       "kind": "model",
@@ -1646,8 +1652,8 @@
       "boxW": 36.9,
       "rowW": 366,
       "insideAnswers": true,
-      "blankAnswers": false,
-      "blankSaw": "span.modeltext"
+      "blankAnswers": "no blank side",
+      "blankSaw": "div.rowacts"
     },
     {
       "action": "delete",
@@ -1655,15 +1661,15 @@
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "span.modeltext"
+      "blankSaw": "div.rowacts"
     },
     {
       "action": "edit",
       "boxW": 36.9,
       "rowW": 366,
       "insideAnswers": true,
-      "blankAnswers": false,
-      "blankSaw": "span.modeltext"
+      "blankAnswers": "no blank side",
+      "blankSaw": "div.rowacts"
     },
     {
       "action": "delete",
@@ -1671,15 +1677,15 @@
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "span.modeltext"
+      "blankSaw": "div.rowacts"
     },
     {
       "action": "edit",
       "boxW": 36.9,
       "rowW": 366,
       "insideAnswers": true,
-      "blankAnswers": false,
-      "blankSaw": "span.modeltext"
+      "blankAnswers": "no blank side",
+      "blankSaw": "div.rowacts"
     },
     {
       "action": "delete",
@@ -1687,7 +1693,7 @@
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "span.modeltext"
+      "blankSaw": "div.rowacts"
     },
     {
       "action": "add a model",
@@ -1703,7 +1709,7 @@
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "span.piishape"
+      "blankSaw": "div.rowacts"
     },
     {
       "action": "add a value",
@@ -1719,7 +1725,7 @@
       "rowW": 366,
       "insideAnswers": true,
       "blankAnswers": false,
-      "blankSaw": "div.devrowmeta"
+      "blankSaw": "div.rowacts"
     },
     {
       "action": "revoke all",
@@ -2078,7 +2084,7 @@
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-15ab4741f0d399b6",
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-6858a08c32c8c841",
     "shown": true,
     "wrap": "anywhere",
     "w": 366
