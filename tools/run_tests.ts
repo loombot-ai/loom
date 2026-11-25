@@ -171,7 +171,9 @@ if (import.meta.main) {
   let timingXml: string | null = null;
   if (!named) {
     await Deno.mkdir(TIMING_DIR, { recursive: true });
-    timingXml = new URL("latest.xml", TIMING_DIR).pathname;
+    // PER PID, because two lanes can run the suite in one checkout: a fixed name lets the second run's
+    // report overwrite the first's mid-flight, and the table a run prints is then someone else's numbers.
+    timingXml = new URL("run-" + Deno.pid + ".xml", TIMING_DIR).pathname;
   }
   const child = new Deno.Command("deno", {
     args: [...TEST_ARGS, ...(timingXml ? ["--junit-path=" + timingXml] : []), ...Deno.args],
