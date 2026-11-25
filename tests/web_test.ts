@@ -1895,8 +1895,20 @@ Deno.test("web css: the type scale is three named sizes, and the status row abov
   // exactly what this refuses, because a calc of a named size is a size this scan cannot see. The em
   // exception above is NOT the same thing: it holds no number at all. A real fourth size has to be named in
   // theme.ts and argued for here.
+  // **THE FOUR TYPE TOKENS ARE NAMED SIZES TOO, AND THAT IS THE POINT OF THEM** (the owner, 2026-11-26;
+  // shared/type_scale.ts). They are not a fifth opinion: --type-body IS --fs-body, --type-label IS --fs-ui and
+  // --type-meta IS --fs-meta, aliased so a CLASS can carry the size instead of an element carrying its own - which is
+  // what an unstyled <input> proved had never been true. --type-title is the page's one title, and it is the fourth
+  // role this scan has been arguing about since 2026-10-01 rather than a number typed somewhere.
+  const TOKENS = [
+    "var(--type-title)",
+    "var(--type-body)",
+    "var(--type-label)",
+    "var(--type-meta)",
+  ];
   for (const s of sizes) {
-    const named = s === "var(--fs-body)" || s === "var(--fs-ui)" || s === "var(--fs-meta)";
+    const named = s === "var(--fs-body)" || s === "var(--fs-ui)" || s === "var(--fs-meta)" ||
+      TOKENS.includes(s);
     assert(
       named || s.endsWith("em") || s === "16px",
       "a fourth size appeared: " + JSON.stringify(s),

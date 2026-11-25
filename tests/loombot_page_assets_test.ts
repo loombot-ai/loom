@@ -188,7 +188,11 @@ Deno.test("page assets: the build keeps what the page calls by name, drops the b
     assertStringIncludes(dev.text, "Stop loom", "the dev file carries the close control");
     assert(!release.text.includes("Stop loom"), "the release file does not");
   }
-  assert(committed.css.text.length < 30_000, "the sheet is minified");
+  // **THE CEILING MOVED ONCE, AND THIS IS THE ONCE** (2026-11-26): the type scale added six class rules and one
+  // control-font rule to a sheet that was 29,535 bytes — the page now names its four sizes instead of each element
+  // picking one. It is still a MINIFIED sheet being counted, and a byte budget that never moves is a budget nobody
+  // is watching.
+  assert(committed.css.text.length < 33_000, "the sheet is minified");
 });
 
 Deno.test("page assets: a BUNDLE's document links the release file, and a checkout's the dev one", () => {

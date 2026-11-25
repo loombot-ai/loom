@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T06:19:55.592Z",
+  "when": "2026-11-25T06:30:50.400Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -59,7 +59,7 @@
             "x": 12,
             "y": 74,
             "w": 275,
-            "h": 39
+            "h": 42
           },
           "radius": "6px",
           "border": "1px solid"
@@ -68,9 +68,9 @@
           "row": "settings",
           "box": {
             "x": 12,
-            "y": 171,
+            "y": 174,
             "w": 275,
-            "h": 39
+            "h": 42
           },
           "radius": "6px",
           "border": "1px solid"
@@ -79,9 +79,9 @@
           "row": "session",
           "box": {
             "x": 12,
-            "y": 306,
+            "y": 313.6,
             "w": 275,
-            "h": 39
+            "h": 42
           },
           "radius": "6px",
           "border": "1px solid"
@@ -153,13 +153,13 @@
           "x": 12,
           "y": 74,
           "w": 275,
-          "h": 39
+          "h": 42
         },
         "settings": {
           "x": 12,
-          "y": 171,
+          "y": 174,
           "w": 275,
-          "h": 39
+          "h": 42
         }
       },
       "want": "same box"
@@ -264,9 +264,9 @@
       "claim": "the block labels are the same small uppercase label as SESSIONS",
       "saw": {
         "heading": "SESSIONS",
-        "headingSize": 12,
+        "headingSize": 14,
         "lab": "MODEL",
-        "labSize": 12
+        "labSize": 14
       },
       "want": "MODEL/SESSIONS at one size"
     },
@@ -280,7 +280,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 115,
+            "y": 122,
             "w": 366,
             "h": 1
           }
@@ -291,7 +291,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 336,
+            "y": 340,
             "w": 366,
             "h": 1
           }
@@ -302,7 +302,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 680,
+            "y": 694,
             "w": 366,
             "h": 1
           }
@@ -313,7 +313,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 969,
+            "y": 983,
             "w": 366,
             "h": 1
           }
@@ -331,7 +331,7 @@
           "name": "alpha"
         },
         {
-          "text": "gpt-5.1editdelete",
+          "text": "beta · gpt-5.1editdelete",
           "cls": "modelrow",
           "name": "beta"
         },
@@ -345,13 +345,13 @@
     },
     {
       "ok": true,
-      "claim": "2: a row says the MODEL, and `profile · model` only where two entries share a model id",
+      "claim": "2: every row says `profile · model` - one line, never wrapped",
       "saw": [
         "alpha · claude-sonnet-5-5",
-        "gpt-5.1",
+        "beta · gpt-5.1",
         "gamma · claude-sonnet-5-5"
       ],
-      "want": "the model id alone where it is unique, and name · model on BOTH of the two that share one"
+      "want": "name · model on all three"
     },
     {
       "ok": true,
@@ -363,7 +363,7 @@
           "name": "alpha"
         },
         {
-          "text": "gpt-5.1editdelete",
+          "text": "beta · gpt-5.1editdelete",
           "cls": "modelrow",
           "name": "beta"
         },
@@ -428,52 +428,43 @@
       "saw": [
         {
           "text": "alpha · claude-sonnet-5-5",
-          "height": 21
+          "height": 20
         },
         {
-          "text": "gpt-5.1",
-          "height": 21
+          "text": "beta · gpt-5.1",
+          "height": 20
         },
         {
           "text": "gamma · claude-sonnet-5-5",
-          "height": 21
+          "height": 20
         }
       ],
       "want": "one line each"
     },
     {
       "ok": true,
-      "claim": "2-settings-model-block: the model's name is not truncated - nothing clipped, no ellipsis",
+      "claim": "2-settings-model-block: every row is ONE line, and the whole `profile · model` survives on the title and label",
       "saw": [
         {
           "text": "alpha · claude-sonnet-5-5",
+          "lines": 1,
           "clipped": false,
-          "textOverflow": "clip",
-          "whiteSpace": "normal",
-          "textH": 21,
-          "rowH": 45,
-          "deleteRight": 378
+          "title": "alpha · claude-sonnet-5-5"
         },
         {
-          "text": "gpt-5.1",
+          "text": "beta · gpt-5.1",
+          "lines": 1,
           "clipped": false,
-          "textOverflow": "clip",
-          "whiteSpace": "normal",
-          "textH": 21,
-          "rowH": 46,
-          "deleteRight": 378
+          "title": "beta · gpt-5.1"
         },
         {
           "text": "gamma · claude-sonnet-5-5",
+          "lines": 1,
           "clipped": false,
-          "textOverflow": "clip",
-          "whiteSpace": "normal",
-          "textH": 21,
-          "rowH": 46,
-          "deleteRight": 378
+          "title": "gamma · claude-sonnet-5-5"
         }
       ],
-      "want": "both rows whole: no clipping, no ellipsis in either"
+      "want": "nowrap, one line each, and the full string reachable"
     },
     {
       "ok": true,
@@ -507,7 +498,7 @@
         "transform": "none",
         "size": 12,
         "blockLabTransform": "uppercase",
-        "blockLabSize": 12,
+        "blockLabSize": 14,
         "expanded": "false",
         "formHidden": true,
         "formOnScreen": false,
@@ -520,7 +511,7 @@
           false,
           false
         ],
-        "actionBottom": 386,
+        "actionBottom": 395,
         "formTop": 0
       },
       "want": "lower case, a press, aria-expanded false"
@@ -549,21 +540,21 @@
         "transform": "none",
         "size": 12,
         "blockLabTransform": "uppercase",
-        "blockLabSize": 12,
+        "blockLabSize": 14,
         "expanded": "true",
         "formHidden": false,
         "formOnScreen": true,
         "formBox": {
           "w": 366,
-          "h": 161
+          "h": 173
         },
         "fieldsOnScreen": [
           true,
           true,
           true
         ],
-        "actionBottom": 386,
-        "formTop": 386
+        "actionBottom": 395,
+        "formTop": 395
       },
       "want": "the fields, the box and its submit"
     },
@@ -571,8 +562,8 @@
       "ok": true,
       "claim": "3b: and it opens WHERE THE ACTION IS - the form starts under the action, nothing scrolls away",
       "saw": {
-        "actionBottom": 386,
-        "formTop": 386
+        "actionBottom": 395,
+        "formTop": 395
       },
       "want": "the form under its action"
     },
@@ -627,7 +618,7 @@
         "transform": "none",
         "size": 12,
         "blockLabTransform": "uppercase",
-        "blockLabSize": 12,
+        "blockLabSize": 14,
         "expanded": "false",
         "formHidden": true,
         "formOnScreen": false,
@@ -640,7 +631,7 @@
           false,
           false
         ],
-        "actionBottom": 455,
+        "actionBottom": 463,
         "formTop": 0
       },
       "want": "shut, and the row in its place"
@@ -660,17 +651,17 @@
       "claim": "4-settings-sensitive-saved: delete is at the RIGHT of the row, in the model block's own column",
       "saw": {
         "row": {
-          "rowTop": 317,
-          "rowBottom": 410,
+          "rowTop": 326,
+          "rowBottom": 418,
           "rowRight": 378,
           "mainLeft": 12,
           "mainRight": 319,
-          "mainTop": 329,
-          "mainBottom": 398,
+          "mainTop": 338,
+          "mainBottom": 406,
           "delLeft": 327,
           "delRight": 378,
-          "delTop": 317,
-          "delBottom": 410
+          "delTop": 326,
+          "delBottom": 418
         },
         "modelDeleteRight": 378
       },
@@ -803,7 +794,7 @@
         },
         {
           "id": null,
-          "text": "gpt-5.1",
+          "text": "beta · gpt-5.1",
           "cls": "modelname",
           "submit": false,
           "border": false,
@@ -1015,6 +1006,276 @@
     },
     {
       "ok": true,
+      "claim": "the page has a TYPE SCALE: at most four font sizes, and they are the four tokens",
+      "saw": [
+        "16px",
+        "20px",
+        "14px",
+        "12px"
+      ],
+      "want": "at most four: 20 / 16 / 14 / 12"
+    },
+    {
+      "ok": true,
+      "claim": "and at most four LINE HEIGHTS, one for each size",
+      "saw": [
+        "24px",
+        "19.6px",
+        "18px",
+        "21px"
+      ],
+      "want": "at most four"
+    },
+    {
+      "ok": true,
+      "claim": "ONE font family on the page, controls included",
+      "saw": [
+        "ui-monospace, SFMono-Regular, Menlo, monospace"
+      ],
+      "want": 1
+    },
+    {
+      "ok": true,
+      "claim": "every INPUT and SELECT takes the body's size and the page's own font - no element left to the user agent",
+      "saw": [
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelname",
+          "size": "14px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelact",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelact modeldel",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelname",
+          "size": "14px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelact",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelact modeldel",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelname",
+          "size": "14px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelact",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelact modeldel",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "provadd",
+          "cls": "blockact",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "provname",
+          "cls": "provfield",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "provprotocol on",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "provprotocol",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "provprotocol",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "provprotocol",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "provmodel",
+          "cls": "provfield",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "provurl",
+          "cls": "provfield",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "provenv",
+          "cls": "provfield",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "provcodexgo",
+          "cls": "btn",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "provmaxctx",
+          "cls": "provfield",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "provmaxtok",
+          "cls": "provfield",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "provcancel",
+          "cls": "btn",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "provsave",
+          "cls": "btn",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "provverify",
+          "cls": "btn",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "piiaddgo",
+          "cls": "blockact",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "piiname",
+          "cls": "provfield",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "piivalue",
+          "cls": "provfield",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "piisave",
+          "cls": "btn",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "devrowdel",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "devrevokeall",
+          "cls": "blockact devrevokeall",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "input",
+          "id": "consentbox",
+          "cls": "",
+          "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        }
+      ],
+      "want": "16px, or a token, and never the UA's font"
+    },
+    {
+      "ok": true,
+      "claim": "and at most TWO border radii and TWO border colours among the page's controls",
+      "saw": {
+        "radii": [
+          "4px",
+          "6px",
+          "0px"
+        ],
+        "colours": [
+          "rgb(153, 153, 170)",
+          "rgb(212, 215, 224)"
+        ]
+      },
+      "want": "two and two"
+    },
+    {
+      "ok": true,
       "claim": "5: ONE gap - label to rule, rule to first row, and last content to the next label are all 12px",
       "saw": [
         {
@@ -1059,7 +1320,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-7a4bf1a9bf388a0f",
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-122d0fae665ebbbd",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1089,7 +1350,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:64935/settings"
+        "href": "http://127.0.0.1:51616/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1100,18 +1361,20 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:64935/"
+        "href": "http://127.0.0.1:51616/"
       },
       "want": "the session view at /"
     }
   ],
   "shots": {
-    "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (38236 bytes)",
-    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (151117 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (172968 bytes)",
-    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (148028 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (158357 bytes)",
-    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (138403 bytes)"
+    "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
+    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (148808 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (174277 bytes)",
+    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (150992 bytes)",
+    "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (150884 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (159636 bytes)",
+    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (139751 bytes)",
+    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (145365 bytes)"
   },
   "sensitiveAction": {
     "text": "add a value",
@@ -1120,7 +1383,7 @@
     "transform": "none",
     "size": 12,
     "blockLabTransform": "uppercase",
-    "blockLabSize": 12,
+    "blockLabSize": 14,
     "expanded": "false",
     "formHidden": true,
     "formOnScreen": false,
@@ -1133,7 +1396,7 @@
       false,
       false
     ],
-    "actionBottom": 386,
+    "actionBottom": 395,
     "formTop": 0
   },
   "sensitiveFormOpen": {
@@ -1143,21 +1406,21 @@
     "transform": "none",
     "size": 12,
     "blockLabTransform": "uppercase",
-    "blockLabSize": 12,
+    "blockLabSize": 14,
     "expanded": "true",
     "formHidden": false,
     "formOnScreen": true,
     "formBox": {
       "w": 366,
-      "h": 161
+      "h": 173
     },
     "fieldsOnScreen": [
       true,
       true,
       true
     ],
-    "actionBottom": 386,
-    "formTop": 386
+    "actionBottom": 395,
+    "formTop": 395
   },
   "rowActionRight": [
     {
@@ -1273,7 +1536,7 @@
     },
     {
       "id": null,
-      "text": "gpt-5.1",
+      "text": "beta · gpt-5.1",
       "cls": "modelname",
       "submit": false,
       "border": false,
@@ -1470,6 +1733,324 @@
       "blankSaw": "div.actionrow"
     }
   ],
+  "typeScale": {
+    "sizes": [
+      "20px",
+      "16px",
+      "14px",
+      "12px"
+    ],
+    "lineHeights": [
+      "24px",
+      "19.6px",
+      "18px",
+      "21px"
+    ],
+    "families": [
+      "ui-monospace, SFMono-Regular, Menlo, monospace"
+    ],
+    "controls": [
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelname",
+        "size": "14px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelact",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelact modeldel",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelname",
+        "size": "14px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelact",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelact modeldel",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelname",
+        "size": "14px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelact",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelact modeldel",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "provadd",
+        "cls": "blockact",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "provname",
+        "cls": "provfield",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "provprotocol on",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "provprotocol",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "provprotocol",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "provprotocol",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "provmodel",
+        "cls": "provfield",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "provurl",
+        "cls": "provfield",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "provenv",
+        "cls": "provfield",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "provcodexgo",
+        "cls": "btn",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "provmaxctx",
+        "cls": "provfield",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "provmaxtok",
+        "cls": "provfield",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "provcancel",
+        "cls": "btn",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "provsave",
+        "cls": "btn",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "provverify",
+        "cls": "btn",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "piiaddgo",
+        "cls": "blockact",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "piiname",
+        "cls": "provfield",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "piivalue",
+        "cls": "provfield",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "piisave",
+        "cls": "btn",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "devrowdel",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "devrevokeall",
+        "cls": "blockact devrevokeall",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "input",
+        "id": "consentbox",
+        "cls": "",
+        "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      }
+    ],
+    "radii": [
+      "4px",
+      "6px",
+      "0px"
+    ],
+    "borderColours": [
+      "rgb(26, 29, 36)",
+      "rgb(90, 96, 112)",
+      "rgb(170, 51, 51)",
+      "rgb(107, 113, 128)",
+      "rgb(153, 153, 170)",
+      "rgb(212, 215, 224)",
+      "rgb(0, 0, 0)"
+    ]
+  },
+  "typeMap": [
+    {
+      "element": "the page's title",
+      "size": "20px",
+      "line": "24px",
+      "weight": "600"
+    },
+    {
+      "element": "a block label",
+      "size": "14px",
+      "line": "19.6px",
+      "weight": "600"
+    },
+    {
+      "element": "the block's paragraph",
+      "size": "16px",
+      "line": "24px",
+      "weight": "400"
+    },
+    {
+      "element": "a sentence under a control",
+      "size": "12px",
+      "line": "18px",
+      "weight": "400"
+    },
+    {
+      "element": "a row's content",
+      "size": "14px",
+      "line": "19.6px",
+      "weight": "600"
+    },
+    {
+      "element": "a row's action",
+      "size": "12px",
+      "line": "18px",
+      "weight": "400"
+    },
+    {
+      "element": "an input",
+      "size": "16px",
+      "line": "24px",
+      "weight": "400"
+    },
+    {
+      "element": "the masked input",
+      "size": "16px",
+      "line": "24px",
+      "weight": "400"
+    },
+    {
+      "element": "the form's submit",
+      "size": "16px",
+      "line": "24px",
+      "weight": "400"
+    },
+    {
+      "element": "a block action",
+      "size": "12px",
+      "line": "18px",
+      "weight": "400"
+    },
+    {
+      "element": "a drawer row's words",
+      "size": "16px",
+      "line": "24px",
+      "weight": "400"
+    }
+  ],
   "gapPx": 12,
   "rhythm": [
     {
@@ -1500,7 +2081,7 @@
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-7a4bf1a9bf388a0f",
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-122d0fae665ebbbd",
     "shown": true,
     "wrap": "anywhere",
     "w": 366

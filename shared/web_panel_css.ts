@@ -1,3 +1,4 @@
+import { TYPE_CSS } from "./type_scale.ts";
 // The workspace panel's CSS, one string for every page loombot serves.
 //
 // Its own file for the reason the doc comment below gives — one implementation, because two would drift —
@@ -16,7 +17,8 @@
  * the least trustworthy thing on screen. Same argument the renderer makes about a second account of a
  * transcript, one level up.
  */
-export const PANEL_CSS = `
+export const PANEL_CSS = `${TYPE_CSS}
+
 /* THE PANEL IS CHROME TOO, so a row's name is the size of the row's verbs: it inherited the body's 16px and
    sat beside 11px ones, which is the same step-nobody-chose the top row had. Its own meta is 12px below. */
 #panel { position:fixed; left:0; top:0; bottom:0; width:248px; box-sizing:border-box; overflow-y:auto;
@@ -180,7 +182,7 @@ export const PANEL_CSS = `
   column-gap:var(--sp-2); align-items:center; box-sizing:border-box; width:100%; margin:var(--sp-3) 0;
   padding:var(--sp-2); cursor:pointer; text-align:left; text-decoration:none;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover); border-radius:6px;
-  font:inherit; font-size:var(--fs-ui) }
+  font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body) }
 #panel .open:hover { border-color:var(--fg) }
 /* THE WORD IS ITS OWN CELL, so a long address ellipsises rather than running under the row's edge, and so the
    sentence under an unsigned row has a column to line up with (.acctwhy below). */
@@ -307,7 +309,8 @@ export const PANEL_CSS = `
    of the screen belongs here - the word settings, in the app's voice and at the body's size, ABOVE the blocks rather than
    as one of them. It is not a block label (those are 12px uppercase with a rule under them); it is the only thing
    on this page bigger than a row, and it is what makes the screen a page instead of a list of sections. */
-.settingstitle { margin:0; font-size:var(--fs-body); line-height:1.2; font-weight:600; color:var(--fg) }
+.settingstitle { margin:0; font-size:var(--type-title); line-height:var(--lh-title); font-weight:600;
+  color:var(--fg) }
 /* ONE BLOCK: a SMALL label, a rule, then the content - the same weight as SESSIONS (#panel h2 above), which is
    what makes two blocks read as two parts of one page rather than as two pages. Nothing inside a block is a big
    heading: the row is the heading a list needs, and a block that announced itself twice was the mess this page
@@ -318,15 +321,24 @@ export const PANEL_CSS = `
    over a form, so the sensitive block announced itself twice and the form read as a section of the page rather than
    as the block's own last thing. It is a FIELD LABEL now (.provlab), the same small label as name and value
    under it - which is exactly what it is a label FOR. */
-.blocklab { margin:0; font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
-  color:var(--head); font-weight:600 }
+.blocklab { margin:0; font-size:var(--type-label); line-height:var(--lh-label); letter-spacing:.08em;
+  text-transform:uppercase; color:var(--head); font-weight:600 }
 .blockrule { margin:0; border:0; border-top:1px solid var(--line) }
+/* **NO CONTROL IS LEFT TO THE USER AGENT'S FONT** (the owner, 2026-11-26): every input, select and textarea on
+   this page takes the body's size and the page's own family, whether or not it wears .field. The one that was missed -
+   a checkbox inside the traces switch - was the fifth font size on the page and the second family, which is exactly
+   what a mechanical gate is for. */
+#settingspage input, #settingspage select, #settingspage textarea { font-family:inherit;
+  font-size:var(--type-body); line-height:var(--lh-body) }
+/* and the drawer's own heading takes the same token as a block label, so the two sheets agree about what a label is */
+#panelroot h2 { font-size:var(--type-label); line-height:var(--lh-label) }
+
 /* THE SENSITIVE BLOCK'S ONE SENTENCE, in the notes' own voice and at its own size: it says what the list is for
    without explaining how any of it works. */
 /* **THE BLOCK'S ONE PARAGRAPH, AT THE BODY'S SIZE** (the owner, 2026-11-26): it is the only paragraph on this page,
    and it is prose a person reads rather than a note beside a control - so it is --fs-body and the same --dim as every
    other piece of explanatory text. No heading over it, no bullets, no bold inside it: what it says is the rule. */
-.blocksaid { margin:0; font-size:var(--fs-body); line-height:1.45; color:var(--dim) }
+.blocksaid { margin:0; font-size:var(--type-body); line-height:var(--lh-body); color:var(--dim) }
 
 
 .modelcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
@@ -405,7 +417,7 @@ export const PANEL_CSS = `
    cell, and the grid's gap - so it reads as belonging to the row above it instead of as a fourth inset.
    ONLY the real thing's words are here: the element itself is in the markup, and only while unsigned. */
 #panel .acctwhy { margin:var(--sp-1) 0 0; padding-left:calc(var(--sp-2) + var(--rowglyph) + var(--sp-2));
-  font-size:var(--fs-meta); color:var(--dim) }
+  font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim) }
 /* **THE PHONE'S ACCOUNT ROW** (shared/account_line.ts phoneRow; the owner, 2026-11-26): a DOT and an ADDRESS, in the
    same .open as every other row - so the dot sits in the reserved cell and the address starts at the same x as
    Settings. The dot is the reachability and it says nothing else: green while this machine can be opened now, grey
@@ -485,8 +497,9 @@ export const PANEL_CSS = `
 .settingsabout > p { margin:var(--sp-2) 0 0 }
 /* THE LABEL IS THE CONFIG KEY, so it is written the way the file writes it - lowercase, exactly - in the
    label voice: small and dim, because the field under it is what a person is reading. */
-.provlab { margin:0; font-size:var(--fs-meta); color:var(--dim) }
-.provfield { width:100%; box-sizing:border-box; font:inherit; font-size:var(--fs-ui); color:var(--fg);
+.provlab { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
+.provfield { width:100%; box-sizing:border-box; font-family:inherit; font-size:var(--type-body);
+  line-height:var(--lh-body); color:var(--fg);
   background:var(--bg); border:1px solid var(--line-hover); border-radius:4px; padding:var(--sp-1) var(--sp-2);
   text-overflow:clip; white-space:pre }
 /* **THE SUGGESTION MENU IS OURS, AND THE REASON IS GEOMETRY** (Xiaohu, 2026-10-05). The native datalist
@@ -512,13 +525,14 @@ export const PANEL_CSS = `
 /* THE PROTOCOLS ARE A LIST OF BUTTONS, not a select: a phone fights a native select with its keyboard, and
    the chosen one is marked by a class because a press rebuilds the whole list. */
 .provprotocols { display:flex; flex-wrap:wrap; gap:var(--sp-2) }
-.provprotocol { font:inherit; font-size:var(--fs-meta); padding:var(--sp-1) var(--sp-2); border-radius:999px;
+.provprotocol { font:inherit; font-size:var(--fs-meta); padding:var(--sp-1) var(--sp-2); border-radius:6px;
   cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
 .provprotocol:hover { color:var(--fg); border-color:var(--line-hover) }
 .provprotocol.on { color:var(--fg); border-color:var(--line-hover); background:var(--you-bg) }
 /* THIS SHEET'S OWN WORDS: a refusal, a warning and the override notice are the same weight, and the bad ones
    take the theme's danger colour rather than a shade invented here. */
-.provnote { margin:0; font-size:var(--fs-meta); color:var(--dim); white-space:pre-wrap }
+.provnote { margin:0; font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim);
+  white-space:pre-wrap }
 .provnote.bad { color:var(--danger-fg) }
 /* **A WORKDIR IS ONE UNBREAKABLE TOKEN, AND THE PAGE PAID FOR IT SIDEWAYS** (the owner, 2026-11-26). The path this
    line prints has no spaces in it, so it could not wrap: the page scrolled sideways by its length - pageOverflow:
@@ -590,7 +604,8 @@ export const PANEL_CSS = `
    meant to be - and a row that wraps grows by whole lines instead of being clipped. */
 .modelrow, .piientry, .devrow { display:flex; align-items:center; gap:var(--sp-2); width:100%;
   box-sizing:border-box; min-height:44px; margin:0; padding:var(--sp-3) 0; background:none; border:0;
-  border-top:1px solid var(--line); color:var(--fg); font:inherit; font-size:var(--fs-ui); text-align:left }
+  border-top:1px solid var(--line); color:var(--fg); font-family:inherit;
+  font-size:var(--type-label); line-height:var(--lh-label); text-align:left }
 .modelrow:first-child, .piientry:first-child, .devrow:first-child { border-top:0 }
 /* **THE TWO ENDS OF A LIST GIVE THAT PADDING BACK**, which is what makes the space from the block's rule to the
    first row - and from the last row to the next block's label - the page's one gap rather than one gap plus a row's
@@ -623,11 +638,11 @@ export const PANEL_CSS = `
   padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer }
 .modelname:hover { color:var(--accent-fg, var(--fg)) }
 .modelname .modelpick { flex:none; width:1em; color:var(--fg) }
-/* **THE ROW WRAPS RATHER THAN ENDING IN …** (the owner, 2026-11-25): the row's one job is to say which model is in
-   use, and alpha · claude-s… cut off the version - the half that tells two entries apart. The saved name and the
-   model id are one phrase, so they break where the line ends (anywhere, if a model id is one long token) and the
-   row takes a second line when it needs one. No ellipsis, no clipping, and nothing on the row is lost. */
-.modelname .modeltext { flex:1; min-width:0; overflow-wrap:anywhere; white-space:normal }
+/* **ONE LINE, AND AN ELLIPSIS** (the owner, 2026-11-26, reversing 2026-11-25's wrap): "配置名 · 上游模型路径 没问题,你
+   显示一行加 truncate 就好了". The wrap made his rows three lines tall, which is what he was looking at; a truncated
+   line is one line whatever the profile is called. THE WHOLE STRING IS NOT LOST - client/panel.js puts it on the
+   element's title and aria-label, so a long-press and a screen reader both get what the ellipsis ate. */
+.modelname .modeltext { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .modelrow.current .modeltext { font-weight:600 }
 /* **A ROW'S ACTIONS ARE ONE COLUMN AT THE RIGHT, AND ONE DRAWING** (the owner, 2026-11-26). Plain TEXT: no box, no
    border, no icon, one size (--fs-meta), one weight, and the destructive one in the theme's danger ink.
@@ -640,7 +655,8 @@ export const PANEL_CSS = `
    whole 44px row while the word draws on the row's own line. */
 .modelact, .piirowdel, .devrowdel { flex:none; align-self:stretch; display:flex; align-items:center;
   min-height:0; margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
-  color:var(--dim2); font:inherit; font-size:var(--fs-meta); cursor:pointer }
+  color:var(--dim2); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
+  cursor:pointer }
 .modelact:hover, .piirowdel:hover, .devrowdel:hover { color:var(--fg) }
 /* THE DESTRUCTIVE ONE, IN RED - and only where the press really takes something away. */
 .modelact.modeldel, .piirowdel, .devrowdel { color:var(--danger-fg) }
@@ -660,7 +676,8 @@ export const PANEL_CSS = `
   min-height:44px; margin:0; padding:var(--sp-3) 0; border-top:1px solid var(--line) }
 .blockact { flex:none; display:flex; align-items:center; min-height:44px;
   margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
-  color:var(--dim); font:inherit; font-size:var(--fs-meta); cursor:pointer }
+  color:var(--dim); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
+  cursor:pointer }
 .blockact:hover { color:var(--fg) }
 .blockact:disabled { opacity:.5; cursor:not-allowed }
 
@@ -712,7 +729,8 @@ export const PANEL_CSS = `
 .devrow.gone .devrowname { color:var(--dim) }
 .devrowhead { display:flex; align-items:baseline; gap:var(--sp-2); flex-wrap:wrap }
 .devrowname { color:var(--fg); font-weight:600; overflow-wrap:anywhere }
-.devrowmeta { font-size:var(--fs-meta); color:var(--dim); overflow-wrap:anywhere }
+.devrowmeta { font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim);
+  overflow-wrap:anywhere }
 /* THE ONE VERB'S COLUMN, flat: the wrapper is only where the press sits, and the press itself is a plain text
    action (.modelact's rule, beside the model's) in the theme's danger ink. */
 .devrowacts { flex:none; display:flex; align-items:center }
@@ -734,9 +752,9 @@ export const PANEL_CSS = `
 .piirowmain { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--sp-1) }
 .piihead { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--sp-2); min-width:0; margin:0 }
 .piiname { color:var(--fg) }
-.piiplace { color:var(--dim2); font-size:var(--fs-meta) }
+.piiplace { color:var(--dim2); font-size:var(--type-meta); line-height:var(--lh-meta) }
 .piishapes { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0; color:var(--dim);
-  font-size:var(--fs-meta) }
+  font-size:var(--type-meta); line-height:var(--lh-meta) }
 .piishape { white-space:pre }
 /* and its delete is the page's one row action: plain text, danger ink, the same right edge as the model's */
 

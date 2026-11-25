@@ -1980,15 +1980,31 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // on, and the row's own small edit and delete. The protocol, the endpoint and the window are gone from the row -
   // they were a meta line under every name, which is what "cards repeating the model's name in a second style"
   // meant - and they are still in the form, one press away on the row's own `edit`.
-  // **AND THE ROW SAYS THE MODEL, NOT THE PROFILE NAME** (the owner, 2026-11-26): `local · deepseek-ai/DeepSeek-V3`
-  // was the noise he asked about - `local` is the entry's saved name, and it is information only when two entries
-  // share a model id, which these three do not. That case needs a machine with both on it, so it is a rig's
-  // (`test/browser-test/settings_page_shots.ts`).
-  assertStringIncludes(rowText(rows[0]), "deepseek-ai/DeepSeek-V3");
+  // **THE ROW SAYS BOTH, ON ONE LINE** (the owner, 2026-11-26, after reversing the same day's "model alone":
+  // "配置名 · 上游模型路径 没问题,你显示一行加 truncate 就好了"). The saved name AND the model id, one line, and the whole
+  // string is on the element's title and aria-label so a long-press and a screen reader get what the ellipsis ate.
+  assertStringIncludes(rowText(rows[0]), "local · deepseek-ai/DeepSeek-V3");
+  // THE WHOLE STRING IS REACHABLE WHERE THE PIXELS ARE NOT: the title a phone's long-press shows, and the label a
+  // screen reader reads. Found by walking, because this file's fake DOM has no querySelector.
+  const byClass = (el: El, cls: string): El | undefined => {
+    for (const c of el.children) {
+      if (c.className.split(/\s+/).includes(cls)) return c;
+      const deeper = byClass(c, cls);
+      if (deeper) return deeper;
+    }
+    return undefined;
+  };
+  const said = byClass(rows[0], "modeltext");
+  assert(said !== undefined, "the row has no text element");
   assertEquals(
-    rowText(rows[0]).includes("local"),
-    false,
-    "the row still says the profile name: " + rowText(rows[0]),
+    said.title,
+    "local · deepseek-ai/DeepSeek-V3",
+    "the whole string, on the title a long-press shows",
+  );
+  assertEquals(
+    said.getAttribute("aria-label"),
+    "local · deepseek-ai/DeepSeek-V3",
+    "and read out in full",
   );
   assertEquals(
     rowText(rows[1]).includes("https://"),

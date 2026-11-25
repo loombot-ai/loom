@@ -3334,14 +3334,18 @@ function provListRow(entry, runningName, sameModel) {
   var mark = provBit("modelpick", inUse ? "✓" : "");
   if (!inUse) mark.setAttribute("aria-hidden", "true");
   pick.appendChild(mark);
-  // **THE ROW SAYS THE MODEL, AND THE PROFILE NAME ONLY WHEN IT DISAMBIGUATES** (the owner, 2026-11-26). It used to
-  // say `alpha · claude-sonnet-5-5` for an entry whose saved name was `alpha`, so the first thing on every row was a
-  // word that looked like noise - he read it and asked what `alpha` was. What the row is FOR is which model new
-  // sessions run, so that is what it says. The saved name comes back as `profile · model` ONLY when two configured
-  // entries use the SAME model id, which is the one case where the model alone cannot tell two rows apart and the
-  // name is therefore information rather than decoration.
-  var said = sameModel[entry.model] ? entry.name + " · " + entry.model : entry.model || entry.name;
-  pick.appendChild(provBit("modeltext", said));
+  // **`profile · model`, ONE LINE, AND AN ELLIPSIS IF IT DOES NOT FIT** (the owner, 2026-11-26, reversing the same
+  // day's "only when it disambiguates": "配置名 · 上游模型路径 没问题,你显示一行加 truncate 就好了"). The row says BOTH - the
+  // name this entry is saved under and the model id it runs - and it must NEVER wrap, because the wrap is what made
+  // three of his rows three lines tall. What the pixels lose the platform keeps, twice: `title` for a long-press and
+  // `aria-label` for a reader, each carrying the whole string.
+  var said = entry.model && entry.model !== entry.name
+    ? entry.name + " · " + entry.model
+    : entry.model || entry.name;
+  var text = provBit("modeltext", said);
+  text.title = said;
+  text.setAttribute("aria-label", said);
+  pick.appendChild(text);
   pick.title = inUse
     ? entry.name + " is the model new sessions run on"
     : "Make " + entry.name + " the model new sessions run on";

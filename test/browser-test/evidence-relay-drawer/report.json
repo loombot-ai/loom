@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T06:16:53.311Z",
+  "when": "2026-11-25T06:27:41.929Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -86,7 +86,7 @@
             "x": 12,
             "y": 74,
             "w": 275,
-            "h": 39
+            "h": 42
           },
           "chevrons": 0
         },
@@ -94,9 +94,9 @@
           "row": "settings",
           "box": {
             "x": 12,
-            "y": 145,
+            "y": 148,
             "w": 275,
-            "h": 39
+            "h": 42
           },
           "chevrons": 0
         },
@@ -104,9 +104,9 @@
           "row": "session",
           "box": {
             "x": 12,
-            "y": 468,
+            "y": 614,
             "w": 275,
-            "h": 39
+            "h": 42
           },
           "chevrons": 0
         }
@@ -181,8 +181,8 @@
     }
   ],
   "shots": {
-    "1-drawer": "/Users/xxie/Workspace/loom/test/browser-test/evidence-relay-drawer/1-drawer.png (49540 bytes)",
-    "2-settings-over-tunnel": "/Users/xxie/Workspace/loom/test/browser-test/evidence-relay-drawer/2-settings-over-tunnel.png (64796 bytes)"
+    "1-drawer": "/Users/xxie/Workspace/loom/test/browser-test/evidence-relay-drawer/1-drawer.png (52869 bytes)",
+    "2-settings-over-tunnel": "/Users/xxie/Workspace/loom/test/browser-test/evidence-relay-drawer/2-settings-over-tunnel.png (128126 bytes)"
   },
   "drawer": [
     {
@@ -194,7 +194,7 @@
         "x": 12,
         "y": 74,
         "w": 275,
-        "h": 39
+        "h": 42
       },
       "align": "left",
       "chevrons": 0
@@ -206,9 +206,9 @@
       "wordLeft": 46.5,
       "box": {
         "x": 12,
-        "y": 145,
+        "y": 148,
         "w": 275,
-        "h": 39
+        "h": 42
       },
       "align": "left",
       "chevrons": 0
@@ -220,9 +220,9 @@
       "wordLeft": 46.5,
       "box": {
         "x": 12,
-        "y": 468,
+        "y": 614,
         "w": 275,
-        "h": 39
+        "h": 42
       },
       "align": "left",
       "chevrons": 0

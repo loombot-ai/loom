@@ -224,6 +224,27 @@ const READ = `(() => {
     // still two rules - this one was CENTRED because it wears .open, which is the new-session link's shape. The
     // reading is where the words sit: the press's own alignment, the phone at the content's left edge, the label
     // after it, and the chevron that only the row which NAVIGATES carries.
+    // **THE DRAWER'S TYPE, WALKED THE SAME WAY AS THE PAGE'S** (the owner, 2026-11-26): every element of the panel
+    // and its computed style, because "it looks consistent" is not a check.
+    typeScale: (() => {
+      const sizes = {};
+      const leads = {};
+      const families = {};
+      const controls = [];
+      const bump = (m, k) => {
+        m[k] = (m[k] || 0) + 1;
+      };
+      for (const e of document.querySelectorAll("#panel, #panel *")) {
+        const s = getComputedStyle(e);
+        bump(sizes, s.fontSize);
+        bump(leads, s.lineHeight);
+        bump(families, s.fontFamily);
+        if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.tagName)) {
+          controls.push({ tag: e.tagName.toLowerCase(), size: s.fontSize, family: s.fontFamily });
+        }
+      }
+      return { sizes, leads, families, controls };
+    })(),
     align: btn ? getComputedStyle(btn).textAlign : null,
     iconLeft: icon ? Math.round(icon.getBoundingClientRect().left) : null,
     labelLeft: label ? Math.round(label.getBoundingClientRect().left) : null,
@@ -290,6 +311,11 @@ type Reading = {
   chevrons: number | null;
   settingsChevrons: number | null;
   rowBox: { x: number; y: number; w: number; h: number; right: number } | null;
+  typeScale: {
+    sizes: Record<string, number>;
+    leads: Record<string, number>;
+    families: Record<string, number>;
+  };
   drawer: string | null;
   viewport: { w: number; h: number };
 };
@@ -382,6 +408,22 @@ function oneRow(name: string, read: Reading): void {
     JSON.stringify(read.btnStyle) === JSON.stringify(read.settingsStyle),
     { press: read.btnStyle, settings: read.settingsStyle },
     "identical",
+  );
+  const ts = read.typeScale as {
+    sizes: Record<string, number>;
+    leads: Record<string, number>;
+    families: Record<string, number>;
+  };
+  holds(
+    name + ": the drawer's PANEL has at most four font sizes and ONE family, controls included",
+    Object.keys(ts.sizes).length <= 4 && Object.keys(ts.families).length === 1 &&
+      Object.keys(ts.leads).length <= 6,
+    {
+      sizes: Object.keys(ts.sizes),
+      leads: Object.keys(ts.leads),
+      families: Object.keys(ts.families),
+    },
+    "at most four sizes, one family",
   );
   holds(
     name + ": the row is on the screen, in a 390x844 viewport",

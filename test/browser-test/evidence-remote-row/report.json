@@ -19,9 +19,9 @@
         "iconBox": {
           "x": 21,
           "y": 87,
-          "w": 14,
-          "h": 14,
-          "right": 35
+          "w": 16,
+          "h": 16,
+          "right": 37
         },
         "buttons": 1,
         "forms": 1,
@@ -35,20 +35,20 @@
           "x": 12,
           "y": 74,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         },
         "settingsBox": {
           "x": 12,
-          "y": 171,
+          "y": 174,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         },
         "btnStyle": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -56,10 +56,33 @@
         "settingsStyle": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
+        },
+        "typeScale": {
+          "sizes": {
+            "14px": 7,
+            "16px": 12,
+            "12px": 4
+          },
+          "leads": {
+            "21px": 6,
+            "24px": 12,
+            "18px": 4,
+            "19.6px": 1
+          },
+          "families": {
+            "ui-monospace, SFMono-Regular, Menlo, monospace": 23
+          },
+          "controls": [
+            {
+              "tag": "button",
+              "size": "16px",
+              "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+            }
+          ]
         },
         "align": "left",
         "iconLeft": 21,
@@ -71,7 +94,7 @@
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 105,
+          "h": 108,
           "right": 287
         },
         "drawer": "open",
@@ -107,9 +130,9 @@
         "icon": {
           "x": 21,
           "y": 87,
-          "w": 14,
-          "h": 14,
-          "right": 35
+          "w": 16,
+          "h": 16,
+          "right": 37
         }
       },
       "want": {
@@ -162,14 +185,14 @@
           "x": 12,
           "y": 74,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         },
         "settings": {
           "x": 12,
-          "y": 171,
+          "y": 174,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         }
       },
@@ -195,7 +218,7 @@
         "press": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -203,7 +226,7 @@
         "settings": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -213,13 +236,34 @@
     },
     {
       "ok": true,
+      "claim": "1-enable: the drawer's PANEL has at most four font sizes and ONE family, controls included",
+      "saw": {
+        "sizes": [
+          "14px",
+          "16px",
+          "12px"
+        ],
+        "leads": [
+          "21px",
+          "24px",
+          "18px",
+          "19.6px"
+        ],
+        "families": [
+          "ui-monospace, SFMono-Regular, Menlo, monospace"
+        ]
+      },
+      "want": "at most four sizes, one family"
+    },
+    {
+      "ok": true,
       "claim": "1-enable: the row is on the screen, in a 390x844 viewport",
       "saw": {
         "row": {
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 105,
+          "h": 108,
           "right": 287
         },
         "viewport": {
@@ -267,9 +311,9 @@
         "icon": {
           "x": 21,
           "y": 87,
-          "w": 14,
-          "h": 14,
-          "right": 35
+          "w": 16,
+          "h": 16,
+          "right": 37
         }
       },
       "want": {
@@ -322,14 +366,14 @@
           "x": 12,
           "y": 74,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         },
         "settings": {
           "x": 12,
-          "y": 145,
+          "y": 148,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         }
       },
@@ -355,7 +399,7 @@
         "press": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -363,7 +407,7 @@
         "settings": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -373,13 +417,34 @@
     },
     {
       "ok": true,
+      "claim": "2-disable-green: the drawer's PANEL has at most four font sizes and ONE family, controls included",
+      "saw": {
+        "sizes": [
+          "14px",
+          "16px",
+          "12px"
+        ],
+        "leads": [
+          "21px",
+          "24px",
+          "19.6px",
+          "18px"
+        ],
+        "families": [
+          "ui-monospace, SFMono-Regular, Menlo, monospace"
+        ]
+      },
+      "want": "at most four sizes, one family"
+    },
+    {
+      "ok": true,
       "claim": "2-disable-green: the row is on the screen, in a 390x844 viewport",
       "saw": {
         "row": {
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 79,
+          "h": 82,
           "right": 287
         },
         "viewport": {
@@ -448,9 +513,9 @@
         "icon": {
           "x": 21,
           "y": 87,
-          "w": 14,
-          "h": 14,
-          "right": 35
+          "w": 16,
+          "h": 16,
+          "right": 37
         }
       },
       "want": {
@@ -503,14 +568,14 @@
           "x": 12,
           "y": 74,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         },
         "settings": {
           "x": 12,
-          "y": 145,
+          "y": 148,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         }
       },
@@ -536,7 +601,7 @@
         "press": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -544,7 +609,7 @@
         "settings": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -554,13 +619,34 @@
     },
     {
       "ok": true,
+      "claim": "3-enabling: the drawer's PANEL has at most four font sizes and ONE family, controls included",
+      "saw": {
+        "sizes": [
+          "14px",
+          "16px",
+          "12px"
+        ],
+        "leads": [
+          "21px",
+          "24px",
+          "18px",
+          "19.6px"
+        ],
+        "families": [
+          "ui-monospace, SFMono-Regular, Menlo, monospace"
+        ]
+      },
+      "want": "at most four sizes, one family"
+    },
+    {
+      "ok": true,
       "claim": "3-enabling: the row is on the screen, in a 390x844 viewport",
       "saw": {
         "row": {
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 79,
+          "h": 82,
           "right": 287
         },
         "viewport": {
@@ -616,9 +702,9 @@
         "icon": {
           "x": 21,
           "y": 87,
-          "w": 14,
-          "h": 14,
-          "right": 35
+          "w": 16,
+          "h": 16,
+          "right": 37
         }
       },
       "want": {
@@ -671,14 +757,14 @@
           "x": 12,
           "y": 74,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         },
         "settings": {
           "x": 12,
-          "y": 189,
+          "y": 192,
           "w": 275,
-          "h": 39,
+          "h": 42,
           "right": 287
         }
       },
@@ -704,7 +790,7 @@
         "press": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -712,7 +798,7 @@
         "settings": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "14px/21px",
+          "font": "16px/24px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -722,13 +808,34 @@
     },
     {
       "ok": true,
+      "claim": "4-failed: the drawer's PANEL has at most four font sizes and ONE family, controls included",
+      "saw": {
+        "sizes": [
+          "14px",
+          "16px",
+          "12px"
+        ],
+        "leads": [
+          "21px",
+          "24px",
+          "18px",
+          "19.6px"
+        ],
+        "families": [
+          "ui-monospace, SFMono-Regular, Menlo, monospace"
+        ]
+      },
+      "want": "at most four sizes, one family"
+    },
+    {
+      "ok": true,
       "claim": "4-failed: the row is on the screen, in a 390x844 viewport",
       "saw": {
         "row": {
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 123,
+          "h": 126,
           "right": 287
         },
         "viewport": {

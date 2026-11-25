@@ -291,6 +291,10 @@ const READ = `(() => {
         textOverflow: t ? getComputedStyle(t).textOverflow : null,
         whiteSpace: t ? getComputedStyle(t).whiteSpace : null,
         textH: t ? Math.round(t.getBoundingClientRect().height) : null,
+        // THE WHOLE STRING, WHERE THE PIXELS CANNOT REACH IT (the owner, 2026-11-26).
+        title: t ? t.getAttribute("title") : null,
+        aria: t ? t.getAttribute("aria-label") : null,
+        lines: t ? Math.round(t.getBoundingClientRect().height / 20) : null,
         rowH: Math.round(r.getBoundingClientRect().height),
         deleteRight: d ? Math.round(d.getBoundingClientRect().right) : null,
       };
@@ -516,6 +520,59 @@ const READ = `(() => {
         add: at("provadd", "#provlist .modelname"),
         revokeAll: at("devrevokeall", "#devlist .devrowname"),
       };
+    })(),
+    // **THE TYPE SCALE, WALKED MECHANICALLY** (the owner, 2026-11-26): "it looks consistent" has failed four times
+    // tonight, so this is not a look - it is every element on the page and its computed style.
+    typeScale: (() => {
+      const sizes = {};
+      const leads = {};
+      const families = {};
+      const bump = (m, k) => {
+        m[k] = (m[k] || 0) + 1;
+      };
+      const controls = [];
+      for (const e of document.querySelectorAll("#settingspage, #settingspage *")) {
+        const s = getComputedStyle(e);
+        bump(sizes, s.fontSize);
+        bump(leads, s.lineHeight);
+        bump(families, s.fontFamily);
+        if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.tagName)) {
+          controls.push({
+            tag: e.tagName.toLowerCase(),
+            id: e.id || null,
+            cls: e.className,
+            size: s.fontSize,
+            family: s.fontFamily,
+          });
+        }
+      }
+      const boxed = [...document.querySelectorAll("#settingspage input, #settingspage button")].map((e) => {
+        const s = getComputedStyle(e);
+        return { radius: s.borderTopLeftRadius, colour: s.borderTopColor, w: s.borderTopWidth };
+      });
+      return { sizes, leads, families, controls, boxed };
+    })(),
+    // AND THE REVIEW HE IS OWED: every element, and WHICH TOKEN it takes.
+    typeMap: (() => {
+      const pick = (sel, name) => {
+        const e = document.querySelector(sel);
+        if (!e) return null;
+        const s = getComputedStyle(e);
+        return { element: name, size: s.fontSize, line: s.lineHeight, weight: s.fontWeight };
+      };
+      return [
+        pick("#settingstitle", "the page's title"),
+        pick("#settingspage .blocklab", "a block label"),
+        pick("#piisaid", "the block's paragraph"),
+        pick("#settingspage .provnote", "a sentence under a control"),
+        pick("#provlist .modeltext", "a row's content"),
+        pick("#provlist .modelact", "a row's action"),
+        pick("#piiname", "an input"),
+        pick("#piivalue", "the masked input"),
+        pick("#piisave", "the form's submit"),
+        pick("#piiaddgo", "a block action"),
+        pick("#provbtn .rowtext", "a drawer row's words"),
+      ].filter((x) => x !== null);
     })(),
     // 5. THE DRAWER'S THREE ROWS: the words' own left edge is the number that has to be ONE number.
     drawerSpec: [
@@ -856,14 +913,14 @@ try {
   // The reading is .modeltext - the row's own words - and not the row's whole text, which carries the mark and the
   // two verbs beside it.
   const said = (model.modelRows as { text: string }[]).map((r) => r.text);
+  // **EVERY ROW SAYS `profile · model` NOW** (the owner, 2026-11-26, reversing the same day's "model alone"). One
+  // line, an ellipsis when it does not fit, and the whole string on the element's title and aria-label.
   holds(
-    "2: a row says the MODEL, and `profile · model` only where two entries share a model id",
-    said.length === 3 && said.filter((t) => t === "gpt-5.1").length === 1 &&
-      said.filter((t) => t === "alpha · claude-sonnet-5-5").length === 1 &&
-      said.filter((t) => t === "gamma · claude-sonnet-5-5").length === 1 &&
-      said.filter((t) => t === "claude-sonnet-5-5").length === 0,
+    "2: every row says `profile · model` - one line, never wrapped",
+    said.length === 3 && said.includes("alpha · claude-sonnet-5-5") &&
+      said.includes("gamma · claude-sonnet-5-5") && said.includes("beta · gpt-5.1"),
     said,
-    "the model id alone where it is unique, and name · model on BOTH of the two that share one",
+    "name · model on all three",
   );
   holds(
     "a row says the model",
@@ -936,14 +993,20 @@ try {
     modelRows.map((r) => ({ text: r.text, height: r.textH })),
     "one line each",
   );
+  // **ONE LINE, AN ELLIPSIS WHEN IT IS NEEDED, AND THE WHOLE STRING PRESERVED** (the owner, 2026-11-26). The reading
+  // is three things at once: the line does not wrap, the text is NOT in fact clipped at 390 (his rows were three lines
+  // tall, not unreadable), and what a wider profile WOULD have cost is still on the title and the aria-label.
   holds(
-    "2-settings-model-block: the model's name is not truncated - nothing clipped, no ellipsis",
-    modelRows.length === 3 && modelRows.every((r) => r.clipped === false) &&
-      modelRows.every((r) => r.textOverflow !== "ellipsis" && r.whiteSpace === "normal") &&
-      modelRows.every((r) => !String(r.text).includes("…")) &&
+    "2-settings-model-block: every row is ONE line, and the whole `profile · model` survives on the title and label",
+    modelRows.length === 3 && modelRows.every((r) => r.whiteSpace === "nowrap") &&
+      modelRows.every((r) => r.clipped === false && r.lines === 1) &&
+      modelRows.every((r) =>
+        String(r.title).length > 0 && r.title === r.text &&
+        r.aria === r.text
+      ) &&
       modelRows.some((r) => String(r.text).includes("claude-sonnet-5-5")),
-    modelRows,
-    "both rows whole: no clipping, no ellipsis in either",
+    modelRows.map((r) => ({ text: r.text, lines: r.lines, clipped: r.clipped, title: r.title })),
+    "nowrap, one line each, and the full string reachable",
   );
 
   // ONE COSMETIC WAIT, AND NOT A CLAIM: the drawer's content grows when the settings page replaces the drawer's own,
@@ -1087,6 +1150,11 @@ try {
   );
   await new Promise((resolve) => setTimeout(resolve, 350));
   await shot("6-settings-sensitive-form-open");
+  // **AND WITH A FIELD FOCUSED** (the owner, 2026-11-26): four of the last defects were visible in one picture and
+  // nobody had taken it - an input's own size, the caret's line, what the box does under a finger.
+  await pressSelector(chrome, "#piiname");
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  await shot("7-form-input-focused-light");
 
   // ── 4. A VALUE, SAVED THROUGH THE FORM ─────────────────────────────────────────────────────────────────────
   await fill(chrome, "#piiname", "sin");
@@ -1307,6 +1375,75 @@ try {
     "inside: the action; the row's empty left: not the action",
   );
 
+  // ── THE TYPE SCALE, AS A MECHANICAL GATE (the owner, 2026-11-26) ────────────────────────────────────────────
+  // "it looks consistent" has failed four times tonight, so this is a walk of EVERY element and its computed style
+  // rather than an opinion: at most four font sizes, at most four line heights, ONE font family, every input and
+  // select at the body's size, and at most two border radii and two border colours among the page's controls.
+  const type = revealed.typeScale as {
+    sizes: Record<string, number>;
+    leads: Record<string, number>;
+    families: Record<string, number>;
+    controls: { tag: string; id: string | null; cls: string; size: string; family: string }[];
+    boxed: { radius: string; colour: string; w: string }[];
+  };
+  const typeMap = revealed.typeMap as {
+    element: string;
+    size: string;
+    line: string;
+    weight: string;
+  }[];
+  const typeScaleReport = {
+    sizes: Object.keys(type.sizes).sort((a, b) => parseFloat(b) - parseFloat(a)),
+    lineHeights: Object.keys(type.leads),
+    families: Object.keys(type.families),
+    controls: type.controls,
+    radii: [...new Set(type.boxed.map((b) => b.radius))],
+    borderColours: [...new Set(type.boxed.map((b) => b.colour))],
+  };
+  extra.typeScale = typeScaleReport;
+  extra.typeMap = typeMap;
+  console.log("  type sizes: " + JSON.stringify(typeScaleReport.sizes));
+  console.log("  type review: " + JSON.stringify(typeMap));
+  holds(
+    "the page has a TYPE SCALE: at most four font sizes, and they are the four tokens",
+    Object.keys(type.sizes).length <= 4 &&
+      ["20px", "16px", "14px", "12px"].includes(
+        Object.keys(type.sizes).sort((a, b) => parseFloat(b) - parseFloat(a))[0],
+      ),
+    Object.keys(type.sizes),
+    "at most four: 20 / 16 / 14 / 12",
+  );
+  holds(
+    "and at most four LINE HEIGHTS, one for each size",
+    Object.keys(type.leads).length <= 4,
+    Object.keys(type.leads),
+    "at most four",
+  );
+  holds(
+    "ONE font family on the page, controls included",
+    Object.keys(type.families).length === 1,
+    Object.keys(type.families),
+    1,
+  );
+  holds(
+    "every INPUT and SELECT takes the body's size and the page's own font - no element left to the user agent",
+    type.controls.filter((c) => c.tag !== "button").every((c) => c.size === "16px") &&
+      type.controls.every((c) => c.family === Object.keys(type.families)[0]) &&
+      type.controls.every((c) => ["20px", "16px", "14px", "12px"].includes(c.size)),
+    type.controls,
+    "16px, or a token, and never the UA's font",
+  );
+  holds(
+    "and at most TWO border radii and TWO border colours among the page's controls",
+    new Set(type.boxed.filter((b) => b.w !== "0px").map((b) => b.radius)).size <= 2 &&
+      new Set(type.boxed.filter((b) => b.w !== "0px").map((b) => b.colour)).size <= 2,
+    {
+      radii: [...new Set(type.boxed.map((b) => b.radius))],
+      colours: [...new Set(type.boxed.filter((b) => b.w !== "0px").map((b) => b.colour))],
+    },
+    "two and two",
+  );
+
   // ── 5. ONE GAP, IN PX (the owner, 2026-11-25) ───────────────────────────────────────────────────────────────
   // Measured, because the claim is about pixels: the label to its rule, the rule to the first row's ink, and the
   // last thing in a block to the next block's label. Every one of them has to be the scale's own 12px.
@@ -1397,6 +1534,17 @@ try {
     "the whole page, in dark",
   );
   await shot("5-settings-dark");
+  // THE SAME FORM IN THE DARK SCHEME HE READS IT IN, shut and focused: the two pictures that would have caught every
+  // one of the last four defects.
+  await evaluate(
+    chrome,
+    `(() => { const s = document.getElementById("settingssensitive");
+      if (s) s.scrollIntoView({ block: "start", behavior: "instant" }); return true; })()`,
+  );
+  await pressSelector(chrome, "#piiaddgo");
+  await pressSelector(chrome, "#piiname");
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  await shot("8-form-input-focused-dark");
 
   // ── AND THE ADDRESS SURVIVES A RELOAD (the owner's requirement, 2026-11-25) ─────────────────────────────────
   // A phone restores a tab days later, so a settings ADDRESS has to open the page again - and the page's one way out

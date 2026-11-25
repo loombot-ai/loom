@@ -114,7 +114,10 @@ ${THEME_CSS}
    user or a disabled button sees. **AND THE SETTINGS PAGE TAKES THE BOX OFF EVERY ONE OF THEM BUT ITS FORM'S
    SUBMIT** (web_panel_css.ts, #settingspage .btn): on that page a box means "this submits the form you are looking
    at", and it has one. */
-.btn { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px;
+/* A CONTROL TAKES THE BODY'S SIZE (shared/type_scale.ts, the owner 2026-11-26): an input or a button left to the
+   user agent's own font is the defect that file exists for, and this primitive is what a page's controls wear. */
+.btn { font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body);
+  padding:var(--sp-1) var(--sp-3); border-radius:6px;
   cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
 .btn:hover { color:var(--fg); border-color:var(--line-hover) }
 .btn:focus-visible { outline:1px solid var(--line-hover); outline-offset:1px }
